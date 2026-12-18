@@ -15,6 +15,14 @@ use serde::{Deserialize, Serialize};
 pub struct SwapTablesRequest {
     #[serde(rename = "branch_id")]
     pub branch_id: uuid::Uuid,
+    /// The till's own id for this swap (its outbox op id). A swap already applied under this id answers again without moving anything, so a resend after a lost answer cannot swap the parties back. Additive: absent, every call swaps, as before.
+    #[serde(
+        rename = "id",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub id: Option<Option<uuid::Uuid>>,
     #[serde(rename = "table_a")]
     pub table_a: uuid::Uuid,
     #[serde(rename = "table_b")]
@@ -29,6 +37,7 @@ impl SwapTablesRequest {
     ) -> SwapTablesRequest {
         SwapTablesRequest {
             branch_id,
+            id: None,
             table_a,
             table_b,
         }

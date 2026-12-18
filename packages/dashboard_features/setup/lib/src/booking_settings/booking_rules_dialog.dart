@@ -128,7 +128,7 @@ class _BookingRulesDialogState extends ConsumerState<BookingRulesDialog> {
     final wide = MediaQuery.sizeOf(context).width >= DashBreakpoints.sm;
     final muted = DashType.small.copyWith(color: c.textSecondary);
     final label = DashType.bodyMedium.copyWith(color: c.textPrimary);
-    final digits = [FilteringTextInputFormatter.digitsOnly];
+    final digits = [dashLatinDigits, FilteringTextInputFormatter.digitsOnly];
 
     Widget number(String key, String text, {String? hint}) =>
         DashFormField<String>(
@@ -340,7 +340,7 @@ class _BookingRulesDialogState extends ConsumerState<BookingRulesDialog> {
                     child: DashDateField(
                       key: const ValueKey('bkg-blackout-date'),
                       value: _blackout,
-                      today: ref.read(clockProvider)(),
+                      // Today is the branch zone's (the kit's default).
                       disablePast: true,
                       placeholder: t('bookings.addBlackout'),
                       semanticLabel: t('bookings.addBlackout'),

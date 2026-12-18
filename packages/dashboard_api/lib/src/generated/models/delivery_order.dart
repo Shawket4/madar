@@ -5,6 +5,7 @@ part of '../models.dart';
 @immutable
 class DeliveryOrder {
   const DeliveryOrder({
+    this.acceptedAt,
     this.addressId,
     this.addressLine,
     required this.branchId,
@@ -62,6 +63,7 @@ class DeliveryOrder {
   });
 
   factory DeliveryOrder.fromJson(Map<String, Object?> json) => DeliveryOrder(
+    acceptedAt: decDateTimeN(json['accepted_at'], 'DeliveryOrder.accepted_at'),
     addressId: decStringN(json['address_id'], 'DeliveryOrder.address_id'),
     addressLine: decStringN(json['address_line'], 'DeliveryOrder.address_line'),
     branchId: decString(json['branch_id'], 'DeliveryOrder.branch_id'),
@@ -194,6 +196,10 @@ class DeliveryOrder {
     unitNumber: decStringN(json['unit_number'], 'DeliveryOrder.unit_number'),
     updatedAt: decDateTime(json['updated_at'], 'DeliveryOrder.updated_at'),
   );
+
+  /// When the order first left `received` (set once). The order flow
+  /// measures the wait from here. Additive.
+  final DateTime? acceptedAt;
 
   /// The saved address it was sent to, when it was saved.
   final String? addressId;
@@ -339,6 +345,8 @@ class DeliveryOrder {
   final Set<String> explicitNulls;
 
   Map<String, Object?> toJson() => <String, Object?>{
+    if (acceptedAt != null || explicitNulls.contains('accepted_at'))
+      'accepted_at': encDateTimeN(acceptedAt),
     if (addressId != null || explicitNulls.contains('address_id'))
       'address_id': addressId,
     if (addressLine != null || explicitNulls.contains('address_line'))

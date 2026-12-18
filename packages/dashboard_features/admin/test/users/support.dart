@@ -11,7 +11,7 @@ import 'package:dashboard_admin/src/mock/users_mock.dart';
 import 'package:dashboard_admin/src/shared/org_errors.dart';
 import 'package:dashboard_admin/src/users/users_data.dart';
 import 'package:dashboard_admin/src/users/users_page.dart';
-import 'package:dashboard_api/dashboard_api.dart' show ApiException;
+import 'package:dashboard_api/dashboard_api.dart' show ApiException, MyAuthz;
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';
@@ -207,3 +207,26 @@ String shown(DashHarness h, MockResponse response) {
     h.container.read(tProvider),
   );
 }
+
+/// The default branch manager, as the APP sees them, plus
+/// `staff.permissions.edit` (the server still answers as the persona):
+/// "Assign branches" is offered to them then (FDASH-W2-12).
+void managerWithPermissionsEdit(MockServer server) =>
+    server.on('GET', '/authz/me', (req) {
+      final caps = [...Persona.manager.capabilities, 'staff.permissions.edit']
+        ..sort();
+      return MockResponse.ok(
+        MyAuthz(
+          userId: Persona.manager.userId,
+          capabilities: caps,
+          everywhere: const [],
+          askManager: const [],
+          limits: const {},
+          owner: false,
+          platform: false,
+          roleKinds: const ['branch_manager'],
+          epoch: 1,
+          specVersion: 2,
+        ),
+      );
+    });

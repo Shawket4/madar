@@ -388,7 +388,7 @@ pub(crate) fn answer_words(locale: &str, status: u16, body: &str, kind: ApiFailu
 
 /// The core's words for a backend code (`err.<code>`), when it has them in
 /// this language and they need no figures.
-fn core_code_words(locale: &str, code: &str) -> Option<String> {
+pub(crate) fn core_code_words(locale: &str, code: &str) -> Option<String> {
     let key = format!("err.{}", code.to_ascii_lowercase());
     let said = i18n::tr(locale, &key);
     if said == key || said.contains('{') {

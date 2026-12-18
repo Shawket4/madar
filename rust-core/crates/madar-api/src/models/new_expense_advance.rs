@@ -23,6 +23,14 @@ pub struct NewExpenseAdvance {
         skip_serializing_if = "Option::is_none"
     )]
     pub branch_id: Option<Option<uuid::Uuid>>,
+    /// Client-minted idempotency key (sweep T4): the same save sent again with it is answered with the first answer, never recorded twice.
+    #[serde(
+        rename = "client_ref",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub client_ref: Option<Option<uuid::Uuid>>,
     #[serde(rename = "employee_id")]
     pub employee_id: uuid::Uuid,
     /// When the cash changed hands; defaults to today (AV-7).
@@ -32,7 +40,7 @@ pub struct NewExpenseAdvance {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub given_on: Option<Option<chrono::NaiveDate>>,
+    pub given_on: Option<Option<String>>,
     #[serde(rename = "purpose")]
     pub purpose: String,
     /// `safe` · `bank`. A till pay-out is tagged on the POS (AV-8), never logged here by hand (AV-10).
@@ -50,6 +58,7 @@ impl NewExpenseAdvance {
         NewExpenseAdvance {
             amount_piastres,
             branch_id: None,
+            client_ref: None,
             employee_id,
             given_on: None,
             purpose,

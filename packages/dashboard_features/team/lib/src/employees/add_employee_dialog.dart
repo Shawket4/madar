@@ -57,6 +57,9 @@ class AddEmployeeDialog extends ConsumerStatefulWidget {
 }
 
 class _AddEmployeeDialogState extends ConsumerState<AddEmployeeDialog> {
+  /// One `client_ref` per new person across tries (sweep T4): Save again
+  /// after an answer that never came is that person, never a second one.
+  final _keys = AttemptKeys();
   late String _kind = widget.userId != null ? 'linked' : 'app';
   late String _userId = widget.userId ?? '';
   String _name = '';
@@ -139,6 +142,20 @@ class _AddEmployeeDialogState extends ConsumerState<AddEmployeeDialog> {
     setState(() => _submitting = true);
     final staff = staffInvalidator(ref);
     final f = ref.read(formatProvider);
+    final salary = canSetSalary && _salary.trim().isNotEmpty
+        ? readPounds(_salary)
+        : null;
+    final act = {
+      'kind': _kind,
+      'user': _userId,
+      'name': _name.trim(),
+      'phone': phone,
+      'branches': _branchIds,
+      'job': _jobTitle.trim(),
+      'hired': _hireDate,
+      'gender': _gender,
+      'salary': salary,
+    };
     try {
       await ref
           .read(apiProvider)
@@ -153,9 +170,8 @@ class _AddEmployeeDialogState extends ConsumerState<AddEmployeeDialog> {
               jobTitle: _jobTitle.trim().isEmpty ? null : _jobTitle.trim(),
               hireDate: _hireDate.isEmpty ? null : _hireDate,
               gender: _gender.isEmpty ? null : _gender,
-              baseSalaryPiastres: canSetSalary && _salary.trim().isNotEmpty
-                  ? readPounds(_salary)
-                  : null,
+              baseSalaryPiastres: salary,
+              clientRef: _keys.keyFor(act),
               explicitNulls: const {
                 'phone',
                 'job_title',
@@ -164,6 +180,7 @@ class _AddEmployeeDialogState extends ConsumerState<AddEmployeeDialog> {
               },
             ),
           );
+      _keys.settle(act);
       staff.invalidateStaff();
       if (!mounted) return;
       DashToast.success(

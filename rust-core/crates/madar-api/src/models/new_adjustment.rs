@@ -20,6 +20,14 @@ pub struct NewAdjustment {
         skip_serializing_if = "Option::is_none"
     )]
     pub amount_piastres: Option<Option<i64>>,
+    /// Client-minted idempotency key (sweep T4): the same save sent again with it is answered with the first answer, never recorded twice.
+    #[serde(
+        rename = "client_ref",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub client_ref: Option<Option<uuid::Uuid>>,
     /// The month it lands in (AD-1): any day of that month; the first month of a recurring line (AD-3). Defaults to today, or, when today's month is already approved, the first day of the next open month (M27). Given explicitly, it must be in an open month (409 PERIOD_CLOSED).
     #[serde(
         rename = "effective_date",
@@ -27,7 +35,7 @@ pub struct NewAdjustment {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub effective_date: Option<Option<chrono::NaiveDate>>,
+    pub effective_date: Option<Option<String>>,
     #[serde(rename = "employee_id")]
     pub employee_id: uuid::Uuid,
     /// `bonus` · `deduction`
@@ -52,6 +60,7 @@ impl NewAdjustment {
     pub fn new(employee_id: uuid::Uuid, kind: String, reason: String) -> NewAdjustment {
         NewAdjustment {
             amount_piastres: None,
+            client_ref: None,
             effective_date: None,
             employee_id,
             kind,

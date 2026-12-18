@@ -17,8 +17,8 @@ use serde::{de::Error as _, Deserialize, Serialize};
 #[derive(Clone, Debug)]
 pub struct AttendanceCorrectionsAuditParams {
     pub org_id: String,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub limit: Option<i64>,
 }
 
@@ -26,8 +26,8 @@ pub struct AttendanceCorrectionsAuditParams {
 #[derive(Clone, Debug)]
 pub struct BranchAddonSalesParams {
     pub branch_id: String,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub limit: Option<i64>,
 }
 
@@ -36,8 +36,8 @@ pub struct BranchAddonSalesParams {
 pub struct BranchChannelBreakdownParams {
     /// Branch ID
     pub branch_id: String,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub limit: Option<i64>,
 }
 
@@ -45,8 +45,8 @@ pub struct BranchChannelBreakdownParams {
 #[derive(Clone, Debug)]
 pub struct BranchCombinedItemSalesParams {
     pub branch_id: String,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub limit: Option<i64>,
 }
 
@@ -55,8 +55,8 @@ pub struct BranchCombinedItemSalesParams {
 pub struct BranchConsumptionParams {
     /// Branch ID
     pub branch_id: String,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub limit: Option<i64>,
 }
 
@@ -64,8 +64,8 @@ pub struct BranchConsumptionParams {
 #[derive(Clone, Debug)]
 pub struct BranchDeliverySalesParams {
     pub branch_id: String,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub limit: Option<i64>,
 }
 
@@ -88,9 +88,35 @@ pub struct BranchLowStockParams {
 pub struct BranchMaterialCostTrendParams {
     /// Branch ID
     pub branch_id: String,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub limit: Option<i64>,
+}
+
+/// struct for passing parameters to the method [`branch_payout_rows`]
+#[derive(Clone, Debug)]
+pub struct BranchPayoutRowsParams {
+    pub branch_id: String,
+    /// Tills OPENED at or after this instant.
+    pub from: Option<String>,
+    /// Tills OPENED at or before this instant.
+    pub to: Option<String>,
+    /// Read the list a page at a time, for an export (no cap: exports are every row): at most this many pay-outs (1 to [`MAX_PAYOUT_ROWS_PAGE`]; more is clamped), newest first. Absent, the answer is the whole list in one body, refused past [`MAX_PAYOUT_ROWS`], as before. Additive.
+    pub limit: Option<u64>,
+    /// Pay-outs to skip before the page (with `limit`; default 0).
+    pub offset: Option<u64>,
+}
+
+/// struct for passing parameters to the method [`branch_payouts`]
+#[derive(Clone, Debug)]
+pub struct BranchPayoutsParams {
+    pub branch_id: String,
+    /// Tills OPENED at or after this instant. Required (400 without).
+    pub from: Option<String>,
+    /// Tills OPENED at or before this instant. Required (400 without).
+    pub to: Option<String>,
+    /// The trend's periods: `day` (default), `week` (starting Saturday) or `month`, of the tills' business dates.
+    pub granularity: Option<String>,
 }
 
 /// struct for passing parameters to the method [`branch_po_lead_time`]
@@ -98,8 +124,8 @@ pub struct BranchMaterialCostTrendParams {
 pub struct BranchPoLeadTimeParams {
     /// Branch ID
     pub branch_id: String,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub limit: Option<i64>,
 }
 
@@ -109,17 +135,17 @@ pub struct BranchPosMetricsParams {
     /// Branch ID
     pub branch_id: String,
     /// First branch-local day, `YYYY-MM-DD` (inclusive).
-    pub from: chrono::NaiveDate,
+    pub from: String,
     /// Last branch-local day, `YYYY-MM-DD` (inclusive).
-    pub to: chrono::NaiveDate,
+    pub to: String,
 }
 
 /// struct for passing parameters to the method [`branch_sales`]
 #[derive(Clone, Debug)]
 pub struct BranchSalesParams {
     pub branch_id: String,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub limit: Option<i64>,
     /// Comma-separated menu_item UUIDs left out of `total_line_items` (units sold) ONLY — revenue, top items, and categories are untouched.
     pub exclude_items: Option<String>,
@@ -129,8 +155,8 @@ pub struct BranchSalesParams {
 #[derive(Clone, Debug)]
 pub struct BranchSalesPeakDaysParams {
     pub branch_id: String,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub limit: Option<i64>,
 }
 
@@ -138,8 +164,8 @@ pub struct BranchSalesPeakDaysParams {
 #[derive(Clone, Debug)]
 pub struct BranchSalesPeakHoursParams {
     pub branch_id: String,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub limit: Option<i64>,
 }
 
@@ -147,8 +173,8 @@ pub struct BranchSalesPeakHoursParams {
 #[derive(Clone, Debug)]
 pub struct BranchSalesTimeseriesParams {
     pub branch_id: String,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub granularity: Option<String>,
 }
 
@@ -157,8 +183,8 @@ pub struct BranchSalesTimeseriesParams {
 pub struct BranchShrinkageParams {
     /// Branch ID
     pub branch_id: String,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub limit: Option<i64>,
 }
 
@@ -174,8 +200,8 @@ pub struct BranchStockParams {
 pub struct BranchSupplierSpendParams {
     /// Branch ID
     pub branch_id: String,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub limit: Option<i64>,
 }
 
@@ -183,8 +209,8 @@ pub struct BranchSupplierSpendParams {
 #[derive(Clone, Debug)]
 pub struct BranchTellerStatsParams {
     pub branch_id: String,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub limit: Option<i64>,
 }
 
@@ -193,17 +219,17 @@ pub struct BranchTellerStatsParams {
 pub struct BranchTillSessionsParams {
     pub branch_id: String,
     /// Sessions OPENED at or after this instant.
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
     /// Sessions OPENED at or before this instant.
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub to: Option<String>,
 }
 
 /// struct for passing parameters to the method [`branch_waiter_stats`]
 #[derive(Clone, Debug)]
 pub struct BranchWaiterStatsParams {
     pub branch_id: String,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub limit: Option<i64>,
 }
 
@@ -212,8 +238,8 @@ pub struct BranchWaiterStatsParams {
 pub struct BranchWasteReportParams {
     /// Branch ID
     pub branch_id: String,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub limit: Option<i64>,
 }
 
@@ -221,9 +247,9 @@ pub struct BranchWasteReportParams {
 #[derive(Clone, Debug)]
 pub struct BundlesReportParams {
     /// Business date, inclusive.
-    pub from: chrono::NaiveDate,
+    pub from: String,
     /// Business date, inclusive.
-    pub to: chrono::NaiveDate,
+    pub to: String,
     pub branch_id: Option<String>,
     /// `combo` | `deal`; omitted = both.
     pub kind: Option<String>,
@@ -234,8 +260,8 @@ pub struct BundlesReportParams {
 pub struct ComboMixParams {
     /// The combo's menu item id
     pub id: String,
-    pub from: chrono::NaiveDate,
-    pub to: chrono::NaiveDate,
+    pub from: String,
+    pub to: String,
     pub branch_id: Option<String>,
 }
 
@@ -243,8 +269,8 @@ pub struct ComboMixParams {
 #[derive(Clone, Debug)]
 pub struct DeductionOverridesAuditParams {
     pub org_id: String,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub limit: Option<i64>,
 }
 
@@ -252,8 +278,8 @@ pub struct DeductionOverridesAuditParams {
 #[derive(Clone, Debug)]
 pub struct DiscountsAuditParams {
     pub org_id: String,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub limit: Option<i64>,
 }
 
@@ -261,8 +287,8 @@ pub struct DiscountsAuditParams {
 #[derive(Clone, Debug)]
 pub struct LoyaltyAdjustmentsAuditParams {
     pub org_id: String,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub limit: Option<i64>,
 }
 
@@ -270,17 +296,28 @@ pub struct LoyaltyAdjustmentsAuditParams {
 #[derive(Clone, Debug)]
 pub struct ManualDeductionsAuditParams {
     pub org_id: String,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub limit: Option<i64>,
+}
+
+/// struct for passing parameters to the method [`order_flow_speed_report`]
+#[derive(Clone, Debug)]
+pub struct OrderFlowSpeedReportParams {
+    /// First branch-local day, `YYYY-MM-DD` (inclusive).
+    pub from: String,
+    /// Last branch-local day, `YYYY-MM-DD` (inclusive).
+    pub to: String,
+    /// One branch. Absent: every branch the caller may read.
+    pub branch_id: Option<String>,
 }
 
 /// struct for passing parameters to the method [`org_branch_comparison`]
 #[derive(Clone, Debug)]
 pub struct OrgBranchComparisonParams {
     pub org_id: String,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub limit: Option<i64>,
 }
 
@@ -289,8 +326,8 @@ pub struct OrgBranchComparisonParams {
 pub struct OrgConsumptionParams {
     /// Organization ID
     pub org_id: String,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub limit: Option<i64>,
 }
 
@@ -313,8 +350,8 @@ pub struct OrgLowStockParams {
 pub struct OrgMaterialCostTrendParams {
     /// Organization ID
     pub org_id: String,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub limit: Option<i64>,
 }
 
@@ -323,8 +360,8 @@ pub struct OrgMaterialCostTrendParams {
 pub struct OrgPoLeadTimeParams {
     /// Organization ID
     pub org_id: String,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub limit: Option<i64>,
 }
 
@@ -333,8 +370,8 @@ pub struct OrgPoLeadTimeParams {
 pub struct OrgShrinkageParams {
     /// Organization ID
     pub org_id: String,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub limit: Option<i64>,
 }
 
@@ -343,8 +380,8 @@ pub struct OrgShrinkageParams {
 pub struct OrgSupplierSpendParams {
     /// Organization ID
     pub org_id: String,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub limit: Option<i64>,
 }
 
@@ -352,8 +389,8 @@ pub struct OrgSupplierSpendParams {
 #[derive(Clone, Debug)]
 pub struct OrgTaxReportParams {
     pub org_id: String,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub limit: Option<i64>,
 }
 
@@ -362,8 +399,8 @@ pub struct OrgTaxReportParams {
 pub struct OrgWasteReportParams {
     /// Organization ID
     pub org_id: String,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub limit: Option<i64>,
 }
 
@@ -371,8 +408,8 @@ pub struct OrgWasteReportParams {
 #[derive(Clone, Debug)]
 pub struct PriceOverridesParams {
     pub org_id: String,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub limit: Option<i64>,
 }
 
@@ -380,8 +417,8 @@ pub struct PriceOverridesParams {
 #[derive(Clone, Debug)]
 pub struct RefundsAuditParams {
     pub org_id: String,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub limit: Option<i64>,
 }
 
@@ -417,8 +454,8 @@ pub struct TillSummaryParams {
 #[derive(Clone, Debug)]
 pub struct VoidsAuditParams {
     pub org_id: String,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub limit: Option<i64>,
 }
 
@@ -426,8 +463,8 @@ pub struct VoidsAuditParams {
 #[derive(Clone, Debug)]
 pub struct WaiversAuditParams {
     pub org_id: String,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub limit: Option<i64>,
 }
 
@@ -539,6 +576,32 @@ pub enum BranchLowStockError {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum BranchMaterialCostTrendError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`branch_payout_rows`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum BranchPayoutRowsError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`branch_payouts`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum BranchPayoutsError {
     Status400(models::ErrorBody),
     Status401(models::ErrorBody),
     Status403(models::ErrorBody),
@@ -786,6 +849,19 @@ pub enum LoyaltyAdjustmentsAuditError {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum ManualDeductionsAuditError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`order_flow_speed_report`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum OrderFlowSpeedReportError {
     Status400(models::ErrorBody),
     Status401(models::ErrorBody),
     Status403(models::ErrorBody),
@@ -1507,6 +1583,121 @@ pub async fn branch_material_cost_trend(
     } else {
         let content = resp.text().await?;
         let entity: Option<BranchMaterialCostTrendError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn branch_payout_rows(
+    configuration: &configuration::Configuration,
+    params: BranchPayoutRowsParams,
+) -> Result<Vec<models::PayoutRow>, Error<BranchPayoutRowsError>> {
+    let uri_str = format!(
+        "{}/reports/branches/{branch_id}/payouts/rows",
+        configuration.base_path,
+        branch_id = crate::apis::urlencode(params.branch_id)
+    );
+    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
+
+    if let Some(ref param_value) = params.from {
+        req_builder = req_builder.query(&[("from", &param_value.to_string())]);
+    }
+    if let Some(ref param_value) = params.to {
+        req_builder = req_builder.query(&[("to", &param_value.to_string())]);
+    }
+    if let Some(ref param_value) = params.limit {
+        req_builder = req_builder.query(&[("limit", &param_value.to_string())]);
+    }
+    if let Some(ref param_value) = params.offset {
+        req_builder = req_builder.query(&[("offset", &param_value.to_string())]);
+    }
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::PayoutRow&gt;`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `Vec&lt;models::PayoutRow&gt;`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<BranchPayoutRowsError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn branch_payouts(
+    configuration: &configuration::Configuration,
+    params: BranchPayoutsParams,
+) -> Result<models::PayoutsReport, Error<BranchPayoutsError>> {
+    let uri_str = format!(
+        "{}/reports/branches/{branch_id}/payouts",
+        configuration.base_path,
+        branch_id = crate::apis::urlencode(params.branch_id)
+    );
+    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
+
+    if let Some(ref param_value) = params.from {
+        req_builder = req_builder.query(&[("from", &param_value.to_string())]);
+    }
+    if let Some(ref param_value) = params.to {
+        req_builder = req_builder.query(&[("to", &param_value.to_string())]);
+    }
+    if let Some(ref param_value) = params.granularity {
+        req_builder = req_builder.query(&[("granularity", &param_value.to_string())]);
+    }
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::PayoutsReport`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::PayoutsReport`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<BranchPayoutsError> = serde_json::from_str(&content).ok();
         Err(Error::ResponseError(ResponseContent {
             status,
             content,
@@ -2546,6 +2737,54 @@ pub async fn manual_deductions_audit(
     } else {
         let content = resp.text().await?;
         let entity: Option<ManualDeductionsAuditError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn order_flow_speed_report(
+    configuration: &configuration::Configuration,
+    params: OrderFlowSpeedReportParams,
+) -> Result<models::FlowSpeedReport, Error<OrderFlowSpeedReportError>> {
+    let uri_str = format!("{}/reports/order-flow/speed", configuration.base_path);
+    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
+
+    req_builder = req_builder.query(&[("from", &params.from.to_string())]);
+    req_builder = req_builder.query(&[("to", &params.to.to_string())]);
+    if let Some(ref param_value) = params.branch_id {
+        req_builder = req_builder.query(&[("branch_id", &param_value.to_string())]);
+    }
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::FlowSpeedReport`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::FlowSpeedReport`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<OrderFlowSpeedReportError> = serde_json::from_str(&content).ok();
         Err(Error::ResponseError(ResponseContent {
             status,
             content,

@@ -583,7 +583,6 @@ void main() {
           );
         }
         final table = lowTable(tester);
-        expect(table.pageSize, 12);
         expect(table.hideViewOptions, isTrue);
         expect(table.searchPlaceholder, isNull);
         expect(find.text('Columns'), findsNothing);
@@ -642,7 +641,7 @@ void main() {
       );
     });
 
-    testWidgets('INV-TOD-012 INV-ALL-016 12 rows a page, then a pager', (
+    testWidgets('INV-TOD-012 INV-ALL-016 a page of rows, then a pager', (
       tester,
     ) async {
       final s = todayServer();
@@ -658,23 +657,25 @@ void main() {
       ]) {
         setStock(s.db, SeedIds.zamalek, k, onHand: 1, parMin: 100000);
       }
+      DashHarness.pageSizeForTest = 10;
       final h = await pumpToday(
         tester,
         server: s.server,
         db: s.db,
         branch: SeedIds.zamalek,
       );
+      final low = find.byType(DashDataTable<LowStockRow>);
       expect(lowTable(tester).rows, hasLength(13));
-      expect(find.text('Page 1 of 2'), findsOneWidget);
+      expect(dashPagerPage(tester, of: low), 'Page 1 of 2');
       expect(
         inside<DashDataTable<LowStockRow>>(find.text('Create PO')),
-        findsNWidgets(12),
+        findsNWidgets(10),
       );
       await h.tapLabel('Next');
-      expect(find.text('Page 2 of 2'), findsOneWidget);
+      expect(dashPagerPage(tester, of: low), 'Page 2 of 2');
       expect(
         inside<DashDataTable<LowStockRow>>(find.text('Create PO')),
-        findsOneWidget,
+        findsNWidgets(3),
       );
     });
 
@@ -790,7 +791,10 @@ void main() {
         inside<DashDataTable<LowStockRow>>(find.text('Database unavailable')),
         findsOneWidget,
       );
-      expect(find.text('Page 1 of 1'), findsNothing);
+      expect(
+        inside<DashDataTable<LowStockRow>>(find.byType(DashPagination)),
+        findsNothing,
+      );
       final before = h.server.callsTo(branchLow).length;
       await h.tap(find.descendant(of: err, matching: find.text('Retry')));
       expect(h.server.callsTo(branchLow).length, before + 1);
@@ -1278,6 +1282,43 @@ void main() {
       expect(textHas('PO-1042'), findsNothing);
     });
 
+    testWidgets('sweep T4 (CAT-U7): Log waste again after a lost answer is '
+        'the same write-off: the same client_ref', (tester) async {
+      final h = await pumpToday(tester, branch: SeedIds.maadi);
+      h.server.loseAnswer('POST', wasteRoute);
+      await h.tap(byKey('today-log-waste'));
+      final dialog = find.byType(RecordWasteDialog);
+      Finder inDialog(Finder f) => find.descendant(of: dialog, matching: f);
+      Finder options(String label) => find.descendant(
+        of: find.byWidgetPredicate((w) => w is DashOptionList),
+        matching: find.text(label),
+      );
+      Finder trigger(String key) => inDialog(
+        find.descendant(
+          of: byKey(key),
+          matching: find.byType(DashSelectTrigger),
+        ),
+      );
+      await h.tap(trigger('waste-ingredient'));
+      await h.enterText(
+        find.byWidgetPredicate((w) => w is DashOptionList).last,
+        'Almond Milk',
+      );
+      await h.tap(options('Almond Milk').last);
+      await h.enterText(inDialog(byKey('waste-quantity')), '250');
+      await h.tap(trigger('waste-reason'));
+      await h.tap(options('Spoiled').last);
+      await h.tap(inDialog(byKey('waste-submit')));
+      expect(dialog, findsOneWidget);
+      await h.tap(inDialog(byKey('waste-submit')));
+      final posts = h.server.callsTo(wasteRoute, method: 'POST');
+      expect(posts, hasLength(2));
+      final key = (posts.first.body! as Map)['client_ref'];
+      expect(key, isA<String>());
+      expect((posts.last.body! as Map)['client_ref'], key);
+      await h.expectToast('Waste recorded');
+    });
+
     testWidgets('INV-TOD-030 Log waste records a line and Today shows it', (
       tester,
     ) async {
@@ -1311,6 +1352,8 @@ void main() {
       final post = h.server.callsTo(wasteRoute, method: 'POST').last;
       expect(post.path, '/inventory/branches/${SeedIds.maadi}/waste');
       expect(post.body, {
+        // One key per act across retries (sweep T4).
+        'client_ref': isA<String>(),
         'note': null,
         'org_ingredient_id': InvIds.ingredient('almond'),
         'quantity': 250,

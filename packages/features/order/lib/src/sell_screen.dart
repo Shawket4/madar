@@ -9,12 +9,24 @@
 // On an iPad the cart is a column beside the catalog; on a phone it is a bar
 // at the bottom whose ▲ opens it as a sheet. Both draw `SellCart`.
 //
-// FAST MODE (a per-till setting, `sellLayoutProvider`, tablets only): the
-// cart comes first and the menu sits at the end, in a panel that hosts the
-// screen's sheets (`MadarPanelHost`). An item's choices, a combo, Charge, a
-// note: each replaces the menu in place and gives it back when it closes.
-// The sheets are the same widgets with the same rules; only where they are
-// drawn changes.
+// THE PANEL (every tablet, both layouts; owner, 2026-12-03): the menu sits in a
+// panel that hosts the screen's sheets (`MadarPanelHost`). An item's choices,
+// a combo, Charge, a note: each replaces the menu in place, beside a cart
+// that stays in view, and gives the menu back when it closes. No drawer over
+// the window. The sheets are the same widgets with the same rules; only
+// where they are drawn changes. Standard used to open them as a drawer.
+//
+// A tablet too narrow for both (`Responsive.sellSplitFits`: a 600-wide
+// window leaves the panel 211 beside the rail and the cart) sells the way a
+// phone does: the cart behind a bar, sheets as sheets.
+//
+// The two layouts (a per-till setting, `sellLayoutProvider`, tablets only)
+// differ in what the menu looks like and where the cart sits:
+//   STANDARD: the menu first, every item on show under its category tabs,
+//             the cart at the end.
+//   FAST:     the cart first, the menu at the end as category boxes (the
+//             first pick is a category), and a line tapped in the cart opens
+//             to edit.
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
@@ -26,7 +38,9 @@ import 'package:feature_order/src/cart_anchor.dart';
 import 'package:feature_order/src/combo_sheet.dart';
 import 'package:feature_order/src/floor_list.dart' show groupBillByRound;
 import 'package:feature_order/src/item_detail_sheet.dart';
+import 'package:feature_order/src/menu_sections.dart';
 import 'package:feature_order/src/order_providers.dart';
+import 'package:feature_order/src/sale_on_screen.dart';
 import 'package:feature_order/src/sell_cart.dart';
 import 'package:feature_order/src/table_clear_prompt.dart';
 import 'package:feature_order/src/widgets.dart';
@@ -34,8 +48,12 @@ import 'package:feature_order/src/words.dart';
 import 'package:feature_settings/feature_settings.dart';
 import 'package:feature_till/feature_till.dart' show TillSyncStrip;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rust_bridge/rust_bridge.dart';
+
+// Combined categories (a POS-only selling shortcut): the headed item page.
+part 'sell_combined.dart';
 
 /// Tile geometry — a VERTICAL card: the picture on top, the name and the
 /// price under it, full width.
@@ -127,9 +145,13 @@ class TableOrderScreen extends StatelessWidget {
 
   final String tableId;
 
+  /// While it is in front, this table's cart is the sale on screen (a
+  /// customer's tap accepted now goes on it, or on the table's open bill).
   @override
-  Widget build(BuildContext context) =>
-      OrderScreen(tableId: tableId, pushed: true);
+  Widget build(BuildContext context) => SaleOnScreenMarker(
+    sale: SaleOnScreen.cart(tableId),
+    child: OrderScreen(tableId: tableId, pushed: true),
+  );
 }
 
 /// The order screen over ONE cart context: the shared [MenuGrid] beside (or
@@ -152,6 +174,16 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
   final _search = TextEditingController();
   bool _searching = false;
 
+  /// Holds the screen's keys with a hardware keyboard: typing searches,
+  /// Enter adds the first match or opens Charge, the arrows walk the cart,
+  /// + and − step a line and Delete takes it off. It shows nothing: with no
+  /// keyboard attached the screen is as it was.
+  final FocusNode _keys = FocusNode(debugLabel: 'sell-keys');
+  final FocusNode _searchFocus = FocusNode(debugLabel: 'sell-search');
+
+  /// Whether this screen's tab was the one shown at the last build.
+  bool _tabShown = false;
+
   /// Whether an item needs its sheet, remembered per item. The answer needs
   /// the item's modifier groups from the core, which is a bridge call — once
   /// per item per menu read is plenty; per tap would put a round-trip
@@ -163,9 +195,9 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
   /// shares a GlobalKey with the Sell tab mounted underneath it.
   final _anchors = CartAnchors();
 
-  // ── fast mode ──────────────────────────────────────────────────────────────
+  // ── the panel ──────────────────────────────────────────────────────────────
 
-  /// The menu panel's navigator (Fast mode): the menu is its first page,
+  /// The menu panel's navigator (a tablet): the menu is its first page,
   /// and the sheets this screen opens are pushed over it, in place.
   final _panelNav = GlobalKey<NavigatorState>();
 
@@ -178,23 +210,23 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
   /// line changed while money is being taken would charge the old cart.
   bool _chargingInPanel = false;
 
-  /// Whether this screen sells in Fast mode right now. Kept while a
-  /// charge is up in the panel, so switching the setting mid-charge cannot
-  /// tear the panel (and the charge in it) away.
-  bool _fastNow(BuildContext context) =>
-      _chargingInPanel ||
-      (MadarLayout.of(context).isTablet &&
-          ref.watch(sellLayoutProvider) == SellLayout.fast);
+  /// Whether the cart is a column beside the menu's panel right now: a tablet
+  /// whose page has the room for both ([Responsive.sellSplitFits]). Set by
+  /// [build] from the page's own width; a phone, and a tablet window too
+  /// narrow for the pair, keep the cart behind its bar.
+  bool _split = false;
 
-  bool get _fast =>
-      _chargingInPanel ||
-      (MadarLayout.of(context).isTablet &&
-          ref.read(sellLayoutProvider) == SellLayout.fast);
+  /// Whether what this screen opens is drawn in the menu's place: wherever
+  /// the cart is a column, in both layouts. Elsewhere there is no room beside
+  /// the cart's bar, so its sheets stay sheets. Kept while a charge is up in
+  /// the panel, so a window resized mid-charge cannot tear the panel (and the
+  /// charge in it) away.
+  bool get _panel => _chargingInPanel || _split;
 
-  /// Where this screen's sheets open: the panel in Fast mode, the
-  /// window otherwise.
+  /// Where this screen's sheets open: the panel on a tablet, the window
+  /// otherwise.
   BuildContext get _sheetContext =>
-      _fast ? (_hostKey.currentContext ?? context) : context;
+      _panel ? (_hostKey.currentContext ?? context) : context;
 
   String? get _tableId => widget.tableId;
 
@@ -204,6 +236,8 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
   @override
   void initState() {
     super.initState();
+    // A computer's keys, from the keyboard itself (see [madarKeysAreFor]).
+    if (madarOnDesktop) HardwareKeyboard.instance.addHandler(_onHardwareKey);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       unawaited(_notifier.ensureInit());
@@ -212,9 +246,172 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
 
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onHardwareKey);
     _slowTimer?.cancel();
     _search.dispose();
+    _keys.dispose();
+    _searchFocus.dispose();
     super.dispose();
+  }
+
+  // ── a hardware keyboard ────────────────────────────────────────────────────
+
+  /// The screen's keys take the focus back (a search closed, the tab shown
+  /// again), unless someone is typing in a field.
+  void _claimKeys() {
+    if (!mounted || madarTyping()) return;
+    _keys.requestFocus();
+  }
+
+  void _closeSearch() {
+    setState(() {
+      _searching = false;
+      _search.clear();
+    });
+    _keys.requestFocus();
+  }
+
+  /// A character typed with no field focused starts (or carries on) a search.
+  void _typeIntoSearch(String char) {
+    final text = _search.text + char;
+    setState(() {
+      _searching = true;
+      _search.value = TextEditingValue(
+        text: text,
+        selection: TextSelection.collapsed(offset: text.length),
+      );
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _searching) _searchFocus.requestFocus();
+    });
+  }
+
+  /// Enter in the search: the first item shown goes into the cart (or opens,
+  /// when it has a choice to make), and the search closes for the next one.
+  void _addFirstMatch() {
+    final first = menuItemsMatching(
+      ref.read(orderProvider).menuItems,
+      query: _search.text,
+    ).firstOrNull;
+    if (_search.text.trim().isEmpty || first == null) return;
+    final box = context.findRenderObject();
+    final origin = box is RenderBox && box.hasSize
+        ? box.localToGlobal(box.size.topCenter(Offset.zero))
+        : Offset.zero;
+    _closeSearch();
+    unawaited(_onTileTap(first, origin));
+  }
+
+  /// The cart's keys: only where the cart is a column beside the menu, so a
+  /// line is never changed out of sight.
+  KeyEventResult _cartKey(KeyEvent event) {
+    final lines = ref.read(cartProvider(_tableId)).lines;
+    if (!_split || lines.isEmpty) return KeyEventResult.ignored;
+    final selection = ref.read(selectedCartLineProvider(_tableId).notifier);
+    final selectedKey = ref.read(selectedCartLineProvider(_tableId));
+    final at = lines.indexWhere((l) => l.key == selectedKey);
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.arrowDown ||
+        key == LogicalKeyboardKey.arrowUp) {
+      final down = key == LogicalKeyboardKey.arrowDown;
+      final next = at < 0
+          ? (down ? 0 : lines.length - 1)
+          : (at + (down ? 1 : -1)).clamp(0, lines.length - 1);
+      selection.selected = lines[next].key;
+      return KeyEventResult.handled;
+    }
+    // With no line picked, + and − mean the line just added (the last one).
+    final line = at < 0 ? lines.last : lines[at];
+    final plus =
+        key == LogicalKeyboardKey.add ||
+        key == LogicalKeyboardKey.numpadAdd ||
+        event.character == '+' ||
+        event.character == '=';
+    final minus =
+        key == LogicalKeyboardKey.minus ||
+        key == LogicalKeyboardKey.numpadSubtract ||
+        event.character == '-';
+    if (plus || minus) {
+      selection.selected = line.key;
+      unawaited(_cart.setQty(line.key, line.qty + (plus ? 1 : -1)));
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.delete ||
+        key == LogicalKeyboardKey.backspace) {
+      // Never a line nobody picked: the first press picks the last one.
+      if (at < 0) {
+        selection.selected = lines.last.key;
+        return KeyEventResult.handled;
+      }
+      // A held key takes one line off, not the cart.
+      if (event is KeyRepeatEvent) return KeyEventResult.handled;
+      final after = lines.length == 1
+          ? null
+          : lines[at == lines.length - 1 ? at - 1 : at + 1].key;
+      selection.selected = after;
+      unawaited(_cart.swipeRemove(line));
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  /// A key, from the keyboard itself: taken (true) when the screen used it.
+  bool _onHardwareKey(KeyEvent event) =>
+      _onKey(event) == KeyEventResult.handled;
+
+  KeyEventResult _onKey(KeyEvent event) {
+    // A computer only (Windows, Linux, macOS): a tablet keeps its touch
+    // behaviour, a keyboard clipped onto it included.
+    if (!mounted || event is KeyUpEvent) return KeyEventResult.ignored;
+    // Only the screen in front answers: never under a sheet or a dialog, nor
+    // from a tab behind another. Charge up in the panel, or a sheet in it,
+    // has the keys meanwhile.
+    if (!madarKeysAreFor(context, _keys) ||
+        _chargingInPanel ||
+        (_panelNav.currentState?.canPop() ?? false)) {
+      return KeyEventResult.ignored;
+    }
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.escape) {
+      if (_searching) {
+        _closeSearch();
+        return KeyEventResult.handled;
+      }
+      if (ref.read(selectedCartLineProvider(_tableId)) != null) {
+        ref.read(selectedCartLineProvider(_tableId).notifier).selected = null;
+        return KeyEventResult.handled;
+      }
+      return KeyEventResult.ignored;
+    }
+    // A field has the keyboard: its keys are its own (the search's Enter is
+    // its `onSubmitted`).
+    if (madarTyping()) return KeyEventResult.ignored;
+    final pressed = HardwareKeyboard.instance;
+    if (pressed.isControlPressed ||
+        pressed.isMetaPressed ||
+        pressed.isAltPressed) {
+      return KeyEventResult.ignored;
+    }
+    if (madarIsEnter(event) || key == LogicalKeyboardKey.f9) {
+      // Never twice from a held key.
+      if (event is! KeyRepeatEvent) unawaited(_terminal());
+      return KeyEventResult.handled;
+    }
+    final cart = _cartKey(event);
+    if (cart == KeyEventResult.handled) return cart;
+    // Anything printable is a search: letters and digits in any script.
+    final char = event.character;
+    if (char != null &&
+        char.length == 1 &&
+        char.trim().isNotEmpty &&
+        char.codeUnitAt(0) >= 0x20 &&
+        char != '+' &&
+        char != '-' &&
+        char != '=') {
+      _typeIntoSearch(char);
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
   }
 
   // ── quick-add ──────────────────────────────────────────────────────────────
@@ -411,10 +608,10 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
         ),
       ),
     );
-    // In Fast mode the choices stay up beside a cart that is still
+    // In the panel the choices stay up beside a cart that is still
     // in reach: the tap is done once they are shown, so the next tile or
     // line tap is taken (and replaces them) instead of waiting behind them.
-    if (_fast) {
+    if (_panel) {
       unawaited(pending.then(_afterItemSheet));
       return;
     }
@@ -438,8 +635,8 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
       draft: draft,
       anchors: _anchors,
     );
-    // Fast mode: shown in the panel is done (see [_openItemSheet]).
-    if (_fast) {
+    // In the panel: shown is done (see [_openItemSheet]).
+    if (_panel) {
       unawaited(shown);
       return;
     }
@@ -506,7 +703,7 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
       // Keep the copy's.
     }
     if (!mounted) return;
-    final inPanel = _fast;
+    final inPanel = _panel;
     if (inPanel) setState(() => _chargingInPanel = true);
     final ChargeOutcome? outcome;
     try {
@@ -570,9 +767,6 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
       ..listen(ticketTickProvider, (_, _) {
         unawaited(_notifier.loadOpenTickets());
       })
-      ..listen(connectivityPulseProvider, (_, _) {
-        unawaited(_notifier.syncFromStatus());
-      })
       // A sync (manual or a background pull) changed the catalogue: re-read the
       // menu so paths the sync just cached (step animations, photos) reach the
       // item sheet, and forget which items needed a sheet — a synced required
@@ -589,65 +783,158 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
         unawaited(_notifier.loadCatalog());
       });
 
+    // Back on this tab: the keys come back with it (another tab's field
+    // may have held the focus meanwhile).
+    final tabShown = MadarPages.watchTabShown(context);
+    if (tabShown && !_tabShown) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _claimKeys());
+    }
+    _tabShown = tabShown;
+
     final layout = MadarLayout.of(context);
-    final fast = _fastNow(context);
+    final wantsFast = ref.watch(sellLayoutProvider) == SellLayout.fast;
     final order = ref.watch(orderProvider);
     final cart = ref.watch(cartProvider(_tableId));
-    final header = orderHeaderFor(
-      bridge,
-      order,
-      cart,
-      dineIn: ref.watch(dineInProvider(_tableId)),
-      // The cart column (a tablet, Fast mode) carries its own Pickup /
-      // Dine in; on a phone the cart is a sheet, and the title is the only
-      // place the mode shows until it opens.
-      cartShowsMode: fast || layout.isTablet,
-    );
+    final dineIn = ref.watch(dineInProvider(_tableId));
     final counter =
         !order.isWaiter && _tableId == null && cartTicket(order, cart) == null;
     final drafts = order.drafts.length;
+    // 340 with the width to spare, 300 on a portrait or small tablet: the
+    // catalog keeps three columns.
+    final cartWidth = MadarRoom.of(context).cartColumnWidth;
+    final sideInsets = MediaQuery.paddingOf(context).horizontal;
 
-    final headerActions = <Widget>[
-      MadarGlyphTile(
+    // The page's OWN width decides whether the cart sits beside the menu:
+    // the window less the rail, which `MadarLayout` cannot see.
+    return LayoutBuilder(
+      builder: (context, page) {
+        final split =
+            layout.isTablet &&
+            Responsive.sellSplitFits(
+              page.maxWidth - sideInsets,
+              cartColumn: cartWidth,
+            );
+        _split = split;
+        final panel = _chargingInPanel || split;
+        // Fast: the cart first, the menu as category boxes, a tapped line
+        // opening to edit. Only where the cart is a column.
+        final fast = split && wantsFast;
+        final header = orderHeaderFor(
+          bridge,
+          order,
+          cart,
+          dineIn: dineIn,
+          // The cart column carries its own Pickup / Dine in; behind the bar
+          // the cart is a sheet, and the title is the only place the mode
+          // shows until it opens.
+          cartShowsMode: split,
+        );
+        // A place for the focus to rest in this screen (a search closed);
+        // the keys themselves come from the keyboard ([_onHardwareKey]).
+        return Focus(
+          focusNode: _keys,
+          autofocus: true,
+          child: _page(
+            context,
+            bridge: bridge,
+            header: header,
+            split: split,
+            panel: panel,
+            fast: fast,
+            counter: counter,
+            drafts: drafts,
+            cartWidth: cartWidth,
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _page(
+    BuildContext context, {
+    required MadarBridge bridge,
+    required ({String title, String? subtitle}) header,
+    required bool split,
+    required bool panel,
+    required bool fast,
+    required bool counter,
+    required int drafts,
+    required double cartWidth,
+  }) {
+    final searchTile = MadarKeyHint(
+      keys: 'A–Z',
+      child: MadarGlyphTile(
         glyph: _searching ? MadarGlyph.close : MadarGlyph.search,
         semanticLabel: bridge.tr(key: 'order.search'),
-        onTap: () => setState(() {
-          _searching = !_searching;
-          if (!_searching) _search.clear();
-        }),
+        onTap: () {
+          if (_searching) {
+            _closeSearch();
+          } else {
+            setState(() => _searching = true);
+          }
+        },
       ),
-      // Narrow hides the cart (and its parked strip) behind a sheet, so this
+    );
+    // The Sell tab beside its cart column has no page title (the cart
+    // carries Pickup / Dine in), so its header held only the search button:
+    // a ~72-point band across the whole width, the cart column pushed down
+    // under it, and while searching the field under that, until a 1366 x 768
+    // laptop's window at 125% cut Charge off at the foot (owner, 2026-12-09).
+    // There, search sits at the top of the menu column instead, beside the
+    // orders waiting to be handed over, and the cart starts at the top.
+    final compact = panel && header.title.isEmpty && !widget.pushed;
+    final headerActions = <Widget>[
+      searchTile,
+      // Behind its bar the cart (and its parked strip) is a sheet, so this
       // is that sheet's door — only with something parked.
-      if (counter && !layout.isTablet && drafts > 0)
+      if (counter && !split && drafts > 0)
         MadarButton(
           label: '$drafts',
           tooltip: orderWord(bridge, 'sell.parked'),
-          glyph: MadarGlyph.bag,
+          // Parking's own glyph, as on Park and the strip (the bag is Pickup).
+          glyph: MadarGlyph.pause,
           variant: MadarButtonVariant.secondary,
           size: MadarButtonSize.compact,
           onTap: () => unawaited(_openCartSheet()),
         ),
     ];
+    final searchField = MadarField(
+      controller: _search,
+      placeholder: bridge.tr(key: 'order.search'),
+      kind: MadarFieldKind.search,
+      glyph: MadarGlyph.search,
+      autofocus: true,
+      focusNode: _searchFocus,
+      // The first letter was typed before the field had the focus:
+      // selecting it would let the second one replace it.
+      selectAllOnFocus: false,
+      onChanged: (_) => setState(() {}),
+      // A computer's Enter. On a tablet the on-screen keyboard's own
+      // search key must not put an item in the cart.
+      onSubmitted: madarOnDesktop ? (_) => _addFirstMatch() : null,
+    );
     final headerBelow = _searching
-        ? MadarField(
-            controller: _search,
-            placeholder: bridge.tr(key: 'order.search'),
-            kind: MadarFieldKind.search,
-            glyph: MadarGlyph.search,
-            autofocus: true,
-            onChanged: (_) => setState(() {}),
-          )
+        ? searchField
         // The sync opening a till started, for its first minute: one line,
         // never in the way of selling.
         : const TillSyncStrip(headerOnly: true);
 
-    final catalog = MenuGrid(
+    final grid = MenuGrid(
       tableId: _tableId,
       query: _searching ? _search.text : null,
       onItemTap: (item, origin) => unawaited(_onTileTap(item, origin)),
       onItemLongPress: (item) => unawaited(_onTileLongPress(item)),
-      categoryBoxes: _fastNow(context),
+      categoryBoxes: fast,
+      flowStrip: !compact,
     );
+    final catalog = compact
+        ? _SellMenuTop(
+            searching: _searching,
+            searchTile: searchTile,
+            searchField: searchField,
+            grid: grid,
+          )
+        : grid;
 
     // As a tab body the shell's top bar above it already paid the top inset;
     // pushed it is the topmost thing and pays the inset itself.
@@ -661,53 +948,36 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
           safeTop: widget.pushed,
           width: MadarContentWidth.full,
           bodyInset: false,
-          title: header.title,
+          title: compact ? null : header.title,
           subtitle: header.subtitle,
           actions: headerActions,
           below: headerBelow,
           body: SafeArea(
             top: false,
-            child: fast
-                ? _FastSellBody(
+            child: panel
+                ? _PanelSellBody(
                     panelNav: _panelNav,
                     hostKey: _hostKey,
-                    cartWidth: MadarRoom.of(context).cartColumnWidth,
+                    cartWidth: cartWidth,
                     cartLocked: _chargingInPanel,
-                    backLabel: orderWord(ref.bridge, 'sell.back_to_menu'),
+                    // Fast: the cart first. Standard: the menu first.
+                    cartFirst: fast,
+                    backLabel: orderWord(bridge, 'sell.back_to_menu'),
                     catalog: catalog,
                     cart: SellCart(
                       tableId: _tableId,
                       onTerminal: () => unawaited(_terminal()),
                       onEditLine: (line) => unawaited(_editLine(line)),
-                      editOnSelect: true,
+                      editOnSelect: fast,
                     ),
                   )
-                : layout.isTablet
-                ? Row(
-                    children: [
-                      Expanded(child: catalog),
-                      const VerticalDivider(width: 1, thickness: 1),
-                      SizedBox(
-                        // 340 with the width to spare, 300 on a portrait or
-                        // small tablet — the catalog keeps three columns.
-                        width: MadarRoom.of(context).cartColumnWidth,
-                        child: SellCart(
-                          tableId: _tableId,
-                          onTerminal: () => unawaited(_terminal()),
-                          onEditLine: (line) => unawaited(_editLine(line)),
-                        ),
-                      ),
-                    ],
-                  )
-                : Column(
-                    children: [
-                      Expanded(child: catalog),
-                      SellBar(
-                        tableId: _tableId,
-                        onOpen: () => unawaited(_openCartSheet()),
-                        onTerminal: () => unawaited(_terminal()),
-                      ),
-                    ],
+                : _BarSellBody(
+                    catalog: catalog,
+                    bar: SellBar(
+                      tableId: _tableId,
+                      onOpen: () => unawaited(_openCartSheet()),
+                      onTerminal: () => unawaited(_terminal()),
+                    ),
                   ),
           ),
         ),
@@ -716,17 +986,117 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
   }
 }
 
-/// Fast mode's body: the cart on the start edge, then the menu in a
-/// panel that hosts this screen's sheets in place ([MadarPanelHost]). The
+/// The menu column's top in the side-by-side layout, where the page has no
+/// header (see `compact` in `_page`): the orders waiting to be handed over
+/// (or, while searching, the search field) and the search button on one row,
+/// then the sync line of a till just opened, then the menu.
+class _SellMenuTop extends StatelessWidget {
+  const _SellMenuTop({
+    required this.searching,
+    required this.searchTile,
+    required this.searchField,
+    required this.grid,
+  });
+
+  final bool searching;
+  final Widget searchTile;
+  final Widget searchField;
+  final Widget grid;
+
+  @override
+  Widget build(BuildContext context) {
+    final gutter = context.madarLayout.gutter;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          key: const ValueKey('sell-menu-top'),
+          padding: EdgeInsetsDirectional.fromSTEB(gutter, Space.md, gutter, 0),
+          child: Row(
+            spacing: Space.sm,
+            children: [
+              Expanded(child: searching ? searchField : const FlowStrip()),
+              searchTile,
+            ],
+          ),
+        ),
+        if (!searching)
+          Padding(
+            padding: EdgeInsetsDirectional.symmetric(horizontal: gutter),
+            child: const TillSyncStrip(headerOnly: true),
+          ),
+        Expanded(child: grid),
+      ],
+    );
+  }
+}
+
+/// A body shorter than this cannot pin the cart's bar under the menu: the
+/// keyboard up while searching on a phone turned sideways leaves it ~16
+/// points, and the bar alone is 73.
+const double kSellBarPinsAbove = 200;
+
+/// A phone's body (and a tablet's too narrow for the cart column): the menu,
+/// and the cart's bar pinned at its foot.
+///
+/// In a body under [kSellBarPinsAbove] the two scroll as one instead: the
+/// menu keeps the height there is, and the bar is under it, a scroll away.
+/// Pinned there, the bar overflowed the page.
+class _BarSellBody extends StatefulWidget {
+  const _BarSellBody({required this.catalog, required this.bar});
+
+  final Widget catalog;
+  final Widget bar;
+
+  @override
+  State<_BarSellBody> createState() => _BarSellBodyState();
+}
+
+class _BarSellBodyState extends State<_BarSellBody> {
+  /// The menu keeps its state (the open category, where it is scrolled to)
+  /// when the keyboard coming up moves it from one arrangement to the other.
+  final GlobalKey _menu = GlobalKey();
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, box) {
+        final menu = KeyedSubtree(key: _menu, child: widget.catalog);
+        if (box.maxHeight < kSellBarPinsAbove) {
+          return SingleChildScrollView(
+            child: Column(
+              children: [
+                SizedBox(height: box.maxHeight, child: menu),
+                widget.bar,
+              ],
+            ),
+          );
+        }
+        return Column(
+          children: [
+            Expanded(child: menu),
+            widget.bar,
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// A tablet's body, in both layouts: the cart beside the menu, and the menu in
+/// a panel that hosts this screen's sheets in place ([MadarPanelHost]). The
+/// cart is on the start edge in Fast mode ([cartFirst]) and at the end in
+/// Standard. The
 /// menu is the panel's first page; whatever opens over it (an item's
 /// choices, a combo, Charge, a note from the cart) is pushed on top and
 /// popped back to it.
-class _FastSellBody extends StatelessWidget {
-  const _FastSellBody({
+class _PanelSellBody extends StatelessWidget {
+  const _PanelSellBody({
     required this.panelNav,
     required this.hostKey,
     required this.cartWidth,
     required this.cartLocked,
+    required this.cartFirst,
     required this.catalog,
     required this.cart,
     required this.backLabel,
@@ -743,45 +1113,49 @@ class _FastSellBody extends StatelessWidget {
 
   /// Charge is up in the panel: the cart stays in view but takes no taps.
   final bool cartLocked;
+
+  /// The cart on the start edge (Fast mode); otherwise the menu comes first.
+  final bool cartFirst;
   final Widget catalog;
   final Widget cart;
 
   @override
   Widget build(BuildContext context) {
+    final cartColumn = SizedBox(
+      width: cartWidth,
+      child: _LockableCart(locked: cartLocked, cart: cart),
+    );
+    final menuPanel = Expanded(
+      child: ClipRect(
+        // The system back closes what the panel shows before it ever
+        // leaves the screen: the panel's navigator is nested, and the
+        // root one would otherwise take the gesture.
+        child: NavigatorPopHandler(
+          onPopWithResult: (_) => panelNav.currentState?.maybePop(),
+          child: Navigator(
+            key: panelNav,
+            // A page, not an initial route: the menu rebuilds with the
+            // screen (search, the cart's badges) under whatever is open.
+            pages: [
+              MaterialPage<void>(
+                key: const ValueKey('sell-menu'),
+                child: catalog,
+              ),
+            ],
+            onDidRemovePage: (_) {},
+          ),
+        ),
+      ),
+    );
+    const divider = VerticalDivider(width: 1, thickness: 1);
     return MadarPanelHost(
       navigatorKey: panelNav,
       backLabel: backLabel,
       child: Row(
         key: hostKey,
-        children: [
-          SizedBox(
-            width: cartWidth,
-            child: _LockableCart(locked: cartLocked, cart: cart),
-          ),
-          const VerticalDivider(width: 1, thickness: 1),
-          Expanded(
-            child: ClipRect(
-              // The system back closes what the panel shows before it ever
-              // leaves the screen: the panel's navigator is nested, and the
-              // root one would otherwise take the gesture.
-              child: NavigatorPopHandler(
-                onPopWithResult: (_) => panelNav.currentState?.maybePop(),
-                child: Navigator(
-                  key: panelNav,
-                  // A page, not an initial route: the menu rebuilds with the
-                  // screen (search, the cart's badges) under whatever is open.
-                  pages: [
-                    MaterialPage<void>(
-                      key: const ValueKey('sell-menu'),
-                      child: catalog,
-                    ),
-                  ],
-                  onDidRemovePage: (_) {},
-                ),
-              ),
-            ),
-          ),
-        ],
+        children: cartFirst
+            ? [cartColumn, divider, menuPanel]
+            : [menuPanel, divider, cartColumn],
       ),
     );
   }
@@ -906,10 +1280,15 @@ class MenuGrid extends ConsumerStatefulWidget {
     required this.onItemLongPress,
     this.query,
     this.categoryBoxes = false,
+    this.flowStrip = true,
     super.key,
   });
 
   final String? tableId;
+
+  /// The orders waiting to be handed over, over the menu. Off where the
+  /// screen puts the strip beside its search instead ([_SellMenuTop]).
+  final bool flowStrip;
 
   /// Fast mode: the categories as whole boxes that open into their items,
   /// with a back bar over the items, instead of the chip strip over every
@@ -932,8 +1311,64 @@ class _MenuGridState extends ConsumerState<MenuGrid> {
   Widget build(BuildContext context) {
     final layout = MadarLayout.of(context);
     final searching = widget.query != null;
+    final grid = _grid(context, layout, searching: searching);
+    if (searching || !widget.flowStrip) return grid;
+    // The order flow: orders not handed over yet, over the catalogue in both
+    // layouts. No room at all while the branch's switch is off or nothing
+    // waits (`FlowStrip`).
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        FlowStrip(
+          padding: EdgeInsetsDirectional.fromSTEB(
+            layout.gutter,
+            Space.md,
+            layout.gutter,
+            0,
+          ),
+        ),
+        Expanded(child: grid),
+      ],
+    );
+  }
+
+  Widget _grid(
+    BuildContext context,
+    MadarLayout layout, {
+    required bool searching,
+  }) {
+    // The open entry is one the row still holds: a category or a combined
+    // category a sync took away is no longer open.
+    final open = ref.watch(
+      orderProvider.select(
+        (s) =>
+            s.categoryRow.any((e) => e.id == _categoryId) ? _categoryId : null,
+      ),
+    );
+    // A combined category opens every item of its member categories, under a
+    // heading per category, instead of one category's grid.
+    final combined = ref.watch(
+      orderProvider.select((s) => s.combinedById(open) != null),
+    );
+    // `headings`: a grid of several categories puts each under its name
+    // (menu order); a combined category brings its own.
+    Widget items(String? categoryId, String query, {bool headings = false}) =>
+        combined && categoryId != null && query.isEmpty
+        ? _CombinedCatalog(
+            tableId: widget.tableId,
+            combinedId: categoryId,
+            onItemTap: widget.onItemTap,
+            onItemLongPress: widget.onItemLongPress,
+          )
+        : _Catalog(
+            tableId: widget.tableId,
+            categoryId: categoryId,
+            query: query,
+            headings: headings,
+            onItemTap: widget.onItemTap,
+            onItemLongPress: widget.onItemLongPress,
+          );
     if (widget.categoryBoxes && !searching) {
-      final open = _categoryId;
       if (open == null) {
         return _CategoryBoxes(onOpen: (id) => setState(() => _categoryId = id));
       }
@@ -945,15 +1380,7 @@ class _MenuGridState extends ConsumerState<MenuGrid> {
             onBack: () => setState(() => _categoryId = null),
           ),
           const MadarHairline(light: true),
-          Expanded(
-            child: _Catalog(
-              tableId: widget.tableId,
-              categoryId: open,
-              query: '',
-              onItemTap: widget.onItemTap,
-              onItemLongPress: widget.onItemLongPress,
-            ),
-          ),
+          Expanded(child: items(open, '')),
         ],
       );
     }
@@ -971,17 +1398,15 @@ class _MenuGridState extends ConsumerState<MenuGrid> {
               0,
             ),
             child: _CategoryChips(
-              selected: _categoryId,
+              selected: open,
               onSelect: (id) => setState(() => _categoryId = id),
             ),
           ),
         Expanded(
-          child: _Catalog(
-            tableId: widget.tableId,
-            categoryId: searching ? null : _categoryId,
-            query: widget.query ?? '',
-            onItemTap: widget.onItemTap,
-            onItemLongPress: widget.onItemLongPress,
+          child: items(
+            searching ? null : open,
+            widget.query ?? '',
+            headings: !searching,
           ),
         ),
       ],
@@ -989,7 +1414,8 @@ class _MenuGridState extends ConsumerState<MenuGrid> {
   }
 }
 
-/// All · the categories, as chips in a horizontal strip.
+/// All · the category row, as chips in a horizontal strip: the combined
+/// categories first, then the categories (the core's order).
 class _CategoryChips extends ConsumerWidget {
   const _CategoryChips({required this.selected, required this.onSelect});
 
@@ -999,7 +1425,16 @@ class _CategoryChips extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final bridge = ref.bridge;
+    final row = ref.watch(orderProvider.select((s) => s.categoryRow));
     final categories = ref.watch(orderProvider.select((s) => s.categories));
+    final combined = ref.watch(
+      orderProvider.select((s) => s.combinedCategories),
+    );
+    String label(CategoryRowEntryView e) =>
+        (e.kind == kRowCombined
+            ? combined.where((c) => c.id == e.id).firstOrNull?.name
+            : categories.where((c) => c.id == e.id).firstOrNull?.name) ??
+        '';
     return SizedBox(
       height: Metrics.chipHeight,
       child: ListView(
@@ -1010,12 +1445,13 @@ class _CategoryChips extends ConsumerWidget {
             selected: selected == null,
             onTap: () => onSelect(null),
           ),
-          for (final c in categories.where((c) => c.isActive)) ...[
+          for (final e in row) ...[
             const SizedBox(width: Space.sm),
             MadarChip(
-              label: c.name,
-              selected: selected == c.id,
-              onTap: () => onSelect(c.id),
+              key: ValueKey('${e.kind}-chip-${e.id}'),
+              label: label(e),
+              selected: selected == e.id,
+              onTap: () => onSelect(e.id),
             ),
           ],
         ],
@@ -1024,8 +1460,15 @@ class _CategoryChips extends ConsumerWidget {
   }
 }
 
-/// Fast mode's front page: every active category as a box — its monogram on
-/// a wash of its colour, its name, how many items it holds. A tap opens it.
+/// Fast mode's front page: every active category as a box — its picture (or
+/// its monogram on a wash of its colour), its name, how many items it holds.
+/// A tap opens it.
+///
+/// The picture is the one the SERVER resolved for the category (the shop's
+/// pick or upload, the automatic match, one of its items' pictures) as the
+/// core found it on this device: the catalogue's art by kind, drawn from the
+/// core with no network, or a file already downloaded. A category with no
+/// picture, or one whose file is not here yet, is the box it always was.
 class _CategoryBoxes extends ConsumerWidget {
   const _CategoryBoxes({required this.onOpen});
 
@@ -1037,13 +1480,15 @@ class _CategoryBoxes extends ConsumerWidget {
     final notifier = ref.read(orderProvider.notifier);
     final layout = MadarLayout.of(context);
     final loading = ref.watch(orderProvider.select((s) => s.isLoadingCatalog));
-    final categories = ref.watch(
-      orderProvider.select(
-        (s) => s.categories.where((c) => c.isActive).toList(growable: false),
-      ),
+    // The row in the core's order: a combined category (one box that opens
+    // the items of several categories) first, then every category that is on.
+    final row = ref.watch(orderProvider.select((s) => s.categoryRow));
+    final categories = ref.watch(orderProvider.select((s) => s.categories));
+    final combined = ref.watch(
+      orderProvider.select((s) => s.combinedCategories),
     );
     final items = ref.watch(orderProvider.select((s) => s.menuItems));
-    if (!loading && categories.isEmpty) {
+    if (!loading && row.isEmpty) {
       return EmptyState(
         icon: 'tray',
         title: bridge.tr(key: 'order.empty'),
@@ -1065,17 +1510,36 @@ class _CategoryBoxes extends ConsumerWidget {
         mainAxisSpacing: kSellTileGap,
         crossAxisSpacing: kSellTileGap,
       ),
-      itemCount: categories.length,
+      itemCount: row.length,
       itemBuilder: (context, i) {
-        final c = categories[i];
+        final entry = row[i];
+        if (entry.kind == kRowCombined) {
+          final k = combined.where((c) => c.id == entry.id).firstOrNull;
+          if (k == null) return const SizedBox.shrink();
+          final kind = k.imageCatalogKey;
+          return _CategoryBox(
+            key: ValueKey('combined-box-${k.id}'),
+            name: k.name,
+            count: '${k.itemCount} $itemsWord',
+            accent: hexColor(notifier.categoryStyle(k.name, dark: dark).accent),
+            art: kind == null ? null : notifier.categoryArt(kind),
+            imagePath: k.localImagePath,
+            onTap: () => onOpen(k.id),
+          );
+        }
+        final c = categories.where((c) => c.id == entry.id).firstOrNull;
+        if (c == null) return const SizedBox.shrink();
         final count = items
             .where((it) => it.isActive && it.categoryId == c.id)
             .length;
+        final kind = c.imageCatalogKey;
         return _CategoryBox(
           key: ValueKey('category-box-${c.id}'),
           name: c.name,
           count: '$count $itemsWord',
           accent: hexColor(notifier.categoryStyle(c.name, dark: dark).accent),
+          art: kind == null ? null : notifier.categoryArt(kind),
+          imagePath: c.localImagePath,
           onTap: () => onOpen(c.id),
         );
       },
@@ -1094,6 +1558,8 @@ class _CategoryBox extends StatelessWidget {
     required this.count,
     required this.accent,
     required this.onTap,
+    this.art,
+    this.imagePath,
     super.key,
   });
 
@@ -1101,6 +1567,14 @@ class _CategoryBox extends StatelessWidget {
   final String count;
   final Color accent;
   final VoidCallback onTap;
+
+  /// The catalogue art of the category's kind (SVG text), when its picture
+  /// is the catalogue's.
+  final String? art;
+
+  /// The file of its picture (the shop's upload, or an item's), when that is
+  /// what it shows and the file is on this device.
+  final String? imagePath;
 
   @override
   Widget build(BuildContext context) {
@@ -1140,54 +1614,179 @@ class _CategoryBox extends StatelessWidget {
                   ),
                 ),
               ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Container(
-                    width: 44,
-                    height: 44,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: wash,
-                      borderRadius: BorderRadius.circular(Radii.control),
-                    ),
-                    child: Text(
-                      monogram(name),
-                      style: MadarType.title.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: accent,
+              LayoutBuilder(
+                builder: (context, box) {
+                  final nameStyle = MadarType.title.copyWith(
+                    color: colors.textPrimary,
+                  );
+                  final countStyle = MadarType.bodySm.copyWith(
+                    color: colors.textSecondary,
+                  );
+                  // The name takes two lines only where they fit: the square
+                  // above gives way to them (see below), but no further than
+                  // [_CategoryPicture.minSide]. In the narrowest panel a box
+                  // is 130 wide and a two-word name ("مشروبات ساخنة") takes
+                  // two lines over a 36 square; past the floor it would keep
+                  // one line and its ellipsis instead.
+                  double tall(String text, TextStyle style, int lines) {
+                    final painter = TextPainter(
+                      text: TextSpan(
+                        text: text,
+                        style: DefaultTextStyle.of(context).style.merge(style),
                       ),
-                    ),
-                  ),
-                  Column(
+                      textDirection: Directionality.of(context),
+                      textScaler: MediaQuery.textScalerOf(context),
+                      maxLines: lines,
+                    )..layout(maxWidth: box.maxWidth);
+                    final height = painter.height;
+                    painter.dispose();
+                    return height;
+                  }
+
+                  final twoLines =
+                      _CategoryPicture.minSide +
+                          tall(name, nameStyle, 2) +
+                          tall(count, countStyle, 1) <=
+                      box.maxHeight;
+                  return Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      MadarClippedText(
-                        name,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: MadarType.title.copyWith(
-                          color: colors.textPrimary,
+                      // The square gives way before the words do: a name on
+                      // two lines leaves it a few points short of its 44, and
+                      // it shrinks to fit rather than push the count out of
+                      // the box.
+                      Flexible(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: AlignmentDirectional.topStart,
+                          child: _CategoryPicture(
+                            name: name,
+                            accent: accent,
+                            wash: wash,
+                            art: art,
+                            imagePath: imagePath,
+                          ),
                         ),
                       ),
-                      Text(
-                        count,
-                        maxLines: 1,
-                        style: MadarType.bodySm.copyWith(
-                          color: colors.textSecondary,
-                        ),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          MadarClippedText(
+                            name,
+                            maxLines: twoLines ? 2 : 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: nameStyle,
+                          ),
+                          Text(count, maxLines: 1, style: countStyle),
+                        ],
                       ),
                     ],
-                  ),
-                ],
+                  );
+                },
               ),
             ],
           ),
         ),
       ),
     );
+  }
+}
+
+/// The square at the top of a category box: the category's picture, in the
+/// place and at the size its monogram has, so a box with a picture and one
+/// without are the same box and the name under it never moves.
+///
+/// Catalogue art is drawn in the category's own colour on its wash. A photo
+/// (the shop's upload, an item's picture) fills the square. Anything that
+/// fails to draw — a file gone from disk, text that is not a picture — is the
+/// monogram, exactly as a category with no picture shows it.
+class _CategoryPicture extends StatelessWidget {
+  const _CategoryPicture({
+    required this.name,
+    required this.accent,
+    required this.wash,
+    this.art,
+    this.imagePath,
+  });
+
+  final String name;
+  final Color accent;
+  final Color wash;
+  final String? art;
+  final String? imagePath;
+
+  /// The square's side: the monogram's, since the first build of the boxes.
+  static const double side = 44;
+
+  /// The least the square shrinks to for a name on two lines: under this a
+  /// picture stops reading as one, and the name keeps to one line instead.
+  static const double minSide = 32;
+
+  @override
+  Widget build(BuildContext context) {
+    final monogramTile = Container(
+      key: const ValueKey('category-monogram'),
+      width: side,
+      height: side,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: wash,
+        borderRadius: BorderRadius.circular(Radii.control),
+      ),
+      child: Text(
+        monogram(name),
+        style: MadarType.title.copyWith(
+          fontWeight: FontWeight.w700,
+          color: accent,
+        ),
+      ),
+    );
+    if (art case final svg?) {
+      return Container(
+        key: const ValueKey('category-art'),
+        width: side,
+        height: side,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: wash,
+          borderRadius: BorderRadius.circular(Radii.control),
+        ),
+        child: MadarCategoryArt(
+          svg: svg,
+          color: accent,
+          size: 30,
+          fallback: Text(
+            monogram(name),
+            style: MadarType.title.copyWith(
+              fontWeight: FontWeight.w700,
+              color: accent,
+            ),
+          ),
+        ),
+      );
+    }
+    if (imagePath case final path?) {
+      return ClipRRect(
+        key: const ValueKey('category-photo'),
+        borderRadius: BorderRadius.circular(Radii.control),
+        child: SizedBox.square(
+          dimension: side,
+          child: Image(
+            image: ResizeImage(
+              FileImage(File(path)),
+              width: (side * MediaQuery.devicePixelRatioOf(context)).round(),
+            ),
+            fit: BoxFit.cover,
+            // The picture stands for a name that is written beside it.
+            excludeFromSemantics: true,
+            errorBuilder: (_, _, _) => monogramTile,
+          ),
+        ),
+      );
+    }
+    return monogramTile;
   }
 }
 
@@ -1203,16 +1802,21 @@ class _CategoryBar extends ConsumerWidget {
     final colors = context.madarColors;
     final bridge = ref.bridge;
     final layout = MadarLayout.of(context);
+    // A combined category says its own name and how many items it opens.
     final name = ref.watch(
       orderProvider.select(
-        (s) => s.categories.where((c) => c.id == categoryId).firstOrNull?.name,
+        (s) =>
+            s.combinedById(categoryId)?.name ??
+            s.categories.where((c) => c.id == categoryId).firstOrNull?.name,
       ),
     );
     final count = ref.watch(
       orderProvider.select(
-        (s) => s.menuItems
-            .where((i) => i.isActive && i.categoryId == categoryId)
-            .length,
+        (s) =>
+            s.combinedById(categoryId)?.itemCount ??
+            s.menuItems
+                .where((i) => i.isActive && i.categoryId == categoryId)
+                .length,
       ),
     );
     return Padding(
@@ -1255,6 +1859,28 @@ class _CategoryBar extends ConsumerWidget {
   }
 }
 
+/// The items the menu shows for a category and a search: active, in the
+/// category (null: every one), matching the words typed by name or
+/// description, in the menu's order. The grid and the keyboard's "Enter adds
+/// the first match" read the same list.
+List<MenuItemView> menuItemsMatching(
+  List<MenuItemView> items, {
+  String? categoryId,
+  String query = '',
+}) {
+  final q = query.trim().toLowerCase();
+  return items
+      .where(
+        (i) =>
+            i.isActive &&
+            (categoryId == null || i.categoryId == categoryId) &&
+            (q.isEmpty ||
+                i.name.toLowerCase().contains(q) ||
+                (i.description?.toLowerCase().contains(q) ?? false)),
+      )
+      .toList(growable: false);
+}
+
 /// The tile grid, filtered by category and search.
 class _Catalog extends ConsumerWidget {
   const _Catalog({
@@ -1263,11 +1889,16 @@ class _Catalog extends ConsumerWidget {
     required this.query,
     required this.onItemTap,
     required this.onItemLongPress,
+    this.headings = false,
   });
 
   final String? tableId;
   final String? categoryId;
   final String query;
+
+  /// Whether a grid of several categories puts each under its name
+  /// (menu_sections.dart). The menu itself does; a search does not.
+  final bool headings;
 
   /// `origin` is the tapped tile's on-screen center — the add-to-cart
   /// flight's launch point, so it has to come from whichever tile was
@@ -1323,19 +1954,13 @@ class _Catalog extends ConsumerWidget {
     final items = ref.watch(orderProvider.select((s) => s.menuItems));
     final cartLines = ref.watch(cartProvider(tableId).select((c) => c.lines));
     final categories = ref.watch(orderProvider.select((s) => s.categories));
-    final q = query.trim().toLowerCase();
-    final visible = items
-        .where(
-          (i) =>
-              i.isActive &&
-              (categoryId == null || i.categoryId == categoryId) &&
-              (q.isEmpty ||
-                  i.name.toLowerCase().contains(q) ||
-                  (i.description?.toLowerCase().contains(q) ?? false)),
-        )
-        .toList(growable: false);
+    final visible = menuItemsMatching(
+      items,
+      categoryId: categoryId,
+      query: query,
+    );
     if (visible.isEmpty) {
-      if (q.isNotEmpty) {
+      if (query.trim().isNotEmpty) {
         return EmptyState(
           icon: 'magnifyingglass',
           lottieAsset: 'no_results',
@@ -1355,30 +1980,49 @@ class _Catalog extends ConsumerWidget {
     String categoryName(String? id) =>
         categories.where((c) => c.id == id).firstOrNull?.name ?? '';
     final dark = Theme.of(context).brightness == Brightness.dark;
+    Widget tile(MenuItemView item) {
+      final cat = categoryName(item.categoryId);
+      return SellTile(
+        item: item,
+        currency: currency,
+        inCart: inCart(item.id),
+        accent: hexColor(
+          notifier
+              .categoryStyle(cat.isEmpty ? item.name : cat, dark: dark)
+              .accent,
+        ),
+        badge: item.kind == 'combo' ? bridge.tr(key: 'combo.badge') : null,
+        onTap: (origin) => onItemTap(item, origin),
+        onLongPress: () => onItemLongPress(item),
+      );
+    }
+
+    // Every category at once ("All", not a search): each category's items
+    // under a small heading with its name (menu_sections.dart). The order is
+    // the core's; one category alone, or a search, is the plain grid.
+    final sections = headings && categoryId == null
+        ? menuSections(
+            items: visible,
+            categories: categories,
+            otherTitle: orderWord(bridge, 'sell.other_items'),
+          )
+        : const <MenuSection>[];
     return LayoutBuilder(
-      builder: (context, c) => GridView.builder(
-        key: PageStorageKey('sell-${categoryId ?? 'all'}'),
-        padding: padding,
-        gridDelegate: delegateFor(c.maxWidth),
-        itemCount: visible.length,
-        itemBuilder: (context, i) {
-          final item = visible[i];
-          final cat = categoryName(item.categoryId);
-          return SellTile(
-            item: item,
-            currency: currency,
-            inCart: inCart(item.id),
-            accent: hexColor(
-              notifier
-                  .categoryStyle(cat.isEmpty ? item.name : cat, dark: dark)
-                  .accent,
+      builder: (context, c) => sections.length > 1
+          ? SectionedMenuGrid(
+              storageKey: const PageStorageKey('sell-all'),
+              padding: padding,
+              gridDelegate: delegateFor(c.maxWidth),
+              sections: sections,
+              tileBuilder: tile,
+            )
+          : GridView.builder(
+              key: PageStorageKey('sell-${categoryId ?? 'all'}'),
+              padding: padding,
+              gridDelegate: delegateFor(c.maxWidth),
+              itemCount: visible.length,
+              itemBuilder: (context, i) => tile(visible[i]),
             ),
-            badge: item.kind == 'combo' ? bridge.tr(key: 'combo.badge') : null,
-            onTap: (origin) => onItemTap(item, origin),
-            onLongPress: () => onItemLongPress(item),
-          );
-        },
-      ),
     );
   }
 }
@@ -1552,11 +2196,16 @@ class SellTileName extends StatelessWidget {
       builder: (context, c) {
         var style = base;
         final words = name.split(RegExp(r'\s+')).where((w) => w.isNotEmpty);
+        // Measured as the name is drawn: the ambient style under the tile's
+        // own. Material's adds a quarter point of tracking a letter, which
+        // the bare style does not carry, so "Cappuccino" measured to fit a
+        // 107-wide tile and then broke as "Cappuccin / o".
+        final ambient = DefaultTextStyle.of(context).style;
         double widest(TextStyle st) {
           var w = 0.0;
           for (final word in words) {
             final painter = TextPainter(
-              text: TextSpan(text: word, style: st),
+              text: TextSpan(text: word, style: ambient.merge(st)),
               textDirection: direction,
               textScaler: scaler,
               maxLines: 1,

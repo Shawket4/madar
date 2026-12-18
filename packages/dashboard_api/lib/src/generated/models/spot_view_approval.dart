@@ -10,6 +10,8 @@ class SpotViewApproval {
     required this.approverId,
     required this.capability,
     required this.id,
+    this.token,
+    this.explicitNulls = const {},
   });
 
   factory SpotViewApproval.fromJson(
@@ -18,6 +20,7 @@ class SpotViewApproval {
     approverId: decString(json['approver_id'], 'SpotViewApproval.approver_id'),
     capability: decString(json['capability'], 'SpotViewApproval.capability'),
     id: decString(json['id'], 'SpotViewApproval.id'),
+    token: decStringN(json['token'], 'SpotViewApproval.token'),
   );
 
   final String approverId;
@@ -27,10 +30,19 @@ class SpotViewApproval {
 
   final String id;
 
+  /// The server's token for it (`POST /auth/approver`): required live since
+  /// the sweep 2026-12-11 (`authz::approval`).
+  final String? token;
+
+  /// Wire names of optional fields to send as an explicit `null` when unset
+  /// (a PATCH that clears a value). Unset optional fields are omitted.
+  final Set<String> explicitNulls;
+
   Map<String, Object?> toJson() => <String, Object?>{
     'approver_id': approverId,
     'capability': capability,
     'id': id,
+    if (token != null || explicitNulls.contains('token')) 'token': token,
   };
 
   @override

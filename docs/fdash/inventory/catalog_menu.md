@@ -74,6 +74,10 @@ window focus**, mutations never retried.
 | asset job poll | GET `/assets/jobs/{jobId}` (custom, every 3 s for ≤60 s) |
 | createCategory / updateCategory / deleteCategory | POST `/categories` / PATCH `/categories/{id}` / DELETE `/categories/{id}` |
 | reorderCategories | PUT `/categories/order` |
+| listCategoryImages | GET `/category-images` (the built-in picture library) |
+| getCategoryImageArt | GET `/category-images/{key}.svg` (public; the web loads it as an image address, Flutter reads it through the transport) |
+| setCategoryImage / clearCategoryImage | PUT / DELETE `/categories/{id}/image` |
+| uploadCategoryImage | POST `/uploads/categories/{categoryId}` (multipart, field `image`) |
 | listGroups | GET `/modifier-groups?org_id[&include_inactive=true]` |
 | createGroup / patchGroup / deleteGroup | POST `/modifier-groups` / PATCH `/modifier-groups/{gid}` / DELETE `/modifier-groups/{gid}` |
 | getGroupUsage | GET `/modifier-groups/{gid}/usage` |
@@ -101,7 +105,7 @@ window focus**, mutations never retried.
 | § | Page | Rows |
 |---|---|---|
 | 0 | Area-wide | MENU-AREA-001 – 014 |
-| 1 | `/menu/items` Menu (items, add-ons, categories + their dialogs) | MENU-ITEMS-001 – 115 |
+| 1 | `/menu/items` Menu (items, add-ons, categories + their dialogs) | MENU-ITEMS-001 – 122 |
 | 2 | Recipe builder (`features/recipes`, inside the item dialog and the add-on recipe dialog) | MENU-RCP-001 – 023 |
 | 3 | `/menu/items/$itemId` Menu Studio | MENU-STUDIO-001 – 113 |
 | 4 | `/menu/groups` Choice groups (+ group editor, usage dialog) | MENU-GRP-001 – 050 |
@@ -111,7 +115,7 @@ window focus**, mutations never retried.
 | 8 | Formatting and browser-side computations | – |
 | 9 | Missing i18n keys | – |
 | 10 | Shared pieces | – |
-| | **Total** | **382 rows** (361 + 21 critic) |
+| | **Total** | **389 rows** (361 + 21 critic + 7 added with later features: MENU-ITEMS-116 – 122) |
 
 ---
 
@@ -328,7 +332,25 @@ window focus**, mutations never retried.
 | MENU-ITEMS-113 | (critic) Add-on dialog, edit: the disabled Group select is filled only once the groups read returns. Saving before that (or after that read fails) fails validation: "This field is required" under the DISABLED Group select, nothing written. Create in an org with no shared group: the select is empty and only a person with `menu.items.edit` gets the "New group" way out. | GET `/modifier-groups?org_id` | — | `common.requiredField` | `addon-dialog.tsx:62-66, 75, 100-104, 155, 173` |
 | MENU-ITEMS-114 | (critic) Non-visible read: on mount the page reads the org's public brand for the export logo only (`useExportLogo`): `custom_branding` true → the workbook logo is the org's `logo_url`; otherwise (or while loading / on failure, no retry) Madar's own logo. | GET `/public/orgs/brand?org_id` (usePublicOrgBrand, stale 5 min) | — | – | `menu-items-page.tsx:110, 330-332`; `src/hooks/use-export-logo.ts`; `src/features/public-shell/use-brand.ts:87-115`; `excel.ts:373` |
 | MENU-ITEMS-115 | (critic) Arabic-name payloads differ by editor; copy them exactly: the category, item and add-on DIALOGS send `name_translations: {ar}` only when the Arabic box is non-empty and OMIT the field otherwise (create and edit; the item dialog does the same for `description_translations`); the studio sends `{}` when empty (MENU-STUDIO-015); the group editor sends `{...existing, ar: <text or "">}` on edit and `{}`/`{ar}` on create (group and options). For menu items and categories the server MERGES translations (and backfills missing languages), so emptying the Arabic box never removes a stored Arabic name there. | POST/PATCH `/categories`, `/menu-items`; POST `/modifier-groups/{gid}/options`; PATCH `/modifier-options/{oid}` | — | `bilingualField.arabicLabel` | `category-dialog.tsx:82-91`; `menu-item-dialog.tsx:190-196`; `addon-dialog.tsx:112-129`; `menu-studio-page.tsx:391-399`; `group-editor-dialog.tsx:206, 221, 254, 267`; backend `MadarRust/src/menu/handlers.rs:727-733, 1379-1391` |
+| MENU-ITEMS-116 | Recipe export. With `recipes.read` (the plan ceiling included) the Export control reads "Export" and is a menu: "Menu (Excel)" (the MENU-ITEMS-029..032 workbook, unchanged), a rule, the heading "Recipes", then "Recipes with costs (Excel)" (`Madar-Recipes-YYYY-MM-DD.xlsx`: a sheet of tables, one per item, sizes across and ingredients down, grouped by category in menu order, then Uncategorised, then a "No recipe yet" list; cost / price / food cost rows under each table, the steps as a caption; plus an "Ingredient lines" sheet), "Recipe cards, no costs (Excel)" (`Madar-Recipe-Cards-…`: the same tables, no money) and "Recipe lines (CSV)" (`Madar-Recipe-Lines-….csv`, the lines sheet). Without the capability the control is the plain "Export Excel" button. ONE read following the grid's category / search / recipe filter, marked as an export; every figure is the server's. Success toast "Exported {{count}} recipes" (the book's items; rows for the CSV). | GET `/recipes/book?org_id&category_id&search&has_recipe` (`X-Madar-Export: 1`) | `recipes.read` | `recipeBook.*`, `nav.recipes` | `menu-items-page.tsx` (`handleRecipeExport`, the ExportButton props); `recipe-book.ts`; `recipe-book-export.ts`; `excel.ts` (`buildBlockSheet`); `export-button.tsx` |
 
+
+### 1k. Category picture (`category-picture.tsx`, `category-image-field.tsx`; on the Categories tab and inside the category dialog)
+
+Added with smart category images (web `feat/category-images`, backend v1.36.0). The server resolves which picture a
+category shows and says why: `Category.resolved_image = {source, catalog_key?, matched_by?, item_id?, url?}` with
+`source` one of `override_catalog` (the shop's pick from the library), `override_upload` (its own picture), `matched`
+(the automatic match, `matched_by` `name` or `items`), `item` (one of its items' pictures), `none`. The client never
+matches anything itself.
+
+| id | behaviour | API call | gate | i18n keys | web source |
+|---|---|---|---|---|---|
+| MENU-ITEMS-117 | The category tile (card 44 px, reorder row 36 px) shows the resolved picture in place of MENU-ITEMS-059's asset tile (a row without `resolved_image`, from a server before the feature, keeps that tile): a library drawing (`override_catalog` / `matched` with a `catalog_key` and a `url`) in the page's ink, 28 px (24 px in the reorder row); a photograph (`override_upload` / `item` with a `url`) cropped to the tile; otherwise the Tag icon (`none`, no `url`, a picture that does not load, a source this build does not know). | GET `/categories?org_id` listCategories (`resolved_image`); the drawing from `resolved_image.url` | — | – | `category-picture.tsx` (`categoryPictureKind`, `CategoryPicture`); `menu-items-page.tsx`, `category-reorder-list.tsx` |
+| MENU-ITEMS-118 | Category dialog, edit only: a "Picture" section under Active. A 64 px tile with the resolved picture (drawing 40 px; Image icon when none), a status line saying why, and the hint "Shown on the till's category boxes.". The status line: "Your picture is being prepared…" while an upload's job runs; "No picture yet" when nothing is drawn; "Chosen by you" for `override_catalog` / `override_upload`; "From an item in this category" for `item`; "Picked automatically from the items in it" for `matched_by: items`; else "Picked automatically from the name". The section reads the category's row from the categories list, not from the row the dialog was opened with, so it follows every write below. Create mode shows no section, only "A picture is picked automatically once the category is saved. You can change it then.". | — | — | `menu.categoryImage.title`, `.hint`, `.processing`, `.none`, `.chosen`, `.fromItem`, `.matchedItems`, `.matchedName`, `.afterSave` | `category-image-field.tsx` (`CategoryImageField`); `category-dialog.tsx` |
+| MENU-ITEMS-119 | "Choose from the library" (outline) opens and closes a panel inside the section: a search box "Search pictures" over a grid (listbox "Picture library", height capped, scrolls) of every kind: its drawing and its name in the UI language (`name_translations[lang]`, else `name`). The kind the category shows now (`catalog_key` of an `override_catalog` / `matched` picture) is marked selected (ink edge, tick). Loading: a spinner. Nothing found: "No picture matches". The search folds both sides (lower case; Arabic vowel marks and tatweel dropped, every alef form → ا, ة → ه, ى → ي; spaces collapsed) and looks in the name, the key with `_` as spaces, and every translation, so an Arabic word finds a kind in the English UI. The search starts empty each time the panel opens. | GET `/category-images` listCategoryImages | — | `menu.categoryImage.choose`, `.library`, `.search`, `.noResults` | `category-image-field.tsx` (`CategoryImageLibrary`, `foldForSearch`, `kindName`) |
+| MENU-ITEMS-120 | Picking a kind writes at once (not with Save): the panel is busy (no second pick), then the catalog is invalidated and the panel closes; the section then reads "Chosen by you". A refusal → toast.error(server), the panel stays open. | PUT `/categories/{id}/image` setCategoryImage `{catalog_key}` | — | – | `category-image-field.tsx` (`pick`) |
+| MENU-ITEMS-121 | "Upload your own" (outline; spinner while sending, disabled while a job runs) asks for a PNG / JPEG / WebP. Not an image → "Selected file must be an image"; over 5 MB → "Image size exceeds 5MB limit"; both under the buttons, nothing sent. Otherwise it uploads at once, closes the library panel and invalidates the catalog. A `processing` answer with a job is followed every 3 s (spinner in the tile, the status line of MENU-ITEMS-118): `done` → invalidate (the section reads "Chosen by you" with the photograph); `failed` → the job's `error`, else "The image could not be processed", under the buttons. A refused upload → the server's words under the buttons. An upload replaces a pick (the server clears `image_catalog_key`). | POST `/uploads/categories/{categoryId}` uploadCategoryImage; GET `/assets/jobs/{jobId}` | — | `menu.categoryImage.upload`, `uploader.notAnImage`, `uploader.tooLarge`, `uploader.processingFailed` | `category-image-field.tsx` (`upload`, `useAssetJob`) |
+| MENU-ITEMS-122 | "Back to automatic" (ghost, spinner while pending) shows only for `override_catalog` / `override_upload`: it drops the pick and the shop's own picture, invalidates the catalog, and the section shows the automatic picture and its reason again. A refusal → toast.error(server). | DELETE `/categories/{id}/image` clearCategoryImage | — | `menu.categoryImage.automatic` | `category-image-field.tsx` (`clear`) |
 
 ---
 
@@ -907,6 +929,32 @@ are valid"; `excel.generating` "Gathering data…"; `uploader.choose` "Choose Im
 `uploader.tooLarge` "Image size exceeds 5MB limit"; `recipes.builder.margin` "margin".
 
 ---
+
+## 9b. `/menu/combined` Combined categories (POS only)
+
+Web reference for this section: MadarDashboard branch `feat/combined-categories` @ `488fa7b1`,
+`src/features/menu/combined/**`. Nav leaf "Combined categories" (`nav.combinedCategories`, cap
+`menu.categories.read`, module `pos`), second in Catalog ▸ Menu. Every order, hidden flag, name and till
+preview comes from madar-shared (`madar_catalog::combined`: web wasm `rule.ts`, Flutter dashboard bridge
+`combinedListed` / `combinedShown`); nothing is sorted or filtered in the page. Strings: `menu.combined.*`.
+
+| id | behaviour | API call | gate |
+|---|---|---|---|
+| MENU-CMB-001 | All branches: the organisation's list in the rule's order; each row its name, its member categories, "On the till: N items in M categories", "Hidden at N branch(es)"; a branch's own never listed. | GET /combined-categories?org_id listCombinedCategories | `menu.categories.read` |
+| MENU-CMB-002 | One the till will not show: "Not shown on the till" + why (no categories yet / nothing on sale); a switched-off member stays listed as "(off)" and is not counted. | — | read |
+| MENU-CMB-003 | Reorder (drag by the handle, or Move up / Move down): the rows move at once, every id of the scope is sent once, toast "Changes saved", the list is re-read. | PUT /combined-categories/order reorderCombinedCategories | `menu.categories.edit` |
+| MENU-CMB-004 | A refused reorder puts the rows back; toast with the server's words. | same | edit |
+| MENU-CMB-005 | Delete asks first ("Delete {{name}}?"); then deletes, toasts, re-reads only the list. A refusal toasts the server's words and keeps the row. | DELETE /combined-categories/{id} deleteCombinedCategory | `menu.categories.delete` |
+| MENU-CMB-006 | A branch in scope: "From the organisation" (each with a show/hide switch, no edit or delete) then "Only at {{branch}}" (its own; add, edit, reorder, delete). Another branch's own never shows. One list read whatever the branch. | GET /combined-categories | read (asked AT the branch for writes) |
+| MENU-CMB-007 | The switch hides one of the organisation's at this branch, or shows it again; a refusal leaves the switch where it was. | PUT / DELETE /combined-categories/{id}/hidden-branches/{branch_id} hideCombinedCategory / showCombinedCategory | edit |
+| MENU-CMB-008 | A branch's own list reorders with `branch_id` in the body. | PUT /combined-categories/order | edit |
+| MENU-CMB-009 | States: three skeleton rows while loading; the failure words + Retry; empty state with Add (at a branch with no organisation ones: "Switch to All branches to add one"). | GET /combined-categories | read |
+| MENU-CMB-010 | Gating: Add follows `create`; handle, arrows, Edit and the switch follow `edit`; Delete follows `delete`; at a branch the capabilities are the ones held at that branch. | GET /authz/me?branch_id | as listed |
+| MENU-CMB-011 | No organisation in scope: "Select an organization to manage its menu"; nothing is requested. | — | — |
+| MENU-CMB-012 | Prefetch: pointing at the sidebar row warms the list, the menu items, the categories and the picture library; opening the page asks nothing more. | the page's reads | read |
+| MENU-CMB-013 | Arabic: names from the rule in Arabic, Arabic plural forms, right-to-left. | — | — |
+| MENU-CMB-014 | Dialog, new: name (EN required, Arabic optional, 80 characters max), members picked and ordered (at least one), picture (automatic, or one from the catalogue), the till preview from the rule in the picked order. At a branch: "Add for this branch" sends `branch_id`. | POST /combined-categories createCombinedCategory | `menu.categories.create` |
+| MENU-CMB-015 | Dialog, edit: opens with what is stored; reorder and remove members; sends the whole member list and the whole translations object; a refusal toasts the server's words and keeps the dialog. | PATCH /combined-categories/{id} updateCombinedCategory | edit |
 
 ## 10. Pieces shared with other areas
 

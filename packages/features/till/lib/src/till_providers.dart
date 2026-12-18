@@ -13,6 +13,7 @@ import 'dart:async';
 
 import 'package:app_core/app_core.dart';
 import 'package:design_system/design_system.dart' show ChipTone;
+import 'package:feature_checkout/feature_checkout.dart' show openCashDrawer;
 import 'package:flutter/foundation.dart' show immutable;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 // Family TYPE annotations moved to the misc library in Riverpod 3.
@@ -54,7 +55,6 @@ class TillState {
     this.stats,
     this.queuedOrders = 0,
     this.movements = const [],
-    this.online = true,
     this.isManager = false,
     this.canForceClose = false,
     this.drawers = const [],
@@ -92,9 +92,6 @@ class TillState {
   /// The open till's cash movements, newest first.
   final List<CashMovementView> movements;
 
-  /// The device is online (the honest-figures flag on the stat cards).
-  final bool online;
-
   /// The signed-in person sees every drawer at the branch
   /// (`till.read.branch`).
   final bool isManager;
@@ -123,7 +120,6 @@ class TillState {
     Object? stats = _unset,
     int? queuedOrders,
     List<CashMovementView>? movements,
-    bool? online,
     bool? isManager,
     bool? canForceClose,
     List<TillSummaryView>? drawers,
@@ -142,7 +138,6 @@ class TillState {
       stats: stats == _unset ? this.stats : stats as TillStatsView?,
       queuedOrders: queuedOrders ?? this.queuedOrders,
       movements: movements ?? this.movements,
-      online: online ?? this.online,
       isManager: isManager ?? this.isManager,
       canForceClose: canForceClose ?? this.canForceClose,
       drawers: drawers ?? this.drawers,
@@ -175,7 +170,6 @@ class TillNotifier extends Notifier<TillState> {
       // call (open, close, sign-in). Each of those changes what this tab
       // shows, so it is the one signal to reload on.
       ..listen(shellProvider, (_, _) => unawaited(refresh()))
-      ..listen(connectivityPulseProvider, (_, _) => unawaited(refresh()))
       // The drawer moved (a pay in/out, a sale, refund, void) without the
       // route or session changing — the shell listener above never fires
       // for it, which left expected cash stale until a screen change.
@@ -196,15 +190,7 @@ class TillNotifier extends Notifier<TillState> {
     await ref.read(shellProvider.notifier).reconcileTill();
     if (_disposed) return;
     final open = ref.read(shellProvider).tillOpen;
-    final (
-      branchTills,
-      report,
-      orders,
-      movements,
-      drawers,
-      sync,
-      notice,
-    ) = await (
+    final (branchTills, report, orders, movements, drawers, notice) = await (
       _quiet(_bridge.branchOpenTills),
       open ? _quiet(_bridge.tillReport) : Future<TillReportView?>.value(),
       open
@@ -216,7 +202,6 @@ class TillNotifier extends Notifier<TillState> {
       isManager
           ? _quiet(_bridge.listTills)
           : Future<List<TillSummaryView>?>.value(),
-      _quiet(() async => _bridge.syncStatus()),
       _quiet(_bridge.openBillsNotice),
     ).wait;
     if (_disposed) return;
@@ -238,7 +223,6 @@ class TillNotifier extends Notifier<TillState> {
       stats: stats,
       queuedOrders: orders?.where((o) => o.queued).length ?? 0,
       movements: movements ?? const [],
-      online: sync?.online ?? state.online,
       isManager: isManager,
       canForceClose: _bridge.can(cap: Cap.tillForceClose),
       // Open drawers first — the manager is here to see who is on a till
@@ -297,24 +281,39 @@ class TillNotifier extends Notifier<TillState> {
   /// A manager force-closes another person's till from the branch list
   /// (they left it open on a device nobody can reach). Returns true on
   /// success; the list re-reads either way.
-  Future<bool> forceClose(String tillId, String reason) async {
-    if (state.forceClosingId != null) return false;
+  ///
+  /// When a record of that till is stuck (the server refused it, or it waits
+  /// behind one it refused), the core names it instead of closing on figures
+  /// that miss it: those words come back for the screen to show with a way to
+  /// Sync, where it is retried or discarded (P1 review S5). Otherwise null.
+  Future<String?> forceClose(String tillId, String reason) async {
+    if (state.forceClosingId != null) return null;
     state = state.copyWith(forceClosingId: tillId);
     try {
       await _bridge.forceCloseTill(tillId: tillId, reason: reason);
-      if (_disposed) return true;
+      if (_disposed) return null;
       state = state.copyWith(forceClosingId: null);
       await refresh();
-      return true;
+      return null;
+    } on MadarError_Forbidden catch (e) {
+      if (_disposed) return null;
+      state = state.copyWith(forceClosingId: null);
+      if (e.resource == 'TILL_STUCK') return e.action;
+      _toasts.show(
+        _failure(e).of(_bridge),
+        tone: ChipTone.danger,
+        icon: 'xmark.circle',
+      );
+      return null;
     } on Exception catch (e) {
-      if (_disposed) return false;
+      if (_disposed) return null;
       state = state.copyWith(forceClosingId: null);
       _toasts.show(
         _failure(e).of(_bridge),
         tone: ChipTone.danger,
         icon: 'xmark.circle',
       );
-      return false;
+      return null;
     }
   }
 
@@ -426,10 +425,10 @@ class OpenTillState {
   const OpenTillState({
     this.openingMinor = 0,
     this.suggestedMinor = 0,
+    this.carryoverMinor,
+    this.carryoverUnknown = false,
     this.busy = false,
     this.error,
-    this.online = true,
-    this.authPaused = false,
     this.elsewhere,
     this.notice,
     this.isManager = false,
@@ -454,8 +453,19 @@ class OpenTillState {
   /// The teller's opening count, minor units.
   final int openingMinor;
 
-  /// Carried-over suggestion (previous declared closing), minor units.
+  /// Suggested opening count, minor units: the drawer's last declared close,
+  /// else the branch's standard float.
   final int suggestedMinor;
+
+  /// The drawer's last DECLARED close (0 included), or null when the
+  /// suggestion is only the standard float. The server compares an opening
+  /// with exactly this, so it is the only figure a reason is asked against.
+  final int? carryoverMinor;
+
+  /// This device does not know the drawer's last close yet (before its first
+  /// look at the branch's tills, or just after an update): a reason is asked
+  /// whatever the count, rather than skipped (review round 1, N3).
+  final bool carryoverUnknown;
 
   /// An openTill call is in flight.
   final bool busy;
@@ -463,23 +473,21 @@ class OpenTillState {
   /// The last submit error (human message), or null.
   final UiText? error;
 
-  /// Connectivity chrome: the device is online.
-  final bool online;
-
-  /// Connectivity chrome: sync paused on a genuine session expiry.
-  final bool authPaused;
-
-  /// The count deviates from the carried-over closing → a reason is required.
-  bool get needsReason => suggestedMinor > 0 && openingMinor != suggestedMinor;
+  /// The count deviates from the drawer's last declared close (0 included)
+  /// → a reason is required, exactly when the server records it as edited.
+  /// A float-only suggestion never asks: the server has nothing to compare.
+  bool get needsReason =>
+      carryoverUnknown ||
+      (carryoverMinor != null && openingMinor != carryoverMinor);
 
   /// Copies with the given overrides ([error] clears through the sentinel).
   OpenTillState copyWith({
     int? openingMinor,
     int? suggestedMinor,
+    Object? carryoverMinor = _unset,
+    bool? carryoverUnknown,
     bool? busy,
     Object? error = _unset,
-    bool? online,
-    bool? authPaused,
     Object? elsewhere = _unset,
     Object? notice = _unset,
     bool? isManager,
@@ -494,18 +502,20 @@ class OpenTillState {
       forceClosing: forceClosing ?? this.forceClosing,
       openingMinor: openingMinor ?? this.openingMinor,
       suggestedMinor: suggestedMinor ?? this.suggestedMinor,
+      carryoverMinor: carryoverMinor == _unset
+          ? this.carryoverMinor
+          : carryoverMinor as int?,
+      carryoverUnknown: carryoverUnknown ?? this.carryoverUnknown,
       busy: busy ?? this.busy,
       error: error == _unset ? this.error : error as UiText?,
-      online: online ?? this.online,
-      authPaused: authPaused ?? this.authPaused,
     );
   }
 }
 
 /// The open-till surface controller. On entry it reconciles the device's
 /// till (adopting an already-open one — hand-off to the shell) and primes the
-/// carried-over prefill. Connectivity is reflected app-wide via the
-/// ConnectivityService pulse — no screen-local polling.
+/// carried-over prefill. Connectivity comes from the one connection state — no
+/// screen-local copy or polling.
 class OpenTillNotifier extends Notifier<OpenTillState> {
   bool _disposed = false;
   late MadarBridge _bridge;
@@ -515,21 +525,20 @@ class OpenTillNotifier extends Notifier<OpenTillState> {
     _bridge = ref.read(bridgeProvider);
     ref
       ..onDispose(() => _disposed = true)
-      // Reflect the core's online/sync state whenever the app-wide
-      // ConnectivityService re-checks (OS network change / resume / a failed
-      // request) and pulses — without a screen-local poll. A teller who landed
-      // here offline re-adopts their active till on the offline→online edge.
-      ..listen(connectivityPulseProvider, (_, _) {
-        unawaited(_reflectStatus());
+      // A teller who landed here offline re-adopts their active till on the
+      // offline→online edge (the connection state counts every one).
+      ..listen(tillConnectionProvider.select((c) => c.reconnects), (_, _) {
+        unawaited(_onReconnect());
       });
     // Prime the prefill on entry (reconcile FIRST — it adopts an already-open
     // till so a teller who lands here never opens a SECOND till on top of a
-    // live one), plus a one-time connectivity refresh so freshly-entered state
-    // is accurate. Kicked off a microtask late so build() finishes first.
+    // live one), plus one forced reachability check (the old code pinged on
+    // entry). Kicked off a microtask late so build() finishes first.
     unawaited(
       Future<void>.microtask(() {
+        if (_disposed) return;
         unawaited(_prime());
-        unawaited(refreshConnectivity());
+        ref.read(tillConnectionProvider.notifier).requestCheck(force: true);
       }),
     );
     return OpenTillState(
@@ -538,25 +547,12 @@ class OpenTillNotifier extends Notifier<OpenTillState> {
     );
   }
 
-  /// Reflect the core's CURRENT online/sync state into the chrome WITHOUT
-  /// pinging — the app-level ConnectivityService already refreshed the core
-  /// and pulsed us. Reconciles the till on an offline→online edge.
-  Future<void> _reflectStatus() async {
+  /// Back online: re-adopt the server's till, then look for one elsewhere.
+  Future<void> _onReconnect() async {
     if (_bridge.currentSession() == null) return;
-    final wasOnline = state.online;
-    SyncStatusView? status;
-    try {
-      status = _bridge.syncStatus();
-    } on Exception catch (_) {}
-    if (_disposed || status == null) return;
-    state = state.copyWith(
-      online: status.online,
-      authPaused: status.authPaused,
-    );
-    if (!wasOnline && status.online) {
-      await _reconcileTill();
-      await _checkElsewhere();
-    }
+    await _reconcileTill();
+    if (_disposed) return;
+    await _checkElsewhere();
   }
 
   /// The teller edited the count.
@@ -632,15 +628,17 @@ class OpenTillNotifier extends Notifier<OpenTillState> {
   /// untouched.
   Future<void> _loadPrefill() async {
     var suggested = await _readSuggested();
+    var carryover = await _readCarryover();
     if (_disposed) return;
-    _applySuggested(suggested);
-    if (_bridge.currentSession()?.online ?? false) {
+    _applySuggested(suggested, carryover);
+    if (ref.read(tillConnectionProvider).isOnline) {
       // The reconcile also refreshes the carried-over figure in the core.
       await _reconcileTill();
       if (_disposed) return;
       suggested = await _readSuggested();
+      carryover = await _readCarryover();
       if (_disposed) return;
-      _applySuggested(suggested);
+      _applySuggested(suggested, carryover);
     }
   }
 
@@ -652,36 +650,25 @@ class OpenTillNotifier extends Notifier<OpenTillState> {
     }
   }
 
-  void _applySuggested(int suggested) {
+  /// The drawer's last declared close; `known` false when this device cannot
+  /// say yet (the core answers an error), which asks for a reason.
+  Future<({bool known, int? minor})> _readCarryover() async {
+    try {
+      return (known: true, minor: await _bridge.openingCashCarryoverMinor());
+    } on Exception catch (_) {
+      return (known: false, minor: null);
+    }
+  }
+
+  void _applySuggested(int suggested, ({bool known, int? minor}) carryover) {
     state = state.copyWith(
       suggestedMinor: suggested,
+      carryoverMinor: carryover.minor,
+      carryoverUnknown: !carryover.known,
       openingMinor: state.openingMinor == 0 && suggested > 0
           ? suggested
           : state.openingMinor,
     );
-  }
-
-  /// Connectivity heartbeat — ping (updates online + drains), then re-read
-  /// the sync chrome. On an offline→online transition, re-adopt the server's
-  /// authoritative till (the core drained the backlog during the ping).
-  Future<void> refreshConnectivity() async {
-    if (_bridge.currentSession() == null) return;
-    final wasOnline = state.online;
-    try {
-      await _bridge.refreshConnectivity();
-    } on Exception catch (_) {}
-    SyncStatusView? status;
-    try {
-      status = _bridge.syncStatus();
-    } on Exception catch (_) {}
-    if (_disposed) return;
-    if (status != null) {
-      state = state.copyWith(
-        online: status.online,
-        authPaused: status.authPaused,
-      );
-    }
-    if (!wasOnline && state.online) await _reconcileTill();
   }
 
   /// Open the till with the current count (+ [reason] when the count
@@ -1138,7 +1125,25 @@ class CashMovementsState {
     this.loadError,
     this.advanceTo,
     this.advanceToName,
+    this.payoutType,
+    this.payoutItem,
+    this.payoutItemName,
   });
+
+  /// What a pay-out was for (`payoutTypes()` key; owner, 2026-12-12). A
+  /// label for the pay-outs analytics only. Asked of every pay-out, never
+  /// pre-selected: null keeps Record off.
+  final String? payoutType;
+
+  /// A stock purchase's inventory item (`payoutItems()` id), optional.
+  final String? payoutItem;
+
+  /// [payoutItem]'s name, for the form.
+  final String? payoutItemName;
+
+  /// The form asks what the pay-out was for: an ordinary pay-out (not a pay-
+  /// in, a safe drop or a correction).
+  bool get asksPayoutType => !isIn && kind == 'pay_out';
 
   /// A pay-out handed to this person for shop purchases: their expense
   /// advance in Dawam (AV-8). Null = an ordinary pay-out.
@@ -1182,7 +1187,11 @@ class CashMovementsState {
   final UiText? error;
 
   /// The Record CTA is enabled: an amount, a note, nothing in flight.
-  bool get canRecord => amountMinor > 0 && note.trim().isNotEmpty && !busy;
+  bool get canRecord =>
+      amountMinor > 0 &&
+      note.trim().isNotEmpty &&
+      !busy &&
+      (!asksPayoutType || payoutType != null);
 
   /// Copies with the given overrides ([error] clears through the sentinel).
   CashMovementsState copyWith({
@@ -1198,8 +1207,20 @@ class CashMovementsState {
     Object? loadError = _unset,
     Object? advanceTo = _unset,
     Object? advanceToName = _unset,
+    Object? payoutType = _unset,
+    Object? payoutItem = _unset,
+    Object? payoutItemName = _unset,
   }) {
     return CashMovementsState(
+      payoutType: payoutType == _unset
+          ? this.payoutType
+          : payoutType as String?,
+      payoutItem: payoutItem == _unset
+          ? this.payoutItem
+          : payoutItem as String?,
+      payoutItemName: payoutItemName == _unset
+          ? this.payoutItemName
+          : payoutItemName as String?,
       advanceTo: advanceTo == _unset ? this.advanceTo : advanceTo as String?,
       advanceToName: advanceToName == _unset
           ? this.advanceToName
@@ -1239,7 +1260,21 @@ class CashMovementsNotifier extends Notifier<CashMovementsState> {
     kind: isIn ? 'pay_in' : 'pay_out',
     advanceTo: isIn ? null : state.advanceTo,
     advanceToName: isIn ? null : state.advanceToName,
+    payoutType: isIn ? null : state.payoutType,
+    payoutItem: isIn ? null : state.payoutItem,
+    payoutItemName: isIn ? null : state.payoutItemName,
   );
+
+  /// What the pay-out was for. Only a stock purchase keeps an item.
+  void setPayoutType(String? type) => state = state.copyWith(
+    payoutType: type,
+    payoutItem: type == 'stock_purchase' ? state.payoutItem : null,
+    payoutItemName: type == 'stock_purchase' ? state.payoutItemName : null,
+  );
+
+  /// The stock purchase's inventory item, or none (null).
+  void setPayoutItem(String? id, String? name) =>
+      state = state.copyWith(payoutItem: id, payoutItemName: name);
 
   /// Show an error on the form (a picker that could not load).
   void fail(UiText error) => state = state.copyWith(error: error);
@@ -1295,13 +1330,21 @@ class CashMovementsNotifier extends Notifier<CashMovementsState> {
       // sign follows the money, the kind says what it means.
       final signed = state.isIn ? state.amountMinor : -state.amountMinor;
       final advanceTo = state.advanceTo;
-      if (!state.isIn && state.kind == 'pay_out' && advanceTo != null) {
-        await _bridge.recordExpenseAdvance(
+      final payoutType = state.payoutType;
+      if (state.asksPayoutType && payoutType != null) {
+        // What it was for rides the queued pay-out (a label only), with the
+        // expense-advance tag when there is one.
+        await _bridge.recordPayOut(
           amountMinor: state.amountMinor,
           note: state.note.trim(),
-          person: advanceTo,
+          payoutType: payoutType,
+          item: state.payoutItem,
+          advanceTo: advanceTo,
         );
       } else {
+        // A pay-in, a safe drop, a correction: never asked what it was for.
+        // (Every recordable pay-out takes the branch above: `canRecord`
+        // needs its type, so an advance always rides `recordPayOut`.)
         await _bridge.recordCashMovement(
           amountMinor: signed,
           note: state.note.trim(),
@@ -1317,8 +1360,14 @@ class CashMovementsNotifier extends Notifier<CashMovementsState> {
         note: '',
         advanceTo: null,
         advanceToName: null,
+        payoutType: null,
+        payoutItem: null,
+        payoutItemName: null,
       );
       shell.refresh();
+      // The cash moved through the drawer (TILL-4): it opens, as it does for
+      // a cash sale. Best-effort and in the background.
+      unawaited(openCashDrawer(_bridge, ref.read(printerServiceProvider)));
       // The core's report already counts the movement (acked, or still
       // queued in the outbox) — tell every drawer surface to re-read it.
       ref.read(drawerTickProvider.notifier).bump();

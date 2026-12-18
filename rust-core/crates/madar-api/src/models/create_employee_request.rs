@@ -40,6 +40,14 @@ pub struct CreateEmployeeRequest {
     /// Where they work (at least one). `branch_id` is the older one-branch form.
     #[serde(rename = "branch_ids", skip_serializing_if = "Option::is_none")]
     pub branch_ids: Option<Vec<uuid::Uuid>>,
+    /// Client-minted idempotency key (sweep T4): the same save sent again with it is answered with the first answer, never recorded twice.
+    #[serde(
+        rename = "client_ref",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub client_ref: Option<Option<uuid::Uuid>>,
     #[serde(
         rename = "department_id",
         default,
@@ -69,7 +77,7 @@ pub struct CreateEmployeeRequest {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub hire_date: Option<Option<chrono::NaiveDate>>,
+    pub hire_date: Option<Option<String>>,
     #[serde(
         rename = "job_title",
         default,
@@ -111,6 +119,7 @@ impl CreateEmployeeRequest {
             base_salary_piastres: None,
             branch_id: None,
             branch_ids: None,
+            client_ref: None,
             department_id: None,
             employee_code: None,
             gender: None,

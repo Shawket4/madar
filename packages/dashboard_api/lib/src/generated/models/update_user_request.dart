@@ -6,6 +6,7 @@ part of '../models.dart';
 class UpdateUserRequest {
   const UpdateUserRequest({
     this.email,
+    this.endTillSessions,
     this.isActive,
     this.name,
     this.password,
@@ -18,6 +19,10 @@ class UpdateUserRequest {
   factory UpdateUserRequest.fromJson(Map<String, Object?> json) =>
       UpdateUserRequest(
         email: decStringN(json['email'], 'UpdateUserRequest.email'),
+        endTillSessions: decBoolN(
+          json['end_till_sessions'],
+          'UpdateUserRequest.end_till_sessions',
+        ),
         isActive: decBoolN(json['is_active'], 'UpdateUserRequest.is_active'),
         name: decStringN(json['name'], 'UpdateUserRequest.name'),
         password: decStringN(json['password'], 'UpdateUserRequest.password'),
@@ -32,11 +37,19 @@ class UpdateUserRequest {
 
   final String? email;
 
+  /// With `password`: also end the person's till sessions (PIN sign-ins and
+  /// kitchen screens), so every till asks them to sign in again. The person
+  /// changing the password chooses. Ignored without `password`.
+  final bool? endTillSessions;
+
   final bool? isActive;
 
   final String? name;
 
-  /// Plain-text new password. Server-side bcrypt-hashed.
+  /// Plain-text new password, at least 8 characters (`PASSWORD_TOO_SHORT`).
+  /// Server-side bcrypt-hashed. A new password ends the person's dashboard
+  /// sessions; when they changed their own, the session they did it from is
+  /// kept. Their till (PIN) sessions are kept unless `end_till_sessions`.
   final String? password;
 
   final String? phone;
@@ -53,6 +66,8 @@ class UpdateUserRequest {
 
   Map<String, Object?> toJson() => <String, Object?>{
     if (email != null || explicitNulls.contains('email')) 'email': email,
+    if (endTillSessions != null || explicitNulls.contains('end_till_sessions'))
+      'end_till_sessions': endTillSessions,
     if (isActive != null || explicitNulls.contains('is_active'))
       'is_active': isActive,
     if (name != null || explicitNulls.contains('name')) 'name': name,

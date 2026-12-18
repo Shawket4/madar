@@ -22,9 +22,6 @@ import 'package:dashboard_core/dashboard_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 
-/// Rows per page (`pageSize` on the web, `ORDERS_PER_PAGE` in its prefetch).
-const int ordersPerPage = 20;
-
 /// The list's key: the scope, the filters and the page (1-based).
 typedef OrdersKey = ({
   String? branchId,
@@ -98,7 +95,7 @@ final ordersListProvider = FutureProvider.autoDispose
             excludeItems: k.exclude,
             tillId: k.till,
             page: k.page,
-            perPage: ordersPerPage,
+            perPage: ref.watch(pageSizeProvider),
           );
     });
 
@@ -161,6 +158,18 @@ final ordersMenuItemsProvider = FutureProvider.autoDispose
       ref.watch(realtimeEpochProvider('/menu-items'));
       return ref.watch(apiProvider).menu.listMenuItems(orgId: orgId);
     });
+
+/// [ordersMenuItemsProvider] in the menu's order for this reader: by
+/// category, then A to Z by the name they read (`watchInMenuOrder`). The
+/// exclude list.
+final ordersMenuItemsInOrderProvider = Provider.autoDispose
+    .family<AsyncValue<List<MenuItem>>, String>(
+      (ref, orgId) => watchInMenuOrder(
+        ref,
+        orgId,
+        ref.watch(ordersMenuItemsProvider(orgId)),
+      ),
+    );
 
 /// SELL-ORD-074 `GET /branches/{id}`: the export's branch name.
 final ordersExportBranchProvider = FutureProvider.autoDispose

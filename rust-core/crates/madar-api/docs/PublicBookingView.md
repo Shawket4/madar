@@ -7,13 +7,13 @@ Name | Type | Description | Notes
 **branch_id** | **uuid::Uuid** |  | 
 **branch_name** | **String** |  | 
 **can_modify** | **bool** | Still confirmed and further away than the branch's lead time. | 
-**ends_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**ends_at** | **String** |  | 
 **guest_name** | **String** |  | 
 **id** | **uuid::Uuid** |  | 
 **manage_token** | **String** |  | 
 **notes** | Option<**String**> |  | [optional]
 **party_size** | **i32** |  | 
-**starts_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**starts_at** | **String** |  | 
 **status** | **String** |  | 
 **timezone** | **String** |  | 
 

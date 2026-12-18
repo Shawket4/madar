@@ -162,6 +162,26 @@ class CatStyleView {
           accent == other.accent;
 }
 
+/// One entry of the Sell screen's category row.
+class CategoryRowEntryView {
+  /// `combined` or `category`.
+  final String kind;
+  final String id;
+
+  const CategoryRowEntryView({required this.kind, required this.id});
+
+  @override
+  int get hashCode => kind.hashCode ^ id.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CategoryRowEntryView &&
+          runtimeType == other.runtimeType &&
+          kind == other.kind &&
+          id == other.id;
+}
+
 class CategoryView {
   final String id;
   final String name;
@@ -169,12 +189,27 @@ class CategoryView {
   final bool isActive;
   final int displayOrder;
 
+  /// Why the category shows its picture, as the server resolved it:
+  /// `override_catalog` | `override_upload` | `matched` | `item` | `none`.
+  final String imageSource;
+
+  /// The built-in catalogue kind to draw ([`MadarBridge::category_art`]),
+  /// when the picture is the catalogue's and this build holds the kind.
+  final String? imageCatalogKey;
+
+  /// The picture's file on this device (an upload, or an item's picture),
+  /// once it has been downloaded.
+  final String? localImagePath;
+
   const CategoryView({
     required this.id,
     required this.name,
     this.imageUrl,
     required this.isActive,
     required this.displayOrder,
+    required this.imageSource,
+    this.imageCatalogKey,
+    this.localImagePath,
   });
 
   @override
@@ -183,7 +218,10 @@ class CategoryView {
       name.hashCode ^
       imageUrl.hashCode ^
       isActive.hashCode ^
-      displayOrder.hashCode;
+      displayOrder.hashCode ^
+      imageSource.hashCode ^
+      imageCatalogKey.hashCode ^
+      localImagePath.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -194,7 +232,96 @@ class CategoryView {
           name == other.name &&
           imageUrl == other.imageUrl &&
           isActive == other.isActive &&
-          displayOrder == other.displayOrder;
+          displayOrder == other.displayOrder &&
+          imageSource == other.imageSource &&
+          imageCatalogKey == other.imageCatalogKey &&
+          localImagePath == other.localImagePath;
+}
+
+/// A combined category (a POS-only selling shortcut) as the Sell screen
+/// shows it: one more entry of the category row, opening every item of its
+/// member categories under a heading per category.
+class CombinedCategoryView {
+  final String id;
+  final String name;
+
+  /// How many items it opens.
+  final int itemCount;
+
+  /// What it opens, in order. Never empty.
+  final List<CombinedSectionView> sections;
+
+  /// `override_catalog` | `matched` | `category` | `none`.
+  final String imageSource;
+
+  /// The built-in catalogue kind to draw ([`MadarBridge::category_art`]).
+  final String? imageCatalogKey;
+
+  /// The picture's file on this device (a member category's picture).
+  final String? localImagePath;
+
+  const CombinedCategoryView({
+    required this.id,
+    required this.name,
+    required this.itemCount,
+    required this.sections,
+    required this.imageSource,
+    this.imageCatalogKey,
+    this.localImagePath,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      name.hashCode ^
+      itemCount.hashCode ^
+      sections.hashCode ^
+      imageSource.hashCode ^
+      imageCatalogKey.hashCode ^
+      localImagePath.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CombinedCategoryView &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          name == other.name &&
+          itemCount == other.itemCount &&
+          sections == other.sections &&
+          imageSource == other.imageSource &&
+          imageCatalogKey == other.imageCatalogKey &&
+          localImagePath == other.localImagePath;
+}
+
+/// One member category of a combined category as the Sell screen lays it
+/// out: its heading and the items under it.
+class CombinedSectionView {
+  final String categoryId;
+
+  /// The heading: the category's name in the till's language.
+  final String name;
+
+  /// The items under it, in the order the menu lists them. Never empty.
+  final List<String> itemIds;
+
+  const CombinedSectionView({
+    required this.categoryId,
+    required this.name,
+    required this.itemIds,
+  });
+
+  @override
+  int get hashCode => categoryId.hashCode ^ name.hashCode ^ itemIds.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CombinedSectionView &&
+          runtimeType == other.runtimeType &&
+          categoryId == other.categoryId &&
+          name == other.name &&
+          itemIds == other.itemIds;
 }
 
 class ComboChoiceDetail {

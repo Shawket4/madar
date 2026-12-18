@@ -42,7 +42,7 @@ class MeBillsNotifier extends Notifier<List<TicketView>> {
           .toList(growable: false);
     } on Exception catch (e) {
       // Best-effort: the tab must render offline with whatever it has.
-      ref.read(connectivityRefreshProvider.notifier).reportError(e);
+      ref.read(tillConnectionProvider.notifier).reportError(e);
     }
   }
 }

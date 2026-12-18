@@ -34,12 +34,18 @@ pub(crate) const WIRE: &str = "staff_drink";
 
 /// Write one drink, from wherever it came.
 pub(crate) fn upsert(conn: &Connection, v: &Value, origin: &str) -> CoreResult<()> {
-    let (Some(id), Some(branch), Some(day)) = (s(v, "id"), s(v, "branch_id"), s(v, "business_date")) else {
+    let (Some(id), Some(branch), Some(day)) =
+        (s(v, "id"), s(v, "branch_id"), s(v, "business_date"))
+    else {
         return Ok(());
     };
     // A date the server sends as a full instant still names one day.
     let day = day.get(..10).unwrap_or(day);
-    let qty = v.get("quantity").and_then(Value::as_i64).unwrap_or(1).max(0);
+    let qty = v
+        .get("quantity")
+        .and_then(Value::as_i64)
+        .unwrap_or(1)
+        .max(0);
     conn.prepare_cached(
         "INSERT INTO ledger_staff_drinks(id, branch_id, business_date, quantity, recorded_at, raw, origin, local_updated_at)
          VALUES(?1,?2,?3,?4,?5,?6,?7,?8)
@@ -65,7 +71,10 @@ pub(crate) fn forget(conn: &Connection, id: &str) -> CoreResult<usize> {
     if super::is_protected(conn, T_STAFF_DRINK, id)? {
         return Ok(0);
     }
-    Ok(conn.execute("DELETE FROM ledger_staff_drinks WHERE id=?1 AND origin<>'local'", [id])?)
+    Ok(conn.execute(
+        "DELETE FROM ledger_staff_drinks WHERE id=?1 AND origin<>'local'",
+        [id],
+    )?)
 }
 
 /// Queue a drink: the outbox op and the row, ONE transaction.
@@ -78,7 +87,11 @@ pub(crate) fn commit(tx: &Connection, op: &NewOutboxOp, row: &Value) -> CoreResu
 /// A stored row's raw JSON.
 pub(crate) fn raw(conn: &Connection, id: &str) -> CoreResult<Option<Value>> {
     Ok(conn
-        .query_row("SELECT raw FROM ledger_staff_drinks WHERE id=?1", [id], |r| r.get::<_, String>(0))
+        .query_row(
+            "SELECT raw FROM ledger_staff_drinks WHERE id=?1",
+            [id],
+            |r| r.get::<_, String>(0),
+        )
         .optional()?
         .and_then(|r| serde_json::from_str(&r).ok()))
 }
@@ -115,7 +128,11 @@ pub(crate) struct StaffDrinkRow {
 
 /// A branch's drinks on one business date, oldest first (ties by id) — the
 /// server's `ORDER BY recorded_at, id`.
-pub(crate) fn for_day(conn: &Connection, branch_id: &str, business_date: &str) -> CoreResult<Vec<StaffDrinkRow>> {
+pub(crate) fn for_day(
+    conn: &Connection,
+    branch_id: &str,
+    business_date: &str,
+) -> CoreResult<Vec<StaffDrinkRow>> {
     let mut st = conn.prepare(
         "SELECT d.raw, EXISTS(SELECT 1 FROM outbox x WHERE x.status IN ('pending','inflight','dead')
                                 AND ((x.entity_type=?3 AND x.entity_id=d.id)
@@ -134,7 +151,10 @@ pub(crate) fn for_day(conn: &Connection, branch_id: &str, business_date: &str) -
                 id: s(&v, "id").unwrap_or("").to_string(),
                 item_name: s(&v, "item_name").unwrap_or("").to_string(),
                 size_label: s(&v, "size_label").map(str::to_string),
-                quantity: v.get("quantity").and_then(Value::as_i64).unwrap_or(1) as i32,
+                // A view row: saturate rather than wrap (no error to return here).
+                quantity: crate::till::saturating_i32(
+                    v.get("quantity").and_then(Value::as_i64).unwrap_or(1),
+                ),
                 note: s(&v, "note").unwrap_or("").to_string(),
                 overspent: v.get("overspent").and_then(Value::as_bool).unwrap_or(false),
                 recorded_at: s(&v, "recorded_at").unwrap_or("").to_string(),
@@ -145,8 +165,8 @@ pub(crate) fn for_day(conn: &Connection, branch_id: &str, business_date: &str) -
         })
         .collect();
     out.sort_by(|a, b| {
-        let ta = chrono::DateTime::parse_from_rfc3339(&a.recorded_at).ok();
-        let tb = chrono::DateTime::parse_from_rfc3339(&b.recorded_at).ok();
+        let ta = madar_time::wire::parse_rfc3339(&a.recorded_at);
+        let tb = madar_time::wire::parse_rfc3339(&b.recorded_at);
         ta.cmp(&tb).then_with(|| a.id.cmp(&b.id))
     });
     Ok(out)

@@ -16,7 +16,7 @@ pub struct StaffTokenRefresh {
     #[serde(rename = "employee_id")]
     pub employee_id: uuid::Uuid,
     #[serde(rename = "expires_at")]
-    pub expires_at: chrono::DateTime<chrono::FixedOffset>,
+    pub expires_at: String,
     #[serde(rename = "org_id")]
     pub org_id: uuid::Uuid,
     /// A fresh staff token for `/staff/_*`.
@@ -27,7 +27,7 @@ pub struct StaffTokenRefresh {
 impl StaffTokenRefresh {
     pub fn new(
         employee_id: uuid::Uuid,
-        expires_at: chrono::DateTime<chrono::FixedOffset>,
+        expires_at: String,
         org_id: uuid::Uuid,
         token: String,
     ) -> StaffTokenRefresh {

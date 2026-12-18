@@ -4,6 +4,7 @@
 
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
+**amount** | Option<[**models::GroupAmount**](GroupAmount.md)> | Set when the group is a DOSE: its option is sold in an amount the teller dials inside this range (`PUT /modifier-groups/{gid}/amount`). Absent for an ordinary group. | [optional]
 **effect** | **String** | What choosing does: `none` | `adds` | `swaps`. | 
 **id** | **uuid::Uuid** |  | 
 **is_active** | **bool** |  | 

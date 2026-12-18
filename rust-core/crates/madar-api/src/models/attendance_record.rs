@@ -16,14 +16,14 @@ pub struct AttendanceRecord {
     #[serde(rename = "branch_id")]
     pub branch_id: uuid::Uuid,
     #[serde(rename = "business_date")]
-    pub business_date: chrono::NaiveDate,
+    pub business_date: String,
     #[serde(
         rename = "check_in_at",
         default,
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub check_in_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub check_in_at: Option<Option<String>>,
     #[serde(
         rename = "check_in_distance_meters",
         default,
@@ -58,7 +58,7 @@ pub struct AttendanceRecord {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub check_out_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub check_out_at: Option<Option<String>>,
     #[serde(
         rename = "check_out_distance_meters",
         default,
@@ -112,7 +112,7 @@ pub struct AttendanceRecord {
     )]
     pub covered_employee_id: Option<Option<uuid::Uuid>>,
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     #[serde(
         rename = "created_by",
         default,
@@ -187,14 +187,14 @@ pub struct AttendanceRecord {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub scheduled_end_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub scheduled_end_at: Option<Option<String>>,
     #[serde(
         rename = "scheduled_start_at",
         default,
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub scheduled_start_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub scheduled_start_at: Option<Option<String>>,
     #[serde(rename = "status")]
     pub status: String,
     /// A manager set this day's status by hand; automation keeps it (AT-7).
@@ -203,7 +203,7 @@ pub struct AttendanceRecord {
     #[serde(rename = "tracking_off")]
     pub tracking_off: bool,
     #[serde(rename = "updated_at")]
-    pub updated_at: chrono::DateTime<chrono::FixedOffset>,
+    pub updated_at: String,
     #[serde(
         rename = "work_shift_id",
         default,
@@ -225,8 +225,8 @@ pub struct AttendanceRecord {
 impl AttendanceRecord {
     pub fn new(
         branch_id: uuid::Uuid,
-        business_date: chrono::NaiveDate,
-        created_at: chrono::DateTime<chrono::FixedOffset>,
+        business_date: String,
+        created_at: String,
         early_leave_minutes: i32,
         employee_id: uuid::Uuid,
         id: uuid::Uuid,
@@ -236,7 +236,7 @@ impl AttendanceRecord {
         overtime_minutes: i32,
         status: String,
         tracking_off: bool,
-        updated_at: chrono::DateTime<chrono::FixedOffset>,
+        updated_at: String,
         worked_minutes: i32,
     ) -> AttendanceRecord {
         AttendanceRecord {

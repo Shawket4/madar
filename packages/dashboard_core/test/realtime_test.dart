@@ -59,6 +59,7 @@ void main() {
     test('the rest of the table', () {
       expect(invalidationsFor('delivery.created'), ['/delivery-orders']);
       expect(invalidationsFor('kitchen.bumped'), ['/kitchen']);
+      expect(invalidationsFor('order_flow.changed'), ['/order-flow']);
       expect(invalidationsFor('till.closed'), ['/tills', '/reports']);
       expect(invalidationsFor('payment_methods.availability_changed'), [
         '/payment-methods',
@@ -69,7 +70,10 @@ void main() {
         '/kitchen',
       ]);
       expect(invalidationsFor('transfer.requested'), ['/floor']);
-      expect(realtimeTopics, 'floor,tickets,bookings,delivery,tills,kitchen');
+      expect(
+        realtimeTopics,
+        'floor,tickets,bookings,delivery,tills,kitchen,orders',
+      );
     });
   });
 

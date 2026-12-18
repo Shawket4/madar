@@ -1,0 +1,7 @@
+{
+  "about": "src/lib/menu_order_vectors.json is a byte-for-byte copy of madar-shared's file at this tag (madar-catalog order: the order a menu's categories are shown in, the POS's rule, and the order its items are shown in: by category, then A to Z). features/public-ordering/menu-order.test.ts runs inMenuOrder (the wasm's category_order) and inItemOrder (its item_order) against it. A change is made there, released with a tag, and copied here with the tag and hash below updated; scripts/check-shared-vectors.sh (CI) and shared_vectors.test.ts check it.",
+  "repo": "Shawket4/madar-shared",
+  "tag": "v0.20.0",
+  "path": "crates/madar-catalog/vectors/menu_order_vectors.json",
+  "sha256": "8776ffdf9eaae6a2b3ebbe9e342c0bedf4f58172efb08f8bda289cf5b32b96c5"
+}

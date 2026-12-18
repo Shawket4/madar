@@ -146,8 +146,8 @@ The link was always there and nothing ever read it: a settled bill carries `orde
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **id** | **uuid::Uuid** | Table id | [required] |
-**from** | Option<**chrono::DateTime<chrono::FixedOffset>**> | Inclusive lower bound; defaults to 30 days back. |  |
-**to** | Option<**chrono::DateTime<chrono::FixedOffset>**> | Exclusive upper bound; defaults to now. |  |
+**from** | Option<**String**> | Inclusive lower bound; defaults to 30 days back. |  |
+**to** | Option<**String**> | Exclusive upper bound; defaults to now. |  |
 
 ### Return type
 

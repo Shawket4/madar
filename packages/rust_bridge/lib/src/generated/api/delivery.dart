@@ -54,6 +54,10 @@ class DeliveryOrderView {
   final PlatformInt64 subtotalMinor;
   final PlatformInt64 discountMinor;
   final PlatformInt64 deliveryFeeMinor;
+
+  /// The tax as priced at intake: added to the bill unless `tax_inclusive`.
+  final PlatformInt64 taxMinor;
+  final bool taxInclusive;
   final PlatformInt64 totalMinor;
   final PlatformInt64 itemCount;
 
@@ -99,6 +103,8 @@ class DeliveryOrderView {
     required this.subtotalMinor,
     required this.discountMinor,
     required this.deliveryFeeMinor,
+    required this.taxMinor,
+    required this.taxInclusive,
     required this.totalMinor,
     required this.itemCount,
     required this.lines,
@@ -127,6 +133,8 @@ class DeliveryOrderView {
       subtotalMinor.hashCode ^
       discountMinor.hashCode ^
       deliveryFeeMinor.hashCode ^
+      taxMinor.hashCode ^
+      taxInclusive.hashCode ^
       totalMinor.hashCode ^
       itemCount.hashCode ^
       lines.hashCode ^
@@ -157,6 +165,8 @@ class DeliveryOrderView {
           subtotalMinor == other.subtotalMinor &&
           discountMinor == other.discountMinor &&
           deliveryFeeMinor == other.deliveryFeeMinor &&
+          taxMinor == other.taxMinor &&
+          taxInclusive == other.taxInclusive &&
           totalMinor == other.totalMinor &&
           itemCount == other.itemCount &&
           lines == other.lines &&

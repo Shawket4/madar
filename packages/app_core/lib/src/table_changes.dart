@@ -1,3 +1,4 @@
+import 'package:app_core/src/order_flow.dart';
 import 'package:app_core/src/providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -21,6 +22,17 @@ abstract final class CoreTables {
   static const paymentMethods = 'payment_methods';
   static const outbox = 'outbox';
   static const sync = 'sync';
+
+  /// The taps waiting for this till's answer (tap to identify): one arrived,
+  /// was answered, or was cleared.
+  static const taps = 'loyalty_taps';
+
+  /// The order flow's units (paid, preparing, ready, handed over).
+  static const orderFlow = 'order_flow';
+
+  /// The customers list and their profiles: one added or edited here, by a
+  /// LAN peer, or by the feed (a sale that moved someone's profile).
+  static const customers = 'customers';
 }
 
 /// The board ticks a batch of changed tables bumps (each tick at most once).
@@ -44,6 +56,9 @@ List<NotifierProvider<TickNotifier, int>> ticksForTables(
     if (has(CoreTables.catalog) || has(CoreTables.paymentMethods))
       catalogTickProvider,
     if (has(CoreTables.outbox) || has(CoreTables.sync)) syncTickProvider,
+    if (has(CoreTables.taps)) tapTickProvider,
+    if (has(CoreTables.orderFlow)) orderFlowTickProvider,
+    if (has(CoreTables.customers)) customersTickProvider,
   ];
 }
 

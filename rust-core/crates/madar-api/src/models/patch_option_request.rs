@@ -43,6 +43,14 @@ pub struct PatchOptionRequest {
         skip_serializing_if = "Option::is_none"
     )]
     pub price: Option<Option<i32>>,
+    /// Absent = keep; `null` = take nothing out; an ingredient id = take it out.
+    #[serde(
+        rename = "removes_ingredient_id",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub removes_ingredient_id: Option<Option<uuid::Uuid>>,
     /// Absent = keep; `null` = clear the swap link; an ingredient id = set.
     #[serde(
         rename = "replaces_ingredient_id",
@@ -69,6 +77,7 @@ impl PatchOptionRequest {
             name: None,
             name_translations: None,
             price: None,
+            removes_ingredient_id: None,
             replaces_ingredient_id: None,
             sort: None,
         }

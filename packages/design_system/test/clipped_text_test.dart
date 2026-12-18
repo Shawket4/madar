@@ -749,4 +749,102 @@ void main() {
       expect(find.byType(Tooltip), findsNothing);
     });
   });
+
+  group('a tap on a cut text shows the whole text', () {
+    testWidgets('a cut name shows its bubble on a tap', (tester) async {
+      await _pumpApp(tester, _app(_name(_long)));
+      expect(_bubble(_long), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('name')));
+      await tester.pump();
+      expect(_bubble(_long), findsOneWidget);
+      // It lingers to be read, then goes.
+      await _waitOut(tester);
+      expect(_bubble(_long), findsNothing);
+    });
+
+    testWidgets('a name that fits shows nothing on a tap', (tester) async {
+      await _pumpApp(tester, _app(_name(_short)));
+      await tester.tap(find.byKey(const ValueKey('name')));
+      await tester.pump();
+      expect(find.byType(Tooltip), findsNothing);
+      expect(_bubble(_short), findsNothing);
+    });
+
+    testWidgets('a drag that starts on it is not a tap', (tester) async {
+      await _pumpApp(tester, _app(_name(_long)));
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byKey(const ValueKey('name'))),
+      );
+      await gesture.moveBy(const Offset(60, 0));
+      await gesture.up();
+      await tester.pump();
+      expect(_bubble(_long), findsNothing);
+    });
+
+    testWidgets('inside a kit control the tap runs its onTap and shows no '
+        'bubble; the long press still does', (tester) async {
+      var taps = 0;
+      await _pumpApp(
+        tester,
+        _app(TactileScale(onTap: () => taps++, child: _name(_long))),
+      );
+      await tester.tap(find.byKey(const ValueKey('name')));
+      await tester.pump();
+      expect(taps, 1);
+      expect(_bubble(_long), findsNothing);
+      await tester.longPress(find.byKey(const ValueKey('name')));
+      await tester.pump();
+      expect(_bubble(_long), findsOneWidget);
+    });
+
+    testWidgets('inside a MadarRow with a tap: its onTap runs, no bubble', (
+      tester,
+    ) async {
+      var taps = 0;
+      await _pumpApp(
+        tester,
+        _app(
+          SizedBox(
+            width: 150,
+            child: MadarRow(
+              key: const ValueKey('row'),
+              title: 'Terrace table by the window',
+              onTap: () => taps++,
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.byKey(const ValueKey('row')));
+      await tester.pump();
+      expect(taps, 1);
+      expect(find.byType(Tooltip), findsOneWidget);
+      expect(_bubble('Terrace table by the window'), findsNothing);
+    });
+
+    testWidgets('inside a raw GestureDetector the onTap still fires (and the '
+        'bubble shows too)', (tester) async {
+      var taps = 0;
+      await _pumpApp(
+        tester,
+        _app(
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => taps++,
+            child: _name(_long),
+          ),
+        ),
+      );
+      await tester.tap(find.byKey(const ValueKey('name')));
+      await tester.pump();
+      expect(taps, 1);
+      expect(_bubble(_long), findsOneWidget);
+    });
+
+    testWidgets('under MadarHoldHints.off a tap shows nothing', (tester) async {
+      await _pumpApp(tester, _app(MadarHoldHints.off(child: _name(_long))));
+      await tester.tap(find.byKey(const ValueKey('name')));
+      await tester.pump();
+      expect(find.byType(Tooltip), findsNothing);
+    });
+  });
 }

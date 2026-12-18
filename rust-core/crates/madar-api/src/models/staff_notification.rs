@@ -16,7 +16,7 @@ pub struct StaffNotification {
     #[serde(rename = "args", deserialize_with = "Option::deserialize")]
     pub args: Option<serde_json::Value>,
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     #[serde(rename = "id")]
     pub id: uuid::Uuid,
     /// A core i18n key (`staff.n_*`); the app renders it with `args`.
@@ -28,13 +28,13 @@ pub struct StaffNotification {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub read_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub read_at: Option<Option<String>>,
 }
 
 impl StaffNotification {
     pub fn new(
         args: Option<serde_json::Value>,
-        created_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
         id: uuid::Uuid,
         key: String,
     ) -> StaffNotification {

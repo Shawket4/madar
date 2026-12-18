@@ -1,11 +1,12 @@
-import { Text, type TextProps, type TextStyle } from "react-native";
+import type { TextStyle } from "react-native";
 
 import { font } from "@/theme/tokens";
 import { useColors } from "@/theme/use-theme";
+import { OverflowText, type OverflowTextProps } from "@/components/app/overflow-text";
 
 type Weight = "regular" | "medium" | "semibold" | "bold";
 
-export interface TxtProps extends TextProps {
+export interface TxtProps extends OverflowTextProps {
   size?: number;
   weight?: Weight;
   /** Plex Mono, tabular — order numbers, ages, counts. */
@@ -16,11 +17,11 @@ export interface TxtProps extends TextProps {
   align?: TextStyle["textAlign"];
 }
 
-/** The one text primitive. Line height is 1.3× for Arabic's taller marks. */
+/** The one text primitive (an OverflowText: text cut by numberOfLines reveals itself on press). Line height is 1.3× for Arabic's taller marks. */
 export function Txt({ size = 15, weight = "regular", mono, color, muted, strike, align, style, ...rest }: TxtProps) {
   const c = useColors();
   return (
-    <Text
+    <OverflowText
       {...rest}
       style={[
         {

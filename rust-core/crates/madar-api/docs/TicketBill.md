@@ -4,6 +4,7 @@
 
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
+**deals_amount** | Option<**i32**> | What the deals a QR table's bill takes by itself come to (§11.2, the settle's `deals::order::auto` on the QR channel). `subtotal` is already net of them, so `total` is what the customer's page quoted and what the settle books (MONEY-2). 0 on every other bill. Additive. | [optional]
 **discount_amount** | **i32** | The waiter's discount, resolved (a `discount_id` is looked up the way the settle looks it up). A cashier who clears it at settle will see a different total than this one, and that is the point of showing it. | 
 **service_charge_amount** | **i32** |  | 
 **service_charge_rate** | **f64** |  | 

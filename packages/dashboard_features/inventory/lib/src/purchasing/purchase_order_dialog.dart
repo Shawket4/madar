@@ -70,6 +70,9 @@ Future<bool?> showPurchaseOrderDialog(
   builder: (_) => PurchaseOrderDialog(branchId: branchId, prefill: prefill),
 );
 
+/// What a started line still lacks before it can go out.
+enum _LineGap { ingredient, qty, total }
+
 /// One line as typed (`LineState`).
 class _Line {
   _Line(this.key);
@@ -94,6 +97,9 @@ class PurchaseOrderDialog extends ConsumerStatefulWidget {
 }
 
 class _PurchaseOrderDialogState extends ConsumerState<PurchaseOrderDialog> {
+  /// One `client_ref` per order across tries (sweep T4): Save again after an
+  /// answer that never came is the same order, never a second one.
+  final _keys = AttemptKeys();
   var _nextKey = 0;
   String? _supplierId;
   DateTime? _expected;
@@ -233,9 +239,29 @@ class _PurchaseOrderDialogState extends ConsumerState<PurchaseOrderDialog> {
       parseInputNumber(l.qty) > 0 &&
       _linePiastres(l).isFinite;
 
+  /// What a started line still lacks, or null when it can go out. A blank
+  /// line is not started (and is not sent).
+  _LineGap? _gap(_Line l) {
+    final started =
+        l.ingredientId != null ||
+        l.qty.trim().isNotEmpty ||
+        l.total.trim().isNotEmpty;
+    if (!started) return null;
+    if (l.ingredientId == null) return _LineGap.ingredient;
+    if (!(parseInputNumber(l.qty) > 0)) return _LineGap.qty;
+    if (!_linePiastres(l).isFinite) return _LineGap.total;
+    return null;
+  }
+
+  /// Every started line goes out, or none: a line without its total was
+  /// once silently left off the order, and its supplier never asked
+  /// (FDASH-W2-3, the web's WEB-18).
+  bool get _canSubmit =>
+      _lines.any(_valid) && _lines.every((l) => _gap(l) == null);
+
   Future<void> _submit() async {
+    if (!_canSubmit) return;
     final valid = _lines.where(_valid).toList();
-    if (valid.isEmpty) return;
     final t = ref.read(tProvider);
     final f = ref.read(formatProvider);
     // Captured now: the lists refresh even if the dialog closes mid-save.
@@ -249,6 +275,27 @@ class _PurchaseOrderDialogState extends ConsumerState<PurchaseOrderDialog> {
               f.cairoDateISO(d.year, d.month - 1, d.day, endOfDay: true),
             );
       final reference = _reference.trim().isEmpty ? null : _reference.trim();
+      final lines = [
+        for (final l in valid)
+          POLineInput(
+            orgIngredientId: l.ingredientId!,
+            // A real stock unit in the ingredient's measure; the
+            // server derives the pack factor from it.
+            purchaseUnit: l.purchaseUnit.isNotEmpty
+                ? l.purchaseUnit
+                : (_ingredient(l.ingredientId)?.unit ?? 'pcs'),
+            quantityOrdered: parseInputNumber(l.qty),
+            lineCost: _linePiastres(l).toInt(),
+            explicitNulls: const {'units_per_purchase_unit'},
+          ),
+      ];
+      final act = {
+        'branch': widget.branchId,
+        'supplier': _supplierId,
+        'expected': '$expectedAt',
+        'reference': reference,
+        'lines': [for (final l in lines) l.toJson()],
+      };
       await ref
           .read(apiProvider)
           .purchasing
@@ -258,27 +305,16 @@ class _PurchaseOrderDialogState extends ConsumerState<PurchaseOrderDialog> {
               supplierId: _supplierId,
               expectedAt: expectedAt,
               reference: reference,
+              clientRef: _keys.keyFor(act),
               explicitNulls: {
                 if (_supplierId == null) 'supplier_id',
                 if (expectedAt == null) 'expected_at',
                 if (reference == null) 'reference',
               },
-              lines: [
-                for (final l in valid)
-                  POLineInput(
-                    orgIngredientId: l.ingredientId!,
-                    // A real stock unit in the ingredient's measure; the
-                    // server derives the pack factor from it.
-                    purchaseUnit: l.purchaseUnit.isNotEmpty
-                        ? l.purchaseUnit
-                        : (_ingredient(l.ingredientId)?.unit ?? 'pcs'),
-                    quantityOrdered: parseInputNumber(l.qty),
-                    lineCost: _linePiastres(l).toInt(),
-                    explicitNulls: const {'units_per_purchase_unit'},
-                  ),
-              ],
+              lines: lines,
             ),
           );
+      _keys.settle(act);
       bus.invalidate(inventoryPathFamilies);
       if (!mounted) return;
       DashToast.success(context, t('inventory.purchasing.newOrder'));
@@ -323,7 +359,7 @@ class _PurchaseOrderDialogState extends ConsumerState<PurchaseOrderDialog> {
       final p = _linePiastres(l);
       return p.isFinite ? sum + p : sum;
     });
-    final canSubmit = _lines.any(_valid);
+    final canSubmit = _canSubmit;
     final now = f.cairoNow();
 
     final supplierField = DashFormField<String?>(
@@ -402,6 +438,7 @@ class _PurchaseOrderDialogState extends ConsumerState<PurchaseOrderDialog> {
                   last: _lastById[_lines[i].ingredientId],
                   otherSupplier: _supplierId != null,
                   linePiastres: _linePiastres(_lines[i]),
+                  gap: _gap(_lines[i]),
                   onPick: (id) => _setLine(_lines[i], (l) {
                     l
                       ..ingredientId = id
@@ -475,6 +512,7 @@ class _LineBox extends ConsumerWidget {
     required this.last,
     required this.otherSupplier,
     required this.linePiastres,
+    required this.gap,
     required this.onPick,
     required this.onUnit,
     required this.onQty,
@@ -495,6 +533,9 @@ class _LineBox extends ConsumerWidget {
   /// supplier".
   final bool otherSupplier;
   final double linePiastres;
+
+  /// What the line still lacks; said under it.
+  final _LineGap? gap;
   final ValueChanged<String> onPick;
   final ValueChanged<String> onUnit;
   final ValueChanged<String> onQty;
@@ -623,6 +664,7 @@ class _LineBox extends ConsumerWidget {
                     value: line.total,
                     onChanged: onTotal,
                     semanticLabel: t('inventory.purchasing.lineTotal'),
+                    invalid: gap == _LineGap.total,
                   ),
                 ),
               ),
@@ -683,6 +725,22 @@ class _LineBox extends ConsumerWidget {
               ),
             ),
           ),
+          if (gap case final gap?)
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                t(switch (gap) {
+                  _LineGap.ingredient =>
+                    'inventory.purchasing.lineNeedsIngredient',
+                  _LineGap.qty => 'inventory.purchasing.lineNeedsQty',
+                  _LineGap.total => 'inventory.purchasing.lineNeedsTotal',
+                }),
+                key: ValueKey('po-line-gap-$index'),
+                style: DashType.small.copyWith(
+                  color: DashTone.warning.foreground(c),
+                ),
+              ),
+            ),
           if (last != null && lastPrice != null)
             _LastPriceHint(
               key: ValueKey('po-line-last-price-$index'),

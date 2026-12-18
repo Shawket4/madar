@@ -163,6 +163,92 @@ class MenuApi {
     );
   }
 
+  /// Every dose group of the organisation, with the named stops a branch's
+  /// dials show and where they come from.
+  ///
+  /// `GET /branch-dose-stops` (list_branch_dose_stops)
+  Future<List<BranchDoseStops>> listBranchDoseStops({
+    required String branchId,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'GET',
+        path: '/branch-dose-stops',
+        query: {
+          'branch_id': [queryValue(branchId)],
+        },
+      ),
+    );
+    return decodeResponse(
+      response,
+      'list_branch_dose_stops',
+      (json) => decList<BranchDoseStops>(
+        json,
+        'list_branch_dose_stops',
+        (e) =>
+            decObject(e, 'list_branch_dose_stops[]', BranchDoseStops.fromJson),
+      ),
+    );
+  }
+
+  /// The branch goes back to the organisation's named stops for a dose group.
+  /// Answers the branch's dose groups.
+  ///
+  /// `DELETE /branch-dose-stops/{bid}/{gid}` (delete_branch_dose_stops)
+  Future<List<BranchDoseStops>> deleteBranchDoseStops({
+    required String bid,
+    required String gid,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'DELETE',
+        path: '/branch-dose-stops/${pathSegment(bid)}/${pathSegment(gid)}',
+      ),
+    );
+    return decodeResponse(
+      response,
+      'delete_branch_dose_stops',
+      (json) => decList<BranchDoseStops>(
+        json,
+        'delete_branch_dose_stops',
+        (e) => decObject(
+          e,
+          'delete_branch_dose_stops[]',
+          BranchDoseStops.fromJson,
+        ),
+      ),
+    );
+  }
+
+  /// A branch's own named stops for a dose group: they replace the
+  /// organisation's at this branch (a drink's own list still wins). Answers the
+  /// branch's dose groups.
+  ///
+  /// `PUT /branch-dose-stops/{bid}/{gid}` (put_branch_dose_stops)
+  Future<List<BranchDoseStops>> putBranchDoseStops({
+    required String bid,
+    required String gid,
+    required DoseStopsInput body,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'PUT',
+        path: '/branch-dose-stops/${pathSegment(bid)}/${pathSegment(gid)}',
+        body: body.toJson(),
+      ),
+    );
+    return decodeResponse(
+      response,
+      'put_branch_dose_stops',
+      (json) => decList<BranchDoseStops>(
+        json,
+        'put_branch_dose_stops',
+        (e) =>
+            decObject(e, 'put_branch_dose_stops[]', BranchDoseStops.fromJson),
+      ),
+    );
+  }
+
   /// `DELETE /branch-menu-overrides` (delete_branch_menu_override)
   Future<void> deleteBranchMenuOverride({
     required String branchId,
@@ -320,6 +406,332 @@ class MenuApi {
       response,
       'update_category',
       (json) => decObject(json, 'update_category', Category.fromJson),
+    );
+  }
+
+  /// `DELETE /categories/{id}/image` (clear_category_image)
+  Future<Category> clearCategoryImage({required String id}) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'DELETE',
+        path: '/categories/${pathSegment(id)}/image',
+      ),
+    );
+    return decodeResponse(
+      response,
+      'clear_category_image',
+      (json) => decObject(json, 'clear_category_image', Category.fromJson),
+    );
+  }
+
+  /// `PUT /categories/{id}/image` (set_category_image)
+  Future<Category> setCategoryImage({
+    required String id,
+    required SetCategoryImageRequest body,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'PUT',
+        path: '/categories/${pathSegment(id)}/image',
+        body: body.toJson(),
+      ),
+    );
+    return decodeResponse(
+      response,
+      'set_category_image',
+      (json) => decObject(json, 'set_category_image', Category.fromJson),
+    );
+  }
+
+  /// `GET /category-images` (list_category_images)
+  Future<CategoryImageCatalog> listCategoryImages() async {
+    final response = await _transport.send(
+      ApiRequest(method: 'GET', path: '/category-images'),
+    );
+    return decodeResponse(
+      response,
+      'list_category_images',
+      (json) => decObject(
+        json,
+        'list_category_images',
+        CategoryImageCatalog.fromJson,
+      ),
+    );
+  }
+
+  /// `GET /category-images/{file}` (get_category_image_art)
+  Future<List<int>> getCategoryImageArt({required String file}) async {
+    return (await _transport.send(
+      ApiRequest(method: 'GET', path: '/category-images/${pathSegment(file)}'),
+    )).bodyBytes;
+  }
+
+  /// `GET /choice-templates` (list_choice_templates)
+  Future<List<TemplateOffer>> listChoiceTemplates({String? itemId}) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'GET',
+        path: '/choice-templates',
+        query: {
+          if (itemId != null) 'item_id': [queryValue(itemId)],
+        },
+      ),
+    );
+    return decodeResponse(
+      response,
+      'list_choice_templates',
+      (json) => decList<TemplateOffer>(
+        json,
+        'list_choice_templates',
+        (e) => decObject(e, 'list_choice_templates[]', TemplateOffer.fromJson),
+      ),
+    );
+  }
+
+  /// `GET /choices` (list_choices)
+  Future<List<ChoiceSummary>> listChoices({
+    String? orgId,
+    String? itemId,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'GET',
+        path: '/choices',
+        query: {
+          if (orgId != null) 'org_id': [queryValue(orgId)],
+          if (itemId != null) 'item_id': [queryValue(itemId)],
+        },
+      ),
+    );
+    return decodeResponse(
+      response,
+      'list_choices',
+      (json) => decList<ChoiceSummary>(
+        json,
+        'list_choices',
+        (e) => decObject(e, 'list_choices[]', ChoiceSummary.fromJson),
+      ),
+    );
+  }
+
+  /// `POST /choices` (create_choice)
+  Future<ChoiceDoc> createChoice({required CreateChoiceRequest body}) async {
+    final response = await _transport.send(
+      ApiRequest(method: 'POST', path: '/choices', body: body.toJson()),
+    );
+    return decodeResponse(
+      response,
+      'create_choice',
+      (json) => decObject(json, 'create_choice', ChoiceDoc.fromJson),
+    );
+  }
+
+  /// `POST /choices/preview` (preview_choice)
+  Future<ChoicePreview> previewChoice({
+    String? lang,
+    required ChoiceDoc body,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'POST',
+        path: '/choices/preview',
+        query: {
+          if (lang != null) 'lang': [queryValue(lang)],
+        },
+        body: body.toJson(),
+      ),
+    );
+    return decodeResponse(
+      response,
+      'preview_choice',
+      (json) => decObject(json, 'preview_choice', ChoicePreview.fromJson),
+    );
+  }
+
+  /// `DELETE /choices/{id}` (delete_choice)
+  Future<void> deleteChoice({required String id}) async {
+    await _transport.send(
+      ApiRequest(method: 'DELETE', path: '/choices/${pathSegment(id)}'),
+    );
+  }
+
+  /// `GET /choices/{id}` (get_choice)
+  Future<ChoiceDoc> getChoice({required String id}) async {
+    final response = await _transport.send(
+      ApiRequest(method: 'GET', path: '/choices/${pathSegment(id)}'),
+    );
+    return decodeResponse(
+      response,
+      'get_choice',
+      (json) => decObject(json, 'get_choice', ChoiceDoc.fromJson),
+    );
+  }
+
+  /// `PUT /choices/{id}` (put_choice)
+  Future<ChoiceDoc> putChoice({
+    required String id,
+    required ChoiceDoc body,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'PUT',
+        path: '/choices/${pathSegment(id)}',
+        body: body.toJson(),
+      ),
+    );
+    return decodeResponse(
+      response,
+      'put_choice',
+      (json) => decObject(json, 'put_choice', ChoiceDoc.fromJson),
+    );
+  }
+
+  /// `GET /combined-categories` (list_combined_categories)
+  Future<List<CombinedCategory>> listCombinedCategories({
+    required String orgId,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'GET',
+        path: '/combined-categories',
+        query: {
+          'org_id': [queryValue(orgId)],
+        },
+      ),
+    );
+    return decodeResponse(
+      response,
+      'list_combined_categories',
+      (json) => decList<CombinedCategory>(
+        json,
+        'list_combined_categories',
+        (e) => decObject(
+          e,
+          'list_combined_categories[]',
+          CombinedCategory.fromJson,
+        ),
+      ),
+    );
+  }
+
+  /// `POST /combined-categories` (create_combined_category)
+  Future<CombinedCategory> createCombinedCategory({
+    required CreateCombinedCategoryRequest body,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'POST',
+        path: '/combined-categories',
+        body: body.toJson(),
+      ),
+    );
+    return decodeResponse(
+      response,
+      'create_combined_category',
+      (json) => decObject(
+        json,
+        'create_combined_category',
+        CombinedCategory.fromJson,
+      ),
+    );
+  }
+
+  /// `PUT /combined-categories/order` (reorder_combined_categories)
+  Future<List<CombinedCategory>> reorderCombinedCategories({
+    required ReorderCombinedCategoriesRequest body,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'PUT',
+        path: '/combined-categories/order',
+        body: body.toJson(),
+      ),
+    );
+    return decodeResponse(
+      response,
+      'reorder_combined_categories',
+      (json) => decList<CombinedCategory>(
+        json,
+        'reorder_combined_categories',
+        (e) => decObject(
+          e,
+          'reorder_combined_categories[]',
+          CombinedCategory.fromJson,
+        ),
+      ),
+    );
+  }
+
+  /// `DELETE /combined-categories/{id}` (delete_combined_category)
+  Future<void> deleteCombinedCategory({required String id}) async {
+    await _transport.send(
+      ApiRequest(
+        method: 'DELETE',
+        path: '/combined-categories/${pathSegment(id)}',
+      ),
+    );
+  }
+
+  /// `PATCH /combined-categories/{id}` (update_combined_category)
+  Future<CombinedCategory> updateCombinedCategory({
+    required String id,
+    required UpdateCombinedCategoryRequest body,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'PATCH',
+        path: '/combined-categories/${pathSegment(id)}',
+        body: body.toJson(),
+      ),
+    );
+    return decodeResponse(
+      response,
+      'update_combined_category',
+      (json) => decObject(
+        json,
+        'update_combined_category',
+        CombinedCategory.fromJson,
+      ),
+    );
+  }
+
+  /// `DELETE /combined-categories/{id}/hidden-branches/{branch_id}` (show_combined_category)
+  Future<CombinedCategory> showCombinedCategory({
+    required String id,
+    required String branchId,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'DELETE',
+        path:
+            '/combined-categories/${pathSegment(id)}/hidden-branches/${pathSegment(branchId)}',
+      ),
+    );
+    return decodeResponse(
+      response,
+      'show_combined_category',
+      (json) =>
+          decObject(json, 'show_combined_category', CombinedCategory.fromJson),
+    );
+  }
+
+  /// `PUT /combined-categories/{id}/hidden-branches/{branch_id}` (hide_combined_category)
+  Future<CombinedCategory> hideCombinedCategory({
+    required String id,
+    required String branchId,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'PUT',
+        path:
+            '/combined-categories/${pathSegment(id)}/hidden-branches/${pathSegment(branchId)}',
+      ),
+    );
+    return decodeResponse(
+      response,
+      'hide_combined_category',
+      (json) =>
+          decObject(json, 'hide_combined_category', CombinedCategory.fromJson),
     );
   }
 
@@ -543,6 +955,26 @@ class MenuApi {
     );
   }
 
+  /// The built-in starting points a shop may fill a dose group from (the
+  /// standard Egyptian sugar levels: Sada, Ala el-riha, Mazboot, Ziyada). One
+  /// copy, madar-shared's; nothing is applied until the group is saved.
+  ///
+  /// `GET /dose-presets` (list_dose_presets)
+  Future<List<DosePreset>> listDosePresets() async {
+    final response = await _transport.send(
+      ApiRequest(method: 'GET', path: '/dose-presets'),
+    );
+    return decodeResponse(
+      response,
+      'list_dose_presets',
+      (json) => decList<DosePreset>(
+        json,
+        'list_dose_presets',
+        (e) => decObject(e, 'list_dose_presets[]', DosePreset.fromJson),
+      ),
+    );
+  }
+
   /// `PUT /menu-item-sizes/{size_id}/base` (put_size_base)
   Future<SizeBaseResult> putSizeBase({
     required String sizeId,
@@ -754,6 +1186,104 @@ class MenuApi {
         json,
         'get_item_cost',
         (e) => decObject(e, 'get_item_cost[]', SizeCostOut.fromJson),
+      ),
+    );
+  }
+
+  /// The item's doses: each dose group attached to it, with its option, its
+  /// rule and where the dial starts for each size.
+  ///
+  /// `GET /menu-items/{id}/doses` (get_menu_item_doses)
+  Future<List<ItemDose>> getMenuItemDoses({required String id}) async {
+    final response = await _transport.send(
+      ApiRequest(method: 'GET', path: '/menu-items/${pathSegment(id)}/doses'),
+    );
+    return decodeResponse(
+      response,
+      'get_menu_item_doses',
+      (json) => decList<ItemDose>(
+        json,
+        'get_menu_item_doses',
+        (e) => decObject(e, 'get_menu_item_doses[]', ItemDose.fromJson),
+      ),
+    );
+  }
+
+  /// Where the dose starts for each size of this item, and how far each size
+  /// may be dialled.
+  ///
+  /// `PUT /menu-items/{id}/doses/{gid}` (put_menu_item_dose)
+  Future<List<ItemDose>> putMenuItemDose({
+    required String id,
+    required String gid,
+    required ItemDoseInput body,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'PUT',
+        path: '/menu-items/${pathSegment(id)}/doses/${pathSegment(gid)}',
+        body: body.toJson(),
+      ),
+    );
+    return decodeResponse(
+      response,
+      'put_menu_item_dose',
+      (json) => decList<ItemDose>(
+        json,
+        'put_menu_item_dose',
+        (e) => decObject(e, 'put_menu_item_dose[]', ItemDose.fromJson),
+      ),
+    );
+  }
+
+  /// The drink goes back to the branch's or the organisation's named stops.
+  /// Answers the item's doses.
+  ///
+  /// `DELETE /menu-items/{id}/doses/{gid}/stops` (delete_menu_item_dose_stops)
+  Future<List<ItemDose>> deleteMenuItemDoseStops({
+    required String id,
+    required String gid,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'DELETE',
+        path: '/menu-items/${pathSegment(id)}/doses/${pathSegment(gid)}/stops',
+      ),
+    );
+    return decodeResponse(
+      response,
+      'delete_menu_item_dose_stops',
+      (json) => decList<ItemDose>(
+        json,
+        'delete_menu_item_dose_stops',
+        (e) => decObject(e, 'delete_menu_item_dose_stops[]', ItemDose.fromJson),
+      ),
+    );
+  }
+
+  /// A drink's own named stops for one of its dose groups: they replace the
+  /// organisation's and any branch's for this drink. Answers the item's doses.
+  ///
+  /// `PUT /menu-items/{id}/doses/{gid}/stops` (put_menu_item_dose_stops)
+  Future<List<ItemDose>> putMenuItemDoseStops({
+    required String id,
+    required String gid,
+    required DoseStopsInput body,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'PUT',
+        path: '/menu-items/${pathSegment(id)}/doses/${pathSegment(gid)}/stops',
+        body: body.toJson(),
+      ),
+    );
+    return decodeResponse(
+      response,
+      'put_menu_item_dose_stops',
+      (json) => decList<ItemDose>(
+        json,
+        'put_menu_item_dose_stops',
+        (e) => decObject(e, 'put_menu_item_dose_stops[]', ItemDose.fromJson),
       ),
     );
   }
@@ -1183,6 +1713,45 @@ class MenuApi {
       response,
       'patch_group',
       (json) => decObject(json, 'patch_group', GroupOut.fromJson),
+    );
+  }
+
+  /// Make a dose group an ordinary choice group again. Its starting amounts per
+  /// size and its named stops, at every level, go with it.
+  ///
+  /// `DELETE /modifier-groups/{gid}/amount` (delete_modifier_group_amount)
+  Future<void> deleteModifierGroupAmount({required String gid}) async {
+    await _transport.send(
+      ApiRequest(
+        method: 'DELETE',
+        path: '/modifier-groups/${pathSegment(gid)}/amount',
+      ),
+    );
+  }
+
+  /// Make a choice group a dose: its option is sold in an amount the teller
+  /// dials, inside this range.
+  ///
+  /// The group becomes additive (a dose deducts its option's recipe times the
+  /// amount). 409 `DOSE_GROUP_SWAPS` for a swap group.
+  ///
+  /// `PUT /modifier-groups/{gid}/amount` (put_modifier_group_amount)
+  Future<GroupAmount> putModifierGroupAmount({
+    required String gid,
+    required GroupAmount body,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'PUT',
+        path: '/modifier-groups/${pathSegment(gid)}/amount',
+        body: body.toJson(),
+      ),
+    );
+    return decodeResponse(
+      response,
+      'put_modifier_group_amount',
+      (json) =>
+          decObject(json, 'put_modifier_group_amount', GroupAmount.fromJson),
     );
   }
 

@@ -34,6 +34,7 @@ import 'package:design_system/src/format.dart';
 import 'package:design_system/src/glyphs.dart';
 import 'package:design_system/src/icons.dart';
 import 'package:design_system/src/input.dart';
+import 'package:design_system/src/key_hints.dart';
 import 'package:design_system/src/money.dart';
 import 'package:design_system/src/tokens/colors.dart';
 import 'package:design_system/src/tokens/dimens.dart';
@@ -44,20 +45,49 @@ import 'package:design_system/src/touch.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+/// When a focused field checks whether the keyboard hides it, after it took
+/// the focus: at once, once the keyboard has had time to rise, and once a
+/// page that eases up over the keys has had time to settle.
+const List<Duration> _keyboardNudges = [
+  Duration.zero,
+  Duration(milliseconds: 220),
+  Duration(milliseconds: 520),
+];
+
 /// Is this field actually hidden behind the software keyboard?
 ///
 /// Only then is it worth scrolling. Scrolling regardless drags the page under
 /// whatever chrome sits above it — the close-till header went under the
 /// status bar — for a field that was already in plain sight.
+///
+/// The keyboard's height is the WINDOW's ([MadarKeyboardDone.keyboardIn]),
+/// not the ambient [MediaQuery]'s: read from there the keyboard was "not up"
+/// inside any page, so a field in the Sell screen's panel (the cash amount,
+/// an item's note) stayed under the keys.
 bool _hiddenByKeyboard(BuildContext context) {
-  final inset = MediaQuery.viewInsetsOf(context).bottom;
+  final inset = MadarKeyboardDone.keyboardIn(context);
   if (inset <= 0) return false; // no software keyboard: nothing covers it
   final box = context.findRenderObject();
   if (box is! RenderBox || !box.hasSize || !box.attached) return false;
   final top = box.localToGlobal(Offset.zero).dy;
   final bottom = top + box.size.height;
-  final clear = MediaQuery.sizeOf(context).height - inset;
-  return bottom > clear;
+  // The Done bar a number pad wears sits on the keyboard: under it is hidden
+  // too.
+  final clear =
+      MediaQuery.sizeOf(context).height -
+      inset -
+      MadarKeyboardDone.heightOver(inset);
+  if (bottom > clear) return true;
+  // Or cut by the page it scrolls in: the keyboard shortened the page, and
+  // whatever is pinned at its foot (Charge's bar) rose over the field.
+  final page = Scrollable.maybeOf(context)?.context.findRenderObject();
+  if (page is RenderBox && page.hasSize && page.attached) {
+    final pageTop = page.localToGlobal(Offset.zero).dy;
+    if (top < pageTop - 0.5 || bottom > pageTop + page.size.height + 0.5) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /// Loading spinner diameter / stroke.
@@ -278,6 +308,35 @@ class MadarButton extends StatelessWidget {
   /// the button's and the tooltip answers a mouse only.
   final String? tooltip;
 
+  /// The width a button needs to say [label] whole, for a row that works out
+  /// what fits beside what before it lays out (two buttons side by side, or
+  /// one over the other): the label at the text scale in [context], the
+  /// leading glyph when there is one ([leading]), the insets.
+  static double widthFor(
+    BuildContext context,
+    String label, {
+    bool leading = false,
+    MadarButtonSize size = MadarButtonSize.regular,
+  }) {
+    final spec = _sizeSpec(size);
+    final painter = TextPainter(
+      // As the button's own Text resolves it: the ambient style under the
+      // label's (Material's adds tracking the label does not set).
+      text: TextSpan(
+        text: label,
+        style: DefaultTextStyle.of(context).style.merge(spec.label),
+      ),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
+    final words = painter.width;
+    painter.dispose();
+    return words.ceilToDouble() +
+        spec.pad * 2 +
+        (leading ? spec.glyph + spec.gap : 0);
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.madarColors;
@@ -372,13 +431,17 @@ class MadarButton extends StatelessWidget {
               ],
             );
           }
-          // A label cut for room shows itself on a long press.
-          final text = MadarClippedText(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: labelStyle,
-          );
+          // A few points short, the label steps down a size before it is
+          // cut ([_ButtonLabel]); cut for room, it shows itself on a long
+          // press.
+          final text = bounded
+              ? _ButtonLabel(label, style: labelStyle)
+              : MadarClippedText(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: labelStyle,
+                );
           return Row(
             mainAxisAlignment: trailing == null || size == MadarButtonSize.tool
                 ? MainAxisAlignment.center
@@ -434,6 +497,60 @@ class MadarButton extends StatelessWidget {
       );
     }
     return Semantics(button: true, enabled: active, child: button);
+  }
+}
+
+/// The least a button's label steps down to before it is cut: 85% of its
+/// size (a regular button's 17 to 14.5).
+const double _buttonLabelFloor = 0.85;
+
+/// A button's word in the width it is given: at its own size where it fits,
+/// a little smaller (never under [_buttonLabelFloor]) where it is a few points
+/// short, and cut with an ellipsis only past that.
+///
+/// "Send whole cart to kitchen" is two points wider than a 320 panel's
+/// button, and at its full size read "Send whole cart to kitch…". The tile
+/// names step down the same way (`SellTileName`).
+class _ButtonLabel extends StatelessWidget {
+  const _ButtonLabel(this.label, {required this.style});
+
+  final String label;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, box) {
+        var fitted = style;
+        final size = style.fontSize;
+        if (box.maxWidth.isFinite && size != null) {
+          final painter = TextPainter(
+            text: TextSpan(
+              text: label,
+              style: DefaultTextStyle.of(context).style.merge(style),
+            ),
+            textDirection: Directionality.of(context),
+            textScaler: MediaQuery.textScalerOf(context),
+            maxLines: 1,
+          )..layout();
+          final need = painter.width;
+          painter.dispose();
+          if (need > box.maxWidth && need > 0) {
+            final step = (box.maxWidth / need).clamp(_buttonLabelFloor, 1.0);
+            // Half points, rounded down: the paragraph must fit, not nearly.
+            fitted = style.copyWith(
+              fontSize: (size * step * 2).floorToDouble() / 2,
+            );
+          }
+        }
+        return MadarClippedText(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: fitted,
+        );
+      },
+    );
   }
 }
 
@@ -519,11 +636,13 @@ class MadarMoneyBar extends StatelessWidget {
                 ? MadarType.button.copyWith(color: fg)
                 : MadarType.button.copyWith(fontSize: 18, color: fg),
           );
-          // The cart's bar (Park beside it, a 300 column): the verb is never
-          // cut — the figure scales down first if the two do not fit.
-          if (cart && bounded && !loading && !showReason) {
+          // The verb is never cut — the figure scales down first if the two
+          // do not fit: the cart's bar (Park beside it, a 300 column), and
+          // Charge's own in its 340 figures column, where a four-figure
+          // total or larger text used to leave "Ch…".
+          if (bounded && !loading && !showReason) {
             return Row(
-              spacing: Space.sm,
+              spacing: cart ? Space.sm : Space.lg,
               children: [
                 text,
                 Expanded(
@@ -535,8 +654,28 @@ class MadarMoneyBar extends StatelessWidget {
                       currency: currency,
                       style: MadarType.moneyMd,
                       color: fg,
-                      quietCurrency: true,
+                      quietCurrency: cart,
                     ),
+                  ),
+                ),
+              ],
+            );
+          }
+          // Why it is dimmed, in the figure's place: the verb keeps its
+          // width and the sentence takes the rest, on two lines if it must —
+          // a reason cut to "Pick how they are pa…" is not a reason.
+          if (bounded && !loading && showReason) {
+            return Row(
+              spacing: Space.lg,
+              children: [
+                text,
+                Expanded(
+                  child: MadarClippedText(
+                    reason!,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.end,
+                    style: MadarType.bodySm.copyWith(color: fg),
                   ),
                 ),
               ],
@@ -787,6 +926,7 @@ class MadarField extends StatefulWidget {
     this.trailing,
     this.focusNode,
     this.nextFocus,
+    this.selectAllOnFocus,
     super.key,
   });
 
@@ -840,6 +980,12 @@ class MadarField extends StatefulWidget {
   /// A hard cap on the length (a PIN, a code). `null` for no cap.
   final int? maxLength;
 
+  /// Whether taking the focus selects the text (on a computer it does, by
+  /// default). False where the screen puts a first keystroke in the field
+  /// and then focuses it, or the next keystroke replaces it (owner,
+  /// 2026-12-05: typing "sa" searched for "a").
+  final bool? selectAllOnFocus;
+
   @override
   State<MadarField> createState() => _MadarFieldState();
 }
@@ -863,6 +1009,61 @@ class _MadarFieldState extends State<MadarField>
     MadarKeyboardDone.release(_focus);
     _own?.dispose();
     super.dispose();
+  }
+
+  /// A PIN field disabled while it held the focus (the PIN being checked):
+  /// a disabled field gives its focus up, so it takes it back once enabled,
+  /// for the PIN typed again after a wrong one.
+  bool _regainFocus = false;
+
+  @override
+  void didUpdateWidget(MadarField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.kind != MadarFieldKind.pin) return;
+    if (oldWidget.enabled && !widget.enabled) {
+      // Still focused here: the inner field lets go after this.
+      _regainFocus = _focus.hasFocus;
+    } else if (!oldWidget.enabled && widget.enabled && _regainFocus) {
+      _regainFocus = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        // Not over something opened meanwhile, nor from someone typing
+        // elsewhere.
+        if (!mounted ||
+            !widget.enabled ||
+            _focus.hasFocus ||
+            madarTyping() ||
+            !madarKeysReach(context, _focus)) {
+          return;
+        }
+        _focus.requestFocus();
+      });
+    }
+  }
+
+  /// A digit from the keyboard ([MadarPinKeys]), on the end: a PIN is a row
+  /// of digits, not text edited at a caret.
+  void _pinDigit(String digit) {
+    final text = widget.controller.text;
+    final cap = widget.maxLength;
+    if (cap != null && text.length >= cap) return;
+    final next = text + digit;
+    widget.controller.value = TextEditingValue(
+      text: next,
+      selection: TextSelection.collapsed(offset: next.length),
+    );
+    widget.onChanged?.call(next);
+  }
+
+  /// Backspace or Delete from the keyboard: the last digit.
+  void _pinBackspace() {
+    final text = widget.controller.text;
+    if (text.isEmpty) return;
+    final next = text.substring(0, text.length - 1);
+    widget.controller.value = TextEditingValue(
+      text: next,
+      selection: TextSelection.collapsed(offset: next.length),
+    );
+    widget.onChanged?.call(next);
   }
 
   /// Two things happen when a field takes focus on a tablet, and both of them
@@ -892,8 +1093,11 @@ class _MadarFieldState extends State<MadarField>
   void _scrollIntoViewAfterTheKeyboard() {
     // The inset animates in; one frame is not enough, and there is no
     // "keyboard settled" callback. Nudging twice covers both the quick
-    // hardware-keyboard case (no inset at all) and the software one.
-    for (final delay in const [Duration.zero, Duration(milliseconds: 220)]) {
+    // hardware-keyboard case (no inset at all) and the software one; a third
+    // time for a page that itself eases up over the keys
+    // (`MadarKeyboardInset`: asked while it was still moving, the field came
+    // to rest 7 points under them). Each is a no-op for a field in view.
+    for (final delay in _keyboardNudges) {
       _nudges.add(
         Timer(delay, () {
           if (!mounted || !_focus.hasFocus) return;
@@ -938,11 +1142,35 @@ class _MadarFieldState extends State<MadarField>
   void _submit(String value) {
     widget.onSubmitted?.call(value);
     final next = widget.nextFocus;
-    if (next != null && widget.onSubmitted == null) next.requestFocus();
+    if (widget.onSubmitted != null) return;
+    if (next != null) {
+      next.requestFocus();
+    } else {
+      // On a computer, the main action of the form around it ([MadarEnterKey]).
+      MadarEnterKey.of(context)?.call();
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final field = _buildField(context);
+    // A PIN is typed through the one PIN keyboard handler, focused or not:
+    // on a computer a click anywhere else takes the focus out of the field.
+    if (widget.kind != MadarFieldKind.pin) return field;
+    return MadarPinKeys(
+      field: _focus,
+      enabled: widget.enabled,
+      onDigit: _pinDigit,
+      onBackspace: _pinBackspace,
+      onEnter: () => _submit(widget.controller.text),
+      // On a computer the field leaves its caret and delete keys to it.
+      child: madarOnDesktop
+          ? Shortcuts(shortcuts: madarPinFieldKeys, child: field)
+          : field,
+    );
+  }
+
+  Widget _buildField(BuildContext context) {
     final colors = context.madarColors;
     final obscure = widget.obscure ?? widget.kind.obscures;
     final single = obscure || widget.maxLines == 1;
@@ -1011,6 +1239,7 @@ class _MadarFieldState extends State<MadarField>
                     child: TextField(
                       controller: widget.controller,
                       focusNode: _focus,
+                      selectAllOnFocus: widget.selectAllOnFocus,
                       enabled: widget.enabled,
                       onChanged: widget.onChanged,
                       onSubmitted: _submit,
@@ -1059,8 +1288,18 @@ class MadarAmountField extends StatefulWidget {
     this.onAmount,
     this.autofocus = false,
     this.onSubmitted,
+    this.focusNode,
+    this.selectAllOnFocus,
     super.key,
   });
+
+  /// See [MadarField.selectAllOnFocus]: false where a key typed outside the
+  /// field starts the figure in it.
+  final bool? selectAllOnFocus;
+
+  /// The field's focus, when its owner moves it (a key that starts typing an
+  /// amount). The field makes its own otherwise.
+  final FocusNode? focusNode;
 
   /// Current value in minor units; null (or 0) shows the blank field.
   final int? amountMinor;
@@ -1098,7 +1337,8 @@ class _MadarAmountFieldState extends State<MadarAmountField>
 
   static String _textFor(int? minor) =>
       minor == null || minor == 0 ? '' : minorToText(minor);
-  final FocusNode _focus = FocusNode();
+  // The owner's node when it gave one (kept for the field's life), else ours.
+  late final FocusNode _focus = widget.focusNode ?? FocusNode();
 
   /// The last amount this field and its owner agreed on. Set in initState,
   /// never lazily: a `late` initialiser here is first evaluated inside
@@ -1129,7 +1369,7 @@ class _MadarAmountFieldState extends State<MadarAmountField>
       return;
     }
     MadarKeyboardDone.claim(_focus);
-    for (final delay in const [Duration.zero, Duration(milliseconds: 220)]) {
+    for (final delay in _keyboardNudges) {
       _nudges.add(
         Timer(delay, () {
           if (!mounted || !_focus.hasFocus) return;
@@ -1160,7 +1400,13 @@ class _MadarAmountFieldState extends State<MadarAmountField>
   void didUpdateWidget(MadarAmountField oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.amountMinor != _lastEmitted) {
-      _controller.text = _textFor(widget.amountMinor);
+      final text = _textFor(widget.amountMinor);
+      // The caret after the figure: an amount started from outside (a digit
+      // key pressed with the field not yet focused) is typed on from its end.
+      _controller.value = TextEditingValue(
+        text: text,
+        selection: TextSelection.collapsed(offset: text.length),
+      );
       _lastEmitted = widget.amountMinor;
     }
   }
@@ -1171,7 +1417,7 @@ class _MadarAmountFieldState extends State<MadarAmountField>
     _focus.removeListener(_onFocusChanged);
     MadarKeyboardDone.release(_focus);
     _controller.dispose();
-    _focus.dispose();
+    if (widget.focusNode == null) _focus.dispose();
     super.dispose();
   }
 
@@ -1234,9 +1480,17 @@ class _MadarAmountFieldState extends State<MadarAmountField>
                     child: TextField(
                       controller: _controller,
                       focusNode: _focus,
+                      selectAllOnFocus: widget.selectAllOnFocus,
                       onChanged: _changed,
-                      onSubmitted: (v) =>
-                          widget.onSubmitted?.call(textToMinor(v)),
+                      onSubmitted: (v) {
+                        final submitted = widget.onSubmitted;
+                        if (submitted != null) {
+                          submitted(textToMinor(v));
+                        } else {
+                          // On a computer, the form's main action.
+                          MadarEnterKey.of(context)?.call();
+                        }
+                      },
                       cursorColor: colors.accent,
                       // Figures are LTR islands, whatever the script around them.
                       textDirection: TextDirection.ltr,
@@ -1272,10 +1526,12 @@ class _MadarAmountFieldState extends State<MadarAmountField>
 
 /// Typed major-unit text to minor units. Tolerates whatever a keyboard hands
 /// over — grouping marks, a stray currency glyph — by keeping only digits and
-/// the decimal point.
+/// the decimal point (a lone comma is one: [MadarDigitsFormatter.commaAsDecimal]).
 int textToMinor(String s) {
   final cleaned = String.fromCharCodes(
-    s.codeUnits.where((u) => (u >= 0x30 && u <= 0x39) || u == 0x2E),
+    MadarDigitsFormatter.commaAsDecimal(
+      s,
+    ).codeUnits.where((u) => (u >= 0x30 && u <= 0x39) || u == 0x2E),
   );
   final major = double.tryParse(cleaned) ?? 0;
   return (major * 100).round();
@@ -1568,7 +1824,9 @@ class MadarRow extends StatelessWidget {
               },
         // The press the pre-rebuild settings, sync and incoming rows had —
         // shallow, because a full-width row at the card's 0.97 lurches.
-        child: TactileScale(scale: _rowPressScale, haptic: false, child: row),
+        child: MadarTapOwned(
+          child: TactileScale(scale: _rowPressScale, haptic: false, child: row),
+        ),
       ),
     );
   }
@@ -1976,7 +2234,7 @@ class MadarSegmented<T> extends StatelessWidget {
                             MadarHaptics.selection();
                             onTap(item.value);
                           },
-                    child: face,
+                    child: MadarTapOwned(child: face),
                   );
                   if (!words) {
                     // Hold to read: a glyph-only segment says its word.

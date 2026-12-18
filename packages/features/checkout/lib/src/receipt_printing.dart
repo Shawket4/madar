@@ -34,8 +34,10 @@ String vatLabel(String Function(String) tr, double rate) =>
 /// "no printer" answer. Returns the resulting state; never throws, because
 /// printing never gates money.
 ///
-/// [kickDrawer] pops the till on a cash sale. Only the first print passes
-/// it; a reprint must not open the drawer again.
+/// [kickDrawer] pops the till: the first print of a sale that took cash
+/// passes it (the caller knows — a split's cash leg or a cash tip counts, not
+/// only the method the sale is booked under); a reprint must not open the
+/// drawer again.
 Future<PrintState> printReceiptView(
   MadarBridge bridge,
   PrinterService printer,
@@ -57,7 +59,7 @@ Future<PrintState> printReceiptView(
         brand: brand,
       );
       await tx.send(bytes);
-      if (kickDrawer && receipt.isCash) {
+      if (kickDrawer) {
         // Best-effort — a drawer that fails to open must not mark the receipt
         // (already printed) as failed, whatever the transport throws.
         try {
@@ -73,6 +75,29 @@ Future<PrintState> printReceiptView(
     // ignore: avoid_catches_without_on_clauses
   } catch (_) {
     return PrintState.failed;
+  }
+}
+
+/// Open the cash drawer with no receipt (TILL-4): a sale that took cash but
+/// printed nothing (a bill settled offline, a receipt that could not be
+/// read), a pay-in or pay-out, or the teller's own "open drawer". Returns
+/// whether the kick reached the printer; never throws — a drawer that does
+/// not open never undoes the money.
+Future<bool> openCashDrawer(
+  MadarBridge bridge,
+  PrinterService printer, {
+  Duration timeout = kPrintTimeout,
+}) async {
+  try {
+    final tx = printer.activeTransport();
+    if (tx == null) return false;
+    final brand = printerBrandOf(bridge.deviceConfig().printerBrand);
+    await tx.send(await bridge.cashDrawerKick(brand: brand)).timeout(timeout);
+    return true;
+    // Every failure, as printing: the drawer is a convenience, not the sale.
+    // ignore: avoid_catches_without_on_clauses
+  } catch (_) {
+    return false;
   }
 }
 

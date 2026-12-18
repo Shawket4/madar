@@ -9,7 +9,7 @@ Name | Type | Description | Notes
 **device_id** | Option<**uuid::Uuid**> |  | [optional]
 **device_label** | Option<**String**> |  | [optional]
 **id** | **uuid::Uuid** |  | 
-**opened_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**opened_at** | **String** |  | 
 **opened_while_another_open** | **bool** |  | 
 **status** | [**models::TillStatus**](TillStatus.md) |  | 
 **teller_id** | **uuid::Uuid** |  | 

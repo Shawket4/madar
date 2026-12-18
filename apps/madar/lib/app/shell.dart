@@ -1,6 +1,8 @@
 import 'package:app_core/app_core.dart';
+import 'package:app_update/app_update.dart';
 import 'package:design_system/design_system.dart';
 import 'package:feature_auth/feature_auth.dart';
+import 'package:feature_order/feature_order.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -31,6 +33,8 @@ class MadarShell extends ConsumerWidget {
     return MaterialApp(
       title: 'Madar Cashier',
       debugShowCheckedModeBanner: false,
+      // A mouse wheel scrolls a sideways strip too (Windows tills).
+      scrollBehavior: const MadarScrollBehavior(),
       theme: MadarTheme.light(),
       darkTheme: MadarTheme.dark(),
       themeMode: choice.mode,
@@ -59,7 +63,14 @@ class MadarShell extends ConsumerWidget {
             motion,
             orientationProbe(
               context,
-              AppToastLayer(child: child ?? const SizedBox.shrink()),
+              AppToastLayer(
+                // The update prompt, and the mandatory screen once no order
+                // is in progress (Windows OTA builds only).
+                child: UpdateOverlay.fromScope(
+                  context,
+                  child ?? const SizedBox.shrink(),
+                ),
+              ),
             ),
           ),
         ),
@@ -92,19 +103,29 @@ class _RouteHostState extends ConsumerState<_RouteHost> {
     // name is a pattern by construction — it can never carry an order id, so
     // it cannot produce one transaction group per record. On CHANGE, not on
     // every build: `configureScope` is a real SDK call.
-    ref.listen(
-      shellProvider.select((s) => s.route),
-      (_, next) => setRouteTransaction(next.runtimeType.toString()),
-    );
+    ref.listen(shellProvider.select((s) => s.route), (_, next) {
+      setRouteTransaction(next.runtimeType.toString());
+      // Landing on sign-in disarms what a signed-in till runs (the LAN
+      // relay), whoever signed the person out — the core does it itself when
+      // a manager removed their account (P1).
+      if (next == AppRoute.login) ref.read(realtimeArmerProvider)();
+    });
     final screen = _screenFor(ref, route);
-    return AnimatedSwitcher(
-      duration: MotionSpec.gentleDuration,
-      switchInCurve: MotionSpec.gentleCurve,
-      switchOutCurve: MotionSpec.gentleCurve,
-      // Keyed by the SURFACE, not the route: a teller opening their till
-      // moves from openTill to order, and the shell they are standing in
-      // must not remount for it.
-      child: KeyedSubtree(key: ValueKey(screen.runtimeType), child: screen),
+    // A customer's tap at the stand is asked about HERE, once, for every
+    // surface: the question is a modal on the root navigator, so it stands
+    // over whichever tab, page, sheet or panel is in front, and nothing is
+    // added or rung up until it is answered. With no tap waiting the host
+    // draws nothing and runs nothing.
+    return TapQuestionHost(
+      child: AnimatedSwitcher(
+        duration: MotionSpec.gentleDuration,
+        switchInCurve: MotionSpec.gentleCurve,
+        switchOutCurve: MotionSpec.gentleCurve,
+        // Keyed by the SURFACE, not the route: a teller opening their till
+        // moves from openTill to order, and the shell they are standing in
+        // must not remount for it.
+        child: KeyedSubtree(key: ValueKey(screen.runtimeType), child: screen),
+      ),
     );
   }
 

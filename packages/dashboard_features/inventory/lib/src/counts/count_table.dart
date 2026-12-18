@@ -105,7 +105,7 @@ class CountTable extends StatelessWidget {
               for (final col in columns)
                 cell(
                   col,
-                  Text(
+                  MadarClippedText(
                     col.label.toUpperCase(),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,

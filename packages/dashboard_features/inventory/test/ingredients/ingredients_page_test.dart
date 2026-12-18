@@ -76,7 +76,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(inPage(find.text('Export Excel')), findsOneWidget);
+    expect(inPage(find.text('Export')), findsOneWidget);
     expect(inPage(find.text('New ingredient')), findsOneWidget);
   });
 
@@ -232,6 +232,7 @@ void main() {
     tester,
   ) async {
     final s = ingredientsServer();
+    DashHarness.pageSizeForTest = 10;
     final h = await pumpIngredients(
       tester,
       server: s.server,
@@ -248,7 +249,7 @@ void main() {
     await h.tap(inPage(find.text('Never counted')));
     expect(shownNames(s.db), never);
     await h.tap(inPage(find.text('All')));
-    expect(find.text('Page 1 of 3'), findsOneWidget);
+    expect(dashPagerPage(tester), 'Page 1 of 3');
   });
 
   testWidgets('INV-ING-006 the filter is not offered with All branches', (
@@ -323,16 +324,18 @@ void main() {
   testWidgets('INV-ALL-016 ten rows a page, Previous/Next, back to page 1 on '
       'a search', (tester) async {
     final s = ingredientsServer();
+    DashHarness.pageSizeForTest = 10;
     final h = await pumpIngredients(tester, server: s.server, db: s.db);
     final names = catalogNames(s.db);
     expect(names.length, greaterThan(20));
     expect(shownNames(s.db), names.take(10).toList());
-    expect(find.text('Page 1 of 3'), findsOneWidget);
+    expect(dashPagerPage(tester), 'Page 1 of 3');
     await h.tap(find.bySemanticsLabel('Next'));
-    expect(find.text('Page 2 of 3'), findsOneWidget);
+    expect(dashPagerPage(tester), 'Page 2 of 3');
     expect(shownNames(s.db), names.skip(10).take(10).toList());
     await search(h, 'milk');
-    expect(find.textContaining('Page '), findsNothing);
+    // One short page: no pager.
+    expect(find.byType(DashPagination), findsNothing);
     expect(shownNames(s.db), contains('Almond Milk'));
   });
 
@@ -350,6 +353,7 @@ void main() {
         'last_counted_at': null,
       });
     }
+    DashHarness.pageSizeForTest = 10;
     final h = await pumpIngredients(
       tester,
       server: s.server,
@@ -359,9 +363,9 @@ void main() {
     final never = uncountedAt(s.db, SeedIds.zamalek);
     expect(never.length, inInclusiveRange(11, 20));
     await h.tap(find.bySemanticsLabel('Next'));
-    expect(find.text('Page 2 of 3'), findsOneWidget);
+    expect(dashPagerPage(tester), 'Page 2 of 3');
     await h.tap(inPage(find.text('Never counted')));
-    expect(find.text('Page 1 of 2'), findsOneWidget);
+    expect(dashPagerPage(tester), 'Page 1 of 2');
     expect(shownNames(s.db), never.take(10).toList());
   });
 
@@ -617,7 +621,7 @@ void main() {
       );
       await h.tap(inPage(find.text('Low stock')));
       final low = lowAt(s.db, SeedIds.zamalek);
-      await h.tap(inPage(byKey('ingredients-export')));
+      await h.exportVia('Excel', inPage(byKey('ingredients-export')));
       await h.expectToast('Exported ${low.length} rows');
       final sheet = h.exports.built.single.sheets.single;
       expect(sheet.title, 'Ingredients');
@@ -653,7 +657,7 @@ void main() {
         '"—"', (tester) async {
       final s = ingredientsServer();
       final h = await pumpIngredients(tester, server: s.server, db: s.db);
-      await h.tap(inPage(byKey('ingredients-export')));
+      await h.exportVia('Excel', inPage(byKey('ingredients-export')));
       await h.expectToast('Exported ${catalogNames(s.db).length} rows');
       final sheet = h.exports.built.single.sheets.single;
       expect(sheet.columns.length, 5);
@@ -674,7 +678,7 @@ void main() {
       final h = await pumpIngredients(tester);
       final hold = Completer<void>();
       h.exports.hold = hold.future;
-      await h.tap(inPage(byKey('ingredients-export')));
+      await h.exportVia('Excel', inPage(byKey('ingredients-export')));
       expect(find.text('Gathering data…'), findsOneWidget);
       expect(
         tester
@@ -687,7 +691,7 @@ void main() {
       await h.settle();
       await h.flushTimers();
       h.exports.failNext = StateError('disk full');
-      await h.tap(inPage(byKey('ingredients-export')));
+      await h.exportVia('Excel', inPage(byKey('ingredients-export')));
       await h.expectToast('Export failed');
     });
   });

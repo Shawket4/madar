@@ -39,8 +39,8 @@ pub struct ListDecisionsParams {
 pub struct MarginWatchParams {
     /// Branch id, or the nil UUID for org-wide
     pub branch_id: String,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     /// `snapshot` (default) | `current`.
     pub cost_basis: Option<String>,
 }
@@ -50,8 +50,8 @@ pub struct MarginWatchParams {
 pub struct MenuMarginLedgerParams {
     /// Branch id, or the nil UUID for every branch in the org
     pub branch_id: String,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     /// `snapshot` (default) | `current`.
     pub cost_basis: Option<String>,
 }

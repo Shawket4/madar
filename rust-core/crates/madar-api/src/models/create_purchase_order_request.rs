@@ -13,13 +13,21 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct CreatePurchaseOrderRequest {
+    /// Client-minted idempotency key (sweep T4): the same save sent again with it is answered with the first answer, never recorded twice.
+    #[serde(
+        rename = "client_ref",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub client_ref: Option<Option<uuid::Uuid>>,
     #[serde(
         rename = "expected_at",
         default,
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub expected_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub expected_at: Option<Option<String>>,
     #[serde(rename = "lines")]
     pub lines: Vec<models::PoLineInput>,
     #[serde(
@@ -48,6 +56,7 @@ pub struct CreatePurchaseOrderRequest {
 impl CreatePurchaseOrderRequest {
     pub fn new(lines: Vec<models::PoLineInput>) -> CreatePurchaseOrderRequest {
         CreatePurchaseOrderRequest {
+            client_ref: None,
             expected_at: None,
             lines,
             note: None,

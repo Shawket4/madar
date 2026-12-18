@@ -6,20 +6,28 @@ part of '../models.dart';
 class AdjustRequest {
   const AdjustRequest({
     required this.branchId,
+    this.clientRef,
     required this.customerId,
     this.note,
     required this.points,
+    this.track,
     this.explicitNulls = const {},
   });
 
   factory AdjustRequest.fromJson(Map<String, Object?> json) => AdjustRequest(
     branchId: decString(json['branch_id'], 'AdjustRequest.branch_id'),
+    clientRef: decStringN(json['client_ref'], 'AdjustRequest.client_ref'),
     customerId: decString(json['customer_id'], 'AdjustRequest.customer_id'),
     note: decStringN(json['note'], 'AdjustRequest.note'),
     points: decInt(json['points'], 'AdjustRequest.points'),
+    track: decIntN(json['track'], 'AdjustRequest.track'),
   );
 
   final String branchId;
+
+  /// Client-minted idempotency key (sweep T4): the same save sent again
+  /// with it is answered with the first answer, never recorded twice.
+  final String? clientRef;
 
   final String customerId;
 
@@ -28,15 +36,21 @@ class AdjustRequest {
   /// Signed. Negative takes points away.
   final int points;
 
+  /// The stamp track (2–4) to adjust; absent = track 1 (the balance above).
+  final int? track;
+
   /// Wire names of optional fields to send as an explicit `null` when unset
   /// (a PATCH that clears a value). Unset optional fields are omitted.
   final Set<String> explicitNulls;
 
   Map<String, Object?> toJson() => <String, Object?>{
     'branch_id': branchId,
+    if (clientRef != null || explicitNulls.contains('client_ref'))
+      'client_ref': clientRef,
     'customer_id': customerId,
     if (note != null || explicitNulls.contains('note')) 'note': note,
     'points': points,
+    if (track != null || explicitNulls.contains('track')) 'track': track,
   };
 
   @override

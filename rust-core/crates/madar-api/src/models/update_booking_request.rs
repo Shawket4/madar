@@ -69,7 +69,7 @@ pub struct UpdateBookingRequest {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub starts_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub starts_at: Option<Option<String>>,
     /// Present = reassign to exactly these tables (empty = unassign).
     #[serde(
         rename = "table_ids",

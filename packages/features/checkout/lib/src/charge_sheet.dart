@@ -13,7 +13,11 @@ import 'package:feature_checkout/src/done_card.dart';
 import 'package:feature_checkout/src/loyalty_scan_sheet.dart';
 import 'package:feature_checkout/src/loyalty_words.dart';
 import 'package:feature_checkout/src/manager_approval_sheet.dart';
+import 'package:feature_checkout/src/serve_split_panel.dart';
+import 'package:feature_checkout/src/who_serving.dart';
+import 'package:feature_checkout/src/who_serving_provider.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rust_bridge/rust_bridge.dart';
 
@@ -23,6 +27,36 @@ const double _modalWidth = 880;
 
 /// The end column of the tablet modal: the figures and the one Charge.
 const double _readoutWidth = 340;
+
+/// The least the start column may be given beside the figures: the methods,
+/// then Exact beside two notes with a four-figure total still readable.
+const double _tenderMinWidth = 400;
+
+/// Charge takes two columns only in a box this wide ([chargeTwoColumns]).
+const double kChargeTwoColumnMinWidth = _readoutWidth + 1 + _tenderMinWidth;
+
+/// Exact sits beside the notes only in a tender column this wide; narrower
+/// (a portrait tablet's panel), Exact takes the row and the notes go under.
+const double _exactBesideNotesMinWidth = 360;
+
+/// One column shorter than this scrolls as ONE (its header and its bar with
+/// what is between them), and the figures column of two scrolls with its bar
+/// under [_readoutScrollsBelow]: the keyboard the amount field raises leaves
+/// a 600-tall till's page 147 points, and the header and the bar pinned are
+/// 190.
+const double _chargeScrollsAsOneBelow = 320;
+const double _readoutScrollsBelow = 240;
+
+/// Whether Charge lays out as two columns in a box [width] wide: how they
+/// pay on the start side, the figures and the one Charge on the end side.
+///
+/// Decided by the box Charge is GIVEN, never by the device: the same sheet is
+/// a 880 modal over a bill, a page of the Sell screen's panel (the window
+/// less the rail and the cart) and a phone's sheet. A tablet's panel in
+/// portrait is ~420 wide, and two columns there left the tender column 80.
+/// Larger text needs the room sooner, so the line moves with [textScaler].
+bool chargeTwoColumns(double width, TextScaler textScaler) =>
+    width >= kChargeTwoColumnMinWidth * math.max(1, textScaler.scale(1));
 
 /// The tablet modal's height cap — a two-column body needs a bounded height,
 /// and the figures sit at the foot of the end column where the thumb is.
@@ -84,6 +118,9 @@ Future<ChargeOutcome?> showCharge(
   // flow — the money is taken either way.
   final container = ProviderScope.containerOf(context, listen: false);
   final hold = container.listen(checkoutProvider, (_, _) {});
+  // A payment is being taken from here until the money has landed or the
+  // teller put Charge away: whatever must not interrupt one waits on this.
+  final open = container.read(chargeOpenProvider.notifier).._opened();
   ChargeOutcome? outcome;
   try {
     // A tablet's centred modal, unless the screen hosts its sheets in a
@@ -102,6 +139,7 @@ Future<ChargeOutcome?> showCharge(
         .read(checkoutProvider.notifier)
         .settledOutcome();
   } finally {
+    open._closed();
     hold.close();
   }
   final landed = outcome;
@@ -114,6 +152,33 @@ Future<ChargeOutcome?> showCharge(
     unawaited(done.then((result) => onDone?.call(landed, result)));
   }
   return outcome;
+}
+
+/// Whether a payment is being taken: true from the moment Charge is presented
+/// ([showCharge], the one way in) until it is put away and any charge it
+/// started has landed. The Done card that follows is not a payment.
+///
+/// Read by what must never interrupt a payment (the tap question).
+final chargeOpenProvider = NotifierProvider<ChargeOpenNotifier, bool>(
+  ChargeOpenNotifier.new,
+);
+
+/// Counts the Charge presentations in flight; see [chargeOpenProvider].
+class ChargeOpenNotifier extends Notifier<bool> {
+  int _open = 0;
+
+  @override
+  bool build() => false;
+
+  void _opened() {
+    _open += 1;
+    state = true;
+  }
+
+  void _closed() {
+    _open -= 1;
+    if (ref.mounted) state = _open > 0;
+  }
 }
 
 /// Called with what the Done card decided, once it is gone.
@@ -222,12 +287,153 @@ class ChargeSheet extends ConsumerStatefulWidget {
 
 class _ChargeSheetState extends ConsumerState<ChargeSheet> {
   bool _popped = false;
+
+  /// Whether a change of tender scrolls the sheet to its foot: only in the
+  /// one column that pins its bar (a phone's sheet, a portrait panel), whose
+  /// foot IS the change figure. The start column of two ends in the discount
+  /// and the customer, so following its foot scrolled the amount field out of
+  /// view the moment a figure was typed with the keyboard up; and a sheet
+  /// short enough to scroll as one keeps the field being typed in on screen.
+  bool _followsFoot = false;
   final ScrollController _scroll = ScrollController();
+
+  /// "Who's serving?" on a branch that asks: who to offer, from the core's
+  /// local rows, read once as the sheet opens.
+  late final TellerPick _pick = ref.read(bridgeProvider).tellerPick();
+
+  /// No tender until the question is answered — one person picked, or a
+  /// split the core calls ready (every unit has a person, the tip adds up).
+  /// The gate, here; the core holds the same line again at checkout. The
+  /// answer itself lives in [whoServingProvider]: never preselected, never
+  /// carried to another sheet or sale.
+  /// Whether this sheet asks "Who's serving?". A branch that names counter
+  /// sales and bills at the handover still asks for an online order here
+  /// (it has no handover on the till).
+  bool get _asks => widget.target is OnlineChargeTarget
+      ? _pick.requiredOnline
+      : _pick.required_;
+
+  bool _lockedFor(WhoServingState who) => _asks && !who.answered;
+
+  /// Holds the sheet's keys with a hardware keyboard: F1… pick the payment
+  /// method, 1–9 pick who's serving, a digit starts the cash received, Space
+  /// is Exact and Enter charges. It shows nothing: with no keyboard attached
+  /// the sheet is as it was.
+  final FocusNode _keys = FocusNode(debugLabel: 'charge-keys');
+
+  /// The cash-received field's focus, so a digit typed anywhere starts it.
+  final FocusNode _amountFocus = FocusNode(debugLabel: 'charge-amount');
 
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onHardwareKey);
     _scroll.dispose();
+    _keys.dispose();
+    _amountFocus.dispose();
     super.dispose();
+  }
+
+  /// A key, from the keyboard itself (see [madarKeysAreFor]): taken (true)
+  /// when the sheet used it.
+  bool _onHardwareKey(KeyEvent event) =>
+      _onKey(event) == KeyEventResult.handled;
+
+  /// The people "Who's serving?" shows, in the order their tiles stand.
+  List<PickPerson> _peopleShown(WhoServingState who) => [
+    ..._pick.primary,
+    if (_pick.mode == PickMode.focused && who.showMore) ..._pick.more,
+  ];
+
+  KeyEventResult _onKey(KeyEvent event) {
+    // A computer only, and only while nothing is over the sheet (a manager's
+    // PIN, the customer search): those have the keys then.
+    if (!mounted ||
+        event is KeyUpEvent ||
+        _popped ||
+        !madarKeysAreFor(context, _keys)) {
+      return KeyEventResult.ignored;
+    }
+    final s = ref.read(checkoutProvider);
+    // Money is moving: nothing more is taken.
+    if (s.block == ChargeBlock.charging) return KeyEventResult.ignored;
+    final notifier = ref.read(checkoutProvider.notifier);
+    final serving = ref.read(whoServingProvider);
+    final locked = _lockedFor(serving);
+    final repeat = event is KeyRepeatEvent;
+    final pressed = HardwareKeyboard.instance;
+    final typing = madarTyping();
+
+    // F1…: the payment methods, in the order their tiles stand. They work
+    // while an amount is being typed too.
+    if (madarFunctionKeyOf(event) case final n?) {
+      if (!locked &&
+          !repeat &&
+          !s.splitMode &&
+          s.takesTender &&
+          n <= s.paymentMethods.length) {
+        notifier.selectMethod(s.paymentMethods[n - 1].id);
+      }
+      return KeyEventResult.handled;
+    }
+    // Who's serving: the number row's 1–9 pick the person, and pick again
+    // to change it (owner, 2026-12-05: "the numbers work once"); the
+    // numeric keypad is for money. Alt+1–9 picks even from inside the
+    // amount (never the keypad's: Alt + keypad digits type a character on
+    // Windows).
+    final digit = madarDigitOf(event);
+    final numpad = madarOnNumpad(event);
+    final asks = _asks && !serving.split;
+    if (digit != null &&
+        digit >= 1 &&
+        asks &&
+        !numpad &&
+        (pressed.isAltPressed || !typing)) {
+      final people = _peopleShown(serving);
+      if (!repeat && digit <= people.length) {
+        ref.read(whoServingProvider.notifier).pick(people[digit - 1].userId);
+      }
+      return KeyEventResult.handled;
+    }
+    // A field has the keyboard (the amount, a tip): its keys are its own, and
+    // the amount's Enter is its `onSubmitted`.
+    if (typing) return KeyEventResult.ignored;
+    if (pressed.isControlPressed ||
+        pressed.isMetaPressed ||
+        pressed.isAltPressed) {
+      return KeyEventResult.ignored;
+    }
+    final cash = s.takesTender && s.isCash && !s.splitMode;
+    // A digit starts the cash received: it lands in the field, which takes
+    // the rest of the figure. The keypad's always; the number row's only
+    // where it picks nobody. Before a person is picked too: the bar still
+    // waits for one.
+    if (digit != null && cash && (numpad || !asks)) {
+      notifier.setTendered(textToMinor('$digit'));
+      _amountFocus.requestFocus();
+      return KeyEventResult.handled;
+    }
+    if (locked) return KeyEventResult.ignored;
+    if (madarIsEnter(event)) {
+      if (!repeat) _chargeFromKey();
+      return KeyEventResult.handled;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.space) {
+      if (!repeat && cash && s.canChargeExact) {
+        unawaited(_chargeExactGated(context, notifier));
+      }
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  /// Enter: the bar's own tap, when the bar could be tapped.
+  void _chargeFromKey() {
+    final s = ref.read(checkoutProvider);
+    if (s.block != ChargeBlock.none ||
+        _lockedFor(ref.read(whoServingProvider))) {
+      return;
+    }
+    unawaited(_chargeGated(context, ref.read(checkoutProvider.notifier)));
   }
 
   /// Bring the foot of the sheet into view — the change figure lives there,
@@ -248,9 +454,14 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
   @override
   void initState() {
     super.initState();
+    if (madarOnDesktop) HardwareKeyboard.instance.addHandler(_onHardwareKey);
     // Post-frame: notifier writes during initState land mid-build (crash).
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      // "Never preselected": a sheet closed without charging left its pick
+      // standing, and the next sheet — often another order, resumed from
+      // the parked strip — opened with that person already credited.
+      ref.read(whoServingProvider.notifier).clear();
       unawaited(ref.read(checkoutProvider.notifier).start(widget.target));
     });
   }
@@ -259,7 +470,9 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
     if (_popped || !mounted) return;
     // A landed outcome still counts as "charging" (nothing else may close the
     // sheet), so the PopScope would refuse this close too. Mark it resolved,
-    // rebuild so the scope lets go, then close after that frame.
+    // rebuild so the scope lets go, then close after that frame. The sale is
+    // done: its person goes with it.
+    ref.read(whoServingProvider.notifier).clear();
     setState(() => _popped = true);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) MadarSheet.close(context, outcome);
@@ -280,16 +493,24 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
       checkoutProvider.select(
         (s) => (s.tenderedMinor, s.tipOpen, s.splitMode, s.loyaltyMember?.id),
       ),
-      (_, _) => _revealFoot(),
+      (_, _) {
+        if (_followsFoot) _revealFoot();
+      },
     );
+    // The tip by person follows the tip the tender holds.
+    ref.listen(checkoutProvider.select((s) => s.tipMinor), (_, tip) {
+      ref.read(whoServingProvider.notifier).setTip(tip);
+    });
     final colors = context.madarColors;
     final bridge = ref.bridge;
+    // "Who's serving?" as this sheet holds it: one person, or a split.
+    final serving = ref.watch(whoServingProvider);
+    final servingNotifier = ref.read(whoServingProvider.notifier);
     // The drawer renders nearly every session field — the one legitimate
     // whole-state watch; the leaf widgets receive plain data below.
     final s = ref.watch(checkoutProvider);
     final notifier = ref.read(checkoutProvider.notifier);
     final layout = MadarLayout.of(context);
-    final pad = layout.pick(phone: Space.lg, tablet: Space.xl);
     String tr(String key) => chargeTr(bridge, key);
 
     final block = s.block;
@@ -354,6 +575,12 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
                   ),
             onUseLoyalty: () => unawaited(notifier.useCustomerLoyalty()),
             onToggleReward: notifier.toggleReward,
+            onChooseRewardTrack: notifier.chooseRewardTrack,
+            onToggleGift: notifier.toggleGift,
+            // Read only while a gift is on offer: nothing else here needs it.
+            giftReachable:
+                !(s.giftBoard?.open ?? false) ||
+                ref.watch(tillConnectionProvider.select((c) => c.isOnline)),
             onOpenTip: notifier.openTip,
             onCloseTip: notifier.closeTip,
             onTip: notifier.setTip,
@@ -361,172 +588,334 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
             onWaiveService: (waive) => notifier.setWaiveService(waive: waive),
           )
         : null;
-    final wide = layout.isTablet;
-    final tender = <Widget>[
-      if (s.paymentMethods.length >= 2)
-        _MethodsRow(
-          state: s,
-          tr: tr,
-          onSelect: notifier.selectMethod,
-          onToggleSplit: notifier.toggleSplit,
-        ),
-      if (s.splitMode)
-        _SplitAllocator(
-          state: s,
-          remainingLabel: bridge.tr(key: 'order.split_remaining'),
-          restLabel: tr('charge.rest_here'),
-          onAmount: notifier.setSplitAmount,
-          onRest: notifier.fillSplitRest,
-        )
-      else if (s.takesTender && s.isCash)
-        _CashSection(
-          state: s,
-          tr: tr,
-          bridge: bridge,
-          layout: layout,
-          showChange: !wide,
-          onTendered: notifier.setTendered,
-          onExact: () => unawaited(notifier.chargeExact()),
-        ),
-    ];
-    final error = s.error == null
-        ? null
-        : NoticeBanner(
-            text: s.error!.of(bridge),
-            tone: ChipTone.danger,
-            icon: 'exclamationmark.circle',
-          );
-    final bar = MadarMoneyBar(
-      label: tr('charge.title'),
-      amountMinor: s.chargeTotalMinor,
-      currency: s.currency,
-      enabled: block == ChargeBlock.none,
-      loading: paying || block == ChargeBlock.loading,
-      reason: reason,
-      onTap: () => unawaited(_chargeGated(context, notifier)),
-    );
-    final oneMethod = s.paymentMethods.length == 1 && s.effectiveMethod != null
-        // One method: no grid — the bar names it.
-        ? Text(
-            s.effectiveMethod!.name,
-            textAlign: TextAlign.center,
-            style: MadarType.bodySm.copyWith(color: colors.textMuted),
-          )
-        : null;
-    final header = _ChargeHeader(
-      target: widget.target,
-      tr: tr,
-      bridge: bridge,
-      closing: !paying,
-      onClose: () => Navigator.of(context).maybePop(),
-    );
-
-    final Widget body;
-    if (wide) {
-      // iPad / desktop: two columns. Start — how they pay: the methods, the
-      // cash notes and the amount, then discount · member · tip. End — the
-      // figures a teller reads aloud (total, received, change) over the one
-      // Charge, which never scrolls away.
-      body = Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: EdgeInsetsDirectional.fromSTEB(pad, pad, pad, Space.lg),
-            child: header,
+    // One arrangement for the box Charge is given (see [chargeTwoColumns]).
+    Widget arrange(double width, double height) {
+      final wide = chargeTwoColumns(width, MediaQuery.textScalerOf(context));
+      _followsFoot = !wide && height >= _chargeScrollsAsOneBelow;
+      // A narrow box (a phone's sheet, a portrait tablet's panel) keeps the
+      // phone's 16 inset: 24 either side of a 355 panel leaves the cash row 307.
+      final pad = layout.isPhone || width < Responsive.tablet
+          ? Space.lg
+          : Space.xl;
+      // A page of the Sell screen's panel fills it, the bar at its foot where
+      // the cart's own Charge is; a sheet hugs what it holds.
+      final fills = MadarPanelHost.isPanelPage(context);
+      final tender = <Widget>[
+        if (s.paymentMethods.length >= 2)
+          _MethodsRow(
+            state: s,
+            tr: tr,
+            onSelect: notifier.selectMethod,
+            onToggleSplit: notifier.toggleSplit,
           ),
-          const MadarHairline(),
-          Expanded(
-            child: Row(
+        if (s.splitMode)
+          _SplitAllocator(
+            state: s,
+            remainingLabel: bridge.tr(key: 'order.split_remaining'),
+            restLabel: tr('charge.rest_here'),
+            onAmount: notifier.setSplitAmount,
+            onRest: notifier.fillSplitRest,
+          )
+        else if (s.takesTender && s.isCash)
+          _CashSection(
+            state: s,
+            tr: tr,
+            bridge: bridge,
+            layout: layout,
+            showChange: !wide,
+            amountFocus: _amountFocus,
+            // A computer's Enter. On a tablet the number pad's own done key
+            // must never take the money.
+            onSubmitted: madarOnDesktop ? _chargeFromKey : null,
+            onTendered: notifier.setTendered,
+            onExact: () => unawaited(_chargeExactGated(context, notifier)),
+          ),
+      ];
+      final locked = _lockedFor(serving);
+      // Until someone is picked every tender control is inert and dimmed —
+      // methods, cash, Exact, split — and the bar below stays dark. The line
+      // under the people says why.
+      Widget lockedTender(double spacing) => IgnorePointer(
+        ignoring: locked,
+        child: ExcludeSemantics(
+          excluding: locked,
+          child: AnimatedOpacity(
+            opacity: locked ? Opacities.disabled : 1,
+            duration: motionReduced(context)
+                ? Duration.zero
+                : MotionSpec.standardDuration,
+            child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: spacing,
+              children: tender,
+            ),
+          ),
+        ),
+      );
+      final view = serving.view;
+      String? nameOf(String? id) => id == null
+          ? null
+          : [
+              ..._pick.primary,
+              ..._pick.more,
+            ].where((p) => p.userId == id).map((p) => p.name).firstOrNull;
+      final who = _asks
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: Space.md,
               children: [
-                Expanded(
-                  child: SingleChildScrollView(
-                    controller: _scroll,
-                    padding: EdgeInsetsDirectional.all(pad),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      spacing: Space.xl,
-                      children: [...tender, ?quiet],
-                    ),
-                  ),
+                WhoServing(
+                  pick: _pick,
+                  picked: serving.picked,
+                  expanded: serving.showMore,
+                  keyHints: true,
+                  split: serving.split,
+                  units: {
+                    for (final p in view?.people ?? const <ServePersonView>[])
+                      p.userId: p.units,
+                  },
+                  tr: tr,
+                  onPick: servingNotifier.pick,
+                  onToggleMore: servingNotifier.toggleMore,
+                  onToggleSplit: () => serving.split
+                      ? servingNotifier.closeSplit()
+                      : servingNotifier.openSplit(
+                          widget.target,
+                          tipMinor: s.tipMinor,
+                        ),
                 ),
-                const VerticalDivider(width: 1, thickness: 1),
-                SizedBox(
-                  width: _readoutWidth,
-                  child: ColoredBox(
-                    color: colors.bg,
-                    child: Padding(
+                if (serving.split && view != null)
+                  ServeSplitPanel(
+                    view: view,
+                    active: serving.picked,
+                    activeName: nameOf(serving.picked),
+                    divided: serving.divided,
+                    currency: s.currency,
+                    tr: tr,
+                    money: (minor) => bridge.formatMoney(
+                      minor: minor,
+                      currency: s.currency,
+                      signed: false,
+                    ),
+                    onPaint: servingNotifier.paint,
+                    onRest: servingNotifier.restToActive,
+                    onToggleDivide: servingNotifier.toggleDivide,
+                    onUnits: servingNotifier.setUnits,
+                    onAddActive: servingNotifier.addActiveTo,
+                    onRemovePerson: servingNotifier.removePerson,
+                    onTip: servingNotifier.setTipFor,
+                  ),
+              ],
+            )
+          : null;
+      final error = s.error == null
+          ? null
+          : NoticeBanner(
+              text: s.error!.of(bridge),
+              tone: ChipTone.danger,
+              icon: 'exclamationmark.circle',
+            );
+      final bar = MadarKeyHint(
+        keys: 'Enter',
+        child: MadarMoneyBar(
+          label: tr('charge.title'),
+          amountMinor: s.chargeTotalMinor,
+          currency: s.currency,
+          enabled: block == ChargeBlock.none && !locked,
+          loading: paying || block == ChargeBlock.loading,
+          // Locked for a person: the figure stays on the bar (the total is
+          // still in view) and the section above says what is missing — unless
+          // the till itself cannot charge (no till, no methods), which still
+          // says so.
+          reason: locked && block == ChargeBlock.needTender ? null : reason,
+          onTap: () => unawaited(_chargeGated(context, notifier)),
+        ),
+      );
+      final oneMethod =
+          s.paymentMethods.length == 1 && s.effectiveMethod != null
+          // One method: no grid — the bar names it.
+          ? Text(
+              s.effectiveMethod!.name,
+              textAlign: TextAlign.center,
+              style: MadarType.bodySm.copyWith(color: colors.textMuted),
+            )
+          : null;
+      final header = _ChargeHeader(
+        target: widget.target,
+        tr: tr,
+        bridge: bridge,
+        closing: !paying,
+        onClose: () => Navigator.of(context).maybePop(),
+      );
+
+      final Widget body;
+      if (wide) {
+        // iPad / desktop: two columns. Start — how they pay: the methods, the
+        // cash notes and the amount, then discount · member · tip. End — the
+        // figures a teller reads aloud (total, received, change) over the one
+        // Charge, which never scrolls away.
+        body = Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: EdgeInsetsDirectional.fromSTEB(pad, pad, pad, Space.lg),
+              child: header,
+            ),
+            const MadarHairline(),
+            Expanded(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: SingleChildScrollView(
+                      controller: _scroll,
                       padding: EdgeInsetsDirectional.all(pad),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
-                        spacing: Space.lg,
+                        spacing: Space.xl,
                         children: [
-                          // The figures scroll if they must (the card
-                          // shrunk above a keyboard on a small iPad); the
-                          // bar never does.
-                          Expanded(
-                            child: SingleChildScrollView(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                spacing: Space.lg,
-                                children: [
-                                  _Hero(
-                                    state: s,
-                                    tr: tr,
-                                    bridge: bridge,
-                                    flat: true,
-                                  ),
-                                  if (!s.splitMode && s.takesTender && s.isCash)
-                                    _Readout(state: s, bridge: bridge),
-                                ],
-                              ),
-                            ),
-                          ),
-                          ?error,
-                          bar,
-                          ?oneMethod,
+                          ?who,
+                          if (tender.isNotEmpty) lockedTender(Space.xl),
+                          ?quiet,
                         ],
                       ),
                     ),
                   ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      );
-    } else {
-      body = Padding(
-        padding: EdgeInsetsDirectional.all(pad),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: Space.lg,
-          children: [
-            header,
-            Flexible(
-              child: SingleChildScrollView(
-                controller: _scroll,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: Space.lg,
-                  children: [
-                    _Hero(state: s, tr: tr, bridge: bridge),
-                    ?quiet,
-                    ...tender,
-                    ?error,
-                  ],
-                ),
+                  const VerticalDivider(width: 1, thickness: 1),
+                  SizedBox(
+                    width: _readoutWidth,
+                    child: ColoredBox(
+                      color: colors.bg,
+                      child: Padding(
+                        padding: EdgeInsetsDirectional.all(pad),
+                        child: LayoutBuilder(
+                          builder: (context, column) {
+                            final figures = <Widget>[
+                              _Hero(
+                                state: s,
+                                tr: tr,
+                                bridge: bridge,
+                                flat: true,
+                              ),
+                              if (!s.splitMode && s.takesTender && s.isCash)
+                                _Readout(state: s, bridge: bridge),
+                            ];
+                            // Too short to pin the bar under the figures (the
+                            // keyboard up on a 768-tall screen): they scroll
+                            // together. Nothing here holds the keyboard's
+                            // focus, so the swap costs nothing.
+                            if (column.maxHeight < _readoutScrollsBelow) {
+                              return SingleChildScrollView(
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  spacing: Space.lg,
+                                  children: [
+                                    ...figures,
+                                    ?error,
+                                    bar,
+                                    ?oneMethod,
+                                  ],
+                                ),
+                              );
+                            }
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              spacing: Space.lg,
+                              children: [
+                                // The figures scroll if they must (the card
+                                // shrunk above a keyboard on a small iPad);
+                                // the bar does not.
+                                Expanded(
+                                  child: SingleChildScrollView(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      spacing: Space.lg,
+                                      children: figures,
+                                    ),
+                                  ),
+                                ),
+                                ?error,
+                                bar,
+                                ?oneMethod,
+                              ],
+                            );
+                          },
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
-            bar,
-            ?oneMethod,
           ],
-        ),
-      );
+        );
+      } else {
+        // Short (the keyboard up in a small window): the header and the bar
+        // go into what scrolls, so the field being typed in has the page.
+        // What is between them keeps its place in the tree either way: the
+        // amount field must keep its focus when the keyboard it raised makes
+        // the sheet short.
+        final short = height < _chargeScrollsAsOneBelow;
+        const gap = SizedBox(height: Space.lg);
+        final foot = <Widget>[
+          gap,
+          bar,
+          if (oneMethod != null) ...[gap, oneMethod],
+        ];
+        body = Padding(
+          padding: EdgeInsetsDirectional.all(pad),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (!short) ...[header, gap],
+              Flexible(
+                key: const ValueKey('charge-scroll'),
+                fit: fills ? FlexFit.tight : FlexFit.loose,
+                child: SingleChildScrollView(
+                  controller: _scroll,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (short) ...[header, gap],
+                      Column(
+                        key: const ValueKey('charge-content'),
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        spacing: Space.lg,
+                        children: [
+                          ?who,
+                          _Hero(state: s, tr: tr, bridge: bridge),
+                          ?quiet,
+                          if (tender.isNotEmpty) lockedTender(Space.lg),
+                          ?error,
+                        ],
+                      ),
+                      if (short) ...foot,
+                    ],
+                  ),
+                ),
+              ),
+              if (!short) ...foot,
+            ],
+          ),
+        );
+      }
+
+      return body;
     }
 
-    return PopScope<Object?>(canPop: !paying || _popped, child: body);
+    return PopScope<Object?>(
+      canPop: !paying || _popped,
+      child: Focus(
+        focusNode: _keys,
+        autofocus: true,
+        child: LayoutBuilder(
+          builder: (context, box) => arrange(box.maxWidth, box.maxHeight),
+        ),
+      ),
+    );
   }
 
   /// Charge — but a DISCOUNT ON THIS BILL is a discount, and it answers to the
@@ -554,7 +943,26 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
       if (approval == null || !mounted) return;
       notifier.setBillDiscountApproval(approval);
     }
-    await notifier.charge();
+    final serving = ref.read(whoServingProvider);
+    await notifier.charge(
+      soldBy: serving.soldBy,
+      serveSplit: serving.serveSplit,
+    );
+  }
+
+  /// Exact — the lit primary and the desktop Space key — through the SAME
+  /// gate as the bar (TILL-3): the tender is set to what is due, then a
+  /// bill's over-cap discount asks the manager before the money is taken.
+  /// Exact used to go straight to the charge, so the settle was refused with
+  /// an error instead of the PIN sheet.
+  Future<void> _chargeExactGated(
+    BuildContext context,
+    CheckoutNotifier notifier,
+  ) async {
+    final s = ref.read(checkoutProvider);
+    if (!s.canChargeExact) return;
+    notifier.setTendered(s.dueCashMinor);
+    await _chargeGated(context, notifier);
   }
 
   /// The discount picker: No discount + every active discount as chips.
@@ -795,16 +1203,22 @@ class _Hero extends StatelessWidget {
         spacing: Space.xs,
         children: [
           _Eyebrow(bridge.tr(key: s.heroLabelKey)),
-          // The figures roll as they change — the natives' numericText.
-          AnimatedMoneyText(
-            s.dueMinor,
-            currency: s.currency,
-            style: MadarType.moneyDisplay.copyWith(
-              fontSize: phone ? _heroPhone : _heroTablet,
-              letterSpacing: -1,
-              height: 1,
+          // The figures roll as they change — the natives' numericText. One
+          // line, scaled down before it ever wraps: "EGP 1,464.90" at 44 is
+          // wider than the 340 figures column, and a figure broken over two
+          // lines reads as two figures.
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: AnimatedMoneyText(
+              s.dueMinor,
+              currency: s.currency,
+              style: MadarType.moneyDisplay.copyWith(
+                fontSize: phone ? _heroPhone : _heroTablet,
+                letterSpacing: -1,
+                height: 1,
+              ),
+              color: colors.textPrimary,
             ),
-            color: colors.textPrimary,
           ),
           if (parts.isNotEmpty)
             Text(
@@ -852,6 +1266,9 @@ class _QuietRows extends StatelessWidget {
     required this.onRemoveCustomer,
     required this.onUseLoyalty,
     required this.onToggleReward,
+    required this.onChooseRewardTrack,
+    required this.onToggleGift,
+    required this.giftReachable,
     required this.onOpenTip,
     required this.onCloseTip,
     required this.onTip,
@@ -870,6 +1287,11 @@ class _QuietRows extends StatelessWidget {
   final VoidCallback onRemoveCustomer;
   final VoidCallback onUseLoyalty;
   final ValueChanged<int> onToggleReward;
+  final void Function(int line, int track) onChooseRewardTrack;
+  final ValueChanged<int> onToggleGift;
+
+  /// The server can be reached, so the birthday gift may be picked.
+  final bool giftReachable;
   final VoidCallback onOpenTip;
   final VoidCallback onCloseTip;
   final ValueChanged<int> onTip;
@@ -1015,6 +1437,20 @@ class _QuietRows extends StatelessWidget {
                 ),
         ),
       );
+      // A card with several stamp tracks: one line each under the member.
+      // A one-track card (or an older server) has none, and reads as before.
+      for (final t in member?.tracks ?? const <LoyaltyTrackView>[]) {
+        rows.add(
+          _TrackLine(
+            track: t,
+            progress: loyaltyTrackProgress(
+              (k) => bridge.tr(key: k),
+              t.balance,
+              t.size,
+            ),
+          ),
+        );
+      }
     }
     if (s.loyaltyOffered && member != null) {
       final board = s.rewardBoard;
@@ -1033,18 +1469,25 @@ class _QuietRows extends StatelessWidget {
           ),
         );
       } else {
+        final tracked = member.tracks.isNotEmpty;
         for (final l in claimable) {
           rows.add(
             _RewardLine(
               name: s.rewardLines[l.line].name,
               costLabel: l.costLabel,
+              costUnder: tracked,
               covered: l.units,
               quantity: s.rewardLines[l.line].qty,
               freeWord: tr('charge.free'),
               // The core's reason a row cannot take another: the shop's cap,
               // the balance. Said under the row, never guessed.
               reason: l.canAdd || l.units > 0 ? null : l.blockedReason,
-              onTap: l.claimable ? () => onToggleReward(l.line) : null,
+              onTap: !l.claimable
+                  ? null
+                  // Two tracks could pay: the teller says which (D5).
+                  : l.units == 0 && l.trackChoices.length > 1
+                  ? () => unawaited(_chooseTrack(context, l, member))
+                  : () => onToggleReward(l.line),
             ),
           );
         }
@@ -1054,15 +1497,63 @@ class _QuietRows extends StatelessWidget {
             padding: const EdgeInsetsDirectional.only(bottom: Space.sm),
             child: Text(
               // What is left AFTER what is ticked — the number the customer
-              // will ask about — and why a tap did not all go through.
-              '${board?.balanceAfter ?? member.balance} '
-              '${loyaltyUnit((k) => bridge.tr(key: k), member.mode)} '
-              '${bridge.tr(key: 'loyalty.left')}'
-              '${adjusted == null ? '' : ' · $adjusted'}',
+              // will ask about — and why a tap did not all go through. With
+              // several tracks, each track's.
+              tracked && (board?.tracksAfter.isNotEmpty ?? false)
+                  ? '${[for (final t in board!.tracksAfter) '${t.name} ${t.balanceAfter} ${bridge.tr(key: 'loyalty.left')}'].join(' · ')}'
+                        '${adjusted == null ? '' : ' · $adjusted'}'
+                  : '${board?.balanceAfter ?? member.balance} '
+                        '${loyaltyUnit((k) => bridge.tr(key: k), member.mode)} '
+                        '${bridge.tr(key: 'loyalty.left')}'
+                        '${adjusted == null ? '' : ' · $adjusted'}',
               style: MadarType.bodySm.copyWith(color: colors.textMuted),
             ),
           ),
         );
+      }
+      // The birthday gift: one free item, whatever it costs, no balance
+      // spent. The teller picks the line (even a lone candidate: the gift
+      // is the customer's to keep for another visit). Online only.
+      if (s.giftBoard case final gift? when gift.open) {
+        rows.add(
+          Padding(
+            padding: const EdgeInsetsDirectional.only(top: Space.sm),
+            child: Text(
+              gift.headline,
+              style: MadarType.body.copyWith(
+                fontWeight: FontWeight.w600,
+                color: colors.accent,
+              ),
+            ),
+          ),
+        );
+        for (final i in gift.eligible) {
+          final l = s.rewardLines[i];
+          rows.add(
+            _RewardLine(
+              name: l.name,
+              costLabel: '',
+              covered: gift.line == i ? 1 : 0,
+              quantity: l.qty,
+              freeWord: tr('charge.free'),
+              reason: giftReachable
+                  ? null
+                  : bridge.tr(key: 'loyalty.gift_offline'),
+              onTap: giftReachable ? () => onToggleGift(i) : null,
+            ),
+          );
+        }
+        if (gift.note case final why?) {
+          rows.add(
+            Padding(
+              padding: const EdgeInsetsDirectional.only(bottom: Space.sm),
+              child: Text(
+                why,
+                style: MadarType.bodySm.copyWith(color: colors.textMuted),
+              ),
+            ),
+          );
+        }
       }
     }
 
@@ -1131,6 +1622,99 @@ class _QuietRows extends StatelessWidget {
           if (i < rows.length - 1) const MadarHairline.row(),
         ],
       ],
+    );
+  }
+}
+
+/// "Which card pays for it?": the tracks that can cover the line, none of them
+/// preselected (no-preselect rule); a tap answers, a dismissal is no answer.
+extension on _QuietRows {
+  Future<void> _chooseTrack(
+    BuildContext context,
+    RewardLineState line,
+    LoyaltyMemberView member,
+  ) async {
+    final track = await showMadarSheet<int>(
+      context,
+      size: SheetSize.hug,
+      maxWidth: Responsive.sheetCompactMaxWidth,
+      builder: (sheet) => Padding(
+        padding: const EdgeInsetsDirectional.all(Space.lg),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: Space.sm,
+          children: [
+            Text(
+              bridge.tr(key: 'loyalty.pick_track'),
+              textAlign: TextAlign.center,
+              style: MadarType.h3.copyWith(
+                color: sheet.madarColors.textPrimary,
+              ),
+            ),
+            for (final t in member.tracks)
+              if (line.trackChoices.contains(t.position))
+                MadarButton(
+                  label: t.name,
+                  variant: MadarButtonVariant.outline,
+                  onTap: () => MadarSheet.close(sheet, t.position),
+                ),
+          ],
+        ),
+      ),
+    );
+    if (track != null) onChooseRewardTrack(line.line, track);
+  }
+}
+
+/// One stamp track under the member: its colour, name and progress.
+class _TrackLine extends StatelessWidget {
+  const _TrackLine({required this.track, required this.progress});
+
+  final LoyaltyTrackView track;
+  final String progress;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.madarColors;
+    final hex = int.tryParse(
+      track.colour?.replaceFirst('#', '') ?? '',
+      radix: 16,
+    );
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(bottom: Space.xs),
+      child: Row(
+        spacing: Space.sm,
+        children: [
+          SizedBox.square(
+            dimension: Space.sm,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: hex == null ? colors.accent : Color(0xFF000000 | hex),
+              ),
+            ),
+          ),
+          Expanded(
+            child: MadarClippedText(
+              track.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: MadarType.bodySm.copyWith(color: colors.textSecondary),
+            ),
+          ),
+          Text(
+            progress,
+            // "2 / 4" is a figure: it reads left to right in Arabic too.
+            textDirection: TextDirection.ltr,
+            style: MadarType.bodySm.copyWith(
+              color: track.rewardsReady > 0
+                  ? colors.success
+                  : colors.textSecondary,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -1235,10 +1819,15 @@ class _RewardLine extends StatelessWidget {
     required this.freeWord,
     required this.onTap,
     this.reason,
+    this.costUnder = false,
   });
 
   final String name;
   final String costLabel;
+
+  /// The cost goes under the name rather than at the end: a several-track
+  /// cost ("6 stamps · Sandwiches") is too long to sit beside it.
+  final bool costUnder;
   final int covered;
   final int quantity;
   final String freeWord;
@@ -1282,6 +1871,13 @@ class _RewardLine extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: MadarType.bodySm.copyWith(color: colors.textMuted),
+                    )
+                  else if (costUnder && costLabel.isNotEmpty)
+                    MadarClippedText(
+                      costLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: MadarType.bodySm.copyWith(color: colors.textMuted),
                     ),
                 ],
               ),
@@ -1306,10 +1902,11 @@ class _RewardLine extends StatelessWidget {
                   color: colors.success,
                 ),
               ),
-            Text(
-              costLabel,
-              style: MadarType.bodySm.copyWith(color: colors.textMuted),
-            ),
+            if (!costUnder)
+              Text(
+                costLabel,
+                style: MadarType.bodySm.copyWith(color: colors.textMuted),
+              ),
           ],
         ),
       ),
@@ -1355,12 +1952,15 @@ class _MethodsRow extends StatelessWidget {
         // In a split the allocator below names every method with its own
         // amount; the tiles above it were the same list twice.
         if (!s.splitMode)
-          for (final m in s.paymentMethods)
-            _MethodTile(
-              method: m,
-              tr: tr,
-              selected: m.id == selected,
-              onTap: () => onSelect(m.id),
+          for (final (i, m) in s.paymentMethods.indexed)
+            MadarKeyHint(
+              keys: 'F${i + 1}',
+              child: _MethodTile(
+                method: m,
+                tr: tr,
+                selected: m.id == selected,
+                onTap: () => onSelect(m.id),
+              ),
             ),
         if (s.canSplit)
           SizedBox(
@@ -1422,8 +2022,10 @@ class _MethodTile extends StatelessWidget {
       child: TactileScale(
         onTap: onTap,
         child: Container(
-          height: Metrics.buttonHeight,
+          // At least a button's height, not exactly: a name over its kind
+          // ("InstaPay" over "Wallet") is taller than 56 at larger text.
           constraints: const BoxConstraints(
+            minHeight: Metrics.buttonHeight,
             minWidth: _methodTileMinWidth,
             maxWidth: _methodTileMaxWidth,
           ),
@@ -1674,12 +2276,21 @@ class _Readout extends StatelessWidget {
     final s = state;
     final typed = s.tenderedMinor > 0;
     final short = typed && s.shortMinor > 0;
+    // The label keeps its width; the figure takes what is left and scales
+    // down to it. The other way round a four-figure amount (or larger text)
+    // squeezed "CASH RECEIVED" against its own figure, then to nothing.
     Widget line(String label, Widget figure) => Row(
       crossAxisAlignment: CrossAxisAlignment.baseline,
       textBaseline: TextBaseline.alphabetic,
+      spacing: Space.md,
       children: [
-        Expanded(child: _Eyebrow(label)),
-        figure,
+        _Eyebrow(label),
+        Expanded(
+          child: Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: FittedBox(fit: BoxFit.scaleDown, child: figure),
+          ),
+        ),
       ],
     );
     return MadarCard(
@@ -1734,6 +2345,8 @@ class _CashSection extends StatelessWidget {
     required this.layout,
     required this.onTendered,
     required this.onExact,
+    this.amountFocus,
+    this.onSubmitted,
     this.showChange = true,
   });
 
@@ -1741,6 +2354,12 @@ class _CashSection extends StatelessWidget {
   final String Function(String) tr;
   final MadarBridge bridge;
   final MadarLayout layout;
+
+  /// The amount field's focus, held by the sheet (a digit key starts it).
+  final FocusNode? amountFocus;
+
+  /// Enter in the amount field: charge.
+  final VoidCallback? onSubmitted;
 
   /// Off on the tablet, whose figures column carries the change in large.
   final bool showChange;
@@ -1764,13 +2383,16 @@ class _CashSection extends StatelessWidget {
     // One selected style for the whole row: the amount in the field is the
     // filled tile, every other tile is secondary — Exact included, until the
     // amount in hand IS the due.
-    final exact = _PresetTile(
-      word: bridge.tr(key: 'order.exact'),
-      label: MadarFormat.ltr(Money.format(due)),
-      selected: typed && s.tenderedMinor == due,
-      enabled: s.canChargeExact,
-      loading: s.isPlacingOrder,
-      onTap: onExact,
+    final exact = MadarKeyHint(
+      keys: 'Space',
+      child: _PresetTile(
+        word: bridge.tr(key: 'order.exact'),
+        label: MadarFormat.ltr(Money.format(due)),
+        selected: typed && s.tenderedMinor == due,
+        enabled: s.canChargeExact,
+        loading: s.isPlacingOrder,
+        onTap: onExact,
+      ),
     );
     final tiles = [
       for (final p in presets)
@@ -1792,18 +2414,36 @@ class _CashSection extends StatelessWidget {
         // Exact beside the notes on a tablet; on a phone the bar's word
         // would be squeezed out by its own figure, so Exact takes the row
         // and the notes sit under it.
-        if (layout.isTablet)
-          Row(
-            spacing: Space.sm + 2,
-            children: [
-              Expanded(flex: _exactFlex, child: exact),
-              ...tiles,
-            ],
-          )
-        else ...[
-          exact,
-          if (tiles.isNotEmpty) Row(spacing: Space.sm + 2, children: tiles),
-        ],
+        //
+        // "A tablet" is not enough: its panel in portrait is a phone's width,
+        // and there too Exact takes the row.
+        LayoutBuilder(
+          builder: (context, box) {
+            final beside =
+                layout.isTablet &&
+                box.maxWidth >=
+                    _exactBesideNotesMinWidth *
+                        math.max(1, MediaQuery.textScalerOf(context).scale(1));
+            if (beside) {
+              return Row(
+                spacing: Space.sm + 2,
+                children: [
+                  Expanded(flex: _exactFlex, child: exact),
+                  ...tiles,
+                ],
+              );
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: Space.sm + 2,
+              children: [
+                exact,
+                if (tiles.isNotEmpty)
+                  Row(spacing: Space.sm + 2, children: tiles),
+              ],
+            );
+          },
+        ),
         Row(
           spacing: Space.lg,
           children: [
@@ -1812,6 +2452,11 @@ class _CashSection extends StatelessWidget {
                 amountMinor: s.tenderedMinor,
                 onAmountMinor: onTendered,
                 currencyCode: s.currency,
+                focusNode: amountFocus,
+                // A digit typed outside starts the figure here: selecting it
+                // on focus would let the next digit replace it.
+                selectAllOnFocus: false,
+                onSubmitted: (_) => onSubmitted?.call(),
               ),
             ),
             if (s.showsChange && showChange)
@@ -1904,7 +2549,9 @@ class _PresetTile extends StatelessWidget {
             child: loading
                 ? MadarSpinner(color: ink)
                 : w == null
-                ? figure
+                // Scaled down before it is cut: "1500" in a narrow tile
+                // read "150".
+                ? FittedBox(fit: BoxFit.scaleDown, child: figure)
                 : Row(
                     spacing: Space.sm,
                     children: [

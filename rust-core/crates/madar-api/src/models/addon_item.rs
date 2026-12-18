@@ -16,7 +16,7 @@ pub struct AddonItem {
     #[serde(rename = "addon_type")]
     pub addon_type: String,
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     #[serde(rename = "default_price")]
     pub default_price: i32,
     #[serde(rename = "id")]
@@ -47,20 +47,20 @@ pub struct AddonItem {
     )]
     pub primary_ingredient_id: Option<Option<uuid::Uuid>>,
     #[serde(rename = "updated_at")]
-    pub updated_at: chrono::DateTime<chrono::FixedOffset>,
+    pub updated_at: String,
 }
 
 impl AddonItem {
     pub fn new(
         addon_type: String,
-        created_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
         default_price: i32,
         id: uuid::Uuid,
         is_active: bool,
         name: String,
         name_translations: serde_json::Value,
         org_id: uuid::Uuid,
-        updated_at: chrono::DateTime<chrono::FixedOffset>,
+        updated_at: String,
     ) -> AddonItem {
         AddonItem {
             addon_type,

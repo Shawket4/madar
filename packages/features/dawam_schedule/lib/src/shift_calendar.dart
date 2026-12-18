@@ -245,7 +245,7 @@ class _ShiftCalendarState extends State<ShiftCalendar> {
         onTap: _controller.animateToNextPage,
       ),
     ];
-    final label = Text(
+    final label = MadarClippedText(
       _rangeLabel(_range, view),
       style: MadarType.h3,
       maxLines: 1,
@@ -458,7 +458,7 @@ class _ShiftCalendarState extends State<ShiftCalendar> {
                       Row(
                         children: [
                           Expanded(
-                            child: Text(
+                            child: MadarClippedText(
                               widget.titleOf(s),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
@@ -479,7 +479,7 @@ class _ShiftCalendarState extends State<ShiftCalendar> {
                         ],
                       ),
                       if (box.maxHeight > 34)
-                        Text(
+                        MadarClippedText(
                           '${hm(s.startAt)} – ${hm(s.endAt)}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -513,7 +513,7 @@ class _ShiftCalendarState extends State<ShiftCalendar> {
         color: hue.withValues(alpha: 0.18),
         borderRadius: BorderRadius.circular(4),
       ),
-      child: Text(
+      child: MadarClippedText(
         widget.titleOf(s),
         maxLines: 1,
         overflow: TextOverflow.ellipsis,

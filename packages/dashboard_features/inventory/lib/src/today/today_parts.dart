@@ -305,7 +305,6 @@ class TodayLowStockSection extends ConsumerWidget {
           errorMessage: low.errorText(t),
           onRetry: data.retryLowStock,
           retrying: low.isLoading,
-          pageSize: 12,
           hideViewOptions: true,
           rowActionsWidth: actionsWidth,
           rowActions: (context, r) => DashButton(

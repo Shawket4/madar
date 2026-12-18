@@ -30,7 +30,7 @@ pub struct Order {
     )]
     pub change_given: Option<Option<i32>>,
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     /// The customer this sale belongs to (design §2.5) — the same id the sync feed's order row carries. `customer_name` beside it is the snapshot of what was typed or printed; this is who it was. A soft reference: `None` for a walk-in, and it may name a customer since merged (resolve through `GET /customers/{id}`) or erased.
     #[serde(
         rename = "customer_id",
@@ -239,6 +239,22 @@ pub struct Order {
     /// This sale was rung against a catalogue that has since moved: a line was charged at a price the menu no longer says, or the item was disabled at this branch. Both mean a till that was OFFLINE when something changed — a live sale is priced by the server and cannot deviate.  Recorded, never rejected: the money already changed hands. It is here so the POS and the dashboard can SHOW it, which is the whole point of flagging something.
     #[serde(rename = "price_flagged", skip_serializing_if = "Option::is_none")]
     pub price_flagged: Option<bool>,
+    /// A sale taken on a branch that asks \"Who's serving?\" at the handover: the lines it is credited over, each with the handover that names it (`orders::serve_pick`). A till lists these to ask who served them. Absent on every other sale. Additive.
+    #[serde(
+        rename = "serve_basis",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub serve_basis: Option<Option<Vec<models::ServeBasisLine>>>,
+    /// A sale split across the people who served it: each person's part of every figure, which add up to the order's own (`orders::serve_split`). `sold_by` is then the person with the largest share. Absent on every sale that is not split. Additive.
+    #[serde(
+        rename = "serve_shares",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub serve_shares: Option<Option<Vec<models::ServeShare>>>,
     /// The service charge on this bill; `0` where the branch charges none. Its own field, and its own receipt line: a charge the customer did not choose is stated separately from the tax rather than folded into it.
     #[serde(
         rename = "service_charge_amount",
@@ -276,7 +292,7 @@ pub struct Order {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub service_charge_waived_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub service_charge_waived_at: Option<Option<String>>,
     /// Who removed the service charge from this table's bill (a holder of `orders:waive_service`), or `null`. Additive.
     #[serde(
         rename = "service_charge_waived_by",
@@ -298,6 +314,22 @@ pub struct Order {
     /// DEPRECATED: same value as `till_id` (required by POS v0.5.1/v0.6.0).
     #[serde(rename = "shift_id")]
     pub shift_id: uuid::Uuid,
+    /// Who was picked as serving at checkout, on a branch that asks (`branches.serve_pick`: at Charge). Attribution only: `teller_id` stays the signed-in person (the drawer, the money permissions). `null` when nobody was picked. Additive.
+    #[serde(
+        rename = "sold_by",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub sold_by: Option<Option<uuid::Uuid>>,
+    /// That person's name. Additive.
+    #[serde(
+        rename = "sold_by_name",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub sold_by_name: Option<Option<String>>,
     /// Who started this sale's cart when it is not the person who rang it: a held order resumed after a teller switch on the till. `null` otherwise. Additive.
     #[serde(
         rename = "started_by",
@@ -393,7 +425,7 @@ pub struct Order {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub voided_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub voided_at: Option<Option<String>>,
     #[serde(
         rename = "voided_by",
         default,
@@ -421,7 +453,7 @@ pub struct Order {
 impl Order {
     pub fn new(
         branch_id: uuid::Uuid,
-        created_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
         delivery_fee: i32,
         discount_amount: i32,
         discount_value: i64,
@@ -478,6 +510,8 @@ impl Order {
             payment_method,
             price_expected_total: None,
             price_flagged: None,
+            serve_basis: None,
+            serve_shares: None,
             service_charge_amount: None,
             service_charge_rate_applied: None,
             service_charge_taxable_applied: None,
@@ -487,6 +521,8 @@ impl Order {
             service_charge_waived_by_name: None,
             service_mode: None,
             shift_id,
+            sold_by: None,
+            sold_by_name: None,
             started_by: None,
             started_by_name: None,
             status,

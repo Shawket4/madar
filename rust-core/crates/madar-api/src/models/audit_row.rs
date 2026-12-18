@@ -30,7 +30,7 @@ pub struct AuditRow {
     )]
     pub actor_name: Option<Option<String>>,
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     #[serde(rename = "details", deserialize_with = "Option::deserialize")]
     pub details: Option<serde_json::Value>,
     #[serde(
@@ -77,7 +77,7 @@ pub struct AuditRow {
 impl AuditRow {
     pub fn new(
         action: String,
-        created_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
         details: Option<serde_json::Value>,
         entity: String,
         id: uuid::Uuid,

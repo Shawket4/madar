@@ -10,11 +10,13 @@ class Category {
     required this.displayOrder,
     required this.id,
     this.image,
+    this.imageCatalogKey,
     this.imageUrl,
     required this.isActive,
     required this.name,
     required this.nameTranslations,
     required this.orgId,
+    this.resolvedImage,
     required this.updatedAt,
     this.explicitNulls = const {},
   });
@@ -25,6 +27,10 @@ class Category {
     displayOrder: decInt(json['display_order'], 'Category.display_order'),
     id: decString(json['id'], 'Category.id'),
     image: decObjectN(json['image'], 'Category.image', AssetGroupRef.fromJson),
+    imageCatalogKey: decStringN(
+      json['image_catalog_key'],
+      'Category.image_catalog_key',
+    ),
     imageUrl: decStringN(json['image_url'], 'Category.image_url'),
     isActive: decBool(json['is_active'], 'Category.is_active'),
     name: decString(json['name'], 'Category.name'),
@@ -33,6 +39,11 @@ class Category {
       'Category.name_translations',
     ),
     orgId: decString(json['org_id'], 'Category.org_id'),
+    resolvedImage: decObjectN(
+      json['resolved_image'],
+      'Category.resolved_image',
+      CategoryImage.fromJson,
+    ),
     updatedAt: decDateTime(json['updated_at'], 'Category.updated_at'),
   );
 
@@ -48,6 +59,10 @@ class Category {
 
   final AssetGroupRef? image;
 
+  /// The kind of the built-in catalogue the shop pinned this category to
+  /// (`PUT /categories/{id}/image`); null when it pinned none.
+  final String? imageCatalogKey;
+
   final String? imageUrl;
 
   final bool isActive;
@@ -57,6 +72,8 @@ class Category {
   final Map<String, Object?> nameTranslations;
 
   final String orgId;
+
+  final CategoryImage? resolvedImage;
 
   final DateTime updatedAt;
 
@@ -72,12 +89,16 @@ class Category {
     'id': id,
     if (image != null || explicitNulls.contains('image'))
       'image': image?.toJson(),
+    if (imageCatalogKey != null || explicitNulls.contains('image_catalog_key'))
+      'image_catalog_key': imageCatalogKey,
     if (imageUrl != null || explicitNulls.contains('image_url'))
       'image_url': imageUrl,
     'is_active': isActive,
     'name': name,
     'name_translations': nameTranslations,
     'org_id': orgId,
+    if (resolvedImage != null || explicitNulls.contains('resolved_image'))
+      'resolved_image': resolvedImage?.toJson(),
     'updated_at': encDateTime(updatedAt),
   };
 

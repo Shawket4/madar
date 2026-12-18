@@ -37,14 +37,14 @@ export function TopBar({ title, subtitle, count, actions }: { title: string; sub
         </View>
         <View style={{ flexShrink: 1 }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-            <Txt size={22} weight="bold" color={c.chromeForeground} numberOfLines={1}>{title}</Txt>
+            <Txt size={22} weight="bold" color={c.chromeForeground} numberOfLines={1} revealOn="press">{title}</Txt>
             {count !== undefined ? (
               <View style={{ backgroundColor: c.chromeRaised, borderRadius: radius.full, paddingHorizontal: 10, height: 26, justifyContent: "center" }}>
                 <Txt size={15} mono weight="semibold" color={c.chromeForeground}>{count}</Txt>
               </View>
             ) : null}
           </View>
-          <Txt size={13} color={c.chromeMuted} numberOfLines={1}>{subtitle}</Txt>
+          <Txt size={13} color={c.chromeMuted} numberOfLines={1} revealOn="press">{subtitle}</Txt>
         </View>
 
         <View style={{ flex: 1 }} />
@@ -56,7 +56,7 @@ export function TopBar({ title, subtitle, count, actions }: { title: string; sub
         {actions}
         {screenName ? (
           <View style={{ height: 44, justifyContent: "center", paddingHorizontal: 12, borderRadius: radius.md, backgroundColor: c.chromeRaised }}>
-            <Txt size={15} weight="medium" color={c.chromeForeground} numberOfLines={1}>{screenName}</Txt>
+            <Txt size={15} weight="medium" color={c.chromeForeground} numberOfLines={1} revealOn="press">{screenName}</Txt>
           </View>
         ) : null}
         <Button variant="chrome" size="icon" icon={Settings} label={t("settings.title")} onPress={() => setK("settingsOpen", true)} />

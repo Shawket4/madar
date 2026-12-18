@@ -35,10 +35,10 @@ pub struct PlanTill {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub last_sale_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub last_sale_at: Option<Option<String>>,
     /// When the till last talked to the server.
     #[serde(rename = "last_seen_at")]
-    pub last_seen_at: chrono::DateTime<chrono::FixedOffset>,
+    pub last_seen_at: String,
 }
 
 impl PlanTill {
@@ -46,7 +46,7 @@ impl PlanTill {
         active: bool,
         code: String,
         device_id: uuid::Uuid,
-        last_seen_at: chrono::DateTime<chrono::FixedOffset>,
+        last_seen_at: String,
     ) -> PlanTill {
         PlanTill {
             active,

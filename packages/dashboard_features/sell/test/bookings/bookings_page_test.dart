@@ -431,7 +431,7 @@ void main() {
     expect(inDialog(find.text('New booking')), findsOneWidget);
   });
 
-  testWidgets('SELL-BKG-024 fifty to a page, paged in the browser', (
+  testWidgets('SELL-BKG-024 the device size to a page, paged in the browser', (
     tester,
   ) async {
     final s = bookingsServer();
@@ -444,7 +444,9 @@ void main() {
       }, timestamps: false);
     }
     final h = await pumpBookings(tester, s: s);
-    expect(pageText('Page 1 of 2'), findsOneWidget);
+    // 55 added to the day's five: three pages at 25, counted here.
+    expect(dashPagerLabel(tester), '1–25 of 60');
+    expect(dashPagerPage(tester), 'Page 1 of 3');
     expect(h.server.callsTo(dayTemplate), hasLength(1));
     expect(
       inPage(find.text('Columns')),
@@ -660,7 +662,7 @@ void main() {
     'SELL-BKG-033/034 export: the day re-read as an export, filtered, every column',
     (tester) async {
       final h = await pumpBookings(tester);
-      await h.tap(find.byKey(const ValueKey('bookings-export')));
+      await h.exportVia('Excel', find.byKey(const ValueKey('bookings-export')));
       final call = h.server.callsTo(dayTemplate).last;
       expect(call.headers['X-Madar-Export'], '1');
       expect(call.query['date'], [today]);
@@ -709,7 +711,7 @@ void main() {
       dayTemplate,
       MockResponse.error(429, 'Too many exports', code: 'EXPORT_RATE_LIMITED'),
     );
-    await h.tap(find.byKey(const ValueKey('bookings-export')));
+    await h.exportVia('Excel', find.byKey(const ValueKey('bookings-export')));
     await h.expectToast('Too many exports just now. Try again in a minute.');
     expect(h.files.saved, isEmpty);
     final export = tester.widget<DashExportButton>(
@@ -728,7 +730,7 @@ void main() {
         matching: find.text('No-show'),
       ),
     );
-    await h.tap(find.byKey(const ValueKey('bookings-export')));
+    await h.exportVia('Excel', find.byKey(const ValueKey('bookings-export')));
     await h.expectToast('Nothing to export');
     expect(h.files.saved, isEmpty);
   });
@@ -785,6 +787,28 @@ void main() {
       await _openMenu(h, heliBooking(3));
       await h.tap(_menuItem('Mark seated'));
       await h.expectToast("You don't have permission to perform this action.");
+    },
+  );
+
+  testWidgets(
+    'CUST-B8 the booking rules (Settings) need delivery.settings.edit as well',
+    (tester) async {
+      final owner = await pumpBookings(tester);
+      expect(find.byKey(const ValueKey('bookings-settings')), findsOneWidget);
+      await owner.flushTimers();
+    },
+  );
+
+  testWidgets(
+    'CUST-B8 without the branch-settings capability there is no Settings',
+    (tester) async {
+      final h = await pumpBookings(
+        tester,
+        persona: Persona.limited,
+        branchId: SeedIds.maadi,
+      );
+      expect(find.byKey(const ValueKey('bookings-settings')), findsNothing);
+      await h.flushTimers();
     },
   );
 

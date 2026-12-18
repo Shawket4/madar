@@ -25,7 +25,7 @@ pub struct ItemCountInput {
     pub note: Option<Option<String>>,
     #[serde(rename = "org_ingredient_id")]
     pub org_ingredient_id: uuid::Uuid,
-    /// Why the count differs from book stock. One of: theft | spoilage | breakage | miscount | supplier_short | transfer_error | other. Required at finalize for rows whose difference exceeds the org's threshold.
+    /// Why the count differs from book stock. One of: theft | spoilage | breakage | miscount | supplier_short | transfer_error | other. Required at finalize for flagged rows (see `is_flagged`).
     #[serde(
         rename = "variance_reason",
         default,

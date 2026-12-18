@@ -1,24 +1,45 @@
 import 'dart:async';
+import 'dart:io' show exit;
 
 import 'package:app_core/app_core.dart';
+import 'package:app_update/app_update.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:madar/app/boot.dart';
 import 'package:madar/app/connectivity.dart';
+import 'package:madar/app/diagnostics.dart';
 import 'package:madar/app/observability.dart';
 import 'package:madar/app/shell.dart';
 import 'package:madar/app/splash_mark.dart';
+import 'package:madar/app/updates.dart';
 
-void main() {
+void main(List<String> args) {
+  // The update helper (`--madar-verify-boot`) and the release gate
+  // (`--madar-update-selftest`) start the till with no window: the core
+  // only, then exit (windows/runner keeps the window hidden for these).
+  if (isHeadlessUpdateStart(args)) {
+    unawaited(_headless(args));
+    return;
+  }
   // Crash reporting wraps the WHOLE bootstrap so errors thrown while the
   // core is starting are reported too. When no SENTRY_DSN was baked in,
   // this is a straight pass-through — an unreported build is a supported
   // configuration, and an unreachable Sentry never blocks the till.
-  unawaited(initObservability(_bootstrap));
+  unawaited(initObservability(() => _bootstrap(args)));
 }
 
-void _bootstrap() {
+Future<void> _headless(List<String> args) async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final code = await runHeadlessUpdate(args, () async {
+    final (core, _) = await startCore();
+    final engine = await configureUpdates(core.bridge);
+    return engine;
+  });
+  exit(code);
+}
+
+Future<void> _bootstrap(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   // A POS shows a BOUNDED menu, not an endless feed — Flutter's default
   // 100 MB decoded-image cache is sized for the latter. 32 MB comfortably
@@ -35,7 +56,31 @@ void _bootstrap() {
       ? Size.zero
       : view.physicalSize / view.devicePixelRatio;
   OrientationController.instance.setDeviceClass(size: size);
-  runApp(const ProviderScope(child: MadarApp()));
+  // A launch shortcut or a run of failed boots opens diagnostics first.
+  await prepareDiagnostics(args);
+  runApp(const ProviderScope(child: _DiagnosticsGate(child: MadarApp())));
+}
+
+/// While [DiagnosticsLauncher] holds a request, the diagnostic screen stands
+/// in for the whole app (and the boot waits); closing it brings the app back.
+class _DiagnosticsGate extends StatelessWidget {
+  const _DiagnosticsGate({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<DiagRequest?>(
+      valueListenable: DiagnosticsLauncher.request,
+      builder: (context, request, app) => request == null
+          ? app!
+          : _BootApp(
+              key: const ValueKey('diagnostics'),
+              home: DiagnosticsScreen(request: request),
+            ),
+      child: child,
+    );
+  }
 }
 
 /// Root widget: splash while the core boots, an ErrorState on failure, the
@@ -61,6 +106,12 @@ class MadarApp extends ConsumerWidget {
                   ? error.retryLabel
                   : bootRetryFallback(),
               onRetry: () => ref.invalidate(bootProvider),
+              secondaryLabel: diagEntryLabel(),
+              onSecondary: diagEntryLabel() == null
+                  ? null
+                  : () => DiagnosticsLauncher.open(
+                      const DiagRequest('boot_failure'),
+                    ),
             ),
           ),
         ),
@@ -83,6 +134,8 @@ class _BootApp extends StatelessWidget {
     return MaterialApp(
       title: 'Madar Cashier',
       debugShowCheckedModeBanner: false,
+      // A mouse wheel scrolls a sideways strip too (Windows tills).
+      scrollBehavior: const MadarScrollBehavior(),
       theme: MadarTheme.light(),
       darkTheme: MadarTheme.dark(),
       themeMode: ThemeMode.light,
@@ -110,6 +163,10 @@ class _ReadyScopeState extends State<_ReadyScope> {
   late ProviderContainer _container;
   ConnectivityService? _connectivity;
 
+  /// Windows over-the-air updates: checks, prompts, the install at close.
+  /// An `off` build (every other platform, a debug build) arms nothing.
+  late UpdateController _updates;
+
   /// Bumped by a reconfigure wipe: keys the shell so every screen, navigator
   /// and provider starts over exactly like a first launch.
   int _generation = 0;
@@ -118,7 +175,12 @@ class _ReadyScopeState extends State<_ReadyScope> {
   void initState() {
     super.initState();
     _container = _createContainer();
+    _updates = _createUpdates();
   }
+
+  UpdateController _createUpdates() =>
+      UpdateController(engine: PosUpdateEngine(widget.boot.core.bridge))
+        ..start();
 
   @override
   void didUpdateWidget(_ReadyScope oldWidget) {
@@ -129,6 +191,8 @@ class _ReadyScopeState extends State<_ReadyScope> {
       _connectivity?.dispose();
       _container.dispose();
       _container = _createContainer();
+      _updates.dispose();
+      _updates = _createUpdates();
     }
   }
 
@@ -136,6 +200,10 @@ class _ReadyScopeState extends State<_ReadyScope> {
     final container = ProviderContainer(
       overrides: readyScopeOverrides(widget.boot),
     );
+    // The boot check starts after the first frame; until it answers, the
+    // till does not know whether the server is there, and must not repeat
+    // the core's cold "offline until proven" as if it were news.
+    container.read(tillConnectionProvider.notifier).expectCheck();
     // Arm the session-gated realtime subscription for a restored session —
     // the natives' post-boot lifecycle; `refresh()` re-arms after login.
     // Deferred past the frame: this state mounts DURING a build, where
@@ -145,21 +213,30 @@ class _ReadyScopeState extends State<_ReadyScope> {
         container.read(realtimeArmerProvider)();
         // App-wide connectivity awareness — OS network state + app resume +
         // failed-request triggers drive the core's online decision. No polling:
-        // idle devices make zero connectivity traffic.
+        // idle devices make zero connectivity traffic. Every check it runs
+        // feeds the till's ONE connection state, which every screen reads;
+        // the providers deep in the feature packages report transport-class
+        // failures to that state, which asks this service for one debounced
+        // /health confirm.
         _connectivity?.dispose();
-        final connectivity = _connectivity = ConnectivityService(
+        final connection = container.read(tillConnectionProvider.notifier);
+        _connectivity = ConnectivityService(
           core: widget.boot.core,
-          onPulse: () =>
-              container.read(connectivityPulseProvider.notifier).pulse(),
+          connection: connection,
           onReconnect: () => container.read(realtimeArmerProvider)(),
           onNetworkSignal: () => container.read(realtimeArmerProvider)(),
         )..start();
-        // Providers deep in the feature packages fire this on a transport-class
-        // failure; the service does one debounced /health confirm + pulse.
-        container
-            .read(connectivityRefreshProvider.notifier)
-            .register(connectivity.refresh);
+        connection.startBeat();
         container.read(deviceResetProvider.notifier).register(_resetDevice);
+        // A diagnostics request the core answered in the background: say so.
+        container.listen(syncTickProvider, (_, _) {
+          final notice = widget.boot.core.bridge.diagTakeNotice();
+          if (notice != null) {
+            container
+                .read(appToastProvider.notifier)
+                .show(notice, sticky: true);
+          }
+        });
       }
     });
     return container;
@@ -186,14 +263,18 @@ class _ReadyScopeState extends State<_ReadyScope> {
   void dispose() {
     _connectivity?.dispose();
     _container.dispose();
+    _updates.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return UncontrolledProviderScope(
-      container: _container,
-      child: MadarShell(key: ValueKey(_generation)),
+    return UpdateScope(
+      controller: _updates,
+      child: UncontrolledProviderScope(
+        container: _container,
+        child: MadarShell(key: ValueKey(_generation)),
+      ),
     );
   }
 }

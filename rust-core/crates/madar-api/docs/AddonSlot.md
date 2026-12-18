@@ -5,7 +5,7 @@
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **addon_type** | **String** |  | 
-**created_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**created_at** | **String** |  | 
 **id** | **uuid::Uuid** |  | 
 **is_required** | **bool** |  | 
 **label** | Option<**String**> |  | [optional]

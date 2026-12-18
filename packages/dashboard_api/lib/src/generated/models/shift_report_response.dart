@@ -5,6 +5,7 @@ part of '../models.dart';
 @immutable
 class ShiftReportResponse {
   const ShiftReportResponse({
+    this.byPerson,
     required this.cashAdjustments,
     this.cashInRefundedSales,
     required this.cashMovements,
@@ -12,6 +13,7 @@ class ShiftReportResponse {
     required this.cashMovementsNet,
     required this.cashMovementsOut,
     required this.cashTips,
+    this.drawerOpens,
     required this.expectedCash,
     required this.netPayments,
     required this.nonCashTips,
@@ -42,6 +44,15 @@ class ShiftReportResponse {
 
   factory ShiftReportResponse.fromJson(Map<String, Object?> json) =>
       ShiftReportResponse(
+        byPerson: decListN<TillPersonLine>(
+          json['by_person'],
+          'ShiftReportResponse.by_person',
+          (e) => decObject(
+            e,
+            'ShiftReportResponse.by_person[]',
+            TillPersonLine.fromJson,
+          ),
+        ),
         cashAdjustments: decInt(
           json['cash_adjustments'],
           'ShiftReportResponse.cash_adjustments',
@@ -72,6 +83,15 @@ class ShiftReportResponse {
           'ShiftReportResponse.cash_movements_out',
         ),
         cashTips: decInt(json['cash_tips'], 'ShiftReportResponse.cash_tips'),
+        drawerOpens: decListN<TillDrawerOpen>(
+          json['drawer_opens'],
+          'ShiftReportResponse.drawer_opens',
+          (e) => decObject(
+            e,
+            'ShiftReportResponse.drawer_opens[]',
+            TillDrawerOpen.fromJson,
+          ),
+        ),
         expectedCash: decInt(
           json['expected_cash'],
           'ShiftReportResponse.expected_cash',
@@ -173,6 +193,14 @@ class ShiftReportResponse {
         ),
       );
 
+  /// The till's sold sales by who served them: the person picked at
+  /// checkout (`orders.sold_by`), else whoever was signed in. Largest first;
+  /// the lines add up to `total_payments` and `total_tips` (the drawer is
+  /// shared and is not split). OMITTED unless someone on this till was
+  /// picked, so a till that never asked reports exactly as before.
+  /// `madar_till::report::by_person`. Additive.
+  final List<TillPersonLine>? byPerson;
+
   final int cashAdjustments;
 
   final int? cashInRefundedSales;
@@ -186,6 +214,10 @@ class ShiftReportResponse {
   final int cashMovementsOut;
 
   final int cashTips;
+
+  /// Every press of the till's own "Open drawer" button (no sale behind it):
+  /// who, when, which device. Oldest first. Additive (sweep 2026-12-11).
+  final List<TillDrawerOpen>? drawerOpens;
 
   final int expectedCash;
 
@@ -256,6 +288,8 @@ class ShiftReportResponse {
   final Set<String> explicitNulls;
 
   Map<String, Object?> toJson() => <String, Object?>{
+    if (byPerson != null || explicitNulls.contains('by_person'))
+      'by_person': byPerson?.map((e) => e.toJson()).toList(),
     'cash_adjustments': cashAdjustments,
     if (cashInRefundedSales != null ||
         explicitNulls.contains('cash_in_refunded_sales'))
@@ -265,6 +299,8 @@ class ShiftReportResponse {
     'cash_movements_net': cashMovementsNet,
     'cash_movements_out': cashMovementsOut,
     'cash_tips': cashTips,
+    if (drawerOpens != null || explicitNulls.contains('drawer_opens'))
+      'drawer_opens': drawerOpens?.map((e) => e.toJson()).toList(),
     'expected_cash': expectedCash,
     'net_payments': netPayments,
     'non_cash_tips': nonCashTips,

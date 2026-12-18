@@ -20,6 +20,7 @@ pub(crate) const K_STAFF_DEVICE: &str = "staff:device";
 /// When the staff token expires (RFC 3339), so a cold start refreshes it in time.
 pub(crate) const K_STAFF_EXPIRES: &str = "staff:token_expires_at";
 
+use crate::time_compat::OwnOffset;
 use madar_api::models;
 use serde::{Deserialize, Serialize};
 
@@ -168,8 +169,8 @@ fn flat(v: Option<Option<String>>) -> String {
     v.flatten().unwrap_or_default()
 }
 
-fn dt(v: Option<Option<chrono::DateTime<chrono::FixedOffset>>>) -> String {
-    v.flatten().map(|d| d.to_rfc3339()).unwrap_or_default()
+fn dt(v: Option<Option<String>>) -> String {
+    v.flatten().map(|d| d.rfc3339_own()).unwrap_or_default()
 }
 
 /// Days → centidays. The API sends fractional days (0.5 for a half day) as a
@@ -182,7 +183,7 @@ pub(crate) fn record_view(r: models::AttendanceRecord) -> AttendanceRecordView {
     AttendanceRecordView {
         id: r.id.to_string(),
         status: r.status,
-        business_date: r.business_date.to_string(),
+        business_date: crate::time_compat::api_ymd(&r.business_date),
         work_shift_name: flat(r.work_shift_name),
         check_in_at: dt(r.check_in_at),
         check_out_at: dt(r.check_out_at),
@@ -205,15 +206,15 @@ pub(crate) fn shift_view(s: models::ResolvedShift) -> ScheduledShiftView {
     ScheduledShiftView {
         work_shift_id: s.work_shift_id.to_string(),
         name: s.name,
-        scheduled_start_at: s.scheduled_start_at.to_rfc3339(),
-        scheduled_end_at: s.scheduled_end_at.to_rfc3339(),
+        scheduled_start_at: s.scheduled_start_at.rfc3339_own(),
+        scheduled_end_at: s.scheduled_end_at.rfc3339_own(),
         grace_minutes: s.grace_minutes as i64,
     }
 }
 
 pub(crate) fn today_view(t: models::MyAttendanceToday) -> TodayView {
     TodayView {
-        business_date: t.business_date.to_string(),
+        business_date: crate::time_compat::api_ymd(&t.business_date),
         open_record: t.open_record.flatten().map(|r| record_view(*r)),
         closed_records: t.closed_records.into_iter().map(record_view).collect(),
         scheduled: t.scheduled.into_iter().map(shift_view).collect(),
@@ -236,11 +237,11 @@ pub(crate) fn request_view(r: models::StaffRequest) -> StaffRequestView {
         id: r.id.to_string(),
         user_name: flat(r.employee_name),
         kind: r.kind,
-        on_date: r.on_date.to_string(),
+        on_date: crate::time_compat::api_ymd(&r.on_date),
         end_date: r
             .end_date
             .flatten()
-            .map(|d| d.to_string())
+            .map(|d| crate::time_compat::api_ymd(&d))
             .unwrap_or_default(),
         from_time: hhmm(r.from_time),
         to_time: hhmm(r.to_time),
@@ -278,17 +279,17 @@ pub(crate) fn payslip_view(p: models::Payslip) -> PayslipView {
         absent_centidays: centidays(p.absent_days),
         late_minutes: p.late_minutes as i64,
         overtime_minutes: p.overtime_minutes as i64,
-        generated_at: p.generated_at.to_rfc3339(),
+        generated_at: p.generated_at.rfc3339_own(),
         period_name: flat(p.period_name),
         period_start: p
             .period_start
             .flatten()
-            .map(|d| d.to_string())
+            .map(|d| crate::time_compat::api_ymd(&d))
             .unwrap_or_default(),
         period_end: p
             .period_end
             .flatten()
-            .map(|d| d.to_string())
+            .map(|d| crate::time_compat::api_ymd(&d))
             .unwrap_or_default(),
     }
 }
@@ -442,7 +443,7 @@ pub(crate) fn adjustment_view(
         user_name: flat(a.employee_name),
         amount_minor: amount,
         reason: a.reason,
-        effective_date: a.effective_date.to_string(),
+        effective_date: crate::time_compat::api_ymd(&a.effective_date),
         source: a.source,
         status: a.status,
         original_amount_minor: a.original_amount_piastres.flatten().unwrap_or(0),
@@ -470,7 +471,7 @@ pub(crate) fn presence_view(r: models::PresenceRow) -> PresenceRowView {
 
 pub(crate) fn team_presence_view(p: models::TeamPresence) -> TeamPresenceView {
     TeamPresenceView {
-        business_date: p.business_date.to_string(),
+        business_date: crate::time_compat::api_ymd(&p.business_date),
         present: p.present,
         late_count: p.late,
         absent: p.absent,
@@ -493,7 +494,7 @@ pub(crate) fn employee_view(e: models::Employee) -> EmployeeView {
         hire_date: e
             .hire_date
             .flatten()
-            .map(|d| d.to_string())
+            .map(|d| crate::time_compat::api_ymd(&d))
             .unwrap_or_default(),
         // `None` when the caller lacks `payroll:read` — the roster is visible to
         // more people than salaries are, so an unreadable salary is 0, not an
@@ -504,7 +505,7 @@ pub(crate) fn employee_view(e: models::Employee) -> EmployeeView {
 
 pub(crate) fn scheduled_day_view(d: models::ScheduledDay) -> ScheduledDayView {
     ScheduledDayView {
-        date: d.date.to_string(),
+        date: crate::time_compat::api_ymd(&d.date),
         branch_name: flat(d.branch_name),
         shifts: d.shifts.into_iter().map(shift_view).collect(),
     }
@@ -514,8 +515,8 @@ pub(crate) fn period_view(p: models::PayrollPeriod) -> PayrollPeriodView {
     PayrollPeriodView {
         id: p.id.to_string(),
         name: p.name,
-        start_date: p.start_date.to_string(),
-        end_date: p.end_date.to_string(),
+        start_date: crate::time_compat::api_ymd(&p.start_date),
+        end_date: crate::time_compat::api_ymd(&p.end_date),
         status: p.status,
         employee_count: p.employee_count as i64,
         total_net_minor: p.total_net_piastres,
@@ -572,20 +573,20 @@ mod tests {
     /// is 500, where f64 said 499; a negative percentage is 0.
     #[test]
     fn a_percent_line_is_priced_by_the_servers_rule() {
-        let at = chrono::DateTime::parse_from_rfc3339("2026-09-01T00:00:00Z").unwrap();
-        let day = chrono::NaiveDate::from_ymd_opt(2026, 9, 1).unwrap();
+        let at = "2026-09-01T00:00:00Z".to_string();
+        let day = "2026-09-01".to_string();
         let row = |pct: f64| models::PayrollAdjustment {
             percent_of_base: Some(Some(pct)),
             ..models::PayrollAdjustment::new(
-                at,
-                day,
+                at.clone(),
+                day.clone(),
                 uuid::Uuid::nil(),
                 uuid::Uuid::nil(),
                 uuid::Uuid::nil(),
                 String::new(),
                 "manual".into(),
                 "approved".into(),
-                at,
+                at.clone(),
             )
         };
         assert_eq!(adjustment_view(row(33.3), 1500).amount_minor, 500);
@@ -607,6 +608,7 @@ mod tests {
 pub(crate) mod session_tests {
     use crate::testkit::{Stub, StubResponse};
     use crate::{CoreError, MadarConfig, MadarCore};
+    use madar_time::ext::InstantExt;
     use serde_json::{json, Value};
     use std::sync::Arc;
 
@@ -633,12 +635,14 @@ pub(crate) mod session_tests {
     }
 
     pub(crate) fn later() -> String {
-        (chrono::Utc::now() + chrono::Duration::minutes(60)).to_rfc3339()
+        (madar_time::OffsetDateTime::now_utc() + madar_time::Duration::minutes(60)).rfc3339()
     }
 
     pub(crate) async fn signed_in(stub: &Stub) -> Arc<MadarCore> {
         let core = fresh(&stub.base);
-        core.staff_otp_verify("+201001234567".into(), "123456".into(), None, None, None).await.unwrap();
+        core.staff_otp_verify("+201001234567".into(), "123456".into(), None, None, None)
+            .await
+            .unwrap();
         core
     }
 
@@ -654,9 +658,22 @@ pub(crate) mod session_tests {
         assert_eq!(s.user_id, EMP, "me is the employee id");
         assert_eq!(s.display_name, "Sara");
         assert_eq!(s.role, "employee", "no linked account: no POS role");
-        assert!(s.permissions_loaded, "nothing left to fetch: caps come with the context");
-        let seen: Vec<String> = stub.seen.lock().unwrap().iter().map(|r| r.path.clone()).collect();
-        assert_eq!(seen, ["/auth/staff/otp/verify"], "no /auth/permissions, no /authz/me");
+        assert!(
+            s.permissions_loaded,
+            "nothing left to fetch: caps come with the context"
+        );
+        let seen: Vec<String> = stub
+            .seen
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|r| r.path.clone())
+            .collect();
+        assert_eq!(
+            seen,
+            ["/auth/staff/otp/verify"],
+            "no /auth/permissions, no /authz/me"
+        );
     }
 
     #[tokio::test]
@@ -676,10 +693,19 @@ pub(crate) mod session_tests {
         })
         .await;
         let core = signed_in(&stub).await;
-        let out = core.staff_call("GET".into(), "/staff/me/today".into(), None).await.unwrap();
+        let out = core
+            .staff_call("GET".into(), "/staff/me/today".into(), None)
+            .await
+            .unwrap();
         assert_eq!(out, r#"{"ok":true}"#);
-        let calls: Vec<(String, Option<String>)> =
-            stub.seen.lock().unwrap().iter().skip(1).map(|r| (r.path.clone(), r.header("authorization"))).collect();
+        let calls: Vec<(String, Option<String>)> = stub
+            .seen
+            .lock()
+            .unwrap()
+            .iter()
+            .skip(1)
+            .map(|r| (r.path.clone(), r.header("authorization")))
+            .collect();
         assert_eq!(
             calls,
             [
@@ -689,7 +715,11 @@ pub(crate) mod session_tests {
             ]
         );
         // The new token is what a cold start resumes with.
-        let blob = core.store.blob_get(crate::session::K_SESSION_BLOB).unwrap().unwrap();
+        let blob = core
+            .store
+            .blob_get(crate::session::K_SESSION_BLOB)
+            .unwrap()
+            .unwrap();
         let back = fresh(&stub.base);
         back.restore_session(blob).unwrap();
         assert_eq!(back.api.bearer().as_deref(), Some("t2"));
@@ -711,34 +741,75 @@ pub(crate) mod session_tests {
         })
         .await;
         let core = fresh(&stub.base);
-        let body: Value =
-            serde_json::from_str(&core.staff_otp_verify("+201001234567".into(), "123456".into(), None, None, None).await.unwrap()).unwrap();
-        assert!(body.get("token").is_none() && body.get("device_token").is_none(), "no secret reaches the host: {body}");
+        let body: Value = serde_json::from_str(
+            &core
+                .staff_otp_verify("+201001234567".into(), "123456".into(), None, None, None)
+                .await
+                .unwrap(),
+        )
+        .unwrap();
+        assert!(
+            body.get("token").is_none() && body.get("device_token").is_none(),
+            "no secret reaches the host: {body}"
+        );
         assert_eq!(body["employee_id"], EMP);
-        assert!(core.store.blob_get(super::K_STAFF_DEVICE).unwrap().is_none(), "not in SQLite");
-        assert_eq!(core.staff_take_device_token().as_deref(), Some("dev-1"), "handed to the vault");
+        assert!(
+            core.store
+                .blob_get(super::K_STAFF_DEVICE)
+                .unwrap()
+                .is_none(),
+            "not in SQLite"
+        );
+        assert_eq!(
+            core.staff_take_device_token().as_deref(),
+            Some("dev-1"),
+            "handed to the vault"
+        );
         assert_eq!(core.staff_take_device_token(), None, "once");
 
         // A cold start: the session comes back from the store, the phone's
         // token from the vault.
-        let blob = core.store.blob_get(crate::session::K_SESSION_BLOB).unwrap().unwrap();
+        let blob = core
+            .store
+            .blob_get(crate::session::K_SESSION_BLOB)
+            .unwrap()
+            .unwrap();
         let back = fresh(&stub.base);
-        back.store.blob_put(crate::session::K_SESSION_BLOB, &blob).unwrap();
+        back.store
+            .blob_put(crate::session::K_SESSION_BLOB, &blob)
+            .unwrap();
         back.restore_session_cached().expect("the session");
-        assert!(!back.api.is_staff(), "nothing bound until the vault answers");
+        assert!(
+            !back.api.is_staff(),
+            "nothing bound until the vault answers"
+        );
         back.staff_bind_device("dev-1".into()).unwrap();
-        back.staff_call("GET".into(), "/staff/me/today".into(), None).await.unwrap();
-        assert_eq!(stub.requests("/staff/me/today")[0].header("x-staff-device").as_deref(), Some("dev-1"));
+        back.staff_call("GET".into(), "/staff/me/today".into(), None)
+            .await
+            .unwrap();
+        assert_eq!(
+            stub.requests("/staff/me/today")[0]
+                .header("x-staff-device")
+                .as_deref(),
+            Some("dev-1")
+        );
         assert_eq!(back.staff_take_device_token(), None, "already in the vault");
 
         // An older build kept it in SQLite: used, then moved out.
         let old = fresh(&stub.base);
-        old.store.blob_put(crate::session::K_SESSION_BLOB, &blob).unwrap();
-        old.store.blob_put(super::K_STAFF_DEVICE, b"old-dev").unwrap();
+        old.store
+            .blob_put(crate::session::K_SESSION_BLOB, &blob)
+            .unwrap();
+        old.store
+            .blob_put(super::K_STAFF_DEVICE, b"old-dev")
+            .unwrap();
         old.restore_session_cached().unwrap();
         assert!(old.api.is_staff());
         assert_eq!(old.staff_take_device_token().as_deref(), Some("old-dev"));
-        assert!(old.store.blob_get(super::K_STAFF_DEVICE).unwrap().is_none(), "gone from SQLite once in the vault");
+        assert!(
+            old.store.blob_get(super::K_STAFF_DEVICE).unwrap().is_none(),
+            "gone from SQLite once in the vault"
+        );
         // Signing out forgets it everywhere the core holds it.
         old.logout(false).unwrap();
         assert!(!old.api.is_staff());
@@ -746,7 +817,8 @@ pub(crate) mod session_tests {
 
     #[tokio::test]
     async fn a_token_about_to_run_out_is_refreshed_before_the_call() {
-        let soon = (chrono::Utc::now() + chrono::Duration::seconds(20)).to_rfc3339();
+        let soon =
+            (madar_time::OffsetDateTime::now_utc() + madar_time::Duration::seconds(20)).rfc3339();
         let stub = Stub::start(move |r| {
             Some(match r.path.as_str() {
                 "/auth/staff/otp/verify" => StubResponse::json(200, session(&soon)),
@@ -756,10 +828,24 @@ pub(crate) mod session_tests {
         })
         .await;
         let core = signed_in(&stub).await;
-        core.staff_call("GET".into(), "/staff/me/today".into(), None).await.unwrap();
-        let seen: Vec<(String, Option<String>)> =
-            stub.seen.lock().unwrap().iter().skip(1).map(|r| (r.path.clone(), r.header("authorization"))).collect();
-        assert_eq!(seen, [("/auth/staff/refresh".into(), None), ("/staff/me/today".into(), Some("Bearer t2".into()))]);
+        core.staff_call("GET".into(), "/staff/me/today".into(), None)
+            .await
+            .unwrap();
+        let seen: Vec<(String, Option<String>)> = stub
+            .seen
+            .lock()
+            .unwrap()
+            .iter()
+            .skip(1)
+            .map(|r| (r.path.clone(), r.header("authorization")))
+            .collect();
+        assert_eq!(
+            seen,
+            [
+                ("/auth/staff/refresh".into(), None),
+                ("/staff/me/today".into(), Some("Bearer t2".into()))
+            ]
+        );
     }
 
     #[tokio::test]
@@ -768,18 +854,37 @@ pub(crate) mod session_tests {
         let stub = Stub::start(move |r| {
             Some(match r.path.as_str() {
                 "/auth/staff/otp/verify" => StubResponse::json(200, session(&exp)),
-                "/auth/staff/refresh" => StubResponse::json(401, json!({ "error": "This phone was signed out.", "code": "DEVICE_REVOKED" })),
-                _ => StubResponse::json(401, json!({ "error": "Your session expired.", "code": "TOKEN_EXPIRED" })),
+                "/auth/staff/refresh" => StubResponse::json(
+                    401,
+                    json!({ "error": "This phone was signed out.", "code": "DEVICE_REVOKED" }),
+                ),
+                _ => StubResponse::json(
+                    401,
+                    json!({ "error": "Your session expired.", "code": "TOKEN_EXPIRED" }),
+                ),
             })
         })
         .await;
         let core = signed_in(&stub).await;
         core.set_locale("ar".into());
-        let err = core.staff_call("GET".into(), "/staff/me/today".into(), None).await.unwrap_err();
-        let CoreError::Unauthenticated { detail } = err else { panic!("{err:?}") };
+        let err = core
+            .staff_call("GET".into(), "/staff/me/today".into(), None)
+            .await
+            .unwrap_err();
+        let CoreError::Unauthenticated { detail } = err else {
+            panic!("{err:?}")
+        };
         assert_eq!(detail, crate::i18n::tr("ar", "staff.err_device_revoked"));
-        assert_eq!(stub.requests("/auth/staff/refresh").len(), 1, "one refresh, no loop");
-        assert_eq!(stub.requests("/staff/me/today").len(), 1, "no retry without a token");
+        assert_eq!(
+            stub.requests("/auth/staff/refresh").len(),
+            1,
+            "one refresh, no loop"
+        );
+        assert_eq!(
+            stub.requests("/staff/me/today").len(),
+            1,
+            "no retry without a token"
+        );
     }
 
     #[tokio::test]
@@ -788,14 +893,25 @@ pub(crate) mod session_tests {
         let stub = Stub::start(move |r| {
             Some(match r.path.as_str() {
                 "/auth/staff/otp/verify" => StubResponse::json(200, session(&exp)),
-                _ => StubResponse::json(403, json!({ "error": "Dawam is switched off for Nile.", "code": "DAWAM_OFF" })),
+                _ => StubResponse::json(
+                    403,
+                    json!({ "error": "Dawam is switched off for Nile.", "code": "DAWAM_OFF" }),
+                ),
             })
         })
         .await;
         let core = signed_in(&stub).await;
-        let err = core.staff_call("GET".into(), "/staff/me/today".into(), None).await.unwrap_err();
-        let CoreError::Forbidden { resource, action } = err else { panic!("{err:?}") };
-        assert_eq!((resource.as_str(), action), ("DAWAM_OFF", crate::i18n::tr("en", "staff.err_dawam_off")));
+        let err = core
+            .staff_call("GET".into(), "/staff/me/today".into(), None)
+            .await
+            .unwrap_err();
+        let CoreError::Forbidden { resource, action } = err else {
+            panic!("{err:?}")
+        };
+        assert_eq!(
+            (resource.as_str(), action),
+            ("DAWAM_OFF", crate::i18n::tr("en", "staff.err_dawam_off"))
+        );
         assert!(core.current_session().is_some());
     }
 }

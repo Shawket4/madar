@@ -46,16 +46,14 @@ class _CustomersListState extends ConsumerState<CustomersList>
   String _q = '';
   bool _onlyMembers = false;
   String? _source;
-  int _pages = 1;
+  int _page = 0;
   bool _exporting = false;
 
   /// The last window that arrived: shown while a new one loads
   /// (`placeholderData: keepPreviousData`).
   List<Customer>? _previous;
 
-  int get _limit => _key.limit;
-
-  // ── memory: the search, filters and how far "Load more" went come back
+  // ── memory: the search, filters and the page come back
   // with the page (`DashRememberedState`). ──
 
   @override
@@ -66,7 +64,7 @@ class _CustomersListState extends ConsumerState<CustomersList>
     'q': _q,
     'onlyMembers': _onlyMembers,
     'source': _source,
-    'pages': _pages,
+    'page': _page,
   };
 
   @override
@@ -75,21 +73,23 @@ class _CustomersListState extends ConsumerState<CustomersList>
     _onlyMembers = m.getOr('onlyMembers', false);
     final source = m.string('source');
     _source = isCustomerSource(source) ? source : null;
-    _pages = math.max(1, m.getOr('pages', 1));
+    _page = math.max(0, m.getOr('page', 0));
   }
 
   bool get _filtered => _q.isNotEmpty || _onlyMembers || _source != null;
 
-  CustomersQuery get _key => _keyAt(_onlyMembers, _source, _pages);
+  CustomersQuery get _key => _keyAt(_onlyMembers, _source, _page);
 
-  /// The read a filter or a "Load more" makes (a new filter starts the
-  /// window over): what their intent warms.
-  CustomersQuery _keyAt(bool onlyMembers, String? source, int pages) => (
-    q: _q,
-    member: onlyMembers ? true : null,
-    source: source,
-    limit: (customersPageSize * pages).clamp(1, customersLimitMax),
-  );
+  /// The read a filter or a page change makes (a new filter starts at page
+  /// 1): what their intent warms. [page] is 0-based.
+  CustomersQuery _keyAt(bool onlyMembers, String? source, int page) =>
+      customersPageKey(
+        q: _q,
+        member: onlyMembers ? true : null,
+        source: source,
+        pageIndex: page,
+        size: ref.read(pageSizeProvider),
+      );
 
   void _warmList(CustomersQuery key) => ref.warm(customersListProvider(key));
 
@@ -102,10 +102,10 @@ class _CustomersListState extends ConsumerState<CustomersList>
     }
   }
 
-  /// A new search or filter starts the window over.
+  /// A new search or filter starts at page 1.
   void _reset(VoidCallback change) => setState(() {
     change();
-    _pages = 1;
+    _page = 0;
   });
 
   @override
@@ -121,6 +121,9 @@ class _CustomersListState extends ConsumerState<CustomersList>
     final mode = program == null ? null : loyaltyModeOf(program);
     final showBalance = mode != null && program?.enabled == true;
 
+    // The endpoint counts nothing: a page is asked for with one row more,
+    // which says whether a next page exists.
+    final size = ref.watch(pageSizeProvider);
     final list = ref.watch(customersListProvider(_key));
     final data = list.value;
     if (data != null) _previous = data;
@@ -128,10 +131,8 @@ class _CustomersListState extends ConsumerState<CustomersList>
     // up while the retry runs; never the empty state, never old rows.
     final failed = list.failedFirst;
     final shownData = failed ? null : data ?? _previous;
-    final rows = [
-      for (final r in shownData ?? const <Customer>[])
-        PersonRow(customer: r, mode: mode),
-    ];
+    final cut = DashPaging.cut(shownData, size);
+    final rows = [for (final r in cut.rows) PersonRow(customer: r, mode: mode)];
     final loading = shownData == null && !failed;
     final error = failed ? sellErrorText(list.error, t) : null;
 
@@ -234,7 +235,6 @@ class _CustomersListState extends ConsumerState<CustomersList>
       ),
     ];
 
-    final hasMore = rows.length >= _limit && _limit < customersLimitMax;
     return DashPeopleList<PersonRow>(
       layout: DashPeopleSearchLayout.above,
       searchValue: _q,
@@ -254,20 +254,20 @@ class _CustomersListState extends ConsumerState<CustomersList>
           ],
           value: _source,
           onChanged: (v) => _reset(() => _source = v),
-          onOptionIntent: (v) => _warmList(_keyAt(_onlyMembers, v, 1)),
+          onOptionIntent: (v) => _warmList(_keyAt(_onlyMembers, v, 0)),
         ),
         _MembersOnlySwitch(
           value: _onlyMembers,
           label: t('customers.membersOnly'),
           onChanged: (v) => _reset(() => _onlyMembers = v),
-          onIntent: () => _warmList(_keyAt(!_onlyMembers, _source, 1)),
+          onIntent: () => _warmList(_keyAt(!_onlyMembers, _source, 0)),
         ),
       ],
       actions: [
         DashExportButton(
           loading: _exporting,
           enabled: rows.isNotEmpty && !_exporting,
-          onExport: () => _export(mode: mode, showBalance: showBalance),
+          onExport: (_) => _export(mode: mode, showBalance: showBalance),
         ),
       ],
       table: (toolbar) => DashDataTable<PersonRow>(
@@ -284,12 +284,10 @@ class _CustomersListState extends ConsumerState<CustomersList>
         hideViewOptions: true,
         toolbar: toolbar,
         rowSemanticLabel: (r) => r.name,
-        loadMore: DashLoadMore(
-          hasMore: hasMore,
-          loading: list.isLoading,
-          onLoadMore: () => setState(() => _pages++),
-          onIntent: () => _warmList(_keyAt(_onlyMembers, _source, _pages + 1)),
-        ),
+        pageIndex: _page,
+        hasMore: cut.hasMore,
+        onPageChanged: (p) => setState(() => _page = p),
+        onPageIntent: (p) => _warmList(_keyAt(_onlyMembers, _source, p)),
         rowActions: access.canInspectWallet
             ? (context, r) => r.isMember
                   ? DashIconButton(
@@ -327,17 +325,33 @@ class _CustomersListState extends ConsumerState<CustomersList>
     setState(() => _exporting = true);
     try {
       final api = apiWithHeaders(transport, exportRequestHeaders);
-      final people = await fetchAllPages<Customer>(
-        (offset, limit) async => ExportPage(
+      // Walked in an order no activity changes (`sort: created`) by a keyset
+      // cursor, each id once, then put back in the list's order (latest
+      // activity first): a customer who ordered or left mid-walk used to be
+      // written twice or push another out of the file (sweep FDASH-U4,
+      // review F6).
+      final people = await fetchAllByCursor<Customer>(
+        run: ref.read(exportRunProvider.notifier),
+        idOf: (c) => c.id,
+        cursorOf: customerCursor,
+        (after, offset, limit) async => ExportPage(
           await api.customers.listCustomers(
             q: key.q.isEmpty ? null : key.q,
             member: key.member,
             source: key.source,
-            limit: limit,
+            sort: 'created',
+            after: after,
             offset: offset,
+            limit: limit,
           ),
         ),
       );
+      people.sort((a, b) {
+        final byActivity = (b.lastOrderAt ?? b.createdAt).compareTo(
+          a.lastOrderAt ?? a.createdAt,
+        );
+        return byActivity != 0 ? byActivity : a.id.compareTo(b.id);
+      });
       final rows = [for (final p in people) PersonRow(customer: p, mode: mode)];
       String yesNo(bool v) => v ? t('common.yes') : t('common.no');
       final columns = <ExcelColumn<PersonRow>>[
@@ -424,6 +438,8 @@ class _CustomersListState extends ConsumerState<CustomersList>
           ],
         ),
       );
+    } on ExportCancelled catch (e) {
+      if (mounted) DashToast.info(context, e.message(t));
     } on Object catch (e) {
       if (mounted) DashToast.error(context, sellErrorText(e, t));
     } finally {
@@ -432,21 +448,22 @@ class _CustomersListState extends ConsumerState<CustomersList>
   }
 }
 
-/// `exportToExcel`'s toasts around the exporter: "Nothing to export" for no
+/// `exportFile`'s toasts around the exporter: "Nothing to export" for no
 /// rows; otherwise a loading toast that becomes "Exported N rows" or
 /// "Export failed".
 Future<void> runExcelExport(
   BuildContext context,
   DashExporter exporter,
   Translator t,
-  ExcelConfig config,
-) async {
-  if (config.sheets.every((s) => s.rowCount == 0)) {
+  ExcelConfig config, [
+  DashExportPick pick = const DashExportPick(),
+]) async {
+  if (config.sheets.every((s) => s.size == 0)) {
     DashToast.error(context, const ExportNothing().message(t));
     return;
   }
   final toast = DashToast.loading(context, t('excel.generating'));
-  final outcome = await exporter.exportToExcel(config);
+  final outcome = await exporter.exportFile(config, pick);
   // The loading toast becomes the outcome, which then expires as any other.
   toast.update(
     outcome is ExportDone ? DashToastKind.success : DashToastKind.error,
@@ -495,3 +512,7 @@ class _MembersOnlySwitch extends StatelessWidget {
     ),
   );
 }
+
+/// The keyset cursor of a customer row for `GET /customers?sort=created&after=`.
+String customerCursor(Customer c) =>
+    '${c.createdAt.toUtc().toIso8601String()},${c.id}';

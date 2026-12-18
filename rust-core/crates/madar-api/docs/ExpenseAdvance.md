@@ -6,10 +6,10 @@ Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **amount_piastres** | **i64** |  | 
 **branch_id** | Option<**uuid::Uuid**> |  | [optional]
-**created_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**created_at** | **String** |  | 
 **employee_id** | **uuid::Uuid** |  | 
 **employee_name** | **String** |  | 
-**given_on** | **chrono::NaiveDate** |  | 
+**given_on** | **String** |  | 
 **handed_by** | Option<**uuid::Uuid**> |  | [optional]
 **handed_by_name** | Option<**String**> |  | [optional]
 **id** | **uuid::Uuid** |  | 

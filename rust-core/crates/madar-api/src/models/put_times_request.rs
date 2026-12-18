@@ -23,7 +23,7 @@ pub struct PutTimesRequest {
     )]
     pub end_time: Option<Option<String>>,
     #[serde(rename = "on_date")]
-    pub on_date: chrono::NaiveDate,
+    pub on_date: String,
     /// Both, or neither to go back to the block's own times.
     #[serde(
         rename = "start_time",
@@ -39,7 +39,7 @@ pub struct PutTimesRequest {
 impl PutTimesRequest {
     pub fn new(
         employee_id: uuid::Uuid,
-        on_date: chrono::NaiveDate,
+        on_date: String,
         work_shift_id: uuid::Uuid,
     ) -> PutTimesRequest {
         PutTimesRequest {

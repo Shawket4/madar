@@ -39,7 +39,7 @@ pub struct FulfillTransferParams {
 pub struct ListFloorTransfersParams {
     pub branch_id: String,
     /// Sync cursor (as on /held-orders). Omit for the waiting queue only.
-    pub since: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub since: Option<String>,
 }
 
 /// struct for typed errors of method [`cancel_transfer`]

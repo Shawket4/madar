@@ -4,9 +4,14 @@ part of '../models.dart';
 
 /// `POST /inventory/transfers`. With `request: true` the DESTINATION asks
 /// (status `requested`); otherwise the SOURCE starts a `draft`.
+///
+/// madar-inventory's `CreateTransferRequest` (same name, same fields on the
+/// wire) plus the server-only client key (sweep T4), kept here so the shared
+/// crate does not change.
 @immutable
 class CreateTransferRequest {
   const CreateTransferRequest({
+    this.clientRef,
     required this.destinationBranchId,
     required this.lines,
     this.note,
@@ -17,6 +22,10 @@ class CreateTransferRequest {
 
   factory CreateTransferRequest.fromJson(Map<String, Object?> json) =>
       CreateTransferRequest(
+        clientRef: decStringN(
+          json['client_ref'],
+          'CreateTransferRequest.client_ref',
+        ),
         destinationBranchId: decString(
           json['destination_branch_id'],
           'CreateTransferRequest.destination_branch_id',
@@ -38,6 +47,10 @@ class CreateTransferRequest {
         ),
       );
 
+  /// Client-minted idempotency key (sweep T4): the same save sent again
+  /// with it is answered with the first answer, never recorded twice.
+  final String? clientRef;
+
   final String destinationBranchId;
 
   /// At least one; each ingredient once.
@@ -54,6 +67,8 @@ class CreateTransferRequest {
   final Set<String> explicitNulls;
 
   Map<String, Object?> toJson() => <String, Object?>{
+    if (clientRef != null || explicitNulls.contains('client_ref'))
+      'client_ref': clientRef,
     'destination_branch_id': destinationBranchId,
     'lines': lines.map((e) => e.toJson()).toList(),
     if (note != null || explicitNulls.contains('note')) 'note': note,

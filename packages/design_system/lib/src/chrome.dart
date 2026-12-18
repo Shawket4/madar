@@ -9,8 +9,8 @@
 ///
 /// The outbox pill is not decoration. It is the one place the till admits
 /// what it has not yet told the server, and it is on every screen of every
-/// shell: [OutboxState] says how (queued, offline, stuck), the caller says
-/// how many and in what words.
+/// shell: [OutboxState] says how (queued, offline, stuck, checking), the
+/// caller says how many and in what words.
 library;
 
 import 'package:design_system/src/clipped_text.dart';
@@ -386,6 +386,23 @@ class MadarRail extends StatelessWidget {
     final colors = context.madarColors;
     final topInset = MediaQuery.viewPaddingOf(context).top;
     final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
+    final column = Column(
+      children: [
+        _Mark(onTap: onMarkTap),
+        const SizedBox(height: 14),
+        for (var i = 0; i < tabs.length; i++) ...[
+          if (i > 0) const SizedBox(height: 6),
+          MadarRailTab(
+            tab: tabs[i],
+            selected: i == selectedIndex,
+            onTap: () => onSelect(i),
+          ),
+        ],
+        const Spacer(),
+        if (person != null)
+          _Who(person: person!, onTap: onPersonTap, vertical: true),
+      ],
+    );
     return Container(
       width: Metrics.railWidth,
       color: colors.chrome,
@@ -393,22 +410,18 @@ class MadarRail extends StatelessWidget {
         top: topInset + Space.lg,
         bottom: bottomInset + 18,
       ),
-      child: Column(
-        children: [
-          _Mark(onTap: onMarkTap),
-          const SizedBox(height: 14),
-          for (var i = 0; i < tabs.length; i++) ...[
-            if (i > 0) const SizedBox(height: 6),
-            MadarRailTab(
-              tab: tabs[i],
-              selected: i == selectedIndex,
-              onTap: () => onSelect(i),
-            ),
-          ],
-          const Spacer(),
-          if (person != null)
-            _Who(person: person!, onTap: onPersonTap, vertical: true),
-        ],
+      // A window shorter than the tabs and the person (a laptop's maximised
+      // window at 125% scaling, a till turned on its side) scrolls the rail
+      // instead of cutting its last tabs and the person off: every tab stays
+      // in reach. Tall enough, it is the same column, the person at the foot.
+      child: LayoutBuilder(
+        builder: (context, box) => SingleChildScrollView(
+          key: const ValueKey('madar-rail-scroll'),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: box.maxHeight),
+            child: IntrinsicHeight(child: column),
+          ),
+        ),
       ),
     );
   }
@@ -612,6 +625,10 @@ enum OutboxState {
 
   /// The server said no and the operation is dead until someone acts. Red.
   stuck,
+
+  /// The till does not know yet whether the server answers (it just started
+  /// or woke up): a check is running. Quiet, like [synced].
+  checking,
 }
 
 /// THE outbox pill: 32 tall at the end of the top bar. Glyph + count + word.
@@ -672,6 +689,12 @@ class MadarOutboxPill extends StatelessWidget {
         Colors.white,
         MadarGlyph.xCircle,
       ),
+      OutboxState.checking => (
+        colors.chromeRaised,
+        colors.onChromeMuted,
+        colors.onChromeMuted,
+        MadarGlyph.wifi,
+      ),
     };
     final pill = Container(
       height: Metrics.pillHeight,
@@ -693,7 +716,7 @@ class MadarOutboxPill extends StatelessWidget {
               state: SyncGlyphState.online,
               size: _pillGlyph,
             ),
-            OutboxState.queued => const SyncGlyph(
+            OutboxState.queued || OutboxState.checking => const SyncGlyph(
               state: SyncGlyphState.syncing,
               size: _pillGlyph,
             ),

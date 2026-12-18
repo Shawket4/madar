@@ -67,7 +67,7 @@ jobs:
         working-directory: rust-core
         run: cargo build -p madar_frb -p madar_frb_dashboard --release
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: host-libs
           path: |
@@ -96,8 +96,14 @@ jobs:
       - name: Pub get
         run: dart pub get
 
+      # The release uploads to downloads.madar-pos.cloud never resume a cut file
+      # under its real name (sweep 2026-12, ADMW-W2-10).
+      - name: Release uploads are whole-file
+        run: tool/check_release_uploads.sh
+
+      # Infos fail the build on purpose (Release C: zero warnings).
       - name: Analyze
-        run: flutter analyze .
+        run: flutter analyze --fatal-infos --fatal-warnings .
 
       # Formats the Dart code instead of failing on it (owner, 2026-09-25: the
       # failing format check kept breaking CI). Anything `dart format` changes is
@@ -135,7 +141,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: host-libs
           path: rust-core/target/release
@@ -186,7 +192,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: host-libs
           path: rust-core/target/release
@@ -306,7 +312,7 @@ jobs:
         working-directory: apps/kitchen
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -317,8 +323,9 @@ jobs:
 
   old-clients:
     # tool/old_client_api_check.sh: the madar-api models of every POS release
-    # still in the field (v0.5.0, v0.5.1, v0.6.0, v0.6.1) must decode the
-    # backend's golden responses (MadarRust tests/fixtures/legacy_till_api).
+    # still in the field (v0.5.0 to v0.6.1, and every field build v0.19.0 to
+    # v0.23.0) must decode the backend's golden responses (MadarRust
+    # tests/fixtures/legacy_till_api and field_till_api).
     # It builds each release from its tag, so it needs the full history, and
     # the backend checkout beside this one.
     name: Old-client API check (golden responses)

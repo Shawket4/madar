@@ -4,6 +4,7 @@
 
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
+**client_ref** | Option<**uuid::Uuid**> | Client-minted idempotency key (sweep T4): the same save sent again with it is answered with the first answer, never recorded twice. | [optional]
 **contact_name** | Option<**String**> |  | [optional]
 **email** | Option<**String**> |  | [optional]
 **name** | **String** |  | 

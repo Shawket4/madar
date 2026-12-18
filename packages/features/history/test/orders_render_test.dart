@@ -358,10 +358,16 @@ class _FakeBridge implements MadarBridge {
     this.online = true,
     this.arabic = false,
     this.fullyRefunded = false,
+    this.refunded = true,
     this.blind = false,
+    this.refundLines = false,
   });
 
   final bool online;
+
+  /// `refundableLines` answers one Latte line (two units, EGP 65.00 each);
+  /// off, the sheet reads no lines (a money-only refund).
+  final bool refundLines;
 
   /// The signed-in person does not hold `till.cash_spot_check`.
   final bool blind;
@@ -369,6 +375,10 @@ class _FakeBridge implements MadarBridge {
 
   /// The one sale with refunds on it has had ALL of its money given back.
   final bool fullyRefunded;
+
+  /// Whether that sale has any refund at all (a sale with one cannot be
+  /// voided, so the void sheet is shown on one without).
+  final bool refunded;
 
   /// Who each sale is for, as the core's `orderCustomer` answers it: what
   /// `attachCustomer` last wrote for that sale, by the id the screen passed.
@@ -432,6 +442,17 @@ class _FakeBridge implements MadarBridge {
           (a[#serviceMinor] as int) +
           (a[#deliveryMinor] as int);
       return (a[#taxMinor] as int) > 0 && a[#totalMinor] == before;
+    }
+    if (name == #refundableLines && refundLines) {
+      return Future<List<RefundableLineView>>.value(const [
+        RefundableLineView(
+          orderItemId: 'li-latte',
+          name: 'Latte',
+          soldQty: 2,
+          refundableQty: 2,
+          unitShareMinor: 6500,
+        ),
+      ]);
     }
     if (name == #refundMethodPlan) {
       final method = invocation.namedArguments[#orderPaymentMethod] as String;
@@ -509,12 +530,11 @@ class _FakeBridge implements MadarBridge {
       };
     }
     if (name == #humanMessage) return 'Something went wrong';
-    if (name == #clockSkewMinutes) return 0;
     if (name == #listOrderRefunds) {
       final id = invocation.namedArguments[#orderId] as String? ?? '';
       // One sale carries a part refund; everything else is untouched, so the
       // panel shows the block on exactly one row.
-      final refunded = id != _partlyRefundedOrderId
+      final refunded = id != _partlyRefundedOrderId || !this.refunded
           ? 0
           : fullyRefunded
           ? 24000
@@ -662,7 +682,7 @@ class _FakeBridge implements MadarBridge {
       }
       return true; // still queued
     }
-    return null;
+    return fakeConnectionInvocation(invocation);
   }
 }
 
@@ -687,7 +707,14 @@ Future<void> _shoot(
     RepaintBoundary(
       key: const ValueKey('shot'),
       child: ProviderScope(
-        overrides: [bridgeProvider.overrideWithValue(bridge)],
+        overrides: [
+          bridgeProvider.overrideWithValue(bridge),
+          // Orders reads the one connection state; the fake's reach says
+          // which one this till has.
+          tillConnectionOverride(
+            bridge.online ? kOnlineConnection : kOfflineConnection,
+          ),
+        ],
         child: MaterialApp(
           theme: theme,
           locale: Locale(bridge.arabic ? 'ar' : 'en'),
@@ -971,6 +998,43 @@ void main() {
     expect(find.widgetWithText(MadarButton, 'Refund'), findsOneWidget);
   });
 
+  // Owner, 2026-12-05: on a 1024 x 768 Windows till a tapped sale was
+  // pushed as a page: the pane was a fixed 560 and needed a 1016-wide page.
+  // It narrows to fit beside the table now; an iPad in portrait still pushes.
+  for (final (tag, size, splits) in [
+    ('windows-1024', const Size(1024, 768), true),
+    // The page a 1024-wide till really gives Orders: the window less the rail.
+    ('windows-1024-page', const Size(936, 768), true),
+    ('windows-1366', const Size(1366, 768), true),
+    ('ipad-portrait', const Size(834, 1194), false),
+  ]) {
+    testWidgets('a sale opens beside the table where both fit ($tag)', (
+      tester,
+    ) async {
+      await _shoot(
+        tester,
+        screen: const OrderHistoryScreen(),
+        bridge: _FakeBridge(),
+        size: size,
+        theme: MadarTheme.light(),
+        name: 'split-$tag',
+        then: (t) async {
+          await _open(t, 1042);
+          await t.pump(const Duration(milliseconds: 400));
+        },
+      );
+      expect(find.byType(SaleScreen), splits ? findsNothing : findsOneWidget);
+      expect(find.byType(SalePanel), findsOneWidget);
+      if (splits) {
+        // The table stays beside it, and the pane is never under a phone's.
+        expect(_ref('#1042'), findsWidgets);
+        final pane = tester.getSize(find.byType(SalePanel)).width;
+        expect(pane, greaterThanOrEqualTo(400));
+        expect(tester.takeException(), isNull);
+      }
+    });
+  }
+
   testWidgets('a sale refunded in full is not offered another refund', (
     tester,
   ) async {
@@ -990,6 +1054,78 @@ void main() {
     );
     expect(refund.enabled, isFalse);
     expect(find.text('Already refunded in full.'), findsWidgets);
+  });
+
+  // TILL-5 / MONEY-6: a sale that has given money back is not voided here
+  // (the server refuses it, hours later, as a stuck row) — Void is shown
+  // disabled with the server's own sentence — while Refund stays for the rest.
+  testWidgets('a partly refunded sale offers Refund but not Void', (
+    tester,
+  ) async {
+    await _shoot(
+      tester,
+      screen: const OrderHistoryScreen(),
+      bridge: _FakeBridge(),
+      size: _ipad,
+      theme: MadarTheme.light(),
+      name: 'ipad-refunded-part-no-void',
+      then: (t) => _open(t, 1042),
+    );
+    final voidButton = tester.widget<MadarButton>(
+      find.widgetWithText(MadarButton, 'Void sale'),
+    );
+    expect(voidButton.enabled, isFalse);
+    final refund = tester.widget<MadarButton>(
+      find.widgetWithText(MadarButton, 'Refund'),
+    );
+    expect(refund.enabled, isTrue);
+  });
+
+  // TILL-U7: un-picking every line put nothing back — the amount stayed at
+  // the last sum, and a money-only refund then silently used it.
+  testWidgets('un-picking every refund line puts back what is left', (
+    tester,
+  ) async {
+    await _shoot(
+      tester,
+      screen: const OrderHistoryScreen(),
+      bridge: _FakeBridge(refundLines: true),
+      size: _ipad,
+      theme: MadarTheme.light(),
+      name: 'ipad-refund-unpick',
+      then: (t) => _open(t, 1042),
+    );
+    final refund = find.widgetWithText(MadarButton, 'Refund');
+    await tester.ensureVisible(refund);
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(refund);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    int? amount() => tester
+        .widget<MadarAmountField>(find.byType(MadarAmountField))
+        .amountMinor;
+    MadarStepper stepper() =>
+        tester.widget<MadarStepper>(find.byType(MadarStepper));
+    expect(amount(), 19000, reason: 'opens on what is left');
+    stepper().onChanged(1);
+    await tester.pump();
+    expect(amount(), 6500, reason: 'follows the picked Latte');
+    stepper().onChanged(0);
+    await tester.pump();
+    expect(amount(), 19000, reason: 'nothing picked: what is left again');
+  });
+
+  testWidgets('a sale refunded in full earns no points', (tester) async {
+    await _shoot(
+      tester,
+      screen: const OrderHistoryScreen(),
+      bridge: _FakeBridge(fullyRefunded: true),
+      size: _ipad,
+      theme: MadarTheme.light(),
+      name: 'ipad-refunded-full-no-points',
+      then: (t) => _open(t, 1042),
+    );
+    expect(find.widgetWithText(MadarButton, 'Add points'), findsNothing);
   });
 
   // A sale already rung gets its customer after the fact: the row picks one
@@ -1044,11 +1180,12 @@ void main() {
     tester,
   ) async {
     // Void always restores stock now (owner rule, stream 8): no restock
-    // toggle — the choice was removed, not defaulted.
+    // toggle — the choice was removed, not defaulted. (On a sale with no
+    // refund: one that has given money back is not voided, TILL-5.)
     await _shoot(
       tester,
       screen: const OrderHistoryScreen(),
-      bridge: _FakeBridge(),
+      bridge: _FakeBridge(refunded: false),
       size: _ipad,
       theme: MadarTheme.light(),
       name: 'ipad-void',
@@ -1197,6 +1334,32 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Try again'), findsOneWidget);
+  });
+
+  testWidgets('All: the offline notice follows the connection state', (
+    tester,
+  ) async {
+    await _shoot(
+      tester,
+      screen: const OrderSearchScreen(),
+      bridge: _FakeBridge(online: false),
+      size: _ipad,
+      theme: MadarTheme.light(),
+      name: 'ipad-all-offline-flip',
+      then: (t) async {
+        const words = 'Searching past tills needs a connection.';
+        expect(find.text(words), findsOneWidget);
+        final c = ProviderScope.containerOf(
+          t.element(find.byType(OrderSearchScreen)),
+        );
+        (c.read(tillConnectionProvider.notifier) as FixedTillConnection).set(
+          kOnlineConnection.copyWith(reconnects: 1),
+        );
+        await t.pump();
+        await t.pump(const Duration(milliseconds: 400));
+        expect(find.text(words), findsNothing);
+      },
+    );
   });
 
   testWidgets('the Voided chip narrows the list', (tester) async {

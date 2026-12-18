@@ -244,7 +244,7 @@ class TableHistoryView {
 /// One sitting at a table: the bill opened on it and what it came to.
 ///
 /// A plain FRB struct rather than a mirror of the generated API model — the
-/// wire type carries `chrono` instants and optionals FRB cannot cross, and a
+/// wire type carries double optionals FRB cannot cross, and a
 /// host wants strings it can format in the branch's own zone anyway.
 class TableSittingView {
   final String ticketId;

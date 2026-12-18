@@ -15,6 +15,14 @@ use serde::{Deserialize, Serialize};
 pub struct CreateAdvanceRequest {
     #[serde(rename = "amount_piastres")]
     pub amount_piastres: i64,
+    /// Client-minted idempotency key (sweep T4): the same save sent again with it is answered with the first answer, never recorded twice.
+    #[serde(
+        rename = "client_ref",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub client_ref: Option<Option<uuid::Uuid>>,
     /// Admin-only; omitted on `/staff/me/_*`.
     #[serde(
         rename = "employee_id",
@@ -44,6 +52,7 @@ impl CreateAdvanceRequest {
     pub fn new(amount_piastres: i64) -> CreateAdvanceRequest {
         CreateAdvanceRequest {
             amount_piastres,
+            client_ref: None,
             employee_id: None,
             installments: None,
             reason: None,

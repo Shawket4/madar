@@ -213,7 +213,6 @@ class TillSessionsTable extends ConsumerWidget {
       errorMessage: load.error,
       onRetry: load.onRetry,
       retrying: load.retrying,
-      pageSize: 50,
       searchPlaceholder: t('reports.tills.search'),
       empty: DashEmptyState(title: t('reports.tills.empty')),
     );

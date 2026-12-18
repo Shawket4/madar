@@ -6,11 +6,11 @@ Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **bottom** | [**Vec<models::MarginLedgerRow>**](MarginLedgerRow.md) | Worst contributors (asc, only rows with known margin), max 3. | 
 **branch_id** | **uuid::Uuid** |  | 
-**from** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  | [optional]
+**from** | Option<**String**> |  | [optional]
 **open_signals** | **i64** |  | 
 **rows_cost_unknown** | **i64** |  | 
 **target_pct** | **f64** |  | 
-**to** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  | [optional]
+**to** | Option<**String**> |  | [optional]
 **top** | [**Vec<models::MarginLedgerRow>**](MarginLedgerRow.md) | Top contributors by known margin (desc), max 3. | 
 **totals** | [**models::LedgerTotals**](LedgerTotals.md) |  | 
 

@@ -282,6 +282,7 @@ class _PriceFieldState extends State<PriceField> {
           ),
           // A number input: what `type=number` lets through.
           inputFormatters: [
+            dashLatinDigits,
             FilteringTextInputFormatter.allow(RegExp(r'[0-9.\-]')),
           ],
           // Digits read left to right, aligned to the line's start.
@@ -386,7 +387,7 @@ class PricingItemHead extends StatelessWidget {
                     maxLines: 1,
                     style: DashType.bodyMedium.copyWith(color: c.textPrimary),
                   ),
-                  Text(
+                  MadarClippedText(
                     hint,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,

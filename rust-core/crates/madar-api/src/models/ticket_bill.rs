@@ -14,6 +14,9 @@ use serde::{Deserialize, Serialize};
 /// TicketBill : What the party owes, priced where the books are priced.  The till used to show the ticket's running `subtotal` and collect that, while the settle booked subtotal − discount + service charge + tax. Every such drawer was short by the tax on every table sale, and the drift check at settle now refuses that figure outright — so the till must be shown the right one, and only the server knows the branch's policy. Priced under the same engine and the same resolved policy as `create_order_inner`, with the service charge on (a ticket is dine-in by definition, ruling 2). For a settled ticket the figures are the ORDER's, as booked, not a repricing under today's policy.
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct TicketBill {
+    /// What the deals a QR table's bill takes by itself come to (§11.2, the settle's `deals::order::auto` on the QR channel). `subtotal` is already net of them, so `total` is what the customer's page quoted and what the settle books (MONEY-2). 0 on every other bill. Additive.
+    #[serde(rename = "deals_amount", skip_serializing_if = "Option::is_none")]
+    pub deals_amount: Option<i32>,
     /// The waiter's discount, resolved (a `discount_id` is looked up the way the settle looks it up). A cashier who clears it at settle will see a different total than this one, and that is the point of showing it.
     #[serde(rename = "discount_amount")]
     pub discount_amount: i32,
@@ -56,6 +59,7 @@ impl TicketBill {
         total: i32,
     ) -> TicketBill {
         TicketBill {
+            deals_amount: None,
             discount_amount,
             service_charge_amount,
             service_charge_rate,

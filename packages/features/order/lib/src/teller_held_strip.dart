@@ -3,11 +3,14 @@ import 'dart:async';
 import 'package:app_core/app_core.dart';
 import 'package:design_system/design_system.dart';
 import 'package:feature_history/feature_history.dart' show askManager;
+import 'package:feature_order/src/customer_picks.dart';
+import 'package:feature_order/src/disposes_controller.dart';
 import 'package:feature_order/src/held_orders_strip.dart';
 import 'package:feature_order/src/order_customer_row.dart';
 import 'package:feature_order/src/order_providers.dart';
 import 'package:feature_order/src/sell_screen.dart' show TableOrderScreen;
 import 'package:feature_order/src/tables_screen.dart' show showTablePickerSheet;
+import 'package:feature_order/src/tap_queue.dart' show cartCustomerName;
 import 'package:feature_order/src/words.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -47,6 +50,7 @@ class TellerHeldStrip extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final bridge = ref.bridge;
     final drafts = ref.watch(orderProvider.select((s) => s.drafts));
+    final currency = ref.watch(orderProvider.select((s) => s.currency));
     final cart = ref.watch(cartProvider(tableId));
     final cartStartedAtIso = cart.startedAt;
     final cartName = cart.name;
@@ -71,6 +75,10 @@ class TellerHeldStrip extends ConsumerWidget {
                     .replaceAll('{name}', draft.createdByName ?? '')
               : null,
           count: draft.itemCount,
+          // Its total and when it was parked: what tells two orders for
+          // nobody in particular apart in the list.
+          totalMinor: draft.totalMinor,
+          parkedAt: draft.createdAt.isEmpty ? null : draft.createdAt,
           selected: false,
           onTap: () => unawaited(_openDraft(context, ref, draft)),
           // The pencil is on EVERY chip now, not only the live one. A
@@ -96,13 +104,24 @@ class TellerHeldStrip extends ConsumerWidget {
             cartTableLabel(ref.watch(orderProvider), cart),
           ),
           count: itemCount,
+          // In the parked list: this is the one in hand now.
+          caption: bridge.tr(key: 'drafts.current'),
+          totalMinor: cart.totals.subtotalMinor,
           selected: true,
           onTap: () {},
           onRename: () => unawaited(editLiveOrderName(context, ref, tableId)),
         ),
     ];
-    if (fold && drafts.isNotEmpty) {
-      return _FoldedParked(
+    // The parked orders fold into ONE "N parked ▾" button that opens them as
+    // a list — names, totals, when each was parked — wherever the strip
+    // cannot give every chip its name. Bare "#1 ✕ #2 ✕" chips said nothing
+    // about which order was which, put a discard ✕ inside each resume
+    // target, and pushed the order in hand off the end of the strip.
+    // The order in hand is in that list too, marked as the current one,
+    // with the pencil that renames it.
+    if ((fold || style == HeldChipStyle.number) && drafts.isNotEmpty) {
+      return ParkedFoldButton(
+        count: drafts.length,
         label: orderWord(
           bridge,
           'sell.parked_count',
@@ -110,6 +129,9 @@ class TellerHeldStrip extends ConsumerWidget {
         title: orderWord(bridge, 'sell.parked'),
         renameLabel: bridge.tr(key: 'drafts.rename'),
         discardLabel: bridge.tr(key: 'drafts.discard'),
+        currency: currency,
+        // The shop's clock, the core's words (only when the list is open).
+        clock: (at) => bridge.formatTime(rfc3339: at, style: TimeStyle.time),
         tabs: tabs,
       );
     }
@@ -182,9 +204,15 @@ class TellerHeldStrip extends ConsumerWidget {
     DraftView draft,
   ) async {
     final bridge = ref.read(bridgeProvider);
+    // An order with no name is told apart by when it was parked.
     final name =
         _chipTitle(_customName(draft.name), draft.tableLabel) ??
-        bridge.tr(key: 'drafts.this_order');
+        (draft.createdAt.isEmpty
+            ? bridge.tr(key: 'drafts.this_order')
+            : bridge.formatTime(
+                rfc3339: draft.createdAt,
+                style: TimeStyle.time,
+              ));
     final ok = await showMadarConfirm(
       context,
       title: bridge.tr(key: 'drafts.discard_title').replaceAll('{name}', name),
@@ -219,61 +247,63 @@ class TellerHeldStrip extends ConsumerWidget {
       context,
       size: SheetSize.hug,
       maxWidth: Responsive.sheetCompactMaxWidth,
-      builder: (sheetContext) => Padding(
-        padding: const EdgeInsetsDirectional.all(Space.xl),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: Space.lg,
-          children: [
-            MadarSectionHeader(text: bridge.tr(key: 'drafts.rename')),
-            MadarField(
-              controller: controller,
-              placeholder: bridge.tr(key: 'waiter.customer_optional'),
-              kind: MadarFieldKind.name,
-              autofocus: true,
-              onSubmitted: (v) => Navigator.of(sheetContext).maybePop(v.trim()),
-            ),
-            if (ref.read(orderProvider).hasFloor)
-              MadarButton(
-                label: draft.tableLabel == null
-                    ? bridge.tr(key: 'tables.assign')
-                    : '${bridge.tr(key: 'order.table')} · ${draft.tableLabel}',
-                icon: 'square.grid.2x2',
-                variant: MadarButtonVariant.outline,
-                onTap: () => unawaited(() async {
-                  final pick = await showTablePickerSheet(
-                    sheetContext,
-                    ref,
-                    currentTableId: draft.tableId,
-                  );
-                  if (pick == null || pick.tableId == draft.tableId) return;
-                  if (sheetContext.mounted) {
-                    await Navigator.of(sheetContext).maybePop();
-                  }
-                  await ref
-                      .read(orderProvider.notifier)
-                      .assignDraftTable(
-                        draft.id,
-                        pick.tableId,
-                        announceLabel: pick.tableId == null ? null : pick.label,
-                      );
-                }()),
+      builder: (sheetContext) => DisposesController(
+        controller: controller,
+        child: SingleChildScrollView(
+          padding: const EdgeInsetsDirectional.all(Space.xl),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: Space.lg,
+            children: [
+              MadarSectionHeader(text: bridge.tr(key: 'drafts.rename')),
+              MadarField(
+                controller: controller,
+                placeholder: bridge.tr(key: 'waiter.customer_optional'),
+                kind: MadarFieldKind.name,
+                autofocus: true,
+                onSubmitted: (v) =>
+                    Navigator.of(sheetContext).maybePop(v.trim()),
               ),
-            MadarButton(
-              label: bridge.tr(key: 'common.save'),
-              onTap: () =>
-                  Navigator.of(sheetContext).maybePop(controller.text.trim()),
-            ),
-          ],
+              if (ref.read(orderProvider).hasFloor)
+                MadarButton(
+                  label: draft.tableLabel == null
+                      ? bridge.tr(key: 'tables.assign')
+                      : '${bridge.tr(key: 'order.table')} · ${draft.tableLabel}',
+                  icon: 'square.grid.2x2',
+                  variant: MadarButtonVariant.outline,
+                  onTap: () => unawaited(() async {
+                    final pick = await showTablePickerSheet(
+                      sheetContext,
+                      ref,
+                      currentTableId: draft.tableId,
+                    );
+                    if (pick == null || pick.tableId == draft.tableId) return;
+                    if (sheetContext.mounted) {
+                      await Navigator.of(sheetContext).maybePop();
+                    }
+                    await ref
+                        .read(orderProvider.notifier)
+                        .assignDraftTable(
+                          draft.id,
+                          pick.tableId,
+                          announceLabel: pick.tableId == null
+                              ? null
+                              : pick.label,
+                        );
+                  }()),
+                ),
+              MadarButton(
+                label: bridge.tr(key: 'common.save'),
+                onTap: () =>
+                    Navigator.of(sheetContext).maybePop(controller.text.trim()),
+              ),
+            ],
+          ),
         ),
       ),
     );
-    // After the sheet's exit: its field still builds while it slides out,
-    // and a disposed controller there throws.
-    unawaited(
-      Future<void>.delayed(MotionSpec.gentleDuration, controller.dispose),
-    );
+    // The controller goes with the sheet's own subtree (DisposesController).
     // An EMPTY name is an answer too: it takes the name off, and the chip
     // reads its time again.
     if (saved == null) return;
@@ -296,20 +326,35 @@ class TellerHeldStrip extends ConsumerWidget {
   }
 }
 
-/// The parked orders folded into one button ("2 parked ▾") on a narrow cart
-/// column; it opens them as a list. Every row does what its chip does: a tap
+/// The parked orders folded into one button ("2 parked ▾") wherever the
+/// cart cannot name every chip; it opens them as a list. Every row does what its chip does: a tap
 /// resumes it, the pencil renames it, the ✕ discards it (and still asks).
-class _FoldedParked extends StatelessWidget {
-  const _FoldedParked({
+class ParkedFoldButton extends StatelessWidget {
+  /// The folded strip; [tabs] are what its list shows (tests read them).
+  const ParkedFoldButton({
+    required this.count,
     required this.label,
     required this.title,
     required this.renameLabel,
     required this.discardLabel,
+    required this.currency,
+    required this.clock,
     required this.tabs,
+    super.key,
   });
+
+  /// The till's currency, for each order's total.
+  final String currency;
+
+  /// A parked-at stamp on the shop's clock.
+  final String Function(String rfc3339) clock;
 
   /// "2 parked".
   final String label;
+
+  /// How many are parked: the button's figure alone where its words do not
+  /// fit (a 300 cart column at larger text gave "4 parked" 14 points).
+  final int count;
 
   /// The list's heading ("Parked").
   final String title;
@@ -328,6 +373,8 @@ class _FoldedParked extends StatelessWidget {
         title: title,
         renameLabel: renameLabel,
         discardLabel: discardLabel,
+        currency: currency,
+        clock: clock,
         tabs: tabs,
         // Every act leaves the list first: the resume may open a page,
         // the rename and the discard raise their own sheet or confirm.
@@ -375,14 +422,39 @@ class _FoldedParked extends StatelessWidget {
                       color: colors.warning,
                     ),
                     Flexible(
-                      child: MadarClippedText(
-                        label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: MadarType.bodySm.copyWith(
-                          fontWeight: FontWeight.w600,
-                          color: colors.textPrimary,
-                        ),
+                      // The words while they fit; else the figure, with the
+                      // words still the button's spoken name and its hint.
+                      child: LayoutBuilder(
+                        builder: (context, box) {
+                          final style = MadarType.bodySm.copyWith(
+                            fontWeight: FontWeight.w600,
+                            color: colors.textPrimary,
+                          );
+                          final painter = TextPainter(
+                            text: TextSpan(
+                              text: label,
+                              style: DefaultTextStyle.of(
+                                context,
+                              ).style.merge(style),
+                            ),
+                            textDirection: Directionality.of(context),
+                            textScaler: MediaQuery.textScalerOf(context),
+                            maxLines: 1,
+                          )..layout();
+                          final fits = painter.width <= box.maxWidth;
+                          painter.dispose();
+                          return MadarClippedText(
+                            fits ? label : '$count',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: fits
+                                ? style
+                                : MadarType.num.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                    color: colors.textPrimary,
+                                  ),
+                          );
+                        },
                       ),
                     ),
                     MadarGlyphIcon(
@@ -406,9 +478,29 @@ class _ParkedList extends StatelessWidget {
     required this.title,
     required this.renameLabel,
     required this.discardLabel,
+    required this.currency,
+    required this.clock,
     required this.tabs,
     required this.then,
   });
+
+  final String currency;
+  final String Function(String rfc3339) clock;
+
+  /// "Current · EGP 135.00 · 09:05": what tells [tab] apart, under its name.
+  String? _detail(BuildContext context, HeldOrderTab tab) {
+    final parts = [
+      ?tab.caption,
+      if (tab.totalMinor case final t?)
+        Money.format(
+          t,
+          currency: currency,
+          locale: MadarFormat.localeOf(context),
+        ),
+      if (tab.parkedAt case final at?) clock(at),
+    ];
+    return parts.isEmpty ? null : parts.join(' · ');
+  }
 
   final String title;
   final String renameLabel;
@@ -422,7 +514,7 @@ class _ParkedList extends StatelessWidget {
     final numbers = heldTabNumbers(tabs);
     final ordered = [...tabs]
       ..sort((a, b) => (numbers[a.key] ?? 0).compareTo(numbers[b.key] ?? 0));
-    return Padding(
+    return SingleChildScrollView(
       padding: const EdgeInsetsDirectional.all(Space.xl),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -431,69 +523,91 @@ class _ParkedList extends StatelessWidget {
         children: [
           MadarSectionHeader(text: title),
           for (final tab in ordered)
-            Row(
+            // As tall as its words: the pencil and the ✕ stretch to the
+            // row, so a tap anywhere on it lands on something.
+            IntrinsicHeight(
               key: ValueKey('parked-row-${tab.key}'),
-              spacing: Space.sm,
-              children: [
-                Expanded(
-                  child: TactileScale(
-                    onTap: () => then(tab.onTap),
-                    child: Container(
-                      constraints: const BoxConstraints(
-                        minHeight: Metrics.buttonSmallHeight,
-                      ),
-                      padding: const EdgeInsetsDirectional.symmetric(
-                        horizontal: Space.md,
-                        vertical: Space.sm,
-                      ),
-                      decoration: BoxDecoration(
-                        color: tab.selected ? colors.accentBg : colors.surface,
-                        borderRadius: BorderRadius.circular(Radii.md),
-                        border: Border.all(
-                          color: tab.selected ? colors.accent : colors.border,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: Space.sm,
+                children: [
+                  Expanded(
+                    child: TactileScale(
+                      onTap: () => then(tab.onTap),
+                      child: Container(
+                        constraints: const BoxConstraints(
+                          minHeight: Metrics.buttonSmallHeight,
                         ),
-                      ),
-                      child: Row(
-                        spacing: Space.sm,
-                        children: [
-                          StatusChip(
-                            label: '${tab.count}',
-                            tone: ChipTone.accent,
+                        padding: const EdgeInsetsDirectional.symmetric(
+                          horizontal: Space.md,
+                          vertical: Space.sm,
+                        ),
+                        decoration: BoxDecoration(
+                          color: tab.selected
+                              ? colors.accentBg
+                              : colors.surface,
+                          borderRadius: BorderRadius.circular(Radii.md),
+                          border: Border.all(
+                            color: tab.selected ? colors.accent : colors.border,
                           ),
-                          Expanded(
-                            child: MadarClippedText(
-                              [
-                                '#${numbers[tab.key] ?? 0}',
-                                if (tab.title?.trim() case final t?
-                                    when t.isNotEmpty)
-                                  t,
-                                ?tab.author,
-                              ].join(' · '),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: MadarType.title.copyWith(
-                                color: colors.textPrimary,
+                        ),
+                        child: Row(
+                          spacing: Space.sm,
+                          children: [
+                            StatusChip(
+                              label: '${tab.count}',
+                              tone: ChipTone.accent,
+                            ),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  MadarClippedText(
+                                    [
+                                      '#${numbers[tab.key] ?? 0}',
+                                      if (tab.title?.trim() case final t?
+                                          when t.isNotEmpty)
+                                        t,
+                                      ?tab.author,
+                                    ].join(' · '),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: MadarType.title.copyWith(
+                                      color: colors.textPrimary,
+                                    ),
+                                  ),
+                                  if (_detail(context, tab) case final d?)
+                                    MadarClippedText(
+                                      d,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: MadarType.bodySm.copyWith(
+                                        color: colors.textSecondary,
+                                      ),
+                                    ),
+                                ],
                               ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
-                ),
-                if (tab.onRename case final rename?)
-                  MadarGlyphTile(
-                    glyph: MadarGlyph.edit,
-                    semanticLabel: renameLabel,
-                    onTap: () => then(rename),
-                  ),
-                if (tab.onClose case final close?)
-                  MadarGlyphTile(
-                    glyph: MadarGlyph.close,
-                    semanticLabel: discardLabel,
-                    onTap: () => then(close),
-                  ),
-              ],
+                  if (tab.onRename case final rename?)
+                    MadarGlyphTile(
+                      glyph: MadarGlyph.edit,
+                      semanticLabel: renameLabel,
+                      onTap: () => then(rename),
+                    ),
+                  if (tab.onClose case final close?)
+                    MadarGlyphTile(
+                      glyph: MadarGlyph.close,
+                      semanticLabel: discardLabel,
+                      onTap: () => then(close),
+                    ),
+                ],
+              ),
             ),
         ],
       ),
@@ -520,84 +634,98 @@ Future<void> editLiveOrderName(
     context,
     size: SheetSize.hug,
     maxWidth: Responsive.sheetCompactMaxWidth,
-    builder: (sheetContext) => Padding(
-      padding: const EdgeInsetsDirectional.all(Space.xl),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            bridge.tr(key: 'order.rename_title'),
-            style: MadarType.h3.copyWith(fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: Space.lg),
-          MadarField(
-            controller: controller,
-            placeholder: bridge.tr(key: 'order.rename_hint'),
-            icon: 'pencil',
-          ),
-          // A real customer, for someone who may attach one: picking fills
-          // the name; a typed name stays a name and makes no customer.
-          const SizedBox(height: Space.md),
-          Consumer(
-            builder: (context, sheetRef, _) => OrderCustomerRow(
-              customerId: sheetRef.watch(
-                cartProvider(tableId).select((c) => c.meta.customerId),
-              ),
-              onChanged: (c) {
-                if (c != null) controller.text = c.name;
-                unawaited(notifier.setCustomer(c));
-              },
+    builder: (sheetContext) => DisposesController(
+      controller: controller,
+      child: SingleChildScrollView(
+        padding: const EdgeInsetsDirectional.all(Space.xl),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              bridge.tr(key: 'order.rename_title'),
+              style: MadarType.h3.copyWith(fontWeight: FontWeight.w700),
             ),
-          ),
-          if (hasFloor) ...[
+            const SizedBox(height: Space.lg),
+            MadarField(
+              controller: controller,
+              placeholder: bridge.tr(key: 'order.rename_hint'),
+              icon: 'pencil',
+            ),
+            // A real customer, for someone who may attach one: picking fills
+            // the name; a typed name stays a name and makes no customer.
             const SizedBox(height: Space.md),
             Consumer(
-              builder: (context, sheetRef, _) {
-                final label = cartTableLabel(
-                  sheetRef.watch(orderProvider),
-                  sheetRef.watch(cartProvider(tableId)),
-                );
-                return MadarButton(
-                  label: label == null
-                      ? bridge.tr(key: 'tables.assign')
-                      : '${bridge.tr(key: 'order.table')} · $label',
-                  icon: 'square.grid.2x2',
-                  variant: MadarButtonVariant.outline,
-                  onTap: () => unawaited(() async {
-                    final pick = await showTablePickerSheet(
-                      sheetContext,
-                      sheetRef,
-                      currentTableId: tableId,
-                    );
-                    if (pick == null || pick.tableId == tableId) {
-                      return;
-                    }
-                    // Assigning PARKS the order on that table — the lines go
-                    // with it. (A context switch here left them behind.)
-                    // The typed name rides along; the sheet closes without
-                    // re-applying it over the emptied cart.
-                    await notifier.setName(controller.text);
-                    if (sheetContext.mounted) {
-                      await Navigator.of(sheetContext).maybePop();
-                    }
-                    await notifier.holdOn(pick.tableId, pick.label);
-                  }()),
-                );
-              },
+              builder: (context, sheetRef, _) => OrderCustomerRow(
+                customerId: sheetRef.watch(
+                  cartProvider(tableId).select((c) => c.meta.customerId),
+                ),
+                onChanged: (c) {
+                  // Taken off: the name their pick gave the order goes too,
+                  // or Done would write it straight back.
+                  final theirs = c == null
+                      ? cartCustomerName(sheetRef, tableId)
+                      : null;
+                  if (c != null) {
+                    controller.text = c.name;
+                  } else if (theirs != null &&
+                      controller.text.trim() == theirs) {
+                    controller.clear();
+                  }
+                  unawaited(notifier.setCustomer(c));
+                },
+                onAddLines: (lines) =>
+                    addProfileLines(sheetRef, tableId, lines),
+              ),
+            ),
+            if (hasFloor) ...[
+              const SizedBox(height: Space.md),
+              Consumer(
+                builder: (context, sheetRef, _) {
+                  final label = cartTableLabel(
+                    sheetRef.watch(orderProvider),
+                    sheetRef.watch(cartProvider(tableId)),
+                  );
+                  return MadarButton(
+                    label: label == null
+                        ? bridge.tr(key: 'tables.assign')
+                        : '${bridge.tr(key: 'order.table')} · $label',
+                    icon: 'square.grid.2x2',
+                    variant: MadarButtonVariant.outline,
+                    onTap: () => unawaited(() async {
+                      final pick = await showTablePickerSheet(
+                        sheetContext,
+                        sheetRef,
+                        currentTableId: tableId,
+                      );
+                      if (pick == null || pick.tableId == tableId) {
+                        return;
+                      }
+                      // Assigning PARKS the order on that table — the lines go
+                      // with it. (A context switch here left them behind.)
+                      // The typed name rides along; the sheet closes without
+                      // re-applying it over the emptied cart.
+                      await notifier.setName(controller.text);
+                      if (sheetContext.mounted) {
+                        await Navigator.of(sheetContext).maybePop();
+                      }
+                      await notifier.holdOn(pick.tableId, pick.label);
+                    }()),
+                  );
+                },
+              ),
+            ],
+            const SizedBox(height: Space.xl),
+            MadarButton(
+              label: bridge.tr(key: 'common.done'),
+              onTap: () => Navigator.of(sheetContext).maybePop(controller.text),
             ),
           ],
-          const SizedBox(height: Space.xl),
-          MadarButton(
-            label: bridge.tr(key: 'common.done'),
-            onTap: () => Navigator.of(sheetContext).maybePop(controller.text),
-          ),
-        ],
+        ),
       ),
     ),
   );
   if (saved != null) {
     await ref.read(cartProvider(tableId).notifier).setName(saved);
   }
-  controller.dispose();
 }

@@ -67,8 +67,10 @@ void main() {
         '/',
         '/orders',
         '/tills',
+        '/order-flow',
         '/customers',
         '/menu/items',
+        '/menu/combined',
         '/menu/groups',
         '/menu/combos',
         '/menu/deals',
@@ -77,6 +79,7 @@ void main() {
         '/basira',
         '/reports/operations',
         '/reports/financial',
+        '/reports/order-flow',
         '/settings',
         '/branches',
       });
@@ -164,9 +167,10 @@ void main() {
         'more"', (tester) async {
       final h = await pumpShell(tester);
       expect(text('Customers'), findsNothing);
-      // Sell folds Customers; Setup folds its fifth entry too. Sell is first.
-      expect(text('1 more'), findsNWidgets(2));
-      await tester.tap(text('1 more').first);
+      // Sell folds In progress and Customers; Setup folds its fifth entry.
+      expect(text('2 more'), findsOneWidget);
+      expect(text('1 more'), findsOneWidget);
+      await tester.tap(text('2 more'));
       await tester.pumpAndSettle();
       expect(text('Customers'), findsOneWidget);
       expect(text('Show less'), findsWidgets);
@@ -183,11 +187,11 @@ void main() {
     testWidgets('ADM-APP-035: a parent opens to its children; open at '
         'first on its page', (tester) async {
       var h = await pumpShell(tester);
-      expect(text('Choice groups'), findsNothing);
+      expect(text('Choices'), findsNothing);
       await h.tapText('Menu');
-      expect(text('Choice groups'), findsOneWidget);
+      expect(text('Choices'), findsOneWidget);
       h = await pumpShell(tester, path: '/menu/groups');
-      expect(text('Choice groups'), findsWidgets);
+      expect(text('Choices'), findsWidgets);
       await h.tapText('Items');
       expect(h.location.path, '/menu/items');
     });
@@ -216,7 +220,7 @@ void main() {
       await h.shot('frame/rail');
       await h.tap(labelled('Menu'));
       expect(h.container.read(sidebarCollapsedProvider), isFalse);
-      expect(text('Choice groups'), findsOneWidget);
+      expect(text('Choices'), findsOneWidget);
     });
 
     testWidgets('ADM-APP-036: a deep link brings its row into sight', (

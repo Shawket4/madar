@@ -25,8 +25,10 @@ import '../customers/customer_sheet.dart';
 import '../shared/customer_link.dart';
 import '../shared/phone.dart';
 import '../shared/sheets.dart' show customerSheetOpener;
+import '../order_flow/order_flow_steps.dart';
 import 'order_lines.dart';
 import 'orders_providers.dart';
+import 'void_access.dart';
 
 /// The sheet's width from `sm` (`sm:max-w-md`).
 const double orderSheetWidth = 448;
@@ -73,6 +75,14 @@ class OrderSheet extends ConsumerWidget {
     final fmt = ref.watch(formatProvider);
     final c = context.madarColors;
     final authz = ref.watch(authzProvider);
+    final meId = ref.watch(currentSessionProvider.select((s) => s?.user.id));
+    VoidAccess voidAccessOf(OrderFull o) => voidAccess(
+      authz,
+      tellerId: o.tellerId,
+      createdAt: o.createdAt,
+      meId: meId,
+      now: ref.read(clockProvider)(),
+    );
     final canViewCustomers = authz.can(Cap.customersView);
     // A member is a customer under the same id: open for someone who may
     // read either side of them (`canOpenPerson`).
@@ -189,17 +199,27 @@ class OrderSheet extends ConsumerWidget {
               ],
             ),
           ),
-          if (order != null && order.status == 'completed' && onVoid != null)
+          if (order != null &&
+              order.status == 'completed' &&
+              onVoid != null &&
+              voidAccessOf(order) != VoidAccess.none)
             DashButton(
               key: const ValueKey('order-sheet-void'),
               label: t('orders.void'),
               icon: 'ban',
               variant: DashButtonVariant.outlineDanger,
               size: DashButtonSize.compact,
-              onPressed: () {
-                Navigator.of(context).maybePop();
-                onVoid!(order);
-              },
+              // Beyond the person's void limits for this sale: disabled,
+              // saying why (FDASH-W2-6).
+              tooltip: voidAccessOf(order) == VoidAccess.overLimit
+                  ? t('orders.voidOverLimit')
+                  : null,
+              onPressed: voidAccessOf(order) != VoidAccess.allowed
+                  ? null
+                  : () {
+                      Navigator.of(context).maybePop();
+                      onVoid!(order);
+                    },
             ),
           if (!full) close,
         ],
@@ -405,7 +425,19 @@ class _OrderBody extends ConsumerWidget {
         label: t('common.date'),
         value: fmt.fmtDateTimeFull(o.createdAt),
       ),
-      _Row.text(label: t('tills.teller'), value: o.tellerName),
+      // Who sold: the person picked at checkout, else whoever was signed in;
+      // the signed-in person (the drawer's) shows when they differ.
+      _Row.text(
+        key: const ValueKey('order-sheet-teller'),
+        label: t('tills.teller'),
+        value: o.seller.teller,
+      ),
+      if (o.seller.signedIn case final signedIn?)
+        _Row.text(
+          key: const ValueKey('order-sheet-signed-in'),
+          label: t('orders.signedIn'),
+          value: signedIn,
+        ),
       if (o.startedByName != null && o.startedBy != o.tellerId)
         _Row.text(label: t('orders.startedBy'), value: o.startedByName!),
       if ((o.waiterName ?? '').isNotEmpty)
@@ -473,6 +505,9 @@ class _OrderBody extends ConsumerWidget {
             ),
           ),
         if (deliveryOrder != null) _DeliveryTimeline(order: deliveryOrder!),
+        // The order flow's steps (paid, preparing, ready, handed over);
+        // nothing when the sale was never tracked.
+        OrderFlowSteps(orderId: o.id),
         if (o.items.isNotEmpty)
           _Card(
             key: const ValueKey('order-sheet-items'),
@@ -501,7 +536,7 @@ class _Card extends StatelessWidget {
 class _Row extends StatelessWidget {
   const _Row({required this.label, required this.child});
 
-  _Row.text({required this.label, required String value})
+  _Row.text({required this.label, required String value, super.key})
     : child = _EndText(value);
 
   final String label;
@@ -1153,6 +1188,22 @@ class _LineState extends ConsumerState<_Line> {
         '× ${fmt.fmtNumber(it.quantity)} · ${fmt.fmtMoney(it.unitPrice)}',
         style: small,
       ),
+      // A sale split across the people who served it: who served this line,
+      // and how many units each when it was divided.
+      if (servedByText(it.servedBy) case final who?)
+        Text(
+          '${t('orders.servedBy')} $who',
+          key: ValueKey('order-line-served-by-${it.id}'),
+          style: small,
+        ),
+      // A line that went a different way from its order (the server sends it
+      // only then): Dine in or Pickup.
+      if (it.serviceMode case final m? when m == 'dine_in' || m == 'takeaway')
+        Text(
+          t('orders.serviceMode.$m'),
+          key: ValueKey('order-line-mode-${it.id}'),
+          style: small,
+        ),
       if (widget.part)
         ?_partNote(t, fmt, lang, it, small)
       else
@@ -1576,15 +1627,16 @@ class _Summary extends ConsumerWidget {
               child: Text(attribution, style: small),
             ),
         ],
+        // Inside the total, so the lines add up to it (the web's ADMW-W2-9).
+        if ((o.serviceChargeAmount ?? 0) > 0)
+          DashSummaryLine(
+            label: t('orders.serviceCharge'),
+            value: fmt.fmtMoney(o.serviceChargeAmount),
+          ),
         if (o.taxAmount > 0)
           DashSummaryLine(
             label: t('orders.tax'),
             value: fmt.fmtMoney(o.taxAmount),
-          ),
-        if ((o.tipAmount ?? 0) != 0)
-          DashSummaryLine(
-            label: t('orders.tip'),
-            value: fmt.fmtMoney(o.tipAmount),
           ),
         if (o.deliveryFee > 0)
           DashSummaryLine(
@@ -1602,6 +1654,27 @@ class _Summary extends ConsumerWidget {
             struck: o.status == 'voided',
           ),
         ),
+        // The tip is on top of the total, never inside it (madar-money), so it
+        // reads after it (sweep W2WEB-F3).
+        if ((o.tipAmount ?? 0) != 0) ...[
+          DashSummaryLine(
+            label: t('orders.tip'),
+            value: fmt.fmtMoney(o.tipAmount),
+          ),
+          // The tip of a sale split across people, by person.
+          if (tipShares(o.serveShares) case final byPerson
+              when byPerson.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: Space.xs),
+              child: Text(
+                byPerson
+                    .map((p) => '${p.name} ${fmt.fmtMoney(p.tip)}')
+                    .join(' · '),
+                key: const ValueKey('order-sheet-tip-split'),
+                style: small,
+              ),
+            ),
+        ],
         if (o.items.isNotEmpty)
           Container(
             key: const ValueKey('order-sheet-cogs'),

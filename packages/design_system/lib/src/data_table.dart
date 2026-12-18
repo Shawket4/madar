@@ -81,6 +81,10 @@ enum MadarPhoneRole {
   meta,
   value,
   status,
+
+  /// A text column that gets a line of its own under the row, as wide as the
+  /// row (an order's items): it does not fit beside the pill and the action.
+  detail,
   hidden,
 }
 
@@ -955,6 +959,11 @@ class _PhoneRow<T> extends StatelessWidget {
                 (c.phone == MadarPhoneRole.auto && c.priority <= 2)))
           c,
     ];
+    MadarColumn<T>? detailCol;
+    for (final c in cols) {
+      if (c.phone == MadarPhoneRole.detail && c.text != null) detailCol = c;
+    }
+    final detail = detailCol?.text!(row) ?? '';
     final meta = [
       for (final c in metaCols)
         if (c.text!(row) case final s when s.isNotEmpty)
@@ -993,6 +1002,7 @@ class _PhoneRow<T> extends StatelessWidget {
     return MadarListRow.bill(
       title: titleCol?.text?.call(row) ?? '',
       meta: meta.isEmpty ? null : meta,
+      detail: detail.isEmpty ? null : detail,
       value: value,
       status: statusCol?.status?.call(row),
       rail: w.rail?.call(row),

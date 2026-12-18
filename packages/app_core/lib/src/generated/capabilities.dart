@@ -4,7 +4,7 @@
 /// Capability keys the till gates on. Ask the core (`bridge.can`), never a role.
 abstract final class Cap {
   static const int specVersion = 2;
-  static const String specHash = '24c0f2b2c6520bbe';
+  static const String specHash = '43524700faad24f4';
   static const String orgSettingsRead = 'org.settings.read';
   static const String orgSettingsEdit = 'org.settings.edit';
   static const String branchesCreate = 'branches.create';
@@ -119,6 +119,7 @@ abstract final class Cap {
   static const String hrPayrollEdit = 'hr.payroll.edit';
   static const String hrPayrollDelete = 'hr.payroll.delete';
   static const String ordersServiceChargeWaive = 'orders.service_charge.waive';
+  static const String loyaltyTapManage = 'loyalty.tap.manage';
   static const String posSignIn = 'pos.sign_in';
   static const String tillForceClose = 'till.force_close';
   static const String tillReadBranch = 'till.read.branch';
@@ -163,4 +164,6 @@ abstract final class Cap {
   static const String menuDealsEdit = 'menu.deals.edit';
   static const String ordersDealsApply = 'orders.deals.apply';
   static const String reportsBundles = 'reports.bundles';
+  static const String loyaltyCardDesign = 'loyalty.card.design';
+  static const String loyaltyBroadcast = 'loyalty.broadcast';
 }

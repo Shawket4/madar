@@ -25,7 +25,7 @@ pub struct FairnessView {
     #[serde(rename = "learning_frozen")]
     pub learning_frozen: bool,
     #[serde(rename = "month")]
-    pub month: chrono::NaiveDate,
+    pub month: String,
     /// Night share by gender against stated willingness, the whole business.
     #[serde(rename = "rows")]
     pub rows: Vec<models::FairnessRow>,
@@ -37,7 +37,7 @@ impl FairnessView {
         branches: Vec<models::BranchFairness>,
         decided_4w: i64,
         learning_frozen: bool,
-        month: chrono::NaiveDate,
+        month: String,
         rows: Vec<models::FairnessRow>,
     ) -> FairnessView {
         FairnessView {

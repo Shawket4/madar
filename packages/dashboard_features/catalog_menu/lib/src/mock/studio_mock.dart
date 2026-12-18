@@ -33,6 +33,7 @@ import 'package:dashboard_api/mock.dart';
 
 import '../area_seed.dart';
 import '../shared/menu_text.dart';
+import 'dose_mock.dart';
 
 const String _read = 'menu.items.read';
 const String _edit = 'menu.items.edit';
@@ -1366,8 +1367,52 @@ class StudioBackend {
     final options = <Map<String, Object?>>[];
     final swaps = <String, Map<String, Object?>>{};
     final extra = <Map<String, Object?>>[];
+    // The item's doses: dialled in `doses`, else made at the size's start;
+    // held to the size's range either way. Ticked in `option_ids`, a dose
+    // option says nothing of its amount.
+    final dialled = {
+      for (final d
+          in ((body['doses'] as List?) ?? const [])
+              .cast<Map<String, Object?>>())
+        d['option_id']: (d['amount']! as num).toDouble(),
+    };
+    final label = size?['label'];
+    final doseAmounts = <String, double>{};
+    for (final d in DoseBackend(db).doses(item)) {
+      final optionId = d['option_id'] as String?;
+      if (optionId == null) continue;
+      final rule = (d['rule']! as Map).cast<String, Object?>();
+      final ruleMax = (rule['max']! as num).toDouble();
+      final own = (d['max_by_size']! as Map)[label] as num?;
+      final max = own == null || own > ruleMax ? ruleMax : own.toDouble();
+      final min = ((rule['min'] as num?) ?? 0).toDouble();
+      final start =
+          ((d['by_size']! as Map)[label] as num? ?? rule['default']! as num)
+              .toDouble();
+      final amount = dialled[optionId] ?? start;
+      doseAmounts[optionId] = amount > max
+          ? max
+          : (amount < min ? min : amount);
+    }
+    for (final e in doseAmounts.entries) {
+      final hit = optionIndex[e.key];
+      if (hit == null) continue;
+      final o = hit.$2;
+      options.add({
+        'option_id': e.key,
+        'name': o['name'],
+        'price_delta': o['price'],
+        'reason': 'adds',
+      });
+      for (final l
+          in ((o['recipe'] as List?) ?? const [])
+              .cast<Map<String, Object?>>()) {
+        extra.add({...l, 'quantity': jsNumber('${l['quantity']}') * e.value});
+      }
+    }
     for (final id
         in ((body['option_ids'] as List?) ?? const []).cast<String>()) {
+      if (doseAmounts.containsKey(id)) continue;
       final hit = optionIndex[id];
       if (hit == null) _bad('Option $id is not offered on this item');
       final (g, o) = hit;

@@ -85,6 +85,8 @@ DeliveryOrderView _order({
     subtotalMinor: subtotal,
     discountMinor: 0,
     deliveryFeeMinor: fee,
+    taxMinor: 0,
+    taxInclusive: false,
     totalMinor: subtotal + fee,
     itemCount: lines.fold<int>(0, (s, l) => s + l.qty),
     lines: lines,
@@ -390,6 +392,7 @@ class _FakeBridge implements MadarBridge {
     this.tickets = const [],
     this.routingMode,
     this.kitchen = const [],
+    this.flowOn = false,
   });
 
   final bool arabic;
@@ -399,6 +402,9 @@ class _FakeBridge implements MadarBridge {
   /// `kds` · `till` · `both` · `off`, or null for a device that has never
   /// reached the server. Only `till` and `both` may show a Kitchen segment.
   final String? routingMode;
+
+  /// The order flow's switch: on, the Orders segment shows.
+  final bool flowOn;
   List<KdsTicketView> kitchen;
 
   /// Manual syncs asked for (a person's pull), and what landing one does to
@@ -497,6 +503,15 @@ class _FakeBridge implements MadarBridge {
     if (name == #kitchenRoutingMode) {
       return Future<String?>.value(routingMode);
     }
+    if (name == #orderFlowSettings) {
+      return FlowSettings(
+        enabled: flowOn,
+        receiptQr: false,
+        lateAfterMinutes: 10,
+        undoToastSeconds: 6,
+      );
+    }
+    if (name == #orderFlowUnits) return const <FlowUnitView>[];
     if (name == #kdsList) return Future<List<KdsTicketView>>.value(kitchen);
     if (name == #kdsListStations) {
       return Future<List<KdsStationView>>.value(const []);
@@ -537,12 +552,13 @@ class _FakeBridge implements MadarBridge {
   );
 }
 
-/// Realtime "connected", so the gated fallback poll never starts a periodic
-/// timer inside the test binding.
-class _Connected extends ConnectedNotifier {
-  @override
-  bool build() => true;
-}
+/// Online with the live stream connected, so the gated fallback poll never
+/// starts a periodic timer inside the test binding.
+const _live = TillConnection(
+  signedIn: true,
+  server: ServerReach.online,
+  realtime: RealtimeLink.live,
+);
 
 Future<void> _shoot(
   WidgetTester tester, {
@@ -564,7 +580,7 @@ Future<void> _shoot(
       child: ProviderScope(
         overrides: [
           bridgeProvider.overrideWithValue(bridge),
-          realtimeConnectedProvider.overrideWith(_Connected.new),
+          tillConnectionOverride(_live),
         ],
         child: MaterialApp(
           theme: theme,
@@ -705,6 +721,49 @@ void main() {
           ),
           segment: QueueSegment.kitchen,
         );
+      });
+    }
+  }
+
+  // Owner, 2026-12-05: on a Windows till all four segments (Bills, Online,
+  // Orders, Kitchen) shared one 420 bar and every word was cut ("Bi…").
+  // Each segment is whole now wherever the row has the room for it.
+  for (final (device, size) in const [
+    // The page a 1024 x 768 till gives the Queue (the window less the rail).
+    ('windows-1024-page', Size(936, 768)),
+    ('ipad', _ipad),
+    ('desktop', Size(1280, 800)),
+  ]) {
+    for (final arabic in [false, true]) {
+      final tag = '$device-${arabic ? 'ar' : 'en'}';
+      testWidgets('four segments, every word whole ($tag)', (tester) async {
+        await _shoot(
+          tester,
+          size: size,
+          theme: MadarTheme.light(),
+          name: 'segments-four-$tag',
+          bridge: _FakeBridge(
+            arabic: arabic,
+            orders: _orders,
+            tickets: _tickets,
+            routingMode: 'till',
+            kitchen: _kitchen,
+            flowOn: true,
+          ),
+          segment: QueueSegment.bills,
+        );
+        final bar = find.byType(MadarSegmented<QueueSegment>);
+        expect(bar, findsOneWidget);
+        final words = find.descendant(of: bar, matching: find.byType(RichText));
+        expect(words, findsWidgets);
+        for (final word in words.evaluate()) {
+          final paragraph = word.renderObject! as RenderParagraph;
+          expect(
+            paragraph.didExceedMaxLines,
+            isFalse,
+            reason: '"${paragraph.text.toPlainText()}" is cut',
+          );
+        }
       });
     }
   }

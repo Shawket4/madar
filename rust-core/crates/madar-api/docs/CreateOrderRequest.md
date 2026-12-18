@@ -7,7 +7,7 @@ Name | Type | Description | Notes
 **amount_tendered** | Option<**i32**> |  | [optional]
 **branch_id** | **uuid::Uuid** |  | 
 **change_given** | Option<**i32**> |  | [optional]
-**created_at** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  | [optional]
+**created_at** | Option<**String**> |  | [optional]
 **customer_id** | Option<**uuid::Uuid**> | A manual customer (phase 6), attached when the actor holds `customers.attach`. A merged id resolves; an unknown one is ignored — a sale is never refused over its customer. | [optional]
 **customer_name** | Option<**String**> |  | [optional]
 **deals** | Option<[**Vec<models::DealApplicationInput>**](DealApplicationInput.md)> | Deals the teller applied (combos module, C8). Each names order lines by index and the units it takes. Needs `orders.deals.apply`. Additive. | [optional]
@@ -24,6 +24,7 @@ Name | Type | Description | Notes
 **idempotency_key** | Option<**uuid::Uuid**> |  | [optional]
 **items** | [**Vec<models::OrderItemInput>**](OrderItemInput.md) |  | 
 **live_approval** | Option<[**models::ReplayApproval**](ReplayApproval.md)> | A manager's one-time PIN approval for the LIVE route (owner, 2026-09-17): the offline queue has always carried an `approval` on the replay envelope; this is the same object, sent with the live request instead, so a live over-cap discount need not queue to be approved. Verified the same way replay verifies one; `discount_approval_id` above is set from its `id` once verified. Additive. | [optional]
+**loyalty_birthday_gift** | Option<[**models::LoyaltyGiftInput**](LoyaltyGiftInput.md)> | The member's birthday gift on ONE line: one unit of it free, whatever it costs, no balance spent (`loyalty::gifts`). Needs `loyalty_customer_id`. Refused live with `LOYALTY_GIFT_NONE`, `LOYALTY_GIFT_NOT_A_REWARD` or `LOYALTY_GIFT_LINE`. Additive. | [optional]
 **loyalty_customer_id** | Option<**uuid::Uuid**> | The loyalty member spending a balance on this sale. Required when `loyalty_redemptions` is non-empty, and ONLY for that: earning is a separate, later act (`POST /loyalty/award`), so a sale that redeems nothing never names a member here. | [optional]
 **loyalty_redemptions** | Option<[**Vec<models::LoyaltyRedemptionInput>**](LoyaltyRedemptionInput.md)> | Rewards covering lines of this cart. Each names a line by its index in `items` and how many of that line's units the reward pays for, so a mixed basket can have one free coffee among four paid ones. | [optional]
 **notes** | Option<**String**> |  | [optional]
@@ -31,7 +32,10 @@ Name | Type | Description | Notes
 **order_ref** | Option<**String**> | Client-minted order reference (`<BRANCH>-<YYMMDD>-<DEVICE>-<NNNN>`). Stored verbatim when present; absent → the server mints the deterministic shift-based ref. The global `UNIQUE(order_ref)` index keeps both paths collision-safe (a managed per-device code makes concurrent tills unique). | [optional]
 **payment_method** | **String** |  | 
 **payment_splits** | Option<[**Vec<models::PaymentSplitInput>**](PaymentSplitInput.md)> |  | [optional]
+**serve_at_handover** | Option<**bool**> | The branch asks \"Who's serving?\" when the order is handed over, not at Charge (`branches.serve_pick` = `at_handover`, with the order flow on): the till took the money with nobody named. The server stores the sale's basis and credits it from the handover's pick when it comes (`orders::serve_pick`); `sold_by` and `serve_split` are then ignored. Counter sales only (a bill says it on its settle). Additive. | [optional]
+**serve_split** | Option<[**models::ServeSplitInput**](ServeSplitInput.md)> | Who served what, when the sale is split across people (the branch asks who is serving, and the answer was more than one person). Each line names people and units by its index in `items`; `sold_by` should then be the person with the largest share (the server sets it so either way). Attribution only: what is valid is kept, units left without a person go to `sold_by`, and a split that cannot be read is dropped with a warning, never refused. Additive; older tills omit it. | [optional]
 **service_mode** | Option<**String**> | Where the drink is going: `\"takeaway\"` (default) or `\"dine_in\"`. NOT `order_type`: that is derived from whether a waiter's ticket was settled and decides the service charge. This says only whether the customer is drinking in — so a counter shop with no floor can say it — and its only effect is that packaging (cups, lids, straws) is not deducted from stock. Absent ⇒ takeaway, which is what every client before this did. | [optional]
+**sold_by** | Option<**uuid::Uuid**> | Who was picked as serving at checkout, on a branch that asks (`branches.serve_pick`: at Charge). Attribution only: `teller_id` stays the signed-in person. Recorded when it names someone who can ring sales at the branch (on replay: someone of the org); anything else is recorded as nobody with a warning, never refused. Additive; older tills omit it. | [optional]
 **started_by** | Option<**uuid::Uuid**> | The person who started this sale's cart, when the till says it was not the person ringing it (a held order resumed after a teller switch). Recorded when it names someone of the same org; anything else is dropped with a warning, never refused. Additive; older tills omit it. | [optional]
 **subtotal** | Option<**i32**> |  | [optional]
 **tax_amount** | Option<**i32**> |  | [optional]

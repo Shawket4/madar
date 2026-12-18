@@ -53,6 +53,9 @@ class RecordWasteDialog extends ConsumerStatefulWidget {
 }
 
 class _RecordWasteDialogState extends ConsumerState<RecordWasteDialog> {
+  /// One `client_ref` per write-off across tries (sweep T4, CAT-U7): Save
+  /// again after an answer that never came is never written off twice.
+  final _keys = AttemptKeys();
   late String? _ingredientId = widget.presetIngredientId;
   String _qty = '';
   String _reason = 'expired';
@@ -66,6 +69,13 @@ class _RecordWasteDialogState extends ConsumerState<RecordWasteDialog> {
     final bus = ref.read(realtimeBusProvider);
     final note = _note.trim();
     setState(() => _busy = true);
+    final act = {
+      'branch': widget.branchId,
+      'ingredient': _ingredientId,
+      'quantity': quantity,
+      'reason': _reason,
+      'note': note,
+    };
     try {
       await api.createWaste(
         branchId: widget.branchId,
@@ -74,9 +84,11 @@ class _RecordWasteDialogState extends ConsumerState<RecordWasteDialog> {
           quantity: quantity,
           reason: _reason,
           note: note.isEmpty ? null : note,
+          clientRef: _keys.keyFor(act),
           explicitNulls: note.isEmpty ? const {'note'} : const {},
         ),
       );
+      _keys.settle(act);
     } on Object catch (e) {
       if (!mounted) return;
       setState(() => _busy = false);

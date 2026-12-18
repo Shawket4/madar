@@ -8,19 +8,25 @@
 //! boards show what rows exist (this device's own queued work, at least) and
 //! the sync status says the branch is still downloading (`freshness`).
 
+use madar_time::ext::*;
 use serde_json::{json, Value};
 
 use crate::error::CoreError;
 use crate::{bookings, delivery, kds, sync_pull, tickets, MadarCore};
 
 /// Open bills from the synced rows, oldest first.
-pub(crate) fn open_ticket_rows(store: &crate::store::Store, branch: &str) -> Vec<madar_api::models::OpenTicketView> {
-    let mut bills: Vec<madar_api::models::OpenTicketView> = sync_pull::rows_of_type(store, branch, "open_ticket")
-        .into_iter()
-        .filter_map(|v| serde_json::from_value(v).ok())
-        .filter(|t: &madar_api::models::OpenTicketView| t.status == "open")
-        .collect();
-    bills.sort_by_key(|t| t.opened_at);
+pub(crate) fn open_ticket_rows(
+    store: &crate::store::Store,
+    branch: &str,
+) -> Vec<madar_api::models::OpenTicketView> {
+    let mut bills: Vec<madar_api::models::OpenTicketView> =
+        sync_pull::rows_of_type(store, branch, "open_ticket")
+            .into_iter()
+            .filter_map(|v| serde_json::from_value(v).ok())
+            .filter(|t: &madar_api::models::OpenTicketView| t.status == "open")
+            .collect();
+    // By the instant, as the typed field sorted (never by its text).
+    bills.sort_by_key(|t| crate::time_compat::api_instant(&t.opened_at));
     bills
 }
 
@@ -39,16 +45,24 @@ fn delivery_model(v: &Value) -> Option<madar_api::models::DeliveryOrder> {
 
 impl MadarCore {
     fn signed_in_branch(&self) -> Result<String, CoreError> {
-        self.session_branch_id().map_err(|_| CoreError::Unauthenticated { detail: "not signed in".into() })
+        self.session_branch_id()
+            .map_err(|_| CoreError::Unauthenticated {
+                detail: "not signed in".into(),
+            })
     }
 
     /// The open bills a read works from: the synced rows.
     pub(crate) fn bill_source(&self) -> Vec<madar_api::models::OpenTicketView> {
-        self.session_branch_id().map(|b| open_ticket_rows(&self.store, &b)).unwrap_or_default()
+        self.session_branch_id()
+            .map(|b| open_ticket_rows(&self.store, &b))
+            .unwrap_or_default()
     }
 
     /// Apply this device's queued ticket work over a list of bills.
-    pub(crate) fn overlay_bills(&self, server: &[madar_api::models::OpenTicketView]) -> Result<Vec<tickets::TicketView>, CoreError> {
+    pub(crate) fn overlay_bills(
+        &self,
+        server: &[madar_api::models::OpenTicketView],
+    ) -> Result<Vec<tickets::TicketView>, CoreError> {
         let pending = self.store.pending()?;
         let mut line_voids = tickets::pending_line_voids(&self.store)?;
         // A peer's queued line voids take the plate off here too.
@@ -79,48 +93,89 @@ impl MadarCore {
             .collect();
         let cleared: std::collections::HashSet<String> = pending
             .iter()
-            .filter(|i| matches!(i.op_type.as_str(), "settle_open_ticket" | "void_ticket" | "void_open_ticket"))
+            .filter(|i| {
+                matches!(
+                    i.op_type.as_str(),
+                    "settle_open_ticket" | "void_ticket" | "void_open_ticket"
+                )
+            })
             .filter_map(|i| {
                 serde_json::from_str::<Value>(&i.payload)
                     .ok()
-                    .and_then(|v| v.get("ticket_id").and_then(|t| t.as_str()).map(String::from))
+                    .and_then(|v| {
+                        v.get("ticket_id")
+                            .and_then(|t| t.as_str())
+                            .map(String::from)
+                    })
             })
             .chain(
                 mirrored
                     .iter()
-                    .filter(|e| matches!(e.get("op").and_then(Value::as_str), Some("settle_open_ticket" | "void_open_ticket")))
+                    .filter(|e| {
+                        matches!(
+                            e.get("op").and_then(Value::as_str),
+                            Some("settle_open_ticket" | "void_open_ticket")
+                        )
+                    })
                     .filter_map(|e| e.get("ticket_id").and_then(Value::as_str).map(String::from)),
             )
             .collect();
         // Bills settled or voided on this device and still queued are gone here.
         out.retain(|t| !cleared.contains(&t.id));
-        let waiter = self.current_session().map(|s| s.display_name).filter(|s| !s.is_empty());
+        let waiter = self
+            .current_session()
+            .map(|s| s.display_name)
+            .filter(|s| !s.is_empty());
         let policy = self.current_session().map(|s| s.tax_policy());
-        let names: std::collections::HashMap<String, String> =
-            self.list_menu_items().unwrap_or_default().into_iter().map(|m| (m.id, m.name)).collect();
+        let names: std::collections::HashMap<String, String> = self
+            .list_menu_items()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|m| (m.id, m.name))
+            .collect();
         for item in pending.iter().filter(|i| i.op_type == "open_ticket") {
             if let Ok(cmd) = serde_json::from_str::<tickets::FireTicketCommand>(&item.payload) {
                 if cleared.contains(&cmd.ticket_id) || out.iter().any(|t| t.id == cmd.ticket_id) {
                     continue;
                 }
-                out.push(crate::queued_ticket_view(&cmd, &item.event_at, waiter.clone(), &names, policy.as_ref()));
+                out.push(crate::queued_ticket_view(
+                    &cmd,
+                    &item.event_at,
+                    waiter.clone(),
+                    &names,
+                    policy.as_ref(),
+                ));
             }
         }
         for (item, env) in pending
             .iter()
             .filter(|i| i.op_type == "lan_mirror")
-            .filter_map(|i| serde_json::from_str::<Value>(&i.payload).ok().map(|e| (i, e)))
+            .filter_map(|i| {
+                serde_json::from_str::<Value>(&i.payload)
+                    .ok()
+                    .map(|e| (i, e))
+            })
             .filter(|(_, e)| e.get("op").and_then(Value::as_str) == Some("fire_open_ticket"))
         {
-            let Ok(request) = serde_json::from_value::<madar_api::models::CreateOpenTicketRequest>(env["request"].clone()) else {
+            let Ok(request) = serde_json::from_value::<madar_api::models::CreateOpenTicketRequest>(
+                env["request"].clone(),
+            ) else {
                 continue;
             };
-            let Some(ticket_id) = request.idempotency_key.flatten().map(|u| u.to_string()) else { continue };
+            let Some(ticket_id) = request.idempotency_key.flatten().map(|u| u.to_string()) else {
+                continue;
+            };
             if cleared.contains(&ticket_id) || out.iter().any(|t| t.id == ticket_id) {
                 continue;
             }
             let cmd = tickets::FireTicketCommand { ticket_id, request };
-            out.push(crate::queued_ticket_view(&cmd, &item.event_at, None, &names, policy.as_ref()));
+            out.push(crate::queued_ticket_view(
+                &cmd,
+                &item.event_at,
+                None,
+                &names,
+                policy.as_ref(),
+            ));
         }
         self.overlay_rounds(server, &pending, &mut out);
         Ok(self.with_ticket_customers(out))
@@ -137,18 +192,22 @@ impl MadarCore {
         pending: &[crate::store::OutboxItem],
         out: &mut [tickets::TicketView],
     ) {
-        let mut rounds: Vec<(String, String, madar_api::models::AddRoundRequest, String)> = Vec::new();
+        let mut rounds: Vec<(String, String, madar_api::models::AddRoundRequest, String)> =
+            Vec::new();
         for item in pending {
             let round = match item.op_type.as_str() {
-                "ticket_add_round" => serde_json::from_str::<tickets::AddRoundCommand>(&item.payload)
-                    .ok()
-                    .map(|c| (c.ticket_id, c.round_id, c.request)),
+                "ticket_add_round" => {
+                    serde_json::from_str::<tickets::AddRoundCommand>(&item.payload)
+                        .ok()
+                        .map(|c| (c.ticket_id, c.round_id, c.request))
+                }
                 "lan_mirror" => serde_json::from_str::<Value>(&item.payload)
                     .ok()
                     .filter(|e| e.get("op").and_then(Value::as_str) == Some("add_ticket_round"))
                     .and_then(|e| {
                         let ticket = e.get("ticket_id")?.as_str()?.to_string();
-                        let req: madar_api::models::AddRoundRequest = serde_json::from_value(e.get("request")?.clone()).ok()?;
+                        let req: madar_api::models::AddRoundRequest =
+                            serde_json::from_value(e.get("request")?.clone()).ok()?;
                         let id = req.idempotency_key.flatten()?.to_string();
                         Some((ticket, id, req))
                     }),
@@ -163,16 +222,21 @@ impl MadarCore {
         if rounds.is_empty() {
             return;
         }
-        let names: std::collections::HashMap<String, String> =
-            self.list_menu_items().unwrap_or_default().into_iter().map(|m| (m.id, m.name)).collect();
-        let instant = |t: &str| chrono::DateTime::parse_from_rfc3339(t).ok();
+        let names: std::collections::HashMap<String, String> = self
+            .list_menu_items()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|m| (m.id, m.name))
+            .collect();
+        let instant = |t: &str| madar_time::wire::parse_rfc3339(t);
         for (ticket, _, req, at) in rounds {
-            let Some(bill) = out.iter_mut().find(|t| t.id == ticket) else { continue };
+            let Some(bill) = out.iter_mut().find(|t| t.id == ticket) else {
+                continue;
+            };
             let queued_at = instant(&at);
-            let server_has_it = bill
-                .lines
-                .iter()
-                .any(|l| matches!((instant(&l.round_fired_at), queued_at), (Some(f), Some(q)) if f >= q));
+            let server_has_it = bill.lines.iter().any(
+                |l| matches!((instant(&l.round_fired_at), queued_at), (Some(f), Some(q)) if f >= q),
+            );
             if server_has_it {
                 continue;
             }
@@ -184,7 +248,10 @@ impl MadarCore {
                 added += line_total;
                 bill.lines.push(tickets::TicketLineView {
                     id: String::new(),
-                    name: menu_item_id.as_ref().and_then(|m| names.get(m).cloned()).unwrap_or_else(|| "Item".into()),
+                    name: menu_item_id
+                        .as_ref()
+                        .and_then(|m| names.get(m).cloned())
+                        .unwrap_or_else(|| "Item".into()),
                     menu_item_id,
                     qty: it.quantity,
                     size_label: crate::cart::real_size(it.size_label.clone().flatten()),
@@ -203,7 +270,13 @@ impl MadarCore {
                     .find(|v| v.id.to_string() == ticket)
                     .map(tickets::waiter_discount)
                     .unwrap_or((None, None));
-                bill.bill = Some(tickets::reprice_with(b, bill.subtotal_minor, dt.as_deref(), dv, false));
+                bill.bill = Some(tickets::reprice_with(
+                    b,
+                    bill.subtotal_minor,
+                    dt.as_deref(),
+                    dv,
+                    false,
+                ));
             }
             bill.queued_offline = true;
         }
@@ -225,62 +298,223 @@ impl MadarCore {
             .filter_map(|v| serde_json::from_value::<madar_api::models::OpenTicketView>(v).ok())
             .find(|v| v.id.to_string() == ticket_id)
         {
-            let view = tickets::to_view_with(&v, false, &tickets::pending_line_voids(&self.store)?, self.service_charge_taxable());
+            let view = tickets::to_view_with(
+                &v,
+                false,
+                &tickets::pending_line_voids(&self.store)?,
+                self.service_charge_taxable(),
+            );
             return Ok(self.with_ticket_customers(vec![view]).remove(0));
         }
         // A bill still on its way (this device's or a LAN peer's queued fire).
-        if let Some(v) = self.list_open_tickets().await?.into_iter().find(|t| t.id == ticket_id) {
+        if let Some(v) = self
+            .list_open_tickets()
+            .await?
+            .into_iter()
+            .find(|t| t.id == ticket_id)
+        {
             return Ok(v);
         }
         // A bill fired elsewhere a moment ago that the feed has not brought yet:
         // asked of the server online, under the read timeout.
         if !self.current_session().map(|s| s.online).unwrap_or(false) {
-            return Err(CoreError::Offline { detail: "this bill is not on this device yet".into() });
+            return Err(CoreError::Offline {
+                detail: "this bill is not on this device yet".into(),
+            });
         }
         use madar_api::apis::open_tickets_api as ot;
         let config = self.api.config();
-        let v = crate::ledger_ops::within(ot::get_open_ticket(&config, ot::GetOpenTicketParams { id: ticket_id })).await?;
-        let view = tickets::to_view_with(&v, false, &tickets::pending_line_voids(&self.store)?, self.service_charge_taxable());
+        let v = crate::ledger_ops::within(ot::get_open_ticket(
+            &config,
+            ot::GetOpenTicketParams { id: ticket_id },
+        ))
+        .await?;
+        let view = tickets::to_view_with(
+            &v,
+            false,
+            &tickets::pending_line_voids(&self.store)?,
+            self.service_charge_taxable(),
+        );
         Ok(self.with_ticket_customers(vec![view]).remove(0))
     }
 
     /// The kitchen board: open kitchen tickets (for a station: those with work
     /// still on it), with LAN-relayed fires and queued bumps overlaid.
-    pub async fn kds_list(&self, station_id: Option<String>) -> Result<Vec<kds::KdsTicketView>, CoreError> {
+    pub async fn kds_list(
+        &self,
+        station_id: Option<String>,
+    ) -> Result<Vec<kds::KdsTicketView>, CoreError> {
+        Ok(self.kds_read(station_id)?.0)
+    }
+
+    /// The kitchen screen's board (sweep APPS-W2-1): what [`Self::kds_list`]
+    /// shows, plus the tickets the kitchen finished in the last
+    /// [`kds::FINISHED_WINDOW_MS`] — the server's closed by their last bump
+    /// (the feed keeps them 12 h) and this device's LAN copies gone done — each
+    /// with when, so the Expo's Ready lane and Recall can show them. A recall
+    /// still queued reopens one here at once.
+    pub async fn kds_board(
+        &self,
+        station_id: Option<String>,
+    ) -> Result<Vec<kds::KdsBoardTicket>, CoreError> {
+        let (open, finished) = self.kds_read(station_id)?;
+        let mut out: Vec<kds::KdsBoardTicket> = open
+            .into_iter()
+            .map(|ticket| kds::KdsBoardTicket {
+                ticket,
+                finished_at: None,
+            })
+            .collect();
+        out.extend(finished);
+        Ok(out)
+    }
+
+    /// The open board, and what was finished within the window. One read of
+    /// the synced rows and the LAN copies for both.
+    fn kds_read(
+        &self,
+        station_id: Option<String>,
+    ) -> Result<(Vec<kds::KdsTicketView>, Vec<kds::KdsBoardTicket>), CoreError> {
         let branch = self.signed_in_branch()?;
-        let station = station_id.as_deref().and_then(|s| uuid::Uuid::parse_str(s).ok());
+        let now_ms = self.corrected_now_ms();
         let all = sync_pull::rows_of_type(&self.store, &branch, "kitchen_ticket");
         // Every ticket the server knows, in ANY state: a LAN copy gives way to
         // it even when the board won't show it (closed by its last bump, voided,
         // nothing left at this station), or the stale copy came back as a ghost
         // with every line unbumped once its queued bumps had drained.
+        //
+        // Except a counter sale the server recorded closed `settled` at birth
+        // (replayed more than 30 min late): its LAN copy stays until a cook
+        // bumps it or it ages out, so a ticket the kitchen may still be making
+        // never leaves the board (review S2, the coordinator's rule).
         let synced: std::collections::HashSet<String> = all
             .iter()
+            .filter(|v| crate::server_row_supersedes(v))
             .filter_map(|v| v.get("id").and_then(Value::as_str).map(str::to_string))
             .collect();
-        let mut rows: Vec<madar_api::models::KitchenTicketView> = all
-            .into_iter()
-            .filter(|v| v.get("closed_at").map(Value::is_null).unwrap_or(true))
-            .filter_map(|v| serde_json::from_value::<madar_api::models::KitchenTicketView>(v).ok())
-            .filter(|t| t.status != "voided")
-            .filter(|t| {
-                station.is_none_or(|st| {
-                    t.items.iter().any(|it| !it.bumped && it.station_id.flatten() == Some(st))
-                })
+        // Which station a line counts for: its own while that station is still
+        // an active one here, else the default station (sweep APPS-U3: a line on
+        // a station deleted since showed on no board).
+        // The stations only: the whole menu is not read on every board
+        // refresh (review N8).
+        let stations = self.routing_stations();
+        let at_station = |line_station: Option<&str>| -> Option<String> {
+            match line_station {
+                Some(s)
+                    if stations.is_empty() || stations.iter().any(|k| k.id == s && k.is_active) =>
+                {
+                    Some(s.to_string())
+                }
+                _ => stations
+                    .iter()
+                    .find(|k| k.is_default && k.is_active)
+                    .map(|k| k.id.clone()),
+            }
+        };
+        let wanted = station_id
+            .as_deref()
+            .and_then(|s| uuid::Uuid::parse_str(s).ok())
+            .map(|u| u.to_string());
+        let works_here = |t: &kds::KdsTicketView, unbumped_only: bool| -> bool {
+            wanted.as_deref().is_none_or(|st| {
+                t.items
+                    .iter()
+                    .filter(|l| !unbumped_only || !l.bumped)
+                    .any(|l| at_station(l.station_id.as_deref()).as_deref() == Some(st))
             })
-            .collect();
-        rows.sort_by_key(|t| t.created_at);
-        let mut out: Vec<kds::KdsTicketView> = rows.iter().map(kds::ticket_view).collect();
+        };
+        let finished_since = now_ms - kds::FINISHED_WINDOW_MS;
+        let mut open: Vec<madar_api::models::KitchenTicketView> = Vec::new();
+        let mut finished: Vec<kds::KdsBoardTicket> = Vec::new();
+        for v in all {
+            let closed_at = v
+                .get("closed_at")
+                .and_then(Value::as_str)
+                .map(str::to_string);
+            let reason = v
+                .get("close_reason")
+                .and_then(Value::as_str)
+                .map(str::to_string);
+            let Ok(t) = serde_json::from_value::<madar_api::models::KitchenTicketView>(v) else {
+                continue;
+            };
+            if t.status == "voided" {
+                continue;
+            }
+            match closed_at {
+                None => open.push(t),
+                // Closed by the kitchen's own last bump, a moment ago.
+                Some(at)
+                    if reason.as_deref() == Some("bumped")
+                        && crate::time_compat::api_instant(&at)
+                            .is_some_and(|i| i.unix_millis() >= finished_since) =>
+                {
+                    finished.push(kds::KdsBoardTicket {
+                        ticket: kds::ticket_view(&t),
+                        finished_at: Some(at),
+                    })
+                }
+                Some(_) => {}
+            }
+        }
+        open.sort_by_key(|t| crate::time_compat::api_instant(&t.created_at));
+        let mut out: Vec<kds::KdsTicketView> = open.iter().map(kds::ticket_view).collect();
+        out.retain(|t| works_here(t, true));
         let mut lan = crate::lan_kds_read(&self.store);
         let before = lan.len();
-        lan.retain(|t| !synced.contains(&t.id));
+        lan.retain(|t| crate::lan_copy_live(&self.store, &branch, t, now_ms, Some(&synced)));
         if lan.len() != before {
-            crate::lan_kds_write(&self.store, &lan);
+            crate::lan_kds_write(&self.store, &lan, now_ms);
         }
-        kds::overlay_lan_tickets(&mut out, lan);
-        kds::overlay_pending_bumps(&mut out, &self.pending_bumps());
+        // A copy with every line done is off the board, as a server ticket is
+        // when its last bump closes it (from madar #21); the kitchen screen's
+        // read keeps it a while.
+        let mut done_at = crate::lan_kds_done_at(&self.store);
+        if lan
+            .iter()
+            .any(|t| crate::lan_copy_done(t) && !done_at.contains_key(&t.id))
+        {
+            // A copy that went done before its time was kept: stamped now.
+            crate::lan_kds_write(&self.store, &lan, now_ms);
+            done_at = crate::lan_kds_done_at(&self.store);
+        }
+        let (lan_done, lan_open): (Vec<_>, Vec<_>) =
+            lan.into_iter().partition(crate::lan_copy_done);
+        let lan_open: Vec<kds::KdsTicketView> = lan_open
+            .into_iter()
+            .filter(|t| works_here(t, true))
+            .collect();
+        kds::overlay_lan_tickets(&mut out, lan_open);
+        for t in lan_done {
+            let at = done_at.get(&t.id).cloned();
+            let recent = at
+                .as_deref()
+                .and_then(madar_time::wire::parse_rfc3339)
+                .is_none_or(|d| d.unix_millis() >= finished_since);
+            if recent {
+                finished.push(kds::KdsBoardTicket {
+                    ticket: t,
+                    finished_at: at,
+                });
+            }
+        }
+        finished.retain(|f| works_here(&f.ticket, false));
+        let bumps = self.pending_bumps();
+        kds::overlay_pending_bumps(&mut out, &bumps);
+        // A finished ticket a queued recall reopened is open again here.
+        let mut back = Vec::new();
+        let mut done = Vec::new();
+        for mut f in finished {
+            kds::overlay_pending_bumps(std::slice::from_mut(&mut f.ticket), &bumps);
+            if f.ticket.items.iter().all(|l| l.bumped) {
+                done.push(f);
+            } else {
+                back.push(f.ticket);
+            }
+        }
+        out.extend(back);
         kds::sort_feed(&mut out);
-        Ok(out)
+        Ok((out, done))
     }
 
     /// The branch's base prep minutes: the synced branch settings, else the
@@ -302,26 +536,45 @@ impl MadarCore {
     /// queue's next local read shows the answer and not the row as it was
     /// (`sync_pull::fold_answer`). Best effort: the feed brings the same row.
     pub(crate) fn fold_delivery_answer(&self, o: &madar_api::models::DeliveryOrder) {
-        let Ok(branch) = self.session_branch_id() else { return };
+        let Ok(branch) = self.session_branch_id() else {
+            return;
+        };
         if let Ok(answer) = serde_json::to_value(o) {
-            let _ = sync_pull::fold_answer(&self.store, &branch, "delivery", &o.id.to_string(), &answer);
+            let _ = sync_pull::fold_answer(
+                &self.store,
+                &branch,
+                "delivery",
+                &o.id.to_string(),
+                &answer,
+            );
         }
     }
 
     /// The delivery queue (newest first), filtered by a comma-separated status list.
-    pub async fn list_delivery_orders(&self, status: Option<String>) -> Result<Vec<delivery::DeliveryOrderView>, CoreError> {
+    pub async fn list_delivery_orders(
+        &self,
+        status: Option<String>,
+    ) -> Result<Vec<delivery::DeliveryOrderView>, CoreError> {
         let branch = self.signed_in_branch()?;
-        let wanted: Option<Vec<String>> = status
-            .as_deref()
-            .map(|s| s.split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect());
+        let wanted: Option<Vec<String>> = status.as_deref().map(|s| {
+            s.split(',')
+                .map(|x| x.trim().to_string())
+                .filter(|x| !x.is_empty())
+                .collect()
+        });
         let loc = self.current_locale();
         let prep = self.prep_minutes();
-        let mut rows: Vec<madar_api::models::DeliveryOrder> = sync_pull::rows_of_type(&self.store, &branch, "delivery")
-            .iter()
-            .filter_map(delivery_model)
-            .filter(|o| wanted.as_ref().is_none_or(|w| w.iter().any(|s| s == &o.status)))
-            .collect();
-        rows.sort_by_key(|o| std::cmp::Reverse(o.created_at));
+        let mut rows: Vec<madar_api::models::DeliveryOrder> =
+            sync_pull::rows_of_type(&self.store, &branch, "delivery")
+                .iter()
+                .filter_map(delivery_model)
+                .filter(|o| {
+                    wanted
+                        .as_ref()
+                        .is_none_or(|w| w.iter().any(|s| s == &o.status))
+                })
+                .collect();
+        rows.sort_by_key(|o| std::cmp::Reverse(crate::time_compat::api_instant(&o.created_at)));
         let new: Vec<delivery::DeliveryOrderView> = rows
             .iter()
             .map(|o| self.localize_payment_hint(delivery::order_view(o, &loc, prep)))
@@ -334,32 +587,44 @@ impl MadarCore {
     pub fn list_arrivals(&self) -> Result<Vec<bookings::BookingView>, CoreError> {
         let branch = self.signed_in_branch()?;
         let tz = crate::timefmt::branch_tz(&self.store);
-        let today = chrono::Utc::now().with_timezone(&tz).date_naive();
+        // The branch's day on the server-corrected clock, not the device's.
+        let today = madar_time::today_in(tz, self.corrected_now());
         let (from, to) = crate::timefmt::local_day_bounds(tz, today);
-        let mut list: Vec<bookings::BookingView> = sync_pull::rows_of_type(&self.store, &branch, "booking")
-            .into_iter()
-            .filter_map(|v| serde_json::from_value::<madar_api::models::BookingView>(v).ok())
-            .filter(|b| b.starts_at < to && b.ends_at > from)
-            .map(bookings::BookingView::from)
-            .collect();
+        let mut list: Vec<bookings::BookingView> =
+            sync_pull::rows_of_type(&self.store, &branch, "booking")
+                .into_iter()
+                .filter_map(|v| serde_json::from_value::<madar_api::models::BookingView>(v).ok())
+                .filter(|b| {
+                    let at = |s: &str| crate::time_compat::api_instant(s);
+                    at(&b.starts_at).is_some_and(|s| s < to)
+                        && at(&b.ends_at).is_some_and(|e| e > from)
+                })
+                .map(bookings::BookingView::from)
+                .collect();
         for item in self.store.pending()? {
             let (id, status) = match item.op_type.as_str() {
-                "seat_booking" => match serde_json::from_str::<bookings::SeatBookingCommand>(&item.payload) {
-                    Ok(c) => (c.booking_id, "seated"),
-                    Err(_) => continue,
-                },
-                "no_show_booking" => match serde_json::from_str::<bookings::NoShowBookingCommand>(&item.payload) {
-                    Ok(c) => (c.booking_id, "no_show"),
-                    Err(_) => continue,
-                },
+                "seat_booking" => {
+                    match serde_json::from_str::<bookings::SeatBookingCommand>(&item.payload) {
+                        Ok(c) => (c.booking_id, "seated"),
+                        Err(_) => continue,
+                    }
+                }
+                "no_show_booking" => {
+                    match serde_json::from_str::<bookings::NoShowBookingCommand>(&item.payload) {
+                        Ok(c) => (c.booking_id, "no_show"),
+                        Err(_) => continue,
+                    }
+                }
                 // A bill fired for the booking seats the party.
-                "open_ticket" => match serde_json::from_str::<tickets::FireTicketCommand>(&item.payload)
-                    .ok()
-                    .and_then(|c| c.request.booking_id.flatten())
-                {
-                    Some(b) => (b.to_string(), "seated"),
-                    None => continue,
-                },
+                "open_ticket" => {
+                    match serde_json::from_str::<tickets::FireTicketCommand>(&item.payload)
+                        .ok()
+                        .and_then(|c| c.request.booking_id.flatten())
+                    {
+                        Some(b) => (b.to_string(), "seated"),
+                        None => continue,
+                    }
+                }
                 _ => continue,
             };
             if let Some(b) = list.iter_mut().find(|b| b.id == id) {

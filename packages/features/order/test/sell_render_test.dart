@@ -6,7 +6,9 @@
 // Without it every frame still lays out and fails on any exception.
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -24,20 +26,31 @@ import 'package:feature_order/feature_order.dart';
 import 'package:feature_order/src/combo_sheet.dart';
 import 'package:feature_order/src/held_orders_strip.dart';
 import 'package:feature_order/src/item_detail_sheet.dart';
+import 'package:feature_order/src/menu_sections.dart';
 import 'package:feature_order/src/sell_cart.dart';
 import 'package:feature_order/src/sell_screen.dart';
+import 'package:feature_order/src/tables_screen.dart' show FloorCanvas;
+import 'package:feature_order/src/teller_held_strip.dart' show ParkedFoldButton;
+import 'package:feature_order/src/widgets.dart' show monogram;
+import 'package:flutter/foundation.dart'
+    show debugDefaultTargetPlatformOverride;
 import 'package:flutter/gestures.dart' show kLongPressTimeout;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart' show FontLoader;
+import 'package:flutter/services.dart' show FontLoader, LogicalKeyboardKey;
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rust_bridge/rust_bridge.dart';
 
 part 'hold_hint_scenes.dart';
+part 'menu_heading_scenes.dart';
 part 'cart_layout_scenes.dart';
+part 'category_picture_scenes.dart';
+part 'combined_category_scenes.dart';
 part 'sell_harness.dart';
+part 'sell_keys_scenes.dart';
+part 'sell_size_matrix.dart';
 
 const Size _ipadPortrait = Size(834, 1194);
 const Size _desktop = Size(1280, 800);
@@ -71,6 +84,10 @@ Future<void> _settle(WidgetTester tester) async {
 
 void main() {
   setUpAll(_loadFonts);
+  group('Fast mode category pictures', _categoryPicturesMain);
+  group('the menu under category headings', _menuHeadingsMain);
+  group('a hardware keyboard', _sellKeysMain);
+  group('Combined categories', _combinedCategoriesMain);
   group('a tap after Clear', _clearThenTapMain);
   group('one tap on a combo with nothing to choose', _oneTapComboMain);
   group('a tap is never answered with nothing', _neverNothingMain);
@@ -81,14 +98,16 @@ void main() {
   group('hold hints', _holdHintsMain);
   group('the cart column layout', _cartLayoutMain);
   group('an item in several sizes', _sizesMain);
+  group('the cart beside the menu needs room for both', _splitRuleMain);
+  group('the item sheet in the room it is given', _itemSheetRoomMain);
+  group('larger text', _largerTextMain);
+  group('the keyboard up', _keyboardRoomMain);
+  group('a sheet owns its text controller', _ownedControllersMain);
 
   group('assigning a held order to a table', () {
     Future<void> assignVia(WidgetTester tester, String chip) async {
       // Invoked: the strip draws the pencil on the chip in hand only.
-      final tab = tester
-          .widget<HeldOrdersStrip>(find.byType(HeldOrdersStrip))
-          .tabs
-          .firstWhere((t) => t.key == chip);
+      final tab = _parkedTabs(tester).firstWhere((t) => t.key == chip);
       tab.onRename!();
       await _settle(tester);
       await tester.tap(find.text(coreWord('tables.assign')).last);
@@ -117,7 +136,7 @@ void main() {
         reason: 'the Sell tab never becomes the table',
       );
       expect(bridge.carts[null], isEmpty, reason: 'the lines left takeaway');
-      expect(c.read(appToastProvider)?.text, 'Held on T6');
+      expect(c.read(appToastProvider)?.text, 'Parked on T6');
     });
 
     testWidgets('a parked order moves to the table, and says so', (
@@ -132,7 +151,64 @@ void main() {
       );
       await assignVia(tester, 'd1');
       expect(bridge.assigned, ['t6']);
-      expect(c.read(appToastProvider)?.text, 'Held on T6');
+      expect(c.read(appToastProvider)?.text, 'Parked on T6');
+      await tester.pump(const Duration(seconds: 5));
+    });
+  });
+
+  group('a cart line says its own dine in or pickup', () {
+    const chip = ValueKey('mode-k-espresso');
+    const pickup = ValueKey('mode-k-espresso-pickup');
+    const dineIn = ValueKey('mode-k-espresso-dine-in');
+    const mark = ValueKey('line-mode-k-espresso');
+    bool shownDineIn(WidgetTester t) =>
+        t.widget<MadarSegmented<bool>>(find.byKey(chip)).value;
+
+    testWidgets('the open line has "This item: Pickup | Dine in" on what it '
+        'is now; choosing the cart\u2019s way lets it follow the cart; closed, '
+        'only its own way shows; the cart switch clears every line', (
+      tester,
+    ) async {
+      final bridge = _FakeBridge();
+      await _mount(
+        tester,
+        screen: const TakeawaySellScreen(),
+        size: _ipad,
+        bridge: bridge,
+      );
+      expect(find.byKey(chip), findsNothing, reason: 'no line is open');
+      await _selectLine(tester, 'k-espresso');
+      expect(find.text(coreWord('sell.line_mode')), findsOneWidget);
+      expect(
+        shownDineIn(tester),
+        isFalse,
+        reason: 'it follows the pickup cart',
+      );
+      await tester.tap(find.byKey(dineIn));
+      await _settle(tester);
+      expect(bridge.carts[null]!.map((l) => l.dineIn), [true, null]);
+      expect(shownDineIn(tester), isTrue);
+      await _capture(tester, 'line-mode-own-way-ipad-en');
+      // The cart's way again: it follows the cart, not a fixed pickup.
+      await tester.tap(find.byKey(pickup));
+      await _settle(tester);
+      expect(bridge.carts[null]!.map((l) => l.dineIn), [null, null]);
+      expect(shownDineIn(tester), isFalse);
+
+      // Its own way again; closed, the line still says so.
+      await tester.tap(find.byKey(dineIn));
+      await _settle(tester);
+      await _selectLine(tester, 'k-espresso');
+      expect(find.byKey(chip), findsNothing);
+      expect(
+        tester.widget<MadarClippedText>(find.byKey(mark)).data,
+        coreWord('charge.dine_in'),
+      );
+      // The whole cart goes dine in: nothing is its own way any more.
+      await tester.tap(find.byKey(const ValueKey('cart-mode-dine-in')));
+      await _settle(tester);
+      expect(bridge.carts[null]!.map((l) => l.dineIn), [null, null]);
+      expect(find.byKey(mark), findsNothing);
       await tester.pump(const Duration(seconds: 5));
     });
   });
@@ -369,12 +445,23 @@ void main() {
         bridge: bridge,
       );
       Future<void> tapClose() async {
-        await tester.tap(find.byKey(const ValueKey('held-close-d1')));
+        // The ✕ of its chip, or of its row where the cart folds the list.
+        final close = find.byKey(const ValueKey('held-close-d1'));
+        if (close.evaluate().isNotEmpty) {
+          await tester.tap(close);
+        } else {
+          _parkedTabs(tester).firstWhere((t) => t.key == 'd1').onClose!();
+        }
         await _settle(tester);
       }
 
       await tapClose();
-      expect(find.text('Discard Ahmed?'), findsOneWidget);
+      expect(
+        find.text(
+          coreWord('drafts.discard_title').replaceAll('{name}', 'Ahmed'),
+        ),
+        findsOneWidget,
+      );
       await tester.tap(find.text(coreWord('common.cancel')).last);
       await _settle(tester);
       expect(bridge.discarded, isEmpty);
@@ -692,6 +779,85 @@ void main() {
       );
     });
 
+    // "Who's serving?" as a page of the panel: Focused and All, both
+    // languages, locked until someone is picked.
+    for (final (mode, pick) in [
+      (
+        'focused',
+        const TellerPick(
+          required_: true,
+          requiredOnline: true,
+          atHandover: false,
+          mode: PickMode.focused,
+          primary: [
+            PickPerson(
+              userId: 'u-karim',
+              name: 'Karim Adel',
+              onShiftSince: '2026-10-30T08:02:00Z',
+            ),
+            PickPerson(
+              userId: 'u-mona',
+              name: 'Mona',
+              onShiftSince: '2026-10-30T07:58:00Z',
+            ),
+          ],
+          more: [
+            PickPerson(userId: 'u-aya', name: 'Aya'),
+            PickPerson(userId: 'u-sara', name: 'Sara'),
+          ],
+        ),
+      ),
+      (
+        'all',
+        const TellerPick(
+          required_: true,
+          requiredOnline: true,
+          atHandover: false,
+          mode: PickMode.all,
+          primary: [
+            PickPerson(userId: 'u-aya', name: 'Aya'),
+            PickPerson(userId: 'u-karim', name: 'Karim Adel'),
+            PickPerson(userId: 'u-mona', name: 'Mona'),
+            PickPerson(userId: 'u-sara', name: 'Sara'),
+          ],
+          more: [],
+        ),
+      ),
+    ]) {
+      for (final rtl in const [false, true]) {
+        final tag = 'fast-charge-pick-$mode-${rtl ? 'ar' : 'en'}';
+        testWidgets(tag, (tester) async {
+          await _mount(
+            tester,
+            screen: const TakeawaySellScreen(),
+            size: _ipad,
+            layout: SellLayout.fast,
+            bridge: _FakeBridge(rtl: rtl, pick: pick),
+          );
+          await tester.tap(
+            inCart(find.text(coreWord('sell.charge', arabic: rtl))).last,
+          );
+          await _settle(tester);
+          final charge = find.byType(ChargeSheet);
+          expect(
+            routeOf(tester, charge),
+            isA<MadarPanelRoute<ChargeOutcome>>(),
+          );
+          expect(
+            find.text(coreWord('charge.who_serving', arabic: rtl)),
+            findsOneWidget,
+          );
+          expect(
+            find.text(coreWord('charge.pick_hint', arabic: rtl)),
+            findsOneWidget,
+          );
+          await _capture(tester, tag);
+          MadarSheet.close<ChargeOutcome>(tester.element(charge));
+          await _settle(tester);
+        });
+      }
+    }
+
     testWidgets('a phone ignores the setting: the cart is still its bar', (
       tester,
     ) async {
@@ -705,17 +871,94 @@ void main() {
       expect(find.byType(MadarPanelHost), findsNothing);
     });
 
-    testWidgets('the standard layout still opens the item as a sheet', (
-      tester,
-    ) async {
+    // Owner, 2026-12-03: Standard keeps its own screen (the menu first with
+    // every item and the category tabs, the cart at the end) but has no
+    // drawer any more: what opens fills the menu's place, as in Fast mode.
+    testWidgets('Standard: the menu is first, with tabs, and the cart at the '
+        'end', (tester) async {
       await _mount(tester, screen: const TakeawaySellScreen(), size: _ipad);
-      expect(find.byType(MadarPanelHost), findsNothing);
+      final cart = tester.getRect(find.byType(SellCart));
+      final menu = tester.getRect(find.byType(MenuGrid));
+      expect(menu.left, lessThan(cart.left));
+      expect(menu.right, lessThanOrEqualTo(cart.left + 1));
+      // Every item is on show at once: tiles, not category boxes.
+      expect(find.byType(SellTile), findsWidgets);
+      expect(
+        tester.widget<MenuGrid>(find.byType(MenuGrid)).categoryBoxes,
+        isFalse,
+      );
+    });
+
+    testWidgets("Standard: an item's choices fill the menu's place, with no "
+        'drawer, and close back to it', (tester) async {
+      await _mount(tester, screen: const TakeawaySellScreen(), size: _ipad);
+      expect(find.byType(MadarPanelHost), findsOneWidget);
+      final menu = tester.getRect(find.byType(MenuGrid));
       await tester.longPress(find.byType(SellTile).at(1));
       await _settle(tester);
+
+      final sheet = find.byType(ItemDetailSheet);
+      expect(sheet, findsOneWidget);
+      expect(routeOf(tester, sheet), isA<MadarPanelRoute<Object?>>());
+      final rect = tester.getRect(sheet);
+      expect(rect.left, closeTo(menu.left, 1));
+      expect(rect.right, closeTo(menu.right, 1));
+      // The cart is still there beside it, and in reach.
+      expect(find.byType(SellCart), findsOneWidget);
       expect(
-        routeOf(tester, find.byType(ItemDetailSheet)),
-        isA<MadarSheetRoute<Object?>>(),
+        tester.getRect(find.byType(ItemSheetFooter)).bottom,
+        closeTo(rect.bottom, 1),
       );
+      await _capture(tester, 'standard-item-open');
+
+      await tester.tap(
+        find
+            .descendant(
+              of: find.byType(ItemSheetHeader),
+              matching: find.byType(TactileScale),
+            )
+            .last,
+      );
+      await _settle(tester);
+      expect(find.byType(ItemDetailSheet), findsNothing);
+      expect(tester.getRect(find.byType(MenuGrid)), menu);
+    });
+
+    testWidgets("Standard: Charge opens in the menu's place and locks the "
+        'cart meanwhile', (tester) async {
+      final container = await _mount(
+        tester,
+        screen: const TakeawaySellScreen(),
+        size: _ipad,
+      );
+      expect(container, isNotNull);
+      final menu = tester.getRect(find.byType(MenuGrid));
+      await tester.tap(inCart(find.text(coreWord('sell.charge'))).last);
+      await _settle(tester);
+      final charge = find.byType(ChargeSheet);
+      expect(charge, findsOneWidget);
+      expect(routeOf(tester, charge), isA<MadarPanelRoute<ChargeOutcome>>());
+      expect(tester.getRect(charge).left, closeTo(menu.left, 1));
+      expect(tester.getRect(charge).right, closeTo(menu.right, 1));
+      expect(find.byKey(const ValueKey('cart-locked')), findsOneWidget);
+      expect(find.byType(SellCart), findsOneWidget);
+      await _capture(tester, 'standard-charge');
+      MadarSheet.close<ChargeOutcome>(tester.element(charge));
+      await _settle(tester);
+    });
+
+    testWidgets('Standard in Arabic: the menu is first from the right', (
+      tester,
+    ) async {
+      await _mount(
+        tester,
+        screen: const TakeawaySellScreen(),
+        size: _ipad,
+        bridge: _FakeBridge(rtl: true),
+      );
+      final cart = tester.getRect(find.byType(SellCart));
+      final menu = tester.getRect(find.byType(MenuGrid));
+      expect(menu.left, greaterThan(cart.left));
     });
 
     testWidgets('a table round sells in Fast mode too', (tester) async {
@@ -1302,7 +1545,9 @@ void _lineRowsMain() {
 /// row a line can have (stepper, staff drink, kitchen, recipe, edit,
 /// remove).
 class _WideLineBridge extends _StaffBridge {
-  _WideLineBridge({super.rtl});
+  _WideLineBridge({super.rtl}) {
+    recipeItemIds = const {'latte', 'cake'};
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) {
@@ -1506,6 +1751,11 @@ void _neverNothingMain() {
   testWidgets('a combo this till cannot show says so', (tester) async {
     final (container, bridge) = await mount(tester);
     bridge.comboGone = true;
+    // Under the category headings the last block is a scroll away.
+    await _scrollMenuTo(
+      tester,
+      find.widgetWithText(SellTile, 'Coffee & Treat'),
+    );
     await tester.tap(tile('Coffee & Treat').first);
     await _settle(tester);
     expect(toast(container), "This combo isn't available right now.");
@@ -1701,19 +1951,39 @@ void _doneMain() {
       await _capture(tester, 'done-page-fast-queued-ipad-$lang');
     });
 
-    testWidgets('the standard layout keeps the Done card · $lang', (
-      tester,
-    ) async {
+    // Owner, 2026-12-03: Standard has no drawer or card over the window any
+    // more; Done takes the menu's place, as in Fast mode.
+    testWidgets("Standard: Done fills the menu's place beside the cart, and "
+        'New sale returns to the menu · $lang', (tester) async {
       await _mount(
         tester,
         screen: const TakeawaySellScreen(),
         size: _ipad,
         bridge: _FakeBridge(rtl: ar),
       );
+      final menu = tester.getRect(find.byType(MenuGrid));
       await chargeExact(tester, ar: ar);
-      expect(find.byType(DoneCard), findsOneWidget);
+      expect(find.byType(ChargeSheet), findsNothing);
+      expect(donePage, findsOneWidget);
+      expect(find.byType(DoneCard), findsNothing, reason: 'not a card');
+      expect(
+        ModalRoute.of(tester.element(donePage)),
+        isA<MadarPanelRoute<Object?>>(),
+      );
+      final page = tester.getRect(donePage);
+      expect(page.left, closeTo(menu.left, 1));
+      expect(page.right, closeTo(menu.right, 1));
+      expect(find.byType(SellCart), findsOneWidget);
+      await _capture(tester, 'done-page-standard-counter-ipad-$lang');
+      await tester.tap(
+        find.descendant(
+          of: donePage,
+          matching: find.text(w('charge.new_sale')),
+        ),
+      );
+      await _settle(tester);
       expect(donePage, findsNothing);
-      expect(find.byType(MenuGrid), findsOneWidget, reason: 'over the menu');
+      expect(tester.getRect(find.byType(MenuGrid)), menu);
     });
 
     for (final layout in SellLayout.values) {
@@ -1780,8 +2050,8 @@ void _oneTapComboMain() {
       await tester.tap(find.byKey(const ValueKey('category-box-food')));
       await _settle(tester);
     }
-    await tester.ensureVisible(inMenu(find.text('Lunch deal')));
-    await _settle(tester);
+    // Under the category headings the last block is a scroll away.
+    await _scrollMenuTo(tester, inMenu(find.text('Lunch deal')));
   }
 
   for (final layout in SellLayout.values) {
@@ -1892,4 +2162,16 @@ void _sizesMain() {
       expect(tester.takeException(), isNull);
     });
   }
+}
+
+/// The parked orders as the cart draws them: the strip's chips, or the
+/// folded list's rows where the cart cannot name every chip.
+List<HeldOrderTab> _parkedTabs(WidgetTester tester) {
+  final strip = find.byType(HeldOrdersStrip);
+  if (strip.evaluate().isNotEmpty) {
+    return tester.widget<HeldOrdersStrip>(strip.first).tabs;
+  }
+  return tester
+      .widget<ParkedFoldButton>(find.byType(ParkedFoldButton).first)
+      .tabs;
 }

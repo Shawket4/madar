@@ -139,6 +139,11 @@ class _Fake implements MadarBridge {
   /// The customers this till's list holds, as `customerById` answers.
   final customers = <String, CustomerView>{};
 
+  /// The counter cart's meta as the core keeps it; every
+  /// `cartSetCustomer(customerId)` the session made, in order.
+  CartMeta counterMeta = const CartMeta(name: '');
+  final cartCustomers = <String?>[];
+
   /// Every `setTicketCustomer(ticketId, customerId)`, in order: what the core
   /// keeps for an open bill.
   final billCustomers = <(String, String?)>[];
@@ -158,9 +163,22 @@ class _Fake implements MadarBridge {
   dynamic noSuchMethod(Invocation invocation) {
     final can = fakeCanInvocation(invocation, () => currentSession()?.role);
     if (can != null) return can;
+    // A branch that does not ask who's serving: the sheet as it always was.
+    final pick = fakeTellerPickInvocation(invocation);
+    if (pick != null) return pick;
     final name = invocation.memberName;
     final a = invocation.namedArguments;
     if (name == #tr) return coreWord(a[#key] as String);
+    if (name == #cartMeta) return Future.value(counterMeta);
+    if (name == #cartSetCustomer) {
+      counterMeta = fakeCartWithCustomer(
+        counterMeta,
+        a[#customerId] as String?,
+        a[#customerName] as String?,
+      );
+      cartCustomers.add(counterMeta.customerId);
+      return Future.value(counterMeta);
+    }
     if (name == #canWaiveServiceCharge) return true;
     if (name == #cartRewardLines || name == #ticketRewardLines) {
       return const <RewardLineInput>[];
@@ -341,6 +359,7 @@ class _Fake implements MadarBridge {
         balanceAfter: 120,
         unitsClaimed: 0,
         coveredMinor: 0,
+        tracksAfter: [],
       );
     }
     if (name == #rewardRedemptions) return const <CheckoutRedemption>[];
@@ -362,11 +381,13 @@ LoyaltyScanView _scan(String memberId) => LoyaltyScanView(
     canRedeem: true,
     progressLabel: '',
     balanceLabel: '120 points',
+    tracks: const [],
   ),
   rewards: const [],
   recent: const [],
   anyItem: false,
   anyItemCost: 0,
+  trackRewards: const [],
 );
 
 const _mona = CustomerView(
@@ -396,6 +417,8 @@ DeliveryOrderView _onlineFor(String? customerId) => DeliveryOrderView(
   subtotalMinor: 15000,
   discountMinor: 0,
   deliveryFeeMinor: 2500,
+  taxMinor: 0,
+  taxInclusive: false,
   totalMinor: 17500,
   itemCount: 3,
   lines: const [],
@@ -471,8 +494,19 @@ void main() {
     expect(bridge.checkedOut!.customerId, 'c-1');
     expect(bridge.checkedOut!.customerName, 'Hana');
 
+    // She came from a tap: she waits in the queue while she is served.
+    c.read(tapQueueProvider.notifier).add(hana);
     session.clearCustomer();
     expect(c.read(checkoutProvider).customer, isNull);
+    // The cart keeps what the sheet decided (2026-12-13): a removal made in
+    // Charge sticks, so opening Charge again does not bring them back; and it
+    // is the cart's one removal, so she leaves the tap queue too (review S6).
+    await tester.pump();
+    await tester.pump();
+    expect(bridge.cartCustomers, ['c-1', null]);
+    expect(bridge.counterMeta.customerId, isNull);
+    expect(bridge.counterMeta.name, '');
+    expect(c.read(tapQueueProvider), isEmpty);
   });
 
   testWidgets('a scan attaches the member AS the customer: one person', (

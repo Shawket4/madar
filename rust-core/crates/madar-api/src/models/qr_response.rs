@@ -14,6 +14,9 @@ use serde::{Deserialize, Serialize};
 /// QrResponse : JSON returned from every QR-generation endpoint.
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct QrResponse {
+    /// Whether anything sits in the middle of the code: always on the card (the shop's logo, or Madar's mark), never on the receipt QR, and on the unbranded code only when `centre_logo` was asked for AND the shop has a printable logo on the branding tier. `false` with `unbranded=true` and `centre_logo=true` is how a client learns there was no logo to put there.
+    #[serde(rename = "centre_logo", skip_serializing_if = "Option::is_none")]
+    pub centre_logo: Option<bool>,
     #[serde(rename = "kind")]
     pub kind: String,
     #[serde(rename = "long_url")]
@@ -37,6 +40,7 @@ impl QrResponse {
         short_url: String,
     ) -> QrResponse {
         QrResponse {
+            centre_logo: None,
             kind,
             long_url,
             qr_data_url,

@@ -5,6 +5,7 @@ part of '../models.dart';
 @immutable
 class CreateWasteRequest {
   const CreateWasteRequest({
+    this.clientRef,
     this.note,
     required this.orgIngredientId,
     required this.quantity,
@@ -14,6 +15,10 @@ class CreateWasteRequest {
 
   factory CreateWasteRequest.fromJson(Map<String, Object?> json) =>
       CreateWasteRequest(
+        clientRef: decStringN(
+          json['client_ref'],
+          'CreateWasteRequest.client_ref',
+        ),
         note: decStringN(json['note'], 'CreateWasteRequest.note'),
         orgIngredientId: decString(
           json['org_ingredient_id'],
@@ -22,6 +27,10 @@ class CreateWasteRequest {
         quantity: decDouble(json['quantity'], 'CreateWasteRequest.quantity'),
         reason: decString(json['reason'], 'CreateWasteRequest.reason'),
       );
+
+  /// Client-minted idempotency key (sweep T4): the same save sent again
+  /// with it is answered with the first answer, never recorded twice.
+  final String? clientRef;
 
   final String? note;
 
@@ -38,6 +47,8 @@ class CreateWasteRequest {
   final Set<String> explicitNulls;
 
   Map<String, Object?> toJson() => <String, Object?>{
+    if (clientRef != null || explicitNulls.contains('client_ref'))
+      'client_ref': clientRef,
     if (note != null || explicitNulls.contains('note')) 'note': note,
     'org_ingredient_id': orgIngredientId,
     'quantity': quantity,

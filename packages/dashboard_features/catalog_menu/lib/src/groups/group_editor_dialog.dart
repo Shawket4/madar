@@ -13,12 +13,28 @@
 /// - Read-only (no `menu.items.edit`): every control disabled, "Close", no
 ///   Save.
 /// - Fields the form hides are not validated (divergence MENU-GRP-049).
+/// - "Sold as an amount" (the dose, the web's `dose-section.tsx`): a switch
+///   with the rule the till dials inside. Part of the one form: Save writes
+///   the rule last (`PUT …/amount`) or removes it (`DELETE …/amount`);
+///   switching a stored dose off asks first (its items lose their per-size
+///   amounts), and so does a change of decimals when an item holds any.
+///   The rule carries "Optional" (untouched sells none) and the
+///   organisation's named stops (Sada, Mazboot…) and an optional Arabic unit
+///   word ("معلقة", read on Arabic lines; Save always sends it, `""` when
+///   empty); "Use the standard sugar levels" fills all of it from
+///   `GET /dose-presets`, saved only by Save. Those three and the preset
+///   show only when the server knows them (review S1: this dashboard may
+///   ship before its backend): the stored rule came back with `stops`, or,
+///   for a group that is not a dose yet, `GET /dose-presets` answered (a 404
+///   is an older server). An older server is sent none of them.
 library;
 
 import 'package:dashboard_api/dashboard_api.dart'
     show
+        ApiException,
         CreateGroupRequest,
         CreateOptionRequest,
+        GroupAmount,
         GroupOut,
         IngredientCategory,
         OptionRecipeLineInput,
@@ -38,6 +54,8 @@ import '../shared/label_model.dart';
 import '../shared/menu_providers.dart';
 import '../shared/menu_queries.dart';
 import '../shared/menu_text.dart';
+import 'dose_model.dart';
+import 'dose_stops_editor.dart';
 import 'group_form.dart';
 import 'group_model.dart';
 import 'groups_providers.dart';
@@ -105,6 +123,17 @@ class GroupEditorDialog extends ConsumerStatefulWidget {
 }
 
 class _GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
+  /// One `client_ref` per new group and per new option across tries (sweep
+  /// T4): a create whose answer never came is that group or option, never a
+  /// second copy.
+  final _attemptKeys = AttemptKeys();
+
+  /// The new group's place and the old-till types taken, read from the list
+  /// once, at the first try: the page reads the list again after a lost
+  /// answer, and the group that landed would move them (another request,
+  /// another key).
+  ({int sort, List<String> taken})? _createBasis;
+
   /// The form, seeded once; null while seeding waits.
   GroupDraft? _draft;
 
@@ -119,6 +148,10 @@ class _GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
   bool _touched = false;
   bool _submitted = false;
   bool _busy = false;
+
+  /// What this opening's save already wrote, so Save again after a partial
+  /// failure resumes from it (FDASH-W2-4).
+  final _progress = _SaveProgress();
 
   /// Where each message's field sits, to scroll a failed Save to the first.
   final Map<String, GlobalKey> _keys = {};
@@ -136,7 +169,58 @@ class _GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
     qtyPositive: t('menu.groups.editor.qtyPositive'),
     priceMin: t('menu.groups.editor.priceMin'),
     notANumber: t('menu.groups.editor.notANumber'),
+    dose: doseMessages(t),
+    stops: (dial) =>
+        stopMessages(t, amountText(ref.read(formatProvider)), dial),
   );
+
+  /// The dose switch. On: a dose deducts its option's recipe times the
+  /// amount, so the group adds ingredients. Off, for a group that is a dose
+  /// on the server: asked first, its items' per-size amounts go with it.
+  Future<void> _toggleDose(bool on) async {
+    final d = _draft;
+    if (d == null || widget.readOnly) return;
+    if (!on && _base?.amount != null) {
+      final t = ref.read(tProvider);
+      final ok = await showDashConfirm(
+        context,
+        title: t('menu.dose.offTitle', args: {'name': _base!.name}),
+        description: t('menu.dose.offDesc'),
+        confirmLabel: t('menu.dose.offConfirm'),
+        cancelLabel: t('common.cancel'),
+        destructive: true,
+      );
+      if (!ok || !mounted) return;
+    }
+    _edit(() {
+      d.amount.on = on;
+      if (on) d.effect = GroupEffect.adds;
+    });
+  }
+
+  /// Whether any item holds a per-size starting amount, or a per-size most,
+  /// for this dose group (a change of precision drops both).
+  /// Read fresh, when the precision is about to change; a failed read counts
+  /// as "yes", so the question is asked rather than amounts dropped
+  /// unannounced.
+  Future<bool> _hasSizeAmounts(String groupId) async {
+    final api = ref.read(apiProvider).menu;
+    try {
+      final items = await api.getGroupUsage(gid: groupId);
+      final doses = await Future.wait([
+        for (final u in items) api.getMenuItemDoses(id: u.itemId),
+      ]);
+      return doses.any(
+        (list) => list.any(
+          (d) =>
+              d.groupId == groupId &&
+              (d.bySize.isNotEmpty || d.maxBySize.isNotEmpty),
+        ),
+      );
+    } on Object {
+      return true;
+    }
+  }
 
   void _edit(VoidCallback change) => setState(() {
     _touched = true;
@@ -147,7 +231,10 @@ class _GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
   /// `swap_category_id`, an option, or one of its lines).
   void _reveal(String path) {
     final p = path.split('.');
-    final target = p.first != 'options'
+    // The dose rule's fields and its stops sit in the dose section.
+    final target = p.first == 'amount' || p.first == 'stops'
+        ? DoseField.on
+        : p.first != 'options'
         ? path
         : p.length >= 4 && p[2] == 'lines'
         ? p.take(4).join('.')
@@ -174,10 +261,38 @@ class _GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
       _reveal(errors.keys.first);
       return;
     }
+    // A dose's precision changing: the server drops the per-size starting
+    // amounts that no longer fit (17.5 at whole numbers). Asked before
+    // anything is written.
+    final stored = _base?.amount;
+    if (stored != null &&
+        d.amount.on &&
+        amountPlaces(stored) != d.amount.decimals) {
+      setState(() => _busy = true);
+      final held = await _hasSizeAmounts(_base!.id);
+      if (!mounted) return;
+      setState(() => _busy = false);
+      if (held) {
+        final ok = await showDashConfirm(
+          context,
+          title: t('menu.dose.decimalsTitle', args: {'name': _base!.name}),
+          description: t('menu.dose.decimalsDesc'),
+          confirmLabel: t('menu.dose.decimalsConfirm'),
+          cancelLabel: t('common.cancel'),
+          destructive: true,
+        );
+        if (!ok || !mounted) return;
+      }
+    }
     setState(() => _busy = true);
     final api = ref.read(apiProvider).menu;
     final invalidate = ref.menuInvalidate;
     final onSaved = widget.onSaved;
+    // A server from before named stops is sent none of their fields (S1).
+    final namedStops = serverNamesStops(
+      _base?.amount,
+      presetsRead: ref.read(dosePresetsProvider).hasValue,
+    );
     final catalog = ref.read(ingredientCatalogProvider(widget.orgId)).value;
     final unitById = {for (final c in catalog ?? const []) c.id: c.unit};
     String? unitOf(String id) => unitById[id];
@@ -186,14 +301,36 @@ class _GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
     final swaps = d.effect == GroupEffect.swaps;
     final name = d.name.trim();
     final group = _base;
+    final progress = _progress;
+    // The groups known before this attempt, to tell a group it made.
+    final knownIds = {
+      for (final inactive in [false, true])
+        for (final g
+            in ref
+                    .read(
+                      modifierGroupsProvider((
+                        orgId: widget.orgId,
+                        includeInactive: inactive,
+                      )),
+                    )
+                    .value ??
+                const <GroupOut>[])
+          g.id,
+    };
     try {
       GroupOut saved;
-      if (group != null) {
+      // A group an earlier attempt of this save created is patched, never
+      // created again.
+      final existing = group ?? progress.group;
+      if (existing != null) {
         saved = await api.patchGroup(
-          gid: group.id,
+          gid: existing.id,
           body: PatchGroupRequest(
             name: name,
-            nameTranslations: {..._map(group.nameTranslations), 'ar': d.nameAr},
+            nameTranslations: {
+              ..._map(existing.nameTranslations),
+              'ar': d.nameAr,
+            },
             selectionType: sel.selectionType,
             minSelections: sel.minSelections,
             // `null` clears the limit ("any number").
@@ -211,10 +348,28 @@ class _GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
         );
       } else {
         final listed = ref.read(modifierGroupsProvider(_groupsKey)).value;
-        final taken = [
-          for (final g in listed ?? const <GroupOut>[])
-            if ((g.legacyAddonType ?? '').isNotEmpty) g.legacyAddonType!,
-        ];
+        final basis = _createBasis ??= (
+          sort: listed?.length ?? 0,
+          taken: [
+            for (final g in listed ?? const <GroupOut>[])
+              if ((g.legacyAddonType ?? '').isNotEmpty) g.legacyAddonType!,
+          ],
+        );
+        final legacy = swaps
+            ? null
+            : effectToLegacyType(d.effect, null, name, basis.taken);
+        final act = {
+          'name': name,
+          'ar': d.nameAr,
+          'selection': sel.selectionType.toString(),
+          'min': sel.minSelections,
+          'max': sel.maxSelections,
+          'required': sel.isRequired,
+          'sort': basis.sort,
+          'effect': effect.toString(),
+          'swap': swaps ? d.swapCategoryId : null,
+          'legacy': legacy,
+        };
         saved = await api.createGroup(
           body: CreateGroupRequest(
             name: name,
@@ -225,14 +380,13 @@ class _GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
             minSelections: sel.minSelections,
             maxSelections: sel.maxSelections,
             isRequired: sel.isRequired,
-            sort: listed?.length ?? 0,
+            sort: basis.sort,
             effect: effect,
             swapCategoryId: swaps ? d.swapCategoryId : null,
             // Swaps: derived server-side from the category. Others: a
             // name-derived type old tills show as its own section.
-            legacyAddonType: swaps
-                ? null
-                : effectToLegacyType(d.effect, null, name, taken),
+            legacyAddonType: legacy,
+            clientRef: _attemptKeys.keyFor(act),
             explicitNulls: {
               if (sel.maxSelections == null) 'max_selections',
               if (!swaps) 'swap_category_id',
@@ -240,6 +394,8 @@ class _GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
             },
           ),
         );
+        _attemptKeys.settle(act);
+        progress.group = saved;
         if (!d.isActive) {
           saved = await api.patchGroup(
             gid: saved.id,
@@ -253,9 +409,43 @@ class _GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
         for (final o in _seeded?.options ?? const <OptionDraft>[])
           if (o.id != null) o.id!: o,
       };
+      // What the server holds for an option: what an earlier attempt of
+      // this save wrote, else what the group was opened with.
+      _OptionState? baseline(String id) {
+        final w = progress.written[id];
+        if (w != null) return w;
+        final o = originals[id];
+        if (o == null) return null;
+        final before = seededById[id];
+        return _OptionState(
+          name: o.name,
+          nameAr: arOf(o.nameTranslations),
+          price: o.price,
+          isActive: o.isActive,
+          isDefault: o.isDefault,
+          sort: o.sort,
+          replaces: o.replacesIngredientId,
+          removes: o.removesIngredientId,
+          recipe: recipeSig(
+            before == null
+                ? const <OptionWireLine>[]
+                : optionRecipeLines(
+                    _seeded!.effect,
+                    swapIngredientId: before.swapIngredientId,
+                    lines: before.lines,
+                    unitOf: unitOf,
+                  ),
+          ),
+        );
+      }
+
+      // Gone from the form: the group's own options and any an earlier
+      // attempt created.
       final kept = {for (final o in d.options) ?o.id};
-      for (final id in originals.keys) {
-        if (!kept.contains(id)) await api.deleteOption(oid: id);
+      for (final id in {...originals.keys, ...progress.written.keys}) {
+        if (kept.contains(id) || progress.deleted.contains(id)) continue;
+        await api.deleteOption(oid: id);
+        progress.deleted.add(id);
       }
 
       for (final (sort, o) in d.options.indexed) {
@@ -264,35 +454,40 @@ class _GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
             ? o.swapIngredientId
             : null;
         final optionName = o.name.trim();
+        // Kept whatever the effect: a hidden value is not dropped.
+        final removesIng = o.removesIngredientId.isEmpty
+            ? null
+            : o.removesIngredientId;
+        final next = optionRecipeLines(
+          d.effect,
+          swapIngredientId: o.swapIngredientId,
+          lines: o.lines,
+          unitOf: unitOf,
+        );
+        final want = _OptionState(
+          name: optionName,
+          nameAr: o.nameAr,
+          price: price,
+          isActive: o.isActive,
+          isDefault: o.isDefault,
+          sort: sort,
+          replaces: swapIng,
+          removes: removesIng,
+          recipe: recipeSig(next),
+        );
         var optionId = o.id;
-        if (optionId != null) {
-          final prev = originals[optionId]!;
-          if (prev.name != optionName ||
-              arOf(prev.nameTranslations) != o.nameAr ||
-              prev.price != price ||
-              prev.isActive != o.isActive ||
-              prev.isDefault != o.isDefault ||
-              prev.sort != sort ||
-              prev.replacesIngredientId != swapIng) {
-            await api.patchOption(
-              oid: optionId,
-              body: PatchOptionRequest(
-                name: optionName,
-                nameTranslations: {
-                  ..._map(prev.nameTranslations),
-                  'ar': o.nameAr,
-                },
-                price: price,
-                isActive: o.isActive,
-                isDefault: o.isDefault,
-                sort: sort,
-                // `null` clears the swap link (the group stopped swapping).
-                replacesIngredientId: swapIng,
-                explicitNulls: {if (swapIng == null) 'replaces_ingredient_id'},
-              ),
-            );
-          }
-        } else {
+        _OptionState held;
+        if (optionId == null) {
+          final act = {
+            'group': saved.id,
+            'sort': sort,
+            'name': optionName,
+            'ar': o.nameAr,
+            'price': price,
+            'active': o.isActive,
+            'replaces': swapIng,
+            'removes': removesIng,
+          };
           optionId = (await api.createOption(
             gid: saved.id,
             body: CreateOptionRequest(
@@ -303,31 +498,60 @@ class _GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
               price: price,
               isActive: o.isActive,
               replacesIngredientId: swapIng,
+              removesIngredientId: removesIng,
+              clientRef: _attemptKeys.keyFor(act),
               explicitNulls: {if (swapIng == null) 'replaces_ingredient_id'},
             ),
           )).id;
+          _attemptKeys.settle(act);
+          // A retry patches it from here on, never creates it again.
+          o.id = optionId;
+          held = want.copyWith(sort: 0, isDefault: false, recipe: _noRecipe);
+          progress.written[optionId] = held;
           // CreateOptionRequest has no sort/is_default: set them right after.
           await api.patchOption(
             oid: optionId,
             body: PatchOptionRequest(sort: sort, isDefault: o.isDefault),
           );
+          held = held.copyWith(sort: sort, isDefault: o.isDefault);
+          progress.written[optionId] = held;
+        } else {
+          final base = baseline(optionId);
+          held = base ?? want.copyWith(recipe: _noRecipe);
+          if (base == null || !base.sameFields(want)) {
+            final prevTr = originals[optionId]?.nameTranslations;
+            // Sent only when it changed (`null` clears it).
+            final removesChanged = base == null
+                ? removesIng != null
+                : base.removes != removesIng;
+            await api.patchOption(
+              oid: optionId,
+              body: PatchOptionRequest(
+                name: optionName,
+                nameTranslations: prevTr != null
+                    ? {..._map(prevTr), 'ar': o.nameAr}
+                    : o.nameAr.isNotEmpty
+                    ? {'ar': o.nameAr}
+                    : const <String, Object?>{},
+                price: price,
+                isActive: o.isActive,
+                isDefault: o.isDefault,
+                sort: sort,
+                // `null` clears the swap link (the group stopped swapping).
+                replacesIngredientId: swapIng,
+                removesIngredientId: removesChanged ? removesIng : null,
+                explicitNulls: {
+                  if (swapIng == null) 'replaces_ingredient_id',
+                  if (removesChanged && removesIng == null)
+                    'removes_ingredient_id',
+                },
+              ),
+            );
+            held = want.copyWith(recipe: held.recipe);
+            progress.written[optionId] = held;
+          }
         }
-        final next = optionRecipeLines(
-          d.effect,
-          swapIngredientId: o.swapIngredientId,
-          lines: o.lines,
-          unitOf: unitOf,
-        );
-        final before = o.id == null ? null : seededById[o.id];
-        final prevLines = before == null
-            ? const <OptionWireLine>[]
-            : optionRecipeLines(
-                _seeded!.effect,
-                swapIngredientId: before.swapIngredientId,
-                lines: before.lines,
-                unitOf: unitOf,
-              );
-        if (recipeSig(next) != recipeSig(prevLines)) {
+        if (want.recipe != held.recipe) {
           await api.putOptionRecipe(
             oid: optionId,
             body: [
@@ -341,10 +565,34 @@ class _GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
                 ),
             ],
           );
+          progress.written[optionId] = held.copyWith(recipe: want.recipe);
         }
       }
 
+      // The dose rule, last: by now the group adds ingredients and its option
+      // is saved. Switching a dose off also deletes its items' per-size
+      // starting amounts. Measured against what an earlier attempt stored,
+      // else the group as opened.
+      final storedRule = progress.doseWritten ? progress.dose : group?.amount;
+      if (d.amount.on) {
+        final rule = doseBody(d.amount, namedStops: namedStops);
+        if (storedRule == null || !sameRule(storedRule, rule)) {
+          await api.putModifierGroupAmount(gid: saved.id, body: rule);
+          progress
+            ..doseWritten = true
+            ..dose = rule;
+        }
+      } else if (storedRule != null) {
+        await api.deleteModifierGroupAmount(gid: saved.id);
+        progress
+          ..doseWritten = true
+          ..dose = null;
+      }
+
       invalidate.catalog();
+      // The branches' named stops follow the organisation's (and a new range
+      // drops the overrides it no longer allows).
+      invalidate.paths(const [MenuPaths.branchDoseStops]);
       // `saved` predates the option writes: hand back the group with them.
       final fresh = await api
           .listGroups(orgId: widget.orgId)
@@ -356,9 +604,54 @@ class _GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
       Navigator.of(context).pop(result);
     } on Object catch (e) {
       if (!mounted) return;
-      setState(() => _busy = false);
+      final lostCreate =
+          group == null &&
+          progress.group == null &&
+          e is ApiException &&
+          e.code == saveUnconfirmedCode;
       DashToast.error(context, errorMessage(e, t));
+      // The group's create got no answer: Save waits for the re-read, then
+      // the group is looked for (review S2).
+      if (lostCreate && await _foundCreated(name, effect, knownIds, e)) {
+        if (!mounted) return;
+        DashToast.success(context, t('shell.saveFoundSaved'));
+        setState(() => _busy = false);
+        return _save();
+      }
+      if (mounted) setState(() => _busy = false);
     }
+  }
+
+  /// After a group create with no answer: once the re-read has landed, a
+  /// group of this name and effect that was not there before this attempt
+  /// is the one this save made; a retry patches it, and true. Not there,
+  /// Save is free again; when the re-read could not reach the server, the
+  /// next Save is asked once (the transport's hold).
+  Future<bool> _foundCreated(
+    String name,
+    String effect,
+    Set<String> knownIds,
+    ApiException e,
+  ) async {
+    final saves = ref.read(unconfirmedSavesProvider);
+    final api = ref.read(apiProvider).menu;
+    if (!await saves.settled) return false;
+    final List<GroupOut> groups;
+    try {
+      groups = await api.listGroups(orgId: widget.orgId, includeInactive: true);
+    } on Object {
+      return false;
+    }
+    saves.forget(saveSignatureOf(e));
+    final found = groups
+        .where(
+          (g) =>
+              g.name == name && g.effect == effect && !knownIds.contains(g.id),
+        )
+        .firstOrNull;
+    if (found == null) return false;
+    _progress.group = found;
+    return true;
   }
 
   static Map<String, Object?> _map(Object? json) =>
@@ -405,6 +698,12 @@ class _GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
       }
     }
     final d = _draft;
+    // The server knows named stops, the optional dose and the unit's Arabic
+    // word: its stored rule says so, else `GET /dose-presets` answered (S1).
+    final namedStops = serverNamesStops(
+      _base?.amount,
+      presetsRead: ref.watch(dosePresetsProvider).hasValue,
+    );
 
     return DashSurface(
       title: group == null
@@ -436,6 +735,9 @@ class _GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
                   ref.warm(groupOrgItemsProvider(widget.orgId)),
               onEdit: _edit,
               onSubmit: _save,
+              onDoseToggle: _toggleDose,
+              namedStops: namedStops,
+              newDose: _base?.amount == null,
               keyFor: _keyFor,
             ),
       actions: [
@@ -485,8 +787,20 @@ class _EditorBody extends ConsumerWidget {
     required this.onManageIntent,
     required this.onEdit,
     required this.onSubmit,
+    required this.onDoseToggle,
+    required this.namedStops,
+    required this.newDose,
     required this.keyFor,
   });
+
+  /// No dose rule is stored for this group yet (the sugar preset is offered).
+  final bool newDose;
+
+  /// The dose switch was pressed (the dialog asks before a stored dose goes).
+  final ValueChanged<bool> onDoseToggle;
+
+  /// The server knows named stops ([serverNamesStops]).
+  final bool namedStops;
 
   final GroupDraft draft;
   final bool editing;
@@ -538,7 +852,7 @@ class _EditorBody extends ConsumerWidget {
         onSubmitted: (_) => onSubmit(),
       ),
       second: DashTextField(
-        label: context.dashStrings.arabicLabel(nameLabel),
+        label: t('menu.groups.editor.arabicName'),
         value: d.nameAr,
         enabled: enabled,
         textDirection: TextDirection.rtl,
@@ -547,8 +861,12 @@ class _EditorBody extends ConsumerWidget {
       ),
     );
 
+    final dose = d.amount.on;
     Widget effectRow(GroupEffect value, String label, {Widget? inline}) {
       final on = d.effect == value;
+      // A dose deducts its option's recipe: while it is one, the group adds
+      // ingredients.
+      final enabled = !readOnly && (!dose || value == GroupEffect.adds);
       return DashPressable(
         onTap: enabled ? () => onEdit(() => d.effect = value) : null,
         enabled: enabled,
@@ -620,7 +938,7 @@ class _EditorBody extends ConsumerWidget {
                           DashOption(value: cat.id, label: cat.name),
                       ],
                       value: d.swapCategoryId.isEmpty ? null : d.swapCategoryId,
-                      enabled: enabled,
+                      enabled: enabled && !dose,
                       searchable: true,
                       invalid: swapCategoryError != null,
                       placeholder: t('menu.groups.editor.swapCategoryPh'),
@@ -698,6 +1016,7 @@ class _EditorBody extends ConsumerWidget {
                         invalid: upToError != null,
                         keyboardType: TextInputType.number,
                         inputFormatters: [
+                          dashLatinDigits,
                           FilteringTextInputFormatter.digitsOnly,
                         ],
                         semanticLabel: t('menu.groups.editor.upToCount'),
@@ -770,8 +1089,50 @@ class _EditorBody extends ConsumerWidget {
       spacing: Space.xl,
       children: [
         KeyedSubtree(key: keyFor(GroupField.name), child: name),
+        // Off: the group is hidden on the till and the menu.
+        Column(
+          key: const ValueKey('group-active'),
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: Space.xs,
+          children: [
+            _LabelledSwitch(
+              label: t(
+                'menu.groups.editor.activeLabel',
+                defaultValue: 'Active',
+              ),
+              value: d.isActive,
+              enabled: enabled,
+              onChanged: (v) => onEdit(() => d.isActive = v),
+            ),
+            _SmallLabel(
+              t(
+                'menu.groups.editor.activeHelp',
+                defaultValue:
+                    'Off: the group stops being offered. It stays in this '
+                    'list so you can turn it back on.',
+              ),
+            ),
+          ],
+        ),
         KeyedSubtree(key: keyFor(GroupField.swapCategory), child: effect),
-        KeyedSubtree(key: keyFor(GroupField.upTo), child: pick),
+        KeyedSubtree(
+          key: keyFor(DoseField.on),
+          child: _DoseSection(
+            draft: d,
+            enabled: enabled,
+            errors: errors,
+            onEdit: onEdit,
+            onToggle: onDoseToggle,
+            onSubmit: onSubmit,
+            namedStops: namedStops,
+            newDose: newDose,
+          ),
+        ),
+        // "Customer must pick" is not asked of a dose: how many may be picked
+        // means nothing for an amount, and the till shows a dial. The stored
+        // rule is left as it was, so switching the dose off brings the
+        // question back with its old answer.
+        if (!dose) KeyedSubtree(key: keyFor(GroupField.upTo), child: pick),
         options,
         if (usedOn != null)
           DecoratedBox(
@@ -803,6 +1164,289 @@ class _EditorBody extends ConsumerWidget {
       ],
     );
   }
+}
+
+/// The dose rule's validation words, translated.
+DoseMessages doseMessages(Translator t) => DoseMessages(
+  required: t('menu.dose.errors.required'),
+  whole: t('menu.dose.errors.whole'),
+  oneDecimal: t('menu.dose.errors.oneDecimal'),
+  minAtLeastZero: t('menu.dose.errors.minAtLeastZero'),
+  maxAtLeastMin: t('menu.dose.errors.maxAtLeastMin'),
+  maxTooLarge: t('menu.dose.errors.maxTooLarge'),
+  stepAboveZero: t('menu.dose.errors.stepAboveZero'),
+  defaultInRange: t('menu.dose.errors.defaultInRange'),
+  unitTooLong: t('menu.dose.errors.unitTooLong'),
+  swaps: t('menu.dose.swapsReason'),
+);
+
+/// "Sold as an amount": the group's one option is sold in an amount the
+/// teller dials (a coffee dose in grams) instead of being ticked. The fields
+/// are the rule the till dials inside; what ONE unit deducts is the option's
+/// own recipe, edited below with every other option's.
+class _DoseSection extends ConsumerWidget {
+  const _DoseSection({
+    required this.draft,
+    required this.enabled,
+    required this.errors,
+    required this.onEdit,
+    required this.onToggle,
+    required this.onSubmit,
+    required this.namedStops,
+    required this.newDose,
+  });
+
+  /// No dose rule is stored for this group yet.
+  final bool newDose;
+
+  final GroupDraft draft;
+  final bool enabled;
+  final Map<String, String> errors;
+  final void Function(VoidCallback change) onEdit;
+  final ValueChanged<bool> onToggle;
+  final VoidCallback onSubmit;
+
+  /// The server knows named stops, the optional dose and the unit's Arabic
+  /// word ([serverNamesStops]). Without them (a server from before them)
+  /// their controls and the sugar preset are not offered: that server would
+  /// drop what they set and answer "saved".
+  final bool namedStops;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = ref.watch(tProvider);
+    final c = context.madarColors;
+    final a = draft.amount;
+    final swaps = draft.effect == GroupEffect.swaps;
+    final live = [
+      for (final o in draft.options)
+        if (o.isActive) o,
+    ];
+    final optionState = doseOptionState(draft.options.map((o) => o.isActive));
+    // The standard sugar levels, once read (no button while it loads or
+    // when the read fails).
+    final sugar = ref
+        .watch(dosePresetsProvider)
+        .value
+        ?.where((p) => p.key == 'sugar')
+        .firstOrNull;
+
+    Widget number(
+      String field,
+      String label,
+      String value,
+      ValueChanged<String> set,
+    ) {
+      final error = errors[field];
+      return SizedBox(
+        width: _Metrics.amount,
+        child: DashTextField(
+          label: label,
+          value: value,
+          enabled: enabled,
+          mono: true,
+          errorText: error,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          // One place is always typeable: a 0.5 in a whole-number dose is
+          // refused in words, never rounded away.
+          inputFormatters: [
+            dashLatinDigits,
+            FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+          ],
+          onChanged: (v) => onEdit(() => set(v)),
+          onSubmitted: (_) => onSubmit(),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(Space.md),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(Radii.sm),
+        border: Border.all(color: c.hairline),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: Space.md,
+        children: [
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: _LabelledSwitch(
+              label: t('menu.dose.switch'),
+              value: a.on,
+              // A swap group is never offered the switch.
+              enabled: enabled && (a.on || !swaps),
+              onChanged: onToggle,
+            ),
+          ),
+          _Info(swaps ? t('menu.dose.swapsReason') : t('menu.dose.help')),
+          if (errors[DoseField.on] case final e?) _FieldError(e),
+          if (a.on &&
+              namedStops &&
+              sugar != null &&
+              sugarPresetOffered(
+                isNew: newDose,
+                unit: a.unit,
+                unitAr: a.unitAr,
+              ))
+            Wrap(
+              spacing: Space.md,
+              runSpacing: Space.xs,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                DashButton(
+                  key: const ValueKey('dose-preset-sugar'),
+                  label: t('menu.dose.preset.sugar'),
+                  variant: DashButtonVariant.outline,
+                  size: DashButtonSize.compact,
+                  onPressed: enabled
+                      ? () => onEdit(() => applyPreset(a, sugar.rule))
+                      : null,
+                ),
+                _SmallLabel(t('menu.dose.preset.sugarHelp')),
+              ],
+            ),
+          if (a.on) ...[
+            Wrap(
+              spacing: Space.md,
+              runSpacing: Space.sm,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                _SmallLabel(t('menu.dose.decimals'), strong: true),
+                DashSegmentedControl<int>(
+                  options: [
+                    DashOption(value: 0, label: t('menu.dose.whole')),
+                    DashOption(value: 1, label: t('menu.dose.oneDecimal')),
+                  ],
+                  value: a.decimals,
+                  enabled: enabled,
+                  semanticLabel: t('menu.dose.decimals'),
+                  onChanged: (v) => onEdit(() => a.decimals = v),
+                ),
+              ],
+            ),
+            Wrap(
+              spacing: Space.md,
+              runSpacing: Space.md,
+              crossAxisAlignment: WrapCrossAlignment.start,
+              children: [
+                number(
+                  DoseField.min,
+                  t('menu.dose.min'),
+                  a.min,
+                  (v) => a.min = v,
+                ),
+                number(
+                  DoseField.max,
+                  t('menu.dose.max'),
+                  a.max,
+                  (v) => a.max = v,
+                ),
+                number(
+                  DoseField.step,
+                  t('menu.dose.step'),
+                  a.step,
+                  (v) => a.step = v,
+                ),
+                number(
+                  DoseField.start,
+                  t('menu.dose.default'),
+                  a.start,
+                  (v) => a.start = v,
+                ),
+                SizedBox(
+                  width: _Metrics.amount,
+                  child: DashTextField(
+                    label: t('menu.dose.unit'),
+                    value: a.unit,
+                    enabled: enabled,
+                    placeholder: t('menu.dose.unitPh'),
+                    errorText: errors[DoseField.unit],
+                    onChanged: (v) => onEdit(() => a.unit = v),
+                    onSubmitted: (_) => onSubmit(),
+                  ),
+                ),
+                // Optional: Arabic lines read it in place of the unit word;
+                // empty = the unit word in every language.
+                if (namedStops)
+                  SizedBox(
+                    width: _Metrics.amount,
+                    child: DashTextField(
+                      key: const ValueKey('dose-unit-ar'),
+                      label: t('menu.dose.unitAr'),
+                      value: a.unitAr,
+                      enabled: enabled,
+                      placeholder: t('menu.dose.unitArPh'),
+                      textDirection: TextDirection.rtl,
+                      errorText: errors[DoseField.unitAr],
+                      onChanged: (v) => onEdit(() => a.unitAr = v),
+                      onSubmitted: (_) => onSubmit(),
+                    ),
+                  ),
+              ],
+            ),
+            if (namedStops) _Info(t('menu.dose.unitArHelp')),
+            // Optional: untouched sells none (the start is only where the
+            // dial opens). An older till rings the start on an untouched
+            // dial, so 0 is suggested, never forced.
+            if (namedStops) ...[
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: Space.xs,
+                children: [
+                  _LabelledSwitch(
+                    label: t('menu.dose.optional'),
+                    value: a.optional,
+                    enabled: enabled,
+                    onChanged: (v) => onEdit(() => a.optional = v),
+                  ),
+                  _Info(t('menu.dose.optionalHelp')),
+                  if (optionalOpensAboveZero(a))
+                    _Warn(t('menu.dose.optionalStartZero')),
+                ],
+              ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: Space.sm,
+                children: [
+                  _SmallLabel(t('menu.dose.stops.title'), strong: true),
+                  _Info(t('menu.dose.stops.help')),
+                  DoseStopsEditor(
+                    stops: a.stops,
+                    errors: errors,
+                    enabled: enabled,
+                    unit: unitIn(a.unit, a.unitAr, t.lang),
+                    keyPrefix: 'dose-stops-org',
+                    onChanged: (next) => onEdit(() => a.stops = next),
+                    onSubmit: onSubmit,
+                  ),
+                ],
+              ),
+            ],
+            if (optionState == DoseOptions.none)
+              _Warn(t('menu.dose.noOption'))
+            else if (optionState == DoseOptions.many)
+              _Warn(
+                t('menu.dose.manyOptions', args: {'name': live.first.name}),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// A line of warning under the dose rule.
+class _Warn extends StatelessWidget {
+  const _Warn(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    text,
+    style: DashType.small.copyWith(color: context.madarColors.warning),
+  );
 }
 
 /// One option: name, Arabic name, price, Active, Default, remove; then what
@@ -971,6 +1615,49 @@ class _OptionCard extends ConsumerWidget {
         detail = null;
     }
 
+    // "Takes out": only for an organisation with stock (a catalog), and not
+    // on a swap (it pours one ingredient instead).
+    final takesOut =
+        draft.effect == GroupEffect.swaps || ingredientOptions.isEmpty
+        ? null
+        : Column(
+            key: ValueKey('takes-out-$i'),
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: Space.xs,
+            children: [
+              _SmallLabel(t('menu.groups.editor.takesOut')),
+              ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: _Metrics.swapPicker,
+                ),
+                child: DashSelect<String>(
+                  options: [
+                    DashOption<String>(
+                      value: _takesNothing,
+                      label: t(
+                        'menu.groups.editor.takesNothing',
+                        defaultValue: 'Nothing',
+                      ),
+                    ),
+                    ...ingredientOptions,
+                  ],
+                  value: o.removesIngredientId.isEmpty
+                      ? _takesNothing
+                      : o.removesIngredientId,
+                  enabled: enabled,
+                  searchable: true,
+                  semanticLabel: t('menu.groups.editor.takesOut'),
+                  searchPlaceholder: t('common.search'),
+                  emptyText: t('common.noResults'),
+                  onChanged: (id) => onEdit(
+                    () => o.removesIngredientId = id == _takesNothing ? '' : id,
+                  ),
+                ),
+              ),
+              _SmallLabel(t('menu.groups.editor.takesOutHelp')),
+            ],
+          );
+
     return Container(
       padding: const EdgeInsets.all(Space.md),
       decoration: BoxDecoration(
@@ -980,7 +1667,7 @@ class _OptionCard extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: Space.sm,
-        children: [head, ?detail],
+        children: [head, ?detail, ?takesOut],
       ),
     );
   }
@@ -1420,4 +2107,77 @@ abstract final class _Metrics {
   static const double optionOneLine = Space.xxl * 17;
   static const double lineOneLine = Space.xxl * 12;
   static const double pairSideBySide = Space.xxl * 14;
+}
+
+/// The "Takes out" picker's "nothing" row (a select needs a value).
+const String _takesNothing = '__nothing__';
+
+/// [recipeSig] of no lines.
+final String _noRecipe = recipeSig(const <OptionWireLine>[]);
+
+/// One option as the server holds it, for comparing what a save wants with
+/// what is there.
+class _OptionState {
+  const _OptionState({
+    required this.name,
+    required this.nameAr,
+    required this.price,
+    required this.isActive,
+    required this.isDefault,
+    required this.sort,
+    required this.replaces,
+    required this.removes,
+    required this.recipe,
+  });
+
+  final String name;
+  final String nameAr;
+  final int price;
+  final bool isActive;
+  final bool isDefault;
+  final int sort;
+  final String? replaces;
+  final String? removes;
+
+  /// [recipeSig] of its recipe lines.
+  final String recipe;
+
+  bool sameFields(_OptionState o) =>
+      name == o.name &&
+      nameAr == o.nameAr &&
+      price == o.price &&
+      isActive == o.isActive &&
+      isDefault == o.isDefault &&
+      sort == o.sort &&
+      replaces == o.replaces &&
+      removes == o.removes;
+
+  _OptionState copyWith({int? sort, bool? isDefault, String? recipe}) =>
+      _OptionState(
+        name: name,
+        nameAr: nameAr,
+        price: price,
+        isActive: isActive,
+        isDefault: isDefault ?? this.isDefault,
+        sort: sort ?? this.sort,
+        replaces: replaces,
+        removes: removes,
+        recipe: recipe ?? this.recipe,
+      );
+}
+
+/// One opening's record of what its save already WROTE: the group it
+/// created, each option it created or changed (as written), the options it
+/// deleted and the dose rule it stored or cleared. A retry after a partial
+/// failure resumes from it and is measured against it, not against the
+/// group as it was opened, so what the manager undid in between is undone
+/// on the server too (the web's `saveProgress`, WEB-19 / FDASH-W2-4).
+class _SaveProgress {
+  GroupOut? group;
+  final Set<String> deleted = {};
+  final Map<String, _OptionState> written = {};
+
+  /// Whether an attempt stored or cleared the rule; [dose] is what it left.
+  bool doseWritten = false;
+  GroupAmount? dose;
 }

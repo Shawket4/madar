@@ -103,18 +103,20 @@ double? parseNumberInput(String raw) =>
     raw.trim().isEmpty ? null : dashParseNumber(raw);
 
 /// The Standard cost field (EGP) as piastres per unit: blank = unknown
-/// (null). Kept to the hundredth of a piastre the field's 0.0001 EGP step
-/// allows (divergence INV-ING-020: the web's whole-piastre rounding turned a
-/// 0.1-piastre gram of ice into a free one on any save).
-double? costInputToPiastres(String raw) {
-  final egp = parseNumberInput(raw);
-  if (egp == null) return null;
-  return (egp * 10000).round() / 100;
-}
+/// (null). Kept to the six decimals of a piastre the server keeps, as on
+/// the web (`egpTextToCostPiastres`; FDASH-W2-2 / WEB-17: whole piastres
+/// turned a 0.1-piastre gram of ice into a free one). Text that is not a
+/// non-negative number is null too: the dialog refuses it ([isCostText]).
+double? costInputToPiastres(String raw) =>
+    raw.trim().isEmpty ? null : egpTextToCostPiastres(raw);
 
-/// A stored piastre cost as the field shows it (`String(piastres / 100)`).
+/// Whether the cost field holds a cost: blank, or a non-negative number.
+bool isCostText(String raw) =>
+    raw.trim().isEmpty || egpTextToCostPiastres(raw) != null;
+
+/// A stored piastre cost as the field shows it: exact, no float noise.
 String costFieldText(double? piastres) =>
-    piastres == null ? '' : jsNumberString(piastres / 100);
+    piastres == null ? '' : costPiastresToEgpText(piastres);
 
 /// A stored number as its field shows it (`String(n)`), blank for null.
 String numberFieldText(num? n) => n == null ? '' : jsNumberString(n);

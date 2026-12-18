@@ -233,7 +233,8 @@ class _DashPressableState extends State<DashPressable> {
       onTap: _active ? _activate : null,
       onLongPress: widget.enabled ? widget.onLongPress : null,
       excludeFromSemantics: true,
-      child: child,
+      // The press is the control's: a cut label inside keeps hold + hover.
+      child: _active ? MadarTapOwned(child: child) : child,
     );
     child = FocusableActionDetector(
       enabled: _active,

@@ -107,7 +107,7 @@ Name | Type | Description  | Required | Notes
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **branch_id** | **uuid::Uuid** |  | [required] |
-**since** | Option<**chrono::DateTime<chrono::FixedOffset>**> | Sync cursor (as on /held-orders). Omit for the waiting queue only. |  |
+**since** | Option<**String**> | Sync cursor (as on /held-orders). Omit for the waiting queue only. |  |
 
 ### Return type
 

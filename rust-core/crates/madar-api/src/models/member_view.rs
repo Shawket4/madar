@@ -21,7 +21,7 @@ pub struct MemberView {
     #[serde(rename = "can_redeem")]
     pub can_redeem: bool,
     #[serde(rename = "enrolled_at")]
-    pub enrolled_at: chrono::DateTime<chrono::FixedOffset>,
+    pub enrolled_at: String,
     #[serde(rename = "id")]
     pub id: uuid::Uuid,
     #[serde(rename = "lifetime_points")]
@@ -53,6 +53,14 @@ pub struct MemberView {
     /// How many rewards the balance has ALREADY earned.  A card does not stop at full. Six stamps against a five-stamp reward is one reward earned and one stamp towards the next, not \"five and a bit wasted\" — and a customer who has been in eleven times is owed two rewards, whether or not they claimed the first.
     #[serde(rename = "rewards_ready")]
     pub rewards_ready: i32,
+    /// Every stamp track of the card (track 1 first, its figures equal to the fields above), present only when the shop runs more than one. The fields above stay track 1's for ever (released tills read them).
+    #[serde(
+        rename = "tracks",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub tracks: Option<Option<Vec<models::MemberTrack>>>,
     #[serde(rename = "visits_balance")]
     pub visits_balance: i32,
 }
@@ -62,7 +70,7 @@ impl MemberView {
     pub fn new(
         balance: i32,
         can_redeem: bool,
-        enrolled_at: chrono::DateTime<chrono::FixedOffset>,
+        enrolled_at: String,
         id: uuid::Uuid,
         lifetime_points: i32,
         lifetime_visits: i32,
@@ -95,6 +103,7 @@ impl MemberView {
             points_to_next_reward,
             progress_to_next,
             rewards_ready,
+            tracks: None,
             visits_balance,
         }
     }

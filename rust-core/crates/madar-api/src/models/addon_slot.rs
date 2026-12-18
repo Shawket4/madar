@@ -16,7 +16,7 @@ pub struct AddonSlot {
     #[serde(rename = "addon_type")]
     pub addon_type: String,
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     #[serde(rename = "id")]
     pub id: uuid::Uuid,
     #[serde(rename = "is_required")]
@@ -46,7 +46,7 @@ pub struct AddonSlot {
 impl AddonSlot {
     pub fn new(
         addon_type: String,
-        created_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
         id: uuid::Uuid,
         is_required: bool,
         label_translations: serde_json::Value,

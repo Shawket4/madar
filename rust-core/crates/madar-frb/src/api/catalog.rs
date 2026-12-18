@@ -8,6 +8,7 @@ use crate::api::bridge::MadarBridge;
 use crate::api::error::MadarError;
 
 pub use madar_core::catstyle::CatStyleView;
+pub use madar_core::combined::{CategoryRowEntryView, CombinedCategoryView, CombinedSectionView};
 pub use madar_core::combos::{
     ComboChoiceDetail, ComboDetail, ComboDraft, ComboPickInput, ComboPickNeed, ComboQuoteView,
     ComboSizeOption, ComboSlotDetail, MealOffer,
@@ -285,6 +286,53 @@ pub struct _CategoryView {
     pub image_url: Option<String>,
     pub is_active: bool,
     pub display_order: i32,
+    /// Why the category shows its picture, as the server resolved it:
+    /// `override_catalog` | `override_upload` | `matched` | `item` | `none`.
+    pub image_source: String,
+    /// The built-in catalogue kind to draw ([`MadarBridge::category_art`]),
+    /// when the picture is the catalogue's and this build holds the kind.
+    pub image_catalog_key: Option<String>,
+    /// The picture's file on this device (an upload, or an item's picture),
+    /// once it has been downloaded.
+    pub local_image_path: Option<String>,
+}
+
+/// One member category of a combined category as the Sell screen lays it
+/// out: its heading and the items under it.
+#[frb(mirror(CombinedSectionView))]
+pub struct _CombinedSectionView {
+    pub category_id: String,
+    /// The heading: the category's name in the till's language.
+    pub name: String,
+    /// The items under it, in the order the menu lists them. Never empty.
+    pub item_ids: Vec<String>,
+}
+
+/// A combined category (a POS-only selling shortcut) as the Sell screen
+/// shows it: one more entry of the category row, opening every item of its
+/// member categories under a heading per category.
+#[frb(mirror(CombinedCategoryView))]
+pub struct _CombinedCategoryView {
+    pub id: String,
+    pub name: String,
+    /// How many items it opens.
+    pub item_count: u32,
+    /// What it opens, in order. Never empty.
+    pub sections: Vec<CombinedSectionView>,
+    /// `override_catalog` | `matched` | `category` | `none`.
+    pub image_source: String,
+    /// The built-in catalogue kind to draw ([`MadarBridge::category_art`]).
+    pub image_catalog_key: Option<String>,
+    /// The picture's file on this device (a member category's picture).
+    pub local_image_path: Option<String>,
+}
+
+/// One entry of the Sell screen's category row.
+#[frb(mirror(CategoryRowEntryView))]
+pub struct _CategoryRowEntryView {
+    /// `combined` or `category`.
+    pub kind: String,
+    pub id: String,
 }
 
 #[frb(mirror(AddonItemView))]
@@ -330,12 +378,36 @@ impl MadarBridge {
         self.inner.category_style(name, dark)
     }
 
+    /// The art of a kind of the built-in catalogue of category pictures, as
+    /// SVG text in one ink (the host tints it), or null for a kind this build
+    /// does not hold. Compiled into the core: no network, no file.
+    #[frb(sync)]
+    pub fn category_art(&self, key: String) -> Option<String> {
+        self.inner.category_art(key)
+    }
+
     pub fn list_menu_items(&self) -> Result<Vec<MenuItemView>, MadarError> {
         self.inner.list_menu_items().map_err(MadarError::from)
     }
 
     pub fn list_categories(&self) -> Result<Vec<CategoryView>, MadarError> {
         self.inner.list_categories().map_err(MadarError::from)
+    }
+
+    /// The combined categories the Sell screen shows, in order (madar-shared's
+    /// rule over the branch's synced list and the menu this till holds). Local
+    /// rows only: it answers offline. Empty from a server older than the
+    /// feature.
+    pub fn list_combined_categories(&self) -> Result<Vec<CombinedCategoryView>, MadarError> {
+        self.inner
+            .list_combined_categories()
+            .map_err(MadarError::from)
+    }
+
+    /// The Sell screen's category row: the combined categories first, then
+    /// every real category that is on.
+    pub fn category_row(&self) -> Result<Vec<CategoryRowEntryView>, MadarError> {
+        self.inner.category_row().map_err(MadarError::from)
     }
 
     pub fn list_addon_catalog(&self) -> Result<Vec<AddonItemView>, MadarError> {

@@ -26,6 +26,7 @@ import 'src/buttons.dart';
 import 'src/foundation/l10n.dart';
 import 'src/foundation/popover.dart';
 import 'src/overlays.dart';
+import 'src/paging.dart';
 
 bool _fontsLoaded = false;
 
@@ -212,6 +213,35 @@ Future<void> pumpDashApp(
     ),
   );
   await tester.pump();
+}
+
+/// What the one pager on screen says ("11–20 of 23", "Page 2 of 3"), without
+/// the marks that keep its figures whole in Arabic.
+/// The label is a [MadarClippedText] (a cut label shows itself on a press);
+/// a plain [Text] is read the same way.
+String dashPagerLabel(WidgetTester tester) {
+  final label = tester.widget(find.byKey(const ValueKey('pager-range')));
+  final data = switch (label) {
+    MadarClippedText(:final data) => data,
+    Text(:final data) => data,
+    _ => null,
+  };
+  return data!.replaceAll(RegExp('[\u2066\u2069]'), '');
+}
+
+/// The pager on screen (the one under [of], when several) as "Page 2 of 5"
+/// ("Page 2" when the list cannot count its pages): what its view says,
+/// whichever layout draws it.
+String dashPagerPage(WidgetTester tester, {Finder? of}) {
+  final pager = find.byType(DashPagination);
+  final v = tester
+      .widget<DashPagination>(
+        of == null ? pager : find.descendant(of: of, matching: pager),
+      )
+      .view;
+  return v.pageCount == null
+      ? 'Page ${v.page}'
+      : 'Page ${v.page} of ${v.pageCount}';
 }
 
 /// The box the open [DashSurface] is drawn in: a dialog's card, a side

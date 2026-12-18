@@ -525,6 +525,8 @@ class _Fake implements MadarBridge {
       lines = [_croissants()];
       return Future<List<CartLineView>>.value(lines);
     }
+    final categoryRow = fakeCategoryRowInvocation(invocation, () => const []);
+    if (categoryRow != null) return categoryRow;
     if (name == #listCategories) {
       return Future<List<CategoryView>>.value(const []);
     }
@@ -1425,6 +1427,24 @@ void main() {
                     chargedPriceMinor: 800,
                   ),
                 ],
+                // The sheet draws the core's groups and nothing else.
+                groups: const [
+                  ModifierGroupView(
+                    groupId: 'g-extra',
+                    name: 'Extras',
+                    kind: ModifierGroupKind.addon,
+                    addonType: 'extra',
+                    isRequired: false,
+                    minSelections: 0,
+                    options: [
+                      ModifierOptionView(
+                        id: 'shot',
+                        name: 'Extra shot',
+                        chargedPriceMinor: 800,
+                      ),
+                    ],
+                  ),
+                ],
                 pick: _pick('s-drink', 'latte', size: 'Large'),
               ),
             );
@@ -1436,8 +1456,7 @@ void main() {
     await _open(tester);
     expect(find.byKey(const ValueKey('make-it-a-meal')), findsNothing);
     // The extras card opens on a tap, then the add-on is picked.
-    await tester.tap(find.text('EXTRAS'));
-    await tester.pumpAndSettle();
+    // The item's only group opens with the sheet: nothing to unfold.
     await tester.tap(find.text('Extra shot'));
     await tester.pumpAndSettle();
     await tester.tap(find.text(coreWord('combo.done')));

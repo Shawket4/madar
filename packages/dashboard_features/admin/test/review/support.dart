@@ -94,6 +94,7 @@ void addFlags(MockDb db, int n) => flagRows(db).insertAll([
       op: 'VoidOrder',
       capability: 'orders.void',
       reason: 'unauthorized_offline',
+      details: const {},
       occurredAt: db.clock.now.subtract(Duration(minutes: 10 + i)),
       createdAt: db.clock.now.subtract(Duration(minutes: 5 + i)),
     ).toJson(),

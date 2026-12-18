@@ -112,8 +112,8 @@ No authorization required
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **branch_id** | **uuid::Uuid** | Branch id, or the nil UUID for org-wide | [required] |
-**from** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
-**to** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
+**from** | Option<**String**> |  |  |
+**to** | Option<**String**> |  |  |
 **cost_basis** | Option<**String**> | `snapshot` (default) | `current`. |  |
 
 ### Return type
@@ -143,8 +143,8 @@ No authorization required
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **branch_id** | **uuid::Uuid** | Branch id, or the nil UUID for every branch in the org | [required] |
-**from** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
-**to** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
+**from** | Option<**String**> |  |  |
+**to** | Option<**String**> |  |  |
 **cost_basis** | Option<**String**> | `snapshot` (default) | `current`. |  |
 
 ### Return type

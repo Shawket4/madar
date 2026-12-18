@@ -35,6 +35,9 @@ class ApprovalView {
   final PlatformInt64? valueMinor;
   final PlatformInt64? percentBps;
 
+  /// The server's signed approval (online only); opaque to the host.
+  final String? token;
+
   const ApprovalView({
     required this.id,
     required this.capability,
@@ -43,6 +46,7 @@ class ApprovalView {
     this.amountMinor,
     this.valueMinor,
     this.percentBps,
+    this.token,
   });
 
   @override
@@ -53,7 +57,8 @@ class ApprovalView {
       approverName.hashCode ^
       amountMinor.hashCode ^
       valueMinor.hashCode ^
-      percentBps.hashCode;
+      percentBps.hashCode ^
+      token.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -66,7 +71,8 @@ class ApprovalView {
           approverName == other.approverName &&
           amountMinor == other.amountMinor &&
           valueMinor == other.valueMinor &&
-          percentBps == other.percentBps;
+          percentBps == other.percentBps &&
+          token == other.token;
 }
 
 /// A table bill's discount as the settle sheet and the manager prompt see it.

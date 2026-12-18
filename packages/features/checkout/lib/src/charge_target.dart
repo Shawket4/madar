@@ -89,6 +89,7 @@ class ChargeOutcome {
     this.loyaltyOffered = false,
     this.printState = PrintState.idle,
     this.printJob,
+    this.kitchenChitsJob,
   });
 
   final ChargeTarget target;
@@ -144,8 +145,17 @@ class ChargeOutcome {
   /// the Done card shows "Printing…" until it does.
   final Future<PrintState>? printJob;
 
+  /// A counter sale's automatic kitchen chits, in flight: it waits for the
+  /// receipt, builds and prints them, and resolves with the chits it built
+  /// (empty when the rule is off or nothing is kitchen-bound). Never throws.
+  /// The Done card offers "Kitchen" to resend them once it resolves non-empty.
+  final Future<List<CartLineChit>>? kitchenChitsJob;
+
   /// The Done card can offer Add points: something names the sale.
   bool get canAwardPoints => orderId != null || orderKey != null;
+
+  ChargeOutcome withKitchenChitsJob(Future<List<CartLineChit>> job) =>
+      _copy(printState: printState, printJob: printJob, kitchenChitsJob: job);
 
   ChargeOutcome withPrintState(PrintState state) =>
       _copy(printState: state, printJob: null);
@@ -156,6 +166,7 @@ class ChargeOutcome {
   ChargeOutcome _copy({
     required PrintState printState,
     required Future<PrintState>? printJob,
+    Future<List<CartLineChit>>? kitchenChitsJob,
   }) => ChargeOutcome(
     target: target,
     queued: queued,
@@ -175,5 +186,6 @@ class ChargeOutcome {
     loyaltyOffered: loyaltyOffered,
     printState: printState,
     printJob: printJob,
+    kitchenChitsJob: kitchenChitsJob ?? this.kitchenChitsJob,
   );
 }

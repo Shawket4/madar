@@ -8,13 +8,13 @@ Name | Type | Description | Notes
 **approved_by** | Option<**uuid::Uuid**> |  | [optional]
 **approved_by_name** | Option<**String**> |  | [optional]
 **branch_id** | **uuid::Uuid** |  | 
-**created_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**created_at** | **String** |  | 
 **device_id** | Option<**uuid::Uuid**> |  | [optional]
 **id** | **uuid::Uuid** |  | 
 **printed** | **bool** |  | 
-**printed_at** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  | [optional]
+**printed_at** | Option<**String**> |  | [optional]
 **till_id** | **uuid::Uuid** |  | 
-**viewed_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**viewed_at** | **String** |  | 
 **viewed_by** | **uuid::Uuid** |  | 
 **viewed_by_name** | **String** |  | 
 

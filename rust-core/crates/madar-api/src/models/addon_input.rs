@@ -15,6 +15,22 @@ use serde::{Deserialize, Serialize};
 pub struct AddonInput {
     #[serde(rename = "addon_item_id")]
     pub addon_item_id: uuid::Uuid,
+    /// THE DOSE, for the option of a dose group (`madar_catalog::dose`): the amount that was dialled, in real units and to at most one decimal (`17.5`), zero included. Only an app that shows the dial sends it. A line that names a dose option WITHOUT it (an older till or the online menu, where the dose looks like an ordinary add-on and is merely ticked) says nothing about the dose, and is made at the size's own amount: a tick must never be read as \"one gram\". Ignored for every other option.
+    #[serde(
+        rename = "amount",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub amount: Option<Option<f64>>,
+    /// The dose's `amount` was ASKED FOR: an app that knows named stops and optional doses (tills and the storefront from this release) sends `true` with every dose someone dialled. On an OPTIONAL dose, an `amount` of 0 WITHOUT it is a dial left at its start by an older app (every till before named stops sends every dose, untouched ones at their start; so does a cached storefront tab, and a sale queued by one and replayed later): nothing was said, and no line is sold. With it, 0 is an asked-for \"none\" (\"Sugar: Sada\"). Ignored for every other dose and every other amount.
+    #[serde(
+        rename = "amount_asked",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub amount_asked: Option<Option<bool>>,
     #[serde(rename = "quantity", skip_serializing_if = "Option::is_none")]
     pub quantity: Option<i32>,
     /// Charged unit price (piastres) the POS applied for this addon. When present it is RECORDED as the addon's unit_price; absent → the server's expected (catalog) price is used.
@@ -31,6 +47,8 @@ impl AddonInput {
     pub fn new(addon_item_id: uuid::Uuid) -> AddonInput {
         AddonInput {
             addon_item_id,
+            amount: None,
+            amount_asked: None,
             quantity: None,
             unit_price: None,
         }

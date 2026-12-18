@@ -35,14 +35,14 @@ pub struct CreateAssignmentRequest {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub effective_from: Option<Option<chrono::NaiveDate>>,
+    pub effective_from: Option<Option<String>>,
     #[serde(
         rename = "effective_to",
         default,
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub effective_to: Option<Option<chrono::NaiveDate>>,
+    pub effective_to: Option<Option<String>>,
     #[serde(rename = "employee_id")]
     pub employee_id: uuid::Uuid,
     #[serde(rename = "work_shift_id")]

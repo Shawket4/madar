@@ -14,6 +14,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../caps_support.dart';
 import 'support.dart';
 
 const String _all = '00000000-0000-0000-0000-000000000000';
@@ -118,6 +119,34 @@ void main() {
         findsOneWidget,
       );
       expect(inScope(find.text('What do you want to count?')), findsOneWidget);
+    });
+  });
+
+  group('FDASH-W2-8 without inventory.counts.create', () {
+    testWidgets('no Start a count', (tester) async {
+      final s = countsServer();
+      grantWithout(s.server, Persona.owner, {'inventory.counts.create'});
+      await pumpCounts(
+        tester,
+        server: s.server,
+        db: s.db,
+        branch: SeedIds.zamalek,
+      );
+      expect(inPage(byKey('counts-start')), findsNothing);
+    });
+
+    testWidgets('no "Count this branch" on a branch never counted', (
+      tester,
+    ) async {
+      final s = countsServer();
+      grantWithout(s.server, Persona.owner, {'inventory.counts.create'});
+      await pumpCounts(
+        tester,
+        server: s.server,
+        db: s.db,
+        branch: SeedIds.heliopolis,
+      );
+      expect(inPage(byKey('counts-first-run')), findsNothing);
     });
   });
 
@@ -407,7 +436,7 @@ void main() {
     testWidgets('INV-CNT-005 with a branch: its closed counts, six columns, '
         'the file name, the toasts', (tester) async {
       final h = await pumpCounts(tester, branch: SeedIds.zamalek);
-      await h.tap(inPage(byKey('counts-export')));
+      await h.exportVia('Excel', inPage(byKey('counts-export')));
       await h.expectToast('Exported 3 rows');
       final spec = h.exports.built.single;
       final sheet = spec.sheets.single;
@@ -439,7 +468,7 @@ void main() {
     testWidgets('INV-CNT-005 All branches: every closed count, no Branch '
         'column; disabled with nothing closed', (tester) async {
       final h = await pumpCounts(tester);
-      await h.tap(inPage(byKey('counts-export')));
+      await h.exportVia('Excel', inPage(byKey('counts-export')));
       await h.expectToast('Exported 6 rows');
       final sheet = h.exports.built.single.sheets.single;
       expect(sheet.columns, hasLength(6));
@@ -466,7 +495,7 @@ void main() {
       final h = await pumpCounts(tester, branch: SeedIds.zamalek);
       final hold = Completer<void>();
       h.exports.hold = hold.future;
-      await h.tap(inPage(byKey('counts-export')));
+      await h.exportVia('Excel', inPage(byKey('counts-export')));
       expect(find.text('Gathering data…'), findsOneWidget);
       expect(
         tester.widget<DashExportButton>(inPage(byKey('counts-export'))).loading,
@@ -477,7 +506,7 @@ void main() {
       await h.settle();
       await h.flushTimers();
       h.exports.failNext = StateError('disk full');
-      await h.tap(inPage(byKey('counts-export')));
+      await h.exportVia('Excel', inPage(byKey('counts-export')));
       await h.expectToast('Export failed');
     });
   });

@@ -5,10 +5,11 @@ use flutter_rust_bridge::frb;
 
 use crate::api::bridge::MadarBridge;
 use crate::api::error::MadarError;
+use madar_core::approvals::ApprovalView;
 
-pub use madar_core::timefmt::TimeStyle;
 pub use madar_core::assets::AssetSyncView;
 pub use madar_core::sync_pull::{FreshnessView, SyncStatusView, TillOpenSyncView};
+pub use madar_core::timefmt::TimeStyle;
 
 use crate::frb_generated::StreamSink;
 pub use madar_core::{DiagLogView, OutboxItemView};
@@ -128,8 +129,21 @@ impl MadarBridge {
 
     /// Discard a single DEAD command (the teller gives up on it). Returns true
     /// if a dead command with that id was removed.
-    pub fn discard_outbox_item(&self, id: String) -> Result<bool, MadarError> {
-        self.inner.discard_outbox_item(id).map_err(MadarError::from)
+    pub fn discard_outbox_item(
+        &self,
+        id: String,
+        approval: Option<ApprovalView>,
+    ) -> Result<bool, MadarError> {
+        self.inner
+            .discard_outbox_item(id, approval)
+            .map_err(MadarError::from)
+    }
+
+    /// Is offline sign-in off on this tablet until a manager signs in on it
+    /// once? (The server serves the offline list only to a keyed tablet.)
+    #[frb(sync)]
+    pub fn offline_sign_in_needs_manager(&self) -> bool {
+        self.inner.offline_sign_in_needs_manager()
     }
 
     /// Local table changes, as batches of logical table names (`orders`, `tills`,
@@ -176,7 +190,10 @@ impl MadarBridge {
 
     /// Retry one till's dead commands (a dead `open_till` holds only its till).
     pub async fn retry_till_outbox(&self, till_id: String) -> Result<u32, MadarError> {
-        self.inner.retry_till_outbox(till_id).await.map_err(MadarError::from)
+        self.inner
+            .retry_till_outbox(till_id)
+            .await
+            .map_err(MadarError::from)
     }
 
     // ── diagnostics ────────────────────────────────────────────────────────
@@ -318,31 +335,72 @@ pub struct SyncedDeliveries {
 impl MadarBridge {
     /// The open bills with their freshness and this device's queue for them.
     pub async fn list_open_tickets_synced(&self) -> Result<SyncedTickets, MadarError> {
-        let s = self.inner.list_open_tickets_synced().await.map_err(MadarError::from)?;
-        Ok(SyncedTickets { data: s.data, meta: s.meta })
+        let s = self
+            .inner
+            .list_open_tickets_synced()
+            .await
+            .map_err(MadarError::from)?;
+        Ok(SyncedTickets {
+            data: s.data,
+            meta: s.meta,
+        })
     }
 
     /// The current till's sales with their freshness and queue.
     pub async fn list_till_orders_synced(&self) -> Result<SyncedOrders, MadarError> {
-        let s = self.inner.list_till_orders_synced().await.map_err(MadarError::from)?;
-        Ok(SyncedOrders { data: s.data, meta: s.meta })
+        let s = self
+            .inner
+            .list_till_orders_synced()
+            .await
+            .map_err(MadarError::from)?;
+        Ok(SyncedOrders {
+            data: s.data,
+            meta: s.meta,
+        })
     }
 
     /// The current till's Z report with its freshness and queue.
     pub async fn till_report_synced(&self) -> Result<SyncedTillReport, MadarError> {
-        let s = self.inner.till_report_synced_checked().await.map_err(MadarError::from)?;
-        Ok(SyncedTillReport { data: s.data, meta: s.meta })
+        let s = self
+            .inner
+            .till_report_synced_checked()
+            .await
+            .map_err(MadarError::from)?;
+        Ok(SyncedTillReport {
+            data: s.data,
+            meta: s.meta,
+        })
     }
 
     /// The kitchen board with its freshness and queue.
-    pub async fn kds_list_synced(&self, station_id: Option<String>) -> Result<SyncedKitchen, MadarError> {
-        let s = self.inner.kds_list_synced(station_id).await.map_err(MadarError::from)?;
-        Ok(SyncedKitchen { data: s.data, meta: s.meta })
+    pub async fn kds_list_synced(
+        &self,
+        station_id: Option<String>,
+    ) -> Result<SyncedKitchen, MadarError> {
+        let s = self
+            .inner
+            .kds_list_synced(station_id)
+            .await
+            .map_err(MadarError::from)?;
+        Ok(SyncedKitchen {
+            data: s.data,
+            meta: s.meta,
+        })
     }
 
     /// The delivery queue with its freshness and queue.
-    pub async fn list_delivery_orders_synced(&self, status: Option<String>) -> Result<SyncedDeliveries, MadarError> {
-        let s = self.inner.list_delivery_orders_synced(status).await.map_err(MadarError::from)?;
-        Ok(SyncedDeliveries { data: s.data, meta: s.meta })
+    pub async fn list_delivery_orders_synced(
+        &self,
+        status: Option<String>,
+    ) -> Result<SyncedDeliveries, MadarError> {
+        let s = self
+            .inner
+            .list_delivery_orders_synced(status)
+            .await
+            .map_err(MadarError::from)?;
+        Ok(SyncedDeliveries {
+            data: s.data,
+            meta: s.meta,
+        })
     }
 }

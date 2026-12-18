@@ -339,6 +339,8 @@ void main() {
       await h.tap(_k('slot-$_six'));
       await h.tap(_k('booking-submit'));
       expect(h.server.callsTo('/bookings', method: 'POST').single.body, {
+        // One key per act across retries (sweep T4).
+        'client_ref': isA<String>(),
         'branch_id': SeedIds.heliopolis,
         'party_size': 2,
         'starts_at': _six,

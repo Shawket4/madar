@@ -5,7 +5,7 @@
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **branch_id** | **uuid::Uuid** |  | 
-**created_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**created_at** | **String** |  | 
 **from_table_id** | Option<**uuid::Uuid**> |  | [optional]
 **fulfilled_table_id** | Option<**uuid::Uuid**> |  | [optional]
 **id** | **uuid::Uuid** |  | 
@@ -14,11 +14,11 @@ Name | Type | Description | Notes
 **occupant_kind** | **String** | Always `open_ticket`. Kept on the wire so the rebuilt booking flow can queue into the same waitlist without a schema change. | 
 **occupant_label** | Option<**String**> | Display label for the queue: the held order's name / the ticket's ref. | [optional]
 **requested_by** | Option<**uuid::Uuid**> |  | [optional]
-**resolved_at** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  | [optional]
+**resolved_at** | Option<**String**> |  | [optional]
 **status** | **String** | `waiting` | `fulfilled` | `cancelled`. | 
 **target_section_id** | Option<**uuid::Uuid**> |  | [optional]
 **target_table_id** | Option<**uuid::Uuid**> |  | [optional]
-**updated_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**updated_at** | **String** |  | 
 
 [[Back to Model list]](../README.md#documentation-for-models) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to README]](../README.md)
 

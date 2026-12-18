@@ -26,14 +26,14 @@ pub struct DeliverySalesReport {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub from: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub from: Option<Option<String>>,
     #[serde(
         rename = "to",
         default,
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub to: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub to: Option<Option<String>>,
     #[serde(rename = "total_delivery_fees")]
     pub total_delivery_fees: i64,
     /// `total_revenue − total_delivery_fees`.

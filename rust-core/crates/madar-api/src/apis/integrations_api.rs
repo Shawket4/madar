@@ -17,9 +17,9 @@ use serde::{de::Error as _, Deserialize, Serialize};
 #[derive(Clone, Debug)]
 pub struct AnalyticsOrdersParams {
     /// First business day to include, `YYYY-MM-DD`, in the branch's timezone.
-    pub from: chrono::NaiveDate,
+    pub from: String,
     /// Last business day to include, `YYYY-MM-DD`, INCLUSIVE.
-    pub to: chrono::NaiveDate,
+    pub to: String,
     /// Optional page size (max 5000). Omit for the whole window.
     pub limit: Option<i64>,
     /// Optional row offset, used with `limit`. Defaults to 0.

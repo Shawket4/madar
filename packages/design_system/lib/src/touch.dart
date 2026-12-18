@@ -123,13 +123,14 @@ class _TactileScaleState extends State<TactileScale>
     final onTap = widget.onTap;
     final onLongPress = widget.onLongPress;
     if (onTap == null && onLongPress == null) return pressable;
+    // A control with a tap owns it: a cut label inside keeps its long press
+    // and its hover, and gives up the tap bubble.
+    final owned = onTap == null ? pressable : MadarTapOwned(child: pressable);
     return GestureDetector(
       onTap: onTap,
       onLongPress: onLongPress,
       behavior: HitTestBehavior.opaque,
-      child: onLongPress == null
-          ? pressable
-          : MadarHoldHints.off(child: pressable),
+      child: onLongPress == null ? owned : MadarHoldHints.off(child: owned),
     );
   }
 }

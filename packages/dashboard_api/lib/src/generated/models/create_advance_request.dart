@@ -6,6 +6,7 @@ part of '../models.dart';
 class CreateAdvanceRequest {
   const CreateAdvanceRequest({
     required this.amountPiastres,
+    this.clientRef,
     this.employeeId,
     this.installments,
     this.reason,
@@ -17,6 +18,10 @@ class CreateAdvanceRequest {
         amountPiastres: decInt(
           json['amount_piastres'],
           'CreateAdvanceRequest.amount_piastres',
+        ),
+        clientRef: decStringN(
+          json['client_ref'],
+          'CreateAdvanceRequest.client_ref',
         ),
         employeeId: decStringN(
           json['employee_id'],
@@ -30,6 +35,10 @@ class CreateAdvanceRequest {
       );
 
   final int amountPiastres;
+
+  /// Client-minted idempotency key (sweep T4): the same save sent again
+  /// with it is answered with the first answer, never recorded twice.
+  final String? clientRef;
 
   /// Admin-only; omitted on `/staff/me/*`.
   final String? employeeId;
@@ -45,6 +54,8 @@ class CreateAdvanceRequest {
 
   Map<String, Object?> toJson() => <String, Object?>{
     'amount_piastres': amountPiastres,
+    if (clientRef != null || explicitNulls.contains('client_ref'))
+      'client_ref': clientRef,
     if (employeeId != null || explicitNulls.contains('employee_id'))
       'employee_id': employeeId,
     if (installments != null || explicitNulls.contains('installments'))

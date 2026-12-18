@@ -36,7 +36,7 @@ pub struct Till {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub closed_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub closed_at: Option<Option<String>>,
     #[serde(
         rename = "closed_by",
         default,
@@ -87,7 +87,7 @@ pub struct Till {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub flagged_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub flagged_at: Option<Option<String>>,
     #[serde(
         rename = "force_close_reason",
         default,
@@ -101,7 +101,7 @@ pub struct Till {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub force_closed_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub force_closed_at: Option<Option<String>>,
     #[serde(
         rename = "force_closed_by",
         default,
@@ -148,7 +148,7 @@ pub struct Till {
     )]
     pub open_bills_at_close: Option<Option<i32>>,
     #[serde(rename = "opened_at")]
-    pub opened_at: chrono::DateTime<chrono::FixedOffset>,
+    pub opened_at: String,
     #[serde(rename = "opened_while_another_open")]
     pub opened_while_another_open: bool,
     #[serde(rename = "opening_cash")]
@@ -208,7 +208,7 @@ impl Till {
         branch_id: uuid::Uuid,
         disagreement_count: i64,
         id: uuid::Uuid,
-        opened_at: chrono::DateTime<chrono::FixedOffset>,
+        opened_at: String,
         opened_while_another_open: bool,
         opening_cash: i32,
         opening_cash_was_edited: bool,

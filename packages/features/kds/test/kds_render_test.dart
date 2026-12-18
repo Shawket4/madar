@@ -360,9 +360,8 @@ class _FakeBridge implements MadarBridge {
         configured: true,
       );
     }
-    if (name == #clockSkewMinutes) return 0;
     if (name == #currentSession) return null;
-    return null;
+    return fakeConnectionInvocation(invocation);
   }
 }
 
@@ -388,6 +387,7 @@ Future<ProviderContainer> _mount(
   _FakeBridge? bridge,
   bool dark = false,
   bool connected = true,
+  TillConnection? connection,
   Widget? screen,
 }) async {
   tester.view.devicePixelRatio = 1.0;
@@ -398,12 +398,21 @@ Future<ProviderContainer> _mount(
   });
   final fake = bridge ?? _FakeBridge();
   final container = ProviderContainer(
-    overrides: [bridgeProvider.overrideWithValue(fake)],
+    overrides: [
+      bridgeProvider.overrideWithValue(fake),
+      // The board follows the one connection state: the fake's reach and
+      // the realtime flag say what it is, unless the test passes its own.
+      tillConnectionOverride(
+        connection ??
+            TillConnection(
+              signedIn: true,
+              server: fake.online ? ServerReach.online : ServerReach.offline,
+              realtime: connected ? RealtimeLink.live : RealtimeLink.down,
+            ),
+      ),
+    ],
   );
   addTearDown(container.dispose);
-  if (!connected) {
-    container.read(realtimeConnectedProvider.notifier).update(false);
-  }
   await tester.pumpWidget(
     RepaintBoundary(
       key: const ValueKey('shot'),
@@ -649,14 +658,61 @@ void main() {
   test('the pill: refused outranks offline outranks queued', () {
     final dead = _op('d', 'dead');
     expect(
-      KdsState(deadBumps: [dead], online: false, queuedBumps: 3).outboxState,
+      KdsState(
+        deadBumps: [dead],
+        queuedBumps: 3,
+      ).outboxStateFor(kOfflineConnection),
       OutboxState.stuck,
     );
     expect(
-      const KdsState(online: false, queuedBumps: 3).outboxState,
+      const KdsState(queuedBumps: 3).outboxStateFor(kOfflineConnection),
       OutboxState.offline,
     );
-    expect(const KdsState(queuedBumps: 3).outboxState, OutboxState.queued);
-    expect(const KdsState().outboxState, OutboxState.synced);
+    expect(
+      const KdsState(queuedBumps: 3).outboxStateFor(kOnlineConnection),
+      OutboxState.queued,
+    );
+    expect(
+      const KdsState().outboxStateFor(kOnlineConnection),
+      OutboxState.synced,
+    );
+    // A reach not known yet is "checking", never "offline".
+    expect(
+      const KdsState().outboxStateFor(const TillConnection()),
+      OutboxState.checking,
+    );
+  });
+
+  group('the banners follow the connection state', () {
+    FixedTillConnection fixed(ProviderContainer c) =>
+        c.read(tillConnectionProvider.notifier) as FixedTillConnection;
+
+    testWidgets('offline, then online with the stream down, then live', (
+      tester,
+    ) async {
+      final c = await _mount(
+        tester,
+        size: _ipad,
+        connection: kOfflineConnection,
+      );
+      expect(find.text('Offline — work is queued'), findsOneWidget);
+      expect(find.text('Reconnecting…'), findsNothing);
+
+      fixed(c).set(kOnlineConnection.copyWith(realtime: RealtimeLink.down));
+      await tester.pump();
+      expect(find.text('Offline — work is queued'), findsNothing);
+      expect(find.text('Reconnecting…'), findsOneWidget);
+
+      fixed(c).set(kOnlineConnection.copyWith(realtime: RealtimeLink.live));
+      await tester.pump();
+      expect(find.text('Offline — work is queued'), findsNothing);
+      expect(find.text('Reconnecting…'), findsNothing);
+    });
+
+    testWidgets('a plan without the stream shows no banner', (tester) async {
+      await _mount(tester, size: _ipad, connection: kOnlineConnection);
+      expect(find.text('Offline — work is queued'), findsNothing);
+      expect(find.text('Reconnecting…'), findsNothing);
+    });
   });
 }

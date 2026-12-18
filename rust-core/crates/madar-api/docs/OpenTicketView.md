@@ -16,13 +16,13 @@ Name | Type | Description | Notes
 **id** | **uuid::Uuid** |  | 
 **items** | [**Vec<models::OpenTicketItemView>**](OpenTicketItemView.md) |  | 
 **notes** | Option<**String**> |  | [optional]
-**opened_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**opened_at** | **String** |  | 
 **opened_by** | **uuid::Uuid** |  | 
 **opened_by_name** | Option<**String**> |  | [optional]
 **order_id** | Option<**uuid::Uuid**> |  | [optional]
 **ready** | Option<**bool**> | The kitchen has plated every line of every round. DERIVED from the ticket's `kitchen_tickets` at read time, so it is always what the KDS says now. `false` for a ticket nothing was ever fired to the kitchen for (routing mode `off`): there is nothing to be ready. | [optional]
-**ready_at** | Option<**chrono::DateTime<chrono::FixedOffset>**> | The last moment the kitchen had the whole ticket plated. History for the timing reports; `ready` is the live fact. | [optional]
-**settled_at** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  | [optional]
+**ready_at** | Option<**String**> | The last moment the kitchen had the whole ticket plated. History for the timing reports; `ready` is the live fact. | [optional]
+**settled_at** | Option<**String**> |  | [optional]
 **status** | **String** | The bill: `open`, `settled` or `voided`. Never `ready` — see [`Self::ready`]. | 
 **subtotal** | **i32** |  | 
 **table_id** | Option<**uuid::Uuid**> |  | [optional]
@@ -30,7 +30,7 @@ Name | Type | Description | Notes
 **timezone** | Option<**String**> | The branch's effective IANA timezone (see `crate::tz`) — the zone this ticket's times are shown in. Additive. | [optional]
 **void_note** | Option<**String**> |  | [optional]
 **void_reason** | Option<**String**> | Categorised like an order void, so void-rate reports read dine-in and counter alike. | [optional]
-**voided_at** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  | [optional]
+**voided_at** | Option<**String**> |  | [optional]
 
 [[Back to Model list]](../README.md#documentation-for-models) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to README]](../README.md)
 

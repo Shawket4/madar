@@ -61,10 +61,10 @@ void main() {
 
   group('coverage', () {
     test(
-      'the spec is the one the SPEC describes (653 operations, 853 schemas)',
+      'the spec is the one the SPEC describes (750 operations, 1047 schemas)',
       () {
-        expect(specOps, hasLength(653));
-        expect(schemas, hasLength(853));
+        expect(specOps, hasLength(750));
+        expect(schemas, hasLength(1047));
       },
     );
 
@@ -110,7 +110,8 @@ void main() {
       expect(api.orderNow, isA<OrderNowApi>());
       expect(api.branchPlan, isA<BranchPlanApi>());
       expect(api.signup, isA<SignupApi>());
-      expect({for (final o in apiOperations) o.tag}, hasLength(50));
+      expect(api.exports, isA<ExportsApi>());
+      expect({for (final o in apiOperations) o.tag}, hasLength(55));
     });
   });
 

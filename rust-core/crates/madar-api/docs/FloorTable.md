@@ -5,7 +5,7 @@
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **branch_id** | **uuid::Uuid** |  | 
-**created_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**created_at** | **String** |  | 
 **height** | **f64** |  | 
 **id** | **uuid::Uuid** |  | 
 **is_active** | **bool** |  | 
@@ -16,12 +16,12 @@ Name | Type | Description | Notes
 **pos_x** | **f64** |  | 
 **pos_y** | **f64** |  | 
 **rotation** | **f64** |  | 
-**seated_at** | Option<**chrono::DateTime<chrono::FixedOffset>**> | When the party at this table sat down — the hold's stamp, else the bill's opening. `null` unless the table is seated. Every device renders its table clock from this, so they all agree. | [optional]
+**seated_at** | Option<**String**> | When the party at this table sat down — the hold's stamp, else the bill's opening. `null` unless the table is seated. Every device renders its table clock from this, so they all agree. | [optional]
 **seats** | **i32** |  | 
 **section_id** | Option<**uuid::Uuid**> |  | [optional]
 **shape** | **String** |  | 
 **status** | **String** |  | 
-**updated_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**updated_at** | **String** |  | 
 **width** | **f64** |  | 
 
 [[Back to Model list]](../README.md#documentation-for-models) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to README]](../README.md)

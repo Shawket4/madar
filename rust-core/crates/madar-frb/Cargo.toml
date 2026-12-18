@@ -17,6 +17,7 @@ name = "madar_frb"
 
 [dependencies]
 madar-core = { path = "../madar-core" }
+madar-diag = { path = "../madar-diag" }
 # Exact pin: the cargo crate, Dart package, and codegen CLI must share one version.
 flutter_rust_bridge = "=2.13.0"
 thiserror = "2"

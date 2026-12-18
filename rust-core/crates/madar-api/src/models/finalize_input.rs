@@ -16,6 +16,22 @@ pub struct FinalizeInput {
     /// The actual method the customer paid (overrides the hint). Must be an org method.
     #[serde(rename = "payment_method")]
     pub payment_method: String,
+    /// Who served what, when the order is split across people: the same object as `serve_split` on an order, each line named by its index in this delivery order's `cart.lines` (a combo: its header line). Attribution only, never a reason to refuse the finalize. Additive.
+    #[serde(
+        rename = "serve_split",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub serve_split: Option<Option<Box<models::ServeSplitInput>>>,
+    /// Who was picked as serving at checkout, on a branch that asks (`branches.serve_pick`: at Charge). Same rule as `sold_by` on an order: attribution only; someone who cannot ring sales at the branch is recorded as nobody, never refused. Additive.
+    #[serde(
+        rename = "sold_by",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub sold_by: Option<Option<uuid::Uuid>>,
     #[serde(rename = "till_id")]
     pub till_id: uuid::Uuid,
 }
@@ -24,6 +40,8 @@ impl FinalizeInput {
     pub fn new(payment_method: String, till_id: uuid::Uuid) -> FinalizeInput {
         FinalizeInput {
             payment_method,
+            serve_split: None,
+            sold_by: None,
             till_id,
         }
     }

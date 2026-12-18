@@ -366,18 +366,19 @@ void main() {
         'legend; with no measure, a table', (tester) async {
       final h = await pumpBasira(tester);
       await askByTyping(h, 'Payment mix this month');
-      final donut = tester.widget<DashDonutChart>(
-        _inCard(find.byType(DashDonutChart)),
+      final donut = tester.widget<BasiraPieChart>(
+        _inCard(find.byType(BasiraPieChart)),
       );
-      expect(donut.pie, isFalse);
-      expect(donut.legend, isTrue);
+      expect(donut.donut, isTrue);
+      // The legend.
       expect(_inCard(find.text('Cash')), findsOneWidget);
       await _answer(h, [_block(viz: 'pie')]);
-      final pie = tester.widget<DashDonutChart>(
-        _inCard(find.byType(DashDonutChart), 1),
+      final pie = tester.widget<BasiraPieChart>(
+        _inCard(find.byType(BasiraPieChart), 1),
       );
-      expect(pie.pie, isTrue);
-      expect([for (final s in pie.slices) s.value], [1234.5, 0]);
+      expect(pie.donut, isFalse);
+      // An unknown figure stays unknown (drawn as nothing, read as "—").
+      expect(pie.values, [1234.5, null]);
       await _answer(h, [
         _block(
           viz: 'donut',
@@ -404,7 +405,6 @@ void main() {
       final table = tester.widget<DashDataTable<Map<String, Object?>>>(
         _inCard(find.byType(DashDataTable<Map<String, Object?>>)),
       );
-      expect(table.pageSize, 25);
       expect(table.hideViewOptions, isTrue);
       expect(
         [for (final c in table.columns) c.label],
@@ -414,7 +414,7 @@ void main() {
         [for (final c in table.columns) c.numeric],
         [false, false, false, true],
       );
-      expect(_inCard(find.text('Page 1 of 2')), findsOneWidget);
+      expect(dashPagerPage(tester, of: _card()), 'Page 1 of 2');
     });
 
     testWidgets('REP-BAS-024 cells by kind in a table: money, counts, a '

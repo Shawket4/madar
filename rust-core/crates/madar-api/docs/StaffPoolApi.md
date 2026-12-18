@@ -81,7 +81,7 @@ Name | Type | Description  | Required | Notes
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **branch_id** | **uuid::Uuid** |  | [required] |
-**business_date** | Option<**chrono::NaiveDate**> | The business day to ask about. Defaults to the branch's today. |  |
+**business_date** | Option<**String**> | The business day to ask about. Defaults to the branch's today. |  |
 
 ### Return type
 
@@ -112,8 +112,8 @@ This is the whole point of the note: with no \"who is this for\" field by design
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **branch_id** | **uuid::Uuid** |  | [required] |
-**from** | Option<**chrono::NaiveDate**> | Business days, inclusive. Both default to the branch's today. |  |
-**to** | Option<**chrono::NaiveDate**> |  |  |
+**from** | Option<**String**> | Business days, inclusive. Both default to the branch's today. |  |
+**to** | Option<**String**> |  |  |
 **overspent_only** | Option<**bool**> | Only the drinks that went past the allowance. |  |
 
 ### Return type
@@ -199,8 +199,8 @@ Totals for the same range and filter as `GET /staff-pool/drinks`.
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **branch_id** | **uuid::Uuid** |  | [required] |
-**from** | Option<**chrono::NaiveDate**> | Business days, inclusive. Both default to the branch's today. |  |
-**to** | Option<**chrono::NaiveDate**> |  |  |
+**from** | Option<**String**> | Business days, inclusive. Both default to the branch's today. |  |
+**to** | Option<**String**> |  |  |
 **overspent_only** | Option<**bool**> | Only the drinks that went past the allowance. |  |
 
 ### Return type

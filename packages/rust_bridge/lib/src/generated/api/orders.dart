@@ -60,6 +60,15 @@ class CheckoutInput {
   /// A manual customer attached to the sale.
   final String? customerId;
 
+  /// Who was picked as serving ("Who's serving?"), on a branch that asks.
+  /// Attribution only; required there, optional elsewhere.
+  final String? soldBy;
+
+  /// The sale split across the people who served it ("Split by item"):
+  /// the teller's answer as the Charge sheet holds it. `None`: the sale is
+  /// `sold_by`'s. The core refuses a split that is not whole.
+  final ServeDraft? serveSplit;
+
   const CheckoutInput({
     required this.paymentMethodId,
     required this.amountTenderedMinor,
@@ -72,6 +81,8 @@ class CheckoutInput {
     required this.loyaltyRedemptions,
     required this.dineIn,
     this.customerId,
+    this.soldBy,
+    this.serveSplit,
   });
 
   @override
@@ -86,7 +97,9 @@ class CheckoutInput {
       loyaltyCustomerId.hashCode ^
       loyaltyRedemptions.hashCode ^
       dineIn.hashCode ^
-      customerId.hashCode;
+      customerId.hashCode ^
+      soldBy.hashCode ^
+      serveSplit.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -103,7 +116,9 @@ class CheckoutInput {
           loyaltyCustomerId == other.loyaltyCustomerId &&
           loyaltyRedemptions == other.loyaltyRedemptions &&
           dineIn == other.dineIn &&
-          customerId == other.customerId;
+          customerId == other.customerId &&
+          soldBy == other.soldBy &&
+          serveSplit == other.serveSplit;
 }
 
 /// One reward applied to one cart line.
@@ -120,15 +135,27 @@ class CheckoutRedemption {
   /// How many of that line's units the reward covers.
   final int units;
 
+  /// The stamp track (2-4) that pays; `None` = track 1.
+  final int? track;
+
+  /// The member's birthday gift rather than a reward (one unit, no balance).
+  final bool gift;
+
   const CheckoutRedemption({
     required this.itemIndex,
     this.ticketLineId,
     required this.units,
+    this.track,
+    required this.gift,
   });
 
   @override
   int get hashCode =>
-      itemIndex.hashCode ^ ticketLineId.hashCode ^ units.hashCode;
+      itemIndex.hashCode ^
+      ticketLineId.hashCode ^
+      units.hashCode ^
+      track.hashCode ^
+      gift.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -137,7 +164,9 @@ class CheckoutRedemption {
           runtimeType == other.runtimeType &&
           itemIndex == other.itemIndex &&
           ticketLineId == other.ticketLineId &&
-          units == other.units;
+          units == other.units &&
+          track == other.track &&
+          gift == other.gift;
 }
 
 /// One leg of a split payment (a method + the amount paid on it).
@@ -395,6 +424,10 @@ class OrderSummaryView {
   /// Teller who rang the order; `None` for queued orders.
   final String? tellerName;
 
+  /// Who was picked as serving at checkout, queued or synced; `None` where
+  /// nobody was picked.
+  final String? soldByName;
+
   /// Order origin: `dine_in` / `delivery` / … — drives the type filter.
   final String orderType;
 
@@ -420,6 +453,7 @@ class OrderSummaryView {
     required this.createdAt,
     required this.queued,
     this.tellerName,
+    this.soldByName,
     required this.orderType,
     this.customerName,
     required this.priceFlagged,
@@ -439,6 +473,7 @@ class OrderSummaryView {
       createdAt.hashCode ^
       queued.hashCode ^
       tellerName.hashCode ^
+      soldByName.hashCode ^
       orderType.hashCode ^
       customerName.hashCode ^
       priceFlagged.hashCode ^
@@ -460,11 +495,48 @@ class OrderSummaryView {
           createdAt == other.createdAt &&
           queued == other.queued &&
           tellerName == other.tellerName &&
+          soldByName == other.soldByName &&
           orderType == other.orderType &&
           customerName == other.customerName &&
           priceFlagged == other.priceFlagged &&
           orderRef == other.orderRef &&
           displayNumber == other.displayNumber;
+}
+
+/// How the "Who's serving?" section lays its people out.
+enum PickMode {
+  /// Clocked-in people first; the rest behind "+N more".
+  focused,
+
+  /// Everyone at once.
+  all,
+}
+
+/// One person who can ring sales here.
+class PickPerson {
+  final String userId;
+  final String name;
+
+  /// Their Dawam clock-in at this branch (RFC 3339) while clocked in.
+  final String? onShiftSince;
+
+  const PickPerson({
+    required this.userId,
+    required this.name,
+    this.onShiftSince,
+  });
+
+  @override
+  int get hashCode => userId.hashCode ^ name.hashCode ^ onShiftSince.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PickPerson &&
+          runtimeType == other.runtimeType &&
+          userId == other.userId &&
+          name == other.name &&
+          onShiftSince == other.onShiftSince;
 }
 
 /// A deal row, printed under the subtotal.
@@ -714,6 +786,10 @@ class ReceiptView {
   /// Teller who rang the sale; printed in the footer when present.
   final String? tellerName;
 
+  /// Who was picked as serving at checkout; printed as "Served by" in place
+  /// of the teller. `None` on a branch that does not ask.
+  final String? servedByName;
+
   /// Delivery block — populated only for delivery orders.
   final bool isDelivery;
   final String? deliveryChannel;
@@ -771,6 +847,7 @@ class ReceiptView {
     required this.isCash,
     this.customerName,
     this.tellerName,
+    this.servedByName,
     required this.isDelivery,
     this.deliveryChannel,
     this.customerPhone,
@@ -814,6 +891,7 @@ class ReceiptView {
       isCash.hashCode ^
       customerName.hashCode ^
       tellerName.hashCode ^
+      servedByName.hashCode ^
       isDelivery.hashCode ^
       deliveryChannel.hashCode ^
       customerPhone.hashCode ^
@@ -859,6 +937,7 @@ class ReceiptView {
           isCash == other.isCash &&
           customerName == other.customerName &&
           tellerName == other.tellerName &&
+          servedByName == other.servedByName &&
           isDelivery == other.isDelivery &&
           deliveryChannel == other.deliveryChannel &&
           customerPhone == other.customerPhone &&
@@ -1041,6 +1120,382 @@ class RefundableLineView {
           soldQty == other.soldQty &&
           refundableQty == other.refundableQty &&
           unitShareMinor == other.unitShareMinor;
+}
+
+/// The teller's answer so far: who has which units, and the tip by person
+/// once the teller changed it. The sheet holds it and hands it back on every
+/// call; the core keeps none of it.
+class ServeDraft {
+  final List<ServeDraftLine> lines;
+
+  /// Empty: the tip follows the items (the pre-fill).
+  final List<ServeTip> tips;
+
+  const ServeDraft({required this.lines, required this.tips});
+
+  @override
+  int get hashCode => lines.hashCode ^ tips.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ServeDraft &&
+          runtimeType == other.runtimeType &&
+          lines == other.lines &&
+          tips == other.tips;
+}
+
+/// One line of the teller's answer.
+class ServeDraftLine {
+  final String key;
+
+  /// Who has its units so far. A person at 0 units is an open counter.
+  final List<ServeUnits> servedBy;
+
+  const ServeDraftLine({required this.key, required this.servedBy});
+
+  @override
+  int get hashCode => key.hashCode ^ servedBy.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ServeDraftLine &&
+          runtimeType == other.runtimeType &&
+          key == other.key &&
+          servedBy == other.servedBy;
+}
+
+/// One line of the sale being charged, as "Split by item" lists it.
+class ServeLine {
+  /// What names the line on its own path: a cart line's key, a bill line's
+  /// id, an online order's line position.
+  final String key;
+  final String name;
+  final String? sizeLabel;
+
+  /// Its units (a combo: how many combos).
+  final PlatformInt64 qty;
+
+  /// What the line adds to the subtotal.
+  final PlatformInt64 valueMinor;
+
+  const ServeLine({
+    required this.key,
+    required this.name,
+    this.sizeLabel,
+    required this.qty,
+    required this.valueMinor,
+  });
+
+  @override
+  int get hashCode =>
+      key.hashCode ^
+      name.hashCode ^
+      sizeLabel.hashCode ^
+      qty.hashCode ^
+      valueMinor.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ServeLine &&
+          runtimeType == other.runtimeType &&
+          key == other.key &&
+          name == other.name &&
+          sizeLabel == other.sizeLabel &&
+          qty == other.qty &&
+          valueMinor == other.valueMinor;
+}
+
+/// One line of the split view.
+class ServeLineView {
+  final String key;
+  final String name;
+  final String? sizeLabel;
+  final PlatformInt64 qty;
+  final PlatformInt64 valueMinor;
+
+  /// Who has its units, in the order the teller gave them.
+  final List<ServeUnitsView> servedBy;
+
+  /// Units still without a person.
+  final PlatformInt64 unassigned;
+
+  const ServeLineView({
+    required this.key,
+    required this.name,
+    this.sizeLabel,
+    required this.qty,
+    required this.valueMinor,
+    required this.servedBy,
+    required this.unassigned,
+  });
+
+  @override
+  int get hashCode =>
+      key.hashCode ^
+      name.hashCode ^
+      sizeLabel.hashCode ^
+      qty.hashCode ^
+      valueMinor.hashCode ^
+      servedBy.hashCode ^
+      unassigned.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ServeLineView &&
+          runtimeType == other.runtimeType &&
+          key == other.key &&
+          name == other.name &&
+          sizeLabel == other.sizeLabel &&
+          qty == other.qty &&
+          valueMinor == other.valueMinor &&
+          servedBy == other.servedBy &&
+          unassigned == other.unassigned;
+}
+
+/// One person of the split and what they have.
+class ServePersonView {
+  final String userId;
+  final String name;
+  final PlatformInt64 units;
+
+  /// What their units are worth.
+  final PlatformInt64 valueMinor;
+
+  const ServePersonView({
+    required this.userId,
+    required this.name,
+    required this.units,
+    required this.valueMinor,
+  });
+
+  @override
+  int get hashCode =>
+      userId.hashCode ^ name.hashCode ^ units.hashCode ^ valueMinor.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ServePersonView &&
+          runtimeType == other.runtimeType &&
+          userId == other.userId &&
+          name == other.name &&
+          units == other.units &&
+          valueMinor == other.valueMinor;
+}
+
+/// What the Charge sheet's "Split by item" view shows.
+class ServeSplitView {
+  final List<ServeLineView> lines;
+
+  /// The people who have units, largest first.
+  final List<ServePersonView> people;
+
+  /// Units still without a person, over the whole sale.
+  final PlatformInt64 unassignedUnits;
+
+  /// Every unit of every line has a person.
+  final bool whole;
+
+  /// More than one person has units.
+  final bool split;
+
+  /// The person with the largest share (what the sale's `sold_by` is).
+  final String? lead;
+  final PlatformInt64 tipMinor;
+
+  /// The tip row: present when the sale is split AND has a tip.
+  final List<ServeTipView> tips;
+
+  /// The tip less what the row gives out: 0 when it adds up.
+  final PlatformInt64 tipsLeftMinor;
+
+  /// The tender may open: whole, and a shown tip row adds up.
+  final bool ready;
+
+  const ServeSplitView({
+    required this.lines,
+    required this.people,
+    required this.unassignedUnits,
+    required this.whole,
+    required this.split,
+    this.lead,
+    required this.tipMinor,
+    required this.tips,
+    required this.tipsLeftMinor,
+    required this.ready,
+  });
+
+  @override
+  int get hashCode =>
+      lines.hashCode ^
+      people.hashCode ^
+      unassignedUnits.hashCode ^
+      whole.hashCode ^
+      split.hashCode ^
+      lead.hashCode ^
+      tipMinor.hashCode ^
+      tips.hashCode ^
+      tipsLeftMinor.hashCode ^
+      ready.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ServeSplitView &&
+          runtimeType == other.runtimeType &&
+          lines == other.lines &&
+          people == other.people &&
+          unassignedUnits == other.unassignedUnits &&
+          whole == other.whole &&
+          split == other.split &&
+          lead == other.lead &&
+          tipMinor == other.tipMinor &&
+          tips == other.tips &&
+          tipsLeftMinor == other.tipsLeftMinor &&
+          ready == other.ready;
+}
+
+/// One person's part of the tip.
+class ServeTip {
+  final String userId;
+  final PlatformInt64 amountMinor;
+
+  const ServeTip({required this.userId, required this.amountMinor});
+
+  @override
+  int get hashCode => userId.hashCode ^ amountMinor.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ServeTip &&
+          runtimeType == other.runtimeType &&
+          userId == other.userId &&
+          amountMinor == other.amountMinor;
+}
+
+/// One person's part of the tip, named.
+class ServeTipView {
+  final String userId;
+  final String name;
+  final PlatformInt64 amountMinor;
+
+  const ServeTipView({
+    required this.userId,
+    required this.name,
+    required this.amountMinor,
+  });
+
+  @override
+  int get hashCode => userId.hashCode ^ name.hashCode ^ amountMinor.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ServeTipView &&
+          runtimeType == other.runtimeType &&
+          userId == other.userId &&
+          name == other.name &&
+          amountMinor == other.amountMinor;
+}
+
+/// Units of a line given to one person.
+class ServeUnits {
+  final String userId;
+  final PlatformInt64 units;
+
+  const ServeUnits({required this.userId, required this.units});
+
+  @override
+  int get hashCode => userId.hashCode ^ units.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ServeUnits &&
+          runtimeType == other.runtimeType &&
+          userId == other.userId &&
+          units == other.units;
+}
+
+/// A person's units on a line, named.
+class ServeUnitsView {
+  final String userId;
+  final String name;
+  final PlatformInt64 units;
+
+  const ServeUnitsView({
+    required this.userId,
+    required this.name,
+    required this.units,
+  });
+
+  @override
+  int get hashCode => userId.hashCode ^ name.hashCode ^ units.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ServeUnitsView &&
+          runtimeType == other.runtimeType &&
+          userId == other.userId &&
+          name == other.name &&
+          units == other.units;
+}
+
+/// What the Charge sheet (and the handover sheet) shows.
+class TellerPick {
+  /// A counter sale or a bill is asked at Charge: no tender until someone
+  /// is picked.
+  final bool required_;
+
+  /// An online order charged here is asked at Charge.
+  final bool requiredOnline;
+
+  /// Counter sales and dine-in rounds are named when they are handed over
+  /// (the order flow's handover sheet), not at Charge.
+  final bool atHandover;
+  final PickMode mode;
+
+  /// Focused: the people on shift; All: everyone.
+  final List<PickPerson> primary;
+
+  /// Focused: everyone else who can ring sales; All: empty.
+  final List<PickPerson> more;
+
+  const TellerPick({
+    required this.required_,
+    required this.requiredOnline,
+    required this.atHandover,
+    required this.mode,
+    required this.primary,
+    required this.more,
+  });
+
+  @override
+  int get hashCode =>
+      required_.hashCode ^
+      requiredOnline.hashCode ^
+      atHandover.hashCode ^
+      mode.hashCode ^
+      primary.hashCode ^
+      more.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TellerPick &&
+          runtimeType == other.runtimeType &&
+          required_ == other.required_ &&
+          requiredOnline == other.requiredOnline &&
+          atHandover == other.atHandover &&
+          mode == other.mode &&
+          primary == other.primary &&
+          more == other.more;
 }
 
 /// The tender screen's figures.

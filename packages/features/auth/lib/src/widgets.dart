@@ -33,17 +33,29 @@ const double _dotGlowBlur = 6;
 
 /// The natives' `PinPad`: 6 spring-animated dots over a 4×3 circular keypad.
 /// Forced LTR so the digit rows and dots keep phone/POS order in Arabic.
+///
+/// A keyboard types it too, through the app's one PIN keyboard handler
+/// ([MadarPinKeys]): digits (number row, keypad with Num Lock on or off,
+/// Arabic digits), Backspace or Delete, and Enter for [onEnter]. It listens
+/// to the keyboard itself, not through the focus, so a click elsewhere on the
+/// screen never leaves it deaf (owner, 2026-12-05: "typing on the keypad
+/// sometimes works sometimes doesn't"); a text field that has the focus keeps
+/// its keys.
 class PinPad extends StatelessWidget {
   /// Creates a PIN pad reflecting [pin].
   const PinPad({
     required this.pin,
     required this.onDigit,
     required this.onBackspace,
+    this.onEnter,
     this.maxLength = 6,
     this.keySize = Metrics.pinKey,
     this.enabled = true,
     super.key,
   });
+
+  /// Enter on a keyboard: submit a PIN too short to submit itself.
+  final VoidCallback? onEnter;
 
   /// False while the server's wrong-PIN delay runs: keys dim and ignore taps.
   final bool enabled;
@@ -72,44 +84,50 @@ class PinPad extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Directionality(
-      textDirection: TextDirection.ltr,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        spacing: Space.md,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(bottom: Space.sm),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: Space.lg,
-              children: [
-                for (var i = 0; i < maxLength; i++)
-                  _PinDot(filled: i < pin.length),
-              ],
-            ),
-          ),
-          for (final row in _rows)
-            Opacity(
-              opacity: enabled ? 1 : 0.4,
-              child: IgnorePointer(
-                ignoring: !enabled,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: _keyGap,
-                  children: [
-                    for (final key in row)
-                      _PinKey(
-                        glyph: key,
-                        size: keySize,
-                        onDigit: onDigit,
-                        onBackspace: onBackspace,
-                      ),
-                  ],
-                ),
+    return MadarPinKeys(
+      enabled: enabled,
+      onDigit: onDigit,
+      onBackspace: onBackspace,
+      onEnter: onEnter,
+      child: Directionality(
+        textDirection: TextDirection.ltr,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          spacing: Space.md,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(bottom: Space.sm),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: Space.lg,
+                children: [
+                  for (var i = 0; i < maxLength; i++)
+                    _PinDot(filled: i < pin.length),
+                ],
               ),
             ),
-        ],
+            for (final row in _rows)
+              Opacity(
+                opacity: enabled ? 1 : 0.4,
+                child: IgnorePointer(
+                  ignoring: !enabled,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: _keyGap,
+                    children: [
+                      for (final key in row)
+                        _PinKey(
+                          glyph: key,
+                          size: keySize,
+                          onDigit: onDigit,
+                          onBackspace: onBackspace,
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

@@ -27,6 +27,7 @@ import '../shared/menu_no_org.dart';
 import '../shared/menu_providers.dart';
 import '../shared/menu_queries.dart';
 import '../shared/menu_text.dart';
+import '../choices/choice_editor_dialog.dart';
 import 'group_editor_dialog.dart';
 import 'group_model.dart';
 import 'group_usage_dialog.dart';
@@ -106,26 +107,30 @@ class _GroupsPageState extends ConsumerState<GroupsPage> {
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
       final refetch = _listRefetcher(orgId);
-      await showGroupEditorDialog(
-        context,
-        orgId: orgId,
-        group: group,
-        usedOn: group == null
-            ? null
-            : ref.read(groupUsageProvider(group.id)).value?.length,
-        onManageItems: group == null
-            ? null
-            : () => showGroupUsageDialog(
-                context,
-                orgId: orgId,
-                group: group!,
-                readOnly: !canEdit,
-              ),
-        // The web's `onSaved`: the page's list refetches, even when the
-        // editor was closed while the save ran.
-        onSaved: (_) => refetch(),
-        readOnly: !canEdit,
-      );
+      if (canEdit) {
+        await showChoiceEditorDialog(context, choiceId: group?.id);
+        refetch();
+      } else {
+        // The choice editor has no read-only mode: a person who may not edit
+        // still reads the group in the old editor, read-only.
+        await showGroupEditorDialog(
+          context,
+          orgId: orgId,
+          group: group,
+          usedOn: group == null
+              ? null
+              : ref.read(groupUsageProvider(group.id)).value?.length,
+          onManageItems: group == null
+              ? null
+              : () => showGroupUsageDialog(
+                  context,
+                  orgId: orgId,
+                  group: group!,
+                  readOnly: true,
+                ),
+          readOnly: true,
+        );
+      }
       if (!mounted) return;
       _openFor = null;
       _closedFor = edit;
@@ -421,6 +426,21 @@ class _GroupRow extends ConsumerWidget {
               ? GroupBadgeVariant.filled
               : GroupBadgeVariant.secondary,
         ),
+        // The quiet mark on a dose group: "Dose 0–20 g".
+        if (g.amount case final rule?) ...[
+          DoseBadge(rule),
+          // An optional dose (untouched sells none) and its named stops.
+          if (rule.optional ?? false)
+            GroupBadge(
+              t('menu.dose.optional'),
+              variant: GroupBadgeVariant.outline,
+            ),
+          if ((rule.stops ?? const []).isNotEmpty)
+            GroupBadge(
+              t('menu.dose.stopsBadge', count: rule.stops!.length),
+              variant: GroupBadgeVariant.outline,
+            ),
+        ],
         GroupBadge(t('menu.groups.optionCount', count: g.options.length)),
         if (!g.isActive)
           GroupBadge(t('common.inactive'), variant: GroupBadgeVariant.outline),

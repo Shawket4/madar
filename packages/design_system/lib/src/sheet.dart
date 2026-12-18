@@ -10,6 +10,7 @@ import 'package:design_system/src/tokens/elevation.dart';
 import 'package:design_system/src/tokens/motion.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
+import 'package:flutter/services.dart';
 
 /// How tall the sheet card may grow — mirrors the natives' `SheetSize`
 /// (MadarSheet.kt / MadarSheet.swift). Fractions are of the available
@@ -42,8 +43,17 @@ enum SheetSize {
 /// the sheet is full width. The card slides in on the sheet spring while the
 /// scrim fades in over [MotionSpec.standardDuration].
 ///
+/// ON A TABLET AND ANYTHING BIGGER the same call opens a centred POP-UP
+/// instead: the card floats in the middle of the window on all four round
+/// corners, with no handle, fading and scaling in as the Charge pop-up does.
+/// It hugs its content when the sheet does, and is otherwise as tall as the
+/// window allows up to [popupMaxHeight]. A card rising from the bottom edge
+/// is a phone's gesture; on a wide screen it lands far from the hand and
+/// reads as a strip glued to the edge. Callers do not choose: the window
+/// does ([MadarLayout]).
+///
 /// Dismissal — tap the scrim, drag the handle down past 28% of the
-/// sheet height, press system back, or call
+/// sheet height (a phone), press Escape or system back, or call
 /// `Navigator.of(context).maybePop(result)` from the content — always
 /// animates the card out first; the route only completes (and the
 /// returned future resolves) after [MotionSpec.sheetDismissDelay], so
@@ -109,6 +119,12 @@ abstract final class MadarSheet {
     }
   }
 }
+
+/// The tallest a pop-up that does not hug its content may stand.
+const double popupMaxHeight = 760;
+
+/// The clear margin a pop-up keeps from every edge of the window.
+const double _popupMargin = Space.xl;
 
 /// What a sheet's card is filled with: the raised [surface] (default), or
 /// the page [ground] for content that is itself laid out like a page (the
@@ -227,6 +243,11 @@ const BorderRadius _cardRadius = BorderRadius.vertical(
   top: Radius.circular(Radii.sheet),
 );
 
+/// A pop-up floats: all four corners.
+const BorderRadius _popupRadius = BorderRadius.all(
+  Radius.circular(Radii.sheet),
+);
+
 class _MadarSheetPage<T> extends StatefulWidget {
   const _MadarSheetPage({required this.route});
 
@@ -299,10 +320,26 @@ class _MadarSheetPageState<T> extends State<_MadarSheetPage<T>>
     // Slide in on the sheet spring, fade the scrim in alongside.
     _slide.animateWith(SpringSimulation(MotionSpec.sheet, 1, 0, 0));
     _scrim.forward();
+    HardwareKeyboard.instance.addHandler(_onKey);
+  }
+
+  /// Escape closes the surface on top, as a tap on the scrim would. A
+  /// keyboard handler and not a shortcut: nothing in the card need hold the
+  /// focus for it to work.
+  bool _onKey(KeyEvent event) {
+    if (event is! KeyDownEvent ||
+        event.logicalKey != LogicalKeyboardKey.escape ||
+        _dismissing ||
+        !widget.route.isCurrent) {
+      return false;
+    }
+    _dismiss();
+    return true;
   }
 
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onKey);
     _popTimer?.cancel();
     _routeFade
       ..removeStatusListener(_onRouteStatus)
@@ -371,9 +408,14 @@ class _MadarSheetPageState<T> extends State<_MadarSheetPage<T>>
     _drag.animateWith(SpringSimulation(MotionSpec.sheet, _drag.value, 0, 0));
   }
 
-  Widget _buildCard(BuildContext context, MadarColors colors) {
+  Widget _buildCard(
+    BuildContext context,
+    MadarColors colors, {
+    required bool popup,
+  }) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final hug = widget.route.size == SheetSize.hug;
+    final radius = popup ? _popupRadius : _cardRadius;
 
     final card = DecoratedBox(
       decoration: BoxDecoration(
@@ -381,12 +423,12 @@ class _MadarSheetPageState<T> extends State<_MadarSheetPage<T>>
           MadarSheetTone.surface => colors.surface,
           MadarSheetTone.ground => colors.bg,
         },
-        borderRadius: _cardRadius,
+        borderRadius: radius,
         border: Border.all(color: colors.borderLight),
         boxShadow: MadarElevation.raised.shadows(colors, dark: dark),
       ),
       child: ClipRRect(
-        borderRadius: _cardRadius,
+        borderRadius: radius,
         // Material ancestor for the sheet's content — the route lives outside
         // any Scaffold, and sheet bodies contain TextFields/ink effects.
         child: Material(
@@ -394,33 +436,39 @@ class _MadarSheetPageState<T> extends State<_MadarSheetPage<T>>
           child: Column(
             mainAxisSize: hug ? MainAxisSize.min : MainAxisSize.max,
             children: [
-              // Grab handle — full-width drag strip.
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onVerticalDragUpdate: _handleDragUpdate,
-                onVerticalDragEnd: _handleDragEnd,
-                onVerticalDragCancel: _handleDragCancel,
-                child: Center(
-                  child: Padding(
-                    padding: const EdgeInsets.only(
-                      top: Space.md,
-                      bottom: Space.sm,
-                    ),
-                    child: SizedBox(
-                      width: _handleWidth,
-                      height: _handleHeight,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: colors.border,
-                          borderRadius: const BorderRadius.all(
-                            Radius.circular(Radii.pill),
+              // Grab handle — full-width drag strip. A pop-up has none:
+              // there is nowhere to drag it to.
+              if (!popup)
+                GestureDetector(
+                  key: const ValueKey('sheet-handle'),
+                  behavior: HitTestBehavior.opaque,
+                  onVerticalDragUpdate: _handleDragUpdate,
+                  onVerticalDragEnd: _handleDragEnd,
+                  onVerticalDragCancel: _handleDragCancel,
+                  child: Center(
+                    child: Padding(
+                      padding: const EdgeInsets.only(
+                        top: Space.md,
+                        bottom: Space.sm,
+                      ),
+                      child: SizedBox(
+                        width: _handleWidth,
+                        height: _handleHeight,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: colors.border,
+                            borderRadius: const BorderRadius.all(
+                              Radius.circular(Radii.pill),
+                            ),
                           ),
                         ),
                       ),
                     ),
                   ),
                 ),
-              ),
+              // What stood under the handle was laid out with its strip
+              // above it: a pop-up keeps a little of that air.
+              if (popup) const SizedBox(height: Space.md),
               if (hug)
                 Flexible(child: Builder(builder: widget.route.builder))
               else
@@ -441,6 +489,80 @@ class _MadarSheetPageState<T> extends State<_MadarSheetPage<T>>
     return ConstrainedBox(
       constraints: BoxConstraints(maxWidth: widget.route.maxWidth),
       child: SizedBox(width: double.infinity, child: sized),
+    );
+  }
+
+  /// The tablet presentation: the card centred in what the keyboard and the
+  /// safe area leave of the window, [_popupMargin] clear of every edge. It
+  /// fades and scales in on the same spring that slides the phone's sheet,
+  /// so presenting, dismissing and the dim's handoff are one code path.
+  Widget _buildPopup(
+    BuildContext context,
+    MadarColors colors,
+    BoxConstraints constraints,
+    String? dismissLabel,
+  ) {
+    final safe = MediaQuery.viewPaddingOf(context);
+    final bottom = math.max(_ownInset, safe.bottom);
+    final room = math.max<double>(
+      0,
+      constraints.maxHeight - safe.top - bottom - _popupMargin * 2,
+    );
+    _sheetHeight = widget.route.size == SheetSize.hug
+        ? room
+        : math.min(room, popupMaxHeight);
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: _handleScrimTap,
+            child: Semantics(
+              label: dismissLabel,
+              child: StackScrim(
+                claim: widget.route.scrimClaim,
+                opacity: _scrimVisible,
+              ),
+            ),
+          ),
+        ),
+        Padding(
+          padding: EdgeInsets.only(
+            top: safe.top + _popupMargin,
+            bottom: bottom + _popupMargin,
+            left: _popupMargin,
+            right: _popupMargin,
+          ),
+          child: Center(
+            child: AnimatedBuilder(
+              animation: _slide,
+              builder: (context, child) {
+                final away = _slide.value.clamp(0.0, 1.0);
+                return Opacity(
+                  opacity: 1 - away,
+                  child: Transform.scale(scale: 1 - 0.04 * away, child: child),
+                );
+              },
+              // The card stands clear of the notch and the home indicator
+              // already: content that pads itself for them must not again.
+              child: MediaQuery.removeViewPadding(
+                context: context,
+                removeTop: true,
+                removeBottom: true,
+                child: MediaQuery.removePadding(
+                  context: context,
+                  removeTop: true,
+                  removeBottom: true,
+                  child: Builder(
+                    builder: (context) =>
+                        _buildCard(context, colors, popup: true),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -466,6 +588,9 @@ class _MadarSheetPageState<T> extends State<_MadarSheetPage<T>>
       },
       child: LayoutBuilder(
         builder: (context, constraints) {
+          if (MadarLayout.of(context).isTablet) {
+            return _buildPopup(context, colors, constraints, dismissLabel);
+          }
           _sheetHeight =
               math.max(0, constraints.maxHeight - bottomInset) *
               widget.route.size.heightFraction;
@@ -510,7 +635,7 @@ class _MadarSheetPageState<T> extends State<_MadarSheetPage<T>>
                       ),
                       child: child,
                     ),
-                    child: _buildCard(context, colors),
+                    child: _buildCard(context, colors, popup: false),
                   ),
                 ),
               ),

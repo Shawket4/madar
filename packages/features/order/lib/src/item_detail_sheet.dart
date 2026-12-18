@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:app_core/app_core.dart';
 import 'package:design_system/design_system.dart';
@@ -133,9 +134,40 @@ class ItemConfigState {
     this.recipeLines = const [],
     this.committing = false,
     this.price,
+    this.doses = const [],
+    this.dialled = const {},
   });
 
   final String? size;
+
+  /// The item's doses for [size], as the core lists them: every stop a wheel
+  /// can rest on and where it starts. Empty for an item with no dose.
+  final List<ItemDoseView> doses;
+
+  /// The doses someone dialled: the dose's option id → the stop's ticks.
+  /// A dose not in here follows the size (the core's starting amount); an
+  /// OPTIONAL dose not in here is untouched, and is not sold at all.
+  final Map<String, int> dialled;
+
+  /// What a dose's wheel rests on: the dialled stop, else the core's start
+  /// for the size. A dose dialled at one size and carried to a size with a
+  /// lower ceiling rests on that size's last stop, which is what the core
+  /// sells for it.
+  int doseTicks(ItemDoseView dose) {
+    final ticks = dialled[dose.optionId];
+    if (ticks == null) return dose.startTicks;
+    if (dose.stops.isEmpty) return ticks;
+    final most = dose.stops.last.ticks;
+    return ticks > most ? most : ticks;
+  }
+
+  /// The dialled doses, as the core takes them. One nobody touched is not
+  /// sent: the core makes it at the size's own amount (an optional one: not
+  /// at all).
+  List<DoseSelection> get selectedDoses => [
+    for (final entry in dialled.entries)
+      DoseSelection(optionId: entry.key, ticks: entry.value),
+  ];
 
   /// groupId → addonId (single-select groups).
   final Map<String, String> single;
@@ -180,6 +212,8 @@ class ItemConfigState {
     List<ComputedRecipeLineView>? recipeLines,
     bool? committing,
     LinePreviewView? price,
+    List<ItemDoseView>? doses,
+    Map<String, int>? dialled,
   }) => ItemConfigState(
     size: identical(size, _unset) ? this.size : size as String?,
     single: single ?? this.single,
@@ -191,6 +225,8 @@ class ItemConfigState {
     recipeLines: recipeLines ?? this.recipeLines,
     committing: committing ?? this.committing,
     price: price ?? this.price,
+    doses: doses ?? this.doses,
+    dialled: dialled ?? this.dialled,
   );
 
   static const Object _unset = Object();
@@ -223,7 +259,40 @@ class ItemConfigNotifier extends Notifier<ItemConfigState> {
   /// Begin pricing — the sheet calls this once it is up.
   Future<void> startPricing() {
     _pricing = true;
+    unawaited(refreshDoses());
     return refreshPrice();
+  }
+
+  int _doseSeq = 0;
+
+  /// Ask the core for the item's doses at the chosen size: the wheels and
+  /// where each starts. Sequenced like the price. A combo pick has none: the
+  /// combo makes its drinks at the size's own amount.
+  Future<void> refreshDoses() async {
+    if (_disposed || !_pricing || arg.pick != null) return;
+    final seq = ++_doseSeq;
+    final doses = await ref
+        .read(orderProvider.notifier)
+        .loadItemDoses(arg.item.id, sizeLabel: state.size);
+    if (_disposed || seq != _doseSeq) return;
+    state = state.copyWith(doses: doses);
+  }
+
+  /// The wheel came to rest on a stop: that dose is dialled from now on, and
+  /// no longer follows the size.
+  void dial(ItemDoseView dose, int ticks) {
+    state = state.copyWith(dialled: {...state.dialled, dose.optionId: ticks});
+    _maybeRefreshRecipe();
+    unawaited(refreshPrice());
+  }
+
+  /// An optional dose back to untouched: nothing is sent for it and the
+  /// drink is rung without it (no line, not even "none").
+  void undial(ItemDoseView dose) {
+    if (!state.dialled.containsKey(dose.optionId)) return;
+    state = state.copyWith(dialled: {...state.dialled}..remove(dose.optionId));
+    _maybeRefreshRecipe();
+    unawaited(refreshPrice());
   }
 
   /// Re-price the selection through the core. Sequenced: a slow answer for
@@ -238,6 +307,7 @@ class ItemConfigNotifier extends Notifier<ItemConfigState> {
           itemId: arg.item.id,
           sizeLabel: s.size,
           addons: s.selectedAddons,
+          doses: s.selectedDoses,
           optionalIds: s.optionals.toList(growable: false),
           qty: s.qty,
         );
@@ -371,6 +441,7 @@ class ItemConfigNotifier extends Notifier<ItemConfigState> {
     final item = args.item;
     final single = <String, String>{};
     final multi = <String, Map<String, int>>{};
+    final dialled = <String, int>{};
     var optionals = const <String>{};
     // Several sizes: none until the teller picks one (owner, 2026-10-08).
     var size = sizeMustBePicked(item) ? null : baseSizeLabel(item);
@@ -403,6 +474,12 @@ class ItemConfigNotifier extends Notifier<ItemConfigState> {
       }
       optionals = editLine.optionals.map((o) => o.optionalFieldId).toSet();
       qty = editLine.qty < 1 ? 1 : editLine.qty;
+      // A dose someone dialled stays where it was; one that was the size's
+      // own amount (the core marks which) follows the size again.
+      for (final a in editLine.addons) {
+        final dose = a.dose;
+        if (dose != null && dose.dialled) dialled[a.addonItemId] = dose.ticks;
+      }
     } else {
       _seedDefaultMilk(args, single);
     }
@@ -412,12 +489,16 @@ class ItemConfigNotifier extends Notifier<ItemConfigState> {
       multi: multi,
       optionals: pick?.optionalFieldIds.toSet() ?? optionals,
       qty: qty,
+      dialled: dialled,
     );
   }
 
   // ── mutations ────────────────────────────────────────────────────────────
   void selectSize(String label) {
     state = state.copyWith(size: label);
+    // A dose nobody dialled starts again at the new size's amount: the core
+    // says where.
+    unawaited(refreshDoses());
     _maybeRefreshRecipe();
     unawaited(refreshPrice());
   }
@@ -542,6 +623,7 @@ class ItemConfigNotifier extends Notifier<ItemConfigState> {
       multi: multi,
       optionals: last.optionalFieldIds.toSet(),
     );
+    unawaited(refreshDoses());
     _maybeRefreshRecipe();
     unawaited(refreshPrice());
   }
@@ -569,6 +651,7 @@ class ItemConfigNotifier extends Notifier<ItemConfigState> {
           itemId: arg.item.id,
           sizeLabel: state.size,
           addons: state.selectedAddons,
+          doses: state.selectedDoses,
           optionalIds: state.optionals.toList(growable: false),
         );
     if (_disposed) return;
@@ -589,6 +672,7 @@ class ItemConfigNotifier extends Notifier<ItemConfigState> {
           itemId: arg.item.id,
           sizeLabel: state.size,
           addons: state.selectedAddons,
+          doses: state.selectedDoses,
           optionalIds: state.optionals.toList(growable: false),
           qty: state.qty,
           notes: notes,
@@ -688,7 +772,15 @@ class _ItemDetailSheetState extends ConsumerState<ItemDetailSheet> {
       _claimKeys();
     });
     FocusManager.instance.addListener(_reclaimKeys);
+    // On a computer the keys come from the keyboard itself: the focus can
+    // rest elsewhere there (see [madarKeysAreFor]). Elsewhere, through it.
+    if (madarOnDesktop) HardwareKeyboard.instance.addHandler(_onHardwareKey);
   }
+
+  bool _onHardwareKey(KeyEvent event) =>
+      mounted &&
+      madarKeysAreFor(context, _keys) &&
+      _onKey(_keys, event) == KeyEventResult.handled;
 
   late final ItemSheetArgs _args = ItemSheetArgs(
     item: widget.item,
@@ -721,9 +813,17 @@ class _ItemDetailSheetState extends ConsumerState<ItemDetailSheet> {
 
   MenuItemView get _item => widget.item;
 
+  /// Whether the recipe preview can show anything for this item: lines on
+  /// its sizes, or on an option offered on it (the core's rule). Asked once:
+  /// the item does not change under an open sheet.
+  late final bool _hasRecipeLines = ref
+      .read(bridgeProvider)
+      .itemHasRecipeLines(itemId: widget.item.id);
+
   @override
   void dispose() {
     FocusManager.instance.removeListener(_reclaimKeys);
+    HardwareKeyboard.instance.removeHandler(_onHardwareKey);
     _flashTimer?.cancel();
     _keys.dispose();
     _notes.dispose();
@@ -977,9 +1077,12 @@ class _ItemDetailSheetState extends ConsumerState<ItemDetailSheet> {
     required bool showAll,
   }) {
     // Default view: the core's groups verbatim (single source of truth for
-    // allowlist, constraints and swap pricing). "Show all" falls through to
-    // the local full-catalog derivation below.
-    if (!showAll && widget.groups.isNotEmpty) return _fromCoreGroups(bridge);
+    // allowlist, constraints and swap pricing), EMPTY INCLUDED: an item with
+    // nothing attached offers nothing. Falling through on an empty list drew
+    // every add-on of the base types on a drink with no choices at all (a
+    // lemonade opened with the shop's coffee and extras; Sash, 2026-12-04).
+    // Only "Show all" reaches the local full-catalog derivation below.
+    if (!showAll) return _fromCoreGroups(bridge);
     final groups = <AddonGroup>[];
     final slotTypes = _item.addonSlots.map((s) => s.addonType).toSet();
     for (final slot in _item.addonSlots) {
@@ -1273,11 +1376,13 @@ class _ItemDetailSheetState extends ConsumerState<ItemDetailSheet> {
 
   /// The keys (see [_keys]) around the sheet itself.
   @override
-  Widget build(BuildContext context) =>
-      Focus(focusNode: _keys, onKeyEvent: _onKey, child: _sheet(context));
+  Widget build(BuildContext context) => Focus(
+    focusNode: _keys,
+    onKeyEvent: madarOnDesktop ? null : _onKey,
+    child: _sheet(context),
+  );
 
   Widget _sheet(BuildContext context) {
-    final colors = context.madarColors;
     final bridge = ref.bridge;
     final currency = ref.watch(orderProvider.select((s) => s.currency));
     final config = ref.watch(itemConfigProvider(_args));
@@ -1290,13 +1395,15 @@ class _ItemDetailSheetState extends ConsumerState<ItemDetailSheet> {
     final groups = orderGroupsForSheet(
       _buildGroups(bridge, addonsByType, showAll: config.showAll),
     );
-    final slotTypes = _item.addonSlots.map((s) => s.addonType).toSet();
-    // True when "Show all" would reveal more than the default view.
-    final hasMore =
-        _item.allowedAddonIds.isNotEmpty ||
-        addonsByType.keys.any(
-          (t) => !slotTypes.contains(t) && !_baseTypes.contains(t),
-        );
+    // True when "Show all" would reveal more than the default view: the shop
+    // has an add-on the item's own groups do not offer. A dose's option is
+    // never one of them: it is dialled on its wheel, not ticked.
+    final assigned = {
+      for (final g in _fromCoreGroups(bridge))
+        for (final a in g.addons) a.addonItemId,
+      for (final d in config.doses) d.optionId,
+    };
+    final hasMore = widget.addons.any((a) => !assigned.contains(a.addonItemId));
 
     // Pricing — the core's, for exactly this selection (swap families
     // collapsed the way the cart will collapse them). Until the first answer
@@ -1345,225 +1452,509 @@ class _ItemDetailSheetState extends ConsumerState<ItemDetailSheet> {
       onMeal: () => unawaited(_makeItAMeal(config)),
     );
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        ItemSheetHeader(
-          title: _item.name,
-          description: _item.description,
-          totalMinor: picking ? null : headerTotal,
-          currency: currency,
-          showRecipe: config.showRecipe,
-          onToggleRecipe: _item.recipes.isNotEmpty
-              ? notifier.toggleRecipe
-              : null,
-          bottom: extras.isEmpty ? null : extras,
-        ),
-        // Hug content when it fits (short sheet for a sparse item); scroll
-        // when the options overflow — the footer stays pinned + visible.
-        // In a panel (the Sell screen's Fast mode) the body fills it instead, so
-        // the footer sits at the panel's foot, not under the last group.
-        Flexible(
-          fit: MadarPanelHost.isPanelPage(context)
-              ? FlexFit.tight
-              : FlexFit.loose,
-          child: ColoredBox(
-            color: colors.surfaceAlt,
-            child: SingleChildScrollView(
-              padding: const EdgeInsetsDirectional.only(
-                start: Space.xl,
-                end: Space.xl,
-                top: Space.lg,
-                bottom: Space.sm,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
+    return ItemSheetFrame(
+      header: ItemSheetHeader(
+        title: _item.name,
+        description: _item.description,
+        totalMinor: picking ? null : headerTotal,
+        currency: currency,
+        showRecipe: config.showRecipe,
+        onToggleRecipe: _hasRecipeLines ? notifier.toggleRecipe : null,
+        bottom: extras.isEmpty ? null : extras,
+      ),
+      footerKey: _footerKey,
+      body: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // The header recipe button reveals this with a gentle
+          // expand/collapse (AnimatedSize) instead of an instant pop.
+          AnimatedSize(
+            duration: MotionSpec.gentleDuration,
+            curve: MotionSpec.gentleCurve,
+            alignment: AlignmentDirectional.topStart,
+            child: config.showRecipe && config.recipeLines.isNotEmpty
+                ? Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      MadarSectionHeader(text: bridge.tr(key: 'order.recipe')),
+                      const SizedBox(height: Space.sm),
+                      for (final line in config.recipeLines) ...[
+                        _RecipeRow(line: line),
+                        const SizedBox(height: Space.sm),
+                      ],
+                      const SizedBox(height: Space.xs),
+                    ],
+                  )
+                // The recipe is asked for and nothing is picked yet: this
+                // drink's ingredients come only from its choice (a Pepsi's
+                // "Pepsi Type"). A word, never an empty section.
+                : config.showRecipe && _item.recipes.isEmpty
+                ? Column(
+                    key: const ValueKey('item-recipe-pick-hint'),
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      MadarSectionHeader(text: bridge.tr(key: 'order.recipe')),
+                      const SizedBox(height: Space.sm),
+                      Text(
+                        bridge.tr(key: 'order.recipe_pick_hint'),
+                        style: MadarType.body.copyWith(
+                          color: context.madarColors.textMuted,
+                        ),
+                      ),
+                      const SizedBox(height: Space.md),
+                    ],
+                  )
+                : const SizedBox(width: double.infinity),
+          ),
+          // A single `one_size` is a placeholder the dashboard needs so
+          // a recipe has a column to hang on — never a choice to make.
+          if (!picking && _hasSizeChoice(_item.sizes)) ...[
+            MadarSectionHeader(text: bridge.tr(key: 'order.size')),
+            const SizedBox(height: Space.sm),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
                 children: [
-                  // The header recipe button reveals this with a gentle
-                  // expand/collapse (AnimatedSize) instead of an instant pop.
-                  AnimatedSize(
-                    duration: MotionSpec.gentleDuration,
-                    curve: MotionSpec.gentleCurve,
-                    alignment: AlignmentDirectional.topStart,
-                    child: config.showRecipe && config.recipeLines.isNotEmpty
-                        ? Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              MadarSectionHeader(
-                                text: bridge.tr(key: 'order.recipe'),
-                              ),
-                              const SizedBox(height: Space.sm),
-                              for (final line in config.recipeLines) ...[
-                                _RecipeRow(line: line),
-                                const SizedBox(height: Space.sm),
-                              ],
-                              const SizedBox(height: Space.xs),
-                            ],
-                          )
-                        : const SizedBox(width: double.infinity),
-                  ),
-                  // A single `one_size` is a placeholder the dashboard needs so
-                  // a recipe has a column to hang on — never a choice to make.
-                  if (!picking && _hasSizeChoice(_item.sizes)) ...[
-                    MadarSectionHeader(text: bridge.tr(key: 'order.size')),
-                    const SizedBox(height: Space.sm),
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        children: [
-                          for (final size in _item.sizes) ...[
-                            ItemSheetChip(
-                              label: size.label,
-                              sub: Money.format(
-                                size.priceMinor,
-                                currency: currency,
-                                locale: MadarFormat.localeOf(context),
-                              ),
-                              active: config.size == size.label,
-                              onTap: () => notifier.selectSize(size.label),
-                            ),
-                            const SizedBox(width: Space.sm),
-                          ],
-                        ],
+                  for (final size in _item.sizes) ...[
+                    ItemSheetChip(
+                      label: size.label,
+                      sub: Money.format(
+                        size.priceMinor,
+                        currency: currency,
+                        locale: MadarFormat.localeOf(context),
                       ),
+                      active: config.size == size.label,
+                      onTap: () => notifier.selectSize(size.label),
                     ),
-                    const SizedBox(height: Space.md),
+                    const SizedBox(width: Space.sm),
                   ],
-                  for (final g in groups) ...[
-                    KeyedSubtree(
-                      // Where a guided sheet scrolls to.
-                      key: _groupKey(g.id),
-                      // Fast mode: the Extras group is a step, a row that
-                      // opens every extra on a page of its own (extras_page).
-                      child: _guided && opensAsExtrasPage(g)
-                          ? ExtrasStepRow(
-                              key: ValueKey(g.id),
-                              args: _args,
-                              group: g,
-                              currency: currency,
-                              charged: _charged,
-                              highlighted: _flash == g.id,
-                            )
-                          : ItemSheetGroupCard(
-                              // Stable identity: the "show all" toggle inserts /
-                              // removes groups, and each card carries its own
-                              // search-field state.
-                              key: ValueKey(g.id),
-                              group: g,
-                              currency: currency,
-                              charged: _charged,
-                              selectedSingle: config.single[g.id],
-                              selectedMulti: config.multi[g.id] ?? const {},
-                              // Flashed by Fast mode's guide, or by Enter.
-                              highlighted: _flash == g.id,
-                              onToggleSingle: (id) {
-                                notifier.toggleSingle(g, id);
-                                _answered(g);
-                              },
-                              onToggleMulti: (id) =>
-                                  notifier.toggleMulti(g, id),
-                              onInc: (id) => notifier.incMulti(g, id),
-                              onDec: (id) => notifier.decMulti(g, id),
-                            ),
-                    ),
-                    const SizedBox(height: Space.md),
-                  ],
-                  if (hasMore)
-                    _ShowAllToggle(
-                      showAll: config.showAll,
-                      label: bridge.tr(
-                        key: config.showAll
-                            ? 'order.show_assigned_addons'
-                            : 'order.show_all_addons',
-                      ),
-                      onToggle: notifier.toggleShowAll,
-                    ),
-                  _OptionalsSection(
-                    currency: currency,
-                    fields: _item.optionalFields
-                        .where((f) => f.isActive)
-                        .toList(growable: false),
-                    selected: config.optionals,
-                    onToggle: notifier.toggleOptional,
-                  ),
-                  // How it's made — after the choices, not hidden behind the
-                  // amounts toggle, and shown for an item with steps but no
-                  // costed recipe. Animations were cached by the last sync.
-                  if (_item.recipeSteps.isNotEmpty) ...[
-                    MadarSectionHeader(text: bridge.tr(key: 'order.steps')),
-                    const SizedBox(height: Space.sm),
-                    _StepList(steps: _item.recipeSteps),
-                    const SizedBox(height: Space.lg),
-                  ],
-                  // Editing a line of the cart: its recipe card (ingredients
-                  // for one and these steps) to the kitchen, from where the
-                  // recipe is being read. It prints the line as it is in the
-                  // cart — what the kitchen is making.
-                  if (widget.editLine case final line?
-                      when widget.pick == null &&
-                          (_item.recipes.isNotEmpty ||
-                              _item.recipeSteps.isNotEmpty)) ...[
-                    MadarButton(
-                      key: const ValueKey('item-send-recipe'),
-                      label: orderWord(bridge, 'sell.send_recipe'),
-                      glyph: MadarGlyph.list,
-                      variant: MadarButtonVariant.secondary,
-                      size: MadarButtonSize.compact,
-                      onTap: () => unawaited(
-                        ref
-                            .read(orderProvider.notifier)
-                            .printRecipeChit(line, tableId: widget.tableId),
-                      ),
-                    ),
-                    const SizedBox(height: Space.lg),
-                  ],
-                  MadarSectionHeader(text: bridge.tr(key: 'order.notes')),
-                  const SizedBox(height: Space.sm),
-                  MadarField(
-                    controller: _notes,
-                    placeholder: bridge.tr(key: 'sell.item_note_hint'),
-                    kind: MadarFieldKind.note,
-                    icon: 'text.bubble',
-                  ),
                 ],
               ),
             ),
-          ),
-        ),
-        KeyedSubtree(
-          key: _footerKey,
-          child: ItemSheetFooter(
-            summary: _summaryLine(price, groups, config, notifier),
-            // Pick mode's figure is the extras only; the combo prices the rest.
-            breakdown: picking ? null : price,
+            const SizedBox(height: Space.md),
+          ],
+          // Under the size, each dose the core lists: the amount the
+          // teller dials for this drink.
+          for (final dose in config.doses) ...[
+            ItemDoseDial(
+              key: ValueKey('dose:${dose.groupId}'),
+              dose: dose,
+              ticks: config.doseTicks(dose),
+              dialled: config.dialled.containsKey(dose.optionId),
+              notSetLabel: bridge.tr(key: 'order.dose_not_set'),
+              clearLabel: bridge.tr(key: 'order.dose_clear'),
+              onDialled: (ticks) => notifier.dial(dose, ticks),
+              onCleared: () => notifier.undial(dose),
+            ),
+            const SizedBox(height: Space.md),
+          ],
+          for (final g in groups) ...[
+            KeyedSubtree(
+              // Where a guided sheet scrolls to.
+              key: _groupKey(g.id),
+              // Fast mode: the Extras group is a step, a row that
+              // opens every extra on a page of its own (extras_page).
+              child: _guided && opensAsExtrasPage(g)
+                  ? ExtrasStepRow(
+                      key: ValueKey(g.id),
+                      args: _args,
+                      group: g,
+                      currency: currency,
+                      charged: _charged,
+                      highlighted: _flash == g.id,
+                    )
+                  : ItemSheetGroupCard(
+                      alone: groups.length == 1,
+                      // Stable identity: the "show all" toggle inserts /
+                      // removes groups, and each card carries its own
+                      // search-field state.
+                      key: ValueKey(g.id),
+                      group: g,
+                      currency: currency,
+                      charged: _charged,
+                      selectedSingle: config.single[g.id],
+                      selectedMulti: config.multi[g.id] ?? const {},
+                      // Flashed by Fast mode's guide, or by Enter.
+                      highlighted: _flash == g.id,
+                      onToggleSingle: (id) {
+                        notifier.toggleSingle(g, id);
+                        _answered(g);
+                      },
+                      onToggleMulti: (id) => notifier.toggleMulti(g, id),
+                      onInc: (id) => notifier.incMulti(g, id),
+                      onDec: (id) => notifier.decMulti(g, id),
+                    ),
+            ),
+            const SizedBox(height: Space.md),
+          ],
+          if (hasMore)
+            _ShowAllToggle(
+              showAll: config.showAll,
+              label: bridge.tr(
+                key: config.showAll
+                    ? 'order.show_assigned_addons'
+                    : 'order.show_all_addons',
+              ),
+              onToggle: notifier.toggleShowAll,
+            ),
+          _OptionalsSection(
             currency: currency,
-            totalMinor: picking ? (price?.extrasMinor ?? 0) : footerPrice,
-            totalLabel: picking ? bridge.tr(key: 'combo.extras') : null,
-            showQty: !picking,
-            label: picking && canAdd
-                ? bridge.tr(key: 'combo.done')
-                : footerLabel,
-            canAdd: canAdd,
-            loading: config.committing,
-            qty: config.qty,
-            onDec: () => notifier.setQty(config.qty - 1),
-            onInc: () => notifier.setQty(config.qty + 1),
-            onCommit: () => unawaited(_commit(config)),
-            // Fast mode: Add says it is ready once every required group is
-            // answered, and "Choose X" shows where X is.
-            emphasize: guided && canAdd && groups.any((g) => g.isRequired),
-            onTapDisabled: guided && firstUnsatisfied != null
-                ? () => _guideTo(firstUnsatisfied)
-                : null,
-            // Long-press adds and keeps the sheet up; a fresh add only.
-            onCommitHold: picking || widget.editLine != null
-                ? null
-                : () => unawaited(_commit(config, stay: true)),
+            fields: _item.optionalFields
+                .where((f) => f.isActive)
+                .toList(growable: false),
+            selected: config.optionals,
+            onToggle: notifier.toggleOptional,
           ),
+          // How it's made — after the choices, not hidden behind the
+          // amounts toggle, and shown for an item with steps but no
+          // costed recipe. Animations were cached by the last sync.
+          if (_item.recipeSteps.isNotEmpty) ...[
+            MadarSectionHeader(text: bridge.tr(key: 'order.steps')),
+            const SizedBox(height: Space.sm),
+            _StepList(steps: _item.recipeSteps),
+            const SizedBox(height: Space.lg),
+          ],
+          // Editing a line of the cart: its recipe card (ingredients
+          // for one and these steps) to the kitchen, from where the
+          // recipe is being read. It prints the line as it is in the
+          // cart — what the kitchen is making.
+          // The line as it stands in the cart: its own computed recipe (its
+          // picked options included) or its item's steps, by the core's rule.
+          if (widget.editLine case final line?
+              when widget.pick == null &&
+                  ref.read(bridgeProvider).cartLineHasRecipe(line: line)) ...[
+            MadarButton(
+              key: const ValueKey('item-send-recipe'),
+              label: orderWord(bridge, 'sell.send_recipe'),
+              glyph: MadarGlyph.list,
+              variant: MadarButtonVariant.secondary,
+              size: MadarButtonSize.compact,
+              onTap: () => unawaited(
+                ref
+                    .read(orderProvider.notifier)
+                    .printRecipeChit(line, tableId: widget.tableId),
+              ),
+            ),
+            const SizedBox(height: Space.lg),
+          ],
+          MadarSectionHeader(text: bridge.tr(key: 'order.notes')),
+          const SizedBox(height: Space.sm),
+          MadarField(
+            controller: _notes,
+            placeholder: bridge.tr(key: 'sell.item_note_hint'),
+            kind: MadarFieldKind.note,
+            icon: 'text.bubble',
+          ),
+        ],
+      ),
+      footer: ({required compact}) => ItemSheetFooter(
+        compact: compact,
+        summary: _summaryLine(price, groups, config, notifier),
+        // Pick mode's figure is the extras only; the combo prices the rest.
+        breakdown: picking ? null : price,
+        currency: currency,
+        totalMinor: picking ? (price?.extrasMinor ?? 0) : footerPrice,
+        totalLabel: picking ? bridge.tr(key: 'combo.extras') : null,
+        showQty: !picking,
+        label: picking && canAdd ? bridge.tr(key: 'combo.done') : footerLabel,
+        canAdd: canAdd,
+        loading: config.committing,
+        qty: config.qty,
+        onDec: () => notifier.setQty(config.qty - 1),
+        onInc: () => notifier.setQty(config.qty + 1),
+        onCommit: () => unawaited(_commit(config)),
+        // Fast mode: Add says it is ready once every required group is
+        // answered, and "Choose X" shows where X is.
+        emphasize: guided && canAdd && groups.any((g) => g.isRequired),
+        onTapDisabled: guided && firstUnsatisfied != null
+            ? () => _guideTo(firstUnsatisfied)
+            : null,
+        // Long-press adds and keeps the sheet up; a fresh add only.
+        onCommitHold: picking || widget.editLine != null
+            ? null
+            : () => unawaited(_commit(config, stay: true)),
+      ),
+    );
+  }
+}
+
+// ── A dose's wheel ─────────────────────────────────────────────────────────────
+
+/// One dose of the item (a coffee dose in grams, a sugar in teaspoons): its
+/// name, the shop's named stops as chips that jump the wheel ("Mazboot"), and
+/// a wheel over the stops the core listed. The wheel shows the core's labels
+/// and reports the core's ticks back; nothing here works an amount out.
+///
+/// An OPTIONAL dose starts untouched ("Not set"): the wheel is dimmed and
+/// nothing is sent until a chip or the wheel dials it; "Clear" takes it back.
+class ItemDoseDial extends StatelessWidget {
+  const ItemDoseDial({
+    required this.dose,
+    required this.ticks,
+    required this.onDialled,
+    this.dialled = true,
+    this.notSetLabel = '',
+    this.clearLabel = '',
+    this.onCleared,
+    super.key,
+  });
+
+  /// The dose as the core lists it for the chosen size.
+  final ItemDoseView dose;
+
+  /// The stop the wheel rests on (one of the dose's stops).
+  final int ticks;
+
+  /// Someone dialled this dose (else it follows the size, or, optional, is
+  /// untouched).
+  final bool dialled;
+
+  /// The words for an untouched optional dose, and for taking it back.
+  final String notSetLabel;
+  final String clearLabel;
+
+  /// The wheel came to rest on another stop, or a chip was tapped: its ticks.
+  final ValueChanged<int> onDialled;
+
+  /// "Clear" on an optional dose: back to untouched.
+  final VoidCallback? onCleared;
+
+  @override
+  Widget build(BuildContext context) {
+    final stops = dose.stops;
+    if (stops.isEmpty) return const SizedBox.shrink();
+    final at = stops.indexWhere((s) => s.ticks == ticks);
+    final untouched = dose.optional && !dialled;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        MadarSectionHeader(
+          text: dose.name,
+          trailing: !dose.optional
+              ? null
+              : untouched
+              ? Text(
+                  notSetLabel,
+                  key: ValueKey('dose-not-set:${dose.groupId}'),
+                  style: MadarType.body.copyWith(
+                    color: context.madarColors.textMuted,
+                  ),
+                )
+              : MadarButton(
+                  key: ValueKey('dose-clear:${dose.groupId}'),
+                  label: clearLabel,
+                  variant: MadarButtonVariant.ghost,
+                  size: MadarButtonSize.compact,
+                  onTap: onCleared ?? () {},
+                ),
+        ),
+        if (dose.namedStops.isNotEmpty) ...[
+          const SizedBox(height: Space.sm),
+          DoseStopRow(
+            groupId: dose.groupId,
+            stops: dose.namedStops,
+            selectedTicks: untouched ? null : ticks,
+            onTap: onDialled,
+          ),
+        ],
+        const SizedBox(height: Space.sm),
+        // Untouched, a tap on the wheel dials where it rests (an explicit
+        // amount at the opening stop, with no chip there to tap). The tap
+        // layer sits above the wheel, which still turns under a drag.
+        Stack(
+          children: [
+            Opacity(
+              opacity: untouched ? 0.45 : 1,
+              child: MadarWheel(
+                labels: [for (final s in stops) s.label],
+                // A stop the core does not list (a rule edited since) rests
+                // on the first: the core holds whatever is sent to its range.
+                index: at < 0 ? 0 : at,
+                suffix: dose.unit,
+                semanticLabel: dose.name,
+                onChanged: (i) => onDialled(stops[i].ticks),
+              ),
+            ),
+            if (untouched)
+              Positioned.fill(
+                child: GestureDetector(
+                  key: ValueKey('dose-wheel-tap:${dose.groupId}'),
+                  behavior: HitTestBehavior.translucent,
+                  onTap: () => onDialled(stops[at < 0 ? 0 : at].ticks),
+                ),
+              ),
+          ],
         ),
       ],
+    );
+  }
+}
+
+/// A dose's named stops ("Sada", "Mazboot"…), ONE row: chips of one width
+/// that share the sheet's width, each the sheet's own option chip (outlined
+/// on the sunk grey when unpicked, filled with the accent when picked). The
+/// name sits over its amount in the till's language, as the core words them
+/// ("مظبوط" over "1 معلقة" on an Arabic till), in reading order (right to left
+/// in Arabic). A name too wide for its share is scaled down a little; when
+/// even that does not fit, the row scrolls sideways with an inset instead.
+/// Never a wrap: a stop alone on a second line reads as a different thing.
+class DoseStopRow extends StatelessWidget {
+  const DoseStopRow({
+    required this.groupId,
+    required this.stops,
+    required this.selectedTicks,
+    required this.onTap,
+    super.key,
+  });
+
+  final String groupId;
+  final List<DoseNamedStopView> stops;
+
+  /// The picked stop's ticks; `null` when none is (an untouched dose, or a
+  /// dial resting between stops).
+  final int? selectedTicks;
+  final ValueChanged<int> onTap;
+
+  /// Between two chips.
+  static const double gap = Space.sm;
+
+  /// The narrowest a chip may be and still take a thumb.
+  static const double minChipWidth = 64;
+
+  /// How far a name may be scaled down to keep the row in one line.
+  static const double minScale = 0.8;
+
+  static final TextStyle _amountText = MadarType.bodySm;
+
+  /// The widest name or amount, laid out as the chip lays it out.
+  double _widest(BuildContext context) {
+    final scaler = MediaQuery.textScalerOf(context);
+    final direction = Directionality.of(context);
+    var widest = 0.0;
+    for (final s in stops) {
+      for (final (text, style) in [
+        (s.label, _chipText),
+        (s.amountLabel, _amountText),
+      ]) {
+        final painter = TextPainter(
+          text: TextSpan(text: text, style: style),
+          textDirection: direction,
+          textScaler: scaler,
+          maxLines: 1,
+        )..layout();
+        if (painter.width > widest) widest = painter.width;
+        painter.dispose();
+      }
+    }
+    return widest;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, box) {
+        final n = stops.length;
+        // The chip's padding and border around its widest line.
+        final natural = _widest(context) + 2 * Space.sm + 2;
+        final share = (box.maxWidth - gap * (n - 1)) / n;
+        final fits = share >= minChipWidth && share >= natural * minScale;
+        Widget chip(DoseNamedStopView stop) => _DoseStopChip(
+          key: ValueKey('dose-stop:$groupId:${stop.ticks}'),
+          label: stop.label,
+          amount: stop.amountLabel,
+          selected: stop.ticks == selectedTicks,
+          onTap: () => onTap(stop.ticks),
+        );
+        if (fits) {
+          return Row(
+            key: ValueKey('dose-stops-row:$groupId'),
+            children: [
+              for (final (i, stop) in stops.indexed) ...[
+                if (i > 0) const SizedBox(width: gap),
+                Expanded(child: chip(stop)),
+              ],
+            ],
+          );
+        }
+        final width = natural < minChipWidth ? minChipWidth : natural;
+        return SingleChildScrollView(
+          key: ValueKey('dose-stops-scroll:$groupId'),
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsetsDirectional.only(end: Space.lg),
+          child: Row(
+            children: [
+              for (final (i, stop) in stops.indexed) ...[
+                if (i > 0) const SizedBox(width: gap),
+                SizedBox(width: width, child: chip(stop)),
+              ],
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// One named stop: the sheet's option chip ([_optionChipDecoration]), its
+/// name over its amount, both centred.
+class _DoseStopChip extends StatelessWidget {
+  const _DoseStopChip({
+    required this.label,
+    required this.amount,
+    required this.selected,
+    required this.onTap,
+    super.key,
+  });
+
+  final String label;
+  final String amount;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.madarColors;
+    final fg = selected ? colors.textOnAccent : colors.textPrimary;
+    final sub = selected
+        ? colors.textOnAccent.withValues(alpha: 0.85)
+        : colors.textMuted;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: '$label · $amount',
+      excludeSemantics: true,
+      child: TactileScale(
+        onTap: () {
+          MadarHaptics.selection();
+          onTap();
+        },
+        child: Container(
+          constraints: const BoxConstraints(minHeight: kOptionChipMinHeight),
+          padding: const EdgeInsetsDirectional.symmetric(
+            horizontal: Space.sm,
+            vertical: Space.xs,
+          ),
+          alignment: Alignment.center,
+          decoration: _optionChipDecoration(colors, selected: selected),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(label, maxLines: 1, style: _chipText.copyWith(color: fg)),
+                Text(
+                  amount,
+                  maxLines: 1,
+                  style: DoseStopRow._amountText.copyWith(color: sub),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -1770,6 +2161,7 @@ class ItemSheetHeader extends StatelessWidget {
                 if (onToggleRecipe != null) ...[
                   const SizedBox(width: Space.sm),
                   TactileScale(
+                    key: const ValueKey('item-recipe-toggle'),
                     onTap: () {
                       MadarHaptics.selection();
                       onToggleRecipe();
@@ -1827,7 +2219,176 @@ class ItemSheetHeader extends StatelessWidget {
   }
 }
 
+// ── Frame ──────────────────────────────────────────────────────────────────────
+
+/// A sheet shorter than this scrolls as ONE ([itemSheetScrollsAsOne]): below
+/// it the header and the footer, pinned, leave the choices no room. At 472 (a
+/// 1024 × 600 till) they left 102 points, less than the dose wheel is tall,
+/// and with the keyboard up on an iPad in landscape, nothing.
+const double kItemSheetScrollsAsOneBelow = 560;
+
+/// Whether a sheet given [height] is too short to pin its header and total
+/// around the choices. Larger text makes both taller, so the line moves with
+/// [textScaler].
+bool itemSheetScrollsAsOne(double height, TextScaler textScaler) =>
+    height.isFinite &&
+    height < kItemSheetScrollsAsOneBelow * math.max(1, textScaler.scale(1));
+
+/// What the item sheet and the combo sheet stand in: the [header], the
+/// choices ([body]) scrolling between, the [footer] pinned.
+///
+/// Hugs its content when it fits (a short sheet for a sparse item) and
+/// scrolls when the choices overflow. As a page of the Sell screen's panel
+/// the body fills it instead, so the footer sits at the panel's foot.
+///
+/// In a SHORT box (a 600-tall till, a landscape phone, any tablet with the
+/// keyboard up) the header and the total move INTO what scrolls, and only
+/// the quantity and the commit button stay pinned: nothing is dropped, and
+/// the choices get the height. The body keeps its place in the tree either
+/// way, so a note being typed keeps its focus when the keyboard that makes
+/// the sheet short comes up.
+class ItemSheetFrame extends StatelessWidget {
+  const ItemSheetFrame({
+    required this.header,
+    required this.body,
+    required this.footer,
+    this.footerKey,
+    super.key,
+  });
+
+  /// The sheet's [ItemSheetHeader].
+  final Widget header;
+
+  /// The choices, unpadded.
+  final Widget body;
+
+  /// The footer for the room there is: whole, or `compact` (the commit row
+  /// alone, its total handed to the body).
+  final ItemSheetFooter Function({required bool compact}) footer;
+
+  /// Keys the footer (the add-to-cart flight launches from it).
+  final Key? footerKey;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.madarColors;
+    final fills = MadarPanelHost.isPanelPage(context);
+    return LayoutBuilder(
+      builder: (context, box) {
+        final short = itemSheetScrollsAsOne(
+          box.maxHeight,
+          MediaQuery.textScalerOf(context),
+        );
+        final foot = footer(compact: short);
+        final head = KeyedSubtree(
+          key: const ValueKey('item-sheet-header'),
+          child: header,
+        );
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (!short) head,
+            Flexible(
+              key: const ValueKey('item-sheet-scroll'),
+              fit: fills ? FlexFit.tight : FlexFit.loose,
+              child: ColoredBox(
+                color: colors.surfaceAlt,
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (short) head,
+                      Padding(
+                        key: const ValueKey('item-sheet-body'),
+                        padding: const EdgeInsetsDirectional.only(
+                          start: Space.xl,
+                          end: Space.xl,
+                          top: Space.lg,
+                          bottom: Space.sm,
+                        ),
+                        child: body,
+                      ),
+                      if (short)
+                        ColoredBox(
+                          key: const ValueKey('item-sheet-totals'),
+                          color: colors.surface,
+                          child: Padding(
+                            padding: const EdgeInsetsDirectional.symmetric(
+                              horizontal: Space.xl,
+                              vertical: Space.md,
+                            ),
+                            child: foot.totals(),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            KeyedSubtree(
+              key: footerKey ?? const ValueKey('item-sheet-footer'),
+              child: foot,
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
 // ── Footer ─────────────────────────────────────────────────────────────────────
+
+/// The quantity sits beside the commit button only in a footer this wide;
+/// narrower (a 320 panel, larger text on a phone) it takes its own row
+/// above, so the button's words are never cut to "Add to c…".
+const double kItemSheetCommitRowMinWidth = 300;
+
+/// The footer's figures: the selection in words, the total (a tap opens its
+/// breakdown) and a line under it. In the footer, or at the end of the body
+/// where the sheet is short ([ItemSheetFrame]).
+class ItemSheetTotals extends ConsumerWidget {
+  const ItemSheetTotals({
+    required this.currency,
+    required this.totalMinor,
+    this.totalLabel,
+    this.summary,
+    this.breakdown,
+    this.note,
+    super.key,
+  });
+
+  final String currency;
+  final int totalMinor;
+  final String? totalLabel;
+  final Widget? summary;
+  final LinePreviewView? breakdown;
+  final Widget? note;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (summary case final summary?) ...[
+          summary,
+          const SizedBox(height: Space.md),
+        ],
+        _TotalWithBreakdown(
+          breakdown: breakdown,
+          currency: currency,
+          child: GrandTotalBlock(
+            label: totalLabel ?? ref.bridge.tr(key: 'order.total'),
+            totalMinor: totalMinor,
+            currency: currency,
+          ),
+        ),
+        if (note case final note?) ...[const SizedBox(height: Space.sm), note],
+      ],
+    );
+  }
+}
 
 /// The item sheet's footer — the total, the quantity and the commit button.
 /// Shared with the combo sheet.
@@ -1851,8 +2412,23 @@ class ItemSheetFooter extends ConsumerWidget {
     this.summary,
     this.breakdown,
     this.onCommitHold,
+    this.compact = false,
     super.key,
   });
+
+  /// The commit row alone, on a tighter inset: a short sheet, whose total
+  /// sits at the end of its body instead ([totals], [ItemSheetFrame]).
+  final bool compact;
+
+  /// The figures this footer shows, for the body to carry when [compact].
+  ItemSheetTotals totals() => ItemSheetTotals(
+    summary: summary,
+    breakdown: breakdown,
+    currency: currency,
+    totalMinor: totalMinor,
+    totalLabel: totalLabel,
+    note: note,
+  );
 
   /// Add is ready and says so.
   final bool emphasize;
@@ -1899,74 +2475,84 @@ class ItemSheetFooter extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.madarColors;
-    final bridge = ref.bridge;
+    final button = _AddEmphasis(
+      on: emphasize && canAdd && !loading,
+      child: _disabledTap(
+        MadarButton(
+          key: ctaKey,
+          label: label,
+          enabled: canAdd,
+          loading: loading,
+          onTap: onCommit,
+          onLongPress: onCommitHold,
+        ),
+      ),
+    );
+    final count = Text(
+      '$qty',
+      textAlign: TextAlign.center,
+      style: MadarType.h3.copyWith(
+        fontSize: 16,
+        fontWeight: FontWeight.w700,
+        color: colors.textPrimary,
+      ),
+    );
+    final commit = LayoutBuilder(
+      builder: (context, box) {
+        if (!showQty) return button;
+        final scale = math.max<double>(
+          1,
+          MediaQuery.textScalerOf(context).scale(1),
+        );
+        if (box.maxWidth < kItemSheetCommitRowMinWidth * scale) {
+          // Two rows on purpose: the quantity across the footer, the button
+          // under it with the whole width for its words.
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: Space.sm,
+            children: [
+              Row(
+                children: [
+                  StepButton(glyph: 'minus', onTap: onDec),
+                  Expanded(child: count),
+                  StepButton(glyph: 'plus', onTap: onInc),
+                ],
+              ),
+              button,
+            ],
+          );
+        }
+        return Row(
+          children: [
+            StepButton(glyph: 'minus', onTap: onDec),
+            ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 24 + Space.sm * 2),
+              child: count,
+            ),
+            StepButton(glyph: 'plus', onTap: onInc),
+            const SizedBox(width: Space.md),
+            Expanded(child: button),
+          ],
+        );
+      },
+    );
     return ColoredBox(
       color: colors.surface,
       child: Padding(
-        padding: const EdgeInsetsDirectional.symmetric(
+        padding: EdgeInsetsDirectional.symmetric(
           horizontal: Space.xl,
-          vertical: Space.md,
+          vertical: compact ? Space.sm : Space.md,
         ),
         child: Column(
           children: [
             Container(height: 1, color: colors.border),
-            if (summary case final summary?) ...[
-              const SizedBox(height: Space.sm),
-              summary,
+            if (!compact) ...[
+              SizedBox(height: summary == null ? Space.md : Space.sm),
+              totals(),
             ],
-            const SizedBox(height: Space.md),
-            _TotalWithBreakdown(
-              breakdown: breakdown,
-              currency: currency,
-              child: GrandTotalBlock(
-                label: totalLabel ?? bridge.tr(key: 'order.total'),
-                totalMinor: totalMinor,
-                currency: currency,
-              ),
-            ),
-            if (note case final note?) ...[
-              const SizedBox(height: Space.sm),
-              note,
-            ],
-            const SizedBox(height: Space.md),
-            Row(
-              children: [
-                if (showQty) ...[
-                  StepButton(glyph: 'minus', onTap: onDec),
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(
-                      minWidth: 24 + Space.sm * 2,
-                    ),
-                    child: Text(
-                      '$qty',
-                      textAlign: TextAlign.center,
-                      style: MadarType.h3.copyWith(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: colors.textPrimary,
-                      ),
-                    ),
-                  ),
-                  StepButton(glyph: 'plus', onTap: onInc),
-                  const SizedBox(width: Space.md),
-                ],
-                Expanded(
-                  child: _AddEmphasis(
-                    on: emphasize && canAdd && !loading,
-                    child: _disabledTap(
-                      MadarButton(
-                        key: ctaKey,
-                        label: label,
-                        enabled: canAdd,
-                        loading: loading,
-                        onTap: onCommit,
-                        onLongPress: onCommitHold,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
+            SizedBox(height: compact ? Space.sm : Space.md),
+            commit,
           ],
         ),
       ),
@@ -2436,12 +3022,18 @@ class ItemSheetGroupCard extends ConsumerStatefulWidget {
     this.optionKey,
     this.below,
     this.highlighted = false,
+    this.alone = false,
     this.unavailable,
     super.key,
   });
 
   /// Flashed: the group a guided sheet just brought into view.
   final bool highlighted;
+
+  /// The item's ONLY group: it opens with the sheet (owner, 2026-12-04).
+  /// With one group there is no wall of extras to fold away, and a folded
+  /// card is then one more tap between the person and the only choice.
+  final bool alone;
 
   /// Why an option can't be picked now ("Unavailable"), or null when it can.
   /// Such an option is SHOWN greyed with that word and takes no tap (a combo
@@ -2476,14 +3068,15 @@ class ItemSheetGroupCard extends ConsumerStatefulWidget {
 class _ItemSheetGroupCardState extends ConsumerState<ItemSheetGroupCard> {
   final _search = TextEditingController();
 
-  /// Required groups open, optional groups closed (the owner's decision).
+  /// Required groups open, optional groups closed (the owner's decision),
+  /// except an item's only group, which opens ([ItemSheetGroupCard.alone]).
   ///
   /// A required group must be answered before the button works, so hiding it
   /// only hides the reason nothing happens. An optional one is almost always
   /// left alone, and a wall of extras between the person and Add is what made
   /// the sheet long enough to scroll on a busy morning. Closed, it still shows
   /// what is chosen, so nothing is hidden — only folded.
-  late bool _expanded = widget.group.isRequired;
+  late bool _expanded = widget.group.isRequired || widget.alone;
 
   @override
   void didUpdateWidget(ItemSheetGroupCard old) {
@@ -2820,11 +3413,7 @@ class _AddonOptionChip extends StatelessWidget {
       child: Container(
         constraints: const BoxConstraints(minHeight: kOptionChipMinHeight),
         padding: _chipPadding,
-        decoration: BoxDecoration(
-          color: selected ? colors.accent : colors.surfaceAlt,
-          borderRadius: BorderRadius.circular(Radii.xs),
-          border: selected ? null : Border.all(color: colors.border),
-        ),
+        decoration: _optionChipDecoration(colors, selected: selected),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -2836,7 +3425,12 @@ class _AddonOptionChip extends StatelessWidget {
               ),
               const SizedBox(width: Space.sm),
             ],
-            Text(name, style: _chipText.copyWith(color: fg)),
+            // The name wraps before the chip outgrows its line: a long
+            // name with a price ("Gluten-free bread +EGP 15.00") is wider
+            // than a narrow panel or a phone at larger text.
+            Flexible(
+              child: Text(name, style: _chipText.copyWith(color: fg)),
+            ),
             if (priceMinor > 0) ...[
               const SizedBox(width: Space.sm),
               _PricePill(
@@ -2880,7 +3474,12 @@ class _UnavailableChip extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(name, style: _chipText.copyWith(color: colors.textMuted)),
+              Flexible(
+                child: Text(
+                  name,
+                  style: _chipText.copyWith(color: colors.textMuted),
+                ),
+              ),
               const SizedBox(width: Space.sm),
               Text(
                 why,
@@ -2937,7 +3536,9 @@ class _OptionalChip extends StatelessWidget {
               size: IconSize.sm,
             ),
             const SizedBox(width: Space.sm),
-            Text(name, style: _chipText.copyWith(color: fg)),
+            Flexible(
+              child: Text(name, style: _chipText.copyWith(color: fg)),
+            ),
             if (priceMinor > 0) ...[
               const SizedBox(width: Space.sm),
               _PricePill(priceMinor: priceMinor, on: on, currency: currency),
@@ -2982,22 +3583,27 @@ class _AddonQtyChip extends StatelessWidget {
         children: [
           _ChipStep(glyph: 'minus', onTap: onDec),
           const SizedBox(width: Space.xs),
-          Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(name, style: _chipText.copyWith(color: colors.textOnAccent)),
-              if (priceMinor > 0)
+          Flexible(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
                 Text(
-                  '+${Money.format(priceMinor * qty, currency: currency, locale: MadarFormat.localeOf(context))}',
-                  textDirection: TextDirection.ltr,
-                  style: MadarType.labelSm.copyWith(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: colors.textOnAccent.withValues(alpha: 0.85),
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
+                  name,
+                  style: _chipText.copyWith(color: colors.textOnAccent),
                 ),
-            ],
+                if (priceMinor > 0)
+                  Text(
+                    '+${Money.format(priceMinor * qty, currency: currency, locale: MadarFormat.localeOf(context))}',
+                    textDirection: TextDirection.ltr,
+                    style: MadarType.labelSm.copyWith(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: colors.textOnAccent.withValues(alpha: 0.85),
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+              ],
+            ),
           ),
           const SizedBox(width: Space.xs),
           DecoratedBox(
@@ -3103,6 +3709,18 @@ const double kOptionChipMinHeight = 56;
 const EdgeInsetsDirectional _chipPadding = EdgeInsetsDirectional.symmetric(
   horizontal: Space.lg,
   vertical: Space.md,
+);
+
+/// The sheet's option chip, picked or not: filled with the accent when
+/// picked, outlined on the sunk grey when not. One look for every choice on
+/// the sheet (add-ons, a dose's named stops).
+BoxDecoration _optionChipDecoration(
+  MadarColors colors, {
+  required bool selected,
+}) => BoxDecoration(
+  color: selected ? colors.accent : colors.surfaceAlt,
+  borderRadius: BorderRadius.circular(Radii.xs),
+  border: selected ? null : Border.all(color: colors.border),
 );
 
 /// A chip's name, as big as the tiles' was.

@@ -45,6 +45,16 @@ final recipeLinkProvider = FutureProvider.autoDispose
       return ref.watch(apiProvider).menu.getRecipeLink(id: itemId);
     });
 
+/// `GET /menu-items/{id}/doses`: the item's SAVED dose groups, each with its
+/// rule and where the dial starts per size (the modifiers section, and the
+/// group editor's "does any item hold a per-size amount").
+final itemDosesProvider = FutureProvider.autoDispose
+    .family<List<ItemDose>, String>((ref, itemId) {
+      ref.webCache();
+      watchMenuPath(ref, MenuPaths.itemDoses(itemId));
+      return ref.watch(apiProvider).menu.getMenuItemDoses(id: itemId);
+    });
+
 /// `GET /menu-items/{id}`: a linked copy's name, the meal section's target.
 final studioMenuItemProvider = FutureProvider.autoDispose
     .family<MenuItemFull, String>((ref, id) {

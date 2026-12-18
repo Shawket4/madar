@@ -14,6 +14,7 @@ class VarianceRow {
     required this.orgIngredientId,
     required this.unit,
     this.unitCost,
+    this.unitCostExact,
     this.variance,
     this.varianceReason,
     this.varianceValue,
@@ -36,6 +37,10 @@ class VarianceRow {
     ),
     unit: decString(json['unit'], 'VarianceRow.unit'),
     unitCost: decIntN(json['unit_cost'], 'VarianceRow.unit_cost'),
+    unitCostExact: decDoubleN(
+      json['unit_cost_exact'],
+      'VarianceRow.unit_cost_exact',
+    ),
     variance: decDoubleN(json['variance'], 'VarianceRow.variance'),
     varianceReason: decStringN(
       json['variance_reason'],
@@ -56,7 +61,8 @@ class VarianceRow {
 
   final String ingredientName;
 
-  /// True when |difference| exceeds the org threshold (or appears/vanishes from zero).
+  /// True when the row is short by the org threshold or more, or counted at
+  /// double its book stock or more. A smaller surplus is not flagged.
   final bool isFlagged;
 
   /// Book stock when the count opened.
@@ -67,6 +73,10 @@ class VarianceRow {
   final String unit;
 
   final int? unitCost;
+
+  /// The unit cost at full precision, when the count kept it (see
+  /// `StocktakeItem::unit_cost_exact`); `variance_value` uses it.
+  final double? unitCostExact;
 
   /// counted − book.
   final double? variance;
@@ -92,6 +102,8 @@ class VarianceRow {
     'unit': unit,
     if (unitCost != null || explicitNulls.contains('unit_cost'))
       'unit_cost': unitCost,
+    if (unitCostExact != null || explicitNulls.contains('unit_cost_exact'))
+      'unit_cost_exact': unitCostExact,
     if (variance != null || explicitNulls.contains('variance'))
       'variance': variance,
     if (varianceReason != null || explicitNulls.contains('variance_reason'))

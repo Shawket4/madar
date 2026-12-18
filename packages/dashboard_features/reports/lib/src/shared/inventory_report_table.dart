@@ -68,7 +68,6 @@ class InventoryReportTable extends ConsumerWidget {
       errorMessage: error == null ? null : errorMessage(error, t),
       onRetry: onRetry,
       retrying: retrying,
-      pageSize: 25,
       hideViewOptions: true,
       empty: DashEmptyState(icon: 'bar-chart-3', title: emptyTitle),
       columns: [

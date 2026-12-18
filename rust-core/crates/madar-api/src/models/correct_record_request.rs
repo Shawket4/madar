@@ -19,14 +19,14 @@ pub struct CorrectRecordRequest {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub check_in_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub check_in_at: Option<Option<String>>,
     #[serde(
         rename = "check_out_at",
         default,
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub check_out_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub check_out_at: Option<Option<String>>,
     #[serde(
         rename = "notes",
         default,

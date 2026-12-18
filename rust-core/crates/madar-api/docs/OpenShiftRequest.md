@@ -6,7 +6,7 @@ Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **edit_reason** | Option<**String**> |  | [optional]
 **id** | Option<**uuid::Uuid**> |  | [optional]
-**opened_at** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  | [optional]
+**opened_at** | Option<**String**> |  | [optional]
 **opening_cash** | **i32** |  | 
 **opening_cash_edited** | Option<**bool**> |  | [optional]
 **till_id** | Option<**uuid::Uuid**> |  | [optional]

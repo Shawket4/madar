@@ -6,6 +6,7 @@ use flutter_rust_bridge::frb;
 
 use crate::api::bridge::MadarBridge;
 use crate::api::error::MadarError;
+use crate::api::till::HeldLeftOpenView;
 
 pub use madar_core::device::DeviceConfigView;
 pub use madar_core::lan::{LanAdvertView, LanStatusView};
@@ -114,7 +115,6 @@ impl MadarBridge {
             .map_err(MadarError::from)
     }
 
-
     /// Bind the device's kitchen station (a KDS device). `None` clears it.
     pub fn set_device_station(&self, station_id: Option<String>) -> Result<(), MadarError> {
         self.inner
@@ -212,6 +212,23 @@ impl MadarBridge {
         self.inner.reconfigure_readiness()
     }
 
+    /// What the reconfigure gate's `parked` blocker counts, each named: every
+    /// order parked on this device and any cart holding lines. Local; works
+    /// with nobody signed in.
+    #[frb(sync)]
+    pub fn reconfigure_parked(&self) -> Vec<HeldLeftOpenView> {
+        self.inner.reconfigure_parked()
+    }
+
+    /// Discard everything the `parked` blocker counts, approved by a manager's
+    /// PIN (`orders.void` at this device's branch) — so a device nobody can
+    /// sign in to any more is never stuck. Returns how many went.
+    pub fn reconfigure_discard_parked(&self, approver_pin: String) -> Result<u32, MadarError> {
+        self.inner
+            .reconfigure_discard_parked(approver_pin)
+            .map_err(MadarError::from)
+    }
+
     /// "Push now": confirm online, drain the outbox, final `/sync/pull`, and
     /// record the outcome the reconfigure gate reads.
     pub async fn reconfigure_push_now(&self) -> ReconfigureReadinessView {
@@ -278,8 +295,15 @@ impl MadarBridge {
         station_id: Option<String>,
         device_code: Option<String>,
     ) -> bool {
-        self.inner
-            .lan_note_peer(device_id, branch_id, host, port, role, station_id, device_code)
+        self.inner.lan_note_peer(
+            device_id,
+            branch_id,
+            host,
+            port,
+            role,
+            station_id,
+            device_code,
+        )
     }
 
     /// Whether the LAN relay is currently running.
@@ -306,7 +330,10 @@ impl MadarBridge {
 
     /// Bind this device with a dashboard activation code (no manager login).
     pub async fn activate_device(&self, code: String) -> Result<BranchView, MadarError> {
-        self.inner.activate_device(code).await.map_err(MadarError::from)
+        self.inner
+            .activate_device(code)
+            .await
+            .map_err(MadarError::from)
     }
 
     /// List the org's active branches — for the device-setup picker. Requires a

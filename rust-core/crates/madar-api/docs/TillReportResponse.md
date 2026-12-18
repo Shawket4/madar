@@ -4,6 +4,7 @@
 
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
+**by_person** | Option<[**Vec<models::TillPersonLine>**](TillPersonLine.md)> | The till's sold sales by who served them: the person picked at checkout (`orders.sold_by`), else whoever was signed in. Largest first; the lines add up to `total_payments` and `total_tips` (the drawer is shared and is not split). OMITTED unless someone on this till was picked, so a till that never asked reports exactly as before. `madar_till::report::by_person`. Additive. | [optional]
 **cash_adjustments** | **i64** |  | 
 **cash_in_refunded_sales** | Option<**i64**> |  | [optional]
 **cash_movements** | [**Vec<models::CashMovementSummaryRow>**](CashMovementSummaryRow.md) |  | 
@@ -11,11 +12,12 @@ Name | Type | Description | Notes
 **cash_movements_net** | **i64** |  | 
 **cash_movements_out** | **i64** |  | 
 **cash_tips** | **i64** |  | 
+**drawer_opens** | Option<[**Vec<models::TillDrawerOpen>**](TillDrawerOpen.md)> | Every press of the till's own \"Open drawer\" button (no sale behind it): who, when, which device. Oldest first. Additive (sweep 2026-12-11). | [optional]
 **expected_cash** | **i64** |  | 
 **net_payments** | **i64** |  | 
 **non_cash_tips** | **i64** |  | 
 **payment_summary** | [**Vec<models::PaymentSummaryRow>**](PaymentSummaryRow.md) |  | 
-**printed_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**printed_at** | **String** |  | 
 **refunds_issued_amount** | Option<**i64**> |  | [optional]
 **refunds_issued_cash** | Option<**i64**> |  | [optional]
 **refunds_issued_count** | Option<**i64**> |  | [optional]

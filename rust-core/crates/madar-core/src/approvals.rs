@@ -8,6 +8,14 @@
 //! feed's teller row), runs `can_approve`, and mints an approval the host
 //! passes to the act. The act's queued op carries it; the server re-checks the
 //! approver at replay and keeps the record.
+//!
+//! Online, the approval is the SERVER's (sweep 2026-12-11, AUTH-8): the till
+//! sends the act with the PIN to `POST /auth/approver`, and the server checks
+//! the PIN and the approver's grants and answers with a signed token bound to
+//! the act (`ApprovalView::token`). That is what a clean replay and every live
+//! route need. Offline (or from a server that predates tokens) the till's own
+//! list still decides; the server then books the act and flags it for the
+//! owner as approved without a server check.
 
 use madar_authz::{can_approve, decide, Cap, CapSet, Decision, EffectiveSet, Request, Why};
 use serde::{Deserialize, Serialize};
@@ -41,18 +49,30 @@ pub struct ApprovalView {
     /// Basis points, for an act capped by a percentage (a discount).
     #[serde(default)]
     pub percent_bps: Option<i64>,
+    /// The server's signed approval (online only). Opaque: the till carries it
+    /// on the act and never reads it. `None` = checked on this till only.
+    #[serde(default)]
+    pub token: Option<String>,
 }
+
+/// The header a read carries a manager's approval in (the server's
+/// `figures_guard::APPROVAL_HEADER`): never the URL, which proxies log.
+pub(crate) const APPROVAL_HEADER: &str = "X-Madar-Approval";
 
 /// The wire form a queued op carries (`approval` on the replay envelope).
 pub(crate) fn approval_wire(a: &ApprovalView) -> serde_json::Value {
-    serde_json::json!({
+    let mut v = serde_json::json!({
         "id": a.id,
         "capability": a.capability,
         "approver_id": a.approver_id,
         "amount_minor": a.amount_minor,
         "value_minor": a.value_minor,
         "percent_bps": a.percent_bps,
-    })
+    });
+    if let Some(t) = a.token.as_deref().filter(|t| !t.is_empty()) {
+        v["token"] = serde_json::Value::String(t.to_string());
+    }
+    v
 }
 
 pub(crate) fn effective_from(g: &AuthzGrants) -> EffectiveSet {
@@ -69,7 +89,12 @@ pub(crate) fn effective_from(g: &AuthzGrants) -> EffectiveSet {
     }
 }
 
-pub(crate) fn request(cap: Cap, amount_minor: Option<i64>, age_minutes: Option<i64>, own: Option<bool>) -> Request {
+pub(crate) fn request(
+    cap: Cap,
+    amount_minor: Option<i64>,
+    age_minutes: Option<i64>,
+    own: Option<bool>,
+) -> Request {
     let mut r = Request::of(cap);
     r.amount = amount_minor;
     r.age_minutes = age_minutes;
@@ -90,12 +115,18 @@ fn why_key(w: &Why) -> &'static str {
 /// A refusal with a reason of this module's own, for a state the authz
 /// vocabulary has no `Why` for (nobody signed in).
 pub(crate) fn deny_because(key: &str, locale: &str) -> ActDecisionView {
-    ActDecisionView { outcome: "deny".into(), reason: crate::i18n::tr(locale, key) }
+    ActDecisionView {
+        outcome: "deny".into(),
+        reason: crate::i18n::tr(locale, key),
+    }
 }
 
 pub(crate) fn decision_view(d: &Decision, locale: &str) -> ActDecisionView {
     match d {
-        Decision::Allow => ActDecisionView { outcome: "allow".into(), reason: String::new() },
+        Decision::Allow => ActDecisionView {
+            outcome: "allow".into(),
+            reason: String::new(),
+        },
         Decision::NeedsApproval(w) => ActDecisionView {
             outcome: "needs_approval".into(),
             reason: crate::i18n::tr(locale, why_key(w)),
@@ -118,7 +149,10 @@ impl MadarCore {
         own: Option<bool>,
     ) -> ActDecisionView {
         let Some(cap) = Cap::from_key(&cap_key) else {
-            return decision_view(&Decision::Deny(Why::UnknownCapability), &self.current_locale());
+            return decision_view(
+                &Decision::Deny(Why::UnknownCapability),
+                &self.current_locale(),
+            );
         };
         self.decide_request(&request(cap, amount_minor, age_minutes, own))
     }
@@ -165,7 +199,10 @@ impl MadarCore {
     /// that names no teller at all (a pre-ledger migration) falls back to
     /// the opener.
     pub(crate) fn order_facts(&self, order_id: &str) -> (Option<bool>, Option<i64>) {
-        let me = self.current_session().map(|s| s.user_id).unwrap_or_default();
+        let me = self
+            .current_session()
+            .map(|s| s.user_id)
+            .unwrap_or_default();
         let row: Option<(String, Option<String>)> = self
             .store
             .with_conn(|c| {
@@ -183,14 +220,17 @@ impl MadarCore {
             })
             .ok()
             .flatten();
-        let Some((created, teller)) = row else { return (None, None) };
+        let Some((created, teller)) = row else {
+            return (None, None);
+        };
         // The facts are madar-shared's `madar_authz::acts::void_facts`, the
         // server's arithmetic: whole minutes, truncated, never negative.
-        let age = chrono::DateTime::parse_from_rfc3339(&created)
-            .ok()
-            .map(|t| {
-                madar_authz::acts::age_minutes(t.with_timezone(&chrono::Utc), self.corrected_now())
-            });
+        let age = madar_time::wire::parse_rfc3339(&created).map(|t| {
+            madar_authz::acts::age_minutes(
+                t.to_offset(madar_time::UtcOffset::UTC),
+                self.corrected_now(),
+            )
+        });
         (Some(teller.is_some_and(|t| t == me)), age)
     }
 
@@ -206,7 +246,8 @@ impl MadarCore {
         self.decide_act(cap_key, amount_minor, age, own)
     }
 
-    /// [`Self::approve_act`] for an act on one sale.
+    /// [`Self::approve_act`] for an act on one sale (the server's approval is
+    /// bound to that sale).
     pub fn approve_order_act(
         &self,
         approver_pin: String,
@@ -215,7 +256,62 @@ impl MadarCore {
         amount_minor: Option<i64>,
     ) -> Result<ApprovalView, CoreError> {
         let (own, age) = self.order_facts(&order_id);
-        self.approve_act(approver_pin, cap_key, amount_minor, age, own)
+        let cap = Cap::from_key(&cap_key).ok_or_else(|| CoreError::Validation {
+            field: "capability".into(),
+            detail: "unknown capability".into(),
+        })?;
+        // The server's id when it has the sale, else this till's own key for
+        // it (its idempotency key, which the server keeps): every act that
+        // always has a subject names it (review round 1, B2 / client N5).
+        let act = Some(format!(
+            "order:{}",
+            self.order_server_id(&order_id)
+                .unwrap_or_else(|| order_id.clone())
+        ));
+        self.approve_request_on(
+            approver_pin,
+            &request(cap, amount_minor, age, own),
+            None,
+            act,
+        )
+    }
+
+    /// The server's id of a sale this till holds (by its own key or the
+    /// server's), when the server has it.
+    pub(crate) fn order_server_id(&self, order_id: &str) -> Option<String> {
+        self.store
+            .with_conn(|c| {
+                use rusqlite::OptionalExtension;
+                Ok(c.query_row(
+                    "SELECT server_id FROM ledger_orders WHERE (okey = ?1 OR server_id = ?1) AND server_id IS NOT NULL",
+                    [order_id],
+                    |r| r.get::<_, String>(0),
+                )
+                .optional()?)
+            })
+            .ok()
+            .flatten()
+            .filter(|s| !s.is_empty())
+    }
+
+    /// A manager approves voiding a bill (`item_id = None`) or one of its lines,
+    /// bound to that bill or line (TILL-6).
+    pub fn approve_ticket_void(
+        &self,
+        approver_pin: String,
+        ticket_id: String,
+        item_id: Option<String>,
+    ) -> Result<ApprovalView, CoreError> {
+        let act = match item_id.filter(|i| !i.is_empty()) {
+            Some(item) => format!("line:{item}"),
+            None => format!("ticket:{}", self.server_ticket_id(&ticket_id)),
+        };
+        self.approve_request_on(
+            approver_pin,
+            &Request::of(Cap::TicketsVoid),
+            None,
+            Some(act),
+        )
     }
 
     /// A manager approves `cap_key` for the signed-in person by typing their
@@ -255,6 +351,19 @@ impl MadarCore {
         req: &Request,
         actor: Option<&str>,
     ) -> Result<ApprovalView, CoreError> {
+        self.approve_request_on(approver_pin, req, actor, None)
+    }
+
+    /// [`Self::approve_request_for`] for one act the server can bind the
+    /// approval to (`order:<id>`, `ticket:<id>`, `line:<id>`, `till:<id>`,
+    /// `flags:<branch>`).
+    pub(crate) fn approve_request_on(
+        &self,
+        approver_pin: String,
+        req: &Request,
+        actor: Option<&str>,
+        act: Option<String>,
+    ) -> Result<ApprovalView, CoreError> {
         let cap = Cap::from_id(req.cap).ok_or_else(|| CoreError::Validation {
             field: "capability".into(),
             detail: "unknown capability".into(),
@@ -264,11 +373,66 @@ impl MadarCore {
             let s = g.as_ref().ok_or_else(|| CoreError::Unauthenticated {
                 detail: "not signed in".into(),
             })?;
-            (s.snapshot.user_id.clone(), s.snapshot.branch_id.clone().unwrap_or_default())
+            (
+                s.snapshot.user_id.clone(),
+                s.snapshot.branch_id.clone().unwrap_or_default(),
+            )
         };
         let subject = actor.map(str::to_string).unwrap_or(signed_in);
-        let (approver_id, approver_name) =
-            crate::session::bundle_person_by_pin(&self.store, approver_pin.trim())?;
+        // Online first (owner 2026-12-02): the server knows every PIN as it
+        // is NOW, so a manager who never used a till approves at once and a
+        // changed PIN stops working at once, with no sync. Its "no" is final.
+        // Only when it gives no answer (no internet, a timeout, a server
+        // error, an older server) does the till's own list decide, which is
+        // also all there is offline.
+        //
+        // The act goes with the PIN (sweep 2026-12-11): the server decides
+        // whether this person may approve it here and signs its answer. A
+        // signed answer is the approval; the till's own grants check below is
+        // for an answer without one (an older server, or offline).
+        let asked = if self.online() {
+            self.ask_server_whose_pin(
+                approver_pin.trim(),
+                &branch,
+                Some((req, &subject, act.as_deref())),
+            )
+        } else {
+            ServerSays::NoAnswer
+        };
+        let (approver_id, approver_name) = match asked {
+            ServerSays::Approved {
+                id,
+                name,
+                approval_id,
+                token,
+            } => {
+                return Ok(ApprovalView {
+                    id: approval_id,
+                    capability: cap.key().to_string(),
+                    approver_id: id,
+                    approver_name: name,
+                    amount_minor: req.amount,
+                    value_minor: req.value,
+                    percent_bps: req.percent,
+                    token: Some(token),
+                });
+            }
+            ServerSays::Known(id, name) => (id, name),
+            ServerSays::Refused(detail) => return Err(CoreError::Unauthenticated { detail }),
+            ServerSays::NoAnswer => {
+                crate::session::offline_pin_gate(&self.store)?;
+                match crate::session::bundle_person_by_pin(&self.store, approver_pin.trim()) {
+                    Ok(found) => {
+                        crate::session::offline_pin_ok(&self.store);
+                        found
+                    }
+                    Err(e) => {
+                        crate::session::offline_pin_failed(&self.store, &e);
+                        return Err(e);
+                    }
+                }
+            }
+        };
         let grants = self
             .verified_snapshot(&branch)
             .and_then(|b| crate::authz_snapshot::grants_for(&b, &approver_id))
@@ -282,15 +446,11 @@ impl MadarCore {
                 resource: "approval".into(),
                 action: crate::i18n::tr(&self.current_locale(), "approval.why_not_held"),
             })?;
-        can_approve(
-            &effective_from(&grants),
-            &approver_id,
-            &subject,
-            req,
-        )
-        .map_err(|w| CoreError::Forbidden {
-            resource: "approval".into(),
-            action: crate::i18n::tr(&self.current_locale(), why_key(&w)),
+        can_approve(&effective_from(&grants), &approver_id, &subject, req).map_err(|w| {
+            CoreError::Forbidden {
+                resource: "approval".into(),
+                action: crate::i18n::tr(&self.current_locale(), why_key(&w)),
+            }
         })?;
         Ok(ApprovalView {
             id: uuid::Uuid::new_v4().to_string(),
@@ -300,7 +460,230 @@ impl MadarCore {
             amount_minor: req.amount,
             value_minor: req.value,
             percent_bps: req.percent,
+            token: None,
         })
+    }
+}
+
+impl MadarCore {
+    /// A manager's PIN for `req` with NOBODY signed in (the reconfigure
+    /// sheet on the sign-in screen): whose PIN it is from the device's own
+    /// list — with the same wrong-PIN wait as an offline sign-in — and their
+    /// grants at `branch` from the signed snapshot or the teller feed.
+    /// `(user_id, name)`.
+    pub(crate) fn approve_signed_out(
+        &self,
+        approver_pin: &str,
+        req: &Request,
+        branch: &str,
+    ) -> Result<(String, String), CoreError> {
+        crate::session::offline_pin_gate(&self.store)?;
+        let (approver_id, approver_name) =
+            match crate::session::bundle_person_by_pin(&self.store, approver_pin) {
+                Ok(found) => {
+                    crate::session::offline_pin_ok(&self.store);
+                    found
+                }
+                Err(e) => {
+                    crate::session::offline_pin_failed(&self.store, &e);
+                    return Err(e);
+                }
+            };
+        let grants = self
+            .verified_snapshot(branch)
+            .and_then(|b| crate::authz_snapshot::grants_for(&b, &approver_id))
+            .or_else(|| {
+                crate::sync_pull::rows_of_type(&self.store, branch, "teller")
+                    .into_iter()
+                    .find(|v| v.get("id").and_then(|x| x.as_str()) == Some(approver_id.as_str()))
+                    .and_then(|row| crate::sync_pull::grants_from_teller_row(&row))
+            })
+            .ok_or_else(|| CoreError::Forbidden {
+                resource: "approval".into(),
+                action: crate::i18n::tr(&self.current_locale(), "approval.why_not_held"),
+            })?;
+        can_approve(&effective_from(&grants), &approver_id, "", req).map_err(|w| {
+            CoreError::Forbidden {
+                resource: "approval".into(),
+                action: crate::i18n::tr(&self.current_locale(), why_key(&w)),
+            }
+        })?;
+        Ok((approver_id, approver_name))
+    }
+}
+
+/// How long an approval waits for the server before the till's own list decides.
+const ASK_SERVER_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(4);
+
+/// What the server said about an approver's PIN.
+enum ServerSays {
+    /// The server checked the PIN AND that this person may approve the act,
+    /// and signed it.
+    Approved {
+        id: String,
+        name: String,
+        approval_id: String,
+        token: String,
+    },
+    /// Whose PIN it is: (user id, name) — an older server that only identifies.
+    Known(String, String),
+    /// It answered, and the answer is no. The reason, for the sheet.
+    Refused(String),
+    /// Nothing usable came back: the till's own list decides.
+    NoAnswer,
+}
+
+impl MadarCore {
+    /// Whose PIN this is, for naming who cleared something: the server first
+    /// when online, the device's list only when it gives no answer (review
+    /// round 1, S5). The server's "no" is final and is not a device miss: the
+    /// device's wait counts only PINs it checked itself.
+    pub(crate) fn whose_pin(&self, pin: &str) -> Result<(String, String), CoreError> {
+        let branch = self
+            .current_session()
+            .and_then(|s| s.branch_id)
+            .unwrap_or_default();
+        let asked = if self.online() {
+            self.ask_server_whose_pin(pin, &branch, None)
+        } else {
+            ServerSays::NoAnswer
+        };
+        match asked {
+            ServerSays::Approved { id, name, .. } | ServerSays::Known(id, name) => Ok((id, name)),
+            ServerSays::Refused(detail) => Err(CoreError::Unauthenticated { detail }),
+            ServerSays::NoAnswer => {
+                crate::session::offline_pin_gate(&self.store)?;
+                match crate::session::bundle_person_by_pin(&self.store, pin) {
+                    Ok(found) => {
+                        crate::session::offline_pin_ok(&self.store);
+                        Ok(found)
+                    }
+                    Err(e) => {
+                        crate::session::offline_pin_failed(&self.store, &e);
+                        Err(e)
+                    }
+                }
+            }
+        }
+    }
+
+    /// Ask the server whose PIN this is (`POST /auth/approver`). It only
+    /// identifies: whether that person may approve is still decided here, from
+    /// their grants on this till.
+    ///
+    /// The approval functions are synchronous and may be called from inside an
+    /// async runtime or outside one, so the call runs on its own thread.
+    fn ask_server_whose_pin(
+        &self,
+        pin: &str,
+        branch: &str,
+        act: Option<(&Request, &str, Option<&str>)>,
+    ) -> ServerSays {
+        use madar_api::apis::{auth_api, Error};
+        let Ok(branch_id) = uuid::Uuid::parse_str(branch) else {
+            return ServerSays::NoAnswer;
+        };
+        let cfg = self.api.config();
+        let mut body = madar_api::models::ApproverRequest::new(branch_id, pin.to_string());
+        if let Some((req, subject, act)) = act {
+            if let Some(cap) = Cap::from_id(req.cap) {
+                body.capability = Some(Some(cap.key().to_string()));
+                body.subject_user_id = uuid::Uuid::parse_str(subject).ok().map(Some);
+                body.amount_minor = req.amount.map(Some);
+                body.value_minor = req.value.map(Some);
+                body.percent_bps = req.percent.map(Some);
+                body.age_minutes = req.age_minutes.map(Some);
+                body.own = req.own.map(Some);
+                body.act = act.map(|a| Some(a.to_string()));
+            }
+        }
+        let answer = std::thread::spawn(move || {
+            let rt = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .ok()?;
+            rt.block_on(async {
+                tokio::time::timeout(
+                    ASK_SERVER_TIMEOUT,
+                    auth_api::auth_approver(
+                        &cfg,
+                        auth_api::AuthApproverParams {
+                            approver_request: body,
+                        },
+                    ),
+                )
+                .await
+                .ok()
+            })
+        })
+        .join()
+        .ok()
+        .flatten();
+        let found = match answer {
+            Some(Ok(found)) => found,
+            // The server's own refusals. Anything else (5xx, a 404 from a
+            // server that predates the route, a broken body) is no answer.
+            Some(Err(Error::ResponseError(r))) => {
+                return match r.status.as_u16() {
+                    401 => ServerSays::Refused("PIN not recognized.".into()),
+                    409 => ServerSays::Refused(crate::session::PIN_NOT_UNIQUE_OFFLINE.into()),
+                    403 | 429 => ServerSays::Refused(
+                        serde_json::from_str::<serde_json::Value>(&r.content)
+                            .ok()
+                            .and_then(|v| {
+                                v.get("reason")
+                                    .or_else(|| v.get("error"))
+                                    .and_then(|x| x.as_str())
+                                    .map(str::to_string)
+                            })
+                            .unwrap_or_else(|| "PIN not recognized.".into()),
+                    ),
+                    _ => ServerSays::NoAnswer,
+                };
+            }
+            _ => return ServerSays::NoAnswer,
+        };
+
+        // The server wrote that person's offline verifier when it answered.
+        // Fetch the list again in the background, so they can approve on this
+        // till with no connection too. Best-effort.
+        let org = self.current_session().and_then(|s| s.org_id);
+        if let Some(org_id) = org {
+            let (cfg, store) = (self.api.config(), self.store.clone());
+            let credential = self.device_credential();
+            std::thread::spawn(move || {
+                let Ok(rt) = tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                else {
+                    return;
+                };
+                let got = rt.block_on(async {
+                    tokio::time::timeout(
+                        std::time::Duration::from_secs(10),
+                        crate::session::fetch_bundle(&cfg, &org_id, credential.as_deref()),
+                    )
+                    .await
+                });
+                if let Ok(answer) = got {
+                    crate::session::note_bundle_answer(&store, &answer);
+                    if let Ok(bundle) = answer {
+                        if let Ok(json) = serde_json::to_string(&bundle) {
+                            let _ = store.kv_put(crate::session::BUNDLE_KEY, &json);
+                        }
+                    }
+                }
+            });
+        }
+        match (found.approval_id.flatten(), found.approval_token.flatten()) {
+            (Some(approval_id), Some(token)) => ServerSays::Approved {
+                id: found.user_id.to_string(),
+                name: found.name,
+                approval_id: approval_id.to_string(),
+                token,
+            },
+            _ => ServerSays::Known(found.user_id.to_string(), found.name),
+        }
     }
 }
 
@@ -322,17 +705,30 @@ mod tests {
     fn a_teller_over_their_limit_needs_a_manager_who_holds_it() {
         let teller = effective_from(&grants(
             &["orders.void"],
-            &[("orders.void", Limits { own: true, max_age_minutes: Some(10), ..Default::default() })],
+            &[(
+                "orders.void",
+                Limits {
+                    own: true,
+                    max_age_minutes: Some(10),
+                    ..Default::default()
+                },
+            )],
             &[],
         ));
         let mine_recent = request(Cap::OrdersVoid, None, Some(3), Some(true));
         assert_eq!(decide(&teller, &mine_recent), Decision::Allow);
         let not_mine = request(Cap::OrdersVoid, None, Some(3), Some(false));
-        assert!(matches!(decide(&teller, &not_mine), Decision::NeedsApproval(Why::NotYours)));
+        assert!(matches!(
+            decide(&teller, &not_mine),
+            Decision::NeedsApproval(Why::NotYours)
+        ));
 
         let manager = effective_from(&grants(&["orders.void"], &[], &[]));
         assert!(can_approve(&manager, "m", "t", &not_mine).is_ok());
-        assert_eq!(can_approve(&manager, "t", "t", &not_mine), Err(Why::SamePerson));
+        assert_eq!(
+            can_approve(&manager, "t", "t", &not_mine),
+            Err(Why::SamePerson)
+        );
         let other_teller = teller.clone();
         assert!(can_approve(&other_teller, "t2", "t", &not_mine).is_err());
     }
@@ -346,6 +742,7 @@ mod own_sale_tests {
     use crate::session::{AuthzGrants, PermissionEntry, SessionSnapshot, SessionState};
     use crate::{MadarConfig, MadarCore};
     use madar_authz::Limits;
+    use madar_time::ext::InstantExt;
     use std::sync::Arc;
 
     const BRANCH: &str = "00000000-0000-0000-0000-000000000001";
@@ -384,14 +781,22 @@ mod own_sale_tests {
                 online: false,
                 permissions_loaded: true,
             },
-            permissions: vec![PermissionEntry { resource: "orders".into(), action: "create".into(), granted: true }],
+            permissions: vec![PermissionEntry {
+                resource: "orders".into(),
+                action: "create".into(),
+                granted: true,
+            }],
             token: None,
             authz: Some(AuthzGrants {
                 capabilities: vec!["orders.void".into()],
                 ask_manager: vec![],
                 limits: [(
                     "orders.void".to_string(),
-                    Limits { own: true, max_age_minutes: Some(10), ..Default::default() },
+                    Limits {
+                        own: true,
+                        max_age_minutes: Some(10),
+                        ..Default::default()
+                    },
                 )]
                 .into_iter()
                 .collect(),
@@ -404,7 +809,8 @@ mod own_sale_tests {
     /// both as the changefeed brings them.
     fn till_with_sale(core: &MadarCore, opener: &str, rung_by: &str) {
         use crate::ledger::{write_row, Origin, T_ORDER, T_TILL};
-        let at = (chrono::Utc::now() - chrono::Duration::minutes(5)).to_rfc3339();
+        let at =
+            (madar_time::OffsetDateTime::now_utc() - madar_time::Duration::minutes(5)).rfc3339();
         core.store
             .with_tx(|tx| {
                 write_row(tx, T_TILL, TILL, &serde_json::json!({"id": TILL, "branch_id": BRANCH,
@@ -415,6 +821,267 @@ mod own_sale_tests {
                 Ok(())
             })
             .unwrap();
+    }
+
+    fn core_at(base_url: String) -> Arc<MadarCore> {
+        MadarCore::new(MadarConfig {
+            base_url,
+            environment: "dev".into(),
+            db_path: String::new(),
+            locale: "en".into(),
+            app_version: None,
+        })
+        .unwrap()
+    }
+
+    /// A server that answers `POST /auth/approver` with `status` + `body`, and
+    /// counts how often it was asked. Anything else gets a 404.
+    fn fake_server(
+        status: u16,
+        body: &'static str,
+    ) -> (String, Arc<std::sync::atomic::AtomicUsize>) {
+        use std::io::{Read, Write};
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", l.local_addr().unwrap());
+        let asked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let n = asked.clone();
+        std::thread::spawn(move || {
+            for mut c in l.incoming().flatten() {
+                let mut buf = vec![0u8; 8192];
+                let mut got = Vec::new();
+                // Headers, then as much body as Content-Length says.
+                while let Ok(k) = c.read(&mut buf) {
+                    if k == 0 {
+                        break;
+                    }
+                    got.extend_from_slice(&buf[..k]);
+                    let text = String::from_utf8_lossy(&got).to_string();
+                    if let Some(h) = text.find("\r\n\r\n") {
+                        let len = text[..h]
+                            .lines()
+                            .find_map(|l| {
+                                l.to_ascii_lowercase()
+                                    .strip_prefix("content-length:")
+                                    .map(|v| v.trim().parse::<usize>().unwrap_or(0))
+                            })
+                            .unwrap_or(0);
+                        if got.len() >= h + 4 + len {
+                            break;
+                        }
+                    }
+                }
+                let text = String::from_utf8_lossy(&got);
+                let (st, b) = if text.starts_with("POST /auth/approver") {
+                    n.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    (status, body)
+                } else {
+                    (404, "{}")
+                };
+                let _ = write!(c, "HTTP/1.1 {st} X\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{b}", b.len());
+            }
+        });
+        (url, asked)
+    }
+
+    /// The till's own list knows only the teller; the manager's grants are on
+    /// the feed (they have never signed in on a till, so no PIN verifier).
+    fn a_manager_the_till_cannot_check(core: &MadarCore) {
+        core.store
+            .kv_put(
+                crate::session::BUNDLE_KEY,
+                &serde_json::json!({
+                    "org_id": "00000000-0000-0000-0000-0000000000aa",
+                    "generated_at": "2026-06-19T10:00:00Z",
+                    "lan_secret": "00",
+                    "tellers": [{ "user_id": MANAGER, "name": "Mona", "role": "branch_manager",
+                                  "is_active": true, "offline_pin_hash": null }]
+                })
+                .to_string(),
+            )
+            .unwrap();
+        let row = serde_json::json!({"id": MANAGER, "user_id": MANAGER, "name": "Mona", "role": "branch_manager",
+            "is_active": true, "capabilities": ["orders.void", "pos.sign_in"], "is_owner": false})
+        .to_string();
+        core.store
+            .with_conn(|c| {
+                c.execute(
+                    "INSERT INTO sync_rows (branch_id, type, id, seq, data) VALUES (?1, 'teller', ?2, 1, ?3)",
+                    rusqlite::params![BRANCH, MANAGER, row],
+                )?;
+                Ok(())
+            })
+            .unwrap();
+    }
+
+    fn go_online(core: &MadarCore, online: bool) {
+        let mut g = core.session.write().unwrap();
+        g.as_mut().unwrap().snapshot.online = online;
+    }
+
+    const MONA_SAYS: &str = r#"{"user_id":"00000000-0000-0000-0000-0000000000c3","name":"Mona"}"#;
+
+    /// The bug: a manager who has a PIN but never signed in on a till was
+    /// refused at once, without anyone being asked. Online, the till now asks
+    /// the server whose PIN it is, and the approval goes through.
+    #[test]
+    fn a_pin_the_till_does_not_know_is_asked_of_the_server_when_online() {
+        let (url, asked) = fake_server(200, MONA_SAYS);
+        let core = core_at(url);
+        a_manager_the_till_cannot_check(&core);
+        sign_in(&core, TELLER);
+        go_online(&core, true);
+        let a = core
+            .approve_act(
+                "482913".into(),
+                "orders.void".into(),
+                None,
+                None,
+                Some(false),
+            )
+            .expect("the server knows the manager");
+        assert_eq!(a.approver_id, MANAGER);
+        assert_eq!(a.approver_name, "Mona");
+        assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 1);
+    }
+
+    fn offline_hash(pin: &str) -> String {
+        use argon2::password_hash::{PasswordHasher, SaltString};
+        let salt = SaltString::encode_b64(b"0123456789abcdef").unwrap();
+        argon2::Argon2::default()
+            .hash_password(pin.as_bytes(), &salt)
+            .unwrap()
+            .to_string()
+    }
+
+    /// The till's list knows the manager under PIN 1111 (as it was at sign-in).
+    fn the_list_knows_the_manager_as_1111(core: &MadarCore) {
+        a_manager_the_till_cannot_check(core);
+        core.store
+            .kv_put(
+                crate::session::BUNDLE_KEY,
+                &serde_json::json!({
+                    "org_id": "00000000-0000-0000-0000-0000000000aa",
+                    "generated_at": "2026-06-19T10:00:00Z",
+                    "lan_secret": "00",
+                    "tellers": [{ "user_id": MANAGER, "name": "Mona", "role": "branch_manager",
+                                  "is_active": true, "offline_pin_hash": offline_hash("1111") }]
+                })
+                .to_string(),
+            )
+            .unwrap();
+    }
+
+    /// Online first (owner 2026-12-02): the server is asked even when the
+    /// till's own list knows the PIN, and its "no" is final. A PIN changed on
+    /// the dashboard a minute ago stops approving on a till that has not synced.
+    #[test]
+    fn online_the_server_is_asked_first_and_its_no_is_final() {
+        let (url, asked) = fake_server(401, r#"{"error":"Invalid credentials"}"#);
+        let core = core_at(url);
+        the_list_knows_the_manager_as_1111(&core);
+        sign_in(&core, TELLER);
+        go_online(&core, true);
+        let e = core
+            .approve_act("1111".into(), "orders.void".into(), None, None, Some(false))
+            .unwrap_err();
+        assert!(format!("{e:?}").contains("PIN not recognized"), "{e:?}");
+        assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 1);
+    }
+
+    /// No answer from the server (no internet, a timeout, a server error, an
+    /// older server without the route): the till's own list decides, as offline.
+    #[test]
+    fn online_but_unreachable_falls_back_to_the_tills_own_list() {
+        // Nothing listens here: the connection is refused.
+        let core = core_at("http://127.0.0.1:1".into());
+        the_list_knows_the_manager_as_1111(&core);
+        sign_in(&core, TELLER);
+        go_online(&core, true);
+        let a = core
+            .approve_act("1111".into(), "orders.void".into(), None, None, Some(false))
+            .expect("the list knows this PIN");
+        assert_eq!(a.approver_id, MANAGER);
+
+        // A server error is no answer either.
+        let (url, asked) = fake_server(500, "{}");
+        let core = core_at(url);
+        the_list_knows_the_manager_as_1111(&core);
+        sign_in(&core, TELLER);
+        go_online(&core, true);
+        assert!(core
+            .approve_act("1111".into(), "orders.void".into(), None, None, Some(false))
+            .is_ok());
+        assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 1);
+        // And an older server that has no such route.
+        let (url, _) = fake_server(404, "{}");
+        let core = core_at(url);
+        the_list_knows_the_manager_as_1111(&core);
+        sign_in(&core, TELLER);
+        go_online(&core, true);
+        assert!(core
+            .approve_act("1111".into(), "orders.void".into(), None, None, Some(false))
+            .is_ok());
+    }
+
+    /// Offline nothing changes: the till's list is all there is, and nobody is called.
+    #[test]
+    fn offline_an_unknown_pin_is_refused_without_calling_anyone() {
+        let (url, asked) = fake_server(200, MONA_SAYS);
+        let core = core_at(url);
+        a_manager_the_till_cannot_check(&core);
+        sign_in(&core, TELLER);
+        assert!(core
+            .approve_act(
+                "482913".into(),
+                "orders.void".into(),
+                None,
+                None,
+                Some(false)
+            )
+            .is_err());
+        assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 0);
+    }
+
+    /// A PIN the server does not know either is still "not recognized", and
+    /// the server's word is not enough alone: who it names must hold the grant.
+    #[test]
+    fn the_server_refusing_or_naming_someone_without_the_grant_is_still_a_no() {
+        let (url, asked) = fake_server(401, r#"{"error":"Invalid credentials"}"#);
+        let core = core_at(url);
+        a_manager_the_till_cannot_check(&core);
+        sign_in(&core, TELLER);
+        go_online(&core, true);
+        let e = core
+            .approve_act(
+                "000000".into(),
+                "orders.void".into(),
+                None,
+                None,
+                Some(false),
+            )
+            .unwrap_err();
+        assert!(format!("{e:?}").contains("PIN not recognized"), "{e:?}");
+        assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 1);
+
+        // Named by the server, but this till holds no grants for them.
+        let (url, _) = fake_server(
+            200,
+            r#"{"user_id":"00000000-0000-0000-0000-0000000000b2","name":"Badr"}"#,
+        );
+        let core = core_at(url);
+        a_manager_the_till_cannot_check(&core);
+        sign_in(&core, TELLER);
+        go_online(&core, true);
+        assert!(matches!(
+            core.approve_act(
+                "482913".into(),
+                "orders.void".into(),
+                None,
+                None,
+                Some(false)
+            ),
+            Err(crate::error::CoreError::Forbidden { .. })
+        ));
     }
 
     #[test]
@@ -432,7 +1099,11 @@ mod own_sale_tests {
         let core = core();
         till_with_sale(&core, COLLEAGUE, MANAGER);
         sign_in(&core, MANAGER);
-        assert_eq!(core.order_facts(SALE).0, Some(true), "they rang it themselves");
+        assert_eq!(
+            core.order_facts(SALE).0,
+            Some(true),
+            "they rang it themselves"
+        );
         let d = core.decide_order_act("orders.void".into(), SALE.into(), None);
         assert_eq!(d.outcome, "allow", "{d:?}");
     }

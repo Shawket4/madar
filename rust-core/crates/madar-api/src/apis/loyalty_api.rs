@@ -13,6 +13,37 @@ use crate::{apis::ResponseContent, models};
 use reqwest;
 use serde::{de::Error as _, Deserialize, Serialize};
 
+/// struct for passing parameters to the method [`accept_loyalty_tap`]
+#[derive(Clone, Debug)]
+pub struct AcceptLoyaltyTapParams {
+    /// Tap id
+    pub id: String,
+}
+
+/// struct for passing parameters to the method [`cancel_loyalty_broadcast`]
+#[derive(Clone, Debug)]
+pub struct CancelLoyaltyBroadcastParams {
+    pub id: String,
+}
+
+/// struct for passing parameters to the method [`count_loyalty_broadcast_audience`]
+#[derive(Clone, Debug)]
+pub struct CountLoyaltyBroadcastAudienceParams {
+    pub audience_request: models::AudienceRequest,
+}
+
+/// struct for passing parameters to the method [`create_loyalty_broadcast`]
+#[derive(Clone, Debug)]
+pub struct CreateLoyaltyBroadcastParams {
+    pub broadcast_input: models::BroadcastInput,
+}
+
+/// struct for passing parameters to the method [`create_loyalty_tap_stand`]
+#[derive(Clone, Debug)]
+pub struct CreateLoyaltyTapStandParams {
+    pub tap_stand_input: models::TapStandInput,
+}
+
 /// struct for passing parameters to the method [`delete_loyalty_member`]
 #[derive(Clone, Debug)]
 pub struct DeleteLoyaltyMemberParams {
@@ -27,15 +58,22 @@ pub struct DeleteLoyaltySettingsParams {
     pub branch_id: Option<String>,
 }
 
+/// struct for passing parameters to the method [`delete_loyalty_tap_stand`]
+#[derive(Clone, Debug)]
+pub struct DeleteLoyaltyTapStandParams {
+    /// Stand id
+    pub id: String,
+}
+
 /// struct for passing parameters to the method [`get_loyalty_analytics`]
 #[derive(Clone, Debug)]
 pub struct GetLoyaltyAnalyticsParams {
     /// Omit for the whole organisation; supply a branch to narrow the redemption figures to it (the liability is org-wide either way — a balance can be spent at any branch).
     pub branch_id: Option<String>,
     /// Inclusive start of the range. Defaults to 30 days before `to`.
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
     /// Exclusive end of the range. Defaults to now.
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub to: Option<String>,
 }
 
 /// struct for passing parameters to the method [`get_loyalty_behavior`]
@@ -44,9 +82,15 @@ pub struct GetLoyaltyBehaviorParams {
     /// Omit for the whole organisation; supply a branch to narrow the redemption figures to it (the liability is org-wide either way — a balance can be spent at any branch).
     pub branch_id: Option<String>,
     /// Inclusive start of the range. Defaults to 30 days before `to`.
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
     /// Exclusive end of the range. Defaults to now.
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub to: Option<String>,
+}
+
+/// struct for passing parameters to the method [`get_loyalty_broadcast`]
+#[derive(Clone, Debug)]
+pub struct GetLoyaltyBroadcastParams {
+    pub id: String,
 }
 
 /// struct for passing parameters to the method [`get_loyalty_campaign_effectiveness`]
@@ -55,9 +99,9 @@ pub struct GetLoyaltyCampaignEffectivenessParams {
     /// Omit for the whole organisation; supply a branch to narrow the redemption figures to it (the liability is org-wide either way — a balance can be spent at any branch).
     pub branch_id: Option<String>,
     /// Inclusive start of the range. Defaults to 30 days before `to`.
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
     /// Exclusive end of the range. Defaults to now.
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub to: Option<String>,
 }
 
 /// struct for passing parameters to the method [`get_loyalty_earning_items`]
@@ -80,9 +124,9 @@ pub struct GetLoyaltyLiabilityTrendParams {
     /// Omit for the whole organisation; supply a branch to narrow the redemption figures to it (the liability is org-wide either way — a balance can be spent at any branch).
     pub branch_id: Option<String>,
     /// Inclusive start of the range. Defaults to 30 days before `to`.
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
     /// Exclusive end of the range. Defaults to now.
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub to: Option<String>,
 }
 
 /// struct for passing parameters to the method [`get_loyalty_member`]
@@ -96,6 +140,13 @@ pub struct GetLoyaltyMemberParams {
     pub q: Option<String>,
     pub limit: Option<i64>,
     pub offset: Option<i64>,
+}
+
+/// struct for passing parameters to the method [`get_loyalty_member_wallet`]
+#[derive(Clone, Debug)]
+pub struct GetLoyaltyMemberWalletParams {
+    /// Member ID
+    pub id: String,
 }
 
 /// struct for passing parameters to the method [`get_loyalty_reward_items`]
@@ -112,11 +163,40 @@ pub struct GetLoyaltySettingsParams {
     pub branch_id: Option<String>,
 }
 
+/// struct for passing parameters to the method [`get_loyalty_stats`]
+#[derive(Clone, Debug)]
+pub struct GetLoyaltyStatsParams {
+    /// Start of the range (an instant, like the other loyalty analytics); its day in the shop's time zone is the first day. Default: 29 days before `to`.
+    pub from: Option<String>,
+    /// End of the range (inclusive); its day in the shop's zone is the last. Default: today.
+    pub to: Option<String>,
+}
+
+/// struct for passing parameters to the method [`get_loyalty_tap_settings`]
+#[derive(Clone, Debug)]
+pub struct GetLoyaltyTapSettingsParams {
+    pub branch_id: String,
+}
+
 /// struct for passing parameters to the method [`get_loyalty_wallet_status`]
 #[derive(Clone, Debug)]
 pub struct GetLoyaltyWalletStatusParams {
     /// Omit for the org-wide default; supply a branch for its override.
     pub branch_id: Option<String>,
+}
+
+/// struct for passing parameters to the method [`ignore_loyalty_tap`]
+#[derive(Clone, Debug)]
+pub struct IgnoreLoyaltyTapParams {
+    /// Tap id
+    pub id: String,
+}
+
+/// struct for passing parameters to the method [`list_loyalty_broadcasts`]
+#[derive(Clone, Debug)]
+pub struct ListLoyaltyBroadcastsParams {
+    pub limit: Option<i64>,
+    pub offset: Option<i64>,
 }
 
 /// struct for passing parameters to the method [`list_loyalty_members`]
@@ -128,6 +208,8 @@ pub struct ListLoyaltyMembersParams {
     pub q: Option<String>,
     pub limit: Option<i64>,
     pub offset: Option<i64>,
+    /// Continue after this row, `<enrolled_at>,<id>` of the last one received (a keyset walk in the list's order, newest joined first; `offset` is then ignored), so a member leaving mid-export cannot push another out of the file (review F6).
+    pub after: Option<String>,
 }
 
 /// struct for passing parameters to the method [`loyalty_adjust`]
@@ -142,16 +224,77 @@ pub struct LoyaltyAwardParams {
     pub award_request: models::AwardRequest,
 }
 
+/// struct for passing parameters to the method [`loyalty_counter_birthday_gift`]
+#[derive(Clone, Debug)]
+pub struct LoyaltyCounterBirthdayGiftParams {
+    pub counter_gift_request: models::CounterGiftRequest,
+}
+
+/// struct for passing parameters to the method [`loyalty_counter_redeem`]
+#[derive(Clone, Debug)]
+pub struct LoyaltyCounterRedeemParams {
+    pub counter_redeem_request: models::CounterRedeemRequest,
+}
+
+/// struct for passing parameters to the method [`loyalty_counter_stamp`]
+#[derive(Clone, Debug)]
+pub struct LoyaltyCounterStampParams {
+    pub counter_stamp_request: models::CounterStampRequest,
+}
+
 /// struct for passing parameters to the method [`loyalty_lookup`]
 #[derive(Clone, Debug)]
 pub struct LoyaltyLookupParams {
     pub lookup_request: models::LookupRequest,
 }
 
+/// struct for passing parameters to the method [`loyalty_tap_stand_qr`]
+#[derive(Clone, Debug)]
+pub struct LoyaltyTapStandQrParams {
+    /// Stand id
+    pub id: String,
+    /// `true` (default) → branded A6 card PNG; `false` → plain receipt QR PNG.
+    pub card: Option<bool>,
+    /// Dynamic caption line beneath the tagline (A6 card only).
+    pub caption: Option<String>,
+    /// Raster DPI for the A6 card (clamped 72–2400). Default 600.
+    pub dpi: Option<u32>,
+    /// Print bleed in mm (A6 card only). Default 0.
+    pub bleed_mm: Option<f32>,
+    /// Draw crop marks (A6 card, only meaningful when `bleed_mm > 0`).
+    pub crop_marks: Option<bool>,
+    /// Return the A6 card as SVG (`data:image/svg+xml;base64,…`). Default false.
+    pub svg: Option<bool>,
+    /// Pixels per module for the plain receipt QR (1–40). Default 16.
+    pub module_px: Option<u32>,
+    /// `true` → the code and nothing else: a square QR, black on a white quiet zone, 70 mm a side at `dpi` (PNG, or SVG with `svg=true`). No card, no frame, no purpose line or caption, no \"Powered by\", no Madar mark and no shop name. Overrides `card`; `caption`, `bleed_mm`, `crop_marks` and `module_px` are ignored. Default false.
+    pub unbranded: Option<bool>,
+    /// With `unbranded=true` only: put the shop's logo in the middle of the code (default true). Only a shop on the branding tier with a printable logo has one to put there; otherwise the code comes out plain, and the response's `centre_logo` says so. `false` → always a plain QR, at a lower error-correction level (bigger modules). The branded card ignores it.
+    pub centre_logo: Option<bool>,
+}
+
 /// struct for passing parameters to the method [`preview_loyalty_birthday_message`]
 #[derive(Clone, Debug)]
 pub struct PreviewLoyaltyBirthdayMessageParams {
     pub loyalty_settings: models::LoyaltySettings,
+}
+
+/// struct for passing parameters to the method [`preview_loyalty_card_design`]
+#[derive(Clone, Debug)]
+pub struct PreviewLoyaltyCardDesignParams {
+    pub card_preview_request: models::CardPreviewRequest,
+}
+
+/// struct for passing parameters to the method [`put_loyalty_card_design`]
+#[derive(Clone, Debug)]
+pub struct PutLoyaltyCardDesignParams {
+    pub put_card_design: models::PutCardDesign,
+}
+
+/// struct for passing parameters to the method [`put_loyalty_card_endorsement`]
+#[derive(Clone, Debug)]
+pub struct PutLoyaltyCardEndorsementParams {
+    pub put_card_endorsement: models::PutCardEndorsement,
 }
 
 /// struct for passing parameters to the method [`put_loyalty_earning_items`]
@@ -172,11 +315,109 @@ pub struct PutLoyaltySettingsParams {
     pub loyalty_settings: models::LoyaltySettings,
 }
 
+/// struct for passing parameters to the method [`put_loyalty_tap_settings`]
+#[derive(Clone, Debug)]
+pub struct PutLoyaltyTapSettingsParams {
+    pub tap_settings_input: models::TapSettingsInput,
+}
+
+/// struct for passing parameters to the method [`put_loyalty_tracks`]
+#[derive(Clone, Debug)]
+pub struct PutLoyaltyTracksParams {
+    pub put_tracks: models::PutTracks,
+}
+
+/// struct for passing parameters to the method [`query_loyalty_members`]
+#[derive(Clone, Debug)]
+pub struct QueryLoyaltyMembersParams {
+    pub members_query_request: models::MembersQueryRequest,
+}
+
 /// struct for passing parameters to the method [`refresh_loyalty_google_pass`]
 #[derive(Clone, Debug)]
 pub struct RefreshLoyaltyGooglePassParams {
     /// Loyalty member id
     pub id: String,
+}
+
+/// struct for passing parameters to the method [`renew_loyalty_tap_stand`]
+#[derive(Clone, Debug)]
+pub struct RenewLoyaltyTapStandParams {
+    /// Stand id
+    pub id: String,
+}
+
+/// struct for passing parameters to the method [`update_loyalty_tap_stand`]
+#[derive(Clone, Debug)]
+pub struct UpdateLoyaltyTapStandParams {
+    /// Stand id
+    pub id: String,
+    pub tap_stand_patch: models::TapStandPatch,
+}
+
+/// struct for typed errors of method [`accept_loyalty_tap`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum AcceptLoyaltyTapError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`cancel_loyalty_broadcast`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum CancelLoyaltyBroadcastError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`count_loyalty_broadcast_audience`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum CountLoyaltyBroadcastAudienceError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`create_loyalty_broadcast`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum CreateLoyaltyBroadcastError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`create_loyalty_tap_stand`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum CreateLoyaltyTapStandError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
 }
 
 /// struct for typed errors of method [`delete_loyalty_member`]
@@ -196,6 +437,19 @@ pub enum DeleteLoyaltyMemberError {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum DeleteLoyaltySettingsError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`delete_loyalty_tap_stand`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum DeleteLoyaltyTapStandError {
     Status400(models::ErrorBody),
     Status401(models::ErrorBody),
     Status403(models::ErrorBody),
@@ -231,10 +485,36 @@ pub enum GetLoyaltyBehaviorError {
     UnknownValue(serde_json::Value),
 }
 
+/// struct for typed errors of method [`get_loyalty_broadcast`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum GetLoyaltyBroadcastError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
 /// struct for typed errors of method [`get_loyalty_campaign_effectiveness`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum GetLoyaltyCampaignEffectivenessError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`get_loyalty_card_design`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum GetLoyaltyCardDesignError {
     Status400(models::ErrorBody),
     Status401(models::ErrorBody),
     Status403(models::ErrorBody),
@@ -296,6 +576,19 @@ pub enum GetLoyaltyMemberError {
     UnknownValue(serde_json::Value),
 }
 
+/// struct for typed errors of method [`get_loyalty_member_wallet`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum GetLoyaltyMemberWalletError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
 /// struct for typed errors of method [`get_loyalty_reward_items`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -322,10 +615,75 @@ pub enum GetLoyaltySettingsError {
     UnknownValue(serde_json::Value),
 }
 
+/// struct for typed errors of method [`get_loyalty_stats`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum GetLoyaltyStatsError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`get_loyalty_tap_settings`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum GetLoyaltyTapSettingsError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`get_loyalty_tracks`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum GetLoyaltyTracksError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
 /// struct for typed errors of method [`get_loyalty_wallet_status`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum GetLoyaltyWalletStatusError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`ignore_loyalty_tap`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum IgnoreLoyaltyTapError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`list_loyalty_broadcasts`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum ListLoyaltyBroadcastsError {
     Status400(models::ErrorBody),
     Status401(models::ErrorBody),
     Status403(models::ErrorBody),
@@ -374,6 +732,45 @@ pub enum LoyaltyAwardError {
     UnknownValue(serde_json::Value),
 }
 
+/// struct for typed errors of method [`loyalty_counter_birthday_gift`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum LoyaltyCounterBirthdayGiftError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`loyalty_counter_redeem`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum LoyaltyCounterRedeemError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`loyalty_counter_stamp`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum LoyaltyCounterStampError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
 /// struct for typed errors of method [`loyalty_lookup`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -387,10 +784,75 @@ pub enum LoyaltyLookupError {
     UnknownValue(serde_json::Value),
 }
 
+/// struct for typed errors of method [`loyalty_tap_stand_qr`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum LoyaltyTapStandQrError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
 /// struct for typed errors of method [`preview_loyalty_birthday_message`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum PreviewLoyaltyBirthdayMessageError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`preview_loyalty_card_design`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum PreviewLoyaltyCardDesignError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`publish_loyalty_card_design`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum PublishLoyaltyCardDesignError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`put_loyalty_card_design`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum PutLoyaltyCardDesignError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`put_loyalty_card_endorsement`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum PutLoyaltyCardEndorsementError {
     Status400(models::ErrorBody),
     Status401(models::ErrorBody),
     Status403(models::ErrorBody),
@@ -439,6 +901,45 @@ pub enum PutLoyaltySettingsError {
     UnknownValue(serde_json::Value),
 }
 
+/// struct for typed errors of method [`put_loyalty_tap_settings`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum PutLoyaltyTapSettingsError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`put_loyalty_tracks`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum PutLoyaltyTracksError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`query_loyalty_members`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum QueryLoyaltyMembersError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
 /// struct for typed errors of method [`refresh_loyalty_google_pass`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -450,6 +951,283 @@ pub enum RefreshLoyaltyGooglePassError {
     Status409(models::ErrorBody),
     Status500(models::ErrorBody),
     UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`renew_loyalty_tap_stand`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum RenewLoyaltyTapStandError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`unpublish_loyalty_card_design`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum UnpublishLoyaltyCardDesignError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`update_loyalty_tap_stand`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum UpdateLoyaltyTapStandError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// Never earns points. 409 `LOYALTY_TAP_EXPIRED` after the tap stopped waiting, `LOYALTY_TAP_ANSWERED` when it was already accepted or ignored.
+pub async fn accept_loyalty_tap(
+    configuration: &configuration::Configuration,
+    params: AcceptLoyaltyTapParams,
+) -> Result<models::TapAnswer, Error<AcceptLoyaltyTapError>> {
+    let uri_str = format!(
+        "{}/loyalty/taps/{id}/accept",
+        configuration.base_path,
+        id = crate::apis::urlencode(params.id)
+    );
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::POST, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::TapAnswer`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::TapAnswer`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<AcceptLoyaltyTapError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn cancel_loyalty_broadcast(
+    configuration: &configuration::Configuration,
+    params: CancelLoyaltyBroadcastParams,
+) -> Result<models::Broadcast, Error<CancelLoyaltyBroadcastError>> {
+    let uri_str = format!(
+        "{}/loyalty/broadcasts/{id}/cancel",
+        configuration.base_path,
+        id = crate::apis::urlencode(params.id)
+    );
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::POST, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::Broadcast`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::Broadcast`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<CancelLoyaltyBroadcastError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn count_loyalty_broadcast_audience(
+    configuration: &configuration::Configuration,
+    params: CountLoyaltyBroadcastAudienceParams,
+) -> Result<models::AudienceCount, Error<CountLoyaltyBroadcastAudienceError>> {
+    let uri_str = format!("{}/loyalty/broadcasts/audience", configuration.base_path);
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::POST, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+    req_builder = req_builder.json(&params.audience_request);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::AudienceCount`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::AudienceCount`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<CountLoyaltyBroadcastAudienceError> =
+            serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn create_loyalty_broadcast(
+    configuration: &configuration::Configuration,
+    params: CreateLoyaltyBroadcastParams,
+) -> Result<models::Broadcast, Error<CreateLoyaltyBroadcastError>> {
+    let uri_str = format!("{}/loyalty/broadcasts", configuration.base_path);
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::POST, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+    req_builder = req_builder.json(&params.broadcast_input);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::Broadcast`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::Broadcast`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<CreateLoyaltyBroadcastError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn create_loyalty_tap_stand(
+    configuration: &configuration::Configuration,
+    params: CreateLoyaltyTapStandParams,
+) -> Result<models::TapSettings, Error<CreateLoyaltyTapStandError>> {
+    let uri_str = format!("{}/loyalty/taps/stands", configuration.base_path);
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::POST, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+    req_builder = req_builder.json(&params.tap_stand_input);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::TapSettings`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::TapSettings`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<CreateLoyaltyTapStandError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
 }
 
 /// This used to FORGET the person — it was written when the loyalty row was the only record of them. A membership is now a card under the customer's id, so ending it touches nothing but the card: the customer, their orders, their addresses and their bookings stay, and they can join again. Erasing a person's data is `POST /customers/{id}/erase`, which also ends the card. See [`model::leave`] for exactly what goes.  204 twice in a row: a card that is already gone is not a failure.
@@ -520,6 +1298,55 @@ pub async fn delete_loyalty_settings(
     } else {
         let content = resp.text().await?;
         let entity: Option<DeleteLoyaltySettingsError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn delete_loyalty_tap_stand(
+    configuration: &configuration::Configuration,
+    params: DeleteLoyaltyTapStandParams,
+) -> Result<models::TapSettings, Error<DeleteLoyaltyTapStandError>> {
+    let uri_str = format!(
+        "{}/loyalty/taps/stands/{id}",
+        configuration.base_path,
+        id = crate::apis::urlencode(params.id)
+    );
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::DELETE, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::TapSettings`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::TapSettings`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<DeleteLoyaltyTapStandError> = serde_json::from_str(&content).ok();
         Err(Error::ResponseError(ResponseContent {
             status,
             content,
@@ -632,6 +1459,53 @@ pub async fn get_loyalty_behavior(
     }
 }
 
+pub async fn get_loyalty_broadcast(
+    configuration: &configuration::Configuration,
+    params: GetLoyaltyBroadcastParams,
+) -> Result<models::Broadcast, Error<GetLoyaltyBroadcastError>> {
+    let uri_str = format!(
+        "{}/loyalty/broadcasts/{id}",
+        configuration.base_path,
+        id = crate::apis::urlencode(params.id)
+    );
+    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::Broadcast`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::Broadcast`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<GetLoyaltyBroadcastError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
 pub async fn get_loyalty_campaign_effectiveness(
     configuration: &configuration::Configuration,
     params: GetLoyaltyCampaignEffectivenessParams,
@@ -677,6 +1551,48 @@ pub async fn get_loyalty_campaign_effectiveness(
         let content = resp.text().await?;
         let entity: Option<GetLoyaltyCampaignEffectivenessError> =
             serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn get_loyalty_card_design(
+    configuration: &configuration::Configuration,
+) -> Result<models::CardDesignView, Error<GetLoyaltyCardDesignError>> {
+    let uri_str = format!("{}/loyalty/card-design", configuration.base_path);
+    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::CardDesignView`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::CardDesignView`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<GetLoyaltyCardDesignError> = serde_json::from_str(&content).ok();
         Err(Error::ResponseError(ResponseContent {
             status,
             content,
@@ -890,6 +1806,53 @@ pub async fn get_loyalty_member(
     }
 }
 
+pub async fn get_loyalty_member_wallet(
+    configuration: &configuration::Configuration,
+    params: GetLoyaltyMemberWalletParams,
+) -> Result<models::MemberWallet, Error<GetLoyaltyMemberWalletError>> {
+    let uri_str = format!(
+        "{}/loyalty/members/{id}/wallet",
+        configuration.base_path,
+        id = crate::apis::urlencode(params.id)
+    );
+    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::MemberWallet`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::MemberWallet`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<GetLoyaltyMemberWalletError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
 pub async fn get_loyalty_reward_items(
     configuration: &configuration::Configuration,
     params: GetLoyaltyRewardItemsParams,
@@ -982,6 +1945,141 @@ pub async fn get_loyalty_settings(
     }
 }
 
+pub async fn get_loyalty_stats(
+    configuration: &configuration::Configuration,
+    params: GetLoyaltyStatsParams,
+) -> Result<models::RewardsStats, Error<GetLoyaltyStatsError>> {
+    let uri_str = format!("{}/loyalty/stats", configuration.base_path);
+    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
+
+    if let Some(ref param_value) = params.from {
+        req_builder = req_builder.query(&[("from", &param_value.to_string())]);
+    }
+    if let Some(ref param_value) = params.to {
+        req_builder = req_builder.query(&[("to", &param_value.to_string())]);
+    }
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::RewardsStats`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::RewardsStats`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<GetLoyaltyStatsError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn get_loyalty_tap_settings(
+    configuration: &configuration::Configuration,
+    params: GetLoyaltyTapSettingsParams,
+) -> Result<models::TapSettings, Error<GetLoyaltyTapSettingsError>> {
+    let uri_str = format!("{}/loyalty/taps/settings", configuration.base_path);
+    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
+
+    req_builder = req_builder.query(&[("branch_id", &params.branch_id.to_string())]);
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::TapSettings`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::TapSettings`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<GetLoyaltyTapSettingsError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn get_loyalty_tracks(
+    configuration: &configuration::Configuration,
+) -> Result<models::TracksView, Error<GetLoyaltyTracksError>> {
+    let uri_str = format!("{}/loyalty/tracks", configuration.base_path);
+    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::TracksView`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::TracksView`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<GetLoyaltyTracksError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
 /// Every failure in this feature has looked the same from the outside — a missing button, or a save that says \"something went wrong\" — while the cause was a variable nobody set, a key file the code never read, a service account Google had not been told about, or a link over a size limit. None of those reach a customer's screen, and only some reach a log.  This asks, on demand, and reports what it finds. It makes live calls to Google, so it is deliberately not part of any page load.
 pub async fn get_loyalty_wallet_status(
     configuration: &configuration::Configuration,
@@ -1029,6 +2127,104 @@ pub async fn get_loyalty_wallet_status(
     }
 }
 
+pub async fn ignore_loyalty_tap(
+    configuration: &configuration::Configuration,
+    params: IgnoreLoyaltyTapParams,
+) -> Result<models::TapAnswer, Error<IgnoreLoyaltyTapError>> {
+    let uri_str = format!(
+        "{}/loyalty/taps/{id}/ignore",
+        configuration.base_path,
+        id = crate::apis::urlencode(params.id)
+    );
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::POST, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::TapAnswer`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::TapAnswer`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<IgnoreLoyaltyTapError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn list_loyalty_broadcasts(
+    configuration: &configuration::Configuration,
+    params: ListLoyaltyBroadcastsParams,
+) -> Result<models::BroadcastsPage, Error<ListLoyaltyBroadcastsError>> {
+    let uri_str = format!("{}/loyalty/broadcasts", configuration.base_path);
+    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
+
+    if let Some(ref param_value) = params.limit {
+        req_builder = req_builder.query(&[("limit", &param_value.to_string())]);
+    }
+    if let Some(ref param_value) = params.offset {
+        req_builder = req_builder.query(&[("offset", &param_value.to_string())]);
+    }
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::BroadcastsPage`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::BroadcastsPage`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<ListLoyaltyBroadcastsError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
 pub async fn list_loyalty_members(
     configuration: &configuration::Configuration,
     params: ListLoyaltyMembersParams,
@@ -1047,6 +2243,9 @@ pub async fn list_loyalty_members(
     }
     if let Some(ref param_value) = params.offset {
         req_builder = req_builder.query(&[("offset", &param_value.to_string())]);
+    }
+    if let Some(ref param_value) = params.after {
+        req_builder = req_builder.query(&[("after", &param_value.to_string())]);
     }
     if let Some(ref user_agent) = configuration.user_agent {
         req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
@@ -1176,6 +2375,144 @@ pub async fn loyalty_award(
     }
 }
 
+pub async fn loyalty_counter_birthday_gift(
+    configuration: &configuration::Configuration,
+    params: LoyaltyCounterBirthdayGiftParams,
+) -> Result<models::CounterGiftResult, Error<LoyaltyCounterBirthdayGiftError>> {
+    let uri_str = format!("{}/loyalty/counter/birthday-gift", configuration.base_path);
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::POST, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+    req_builder = req_builder.json(&params.counter_gift_request);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::CounterGiftResult`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::CounterGiftResult`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<LoyaltyCounterBirthdayGiftError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn loyalty_counter_redeem(
+    configuration: &configuration::Configuration,
+    params: LoyaltyCounterRedeemParams,
+) -> Result<models::CounterResult, Error<LoyaltyCounterRedeemError>> {
+    let uri_str = format!("{}/loyalty/counter/redeem", configuration.base_path);
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::POST, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+    req_builder = req_builder.json(&params.counter_redeem_request);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::CounterResult`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::CounterResult`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<LoyaltyCounterRedeemError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn loyalty_counter_stamp(
+    configuration: &configuration::Configuration,
+    params: LoyaltyCounterStampParams,
+) -> Result<models::CounterResult, Error<LoyaltyCounterStampError>> {
+    let uri_str = format!("{}/loyalty/counter/stamp", configuration.base_path);
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::POST, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+    req_builder = req_builder.json(&params.counter_stamp_request);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::CounterResult`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::CounterResult`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<LoyaltyCounterStampError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
 /// A POST rather than a GET because the member token is a bearer-ish secret: in a query string it would land in access logs, browser history and any proxy in between.
 pub async fn loyalty_lookup(
     configuration: &configuration::Configuration,
@@ -1215,6 +2552,80 @@ pub async fn loyalty_lookup(
     } else {
         let content = resp.text().await?;
         let entity: Option<LoyaltyLookupError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn loyalty_tap_stand_qr(
+    configuration: &configuration::Configuration,
+    params: LoyaltyTapStandQrParams,
+) -> Result<models::QrResponse, Error<LoyaltyTapStandQrError>> {
+    let uri_str = format!(
+        "{}/loyalty/taps/stands/{id}/qr",
+        configuration.base_path,
+        id = crate::apis::urlencode(params.id)
+    );
+    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
+
+    if let Some(ref param_value) = params.card {
+        req_builder = req_builder.query(&[("card", &param_value.to_string())]);
+    }
+    if let Some(ref param_value) = params.caption {
+        req_builder = req_builder.query(&[("caption", &param_value.to_string())]);
+    }
+    if let Some(ref param_value) = params.dpi {
+        req_builder = req_builder.query(&[("dpi", &param_value.to_string())]);
+    }
+    if let Some(ref param_value) = params.bleed_mm {
+        req_builder = req_builder.query(&[("bleed_mm", &param_value.to_string())]);
+    }
+    if let Some(ref param_value) = params.crop_marks {
+        req_builder = req_builder.query(&[("crop_marks", &param_value.to_string())]);
+    }
+    if let Some(ref param_value) = params.svg {
+        req_builder = req_builder.query(&[("svg", &param_value.to_string())]);
+    }
+    if let Some(ref param_value) = params.module_px {
+        req_builder = req_builder.query(&[("module_px", &param_value.to_string())]);
+    }
+    if let Some(ref param_value) = params.unbranded {
+        req_builder = req_builder.query(&[("unbranded", &param_value.to_string())]);
+    }
+    if let Some(ref param_value) = params.centre_logo {
+        req_builder = req_builder.query(&[("centre_logo", &param_value.to_string())]);
+    }
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::QrResponse`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::QrResponse`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<LoyaltyTapStandQrError> = serde_json::from_str(&content).ok();
         Err(Error::ResponseError(ResponseContent {
             status,
             content,
@@ -1263,6 +2674,177 @@ pub async fn preview_loyalty_birthday_message(
         let content = resp.text().await?;
         let entity: Option<PreviewLoyaltyBirthdayMessageError> =
             serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn preview_loyalty_card_design(
+    configuration: &configuration::Configuration,
+    params: PreviewLoyaltyCardDesignParams,
+) -> Result<(), Error<PreviewLoyaltyCardDesignError>> {
+    let uri_str = format!("{}/loyalty/card-design/preview", configuration.base_path);
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::POST, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+    req_builder = req_builder.json(&params.card_preview_request);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+
+    if !status.is_client_error() && !status.is_server_error() {
+        Ok(())
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<PreviewLoyaltyCardDesignError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn publish_loyalty_card_design(
+    configuration: &configuration::Configuration,
+) -> Result<models::CardDesignView, Error<PublishLoyaltyCardDesignError>> {
+    let uri_str = format!("{}/loyalty/card-design/publish", configuration.base_path);
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::POST, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::CardDesignView`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::CardDesignView`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<PublishLoyaltyCardDesignError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn put_loyalty_card_design(
+    configuration: &configuration::Configuration,
+    params: PutLoyaltyCardDesignParams,
+) -> Result<models::CardDesignView, Error<PutLoyaltyCardDesignError>> {
+    let uri_str = format!("{}/loyalty/card-design", configuration.base_path);
+    let mut req_builder = configuration.client.request(reqwest::Method::PUT, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+    req_builder = req_builder.json(&params.put_card_design);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::CardDesignView`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::CardDesignView`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<PutLoyaltyCardDesignError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+/// The card only (Apple's strip, Google's hero, the designed card on the web), classic or designed, and effective at once: no draft, no publish. A card already in a wallet is a copy, so a change clears the stored passes and marks every installed card stale, exactly as publishing a design does; the refresh sweep then re-sends them (200 per tick). Sending the value the shop already has changes nothing and re-sends nothing.
+pub async fn put_loyalty_card_endorsement(
+    configuration: &configuration::Configuration,
+    params: PutLoyaltyCardEndorsementParams,
+) -> Result<models::CardDesignView, Error<PutLoyaltyCardEndorsementError>> {
+    let uri_str = format!(
+        "{}/loyalty/card-design/endorsement",
+        configuration.base_path
+    );
+    let mut req_builder = configuration.client.request(reqwest::Method::PUT, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+    req_builder = req_builder.json(&params.put_card_endorsement);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::CardDesignView`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::CardDesignView`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<PutLoyaltyCardEndorsementError> = serde_json::from_str(&content).ok();
         Err(Error::ResponseError(ResponseContent {
             status,
             content,
@@ -1403,6 +2985,141 @@ pub async fn put_loyalty_settings(
     }
 }
 
+/// Switching on for the first time creates the branch's first stand (it rings every till). Switching off keeps the stands, so switching back on needs no tag rewritten.
+pub async fn put_loyalty_tap_settings(
+    configuration: &configuration::Configuration,
+    params: PutLoyaltyTapSettingsParams,
+) -> Result<models::TapSettings, Error<PutLoyaltyTapSettingsError>> {
+    let uri_str = format!("{}/loyalty/taps/settings", configuration.base_path);
+    let mut req_builder = configuration.client.request(reqwest::Method::PUT, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+    req_builder = req_builder.json(&params.tap_settings_input);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::TapSettings`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::TapSettings`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<PutLoyaltyTapSettingsError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn put_loyalty_tracks(
+    configuration: &configuration::Configuration,
+    params: PutLoyaltyTracksParams,
+) -> Result<models::TracksView, Error<PutLoyaltyTracksError>> {
+    let uri_str = format!("{}/loyalty/tracks", configuration.base_path);
+    let mut req_builder = configuration.client.request(reqwest::Method::PUT, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+    req_builder = req_builder.json(&params.put_tracks);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::TracksView`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::TracksView`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<PutLoyaltyTracksError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn query_loyalty_members(
+    configuration: &configuration::Configuration,
+    params: QueryLoyaltyMembersParams,
+) -> Result<models::CrmMembersPage, Error<QueryLoyaltyMembersError>> {
+    let uri_str = format!("{}/loyalty/members/query", configuration.base_path);
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::POST, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+    req_builder = req_builder.json(&params.members_query_request);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::CrmMembersPage`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::CrmMembersPage`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<QueryLoyaltyMembersError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
 /// Reading the object back says what Google HOLDS. It does not say why, and by the time you are reading it the write that mattered is over — a refused class refresh is deliberately only a warning, because a customer must keep the card they have, so the reason goes to a log rather than to the person asking the question.  This runs the real provisioning through the real code path, keeping a transcript: every request, its status, and Google's answer verbatim. Then it reads both resources back, so the transcript and the outcome sit together.  It WRITES, which is why it is a POST and why it is not part of any page load. Everything it does, opening a customer's card page does too.
 pub async fn refresh_loyalty_google_pass(
     configuration: &configuration::Configuration,
@@ -1445,6 +3162,149 @@ pub async fn refresh_loyalty_google_pass(
     } else {
         let content = resp.text().await?;
         let entity: Option<RefreshLoyaltyGooglePassError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn renew_loyalty_tap_stand(
+    configuration: &configuration::Configuration,
+    params: RenewLoyaltyTapStandParams,
+) -> Result<models::TapSettings, Error<RenewLoyaltyTapStandError>> {
+    let uri_str = format!(
+        "{}/loyalty/taps/stands/{id}/new-url",
+        configuration.base_path,
+        id = crate::apis::urlencode(params.id)
+    );
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::POST, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::TapSettings`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::TapSettings`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<RenewLoyaltyTapStandError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn unpublish_loyalty_card_design(
+    configuration: &configuration::Configuration,
+) -> Result<models::CardDesignView, Error<UnpublishLoyaltyCardDesignError>> {
+    let uri_str = format!("{}/loyalty/card-design/published", configuration.base_path);
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::DELETE, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::CardDesignView`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::CardDesignView`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<UnpublishLoyaltyCardDesignError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn update_loyalty_tap_stand(
+    configuration: &configuration::Configuration,
+    params: UpdateLoyaltyTapStandParams,
+) -> Result<models::TapSettings, Error<UpdateLoyaltyTapStandError>> {
+    let uri_str = format!(
+        "{}/loyalty/taps/stands/{id}",
+        configuration.base_path,
+        id = crate::apis::urlencode(params.id)
+    );
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::PATCH, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+    req_builder = req_builder.json(&params.tap_stand_patch);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::TapSettings`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::TapSettings`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<UpdateLoyaltyTapStandError> = serde_json::from_str(&content).ok();
         Err(Error::ResponseError(ResponseContent {
             status,
             content,

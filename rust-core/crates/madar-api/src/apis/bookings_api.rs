@@ -28,8 +28,8 @@ pub struct BookingAvailabilityParams {
 #[derive(Clone, Debug)]
 pub struct BookingStatsParams {
     pub branch_id: String,
-    pub from: chrono::DateTime<chrono::FixedOffset>,
-    pub to: chrono::DateTime<chrono::FixedOffset>,
+    pub from: String,
+    pub to: String,
 }
 
 /// struct for passing parameters to the method [`cancel_booking`]
@@ -73,8 +73,8 @@ pub struct ListBookingsParams {
     /// Calendar date (`YYYY-MM-DD`, branch-local, midnight→midnight). Defaults to today.
     pub date: Option<String>,
     /// Explicit window (overrides `date`).
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     /// Only `confirmed` / `seated`.
     pub active: Option<bool>,
     pub status: Option<String>,

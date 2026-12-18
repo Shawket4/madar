@@ -223,7 +223,10 @@ fn context(when: &When<'_>, apps: &[StoredApp]) -> DealContext {
 }
 
 fn key_at(cands: &[cart::DealCandidate], index: usize) -> Option<String> {
-    cands.iter().find(|c| c.index == index).map(|c| c.key.clone())
+    cands
+        .iter()
+        .find(|c| c.index == index)
+        .map(|c| c.key.clone())
 }
 
 /// What the cart qualifies for now, best first (the top [`SHOWN`]).
@@ -329,6 +332,33 @@ pub(crate) fn settle(
     items: &[MenuItemView],
     when: &When<'_>,
 ) -> CoreResult<Vec<String>> {
+    settle_with(store, ctx, deals, items, when, false)
+}
+
+/// [`settle`], for lines whose PRICES just moved (a parked order brought to
+/// today's menu): an application that still takes the same units is kept
+/// at the discount today's prices give it — a "2 for 50" on two teas that
+/// went from 30 to 35 now takes 20 off, not 10 — instead of coming off for
+/// no longer matching the discount it was applied with. One that gives
+/// nothing any more (or cannot be priced) comes off and is named.
+pub(crate) fn settle_repriced(
+    store: &Store,
+    ctx: Ctx<'_>,
+    deals: &[DealView],
+    items: &[MenuItemView],
+    when: &When<'_>,
+) -> CoreResult<Vec<String>> {
+    settle_with(store, ctx, deals, items, when, true)
+}
+
+fn settle_with(
+    store: &Store,
+    ctx: Ctx<'_>,
+    deals: &[DealView],
+    items: &[MenuItemView],
+    when: &When<'_>,
+    repriced: bool,
+) -> CoreResult<Vec<String>> {
     let apps = load_apps(store, ctx);
     if apps.is_empty() {
         // A line restored with a cut but no application keeps none.
@@ -357,10 +387,12 @@ pub(crate) fn settle(
                 })
                 .collect::<Option<Vec<_>>>()?;
             let app = rule::price_application(deal, &lines, &units, &context(when, &kept)).ok()?;
-            (app.discount == a.discount && app.times == a.times).then_some(app)
+            let same_discount = app.discount == a.discount || (repriced && app.discount > 0);
+            (same_discount && app.times == a.times).then_some(app)
         })();
         match ok {
             Some(app) => kept.push(StoredApp {
+                discount: app.discount,
                 lines: app
                     .lines
                     .iter()
@@ -453,7 +485,9 @@ impl crate::MadarCore {
         table_id: Option<&str>,
         lines: Vec<cart::CartLineView>,
     ) -> CoreResult<Vec<cart::CartLineView>> {
-        if load_apps(&self.store, table_id).is_empty() && lines.iter().all(|l| l.deal_cut_minor == 0) {
+        if load_apps(&self.store, table_id).is_empty()
+            && lines.iter().all(|l| l.deal_cut_minor == 0)
+        {
             return Ok(lines);
         }
         self.settle_deals(table_id);
@@ -462,10 +496,17 @@ impl crate::MadarCore {
 
     /// Re-check the applied deals of a context (see [`settle`]).
     pub(crate) fn settle_deals(&self, table_id: Option<&str>) -> Vec<String> {
-        let Ok(catalog) = self.catalog() else { return Vec::new() };
+        let Ok(catalog) = self.catalog() else {
+            return Vec::new();
+        };
         let (branch, now, pos_on) = self.deal_when(&catalog);
-        let when = When { branch_id: branch.as_deref(), now: &now, pos_on };
-        let dropped = settle(&self.store, table_id, &catalog.deals, &catalog.items, &when).unwrap_or_default();
+        let when = When {
+            branch_id: branch.as_deref(),
+            now: &now,
+            pos_on,
+        };
+        let dropped = settle(&self.store, table_id, &catalog.deals, &catalog.items, &when)
+            .unwrap_or_default();
         if !dropped.is_empty() {
             let said: Vec<String> = dropped
                 .iter()
@@ -479,9 +520,34 @@ impl crate::MadarCore {
                 .and_then(|j| serde_json::from_str(&j).ok())
                 .unwrap_or_default();
             kept.extend(said);
-            let _ = self.store.kv_put(K_NOTICES, &serde_json::to_string(&kept).unwrap_or_default());
+            let _ = self
+                .store
+                .kv_put(K_NOTICES, &serde_json::to_string(&kept).unwrap_or_default());
         }
         dropped
+    }
+
+    /// Re-check the applied deals of a context whose cart was just resumed
+    /// from a parked order, after its lines were brought to today's prices
+    /// (`repriced`: see [`settle_repriced`]). Returns the names of the deals
+    /// that came off WITHOUT keeping them for the toast: the resume says them
+    /// in its own notice, beside the prices that moved.
+    pub(crate) fn settle_resumed_deals(
+        &self,
+        table_id: Option<&str>,
+        repriced: bool,
+    ) -> Vec<String> {
+        let Ok(catalog) = self.catalog() else {
+            return Vec::new();
+        };
+        let (branch, now, pos_on) = self.deal_when(&catalog);
+        let when = When {
+            branch_id: branch.as_deref(),
+            now: &now,
+            pos_on,
+        };
+        let settle = if repriced { settle_repriced } else { settle };
+        settle(&self.store, table_id, &catalog.deals, &catalog.items, &when).unwrap_or_default()
     }
 
     /// Why applied deals came off since the host last asked — each already a
@@ -505,11 +571,24 @@ impl crate::MadarCore {
     /// The deals the cart qualifies for now, best first (C8: never applied
     /// until the teller taps one). Empty when the POS switch is off.
     pub fn cart_deal_suggestions(&self, table_id: Option<String>) -> Vec<DealSuggestion> {
-        let Ok(catalog) = self.catalog() else { return Vec::new() };
+        let Ok(catalog) = self.catalog() else {
+            return Vec::new();
+        };
         let (branch, now, pos_on) = self.deal_when(&catalog);
-        let when = When { branch_id: branch.as_deref(), now: &now, pos_on };
-        suggest(&self.store, table_id.as_deref(), &catalog.deals, &catalog.items, &when, &catalog.locale)
-            .unwrap_or_default()
+        let when = When {
+            branch_id: branch.as_deref(),
+            now: &now,
+            pos_on,
+        };
+        suggest(
+            &self.store,
+            table_id.as_deref(),
+            &catalog.deals,
+            &catalog.items,
+            &when,
+            &catalog.locale,
+        )
+        .unwrap_or_default()
     }
 
     /// The deals applied on the cart.
@@ -519,7 +598,9 @@ impl crate::MadarCore {
 
     /// May the signed-in person apply a deal here (the Apply button)?
     pub fn can_apply_deals(&self) -> bool {
-        self.decide_act(CAP_APPLY.to_string(), None, None, None).outcome == "allow"
+        self.decide_act(CAP_APPLY.to_string(), None, None, None)
+            .outcome
+            == "allow"
     }
 
     /// Apply the suggested deal `deal_id` (the teller's tap). Needs
@@ -540,7 +621,11 @@ impl crate::MadarCore {
         }
         let catalog = self.catalog()?;
         let (branch, now, pos_on) = self.deal_when(&catalog);
-        let when = When { branch_id: branch.as_deref(), now: &now, pos_on };
+        let when = When {
+            branch_id: branch.as_deref(),
+            now: &now,
+            pos_on,
+        };
         let _guard = self.cart_ops.lock().unwrap_or_else(|e| e.into_inner());
         apply(
             &self.store,

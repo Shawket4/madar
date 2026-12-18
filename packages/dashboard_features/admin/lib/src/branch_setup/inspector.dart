@@ -5,7 +5,7 @@
 library;
 
 import 'package:collection/collection.dart';
-import 'package:dashboard_api/dashboard_api.dart' hide Column;
+import 'package:dashboard_api/dashboard_api.dart' hide Column, Problem;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
@@ -440,6 +440,13 @@ class _RemoveButton extends StatelessWidget {
   );
 }
 
+/// The radio's value for "no rule of its own".
+const String _chitFollow = 'follow';
+
+/// A chit rule's name, the words of Settings > Printing.
+String _chitRuleLabel(Translator t, String rule) =>
+    t(rule == kitchenChitOnTap ? 'printing.onTap' : 'printing.auto');
+
 // ── Nothing selected: the branch ──────────────────────────────────────────
 
 class _BranchSummary extends ConsumerWidget {
@@ -533,6 +540,34 @@ class _BranchSummary extends ConsumerWidget {
                   ],
                 ),
               ),
+            ),
+            // When the chits print: the branch's own rule, or the
+            // business's.
+            DashRadioGroup<String>(
+              key: const ValueKey('bb-chit-print'),
+              label: t('builder.kitchenChitPrint'),
+              value: plan.kitchenChitPrint ?? _chitFollow,
+              enabled: p.editable,
+              options: [
+                DashOption(
+                  value: _chitFollow,
+                  label: t(
+                    'builder.kitchenChitPrintFollow',
+                    args: {'rule': _chitRuleLabel(t, plan.orgKitchenChitPrint)},
+                  ),
+                ),
+                for (final rule in const [kitchenChitAuto, kitchenChitOnTap])
+                  DashOption(value: rule, label: _chitRuleLabel(t, rule)),
+              ],
+              onChanged: (v) => p.change(
+                (x) => x.copyWith(
+                  kitchenChitPrint: () => v == _chitFollow ? null : v,
+                ),
+              ),
+            ),
+            Text(
+              t('builder.kitchenChitPrintHint'),
+              style: DashType.small.copyWith(color: c.textSecondary),
             ),
           ],
         ),

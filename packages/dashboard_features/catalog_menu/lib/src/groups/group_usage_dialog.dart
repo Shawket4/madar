@@ -7,6 +7,7 @@ library;
 
 import 'package:dashboard_api/dashboard_api.dart'
     show
+        GroupAmount,
         GroupAttachInput,
         GroupOut,
         GroupUsageItem,
@@ -19,7 +20,9 @@ import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../shared/menu_providers.dart' show menuCategoriesProvider;
 import '../shared/menu_queries.dart';
+import 'dose_model.dart';
 import 'group_model.dart';
 import 'groups_providers.dart';
 
@@ -177,11 +180,17 @@ class _GroupUsageDialogState extends ConsumerState<GroupUsageDialog> {
     }
     final itemsQ = ref.watch(groupOrgItemsProvider(widget.orgId));
     String shown(MenuItem i) => shownName(i.name, i.nameTranslations, lang);
-    // By the name shown (the web sorts the names it shows, `localeCompare`).
-    final items = [
+    // In the menu's order for this reader: by category, then A to Z by the
+    // name shown (`menuItemsInOrder`); as the server listed them until the
+    // categories arrive.
+    final categories = ref.watch(menuCategoriesProvider(widget.orgId)).value;
+    final listed = [
       for (final i in itemsQ.value ?? const <MenuItem>[])
         if (i.deletedAt == null) i,
-    ]..sort((a, b) => shown(a).toLowerCase().compareTo(shown(b).toLowerCase()));
+    ];
+    final items = categories == null
+        ? listed
+        : menuItemsInOrder(listed, categories, lang);
     final q = _query.trim().toLowerCase();
     final visible = [
       for (final i in items)
@@ -337,6 +346,24 @@ class _GroupUsageDialogState extends ConsumerState<GroupUsageDialog> {
 /// The web's `Badge` variants the groups pages use: `outline` (a hairline
 /// pill), `secondary` (the grey wash) and `default` (ink, for a swap).
 enum GroupBadgeVariant { outline, secondary, filled }
+
+/// The quiet mark on a dose group wherever groups are listed: "Dose 0–20 g"
+/// (the web's `dose-badge.tsx`).
+class DoseBadge extends ConsumerWidget {
+  const DoseBadge(this.rule, {super.key});
+
+  final GroupAmount rule;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => GroupBadge(
+    ref.watch(tProvider)(
+      'menu.dose.badge',
+      args: {'range': doseRange(rule, amountText(ref.watch(formatProvider)))},
+    ),
+    variant: GroupBadgeVariant.outline,
+    mono: true,
+  );
+}
 
 class GroupBadge extends StatelessWidget {
   const GroupBadge(

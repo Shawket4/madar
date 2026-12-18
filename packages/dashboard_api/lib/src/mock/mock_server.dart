@@ -537,6 +537,17 @@ class MockServer implements ApiTransport {
     );
   }
 
+  /// The next [times] calls to `method template` reach the server, which
+  /// does what they ask, but the answer is lost on the way back (a timeout,
+  /// a dropped connection): the caller fails as the core fails a call with
+  /// no answer (status 0), and cannot tell whether it was done.
+  void loseAnswer(String method, String template, {int times = 1}) {
+    _overrides['${method.toUpperCase()} $template'] = _Override(
+      times: times,
+      loseAnswer: true,
+    );
+  }
+
   /// Holds every call to `method template` until the returned gate is released.
   MockGate hold(String method, String template) {
     final gate = MockGate();
@@ -656,7 +667,17 @@ class MockServer implements ApiTransport {
     final gate = ov?.gate;
     if (gate != null) await gate.future;
     final failure = ov?.response;
-    if (ov != null && failure != null) {
+    if (ov != null && ov.loseAnswer) {
+      response = await _run(
+        hit.route.handler!,
+        _request(request, call, hit.params),
+      );
+      call.status = response.status;
+      final left = ov.times! - 1;
+      ov.times = left;
+      if (left <= 0) _overrides.remove(key);
+      throw _offline;
+    } else if (ov != null && failure != null) {
       response = failure;
       final left = ov.times;
       if (left != null) {
@@ -751,9 +772,12 @@ class MockServer implements ApiTransport {
 }
 
 class _Override {
-  _Override({this.response, this.times, this.gate});
+  _Override({this.response, this.times, this.gate, this.loseAnswer = false});
 
   final MockResponse? response;
   int? times;
   final MockGate? gate;
+
+  /// The handler runs (the server commits) and the answer never arrives.
+  final bool loseAnswer;
 }

@@ -6,7 +6,7 @@ Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **allowance** | **i32** |  | 
 **branch_id** | **uuid::Uuid** |  | 
-**business_date** | **chrono::NaiveDate** |  | 
+**business_date** | **String** |  | 
 **eligible_item_ids** | **Vec<uuid::Uuid>** |  | 
 **enabled** | **bool** |  | 
 **over** | **i32** |  | 

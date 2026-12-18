@@ -5,15 +5,17 @@
 //
 // A fake bridge counts every call. The screens' providers are kept alive while
 // every tick the app fires (drawer, ticket, kitchen, delivery, floor, booking,
-// sync, the connectivity pulse) is bumped many times — the realtime / table
-// watcher storm an online idle device sees. Afterwards no method that may
-// touch the network has been called by a tick: those run only from a person's
-// action (search, a loyalty scan, a manual sync) or the ConnectivityService.
+// sync) is bumped many times, and the connection state is told a check
+// finished and beats — the realtime / table watcher storm an online idle
+// device sees. Afterwards no method that may touch the network has been
+// called by a tick: those run only from a person's action (search, a loyalty
+// scan, a manual sync) or the ConnectivityService.
 
 import 'package:app_core/app_core.dart';
 import 'package:app_core/testing.dart';
 import 'package:feature_history/feature_history.dart';
 import 'package:feature_incoming/feature_incoming.dart';
+import 'package:feature_order/feature_order.dart';
 import 'package:feature_till/feature_till.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -30,8 +32,16 @@ const _networkCapable = <Symbol>{
   #searchOrders,
   #loyaltyLookup,
   #loyaltyLookupPhone,
+  // Re-reading a member before a charge, and adding a sale's points: both
+  // asked by a PERSON. (An offline press of "add points" is queued instead.)
+  #loyaltyRefresh,
+  #loyaltyAward,
   // Saved addresses: asked when a PERSON opens the customer card.
   #customerAddresses,
+  // Answering a customer's tap: the teller's Accept or Ignore, never the
+  // tap arriving or the question being shown.
+  #acceptTap,
+  #ignoreTap,
   #tableHistory,
   #deliveryOrderDetail,
   #deliverySetAccepting,
@@ -42,6 +52,11 @@ const _networkCapable = <Symbol>{
   #branchSales,
   #branchSalesTimeseries,
   #posMetrics,
+  // The Windows update check and its download: the DOWNLOADS host only, on
+  // the update package's own timer (launch, then every 6 h) or a person's
+  // "Check for updates", never a provider tick (packages/app_update).
+  #updateCheck,
+  #updateDownload,
 };
 
 const _till = TillView(
@@ -139,14 +154,33 @@ class _CountingBridge implements MadarBridge {
     }
     if (name == #kitchenRoutingMode) return Future<String?>.value('till');
     if (name == #clockSkewMinutes) return 0;
-    // Local reads the connectivity signal makes on every pulse. Neither
+    // Local reads the connection state makes on every re-read. None
     // touches the network — they are counted like any other call, and the
     // assertion below is on `networkCalls()`, not on the total.
-    if (name == #lanPeerCount) return 0;
+    final connection = fakeConnectionInvocation(invocation);
+    if (connection != null) return connection;
     // What to tell the teller about a pay-out's refused advance tag (D10):
     // a local read the Till makes when the drawer moves.
     if (name == #takePayOutNotices) return const <String>[];
     if (name == #hasPermission) return true;
+    // A customer's tap waiting for its answer: the core's own list, local.
+    if (name == #pendingTaps) {
+      return const [
+        TapView(
+          tapId: 'tap-1',
+          standName: 'Counter',
+          customerId: 'c-1',
+          name: 'Mona Adel',
+          phoneHint: '•••• 4567',
+          mode: 'visits',
+          balance: 3,
+          nextRewardCost: 5,
+          rewardsReady: 0,
+          secondsLeft: 60,
+          waitedMs: 6000,
+        ),
+      ];
+    }
     // Everything else: a read the device cannot answer here. The providers
     // treat it as they treat an offline core.
     return Future<Never>.error(const MadarError.offline(detail: 'fake'));
@@ -175,7 +209,11 @@ void main() {
       ..listen(cashMovementsProvider, (_, _) {}, onError: onError)
       ..listen(historyProvider, (_, _) {}, onError: onError)
       ..listen(incomingProvider, (_, _) {}, onError: onError)
-      ..listen(kitchenRoutingModeProvider, (_, _) {}, onError: onError);
+      ..listen(kitchenRoutingModeProvider, (_, _) {}, onError: onError)
+      // The till's one connection state: every surface reads it.
+      ..listen(tillConnectionProvider, (_, _) {}, onError: onError)
+      // The tap question, with a tap waiting: its re-reads are local too.
+      ..listen(tapQuestionDueProvider, (_, _) {}, onError: onError);
     await _settle();
     final atRest = bridge.networkCalls();
 
@@ -187,12 +225,18 @@ void main() {
       floorTickProvider,
       bookingTickProvider,
       syncTickProvider,
+      tapTickProvider,
     ];
     for (var round = 0; round < 50; round++) {
       for (final t in ticks) {
         container.read(t.notifier).bump();
       }
-      container.read(connectivityPulseProvider.notifier).pulse();
+      // A connection check answered, and the state's own beat: both only
+      // re-read local rows.
+      container.read(tillConnectionProvider.notifier)
+        ..checkStarted()
+        ..checkFinished()
+        ..beat();
       await _settle();
     }
 
@@ -208,5 +252,6 @@ void main() {
     );
     // The screens did re-read (the ticks are live), from the rows.
     expect(bridge.calls[#listTillOrders] ?? 0, greaterThan(50));
+    expect(bridge.calls[#pendingTaps] ?? 0, greaterThan(50));
   });
 }

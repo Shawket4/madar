@@ -6,6 +6,7 @@ part of '../models.dart';
 class CreateCatalogItemRequest {
   const CreateCatalogItemRequest({
     this.categoryId,
+    this.clientRef,
     this.costPerUnit,
     this.densityGPerMl,
     this.description,
@@ -23,6 +24,10 @@ class CreateCatalogItemRequest {
         categoryId: decStringN(
           json['category_id'],
           'CreateCatalogItemRequest.category_id',
+        ),
+        clientRef: decStringN(
+          json['client_ref'],
+          'CreateCatalogItemRequest.client_ref',
         ),
         costPerUnit: decDoubleN(
           json['cost_per_unit'],
@@ -59,6 +64,10 @@ class CreateCatalogItemRequest {
   /// Omitted ⟹ the org's `general` category.
   final String? categoryId;
 
+  /// Client-minted idempotency key (sweep T4): the same save sent again
+  /// with it is answered with the first answer, never recorded twice.
+  final String? clientRef;
+
   final double? costPerUnit;
 
   final double? densityGPerMl;
@@ -84,6 +93,8 @@ class CreateCatalogItemRequest {
   Map<String, Object?> toJson() => <String, Object?>{
     if (categoryId != null || explicitNulls.contains('category_id'))
       'category_id': categoryId,
+    if (clientRef != null || explicitNulls.contains('client_ref'))
+      'client_ref': clientRef,
     if (costPerUnit != null || explicitNulls.contains('cost_per_unit'))
       'cost_per_unit': costPerUnit,
     if (densityGPerMl != null || explicitNulls.contains('density_g_per_ml'))

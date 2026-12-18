@@ -234,26 +234,66 @@ class PrintPreviewFrame extends ConsumerWidget {
               const MadarHairline(),
               Padding(
                 padding: const EdgeInsetsDirectional.all(Space.lg),
-                child: Row(
-                  spacing: Space.sm,
-                  children: [
-                    Expanded(
-                      child: MadarButton(
-                        label: printLabel,
-                        icon: 'printer',
-                        variant: MadarButtonVariant.outline,
-                        loading: printing,
-                        onTap: onPrint,
-                      ),
-                    ),
-                    Expanded(
-                      child: MadarButton(
-                        label: tr('order.done'),
-                        icon: 'checkmark',
-                        onTap: () => Navigator.of(context).maybePop(),
-                      ),
-                    ),
-                  ],
+                child: LayoutBuilder(
+                  builder: (context, box) {
+                    final print = MadarButton(
+                      label: printLabel,
+                      icon: 'printer',
+                      variant: MadarButtonVariant.outline,
+                      loading: printing,
+                      onTap: onPrint,
+                    );
+                    final done = MadarButton(
+                      label: tr('order.done'),
+                      icon: 'checkmark',
+                      onTap: () => Navigator.of(context).maybePop(),
+                    );
+                    // Side by side while each says its words whole in its
+                    // half; else one over the other. "Send whole cart to
+                    // kitchen" does not fit half of a phone or of a tablet's
+                    // panel, and read "Send whole c…".
+                    final half = (box.maxWidth - Space.sm) / 2;
+                    final fits = [printLabel, tr('order.done')].every(
+                      (label) =>
+                          MadarButton.widthFor(context, label, leading: true) <=
+                          half,
+                    );
+                    if (!fits) {
+                      // Alone on its row and still too long with its glyph
+                      // (a 320 panel, larger text): the words matter more.
+                      final bare =
+                          MadarButton.widthFor(
+                            context,
+                            printLabel,
+                            leading: true,
+                          ) >
+                          box.maxWidth;
+                      return Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        spacing: Space.sm,
+                        children: [
+                          if (bare)
+                            MadarButton(
+                              label: printLabel,
+                              variant: MadarButtonVariant.outline,
+                              loading: printing,
+                              onTap: onPrint,
+                            )
+                          else
+                            print,
+                          done,
+                        ],
+                      );
+                    }
+                    return Row(
+                      spacing: Space.sm,
+                      children: [
+                        Expanded(child: print),
+                        Expanded(child: done),
+                      ],
+                    );
+                  },
                 ),
               ),
             ],

@@ -49,7 +49,13 @@ impl madar_core::realtime::EventListener for Board {
 
 impl Shown {
     fn ready(&self) -> Vec<String> {
-        self.0.lock().unwrap().iter().filter(|(t, _)| t == "Order ready").map(|(_, b)| b.clone()).collect()
+        self.0
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(t, _)| t == "Order ready")
+            .map(|(_, b)| b.clone())
+            .collect()
     }
 }
 
@@ -183,7 +189,10 @@ async fn pos_fires_offline_kitchen_bumps_offline_server_gets_both_once() {
             code
         }
     };
-    kitchen.activate(mint("kds").await).await.expect("activate the kitchen screen");
+    kitchen
+        .activate(mint("kds").await)
+        .await
+        .expect("activate the kitchen screen");
     let sections: Vec<String> = kitchen
         .stations()
         .await
@@ -206,7 +215,9 @@ async fn pos_fires_offline_kitchen_bumps_offline_server_gets_both_once() {
         app_version: None,
     })
     .expect("pos core");
-    pos.activate_device(mint("pos").await).await.expect("activate the POS");
+    pos.activate_device(mint("pos").await)
+        .await
+        .expect("activate the POS");
     pos.login(LoginRequest {
         mode: LoginMode::Pin,
         name: Some(waiter),
@@ -228,7 +239,9 @@ async fn pos_fires_offline_kitchen_bumps_offline_server_gets_both_once() {
     pos.lan_start().await.expect("pos LAN");
     // The POS listens the way the app does: what it would notify lands in `shown`.
     let shown = Shown::default();
-    pos.start_realtime(Box::new(Board), Box::new(shown.clone())).await.expect("listen");
+    pos.start_realtime(Box::new(Board), Box::new(shown.clone()))
+        .await
+        .expect("listen");
     let (k_ad, p_ad) = (
         kitchen.lan_advert().expect("kitchen advert"),
         pos.lan_advert().expect("pos advert"),
@@ -332,16 +345,28 @@ async fn pos_fires_offline_kitchen_bumps_offline_server_gets_both_once() {
         (pos.pending_outbox_count().unwrap() > pos_pending_before).then_some(())
     })
     .await;
-    assert!(!shown.ready().contains(&format!("#{}", &ticket.id[ticket.id.len() - 4..].to_uppercase())), "one line still cooking: this order is not ready: {:?}", shown.0.lock().unwrap());
+    assert!(
+        !shown.ready().contains(&format!(
+            "#{}",
+            &ticket.id[ticket.id.len() - 4..].to_uppercase()
+        )),
+        "one line still cooking: this order is not ready: {:?}",
+        shown.0.lock().unwrap()
+    );
 
     // The bump that finishes the order tells the POS over the LAN, with no
     // internet: one local "Order ready", named like the kitchen's card.
-    kitchen.bump(line_ids[1].clone()).await.expect("bump the last line offline");
+    kitchen
+        .bump(line_ids[1].clone())
+        .await
+        .expect("bump the last line offline");
     // No ref yet offline: the id's tail, as the kitchen's card shows it.
     let ours = format!("#{}", &ticket.id[ticket.id.len() - 4..].to_uppercase());
-    within(15, "the POS hears this order is ready over the LAN", || async {
-        shown.ready().contains(&ours).then_some(())
-    })
+    within(
+        15,
+        "the POS hears this order is ready over the LAN",
+        || async { shown.ready().contains(&ours).then_some(()) },
+    )
     .await;
 
     // ── 4. Online again, one device after the other (`MADAR_FIRST`, default
@@ -349,27 +374,50 @@ async fn pos_fires_offline_kitchen_bumps_offline_server_gets_both_once() {
     let kitchen_first = env("MADAR_FIRST", "kitchen") == "kitchen";
     let still_bumped = || async {
         let board = kitchen.tickets(None).await.unwrap();
-        for t in board.iter().filter(|t| t.items.iter().any(|l| line_ids.contains(&l.id))) {
-            assert!(t.items.iter().all(|l| l.bumped), "a bumped line came back: {:?}", t.items.iter().map(|l| (&l.id, l.bumped)).collect::<Vec<_>>());
+        for t in board
+            .iter()
+            .filter(|t| t.items.iter().any(|l| line_ids.contains(&l.id)))
+        {
+            assert!(
+                t.items.iter().all(|l| l.bumped),
+                "a bumped line came back: {:?}",
+                t.items
+                    .iter()
+                    .map(|l| (&l.id, l.bumped))
+                    .collect::<Vec<_>>()
+            );
         }
     };
-    if kitchen_first { net.restore() } else { pos_net.restore(); pos.refresh_connectivity().await; }
+    if kitchen_first {
+        net.restore()
+    } else {
+        pos_net.restore();
+        pos.refresh_connectivity().await;
+    }
     for _ in 0..8 {
-        if kitchen_first { let _ = kitchen.sync_now().await; } else { let _ = pos.sync_now().await; }
+        if kitchen_first {
+            let _ = kitchen.sync_now().await;
+        } else {
+            let _ = pos.sync_now().await;
+        }
         still_bumped().await;
         tokio::time::sleep(Duration::from_millis(500)).await;
         still_bumped().await;
     }
-    let ops: Vec<(String, String)> = rusqlite::Connection::open(dir.join("kitchen").join("madar.db"))
-        .unwrap()
-        .prepare("SELECT op_type, status FROM outbox ORDER BY seq")
-        .unwrap()
-        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
-        .unwrap()
-        .map(Result::unwrap)
-        .collect();
+    let ops: Vec<(String, String)> =
+        rusqlite::Connection::open(dir.join("kitchen").join("madar.db"))
+            .unwrap()
+            .prepare("SELECT op_type, status FROM outbox ORDER BY seq")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
     eprintln!("KITCHEN OUTBOX: {ops:?}");
-    assert!(ops.iter().all(|(_, st)| st != "dead"), "nothing of the kitchen's dead-lettered");
+    assert!(
+        ops.iter().all(|(_, st)| st != "dead"),
+        "nothing of the kitchen's dead-lettered"
+    );
     net.restore();
     pos_net.restore();
     pos.refresh_connectivity().await;
@@ -382,9 +430,18 @@ async fn pos_fires_offline_kitchen_bumps_offline_server_gets_both_once() {
         // branch (a dev database copied from production shares their branch and
         // LAN key) those belong to people this backend doesn't know.
         let own_dead: i64 = rusqlite::Connection::open(dir.join("pos.db"))
-            .and_then(|c| c.query_row("SELECT count(*) FROM outbox WHERE status = 'dead' AND op_type <> 'lan_mirror'", [], |r| r.get(0)))
+            .and_then(|c| {
+                c.query_row(
+                    "SELECT count(*) FROM outbox WHERE status = 'dead' AND op_type <> 'lan_mirror'",
+                    [],
+                    |r| r.get(0),
+                )
+            })
             .unwrap_or(-1);
-        assert_eq!(own_dead, 0, "nothing of the POS's own dead-lettered: {pos_status:?}");
+        assert_eq!(
+            own_dead, 0,
+            "nothing of the POS's own dead-lettered: {pos_status:?}"
+        );
         still_bumped().await;
         (pos_status.pending_outbox == 0 && kitchen.state().pending == 0).then_some(())
     })
@@ -424,8 +481,15 @@ async fn pos_fires_offline_kitchen_bumps_offline_server_gets_both_once() {
     // LAN copy never comes back as a ghost with its lines unbumped.
     let _ = kitchen.sync_now().await;
     let board = kitchen.tickets(None).await.unwrap();
-    let showing: Vec<_> = board.iter().filter(|t| t.items.iter().any(|l| line_ids.contains(&l.id))).collect();
-    assert!(showing.is_empty(), "the finished round is gone, never a ghost: {} shown", showing.len());
+    let showing: Vec<_> = board
+        .iter()
+        .filter(|t| t.items.iter().any(|l| line_ids.contains(&l.id)))
+        .collect();
+    assert!(
+        showing.is_empty(),
+        "the finished round is gone, never a ghost: {} shown",
+        showing.len()
+    );
     // The server's own kitchen.ticket_ready for the replayed bump is the same
     // alert as the LAN's: still one notification.
     tokio::time::sleep(Duration::from_secs(3)).await;

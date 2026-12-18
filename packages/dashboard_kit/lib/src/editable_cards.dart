@@ -15,8 +15,8 @@ import 'foundation/press.dart';
 import 'foundation/tokens.dart';
 import 'misc.dart';
 import 'overlays.dart';
+import 'paging.dart';
 import 'select.dart';
-import 'table.dart';
 
 /// How an [DashEditableField] edits.
 enum DashEditableType { text, number, money, select, boolean }
@@ -82,9 +82,8 @@ class DashEditableCardGrid<T> extends StatefulWidget {
     this.pasteColumns,
     this.loading = false,
     this.empty,
-    this.pageSize = 24,
     this.page,
-    this.pageCount,
+    this.total,
     this.onPageChanged,
     this.onPageIntent,
     this.onItemIntent,
@@ -126,11 +125,12 @@ class DashEditableCardGrid<T> extends StatefulWidget {
   final List<DashPasteColumn>? pasteColumns;
   final bool loading;
   final Widget? empty;
-  final int pageSize;
 
-  /// Server paging (0-based); with [onPageChanged] the grid does not slice.
+  /// Server paging (0-based); with [onPageChanged] the grid does not slice:
+  /// [rows] are ONE page of [DashPageSizeScope.sizeOf] rows, out of [total]
+  /// in the whole filtered list.
   final int? page;
-  final int? pageCount;
+  final int? total;
   final ValueChanged<int>? onPageChanged;
 
   /// A pager button is about to be pressed ([DashIntent]): warm that page's
@@ -203,22 +203,26 @@ class _DashEditableCardGridState<T> extends State<DashEditableCardGrid<T>> {
             for (final r in widget.rows)
               if (widget.searchText!(r).toLowerCase().contains(q)) r,
           ];
-    final pageCount = _serverPaging
-        ? math.max(1, widget.pageCount ?? 1)
-        : math.max(1, (filtered.length / widget.pageSize).ceil());
-    final page = _serverPaging
-        ? math.max(0, widget.page ?? 0)
-        : math.min(_page, pageCount - 1);
+    // The pager is madar-paging's view (1-based); 0-based here, as the
+    // table.
+    final view = DashPaging.view(
+      page: (_serverPaging ? math.max(0, widget.page ?? 0) : _page) + 1,
+      size: DashPageSizeScope.sizeOf(context),
+      total: _serverPaging ? widget.total : filtered.length,
+      shown: widget.rows.length,
+    );
+    final from = view.from.toInt();
     final paged = _serverPaging
         ? widget.rows
-        : filtered.skip(page * widget.pageSize).take(widget.pageSize).toList();
+        : filtered.sublist(from > 0 ? from - 1 : 0, view.to.toInt());
     final selectedRows = [
       for (final r in widget.rows)
         if (_selected.contains(widget.rowKey(r))) r,
     ];
 
     final actions = [
-      if (widget.onExport != null) DashExportButton(onExport: widget.onExport!),
+      if (widget.onExport != null)
+        DashExportButton(onExport: (_) => widget.onExport!()),
       if (widget.onPasteRows != null)
         DashButton(
           label: t.pasteRows,
@@ -356,14 +360,15 @@ class _DashEditableCardGridState<T> extends State<DashEditableCardGrid<T>> {
             ),
           ),
         grid,
-        if (!widget.loading && pageCount > 1)
+        if (!widget.loading && DashPaging.shows(view))
           DashPagination(
-            pageIndex: page,
-            pageCount: pageCount,
-            onChanged: (p) => _serverPaging
-                ? widget.onPageChanged!(p)
-                : setState(() => _page = p),
-            onIntent: widget.onPageIntent,
+            view: view,
+            onPageChanged: (p) => _serverPaging
+                ? widget.onPageChanged!(p - 1)
+                : setState(() => _page = p - 1),
+            onPageIntent: widget.onPageIntent == null
+                ? null
+                : (p) => widget.onPageIntent!(p - 1),
           ),
       ],
     );
@@ -656,21 +661,31 @@ class _InlineCellState<T> extends State<_InlineCell<T>> {
       );
     }
     final fmt = context.dashFormats;
+    final isMoney = f.type == DashEditableType.money;
+    final shown = isMoney
+        ? fmt.money(v is num ? v.round() : null)
+        : (v == null || '$v'.isEmpty ? '—' : '$v');
+    final shownStyle = (widget.title ? DashType.bodyStrong : DashType.body)
+        .copyWith(
+          color: c.textPrimary,
+          fontFeatures: f.type == DashEditableType.text
+              ? null
+              : const [FontFeature.tabularFigures()],
+        );
     final Widget face = f.display != null
         ? f.display!(context, widget.row)
-        : Text(
-            f.type == DashEditableType.money
-                ? fmt.money(v is num ? v.round() : null)
-                : (v == null || '$v'.isEmpty ? '—' : '$v'),
+        : isMoney
+        // An amount is never cut: it scales down to fit the cell.
+        ? FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: AlignmentDirectional.centerStart,
+            child: Text(shown, maxLines: 1, softWrap: false, style: shownStyle),
+          )
+        : MadarClippedText(
+            shown,
             maxLines: widget.title ? 2 : 1,
             overflow: TextOverflow.ellipsis,
-            style: (widget.title ? DashType.bodyStrong : DashType.body)
-                .copyWith(
-                  color: c.textPrimary,
-                  fontFeatures: f.type == DashEditableType.text
-                      ? null
-                      : const [FontFeature.tabularFigures()],
-                ),
+            style: shownStyle,
           );
     return DashPressable(
       onTap: f.editable ? _start : null,
@@ -871,7 +886,7 @@ class _PasteDialogState extends State<_PasteDialog> {
                                 ),
                                 for (var ci = 0; ci < table[r].length; ci++)
                                   Expanded(
-                                    child: Text(
+                                    child: MadarClippedText(
                                       table[r][ci],
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,

@@ -14,6 +14,7 @@ class Org {
     required this.customBranding,
     required this.id,
     required this.isActive,
+    this.kitchenChitPrint,
     this.logoUrl,
     this.maxWarehouses,
     required this.modules,
@@ -21,6 +22,7 @@ class Org {
     required this.plan,
     this.receiptFooter,
     required this.requireTableForOrders,
+    this.servePick,
     required this.serviceChargeRate,
     required this.serviceChargeTaxable,
     required this.signupSource,
@@ -54,6 +56,11 @@ class Org {
     customBranding: decBool(json['custom_branding'], 'Org.custom_branding'),
     id: decString(json['id'], 'Org.id'),
     isActive: decBool(json['is_active'], 'Org.is_active'),
+    kitchenChitPrint: decEnumN(
+      json['kitchen_chit_print'],
+      'Org.kitchen_chit_print',
+      KitchenChitPrint.fromJson,
+    ),
     logoUrl: decStringN(json['logo_url'], 'Org.logo_url'),
     maxWarehouses: decIntN(json['max_warehouses'], 'Org.max_warehouses'),
     modules: decList<String>(
@@ -67,6 +74,11 @@ class Org {
     requireTableForOrders: decBool(
       json['require_table_for_orders'],
       'Org.require_table_for_orders',
+    ),
+    servePick: decEnumN(
+      json['serve_pick'],
+      'Org.serve_pick',
+      ServePick.fromJson,
     ),
     serviceChargeRate: decDouble(
       json['service_charge_rate'],
@@ -110,6 +122,10 @@ class Org {
 
   final bool isActive;
 
+  /// When the till prints kitchen chits: the business rule, which every
+  /// branch without its own follows. The owner sets it. Additive.
+  final KitchenChitPrint? kitchenChitPrint;
+
   final String? logoUrl;
 
   /// How many warehouses this org may have; `null` = unlimited. Set by a
@@ -133,6 +149,11 @@ class Org {
   /// no floor authored — a shop cannot be made to seat somebody in a room
   /// with no seats.
   final bool requireTableForOrders;
+
+  /// When a till asks "Who's serving?": the organisation's rule, which every
+  /// branch without its own (`Branch::serve_pick`) follows. The owner sets
+  /// it. Additive.
+  final ServePick? servePick;
 
   /// Fraction of the bill added as a service charge; `0` disables it.
   final double serviceChargeRate;
@@ -181,6 +202,9 @@ class Org {
     'custom_branding': customBranding,
     'id': id,
     'is_active': isActive,
+    if (kitchenChitPrint != null ||
+        explicitNulls.contains('kitchen_chit_print'))
+      'kitchen_chit_print': kitchenChitPrint?.toJson(),
     if (logoUrl != null || explicitNulls.contains('logo_url'))
       'logo_url': logoUrl,
     if (maxWarehouses != null || explicitNulls.contains('max_warehouses'))
@@ -191,6 +215,8 @@ class Org {
     if (receiptFooter != null || explicitNulls.contains('receipt_footer'))
       'receipt_footer': receiptFooter,
     'require_table_for_orders': requireTableForOrders,
+    if (servePick != null || explicitNulls.contains('serve_pick'))
+      'serve_pick': servePick?.toJson(),
     'service_charge_rate': serviceChargeRate,
     'service_charge_taxable': serviceChargeTaxable,
     'signup_source': signupSource,

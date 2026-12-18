@@ -105,6 +105,10 @@ class DashHarness {
   ///   second pump to relaunch. Without it nothing is saved.
   /// - [overrides]: more provider overrides (the app's cross-area
   ///   [areaOpenersProvider], say), applied after the harness's own.
+  /// The device's rows per page for the NEXT [pump] (then it is the default
+  /// again, 25): a test whose seed makes pages at another size sets it first.
+  static int? pageSizeForTest;
+
   static Future<DashHarness> pump(
     WidgetTester tester, {
     List<DashArea> areas = const [],
@@ -147,8 +151,10 @@ class DashHarness {
     final memory = MemoryPreferences({
       languagePrefKey: locale,
       themePrefKey: dark ? ThemePref.dark.name : ThemePref.light.name,
+      if (pageSizeForTest case final size?) pageSizePrefKey: '$size',
       ...?prefs,
     });
+    pageSizeForTest = null;
 
     late final DashHarness h;
     final container = ProviderContainer(
@@ -291,6 +297,28 @@ class DashHarness {
 
   /// Taps the widget with [key].
   Future<void> tapKey(Key key) => tap(find.byKey(key));
+
+  /// Opens an Export button ([button], else the only one on screen) as a
+  /// person does: chooses the [format] ("Excel", "PDF", "CSV"; null keeps
+  /// the remembered one), the [file] and [sheet] when the panel asks, and
+  /// presses Download.
+  Future<void> exportVia([
+    String? format = 'Excel',
+    Finder? button,
+    String? file,
+    String? sheet,
+  ]) async {
+    await tap(
+      find.descendant(
+        of: button ?? find.byType(DashExportButton),
+        matching: find.byType(DashButton),
+      ),
+    );
+    if (file != null) await tap(find.text(file).last);
+    if (format != null) await tap(find.text(format).last);
+    if (sheet != null) await tap(find.text(sheet).last);
+    await tap(find.byKey(const ValueKey('export-download')));
+  }
 
   /// Taps the control a screen reader calls [label].
   Future<void> tapLabel(String label) => tap(find.bySemanticsLabel(label));

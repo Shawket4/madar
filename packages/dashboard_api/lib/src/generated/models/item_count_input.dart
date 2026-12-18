@@ -36,7 +36,7 @@ class ItemCountInput {
 
   /// Why the count differs from book stock. One of: theft | spoilage |
   /// breakage | miscount | supplier_short | transfer_error | other. Required
-  /// at finalize for rows whose difference exceeds the org's threshold.
+  /// at finalize for flagged rows (see `is_flagged`).
   final String? varianceReason;
 
   /// Wire names of optional fields to send as an explicit `null` when unset

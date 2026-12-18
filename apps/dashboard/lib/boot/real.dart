@@ -8,9 +8,11 @@ library;
 import 'dart:async';
 import 'dart:io';
 
+import 'package:app_update/app_update.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/shell.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:rust_bridge_dashboard/rust_bridge_dashboard.dart';
 
@@ -21,6 +23,7 @@ import '../real/files.dart';
 import '../real/outside.dart';
 import '../real/preferences.dart';
 import '../real/session.dart';
+import 'updates.dart';
 
 /// Backend base URL — override for dev with
 /// `flutter run --dart-define=MADAR_API=http://localhost:8081`.
@@ -33,9 +36,46 @@ const String _environment = String.fromEnvironment(
   defaultValue: 'prod',
 );
 
+/// This build's version as the platform bundle reports it (the pubspec
+/// `version`). `null` when the platform cannot say; the bridge then sends
+/// `dashboard/0.0.0`.
+Future<String?> _appVersion() async {
+  try {
+    final version = (await PackageInfo.fromPlatform()).version;
+    return version.isEmpty ? null : version;
+  } on Object {
+    return null;
+  }
+}
+
+/// Start the core over the app's store, in [lang]: the first half of a
+/// boot, shared with the headless update starts (`--madar-verify-boot`, the
+/// update selftest), which run it with no window.
+Future<MadarCore> startDashCore({required String lang}) async {
+  final dir = await getApplicationSupportDirectory();
+  return MadarCore.start(
+    config: MadarConfig(
+      baseUrl: _apiBase,
+      environment: _environment,
+      dbPath: '${dir.path}${Platform.pathSeparator}madar_dashboard.db',
+      locale: lang,
+      // Sent as `X-Madar-Client: dashboard/<version>` (the bridge names the
+      // app), so the server serves this app as it serves the web dashboard.
+      appVersion: await _appVersion(),
+    ),
+  );
+}
+
+/// The core started by [startDashCore], told who this build is for the
+/// updater (on Windows its start is the sign the update helper waits for).
+Future<UpdateEngine> startDashCoreForUpdates() async {
+  final core = await startDashCore(lang: 'en');
+  return configureDashUpdates(core.bridge);
+}
+
 /// Boots the core and returns the app's provider container, with the kept
-/// session already restored.
-Future<ProviderContainer> bootReal() async {
+/// session already restored, and the updater.
+Future<(ProviderContainer, UpdateEngine)> bootReal() async {
   final dir = await getApplicationSupportDirectory();
   final sep = Platform.pathSeparator;
   final prefs = await FilePreferences.open(
@@ -45,14 +85,8 @@ Future<ProviderContainer> bootReal() async {
   final lang =
       prefs.getString(languagePrefKey) ??
       (Platform.localeName.toLowerCase().startsWith('ar') ? 'ar' : 'en');
-  final core = await MadarCore.start(
-    config: MadarConfig(
-      baseUrl: _apiBase,
-      environment: _environment,
-      dbPath: '${dir.path}${sep}madar_dashboard.db',
-      locale: lang,
-    ),
-  );
+  final core = await startDashCore(lang: lang);
+  final updates = await configureDashUpdates(core.bridge);
   // Every GET answer, for a relaunch with no network (wiped on sign-out), in
   // the core's own store.
   final offline = core.bridge.offlineCache(
@@ -106,7 +140,7 @@ Future<ProviderContainer> bootReal() async {
   core.bridge.setLocale(locale: container.read(localeProvider));
   await container.read(sessionProvider.future);
   _followPlan(container, core.bridge);
-  return container;
+  return (container, updates);
 }
 
 /// Keeps [planFeaturesProvider] on the organisation's plan: what the core

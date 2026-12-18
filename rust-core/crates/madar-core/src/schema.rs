@@ -2,15 +2,20 @@
 //!
 //! The ignore-error `ALTER TABLE ADD COLUMN` list in `store.rs` stays for the
 //! stores that predate this file; it is fine for adding a column and nothing
-//! else. Tables, backfills and data moves go here: each step runs in ONE
-//! transaction together with the `user_version` bump, so a crash leaves the
-//! store at exactly the previous version and the step simply runs again.
+//! else. Tables, backfills and data moves go here. Every step a store has not
+//! seen runs in ONE transaction together with the `user_version` bump: a crash,
+//! a failed step, or the Windows updater killing a build it is verifying leaves
+//! the store at exactly the version it had, and the steps simply run again.
+//! (Each step used to commit on its own, so a build that died after its first
+//! new step left a store the restored older build could only open read-only:
+//! no till, no sale. Sweep CORE-W2-2.)
 //!
 //! A store written by a NEWER build (`user_version` above what this build knows)
 //! is not migrated backwards and not written by the sync applier: the core
 //! still opens (the outbox is the one irreplaceable thing and its shape is
 //! stable), flags `future_schema`, and reports it.
 
+use madar_time::ext::*;
 use rusqlite::{Connection, Transaction};
 
 use crate::error::CoreResult;
@@ -19,7 +24,17 @@ type Step = fn(&Transaction<'_>) -> CoreResult<()>;
 
 /// The steps, in order. Step N brings the store from `user_version = N-1` to N.
 /// Append only: a shipped step is never edited.
-const STEPS: &[Step] = &[step1_sync_streams, step2_ledger, step3_order_details, step4_backfill_ledger, step5_drop_legacy_read_caches, step6_lan_authz_flags, step7_spot_views, step8_staff_drinks, step9_dawam];
+const STEPS: &[Step] = &[
+    step1_sync_streams,
+    step2_ledger,
+    step3_order_details,
+    step4_backfill_ledger,
+    step5_drop_legacy_read_caches,
+    step6_lan_authz_flags,
+    step7_spot_views,
+    step8_staff_drinks,
+    step9_dawam,
+];
 
 /// The schema version this build writes.
 pub(crate) fn latest() -> i64 {
@@ -38,12 +53,12 @@ pub(crate) fn user_version(conn: &Connection) -> CoreResult<i64> {
     Ok(conn.pragma_query_value(None, "user_version", |r| r.get(0))?)
 }
 
-/// Run every step the store has not seen yet, each in its own transaction.
+/// Run every step the store has not seen yet, all in one transaction.
 pub(crate) fn migrate(conn: &mut Connection) -> CoreResult<Migrated> {
     migrate_with(conn, STEPS, &mut |_| Ok(()))
 }
 
-/// `after_step` runs inside each step's transaction after the DDL (tests use it
+/// `after_step` runs inside the transaction after each step's DDL (tests use it
 /// to kill a migration half way).
 pub(crate) fn migrate_with(
     conn: &mut Connection,
@@ -53,18 +68,34 @@ pub(crate) fn migrate_with(
     let from = user_version(conn)?;
     let known = steps.len() as i64;
     if from > known {
-        return Ok(Migrated { from, to: from, future_schema: true });
+        return Ok(Migrated {
+            from,
+            to: from,
+            future_schema: true,
+        });
     }
+    if from == known {
+        return Ok(Migrated {
+            from,
+            to: known,
+            future_schema: false,
+        });
+    }
+    let tx = conn.transaction()?;
     for (i, step) in steps.iter().enumerate().skip(from as usize) {
         let version = i as i64 + 1;
-        let tx = conn.transaction()?;
         step(&tx)?;
         after_step(version)?;
-        // `PRAGMA user_version` is transactional in SQLite: it rolls back with the step.
+        // `PRAGMA user_version` is transactional in SQLite: it rolls back with
+        // the steps if any of them fails.
         tx.pragma_update(None, "user_version", version)?;
-        tx.commit()?;
     }
-    Ok(Migrated { from, to: known.max(from), future_schema: false })
+    tx.commit()?;
+    Ok(Migrated {
+        from,
+        to: known,
+        future_schema: false,
+    })
 }
 
 /// Sync health per stream (the cursor itself stays in kv `sync:next:<branch>`,
@@ -343,10 +374,14 @@ fn step5_drop_legacy_read_caches(tx: &Transaction<'_>) -> CoreResult<()> {
         let mut st = tx.prepare(
             "SELECT k FROM kv WHERE substr(k, 1, 18) = 'cache:till_report:' OR substr(k, 1, 19) = 'cache:shift_report:'",
         )?;
-        let v = st.query_map([], |r| r.get::<_, String>(0))?.collect::<Result<Vec<_>, _>>()?;
+        let v = st
+            .query_map([], |r| r.get::<_, String>(0))?
+            .collect::<Result<Vec<_>, _>>()?;
         v.into_iter()
             .filter_map(|k| {
-                k.strip_prefix("cache:till_report:").or_else(|| k.strip_prefix("cache:shift_report:")).map(str::to_string)
+                k.strip_prefix("cache:till_report:")
+                    .or_else(|| k.strip_prefix("cache:shift_report:"))
+                    .map(str::to_string)
             })
             .collect()
     };
@@ -356,15 +391,28 @@ fn step5_drop_legacy_read_caches(tx: &Transaction<'_>) -> CoreResult<()> {
         let raws: Vec<String> = {
             let mut st = tx.prepare("SELECT v FROM kv WHERE k IN (?1, ?2) ORDER BY k DESC")?;
             let v = st
-                .query_map([format!("cache:till_report:{id}"), format!("cache:shift_report:{id}")], |r| r.get(0))?
+                .query_map(
+                    [
+                        format!("cache:till_report:{id}"),
+                        format!("cache:shift_report:{id}"),
+                    ],
+                    |r| r.get(0),
+                )?
                 .collect::<Result<Vec<_>, _>>()?;
             v
         };
-        if let Some(report) = raws.iter().find_map(|raw| crate::till::parse_cached_report(raw)) {
+        if let Some(report) = raws
+            .iter()
+            .find_map(|raw| crate::till::parse_cached_report(raw))
+        {
             tx.execute(
                 "INSERT INTO till_reports(till_id, raw, fetched_at) VALUES(?1, ?2, ?3)
                  ON CONFLICT(till_id) DO UPDATE SET raw=excluded.raw",
-                rusqlite::params![id, serde_json::to_string(&report)?, chrono::Utc::now().timestamp_millis()],
+                rusqlite::params![
+                    id,
+                    serde_json::to_string(&report)?,
+                    madar_time::OffsetDateTime::now_utc().unix_millis()
+                ],
             )?;
         }
     }
@@ -375,7 +423,10 @@ fn step5_drop_legacy_read_caches(tx: &Transaction<'_>) -> CoreResult<()> {
         )?;
     }
     // Every per-station KDS board cache (`cache:kds:<station>`, `cache:kds:all`).
-    tx.execute("DELETE FROM kv WHERE substr(k, 1, 10) = 'cache:kds:' AND k <> 'cache:kds:lan'", [])?;
+    tx.execute(
+        "DELETE FROM kv WHERE substr(k, 1, 10) = 'cache:kds:' AND k <> 'cache:kds:lan'",
+        [],
+    )?;
     Ok(())
 }
 
@@ -428,33 +479,83 @@ mod tests {
         assert_eq!((m.from, m.to, m.future_schema), (0, 2, false));
         let again = migrate_with(&mut c, steps, &mut |_| Ok(())).unwrap();
         assert_eq!((again.from, again.to), (2, 2));
-        let n: i64 = c.query_row("SELECT COUNT(*) FROM t", [], |r| r.get(0)).unwrap();
+        let n: i64 = c
+            .query_row("SELECT COUNT(*) FROM t", [], |r| r.get(0))
+            .unwrap();
         assert_eq!(n, 1, "the data step did not run twice");
+    }
+
+    fn make_u(tx: &Transaction<'_>) -> CoreResult<()> {
+        tx.execute_batch("CREATE TABLE u (y INTEGER)")?;
+        Ok(())
+    }
+    fn fail(_: &Transaction<'_>) -> CoreResult<()> {
+        Err(crate::error::CoreError::Internal {
+            detail: "step 3 failed".into(),
+        })
+    }
+
+    /// Sweep CORE-W2-2: a build adding steps that dies part-way (a failed
+    /// step, or the updater killing it during a long one) must leave the store
+    /// at the version the restored older build knows. Steps used to commit one
+    /// by one, so the first new step stayed and the older build opened the
+    /// store read-only.
+    #[test]
+    fn a_failed_step_leaves_the_store_at_the_version_it_had() {
+        let mut c = Connection::open_in_memory().unwrap();
+        migrate_with(&mut c, &[make_t], &mut |_| Ok(())).unwrap();
+        assert_eq!(user_version(&c).unwrap(), 1);
+        let err = migrate_with(&mut c, &[make_t, make_u, fail], &mut |_| Ok(()));
+        assert!(err.is_err());
+        assert_eq!(user_version(&c).unwrap(), 1, "no new step stayed");
+        let u: i64 = c
+            .query_row(
+                "SELECT COUNT(*) FROM sqlite_master WHERE name = 'u'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(u, 0, "step 2's table went with the failed step 3");
     }
 
     #[test]
     fn a_step_killed_half_way_leaves_the_previous_version_and_reruns() {
-        let path = std::env::temp_dir().join(format!("madar_schema_kill_{}.sqlite", std::process::id()));
+        let path =
+            std::env::temp_dir().join(format!("madar_schema_kill_{}.sqlite", std::process::id()));
         let _ = std::fs::remove_file(&path);
         let steps: &[Step] = &[make_t, fill_t];
         {
             let mut c = Connection::open(&path).unwrap();
             let err = migrate_with(&mut c, steps, &mut |v| {
                 if v == 2 {
-                    Err(crate::error::CoreError::Internal { detail: "killed".into() })
+                    Err(crate::error::CoreError::Internal {
+                        detail: "killed".into(),
+                    })
                 } else {
                     Ok(())
                 }
             });
             assert!(err.is_err());
-            assert_eq!(user_version(&c).unwrap(), 1, "step 1 committed, step 2 rolled back");
-            let n: i64 = c.query_row("SELECT COUNT(*) FROM t", [], |r| r.get(0)).unwrap();
-            assert_eq!(n, 0);
+            assert_eq!(
+                user_version(&c).unwrap(),
+                0,
+                "both steps rolled back together"
+            );
+            let t: i64 = c
+                .query_row(
+                    "SELECT COUNT(*) FROM sqlite_master WHERE name = 't'",
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            assert_eq!(t, 0, "step 1's table went with step 2");
         }
         let mut c = Connection::open(&path).unwrap();
         migrate_with(&mut c, steps, &mut |_| Ok(())).unwrap();
         assert_eq!(user_version(&c).unwrap(), 2);
-        let n: i64 = c.query_row("SELECT COUNT(*) FROM t", [], |r| r.get(0)).unwrap();
+        let n: i64 = c
+            .query_row("SELECT COUNT(*) FROM t", [], |r| r.get(0))
+            .unwrap();
         assert_eq!(n, 1);
         drop(c);
         let _ = std::fs::remove_file(&path);
@@ -481,15 +582,41 @@ mod tests {
             "expected_cash":900,"net_payments":0,"non_cash_tips":0,"payment_summary":[],"printed_at":"2026-09-01T18:00:00Z",
             "total_payments":0,"total_tips":0,"voided_amount":0,"cash_adjustments":0,"safe_drops":0}]"#;
         let gone = [
-            "cache:till_orders:T1", "cache:shift_orders:T0", "cache:shift_report:T1", "cache:cash:T1",
-            "cache:refunds:shift:T1", "cache:refunds:order:O1", "cache:order:O1", "cache:tills",
-            "cache:open_tickets", "cache:open_tickets:stale", "cache:kds:all", "cache:kds:st-1",
-            "cache:delivery:all", "cache:delivery:received", "cache:bookings:arrivals",
+            "cache:till_orders:T1",
+            "cache:shift_orders:T0",
+            "cache:shift_report:T1",
+            "cache:cash:T1",
+            "cache:refunds:shift:T1",
+            "cache:refunds:order:O1",
+            "cache:order:O1",
+            "cache:tills",
+            "cache:open_tickets",
+            "cache:open_tickets:stale",
+            "cache:kds:all",
+            "cache:kds:st-1",
+            "cache:delivery:all",
+            "cache:delivery:received",
+            "cache:bookings:arrivals",
         ];
         for k in gone {
-            store.kv_put(k, if k == "cache:shift_report:T1" { legacy } else { "[]" }).unwrap();
+            store
+                .kv_put(
+                    k,
+                    if k == "cache:shift_report:T1" {
+                        legacy
+                    } else {
+                        "[]"
+                    },
+                )
+                .unwrap();
         }
-        let kept = ["cache:kds:lan", "cache:kds_stations", "cache:loyalty_settings", "floor:tables", "held:mirror"];
+        let kept = [
+            "cache:kds:lan",
+            "cache:kds_stations",
+            "cache:loyalty_settings",
+            "floor:tables",
+            "held:mirror",
+        ];
         for k in kept {
             store.kv_put(k, "[]").unwrap();
         }
@@ -511,7 +638,8 @@ mod tests {
             assert!(store.kv_get(k).unwrap().is_some(), "{k} stays");
         }
         assert_eq!(store.pending().unwrap().len(), 1, "the outbox is intact");
-        let report = crate::ledger::views::stored_till_report(&store, "T1").expect("the report is a row now");
+        let report = crate::ledger::views::stored_till_report(&store, "T1")
+            .expect("the report is a row now");
         assert_eq!(report.expected_cash, 900);
     }
 }

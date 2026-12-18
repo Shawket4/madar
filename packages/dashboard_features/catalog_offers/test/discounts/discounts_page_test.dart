@@ -7,6 +7,7 @@ import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_catalog_offers/src/area_seed.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/shell.dart' show DashSidebar;
+import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/services.dart';
@@ -75,7 +76,7 @@ void main() {
       expect(inPage(find.text('Discounts')), findsOneWidget);
       expect(inPage(find.text('Select an organization')), findsOneWidget);
       expect(inPage(find.text('New discount')), findsNothing);
-      expect(inPage(find.text('Export Excel')), findsNothing);
+      expect(inPage(find.text('Export')), findsNothing);
       expect(lists(h), isEmpty);
     });
 
@@ -145,7 +146,7 @@ void main() {
         inPage(find.text('Percentage and fixed-amount discounts')),
         findsOneWidget,
       );
-      final export = tester.getCenter(inPage(find.text('Export Excel')));
+      final export = tester.getCenter(inPage(find.text('Export')));
       final create = tester.getCenter(inPage(find.text('New discount')));
       expect(export.dx, lessThan(create.dx));
     });
@@ -198,7 +199,7 @@ void main() {
       final h = await pumpDiscounts(tester);
       final wait = Completer<void>();
       h.exports.hold = wait.future;
-      await h.tap(inPage(find.text('Export Excel')));
+      await h.exportVia();
       expect(
         tester.widget<DashExportButton>(find.byType(DashExportButton)).loading,
         isTrue,
@@ -216,7 +217,7 @@ void main() {
     testWidgets('OFFR-DSC-007 the workbook: one sheet "Discounts", four '
         'typed columns, every discount, "Exported 7 rows"', (tester) async {
       final h = await pumpDiscounts(tester);
-      await h.tap(inPage(find.text('Export Excel')));
+      await h.exportVia();
       await h.expectToast('Exported 7 rows');
       final spec = h.exports.built.single;
       final sheet = spec.sheets.single;
@@ -255,7 +256,7 @@ void main() {
         'custom_branding': true,
       });
       final h = await pumpDiscounts(tester, server: s.server, db: s.db);
-      await h.tap(inPage(find.text('Export Excel')));
+      await h.exportVia();
       await h.flushTimers();
       expect(
         h.exports.built.single.logoUrl,
@@ -271,7 +272,7 @@ void main() {
         'custom_branding': true,
       });
       final h = await pumpDiscounts(tester, server: s.server, db: s.db);
-      await h.tap(inPage(find.text('Export Excel')));
+      await h.exportVia();
       await h.flushTimers();
       expect(
         h.exports.built.single.logoUrl,
@@ -288,7 +289,7 @@ void main() {
         'custom_branding': true,
       });
       final h = await pumpDiscounts(tester, server: s.server, db: s.db);
-      await h.tap(inPage(find.text('Export Excel')));
+      await h.exportVia();
       await h.flushTimers();
       expect(h.exports.built.single.logoUrl, isNull);
     });
@@ -298,7 +299,7 @@ void main() {
     ) async {
       final h = await pumpDiscounts(tester);
       h.exports.failNext = Exception('disk full');
-      await h.tap(inPage(find.text('Export Excel')));
+      await h.exportVia();
       await h.expectToast('Export failed');
       expect(h.files.saved, isEmpty);
     });
@@ -308,7 +309,7 @@ void main() {
       final h = await pumpDiscounts(tester);
       await h.enterText(search, 'staff');
       expect(inTable(find.text('Corporate: Vodafone')), findsNothing);
-      await h.tap(inPage(find.text('Export Excel')));
+      await h.exportVia();
       await h.expectToast('Exported 7 rows');
       expect(h.exports.built.single.sheets.single.rows, hasLength(7));
     });
@@ -329,6 +330,7 @@ void main() {
     ) async {
       final s = discountsServer();
       addPromos(s.db, 6);
+      DashHarness.pageSizeForTest = 10;
       final h = await pumpDiscounts(tester, server: s.server, db: s.db);
       await h.tap(inPage(find.bySemanticsLabel('Next')));
       expect(inTable(find.text('Staff Meal')), findsOneWidget);
@@ -701,12 +703,13 @@ void main() {
         'Previous and Next', (tester) async {
       final s = discountsServer();
       addPromos(s.db, 6);
+      DashHarness.pageSizeForTest = 10;
       final h = await pumpDiscounts(tester, server: s.server, db: s.db);
-      expect(inPage(find.text('Page 1 of 2')), findsOneWidget);
+      expect(dashPagerPage(tester), 'Page 1 of 2');
       expect(inTable(find.text('Promo 05')), findsOneWidget);
       expect(inTable(find.text('Promo 06')), findsNothing);
       await h.tap(inPage(find.bySemanticsLabel('Next')));
-      expect(inPage(find.text('Page 2 of 2')), findsOneWidget);
+      expect(dashPagerPage(tester), 'Page 2 of 2');
       expect(inTable(find.text('Promo 06')), findsOneWidget);
       expect(inTable(find.text('Student Discount')), findsOneWidget);
       await h.tap(inPage(find.bySemanticsLabel('Previous')));
@@ -722,10 +725,11 @@ void main() {
         'on page 1', (tester) async {
       final s = discountsServer();
       addPromos(s.db, 6);
+      DashHarness.pageSizeForTest = 10;
       final h = await pumpDiscounts(tester, server: s.server, db: s.db);
       await h.tap(inPage(find.bySemanticsLabel('Next')));
       await h.tap(statusOf('Staff Meal', 'Deactivate discount'));
-      expect(inPage(find.text('Page 1 of 2')), findsOneWidget);
+      expect(dashPagerPage(tester), 'Page 1 of 2');
       expect(inTable(find.text('Corporate: Vodafone')), findsOneWidget);
     });
 

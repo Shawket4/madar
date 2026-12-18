@@ -7,6 +7,7 @@ class NewExpenseAdvance {
   const NewExpenseAdvance({
     required this.amountPiastres,
     this.branchId,
+    this.clientRef,
     required this.employeeId,
     this.givenOn,
     required this.purpose,
@@ -14,27 +15,30 @@ class NewExpenseAdvance {
     this.explicitNulls = const {},
   });
 
-  factory NewExpenseAdvance.fromJson(Map<String, Object?> json) =>
-      NewExpenseAdvance(
-        amountPiastres: decInt(
-          json['amount_piastres'],
-          'NewExpenseAdvance.amount_piastres',
-        ),
-        branchId: decStringN(json['branch_id'], 'NewExpenseAdvance.branch_id'),
-        employeeId: decString(
-          json['employee_id'],
-          'NewExpenseAdvance.employee_id',
-        ),
-        givenOn: decStringN(json['given_on'], 'NewExpenseAdvance.given_on'),
-        purpose: decString(json['purpose'], 'NewExpenseAdvance.purpose'),
-        via: decString(json['via'], 'NewExpenseAdvance.via'),
-      );
+  factory NewExpenseAdvance.fromJson(
+    Map<String, Object?> json,
+  ) => NewExpenseAdvance(
+    amountPiastres: decInt(
+      json['amount_piastres'],
+      'NewExpenseAdvance.amount_piastres',
+    ),
+    branchId: decStringN(json['branch_id'], 'NewExpenseAdvance.branch_id'),
+    clientRef: decStringN(json['client_ref'], 'NewExpenseAdvance.client_ref'),
+    employeeId: decString(json['employee_id'], 'NewExpenseAdvance.employee_id'),
+    givenOn: decStringN(json['given_on'], 'NewExpenseAdvance.given_on'),
+    purpose: decString(json['purpose'], 'NewExpenseAdvance.purpose'),
+    via: decString(json['via'], 'NewExpenseAdvance.via'),
+  );
 
   final int amountPiastres;
 
   /// Where it was handed over; defaults to the person's first branch. Must
   /// be a branch the caller may log at.
   final String? branchId;
+
+  /// Client-minted idempotency key (sweep T4): the same save sent again
+  /// with it is answered with the first answer, never recorded twice.
+  final String? clientRef;
 
   final String employeeId;
 
@@ -55,6 +59,8 @@ class NewExpenseAdvance {
     'amount_piastres': amountPiastres,
     if (branchId != null || explicitNulls.contains('branch_id'))
       'branch_id': branchId,
+    if (clientRef != null || explicitNulls.contains('client_ref'))
+      'client_ref': clientRef,
     'employee_id': employeeId,
     if (givenOn != null || explicitNulls.contains('given_on'))
       'given_on': givenOn,

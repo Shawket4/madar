@@ -14,6 +14,7 @@ class GroupOptionOut {
     required this.nameTranslations,
     required this.price,
     this.recipe,
+    this.removesIngredientId,
     this.replacesIngredientId,
     required this.sort,
     this.explicitNulls = const {},
@@ -34,6 +35,10 @@ class GroupOptionOut {
         'GroupOptionOut.recipe[]',
         GroupOptionRecipeLine.fromJson,
       ),
+    ),
+    removesIngredientId: decStringN(
+      json['removes_ingredient_id'],
+      'GroupOptionOut.removes_ingredient_id',
     ),
     replacesIngredientId: decStringN(
       json['replaces_ingredient_id'],
@@ -57,6 +62,10 @@ class GroupOptionOut {
   /// The option's recipe lines (base unit), ordered by ingredient name.
   final List<GroupOptionRecipeLine>? recipe;
 
+  /// The ingredient picking this option takes out of the drink ("Without
+  /// cashews"): the item's own recipe lines of it are not deducted.
+  final String? removesIngredientId;
+
   final String? replacesIngredientId;
 
   final int sort;
@@ -74,6 +83,9 @@ class GroupOptionOut {
     'price': price,
     if (recipe != null || explicitNulls.contains('recipe'))
       'recipe': recipe?.map((e) => e.toJson()).toList(),
+    if (removesIngredientId != null ||
+        explicitNulls.contains('removes_ingredient_id'))
+      'removes_ingredient_id': removesIngredientId,
     if (replacesIngredientId != null ||
         explicitNulls.contains('replaces_ingredient_id'))
       'replaces_ingredient_id': replacesIngredientId,

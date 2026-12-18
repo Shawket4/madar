@@ -33,6 +33,16 @@ Future<String> _error(Future<Object?> call) async {
   }
 }
 
+/// The refusal's status and code.
+Future<(int, String?)> _coded(Future<Object?> call) async {
+  try {
+    await call;
+    return (200, null);
+  } on ApiException catch (e) {
+    return (e.status, e.code);
+  }
+}
+
 void main() {
   group('list', () {
     test('owner: every Sabah account by name; manager: their branch', () async {
@@ -114,6 +124,40 @@ void main() {
           ),
         ),
         startsWith('Conflict: A teller, waiter or kitchen user with this name'),
+      );
+      // A password being set is at least 8 characters, then the email is
+      // checked (`check_new_password`, `email_in_use`).
+      expect(
+        await _coded(
+          o.api.users.createUser(
+            body: req(
+              UserRole.branchManager,
+              email: 'nour@sabah.test',
+              password: 'Short7!',
+            ),
+          ),
+        ),
+        (400, 'PASSWORD_TOO_SHORT'),
+      );
+      expect(
+        await _error(
+          o.api.users.createUser(
+            body: req(UserRole.teller, pin: '111333', password: ''),
+          ),
+        ),
+        'A password must be at least 8 characters',
+      );
+      expect(
+        await _coded(
+          o.api.users.createUser(
+            body: req(
+              UserRole.branchManager,
+              email: 'nour@sabah.test',
+              password: 'Latte2026!',
+            ),
+          ),
+        ),
+        (409, 'EMAIL_IN_USE'),
       );
       final made = await o.api.users.createUser(
         body: req(UserRole.teller, pin: '111222'),
@@ -205,7 +249,38 @@ void main() {
               body: const UpdateUserRequest(email: 'nour@sabah.test'),
             ),
           ),
-          'Conflict: Email already in use',
+          'Email already in use',
+        );
+        expect(
+          await _coded(
+            o.api.users.updateUser(
+              id: uid('karim'),
+              body: const UpdateUserRequest(email: 'nour@sabah.test'),
+            ),
+          ),
+          (409, 'EMAIL_IN_USE'),
+        );
+        expect(
+          await _coded(
+            o.api.users.updateUser(
+              id: uid('karim'),
+              body: const UpdateUserRequest(password: '1234567'),
+            ),
+          ),
+          (400, 'PASSWORD_TOO_SHORT'),
+        );
+        // Eight characters, and the till question, are taken.
+        expect(
+          await _coded(
+            o.api.users.updateUser(
+              id: uid('karim'),
+              body: const UpdateUserRequest(
+                password: '12345678',
+                endTillSessions: true,
+              ),
+            ),
+          ),
+          (200, null),
         );
         final m = _api(Persona.manager);
         expect(
@@ -458,6 +533,63 @@ void main() {
   });
 
   group('rules', () {
+    test('accountReach: nobody deletes themselves; an owner reaches up to '
+        'their own rank, anyone else strictly below', () {
+      UserPublic p(String key, UserRole role) =>
+          UserPublic(id: key, name: key, role: role, isActive: true);
+      ({bool edit, bool delete}) reach(String id, String role, UserPublic t) =>
+          accountReach(viewerId: id, viewerRole: role, target: t);
+      const all = (edit: true, delete: true);
+      const none = (edit: false, delete: false);
+      const editOnly = (edit: true, delete: false);
+      final owner = p('nour', UserRole.orgAdmin);
+      final otherOwner = p('amira', UserRole.orgAdmin);
+      final manager = p('karim', UserRole.branchManager);
+      final otherManager = p('dina', UserRole.branchManager);
+      final root = p('root', UserRole.superAdmin);
+      // Yourself: Edit only, whoever you are.
+      for (final me in [owner, manager, root, p('mariam', UserRole.teller)]) {
+        expect(reach(me.id, me.role.toJson(), me), editOnly, reason: me.id);
+      }
+      // Madar: everyone.
+      for (final t in [owner, manager, p('x', UserRole.kitchen)]) {
+        expect(reach('root', 'super_admin', t), all, reason: t.id);
+      }
+      // An owner: other owners and everyone below, not Madar.
+      expect(reach('nour', 'org_admin', otherOwner), all);
+      expect(reach('nour', 'org_admin', manager), all);
+      expect(reach('nour', 'org_admin', p('w', UserRole.waiter)), all);
+      expect(reach('nour', 'org_admin', root), none);
+      // A branch manager: the till roles only.
+      for (final r in [UserRole.teller, UserRole.waiter, UserRole.kitchen]) {
+        expect(reach('karim', 'branch_manager', p('t', r)), all, reason: '$r');
+      }
+      expect(reach('karim', 'branch_manager', otherManager), none);
+      expect(reach('karim', 'branch_manager', owner), none);
+      // A till role reaches nobody else; nobody signed in reaches nobody.
+      expect(reach('mariam', 'teller', p('y', UserRole.teller)), none);
+      expect(
+        accountReach(viewerId: null, viewerRole: null, target: owner),
+        none,
+      );
+    });
+
+    test('roleChoices: what may be given, plus the person\'s own role in its '
+        'place', () {
+      const tills = [UserRole.teller, UserRole.waiter, UserRole.kitchen];
+      expect(roleChoices(tills, UserRole.teller), tills);
+      expect(roleChoices(tills, null), tills);
+      expect(roleChoices(tills, UserRole.branchManager), [
+        UserRole.branchManager,
+        ...tills,
+      ]);
+      expect(
+        roleChoices(tills, UserRole.superAdmin).first,
+        UserRole.superAdmin,
+      );
+      expect(passwordMinLength, 8);
+    });
+
     test('role options, till roles, assignable rows', () {
       expect(roleOptionsFor('super_admin'), hasLength(6));
       expect(roleOptionsFor('branch_manager'), [

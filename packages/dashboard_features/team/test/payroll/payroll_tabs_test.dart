@@ -264,6 +264,8 @@ void main() {
         expect(topText(h.t('dawam.everyMonthHint')), findsOneWidget);
         await press(h, 'Save');
         expect(lastBody(h, linesT, 'POST'), {
+          // One key per act across retries (sweep T4).
+          'client_ref': isA<String>(),
           'employee_id': SeedIds.employee('adham'),
           'kind': 'bonus',
           'reason': 'Ramadan',
@@ -459,11 +461,66 @@ void main() {
         await h.enterText(field<DashNumberField>('Monthly installments'), '3');
         await press(h, 'Save');
         expect(lastBody(h, recordT), {
+          // One key per act across retries (sweep T4).
+          'client_ref': isA<String>(),
           'employee_id': SeedIds.employee('adham'),
           'amount_piastres': 120000,
           'installments': 3,
           'reason': null,
         });
+        await h.expectToast('Advance recorded');
+      },
+    );
+
+    testWidgets(
+      'FDASH-W2-11 an advance whose answer is lost is not called unsaved; '
+      'the list is read again so the person sees it landed',
+      (tester) async {
+        final s = payrollServer(edit: (db) => linkOwner(db, 'ali'));
+        s.server.loseAnswer('POST', recordT);
+        final h = await onTab(tester, 'Salary advances', s: s);
+        final reads = h.server.callsTo('/staff/payroll/advances').length;
+        await h.tap(
+          inPage(find.widgetWithText(DashButton, h.t('dawam.recordAdvance'))),
+        );
+        await h.tap(field<DashSelectField<String>>('Employee'));
+        await h.tap(find.text('Adham Reda').hitTestable().last);
+        await h.enterText(field<DashMoneyField>('Amount (EGP)'), '2000');
+        await h.enterText(field<DashNumberField>('Monthly installments'), '2');
+        await press(h, 'Save');
+        expect(h.server.callsTo(recordT), hasLength(1));
+        // Never "Network error — please check your connection.": the server
+        // may well have it.
+        await h.expectToast("Couldn't confirm the save — checking…");
+        expect(
+          h.server.callsTo('/staff/payroll/advances').length,
+          greaterThan(reads),
+        );
+      },
+    );
+
+    testWidgets(
+      'sweep T4: Save again after a lost answer is the same advance: the '
+      'same client_ref, which the server answers with the first answer',
+      (tester) async {
+        final s = payrollServer(edit: (db) => linkOwner(db, 'ali'));
+        s.server.loseAnswer('POST', recordT);
+        final h = await onTab(tester, 'Salary advances', s: s);
+        await h.tap(
+          inPage(find.widgetWithText(DashButton, h.t('dawam.recordAdvance'))),
+        );
+        await h.tap(field<DashSelectField<String>>('Employee'));
+        await h.tap(find.text('Adham Reda').hitTestable().last);
+        await h.enterText(field<DashMoneyField>('Amount (EGP)'), '2000');
+        await h.enterText(field<DashNumberField>('Monthly installments'), '2');
+        await press(h, 'Save');
+        await h.expectToast("Couldn't confirm the save — checking…");
+        await press(h, 'Save');
+        final sent = h.server.callsTo(recordT);
+        expect(sent, hasLength(2));
+        final key = (sent.first.body! as Map)['client_ref'];
+        expect(key, isA<String>());
+        expect((sent.last.body! as Map)['client_ref'], key);
         await h.expectToast('Advance recorded');
       },
     );

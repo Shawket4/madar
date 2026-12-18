@@ -16,20 +16,27 @@ class Branch {
     this.longitude,
     required this.name,
     required this.oldBillHours,
+    this.orderFlowEnabled,
+    this.orderFlowLateMinutes,
+    this.orderFlowReceiptQr,
     required this.orgId,
     this.orgLogoUrl,
     this.orgReceiptFooter,
     this.phone,
+    this.pickTellerAtCheckout,
     this.printerBrand,
     this.printerIp,
     this.printerPort,
     this.requireTableForOrders,
+    this.servePick,
+    this.servePickEffective,
     this.serviceChargeRate,
     this.serviceChargeTaxable,
     this.standardFloat,
     this.taxInclusive,
     this.taxRate,
     required this.timezone,
+    this.timezoneOwn,
     required this.updatedAt,
     this.explicitNulls = const {},
   });
@@ -49,6 +56,18 @@ class Branch {
     longitude: decDoubleN(json['longitude'], 'Branch.longitude'),
     name: decString(json['name'], 'Branch.name'),
     oldBillHours: decInt(json['old_bill_hours'], 'Branch.old_bill_hours'),
+    orderFlowEnabled: decBoolN(
+      json['order_flow_enabled'],
+      'Branch.order_flow_enabled',
+    ),
+    orderFlowLateMinutes: decIntN(
+      json['order_flow_late_minutes'],
+      'Branch.order_flow_late_minutes',
+    ),
+    orderFlowReceiptQr: decBoolN(
+      json['order_flow_receipt_qr'],
+      'Branch.order_flow_receipt_qr',
+    ),
     orgId: decString(json['org_id'], 'Branch.org_id'),
     orgLogoUrl: decStringN(json['org_logo_url'], 'Branch.org_logo_url'),
     orgReceiptFooter: decStringN(
@@ -56,6 +75,10 @@ class Branch {
       'Branch.org_receipt_footer',
     ),
     phone: decStringN(json['phone'], 'Branch.phone'),
+    pickTellerAtCheckout: decBoolN(
+      json['pick_teller_at_checkout'],
+      'Branch.pick_teller_at_checkout',
+    ),
     printerBrand: decEnumN(
       json['printer_brand'],
       'Branch.printer_brand',
@@ -66,6 +89,16 @@ class Branch {
     requireTableForOrders: decBoolN(
       json['require_table_for_orders'],
       'Branch.require_table_for_orders',
+    ),
+    servePick: decEnumN(
+      json['serve_pick'],
+      'Branch.serve_pick',
+      ServePick.fromJson,
+    ),
+    servePickEffective: decEnumN(
+      json['serve_pick_effective'],
+      'Branch.serve_pick_effective',
+      ServePick.fromJson,
     ),
     serviceChargeRate: decDoubleN(
       json['service_charge_rate'],
@@ -79,6 +112,7 @@ class Branch {
     taxInclusive: decBoolN(json['tax_inclusive'], 'Branch.tax_inclusive'),
     taxRate: decDoubleN(json['tax_rate'], 'Branch.tax_rate'),
     timezone: decString(json['timezone'], 'Branch.timezone'),
+    timezoneOwn: decStringN(json['timezone_own'], 'Branch.timezone_own'),
     updatedAt: decDateTime(json['updated_at'], 'Branch.updated_at'),
   );
 
@@ -113,6 +147,19 @@ class Branch {
   /// open notice, close warning, Z report). 1..168, default 3.
   final int oldBillHours;
 
+  /// The order flow (paid, preparing, ready, handed over) is on at this
+  /// branch: sales and fired rounds are tracked until handed over. Off by
+  /// default; while off the branch behaves exactly as before. Additive.
+  final bool? orderFlowEnabled;
+
+  /// Minutes an order may wait before it shows as late. `null` = the
+  /// default (10). Additive.
+  final int? orderFlowLateMinutes;
+
+  /// Print the order's tracking QR on the receipt. Its own switch, read
+  /// only while `order_flow_enabled` is on. Additive.
+  final bool? orderFlowReceiptQr;
+
   final String orgId;
 
   /// Convenience field — populated from the parent org's `logo_url`.
@@ -123,6 +170,11 @@ class Branch {
   final String? orgReceiptFooter;
 
   final String? phone;
+
+  /// Superseded by `serve_pick_effective`: true when a till here asks who is
+  /// serving at all (at Charge or at the handover). Kept for clients older
+  /// than `serve_pick`; a till that knows only this key asks at Charge.
+  final bool? pickTellerAtCheckout;
 
   final PrinterBrand? printerBrand;
 
@@ -137,6 +189,12 @@ class Branch {
   /// everyone; an explicit `true` does the reverse. This is the OVERRIDE —
   /// the resolved answer is `branches::policy::require_table_for_orders`.
   final bool? requireTableForOrders;
+
+  final ServePick? servePick;
+
+  /// The rule that applies here: the branch's own, else the
+  /// organisation's. Additive.
+  final ServePick? servePickEffective;
 
   final double? serviceChargeRate;
 
@@ -158,6 +216,12 @@ class Branch {
   /// `branch.timezone → org.timezone → Africa/Cairo`. Always present;
   /// clients should format all of this branch's timestamps in this zone.
   final String timezone;
+
+  /// The branch's OWN zone: `null` when it follows the organisation's (then
+  /// `timezone` is the org's). `timezone` alone cannot say which, so an editor
+  /// that sent it back pinned the org's zone on an inheriting branch (sweep
+  /// FDASH-U7). Added in the 2026-12 release: older servers omit it.
+  final String? timezoneOwn;
 
   final DateTime updatedAt;
 
@@ -181,6 +245,15 @@ class Branch {
       'longitude': longitude,
     'name': name,
     'old_bill_hours': oldBillHours,
+    if (orderFlowEnabled != null ||
+        explicitNulls.contains('order_flow_enabled'))
+      'order_flow_enabled': orderFlowEnabled,
+    if (orderFlowLateMinutes != null ||
+        explicitNulls.contains('order_flow_late_minutes'))
+      'order_flow_late_minutes': orderFlowLateMinutes,
+    if (orderFlowReceiptQr != null ||
+        explicitNulls.contains('order_flow_receipt_qr'))
+      'order_flow_receipt_qr': orderFlowReceiptQr,
     'org_id': orgId,
     if (orgLogoUrl != null || explicitNulls.contains('org_logo_url'))
       'org_logo_url': orgLogoUrl,
@@ -188,6 +261,9 @@ class Branch {
         explicitNulls.contains('org_receipt_footer'))
       'org_receipt_footer': orgReceiptFooter,
     if (phone != null || explicitNulls.contains('phone')) 'phone': phone,
+    if (pickTellerAtCheckout != null ||
+        explicitNulls.contains('pick_teller_at_checkout'))
+      'pick_teller_at_checkout': pickTellerAtCheckout,
     if (printerBrand != null || explicitNulls.contains('printer_brand'))
       'printer_brand': printerBrand?.toJson(),
     if (printerIp != null || explicitNulls.contains('printer_ip'))
@@ -197,6 +273,11 @@ class Branch {
     if (requireTableForOrders != null ||
         explicitNulls.contains('require_table_for_orders'))
       'require_table_for_orders': requireTableForOrders,
+    if (servePick != null || explicitNulls.contains('serve_pick'))
+      'serve_pick': servePick?.toJson(),
+    if (servePickEffective != null ||
+        explicitNulls.contains('serve_pick_effective'))
+      'serve_pick_effective': servePickEffective?.toJson(),
     if (serviceChargeRate != null ||
         explicitNulls.contains('service_charge_rate'))
       'service_charge_rate': serviceChargeRate,
@@ -210,6 +291,8 @@ class Branch {
     if (taxRate != null || explicitNulls.contains('tax_rate'))
       'tax_rate': taxRate,
     'timezone': timezone,
+    if (timezoneOwn != null || explicitNulls.contains('timezone_own'))
+      'timezone_own': timezoneOwn,
     'updated_at': encDateTime(updatedAt),
   };
 

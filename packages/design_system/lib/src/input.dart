@@ -211,7 +211,8 @@ class MadarDigitsFormatter extends TextInputFormatter {
     this.letters = false,
   });
 
-  /// Accept one decimal separator (`.` or `٫`, folded to `.`).
+  /// Accept one decimal separator (`.` or `٫`, folded to `.`; a lone `,` is
+  /// one too, see [commaAsDecimal]).
   final bool decimal;
 
   /// Extra characters this field accepts beyond digits.
@@ -245,12 +246,24 @@ class MadarDigitsFormatter extends TextInputFormatter {
     return out.toString();
   }
 
+  /// A comma in a typed figure. The decimal key of a comma-locale keypad (an
+  /// Android decimal pad, a Windows numpad) types `,`, and dropping it read
+  /// "12,50" as 1,250.00. Beside a point every comma is grouping and goes;
+  /// alone, one comma is the decimal point; several are grouping.
+  static String commaAsDecimal(String s) {
+    final commas = ','.allMatches(s).length;
+    if (commas == 0) return s;
+    if (commas > 1 || s.contains('.')) return s.replaceAll(',', '');
+    return s.replaceFirst(',', '.');
+  }
+
   @override
   TextEditingValue formatEditUpdate(
     TextEditingValue oldValue,
     TextEditingValue newValue,
   ) {
-    final folded = foldDigits(newValue.text);
+    final digits = foldDigits(newValue.text);
+    final folded = decimal ? commaAsDecimal(digits) : digits;
     final kept = StringBuffer();
     var seenSeparator = false;
     for (final rune in folded.runes) {
@@ -302,6 +315,31 @@ abstract final class MadarKeyboardDone {
   /// working before the language is known.
   static String label = 'Done';
 
+  /// How many [MadarKeyboardDoneBar]s are mounted to draw the bar (one, in
+  /// an app that wraps itself in it; none in a screen mounted bare).
+  static int _bars = 0;
+
+  /// The height the Done bar takes directly over a keyboard [keyboardInset]
+  /// tall, right now: [MadarKeyboardDoneBar.height] while a field that needs
+  /// it holds the focus, the keyboard is up and a bar is mounted to draw it;
+  /// otherwise nothing. What is laid out above the keyboard reserves it
+  /// (`MadarKeyboardInset`), or its last 44 points sit under the bar.
+  static double heightOver(double keyboardInset) =>
+      _bars > 0 && node.value != null && keyboardInset > 0
+      ? MadarKeyboardDoneBar.height
+      : 0;
+
+  /// The software keyboard's height in the WINDOW [context] is in, whatever
+  /// the ambient `MediaQuery` says: a `Scaffold` body, `MadarKeyboardInset`
+  /// and a panel page all hand their children one with the inset already
+  /// taken off, and from inside them the keyboard reads as "not up".
+  static double keyboardIn(BuildContext context) {
+    final view = View.maybeOf(context);
+    return view == null
+        ? MediaQuery.viewInsetsOf(context).bottom
+        : view.viewInsets.bottom / view.devicePixelRatio;
+  }
+
   /// This field has focus and needs the bar.
   static void claim(FocusNode focus) => _set(focus);
 
@@ -337,7 +375,7 @@ abstract final class MadarKeyboardDone {
 /// tap-outside-to-dismiss handler. It renders nothing at all when no such
 /// field is focused or the keyboard is down, so it costs a
 /// `ValueListenableBuilder` and nothing else.
-class MadarKeyboardDoneBar extends StatelessWidget {
+class MadarKeyboardDoneBar extends StatefulWidget {
   const MadarKeyboardDoneBar({required this.child, this.label, super.key});
 
   final Widget child;
@@ -346,11 +384,31 @@ class MadarKeyboardDoneBar extends StatelessWidget {
   /// [MadarKeyboardDone.label], which the app sets from the core's i18n.
   final String? label;
 
-  /// The bar's height, so a caller can reserve room for it.
+  /// The bar's height, so a caller can reserve room for it
+  /// ([MadarKeyboardDone.heightOver]).
   static const double height = 44;
 
   @override
+  State<MadarKeyboardDoneBar> createState() => _MadarKeyboardDoneBarState();
+}
+
+class _MadarKeyboardDoneBarState extends State<MadarKeyboardDoneBar> {
+  @override
+  void initState() {
+    super.initState();
+    MadarKeyboardDone._bars += 1;
+  }
+
+  @override
+  void dispose() {
+    MadarKeyboardDone._bars -= 1;
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final child = widget.child;
+    final label = widget.label;
     return ValueListenableBuilder<FocusNode?>(
       valueListenable: MadarKeyboardDone.node,
       builder: (context, focus, _) {

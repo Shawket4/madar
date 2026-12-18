@@ -40,7 +40,7 @@ void main() {
 
   testWidgets('the Add-ons tab and its search come back', (tester) async {
     final h = await pumpPricing(tester);
-    await h.tap(pageText('Add-ons'));
+    await h.tap(pageText('Choices'));
     await _search(tester, 'oat');
     await h.settle();
     expect(h.server.callsTo(addonCatalogT).last.query['search'], ['oat']);

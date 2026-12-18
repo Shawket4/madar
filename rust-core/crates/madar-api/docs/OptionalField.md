@@ -4,7 +4,7 @@
 
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
-**created_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**created_at** | **String** |  | 
 **id** | **uuid::Uuid** |  | 
 **ingredient_name** | Option<**String**> |  | [optional]
 **ingredient_unit** | Option<**String**> |  | [optional]
@@ -16,7 +16,7 @@ Name | Type | Description | Notes
 **price** | **i32** |  | 
 **quantity_used** | Option<**f64**> |  | [optional]
 **size_label** | Option<**String**> |  | [optional]
-**updated_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**updated_at** | **String** |  | 
 
 [[Back to Model list]](../README.md#documentation-for-models) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to README]](../README.md)
 

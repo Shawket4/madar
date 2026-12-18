@@ -21,7 +21,7 @@ pub struct ElsewhereShift {
     #[serde(rename = "crosses_midnight")]
     pub crosses_midnight: bool,
     #[serde(rename = "date")]
-    pub date: chrono::NaiveDate,
+    pub date: String,
     #[serde(rename = "employee_id")]
     pub employee_id: uuid::Uuid,
     #[serde(rename = "end_time")]
@@ -40,7 +40,7 @@ impl ElsewhereShift {
         branch_id: uuid::Uuid,
         branch_name: String,
         crosses_midnight: bool,
-        date: chrono::NaiveDate,
+        date: String,
         employee_id: uuid::Uuid,
         end_time: String,
         shift_name: String,

@@ -1,3 +1,4 @@
+import 'package:app_core/app_core.dart' show DiagnosticsCorner;
 import 'package:design_system/design_system.dart';
 import 'package:feature_auth/src/brand_panel.dart';
 import 'package:flutter/material.dart';
@@ -59,30 +60,33 @@ class AuthSplitScaffold extends StatelessWidget {
     // It had none at all before, which is why sign-in and device setup
     // started under the clock.
     return MadarPageScaffold(
-      body: ResponsiveBuilder(
-        builder: (context, info) {
-          if (!info.isWide) {
-            return _formColumn(context, showLogo: true);
-          }
-          return Row(
-            children: [
-              // The brand panel is full-bleed art — it reaches the top edge
-              // on purpose, so it opts out of the inset the form keeps.
-              Expanded(
-                flex: brandFlex,
-                child: MediaQuery.removePadding(
-                  context: context,
-                  removeTop: true,
-                  child: const BrandPanel(),
+      // Sign-in, lock and activation: the hidden corner into diagnostics.
+      body: DiagnosticsCorner(
+        child: ResponsiveBuilder(
+          builder: (context, info) {
+            if (!info.isWide) {
+              return _formColumn(context, showLogo: true);
+            }
+            return Row(
+              children: [
+                // The brand panel is full-bleed art — it reaches the top edge
+                // on purpose, so it opts out of the inset the form keeps.
+                Expanded(
+                  flex: brandFlex,
+                  child: MediaQuery.removePadding(
+                    context: context,
+                    removeTop: true,
+                    child: const BrandPanel(),
+                  ),
                 ),
-              ),
-              Expanded(
-                flex: 100 - brandFlex,
-                child: _formColumn(context, showLogo: false),
-              ),
-            ],
-          );
-        },
+                Expanded(
+                  flex: 100 - brandFlex,
+                  child: _formColumn(context, showLogo: false),
+                ),
+              ],
+            );
+          },
+        ),
       ),
     );
   }

@@ -44,11 +44,9 @@ bool exportEnabled(WidgetTester tester, Finder f) =>
         .onPressed !=
     null;
 
-/// Picks [item] ("Export Excel" / "Export CSV") from [button]'s menu.
-Future<void> exportMenu(DashHarness h, Finder button, String item) async {
-  await h.tap(button);
-  await h.tap(find.text(item).last);
-}
+/// Exports from [button]'s panel in [format] ("Excel" / "CSV").
+Future<void> exportMenu(DashHarness h, Finder button, String format) =>
+    h.exportVia(format, button);
 
 Future<void> pickScope(DashHarness h, String label) => h.tap(
   find.descendant(
@@ -433,10 +431,9 @@ void main() {
       );
       await pumpUnit(tester, path: inventoryPath, server: s.server, db: s.db);
       final t = tester.widget(table) as dynamic;
-      expect(t.pageSize, 25);
       expect(t.hideViewOptions, isTrue);
       expect(columnsOf(tester).first.phone, DashPhoneRole.title);
-      expect(inPage(find.text('Page 1 of 2')), findsOneWidget);
+      expect(dashPagerPage(tester, of: table), 'Page 1 of 2');
       expect(inPage(find.text('Columns')), findsNothing);
       expect(inPage(find.text('Ingredient 26')), findsNothing);
     });
@@ -526,7 +523,7 @@ void main() {
         'the scope\'s words, the columns', (tester) async {
       final h = await pumpUnit(tester, path: inventoryPath);
       expect(exportEnabled(tester, headerExport), isTrue);
-      await exportMenu(h, headerExport, 'Export Excel');
+      await exportMenu(h, headerExport, 'Excel');
       await h.settle();
       final rows = inventoryConsumption(
         SeedIds.sabahBranches,
@@ -562,10 +559,10 @@ void main() {
         branchId: SeedIds.zamalek,
       );
       await openTab(h, 'Shrinkage');
-      await exportMenu(h, headerExport, 'Export Excel');
+      await exportMenu(h, headerExport, 'Excel');
       await h.settle();
       await openTab(h, 'Waste');
-      await exportMenu(h, headerExport, 'Export Excel');
+      await exportMenu(h, headerExport, 'Excel');
       await h.settle();
       final shr = h.exports.built[0].sheets.single;
       expect(shr.title, 'Shrinkage');
@@ -601,15 +598,16 @@ void main() {
       await h.flushTimers();
     });
 
-    testWidgets('REP-INV-014 PO lead time to CSV: the first sheet, money-free '
+    testWidgets('REP-INV-014 PO lead time to CSV: the sheet as plain '
         'numbers', (tester) async {
       final h = await pumpUnit(tester, path: inventoryPath);
       await openTab(h, 'PO lead time');
-      await exportMenu(h, headerExport, 'Export CSV');
+      await exportMenu(h, headerExport, 'CSV');
       await h.settle();
       final file = h.files.saved.single;
       expect(file.filename, 'Madar-PO lead time-${exportStamp(h)}.csv');
-      final lines = file.asString.split('\r\n');
+      // Every record ends in CRLF, the last too.
+      final lines = file.asString.split('\r\n')..removeLast();
       expect(lines.first, 'Supplier,Orders received,Avg lead time (days)');
       final r = inventoryPoLeadTime(
         SeedIds.sabahBranches,
@@ -626,7 +624,7 @@ void main() {
       final h = await pumpUnit(tester, path: inventoryPath);
       final hold = Completer<void>();
       h.exports.hold = hold.future;
-      await exportMenu(h, headerExport, 'Export Excel');
+      await exportMenu(h, headerExport, 'Excel');
       await h.settle();
       final button = tester.widget<DashButton>(
         find.descendant(of: headerExport, matching: find.byType(DashButton)),
@@ -639,7 +637,7 @@ void main() {
       await h.flushTimers();
       h.exports.hold = null;
       h.exports.failNext = StateError('disk full');
-      await exportMenu(h, headerExport, 'Export Excel');
+      await exportMenu(h, headerExport, 'Excel');
       await h.settle();
       await h.expectToast('Export failed');
     });
@@ -672,7 +670,6 @@ void main() {
         ['Name', 'Branch', 'On hand', 'Reorder point', 'Order', 'Supplier'],
       );
       final t = tester.widget(table) as dynamic;
-      expect(t.pageSize, 50);
       expect(t.hideViewOptions, isFalse);
       expect(inPage(find.text('Columns')), findsOneWidget);
       final rows = inventoryLowStock(s.db, SeedIds.sabahBranches);
@@ -756,7 +753,7 @@ void main() {
       );
       await openTab(h, 'Low stock');
       final export = find.byKey(const ValueKey('low-stock-export'));
-      await exportMenu(h, export, 'Export Excel');
+      await exportMenu(h, export, 'Excel');
       await h.settle();
       final sheet = h.exports.built.single.sheets.single;
       expect(sheet.title, 'Low stock');
@@ -787,7 +784,7 @@ void main() {
         'Madar-Low stock-${exportStamp(h)}.xlsx',
       );
       await h.expectToast('Exported ${rows.length} rows');
-      await exportMenu(h, export, 'Export CSV');
+      await exportMenu(h, export, 'CSV');
       await h.settle();
       expect(
         h.files.saved.last.filename,

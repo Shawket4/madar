@@ -119,7 +119,7 @@ class DeliveryPublicApi {
 
   /// A customer's past orders at a shop, by their verified phone.
   ///
-  /// Needs `phone` and the `device_token` from `/public/otp/verify`; a phone number alone unlocks nothing.
+  /// Needs `phone` and the `device_token` from `/public/otp/verify`; a phone number alone unlocks nothing. Send the token in the `X-Phone-Token` header (a URL is logged); the `device_token` query parameter is still read.
   ///
   /// `GET /public/delivery-orders/history` (guest_order_history)
   Future<List<OrderHistorySummary>> guestOrderHistory({
@@ -152,7 +152,7 @@ class DeliveryPublicApi {
 
   /// A customer's saved delivery addresses at a shop, by their verified phone.
   ///
-  /// Needs `phone` and the `device_token` from `/public/otp/verify`.
+  /// Needs `phone` and the `device_token` from `/public/otp/verify`, best in the `X-Phone-Token` header (the query parameter is still read).
   ///
   /// `GET /public/delivery-orders/past-locations` (guest_past_locations)
   Future<List<GuestSavedLocation>> guestPastLocations({
@@ -202,6 +202,32 @@ class DeliveryPublicApi {
       'track_delivery_order',
       (json) =>
           decObject(json, 'track_delivery_order', DeliveryTracking.fromJson),
+    );
+  }
+
+  /// Address search for the delivery map: up to six places in Egypt. Public and
+  /// rate-limited per IP; the geocoder is reached only from the server.
+  ///
+  /// `GET /public/geocode` (public_geocode)
+  Future<List<Place>> publicGeocode({required String q, String? lang}) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'GET',
+        path: '/public/geocode',
+        query: {
+          'q': [queryValue(q)],
+          if (lang != null) 'lang': [queryValue(lang)],
+        },
+      ),
+    );
+    return decodeResponse(
+      response,
+      'public_geocode',
+      (json) => decList<Place>(
+        json,
+        'public_geocode',
+        (e) => decObject(e, 'public_geocode[]', Place.fromJson),
+      ),
     );
   }
 

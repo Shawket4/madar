@@ -2,7 +2,9 @@
 // ported case by case (inventory §8.15), plus the list badges, the seeding
 // of the editor and its validation (with the hidden-field divergence,
 // MENU-GRP-049).
-import 'package:dashboard_api/dashboard_api.dart';
+import 'package:dashboard_api/dashboard_api.dart' hide PickRule;
+import 'package:dashboard_catalog_menu/src/groups/dose_model.dart'
+    show sugarPresetOffered;
 import 'package:dashboard_catalog_menu/src/groups/group_form.dart';
 import 'package:dashboard_catalog_menu/src/groups/group_model.dart';
 import 'package:flutter/foundation.dart';
@@ -564,8 +566,8 @@ void main() {
   });
 
   group('the list', () {
-    test('only shared groups, by sort then name', () {
-      GroupOut g(String name, int sort, String? type) => GroupOut(
+    test('every group but an item\'s own options, by sort then name', () {
+      GroupOut g(String name, int sort, String? type, {bool? own}) => GroupOut(
         id: name,
         orgId: 'o',
         name: name,
@@ -576,6 +578,7 @@ void main() {
         isActive: true,
         effect: 'adds',
         legacyAddonType: type,
+        isItemOptions: own,
         sort: sort,
         options: const [],
       );
@@ -583,13 +586,16 @@ void main() {
         [
           for (final x in sharedGroups([
             g('b', 1, 'b'),
-            g('Options', 0, null),
-            g('a', 1, 'a'),
+            g('Options', 0, null, own: true),
+            g('a', 1, 'a', own: false),
             g('z', 0, 'z'),
+            // A reusable group made outside the page (the API, an import)
+            // has no legacy type: it is listed all the same.
+            g('made by import', 2, null, own: false),
           ]))
             x.name,
         ],
-        ['z', 'a', 'b'],
+        ['z', 'a', 'b', 'made by import'],
       );
     });
 
@@ -636,6 +642,26 @@ void main() {
       expect(shownName('Milk', const {'ar': 'اللبن'}, 'en'), 'Milk');
       expect(arrayMove([1, 2, 3, 4], 0, 2), [2, 3, 1, 4]);
       expect(arrayMove([1, 2, 3, 4], 3, 1), [1, 4, 2, 3]);
+    });
+  });
+
+  group('M0 sugar preset and Takes out', () {
+    test('sugar preset: a new dose, or a teaspoon unit only', () {
+      expect(sugarPresetOffered(isNew: true, unit: 'g'), isTrue);
+      expect(sugarPresetOffered(isNew: false, unit: ' TSP '), isTrue);
+      expect(sugarPresetOffered(isNew: false, unit: 'Teaspoon'), isTrue);
+      expect(
+        sugarPresetOffered(isNew: false, unit: '', unitAr: 'معلقة'),
+        isTrue,
+      );
+      expect(sugarPresetOffered(isNew: false, unit: 'ملعقة'), isTrue);
+      expect(sugarPresetOffered(isNew: false, unit: 'g'), isFalse);
+      expect(sugarPresetOffered(isNew: false, unit: ''), isFalse);
+    });
+
+    test('an option draft starts with Takes out empty', () {
+      expect(OptionDraft(key: const ValueKey('a')).removesIngredientId, '');
+      expect(GroupDraft().isActive, isTrue);
     });
   });
 }

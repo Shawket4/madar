@@ -21,6 +21,7 @@ pub struct AddonSalesRow {
     pub addon_name_translations: serde_json::Value,
     #[serde(rename = "addon_type")]
     pub addon_type: String,
+    /// How many were sold, per unit: a line of 3 lattes with the add-on once counts 3 (each add-on row × its line's quantity), like `revenue`.
     #[serde(rename = "quantity_sold")]
     pub quantity_sold: i64,
     #[serde(rename = "revenue")]

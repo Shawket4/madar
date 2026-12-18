@@ -59,7 +59,7 @@ export function TicketCard({ part, now, width, sectionName, onLine, onBumpAll }:
       {/* Header: order number largest, then type · waiter, age on the end side. */}
       <View style={{ backgroundColor: h.bg, paddingHorizontal: space.lg, paddingVertical: space.md, gap: 4 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
-          <Txt size={kitchen.orderNumber} mono weight="bold" color={h.fg} style={{ flexShrink: 1 }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5}>#{part.kitchenRef}</Txt>
+          <Txt size={kitchen.orderNumber} mono weight="bold" color={h.fg} style={{ flexShrink: 1 }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} revealOn="press">#{part.kitchenRef}</Txt>
           <View style={{ flex: 1 }} />
           {done ? (
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
@@ -73,7 +73,7 @@ export function TicketCard({ part, now, width, sectionName, onLine, onBumpAll }:
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
           <SourceIcon size={16} color={h.fg} />
           <Txt size={15} weight="semibold" color={h.fg}>{sourceLabel(t, part)}</Txt>
-          <Txt size={14} color={h.sub} numberOfLines={1} style={{ flexShrink: 1 }}>{part.waiter ? `· ${part.waiter} ` : ""}· {formatClock(part.createdAt)}</Txt>
+          <Txt size={14} color={h.sub} numberOfLines={1} revealOn="press" style={{ flexShrink: 1 }}>{part.waiter ? `· ${part.waiter} ` : ""}· {formatClock(part.createdAt)}</Txt>
         </View>
       </View>
 

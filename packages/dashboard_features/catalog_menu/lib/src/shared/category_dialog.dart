@@ -1,6 +1,7 @@
 /// The category dialog (the web's `features/menu/category-dialog.tsx`,
 /// MENU-ITEMS-068..071), opened from the Categories tab, the item dialog's
-/// "+" and the studio's "+": create or edit a menu category.
+/// "+" and the studio's "+": create or edit a menu category. An existing
+/// category also shows its picture ([CategoryImageField]).
 ///
 /// Owner after scaffolding: the `items` unit (its rows); the studio only
 /// calls [showCategoryDialog].
@@ -14,6 +15,7 @@ import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'category_image_field.dart';
 import 'menu_bilingual_field.dart';
 import 'menu_providers.dart';
 import 'menu_queries.dart';
@@ -154,6 +156,17 @@ class _CategoryDialogState extends ConsumerState<CategoryDialog> {
             value: _active,
             onChanged: (v) => _edit(() => _active = v),
           ),
+          // The picture: changed at once, not with Save. A new category
+          // gets its automatic one when it is saved.
+          if (widget.category case final category?)
+            CategoryImageField(orgId: widget.orgId, category: category)
+          else
+            Text(
+              t('menu.categoryImage.afterSave'),
+              style: DashType.small.copyWith(
+                color: context.madarColors.textSecondary,
+              ),
+            ),
         ],
       ),
       actions: [

@@ -293,12 +293,15 @@ String lineKey(String ingredientId, String? sizeLabel) =>
 
 // ── The list (groups-page.tsx) ───────────────────────────────────────────
 
-/// The shared groups the page lists: the item-private "Options" sets (no
-/// legacy type) are edited in each item's editor; by `sort`, then name.
+/// The shared groups the page lists: every group the server does not flag
+/// as an item's own "Options" set (`is_item_options`; those are edited in
+/// each item's editor); by `sort`, then name. This used to go by "has a
+/// legacy type", which also hid every reusable group made outside the page
+/// (the API, an import).
 List<GroupOut> sharedGroups(Iterable<GroupOut> all) =>
     [
       for (final g in all)
-        if (g.legacyAddonType != null) g,
+        if (g.isItemOptions != true) g,
     ]..sort((a, b) {
       final c = a.sort - b.sort;
       return c != 0 ? c : a.name.toLowerCase().compareTo(b.name.toLowerCase());

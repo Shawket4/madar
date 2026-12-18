@@ -42,7 +42,7 @@ pub struct Employee {
     #[serde(rename = "cant_work_days")]
     pub cant_work_days: Vec<i32>,
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     #[serde(
         rename = "department_id",
         default,
@@ -63,7 +63,7 @@ pub struct Employee {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub device_last_seen: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub device_last_seen: Option<Option<String>>,
     /// The live phone signed in to the staff app, if any.
     #[serde(
         rename = "device_model",
@@ -78,7 +78,7 @@ pub struct Employee {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub device_since: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub device_since: Option<Option<String>>,
     #[serde(
         rename = "email",
         default,
@@ -124,7 +124,7 @@ pub struct Employee {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub hire_date: Option<Option<chrono::NaiveDate>>,
+    pub hire_date: Option<Option<String>>,
     #[serde(rename = "id")]
     pub id: uuid::Uuid,
     #[serde(
@@ -207,9 +207,9 @@ pub struct Employee {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub termination_date: Option<Option<chrono::NaiveDate>>,
+    pub termination_date: Option<Option<String>>,
     #[serde(rename = "updated_at")]
-    pub updated_at: chrono::DateTime<chrono::FixedOffset>,
+    pub updated_at: String,
     /// The linked Madar user, when this employee is one (a cashier, a manager, the owner). Null for someone who is only on payroll.
     #[serde(
         rename = "user_id",
@@ -226,7 +226,7 @@ impl Employee {
         app_access: bool,
         branch_ids: Vec<uuid::Uuid>,
         cant_work_days: Vec<i32>,
-        created_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
         employment_status: String,
         id: uuid::Uuid,
         kind: String,
@@ -235,7 +235,7 @@ impl Employee {
         org_id: uuid::Uuid,
         pay_method: String,
         salary_set: bool,
-        updated_at: chrono::DateTime<chrono::FixedOffset>,
+        updated_at: String,
     ) -> Employee {
         Employee {
             advance_cap_piastres: None,

@@ -3,6 +3,7 @@
 import 'package:dashboard_api/dashboard_api.dart' hide Column;
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart';
+import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_sell/src/area_seed.dart';
 import 'package:dashboard_sell/src/customers/customer_sheet.dart';
@@ -552,7 +553,7 @@ void main() {
       await openSheet(h, id);
       final call = h.server.callsTo('/customers/{id}/bookings').single;
       expect(call.path, '/customers/$id/bookings');
-      expect(q1(call), {'limit': '10', 'offset': '0'});
+      expect(q1(call), {'limit': '26', 'offset': '0'});
       final newest =
           (s.db[SellTables.bookings].where((b) => b['customer_id'] == id)..sort(
                 (a, b) => (b['starts_at']! as String).compareTo(
@@ -672,9 +673,10 @@ void main() {
       expect(sheetText('Bookings'), findsOneWidget);
     });
 
-    testWidgets('SELL-CUS-052 "Show more" when the page came back full', (
+    testWidgets('SELL-CUS-052 pages (the shared pager) when more rows follow', (
       tester,
     ) async {
+      DashHarness.pageSizeForTest = 10;
       final s = customersServer();
       final table = s.db[SellTables.bookings];
       final base = table.rows.first;
@@ -691,16 +693,21 @@ void main() {
       }
       final h = await pumpCustomers(tester, server: s.server, db: s.db);
       await openNada(h);
+      final next = inSheet(find.bySemanticsLabel('Next'));
       await h.scrollUntilVisible(
-        sheetText('Show more'),
+        next,
         scrollable: inSheet(find.byType(Scrollable)).first,
       );
-      await h.tap(sheetText('Show more'));
+      expect(sheetText('Show more'), findsNothing);
       expect(q1(h.server.callsTo('/customers/{id}/bookings').last), {
-        'limit': '20',
+        'limit': '11',
         'offset': '0',
       });
-      expect(sheetText('Show more'), findsNothing);
+      await h.tap(next);
+      expect(q1(h.server.callsTo('/customers/{id}/bookings').last), {
+        'limit': '11',
+        'offset': '10',
+      });
     });
   });
 

@@ -350,7 +350,6 @@ class _FinProfitabilityViewState extends ConsumerState<FinProfitabilityView>
         errorMessage: q.failed ? errorMessage(q.error, t) : null,
         onRetry: retry,
         hideViewOptions: true,
-        pageSize: 50,
         toolbar: _toolbar(context, rows),
         empty: DashEmptyState(
           title: _flagged
@@ -413,13 +412,8 @@ class _FinProfitabilityViewState extends ConsumerState<FinProfitabilityView>
           compact: true,
           loading: _exporting,
           enabled: rows.isNotEmpty,
-          onExport: () => _exportExcel(rows),
-          onExportCsv: () => finCsv(
-            context,
-            ref,
-            filename: 'Madar-${t('insights.profitability.title')}',
-            sheets: () async => [finLedgerSheet(t, rows)],
-          ),
+          rowCount: rows.length,
+          onExport: (_) => _exportExcel(rows),
         ),
       ],
     );
@@ -533,7 +527,9 @@ class _FinProfitabilityViewState extends ConsumerState<FinProfitabilityView>
         label: t('insights.columns.flags'),
         flex: 4,
         minWidth: 160,
-        text: (r) => r.flags.map((s) => finSignalLabel(t, s.kind)).join(', '),
+        text: (r) => r.flags
+            .map((s) => finSignalLabel(t, s.kind, params: s.params))
+            .join(', '),
         cell: (context, r) => r.flags.isEmpty
             ? const SizedBox.shrink()
             : Wrap(
@@ -689,7 +685,7 @@ class FinFlagChip extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(tProvider);
-    final label = finSignalLabel(t, signal.kind);
+    final label = finSignalLabel(t, signal.kind, params: signal.params);
     return DashPopover(
       width: finPopoverWidth,
       anchor: (context, pc) => DashPressable(
@@ -972,6 +968,7 @@ class _FinTargetFormState extends ConsumerState<FinTargetForm> {
           textDirection: TextDirection.ltr,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           inputFormatters: [
+            dashLatinDigits,
             FilteringTextInputFormatter.allow(RegExp(r'[0-9.\-eE+]')),
           ],
         ),

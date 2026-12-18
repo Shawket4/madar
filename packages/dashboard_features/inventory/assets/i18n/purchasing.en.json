@@ -1,1 +1,5 @@
-{}
+{
+  "inventory.purchasing.lineNeedsIngredient": "Pick this line's ingredient, or remove the line",
+  "inventory.purchasing.lineNeedsQty": "Enter the quantity ordered",
+  "inventory.purchasing.lineNeedsTotal": "Enter this line's total"
+}

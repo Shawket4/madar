@@ -1,6 +1,7 @@
 /// The tables a customer has booked (the web's
 /// `features/customers/bookings-section.tsx`, SELL-CUS-050 … 052, 058):
-/// newest first, read through the merge chain, ten at a time. For someone
+/// newest first, read through the merge chain, a page at a time (the shared
+/// pager, the device's rows per page). For someone
 /// who may read bookings the date opens that booking on the Bookings page —
 /// its branch (the shell's scope switches to it), its day, its id.
 library;
@@ -28,10 +29,28 @@ class BookingsSection extends ConsumerStatefulWidget {
 }
 
 class _BookingsSectionState extends ConsumerState<BookingsSection> {
-  int _limit = customerBookingsPage;
+  /// 0-based.
+  int _page = 0;
   List<BookingView>? _previous;
 
-  CustomerBookingsQuery get _key => (id: widget.customerId, limit: _limit);
+  /// The endpoint counts nothing: one row more is asked for
+  /// (`DashPaging.window`).
+  CustomerBookingsQuery _keyAt(int page) {
+    final w = DashPaging.window(page + 1, ref.read(pageSizeProvider));
+    return (id: widget.customerId, limit: w.limit, offset: w.offset);
+  }
+
+  CustomerBookingsQuery get _key => _keyAt(_page);
+
+  @override
+  void didUpdateWidget(BookingsSection old) {
+    super.didUpdateWidget(old);
+    // Another person starts over.
+    if (old.customerId != widget.customerId) {
+      _page = 0;
+      _previous = null;
+    }
+  }
 
   /// Leaves the page for the booking: every sheet closes, the scope moves to
   /// the booking's branch (the period stays), and `/bookings` opens that
@@ -68,10 +87,13 @@ class _BookingsSectionState extends ConsumerState<BookingsSection> {
     final fmt = ref.watch(formatProvider);
     final access = ref.watch(peopleAccessProvider);
     final c = context.madarColors;
+    final size = ref.watch(pageSizeProvider);
     final q = ref.watch(customerBookingsProvider(_key));
     if (q.value != null) _previous = q.value;
     final failed = q.failedFirst;
-    final rows = q.value ?? _previous;
+    final held = q.value ?? _previous;
+    final cut = DashPaging.cut(held, size);
+    final rows = held == null ? null : cut.rows;
     final branches = ref.watch(branchesProvider).value;
     String branchName(String id) {
       for (final b in branches ?? const <Branch>[]) {
@@ -90,7 +112,7 @@ class _BookingsSectionState extends ConsumerState<BookingsSection> {
       );
     } else if (rows == null) {
       body = const DashSkeleton(height: Space.xxl * 2 + Space.lg);
-    } else if (rows.isEmpty) {
+    } else if (rows.isEmpty && _page == 0) {
       body = DashedNote(t('customers.bookings.empty'));
     } else {
       body = Column(
@@ -162,20 +184,13 @@ class _BookingsSectionState extends ConsumerState<BookingsSection> {
               ],
             ),
           ),
-          if (rows.length >= _limit)
-            DashButton(
-              label: t('customers.bookings.more'),
-              variant: DashButtonVariant.outline,
-              size: DashButtonSize.compact,
-              loading: q.isLoading,
-              onPressed: () => setState(() => _limit += customerBookingsPage),
-              onIntent: () => ref.warm(
-                customerBookingsProvider((
-                  id: widget.customerId,
-                  limit: _limit + customerBookingsPage,
-                )),
-              ),
-            ),
+          DashListPager(
+            pageIndex: _page,
+            shown: rows.length,
+            hasMore: cut.hasMore,
+            onPageChanged: (p) => setState(() => _page = p),
+            onPageIntent: (p) => ref.warm(customerBookingsProvider(_keyAt(p))),
+          ),
         ],
       );
     }

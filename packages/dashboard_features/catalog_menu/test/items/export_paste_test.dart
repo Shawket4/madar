@@ -12,7 +12,12 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'support.dart';
 
-Finder get _export => inPage(find.text('Export Excel'));
+/// The export control: "Export", opening the panel (the menu and, with
+/// recipes.read, the recipe files).
+Finder get _export => inPage(find.text('Export'));
+
+/// The menu export: "Menu" in the panel, as Excel, then Download.
+Future<void> _exportMenu(DashHarness h) => h.exportVia('Excel', null, 'Menu');
 
 Future<void> _openPaste(DashHarness h) =>
     h.tap(inPage(find.text('Paste rows')));
@@ -31,7 +36,7 @@ void main() {
       expect(_export, findsOneWidget);
       final hold = Completer<void>();
       h.exports.hold = hold.future;
-      await h.tap(_export);
+      await _exportMenu(h);
       expect(find.text('Gathering data…'), findsWidgets);
       final button = tester.widget<DashButton>(
         find.ancestor(of: _export, matching: find.byType(DashButton)).first,
@@ -49,7 +54,7 @@ void main() {
       await h.tap(find.byKey(const ValueKey('filter-category')));
       await pickOption(h, 'Hot Coffee');
       final before = callsOf(h, 'GET', catalogPath).length;
-      await h.tap(_export);
+      await _exportMenu(h);
       await h.settle();
       final walk = callsOf(h, 'GET', catalogPath).sublist(before);
       expect(walk, hasLength(1), reason: 'the total is reached on page 1');
@@ -63,30 +68,6 @@ void main() {
       await h.flushTimers();
     });
 
-    testWidgets('MENU-ITEMS-030 too many rows: the too-large words', (
-      tester,
-    ) async {
-      final s = itemsServer();
-      final h = await pumpItems(tester, seeded: s);
-      s.server.fail(
-        'GET',
-        catalogPath,
-        MockResponse.ok({
-          'data': const <Object?>[],
-          'total': 60000,
-          'page': 1,
-          'per_page': 500,
-          'total_pages': 120,
-        }),
-      );
-      await h.tap(_export);
-      await h.expectToast(
-        'That is about 60,000 rows, and a spreadsheet built in the browser '
-        'tops out around 50,000. Narrow the dates or the branch and try again.',
-      );
-      expect(h.exports.built, isEmpty);
-    });
-
     testWidgets('MENU-ITEMS-031 / 114 the workbook: name, three sheets, '
         'columns, totals, the org logo', (tester) async {
       final s = itemsServer();
@@ -97,7 +78,7 @@ void main() {
       expect(lastCall(h, 'GET', '/public/orgs/brand').query['org_id'], [
         sabahOrg,
       ]);
-      await h.tap(_export);
+      await _exportMenu(h);
       await h.settle();
       final spec = h.exports.built.single;
       final saved = h.files.saved.single;
@@ -110,7 +91,7 @@ void main() {
       s.db['orgs'].update(sabahOrg, {'logo_url': '   '});
       h.container.invalidate(publicBrandProvider);
       await h.settle();
-      await h.tap(_export);
+      await _exportMenu(h);
       await h.settle();
       expect(h.exports.built.last.logoUrl, isNull);
       expect(
@@ -144,7 +125,11 @@ void main() {
 
     testWidgets('MENU-ITEMS-031 in Arabic: the Arabic names', (tester) async {
       final h = await pumpItems(tester, locale: 'ar');
-      await h.tap(inPage(find.text(h.t('common.export'))));
+      await h.exportVia(
+        h.t('common.exportFormat.excel'),
+        null,
+        h.t('recipeBook.menuFile'),
+      );
       await h.settle();
       final items = h.exports.built.single.sheets[0];
       expect(items.rows.first.first, 'كرواسون لوز');
@@ -157,7 +142,7 @@ void main() {
     ) async {
       final h = await pumpItems(tester);
       h.exports.failNext = StateError('disk full');
-      await h.tap(_export);
+      await _exportMenu(h);
       await h.settle();
       await h.expectToast('Export failed');
     });
@@ -176,7 +161,7 @@ void main() {
         g['legacy_addon_type'] = null;
       }
       final h = await pumpItems(tester, seeded: s);
-      await h.tap(_export);
+      await _exportMenu(h);
       await h.settle();
       await h.expectToast('Nothing to export');
       expect(h.exports.built, isEmpty);
@@ -243,6 +228,30 @@ void main() {
       expect(cell.style?.decoration, TextDecoration.lineThrough);
     });
 
+    testWidgets('FDASH-W2-5 a price pasted as Excel shows it ("1,250.00") '
+        'or in Arabic digits is read as typed, never as EGP 1.00', (
+      tester,
+    ) async {
+      final s = itemsServer();
+      final h = await pumpItems(tester, seeded: s);
+      await _openPaste(h);
+      await _paste(
+        h,
+        'Birthday Cake\t1,250.00\tHot Coffee\n'
+        'Arabic Latte\t١٢٥\tHot Coffee\n',
+      );
+      await h.tap(inSurface(find.text('Create 2')));
+      final posts = callsOf(h, 'POST', '/menu-items');
+      expect(
+        {
+          for (final p in posts)
+            (p.body! as Map)['name']: (p.body! as Map)['base_price'],
+        },
+        {'Birthday Cake': 125000, 'Arabic Latte': 12500},
+      );
+      await h.expectToast('Created 2 items');
+    });
+
     testWidgets('MENU-ITEMS-037 / 038 Create n: the valid rows, toast, '
         'listed', (tester) async {
       final s = itemsServer();
@@ -256,22 +265,30 @@ void main() {
       );
       await h.tap(inSurface(find.text('Create 2')));
       final posts = callsOf(h, 'POST', '/menu-items');
-      expect(posts.map((c) => c.body).toSet(), {
+      // Each row carries its own key (sweep T4): a row whose answer never
+      // came is not created twice by "Retry failed".
+      final keys = [for (final c in posts) (c.body! as Map)['client_ref']];
+      expect(keys, everyElement(isA<String>()));
+      expect(keys.toSet(), hasLength(posts.length));
+      expect(
+        posts.map((c) => Map.of(c.body! as Map)..remove('client_ref')).toSet(),
         {
-          'base_price': 12550,
-          'category_id': category('hot'),
-          'description': 'Steamed milk and rose',
-          'name': 'Rose Latte',
-          'org_id': sabahOrg,
+          {
+            'base_price': 12550,
+            'category_id': category('hot'),
+            'description': 'Steamed milk and rose',
+            'name': 'Rose Latte',
+            'org_id': sabahOrg,
+          },
+          {
+            'base_price': 9000,
+            'category_id': category('juice'),
+            'description': null,
+            'name': 'Dates Shake',
+            'org_id': sabahOrg,
+          },
         },
-        {
-          'base_price': 9000,
-          'category_id': category('juice'),
-          'description': null,
-          'name': 'Dates Shake',
-          'org_id': sabahOrg,
-        },
-      });
+      );
       expect(find.byType(DashSurface), findsNothing);
       await h.expectToast('Created 2 items');
       expect(liveItems(s.db).length, 42);
@@ -297,7 +314,8 @@ void main() {
       await h.expectToast('Created 1 items');
     });
 
-    testWidgets('MENU-ITEMS-111 no header detection, "45 EGP" is 45, an '
+    testWidgets('MENU-ITEMS-111 no header detection, "45 EGP" is not a '
+        "price (the web's number-field rule since WEB-20 / FDASH-W2-5), an "
         'Arabic category never matches', (tester) async {
       final h = await pumpItems(tester);
       await _openPaste(h);
@@ -305,16 +323,19 @@ void main() {
         h,
         'Name\tPrice\tCategory\n'
         'Rose Latte\t45 EGP\tHot Coffee\n'
+        'Rose Latte\t45\tHot Coffee\n'
         'Mint Tea\t30\tشاي وأكثر\n',
       );
-      expect(inSurface(find.text('Invalid price')), findsOneWidget);
+      expect(inSurface(find.text('Invalid price')), findsNWidgets(2));
       expect(
         inSurface(find.text('Category must match an existing category')),
         findsOneWidget,
       );
-      expect(inSurface(find.text('1 of 3 rows are valid')), findsOneWidget);
+      expect(inSurface(find.text('1 of 4 rows are valid')), findsOneWidget);
       await h.tap(inSurface(find.text('Create 1')));
       expect(lastCall(h, 'POST', '/menu-items').body, {
+        // One key per act across retries (sweep T4).
+        'client_ref': isA<String>(),
         'base_price': 4500,
         'category_id': category('hot'),
         'description': null,

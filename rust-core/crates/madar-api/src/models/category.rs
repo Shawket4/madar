@@ -14,14 +14,14 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Category {
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     #[serde(
         rename = "deleted_at",
         default,
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub deleted_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub deleted_at: Option<Option<String>>,
     /// Drag-and-drop position (lower first); ties break on name. Set via `PUT /categories/order`.
     #[serde(rename = "display_order")]
     pub display_order: i32,
@@ -35,6 +35,14 @@ pub struct Category {
         skip_serializing_if = "Option::is_none"
     )]
     pub image: Option<Option<Box<models::AssetGroupRef>>>,
+    /// The kind of the built-in catalogue the shop pinned this category to (`PUT /categories/{id}/image`); null when it pinned none.
+    #[serde(
+        rename = "image_catalog_key",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub image_catalog_key: Option<Option<String>>,
     #[serde(
         rename = "image_url",
         default,
@@ -50,20 +58,28 @@ pub struct Category {
     pub name_translations: serde_json::Value,
     #[serde(rename = "org_id")]
     pub org_id: uuid::Uuid,
+    /// The picture the category shows and why (`menu::category_image`): the shop's catalogue pick, its own upload (`image`), the automatic match, one of its items' pictures, or none. Absent from a server older than the feature.
+    #[serde(
+        rename = "resolved_image",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub resolved_image: Option<Option<Box<models::CategoryImage>>>,
     #[serde(rename = "updated_at")]
-    pub updated_at: chrono::DateTime<chrono::FixedOffset>,
+    pub updated_at: String,
 }
 
 impl Category {
     pub fn new(
-        created_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
         display_order: i32,
         id: uuid::Uuid,
         is_active: bool,
         name: String,
         name_translations: serde_json::Value,
         org_id: uuid::Uuid,
-        updated_at: chrono::DateTime<chrono::FixedOffset>,
+        updated_at: String,
     ) -> Category {
         Category {
             created_at,
@@ -71,11 +87,13 @@ impl Category {
             display_order,
             id,
             image: None,
+            image_catalog_key: None,
             image_url: None,
             is_active,
             name,
             name_translations,
             org_id,
+            resolved_image: None,
             updated_at,
         }
     }

@@ -68,9 +68,27 @@ final _items = <MenuItemView>[
 ];
 
 const _categories = <CategoryView>[
-  CategoryView(id: 'hot', name: 'Hot', isActive: true, displayOrder: 0),
-  CategoryView(id: 'cold', name: 'Cold', isActive: true, displayOrder: 0),
-  CategoryView(id: 'food', name: 'Food', isActive: true, displayOrder: 0),
+  CategoryView(
+    id: 'hot',
+    name: 'Hot',
+    isActive: true,
+    displayOrder: 0,
+    imageSource: 'none',
+  ),
+  CategoryView(
+    id: 'cold',
+    name: 'Cold',
+    isActive: true,
+    displayOrder: 0,
+    imageSource: 'none',
+  ),
+  CategoryView(
+    id: 'food',
+    name: 'Food',
+    isActive: true,
+    displayOrder: 0,
+    imageSource: 'none',
+  ),
 ];
 
 CartLineView _cartLine(String id, String name, int price, int qty) =>
@@ -432,6 +450,12 @@ class _FakeBridge implements MadarBridge {
   /// The open bills as the local store holds them now.
   List<TicketView> tickets = _tickets;
 
+  /// What the core says about voiding a bill or a line (`tickets.void`).
+  ActDecisionView voidDecision = const ActDecisionView(
+    outcome: 'allow',
+    reason: '',
+  );
+
   /// Manual syncs asked for (a person's pull), and what landing one does to
   /// the local rows.
   int syncs = 0;
@@ -504,6 +528,7 @@ class _FakeBridge implements MadarBridge {
       return (rtl ? _ar[key] : null) ?? _en[key] ?? key;
     }
     if (name == #isRtl) return rtl;
+    if (name == #decideTicketVoid) return voidDecision;
     if (name == #locale) return rtl ? 'ar' : 'en';
     if (name == #setLocale) {
       rtl = invocation.namedArguments[#locale] == 'ar';
@@ -532,6 +557,11 @@ class _FakeBridge implements MadarBridge {
     if (name == #currentTill || name == #refreshTill) {
       return Future<TillView?>.value(_till);
     }
+    final categoryRow = fakeCategoryRowInvocation(
+      invocation,
+      () => _categories,
+    );
+    if (categoryRow != null) return categoryRow;
     if (name == #listCategories) {
       return Future<List<CategoryView>>.value(_categories);
     }
@@ -673,6 +703,7 @@ class _FakeBridge implements MadarBridge {
           name: draft?.name ?? '',
           createdAt: draft?.createdAt ?? '',
           tableTaken: false,
+          notices: const [],
         ),
       );
     }
@@ -1168,6 +1199,53 @@ void main() {
       expect(find.textContaining('T-0412 · 2× Latte'), findsOneWidget);
     });
 
+    // TILL-6: a void the person may not make alone asks a manager first —
+    // the PIN sheet, with the core's reason — before anything comes off.
+    testWidgets('a void that needs a manager asks for the PIN first', (
+      tester,
+    ) async {
+      final bridge = _FakeBridge()
+        ..voidDecision = const ActDecisionView(
+          outcome: 'needs_approval',
+          reason: 'A manager has to approve this void',
+        );
+      await _mount(
+        tester,
+        screen: const BillScreen(ticketId: 'tk-1'),
+        size: _ipad,
+        bridge: bridge,
+      );
+      await tester.tap(find.text('2× Latte'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('A manager has to approve this void'), findsOneWidget);
+      expect(
+        find.textContaining('T-0412 · 2× Latte'),
+        findsNothing,
+        reason: 'the void sheet waits for the manager',
+      );
+    });
+
+    testWidgets('a void the person may not make is refused at once', (
+      tester,
+    ) async {
+      final bridge = _FakeBridge()
+        ..voidDecision = const ActDecisionView(
+          outcome: 'deny',
+          reason: 'You can not void bills',
+        );
+      await _mount(
+        tester,
+        screen: const BillScreen(ticketId: 'tk-1'),
+        size: _ipad,
+        bridge: bridge,
+      );
+      await tester.tap(find.text('2× Latte'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.textContaining('T-0412 · 2× Latte'), findsNothing);
+    });
+
     testWidgets('the width on a phone', (tester) async {
       await _mount(
         tester,
@@ -1285,10 +1363,10 @@ void _cartContextTests() {
       .title;
 
   /// The Sell tab is takeaway: no table's title over it (beside the cart
-  /// column the page title is left empty — the cart's own toggle says
-  /// Pickup), and that toggle is there.
+  /// column the page has no header at all, its search on the menu column;
+  /// the cart's own toggle says Pickup), and that toggle is there.
   void expectTakeaway(WidgetTester tester, Finder screen) {
-    expect(titleOf(tester, screen), '');
+    expect(titleOf(tester, screen), isNull);
     expect(
       find.descendant(
         of: screen,
@@ -1426,8 +1504,18 @@ void _cartContextTests() {
         bridge: bridge,
       );
       await settle(tester);
-      // The parked chip (a 340 column shows its number; T5 is its name).
-      await tester.tap(find.byKey(const ValueKey('d-t5')));
+      // The parked order, from the parked list (a 340 column folds the
+      // strip into "1 parked ▾"; T5 is its name there).
+      await tester.tap(find.byKey(const ValueKey('cart-parked-fold')));
+      await settle(tester);
+      await tester.tap(
+        find
+            .descendant(
+              of: find.byKey(const ValueKey('parked-row-d-t5')),
+              matching: find.byType(TactileScale),
+            )
+            .first,
+      );
       await settle(tester);
       final pushed = find.byType(TableOrderScreen);
       expect(pushed, findsOneWidget);
@@ -1570,7 +1658,6 @@ void _cartContextTests() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 60));
       c.read(ticketTickProvider.notifier).bump();
-      c.read(connectivityPulseProvider.notifier).pulse();
       await settle(tester);
       final sell = find.byType(TakeawaySellScreen, skipOffstage: false);
       expectTakeaway(tester, sell);

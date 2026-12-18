@@ -14,6 +14,14 @@ use serde::{Deserialize, Serialize};
 /// GroupOut : A reusable modifier group with its options (org-scoped catalog view).
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct GroupOut {
+    /// Set when the group is a DOSE: its option is sold in an amount the teller dials inside this range (`PUT /modifier-groups/{gid}/amount`). Absent for an ordinary group.
+    #[serde(
+        rename = "amount",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub amount: Option<Option<Box<models::GroupAmount>>>,
     /// What choosing does: `none` | `adds` | `swaps`.
     #[serde(rename = "effect")]
     pub effect: String,
@@ -87,6 +95,7 @@ impl GroupOut {
         sort: i32,
     ) -> GroupOut {
         GroupOut {
+            amount: None,
             effect,
             id,
             is_active,

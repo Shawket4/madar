@@ -6,12 +6,16 @@
 // Mocha) and Serving cup on none.
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_catalog_menu/src/area_seed.dart';
+import 'package:dashboard_catalog_menu/src/choices/choice_editor_dialog.dart';
+import 'package:dashboard_catalog_menu/src/groups/group_editor_dialog.dart';
 import 'package:dashboard_catalog_menu/src/groups/group_usage_dialog.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../choices/support.dart' show previewSettles;
 import 'support.dart';
 
 /// The rows' top edges, in [ids] order.
@@ -39,7 +43,7 @@ void main() {
     ) async {
       await pumpGroups(tester);
       final page = find.byType(DashPageScaffold);
-      expect(textIn(page, 'Choice groups'), findsOneWidget);
+      expect(textIn(page, 'Choices'), findsOneWidget);
       expect(
         textIn(
           page,
@@ -96,6 +100,35 @@ void main() {
       expect(y, orderedEquals([...y]..sort()));
     });
 
+    testWidgets('MENU-GRP-003 a reusable group with no legacy type (made by '
+        "the API or an import) is listed; an item's own options are not", (
+      tester,
+    ) async {
+      final s = groupsServer();
+      s.db[MenuTables.groups]
+        ..insert({
+          ...groupRow(s.db, sweetnessId),
+          'id': 'imported',
+          'name': 'Roast level',
+          'legacy_addon_type': null,
+          'is_item_options': false,
+          'sort': 40,
+        }, timestamps: false)
+        // An item's own set that happens to carry a type: still not listed.
+        ..insert({
+          ...groupRow(s.db, sweetnessId),
+          'id': 'own-options',
+          'name': 'Options',
+          'legacy_addon_type': 'extra',
+          'is_item_options': true,
+          'sort': 41,
+        }, timestamps: false);
+      await pumpGroups(tester, seeded: s);
+      expect(rowOf('imported'), findsOneWidget);
+      expect(textIn(rowOf('imported'), 'Roast level'), findsOneWidget);
+      expect(rowOf('own-options'), findsNothing);
+    });
+
     testWidgets('MENU-GRP-003 refusal: an org without POS (Dawam only) reads '
         'no groups', (tester) async {
       final h = await pumpGroups(tester, persona: Persona.dawamOnly);
@@ -129,7 +162,7 @@ void main() {
       final h = await pumpGroups(tester, seeded: s);
       expect(find.text("Couldn't load this"), findsOneWidget);
       expect(find.text('Database is down'), findsOneWidget);
-      expect(find.text('No choice groups yet'), findsNothing);
+      expect(find.text('No choices yet'), findsNothing);
       await h.shot('groups/error');
       final usageBefore = h.server.callsTo(usageT).length;
       // While the retry runs: still the error (its button spinning), never
@@ -137,7 +170,7 @@ void main() {
       final gate = s.server.hold('GET', listT);
       await h.tapText('Retry');
       expect(find.text("Couldn't load this"), findsOneWidget);
-      expect(find.text('No choice groups yet'), findsNothing);
+      expect(find.text('No choices yet'), findsNothing);
       gate.release();
       await h.settle();
       expect(rowOf(milkId), findsOneWidget);
@@ -145,13 +178,13 @@ void main() {
       expect(h.server.callsTo(usageT).length - usageBefore, 6);
     });
 
-    testWidgets('MENU-GRP-005 empty: "No choice groups yet", New group stays', (
+    testWidgets('MENU-GRP-005 empty: "No choices yet", New group stays', (
       tester,
     ) async {
       final s = groupsServer();
       registerNothing(s.db);
       final h = await pumpGroups(tester, seeded: s);
-      expect(find.text('No choice groups yet'), findsOneWidget);
+      expect(find.text('No choices yet'), findsOneWidget);
       expect(find.text('New group'), findsOneWidget);
       await h.shot('groups/empty');
     });
@@ -165,8 +198,9 @@ void main() {
       expect(textIn(rowOf(beansId), 'Coffee beans'), findsOneWidget);
       expect(textIn(rowOf(beansId), 'البن'), findsOneWidget);
       await h.tap(textIn(rowOf(beansId), 'Coffee beans'));
-      expect(find.text('Edit choice group'), findsOneWidget);
+      expect(find.byType(ChoiceEditorDialog), findsOneWidget);
       expect(h.location.queryParameters['edit'], beansId);
+      await previewSettles(h);
     });
 
     testWidgets('MENU-GRP-007 pick rule badges', (tester) async {
@@ -299,8 +333,9 @@ void main() {
         );
       }
       await h.tap(labelIn(rowOf(toppingsId), 'Edit'));
-      expect(find.text('Edit choice group'), findsOneWidget);
+      expect(find.byType(ChoiceEditorDialog), findsOneWidget);
       expect(h.location.queryParameters['edit'], toppingsId);
+      await previewSettles(h);
     });
   });
 
@@ -459,7 +494,7 @@ void main() {
     ) async {
       final h = await pumpGroups(tester, persona: Persona.limited);
       await h.tap(textIn(rowOf(beansId), 'Coffee beans'));
-      final editor = surface('Edit choice group');
+      final editor = surface('Edit choice');
       expect(textIn(editor, 'Close'), findsOneWidget);
       expect(textIn(editor, 'Save'), findsNothing);
       expect(textIn(editor, 'Cancel'), findsNothing);
@@ -476,33 +511,30 @@ void main() {
   });
 
   group('MENU-GRP-015 deep links', () {
-    testWidgets('?edit=<id> opens that group; closing drops ?edit', (
-      tester,
-    ) async {
+    testWidgets('?edit=<id> opens that group in the choice editor; closing '
+        'drops ?edit', (tester) async {
       final h = await pumpGroups(tester, path: '$groupsPath?edit=$toppingsId');
-      final editor = surface('Edit choice group');
-      expect(
-        find.descendant(of: editor, matching: find.text('Toppings')),
-        findsWidgets,
-      );
-      await h.tap(textIn(editor, 'Cancel'));
-      expect(find.text('Edit choice group'), findsNothing);
+      expect(find.byType(ChoiceEditorDialog), findsOneWidget);
+      expect(find.byType(GroupEditorDialog), findsNothing);
+      await h.tap(find.byKey(const ValueKey('choice-cancel')));
+      expect(find.byType(ChoiceEditorDialog), findsNothing);
       expect(h.location.queryParameters.containsKey('edit'), isFalse);
       expect(h.location.path, groupsPath);
     });
 
     testWidgets('?edit=<unknown> opens nothing', (tester) async {
       await pumpGroups(tester, path: '$groupsPath?edit=nope');
-      expect(find.text('Edit choice group'), findsNothing);
-      expect(find.text('New choice group'), findsNothing);
+      expect(find.byType(ChoiceEditorDialog), findsNothing);
+      expect(find.byType(GroupEditorDialog), findsNothing);
     });
 
-    testWidgets('?edit=new opens the create editor for an editor', (
+    testWidgets('?edit=new opens the choice editor for an editor', (
       tester,
     ) async {
       final h = await pumpGroups(tester, path: '$groupsPath?edit=new');
-      expect(find.text('New choice group'), findsOneWidget);
-      await h.tap(textIn(surface('New choice group'), 'Cancel'));
+      expect(find.byType(ChoiceEditorDialog), findsOneWidget);
+      expect(find.byType(GroupEditorDialog), findsNothing);
+      await h.tap(find.byKey(const ValueKey('choice-cancel')));
       expect(h.location.queryParameters.containsKey('edit'), isFalse);
     });
 
@@ -514,14 +546,27 @@ void main() {
         path: '$groupsPath?edit=new',
         persona: Persona.limited,
       );
-      expect(find.text('New choice group'), findsNothing);
+      expect(find.byType(ChoiceEditorDialog), findsNothing);
+      expect(find.byType(GroupEditorDialog), findsNothing);
+    });
+
+    testWidgets('?edit=<id> without the capability opens the old editor, '
+        'read-only (the choice editor has no read-only mode)', (tester) async {
+      await pumpGroups(
+        tester,
+        path: '$groupsPath?edit=$toppingsId',
+        persona: Persona.limited,
+      );
+      expect(find.byType(GroupEditorDialog), findsOneWidget);
+      expect(find.byType(ChoiceEditorDialog), findsNothing);
     });
 
     testWidgets('"New group" sets ?edit=new', (tester) async {
       final h = await pumpGroups(tester);
       await h.tap(textIn(find.byType(DashPageScaffold), 'New group'));
       expect(h.location.queryParameters['edit'], 'new');
-      expect(find.text('New choice group'), findsOneWidget);
+      expect(find.byType(ChoiceEditorDialog), findsOneWidget);
+      await previewSettles(h);
     });
   });
 

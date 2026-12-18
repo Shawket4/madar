@@ -19,7 +19,7 @@ pub struct CreateDocumentRequest {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub expires_on: Option<Option<chrono::NaiveDate>>,
+    pub expires_on: Option<Option<String>>,
     /// A path returned by the existing `/uploads` endpoints.
     #[serde(rename = "file_url")]
     pub file_url: String,

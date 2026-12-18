@@ -6,7 +6,7 @@ Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **by_default** | **bool** | The gender default decided it: without it someone else would have been suggested (it says so). | 
 **confidence** | **i32** | 0–100. Low (≤ 40) whenever the gender default decided it. | 
-**date** | **chrono::NaiveDate** |  | 
+**date** | **String** |  | 
 **employee_id** | **uuid::Uuid** | Who the suggestion puts on the shift. | 
 **employee_name** | **String** |  | 
 **end_time** | Option<**String**> |  | [optional]

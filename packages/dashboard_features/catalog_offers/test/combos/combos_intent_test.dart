@@ -44,7 +44,11 @@ void main() {
           null,
           () => inPage(find.bySemanticsLabel('Next')),
           combosApi,
-          () => pageText('Page 2 of 2'),
+          () => inPage(
+            find.byWidgetPredicate(
+              (w) => w is DashPagination && w.view.page == 2,
+            ),
+          ),
         ),
       ]) {
     testWidgets('intent: resting on $kind warms its read; the press asks '

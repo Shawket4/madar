@@ -5,9 +5,10 @@
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **branch_id** | **uuid::Uuid** |  | 
-**business_date** | **chrono::NaiveDate** |  | 
-**check_in_at** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  | [optional]
-**check_out_at** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  | [optional]
+**business_date** | **String** |  | 
+**check_in_at** | Option<**String**> |  | [optional]
+**check_out_at** | Option<**String**> |  | [optional]
+**client_ref** | Option<**uuid::Uuid**> | Client-minted idempotency key (sweep T4): the same save sent again with it is answered with the first answer, never recorded twice. | [optional]
 **employee_id** | **uuid::Uuid** |  | 
 **notes** | Option<**String**> |  | [optional]
 **reason** | **String** | Required: a hand-written attendance row always says why it exists. | 

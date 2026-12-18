@@ -95,7 +95,11 @@ impl Server {
         match op.op_type.as_str() {
             "create_order" => {
                 let key = p["key"].as_str().unwrap().to_string();
-                if let Some((id, v)) = self.orders.iter().find(|(_, v)| v["idempotency_key"] == key.as_str()) {
+                if let Some((id, v)) = self
+                    .orders
+                    .iter()
+                    .find(|(_, v)| v["idempotency_key"] == key.as_str())
+                {
                     let _ = id;
                     return v.clone();
                 }
@@ -128,7 +132,11 @@ impl Server {
                 if let Some(v) = self.cash.values().find(|v| v["client_ref"] == key.as_str()) {
                     return v.clone();
                 }
-                let id = uuid::Uuid::new_v5(&uuid::Uuid::NAMESPACE_OID, format!("cash:{key}").as_bytes()).to_string();
+                let id = uuid::Uuid::new_v5(
+                    &uuid::Uuid::NAMESPACE_OID,
+                    format!("cash:{key}").as_bytes(),
+                )
+                .to_string();
                 let mut row = p["row"].clone();
                 row["id"] = json!(id);
                 self.cash.insert(id.clone(), row.clone());
@@ -145,7 +153,11 @@ impl Server {
             .iter()
             .filter(|(_, seq)| **seq > since)
             .map(|((ty, id), seq)| {
-                let row = if ty == T_ORDER { self.orders[id].clone() } else { self.cash[id].clone() };
+                let row = if ty == T_ORDER {
+                    self.orders[id].clone()
+                } else {
+                    self.cash[id].clone()
+                };
                 let mut row = row;
                 row["seq"] = json!(seq);
                 (*seq, ty.clone(), row)
@@ -165,7 +177,11 @@ impl Server {
             .filter(|l| l["is_cash"] == true)
             .map(|l| l["amount"].as_i64().unwrap())
             .sum();
-        let moves: i64 = self.cash.values().map(|m| m["amount"].as_i64().unwrap()).sum();
+        let moves: i64 = self
+            .cash
+            .values()
+            .map(|m| m["amount"].as_i64().unwrap())
+            .sum();
         OPENING + sales + moves
     }
 }
@@ -179,7 +195,13 @@ struct Device {
 }
 
 fn ctx() -> PageCtx {
-    PageCtx { full: false, window_from: None, stream_window_from: None, now_ms: super::now_ms(), horizon: None }
+    PageCtx {
+        full: false,
+        window_from: None,
+        stream_window_from: None,
+        now_ms: super::now_ms(),
+        horizon: None,
+    }
 }
 
 fn sale_row(key: &str, amount: i64, cash: bool) -> Value {
@@ -207,15 +229,32 @@ impl Device {
                 Ok(())
             })
             .unwrap();
-        Device { store, cursor: 0, old_pages: Vec::new(), known_sales: Vec::new(), n: 0 }
+        Device {
+            store,
+            cursor: 0,
+            old_pages: Vec::new(),
+            known_sales: Vec::new(),
+            n: 0,
+        }
     }
 
     fn next_id(&mut self, tag: &str) -> String {
         self.n += 1;
-        uuid::Uuid::new_v5(&uuid::Uuid::NAMESPACE_OID, format!("{tag}:{}", self.n).as_bytes()).to_string()
+        uuid::Uuid::new_v5(
+            &uuid::Uuid::NAMESPACE_OID,
+            format!("{tag}:{}", self.n).as_bytes(),
+        )
+        .to_string()
     }
 
-    fn op(&self, id: &str, op_type: &str, entity_type: &str, entity_id: &str, payload: Value) -> NewOutboxOp {
+    fn op(
+        &self,
+        id: &str,
+        op_type: &str,
+        entity_type: &str,
+        entity_id: &str,
+        payload: Value,
+    ) -> NewOutboxOp {
         NewOutboxOp {
             id: id.into(),
             op_type: op_type.into(),
@@ -233,11 +272,19 @@ impl Device {
     fn sell(&mut self, amount: i64, cash: bool, crash: bool) {
         let key = self.next_id("sale");
         let row = sale_row(&key, amount, cash);
-        let op = self.op(&key, "create_order", T_ORDER, &key, json!({"key": key, "row": row}));
+        let op = self.op(
+            &key,
+            "create_order",
+            T_ORDER,
+            &key,
+            json!({"key": key, "row": row}),
+        );
         let res = self.store.with_tx(|tx| {
             local::commit_order(tx, &op, &row)?;
             if crash {
-                return Err(crate::error::CoreError::Internal { detail: "killed mid-transaction".into() });
+                return Err(crate::error::CoreError::Internal {
+                    detail: "killed mid-transaction".into(),
+                });
             }
             Ok(())
         });
@@ -247,7 +294,9 @@ impl Device {
     }
 
     fn void(&mut self, n: usize) {
-        let Some(key) = self.known_sales.get(n).cloned() else { return };
+        let Some(key) = self.known_sales.get(n).cloned() else {
+            return;
+        };
         let id = format!("{key}:void");
         if self.store.list_active().unwrap().iter().any(|i| i.id == id) {
             return;
@@ -257,7 +306,9 @@ impl Device {
         let mut op = self.op(&id, "void_order", T_ORDER, &key, json!({"order_id": key}));
         op.depends_on_seq = dep;
         self.store
-            .with_tx(|tx| local::commit_void(tx, &op, "2026-09-14T09:30:00Z", "other", None).map(|_| ()))
+            .with_tx(|tx| {
+                local::commit_void(tx, &op, "2026-09-14T09:30:00Z", "other", None).map(|_| ())
+            })
             .unwrap();
     }
 
@@ -266,7 +317,9 @@ impl Device {
         let row = json!({"id": key, "client_ref": key, "till_id": TILL, "amount": amount,
                          "kind": if amount < 0 { "pay_out" } else { "pay_in" }, "created_at": "2026-09-14T09:10:00Z"});
         let op = self.op(&key, "cash_movement", T_CASH, &key, json!({"row": row}));
-        self.store.with_tx(|tx| local::commit_cash(tx, &op, &row).map(|_| ())).unwrap();
+        self.store
+            .with_tx(|tx| local::commit_cash(tx, &op, &row).map(|_| ()))
+            .unwrap();
     }
 
     /// The oldest op that may go (FIFO; a dependency must have acked).
@@ -274,7 +327,12 @@ impl Device {
         self.store.list_active().unwrap().into_iter().find(|i| {
             i.status == "pending"
                 && i.depends_on_seq
-                    .map(|d| !matches!(self.store.status_of_seq(d).unwrap().as_deref(), Some("pending" | "inflight" | "dead")))
+                    .map(|d| {
+                        !matches!(
+                            self.store.status_of_seq(d).unwrap().as_deref(),
+                            Some("pending" | "inflight" | "dead")
+                        )
+                    })
                     .unwrap_or(true)
         })
     }
@@ -340,7 +398,11 @@ impl Device {
     }
 
     fn drawer(&self) -> i64 {
-        self.store.with_conn(|c| report::compute(c, TILL, &[])).unwrap().unwrap().expected_cash
+        self.store
+            .with_conn(|c| report::compute(c, TILL, &[]))
+            .unwrap()
+            .unwrap()
+            .expected_cash
     }
 
     /// The server's sales as a list read returns them.
@@ -364,7 +426,12 @@ impl Device {
 
     fn migrate(&self, server: &Server, with_key: bool) {
         for v in Self::listed(server, with_key) {
-            self.store.kv_put(&format!("cache:order:{}", v["id"].as_str().unwrap()), &json!([v]).to_string()).unwrap();
+            self.store
+                .kv_put(
+                    &format!("cache:order:{}", v["id"].as_str().unwrap()),
+                    &json!([v]).to_string(),
+                )
+                .unwrap();
         }
         self.store.with_tx(super::migrate::backfill).unwrap();
     }
@@ -408,13 +475,19 @@ impl Device {
                     let v: Value = serde_json::from_str(&raw?).unwrap();
                     out.insert(
                         v["idempotency_key"].as_str().unwrap().to_string(),
-                        (v["status"].as_str().unwrap().to_string(), v["total_amount"].as_i64().unwrap()),
+                        (
+                            v["status"].as_str().unwrap().to_string(),
+                            v["total_amount"].as_i64().unwrap(),
+                        ),
                     );
                 }
                 let mut st = c.prepare("SELECT raw FROM ledger_cash")?;
                 for raw in st.query_map([], |r| r.get::<_, String>(0))? {
                     let v: Value = serde_json::from_str(&raw?).unwrap();
-                    out.insert(v["client_ref"].as_str().unwrap().to_string(), ("cash".into(), v["amount"].as_i64().unwrap()));
+                    out.insert(
+                        v["client_ref"].as_str().unwrap().to_string(),
+                        ("cash".into(), v["amount"].as_i64().unwrap()),
+                    );
                 }
                 Ok(out)
             })
@@ -427,11 +500,17 @@ fn server_rows(server: &Server) -> BTreeMap<String, (String, i64)> {
     for v in server.orders.values() {
         out.insert(
             v["idempotency_key"].as_str().unwrap().to_string(),
-            (v["status"].as_str().unwrap().to_string(), v["total_amount"].as_i64().unwrap()),
+            (
+                v["status"].as_str().unwrap().to_string(),
+                v["total_amount"].as_i64().unwrap(),
+            ),
         );
     }
     for v in server.cash.values() {
-        out.insert(v["client_ref"].as_str().unwrap().to_string(), ("cash".into(), v["amount"].as_i64().unwrap()));
+        out.insert(
+            v["client_ref"].as_str().unwrap().to_string(),
+            ("cash".into(), v["amount"].as_i64().unwrap()),
+        );
     }
     out
 }

@@ -30,7 +30,7 @@ pub struct CashMovementSummaryRow {
     )]
     pub corrects_kind: Option<Option<String>>,
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     #[serde(rename = "id")]
     pub id: uuid::Uuid,
     #[serde(rename = "kind")]
@@ -39,12 +39,35 @@ pub struct CashMovementSummaryRow {
     pub moved_by_name: String,
     #[serde(rename = "note")]
     pub note: String,
+    /// A stock purchase's inventory item and its name (labels). Additive.
+    #[serde(
+        rename = "payout_item_id",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub payout_item_id: Option<Option<uuid::Uuid>>,
+    #[serde(
+        rename = "payout_item_name",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub payout_item_name: Option<Option<String>>,
+    /// A pay-out's type (`PayoutType`'s words); `null` = Unspecified. A label: no figure of the report reads it. Additive.
+    #[serde(
+        rename = "payout_type",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub payout_type: Option<Option<String>>,
 }
 
 impl CashMovementSummaryRow {
     pub fn new(
         amount: i32,
-        created_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
         id: uuid::Uuid,
         kind: String,
         moved_by_name: String,
@@ -59,6 +82,9 @@ impl CashMovementSummaryRow {
             kind,
             moved_by_name,
             note,
+            payout_item_id: None,
+            payout_item_name: None,
+            payout_type: None,
         }
     }
 }

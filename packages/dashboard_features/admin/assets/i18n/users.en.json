@@ -3,5 +3,15 @@
   "access.lockedReasons.owner": "Only an owner can change an owner's access.",
   "access.lockedReasons.not_dominant": "This person can do things you can't, so you can't change their access.",
   "access.lockedReasons.not_above": "You can only change people whose role is below yours.",
-  "access.lockedReasons.missing_authority": "You don't have permission to change access."
+  "access.lockedReasons.missing_authority": "You don't have permission to change access.",
+  "users.passwordMin8": "Password must be at least 8 characters",
+  "users.endTillSelf": "Also sign me out of the till",
+  "users.endTillOther": "Also sign {{name}} out of the till",
+  "users.endTillHint": "Dashboard sessions on other devices end either way.",
+  "users.passwordChangedSelf": "Password changed. Your other devices were signed out.",
+  "users.passwordChangedSelfTill": "Password changed. Your other devices and the till were signed out.",
+  "users.passwordChangedOther": "Password changed. {{name}} was signed out of the dashboard.",
+  "users.passwordChangedOtherTill": "Password changed. {{name}} was signed out of the dashboard and the till.",
+  "errors.codes.PASSWORD_TOO_SHORT": "Password must be at least 8 characters.",
+  "errors.codes.EMAIL_IN_USE": "This email is already used by another account."
 }

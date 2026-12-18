@@ -7,7 +7,7 @@ Name | Type | Description | Notes
 **address_line** | Option<**String**> |  | [optional]
 **branch_id** | Option<**uuid::Uuid**> | The branch it was last ordered from. | [optional]
 **channel** | **String** | The channel it was last used with: `in_mall`, `outside` or `umbrella`. | 
-**created_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**created_at** | **String** |  | 
 **customer_id** | **uuid::Uuid** |  | 
 **delivery_notes** | Option<**String**> |  | [optional]
 **delivery_zone_id** | Option<**uuid::Uuid**> |  | [optional]
@@ -15,7 +15,7 @@ Name | Type | Description | Notes
 **id** | **uuid::Uuid** |  | 
 **label** | Option<**String**> |  | [optional]
 **landmark** | Option<**String**> |  | [optional]
-**last_used_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**last_used_at** | **String** |  | 
 **lat** | Option<**f64**> |  | [optional]
 **lng** | Option<**f64**> |  | [optional]
 **place_name** | Option<**String**> |  | [optional]

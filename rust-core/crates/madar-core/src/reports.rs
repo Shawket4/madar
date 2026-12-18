@@ -6,6 +6,7 @@
 //! Scope: a specific branch uses `branch_sales`; "all branches" (no branch)
 //! aggregates `org_branch_comparison` — matching the web dashboard exactly.
 
+use crate::time_compat::OwnOffset;
 use madar_api::models;
 use serde::{Deserialize, Serialize};
 
@@ -83,8 +84,8 @@ fn resolve_name(translations: &serde_json::Value, locale: &str, fallback: &str) 
         .unwrap_or_else(|| fallback.to_string())
 }
 
-fn dt_to_rfc3339(d: Option<Option<chrono::DateTime<chrono::FixedOffset>>>) -> String {
-    d.flatten().map(|x| x.to_rfc3339()).unwrap_or_default()
+fn dt_to_rfc3339(d: Option<Option<String>>) -> String {
+    d.flatten().map(|x| x.rfc3339_own()).unwrap_or_default()
 }
 
 /// Coerce a JSON value to minor units — tolerates int, float, and stringified

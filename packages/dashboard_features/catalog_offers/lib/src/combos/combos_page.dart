@@ -296,9 +296,8 @@ class _CombosListState extends ConsumerState<_CombosList>
               )
             : const SizedBox.shrink(),
         rowActionsWidth: DashMetrics.target * 2 + Space.lg,
-        pageSize: combosPerPage,
         pageIndex: _page,
-        pageCount: steppingBack ? 0 : page?.totalPages ?? 0,
+        total: steppingBack ? null : page?.total,
         onPageChanged: (p) => setState(() => _page = p),
         onPageIntent: (p) =>
             warmList(category: _category, active: _active, page: p + 1),

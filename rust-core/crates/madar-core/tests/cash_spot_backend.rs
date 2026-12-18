@@ -81,10 +81,19 @@ async fn a_manager_views_and_prints_the_spot_report_offline_and_it_lands_once() 
     core.refresh_connectivity().await;
     core.refresh_catalog().await.expect("catalog");
     core.sync_full().await.expect("snapshot");
-    assert!(core.till_figures_visible(), "managers hold till.cash_spot_check by default");
+    assert!(
+        core.till_figures_visible(),
+        "managers hold till.cash_spot_check by default"
+    );
     assert_eq!(core.cash_spot_access().outcome, "allow");
 
-    let till_id = core.open_till(5_000, None).await.expect("open").till.expect("till").id;
+    let till_id = core
+        .open_till(5_000, None)
+        .await
+        .expect("open")
+        .till
+        .expect("till")
+        .id;
     let cash = method(&core, true).expect("cash");
     sell(&core, 1, &cash, 1_000_000).await;
     settle(&core, 60).await;
@@ -93,9 +102,14 @@ async fn a_manager_views_and_prints_the_spot_report_offline_and_it_lands_once() 
     for _ in 0..3 {
         core.refresh_connectivity().await;
     }
-    let view = core.cash_spot_view(None).await.expect("live report offline");
+    let view = core
+        .cash_spot_view(None)
+        .await
+        .expect("live report offline");
     assert!(view.report.is_open);
-    core.record_cash_spot_print(view.view_id.clone()).await.expect("print recorded offline");
+    core.record_cash_spot_print(view.view_id.clone())
+        .await
+        .expect("print recorded offline");
 
     proxy.online();
     core.refresh_connectivity().await;
@@ -104,7 +118,10 @@ async fn a_manager_views_and_prints_the_spot_report_offline_and_it_lands_once() 
     let till = uuid::Uuid::parse_str(&till_id).unwrap();
     let rows = fx
         .db
-        .query("SELECT id, printed, approved_by FROM till_spot_views WHERE till_id = $1", &[&till])
+        .query(
+            "SELECT id, printed, approved_by FROM till_spot_views WHERE till_id = $1",
+            &[&till],
+        )
         .await
         .unwrap();
     assert_eq!(rows.len(), 1, "one look, landed once");
@@ -112,14 +129,20 @@ async fn a_manager_views_and_prints_the_spot_report_offline_and_it_lands_once() 
     assert!(rows[0].get::<_, Option<uuid::Uuid>>(2).is_none());
     let flags: i64 = fx
         .db
-        .query_one("SELECT COUNT(*) FROM authz_replay_flags WHERE op = 'SpotReportView'", &[])
+        .query_one(
+            "SELECT COUNT(*) FROM authz_replay_flags WHERE op = 'SpotReportView'",
+            &[],
+        )
         .await
         .unwrap()
         .get(0);
     assert_eq!(flags, 0, "a manager's look is not flagged");
     // The feed brings the till back with the check inside it: still one.
     let _ = core.sync_now().await;
-    let report = core.till_report_for_checked(till_id.clone()).await.expect("report");
+    let report = core
+        .till_report_for_checked(till_id.clone())
+        .await
+        .expect("report");
     assert_eq!(report.spot_views.len(), 1, "the Z report lists it once");
     assert!(report.spot_views[0].printed);
     assert!(!report.spot_views[0].queued);
@@ -138,27 +161,54 @@ async fn a_tellers_one_time_pin_unlocks_one_spot_report_look() {
         core.logout(false).ok();
     }
     let core = core_at(&fx.base, &db, &teller, &fx.branch).await;
-    let till_id = core.open_till(5_000, None).await.expect("open").till.expect("till").id;
+    let till_id = core
+        .open_till(5_000, None)
+        .await
+        .expect("open")
+        .till
+        .expect("till")
+        .id;
     let cash = method(&core, true).expect("cash");
     sell(&core, 1, &cash, 1_000_000).await;
     settle(&core, 60).await;
 
-    assert!(!core.till_figures_visible(), "a teller counts blind by default");
+    assert!(
+        !core.till_figures_visible(),
+        "a teller counts blind by default"
+    );
     assert_eq!(core.cash_spot_access().outcome, "needs_approval");
     assert!(core.cash_spot_view(None).await.is_err());
-    assert!(core.approve_cash_spot("1234".into()).is_err(), "the teller cannot unlock it");
-    let approval = core.approve_cash_spot("864211".into()).expect("the manager's PIN");
+    assert!(
+        core.approve_cash_spot("1234".into()).is_err(),
+        "the teller cannot unlock it"
+    );
+    let approval = core
+        .approve_cash_spot("864211".into())
+        .expect("the manager's PIN");
     assert_eq!(approval.approver_name, mgr);
-    assert_eq!(core.current_session().expect("session").user_id, teller_id.to_string(), "the person did not change");
+    assert_eq!(
+        core.current_session().expect("session").user_id,
+        teller_id.to_string(),
+        "the person did not change"
+    );
 
-    let view = core.cash_spot_view(Some(approval.clone())).await.expect("unlocked look");
-    assert!(core.cash_spot_view(Some(approval)).await.is_err(), "one look only");
+    let view = core
+        .cash_spot_view(Some(approval.clone()))
+        .await
+        .expect("unlocked look");
+    assert!(
+        core.cash_spot_view(Some(approval)).await.is_err(),
+        "one look only"
+    );
     drain(&core).await;
 
     let till = uuid::Uuid::parse_str(&till_id).unwrap();
     let row = fx
         .db
-        .query_one("SELECT id, viewed_by, approved_by, printed FROM till_spot_views WHERE till_id = $1", &[&till])
+        .query_one(
+            "SELECT id, viewed_by, approved_by, printed FROM till_spot_views WHERE till_id = $1",
+            &[&till],
+        )
         .await
         .unwrap();
     assert_eq!(row.get::<_, uuid::Uuid>(0).to_string(), view.view_id);
@@ -194,31 +244,59 @@ async fn a_blind_close_without_the_grant_flags_its_discrepancy() {
     let (_, teller) = fx.tellers[0].clone();
     let db = temp_db("spot-blind");
     let core = core_at(&fx.base, &db, &teller, &fx.branch).await;
-    let till_id = core.open_till(5_000, None).await.expect("open").till.expect("till").id;
+    let till_id = core
+        .open_till(5_000, None)
+        .await
+        .expect("open")
+        .till
+        .expect("till")
+        .id;
     let cash = method(&core, true).expect("cash");
     sell(&core, 1, &cash, 1_000_000).await;
     settle(&core, 60).await;
 
     assert!(!core.till_figures_visible());
-    assert!(core.till_report_checked().await.is_err(), "no figures before the close");
+    assert!(
+        core.till_report_checked().await.is_err(),
+        "no figures before the close"
+    );
     let preview = core.close_till_preview_checked().await.expect("preview");
     assert!(preview.figures_hidden);
     assert_eq!(preview.expected_cash_minor, 0);
-    assert!(preview.methods.iter().all(|m| m.system_total_minor == 0 && m.order_count == 0));
+    assert!(preview
+        .methods
+        .iter()
+        .all(|m| m.system_total_minor == 0 && m.order_count == 0));
 
     // Widened 2026-09-19: the SHIFT TOTALS go with the figures — and the past
     // orders do not (owner decision 3).
-    let orders = core.list_till_orders().await.expect("the sales are always listed");
+    let orders = core
+        .list_till_orders()
+        .await
+        .expect("the sales are always listed");
     assert!(!orders.is_empty());
-    assert!(orders.iter().all(|o| o.total_minor > 0), "each sale keeps its own total");
-    assert!(core.till_stats_checked(orders.clone()).is_err(), "no shift totals");
+    assert!(
+        orders.iter().all(|o| o.total_minor > 0),
+        "each sale keeps its own total"
+    );
+    assert!(
+        core.till_stats_checked(orders.clone()).is_err(),
+        "no shift totals"
+    );
     // Widened again 2026-09-19: the past-orders HEADER's aggregate is a till
     // money figure and goes through the same gate; the sales and their own
     // totals (asserted just above) are what decision 3 protects.
-    assert!(core.till_stats(orders).sales_minor > 0, "the plain sum still exists in the core");
+    assert!(
+        core.till_stats(orders).sales_minor > 0,
+        "the plain sum still exists in the core"
+    );
 
     // What the drawer really holds, known only to the test.
-    let expected = core.close_till_preview().await.expect("truth").expected_cash_minor;
+    let expected = core
+        .close_till_preview()
+        .await
+        .expect("truth")
+        .expected_cash_minor;
     let counts = preview
         .methods
         .iter()
@@ -230,10 +308,15 @@ async fn a_blind_close_without_the_grant_flags_its_discrepancy() {
             note: None,
         })
         .collect();
-    core.close_till(expected - 700, None, counts).await.expect("blind close");
+    core.close_till(expected - 700, None, counts)
+        .await
+        .expect("blind close");
     // Owner decision 1: after the close the teller still gets the finished
     // report on screen AND on paper, with no grant and no PIN.
-    let after = core.till_report_checked().await.expect("the finished report after the close");
+    let after = core
+        .till_report_checked()
+        .await
+        .expect("the finished report after the close");
     assert!(!after.is_open);
     assert!(after.expected_cash_minor > 0, "it carries its figures");
     let paper = core.render_till_report(
@@ -256,7 +339,11 @@ async fn a_blind_close_without_the_grant_flags_its_discrepancy() {
         )
         .await
         .unwrap();
-    assert_eq!(row.get::<_, Option<String>>(0).as_deref(), Some("disagreed"), "in the review queue");
+    assert_eq!(
+        row.get::<_, Option<String>>(0).as_deref(),
+        Some("disagreed"),
+        "in the review queue"
+    );
     assert_eq!(row.get::<_, Option<i32>>(1), Some(-700));
 }
 
@@ -275,7 +362,8 @@ async fn a_new_build_carries_the_unlock_online_and_the_look_completes() {
     let db = temp_db("spot-online");
     {
         // The manager signs in once here, so the bundle carries their verifier.
-        let core = signed_in_pin_as(&fx.base, &db, &mgr, &fx.branch, "864215", Some("0.7.11")).await;
+        let core =
+            signed_in_pin_as(&fx.base, &db, &mgr, &fx.branch, "864215", Some("0.7.11")).await;
         core.logout(false).ok();
     }
     let core = signed_in_pin_as(&fx.base, &db, &teller, &fx.branch, "1234", Some("0.7.11")).await;
@@ -284,20 +372,42 @@ async fn a_new_build_carries_the_unlock_online_and_the_look_completes() {
     core.sync_full().await.expect("snapshot");
     assert!(core.sync_status().online, "this one runs ONLINE");
 
-    let till_id = core.open_till(5_000, None).await.expect("open").till.expect("till").id;
+    let till_id = core
+        .open_till(5_000, None)
+        .await
+        .expect("open")
+        .till
+        .expect("till")
+        .id;
     let cash = method(&core, true).expect("cash");
     sell(&core, 1, &cash, 1_000_000).await;
     settle(&core, 60).await;
 
-    assert!(!core.till_figures_visible(), "a teller counts blind by default");
-    assert!(core.cash_spot_view(None).await.is_err(), "no grant, no PIN, no figures");
-    assert!(core.till_report_checked().await.is_err(), "and no live report");
+    assert!(
+        !core.till_figures_visible(),
+        "a teller counts blind by default"
+    );
+    assert!(
+        core.cash_spot_view(None).await.is_err(),
+        "no grant, no PIN, no figures"
+    );
+    assert!(
+        core.till_report_checked().await.is_err(),
+        "and no live report"
+    );
 
-    let approval = core.approve_cash_spot("864215".into()).expect("the manager's PIN");
-    let view = core.cash_spot_view(Some(approval)).await.expect("the unlocked look, online");
+    let approval = core
+        .approve_cash_spot("864215".into())
+        .expect("the manager's PIN");
+    let view = core
+        .cash_spot_view(Some(approval))
+        .await
+        .expect("the unlocked look, online");
     assert!(view.report.is_open, "the LIVE report");
     assert!(view.expected_cash_minor > 0, "with its figures");
-    core.record_cash_spot_print(view.view_id.clone()).await.expect("and it prints");
+    core.record_cash_spot_print(view.view_id.clone())
+        .await
+        .expect("and it prints");
     drain(&core).await;
 
     let till = uuid::Uuid::parse_str(&till_id).unwrap();
@@ -309,8 +419,16 @@ async fn a_new_build_carries_the_unlock_online_and_the_look_completes() {
         )
         .await
         .unwrap();
-    assert_eq!(row.get::<_, uuid::Uuid>(0), teller_id, "the person did not change");
-    assert_eq!(row.get::<_, Option<uuid::Uuid>>(1), Some(mgr_id), "whose PIN opened it");
+    assert_eq!(
+        row.get::<_, uuid::Uuid>(0),
+        teller_id,
+        "the person did not change"
+    );
+    assert_eq!(
+        row.get::<_, Option<uuid::Uuid>>(1),
+        Some(mgr_id),
+        "whose PIN opened it"
+    );
     assert!(row.get::<_, bool>(2), "printed");
 
     // The approval the core carried is a verified one, not a flag.

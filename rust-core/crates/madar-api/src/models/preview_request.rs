@@ -21,6 +21,9 @@ pub struct PreviewRequest {
         skip_serializing_if = "Option::is_none"
     )]
     pub branch_id: Option<Option<uuid::Uuid>>,
+    /// The doses dialled: a dose group's option and the amount, as a teller would dial it (held to the size's range like a sale). A dose not named is made at the size's starting amount, as a sale that says nothing is.
+    #[serde(rename = "doses", skip_serializing_if = "Option::is_none")]
+    pub doses: Option<Vec<models::PreviewDose>>,
     /// Chosen modifier options, including item-private optional-field ids.
     #[serde(rename = "option_ids", skip_serializing_if = "Option::is_none")]
     pub option_ids: Option<Vec<uuid::Uuid>>,
@@ -48,6 +51,7 @@ impl PreviewRequest {
     pub fn new() -> PreviewRequest {
         PreviewRequest {
             branch_id: None,
+            doses: None,
             option_ids: None,
             quantity: None,
             service_mode: None,

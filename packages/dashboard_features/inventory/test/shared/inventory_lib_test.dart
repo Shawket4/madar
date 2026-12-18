@@ -10,11 +10,14 @@ void main() {
     test('flags a difference at or above the tolerance of book stock', () {
       expect(isVarianceFlagged(100, 90, 10), isTrue);
       expect(isVarianceFlagged(100, 91, 10), isFalse);
-      expect(isVarianceFlagged(100, 110, 10), isTrue);
+      // A surplus is not a loss: flagged only at double the book or more.
+      expect(isVarianceFlagged(100, 110, 10), isFalse);
+      expect(isVarianceFlagged(100, 199.999, 10), isFalse);
+      expect(isVarianceFlagged(100, 200, 10), isTrue);
     });
 
-    test('flags stock from zero, never an uncounted row', () {
-      expect(isVarianceFlagged(0, 3, 10), isTrue);
+    test('stock counted where the book has none is not flagged', () {
+      expect(isVarianceFlagged(0, 3, 10), isFalse);
       expect(isVarianceFlagged(0, 0, 10), isFalse);
       expect(isVarianceFlagged(100, null, 10), isFalse);
     });
@@ -70,8 +73,10 @@ void main() {
       (orgIngredientId: 'new', name: 'New item', bookQty: 0),
     ];
     expect(missingReasons(items, {'milk': '50', 'new': '0'}, {}, 10), ['Milk']);
-    expect(missingReasons(items, {'milk': '95', 'new': '4'}, {}, 10), [
-      'New item',
+    // Stock counted where the book has none is a surplus: no reason asked.
+    expect(missingReasons(items, {'milk': '95', 'new': '4'}, {}, 10), isEmpty);
+    expect(missingReasons(items, {'milk': '200', 'new': '4'}, {}, 10), [
+      'Milk',
     ]);
     expect(
       missingReasons(

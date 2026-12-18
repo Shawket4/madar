@@ -4,6 +4,7 @@ use flutter_rust_bridge::frb;
 
 use crate::api::bridge::MadarBridge;
 use crate::api::error::MadarError;
+use madar_core::approvals::ApprovalView;
 
 pub use madar_core::tickets::{TicketBillView, TicketFiredView, TicketLineView, TicketView};
 
@@ -36,6 +37,9 @@ pub struct _TicketView {
     /// The WAITER who opened this ticket (`open_tickets.opened_by` → user name),
     /// so the teller can see who took the table. `null` if the name is unknown.
     pub waiter_name: Option<String>,
+    /// The waiter's user id: how a waiter's own bills are told apart from a
+    /// namesake's. `null` on a bill fired here and not yet back.
+    pub waiter_id: Option<String>,
     pub guest_count: Option<i32>,
     /// The lines before discount — the bill's first line, not the bill.
     pub subtotal_minor: i64,
@@ -109,7 +113,14 @@ impl MadarBridge {
         customer_id: Option<String>,
     ) -> Result<TicketFiredView, MadarError> {
         self.inner
-            .fire_ticket(table_id, customer_name, notes, guest_count, booking_id, customer_id)
+            .fire_ticket(
+                table_id,
+                customer_name,
+                notes,
+                guest_count,
+                booking_id,
+                customer_id,
+            )
             .await
             .map_err(MadarError::from)
     }
@@ -132,9 +143,10 @@ impl MadarBridge {
         &self,
         ticket_id: String,
         reason: Option<String>,
+        approval: Option<ApprovalView>,
     ) -> Result<bool, MadarError> {
         self.inner
-            .void_ticket(ticket_id, reason)
+            .void_ticket(ticket_id, reason, approval)
             .await
             .map_err(MadarError::from)
     }
@@ -150,9 +162,10 @@ impl MadarBridge {
         ticket_id: String,
         item_id: String,
         reason: Option<String>,
+        approval: Option<ApprovalView>,
     ) -> Result<bool, MadarError> {
         self.inner
-            .void_ticket_line(ticket_id, item_id, reason)
+            .void_ticket_line(ticket_id, item_id, reason, approval)
             .await
             .map_err(MadarError::from)
     }
@@ -200,9 +213,20 @@ impl MadarBridge {
         // Who the bill is for; rides the settle. `None` falls back to the
         // choice `set_ticket_customer` holds, then to the bill's own customer.
         customer_id: Option<String>,
+        // Who was picked as serving ("Who's serving?", `teller_pick`):
+        // required on a branch that asks, attribution only.
+        sold_by: Option<String>,
+        // The bill split across the people who served it ("Split by item"),
+        // over `serve_lines_ticket`. `None`: the bill is `sold_by`'s.
+        serve_split: Option<crate::api::orders::ServeDraft>,
+        // The bill total the Charge sheet showed and collected. A bill that
+        // moved under the sheet (a round, a line voided elsewhere) is refused
+        // with `Validation { field: "bill_changed" }` and nothing is queued;
+        // re-read the ticket and show the new total.
+        expected_total_minor: Option<i64>,
     ) -> Result<Option<String>, MadarError> {
         self.inner
-            .settle_ticket(
+            .settle_ticket_split(
                 ticket_id,
                 till_id,
                 payment_method_id,
@@ -218,6 +242,9 @@ impl MadarBridge {
                 waive_service,
                 discount_approval,
                 customer_id,
+                sold_by,
+                serve_split,
+                expected_total_minor,
             )
             .await
             .map_err(MadarError::from)

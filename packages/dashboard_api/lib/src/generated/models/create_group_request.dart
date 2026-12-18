@@ -5,6 +5,7 @@ part of '../models.dart';
 @immutable
 class CreateGroupRequest {
   const CreateGroupRequest({
+    this.clientRef,
     this.effect,
     this.isRequired,
     this.legacyAddonType,
@@ -18,37 +19,40 @@ class CreateGroupRequest {
     this.explicitNulls = const {},
   });
 
-  factory CreateGroupRequest.fromJson(Map<String, Object?> json) =>
-      CreateGroupRequest(
-        effect: decStringN(json['effect'], 'CreateGroupRequest.effect'),
-        isRequired: decBoolN(
-          json['is_required'],
-          'CreateGroupRequest.is_required',
-        ),
-        legacyAddonType: decStringN(
-          json['legacy_addon_type'],
-          'CreateGroupRequest.legacy_addon_type',
-        ),
-        maxSelections: decIntN(
-          json['max_selections'],
-          'CreateGroupRequest.max_selections',
-        ),
-        minSelections: decIntN(
-          json['min_selections'],
-          'CreateGroupRequest.min_selections',
-        ),
-        name: decString(json['name'], 'CreateGroupRequest.name'),
-        nameTranslations: json['name_translations'],
-        selectionType: decString(
-          json['selection_type'],
-          'CreateGroupRequest.selection_type',
-        ),
-        sort: decIntN(json['sort'], 'CreateGroupRequest.sort'),
-        swapCategoryId: decStringN(
-          json['swap_category_id'],
-          'CreateGroupRequest.swap_category_id',
-        ),
-      );
+  factory CreateGroupRequest.fromJson(
+    Map<String, Object?> json,
+  ) => CreateGroupRequest(
+    clientRef: decStringN(json['client_ref'], 'CreateGroupRequest.client_ref'),
+    effect: decStringN(json['effect'], 'CreateGroupRequest.effect'),
+    isRequired: decBoolN(json['is_required'], 'CreateGroupRequest.is_required'),
+    legacyAddonType: decStringN(
+      json['legacy_addon_type'],
+      'CreateGroupRequest.legacy_addon_type',
+    ),
+    maxSelections: decIntN(
+      json['max_selections'],
+      'CreateGroupRequest.max_selections',
+    ),
+    minSelections: decIntN(
+      json['min_selections'],
+      'CreateGroupRequest.min_selections',
+    ),
+    name: decString(json['name'], 'CreateGroupRequest.name'),
+    nameTranslations: json['name_translations'],
+    selectionType: decString(
+      json['selection_type'],
+      'CreateGroupRequest.selection_type',
+    ),
+    sort: decIntN(json['sort'], 'CreateGroupRequest.sort'),
+    swapCategoryId: decStringN(
+      json['swap_category_id'],
+      'CreateGroupRequest.swap_category_id',
+    ),
+  );
+
+  /// Client-minted idempotency key (sweep T4): the same save sent again
+  /// with it is answered with the first answer, never recorded twice.
+  final String? clientRef;
 
   /// `none` | `adds` | `swaps` (default: derived — `swaps` for `milk_type` /
   /// `coffee_type`, else `adds`).
@@ -85,6 +89,8 @@ class CreateGroupRequest {
   final Set<String> explicitNulls;
 
   Map<String, Object?> toJson() => <String, Object?>{
+    if (clientRef != null || explicitNulls.contains('client_ref'))
+      'client_ref': clientRef,
     if (effect != null || explicitNulls.contains('effect')) 'effect': effect,
     if (isRequired != null || explicitNulls.contains('is_required'))
       'is_required': isRequired,

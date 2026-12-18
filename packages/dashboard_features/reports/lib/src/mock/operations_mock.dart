@@ -1169,6 +1169,23 @@ void registerOperationsMocks(MockServer server, MockDb db) {
     );
   });
 
+  // The categories the exclude list is ordered by (the menu's order: by
+  // category, then A to Z; catalog's route when that area is loaded).
+  if (!_handlesShape(server, 'GET', '/categories')) {
+    server.on('GET', '/categories', (req) {
+      req.requireCap('menu.categories.read');
+      final orgId = req.q('org_id');
+      req.requireSameOrg(orgId);
+      return MockResponse.ok(
+        db['categories'].query(
+          filters: {'org_id': orgId},
+          where: (c) => c['deleted_at'] == null,
+          sort: 'display_order',
+        ),
+      );
+    });
+  }
+
   // REP-OPS-039 — the menu the exclude control lists (catalog's route when
   // that area is loaded).
   if (!_handlesShape(server, 'GET', '/menu-items')) {

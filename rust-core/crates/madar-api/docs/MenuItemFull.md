@@ -6,9 +6,9 @@ Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **base_price** | **i32** |  | 
 **category_id** | Option<**uuid::Uuid**> |  | [optional]
-**created_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**created_at** | **String** |  | 
 **default_milk_addon_id** | Option<**String**> |  | [optional]
-**deleted_at** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  | [optional]
+**deleted_at** | Option<**String**> |  | [optional]
 **description** | Option<**String**> |  | [optional]
 **description_translations** | **serde_json::Value** |  | 
 **id** | **uuid::Uuid** |  | 
@@ -19,7 +19,7 @@ Name | Type | Description | Notes
 **name** | **String** |  | 
 **name_translations** | **serde_json::Value** |  | 
 **org_id** | **uuid::Uuid** |  | 
-**updated_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**updated_at** | **String** |  | 
 **addon_slots** | [**Vec<models::AddonSlot>**](AddonSlot.md) |  | 
 **all_sizes** | Option<[**Vec<models::ItemSize>**](ItemSize.md)> | Every size row, INCLUDING the synthetic `one_size` one. Additive: this is where price actually lives, and it is what the dashboard's size editor and new POS builds read. An item always has at least one entry. | [optional]
 **allowed_addon_ids** | **Vec<uuid::Uuid>** | Explicit per-item addon allowlist. Empty = no restriction (use org catalog). | 

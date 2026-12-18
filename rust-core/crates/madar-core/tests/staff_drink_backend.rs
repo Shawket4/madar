@@ -64,7 +64,12 @@ struct Seed {
 /// Seed the catalogue once per DB copy; later scenarios find it by the group.
 async fn seed(fx: &Fixture) -> Seed {
     let branch = Uuid::parse_str(&fx.branch).unwrap();
-    let org: Uuid = fx.db.query_one("SELECT org_id FROM branches WHERE id = $1", &[&branch]).await.unwrap().get(0);
+    let org: Uuid = fx
+        .db
+        .query_one("SELECT org_id FROM branches WHERE id = $1", &[&branch])
+        .await
+        .unwrap()
+        .get(0);
     fx.db
         .execute(
             "UPDATE branches SET tax_rate = 0.14, tax_inclusive = false WHERE id = $1",
@@ -112,7 +117,13 @@ async fn seed(fx: &Fixture) -> Seed {
                 .expect("an item with one size, a recipe and optional add-ons");
             let (item, size, price): (Uuid, Uuid, i32) = (r.get(0), r.get(1), r.get(2));
             let (large, group) = (Uuid::new_v4(), Uuid::new_v4());
-            fx.db.execute("UPDATE menu_item_sizes SET label = 'Regular' WHERE id = $1", &[&size]).await.expect("regular");
+            fx.db
+                .execute(
+                    "UPDATE menu_item_sizes SET label = 'Regular' WHERE id = $1",
+                    &[&size],
+                )
+                .await
+                .expect("regular");
             fx.db
                 .execute(
                     "INSERT INTO menu_item_sizes (id, menu_item_id, label, price, sort) VALUES ($1, $2, 'Large', $3, 1)",
@@ -191,17 +202,23 @@ async fn seed(fx: &Fixture) -> Seed {
     };
     let regular: i32 = fx
         .db
-        .query_one("SELECT price FROM menu_item_sizes WHERE menu_item_id = $1 AND label = 'Regular'", &[&item])
+        .query_one(
+            "SELECT price FROM menu_item_sizes WHERE menu_item_id = $1 AND label = 'Regular'",
+            &[&item],
+        )
         .await
         .unwrap()
         .get(0);
     let opt = |name: &'static str| {
         let db = &fx.db;
         async move {
-            db.query_one("SELECT id FROM modifier_options WHERE group_id = $1 AND name = $2", &[&group, &name])
-                .await
-                .unwrap()
-                .get::<_, Uuid>(0)
+            db.query_one(
+                "SELECT id FROM modifier_options WHERE group_id = $1 AND name = $2",
+                &[&group, &name],
+            )
+            .await
+            .unwrap()
+            .get::<_, Uuid>(0)
         }
     };
     let a = fx
@@ -257,7 +274,13 @@ async fn seed(fx: &Fixture) -> Seed {
 
 /// The branch's pool: on, this item, `allowance` drinks a day.
 async fn set_pool(fx: &Fixture, s: &Seed, allowance: i32) {
-    fx.db.execute("DELETE FROM staff_pool_settings WHERE org_id = $1 AND branch_id = $2", &[&s.org, &s.branch]).await.unwrap();
+    fx.db
+        .execute(
+            "DELETE FROM staff_pool_settings WHERE org_id = $1 AND branch_id = $2",
+            &[&s.org, &s.branch],
+        )
+        .await
+        .unwrap();
     fx.db
         .execute(
             "INSERT INTO staff_pool_settings (org_id, branch_id, enabled, daily_allowance, eligible_item_ids)
@@ -271,7 +294,10 @@ async fn set_pool(fx: &Fixture, s: &Seed, allowance: i32) {
 /// Drinks the SERVER has on this branch (the copy starts with none).
 async fn used(fx: &Fixture, s: &Seed) -> i64 {
     fx.db
-        .query_one("SELECT COALESCE(sum(quantity), 0)::bigint FROM staff_drinks WHERE branch_id = $1", &[&s.branch])
+        .query_one(
+            "SELECT COALESCE(sum(quantity), 0)::bigint FROM staff_drinks WHERE branch_id = $1",
+            &[&s.branch],
+        )
         .await
         .unwrap()
         .get(0)
@@ -289,6 +315,8 @@ async fn grant(fx: &Fixture, s: &Seed, teller: Uuid, effect: &str) {
 
 fn pay(method: &str, tendered: i64) -> CheckoutInput {
     CheckoutInput {
+        sold_by: None,
+        serve_split: None,
         payment_method_id: method.to_string(),
         amount_tendered_minor: tendered,
         tip_minor: 0,
@@ -304,7 +332,10 @@ fn pay(method: &str, tendered: i64) -> CheckoutInput {
 }
 
 fn pick(id: Uuid) -> AddonSelection {
-    AddonSelection { addon_item_id: id.to_string(), qty: 1 }
+    AddonSelection {
+        addon_item_id: id.to_string(),
+        qty: 1,
+    }
 }
 
 /// What the till stated for a marked sale, before it was charged.
@@ -330,15 +361,34 @@ async fn ring(
     approval: Option<madar_core::approvals::ApprovalView>,
 ) -> Rung {
     let lines = core
-        .cart_add_configured(None, s.item.to_string(), Some(size.into()), picks, vec![], qty, None)
+        .cart_add_configured(
+            None,
+            s.item.to_string(),
+            Some(size.into()),
+            picks,
+            vec![],
+            qty,
+            None,
+        )
         .expect("add");
     let key = lines.last().expect("a line").key.clone();
-    let lines = core.mark_staff_drink(None, key, note.into(), approval).expect("mark");
-    let mark = lines.iter().find_map(|l| l.staff_drink.clone()).expect("the line is marked");
+    let lines = core
+        .mark_staff_drink(None, key, note.into(), approval)
+        .expect("mark");
+    let mark = lines
+        .iter()
+        .find_map(|l| l.staff_drink.clone())
+        .expect("the line is marked");
     let totals = core.cart_totals(None).expect("totals");
     let cash = method(core, true).expect("cash");
-    let sale = core.checkout(None, pay(&cash, totals.total_minor)).await.expect("checkout");
-    assert_eq!(sale.total_minor, totals.total_minor, "the receipt states the cart's total");
+    let sale = core
+        .checkout(None, pay(&cash, totals.total_minor))
+        .await
+        .expect("checkout");
+    assert_eq!(
+        sale.total_minor, totals.total_minor,
+        "the receipt states the cart's total"
+    );
     Rung {
         key: Uuid::parse_str(&sale.local_order_id).unwrap(),
         drink: Uuid::parse_str(&mark.id).unwrap(),
@@ -402,13 +452,19 @@ async fn server_sale(fx: &Fixture, key: Uuid) -> ServerSale {
         .collect();
     let paid: i64 = fx
         .db
-        .query_one("SELECT COALESCE(sum(amount), 0)::bigint FROM order_payments WHERE order_id = $1", &[&order])
+        .query_one(
+            "SELECT COALESCE(sum(amount), 0)::bigint FROM order_payments WHERE order_id = $1",
+            &[&order],
+        )
         .await
         .unwrap()
         .get(0);
     let flags = fx
         .db
-        .query("SELECT capability FROM authz_replay_flags WHERE subject_id = $1 ORDER BY capability", &[&order])
+        .query(
+            "SELECT capability FROM authz_replay_flags WHERE subject_id = $1 ORDER BY capability",
+            &[&order],
+        )
         .await
         .unwrap()
         .iter()
@@ -479,7 +535,11 @@ async fn server_drink(fx: &Fixture, id: Uuid) -> ServerDrink {
 
 /// The till's bill is the server's, to the piastre, and nothing was flagged.
 fn assert_same_bill(r: &Rung, sv: &ServerSale) {
-    assert_eq!((sv.subtotal as i64, sv.tax as i64, sv.total as i64), (r.subtotal, r.tax, r.total), "till vs server bill");
+    assert_eq!(
+        (sv.subtotal as i64, sv.tax as i64, sv.total as i64),
+        (r.subtotal, r.tax, r.total),
+        "till vs server bill"
+    );
     assert_eq!(sv.paid, r.total, "what was paid is the total");
     assert_eq!(sv.line_comp as i64, r.comp, "till vs server comp");
     assert!(sv.flags.is_empty(), "nothing flagged: {:?}", sv.flags);
@@ -504,12 +564,20 @@ async fn till(tag: &str, headroom: i32) -> Till {
     let proxy = Proxy::start(&fx.base).await;
     let db_path = temp_db(tag);
     let core = core_at(&proxy.base, &db_path, &fx.tellers[0].1, &fx.branch).await;
-    core.open_till(10_000, Some(format!("staff drink {tag}"))).await.expect("open");
+    core.open_till(10_000, Some(format!("staff drink {tag}")))
+        .await
+        .expect("open");
     assert!(core.can(CAP.into()), "the granted teller holds the act");
     let today = core.staff_pool_today().expect("pool");
     assert!(today.on, "the pool reached the till: {today:?}");
     assert_eq!(today.pool.allowance, before + headroom);
-    Till { fx, s, core, proxy, db_path }
+    Till {
+        fx,
+        s,
+        core,
+        proxy,
+        db_path,
+    }
 }
 
 /// Rewrite the queued sale's payload while the cable is out.
@@ -524,7 +592,11 @@ fn tamper(db_path: &str, edit: impl FnOnce(&mut serde_json::Value)) {
         .expect("a queued sale");
     let mut v: serde_json::Value = serde_json::from_str(&payload).unwrap();
     edit(&mut v);
-    conn.execute("UPDATE outbox SET payload = ?1 WHERE seq = ?2", rusqlite::params![v.to_string(), seq]).unwrap();
+    conn.execute(
+        "UPDATE outbox SET payload = ?1 WHERE seq = ?2",
+        rusqlite::params![v.to_string(), seq],
+    )
+    .unwrap();
 }
 
 /// [`settle`] for the scenario that leaves the link idle while a manager types
@@ -537,11 +609,20 @@ async fn drain(core: &MadarCore, max_secs: u64) {
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(max_secs);
     loop {
         let st = core.sync_now().await.expect("sync");
-        assert_eq!(st.dead_outbox, 0, "nothing dead-letters: {:?}", core.list_outbox());
+        assert_eq!(
+            st.dead_outbox,
+            0,
+            "nothing dead-letters: {:?}",
+            core.list_outbox()
+        );
         if st.pending_outbox == 0 {
             return;
         }
-        assert!(std::time::Instant::now() < deadline, "did not drain: {:?}\n{st:?}", core.list_outbox());
+        assert!(
+            std::time::Instant::now() < deadline,
+            "did not drain: {:?}\n{st:?}",
+            core.list_outbox()
+        );
         tokio::time::sleep(std::time::Duration::from_secs(2)).await;
     }
 }
@@ -552,23 +633,46 @@ async fn s1_base_configuration_is_free_and_still_a_normal_costed_sale() {
     let t = till("sd1", 10).await;
     let before = used(&t.fx, &t.s).await;
     let normal = (t.s.regular + CLASSIC) as i64;
-    let r = ring(&t.core, &t.s, "Regular", vec![pick(t.s.classic)], 1, "for Sara", None).await;
-    assert_eq!((r.comp, r.charged, r.subtotal, r.tax, r.total), (normal, 0, 0, 0, 0), "{r:?}");
+    let r = ring(
+        &t.core,
+        &t.s,
+        "Regular",
+        vec![pick(t.s.classic)],
+        1,
+        "for Sara",
+        None,
+    )
+    .await;
+    assert_eq!(
+        (r.comp, r.charged, r.subtotal, r.tax, r.total),
+        (normal, 0, 0, 0, 0),
+        "{r:?}"
+    );
     settle(&t.core, 90).await;
 
     let sv = server_sale(&t.fx, r.key).await;
     assert!(sv.number > 0, "a normal order number");
     assert_eq!(sv.line_unit, t.s.regular, "the line keeps its normal price");
-    assert_eq!(sv.line_comp as i64, normal, "the comp is the full normal price");
+    assert_eq!(
+        sv.line_comp as i64, normal,
+        "the comp is the full normal price"
+    );
     assert_eq!(sv.line_total, 0);
-    assert_eq!(sv.addons, vec![("Classic".to_string(), CLASSIC, 0, CLASSIC)], "the default pick is comped");
+    assert_eq!(
+        sv.addons,
+        vec![("Classic".to_string(), CLASSIC, 0, CLASSIC)],
+        "the default pick is comped"
+    );
     assert_eq!(sv.line_drink, Some(r.drink));
     assert_same_bill(&r, &sv);
     assert_eq!(sv.total, 0);
 
     let d = server_drink(&t.fx, r.drink).await;
     assert_eq!(d.order, Some(sv.order));
-    assert_eq!((d.comp, d.extras, d.reported), (Some(normal as i32), Some(0), Some(normal as i32)));
+    assert_eq!(
+        (d.comp, d.extras, d.reported),
+        (Some(normal as i32), Some(0), Some(normal as i32))
+    );
     assert!(!d.overspent && !d.overspent_on_replay);
     assert_eq!(used(&t.fx, &t.s).await, before + 1, "one off the allowance");
 
@@ -577,11 +681,23 @@ async fn s1_base_configuration_is_free_and_still_a_normal_costed_sale() {
         assert!(sv.line_cost.unwrap_or(0) > 0, "the line's cost is recorded");
         assert!(d.cost.unwrap_or(0) > 0, "the pool row's cost is recorded");
     } else {
-        eprintln!("NOTE: this copy cannot cost the item (cost_missing {:?}); cost asserts skipped", sv.cost_missing);
+        eprintln!(
+            "NOTE: this copy cannot cost the item (cost_missing {:?}); cost asserts skipped",
+            sv.cost_missing
+        );
     }
     // The till adopted the server's figures for its own row.
-    let mine = t.core.staff_drinks_today().unwrap().into_iter().find(|x| x.id == r.drink.to_string()).expect("local row");
-    assert_eq!((mine.comp_minor, mine.extras_minor, mine.queued), (Some(normal), Some(0), false));
+    let mine = t
+        .core
+        .staff_drinks_today()
+        .unwrap()
+        .into_iter()
+        .find(|x| x.id == r.drink.to_string())
+        .expect("local row");
+    assert_eq!(
+        (mine.comp_minor, mine.extras_minor, mine.queued),
+        (Some(normal), Some(0), false)
+    );
 }
 
 #[tokio::test]
@@ -592,21 +708,45 @@ async fn s2_a_bigger_size_and_an_addon_pay_and_only_they_are_taxed() {
     let comp = (t.s.regular + CLASSIC) as i64;
     let charged = (LARGE_EXTRA + t.s.addon_price) as i64;
     let tax = (charged * 14 + 50) / 100;
-    let r = ring(&t.core, &t.s, "Large", vec![pick(t.s.classic), pick(t.s.addon)], 1, "for Omar", None).await;
-    assert_eq!((r.comp, r.charged, r.subtotal, r.tax, r.total), (comp, charged, charged, tax, charged + tax), "{r:?}");
+    let r = ring(
+        &t.core,
+        &t.s,
+        "Large",
+        vec![pick(t.s.classic), pick(t.s.addon)],
+        1,
+        "for Omar",
+        None,
+    )
+    .await;
+    assert_eq!(
+        (r.comp, r.charged, r.subtotal, r.tax, r.total),
+        (comp, charged, charged, tax, charged + tax),
+        "{r:?}"
+    );
     settle(&t.core, 90).await;
 
     let sv = server_sale(&t.fx, r.key).await;
     assert_eq!(sv.line_unit, t.s.regular + LARGE_EXTRA);
     assert_eq!(sv.line_total, LARGE_EXTRA, "the size pays its difference");
     assert_eq!(sv.line_comp as i64, comp);
-    let addon = sv.addons.iter().find(|a| a.0 != "Classic").expect("the add-on row");
-    assert_eq!((addon.1, addon.2, addon.3), (t.s.addon_price, t.s.addon_price, 0), "an optional add-on is never free");
+    let addon = sv
+        .addons
+        .iter()
+        .find(|a| a.0 != "Classic")
+        .expect("the add-on row");
+    assert_eq!(
+        (addon.1, addon.2, addon.3),
+        (t.s.addon_price, t.s.addon_price, 0),
+        "an optional add-on is never free"
+    );
     assert_same_bill(&r, &sv);
     assert!(!sv.flags.iter().any(|f| f.ends_with(":comp_mismatch")));
 
     let d = server_drink(&t.fx, r.drink).await;
-    assert_eq!((d.comp, d.extras, d.reported), (Some(comp as i32), Some(charged as i32), Some(comp as i32)));
+    assert_eq!(
+        (d.comp, d.extras, d.reported),
+        (Some(comp as i32), Some(charged as i32), Some(comp as i32))
+    );
     assert_eq!(used(&t.fx, &t.s).await, before + 1);
 }
 
@@ -617,8 +757,21 @@ async fn s3_a_required_groups_default_is_free_and_a_pricier_pick_pays_the_differ
     let comp = (t.s.regular + CLASSIC) as i64;
     let charged = (PREMIUM - CLASSIC) as i64;
     let tax = (charged * 14 + 50) / 100;
-    let r = ring(&t.core, &t.s, "Regular", vec![pick(t.s.premium)], 1, "for Laila", None).await;
-    assert_eq!((r.comp, r.charged, r.total), (comp, charged, charged + tax), "{r:?}");
+    let r = ring(
+        &t.core,
+        &t.s,
+        "Regular",
+        vec![pick(t.s.premium)],
+        1,
+        "for Laila",
+        None,
+    )
+    .await;
+    assert_eq!(
+        (r.comp, r.charged, r.total),
+        (comp, charged, charged + tax),
+        "{r:?}"
+    );
     settle(&t.core, 90).await;
 
     let sv = server_sale(&t.fx, r.key).await;
@@ -630,7 +783,10 @@ async fn s3_a_required_groups_default_is_free_and_a_pricier_pick_pays_the_differ
     );
     assert_same_bill(&r, &sv);
     let d = server_drink(&t.fx, r.drink).await;
-    assert_eq!((d.comp, d.extras), (Some(comp as i32), Some(charged as i32)));
+    assert_eq!(
+        (d.comp, d.extras),
+        (Some(comp as i32), Some(charged as i32))
+    );
 }
 
 #[tokio::test]
@@ -639,7 +795,16 @@ async fn s4_two_units_are_two_drinks_and_twice_the_comp() {
     let t = till("sd4", 10).await;
     let before = used(&t.fx, &t.s).await;
     let comp = 2 * (t.s.regular + CLASSIC) as i64;
-    let r = ring(&t.core, &t.s, "Regular", vec![pick(t.s.classic)], 2, "for the openers", None).await;
+    let r = ring(
+        &t.core,
+        &t.s,
+        "Regular",
+        vec![pick(t.s.classic)],
+        2,
+        "for the openers",
+        None,
+    )
+    .await;
     assert_eq!((r.comp, r.charged, r.total), (comp, 0, 0), "{r:?}");
     settle(&t.core, 90).await;
 
@@ -647,9 +812,16 @@ async fn s4_two_units_are_two_drinks_and_twice_the_comp() {
     assert_eq!((sv.line_qty, sv.line_comp as i64, sv.total), (2, comp, 0));
     assert_same_bill(&r, &sv);
     let d = server_drink(&t.fx, r.drink).await;
-    assert_eq!((d.quantity, d.comp, d.extras), (2, Some(comp as i32), Some(0)));
+    assert_eq!(
+        (d.quantity, d.comp, d.extras),
+        (2, Some(comp as i32), Some(0))
+    );
     assert_eq!(used(&t.fx, &t.s).await, before + 2, "two off the allowance");
-    assert_eq!(t.core.staff_pool_today().unwrap().pool.used as i64, before + 2, "the till counts two as well");
+    assert_eq!(
+        t.core.staff_pool_today().unwrap().pool.used as i64,
+        before + 2,
+        "the till counts two as well"
+    );
 }
 
 #[tokio::test]
@@ -657,7 +829,16 @@ async fn s4_two_units_are_two_drinks_and_twice_the_comp() {
 async fn s5_an_overspend_lands_flagged_when_only_the_server_knew() {
     let t = till("sd5", 2).await;
     let comp = (t.s.regular + CLASSIC) as i64;
-    let first = ring(&t.core, &t.s, "Regular", vec![pick(t.s.classic)], 1, "inside the allowance", None).await;
+    let first = ring(
+        &t.core,
+        &t.s,
+        "Regular",
+        vec![pick(t.s.classic)],
+        1,
+        "inside the allowance",
+        None,
+    )
+    .await;
     settle(&t.core, 90).await;
     assert!(!server_drink(&t.fx, first.drink).await.overspent);
 
@@ -672,28 +853,65 @@ async fn s5_an_overspend_lands_flagged_when_only_the_server_knew() {
         )
         .await
         .expect("the other till's drink");
-    let surprise = ring(&t.core, &t.s, "Regular", vec![pick(t.s.classic)], 1, "the till thinks one is left", None).await;
+    let surprise = ring(
+        &t.core,
+        &t.s,
+        "Regular",
+        vec![pick(t.s.classic)],
+        1,
+        "the till thinks one is left",
+        None,
+    )
+    .await;
     t.proxy.online();
     t.core.refresh_connectivity().await;
     settle(&t.core, 120).await;
     let sv = server_sale(&t.fx, surprise.key).await;
-    assert_eq!((sv.total, sv.line_comp as i64), (0, comp), "the sale landed, comped");
+    assert_eq!(
+        (sv.total, sv.line_comp as i64),
+        (0, comp),
+        "the sale landed, comped"
+    );
     let d = server_drink(&t.fx, surprise.drink).await;
-    assert!(d.overspent && d.overspent_on_replay, "the server's count made it an overspend");
+    assert!(
+        d.overspent && d.overspent_on_replay,
+        "the server's count made it an overspend"
+    );
     assert_eq!(sv.flags, vec![format!("{CAP}:overspent")]);
 
     // Now the till knows too (its pull brought the other till's drink): it says
     // so itself, the sale still lands, and there is nothing to be surprised by.
     let pool = t.core.staff_pool_today().unwrap().pool;
-    assert_eq!(pool.used as i64, used(&t.fx, &t.s).await, "the till's count is the server's");
+    assert_eq!(
+        pool.used as i64,
+        used(&t.fx, &t.s).await,
+        "the till's count is the server's"
+    );
     assert_eq!((pool.remaining, pool.over), (0, 1), "{pool:?}");
-    let known = ring(&t.core, &t.s, "Regular", vec![pick(t.s.classic)], 1, "over, and the till said so", None).await;
+    let known = ring(
+        &t.core,
+        &t.s,
+        "Regular",
+        vec![pick(t.s.classic)],
+        1,
+        "over, and the till said so",
+        None,
+    )
+    .await;
     settle(&t.core, 90).await;
     let sv = server_sale(&t.fx, known.key).await;
-    assert_eq!((sv.total, sv.line_comp as i64), (0, comp), "an overspend is never refused");
+    assert_eq!(
+        (sv.total, sv.line_comp as i64),
+        (0, comp),
+        "an overspend is never refused"
+    );
     let d = server_drink(&t.fx, known.drink).await;
     assert!(d.overspent && !d.overspent_on_replay);
-    assert!(sv.flags.is_empty(), "both sides agree it is over: {:?}", sv.flags);
+    assert!(
+        sv.flags.is_empty(),
+        "both sides agree it is over: {:?}",
+        sv.flags
+    );
 }
 
 #[tokio::test]
@@ -702,18 +920,49 @@ async fn s6_a_second_device_reads_the_drink_and_the_same_count() {
     let t = till("sd6", 10).await;
     let comp = (t.s.regular + CLASSIC) as i64;
     let charged = t.s.addon_price as i64;
-    let r = ring(&t.core, &t.s, "Regular", vec![pick(t.s.classic), pick(t.s.addon)], 1, "for the other till to see", None).await;
+    let r = ring(
+        &t.core,
+        &t.s,
+        "Regular",
+        vec![pick(t.s.classic), pick(t.s.addon)],
+        1,
+        "for the other till to see",
+        None,
+    )
+    .await;
     settle(&t.core, 90).await;
     server_sale(&t.fx, r.key).await;
 
-    let b = core_at(&t.fx.base, &temp_db("sd6_b"), &t.fx.tellers[1].1, &t.fx.branch).await;
+    let b = core_at(
+        &t.fx.base,
+        &temp_db("sd6_b"),
+        &t.fx.tellers[1].1,
+        &t.fx.branch,
+    )
+    .await;
     settle(&b, 90).await;
-    let seen = b.staff_drinks_today().unwrap().into_iter().find(|x| x.id == r.drink.to_string()).expect("device B has the drink");
+    let seen = b
+        .staff_drinks_today()
+        .unwrap()
+        .into_iter()
+        .find(|x| x.id == r.drink.to_string())
+        .expect("device B has the drink");
     eprintln!("DEVICE B {seen:?}");
-    assert_eq!((seen.comp_minor, seen.extras_minor, seen.quantity), (Some(comp), Some(charged), 1));
+    assert_eq!(
+        (seen.comp_minor, seen.extras_minor, seen.quantity),
+        (Some(comp), Some(charged), 1)
+    );
     let server = used(&t.fx, &t.s).await;
-    assert_eq!(b.staff_pool_today().unwrap().pool.used as i64, server, "device B's count");
-    assert_eq!(t.core.staff_pool_today().unwrap().pool.used as i64, server, "device A's count");
+    assert_eq!(
+        b.staff_pool_today().unwrap().pool.used as i64,
+        server,
+        "device B's count"
+    );
+    assert_eq!(
+        t.core.staff_pool_today().unwrap().pool.used as i64,
+        server,
+        "device A's count"
+    );
 }
 
 #[tokio::test]
@@ -723,7 +972,16 @@ async fn s7_a_wrong_comp_from_the_till_lands_and_the_server_keeps_both_figures()
     let comp = (t.s.regular + CLASSIC) as i64;
     settle(&t.core, 90).await;
     t.proxy.offline();
-    let r = ring(&t.core, &t.s, "Regular", vec![pick(t.s.classic)], 1, "a till with a wrong rule", None).await;
+    let r = ring(
+        &t.core,
+        &t.s,
+        "Regular",
+        vec![pick(t.s.classic)],
+        1,
+        "a till with a wrong rule",
+        None,
+    )
+    .await;
     assert_eq!(r.comp, comp);
     // The till states it comped 6000 less than the rule gives, and charged it:
     // a coherent bill (subtotal, 14% tax, total, the cash line), a wrong comp.
@@ -731,7 +989,11 @@ async fn s7_a_wrong_comp_from_the_till_lands_and_the_server_keeps_both_figures()
     let (tax, total) = (840i64, 6840i64);
     tamper(&t.db_path, |p| {
         let req = &mut p["request"];
-        assert_eq!(req["items"][0]["staff_drink"]["comp_minor"], serde_json::json!(comp), "{req}");
+        assert_eq!(
+            req["items"][0]["staff_drink"]["comp_minor"],
+            serde_json::json!(comp),
+            "{req}"
+        );
         req["items"][0]["staff_drink"]["comp_minor"] = wrong.into();
         req["subtotal"] = sub.into();
         req["tax_amount"] = tax.into();
@@ -751,10 +1013,24 @@ async fn s7_a_wrong_comp_from_the_till_lands_and_the_server_keeps_both_figures()
     let sv = server_sale(&t.fx, r.key).await;
     let d = server_drink(&t.fx, r.drink).await;
     assert_eq!(d.comp, Some(comp as i32), "the server's own verdict");
-    assert_eq!(d.reported, Some(wrong as i32), "the till's figure, beside it");
-    assert!(sv.flags.contains(&format!("{CAP}:comp_mismatch")), "{:?}", sv.flags);
-    assert_eq!(sv.total as i64, total, "the sale happened: the till's money stands");
-    assert_eq!(sv.line_comp as i64, wrong, "what came off the stored money is the till's comp");
+    assert_eq!(
+        d.reported,
+        Some(wrong as i32),
+        "the till's figure, beside it"
+    );
+    assert!(
+        sv.flags.contains(&format!("{CAP}:comp_mismatch")),
+        "{:?}",
+        sv.flags
+    );
+    assert_eq!(
+        sv.total as i64, total,
+        "the sale happened: the till's money stands"
+    );
+    assert_eq!(
+        sv.line_comp as i64, wrong,
+        "what came off the stored money is the till's comp"
+    );
 }
 
 #[tokio::test]
@@ -781,38 +1057,82 @@ async fn s8_without_the_act_an_approval_rides_clean_and_its_absence_is_flagged()
         m.logout(false).ok();
     }
     let core = core_at(&proxy.base, &db_path, &teller, &fx.branch).await;
-    core.open_till(10_000, Some("staff drink sd8".into())).await.expect("open");
+    core.open_till(10_000, Some("staff drink sd8".into()))
+        .await
+        .expect("open");
     assert!(!core.can(CAP.into()));
     assert_eq!(core.staff_drink_access().outcome, "needs_approval");
 
     // Unapproved, the till itself refuses the mark.
     let lines = core
-        .cart_add_configured(None, s.item.to_string(), Some("Regular".into()), vec![pick(s.classic)], vec![], 1, None)
+        .cart_add_configured(
+            None,
+            s.item.to_string(),
+            Some("Regular".into()),
+            vec![pick(s.classic)],
+            vec![],
+            1,
+            None,
+        )
         .unwrap();
-    assert!(core.mark_staff_drink(None, lines[0].key.clone(), "no approval".into(), None).is_err());
+    assert!(core
+        .mark_staff_drink(None, lines[0].key.clone(), "no approval".into(), None)
+        .is_err());
     core.cart_clear(None).unwrap();
 
     // Approved: the approval rides the sale, is verified, nothing is flagged.
-    let approval = core.approve_staff_drink(MANAGER_PIN.into()).expect("the manager approves");
-    let ok = ring(&core, &s, "Regular", vec![pick(s.classic)], 1, "approved by the manager", Some(approval.clone())).await;
+    let approval = core
+        .approve_staff_drink(MANAGER_PIN.into())
+        .expect("the manager approves");
+    let ok = ring(
+        &core,
+        &s,
+        "Regular",
+        vec![pick(s.classic)],
+        1,
+        "approved by the manager",
+        Some(approval.clone()),
+    )
+    .await;
     drain(&core, 150).await;
     let sv = server_sale(&fx, ok.key).await;
-    assert!(sv.flags.is_empty(), "an approved staff drink is clean: {:?}", sv.flags);
+    assert!(
+        sv.flags.is_empty(),
+        "an approved staff drink is clean: {:?}",
+        sv.flags
+    );
     let row = fx
         .db
-        .query_one("SELECT verified, capability FROM approvals WHERE id = $1", &[&Uuid::parse_str(&approval.id).unwrap()])
+        .query_one(
+            "SELECT verified, capability FROM approvals WHERE id = $1",
+            &[&Uuid::parse_str(&approval.id).unwrap()],
+        )
         .await
         .expect("the approval is on record");
     assert!(row.get::<_, bool>(0));
     assert_eq!(row.get::<_, String>(1), CAP);
 
     // The same sale with the approval cut out of the envelope: accepted, flagged.
-    let approval = core.approve_staff_drink(MANAGER_PIN.into()).expect("the manager approves again");
+    let approval = core
+        .approve_staff_drink(MANAGER_PIN.into())
+        .expect("the manager approves again");
     drain(&core, 150).await;
     proxy.offline();
-    let bare = ring(&core, &s, "Regular", vec![pick(s.classic)], 1, "the approval never arrives", Some(approval)).await;
+    let bare = ring(
+        &core,
+        &s,
+        "Regular",
+        vec![pick(s.classic)],
+        1,
+        "the approval never arrives",
+        Some(approval),
+    )
+    .await;
     tamper(&db_path, |p| {
-        assert!(p.get("approval").is_some_and(|a| !a.is_null()), "the queued sale carries its approval: {p}");
+        assert!(
+            p.get("approval").is_some_and(|a| !a.is_null()),
+            "the queued sale carries its approval: {p}"
+        );
         p.as_object_mut().unwrap().remove("approval");
     });
     proxy.online();
@@ -820,7 +1140,11 @@ async fn s8_without_the_act_an_approval_rides_clean_and_its_absence_is_flagged()
     drain(&core, 150).await;
     let sv = server_sale(&fx, bare.key).await;
     assert_eq!(sv.total, 0, "the sale landed all the same");
-    assert!(sv.flags.contains(&CAP.to_string()), "no act and no approval is flagged: {:?}", sv.flags);
+    assert!(
+        sv.flags.contains(&CAP.to_string()),
+        "no act and no approval is flagged: {:?}",
+        sv.flags
+    );
     assert_eq!(server_drink(&fx, bare.drink).await.order, Some(sv.order));
 }
 
@@ -846,14 +1170,20 @@ async fn s9_the_record_only_op_of_an_old_till_still_works() {
         .expect("record");
     settle(&t.core, 90).await;
     let d = server_drink(&t.fx, Uuid::parse_str(&rec.id).unwrap()).await;
-    assert_eq!((d.order, d.comp, d.extras, d.reported), (None, None, None, None), "a record-only drink carries no money");
+    assert_eq!(
+        (d.order, d.comp, d.extras, d.reported),
+        (None, None, None, None),
+        "a record-only drink carries no money"
+    );
     assert_eq!(used(&t.fx, &t.s).await, before + 1);
-    let flags: i64 = t
-        .fx
-        .db
-        .query_one("SELECT count(*) FROM authz_replay_flags WHERE subject_id = $1", &[&Uuid::parse_str(&rec.id).unwrap()])
-        .await
-        .unwrap()
-        .get(0);
+    let flags: i64 =
+        t.fx.db
+            .query_one(
+                "SELECT count(*) FROM authz_replay_flags WHERE subject_id = $1",
+                &[&Uuid::parse_str(&rec.id).unwrap()],
+            )
+            .await
+            .unwrap()
+            .get(0);
     assert_eq!(flags, 0);
 }

@@ -29,6 +29,14 @@ pub struct DeliveryMenuCategory {
     pub name: String,
     #[serde(rename = "name_translations")]
     pub name_translations: serde_json::Value,
+    /// The picture the category resolves to (`menu::category_image`): the shop's catalogue pick, its own upload (`image_url`), the automatic match, one of its items' pictures, or none. Additive: a page that shows only `image_url` is unchanged.
+    #[serde(
+        rename = "resolved_image",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub resolved_image: Option<Option<Box<models::CategoryImage>>>,
 }
 
 impl DeliveryMenuCategory {
@@ -44,6 +52,7 @@ impl DeliveryMenuCategory {
             image_url: None,
             name,
             name_translations,
+            resolved_image: None,
         }
     }
 }

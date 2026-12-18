@@ -40,9 +40,12 @@ async fn pos_on_this_mac_with_a_real_kitchen_tablet() {
         app_version: None,
     })
     .expect("pos core");
-    let (db, conn) = tokio_postgres::connect(&env("DATABASE_URL", "postgres://madar@localhost:5432/madar"), tokio_postgres::NoTls)
-        .await
-        .expect("local Postgres (DATABASE_URL)");
+    let (db, conn) = tokio_postgres::connect(
+        &env("DATABASE_URL", "postgres://madar@localhost:5432/madar"),
+        tokio_postgres::NoTls,
+    )
+    .await
+    .expect("local Postgres (DATABASE_URL)");
     tokio::spawn(conn);
     let ticket_file = dir.join("ticket_id");
 
@@ -79,10 +82,19 @@ async fn pos_on_this_mac_with_a_real_kitchen_tablet() {
             eprintln!("SETUP OK: POS signed in, catalog and branch pulled");
         }
         "fire" => {
-            pos.restore_session_cached().expect("a saved session (run setup first)");
-            assert!(!pos.refresh_connectivity().await || !pos.refresh_connectivity().await, "the backend is still up: stop it first");
-            pos.lan_start().await.expect("LAN (the key comes from setup)");
-            eprintln!("LAN up on port {:?}; looking for the tablet…", pos.lan_status().tcp_port);
+            pos.restore_session_cached()
+                .expect("a saved session (run setup first)");
+            assert!(
+                !pos.refresh_connectivity().await || !pos.refresh_connectivity().await,
+                "the backend is still up: stop it first"
+            );
+            pos.lan_start()
+                .await
+                .expect("LAN (the key comes from setup)");
+            eprintln!(
+                "LAN up on port {:?}; looking for the tablet…",
+                pos.lan_status().tcp_port
+            );
             let mut found = false;
             for _ in 0..120 {
                 if pos.lan_peer_count() > 0 {
@@ -91,17 +103,34 @@ async fn pos_on_this_mac_with_a_real_kitchen_tablet() {
                 }
                 tokio::time::sleep(Duration::from_secs(1)).await;
             }
-            assert!(found, "no kitchen tablet of this branch found on the LAN in 2 minutes");
+            assert!(
+                found,
+                "no kitchen tablet of this branch found on the LAN in 2 minutes"
+            );
             eprintln!("PEER FOUND ({} on the LAN)", pos.lan_peer_count());
 
             let items = pos.list_menu_items().expect("menu");
             for it in &items[..2] {
-                pos.cart_add(None, it.id.clone(), it.name.clone(), it.base_price_minor).unwrap();
+                pos.cart_add(None, it.id.clone(), it.name.clone(), it.base_price_minor)
+                    .unwrap();
             }
-            let fired = pos.fire_ticket(None, None, Some("LAN check from the Mac".into()), None, None, None).await.expect("fire");
+            let fired = pos
+                .fire_ticket(
+                    None,
+                    None,
+                    Some("LAN check from the Mac".into()),
+                    None,
+                    None,
+                    None,
+                )
+                .await
+                .expect("fire");
             assert!(fired.queued_offline, "the fire should be queued offline");
             std::fs::write(&ticket_file, &fired.ticket_id).unwrap();
-            eprintln!("FIRED OFFLINE: {} + {} (note: LAN check from the Mac)", items[0].name, items[1].name);
+            eprintln!(
+                "FIRED OFFLINE: {} + {} (note: LAN check from the Mac)",
+                items[0].name, items[1].name
+            );
 
             let before = pos.pending_outbox_count().unwrap();
             eprintln!("WAITING up to 5 min for a bump on the tablet…");
@@ -118,20 +147,44 @@ async fn pos_on_this_mac_with_a_real_kitchen_tablet() {
         }
         "order" => {
             // An ordinary online round, for a push to a kitchen screen that is closed.
-            pos.restore_session_cached().expect("a saved session (run setup first)");
+            pos.restore_session_cached()
+                .expect("a saved session (run setup first)");
             assert!(pos.refresh_connectivity().await, "the backend is up");
             let items = pos.list_menu_items().expect("menu");
             for it in &items[..2] {
-                pos.cart_add(None, it.id.clone(), it.name.clone(), it.base_price_minor).unwrap();
+                pos.cart_add(None, it.id.clone(), it.name.clone(), it.base_price_minor)
+                    .unwrap();
             }
-            let fired = pos.fire_ticket(None, None, Some("Push check from the Mac".into()), None, None, None).await.expect("fire");
+            let fired = pos
+                .fire_ticket(
+                    None,
+                    None,
+                    Some("Push check from the Mac".into()),
+                    None,
+                    None,
+                    None,
+                )
+                .await
+                .expect("fire");
             pos.sync_now().await.ok();
-            assert_eq!(pos.sync_status().pending_outbox, 0, "the round reached the server");
-            eprintln!("FIRED ONLINE: {} + {} (ticket {})", items[0].name, items[1].name, fired.ticket_id);
+            assert_eq!(
+                pos.sync_status().pending_outbox,
+                0,
+                "the round reached the server"
+            );
+            eprintln!(
+                "FIRED ONLINE: {} + {} (ticket {})",
+                items[0].name, items[1].name, fired.ticket_id
+            );
         }
         "sync" => {
             pos.restore_session_cached().expect("a saved session");
-            let ticket_id = uuid::Uuid::parse_str(std::fs::read_to_string(&ticket_file).expect("run fire first").trim()).unwrap();
+            let ticket_id = uuid::Uuid::parse_str(
+                std::fs::read_to_string(&ticket_file)
+                    .expect("run fire first")
+                    .trim(),
+            )
+            .unwrap();
             for _ in 0..60 {
                 pos.refresh_connectivity().await;
                 let _ = pos.sync_now().await;
@@ -141,7 +194,10 @@ async fn pos_on_this_mac_with_a_real_kitchen_tablet() {
                 tokio::time::sleep(Duration::from_secs(1)).await;
             }
             let s = pos.sync_status();
-            eprintln!("POS outbox: pending {}, dead {}", s.pending_outbox, s.dead_outbox);
+            eprintln!(
+                "POS outbox: pending {}, dead {}",
+                s.pending_outbox, s.dead_outbox
+            );
             let kts = db
                 .query(
                     "SELECT kt.id FROM kitchen_tickets kt JOIN open_tickets ot ON ot.id = kt.source_id \

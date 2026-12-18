@@ -41,9 +41,10 @@ class _LegalTaxTabState extends ConsumerState<LegalTaxTab> {
   List<DashLedgerItem> _kpis(Translator t, TaxReport? d, bool loading) => [
     DashLedgerItem(
       key: 'taxable_sales',
-      label: t('analytics.tax.taxableSales'),
+      // The server's base WITHOUT the VAT in both tax modes (sweep WEB-U17).
+      label: t('analytics.tax.taxableSalesNet'),
       icon: 'receipt',
-      value: d == null ? 0 : d.subtotal - d.discountAmount,
+      value: d?.taxableSalesNet ?? 0,
       format: DashStatFormat.money,
       loading: loading,
     ),
@@ -109,25 +110,15 @@ class _LegalTaxTabState extends ConsumerState<LegalTaxTab> {
     );
   }
 
-  Future<void> _excel(TaxReport d) async {
+  Future<void> _export(TaxReport d) async {
     final t = ref.read(tProvider);
     setState(() => _exporting = true);
     try {
-      await legalExportExcel(
-        context,
-        ref,
-        _config(t, ref.read(formatProvider), d),
-      );
+      await legalExport(context, ref, _config(t, ref.read(formatProvider), d));
     } finally {
       if (mounted) setState(() => _exporting = false);
     }
   }
-
-  Future<void> _csv(TaxReport d) => legalExportCsv(
-    context,
-    ref,
-    _config(ref.read(tProvider), ref.read(formatProvider), d),
-  );
 
   @override
   Widget build(BuildContext context) {
@@ -179,8 +170,7 @@ class _LegalTaxTabState extends ConsumerState<LegalTaxTab> {
             DashExportButton(
               compact: true,
               loading: _exporting,
-              onExport: () => _excel(d),
-              onExportCsv: () => _csv(d),
+              onExport: (_) => _export(d),
             ),
           ],
         ),

@@ -304,6 +304,19 @@ class _FakeBridge implements MadarBridge {
   /// Recorded full re-downloads (long-press Sync).
   int fullSyncs = 0;
 
+  /// The server will not serve this tablet's offline list until a manager
+  /// keys it.
+  bool offlineNeedsManager = false;
+
+  /// The core refuses the discard with this (N1), when set.
+  MadarError? discardError;
+
+  /// What the core says about throwing a refused op away (CORE-W2-3).
+  ActDecisionView discardDecision = const ActDecisionView(
+    outcome: 'allow',
+    reason: '',
+  );
+
   /// Metrics loads.
   int metricsCalls = 0;
 
@@ -325,6 +338,9 @@ class _FakeBridge implements MadarBridge {
 
   @override
   dynamic noSuchMethod(Invocation invocation) {
+    if (invocation.memberName == #offlineSignInNeedsManager) {
+      return offlineNeedsManager;
+    }
     final can = fakeCanInvocation(invocation, () => currentSession()?.role);
     if (can != null) return can;
     final name = invocation.memberName;
@@ -377,6 +393,9 @@ class _FakeBridge implements MadarBridge {
     if (name == #currentSession) return session;
     if (name == #appRoute) return AppRoute.order;
     if (name == #deviceConfig) return config;
+    // This till's say on automatic kitchen chits (Settings > Printer).
+    if (name == #kitchenChitOverride) return 'follow';
+    if (name == #setKitchenChitOverride) return Future<void>.value();
     if (name == #setDeviceReceiptStub || name == #setDeviceReceiptGetMadar) {
       footerWrites++;
       return Future<void>.value();
@@ -454,6 +473,10 @@ class _FakeBridge implements MadarBridge {
       return at.length >= 16 ? at.substring(11, 16) : at;
     }
     if (name == #isRealtimeSubscribed) return true;
+    if (name == #decideDiscard) return discardDecision;
+    if (name == #discardOutboxItem && discardError != null) {
+      return Future<bool>.error(discardError!);
+    }
     // The branch routes to the till, so Diagnostics names the mode.
     if (name == #kitchenRoutingMode) return Future<String?>.value('till');
     if (name == #lanActive) return true;
@@ -671,6 +694,49 @@ void main() {
     await tester.pump();
     expect(saved, [MotionChoice.reduced, MotionChoice.system]);
     expect(MotionChoice.parse('nonsense'), MotionChoice.full);
+  });
+
+  // Owner, 2026-12-05: the keys on the buttons shown all the time, as a
+  // setting that is on by default.
+  Future<void> pumpAppearance(WidgetTester tester) async {
+    tester.view.devicePixelRatio = 1.0;
+    tester.view.physicalSize = _ipad;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+      MadarKeyLegend.always.value = true;
+    });
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [bridgeProvider.overrideWithValue(_FakeBridge())],
+        child: MaterialApp(
+          theme: MadarTheme.light(),
+          home: const Scaffold(
+            body: SingleChildScrollView(child: AppearanceCard()),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+  }
+
+  testWidgets('Keyboard keys: Always shown by default on a computer; Hold Alt '
+      'switches it', (tester) async {
+    await pumpAppearance(tester);
+    expect(find.text('Keyboard keys'), findsOneWidget);
+    expect(MadarKeyLegend.always.value, isTrue);
+    await tester.tap(find.text('Hold Alt'));
+    await tester.pump();
+    expect(MadarKeyLegend.always.value, isFalse);
+    await tester.tap(find.text('Always shown'));
+    await tester.pump();
+    expect(MadarKeyLegend.always.value, isTrue);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets('Keyboard keys is not offered on a tablet', (tester) async {
+    await pumpAppearance(tester);
+    expect(find.text('Keyboard keys'), findsNothing);
+    expect(find.text('Animations'), findsOneWidget);
   });
 
   group('the Sell layout setting', () {
@@ -1154,6 +1220,68 @@ void main() {
     expect(find.text('Discard this action?'), findsOneWidget);
     expect(find.text('Cancel'), findsOneWidget);
     await _save(tester, 'sync-discard');
+  });
+
+  // CORE-W2-3: a refused sale is money the server never booked — after the
+  // confirm, a manager's PIN is asked for before it is thrown away.
+  testWidgets('throwing a refused sale away asks a manager', (tester) async {
+    final bridge = _FakeBridge()
+      ..discardDecision = const ActDecisionView(
+        outcome: 'needs_approval',
+        reason: 'A manager has to approve this',
+      );
+    await _shoot(
+      tester,
+      size: _phone,
+      theme: MadarTheme.light(),
+      home: const SyncScreen(),
+      bridge: bridge,
+      name: 'sync-discard-manager-base',
+    );
+    await tester.tap(find.text('Discard'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.text('Discard').last);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(tester.takeException(), isNull);
+    expect(find.text('A manager has to approve this'), findsOneWidget);
+  });
+
+  // N1: a refused discard is said, not swallowed (the row just stayed).
+  testWidgets('a refused discard says why', (tester) async {
+    final bridge = _FakeBridge()
+      ..discardError = const MadarError.forbidden(
+        resource: 'DISCARD_NEEDS_MANAGER',
+        action: 'Throwing away a refused sale needs a manager.',
+      );
+    final c = ProviderContainer(
+      overrides: [bridgeProvider.overrideWithValue(bridge)],
+    );
+    addTearDown(c.dispose);
+    await c.read(syncProvider.notifier).discard('dead-1');
+    expect(
+      c.read(appToastProvider)?.text,
+      'Throwing away a refused sale needs a manager.',
+    );
+  });
+
+  testWidgets('a tablet that needs a manager for offline sign-in says so', (
+    tester,
+  ) async {
+    final bridge = _FakeBridge()..offlineNeedsManager = true;
+    await _shoot(
+      tester,
+      size: _phone,
+      theme: MadarTheme.light(),
+      home: const SyncScreen(),
+      bridge: bridge,
+      name: 'sync-offline-needs-manager',
+    );
+    expect(
+      find.textContaining('until a manager signs in on it once'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('metrics offline on a phone, in Arabic', (tester) async {

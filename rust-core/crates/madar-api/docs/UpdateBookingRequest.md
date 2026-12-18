@@ -11,7 +11,7 @@ Name | Type | Description | Notes
 **notes** | Option<**String**> |  | [optional]
 **party_size** | Option<**i32**> |  | [optional]
 **section_id** | Option<**uuid::Uuid**> |  | [optional]
-**starts_at** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  | [optional]
+**starts_at** | Option<**String**> |  | [optional]
 **table_ids** | Option<**Vec<uuid::Uuid>**> | Present = reassign to exactly these tables (empty = unassign). | [optional]
 
 [[Back to Model list]](../README.md#documentation-for-models) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to README]](../README.md)

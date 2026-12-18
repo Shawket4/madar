@@ -58,7 +58,8 @@ const List<Duration> realtimeRetryDelays = [
 ];
 
 /// Topics the dashboard consumes; the server intersects with permissions.
-const String realtimeTopics = 'floor,tickets,bookings,delivery,tills,kitchen';
+const String realtimeTopics =
+    'floor,tickets,bookings,delivery,tills,kitchen,orders';
 
 /// Which data an event makes stale, as API path prefixes
 /// (`invalidationsFor`). `resync` -> `/`: everything.
@@ -74,6 +75,9 @@ List<String> invalidationsFor(String event) {
   if (event.startsWith('ticket.')) return ['/open-tickets', '/floor'];
   if (event.startsWith('delivery.')) return ['/delivery-orders'];
   if (event.startsWith('kitchen.')) return ['/kitchen'];
+  // The order flow: a unit moved (a tap, the kitchen's last bump, a till
+  // close).
+  if (event.startsWith('order_flow.')) return ['/order-flow'];
   if (event.startsWith('till.')) return ['/tills', '/reports'];
   if (event == 'payment_methods.availability_changed') {
     return ['/payment-methods'];

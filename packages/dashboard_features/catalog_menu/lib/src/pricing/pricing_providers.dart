@@ -21,7 +21,8 @@ import '../items/items_providers.dart';
 import '../shared/menu_queries.dart';
 import 'pricing_model.dart';
 
-/// `{org_id, search, page, per_page: 24}` (search null when blank).
+/// `{org_id, search, page}` (search null when blank), at the device's rows
+/// per page.
 typedef PricingPageKey = ({String orgId, String? search, int page});
 
 /// `GET /addon-items/catalog`: one page of the org's add-ons.
@@ -36,7 +37,7 @@ final pricingAddonCatalogProvider = FutureProvider.autoDispose
             orgId: k.orgId,
             search: k.search,
             page: k.page,
-            perPage: pricingPerPage,
+            perPage: ref.watch(pageSizeProvider),
           );
     });
 
@@ -79,4 +80,18 @@ void prefetchPricing(DashPrefetcher warm, Scope s) {
   for (final ch in pricingChannels) {
     warm(channelAddonOverridesProvider((branchId: branch, channel: ch)));
   }
+  // The Named stops tab's list (P3): read on mount like the rest.
+  warm(branchDoseStopsProvider(branch));
 }
+
+/// `GET /branch-dose-stops?branch_id`: every dose group of the org with the
+/// named stops this branch's dials show and where they come from.
+final branchDoseStopsProvider = FutureProvider.autoDispose
+    .family<List<BranchDoseStops>, String>((ref, branchId) {
+      ref.webCache();
+      watchMenuPath(ref, MenuPaths.branchDoseStops);
+      return ref
+          .watch(apiProvider)
+          .menu
+          .listBranchDoseStops(branchId: branchId);
+    });

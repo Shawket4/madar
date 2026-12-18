@@ -16,9 +16,11 @@
 use cosmic_text::{Attrs, Buffer, Color, Family, FontSystem, Metrics, Shaping, SwashCache, Weight};
 
 use crate::checkout::{ReceiptLineView, ReceiptModifierView, ReceiptView};
-use crate::receipt::{money, short_id, Bitmap, EscPosCtx, KitchenChitLabels, KitchenSlip, TillReportLabels};
 #[cfg(test)]
 use crate::receipt::KitchenSlipItem;
+use crate::receipt::{
+    money, short_id, Bitmap, EscPosCtx, KitchenChitLabels, KitchenSlip, TillReportLabels,
+};
 use crate::till::TillReportView;
 
 /// Printable width in dots — 72 mm @ 203 dpi. Matches the Flutter `_printerWidth`
@@ -68,6 +70,10 @@ const RS_URL: f32 = 30.0;
 /// Dots per QR module: whole dots keep the edges crisp on a 1-bit head, and
 /// 29 × 7 = 203 dots is 25 mm on 80 mm paper (scaled on 58 mm).
 const QR_MODULE: i32 = 7;
+/// Dots per module of the order tracking QR. Its address is longer than the
+/// fixed one above (a version 5 or 6 code, 37 to 41 modules): 5 dots keeps it
+/// about 25 mm wide.
+const TRACK_QR_MODULE: i32 = 5;
 /// `https://{GET_URL}` as QR version 3, error correction M (`#` = dark),
 /// made with segno 1.6.1: `segno.make(url, error="m", boost_error=False)`.
 /// The on-screen preview draws the same rows (`_getMadarQr`, receipt_paper.dart).
@@ -299,7 +305,14 @@ impl Renderer {
     fn shape(&mut self, text: &str, size: f32, weight: Weight, max_w: i32) -> Buffer {
         self.shape_in(CAIRO, text, size, weight, max_w)
     }
-    fn shape_in(&mut self, family: &str, text: &str, size: f32, weight: Weight, max_w: i32) -> Buffer {
+    fn shape_in(
+        &mut self,
+        family: &str,
+        text: &str,
+        size: f32,
+        weight: Weight,
+        max_w: i32,
+    ) -> Buffer {
         #[cfg(test)]
         self.shaped.push(text.to_string());
         // Fonts are tuned for PRINT_WIDTH; scale to the active roll. `max_w` is
@@ -503,6 +516,27 @@ impl Renderer {
         self.center_in(PLEX_MONO, GET_URL, RS_URL, Weight::BOLD);
     }
 
+    /// The order's tracking QR under its caption. Whole dots per module, with
+    /// three modules of paper around it as the quiet zone. An address that
+    /// cannot be encoded prints nothing rather than a code that will not scan.
+    fn track_qr(&mut self, url: &str, caption: &str) {
+        let Some(rows) = crate::order_flow::qr_rows(url) else {
+            return;
+        };
+        self.gap(self.sx(14));
+        self.center(caption, RS_BODY, Weight::BOLD);
+        let m = self.sx(TRACK_QR_MODULE).max(2);
+        let side = rows.len() as i32 * m;
+        let (x0, y0) = ((self.width - side) / 2, self.y + 3 * m);
+        for (r, row) in rows.iter().enumerate() {
+            for (c, _) in row.bytes().enumerate().filter(|&(_, b)| b == b'#') {
+                let (x, y) = (x0 + c as i32 * m, y0 + r as i32 * m);
+                self.canvas.rule(x, x + m, y, m);
+            }
+        }
+        self.y = y0 + side + 3 * m;
+    }
+
     /// Walk the receipt top-to-bottom, mirroring `ReceiptPaper.kt`.
     fn build(&mut self, r: &ReceiptView, ctx: &EscPosCtx, logo: Option<&[u8]>) {
         let cur = &ctx.currency;
@@ -555,6 +589,15 @@ impl Renderer {
             // The label carries its own colon ("Ref:", "مرجع:").
             self.center(&format!("{} {}", lab.reference, rf), RS_SMALL, Weight::BOLD);
         }
+        // Who was picked as serving, on a branch that asks ("Served by Mona").
+        // The paper names no teller otherwise, as before.
+        if let Some(by) = r.served_by_name.as_deref().filter(|n| !n.trim().is_empty()) {
+            self.center(
+                &format!("{} {}", lab.served_by, by.trim()),
+                RS_SMALL,
+                Weight::BOLD,
+            );
+        }
         self.rule();
 
         // ── delivery block ──
@@ -604,9 +647,19 @@ impl Renderer {
         // ── totals ──
         // The lines at their normal prices; each deal then comes off under
         // it as its own row (C8), so the paper adds up.
-        self.row(&lab.subtotal, &m(r.gross_subtotal_minor()), RS_BODY, Weight::BOLD);
+        self.row(
+            &lab.subtotal,
+            &m(r.gross_subtotal_minor()),
+            RS_BODY,
+            Weight::BOLD,
+        );
         for d in &r.deals {
-            self.row(&d.name, &format!("−{}", m(d.discount_minor)), RS_BODY, Weight::BOLD);
+            self.row(
+                &d.name,
+                &format!("−{}", m(d.discount_minor)),
+                RS_BODY,
+                Weight::BOLD,
+            );
         }
         if r.discount_minor > 0 {
             self.row(
@@ -629,7 +682,11 @@ impl Renderer {
         }
         // Always stated, and "included" when it is inside the prices.
         self.row(
-            if r.tax_inclusive { &lab.vat_included } else { &lab.tax },
+            if r.tax_inclusive {
+                &lab.vat_included
+            } else {
+                &lab.tax
+            },
             &m(r.tax_minor),
             RS_BODY,
             Weight::BOLD,
@@ -687,6 +744,10 @@ impl Renderer {
         self.center(&r.payment_label.to_uppercase(), RS_BODY, Weight::BOLD);
         self.gap(self.sx(6));
         self.center(&lab.thank_you, RS_BODY, Weight::BOLD);
+        // The order flow: where the customer follows this order.
+        if let Some(url) = &lab.track_url {
+            self.track_qr(url, &lab.track_caption);
+        }
         // `powered_by` is the Settings › Printer switch; the chit carries its
         // own words, in every language.
         if lab.powered_by.is_some() {
@@ -752,7 +813,11 @@ impl Renderer {
             self.row(&t("till.z_device"), &range, RS_SMALL, Weight::NORMAL);
         }
         if r.opened_while_another_open {
-            self.center(&format!("! {}", t("till.flagged_badge")), RS_SMALL, Weight::SEMIBOLD);
+            self.center(
+                &format!("! {}", t("till.flagged_badge")),
+                RS_SMALL,
+                Weight::SEMIBOLD,
+            );
         }
         if r.verification == "unverified" {
             self.center(&t("till.unverified_badge"), RS_SMALL, Weight::NORMAL);
@@ -792,6 +857,25 @@ impl Renderer {
         );
         self.rule();
 
+        // ── by person ── only on a till where someone was picked at checkout.
+        if !r.by_person.is_empty() {
+            let tr = |k: &str| crate::i18n::tr(&lab.locale, k);
+            self.center(
+                &tr("till.z_by_person").to_uppercase(),
+                RS_SMALL,
+                Weight::SEMIBOLD,
+            );
+            for p in &r.by_person {
+                self.row(&p.name, &m(p.total_minor), RS_BODY, Weight::BOLD);
+                let mut sub = format!("{} {}", p.order_count, lab.orders);
+                if p.tips_minor > 0 {
+                    sub = format!("{sub} · {} {}", tr("order.tip"), m(p.tips_minor));
+                }
+                self.indented(&sub, RS_SMALL, 16);
+            }
+            self.rule();
+        }
+
         // ── drawer operations ──
         self.center(&lab.drawer_ops.to_uppercase(), RS_SMALL, Weight::SEMIBOLD);
         self.row(&lab.cash_in, &m(r.cash_in_minor), RS_BODY, Weight::NORMAL);
@@ -802,12 +886,14 @@ impl Renderer {
             Weight::NORMAL,
         );
         for mv in &r.cash_movements {
-            let label = if mv.note.trim().is_empty() {
-                &mv.moved_by_name
-            } else {
-                &mv.note
-            };
-            self.indented(label, RS_SMALL, 0);
+            let label = crate::pay_out::cash_line_label(
+                &lab.locale,
+                mv.payout_type.as_deref(),
+                mv.payout_item_name.as_deref(),
+                &mv.note,
+                &mv.moved_by_name,
+            );
+            self.indented(&label, RS_SMALL, 0);
             let sign = if mv.amount_minor < 0 { "−" } else { "+" };
             self.row(
                 &format!(
@@ -831,7 +917,12 @@ impl Renderer {
             let tr = |k: &str| crate::i18n::tr(&lab.locale, k);
             self.center(&tr("spot.views").to_uppercase(), RS_SMALL, Weight::SEMIBOLD);
             for v in &r.spot_views {
-                let when = crate::timefmt::format_in(lab.tz, &v.viewed_at, crate::timefmt::TimeStyle::Time, &lab.locale);
+                let when = crate::timefmt::format_in(
+                    lab.tz,
+                    &v.viewed_at,
+                    crate::timefmt::TimeStyle::Time,
+                    &lab.locale,
+                );
                 let mut who = v.viewed_by_name.clone();
                 if let Some(a) = &v.approved_by_name {
                     who = format!("{who} · {} {a}", tr("spot.approved_by"));
@@ -898,15 +989,29 @@ impl Renderer {
         // ── payment check (per-method close reconciliation) ──
         if !r.reconciliation.is_empty() {
             self.rule();
-            self.center(&t("till.z_reconciliation").to_uppercase(), RS_SMALL, Weight::SEMIBOLD);
+            self.center(
+                &t("till.z_reconciliation").to_uppercase(),
+                RS_SMALL,
+                Weight::SEMIBOLD,
+            );
             for l in &r.reconciliation {
-                let label = if l.label.is_empty() { &l.method } else { &l.label };
+                let label = if l.label.is_empty() {
+                    &l.method
+                } else {
+                    &l.label
+                };
                 self.row(label, &m(l.system_total_minor), RS_BODY, Weight::NORMAL);
                 match l.status.as_str() {
-                    "checked" => self.indented(&format!("✓ {}", t("till.reconcile_checked")), RS_SMALL, 16),
+                    "checked" => {
+                        self.indented(&format!("✓ {}", t("till.reconcile_checked")), RS_SMALL, 16)
+                    }
                     "disagreed" => {
                         let declared = l.declared_amount_minor.map(&m).unwrap_or_default();
-                        self.indented(&format!("✗ {} {}", t("till.reconcile_disagree"), declared), RS_SMALL, 16);
+                        self.indented(
+                            &format!("✗ {} {}", t("till.reconcile_disagree"), declared),
+                            RS_SMALL,
+                            16,
+                        );
                         if let Some(n) = l.note.as_deref().filter(|n| !n.trim().is_empty()) {
                             self.indented(n, RS_SMALL, 32);
                         }
@@ -917,12 +1022,25 @@ impl Renderer {
         }
         if let Some(old) = r.old_bills_count {
             self.rule();
-            self.row(&t("till.z_old_bills"), &old.to_string(), RS_BODY, Weight::NORMAL);
+            self.row(
+                &t("till.z_old_bills"),
+                &old.to_string(),
+                RS_BODY,
+                Weight::NORMAL,
+            );
         }
         if let Some(n) = r.held_orders_left_open.filter(|n| *n > 0) {
             self.rule();
-            let total = r.held_orders_left_open_total_minor.map(|v| format!(" · {}", m(v))).unwrap_or_default();
-            self.row(&t("till.z_held_left_open"), &format!("{n}{total}"), RS_BODY, Weight::NORMAL);
+            let total = r
+                .held_orders_left_open_total_minor
+                .map(|v| format!(" · {}", m(v)))
+                .unwrap_or_default();
+            self.row(
+                &t("till.z_held_left_open"),
+                &format!("{n}{total}"),
+                RS_BODY,
+                Weight::NORMAL,
+            );
         }
         if r.voided_amount_minor > 0 {
             self.rule();
@@ -982,11 +1100,19 @@ impl Renderer {
     fn build_kitchen_slip(&mut self, slip: &KitchenSlip, labels: &KitchenChitLabels) {
         self.center(&labels.heading, RS_BODY, Weight::BOLD);
         if let Some(t) = slip.table_label.as_deref().filter(|s| !s.trim().is_empty()) {
-            self.center(&format!("{} {}", labels.table, t.trim()), RS_TOTAL, Weight::BOLD);
+            self.center(
+                &format!("{} {}", labels.table, t.trim()),
+                RS_TOTAL,
+                Weight::BOLD,
+            );
         }
         self.rule();
 
-        let notes: Vec<&String> = slip.top_notes.iter().filter(|n| !n.trim().is_empty()).collect();
+        let notes: Vec<&String> = slip
+            .top_notes
+            .iter()
+            .filter(|n| !n.trim().is_empty())
+            .collect();
         for n in &notes {
             self.indented(&format!("{} {}", labels.note, n.trim()), RS_BODY, 0);
         }
@@ -999,7 +1125,12 @@ impl Renderer {
                 self.gap(self.sx(8));
             }
             let name = name_with_size(&it.item, &it.size_label);
-            self.row(&format!("{}× {}", it.qty.max(1), name), "", RS_TOTAL, Weight::BOLD);
+            self.row(
+                &format!("{}× {}", it.qty.max(1), name),
+                "",
+                RS_TOTAL,
+                Weight::BOLD,
+            );
             if let Some(c) = it.combo.as_deref().filter(|s| !s.trim().is_empty()) {
                 self.indented_w(&format!("» {}", c.trim()), RS_SMALL, Weight::BOLD, 16);
             }
@@ -1060,7 +1191,12 @@ impl Renderer {
                 RS_BODY,
                 Weight::BOLD,
             ),
-            None => self.row(&name, &money(line.line_total_minor, cur), RS_BODY, Weight::BOLD),
+            None => self.row(
+                &name,
+                &money(line.line_total_minor, cur),
+                RS_BODY,
+                Weight::BOLD,
+            ),
         }
         let priced = base.is_some();
         if let Some(reward) = &line.reward_label {
@@ -1099,11 +1235,24 @@ impl Renderer {
     /// indented once more with their prices. Whole-line figures throughout.
     fn combo_item(&mut self, line: &ReceiptLineView, cur: &str, notes: &str) {
         let qty = line.qty.max(1);
-        let head = if qty > 1 { format!("{}× {}", qty, line.name) } else { line.name.clone() };
-        self.row(&head, &money(line.unit_price_minor * qty, cur), RS_BODY, Weight::BOLD);
+        let head = if qty > 1 {
+            format!("{}× {}", qty, line.name)
+        } else {
+            line.name.clone()
+        };
+        self.row(
+            &head,
+            &money(line.unit_price_minor * qty, cur),
+            RS_BODY,
+            Weight::BOLD,
+        );
         for p in &line.parts {
             let name = name_with_size(&p.name, &p.size_label);
-            let left = if p.qty > 1 { format!("{}× {}", p.qty, name) } else { name };
+            let left = if p.qty > 1 {
+                format!("{}× {}", p.qty, name)
+            } else {
+                name
+            };
             if p.surcharge_minor > 0 {
                 self.row(
                     &format!("   {left}"),
@@ -1260,7 +1409,9 @@ mod tests {
             store_name: "Cafe Madar".into(),
             currency: "EGP".into(),
             width: 48,
-            labels: ReceiptLabels { pickup: "Pickup".into(), dine_in: "Dine in".into(),
+            labels: ReceiptLabels {
+                pickup: "Pickup".into(),
+                dine_in: "Dine in".into(),
                 order: "Order".into(),
                 reference: "Ref".into(),
                 voided: "VOIDED".into(),
@@ -1293,8 +1444,10 @@ mod tests {
                 thank_you: "Thank you!".into(),
                 powered_by: Some("Powered by".into()),
                 get_madar: true,
+                track_caption: "Track your order".into(),
+                track_url: None,
                 locale: "en".into(),
-                tz: chrono_tz::UTC,
+                tz: crate::time_compat::testing::zone("UTC"),
             },
         }
     }
@@ -1314,7 +1467,8 @@ mod tests {
     }
 
     fn receipt() -> ReceiptView {
-        ReceiptView { service_mode: None,
+        ReceiptView {
+            service_mode: None,
             local_order_id: "abcdef12-0000-0000-0000-000000000000".into(),
             order_number: Some(42),
             display_number: String::new(),
@@ -1356,6 +1510,7 @@ mod tests {
             is_cash: true,
             customer_name: None,
             teller_name: Some("Mona".into()),
+            served_by_name: None,
             is_delivery: false,
             delivery_channel: None,
             customer_phone: None,
@@ -1421,7 +1576,10 @@ mod tests {
     #[test]
     fn a_split_prints_its_legs_not_a_zero_cash_tender() {
         use crate::checkout::ReceiptPaymentView;
-        let leg = |label: &str, amount_minor| ReceiptPaymentView { label: label.into(), amount_minor };
+        let leg = |label: &str, amount_minor| ReceiptPaymentView {
+            label: label.into(),
+            amount_minor,
+        };
         let printed = |r: &ReceiptView| {
             let mut p = Renderer::new(PRINT_WIDTH);
             p.build(r, &ctx(), None);
@@ -1435,12 +1593,22 @@ mod tests {
         two.payments = vec![leg("Cash", 7500), leg("Card", 5000)];
         let text = printed(&two);
         for (label, amount) in [("Cash", 7500), ("Card", 5000)] {
-            let at = text.iter().position(|t| t == label).unwrap_or_else(|| panic!("{label} leg: {text:?}"));
+            let at = text
+                .iter()
+                .position(|t| t == label)
+                .unwrap_or_else(|| panic!("{label} leg: {text:?}"));
             // A row shapes its amount, then its label.
             assert_eq!(text[at - 1], money_of(amount), "{label} amount: {text:?}");
         }
-        assert!(!text.iter().any(|t| *t == ctx().labels.change), "no Change row: {text:?}");
-        assert_eq!(text.iter().filter(|t| *t == "Cash").count(), 1, "one Cash row, the leg's: {text:?}");
+        assert!(
+            !text.iter().any(|t| *t == ctx().labels.change),
+            "no Change row: {text:?}"
+        );
+        assert_eq!(
+            text.iter().filter(|t| *t == "Cash").count(),
+            1,
+            "one Cash row, the leg's: {text:?}"
+        );
 
         let mut three = two.clone();
         three.payments = vec![leg("Cash", 5000), leg("Card", 5000), leg("Wallet", 2500)];
@@ -1449,7 +1617,9 @@ mod tests {
 
         // A single cash payment still prints its tender and change.
         let text = printed(&receipt());
-        assert!(text.iter().any(|t| *t == money_of(15000)) && text.iter().any(|t| *t == money_of(2500)));
+        assert!(
+            text.iter().any(|t| *t == money_of(15000)) && text.iter().any(|t| *t == money_of(2500))
+        );
     }
 
     /// The printed receipt carries the service charge line (it used to be
@@ -1461,10 +1631,16 @@ mod tests {
         let rows = |r: &ReceiptView| render_receipt(r, &ctx(), None, PRINT_WIDTH).rows;
         let mut with_service = base.clone();
         with_service.service_charge_minor = 180;
-        assert!(rows(&with_service) > rows(&base), "a service charge adds a line");
+        assert!(
+            rows(&with_service) > rows(&base),
+            "a service charge adds a line"
+        );
         let mut inclusive = with_service.clone();
         inclusive.tax_inclusive = true;
-        assert!(rows(&inclusive) > rows(&with_service), "\"Prices include VAT\" adds a line");
+        assert!(
+            rows(&inclusive) > rows(&with_service),
+            "\"Prices include VAT\" adds a line"
+        );
         let mut waived = base.clone();
         waived.service_charge_waived_minor = 180;
         waived.service_charge_waived_by_name = Some("Mona".into());
@@ -1524,7 +1700,7 @@ mod tests {
             cash_moves: "Cash moves".into(),
             by_method: "By method".into(),
             locale: "en".into(),
-            tz: chrono_tz::UTC,
+            tz: crate::time_compat::testing::zone("UTC"),
         }
     }
 
@@ -1574,6 +1750,8 @@ mod tests {
                 note: "مصروف".into(), // Arabic note — exercises shaping in the report too
                 moved_by_name: "Mona".into(),
                 created_at: "2026-06-24T19:00:00+03:00".into(),
+                payout_type: None,
+                payout_item_name: None,
             }],
             from_server: true,
             device_code: None,
@@ -1587,6 +1765,7 @@ mod tests {
             opened_while_another_open: false,
             verification: "server".into(),
             spot_views: Vec::new(),
+            by_person: Vec::new(),
         }
     }
 
@@ -1639,6 +1818,72 @@ mod tests {
         }
     }
 
+    /// The printed (raster) receipt names no teller; a picked person prints
+    /// as "Served by" under the time, in either language.
+    #[test]
+    fn a_picked_person_prints_on_the_paper_receipt() {
+        let mut rc = receipt();
+        rc.teller_name = Some("Sara".into());
+        let mut r = Renderer::new(PRINT_WIDTH);
+        r.build(&rc, &ctx(), None);
+        assert!(
+            !r.shaped
+                .iter()
+                .any(|l| l.contains("Served by") || l.contains("Sara")),
+            "unchanged when nobody was picked"
+        );
+
+        rc.served_by_name = Some("Mona".into());
+        let mut r = Renderer::new(PRINT_WIDTH);
+        r.build(&rc, &ctx(), None);
+        assert!(
+            r.shaped.iter().any(|l| l.contains("Served by Mona")),
+            "{:?}",
+            r.shaped
+        );
+        assert!(!r.shaped.iter().any(|l| l.contains("Sara")));
+    }
+
+    /// "Sales by person" on the printed Z: only where someone was picked.
+    #[test]
+    fn the_z_report_prints_sales_by_person_only_when_someone_was_picked() {
+        let mut report = till_report();
+        let mut r = Renderer::new(PRINT_WIDTH);
+        r.build_till(&report, "Store", "EGP", &till_labels(), &[]);
+        assert!(!r.shaped.join("\n").contains("SALES BY PERSON"));
+
+        report.by_person = vec![
+            crate::till::TillPersonLineView {
+                person_id: Some("u-mona".into()),
+                name: "Mona".into(),
+                order_count: 2,
+                total_minor: 1_596,
+                tips_minor: 200,
+            },
+            crate::till::TillPersonLineView {
+                person_id: Some("u-gone".into()),
+                name: "—".into(),
+                order_count: 1,
+                total_minor: 228,
+                tips_minor: 0,
+            },
+        ];
+        let mut r = Renderer::new(PRINT_WIDTH);
+        r.build_till(&report, "Store", "EGP", &till_labels(), &[]);
+        let text = r.shaped.join("\n");
+        for want in [
+            "SALES BY PERSON",
+            "Mona",
+            "15.96 EGP",
+            "2 orders",
+            "Tip 2.00 EGP",
+            "—",
+            "2.28 EGP",
+        ] {
+            assert!(text.contains(want), "missing {want:?} in:\n{text}");
+        }
+    }
+
     #[test]
     fn receipt_prints_the_device_display_number() {
         let mut rc = receipt();
@@ -1678,6 +1923,37 @@ mod tests {
         }
         img.save(path).unwrap();
         eprintln!("wrote {} ({}x{})", path, bmp.width, bmp.rows);
+    }
+
+    // Visual check of the loyalty lines: `MADAR_RENDER_DIR=<dir> cargo test
+    // -p madar-core --features probes dump_loyalty_receipt_png -- --ignored`
+    // writes the printed receipt with a birthday gift and a track's reward,
+    // in English and in Arabic.
+    #[cfg(feature = "probes")]
+    #[test]
+    #[ignore]
+    fn dump_loyalty_receipt_png() {
+        let dir = std::env::var("MADAR_RENDER_DIR").unwrap_or_else(|_| "/tmp".into());
+        for (locale, track) in [("en", "Sandwiches"), ("ar", "ساندويتشات")] {
+            let mut r = if locale == "ar" {
+                ar_receipt()
+            } else {
+                receipt()
+            };
+            r.lines.truncate(1);
+            let mut second = r.lines[0].clone();
+            second.name = track.into();
+            second.qty = 2;
+            r.lines.push(second);
+            r.lines[0].reward_label = Some(crate::loyalty::cover_label(1, None, true, locale));
+            r.lines[1].reward_label =
+                Some(crate::loyalty::cover_label(2, Some(track), false, locale));
+            let frame = if locale == "ar" { ar_ctx() } else { ctx() };
+            save_png(
+                &render_receipt(&r, &frame, None, PRINT_WIDTH),
+                &format!("{dir}/receipt-loyalty-print-{locale}.png"),
+            );
+        }
     }
 
     // Visual check: `cargo test -p madar-core --features probes
@@ -1728,7 +2004,7 @@ mod tests {
     /// 23:30 UTC on Sep 12 is 02:30 on Sep 13 in Cairo (UTC+3, summer time).
     const LATE: &str = "2026-09-12T23:30:00+00:00";
 
-    fn printed_till(tz: chrono_tz::Tz, at: &str) -> Vec<String> {
+    fn printed_till(tz: madar_time::Tz, at: &str) -> Vec<String> {
         let mut report = till_report();
         report.opened_at = at.into();
         report.printed_at = at.into();
@@ -1745,6 +2021,7 @@ mod tests {
             created_at: at.into(),
             queued: false,
             teller_name: None,
+            sold_by_name: None,
             order_type: "dine_in".into(),
             customer_name: None,
             price_flagged: false,
@@ -1758,7 +2035,7 @@ mod tests {
         r.shaped
     }
 
-    fn printed_receipt(tz: chrono_tz::Tz, at: &str) -> Vec<String> {
+    fn printed_receipt(tz: madar_time::Tz, at: &str) -> Vec<String> {
         let mut rc = receipt();
         rc.created_at = at.into();
         let mut c = ctx();
@@ -1770,7 +2047,7 @@ mod tests {
 
     #[test]
     fn a_late_order_prints_the_next_calendar_day_everywhere() {
-        let cairo = chrono_tz::Africa::Cairo;
+        let cairo = crate::time_compat::testing::zone("Africa/Cairo");
         let receipt = printed_receipt(cairo, LATE);
         assert!(
             receipt.iter().any(|t| t == "13/09/2026 02:30 AM"),
@@ -1802,7 +2079,7 @@ mod tests {
 
     #[test]
     fn prints_follow_dst_transitions_in_the_branch_zone() {
-        let ny = chrono_tz::America::New_York;
+        let ny = crate::time_compat::testing::zone("America/New_York");
         // 2026-03-08 06:59 UTC = 01:59 EST; 07:00 UTC = 03:00 EDT (spring forward).
         assert!(printed_receipt(ny, "2026-03-08T06:59:00Z")
             .iter()
@@ -1814,7 +2091,7 @@ mod tests {
         let z = printed_till(ny, "2026-11-01T06:30:00Z");
         assert!(z.iter().any(|t| t == "#7  01:30 AM"), "{z:?}");
         // Cairo: 2026-04-23 21:59 UTC = 23:59 EET (last Friday of April); the clock then jumps to 01:00 EEST.
-        let cairo = chrono_tz::Africa::Cairo;
+        let cairo = crate::time_compat::testing::zone("Africa/Cairo");
         assert!(printed_receipt(cairo, "2026-04-23T21:59:00Z")
             .iter()
             .any(|t| t == "23/04/2026 11:59 PM"));
@@ -1826,7 +2103,9 @@ mod tests {
     // ── kitchen chit: raster, not raw text (Arabic/RTL must not garble) ───────
 
     fn kitchen_labels() -> KitchenChitLabels {
-        KitchenChitLabels { pickup: "Pickup".into(), dine_in: "Dine in".into(),
+        KitchenChitLabels {
+            pickup: "Pickup".into(),
+            dine_in: "Dine in".into(),
             heading: "المطبخ".into(),
             table: "طاولة".into(),
             note: "ملاحظة:".into(),
@@ -1836,7 +2115,8 @@ mod tests {
     }
 
     fn arabic_slip() -> KitchenSlip {
-        KitchenSlip { service_mode: None,
+        KitchenSlip {
+            service_mode: None,
             table_label: Some("طاولة ٤".into()),
             ticket_ref: Some("R-9".into()),
             at: "19:42".into(),
@@ -1862,7 +2142,10 @@ mod tests {
     #[test]
     fn an_arabic_kitchen_chit_rasters_without_panicking() {
         let bmp = render_kitchen_chit(&arabic_slip(), &kitchen_labels(), PRINT_WIDTH);
-        assert!(bmp.rows > 0 && !bmp.bytes.is_empty(), "a real bitmap, not empty");
+        assert!(
+            bmp.rows > 0 && !bmp.bytes.is_empty(),
+            "a real bitmap, not empty"
+        );
     }
 
     /// The kitchen chit's bytes are a RASTER image (the brand's raster
@@ -1950,7 +2233,7 @@ mod tests {
         s.table_label = None;
         s.ticket_ref = None;
         s.at = crate::timefmt::format_in(
-            chrono_tz::UTC,
+            crate::time_compat::testing::zone("UTC"),
             "2026-09-26T03:31:00Z",
             crate::timefmt::TimeStyle::Time,
             "ar",
@@ -1961,7 +2244,9 @@ mod tests {
 
     fn ar_chit_labels() -> KitchenChitLabels {
         let tr = |k: &str| crate::i18n::tr("ar", k);
-        KitchenChitLabels { pickup: "Pickup".into(), dine_in: "Dine in".into(),
+        KitchenChitLabels {
+            pickup: "Pickup".into(),
+            dine_in: "Dine in".into(),
             heading: tr("kitchen.chit_heading"),
             table: tr("kitchen.chit_table"),
             note: tr("kitchen.chit_note"),
@@ -2036,7 +2321,11 @@ mod tests {
                 r.build(&rc, &c, None);
                 let what = format!("{} @{roll}", c.labels.locale);
                 let n = r.shaped.len();
-                assert_eq!(r.shaped[n - 4], c.labels.thank_you, "{what}: the chit carries its own words");
+                assert_eq!(
+                    r.shaped[n - 4],
+                    c.labels.thank_you,
+                    "{what}: the chit carries its own words"
+                );
                 let ink = |t: &str| r.inked.iter().rev().find(|(s, _)| s == t).unwrap().1;
                 let (top, bottom) = (ink(&c.labels.thank_you).3, ink(TAGLINE_EN).1);
                 let w = r.canvas.w;
@@ -2045,9 +2334,19 @@ mod tests {
                     .filter(|&(x, y)| r.canvas.px[y * w + x] >= 128)
                     .map(|(x, _)| x)
                     .collect();
-                let (x0, x1) = (*cols.iter().min().unwrap() as i32, *cols.iter().max().unwrap() as i32 + 1);
-                assert!(((x0 + x1) / 2 - r.width / 2).abs() <= 2, "{what}: chit at x {x0}..{x1}");
-                assert!((x1 - x0 - r.sx(CHIT_W)).abs() <= 3, "{what}: chit {} dots wide", x1 - x0);
+                let (x0, x1) = (
+                    *cols.iter().min().unwrap() as i32,
+                    *cols.iter().max().unwrap() as i32 + 1,
+                );
+                assert!(
+                    ((x0 + x1) / 2 - r.width / 2).abs() <= 2,
+                    "{what}: chit at x {x0}..{x1}"
+                );
+                assert!(
+                    (x1 - x0 - r.sx(CHIT_W)).abs() <= 3,
+                    "{what}: chit {} dots wide",
+                    x1 - x0
+                );
             }
         }
     }
@@ -2063,15 +2362,25 @@ mod tests {
                 r.build(&rc, &c, None);
                 let what = format!("{} @{roll}", c.labels.locale);
                 let n = r.shaped.len();
-                assert_eq!(r.shaped[n - 3..], [TAGLINE_EN, TAGLINE_AR, GET_URL], "{what}");
+                assert_eq!(
+                    r.shaped[n - 3..],
+                    [TAGLINE_EN, TAGLINE_AR, GET_URL],
+                    "{what}"
+                );
                 let ink = |t: &str| r.inked.iter().rev().find(|(s, _)| s == t).unwrap().1;
                 for t in [TAGLINE_EN, TAGLINE_AR, GET_URL] {
                     let (x0, _, x1, _) = ink(t);
                     assert!(x0 >= 0 && x1 <= r.width, "{what}: {t} at x {x0}..{x1}");
-                    assert!(((x0 + x1) / 2 - r.width / 2).abs() <= r.sx(4), "{what}: {t} centred, x {x0}..{x1}");
+                    assert!(
+                        ((x0 + x1) / 2 - r.width / 2).abs() <= r.sx(4),
+                        "{what}: {t} centred, x {x0}..{x1}"
+                    );
                 }
                 let (above, below) = (ink(TAGLINE_AR).3, ink(GET_URL).1);
-                assert!(below - above >= 29 * r.sx(QR_MODULE), "{what}: QR room {above}..{below}");
+                assert!(
+                    below - above >= 29 * r.sx(QR_MODULE),
+                    "{what}: QR room {above}..{below}"
+                );
             }
         }
     }
@@ -2080,13 +2389,59 @@ mod tests {
     /// finder patterns in their corners (a mangled paste fails here).
     #[test]
     fn the_get_qr_is_29_modules_with_its_three_finders() {
-        assert!(GET_QR.iter().all(|r| r.len() == 29 && r.bytes().all(|b| b == b'#' || b == b'.')));
-        let finder = ["#######", "#.....#", "#.###.#", "#.###.#", "#.###.#", "#.....#", "#######"];
+        assert!(GET_QR
+            .iter()
+            .all(|r| r.len() == 29 && r.bytes().all(|b| b == b'#' || b == b'.')));
+        let finder = [
+            "#######", "#.....#", "#.###.#", "#.###.#", "#.###.#", "#.....#", "#######",
+        ];
         for (y0, x0) in [(0, 0), (0, 22), (22, 0)] {
             for (i, want) in finder.iter().enumerate() {
-                assert_eq!(&GET_QR[y0 + i][x0..x0 + 7], *want, "finder at ({x0}, {y0}) row {i}");
+                assert_eq!(
+                    &GET_QR[y0 + i][x0..x0 + 7],
+                    *want,
+                    "finder at ({x0}, {y0}) row {i}"
+                );
             }
         }
+    }
+
+    /// The order flow's tracking QR prints under its caption, after the
+    /// thank-you and above the stub; without an address nothing is added.
+    #[test]
+    fn the_order_tracking_qr_prints_under_its_caption() {
+        let mut with = ctx();
+        with.labels.track_url = Some(
+            "https://order.madar-pos.cloud/track/o/6b72c5aa-be72-5ea4-8b4e-8329fd06b76b".into(),
+        );
+        let mut r = Renderer::new(PRINT_WIDTH);
+        r.build(&receipt(), &with, None);
+        let caption = r
+            .shaped
+            .iter()
+            .position(|t| *t == with.labels.track_caption)
+            .expect("the caption is shaped");
+        let thanks = r
+            .shaped
+            .iter()
+            .position(|t| *t == with.labels.thank_you)
+            .unwrap();
+        assert!(caption > thanks, "the caption follows the thank-you");
+        let plain = render_receipt(&receipt(), &ctx(), None, PRINT_WIDTH).rows;
+        let tracked = render_receipt(&receipt(), &with, None, PRINT_WIDTH).rows;
+        let modules = crate::order_flow::qr_rows(with.labels.track_url.as_deref().unwrap())
+            .unwrap()
+            .len();
+        assert!(
+            tracked >= plain + (modules as u32) * (TRACK_QR_MODULE as u32),
+            "the paper grew by at least the code: {plain} -> {tracked} ({modules} modules)"
+        );
+        let mut no_caption = Renderer::new(PRINT_WIDTH);
+        no_caption.build(&receipt(), &ctx(), None);
+        assert!(
+            !no_caption.shaped.contains(&with.labels.track_caption),
+            "no address, no caption"
+        );
     }
 
     /// With the sub-toggle off, the chit still prints but nothing under it:
@@ -2097,13 +2452,20 @@ mod tests {
         off.labels.get_madar = false;
         let mut r = Renderer::new(PRINT_WIDTH);
         r.build(&receipt(), &off, None);
-        assert_eq!(r.shaped.last(), Some(&off.labels.thank_you), "nothing shaped after the thank-you");
+        assert_eq!(
+            r.shaped.last(),
+            Some(&off.labels.thank_you),
+            "nothing shaped after the thank-you"
+        );
         let on = render_receipt(&receipt(), &ctx(), None, PRINT_WIDTH).rows;
         let chit_only = render_receipt(&receipt(), &off, None, PRINT_WIDTH).rows;
         let mut none = ctx();
         none.labels.powered_by = None;
         let bare = render_receipt(&receipt(), &none, None, PRINT_WIDTH).rows;
-        assert!(bare < chit_only && chit_only < on, "{bare} < {chit_only} < {on}");
+        assert!(
+            bare < chit_only && chit_only < on,
+            "{bare} < {chit_only} < {on}"
+        );
     }
 
     /// Turned off in Settings, the receipt ends at the thank-you: no stub,
@@ -2123,13 +2485,21 @@ mod tests {
     fn an_arabic_kitchen_chit_prints_its_title_and_time_on_the_paper() {
         let labels = ar_chit_labels();
         let slip = ar_chit();
-        assert!(slip.at.contains('ص'), "the AR time is Arabic (RTL): {:?}", slip.at);
+        assert!(
+            slip.at.contains('ص'),
+            "the AR time is Arabic (RTL): {:?}",
+            slip.at
+        );
         let mut with_table = ar_chit();
         with_table.table_label = Some("٤".into());
         for roll in ROLLS {
             let mut r = Renderer::new(roll);
             r.build_kitchen_slip(&slip, &labels);
-            let want = [labels.heading.clone(), slip.at.clone(), "مريم عادل".to_string()];
+            let want = [
+                labels.heading.clone(),
+                slip.at.clone(),
+                "مريم عادل".to_string(),
+            ];
             assert_on_paper(&r, &want, "AR chit");
 
             let mut r = Renderer::new(roll);
@@ -2166,7 +2536,9 @@ mod tests {
         ];
         let mut c = ctx();
         c.labels.reference = crate::i18n::tr("en", "receipt.ref");
-        let chit_labels = KitchenChitLabels { pickup: "Pickup".into(), dine_in: "Dine in".into(),
+        let chit_labels = KitchenChitLabels {
+            pickup: "Pickup".into(),
+            dine_in: "Dine in".into(),
             heading: "KITCHEN".into(),
             table: "Table".into(),
             note: "Note:".into(),
@@ -2183,7 +2555,11 @@ mod tests {
             assert_on_paper(&r, &want, "EN receipt");
             let mut r = Renderer::new(roll);
             r.build_kitchen_slip(&slip, &chit_labels);
-            assert_on_paper(&r, &["KITCHEN".to_string(), "03:31 AM".to_string()], "EN chit");
+            assert_on_paper(
+                &r,
+                &["KITCHEN".to_string(), "03:31 AM".to_string()],
+                "EN chit",
+            );
         }
     }
 
@@ -2217,7 +2593,9 @@ mod tests {
     #[ignore]
     fn dump_print_proof() {
         use sha2::Digest;
-        let Ok(dir) = std::env::var("MADAR_PRINT_PROOF_DIR") else { return };
+        let Ok(dir) = std::env::var("MADAR_PRINT_PROOF_DIR") else {
+            return;
+        };
         std::fs::create_dir_all(&dir).unwrap();
         let mut sums = String::new();
         let mut save = |name: String, bmp: Bitmap| {
@@ -2231,7 +2609,10 @@ mod tests {
                 }
             }
             img.save(format!("{dir}/{name}.png")).unwrap();
-            let sum: String = sha2::Sha256::digest(&bmp.bytes).iter().map(|b| format!("{b:02x}")).collect();
+            let sum: String = sha2::Sha256::digest(&bmp.bytes)
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect();
             sums.push_str(&format!("{sum}  {name}\n"));
         };
         let mut en = receipt();
@@ -2251,6 +2632,8 @@ mod tests {
             note: "Note:".into(),
             recipe: "Recipe:".into(),
             steps: "Steps:".into(),
+            pickup: "Pickup".into(),
+            dine_in: "Dine in".into(),
         };
         let mut ar_report = till_report();
         ar_report.teller_name = "منى".into();
@@ -2258,13 +2641,34 @@ mod tests {
         ar_till.title = "تقرير إغلاق الخزينة".into();
         ar_till.locale = "ar".into();
         for roll in ROLLS {
-            save(format!("ar-receipt-{roll}"), render_receipt(&ar_receipt(), &ar_ctx(), None, roll));
-            save(format!("ar-chit-{roll}"), render_kitchen_chit(&ar_chit(), &ar_chit_labels(), roll));
-            save(format!("ar-zreport-{roll}"), render_till_report(&ar_report, "Store", "EGP", &ar_till, &[], roll));
-            save(format!("en-receipt-noref-{roll}"), render_receipt(&receipt(), &ctx(), None, roll));
-            save(format!("en-receipt-ref-{roll}"), render_receipt(&en, &en_ctx, None, roll));
-            save(format!("en-chit-{roll}"), render_kitchen_chit(&en_chit, &en_chit_labels, roll));
-            save(format!("en-zreport-{roll}"), render_till_report(&till_report(), "Store", "EGP", &till_labels(), &[], roll));
+            save(
+                format!("ar-receipt-{roll}"),
+                render_receipt(&ar_receipt(), &ar_ctx(), None, roll),
+            );
+            save(
+                format!("ar-chit-{roll}"),
+                render_kitchen_chit(&ar_chit(), &ar_chit_labels(), roll),
+            );
+            save(
+                format!("ar-zreport-{roll}"),
+                render_till_report(&ar_report, "Store", "EGP", &ar_till, &[], roll),
+            );
+            save(
+                format!("en-receipt-noref-{roll}"),
+                render_receipt(&receipt(), &ctx(), None, roll),
+            );
+            save(
+                format!("en-receipt-ref-{roll}"),
+                render_receipt(&en, &en_ctx, None, roll),
+            );
+            save(
+                format!("en-chit-{roll}"),
+                render_kitchen_chit(&en_chit, &en_chit_labels, roll),
+            );
+            save(
+                format!("en-zreport-{roll}"),
+                render_till_report(&till_report(), "Store", "EGP", &till_labels(), &[], roll),
+            );
         }
         std::fs::write(format!("{dir}/SHA256SUMS"), sums).unwrap();
     }

@@ -190,6 +190,14 @@ final opsMenuItemsProvider = FutureProvider.autoDispose
       return ref.watch(apiProvider).menu.listMenuItems(orgId: orgId);
     });
 
+/// [opsMenuItemsProvider] in the menu's order for this reader: by category,
+/// then A to Z by the name they read (`watchInMenuOrder`). The exclude list.
+final opsMenuItemsInOrderProvider = Provider.autoDispose
+    .family<AsyncValue<List<MenuItem>>, String>(
+      (ref, orgId) =>
+          watchInMenuOrder(ref, orgId, ref.watch(opsMenuItemsProvider(orgId))),
+    );
+
 /// The Items table's menu: `GET /menu-items?org_id&full=true`, raw
 /// `MenuItemFull`s (the generated `listMenuItems` decodes `MenuItem`, which
 /// drops the sizes the Price column reads). Pictures come from it too.

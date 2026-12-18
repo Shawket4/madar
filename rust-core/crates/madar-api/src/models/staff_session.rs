@@ -73,7 +73,7 @@ pub struct StaffSession {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub token_expires_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub token_expires_at: Option<Option<String>>,
     /// Their Madar account when they have one (a manager, a cashier). Manager acts in the app go through it.
     #[serde(
         rename = "user_id",

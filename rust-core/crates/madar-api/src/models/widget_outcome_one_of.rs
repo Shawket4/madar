@@ -15,8 +15,13 @@ use serde::{Deserialize, Serialize};
 pub struct WidgetOutcomeOneOf {
     #[serde(rename = "columns")]
     pub columns: Vec<models::Column>,
-    #[serde(rename = "facet_by", skip_serializing_if = "Option::is_none")]
-    pub facet_by: Option<String>,
+    #[serde(
+        rename = "facet_by",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub facet_by: Option<Option<String>>,
     #[serde(rename = "grain")]
     pub grain: models::Grain,
     #[serde(rename = "period")]
@@ -25,8 +30,13 @@ pub struct WidgetOutcomeOneOf {
     pub row_count: i32,
     #[serde(rename = "rows")]
     pub rows: Vec<std::collections::HashMap<String, serde_json::Value>>,
-    #[serde(rename = "title", skip_serializing_if = "Option::is_none")]
-    pub title: Option<String>,
+    #[serde(
+        rename = "title",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub title: Option<Option<String>>,
     #[serde(rename = "truncated")]
     pub truncated: bool,
     #[serde(rename = "viz")]

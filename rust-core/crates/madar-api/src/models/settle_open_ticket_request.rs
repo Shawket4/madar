@@ -106,6 +106,14 @@ pub struct SettleOpenTicketRequest {
         skip_serializing_if = "Option::is_none"
     )]
     pub live_approval: Option<Option<Box<models::ReplayApproval>>>,
+    /// The member's birthday gift on one line, named by `ticket_line_id`.
+    #[serde(
+        rename = "loyalty_birthday_gift",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub loyalty_birthday_gift: Option<Option<Box<models::LoyaltyGiftInput>>>,
     /// The member spending a balance on this settle, when rewards are applied.
     #[serde(
         rename = "loyalty_customer_id",
@@ -130,14 +138,38 @@ pub struct SettleOpenTicketRequest {
         skip_serializing_if = "Option::is_none"
     )]
     pub payment_splits: Option<Option<Vec<models::PaymentSplitInput>>>,
-    /// When the bill was paid, as the till says. An offline settle replayed later keeps its real time — it becomes the order's `created_at` and the ticket's `settled_at`, one instant on both rows. Absent means now; a future clock is refused.
+    /// The branch asks \"Who's serving?\" when each round is handed over, not at Charge: the till took the money with nobody named. The bill is credited round by round from the handovers' picks, now and as later rounds are handed over (`orders::serve_pick`); `sold_by` and `serve_split` are then ignored. Additive.
+    #[serde(
+        rename = "serve_at_handover",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub serve_at_handover: Option<Option<bool>>,
+    /// Who served what, when the bill is split across people: the same object as `serve_split` on an order, with each line named by `ticket_line_id` (`open_ticket_items.id`). A line that has gone since is left out and its units fall to `sold_by`. Attribution only, never a reason to refuse the settle. Additive.
+    #[serde(
+        rename = "serve_split",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub serve_split: Option<Option<Box<models::ServeSplitInput>>>,
+    /// When the bill was paid, as the till says. An offline settle replayed later keeps its real time — it becomes the order's `created_at` and the ticket's `settled_at`, one instant on both rows. Absent means now, and so does a stamp past the clock-skew tolerance into the future (a fast till clock): a paid bill is never refused over its clock.
     #[serde(
         rename = "settled_at",
         default,
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub settled_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub settled_at: Option<Option<String>>,
+    /// Who was picked as serving at checkout, on a branch that asks (`branches.serve_pick`: at Charge). Same rule as `sold_by` on an order: attribution only, never a reason to refuse the settle. Additive.
+    #[serde(
+        rename = "sold_by",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub sold_by: Option<Option<uuid::Uuid>>,
     #[serde(rename = "till_id")]
     pub till_id: uuid::Uuid,
     #[serde(
@@ -185,11 +217,15 @@ impl SettleOpenTicketRequest {
             discount_type: None,
             discount_value: None,
             live_approval: None,
+            loyalty_birthday_gift: None,
             loyalty_customer_id: None,
             loyalty_redemptions: None,
             payment_method,
             payment_splits: None,
+            serve_at_handover: None,
+            serve_split: None,
             settled_at: None,
+            sold_by: None,
             till_id,
             tip_amount: None,
             tip_payment_method: None,

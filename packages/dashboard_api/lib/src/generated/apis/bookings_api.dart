@@ -108,6 +108,9 @@ class BookingsApi {
     );
   }
 
+  /// Save a branch's booking rules. Needs `bookings.edit` and, at that branch,
+  /// `delivery.settings.edit` (owner and manager by default).
+  ///
   /// `PUT /bookings/settings` (put_booking_settings)
   Future<BookingSettings> putBookingSettings({
     required BookingSettings body,

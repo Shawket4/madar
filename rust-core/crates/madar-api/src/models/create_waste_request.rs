@@ -13,6 +13,14 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct CreateWasteRequest {
+    /// Client-minted idempotency key (sweep T4): the same save sent again with it is answered with the first answer, never recorded twice.
+    #[serde(
+        rename = "client_ref",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub client_ref: Option<Option<uuid::Uuid>>,
     #[serde(
         rename = "note",
         default,
@@ -32,6 +40,7 @@ pub struct CreateWasteRequest {
 impl CreateWasteRequest {
     pub fn new(org_ingredient_id: uuid::Uuid, quantity: f64, reason: String) -> CreateWasteRequest {
         CreateWasteRequest {
+            client_ref: None,
             note: None,
             org_ingredient_id,
             quantity,

@@ -6,6 +6,7 @@ part of '../models.dart';
 @immutable
 class GroupOut {
   const GroupOut({
+    this.amount,
     required this.effect,
     required this.id,
     required this.isActive,
@@ -26,6 +27,7 @@ class GroupOut {
   });
 
   factory GroupOut.fromJson(Map<String, Object?> json) => GroupOut(
+    amount: decObjectN(json['amount'], 'GroupOut.amount', GroupAmount.fromJson),
     effect: decString(json['effect'], 'GroupOut.effect'),
     id: decString(json['id'], 'GroupOut.id'),
     isActive: decBool(json['is_active'], 'GroupOut.is_active'),
@@ -59,6 +61,8 @@ class GroupOut {
       'GroupOut.swap_category_slug',
     ),
   );
+
+  final GroupAmount? amount;
 
   /// What choosing does: `none` | `adds` | `swaps`.
   final String effect;
@@ -101,6 +105,8 @@ class GroupOut {
   final Set<String> explicitNulls;
 
   Map<String, Object?> toJson() => <String, Object?>{
+    if (amount != null || explicitNulls.contains('amount'))
+      'amount': amount?.toJson(),
     'effect': effect,
     'id': id,
     'is_active': isActive,

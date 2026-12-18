@@ -59,7 +59,11 @@ impl MadarBridge {
 
     /// The close count against the expected drawer (`None` = not counted).
     #[frb(sync)]
-    pub fn close_count_check(&self, expected_minor: i64, counted_minor: Option<i64>) -> CloseCountCheck {
+    pub fn close_count_check(
+        &self,
+        expected_minor: i64,
+        counted_minor: Option<i64>,
+    ) -> CloseCountCheck {
         madar_core::till_views::close_count_check(expected_minor, counted_minor)
     }
 

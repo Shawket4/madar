@@ -14,19 +14,15 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct CreatePeriodRequest {
     #[serde(rename = "end_date")]
-    pub end_date: chrono::NaiveDate,
+    pub end_date: String,
     #[serde(rename = "name")]
     pub name: String,
     #[serde(rename = "start_date")]
-    pub start_date: chrono::NaiveDate,
+    pub start_date: String,
 }
 
 impl CreatePeriodRequest {
-    pub fn new(
-        end_date: chrono::NaiveDate,
-        name: String,
-        start_date: chrono::NaiveDate,
-    ) -> CreatePeriodRequest {
+    pub fn new(end_date: String, name: String, start_date: String) -> CreatePeriodRequest {
         CreatePeriodRequest {
             end_date,
             name,

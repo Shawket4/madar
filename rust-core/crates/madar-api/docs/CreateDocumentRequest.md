@@ -4,7 +4,7 @@
 
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
-**expires_on** | Option<**chrono::NaiveDate**> |  | [optional]
+**expires_on** | Option<**String**> |  | [optional]
 **file_url** | **String** | A path returned by the existing `/uploads` endpoints. | 
 **kind** | Option<**String**> |  | [optional]
 **title** | **String** |  | 

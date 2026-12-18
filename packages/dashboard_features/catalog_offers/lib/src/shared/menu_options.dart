@@ -1,7 +1,8 @@
 /// What the combo editor, the deal dialog and the lists' name columns pick
 /// from (the web's `use-menu-options.ts`): the org's sellable items (never a
 /// combo, never a deleted item) with their active sizes cheapest first, the
-/// categories and the branches, each by its name in the active language.
+/// categories and the branches, each by its name in the active language. The
+/// items are in the menu's order: by category, then A to Z (`inMenuOrder`).
 ///
 /// The items come from `GET /menu-items?full=true`, whose `all_sizes` keeps a
 /// single-price item's synthetic `one_size` row. The generated
@@ -164,26 +165,42 @@ final menuOptionsProvider = Provider.autoDispose<MenuOptions>((ref) {
   final cats = ref.watch(offersCategoriesProvider).value ?? const [];
   final branches = ref.watch(branchesProvider).value ?? const [];
 
+  // The menu's order for this reader: by category, then A to Z by the name
+  // they read (madar-shared's rule through the bridge; the server's order is
+  // the English reader's).
+  final sellable = inMenuOrder(
+    [
+      for (final m in full)
+        if (m.kind != 'combo' && m.deletedAt == null) m,
+    ],
+    categories: cats,
+    locale: lang,
+    row: (m) => (
+      id: m.id,
+      name: m.name,
+      nameTranslations: m.nameTranslations,
+      categoryId: m.categoryId,
+    ),
+  );
   final items = <ItemOption>[
-    for (final m in full)
-      if (m.kind != 'combo' && m.deletedAt == null)
-        ItemOption(
-          id: m.id,
-          name: translatedName(m.name, m.nameTranslations, lang),
-          categoryId: m.categoryId,
-          isActive: m.isActive,
-          sizes: () {
-            final rows = (m.allSizes?.isNotEmpty ?? false)
-                ? m.allSizes!
-                : m.sizes;
-            final sizes = [
-              for (final s in rows)
-                if (s.isActive) SizeOption(s.label, s.priceOverride),
-            ]..sort((a, b) => a.price.compareTo(b.price));
-            return sizes.isEmpty ? [SizeOption(oneSize, m.basePrice)] : sizes;
-          }(),
-        ),
-  ]..sort((a, b) => compareNames(a.name, b.name));
+    for (final m in sellable)
+      ItemOption(
+        id: m.id,
+        name: translatedName(m.name, m.nameTranslations, lang),
+        categoryId: m.categoryId,
+        isActive: m.isActive,
+        sizes: () {
+          final rows = (m.allSizes?.isNotEmpty ?? false)
+              ? m.allSizes!
+              : m.sizes;
+          final sizes = [
+            for (final s in rows)
+              if (s.isActive) SizeOption(s.label, s.priceOverride),
+          ]..sort((a, b) => a.price.compareTo(b.price));
+          return sizes.isEmpty ? [SizeOption(oneSize, m.basePrice)] : sizes;
+        }(),
+      ),
+  ];
 
   return MenuOptions(
     items: items,

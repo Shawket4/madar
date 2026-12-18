@@ -1,34 +1,32 @@
 import 'dart:async';
 
+import 'package:app_core/src/connection/connection_provider.dart';
 import 'package:app_core/src/providers.dart';
 import 'package:app_core/src/table_changes.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// A PERSON's pull to refresh on a board (the Queue, Orders, Bills, the
-/// Till): the connection re-checked, the outbox sent and the server's
+/// Till): the connection re-checked (through the one connection state, so
+/// it joins a check already running), the outbox sent and the server's
 /// changes pulled — the core's manual sync, `POST /sync/pull` — so the
 /// board's own re-read that follows answers from current local rows.
 ///
 /// The network rule (CLAUDE.md) allows this because a person asked for it:
-/// no tick, pulse, table change or timer may call it. Offline is not an
-/// error: the pull does nothing, the board re-reads what the device holds,
-/// and the top bar's pill (re-read by the pulse) says offline.
+/// no tick, table change or timer may call it. Offline is not an error: the
+/// pull does nothing, the board re-reads what the device holds, and the top
+/// bar's pill (the connection state, re-read here) says offline.
 ///
 /// A provider so a test can count pulls without a core behind it.
 final pullFromServerProvider = Provider<Future<void> Function()>((ref) {
   return () async {
-    final bridge = ref.read(bridgeProvider);
+    final connection = ref.read(tillConnectionProvider.notifier);
+    await connection.checkNow();
     try {
-      await bridge.refreshConnectivity();
-    } on Object {
-      // The sync below answers offline on its own.
-    }
-    try {
-      await bridge.syncNow();
+      await ref.read(bridgeProvider).syncNow();
     } on Object {
       // Offline or refused: the board still re-reads what is here.
     }
-    ref.read(connectivityPulseProvider.notifier).pulse();
+    connection.sample();
   };
 });
 
@@ -53,6 +51,7 @@ const List<String> boardTables = [
   CoreTables.bookings,
   CoreTables.floor,
   CoreTables.sync,
+  CoreTables.customers,
 ];
 
 /// Re-reads every board from local rows when the app comes back to the

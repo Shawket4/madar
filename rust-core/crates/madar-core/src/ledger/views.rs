@@ -6,22 +6,31 @@
 //! Sync state is read from the outbox, never stored on the row: a row a
 //! pending/inflight op holds is `queued`, a row a dead op holds is `failed`.
 
-
+use madar_time::ext::*;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Value};
 
 use super::report::{self, Method, TillFigures};
 use super::{i, s, T_ORDER, T_REFUND};
 use crate::error::CoreResult;
-use crate::orders::{OrderRefundsView, OrderSummaryView, RefundLineView, RefundView, TillRefundsView};
+use crate::orders::{
+    OrderRefundsView, OrderSummaryView, RefundLineView, RefundView, TillRefundsView,
+};
 use crate::store::Store;
-use crate::till::{self, CashMovementView, TillReportCashLine, TillReportPaymentLine, TillReportView, TillSummaryView};
+use crate::till::{
+    self, CashMovementView, TillReportCashLine, TillReportPaymentLine, TillReportView,
+    TillSummaryView,
+};
 
 /// The org payment methods as the till report needs them: the changefeed's
 /// rows when the branch has them (they carry `created_at`), else the cached
 /// catalogue.
 pub(crate) fn payment_method_rows(store: &Store) -> Vec<Method> {
-    let raw = store.kv_get(crate::menu::K_PAYMENT_METHODS).ok().flatten().unwrap_or_default();
+    let raw = store
+        .kv_get(crate::menu::K_PAYMENT_METHODS)
+        .ok()
+        .flatten()
+        .unwrap_or_default();
     serde_json::from_str::<Vec<Value>>(&raw)
         .unwrap_or_default()
         .iter()
@@ -35,7 +44,9 @@ fn op_state(conn: &Connection, ty: &str, key: &str) -> CoreResult<Option<&'stati
         let mut st = conn.prepare(
             "SELECT status FROM outbox WHERE entity_type=?1 AND entity_id=?2 AND status IN ('pending','inflight','dead')",
         )?;
-        let v = st.query_map(params![ty, key], |r| r.get(0))?.collect::<Result<Vec<_>, _>>()?;
+        let v = st
+            .query_map(params![ty, key], |r| r.get(0))?
+            .collect::<Result<Vec<_>, _>>()?;
         v
     };
     Ok(if statuses.iter().any(|s| s == "dead") {
@@ -62,7 +73,12 @@ fn create_state(conn: &Connection, key: &str) -> CoreResult<Option<&'static str>
     Ok(status.map(|s| if s == "dead" { "failed" } else { "queued" }))
 }
 
-fn order_summary(conn: &Connection, okey: &str, server_id: Option<String>, v: &Value) -> CoreResult<OrderSummaryView> {
+fn order_summary(
+    conn: &Connection,
+    okey: &str,
+    server_id: Option<String>,
+    v: &Value,
+) -> CoreResult<OrderSummaryView> {
     let unsent = create_state(conn, okey)?;
     let status = s(v, "status").unwrap_or("completed");
     let order_number = v.get("order_number").and_then(Value::as_i64);
@@ -70,7 +86,11 @@ fn order_summary(conn: &Connection, okey: &str, server_id: Option<String>, v: &V
         // A synced sale is named by its server id (void, refund and detail take
         // it); a queued one by its client key until the server answers.
         id: server_id.unwrap_or_else(|| okey.to_string()),
-        order_number: if unsent.is_some() { None } else { order_number.map(|n| n as i32) },
+        order_number: if unsent.is_some() {
+            None
+        } else {
+            order_number.map(|n| n as i32)
+        },
         subtotal_minor: i(v, "subtotal"),
         tax_minor: i(v, "tax_amount"),
         total_minor: i(v, "total_amount"),
@@ -82,10 +102,22 @@ fn order_summary(conn: &Connection, okey: &str, server_id: Option<String>, v: &V
         },
         created_at: s(v, "created_at").unwrap_or("").to_string(),
         queued: unsent.is_some(),
-        teller_name: if unsent.is_some() { None } else { s(v, "teller_name").map(str::to_string) },
+        teller_name: if unsent.is_some() {
+            None
+        } else {
+            s(v, "teller_name").map(str::to_string)
+        },
+        // The picked person is this device's own word for a queued sale too.
+        // A sale split across people names them all, largest share first.
+        sold_by_name: crate::serve_split::names_of_row(v)
+            .map(|names| crate::serve_split::name_list_auto(&names))
+            .or_else(|| s(v, "sold_by_name").map(str::to_string)),
         order_type: s(v, "order_type").unwrap_or("takeaway").to_string(),
         customer_name: s(v, "customer_name").map(str::to_string),
-        price_flagged: v.get("price_flagged").and_then(Value::as_bool).unwrap_or(false),
+        price_flagged: v
+            .get("price_flagged")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
         order_ref: s(v, "order_ref").map(str::to_string),
         display_number: crate::checkout::server_display_number(
             s(v, "display_number"),
@@ -98,8 +130,8 @@ fn order_summary(conn: &Connection, okey: &str, server_id: Option<String>, v: &V
 
 fn sort_newest_first(rows: &mut [OrderSummaryView]) {
     rows.sort_by(|a, b| {
-        let ta = chrono::DateTime::parse_from_rfc3339(&a.created_at).ok();
-        let tb = chrono::DateTime::parse_from_rfc3339(&b.created_at).ok();
+        let ta = madar_time::wire::parse_rfc3339(&a.created_at);
+        let tb = madar_time::wire::parse_rfc3339(&b.created_at);
         tb.cmp(&ta).then_with(|| b.id.cmp(&a.id))
     });
 }
@@ -108,7 +140,8 @@ fn sort_newest_first(rows: &mut [OrderSummaryView]) {
 pub(crate) fn till_orders(store: &Store, till_id: &str) -> CoreResult<Vec<OrderSummaryView>> {
     store.with_conn(|c| {
         let rows: Vec<(String, Option<String>, String)> = {
-            let mut st = c.prepare("SELECT okey, server_id, raw FROM ledger_orders WHERE till_id=?1")?;
+            let mut st =
+                c.prepare("SELECT okey, server_id, raw FROM ledger_orders WHERE till_id=?1")?;
             let v = st
                 .query_map([till_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
                 .collect::<Result<Vec<_>, _>>()?;
@@ -154,13 +187,15 @@ pub(crate) fn unsent_orders(store: &Store) -> CoreResult<Vec<OrderSummaryView>> 
 pub(crate) fn cash_movements(store: &Store, till_id: &str) -> CoreResult<Vec<CashMovementView>> {
     store.with_conn(|c| {
         let mut st = c.prepare("SELECT ckey, raw FROM ledger_cash WHERE till_id=?1")?;
-        let rows: Vec<(String, String)> =
-            st.query_map([till_id], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<Vec<_>, _>>()?;
+        let rows: Vec<(String, String)> = st
+            .query_map([till_id], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<Result<Vec<_>, _>>()?;
         let mut out: Vec<CashMovementView> = rows
             .into_iter()
             .map(|(ckey, raw)| {
                 let v: Value = serde_json::from_str(&raw).unwrap_or(Value::Null);
                 let amount = i(&v, "amount");
+                let (payout_type, payout_item_name) = crate::pay_out::current_label(c, &v);
                 CashMovementView {
                     // The client_ref (the key) is the movement's identity across
                     // the boundary, as `till::cash_movement_view` has it.
@@ -170,12 +205,14 @@ pub(crate) fn cash_movements(store: &Store, till_id: &str) -> CoreResult<Vec<Cas
                     note: s(&v, "note").unwrap_or("").to_string(),
                     moved_by_name: s(&v, "moved_by_name").unwrap_or("").to_string(),
                     created_at: s(&v, "created_at").unwrap_or("").to_string(),
+                    payout_type,
+                    payout_item_name,
                 }
             })
             .collect();
         out.sort_by(|a, b| {
-            let ta = chrono::DateTime::parse_from_rfc3339(&a.created_at).ok();
-            let tb = chrono::DateTime::parse_from_rfc3339(&b.created_at).ok();
+            let ta = madar_time::wire::parse_rfc3339(&a.created_at);
+            let tb = madar_time::wire::parse_rfc3339(&b.created_at);
             ta.cmp(&tb).then_with(|| a.id.cmp(&b.id))
         });
         Ok(out)
@@ -186,8 +223,12 @@ pub(crate) fn cash_movements(store: &Store, till_id: &str) -> CoreResult<Vec<Cas
 pub(crate) fn till_complete(store: &Store, till_id: &str) -> bool {
     store
         .with_conn(|c| {
-            Ok(c.query_row("SELECT complete FROM ledger_tills WHERE id=?1", [till_id], |r| r.get::<_, i64>(0))
-                .optional()?)
+            Ok(c.query_row(
+                "SELECT complete FROM ledger_tills WHERE id=?1",
+                [till_id],
+                |r| r.get::<_, i64>(0),
+            )
+            .optional()?)
         })
         .ok()
         .flatten()
@@ -200,14 +241,22 @@ pub(crate) fn figures(store: &Store, till_id: &str) -> CoreResult<Option<TillFig
     store.with_conn(|c| report::compute(c, till_id, &methods))
 }
 
-fn reconciliation_of(v: &Value, label: &dyn Fn(&str) -> String) -> Vec<till::ReconciliationLineView> {
+fn reconciliation_of(
+    v: &Value,
+    label: &dyn Fn(&str) -> String,
+) -> Vec<till::ReconciliationLineView> {
     v.get("reconciliation")
-        .and_then(|l| serde_json::from_value::<Vec<madar_api::models::TillReconciliationLine>>(l.clone()).ok())
+        .and_then(|l| {
+            serde_json::from_value::<Vec<madar_api::models::TillReconciliationLine>>(l.clone()).ok()
+        })
         .map(|lines| till::reconciliation_lines_from_api(&lines, label))
         .unwrap_or_default()
 }
 
-fn order_number_range(store: &Store, till_id: &str) -> CoreResult<(Option<i64>, Option<i64>, Option<String>)> {
+fn order_number_range(
+    store: &Store,
+    till_id: &str,
+) -> CoreResult<(Option<i64>, Option<i64>, Option<String>)> {
     // Columns kept by `write_row`: parsing every sale's JSON here was most of a
     // 34k-sale report. `MAX(device_code)` compares bytes, as the server's C collation.
     store.with_conn(|c| {
@@ -222,7 +271,11 @@ fn order_number_range(store: &Store, till_id: &str) -> CoreResult<(Option<i64>, 
 /// The Z report for a till whose ledger is complete on this device, computed
 /// here. `None` for a till the device does not hold completely (the caller
 /// uses the server's report for those).
-pub(crate) fn till_report(store: &Store, till_id: &str, label: &dyn Fn(&str) -> String) -> CoreResult<Option<TillReportView>> {
+pub(crate) fn till_report(
+    store: &Store,
+    till_id: &str,
+    label: &dyn Fn(&str) -> String,
+) -> CoreResult<Option<TillReportView>> {
     if !till_complete(store, till_id) {
         return Ok(None);
     }
@@ -232,8 +285,14 @@ pub(crate) fn till_report(store: &Store, till_id: &str, label: &dyn Fn(&str) -> 
 /// What a till's rows on this device add up to, held completely or not
 /// (`None` when the device has no row for the till at all). For a till not
 /// held completely this is what is known so far, never the server's figure.
-pub(crate) fn till_report_rows(store: &Store, till_id: &str, label: &dyn Fn(&str) -> String) -> CoreResult<Option<TillReportView>> {
-    let Some(f) = figures(store, till_id)? else { return Ok(None) };
+pub(crate) fn till_report_rows(
+    store: &Store,
+    till_id: &str,
+    label: &dyn Fn(&str) -> String,
+) -> CoreResult<Option<TillReportView>> {
+    let Some(f) = figures(store, till_id)? else {
+        return Ok(None);
+    };
     let t = &f.till;
     let (first, last, range_code) = order_number_range(store, till_id)?;
     let mut reconciliation = reconciliation_of(t, label);
@@ -251,7 +310,7 @@ pub(crate) fn till_report_rows(store: &Store, till_id: &str, label: &dyn Fn(&str
         teller_name: s(t, "teller_name").unwrap_or("").to_string(),
         opened_at: s(t, "opened_at").unwrap_or("").to_string(),
         closed_at: s(t, "closed_at").map(str::to_string),
-        printed_at: chrono::Utc::now().to_rfc3339(),
+        printed_at: madar_time::OffsetDateTime::now_utc().rfc3339(),
         is_open: s(t, "status") == Some("open"),
         expected_cash_minor: f.expected_cash,
         opening_cash_minor: i(t, "opening_cash"),
@@ -286,11 +345,17 @@ pub(crate) fn till_report_rows(store: &Store, till_id: &str, label: &dyn Fn(&str
         cash_movements: f
             .cash_movements
             .iter()
-            .map(|m| TillReportCashLine {
-                amount_minor: m.amount,
-                note: m.note.clone(),
-                moved_by_name: m.moved_by_name.clone(),
-                created_at: m.created_at.clone(),
+            .map(|m| {
+                let (payout_type, payout_item_name) =
+                    f.payout_labels.get(&m.id).cloned().unwrap_or_default();
+                TillReportCashLine {
+                    amount_minor: m.amount,
+                    note: m.note.clone(),
+                    moved_by_name: m.moved_by_name.clone(),
+                    created_at: m.created_at.clone(),
+                    payout_type,
+                    payout_item_name,
+                }
             })
             .collect(),
         // Computed HERE, from the rows: never the server's figures. A report the
@@ -306,13 +371,41 @@ pub(crate) fn till_report_rows(store: &Store, till_id: &str, label: &dyn Fn(&str
         held_orders_left_open_total_minor: opt_i("held_orders_left_open_total"),
         opened_while_another_open: flag("opened_while_another_open"),
         verification: s(t, "verification").unwrap_or("legacy").to_string(),
-        spot_views: f.spot_views.iter().map(crate::cash_spot::line_view).collect(),
+        spot_views: f
+            .spot_views
+            .iter()
+            .map(crate::cash_spot::line_view)
+            .collect(),
+        // Named from the device's teller rows; someone it holds no row for
+        // (removed since) reads as "—".
+        by_person: store.with_conn(|c| {
+            Ok(f.by_person
+                .iter()
+                .map(|p| till::TillPersonLineView {
+                    person_id: p.person_id.clone(),
+                    name: p
+                        .person_id
+                        .as_deref()
+                        .and_then(|id| crate::teller_pick::name_from_rows(c, id))
+                        .unwrap_or_else(|| till::UNKNOWN_PERSON.to_string()),
+                    order_count: p.order_count,
+                    total_minor: p.total,
+                    tips_minor: p.tips,
+                })
+                .collect())
+        })?,
     }))
 }
 
 /// The close screen's per-method lines (the cash line carries the drawer).
-pub(crate) fn close_methods(store: &Store, till_id: &str, label: &dyn Fn(&str) -> String) -> CoreResult<Option<(i64, Vec<till::CloseTillMethodView>, bool)>> {
-    let Some(f) = figures(store, till_id)? else { return Ok(None) };
+pub(crate) fn close_methods(
+    store: &Store,
+    till_id: &str,
+    label: &dyn Fn(&str) -> String,
+) -> CoreResult<Option<(i64, Vec<till::CloseTillMethodView>, bool)>> {
+    let Some(f) = figures(store, till_id)? else {
+        return Ok(None);
+    };
     let methods = f
         .close_methods
         .iter()
@@ -324,7 +417,11 @@ pub(crate) fn close_methods(store: &Store, till_id: &str, label: &dyn Fn(&str) -
             order_count: m.order_count,
         })
         .collect();
-    Ok(Some((f.expected_cash, methods, f.unsynced == 0 && f.unconfirmed == 0)))
+    Ok(Some((
+        f.expected_cash,
+        methods,
+        f.unsynced == 0 && f.unconfirmed == 0,
+    )))
 }
 
 /// Tills OTHER than `till_id` open at `branch` according to this device's rows.
@@ -341,23 +438,31 @@ pub(crate) fn other_open_tills(store: &Store, branch: &str, till_id: &str) -> Co
 /// Past tills at `branch`, newest first.
 pub(crate) fn tills(store: &Store, branch: &str) -> CoreResult<Vec<TillSummaryView>> {
     store.with_conn(|c| {
-        let mut st = c.prepare("SELECT raw FROM ledger_tills WHERE branch_id=?1 OR branch_id=''")?;
-        let rows: Vec<String> = st.query_map([branch], |r| r.get(0))?.collect::<Result<Vec<_>, _>>()?;
+        let mut st =
+            c.prepare("SELECT raw FROM ledger_tills WHERE branch_id=?1 OR branch_id=''")?;
+        let rows: Vec<String> = st
+            .query_map([branch], |r| r.get(0))?
+            .collect::<Result<Vec<_>, _>>()?;
         let mut out: Vec<TillSummaryView> = rows
             .iter()
             .filter_map(|raw| serde_json::from_str::<till::TillRecord>(raw).ok())
             .map(|t| till::till_summary_view(&t))
             .collect();
         out.sort_by(|a, b| {
-            let ta = chrono::DateTime::parse_from_rfc3339(&a.opened_at).ok();
-            let tb = chrono::DateTime::parse_from_rfc3339(&b.opened_at).ok();
+            let ta = madar_time::wire::parse_rfc3339(&a.opened_at);
+            let tb = madar_time::wire::parse_rfc3339(&b.opened_at);
             tb.cmp(&ta).then_with(|| b.id.cmp(&a.id))
         });
         Ok(out)
     })
 }
 
-fn refund_view(conn: &Connection, rkey: &str, server_id: Option<String>, v: &Value) -> CoreResult<RefundView> {
+fn refund_view(
+    conn: &Connection,
+    rkey: &str,
+    server_id: Option<String>,
+    v: &Value,
+) -> CoreResult<RefundView> {
     Ok(RefundView {
         id: server_id.unwrap_or_else(|| rkey.to_string()),
         order_id: s(v, "order_id").unwrap_or("").to_string(),
@@ -365,7 +470,9 @@ fn refund_view(conn: &Connection, rkey: &str, server_id: Option<String>, v: &Val
         method: s(v, "method").unwrap_or("").to_string(),
         is_cash: v.get("is_cash").and_then(Value::as_bool).unwrap_or(false),
         reason: s(v, "reason").unwrap_or("").to_string(),
-        note: s(v, "note").map(str::to_string).filter(|n| !n.trim().is_empty()),
+        note: s(v, "note")
+            .map(str::to_string)
+            .filter(|n| !n.trim().is_empty()),
         issued_at: s(v, "issued_at").unwrap_or("").to_string(),
         issued_by_name: s(v, "issued_by_name").unwrap_or("").to_string(),
         lines: v
@@ -376,7 +483,7 @@ fn refund_view(conn: &Connection, rkey: &str, server_id: Option<String>, v: &Val
                     .map(|l| RefundLineView {
                         order_item_id: s(l, "order_item_id").unwrap_or("").to_string(),
                         item_name: s(l, "item_name").unwrap_or("").to_string(),
-                        qty: i(l, "quantity") as i32,
+                        qty: crate::till::saturating_i32(i(l, "quantity")),
                         amount_minor: i(l, "amount"),
                         restocked: l.get("restock").and_then(Value::as_bool).unwrap_or(false),
                     })
@@ -389,8 +496,12 @@ fn refund_view(conn: &Connection, rkey: &str, server_id: Option<String>, v: &Val
 
 fn refunds_where(conn: &Connection, clause: &str, arg: &str) -> CoreResult<Vec<RefundView>> {
     let rows: Vec<(String, Option<String>, String)> = {
-        let mut st = conn.prepare(&format!("SELECT rkey, server_id, raw FROM ledger_refunds WHERE {clause}"))?;
-        let v = st.query_map([arg], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<Result<Vec<_>, _>>()?;
+        let mut st = conn.prepare(&format!(
+            "SELECT rkey, server_id, raw FROM ledger_refunds WHERE {clause}"
+        ))?;
+        let v = st
+            .query_map([arg], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+            .collect::<Result<Vec<_>, _>>()?;
         v
     };
     let mut out = Vec::new();
@@ -404,7 +515,10 @@ fn refunds_where(conn: &Connection, clause: &str, arg: &str) -> CoreResult<Vec<R
 
 /// Everything given back from a till's drawer.
 fn issued_instant(r: &RefundView) -> i64 {
-    chrono::DateTime::parse_from_rfc3339(&r.issued_at).map(|d| d.timestamp_micros()).unwrap_or(i64::MIN)
+    // chrono's `timestamp_micros()`: whole microseconds, rounded down.
+    madar_time::wire::parse_rfc3339(&r.issued_at)
+        .and_then(|d| i64::try_from(d.unix_timestamp_nanos().div_euclid(1000)).ok())
+        .unwrap_or(i64::MIN)
 }
 
 pub(crate) fn till_refunds(store: &Store, till_id: &str) -> CoreResult<TillRefundsView> {
@@ -416,7 +530,11 @@ pub(crate) fn till_refunds(store: &Store, till_id: &str) -> CoreResult<TillRefun
             till_id: till_id.to_string(),
             refund_count: refunds.len() as i64,
             refunded_minor: refunds.iter().map(|r| r.amount_minor).sum(),
-            refunded_cash_minor: refunds.iter().filter(|r| r.is_cash).map(|r| r.amount_minor).sum(),
+            refunded_cash_minor: refunds
+                .iter()
+                .filter(|r| r.is_cash)
+                .map(|r| r.amount_minor)
+                .sum(),
             refunds,
         })
     })
@@ -458,20 +576,28 @@ pub(crate) fn order_refunds(store: &Store, order_id: &str) -> CoreResult<Option<
 
 /// A sale's full record for detail and reprint: the stored server record, or
 /// the ledger row when it carries its lines.
-pub(crate) fn order_full(store: &Store, order_id: &str) -> CoreResult<Option<madar_api::models::OrderFull>> {
-    let (detail, row): (Option<String>, Option<(Option<String>, String)>) = store.with_conn(|c| {
-        let detail = c
-            .query_row("SELECT raw FROM order_details WHERE order_id=?1", [order_id], |r| r.get(0))
-            .optional()?;
-        let row = c
+pub(crate) fn order_full(
+    store: &Store,
+    order_id: &str,
+) -> CoreResult<Option<madar_api::models::OrderFull>> {
+    let (detail, row): (Option<String>, Option<(Option<String>, String)>) =
+        store.with_conn(|c| {
+            let detail = c
+                .query_row(
+                    "SELECT raw FROM order_details WHERE order_id=?1",
+                    [order_id],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            let row = c
             .query_row(
                 "SELECT server_id, raw FROM ledger_orders WHERE server_id=?1 OR okey=?1 LIMIT 1",
                 [order_id],
                 |r| Ok((r.get(0)?, r.get(1)?)),
             )
             .optional()?;
-        Ok((detail, row))
-    })?;
+            Ok((detail, row))
+        })?;
     if let Some(raw) = detail {
         if let Some(full) = decode_order_full(&serde_json::from_str(&raw).unwrap_or(Value::Null)) {
             return Ok(Some(full));
@@ -479,7 +605,11 @@ pub(crate) fn order_full(store: &Store, order_id: &str) -> CoreResult<Option<mad
     }
     if let Some((Some(_server_id), raw)) = row {
         let v: Value = serde_json::from_str(&raw).unwrap_or(Value::Null);
-        if v.get("items").and_then(Value::as_array).map(|a| !a.is_empty()).unwrap_or(false) {
+        if v.get("items")
+            .and_then(Value::as_array)
+            .map(|a| !a.is_empty())
+            .unwrap_or(false)
+        {
             return Ok(decode_order_full(&v));
         }
     }
@@ -495,6 +625,11 @@ pub(crate) fn decode_order_full(v: &Value) -> Option<madar_api::models::OrderFul
             if it.get("cost_missing").is_none() {
                 it["cost_missing"] = json!(true);
             }
+            // The feed leaves the stock snapshot out too; without it the whole
+            // sale failed to decode and read as "not on this device" offline.
+            if it.get("deductions_snapshot").is_none() {
+                it["deductions_snapshot"] = json!([]);
+            }
             for group in ["addons", "optionals"] {
                 if it.get(group).is_none() {
                     it[group] = json!([]);
@@ -505,8 +640,14 @@ pub(crate) fn decode_order_full(v: &Value) -> Option<madar_api::models::OrderFul
             }
         }
     }
-    for (k, d) in [("delivery_fee", json!(0)), ("discount_amount", json!(0)), ("discount_value", json!(0)),
-                   ("order_type", json!("takeaway")), ("payment_legs", json!([])), ("items", json!([]))] {
+    for (k, d) in [
+        ("delivery_fee", json!(0)),
+        ("discount_amount", json!(0)),
+        ("discount_value", json!(0)),
+        ("order_type", json!("takeaway")),
+        ("payment_legs", json!([])),
+        ("items", json!([])),
+    ] {
         if v.get(k).map(Value::is_null).unwrap_or(true) {
             v[k] = d;
         }
@@ -524,7 +665,9 @@ pub(crate) fn decode_order_full(v: &Value) -> Option<madar_api::models::OrderFul
 pub(crate) fn store_fetched_orders(store: &Store, rows: &[Value]) -> CoreResult<()> {
     store.with_tx_touch(|tx, touched| {
         for v in rows {
-            let Some(key) = super::key_of(T_ORDER, v) else { continue };
+            let Some(key) = super::key_of(T_ORDER, v) else {
+                continue;
+            };
             // The sale this list row IS — rung here and acked, fed, or fetched
             // before — under whatever key it lives (§7).
             let key = super::resolve_key(tx, T_ORDER, v, &key)?;
@@ -549,7 +692,7 @@ pub(crate) fn store_fetched_orders(store: &Store, rows: &[Value]) -> CoreResult<
 /// closed till of the last two days whose reconciliation is not clean (awaiting
 /// review or disagreed) — newest first, at most 20.
 pub(crate) fn tills_to_check(store: &Store) -> CoreResult<Vec<String>> {
-    let since = (chrono::Utc::now() - chrono::Duration::hours(48)).to_rfc3339();
+    let since = (madar_time::OffsetDateTime::now_utc() - madar_time::Duration::hours(48)).rfc3339();
     store.with_conn(|c| {
         let mut st = c.prepare(
             "SELECT id FROM ledger_tills
@@ -585,13 +728,20 @@ pub(crate) fn newest_seq(store: &Store, till_id: &str) -> CoreResult<i64> {
 /// this till (no row of it newer than `as_of_seq`), and nothing of the till is
 /// still on its way or unconfirmed. Then the two can only differ by a bug in one
 /// of them — and the server is the authority.
-pub(crate) fn server_authority(store: &Store, till_id: &str) -> CoreResult<Option<madar_api::models::TillReportResponse>> {
-    let Some(report) = stored_till_report(store, till_id) else { return Ok(None) };
+pub(crate) fn server_authority(
+    store: &Store,
+    till_id: &str,
+) -> CoreResult<Option<madar_api::models::TillReportResponse>> {
+    let Some(report) = stored_till_report(store, till_id) else {
+        return Ok(None);
+    };
     let as_of = report.as_of_seq.unwrap_or(0);
     if as_of <= 0 {
         return Ok(None);
     }
-    let Some(f) = figures(store, till_id)? else { return Ok(None) };
+    let Some(f) = figures(store, till_id)? else {
+        return Ok(None);
+    };
     if f.unsynced > 0 || f.unconfirmed > 0 {
         return Ok(None);
     }
@@ -613,8 +763,12 @@ pub(crate) fn server_authority(store: &Store, till_id: &str) -> CoreResult<Optio
 }
 
 /// The server's Z report for a till the device does not hold completely.
-pub(crate) fn put_till_report(store: &Store, till_id: &str, report: &madar_api::models::TillReportResponse) -> CoreResult<()> {
-    let raw = serde_json::to_string(report)?;
+pub(crate) fn put_till_report(
+    store: &Store,
+    till_id: &str,
+    report: &madar_api::models::TillReportResponse,
+) -> CoreResult<()> {
+    let raw = serde_json::to_string(&crate::api_compat::till_report(report.clone()))?;
     store.with_conn(|c| {
         c.execute(
             "INSERT INTO till_reports(till_id, raw, fetched_at) VALUES(?1, ?2, ?3)
@@ -625,11 +779,20 @@ pub(crate) fn put_till_report(store: &Store, till_id: &str, report: &madar_api::
     })
 }
 
-pub(crate) fn stored_till_report(store: &Store, till_id: &str) -> Option<madar_api::models::TillReportResponse> {
+pub(crate) fn stored_till_report(
+    store: &Store,
+    till_id: &str,
+) -> Option<madar_api::models::TillReportResponse> {
     let raw: Option<String> = store
-        .with_conn(|c| Ok(c.query_row("SELECT raw FROM till_reports WHERE till_id=?1", [till_id], |r| r.get(0)).optional()?))
+        .with_conn(|c| {
+            Ok(c.query_row(
+                "SELECT raw FROM till_reports WHERE till_id=?1",
+                [till_id],
+                |r| r.get(0),
+            )
+            .optional()?)
+        })
         .ok()
         .flatten();
     raw.and_then(|r| serde_json::from_str(&r).ok())
 }
-

@@ -43,7 +43,7 @@ impl Method {
 }
 
 // The report's row types are the fold's own.
-pub(crate) use madar_till::report::{MethodTotal, Movement, PaymentLine};
+pub(crate) use madar_till::report::{MethodTotal, Movement, PaymentLine, PersonLine};
 
 impl From<&Method> for madar_till::report::Method {
     fn from(m: &Method) -> Self {
@@ -71,6 +71,10 @@ pub(crate) struct TillFigures {
     pub cash_tips: i64,
     pub non_cash_tips: i64,
     pub cash_movements: Vec<Movement>,
+    /// Each movement's pay-out label (`payout_type`, the item's name), by the
+    /// movement's id as `cash_movements` names it. Labels only: no figure
+    /// here reads them (the shared fold never sees them).
+    pub payout_labels: std::collections::BTreeMap<String, PayoutLabel>,
     pub cash_movements_in: i64,
     pub cash_movements_out: i64,
     pub safe_drops: i64,
@@ -91,6 +95,9 @@ pub(crate) struct TillFigures {
     pub service_charge_waived_count: i64,
     pub service_charge_waived_amount: i64,
     pub close_methods: Vec<MethodTotal>,
+    /// The till's sales by who served them (picked at checkout, else signed
+    /// in); empty unless someone was picked on this till.
+    pub by_person: Vec<PersonLine>,
     /// Who viewed / printed the spot report, oldest first (`report_figures`' `spot_views`).
     pub spot_views: Vec<super::spot::SpotRow>,
     /// Rows of this till a live outbox op still holds (queued / sending / failed).
@@ -226,10 +233,65 @@ fn sales(conn: &Connection, till_id: &str) -> CoreResult<Vec<Loaded>> {
                         // Filled in by `compute`, from the refunds of this sale.
                         refunded_tax: 0,
                         refunded_service_charge: 0,
+                        // Who was picked at checkout, and who was signed in:
+                        // the "by person" section folds on these.
+                        sold_by: s(&v, "sold_by").map(str::to_string),
+                        teller: s(&v, "teller_id").map(str::to_string),
+                        // A sale split across the people who served it
+                        // (`serve_shares`: the feed's, or this till's own
+                        // while the sale is still queued).
+                        shares: sale_shares(&v),
                     },
                 }
             },
         )
+        .collect())
+}
+
+/// A split sale's people as the fold reads them: `serve_shares` on the order
+/// row, what each took of the total and of the tip. Empty on every other row.
+fn sale_shares(row: &Value) -> Vec<madar_till::report::SaleShare> {
+    row.get("serve_shares")
+        .and_then(Value::as_array)
+        .map(Vec::as_slice)
+        .unwrap_or(&[])
+        .iter()
+        .filter_map(|sh| {
+            Some(madar_till::report::SaleShare {
+                person: s(sh, "person")?.to_string(),
+                total: i(sh, "total"),
+                tip: i(sh, "tip"),
+            })
+        })
+        .collect()
+}
+
+/// A pay-out's type and its stock item's name, from a movement's row.
+pub(crate) type PayoutLabel = (Option<String>, Option<String>);
+
+/// The pay-out labels of a till's movements, keyed as [`movements`] names
+/// them (the server id, else the client key).
+fn payout_labels(
+    conn: &Connection,
+    till_id: &str,
+) -> CoreResult<std::collections::BTreeMap<String, PayoutLabel>> {
+    let mut st = conn.prepare("SELECT ckey, server_id, raw FROM ledger_cash WHERE till_id=?1")?;
+    let rows = st
+        .query_map([till_id], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, Option<String>>(1)?,
+                r.get::<_, String>(2)?,
+            ))
+        })?
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(rows
+        .into_iter()
+        .filter_map(|(ckey, sid, raw)| {
+            let v: Value = serde_json::from_str(&raw).unwrap_or(Value::Null);
+            let label = crate::pay_out::current_label(conn, &v);
+            (label.0.is_some() || label.1.is_some()).then(|| (sid.unwrap_or(ckey), label))
+        })
         .collect())
 }
 
@@ -381,6 +443,7 @@ pub(crate) fn compute(
     let opening = i(&till, "opening_cash");
     let sales = sales(conn, till_id)?;
     let moves = movements(conn, till_id)?;
+    let labels = payout_labels(conn, till_id)?;
     let refunds = refunds(conn, till_id)?;
 
     // Tax and service charge each sold sale's refunds took back (wherever
@@ -441,6 +504,7 @@ pub(crate) fn compute(
         cash_adjustments: f.cash_adjustments,
         cash_movements_net: f.cash_movements_net,
         cash_movements: moves,
+        payout_labels: labels,
         refunds_issued_count: f.refunds_issued_count,
         refunds_issued_amount: f.refunds_issued_amount,
         refunds_issued_cash: f.refunds_issued_cash,
@@ -453,6 +517,7 @@ pub(crate) fn compute(
         service_charge_waived_amount: f.service_charge_waived_amount,
         payment_summary: f.payment_summary,
         close_methods: f.close_methods,
+        by_person: f.by_person,
         spot_views: super::spot::for_till(conn, till_id)?,
         unsynced: unsynced as u32,
         unconfirmed: unconfirmed as u32,

@@ -11,6 +11,7 @@ library;
 
 import 'package:dashboard_api/dashboard_api.dart' hide Column;
 import 'package:dashboard_core/dashboard_core.dart';
+import 'package:dashboard_kit/dashboard_kit.dart' show DashPaging;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -436,13 +437,6 @@ bool earningChanged(List<EarningRow> rows, List<EarningItem> saved) {
 
 // ── Members (`customers/util.ts`) ─────────────────────────────────────────
 
-/// A list window grows by this much per "Load more".
-const int membersPageSize = 50;
-
-/// The server clamps `/customers` to 500 and `/loyalty/members` to 200.
-const int customersLimitMax = 500;
-const int membersLimitMax = 200;
-
 /// Where a customer first came from, in filter order (`SOURCES`).
 const List<String> customerSources = [
   'pos',
@@ -648,9 +642,27 @@ final loyaltyMenuProvider = FutureProvider.autoDispose
     });
 
 /// The arguments of [memberCustomersProvider].
-typedef MemberCustomersQuery = ({String q, String? source, int limit});
+typedef MemberCustomersQuery = ({
+  String q,
+  String? source,
+  int limit,
+  int offset,
+});
 
-/// `GET /customers?q&member=true&source&limit&offset=0` — the Members tab's
+/// [memberCustomersProvider]'s key for one page (0-based) at [size] rows:
+/// the endpoint counts nothing, so one row more is asked for
+/// (`DashPaging.window`).
+MemberCustomersQuery memberCustomersPageKey({
+  required String q,
+  required String? source,
+  required int pageIndex,
+  required int size,
+}) {
+  final w = DashPaging.window(pageIndex + 1, size);
+  return (q: q, source: source, limit: w.limit, offset: w.offset);
+}
+
+/// `GET /customers?q&member=true&source&limit&offset` — the Members tab's
 /// list for someone who may see customers.
 final memberCustomersProvider = FutureProvider.autoDispose
     .family<List<Customer>, MemberCustomersQuery>((ref, k) {
@@ -664,14 +676,15 @@ final memberCustomersProvider = FutureProvider.autoDispose
             member: true,
             source: k.source,
             limit: k.limit,
-            offset: 0,
+            offset: k.offset,
           );
     });
 
-/// The arguments of [loyaltyMembersProvider].
-typedef MembersQuery = ({String? branchId, String q, int limit});
+/// The arguments of [loyaltyMembersProvider]: one server page ([offset] a
+/// whole number of [limit]s; the answer carries the total).
+typedef MembersQuery = ({String? branchId, String q, int limit, int offset});
 
-/// `GET /loyalty/members?branch_id&q&limit` — the Members tab for someone
+/// `GET /loyalty/members?branch_id&q&limit&offset` — the Members tab for someone
 /// holding only the loyalty side, and the Overview's member total (limit 1).
 final loyaltyMembersProvider = FutureProvider.autoDispose
     .family<MembersPage, MembersQuery>((ref, k) {
@@ -684,6 +697,7 @@ final loyaltyMembersProvider = FutureProvider.autoDispose
             branchId: k.branchId,
             q: k.q.isEmpty ? null : k.q,
             limit: k.limit,
+            offset: k.offset,
           );
     });
 

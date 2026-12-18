@@ -45,38 +45,67 @@ impl MadarCore {
                 pending += 1;
             }
         }
-        SyncMeta { freshness, pending, failed }
+        SyncMeta {
+            freshness,
+            pending,
+            failed,
+        }
     }
 
-    pub async fn list_open_tickets_synced(&self) -> Result<Synced<Vec<crate::tickets::TicketView>>, CoreError> {
+    pub async fn list_open_tickets_synced(
+        &self,
+    ) -> Result<Synced<Vec<crate::tickets::TicketView>>, CoreError> {
         let data = self.list_open_tickets().await?;
-        Ok(Synced { data, meta: self.sync_meta_for(&[changes::OPEN_TICKETS]) })
+        Ok(Synced {
+            data,
+            meta: self.sync_meta_for(&[changes::OPEN_TICKETS]),
+        })
     }
 
-    pub async fn list_till_orders_synced(&self) -> Result<Synced<Vec<crate::orders::OrderSummaryView>>, CoreError> {
+    pub async fn list_till_orders_synced(
+        &self,
+    ) -> Result<Synced<Vec<crate::orders::OrderSummaryView>>, CoreError> {
         let data = self.list_till_orders().await?;
-        Ok(Synced { data, meta: self.sync_meta_for(&[changes::ORDERS]) })
+        Ok(Synced {
+            data,
+            meta: self.sync_meta_for(&[changes::ORDERS]),
+        })
     }
 
     /// [`Self::till_report_synced`] as the signed-in person may see it (blind
     /// count: refused while the till is open without the grant).
-    pub async fn till_report_synced_checked(&self) -> Result<Synced<crate::till::TillReportView>, CoreError> {
+    pub async fn till_report_synced_checked(
+        &self,
+    ) -> Result<Synced<crate::till::TillReportView>, CoreError> {
         let s = self.till_report_synced().await?;
         self.require_figures_for(&s.data)?;
         Ok(s)
     }
 
-    pub async fn till_report_synced(&self) -> Result<Synced<crate::till::TillReportView>, CoreError> {
+    pub async fn till_report_synced(
+        &self,
+    ) -> Result<Synced<crate::till::TillReportView>, CoreError> {
         let data = self.till_report().await?;
         Ok(Synced {
             data,
-            meta: self.sync_meta_for(&[changes::TILLS, changes::ORDERS, changes::CASH_MOVEMENTS, changes::REFUNDS]),
+            meta: self.sync_meta_for(&[
+                changes::TILLS,
+                changes::ORDERS,
+                changes::CASH_MOVEMENTS,
+                changes::REFUNDS,
+            ]),
         })
     }
 
-    pub async fn kds_list_synced(&self, station_id: Option<String>) -> Result<Synced<Vec<crate::kds::KdsTicketView>>, CoreError> {
+    pub async fn kds_list_synced(
+        &self,
+        station_id: Option<String>,
+    ) -> Result<Synced<Vec<crate::kds::KdsTicketView>>, CoreError> {
         let data = self.kds_list(station_id).await?;
-        Ok(Synced { data, meta: self.sync_meta_for(&[changes::KITCHEN]) })
+        Ok(Synced {
+            data,
+            meta: self.sync_meta_for(&[changes::KITCHEN]),
+        })
     }
 
     pub async fn list_delivery_orders_synced(
@@ -84,6 +113,9 @@ impl MadarCore {
         status: Option<String>,
     ) -> Result<Synced<Vec<crate::delivery::DeliveryOrderView>>, CoreError> {
         let data = self.list_delivery_orders(status).await?;
-        Ok(Synced { data, meta: self.sync_meta_for(&[changes::DELIVERY]) })
+        Ok(Synced {
+            data,
+            meta: self.sync_meta_for(&[changes::DELIVERY]),
+        })
     }
 }

@@ -30,12 +30,15 @@ class CustomersPage extends ConsumerStatefulWidget {
     final access = warm.read(peopleAccessProvider);
     if (access.ready && !access.canViewCustomers) return;
     warm(
-      customersListProvider((
-        q: '',
-        member: null,
-        source: null,
-        limit: customersPageSize.clamp(1, customersLimitMax),
-      )),
+      customersListProvider(
+        customersPageKey(
+          q: '',
+          member: null,
+          source: null,
+          pageIndex: 0,
+          size: warm.read(pageSizeProvider),
+        ),
+      ),
     );
     if (access.canReadProgram) warm(loyaltySettingsProvider(null));
   }

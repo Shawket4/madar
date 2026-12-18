@@ -23,6 +23,7 @@ class PoNumberInput extends StatelessWidget {
     this.placeholder,
     this.enabled = true,
     this.decimals = true,
+    this.invalid = false,
     super.key,
   });
 
@@ -33,6 +34,9 @@ class PoNumberInput extends StatelessWidget {
   final bool enabled;
   final bool decimals;
 
+  /// Marked as needing a value (the field the line lacks).
+  final bool invalid;
+
   @override
   Widget build(BuildContext context) => DashTextInput(
     value: value,
@@ -40,6 +44,7 @@ class PoNumberInput extends StatelessWidget {
     placeholder: placeholder,
     semanticLabel: semanticLabel,
     enabled: enabled,
+    invalid: invalid,
     mono: true,
     keyboardType: TextInputType.numberWithOptions(decimal: decimals),
     textDirection: TextDirection.ltr,

@@ -15,6 +15,7 @@ class ModifierOptionOut {
     required this.name,
     required this.price,
     required this.recipe,
+    this.removesIngredientId,
     this.replacesIngredientId,
     this.explicitNulls = const {},
   });
@@ -44,6 +45,10 @@ class ModifierOptionOut {
             RecipeLineOut.fromJson,
           ),
         ),
+        removesIngredientId: decStringN(
+          json['removes_ingredient_id'],
+          'ModifierOptionOut.removes_ingredient_id',
+        ),
         replacesIngredientId: decStringN(
           json['replaces_ingredient_id'],
           'ModifierOptionOut.replaces_ingredient_id',
@@ -71,6 +76,9 @@ class ModifierOptionOut {
 
   final List<RecipeLineOut> recipe;
 
+  /// The ingredient picking this option takes out of the drink.
+  final String? removesIngredientId;
+
   final String? replacesIngredientId;
 
   /// Wire names of optional fields to send as an explicit `null` when unset
@@ -88,6 +96,9 @@ class ModifierOptionOut {
     'name': name,
     'price': price,
     'recipe': recipe.map((e) => e.toJson()).toList(),
+    if (removesIngredientId != null ||
+        explicitNulls.contains('removes_ingredient_id'))
+      'removes_ingredient_id': removesIngredientId,
     if (replacesIngredientId != null ||
         explicitNulls.contains('replaces_ingredient_id'))
       'replaces_ingredient_id': replacesIngredientId,

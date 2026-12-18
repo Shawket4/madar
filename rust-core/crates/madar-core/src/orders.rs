@@ -4,6 +4,7 @@
 //! before it syncs, and the whole list degrades to just the queued ones offline.
 //! Projection is pure (store/outbox in, view DTOs out) so it's unit-testable.
 
+use crate::time_compat::OwnOffset;
 use madar_api::models;
 use serde::{Deserialize, Serialize};
 
@@ -113,6 +114,10 @@ pub struct OrderSummaryView {
     /// Teller who rang the order (the Teller column). `None` for queued orders
     /// (attributed to the current teller, not yet echoed by the server).
     pub teller_name: Option<String>,
+    /// Who was picked as serving at checkout (`sold_by_name`), on a branch
+    /// that asks — known for a queued sale too. `None` where nobody was.
+    #[serde(default)]
+    pub sold_by_name: Option<String>,
     /// Order origin: `dine_in` / `delivery` / … — drives the Dine-in/Delivery
     /// type filter. Queued orders default to `dine_in`.
     pub order_type: String,
@@ -169,14 +174,20 @@ fn line_kind(it: &models::OrderItemFull) -> &str {
 fn with_extras(it: &models::OrderItemFull) -> i64 {
     it.line_total as i64
         + it.addons.iter().map(|a| a.line_total as i64).sum::<i64>()
-        + it.optionals.iter().map(|o| o.price as i64 * it.quantity.max(1) as i64).sum::<i64>()
+        + it.optionals
+            .iter()
+            .map(|o| o.price as i64 * it.quantity.max(1) as i64)
+            .sum::<i64>()
 }
 
 /// The parts of a combo header, in the order the server returns them.
-fn parts_of<'a>(o: &'a models::OrderFull, header: &models::OrderItemFull) -> Vec<&'a models::OrderItemFull> {
+fn parts_of<'a>(
+    o: &'a models::OrderFull,
+    header: &models::OrderItemFull,
+) -> Vec<&'a models::OrderItemFull> {
     o.items
         .iter()
-        .filter(|p| p.combo_line_id == Some(header.id))
+        .filter(|p| p.combo_line_id.flatten() == Some(header.id))
         .collect()
 }
 
@@ -285,8 +296,8 @@ pub(crate) fn refund_view(r: &models::RefundFull) -> RefundView {
         method: r.method.clone(),
         is_cash: r.is_cash,
         reason: r.reason.clone(),
-        note: r.note.clone().filter(|s| !s.trim().is_empty()),
-        issued_at: r.issued_at.to_rfc3339(),
+        note: r.note.clone().flatten().filter(|s| !s.trim().is_empty()),
+        issued_at: r.issued_at.rfc3339_own(),
         issued_by_name: r.issued_by_name.clone(),
         queued: false,
         lines: r
@@ -360,7 +371,7 @@ pub(crate) fn refundable_lines(
             RefundableLineView {
                 order_item_id: id,
                 name: loc(&it.name_translations, &it.item_name, locale),
-                size_label: crate::cart::real_size(it.size_label.clone()),
+                size_label: crate::cart::real_size(it.size_label.clone().flatten()),
                 sold_qty: it.quantity,
                 refundable_qty: (it.quantity - done).max(0),
                 unit_share_minor: line_total / i64::from(it.quantity.max(1)),
@@ -373,12 +384,18 @@ pub(crate) fn refundable_lines(
 /// scaled down together when they add up to more than the refund (the server
 /// refuses lines that exceed it), never negative.
 pub(crate) fn refund_line_amounts(shares: &[(i64, i32)], amount_minor: i64) -> Vec<i64> {
-    let raw: Vec<i64> = shares.iter().map(|(u, q)| (u * i64::from(*q)).max(0)).collect();
+    let raw: Vec<i64> = shares
+        .iter()
+        .map(|(u, q)| (u * i64::from(*q)).max(0))
+        .collect();
     let total: i64 = raw.iter().sum();
     if total <= amount_minor || total == 0 {
         return raw;
     }
-    let out: Vec<i64> = raw.iter().map(|r| r * amount_minor.max(0) / total).collect();
+    let out: Vec<i64> = raw
+        .iter()
+        .map(|r| r * amount_minor.max(0) / total)
+        .collect();
     // Integer division only rounds down, so the sum never passes the amount.
     debug_assert!(out.iter().sum::<i64>() <= amount_minor.max(0));
     out
@@ -417,7 +434,10 @@ fn addon_label(name: &str, translations: &serde_json::Value, qty: i32, locale: &
 /// A line's add-ons, each with what it adds for the WHOLE line (the row's
 /// own `line_total`, all units): the receipt's combo part and the history
 /// detail read them the same way.
-fn priced_addons(it: &models::OrderItemFull, locale: &str) -> Vec<crate::checkout::ReceiptModifierView> {
+fn priced_addons(
+    it: &models::OrderItemFull,
+    locale: &str,
+) -> Vec<crate::checkout::ReceiptModifierView> {
     it.addons
         .iter()
         .map(|a| crate::checkout::ReceiptModifierView {
@@ -428,7 +448,10 @@ fn priced_addons(it: &models::OrderItemFull, locale: &str) -> Vec<crate::checkou
 }
 
 /// A line's optional fields, each with what it adds for the whole line.
-fn priced_optionals(it: &models::OrderItemFull, locale: &str) -> Vec<crate::checkout::ReceiptModifierView> {
+fn priced_optionals(
+    it: &models::OrderItemFull,
+    locale: &str,
+) -> Vec<crate::checkout::ReceiptModifierView> {
     it.optionals
         .iter()
         .map(|op| crate::checkout::ReceiptModifierView {
@@ -465,7 +488,7 @@ pub(crate) fn order_detail_view(o: &models::OrderFull, locale: &str) -> OrderDet
         discount_minor: o.discount_amount as i64,
         tax_minor: o.tax_amount as i64,
         total_minor: o.total_amount as i64,
-        created_at: o.created_at.to_rfc3339(),
+        created_at: o.created_at.rfc3339_own(),
         lines: o
             .items
             .iter()
@@ -475,6 +498,7 @@ pub(crate) fn order_detail_view(o: &models::OrderFull, locale: &str) -> OrderDet
                 size_label: it
                     .size_label
                     .clone()
+                    .flatten()
                     .filter(|s| !s.is_empty() && !crate::cart::is_one_size(s)),
                 kind: line_kind(it).to_string(),
                 // A combo's header shows what its parts come to, and a part
@@ -492,6 +516,19 @@ pub(crate) fn order_detail_view(o: &models::OrderFull, locale: &str) -> OrderDet
             .collect(),
         deals,
     }
+}
+
+/// A sold line's note as a reprint shows it: its own dine in / pickup in
+/// front when the line went a different way from its order.
+fn line_note(o: &models::OrderFull, it: &models::OrderItemFull, locale: &str) -> Option<String> {
+    let own = it.service_mode.clone().flatten().map(|m| m == "dine_in");
+    let order = o.service_mode.as_deref() == Some("dine_in");
+    crate::checkout::note_with_mode(
+        crate::checkout::note_text(it.notes.clone().flatten().as_deref()),
+        own,
+        order,
+        locale,
+    )
 }
 
 /// A combo header and its parts as one receipt line (C12): `n × <name> ……
@@ -515,7 +552,7 @@ fn combo_receipt_line(
         addons: vec![],
         optionals: vec![],
         kind: crate::menu::KIND_COMBO.to_string(),
-        unit_price_minor: header.combo_unit_price.unwrap_or(0) as i64,
+        unit_price_minor: header.combo_unit_price.flatten().unwrap_or(0) as i64,
         parts: parts
             .iter()
             .map(|p| ReceiptPartView {
@@ -524,24 +561,33 @@ fn combo_receipt_line(
                 size_label: p
                     .size_label
                     .clone()
+                    .flatten()
                     .filter(|s| !s.is_empty() && !crate::cart::is_one_size(s)),
                 // The slot as sold, in the device's language (English when
                 // it was sold without an Arabic name, or before they were kept).
-                slot_name: p.combo_slot_name.as_deref().filter(|s| !s.is_empty()).map(|s| {
-                    loc(
-                        p.combo_slot_name_translations.as_ref().unwrap_or(&serde_json::Value::Null),
-                        s,
-                        locale,
-                    )
-                }),
+                slot_name: p
+                    .combo_slot_name
+                    .clone()
+                    .flatten()
+                    .as_deref()
+                    .filter(|s| !s.is_empty())
+                    .map(|s| {
+                        loc(
+                            p.combo_slot_name_translations
+                                .as_ref()
+                                .unwrap_or(&serde_json::Value::Null),
+                            s,
+                            locale,
+                        )
+                    }),
                 surcharge_minor: p.combo_surcharge.unwrap_or(0) as i64,
                 addons: priced_addons(p, locale),
                 optionals: priced_optionals(p, locale),
-                note: crate::checkout::note_text(p.notes.as_deref()),
+                note: crate::checkout::note_text(p.notes.clone().flatten().as_deref()),
             })
             .collect(),
         deal_minor: 0,
-        note: crate::checkout::note_text(header.notes.as_deref()),
+        note: line_note(o, header, locale),
     }
 }
 
@@ -549,9 +595,33 @@ fn combo_receipt_line(
 /// the full breakdown (modifiers, delivery block) so a
 /// reprint is byte-identical to the original. `locale` localizes the address
 /// "Unit"/"Floor" prefixes.
+#[cfg(test)]
 pub(crate) fn order_to_receipt(
     o: &models::OrderFull,
     locale: &str,
+) -> crate::checkout::ReceiptView {
+    order_to_receipt_with(o, locale, &[])
+}
+
+/// The names of the people a split sale is shared between (`serve_shares`,
+/// largest share first as the API lists them); `None` on every other sale,
+/// which names its one person (`sold_by_name`) as before.
+fn served_names(shares: Option<&[models::ServeShare]>) -> Option<Vec<String>> {
+    let shares = shares.filter(|s| s.len() > 1)?;
+    let names: Vec<String> = shares
+        .iter()
+        .filter_map(|s| s.name.clone().flatten())
+        .filter(|n| !n.trim().is_empty())
+        .collect();
+    Some(names).filter(|n| n.len() > 1)
+}
+
+/// [`order_to_receipt`], naming a track 2-4 reward's track ("Reward · Cakes")
+/// from `track_names` (the feed's, [`crate::loyalty::feed_track_names`]).
+pub(crate) fn order_to_receipt_with(
+    o: &models::OrderFull,
+    locale: &str,
+    track_names: &[(u32, String)],
 ) -> crate::checkout::ReceiptView {
     use crate::checkout::{ReceiptLineView, ReceiptModifierView};
 
@@ -586,19 +656,33 @@ pub(crate) fn order_to_receipt(
             // then the comp as one line discount, so the size part goes back
             // on. Both fields are absent from an older server: then 0 / none.
             let staff_comp = it.staff_comp_minor.unwrap_or(0).max(0) as i64;
-            let staff_on_picks: i64 =
-                it.addons.iter().map(|a| a.staff_comp_minor.unwrap_or(0).max(0) as i64).sum();
+            let staff_on_picks: i64 = it
+                .addons
+                .iter()
+                .map(|a| a.staff_comp_minor.unwrap_or(0).max(0) as i64)
+                .sum();
             let staff_on_size = (staff_comp - staff_on_picks).max(0);
             ReceiptLineView {
                 name: loc(&it.name_translations, &it.item_name, locale),
                 qty: it.quantity as i64,
-                size_label: crate::cart::real_size(it.size_label.clone()),
+                size_label: crate::cart::real_size(it.size_label.clone().flatten()),
                 line_total_minor: it.line_total as i64 + staff_on_size,
-                staff_label: (staff_comp > 0 || it.staff_drink_id.is_some())
+                staff_label: (staff_comp > 0 || it.staff_drink_id.flatten().is_some())
                     .then(|| crate::i18n::tr(locale, "staff_pool.badge")),
                 staff_comp_minor: staff_comp,
                 reward_label: it.is_reward.unwrap_or(false).then(|| {
-                    crate::loyalty::reward_label(it.reward_units.unwrap_or(0) as i64, locale)
+                    let track = it
+                        .reward_track
+                        .flatten()
+                        .and_then(|t| u32::try_from(t).ok());
+                    let name = track.and_then(|t| track_names.iter().find(|(p, _)| *p == t));
+                    crate::loyalty::cover_label(
+                        it.reward_units.unwrap_or(0) as i64,
+                        name.map(|(_, n)| n.as_str()),
+                        // api v1.24.0+ says which; an older server, a reward.
+                        it.reward_source.clone().flatten().as_deref() == Some("gift"),
+                        locale,
+                    )
                 }),
                 addons,
                 optionals,
@@ -606,7 +690,7 @@ pub(crate) fn order_to_receipt(
                 unit_price_minor: it.unit_price as i64,
                 parts: vec![],
                 deal_minor: it.deal_minor.unwrap_or(0).max(0) as i64,
-                note: crate::checkout::note_text(it.notes.as_deref()),
+                note: line_note(o, it, locale),
             }
         })
         .map(|mut l| {
@@ -626,11 +710,11 @@ pub(crate) fn order_to_receipt(
         order_number: Some(o.order_number as i64),
         display_number: crate::checkout::server_display_number(
             o.display_number.as_deref(),
-            o.order_ref.as_deref(),
-            o.device_code.as_deref(),
+            o.order_ref.clone().flatten().as_deref(),
+            o.device_code.clone().flatten().as_deref(),
             o.order_number as i64,
         ),
-        order_ref: o.order_ref.clone().filter(|s| !s.is_empty()),
+        order_ref: o.order_ref.clone().flatten().filter(|s| !s.is_empty()),
         is_voided: o.status == "voided",
         lines,
         payment_label: o.payment_method.clone(),
@@ -640,7 +724,7 @@ pub(crate) fn order_to_receipt(
         service_charge_minor: o.service_charge_amount.unwrap_or(0) as i64,
         // The bill's own flag; an order from before it was recorded reads it
         // from its figures, as the till's views do.
-        tax_inclusive: o.tax_inclusive.unwrap_or_else(|| {
+        tax_inclusive: o.tax_inclusive.flatten().unwrap_or_else(|| {
             crate::till_views::sale_tax_inclusive(
                 o.subtotal as i64,
                 o.discount_amount as i64,
@@ -654,26 +738,37 @@ pub(crate) fn order_to_receipt(
         // show today's rate for an older bill. Absent on an order from
         // before the backend recorded it; 0 there is a rare, honest gap
         // rather than a guess.
-        tax_rate: o.tax_rate_applied.unwrap_or(0.0),
+        tax_rate: o.tax_rate_applied.flatten().unwrap_or(0.0),
         service_charge_waived_minor: o
             .service_charge_waived_by
-            .map(|_| o.service_charge_waived_amount.unwrap_or(0) as i64)
+            .flatten()
+            .map(|_| o.service_charge_waived_amount.flatten().unwrap_or(0) as i64)
             .unwrap_or(0),
         service_charge_waived_by_name: o
             .service_charge_waived_by
-            .and(o.service_charge_waived_by_name.clone())
+            .flatten()
+            .and(o.service_charge_waived_by_name.clone().flatten())
             .filter(|s| !s.is_empty()),
         delivery_fee_minor: o.delivery_fee as i64,
         total_minor: o.total_amount as i64,
-        tip_minor: o.tip_amount.unwrap_or(0) as i64,
-        amount_tendered_minor: o.amount_tendered.unwrap_or(0) as i64,
-        change_minor: o.change_given.unwrap_or(0) as i64,
-        is_cash: o.amount_tendered.is_some(),
-        customer_name: o.customer_name.clone().filter(|s| !s.is_empty()),
+        tip_minor: o.tip_amount.flatten().unwrap_or(0) as i64,
+        amount_tendered_minor: o.amount_tendered.flatten().unwrap_or(0) as i64,
+        change_minor: o.change_given.flatten().unwrap_or(0) as i64,
+        is_cash: o.amount_tendered.flatten().is_some(),
+        customer_name: o.customer_name.clone().flatten().filter(|s| !s.is_empty()),
         teller_name: Some(o.teller_name.clone()).filter(|s| !s.is_empty()),
+        // A reprint names who served it, as the first print did: the one
+        // person, or everyone a split sale is shared between ("Ahmed, Sara").
+        served_by_name: served_names(o.serve_shares.clone().flatten().as_deref())
+            .map(|names| crate::serve_split::name_list(locale, &names))
+            .or_else(|| o.sold_by_name.clone().flatten())
+            .filter(|s| !s.is_empty()),
         is_delivery,
         delivery_channel: if is_delivery {
-            o.delivery_channel.clone().filter(|s| !s.is_empty())
+            o.delivery_channel
+                .clone()
+                .flatten()
+                .filter(|s| !s.is_empty())
         } else {
             None
         },
@@ -698,9 +793,9 @@ pub(crate) fn order_to_receipt(
             .as_ref()
             .and_then(|d| d.delivery_notes.clone().flatten())
             .filter(|s| !s.is_empty()),
-        note: crate::checkout::note_text(o.notes.as_deref()),
+        note: crate::checkout::note_text(o.notes.clone().flatten().as_deref()),
         queued_offline: false,
-        created_at: o.created_at.to_rfc3339(),
+        created_at: o.created_at.rfc3339_own(),
         // Only a SPLIT lists its legs; one leg is the payment line already.
         staff_notice: None,
         deals: deal_views(o, locale),
@@ -805,9 +900,14 @@ pub(crate) fn from_server(o: &models::Order) -> OrderSummaryView {
         total_minor: o.total_amount as i64,
         payment_label: o.payment_method.clone(),
         status: o.status.clone(),
-        created_at: o.created_at.to_rfc3339(),
+        created_at: o.created_at.rfc3339_own(),
         queued: false,
         teller_name: Some(o.teller_name.clone()).filter(|s| !s.is_empty()),
+        // A sale split across people names them all, largest share first.
+        sold_by_name: served_names(o.serve_shares.as_ref().and_then(|s| s.as_deref()))
+            .map(|names| crate::serve_split::name_list_auto(&names))
+            .or_else(|| o.sold_by_name.clone().flatten())
+            .filter(|s| !s.is_empty()),
         order_type: o.order_type.clone(),
         price_flagged: o.price_flagged.unwrap_or(false),
         customer_name: o.customer_name.clone().flatten().filter(|s| !s.is_empty()),
@@ -848,7 +948,10 @@ pub fn merge_for_view(
 mod tests {
     #[test]
     fn refund_line_amounts_scale_down_to_the_refund() {
-        assert_eq!(refund_line_amounts(&[(500, 2), (300, 1)], 5000), vec![1000, 300]);
+        assert_eq!(
+            refund_line_amounts(&[(500, 2), (300, 1)], 5000),
+            vec![1000, 300]
+        );
         let scaled = refund_line_amounts(&[(500, 2), (300, 1)], 650);
         assert!(scaled.iter().sum::<i64>() <= 650);
         assert_eq!(scaled, vec![500, 150]);
@@ -856,7 +959,7 @@ mod tests {
     }
 
     use super::*;
-
+    use madar_time::ext::InstantExt;
 
     fn summary(total: i64, status: &str) -> OrderSummaryView {
         OrderSummaryView {
@@ -870,6 +973,7 @@ mod tests {
             created_at: "2026-06-21T10:00:00Z".into(),
             queued: status == "queued",
             teller_name: None,
+            sold_by_name: None,
             order_type: "dine_in".into(),
             price_flagged: false,
             customer_name: None,
@@ -890,14 +994,22 @@ mod tests {
         assert_eq!(from_server(&o).display_number, "36B-12~AB12");
         o.order_ref = Some(Some("MAA-260913-ABCDEF-007".into()));
         o.order_number = 7;
-        assert_eq!(from_server(&o).display_number, "7", "server-numbered (legacy) ref");
+        assert_eq!(
+            from_server(&o).display_number,
+            "7",
+            "server-numbered (legacy) ref"
+        );
         // The server's own display_number wins over the derivation.
         o.order_number = 12;
         o.order_ref = Some(Some("MAA-260913-36B-0012".into()));
         o.display_number = Some("36B-12~AB12".into());
         assert_eq!(from_server(&o).display_number, "36B-12~AB12");
         o.display_number = Some(String::new());
-        assert_eq!(from_server(&o).display_number, "36B-12", "an empty value falls back to the ref");
+        assert_eq!(
+            from_server(&o).display_number,
+            "36B-12",
+            "an empty value falls back to the ref"
+        );
     }
 
     #[test]
@@ -982,7 +1094,10 @@ mod tests {
             models::RefundReason::WrongOrder,
         );
         request.note = Some(Some("spilled".into()));
-        let cmd = RefundOrderCommand { request, approval: None };
+        let cmd = RefundOrderCommand {
+            request,
+            approval: None,
+        };
         store
             .enqueue(&crate::store::NewOutboxOp {
                 id: "r1".into(),
@@ -1020,8 +1135,8 @@ mod tests {
         uuid::Uuid::from_bytes(bytes)
     }
 
-    fn ts() -> chrono::DateTime<chrono::FixedOffset> {
-        chrono::DateTime::parse_from_rfc3339("2026-06-21T10:00:00+00:00").unwrap()
+    fn ts() -> madar_time::OffsetDateTime {
+        madar_time::wire::parse_rfc3339("2026-06-21T10:00:00+00:00").unwrap()
     }
 
     fn addon(name: &str, qty: i32, unit_price: i32) -> models::OrderItemAddon {
@@ -1062,7 +1177,7 @@ mod tests {
     fn order_full(items: Vec<models::OrderItemFull>) -> models::OrderFull {
         let mut o = models::OrderFull::new(
             uid(30),
-            ts(),
+            ts().rfc3339_z(),
             0, // delivery_fee
             0, // discount_amount
             0, // discount_value — an INTEGER on the wire again; see
@@ -1082,14 +1197,14 @@ mod tests {
             11400,         // total_amount
             items,
         );
-        o.customer_name = Some("Alice".into());
+        o.customer_name = Some(Some("Alice".into()));
         o
     }
 
     fn server_order(total: i32, status: &str) -> models::Order {
         let mut o = models::Order::new(
             uid(40),
-            ts(),
+            ts().rfc3339_z(),
             0,
             0,
             0, // discount_value — an INTEGER on the wire again; see
@@ -1127,18 +1242,18 @@ mod tests {
         header.id = header_id;
         header.unit_price = 0;
         header.line_kind = Some("combo".into());
-        header.combo_unit_price = Some(15000);
+        header.combo_unit_price = Some(Some(15000));
         header.name_translations = serde_json::json!({ "ar": "وجبة الغداء" });
         let part =
             |id: u8, name: &str, slot: &str, size: Option<&str>, share: i32, surcharge: i32| {
                 let mut p = item(name, 2, share + surcharge);
                 p.id = uid(id);
                 p.line_kind = Some("combo_part".into());
-                p.combo_line_id = Some(header_id);
-                p.combo_slot_name = Some(slot.into());
+                p.combo_line_id = Some(Some(header_id));
+                p.combo_slot_name = Some(Some(slot.into()));
                 p.combo_share = Some(share);
                 p.combo_surcharge = Some(surcharge);
-                p.size_label = size.map(str::to_string);
+                p.size_label = size.map(|s| Some(s.to_string()));
                 p
             };
         let burger = part(101, "Burger", "Main", Some("one_size"), 17142, 0);
@@ -1164,7 +1279,10 @@ mod tests {
     }
 
     #[test]
-    #[allow(clippy::type_complexity, reason = "a test's expected rows, spelled out")]
+    #[allow(
+        clippy::type_complexity,
+        reason = "a test's expected rows, spelled out"
+    )]
     fn a_reprint_rebuilds_the_combo_from_its_header_and_parts() {
         let r = order_to_receipt(&combo_order(), "en");
         assert_eq!(
@@ -1223,10 +1341,15 @@ mod tests {
     #[test]
     fn a_reprint_names_each_slot_in_the_devices_language() {
         let mut o = combo_order();
-        o.items[1].combo_slot_name_translations = Some(serde_json::json!({ "ar": "الطبق الرئيسي" }));
+        o.items[1].combo_slot_name_translations =
+            Some(serde_json::json!({ "ar": "الطبق الرئيسي" }));
         o.items[3].combo_slot_name_translations = Some(serde_json::json!({ "ar": "مشروب" }));
         let slots = |r: &crate::checkout::ReceiptView| -> Vec<Option<String>> {
-            r.lines[0].parts.iter().map(|p| p.slot_name.clone()).collect()
+            r.lines[0]
+                .parts
+                .iter()
+                .map(|p| p.slot_name.clone())
+                .collect()
         };
         assert_eq!(
             slots(&order_to_receipt(&o, "ar")),
@@ -1238,13 +1361,19 @@ mod tests {
         );
         assert_eq!(
             slots(&order_to_receipt(&o, "en")),
-            vec![Some("Main".to_string()), Some("Side".to_string()), Some("Drink".to_string())]
+            vec![
+                Some("Main".to_string()),
+                Some("Side".to_string()),
+                Some("Drink".to_string())
+            ]
         );
         // The stored row the feed sends parses with and without the field.
         let row = serde_json::to_value(&o.items[3]).unwrap();
         assert_eq!(row["combo_slot_name_translations"]["ar"], "مشروب");
         let mut old = row.clone();
-        old.as_object_mut().unwrap().remove("combo_slot_name_translations");
+        old.as_object_mut()
+            .unwrap()
+            .remove("combo_slot_name_translations");
         let old: models::OrderItemFull = serde_json::from_value(old).unwrap();
         assert_eq!(old.combo_slot_name_translations, None);
     }
@@ -1281,12 +1410,12 @@ mod tests {
         header.id = header_id;
         header.unit_price = 0;
         header.line_kind = Some("combo".into());
-        header.combo_unit_price = Some(25000);
+        header.combo_unit_price = Some(Some(25000));
         let part = |id: u8, name: &str, line_total: i32, surcharge: i32| {
             let mut p = item(name, 2, line_total);
             p.id = uid(id);
             p.line_kind = Some("combo_part".into());
-            p.combo_line_id = Some(header_id);
+            p.combo_line_id = Some(Some(header_id));
             p.combo_share = Some(line_total - surcharge);
             p.combo_surcharge = Some(surcharge);
             p
@@ -1296,7 +1425,7 @@ mod tests {
         latte.addons[0].line_total = 8000; // the pick, for both combos
         latte.addons[0].name_translations = serde_json::json!({ "ar": "حليب الشوفان" });
         let mut vanilla = part(122, "Vanilla Soft Serve", 16692, 3000);
-        vanilla.size_label = Some("large".into());
+        vanilla.size_label = Some(Some("large".into()));
         let cookie_part = part(123, "Cookies", 25428, 4000);
         let mut brownies = item("Brownies", 1, 10000);
         brownies.id = uid(124);
@@ -1329,26 +1458,44 @@ mod tests {
     fn the_order_detail_adds_up_with_a_deal_and_combo_add_ons() {
         let v = order_detail_view(&deal_and_combo_order(), "en");
         let row = |kind: &str| -> i64 {
-            v.lines.iter().filter(|l| l.kind == kind).map(|l| l.line_total_minor).sum()
+            v.lines
+                .iter()
+                .filter(|l| l.kind == kind)
+                .map(|l| l.line_total_minor)
+                .sum()
         };
         // B6: each part's row is what it adds, its add-ons included, so the
         // parts come to their combo's own figure (500 + 30 + 40 + 80).
         assert_eq!(row("combo"), 65000);
         assert_eq!(row("combo_part"), 65000, "the parts add up to the combo");
         let latte = &v.lines[1];
-        assert_eq!((latte.name.as_str(), latte.line_total_minor), ("Latte", 22880));
         assert_eq!(
-            latte.addons.iter().map(|a| (a.name.as_str(), a.price_minor)).collect::<Vec<_>>(),
+            (latte.name.as_str(), latte.line_total_minor),
+            ("Latte", 22880)
+        );
+        assert_eq!(
+            latte
+                .addons
+                .iter()
+                .map(|a| (a.name.as_str(), a.price_minor))
+                .collect::<Vec<_>>(),
             vec![("Oat Milk", 8000)],
             "the add-on carries its price for the whole line"
         );
         // B5: the lines at their normal prices, then the deal as its own row.
         assert_eq!(
-            v.lines.iter().filter(|l| l.kind == "item").map(|l| l.line_total_minor).collect::<Vec<_>>(),
+            v.lines
+                .iter()
+                .filter(|l| l.kind == "item")
+                .map(|l| l.line_total_minor)
+                .collect::<Vec<_>>(),
             vec![12000, 18000]
         );
         assert_eq!(
-            v.deals.iter().map(|d| (d.name.as_str(), d.discount_minor)).collect::<Vec<_>>(),
+            v.deals
+                .iter()
+                .map(|d| (d.name.as_str(), d.discount_minor))
+                .collect::<Vec<_>>(),
             vec![("Any 2 pastries for 250", 5000)]
         );
         // The top-level rows are the gross subtotal; less the deals, the
@@ -1357,7 +1504,10 @@ mod tests {
         assert_eq!(v.gross_subtotal_minor, 95000);
         let deals: i64 = v.deals.iter().map(|d| d.discount_minor).sum();
         assert_eq!(v.gross_subtotal_minor - deals, v.subtotal_minor);
-        assert_eq!(v.subtotal_minor - v.discount_minor + v.tax_minor, v.total_minor);
+        assert_eq!(
+            v.subtotal_minor - v.discount_minor + v.tax_minor,
+            v.total_minor
+        );
 
         // In Arabic, the frozen translations.
         let ar = order_detail_view(&deal_and_combo_order(), "ar");
@@ -1431,7 +1581,7 @@ mod tests {
         assert_eq!(v.discount_minor, 0);
         assert_eq!(v.tax_minor, 1400);
         assert_eq!(v.total_minor, 11400);
-        assert_eq!(v.created_at, ts().to_rfc3339());
+        assert_eq!(v.created_at, ts().rfc3339_own());
         assert_eq!(v.lines.len(), 1);
         assert_eq!(v.lines[0].name, "Latte");
         assert_eq!(v.lines[0].qty, 2);
@@ -1441,7 +1591,7 @@ mod tests {
     #[test]
     fn order_detail_view_empty_size_label_becomes_none() {
         let mut it = item("Espresso", 1, 3000);
-        it.size_label = Some(String::new()); // blank → filtered out
+        it.size_label = Some(Some(String::new())); // blank → filtered out
         let o = order_full(vec![it]);
         let v = order_detail_view(&o, "en");
         assert_eq!(v.lines[0].size_label, None);
@@ -1450,7 +1600,7 @@ mod tests {
     #[test]
     fn order_detail_view_keeps_nonempty_size_label() {
         let mut it = item("Espresso", 1, 3000);
-        it.size_label = Some("Large".into());
+        it.size_label = Some(Some("Large".into()));
         let o = order_full(vec![it]);
         let v = order_detail_view(&o, "en");
         assert_eq!(v.lines[0].size_label.as_deref(), Some("Large"));
@@ -1472,7 +1622,10 @@ mod tests {
             named(&v.lines[0].addons),
             vec![("Oat milk ×2".to_string(), 1000), ("Shot".to_string(), 700)]
         );
-        assert_eq!(named(&v.lines[0].optionals), vec![("Extra hot".to_string(), 0)]);
+        assert_eq!(
+            named(&v.lines[0].optionals),
+            vec![("Extra hot".to_string(), 0)]
+        );
     }
 
     #[test]
@@ -1484,13 +1637,70 @@ mod tests {
 
     // ---- order_to_receipt ----------------------------------------------
 
+    fn share(person: u8, name: Option<&str>) -> models::ServeShare {
+        models::ServeShare {
+            person: uid(person),
+            name: Some(name.map(str::to_string)),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_split_sales_reprint_names_everyone_who_served_it() {
+        // The API lists the people largest share first, the lead at the head.
+        let mut o = order_full(vec![item("Latte", 1, 6000)]);
+        o.sold_by_name = Some(Some("Ahmed".into()));
+        o.serve_shares = Some(Some(vec![
+            share(50, Some("Ahmed")),
+            share(51, Some("Sara")),
+        ]));
+        let r = order_to_receipt(&o, "en");
+        assert_eq!(r.served_by_name.as_deref(), Some("Ahmed, Sara"));
+        // In Arabic the names are joined with the Arabic comma.
+        o.serve_shares = Some(Some(vec![share(50, Some("أحمد")), share(51, Some("سارة"))]));
+        let r = order_to_receipt(&o, "ar");
+        assert_eq!(r.served_by_name.as_deref(), Some("أحمد، سارة"));
+        // One share, or people this server no longer names: the one person,
+        // as on any sale.
+        o.serve_shares = Some(Some(vec![share(50, Some("Ahmed"))]));
+        assert_eq!(
+            order_to_receipt(&o, "en").served_by_name.as_deref(),
+            Some("Ahmed")
+        );
+        o.serve_shares = Some(Some(vec![share(50, Some("Ahmed")), share(51, None)]));
+        assert_eq!(
+            order_to_receipt(&o, "en").served_by_name.as_deref(),
+            Some("Ahmed")
+        );
+        // Not split: exactly as before.
+        o.serve_shares = None;
+        assert_eq!(
+            order_to_receipt(&o, "en").served_by_name.as_deref(),
+            Some("Ahmed")
+        );
+        o.sold_by_name = None;
+        assert_eq!(order_to_receipt(&o, "en").served_by_name, None);
+    }
+
+    #[test]
+    fn a_split_sale_in_the_history_names_everyone_who_served_it() {
+        let mut o = server_order(11400, "completed");
+        o.sold_by_name = Some(Some("Ahmed".into()));
+        assert_eq!(from_server(&o).sold_by_name.as_deref(), Some("Ahmed"));
+        o.serve_shares = Some(Some(vec![
+            share(50, Some("Ahmed")),
+            share(51, Some("Sara")),
+        ]));
+        assert_eq!(from_server(&o).sold_by_name.as_deref(), Some("Ahmed, Sara"));
+    }
+
     #[test]
     fn receipt_basic_fields_and_cash_flag() {
         let mut o = order_full(vec![item("Latte", 1, 6000)]);
-        o.order_ref = Some("DT-260614-0042".into());
-        o.amount_tendered = Some(12000); // cash → is_cash true, tendered carried
-        o.change_given = Some(600);
-        o.tip_amount = Some(300);
+        o.order_ref = Some(Some("DT-260614-0042".into()));
+        o.amount_tendered = Some(Some(12000)); // cash → is_cash true, tendered carried
+        o.change_given = Some(Some(600));
+        o.tip_amount = Some(Some(300));
         let r = order_to_receipt(&o, "en");
         assert_eq!(r.local_order_id, o.id.to_string());
         assert_eq!(r.order_number, Some(42));
@@ -1507,13 +1717,13 @@ mod tests {
         assert_eq!(r.customer_name.as_deref(), Some("Alice"));
         assert_eq!(r.teller_name.as_deref(), Some("Tara"));
         assert!(!r.queued_offline);
-        assert_eq!(r.created_at, ts().to_rfc3339());
+        assert_eq!(r.created_at, ts().rfc3339_own());
     }
 
     #[test]
     fn receipt_carries_the_orders_own_frozen_tax_rate() {
         let mut o = order_full(vec![item("Latte", 1, 6000)]);
-        o.tax_rate_applied = Some(0.125);
+        o.tax_rate_applied = Some(Some(0.125));
         let r = order_to_receipt(&o, "en");
         assert_eq!(r.tax_rate, 0.125, "a reprint must show THIS bill's rate");
 
@@ -1534,10 +1744,48 @@ mod tests {
         assert_eq!(r.tip_minor, 0);
     }
 
+    /// openapi-generator 7.28 keeps a `null` the server sent as `Some(None)`
+    /// on these fields, where 7.25 read it as `None`: each still reads as
+    /// absent (not cash, nothing waived, not a staff drink), parsed from the
+    /// wire as the server writes it.
+    #[test]
+    fn a_null_the_server_sent_reads_as_absent() {
+        let mut v = serde_json::to_value(order_full(vec![item("Latte", 1, 6000)])).unwrap();
+        for k in [
+            "amount_tendered",
+            "change_given",
+            "tip_amount",
+            "service_charge_waived_by",
+            "service_charge_waived_amount",
+            "service_charge_waived_by_name",
+            "customer_name",
+        ] {
+            v[k] = serde_json::Value::Null;
+        }
+        v["items"][0]["staff_drink_id"] = serde_json::Value::Null;
+        v["items"][0]["size_label"] = serde_json::Value::Null;
+        let o: models::OrderFull = serde_json::from_value(v).unwrap();
+        assert_eq!(o.amount_tendered, Some(None), "7.28 keeps the null");
+        let r = order_to_receipt(&o, "en");
+        assert!(!r.is_cash);
+        assert_eq!(
+            (r.amount_tendered_minor, r.change_minor, r.tip_minor),
+            (0, 0, 0)
+        );
+        assert_eq!(r.service_charge_waived_minor, 0);
+        assert_eq!(r.service_charge_waived_by_name, None);
+        assert_eq!(r.customer_name, None);
+        assert_eq!(
+            r.lines[0].staff_label, None,
+            "a null staff drink is not a staff drink"
+        );
+        assert_eq!(r.lines[0].size_label, None);
+    }
+
     #[test]
     fn receipt_is_cash_true_even_for_zero_tender() {
         let mut o = order_full(vec![item("Latte", 1, 6000)]);
-        o.amount_tendered = Some(0); // present (Some) → cash, boundary at 0
+        o.amount_tendered = Some(Some(0)); // present (Some) → cash, boundary at 0
         let r = order_to_receipt(&o, "en");
         assert!(r.is_cash);
         assert_eq!(r.amount_tendered_minor, 0);
@@ -1554,8 +1802,8 @@ mod tests {
     #[test]
     fn receipt_blank_order_ref_and_customer_filtered() {
         let mut o = order_full(vec![item("Latte", 1, 6000)]);
-        o.order_ref = Some(String::new());
-        o.customer_name = Some(String::new());
+        o.order_ref = Some(Some(String::new()));
+        o.customer_name = Some(Some(String::new()));
         o.teller_name = String::new();
         let r = order_to_receipt(&o, "en");
         assert_eq!(r.order_ref, None);
@@ -1568,7 +1816,7 @@ mod tests {
         let mut it = item("Latte", 1, 6000);
         it.addons = vec![addon("Oat milk", 2, 500), addon("Caramel", 1, 400)];
         it.optionals = vec![optional("No sugar", 0), optional("Extra shot", 700)];
-        it.size_label = Some("Large".into());
+        it.size_label = Some(Some("Large".into()));
         let o = order_full(vec![it]);
         let r = order_to_receipt(&o, "en");
         let line = &r.lines[0];
@@ -1578,6 +1826,48 @@ mod tests {
         assert_eq!(line.addons[1].name, "Caramel");
         assert_eq!(line.optionals[0].name, "No sugar");
         assert_eq!(line.optionals[1].price_minor, 700);
+    }
+
+    /// A covered line on a reprint says what covered it: the birthday gift
+    /// (`reward_source`, api v1.24.0+), a track's reward by the track's name,
+    /// or a plain reward; an older server sends no source and reads as today.
+    #[test]
+    fn a_reprint_names_the_gift_and_the_track() {
+        let mut gift = item("Cake", 1, 0);
+        gift.is_reward = Some(true);
+        gift.reward_units = Some(1);
+        gift.reward_source = Some(Some("gift".into()));
+        let mut track = item("Sandwich", 2, 0);
+        track.is_reward = Some(true);
+        track.reward_units = Some(2);
+        track.reward_track = Some(Some(2));
+        track.reward_source = Some(Some("reward".into()));
+        let mut old = item("Latte", 1, 0);
+        old.is_reward = Some(true);
+        old.reward_units = Some(1);
+        let o = order_full(vec![gift, track, old, item("Tea", 1, 2000)]);
+        let names = [(2, "Sandwiches".to_string())];
+        let labels: Vec<_> = order_to_receipt_with(&o, "en", &names)
+            .lines
+            .into_iter()
+            .map(|l| l.reward_label)
+            .collect();
+        assert_eq!(
+            labels,
+            [
+                Some("Birthday gift".into()),
+                Some("Reward ×2 · Sandwiches".into()),
+                Some("Reward".into()),
+                None
+            ]
+        );
+        let ar = order_to_receipt_with(&o, "ar", &names);
+        assert_eq!(ar.lines[0].reward_label.as_deref(), Some("هدية عيد الميلاد"));
+        // No track names known (one-track card, older feed): a plain reward.
+        assert_eq!(
+            order_to_receipt(&o, "en").lines[1].reward_label.as_deref(),
+            Some("Reward ×2")
+        );
     }
 
     #[test]
@@ -1595,7 +1885,7 @@ mod tests {
     fn receipt_delivery_block_composed() {
         let mut o = order_full(vec![item("Latte", 1, 6000)]);
         o.order_type = "delivery".into();
-        o.delivery_channel = Some("outside".into());
+        o.delivery_channel = Some(Some("outside".into()));
         o.delivery_fee = 1500;
         let mut d = delivery_info();
         d.place_name = Some(Some("Tower A".into()));
@@ -1628,11 +1918,11 @@ mod tests {
     #[test]
     fn receipt_carries_the_order_note_and_each_lines_note() {
         let mut latte = item("Latte", 1, 6000);
-        latte.notes = Some(" no onions ".into());
+        latte.notes = Some(Some(" no onions ".into()));
         let mut cake = item("Cake", 1, 4000);
-        cake.notes = Some("   ".into());
+        cake.notes = Some(Some("   ".into()));
         let mut o = order_full(vec![latte, cake]);
-        o.notes = Some("birthday".into());
+        o.notes = Some(Some("birthday".into()));
         let r = order_to_receipt(&o, "en");
         assert_eq!(r.note.as_deref(), Some("birthday"));
         assert_eq!(r.lines[0].note.as_deref(), Some("no onions"));
@@ -1643,7 +1933,7 @@ mod tests {
     fn receipt_delivery_channel_blank_filtered() {
         let mut o = order_full(vec![item("Latte", 1, 6000)]);
         o.order_type = "delivery".into();
-        o.delivery_channel = Some(String::new()); // blank → None even when delivery
+        o.delivery_channel = Some(Some(String::new())); // blank → None even when delivery
         o.delivery = Some(Some(Box::new(delivery_info())));
         let r = order_to_receipt(&o, "en");
         assert!(r.is_delivery);
@@ -1702,7 +1992,7 @@ mod tests {
         assert_eq!(v.subtotal_minor, o.subtotal as i64);
         assert_eq!(v.payment_label, "Card");
         assert_eq!(v.status, "completed");
-        assert_eq!(v.created_at, ts().to_rfc3339());
+        assert_eq!(v.created_at, ts().rfc3339_own());
         assert!(!v.queued);
     }
 

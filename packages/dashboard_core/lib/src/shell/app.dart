@@ -3,6 +3,7 @@
 /// i18n and kit scopes every page reads its words from.
 library;
 
+import 'package:app_update/app_update.dart';
 import 'package:dashboard_core/src/i18n/i18n_providers.dart';
 import 'package:dashboard_core/src/kit/kit_l10n.dart';
 import 'package:dashboard_core/src/session/session.dart';
@@ -38,6 +39,8 @@ class DashApp extends ConsumerWidget {
       // The signed-in tab's title (use-signed-in-title.ts).
       onGenerateTitle: (_) => t('app.documentTitle', defaultValue: 'Madar POS'),
       debugShowCheckedModeBanner: false,
+      // A mouse wheel scrolls a sideways strip too (Windows, macOS).
+      scrollBehavior: const MadarScrollBehavior(),
       theme: MadarTheme.light(),
       darkTheme: MadarTheme.dark(),
       themeMode: pref.mode,
@@ -55,7 +58,12 @@ class DashApp extends ConsumerWidget {
                 // The first text field's one-time setup, off the first
                 // visit to a page with a search.
                 child: DashInputWarmup(
-                  child: _SessionGate(child: child ?? const SizedBox.shrink()),
+                  // The update prompt, and the mandatory screen (Windows
+                  // OTA builds only; nothing without an UpdateScope).
+                  child: UpdateOverlay.fromScope(
+                    context,
+                    _SessionGate(child: child ?? const SizedBox.shrink()),
+                  ),
                 ),
               ),
             ),

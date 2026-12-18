@@ -6,6 +6,7 @@ part of '../models.dart';
 class NewAdjustment {
   const NewAdjustment({
     this.amountPiastres,
+    this.clientRef,
     this.effectiveDate,
     required this.employeeId,
     required this.kind,
@@ -20,6 +21,7 @@ class NewAdjustment {
       json['amount_piastres'],
       'NewAdjustment.amount_piastres',
     ),
+    clientRef: decStringN(json['client_ref'], 'NewAdjustment.client_ref'),
     effectiveDate: decStringN(
       json['effective_date'],
       'NewAdjustment.effective_date',
@@ -35,6 +37,10 @@ class NewAdjustment {
   );
 
   final int? amountPiastres;
+
+  /// Client-minted idempotency key (sweep T4): the same save sent again
+  /// with it is answered with the first answer, never recorded twice.
+  final String? clientRef;
 
   /// The month it lands in (AD-1): any day of that month; the first month
   /// of a recurring line (AD-3). Defaults to today, or, when today's month
@@ -62,6 +68,8 @@ class NewAdjustment {
   Map<String, Object?> toJson() => <String, Object?>{
     if (amountPiastres != null || explicitNulls.contains('amount_piastres'))
       'amount_piastres': amountPiastres,
+    if (clientRef != null || explicitNulls.contains('client_ref'))
+      'client_ref': clientRef,
     if (effectiveDate != null || explicitNulls.contains('effective_date'))
       'effective_date': effectiveDate,
     'employee_id': employeeId,

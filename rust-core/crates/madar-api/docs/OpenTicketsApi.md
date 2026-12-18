@@ -252,10 +252,10 @@ No authorization required
 
 ## public_table_order
 
-> models::OpenTicketView public_table_order(table_order_request)
+> models::PublicTableBill public_table_order(table_order_request)
 Send this table's order to the kitchen.
 
-Opens the bill if the table has none, adds a round if it does. Both answer with the bill as it now stands, so the page can show what the table has ordered so far — including the rounds somebody else at the table sent.
+Opens the bill if the table has none, adds a round if it does. Both answer with the bill as it now stands, so the page can show what the table has ordered so far — including the rounds somebody else at the table sent.  The answer is the table's public bill, the same one `GET /public/tables/{id}` shows.
 
 ### Parameters
 
@@ -266,7 +266,7 @@ Name | Type | Description  | Required | Notes
 
 ### Return type
 
-[**models::OpenTicketView**](OpenTicketView.md)
+[**models::PublicTableBill**](PublicTableBill.md)
 
 ### Authorization
 

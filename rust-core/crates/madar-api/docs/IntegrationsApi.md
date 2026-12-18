@@ -22,8 +22,8 @@ Method | HTTP request | Description
 
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
-**from** | **chrono::NaiveDate** | First business day to include, `YYYY-MM-DD`, in the branch's timezone. | [required] |
-**to** | **chrono::NaiveDate** | Last business day to include, `YYYY-MM-DD`, INCLUSIVE. | [required] |
+**from** | **String** | First business day to include, `YYYY-MM-DD`, in the branch's timezone. | [required] |
+**to** | **String** | Last business day to include, `YYYY-MM-DD`, INCLUSIVE. | [required] |
 **limit** | Option<**i64**> | Optional page size (max 5000). Omit for the whole window. |  |
 **offset** | Option<**i64**> | Optional row offset, used with `limit`. Defaults to 0. |  |
 

@@ -21,6 +21,14 @@ pub struct CheckOutRequest {
         skip_serializing_if = "Option::is_none"
     )]
     pub accuracy_meters: Option<Option<f64>>,
+    /// The staff app's queued op id, its idempotency key (sweep T4): a check-out sent again after its first try landed is answered with that first answer.
+    #[serde(
+        rename = "client_ref",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub client_ref: Option<Option<uuid::Uuid>>,
     /// The OS's mock-location marker for this fix (CL-9).
     #[serde(
         rename = "is_mock",
@@ -51,16 +59,26 @@ pub struct CheckOutRequest {
         skip_serializing_if = "Option::is_none"
     )]
     pub offline: Option<Option<Box<models::OfflineStamp>>>,
+    /// The phone's own clock when the person tapped (review r3 S4). Never dates the punch: only proposed to a manager when a queued check-out after a reboot can't be placed by the server.
+    #[serde(
+        rename = "tapped_at",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub tapped_at: Option<Option<String>>,
 }
 
 impl CheckOutRequest {
     pub fn new() -> CheckOutRequest {
         CheckOutRequest {
             accuracy_meters: None,
+            client_ref: None,
             is_mock: None,
             latitude: None,
             longitude: None,
             offline: None,
+            tapped_at: None,
         }
     }
 }

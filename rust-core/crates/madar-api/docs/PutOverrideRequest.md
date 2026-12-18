@@ -6,7 +6,7 @@ Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **employee_id** | **uuid::Uuid** |  | 
 **end_time** | Option<**String**> |  | [optional]
-**on_date** | **chrono::NaiveDate** |  | 
+**on_date** | **String** |  | 
 **reason** | Option<**String**> |  | [optional]
 **start_time** | Option<**String**> | This assignment's own from/to (both or neither). | [optional]
 **work_shift_id** | Option<**uuid::Uuid**> | Omit (or send null) to mark the date an explicit day off. Otherwise the whole date becomes this one shift; `PUT /staff/schedules/days` sets a split day. | [optional]

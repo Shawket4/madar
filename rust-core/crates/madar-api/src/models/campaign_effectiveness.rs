@@ -16,16 +16,16 @@ pub struct CampaignEffectiveness {
     #[serde(rename = "campaigns")]
     pub campaigns: Vec<models::CampaignEffectivenessRow>,
     #[serde(rename = "from")]
-    pub from: chrono::DateTime<chrono::FixedOffset>,
+    pub from: String,
     #[serde(rename = "to")]
-    pub to: chrono::DateTime<chrono::FixedOffset>,
+    pub to: String,
 }
 
 impl CampaignEffectiveness {
     pub fn new(
         campaigns: Vec<models::CampaignEffectivenessRow>,
-        from: chrono::DateTime<chrono::FixedOffset>,
-        to: chrono::DateTime<chrono::FixedOffset>,
+        from: String,
+        to: String,
     ) -> CampaignEffectiveness {
         CampaignEffectiveness {
             campaigns,

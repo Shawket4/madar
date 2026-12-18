@@ -13,6 +13,22 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct OrgIngredient {
+    /// Set when the ingredient is archived: hidden from pickers, stock-count sheets (once no branch holds stock) and reorder suggestions, but kept for history and still deducted by any recipe that uses it. `null` = active. Independent of `is_active` (which the POS feed reads).
+    #[serde(
+        rename = "archived_at",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub archived_at: Option<Option<String>>,
+    /// Who archived it; `null` when active.
+    #[serde(
+        rename = "archived_by",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub archived_by: Option<Option<uuid::Uuid>>,
     #[serde(rename = "category_id")]
     pub category_id: uuid::Uuid,
     #[serde(rename = "category_name")]
@@ -28,7 +44,7 @@ pub struct OrgIngredient {
     )]
     pub cost_per_unit: Option<Option<f64>>,
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     /// Grams per millilitre, bridging weight↔volume in recipes; `null` = none.
     #[serde(
         rename = "density_g_per_ml",
@@ -86,7 +102,7 @@ pub struct OrgIngredient {
     #[serde(rename = "unit")]
     pub unit: String,
     #[serde(rename = "updated_at")]
-    pub updated_at: chrono::DateTime<chrono::FixedOffset>,
+    pub updated_at: String,
     /// Usable % after trim/cook loss (e.g. 70 = 70%); `null` = 100%.
     #[serde(
         rename = "yield_pct",
@@ -102,15 +118,17 @@ impl OrgIngredient {
         category_id: uuid::Uuid,
         category_name: String,
         category_slug: String,
-        created_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
         id: uuid::Uuid,
         is_active: bool,
         name: String,
         org_id: uuid::Uuid,
         unit: String,
-        updated_at: chrono::DateTime<chrono::FixedOffset>,
+        updated_at: String,
     ) -> OrgIngredient {
         OrgIngredient {
+            archived_at: None,
+            archived_by: None,
             category_id,
             category_name,
             category_slug,

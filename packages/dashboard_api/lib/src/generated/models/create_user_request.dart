@@ -6,6 +6,7 @@ part of '../models.dart';
 class CreateUserRequest {
   const CreateUserRequest({
     this.branchIds,
+    this.clientRef,
     this.email,
     required this.name,
     required this.orgId,
@@ -16,29 +17,31 @@ class CreateUserRequest {
     this.explicitNulls = const {},
   });
 
-  factory CreateUserRequest.fromJson(Map<String, Object?> json) =>
-      CreateUserRequest(
-        branchIds: decListN<String>(
-          json['branch_ids'],
-          'CreateUserRequest.branch_ids',
-          (e) => decString(e, 'CreateUserRequest.branch_ids[]'),
-        ),
-        email: decStringN(json['email'], 'CreateUserRequest.email'),
-        name: decString(json['name'], 'CreateUserRequest.name'),
-        orgId: decString(json['org_id'], 'CreateUserRequest.org_id'),
-        password: decStringN(json['password'], 'CreateUserRequest.password'),
-        phone: decStringN(json['phone'], 'CreateUserRequest.phone'),
-        pin: decStringN(json['pin'], 'CreateUserRequest.pin'),
-        role: decEnum(
-          json['role'],
-          'CreateUserRequest.role',
-          UserRole.fromJson,
-        ),
-      );
+  factory CreateUserRequest.fromJson(
+    Map<String, Object?> json,
+  ) => CreateUserRequest(
+    branchIds: decListN<String>(
+      json['branch_ids'],
+      'CreateUserRequest.branch_ids',
+      (e) => decString(e, 'CreateUserRequest.branch_ids[]'),
+    ),
+    clientRef: decStringN(json['client_ref'], 'CreateUserRequest.client_ref'),
+    email: decStringN(json['email'], 'CreateUserRequest.email'),
+    name: decString(json['name'], 'CreateUserRequest.name'),
+    orgId: decString(json['org_id'], 'CreateUserRequest.org_id'),
+    password: decStringN(json['password'], 'CreateUserRequest.password'),
+    phone: decStringN(json['phone'], 'CreateUserRequest.phone'),
+    pin: decStringN(json['pin'], 'CreateUserRequest.pin'),
+    role: decEnum(json['role'], 'CreateUserRequest.role', UserRole.fromJson),
+  );
 
   /// Branches to assign the new user to immediately. Branch managers
   /// can only assign to branches they themselves are assigned to.
   final List<String>? branchIds;
+
+  /// Client-minted idempotency key (sweep T4): the same save sent again
+  /// with it is answered with the first answer, never recorded twice.
+  final String? clientRef;
 
   /// Required for admins and managers; ignored for tellers.
   final String? email;
@@ -48,7 +51,8 @@ class CreateUserRequest {
   final String orgId;
 
   /// Required when `role` is anything other than `teller`. Plain text;
-  /// hashed server-side with bcrypt before storage.
+  /// hashed server-side with bcrypt before storage. At least 8 characters
+  /// (`PASSWORD_TOO_SHORT`).
   final String? password;
 
   final String? phone;
@@ -67,6 +71,8 @@ class CreateUserRequest {
   Map<String, Object?> toJson() => <String, Object?>{
     if (branchIds != null || explicitNulls.contains('branch_ids'))
       'branch_ids': branchIds,
+    if (clientRef != null || explicitNulls.contains('client_ref'))
+      'client_ref': clientRef,
     if (email != null || explicitNulls.contains('email')) 'email': email,
     'name': name,
     'org_id': orgId,

@@ -16,8 +16,8 @@ use serde::{de::Error as _, Deserialize, Serialize};
 /// struct for passing parameters to the method [`advances`]
 #[derive(Clone, Debug)]
 pub struct AdvancesParams {
-    pub from: chrono::NaiveDate,
-    pub to: chrono::NaiveDate,
+    pub from: String,
+    pub to: String,
     pub branch_id: Option<String>,
 }
 
@@ -37,8 +37,8 @@ pub struct AskSwapParams {
 /// struct for passing parameters to the method [`attendance_summary`]
 #[derive(Clone, Debug)]
 pub struct AttendanceSummaryParams {
-    pub from: chrono::NaiveDate,
-    pub to: chrono::NaiveDate,
+    pub from: String,
+    pub to: String,
     pub branch_id: Option<String>,
     pub employee_id: Option<String>,
     pub status: Option<String>,
@@ -194,7 +194,7 @@ pub struct DecideCoverParams {
 /// struct for passing parameters to the method [`decide_holiday`]
 #[derive(Clone, Debug)]
 pub struct DecideHolidayParams {
-    pub date: chrono::NaiveDate,
+    pub date: String,
     pub holiday_decision: models::HolidayDecision,
 }
 
@@ -308,8 +308,8 @@ pub struct DeleteWorkShiftParams {
 /// struct for passing parameters to the method [`discipline_report`]
 #[derive(Clone, Debug)]
 pub struct DisciplineReportParams {
-    pub from: chrono::NaiveDate,
-    pub to: chrono::NaiveDate,
+    pub from: String,
+    pub to: String,
     /// Omit for every branch in the org.
     pub branch_id: Option<String>,
 }
@@ -327,7 +327,7 @@ pub struct ExportPeriodCsvParams {
 #[derive(Clone, Debug)]
 pub struct FairnessParams {
     /// Any day of the month.
-    pub month: chrono::NaiveDate,
+    pub month: String,
     /// One branch; omit for every branch and the business as a whole.
     pub branch_id: Option<String>,
 }
@@ -362,7 +362,7 @@ pub struct GetEmployeeParams {
 #[derive(Clone, Debug)]
 pub struct GetScheduledDayParams {
     pub employee_id: String,
-    pub date: chrono::NaiveDate,
+    pub date: String,
     /// Which branch's timezone the day is measured in. Defaults to the employee's only branch assignment when they have exactly one.
     pub branch_id: Option<String>,
 }
@@ -370,8 +370,8 @@ pub struct GetScheduledDayParams {
 /// struct for passing parameters to the method [`labour_vs_sales`]
 #[derive(Clone, Debug)]
 pub struct LabourVsSalesParams {
-    pub from: chrono::NaiveDate,
-    pub to: chrono::NaiveDate,
+    pub from: String,
+    pub to: String,
     pub branch_id: Option<String>,
 }
 
@@ -386,8 +386,8 @@ pub struct ListAdjustmentsParams {
 #[derive(Clone, Debug)]
 pub struct ListAdvancesParams {
     pub employee_id: Option<String>,
-    pub from: Option<chrono::NaiveDate>,
-    pub to: Option<chrono::NaiveDate>,
+    pub from: Option<String>,
+    pub to: Option<String>,
 }
 
 /// struct for passing parameters to the method [`list_assignments`]
@@ -401,9 +401,9 @@ pub struct ListAssignmentsParams {
 #[derive(Clone, Debug)]
 pub struct ListAttendanceParams {
     /// Required unless `cover_status` or `overtime_status` is `pending`.
-    pub from: Option<chrono::NaiveDate>,
+    pub from: Option<String>,
     /// Required unless `cover_status` or `overtime_status` is `pending`.
-    pub to: Option<chrono::NaiveDate>,
+    pub to: Option<String>,
     pub branch_id: Option<String>,
     pub employee_id: Option<String>,
     pub status: Option<String>,
@@ -432,16 +432,16 @@ pub struct ListAuditParams {
 #[derive(Clone, Debug)]
 pub struct ListBonusesParams {
     pub employee_id: Option<String>,
-    pub from: Option<chrono::NaiveDate>,
-    pub to: Option<chrono::NaiveDate>,
+    pub from: Option<String>,
+    pub to: Option<String>,
 }
 
 /// struct for passing parameters to the method [`list_deductions`]
 #[derive(Clone, Debug)]
 pub struct ListDeductionsParams {
     pub employee_id: Option<String>,
-    pub from: Option<chrono::NaiveDate>,
-    pub to: Option<chrono::NaiveDate>,
+    pub from: Option<String>,
+    pub to: Option<String>,
 }
 
 /// struct for passing parameters to the method [`list_documents`]
@@ -476,8 +476,8 @@ pub struct ListExpenseAdvancesParams {
 /// struct for passing parameters to the method [`list_open_shifts`]
 #[derive(Clone, Debug)]
 pub struct ListOpenShiftsParams {
-    pub from: chrono::NaiveDate,
-    pub to: chrono::NaiveDate,
+    pub from: String,
+    pub to: String,
 }
 
 /// struct for passing parameters to the method [`list_payslips`]
@@ -493,8 +493,8 @@ pub struct ListRequestsParams {
     pub employee_id: Option<String>,
     pub kind: Option<String>,
     pub status: Option<String>,
-    pub from: Option<chrono::NaiveDate>,
-    pub to: Option<chrono::NaiveDate>,
+    pub from: Option<String>,
+    pub to: Option<String>,
 }
 
 /// struct for passing parameters to the method [`list_swaps`]
@@ -526,8 +526,8 @@ pub struct MoveShiftParams {
 /// struct for passing parameters to the method [`my_attendance`]
 #[derive(Clone, Debug)]
 pub struct MyAttendanceParams {
-    pub from: chrono::NaiveDate,
-    pub to: chrono::NaiveDate,
+    pub from: String,
+    pub to: String,
 }
 
 /// struct for passing parameters to the method [`my_leave_balances`]
@@ -541,15 +541,15 @@ pub struct MyLeaveBalancesParams {
 /// struct for passing parameters to the method [`my_roster`]
 #[derive(Clone, Debug)]
 pub struct MyRosterParams {
-    pub from: chrono::NaiveDate,
-    pub to: chrono::NaiveDate,
+    pub from: String,
+    pub to: String,
 }
 
 /// struct for passing parameters to the method [`my_schedule`]
 #[derive(Clone, Debug)]
 pub struct MyScheduleParams {
-    pub from: chrono::NaiveDate,
-    pub to: chrono::NaiveDate,
+    pub from: String,
+    pub to: String,
 }
 
 /// struct for passing parameters to the method [`open_cover`]
@@ -569,8 +569,8 @@ pub struct OverrideDeductionParams {
 /// struct for passing parameters to the method [`payroll_history`]
 #[derive(Clone, Debug)]
 pub struct PayrollHistoryParams {
-    pub from: chrono::NaiveDate,
-    pub to: chrono::NaiveDate,
+    pub from: String,
+    pub to: String,
     pub branch_id: Option<String>,
 }
 
@@ -685,7 +685,7 @@ pub struct RecordAdvanceParams {
 #[derive(Clone, Debug)]
 pub struct ResetDayParams {
     pub employee_id: String,
-    pub on_date: chrono::NaiveDate,
+    pub on_date: String,
     /// The board it is reset from (BUG-4): only the blocks worked at that branch go back to the pattern; the other branches' stay (one of the person's branches, else 400 `EMPLOYEE_NOT_AT_BRANCH`). Omitted (an old client) = the branches the caller may edit the roster at: an owner resets the whole date, as before.
     pub branch_id: Option<String>,
 }
@@ -714,8 +714,8 @@ pub struct RevokeDeviceParams {
 #[derive(Clone, Debug)]
 pub struct RosterParams {
     pub branch_id: String,
-    pub from: chrono::NaiveDate,
-    pub to: chrono::NaiveDate,
+    pub from: String,
+    pub to: String,
 }
 
 /// struct for passing parameters to the method [`set_period_status`]
@@ -744,7 +744,7 @@ pub struct StopAdjustmentParams {
 #[derive(Clone, Debug)]
 pub struct SuggestionsParams {
     pub branch_id: String,
-    pub week_start: chrono::NaiveDate,
+    pub week_start: String,
 }
 
 /// struct for passing parameters to the method [`team_presence`]

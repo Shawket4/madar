@@ -23,13 +23,19 @@ fi
 [[ -f "$SPEC" ]] || { echo "!! spec not found at $SPEC"; exit 1; }
 
 # 2/4 — Generate the Rust client (async reqwest, single-request-param structs).
+#
+# `useChrono=false`: `date` and `date-time` are `String`, the exact text the
+# backend sent, so the client carries no date library at all (chrono is
+# unmaintained, RUSTSEC-2026-0543) and cannot re-write a timestamp on the way
+# through. madar-core reads one with `madar_time::wire` where it needs a value.
+# Run from $CORE_DIR so its openapitools.json pins the generator version.
 echo "── 2/4 Generating Rust client (openapi-generator -g rust)…"
 rm -rf "$PKG_DIR"
-npx --yes @openapitools/openapi-generator-cli generate \
+( cd "$CORE_DIR" && npx --yes @openapitools/openapi-generator-cli generate \
   -i "$SPEC" \
   -g rust \
   -o "$PKG_DIR" \
-  --additional-properties=packageName=madar-api,supportAsync=true,library=reqwest,useSingleRequestParameter=true,preferUnsignedInt=true,bestFitInt=true
+  --additional-properties=packageName=madar-api,supportAsync=true,library=reqwest,useSingleRequestParameter=true,preferUnsignedInt=true,bestFitInt=true,useChrono=false )
 
 # 3/4 — Post-process.
 #

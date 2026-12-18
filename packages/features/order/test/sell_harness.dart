@@ -59,9 +59,27 @@ final _items = <MenuItemView>[
 ];
 
 const _categories = <CategoryView>[
-  CategoryView(id: 'hot', name: 'Hot', isActive: true, displayOrder: 0),
-  CategoryView(id: 'cold', name: 'Cold', isActive: true, displayOrder: 0),
-  CategoryView(id: 'food', name: 'Food', isActive: true, displayOrder: 0),
+  CategoryView(
+    id: 'hot',
+    name: 'Hot',
+    isActive: true,
+    displayOrder: 0,
+    imageSource: 'none',
+  ),
+  CategoryView(
+    id: 'cold',
+    name: 'Cold',
+    isActive: true,
+    displayOrder: 0,
+    imageSource: 'none',
+  ),
+  CategoryView(
+    id: 'food',
+    name: 'Food',
+    isActive: true,
+    displayOrder: 0,
+    imageSource: 'none',
+  ),
 ];
 
 CartLineView _cartLine(String id, String name, int price, int qty) =>
@@ -427,8 +445,17 @@ class _FakeBridge implements MadarBridge {
     List<DraftView>? drafts,
     this.totals = _totals,
     this.discount = const CartDiscountView(kind: '', offMinor: 0),
+    this.pick = kTellerPickOff,
   }) : role = 'teller',
        drafts = drafts ?? _drafts;
+
+  /// The order flow: off (no strip) unless a scene switches it on and gives
+  /// it orders that wait.
+  bool flowOn = false;
+  List<FlowUnitView> flowUnits = const [];
+
+  /// "Who's serving?": off unless a scene says the branch asks.
+  final TellerPick pick;
 
   /// What the core sums the cart to (the cart-layout scenes carry a
   /// discount and four lines).
@@ -454,6 +481,17 @@ class _FakeBridge implements MadarBridge {
 
   /// How many times the menu was read from the core.
   int menuReads = 0;
+
+  /// The categories the core lists (a scene gives them pictures).
+  List<CategoryView> categories = _categories;
+
+  /// The catalogue art the core holds, by kind: SVG text. A kind that is
+  /// not here is one this build does not hold (the core answers null).
+  Map<String, String> art = const {};
+
+  /// The combined categories the core shows (none unless a test sets them):
+  /// the row puts them before [categories].
+  List<CombinedCategoryView> combined = const [];
 
   /// The tables parked orders were moved to.
   final List<String?> assigned = [];
@@ -541,9 +579,45 @@ class _FakeBridge implements MadarBridge {
 
   @override
   dynamic noSuchMethod(Invocation invocation) {
+    // The core's recipe rules, over this fake's own menu; a scene whose
+    // menu gives some items steps names them in [recipeItemIds].
+    if (invocation.memberName == #cartLineHasRecipe &&
+        recipeItemIds.isNotEmpty) {
+      final line = invocation.namedArguments[#line]! as CartLineView;
+      final ids = line.kind == 'combo'
+          ? line.parts.map((p) => p.itemId)
+          : [line.itemId];
+      if (ids.any(recipeItemIds.contains)) return true;
+    }
+    final recipe = fakeRecipeInvocation(
+      invocation,
+      withCombo ? [..._items, _comboItem] : _items,
+    );
+    if (recipe != null) return recipe;
     final can = fakeCanInvocation(invocation, () => currentSession()?.role);
     if (can != null) return can;
+    final picker = fakeTellerPickInvocation(invocation, pick);
+    if (picker != null) return picker;
     final name = invocation.memberName;
+    // The order flow, as the core answers it: off, or the scene's units.
+    if (name == #orderFlowSettings) {
+      return FlowSettings(
+        enabled: flowOn,
+        receiptQr: false,
+        lateAfterMinutes: 10,
+        undoToastSeconds: 6,
+      );
+    }
+    if (name == #orderFlowUnits) {
+      return flowOn ? flowUnits : const <FlowUnitView>[];
+    }
+    if (name == #orderFlowOpenOfTicket) return const <FlowUnitView>[];
+    if (name == #orderFlowReceiptQr) return null;
+    if (name == #orderFlowHandOver ||
+        name == #orderFlowReopen ||
+        name == #orderFlowCloseAll) {
+      return Future<void>.value();
+    }
     // Charge, drawn in Fast mode's panel: the core's tender figures restated
     // (checkout's own tests pin the real ones), cash only.
     if (name == #tenderSummary) {
@@ -648,8 +722,17 @@ class _FakeBridge implements MadarBridge {
     if (name == #currentTill || name == #refreshTill) {
       return Future<TillView?>.value(_till);
     }
+    final categoryRow = fakeCategoryRowInvocation(
+      invocation,
+      () => categories,
+      combined,
+    );
+    if (categoryRow != null) return categoryRow;
     if (name == #listCategories) {
-      return Future<List<CategoryView>>.value(_categories);
+      return Future<List<CategoryView>>.value(categories);
+    }
+    if (name == #categoryArt) {
+      return art[invocation.namedArguments[#key]];
     }
     if (name == #listMenuItems) {
       menuReads++;
@@ -896,6 +979,37 @@ class _FakeBridge implements MadarBridge {
         for (final l in _cartOf(invocation)) withNote(l),
       ]);
     }
+    if (name == #cartSetLineDineIn || name == #cartClearLineModes) {
+      // The line keeps its key here (the core re-keys it; no scene reads it).
+      final tableId = invocation.namedArguments[#tableId] as String?;
+      final lineKey = invocation.namedArguments[#lineKey] as String?;
+      final dineIn = invocation.namedArguments[#dineIn] as bool?;
+      final lines = carts[tableId] ??= [];
+      for (var i = 0; i < lines.length; i++) {
+        final l = lines[i];
+        if (lineKey != null && l.key != lineKey) continue;
+        lines[i] = CartLineView(
+          key: l.key,
+          itemId: l.itemId,
+          name: l.name,
+          sizeLabel: l.sizeLabel,
+          addons: l.addons,
+          optionals: l.optionals,
+          notes: l.notes,
+          unitPriceMinor: l.unitPriceMinor,
+          qty: l.qty,
+          lineTotalMinor: l.lineTotalMinor,
+          kitchenNote: l.kitchenNote,
+          staffDrink: l.staffDrink,
+          kind: l.kind,
+          parts: l.parts,
+          dealCutMinor: l.dealCutMinor,
+          dealName: l.dealName,
+          dineIn: dineIn,
+        );
+      }
+      return Future<List<CartLineView>>.value(List.of(lines));
+    }
     if (name == #cartSetLineKitchenNote) {
       final tableId = invocation.namedArguments[#tableId] as String?;
       final lineKey = invocation.namedArguments[#lineKey] as String;
@@ -1004,6 +1118,7 @@ class _FakeBridge implements MadarBridge {
           name: draft?.name ?? '',
           createdAt: draft?.createdAt ?? '',
           tableTaken: false,
+          notices: const [],
         ),
       );
     }
@@ -1253,12 +1368,24 @@ Future<ProviderContainer> _mount(
   _FakeBridge? bridge,
   bool dark = false,
   SellLayout layout = SellLayout.standard,
+  bool shell = false,
+  double textScale = 1,
+  FakeViewPadding? safeArea,
 }) async {
   tester.view.devicePixelRatio = 1.0;
   tester.view.physicalSize = size;
+  if (safeArea != null) {
+    // A notch and a home indicator: the same numbers as both the padding
+    // and the view padding, as a device with no keyboard up reports them.
+    tester.view.padding = safeArea;
+    tester.view.viewPadding = safeArea;
+  }
+  if (textScale != 1) {
+    tester.platformDispatcher.textScaleFactorTestValue = textScale;
+  }
   addTearDown(() {
-    tester.view.resetPhysicalSize();
-    tester.view.resetDevicePixelRatio();
+    tester.view.reset();
+    tester.platformDispatcher.clearTextScaleFactorTestValue();
   });
   final fake = bridge ?? _FakeBridge();
   final container = ProviderContainer(
@@ -1281,9 +1408,21 @@ Future<ProviderContainer> _mount(
           locale: Locale(fake.rtl ? 'ar' : 'en'),
           supportedLocales: const [Locale('en'), Locale('ar')],
           localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          // In the shell: the app's own Done bar over the keyboard, where the
+          // app draws it (above the navigator).
+          builder: shell
+              ? (context, child) => MadarKeyboardDoneBar(
+                  child: Directionality(
+                    textDirection: fake.rtl
+                        ? TextDirection.rtl
+                        : TextDirection.ltr,
+                    child: child ?? const SizedBox.shrink(),
+                  ),
+                )
+              : null,
           home: Directionality(
             textDirection: fake.rtl ? TextDirection.rtl : TextDirection.ltr,
-            child: screen,
+            child: shell ? _ShellFrame(rtl: fake.rtl, child: screen) : screen,
           ),
         ),
       ),
@@ -1295,6 +1434,78 @@ Future<ProviderContainer> _mount(
   return container;
 }
 
+/// Items a scene's own menu gives a recipe card (steps): the core's
+/// `cartLineHasRecipe` answers true for a line of one.
+Set<String> recipeItemIds = const {};
+
+/// The chrome the Sell tab really sits in (the app's `RoleShell`): the rail
+/// and the top bar on a tablet, the top bar and the tab bar on a phone. The
+/// body is the tab's own page stack with the insets the chrome already paid
+/// taken off, exactly as the shell hands it over. Without it a screen is
+/// measured 88 points wider and 56 taller than any teller ever sees it.
+class _ShellFrame extends StatefulWidget {
+  const _ShellFrame({required this.rtl, required this.child});
+
+  final bool rtl;
+  final Widget child;
+
+  @override
+  State<_ShellFrame> createState() => _ShellFrameState();
+}
+
+class _ShellFrameState extends State<_ShellFrame> {
+  final _stack = GlobalKey<NavigatorState>();
+
+  @override
+  Widget build(BuildContext context) {
+    final layout = MadarLayout.of(context);
+    String w(String key) => coreWord(key, arabic: widget.rtl);
+    return Material(
+      color: context.madarColors.chrome,
+      child: MadarShellScaffold(
+        // The teller's tabs where a floor is authored.
+        tabs: [
+          MadarTab(key: 'sell', label: w('nav.sell'), glyph: MadarGlyph.bag),
+          MadarTab(key: 'floor', label: w('nav.floor'), glyph: MadarGlyph.grid),
+          MadarTab(
+            key: 'queue',
+            label: w('nav.queue'),
+            glyph: MadarGlyph.inbox,
+            badge: 2,
+          ),
+          MadarTab(
+            key: 'orders',
+            label: w('nav.orders'),
+            glyph: MadarGlyph.list,
+          ),
+          MadarTab(key: 'till', label: w('nav.till'), glyph: MadarGlyph.wallet),
+        ],
+        selectedIndex: 0,
+        onSelect: (_) {},
+        person: const MadarPerson(name: 'Sara', initial: 'S'),
+        topBar: MadarTopBar(
+          title: widget.rtl ? 'فرع وسط البلد' : 'Downtown',
+          subtitle: 'TILL-01',
+          pill: MadarOutboxPill(
+            state: OutboxState.synced,
+            label: w('chrome.online'),
+          ),
+        ),
+        body: MediaQuery.removePadding(
+          context: context,
+          removeTop: true,
+          removeBottom: layout.isPhone,
+          child: MadarTabStack(
+            navigatorKey: _stack,
+            active: true,
+            child: widget.child,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 Future<void> _capture(WidgetTester tester, String name) async {
   final error = tester.takeException();
   // Rendering: the picture is written BEFORE the layout check, so a frame
@@ -1303,7 +1514,12 @@ Future<void> _capture(WidgetTester tester, String name) async {
   expect(error, isNull, reason: '$name laid out cleanly');
 }
 
-Future<void> _writeFrame(WidgetTester tester, String name) async {
+Future<void> _writeFrame(
+  WidgetTester tester,
+  String name, {
+  double pixelRatio = 2,
+  String dir = 'build/render',
+}) async {
   final boundary =
       tester.renderObject(find.byKey(const ValueKey('shot')))
           as RenderRepaintBoundary;
@@ -1311,11 +1527,11 @@ Future<void> _writeFrame(WidgetTester tester, String name) async {
   // periodic timers (a minute clock, the gated poll), and awaiting an engine
   // future outside `runAsync` leaves the fake clock spinning them forever.
   final bytes = await tester.runAsync(() async {
-    final image = await boundary.toImage(pixelRatio: 2);
+    final image = await boundary.toImage(pixelRatio: pixelRatio);
     return await image.toByteData(format: ui.ImageByteFormat.png);
   });
-  final dir = Directory('build/render')..createSync(recursive: true);
-  File('${dir.path}/$name.png').writeAsBytesSync(bytes!.buffer.asUint8List());
+  final out = Directory(dir)..createSync(recursive: true);
+  File('${out.path}/$name.png').writeAsBytesSync(bytes!.buffer.asUint8List());
 }
 
 // ── make it a meal (T2 B3) ─────────────────────────────────────────────────

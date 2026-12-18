@@ -4,7 +4,7 @@
 
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
-**opened_at** | **chrono::DateTime<chrono::FixedOffset>** | When the party's bill was opened. The page counts up from this; a duration computed here would be wrong by the time it arrived. | 
+**opened_at** | **String** | When the party's bill was opened. The page counts up from this; a duration computed here would be wrong by the time it arrived. | 
 **ready** | **bool** | The kitchen has finished everything fired so far. | 
 **rounds** | [**Vec<models::PublicTableRound>**](PublicTableRound.md) | Every round fired, oldest first, with what went to the kitchen in each. | 
 **subtotal** | **i32** | Lines as charged, before discount — the bill's first line, not the bill. | 

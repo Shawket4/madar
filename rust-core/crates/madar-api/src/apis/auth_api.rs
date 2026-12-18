@@ -19,6 +19,12 @@ pub struct ActivateParams {
     pub activate_device_request: models::ActivateDeviceRequest,
 }
 
+/// struct for passing parameters to the method [`auth_approver`]
+#[derive(Clone, Debug)]
+pub struct AuthApproverParams {
+    pub approver_request: models::ApproverRequest,
+}
+
 /// struct for passing parameters to the method [`device_session`]
 #[derive(Clone, Debug)]
 pub struct DeviceSessionParams {
@@ -53,10 +59,49 @@ pub enum ActivateError {
     UnknownValue(serde_json::Value),
 }
 
+/// struct for typed errors of method [`adopt`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum AdoptError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`auth_approver`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum AuthApproverError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
 /// struct for typed errors of method [`device_session`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum DeviceSessionError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`end`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum EndError {
     Status400(models::ErrorBody),
     Status401(models::ErrorBody),
     Status403(models::ErrorBody),
@@ -118,6 +163,19 @@ pub enum ResolveBranchError {
     UnknownValue(serde_json::Value),
 }
 
+/// struct for typed errors of method [`share`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum ShareError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
 pub async fn activate(
     configuration: &configuration::Configuration,
     params: ActivateParams,
@@ -153,6 +211,93 @@ pub async fn activate(
     } else {
         let content = resp.text().await?;
         let entity: Option<ActivateError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+/// 401 `SESSION_NONE` when there is nothing live to share (the app shows its sign-in); a dead cookie is forgotten on the way.
+pub async fn adopt(
+    configuration: &configuration::Configuration,
+) -> Result<models::SessionTokenResponse, Error<AdoptError>> {
+    let uri_str = format!("{}/auth/session", configuration.base_path);
+    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::SessionTokenResponse`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::SessionTokenResponse`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<AdoptError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+/// A till checks an approver's PIN against the list it caches for working offline. When that list does not know the PIN (the manager has never signed in on a till, or changed their PIN since the list was fetched) the till, if it is online, asks here instead of refusing.  Without `capability` it IDENTIFIES and nothing more (an old till): no session is made, and whether that person may approve is the till's decision, and the server's again when the act arrives (flagged as an approval the server did not check). With `capability` it is the approval (sweep 2026-12-11, AUTH-8): the server decides whether this person may approve this act at this branch and answers with a signed token bound to it (`authz::approval`), which is what a live route and a clean replay now require. Only a signed-in till of the branch may ask, and a wrong PIN counts against the same delay as a wrong PIN sign-in, so this is no easier to grind than the sign-in screen. A correct PIN also writes the person's offline verifier, so the till's own list knows them from its next refresh.
+pub async fn auth_approver(
+    configuration: &configuration::Configuration,
+    params: AuthApproverParams,
+) -> Result<models::ApproverResponse, Error<AuthApproverError>> {
+    let uri_str = format!("{}/auth/approver", configuration.base_path);
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::POST, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+    req_builder = req_builder.json(&params.approver_request);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::ApproverResponse`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::ApproverResponse`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<AuthApproverError> = serde_json::from_str(&content).ok();
         Err(Error::ResponseError(ResponseContent {
             status,
             content,
@@ -201,6 +346,34 @@ pub async fn device_session(
     } else {
         let content = resp.text().await?;
         let entity: Option<DeviceSessionError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn end(configuration: &configuration::Configuration) -> Result<(), Error<EndError>> {
+    let uri_str = format!("{}/auth/session", configuration.base_path);
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::DELETE, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+
+    if !status.is_client_error() && !status.is_server_error() {
+        Ok(())
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<EndError> = serde_json::from_str(&content).ok();
         Err(Error::ResponseError(ResponseContent {
             status,
             content,
@@ -371,6 +544,37 @@ pub async fn resolve_branch(
     } else {
         let content = resp.text().await?;
         let entity: Option<ResolveBranchError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn share(configuration: &configuration::Configuration) -> Result<(), Error<ShareError>> {
+    let uri_str = format!("{}/auth/session", configuration.base_path);
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::POST, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+
+    if !status.is_client_error() && !status.is_server_error() {
+        Ok(())
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<ShareError> = serde_json::from_str(&content).ok();
         Err(Error::ResponseError(ResponseContent {
             status,
             content,

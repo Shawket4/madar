@@ -8,7 +8,8 @@ use crate::store::{enqueue_on, NewOutboxOp, Store};
 fn ctx_full(window_from: &str) -> PageCtx {
     PageCtx {
         full: true,
-        window_from: chrono::DateTime::parse_from_rfc3339(window_from).ok().map(|d| d.with_timezone(&chrono::Utc)),
+        window_from: madar_time::wire::parse_rfc3339(window_from)
+            .map(|d| d.to_offset(madar_time::UtcOffset::UTC)),
         stream_window_from: None,
         now_ms: now_ms(),
         horizon: None,
@@ -16,7 +17,13 @@ fn ctx_full(window_from: &str) -> PageCtx {
 }
 
 fn ctx_incr() -> PageCtx {
-    PageCtx { full: false, window_from: None, stream_window_from: None, now_ms: now_ms(), horizon: None }
+    PageCtx {
+        full: false,
+        window_from: None,
+        stream_window_from: None,
+        now_ms: now_ms(),
+        horizon: None,
+    }
 }
 
 fn methods_of(rows: &[Value]) -> Vec<Method> {
@@ -28,7 +35,16 @@ fn methods_of(rows: &[Value]) -> Vec<Method> {
 /// madar-shared (`madar_till::vectors`), through this device's ledger.
 #[test]
 fn till_report_matches_the_backend_vectors() {
-    check_till_vectors(madar_till::vectors::TILL_REPORT, 8);
+    check_till_vectors(madar_till::vectors::TILL_REPORT, 11);
+    let doc: Value = serde_json::from_str(madar_till::vectors::TILL_REPORT).unwrap();
+    assert!(
+        doc["scenarios"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|sc| sc["name"] == "picked_people_by_person"),
+        "v0.14.0's picked-people scenario is in the vectors"
+    );
 }
 
 /// The edges the fold takes the server's reading of (a method named with a
@@ -63,8 +79,16 @@ fn check_till_vectors(raw: &str, at_least: usize) {
                 .unwrap()
                 .unwrap_or_else(|| panic!("{name}: till {till_id} present"));
             let ctxs = format!("{name} / {till_id}");
-            assert_eq!(got.system_cash, want["system_cash"].as_i64().unwrap(), "{ctxs}: system_cash");
-            assert_eq!(got.expected_cash, want["expected_cash"].as_i64().unwrap(), "{ctxs}: expected_cash");
+            assert_eq!(
+                got.system_cash,
+                want["system_cash"].as_i64().unwrap(),
+                "{ctxs}: system_cash"
+            );
+            assert_eq!(
+                got.expected_cash,
+                want["expected_cash"].as_i64().unwrap(),
+                "{ctxs}: expected_cash"
+            );
             for (field, v) in [
                 ("total_payments", got.total_payments),
                 ("voided_amount", got.voided_amount),
@@ -84,9 +108,18 @@ fn check_till_vectors(raw: &str, at_least: usize) {
                 ("total_tax", got.total_tax),
                 ("total_service_charge", got.total_service_charge),
                 ("refunds_issued_tax", got.refunds_issued_tax),
-                ("refunds_issued_service_charge", got.refunds_issued_service_charge),
-                ("service_charge_waived_count", got.service_charge_waived_count),
-                ("service_charge_waived_amount", got.service_charge_waived_amount),
+                (
+                    "refunds_issued_service_charge",
+                    got.refunds_issued_service_charge,
+                ),
+                (
+                    "service_charge_waived_count",
+                    got.service_charge_waived_count,
+                ),
+                (
+                    "service_charge_waived_amount",
+                    got.service_charge_waived_amount,
+                ),
             ] {
                 assert_eq!(v, want[field].as_i64().unwrap(), "{ctxs}: {field}");
             }
@@ -95,28 +128,60 @@ fn check_till_vectors(raw: &str, at_least: usize) {
                 .iter()
                 .map(|p| json!({"payment_method": p.payment_method, "is_cash": p.is_cash, "total": p.total, "order_count": p.order_count}))
                 .collect();
-            assert_eq!(Value::Array(summary), want["payment_summary"], "{ctxs}: payment_summary");
+            assert_eq!(
+                Value::Array(summary),
+                want["payment_summary"],
+                "{ctxs}: payment_summary"
+            );
             let ids: Vec<String> = got.cash_movements.iter().map(|m| m.id.clone()).collect();
-            assert_eq!(json!(ids), want["cash_movement_ids"], "{ctxs}: movement order");
+            assert_eq!(
+                json!(ids),
+                want["cash_movement_ids"],
+                "{ctxs}: movement order"
+            );
             let close: Vec<Value> = got
                 .close_methods
                 .iter()
                 .map(|m| json!({"method": m.method, "is_cash": m.is_cash, "system_total": m.system_total,
                                 "order_count": m.order_count, "payment_method_id": m.payment_method_id}))
                 .collect();
-            assert_eq!(Value::Array(close), want["close_methods"], "{ctxs}: close methods");
+            assert_eq!(
+                Value::Array(close),
+                want["close_methods"],
+                "{ctxs}: close methods"
+            );
+            // The server omits `by_person` when nobody was picked on the till.
+            let people: Vec<Value> = got
+                .by_person
+                .iter()
+                .map(|p| json!({"person_id": p.person_id, "order_count": p.order_count, "total": p.total, "tips": p.tips}))
+                .collect();
+            assert_eq!(
+                Value::Array(people),
+                want.get("by_person").cloned().unwrap_or_else(|| json!([])),
+                "{ctxs}: by_person"
+            );
             let views: Vec<Value> = got
                 .spot_views
                 .iter()
                 .map(|v| {
-                    let at = chrono::DateTime::parse_from_rfc3339(&v.viewed_at).unwrap().with_timezone(&chrono::Utc);
+                    let at = madar_time::wire::parse_rfc3339(&v.viewed_at)
+                        .unwrap()
+                        .to_offset(madar_time::UtcOffset::UTC);
                     json!({"id": v.id, "printed": v.printed, "viewed_by_name": v.viewed_by_name,
-                           "approved_by_name": v.approved_by_name, "viewed_at": at})
+                           "approved_by_name": v.approved_by_name, "viewed_at": at.rfc3339_z()})
                 })
                 .collect();
-            assert_eq!(Value::Array(views), want["spot_views"], "{ctxs}: spot views");
+            assert_eq!(
+                Value::Array(views),
+                want["spot_views"],
+                "{ctxs}: spot views"
+            );
             assert_eq!(got.unsynced, 0);
-            assert!(got.complete, "{ctxs}: an open (or in-window) till is complete");
+            assert!(
+                got.complete,
+                "{ctxs}: an open (or in-window) till is complete"
+            );
         }
     }
 }
@@ -179,15 +244,26 @@ fn sell(store: &Store, key: &str, total: i64) -> i64 {
 }
 
 fn expected(store: &Store) -> i64 {
-    store.with_conn(|c| report::compute(c, TILL, &[])).unwrap().unwrap().expected_cash
+    store
+        .with_conn(|c| report::compute(c, TILL, &[]))
+        .unwrap()
+        .unwrap()
+        .expected_cash
 }
 
 fn order_rows(store: &Store) -> i64 {
-    store.with_conn(|c| Ok(c.query_row("SELECT COUNT(*) FROM ledger_orders", [], |r| r.get(0))?)).unwrap()
+    store
+        .with_conn(|c| Ok(c.query_row("SELECT COUNT(*) FROM ledger_orders", [], |r| r.get(0))?))
+        .unwrap()
 }
 
 fn outbox_item(store: &Store, id: &str) -> crate::store::OutboxItem {
-    store.list_active().unwrap().into_iter().find(|i| i.id == id).unwrap()
+    store
+        .list_active()
+        .unwrap()
+        .into_iter()
+        .find(|i| i.id == id)
+        .unwrap()
 }
 
 fn ack(store: &Store, id: &str, body: Option<Value>) {
@@ -211,16 +287,26 @@ fn a_lost_response_never_counts_a_sale_twice() {
     ack(&store, TILL, None);
     sell(&store, "sale-1", 500);
     assert_eq!(expected(&store), 1500, "queued: counted");
-    store.with_conn(|c| Ok(c.execute("UPDATE outbox SET status='inflight' WHERE id='sale-1'", [])?)).unwrap();
-    assert_eq!(expected(&store), 1500, "inflight: still counted (the old report skipped it)");
+    store
+        .with_conn(|c| Ok(c.execute("UPDATE outbox SET status='inflight' WHERE id='sale-1'", [])?))
+        .unwrap();
+    assert_eq!(
+        expected(&store),
+        1500,
+        "inflight: still counted (the old report skipped it)"
+    );
     // the feed arrives with the sale while the op is still unresolved
     let server = json!({"id": "srv-1", "idempotency_key": "sale-1", "branch_id": BRANCH, "till_id": TILL,
         "status": "completed", "payment_method": "Cash", "total_amount": 500, "tip_amount": 0,
         "created_at": "2026-09-14T09:00:01Z", "payment_legs": [{"method": "Cash", "amount": 500, "is_cash": true}]});
-    store.with_tx(|tx| apply::upsert(tx, T_ORDER, &server, 50, &ctx_incr())).unwrap();
+    store
+        .with_tx(|tx| apply::upsert(tx, T_ORDER, &server, 50, &ctx_incr()))
+        .unwrap();
     assert_eq!(order_rows(&store), 1);
     assert_eq!(expected(&store), 1500, "feed + queued copy: once");
-    store.with_conn(|c| Ok(c.execute("UPDATE outbox SET status='pending' WHERE id='sale-1'", [])?)).unwrap();
+    store
+        .with_conn(|c| Ok(c.execute("UPDATE outbox SET status='pending' WHERE id='sale-1'", [])?))
+        .unwrap();
     ack(&store, "sale-1", Some(server.clone()));
     assert_eq!(order_rows(&store), 1);
     assert_eq!(expected(&store), 1500, "acked: once");
@@ -234,19 +320,52 @@ fn an_acked_sale_survives_a_snapshot_that_does_not_list_it_yet() {
     open_till(&store, 0);
     ack(&store, TILL, None);
     sell(&store, "sale-2", 700);
-    ack(&store, "sale-2", Some(cash_sale("srv-2", 700).as_object().cloned().map(|mut m| {
-        m.insert("idempotency_key".into(), json!("sale-2"));
-        Value::Object(m)
-    }).unwrap()));
+    ack(
+        &store,
+        "sale-2",
+        Some(
+            cash_sale("srv-2", 700)
+                .as_object()
+                .cloned()
+                .map(|mut m| {
+                    m.insert("idempotency_key".into(), json!("sale-2"));
+                    Value::Object(m)
+                })
+                .unwrap(),
+        ),
+    );
     store
-        .with_tx(|tx| apply::sweep_absent(tx, BRANCH, T_ORDER, &Default::default(), &ctx_full("2026-09-13T00:00:00Z")))
+        .with_tx(|tx| {
+            apply::sweep_absent(
+                tx,
+                BRANCH,
+                T_ORDER,
+                &Default::default(),
+                &ctx_full("2026-09-13T00:00:00Z"),
+            )
+        })
         .unwrap();
     assert_eq!(order_rows(&store), 1, "inside the ack grace: kept");
     assert_eq!(expected(&store), 700);
     // Long after the ack, a snapshot that still does not list it is the truth.
-    store.with_conn(|c| Ok(c.execute("UPDATE ledger_orders SET local_updated_at = local_updated_at - 3600000", [])?)).unwrap();
     store
-        .with_tx(|tx| apply::sweep_absent(tx, BRANCH, T_ORDER, &Default::default(), &ctx_full("2026-09-13T00:00:00Z")))
+        .with_conn(|c| {
+            Ok(c.execute(
+                "UPDATE ledger_orders SET local_updated_at = local_updated_at - 3600000",
+                [],
+            )?)
+        })
+        .unwrap();
+    store
+        .with_tx(|tx| {
+            apply::sweep_absent(
+                tx,
+                BRANCH,
+                T_ORDER,
+                &Default::default(),
+                &ctx_full("2026-09-13T00:00:00Z"),
+            )
+        })
         .unwrap();
     assert_eq!(order_rows(&store), 0);
 }
@@ -258,9 +377,21 @@ fn a_queued_sale_is_never_deleted_by_a_snapshot_or_a_tombstone() {
     sell(&store, "sale-3", 100);
     store
         .with_tx(|tx| {
-            apply::sweep_absent(tx, BRANCH, T_ORDER, &Default::default(), &ctx_full("2026-01-01T00:00:00Z"))?;
+            apply::sweep_absent(
+                tx,
+                BRANCH,
+                T_ORDER,
+                &Default::default(),
+                &ctx_full("2026-01-01T00:00:00Z"),
+            )?;
             apply::delete(tx, T_ORDER, "sale-3", &ctx_incr())?;
-            apply::sweep_absent(tx, BRANCH, T_TILL, &Default::default(), &ctx_full("2026-01-01T00:00:00Z"))
+            apply::sweep_absent(
+                tx,
+                BRANCH,
+                T_TILL,
+                &Default::default(),
+                &ctx_full("2026-01-01T00:00:00Z"),
+            )
         })
         .unwrap();
     assert_eq!(order_rows(&store), 1);
@@ -300,14 +431,27 @@ fn a_void_queued_behind_its_sale_survives_the_sales_ack_and_the_feed() {
     body["idempotency_key"] = json!("sale-4");
     ack(&store, "sale-4", Some(body.clone()));
     assert_eq!(expected(&store), 0, "the create's ack does not un-void");
-    store.with_tx(|tx| apply::upsert(tx, T_ORDER, &body, 80, &ctx_incr())).unwrap();
-    assert_eq!(expected(&store), 0, "nor does the feed while the void is queued");
+    store
+        .with_tx(|tx| apply::upsert(tx, T_ORDER, &body, 80, &ctx_incr()))
+        .unwrap();
+    assert_eq!(
+        expected(&store),
+        0,
+        "nor does the feed while the void is queued"
+    );
     let mut voided = body.clone();
     voided["status"] = json!("voided");
     ack(&store, "sale-4:void", Some(voided));
     assert_eq!(expected(&store), 0);
-    let status: String =
-        store.with_conn(|c| Ok(c.query_row("SELECT status FROM ledger_orders WHERE okey='sale-4'", [], |r| r.get(0))?)).unwrap();
+    let status: String = store
+        .with_conn(|c| {
+            Ok(c.query_row(
+                "SELECT status FROM ledger_orders WHERE okey='sale-4'",
+                [],
+                |r| r.get(0),
+            )?)
+        })
+        .unwrap();
     assert_eq!(status, "voided");
 }
 
@@ -324,11 +468,17 @@ fn discarding_a_dead_op_removes_its_local_row_or_restores_the_server_version() {
             local::discard(tx, T_ORDER, "sale-5")
         })
         .unwrap();
-    assert_eq!(order_rows(&store), 0, "a rejected sale that never reached the server is gone");
+    assert_eq!(
+        order_rows(&store),
+        0,
+        "a rejected sale that never reached the server is gone"
+    );
 
     // A server sale voided locally, the void rejected and discarded: back to sold.
     let server = cash_sale("srv-6", 300);
-    store.with_tx(|tx| apply::upsert(tx, T_ORDER, &server, 10, &ctx_incr())).unwrap();
+    store
+        .with_tx(|tx| apply::upsert(tx, T_ORDER, &server, 10, &ctx_incr()))
+        .unwrap();
     store
         .with_tx(|tx| {
             local::commit_void(
@@ -367,27 +517,58 @@ fn a_closed_till_is_its_snapshot_plus_sales_still_on_their_way() {
     let store = Store::open("").unwrap();
     let till = json!({"id": TILL, "branch_id": BRANCH, "teller_id": "t", "status": "closed", "opening_cash": 0,
                       "closing_cash_system": 5000, "opened_at": "2026-09-14T08:00:00Z", "closed_at": "2026-09-14T12:00:00Z"});
-    store.with_tx(|tx| apply::upsert(tx, T_TILL, &till, 10, &ctx_incr())).unwrap();
-    store.with_tx(|tx| apply::upsert(tx, T_ORDER, &cash_sale("srv-7", 5000), 9, &ctx_incr())).unwrap();
+    store
+        .with_tx(|tx| apply::upsert(tx, T_TILL, &till, 10, &ctx_incr()))
+        .unwrap();
+    store
+        .with_tx(|tx| apply::upsert(tx, T_ORDER, &cash_sale("srv-7", 5000), 9, &ctx_incr()))
+        .unwrap();
     assert_eq!(expected(&store), 5000);
     sell(&store, "late", 250);
-    assert_eq!(expected(&store), 5250, "a dead-then-retried sale for the closed till is added");
-    store.with_conn(|c| Ok(c.execute("UPDATE outbox SET status='acked'", [])?)).unwrap();
-    store.with_conn(|c| Ok(c.execute("UPDATE ledger_orders SET acked=1 WHERE okey='late'", [])?)).unwrap();
-    let r = store.with_conn(|c| report::compute(c, TILL, &[])).unwrap().unwrap();
-    assert_eq!(r.expected_cash, 5000, "acked: the server's snapshot is the figure");
-    assert_eq!(r.unconfirmed, 1, "…until the feed confirms it, which the report says");
+    assert_eq!(
+        expected(&store),
+        5250,
+        "a dead-then-retried sale for the closed till is added"
+    );
+    store
+        .with_conn(|c| Ok(c.execute("UPDATE outbox SET status='acked'", [])?))
+        .unwrap();
+    store
+        .with_conn(|c| Ok(c.execute("UPDATE ledger_orders SET acked=1 WHERE okey='late'", [])?))
+        .unwrap();
+    let r = store
+        .with_conn(|c| report::compute(c, TILL, &[]))
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        r.expected_cash, 5000,
+        "acked: the server's snapshot is the figure"
+    );
+    assert_eq!(
+        r.unconfirmed, 1,
+        "…until the feed confirms it, which the report says"
+    );
 }
 
 #[test]
 fn an_older_feed_row_never_regresses_a_newer_one() {
     let store = Store::open("").unwrap();
     let mut v = cash_sale("srv-8", 100);
-    store.with_tx(|tx| apply::upsert(tx, T_ORDER, &v, 20, &ctx_incr())).unwrap();
+    store
+        .with_tx(|tx| apply::upsert(tx, T_ORDER, &v, 20, &ctx_incr()))
+        .unwrap();
     v["total_amount"] = json!(999);
-    assert!(!store.with_tx(|tx| apply::upsert(tx, T_ORDER, &v, 19, &ctx_incr())).unwrap());
+    assert!(!store
+        .with_tx(|tx| apply::upsert(tx, T_ORDER, &v, 19, &ctx_incr()))
+        .unwrap());
     let total: i64 = store
-        .with_conn(|c| Ok(c.query_row("SELECT total_amount FROM ledger_orders WHERE okey='srv-8'", [], |r| r.get(0))?))
+        .with_conn(|c| {
+            Ok(c.query_row(
+                "SELECT total_amount FROM ledger_orders WHERE okey='srv-8'",
+                [],
+                |r| r.get(0),
+            )?)
+        })
         .unwrap();
     assert_eq!(total, 100);
 }
@@ -409,18 +590,27 @@ fn a_crash_between_enqueue_and_row_cannot_split_them() {
                 ..Default::default()
             },
         )?;
-        Err(crate::error::CoreError::Internal { detail: "killed before the row".into() })
+        Err(crate::error::CoreError::Internal {
+            detail: "killed before the row".into(),
+        })
     });
     assert!(res.is_err());
-    assert!(store.list_active().unwrap().is_empty(), "the op rolled back with the row");
+    assert!(
+        store.list_active().unwrap().is_empty(),
+        "the op rolled back with the row"
+    );
     assert_eq!(order_rows(&store), 0);
 }
 
 // ── store step 4: a pre-B device keeps every queued op, now as rows ────────
 
 fn copy_fixture(tag: &str) -> std::path::PathBuf {
-    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/store_v0_6_0.sqlite");
-    let dst = std::env::temp_dir().join(format!("madar_ledger_bf_{tag}_{}.sqlite", std::process::id()));
+    let src =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/store_v0_6_0.sqlite");
+    let dst = std::env::temp_dir().join(format!(
+        "madar_ledger_bf_{tag}_{}.sqlite",
+        std::process::id()
+    ));
     let _ = std::fs::remove_file(&dst);
     std::fs::copy(&src, &dst).unwrap();
     dst
@@ -441,11 +631,17 @@ fn a_v060_store_backfills_every_queued_op_as_a_row() {
     let ops = store.list_active().unwrap();
     assert_eq!(ops.len() as i64, before, "no op lost");
     for op in &ops {
-        assert!(op.entity_type.is_some() && op.entity_id.is_some(), "{} names its row", op.op_type);
+        assert!(
+            op.entity_type.is_some() && op.entity_id.is_some(),
+            "{} names its row",
+            op.op_type
+        );
     }
     let tills: Vec<(String, String, i64, i64)> = store
         .with_conn(|c| {
-            let mut st = c.prepare("SELECT id, status, opening_cash, complete FROM ledger_tills ORDER BY opened_at")?;
+            let mut st = c.prepare(
+                "SELECT id, status, opening_cash, complete FROM ledger_tills ORDER BY opened_at",
+            )?;
             let v = st
                 .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
                 .collect::<Result<Vec<_>, _>>()?;
@@ -453,17 +649,32 @@ fn a_v060_store_backfills_every_queued_op_as_a_row() {
         })
         .unwrap();
     assert_eq!(tills.len(), 2);
-    assert_eq!((tills[0].1.as_str(), tills[0].2, tills[0].3), ("closed", 50000, 1), "closed by its queued close");
-    assert_eq!((tills[1].1.as_str(), tills[1].2, tills[1].3), ("open", 52000, 1));
-    let first = store.with_conn(|c| report::compute(c, &tills[0].0, &[])).unwrap().unwrap();
+    assert_eq!(
+        (tills[0].1.as_str(), tills[0].2, tills[0].3),
+        ("closed", 50000, 1),
+        "closed by its queued close"
+    );
+    assert_eq!(
+        (tills[1].1.as_str(), tills[1].2, tills[1].3),
+        ("open", 52000, 1)
+    );
+    let first = store
+        .with_conn(|c| report::compute(c, &tills[0].0, &[]))
+        .unwrap()
+        .unwrap();
     assert_eq!(first.expected_cash, 52000, "50000 float + 2000 pay-in");
-    let second = store.with_conn(|c| report::compute(c, &tills[1].0, &[])).unwrap().unwrap();
+    let second = store
+        .with_conn(|c| report::compute(c, &tills[1].0, &[]))
+        .unwrap()
+        .unwrap();
     assert_eq!(second.expected_cash, 50500, "52000 float − 1500 pay-out");
     assert_eq!(second.cash_movements_out, 1500);
     // Idempotent: opening again changes nothing.
     drop(store);
     let again = Store::open(path.to_str().unwrap()).unwrap();
-    let n: i64 = again.with_conn(|c| Ok(c.query_row("SELECT COUNT(*) FROM ledger_cash", [], |r| r.get(0))?)).unwrap();
+    let n: i64 = again
+        .with_conn(|c| Ok(c.query_row("SELECT COUNT(*) FROM ledger_cash", [], |r| r.get(0))?))
+        .unwrap();
     assert_eq!(n, 2);
     drop(again);
     let _ = std::fs::remove_file(&path);
@@ -474,7 +685,10 @@ fn a_v060_store_backfills_every_queued_op_as_a_row() {
 /// of a synced sale.
 #[test]
 fn a_tills_era_store_moves_its_feed_rows_caches_and_queue() {
-    let path = std::env::temp_dir().join(format!("madar_ledger_bf_tills_{}.sqlite", std::process::id()));
+    let path = std::env::temp_dir().join(format!(
+        "madar_ledger_bf_tills_{}.sqlite",
+        std::process::id()
+    ));
     let _ = std::fs::remove_file(&path);
     {
         // Build it with the store as it was before step 2 (user_version 1).
@@ -494,8 +708,16 @@ fn a_tills_era_store_moves_its_feed_rows_caches_and_queue() {
         let synced = json!({"id": "srv-9", "idempotency_key": "k9", "branch_id": BRANCH, "till_id": TILL, "status": "completed",
             "payment_method": "Cash", "total_amount": 1000, "created_at": "2026-09-14T09:00:00Z",
             "payment_legs": [{"method": "Cash", "amount": 1000, "is_cash": true}]});
-        c.execute("INSERT INTO sync_rows(type,id,branch_id,seq,data) VALUES('till',?1,?2,5,?3)", params![TILL, BRANCH, till.to_string()]).unwrap();
-        c.execute("INSERT INTO sync_rows(type,id,branch_id,seq,data) VALUES('order','srv-9',?1,6,?2)", params![BRANCH, synced.to_string()]).unwrap();
+        c.execute(
+            "INSERT INTO sync_rows(type,id,branch_id,seq,data) VALUES('till',?1,?2,5,?3)",
+            params![TILL, BRANCH, till.to_string()],
+        )
+        .unwrap();
+        c.execute(
+            "INSERT INTO sync_rows(type,id,branch_id,seq,data) VALUES('order','srv-9',?1,6,?2)",
+            params![BRANCH, synced.to_string()],
+        )
+        .unwrap();
         c.execute("INSERT INTO sync_rows(type,id,branch_id,seq,data) VALUES('category','c1',?1,7,'{\"id\":\"c1\"}')", params![BRANCH]).unwrap();
         c.execute(
             "INSERT INTO kv(k,v,updated_at) VALUES('cache:cash:' || ?1, ?2, 't')",
@@ -524,7 +746,10 @@ fn a_tills_era_store_moves_its_feed_rows_caches_and_queue() {
         .unwrap();
     }
     let store = Store::open(path.to_str().unwrap()).unwrap();
-    let r = store.with_conn(|c| report::compute(c, TILL, &[])).unwrap().unwrap();
+    let r = store
+        .with_conn(|c| report::compute(c, TILL, &[]))
+        .unwrap()
+        .unwrap();
     // 100 float + 300 cached pay-in + 250 queued cash sale; the synced 1000 sale
     // is voided by the (dead, not discarded) queued void.
     assert_eq!(r.expected_cash, 650);
@@ -533,7 +758,15 @@ fn a_tills_era_store_moves_its_feed_rows_caches_and_queue() {
         .with_conn(|c| Ok(c.query_row("SELECT COUNT(*) FROM sync_rows WHERE type IN ('till','order','cash_movement','refund')", [], |r| r.get(0))?))
         .unwrap();
     assert_eq!(left, 0, "ledger types left sync_rows");
-    let cats: i64 = store.with_conn(|c| Ok(c.query_row("SELECT COUNT(*) FROM sync_rows WHERE type='category'", [], |r| r.get(0))?)).unwrap();
+    let cats: i64 = store
+        .with_conn(|c| {
+            Ok(c.query_row(
+                "SELECT COUNT(*) FROM sync_rows WHERE type='category'",
+                [],
+                |r| r.get(0),
+            )?)
+        })
+        .unwrap();
     assert_eq!(cats, 1, "state types stay");
     drop(store);
     let _ = std::fs::remove_file(&path);
@@ -558,9 +791,18 @@ fn the_order_number_range_reads_numbers_and_the_greatest_code() {
             Ok(())
         })
         .unwrap();
-    let r = views::till_report(&store, "T", &|m: &str| m.to_string()).unwrap().expect("a complete till");
-    assert_eq!((r.order_number_first, r.order_number_last), (Some(3), Some(40)));
-    assert_eq!(r.device_code.as_deref(), Some("36b"), "lowercase sorts after uppercase, as in C collation");
+    let r = views::till_report(&store, "T", &|m: &str| m.to_string())
+        .unwrap()
+        .expect("a complete till");
+    assert_eq!(
+        (r.order_number_first, r.order_number_last),
+        (Some(3), Some(40))
+    );
+    assert_eq!(
+        r.device_code.as_deref(),
+        Some("36b"),
+        "lowercase sorts after uppercase, as in C collation"
+    );
 }
 
 /// Timing probe for a very large till:
@@ -587,14 +829,23 @@ fn probe_report_on_34k_sales() {
         .unwrap();
     for _ in 0..3 {
         let t = std::time::Instant::now();
-        let f = store.with_conn(|c| report::compute(c, "T", &[])).unwrap().unwrap();
+        let f = store
+            .with_conn(|c| report::compute(c, "T", &[]))
+            .unwrap()
+            .unwrap();
         let compute = t.elapsed();
         let t = std::time::Instant::now();
-        let r = views::till_report(&store, "T", &|m: &str| m.to_string()).unwrap().unwrap();
-        eprintln!("PROBE compute={compute:?} till_report={:?} total={} {}", t.elapsed(), f.total_payments, r.total_payments_minor);
+        let r = views::till_report(&store, "T", &|m: &str| m.to_string())
+            .unwrap()
+            .unwrap();
+        eprintln!(
+            "PROBE compute={compute:?} till_report={:?} total={} {}",
+            t.elapsed(),
+            f.total_payments,
+            r.total_payments_minor
+        );
     }
 }
-
 
 // ── Audit HIGH 1 + 2: one identity whatever order the writers arrive in ────
 
@@ -631,29 +882,61 @@ fn a_row_stored_by_server_id_is_rekeyed_when_the_feed_brings_its_client_key() {
     listed["order_ref"] = json!("REF-k1");
     views::store_fetched_orders(&store, &[listed]).unwrap();
     // A pre-B OrderFull cache of another sale, migrated under its server id.
-    store.kv_put("cache:order:srv-2", &json!([server_order("srv-2", None, 300)]).to_string()).unwrap();
+    store
+        .kv_put(
+            "cache:order:srv-2",
+            &json!([server_order("srv-2", None, 300)]).to_string(),
+        )
+        .unwrap();
     store.with_tx(migrate::backfill).unwrap();
     assert_eq!(order_rows(&store), 2);
 
-    feed_full(&store, &[(T_ORDER, server_order("srv-1", Some("k1"), 700), 50), (T_ORDER, {
-        let mut v = server_order("srv-2", Some("k2"), 300);
-        v["order_ref"] = json!("REF-srv-2");
-        v
-    }, 51)])
+    feed_full(
+        &store,
+        &[
+            (T_ORDER, server_order("srv-1", Some("k1"), 700), 50),
+            (
+                T_ORDER,
+                {
+                    let mut v = server_order("srv-2", Some("k2"), 300);
+                    v["order_ref"] = json!("REF-srv-2");
+                    v
+                },
+                51,
+            ),
+        ],
+    )
     .expect("the page applies: no UNIQUE(server_id) failure");
     assert_eq!(order_rows(&store), 2, "re-keyed, not duplicated");
     let keys: Vec<(String, Option<String>, i64)> = store
         .with_conn(|c| {
-            let mut st = c.prepare("SELECT okey, server_id, srv_seq FROM ledger_orders ORDER BY okey")?;
-            let v = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<Result<Vec<_>, _>>()?;
+            let mut st =
+                c.prepare("SELECT okey, server_id, srv_seq FROM ledger_orders ORDER BY okey")?;
+            let v = st
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+                .collect::<Result<Vec<_>, _>>()?;
             Ok(v)
         })
         .unwrap();
-    assert_eq!(keys, vec![("k1".into(), Some("srv-1".into()), 50), ("k2".into(), Some("srv-2".into()), 51)]);
+    assert_eq!(
+        keys,
+        vec![
+            ("k1".into(), Some("srv-1".into()), 50),
+            ("k2".into(), Some("srv-2".into()), 51)
+        ]
+    );
     assert_eq!(expected(&store), 1_000);
     // And the next page (and a repeat of it) still applies.
-    feed_full(&store, &[(T_ORDER, server_order("srv-1", Some("k1"), 700), 60)]).unwrap();
-    feed_full(&store, &[(T_ORDER, server_order("srv-1", Some("k1"), 700), 60)]).unwrap();
+    feed_full(
+        &store,
+        &[(T_ORDER, server_order("srv-1", Some("k1"), 700), 60)],
+    )
+    .unwrap();
+    feed_full(
+        &store,
+        &[(T_ORDER, server_order("srv-1", Some("k1"), 700), 60)],
+    )
+    .unwrap();
     assert_eq!(order_rows(&store), 2);
 }
 
@@ -699,7 +982,11 @@ fn a_rekey_carries_the_live_ops_that_hold_the_row() {
             )?)
         })
         .unwrap();
-    assert_eq!((entity.as_str(), status.as_str()), ("k9", "voided"), "the queued void still holds (and shows on) the row");
+    assert_eq!(
+        (entity.as_str(), status.as_str()),
+        ("k9", "voided"),
+        "the queued void still holds (and shows on) the row"
+    );
 }
 
 /// Probe 2: an ack with no body leaves the row without a server id; a list read
@@ -720,10 +1007,21 @@ fn an_ack_without_a_body_and_a_list_read_count_the_sale_once() {
         listed["order_ref"] = json!("REF-k1");
         views::store_fetched_orders(&store, &[listed]).unwrap();
         assert_eq!(order_rows(&store), 1, "with_key={with_key}");
-        let f = store.with_conn(|c| report::compute(c, TILL, &[])).unwrap().unwrap();
-        assert_eq!((f.system_cash, f.expected_cash), (700, 700), "with_key={with_key}");
+        let f = store
+            .with_conn(|c| report::compute(c, TILL, &[]))
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            (f.system_cash, f.expected_cash),
+            (700, 700),
+            "with_key={with_key}"
+        );
         // The feed then confirms it under its client key: still one row.
-        feed_full(&store, &[(T_ORDER, server_order("srv-1", Some("k1"), 700), 80)]).unwrap();
+        feed_full(
+            &store,
+            &[(T_ORDER, server_order("srv-1", Some("k1"), 700), 80)],
+        )
+        .unwrap();
         assert_eq!(order_rows(&store), 1);
         assert_eq!(expected(&store), 700);
     }
@@ -736,10 +1034,24 @@ fn movements_and_refunds_rekey_on_client_ref() {
     open_till(&store, 1_000);
     store
         .with_tx(|tx| {
-            write_row(tx, T_CASH, "srv-c", &json!({"id": "srv-c", "till_id": TILL, "amount": 250, "kind": "pay_in",
-                "created_at": "2026-09-14T09:00:00Z"}), Origin::Fetch, None)?;
-            write_row(tx, T_REFUND, "srv-r", &json!({"id": "srv-r", "order_id": "o", "till_id": TILL, "amount": 100,
-                "method": "Cash", "is_cash": true, "issued_at": "2026-09-14T09:00:00Z"}), Origin::Fetch, None)?;
+            write_row(
+                tx,
+                T_CASH,
+                "srv-c",
+                &json!({"id": "srv-c", "till_id": TILL, "amount": 250, "kind": "pay_in",
+                "created_at": "2026-09-14T09:00:00Z"}),
+                Origin::Fetch,
+                None,
+            )?;
+            write_row(
+                tx,
+                T_REFUND,
+                "srv-r",
+                &json!({"id": "srv-r", "order_id": "o", "till_id": TILL, "amount": 100,
+                "method": "Cash", "is_cash": true, "issued_at": "2026-09-14T09:00:00Z"}),
+                Origin::Fetch,
+                None,
+            )?;
             Ok(())
         })
         .unwrap();
@@ -753,10 +1065,20 @@ fn movements_and_refunds_rekey_on_client_ref() {
         ],
     )
     .unwrap();
-    let n = |q: &str| -> i64 { store.with_conn(|c| Ok(c.query_row(q, [], |r| r.get(0))?)).unwrap() };
-    assert_eq!(n("SELECT COUNT(*) FROM ledger_cash WHERE ckey='c1' AND server_id='srv-c'"), 1);
+    let n = |q: &str| -> i64 {
+        store
+            .with_conn(|c| Ok(c.query_row(q, [], |r| r.get(0))?))
+            .unwrap()
+    };
+    assert_eq!(
+        n("SELECT COUNT(*) FROM ledger_cash WHERE ckey='c1' AND server_id='srv-c'"),
+        1
+    );
     assert_eq!(n("SELECT COUNT(*) FROM ledger_cash"), 1);
-    assert_eq!(n("SELECT COUNT(*) FROM ledger_refunds WHERE rkey='r1' AND server_id='srv-r'"), 1);
+    assert_eq!(
+        n("SELECT COUNT(*) FROM ledger_refunds WHERE rkey='r1' AND server_id='srv-r'"),
+        1
+    );
     assert_eq!(expected(&store), 1_000 + 250 - 100);
 }
 
@@ -769,19 +1091,49 @@ fn an_acks_feed_horizon_decides_when_an_unseen_row_is_gone() {
     let store = Store::open("").unwrap();
     open_till(&store, 0);
     ack(&store, TILL, None);
-    store.with_tx(|tx| tx.execute("UPDATE ledger_tills SET srv_seq=5, acked=0", []).map_err(Into::into)).unwrap();
+    store
+        .with_tx(|tx| {
+            tx.execute("UPDATE ledger_tills SET srv_seq=5, acked=0", [])
+                .map_err(Into::into)
+        })
+        .unwrap();
     sell(&store, "sale-h", 700);
-    ack(&store, "sale-h", Some(cash_sale("srv-h", 700).as_object().cloned().map(|mut m| {
-        m.insert("idempotency_key".into(), json!("sale-h"));
-        Value::Object(m)
-    }).unwrap()));
-    store.with_tx(|tx| set_ack_seq(tx, T_ORDER, "sale-h", 50)).unwrap();
+    ack(
+        &store,
+        "sale-h",
+        Some(
+            cash_sale("srv-h", 700)
+                .as_object()
+                .cloned()
+                .map(|mut m| {
+                    m.insert("idempotency_key".into(), json!("sale-h"));
+                    Value::Object(m)
+                })
+                .unwrap(),
+        ),
+    );
+    store
+        .with_tx(|tx| set_ack_seq(tx, T_ORDER, "sale-h", 50))
+        .unwrap();
     let f = |cursor: &str| {
-        store.kv_put(&format!("{}{BRANCH}", crate::sync_pull::K_NEXT), cursor).unwrap();
-        store.with_conn(|c| report::compute(c, TILL, &[])).unwrap().unwrap()
+        store
+            .kv_put(&format!("{}{BRANCH}", crate::sync_pull::K_NEXT), cursor)
+            .unwrap();
+        store
+            .with_conn(|c| report::compute(c, TILL, &[]))
+            .unwrap()
+            .unwrap()
     };
-    assert_eq!(f("40").unconfirmed, 1, "the feed has not reached the op yet");
-    assert_eq!(f("50").unconfirmed, 0, "past the op's horizon it is not waiting for confirmation");
+    assert_eq!(
+        f("40").unconfirmed,
+        1,
+        "the feed has not reached the op yet"
+    );
+    assert_eq!(
+        f("50").unconfirmed,
+        0,
+        "past the op's horizon it is not waiting for confirmation"
+    );
 
     let page = |horizon| {
         let mut c = ctx_full("2026-09-13T00:00:00Z");
@@ -789,13 +1141,34 @@ fn an_acks_feed_horizon_decides_when_an_unseen_row_is_gone() {
         c
     };
     // Old ack, but the page is below the horizon: kept.
-    store.with_conn(|c| Ok(c.execute("UPDATE ledger_orders SET local_updated_at = local_updated_at - 3600000", [])?)).unwrap();
-    store.with_tx(|tx| apply::sweep_absent(tx, BRANCH, T_ORDER, &Default::default(), &page(49))).unwrap();
-    assert_eq!(order_rows(&store), 1, "a page below the op's horizon says nothing about it");
+    store
+        .with_conn(|c| {
+            Ok(c.execute(
+                "UPDATE ledger_orders SET local_updated_at = local_updated_at - 3600000",
+                [],
+            )?)
+        })
+        .unwrap();
+    store
+        .with_tx(|tx| apply::sweep_absent(tx, BRANCH, T_ORDER, &Default::default(), &page(49)))
+        .unwrap();
+    assert_eq!(
+        order_rows(&store),
+        1,
+        "a page below the op's horizon says nothing about it"
+    );
     // Fresh ack, page past the horizon, row absent: gone.
-    store.with_conn(|c| Ok(c.execute("UPDATE ledger_orders SET local_updated_at = ?1", [now_ms()])?)).unwrap();
-    store.with_tx(|tx| apply::sweep_absent(tx, BRANCH, T_ORDER, &Default::default(), &page(50))).unwrap();
-    assert_eq!(order_rows(&store), 0, "the snapshot includes the op and does not list the row");
+    store
+        .with_conn(|c| Ok(c.execute("UPDATE ledger_orders SET local_updated_at = ?1", [now_ms()])?))
+        .unwrap();
+    store
+        .with_tx(|tx| apply::sweep_absent(tx, BRANCH, T_ORDER, &Default::default(), &page(50)))
+        .unwrap();
+    assert_eq!(
+        order_rows(&store),
+        0,
+        "the snapshot includes the op and does not list the row"
+    );
 }
 
 /// A partial refund queued on this device (no server split yet) takes its
@@ -816,19 +1189,39 @@ fn a_queued_partial_refund_takes_its_share_of_tax_and_service_off_the_z() {
             m.insert("order_type".into(), json!("dine_in"));
             write_row(tx, T_ORDER, "srv-t", &sale, Origin::Fetch, None)?;
             // Synced, with the server's split.
-            write_row(tx, T_REFUND, "srv-r1", &json!({"id": "srv-r1", "order_id": "srv-t", "till_id": TILL, "amount": 2508,
+            write_row(
+                tx,
+                T_REFUND,
+                "srv-r1",
+                &json!({"id": "srv-r1", "order_id": "srv-t", "till_id": TILL, "amount": 2508,
                 "method": "Cash", "is_cash": true, "issued_at": "2026-09-14T10:00:00Z",
-                "tax_amount": 308, "service_charge_amount": 200}), Origin::Fetch, None)?;
+                "tax_amount": 308, "service_charge_amount": 200}),
+                Origin::Fetch,
+                None,
+            )?;
             // Queued here: no split on the row.
-            write_row(tx, T_REFUND, "r-local", &json!({"id": "r-local", "order_id": "srv-t", "till_id": TILL, "amount": 1001,
-                "method": "Cash", "is_cash": true, "issued_at": "2026-09-14T10:30:00Z"}), Origin::Local, None)?;
+            write_row(
+                tx,
+                T_REFUND,
+                "r-local",
+                &json!({"id": "r-local", "order_id": "srv-t", "till_id": TILL, "amount": 1001,
+                "method": "Cash", "is_cash": true, "issued_at": "2026-09-14T10:30:00Z"}),
+                Origin::Local,
+                None,
+            )?;
             Ok(())
         })
         .unwrap();
-    let f = store.with_conn(|c| report::compute(c, TILL, &[])).unwrap().unwrap();
+    let f = store
+        .with_conn(|c| report::compute(c, TILL, &[]))
+        .unwrap()
+        .unwrap();
     // The server's vector for the same bill: 1540 − 431, 1000 − 280.
     assert_eq!((f.total_tax, f.total_service_charge), (1109, 720));
-    assert_eq!((f.refunds_issued_tax, f.refunds_issued_service_charge), (431, 280));
+    assert_eq!(
+        (f.refunds_issued_tax, f.refunds_issued_service_charge),
+        (431, 280)
+    );
 }
 
 // ── A receipt must be previewable offline (owner bug 2) ────────────────────
@@ -898,9 +1291,14 @@ fn a_queued_sale_previews_from_its_own_row_before_it_syncs() {
     );
 
     // ...but the receipt it printed is right there, unchanged.
-    let back = local::queued_receipt(&store, key).unwrap().expect("queued receipt");
+    let back = local::queued_receipt(&store, key)
+        .unwrap()
+        .expect("queued receipt");
     assert_eq!(back, printed, "the preview is what came out of the printer");
-    assert_eq!(back.lines[0].name, "شاورما", "Arabic survives the round trip");
+    assert_eq!(
+        back.lines[0].name, "شاورما",
+        "Arabic survives the round trip"
+    );
     assert_eq!(back.tax_rate, 0.14, "the bill's frozen VAT rate is kept");
     assert!(back.tax_inclusive);
     assert_eq!(back.total_minor, 10260);
@@ -935,8 +1333,13 @@ fn voiding_a_queued_sale_stamps_its_offline_preview() {
             )
         })
         .unwrap();
-    let back = local::queued_receipt(&store, key).unwrap().expect("queued receipt");
-    assert!(back.is_voided, "a voided sale previews with its VOIDED stamp");
+    let back = local::queued_receipt(&store, key)
+        .unwrap()
+        .expect("queued receipt");
+    assert!(
+        back.is_voided,
+        "a voided sale previews with its VOIDED stamp"
+    );
 }
 
 /// A sale with no stash (one this device never rang) returns None rather than
@@ -948,4 +1351,142 @@ fn a_sale_this_device_never_rang_has_no_stashed_receipt() {
     sell(&store, key, 5000);
     assert!(local::queued_receipt(&store, key).unwrap().is_none());
     assert!(local::queued_receipt(&store, "nobody").unwrap().is_none());
+}
+
+/// A reprint after the sale's feed row arrived reads the feed's lines, not the
+/// create's answer kept as the detail (which has no `reward_track` /
+/// `reward_source`: the server fills those in after answering).
+#[test]
+fn the_feeds_order_row_refreshes_the_kept_detail() {
+    let store = Store::open("").unwrap();
+    let id = "00000000-0000-0000-0000-0000000000a1";
+    // A sale in the server's own shape (the generated model), one covered line.
+    let order = |track: Option<i32>, source: Option<&str>| {
+        let mut it = madar_api::models::OrderItemFull {
+            id: uuid::Uuid::from_u128(0xb1),
+            item_name: "Sandwich".into(),
+            quantity: 1,
+            is_reward: Some(true),
+            reward_units: Some(1),
+            reward_track: track.map(Some),
+            ..Default::default()
+        };
+        it.reward_source = source.map(|s| Some(s.to_string()));
+        let o = madar_api::models::OrderFull {
+            id: uuid::Uuid::parse_str(id).unwrap(),
+            items: vec![it],
+            ..Default::default()
+        };
+        serde_json::to_value(o).unwrap()
+    };
+    store
+        .with_conn(|c| fold::put_order_detail(c, id, &order(None, None)))
+        .unwrap();
+    store
+        .with_tx(|tx| {
+            apply::upsert(
+                tx,
+                T_ORDER,
+                &order(Some(2), Some("reward")),
+                50,
+                &ctx_incr(),
+            )
+        })
+        .unwrap();
+    let full = views::order_full(&store, id).unwrap().expect("the sale");
+    assert_eq!(full.items[0].reward_track, Some(Some(2)));
+    assert_eq!(full.items[0].reward_source, Some(Some("reward".into())));
+}
+
+/// The feed sends a sale's lines without the cost fields and without the stock
+/// snapshot. A sale that came only by the feed must still open offline: the
+/// missing snapshot used to fail the whole decode, and the detail read "not on
+/// this device".
+#[test]
+fn a_sale_from_the_feed_decodes_without_its_stock_snapshot() {
+    let it = madar_api::models::OrderItemFull {
+        quantity: 2,
+        item_name: "Latte".into(),
+        ..Default::default()
+    };
+    let o = madar_api::models::OrderFull {
+        items: vec![it],
+        ..Default::default()
+    };
+    let mut v = serde_json::to_value(o).unwrap();
+    for k in [
+        "deductions_snapshot",
+        "cost_missing",
+        "line_cost",
+        "unit_cost",
+        "addons",
+        "optionals",
+    ] {
+        v["items"][0].as_object_mut().unwrap().remove(k);
+    }
+    let full = views::decode_order_full(&v).expect("a feed row decodes");
+    assert_eq!((full.items.len(), full.items[0].quantity), (1, 2));
+}
+
+/// SYNC-U6-till: a till restored from an old copy (or two cloned tills) reuses
+/// a receipt number. When the OLD sale's server row reaches the till by the
+/// feed before the NEW sale acks, the new sale's pending row used to be folded
+/// into it by `order_ref` (its queued op re-pointed, its cash gone from the
+/// drawer). Two different client keys are two sales: the receipt number joins
+/// rows only when one side has no key.
+#[test]
+fn a_reused_receipt_number_never_folds_a_pending_sale_into_another() {
+    let store = Store::open("").unwrap();
+    open_till(&store, 0);
+    sell(&store, "k-new", 700); // order_ref REF-k-new, queued
+    let mut old = server_order("srv-old", Some("k-old"), 300);
+    old["order_ref"] = json!("REF-k-new");
+    feed_full(&store, &[(T_ORDER, old.clone(), 90)]).unwrap();
+    assert_eq!(order_rows(&store), 2, "two sales, two rows");
+    let held_by: String = store
+        .with_conn(|c| {
+            Ok(
+                c.query_row("SELECT entity_id FROM outbox WHERE id='k-new'", [], |r| {
+                    r.get(0)
+                })?,
+            )
+        })
+        .unwrap();
+    assert_eq!(
+        held_by, "k-new",
+        "the new sale's op still holds its own row"
+    );
+    assert_eq!(expected(&store), 1_000, "both sales in the drawer");
+    // The new sale acks (the server booked it under a suffixed number) and
+    // the feed confirms both: still two rows, each its own.
+    ack(
+        &store,
+        "k-new",
+        Some({
+            let mut v = server_order("srv-new", Some("k-new"), 700);
+            v["order_ref"] = json!("REF-k-new-2");
+            v
+        }),
+    );
+    let mut new = server_order("srv-new", Some("k-new"), 700);
+    new["order_ref"] = json!("REF-k-new-2");
+    feed_full(&store, &[(T_ORDER, old, 90), (T_ORDER, new, 91)]).unwrap();
+    assert_eq!(order_rows(&store), 2);
+    let keys: Vec<(String, Option<String>)> = store
+        .with_conn(|c| {
+            let mut st = c.prepare("SELECT okey, server_id FROM ledger_orders ORDER BY okey")?;
+            let v = st
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+                .collect::<Result<Vec<_>, _>>()?;
+            Ok(v)
+        })
+        .unwrap();
+    assert_eq!(
+        keys,
+        vec![
+            ("k-new".into(), Some("srv-new".into())),
+            ("k-old".into(), Some("srv-old".into()))
+        ]
+    );
+    assert_eq!(expected(&store), 1_000);
 }

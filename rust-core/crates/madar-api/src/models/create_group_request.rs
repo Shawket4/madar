@@ -13,6 +13,14 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct CreateGroupRequest {
+    /// Client-minted idempotency key (sweep T4): the same save sent again with it is answered with the first answer, never recorded twice.
+    #[serde(
+        rename = "client_ref",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub client_ref: Option<Option<uuid::Uuid>>,
     /// `none` | `adds` | `swaps` (default: derived — `swaps` for `milk_type` / `coffee_type`, else `adds`).
     #[serde(
         rename = "effect",
@@ -67,6 +75,7 @@ pub struct CreateGroupRequest {
 impl CreateGroupRequest {
     pub fn new(name: String, selection_type: String) -> CreateGroupRequest {
         CreateGroupRequest {
+            client_ref: None,
             effect: None,
             is_required: None,
             legacy_addon_type: None,

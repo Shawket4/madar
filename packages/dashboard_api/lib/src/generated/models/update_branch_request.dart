@@ -22,11 +22,16 @@ class UpdateBranchRequest {
     this.longitude,
     this.name,
     this.oldBillHours,
+    this.orderFlowEnabled,
+    this.orderFlowLateMinutes,
+    this.orderFlowReceiptQr,
     this.phone,
+    this.pickTellerAtCheckout,
     this.printerBrand,
     this.printerIp,
     this.printerPort,
     this.requireTableForOrders,
+    this.servePick,
     this.serviceChargeRate,
     this.serviceChargeTaxable,
     this.standardFloat,
@@ -57,7 +62,23 @@ class UpdateBranchRequest {
       json['old_bill_hours'],
       'UpdateBranchRequest.old_bill_hours',
     ),
+    orderFlowEnabled: decBoolN(
+      json['order_flow_enabled'],
+      'UpdateBranchRequest.order_flow_enabled',
+    ),
+    orderFlowLateMinutes: decIntN(
+      json['order_flow_late_minutes'],
+      'UpdateBranchRequest.order_flow_late_minutes',
+    ),
+    orderFlowReceiptQr: decBoolN(
+      json['order_flow_receipt_qr'],
+      'UpdateBranchRequest.order_flow_receipt_qr',
+    ),
     phone: decStringN(json['phone'], 'UpdateBranchRequest.phone'),
+    pickTellerAtCheckout: decBoolN(
+      json['pick_teller_at_checkout'],
+      'UpdateBranchRequest.pick_teller_at_checkout',
+    ),
     printerBrand: decEnumN(
       json['printer_brand'],
       'UpdateBranchRequest.printer_brand',
@@ -71,6 +92,11 @@ class UpdateBranchRequest {
     requireTableForOrders: decBoolN(
       json['require_table_for_orders'],
       'UpdateBranchRequest.require_table_for_orders',
+    ),
+    servePick: decEnumN(
+      json['serve_pick'],
+      'UpdateBranchRequest.serve_pick',
+      ServePick.fromJson,
     ),
     serviceChargeRate: decDoubleN(
       json['service_charge_rate'],
@@ -109,7 +135,24 @@ class UpdateBranchRequest {
   /// Hours after which an open bill counts as old (1..168).
   final int? oldBillHours;
 
+  /// The order flow's switch (see [`Branch`]). Absent (or `null`) leaves it
+  /// as it is. Turning it off closes what is still waiting.
+  final bool? orderFlowEnabled;
+
+  /// Minutes before a waiting order shows as late, 1..240. Explicit `null`
+  /// returns the branch to the default; absent leaves it as it is.
+  final int? orderFlowLateMinutes;
+
+  /// The receipt's tracking QR. Absent (or `null`) leaves it as it is.
+  final bool? orderFlowReceiptQr;
+
   final String? phone;
+
+  /// Superseded by `serve_pick`, kept for older dashboards. Read only when
+  /// `serve_pick` is absent, and only when it changes whether this branch
+  /// asks: `true` then asks at Charge here, `false` asks nobody here. The
+  /// same answer re-sent with every save changes nothing.
+  final bool? pickTellerAtCheckout;
 
   final PrinterBrand? printerBrand;
 
@@ -118,6 +161,8 @@ class UpdateBranchRequest {
   final int? printerPort;
 
   final bool? requireTableForOrders;
+
+  final ServePick? servePick;
 
   final double? serviceChargeRate;
 
@@ -130,6 +175,9 @@ class UpdateBranchRequest {
 
   final double? taxRate;
 
+  /// Absent (or `""`) = leave the zone as it is; an IANA name = the branch's
+  /// own zone; explicit `null` = follow the organisation's zone again (sweep
+  /// FDASH-U7: `null` used to be ignored like absent, so no client sent it).
   final String? timezone;
 
   /// Wire names of optional fields to send as an explicit `null` when unset
@@ -151,7 +199,19 @@ class UpdateBranchRequest {
     if (name != null || explicitNulls.contains('name')) 'name': name,
     if (oldBillHours != null || explicitNulls.contains('old_bill_hours'))
       'old_bill_hours': oldBillHours,
+    if (orderFlowEnabled != null ||
+        explicitNulls.contains('order_flow_enabled'))
+      'order_flow_enabled': orderFlowEnabled,
+    if (orderFlowLateMinutes != null ||
+        explicitNulls.contains('order_flow_late_minutes'))
+      'order_flow_late_minutes': orderFlowLateMinutes,
+    if (orderFlowReceiptQr != null ||
+        explicitNulls.contains('order_flow_receipt_qr'))
+      'order_flow_receipt_qr': orderFlowReceiptQr,
     if (phone != null || explicitNulls.contains('phone')) 'phone': phone,
+    if (pickTellerAtCheckout != null ||
+        explicitNulls.contains('pick_teller_at_checkout'))
+      'pick_teller_at_checkout': pickTellerAtCheckout,
     if (printerBrand != null || explicitNulls.contains('printer_brand'))
       'printer_brand': printerBrand?.toJson(),
     if (printerIp != null || explicitNulls.contains('printer_ip'))
@@ -161,6 +221,8 @@ class UpdateBranchRequest {
     if (requireTableForOrders != null ||
         explicitNulls.contains('require_table_for_orders'))
       'require_table_for_orders': requireTableForOrders,
+    if (servePick != null || explicitNulls.contains('serve_pick'))
+      'serve_pick': servePick?.toJson(),
     if (serviceChargeRate != null ||
         explicitNulls.contains('service_charge_rate'))
       'service_charge_rate': serviceChargeRate,

@@ -20,7 +20,7 @@ pub struct DayView {
     #[serde(rename = "follows_pattern")]
     pub follows_pattern: bool,
     #[serde(rename = "on_date")]
-    pub on_date: chrono::NaiveDate,
+    pub on_date: String,
     /// Empty = a day off (or nothing rostered).
     #[serde(rename = "shifts")]
     pub shifts: Vec<models::ResolvedShift>,
@@ -34,7 +34,7 @@ impl DayView {
     pub fn new(
         employee_id: uuid::Uuid,
         follows_pattern: bool,
-        on_date: chrono::NaiveDate,
+        on_date: String,
         shifts: Vec<models::ResolvedShift>,
         warnings: Vec<models::LabourWarning>,
     ) -> DayView {

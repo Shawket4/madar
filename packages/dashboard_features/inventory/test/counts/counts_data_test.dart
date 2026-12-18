@@ -82,8 +82,10 @@ void main() {
   });
 
   test('filters: to count, counted, flagged (at the threshold)', () {
-    final rows = [row('a'), row('b'), row('c'), row('d', book: 0)];
-    const counts = {'a': '10', 'b': '9.5', 'c': '', 'd': '1'};
+    // d: stock counted where the book has none, a surplus, not flagged.
+    // e: double the book, the one surplus that is.
+    final rows = [row('a'), row('b'), row('c'), row('d', book: 0), row('e')];
+    const counts = {'a': '10', 'b': '9.5', 'c': '', 'd': '1', 'e': '20'};
     List<String> v(CountFilter f, {String? cat}) => [
       for (final r in visibleCountRows(
         rows,
@@ -96,8 +98,8 @@ void main() {
         r.orgIngredientId,
     ];
     expect(v(CountFilter.uncounted), ['c']);
-    expect(v(CountFilter.counted), ['a', 'b', 'd']);
-    expect(v(CountFilter.flagged), ['b', 'd']);
+    expect(v(CountFilter.counted), ['a', 'b', 'd', 'e']);
+    expect(v(CountFilter.flagged), ['b', 'e']);
     expect(v(CountFilter.all, cat: 'zz'), isEmpty);
   });
 
@@ -141,5 +143,22 @@ void main() {
     expect(r.openingQty, 0);
     expect(r.unitCost, 3.5);
     expect(r.isNew, isTrue);
+  });
+
+  // Catalog review round 2, N5: the exact cost is preferred, so a past count
+  // keeps its value on screen after kg → g (whole 0, exact 0.4 piastres/g).
+  test('a count row takes the exact cost when the count kept it', () {
+    final exact = CountRow.fromItem(
+      StocktakeItem.fromJson({
+        ...item('flour').toJson(),
+        'unit_cost': 0,
+        'unit_cost_exact': 0.4,
+      }),
+    );
+    expect(exact.unitCost, 0.4);
+    final whole = CountRow.fromItem(
+      StocktakeItem.fromJson({...item('sugar').toJson(), 'unit_cost': 400}),
+    );
+    expect(whole.unitCost, 400);
   });
 }

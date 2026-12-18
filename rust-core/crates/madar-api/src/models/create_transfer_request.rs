@@ -11,9 +11,17 @@
 use crate::models;
 use serde::{Deserialize, Serialize};
 
-/// CreateTransferRequest : `POST /inventory/transfers`. With `request: true` the DESTINATION asks (status `requested`); otherwise the SOURCE starts a `draft`.
+/// CreateTransferRequest : `POST /inventory/transfers`. With `request: true` the DESTINATION asks (status `requested`); otherwise the SOURCE starts a `draft`.  madar-inventory's `CreateTransferRequest` (same name, same fields on the wire) plus the server-only client key (sweep T4), kept here so the shared crate does not change.
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct CreateTransferRequest {
+    /// Client-minted idempotency key (sweep T4): the same save sent again with it is answered with the first answer, never recorded twice.
+    #[serde(
+        rename = "client_ref",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub client_ref: Option<Option<uuid::Uuid>>,
     #[serde(rename = "destination_branch_id")]
     pub destination_branch_id: uuid::Uuid,
     /// At least one; each ingredient once.
@@ -33,13 +41,14 @@ pub struct CreateTransferRequest {
 }
 
 impl CreateTransferRequest {
-    /// `POST /inventory/transfers`. With `request: true` the DESTINATION asks (status `requested`); otherwise the SOURCE starts a `draft`.
+    /// `POST /inventory/transfers`. With `request: true` the DESTINATION asks (status `requested`); otherwise the SOURCE starts a `draft`.  madar-inventory's `CreateTransferRequest` (same name, same fields on the wire) plus the server-only client key (sweep T4), kept here so the shared crate does not change.
     pub fn new(
         destination_branch_id: uuid::Uuid,
         lines: Vec<models::TransferLineInput>,
         source_branch_id: uuid::Uuid,
     ) -> CreateTransferRequest {
         CreateTransferRequest {
+            client_ref: None,
             destination_branch_id,
             lines,
             note: None,

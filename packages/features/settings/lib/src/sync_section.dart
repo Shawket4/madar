@@ -14,6 +14,7 @@ import 'dart:async';
 
 import 'package:app_core/app_core.dart';
 import 'package:design_system/design_system.dart';
+import 'package:feature_checkout/feature_checkout.dart' show askManagerWith;
 import 'package:feature_settings/src/sync_provider.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -45,6 +46,8 @@ String outboxOpLabel(MadarBridge bridge, String op) {
     'attach_customer' => 'sync.op_attach_customer',
     'set_ticket_customer' => 'sync.op_set_ticket_customer',
     'lan_mirror' => 'sync.op_lan_mirror',
+    'drawer_opened' => 'sync.op_drawer_opened',
+    'record_discard' => 'sync.op_record_discard',
     _ => null,
   };
   if (key == null) return op.replaceAll('_', ' ');
@@ -80,8 +83,8 @@ class SyncFigure extends StatelessWidget {
   }
 }
 
-/// The section. Loads on mount and again on every connectivity pulse, so
-/// offline → online flips the health row without a pull-to-refresh.
+/// The section. Loads on mount; the health row reads the connection state,
+/// so offline → online flips it without a pull-to-refresh.
 class SyncSection extends ConsumerStatefulWidget {
   const SyncSection({
     this.compact = false,
@@ -117,11 +120,6 @@ class _SyncSectionState extends ConsumerState<SyncSection> {
 
   @override
   Widget build(BuildContext context) {
-    // The device's reachability changed (OS event, resume, a failed
-    // request): re-read so Online/Offline is the truth, not the last read.
-    ref.listen(connectivityPulseProvider, (_, _) {
-      unawaited(ref.read(syncProvider.notifier).load());
-    });
     final bridge = ref.bridge;
     final state = ref.watch(syncProvider);
     final waiting = widget.waiterOnly
@@ -258,27 +256,36 @@ class _HealthCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.madarColors;
     final bridge = ref.bridge;
-    final status = ref.watch(syncProvider.select((s) => s.status));
+    final repaired = ref.watch(
+      tillConnectionProvider.select((c) => c.sync?.repairedTypes.length ?? 0),
+    );
     final pushing = ref.watch(syncProvider.select((s) => s.pushing));
-    // The realtime flag flips on the SSE edge; the bridge answers whether
-    // the subscription exists at all. Either alone lies for a moment.
-    final live =
-        ref.watch(realtimeConnectedProvider) && bridge.isRealtimeSubscribed();
-    final online = status?.online ?? false;
-    final authPaused = status?.authPaused ?? false;
+    final server = ref.watch(tillConnectionProvider.select((c) => c.server));
+    final live = ref.watch(
+      tillConnectionProvider.select((c) => c.realtime == RealtimeLink.live),
+    );
+    final authPaused = ref.watch(
+      tillConnectionProvider.select((c) => c.authPaused),
+    );
     // The device's own skew against the SERVER, and the largest difference a
     // branch PEER's catch-up frame showed. Either one means a clock in this
     // branch is wrong, and the peer one used to be invisible: a skewed tablet
     // was simply dropped out of catch-up while every screen said it was fine.
-    final peerSkew = bridge.lanActive()
-        ? bridge.lanStatus().peerSkewMinutes.abs()
-        : 0;
-    final skew = bridge.clockSkewMinutes().abs() > peerSkew
-        ? bridge.clockSkewMinutes().abs()
-        : peerSkew;
-    final lanPeers = bridge.lanActive() ? bridge.lanPeerCount() : 0;
+    final skew = ref.watch(
+      tillConnectionProvider.select(
+        (c) => c.clockSkewMinutes.abs() > c.lan.peerSkewMinutes.abs()
+            ? c.clockSkewMinutes.abs()
+            : c.lan.peerSkewMinutes.abs(),
+      ),
+    );
+    final lanPeers = ref.watch(
+      tillConnectionProvider.select((c) => c.lan.running ? c.lan.peers : 0),
+    );
+    final online = server == ServerReach.online;
     final String healthTitle;
-    if (!online) {
+    if (server == ServerReach.unknown) {
+      healthTitle = bridge.tr(key: 'chrome.checking');
+    } else if (!online) {
       healthTitle = bridge.tr(key: 'chrome.offline');
     } else {
       healthTitle =
@@ -294,9 +301,15 @@ class _HealthCard extends ConsumerWidget {
             title: healthTitle,
             subtitle: clear ? bridge.tr(key: 'sync.empty') : null,
             leading: MadarGlyphIcon(
-              online ? MadarGlyph.wifi : MadarGlyph.wifiOff,
+              server == ServerReach.offline
+                  ? MadarGlyph.wifiOff
+                  : MadarGlyph.wifi,
               size: IconSize.xl,
-              color: online ? colors.success : colors.warning,
+              color: switch (server) {
+                ServerReach.online => colors.success,
+                ServerReach.offline => colors.warning,
+                ServerReach.unknown => colors.textSecondary,
+              },
             ),
             trailing: lanPeers > 0
                 ? Row(
@@ -332,10 +345,26 @@ class _HealthCard extends ConsumerWidget {
                 onTap: () => ref.read(reauthRequestProvider.notifier).request(),
               ),
             ),
+          // The server serves the offline sign-in list only to a tablet
+          // holding its own key (sweep 2026-12-11): an old-way tablet gets
+          // one when a manager signs in on it once.
+          if (bridge.offlineSignInNeedsManager())
+            Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(
+                Space.lg,
+                0,
+                Space.lg,
+                Space.md,
+              ),
+              child: NoticeBanner(
+                text: bridge.tr(key: 'offline.needs_manager_setup'),
+                icon: 'lock',
+              ),
+            ),
           // A repair is not a failure, but it is not nothing: a device that
           // keeps having to be rebuilt from the server is a device with a
           // problem, and healing in silence is what hid that.
-          if ((status?.repairedTypes ?? const []).isNotEmpty)
+          if (repaired > 0)
             Padding(
               padding: const EdgeInsetsDirectional.fromSTEB(
                 Space.lg,
@@ -346,7 +375,7 @@ class _HealthCard extends ConsumerWidget {
               child: NoticeBanner(
                 text:
                     '${bridge.tr(key: 'sync.repaired')} · '
-                    '${status!.repairedTypes.length}',
+                    '$repaired',
                 icon: 'shield',
               ),
             ),
@@ -493,8 +522,20 @@ class _StuckItem extends ConsumerWidget {
       confirmLabel: bridge.tr(key: 'sync.discard'),
       cancelLabel: bridge.tr(key: 'common.cancel'),
     );
-    if (!ok) return;
-    await ref.read(syncProvider.notifier).discard(item.id);
+    if (!ok || !context.mounted) return;
+    // A refused sale, refund or cash record is money the server never
+    // booked: throwing it away is a manager's act (CORE-W2-3).
+    final decision = bridge.decideDiscard(id: item.id);
+    ApprovalView? approval;
+    if (decision.outcome != 'allow') {
+      approval = await askManagerWith(
+        context,
+        reason: decision.reason,
+        approve: (pin) => bridge.approveDiscard(approverPin: pin),
+      );
+      if (approval == null) return;
+    }
+    await ref.read(syncProvider.notifier).discard(item.id, approval: approval);
   }
 
   @override

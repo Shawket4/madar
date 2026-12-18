@@ -57,9 +57,11 @@ void main() {
     final tag = '${size.name} $lang';
     Future<DashHarness> open(WidgetTester tester, String path) =>
         pumpGroups(tester, path: path, size: size, locale: lang);
+    Future<DashHarness> oldEditor(WidgetTester tester, String? id) =>
+        pumpOldEditor(tester, id, size: size, locale: lang);
 
     testWidgets('editor, new, $tag', (tester) async {
-      final h = await open(tester, '$groupsPath?edit=new');
+      final h = await oldEditor(tester, null);
       await shootScroll(h, find.byType(GroupEditorDialog), 'editor-new');
       await h.tap(
         find.descendant(
@@ -71,17 +73,17 @@ void main() {
     });
 
     testWidgets('editor, a swap group, $tag', (tester) async {
-      final h = await open(tester, '$groupsPath?edit=$milkId');
+      final h = await oldEditor(tester, milkId);
       await shootScroll(h, find.byType(GroupEditorDialog), 'editor-milk');
     });
 
     testWidgets('editor, per-size amounts, $tag', (tester) async {
-      final h = await open(tester, '$groupsPath?edit=$toppingsId');
+      final h = await oldEditor(tester, toppingsId);
       await shootScroll(h, find.byType(GroupEditorDialog), 'editor-toppings');
     });
 
     testWidgets('editor, plain lines, $tag', (tester) async {
-      final h = await open(tester, '$groupsPath?edit=$extrasId');
+      final h = await oldEditor(tester, extrasId);
       await shootScroll(h, find.byType(GroupEditorDialog), 'editor-extras');
     });
 

@@ -1,5 +1,32 @@
 # Claude Code Conventions: madar (POS / teller)
 
+
+## Madar brain: keep it current (owner rule, 2026-12-18)
+The Madar brain vault (`~/ClaudeProjects/madar-brain` on the Linux box, `~/madar-brain` on the Mac; start at `00 Home.md`)
+is Claude's shared memory for Madar across sessions and machines. **Updating it is part of done, in every session.**
+- **Look it up in the brain before searching the code.** In any Madar repo, orient from the vault first instead of
+  spending tokens on broad file searches:
+  - the `Features/` note for the area;
+  - `Code maps/<repo> code map.md` (modules, hubs, schema);
+  - `Reference/`: the API index with each handler's file:line, the Schema index, env vars and dashboard screens;
+  - `Setup/mq <repo> explain "<symbol>"` for where a symbol lives;
+  - `Decisions/` and `Repos/` for why things are the way they are.
+
+  Then open the exact files it points to and confirm there: the code wins over a note. Use grep only for "who calls X"
+  (the graph misses calls) or when the brain has no answer, and write back what you found so the next session doesn't
+  search again.
+- **After work that ships, changes behaviour, or settles a decision**, in the same session and before you report done:
+  - update the `Features/` note(s): what changed, the new rules, the traps. Set `verified` to today only for what you
+    checked against the code or a live system;
+  - add or update a `Decisions/` note for every owner decision or new standing rule;
+  - update the `Repos/` card (versions, tags), and log anything deployed in `Ops/Production.md`;
+  - put designs and plans in `Specs/`;
+  - after a backend release, run `Setup/refresh-reference.sh`. After a release that moves many files, regenerate
+    `Code maps/` with graphify; never hand-edit them.
+- **Before ending a session, ask:** did anything I did change behaviour, a version, an ops fact or a decision that the
+  vault doesn't say yet? If yes, fix the vault first.
+- The vault's hooks commit and push it. Never put secrets, dumps or customer data in it.
+
 ## Project Overview
 The point-of-sale side of the Madar ecosystem: a **thin, high-performance Flutter UI
 over a shared Rust core**. The Flutter layer renders and sequences; all business logic,
@@ -133,6 +160,10 @@ or shift (`queue.rs` rules); another till never sees them, and a till close leav
 them parked for the next till (`held_orders_left_open`). A resumed order IS the cart
 in hand, so its claim must never outlive that cart: emptying a cart hands it back,
 firing retires it, checkout completes it, and boot runs `held::repair_mirror`.
+A parked order carries its customer, guest, covers and kitchen notes; park and resume
+are each one store commit (`Store::kv_atomic`); a resume re-prices to today's menu and
+says what moved (`DraftSwitchView.notices`). A device with parked orders cannot be
+reconfigured (blocker `parked`).
 
 Realtime is the fast path (`floor.*`, ticket ticks); a gated poll is the fallback while
 the SSE stream is down. Both exist on purpose — don't remove the poll.
@@ -181,17 +212,25 @@ its outbox op commit in ONE transaction; acks fold the server's answer in.
   - `POST /sync/replay` (the outbox drain), the realtime SSE stream, `/health`;
   - asset bundle / file downloads; sign-in, token refresh, the offline-auth bundle;
   - server-only actions a PERSON triggers, never on a timer: search across tills,
-    a loyalty lookup, adding a sale's points (`loyalty_award`: online-only like
-    a redemption, refused with `loyalty.award_offline` and never queued; the
-    receipt keeps its button for the 24-hour window; only `award_loyalty_points`
-    ops an older build queued still drain, and a 409 on one is a stuck row, not
-    an ack), a table's history, a sale or delivery never seen here, the
+    a loyalty lookup (and the re-read of a member before a charge), adding a
+    sale's points (`loyalty_award`: a live call when online; offline, or when
+    the call fails, the press is QUEUED as an `award_loyalty_points` op with
+    the scanned card, typed phone or customer as given, and drains through
+    `/sync/replay`; one waiting press per sale; the till names the customer
+    from its own list and never shows a balance; a 409 on the drain is a stuck
+    row with the server's reason, not an ack; owner, 2026-12-01), a table's
+    history, a sale or delivery never seen here, the
     delivery accepting toggle, the routing-mode write, a force close, the manual
     catalogue refresh;
   - background FILLS of what the feed cannot give yet, never on a beat: a past
     till not held here (filled once, and again only when the feed moves that
     till), the past-till history backfill (one attempt per session), a
-    branch-settings field an older backend omits (once per session).
+    branch-settings field an older backend omits (once per session);
+  - the Windows update check (owner, 2026-12-05): the signed manifest from
+    the DOWNLOADS host (`downloads.madar-pos.cloud/updates/...`, never the
+    API), at launch and every 6 h or on "Check for updates", plus the zip it
+    names (`madar-core/src/updates.rs`, `packages/app_update`). Windows
+    release builds only; offline it stays silent. See RELEASING.md.
   Branch settings the till reads (routing mode, stations, delivery settings, the
   loyalty programme, the tax policy) ride `branch_settings`
   (`branch_reads.rs`; MadarRust `20260917090000_sync_feed_branch_reads.sql`).
@@ -233,6 +272,14 @@ and nothing else keeps a list:
   The plan rides `branch_settings.plan` in the feed (sign-in and `/auth/me` as
   fallback); the table in `app_core/lib/src/generated/plans.dart` is generated
   (`cargo run -p authz-gen -- --pos <this repo>` in madar-shared).
+- **Add-ons count.** An organisation can buy a feature on top of its plan
+  (Rewards by Madar on Free). They ride `branch_settings.addons` in the feed
+  beside the plan, so one bought mid-shift shows at the next pull; sign-in and
+  `/auth/me` (`addons`, kept as `plan:addons`) are the fallback for an older
+  server. The core's `entitlements()` /
+  `has_plan_feature` use `madar_plan::entitlements_with`, so the till and the
+  dashboard app both show the screens that were bought. An add-on adds features
+  only: limits and the stream stay the plan's.
 - **Free opens no stream** (`realtime::topics_for_role(plan, role)` is empty):
   the core polls once a minute when idle and pulls after each acked op. A pull
   that brings a different plan opens or closes the stream (`reconcile_realtime`).

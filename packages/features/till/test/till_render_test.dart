@@ -23,6 +23,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rust_bridge/rust_bridge.dart';
 
@@ -183,51 +184,55 @@ const _till = TillView(
   openedWhileAnotherOpen: false,
 );
 
-TillReportView _report({required bool fromServer, int expected = 238000}) =>
-    TillReportView(
-      tellerName: 'Sara',
-      openedAt: _openedAt,
-      printedAt: '2026-09-12T19:40:00Z',
-      isOpen: true,
-      // float 850 + cash sales 1,420 + paid in 200 − paid out 90
-      expectedCashMinor: expected,
-      openingCashMinor: 85000,
-      openingCashWasEdited: false,
-      totalPaymentsMinor: 623000,
-      netPaymentsMinor: 623000,
-      voidedAmountMinor: 0,
-      refundsIssuedMinor: 0,
-      refundsIssuedCashMinor: 0,
-      refundsIssuedCount: 0,
-      cashInRefundedSalesMinor: 0,
-      cashMovementsNetMinor: 11000,
-      cashInMinor: 20000,
-      cashOutMinor: 9000,
-      paymentLines: const [
-        TillReportPaymentLine(
-          method: 'Cash',
-          isCash: true,
-          orderCount: 18,
-          totalMinor: 142000,
-        ),
-        TillReportPaymentLine(
-          method: 'Card',
-          isCash: false,
-          orderCount: 24,
-          totalMinor: 481000,
-        ),
-      ],
-      cashMovements: const [],
-      fromServer: fromServer,
-      reconciliation: const [],
-      verification: 'server',
-      spotViews: const [],
-      openedWhileAnotherOpen: false,
-      serviceChargeWaivedCount: 0,
-      serviceChargeWaivedMinor: 0,
-      totalServiceChargeMinor: 0,
-      totalTaxMinor: 0,
-    );
+TillReportView _report({
+  required bool fromServer,
+  int expected = 238000,
+  List<TillPersonLineView> byPerson = const [],
+}) => TillReportView(
+  tellerName: 'Sara',
+  openedAt: _openedAt,
+  printedAt: '2026-09-12T19:40:00Z',
+  isOpen: true,
+  // float 850 + cash sales 1,420 + paid in 200 − paid out 90
+  expectedCashMinor: expected,
+  openingCashMinor: 85000,
+  openingCashWasEdited: false,
+  totalPaymentsMinor: 623000,
+  netPaymentsMinor: 623000,
+  voidedAmountMinor: 0,
+  refundsIssuedMinor: 0,
+  refundsIssuedCashMinor: 0,
+  refundsIssuedCount: 0,
+  cashInRefundedSalesMinor: 0,
+  cashMovementsNetMinor: 11000,
+  cashInMinor: 20000,
+  cashOutMinor: 9000,
+  paymentLines: const [
+    TillReportPaymentLine(
+      method: 'Cash',
+      isCash: true,
+      orderCount: 18,
+      totalMinor: 142000,
+    ),
+    TillReportPaymentLine(
+      method: 'Card',
+      isCash: false,
+      orderCount: 24,
+      totalMinor: 481000,
+    ),
+  ],
+  cashMovements: const [],
+  fromServer: fromServer,
+  reconciliation: const [],
+  verification: 'server',
+  spotViews: const [],
+  byPerson: byPerson,
+  openedWhileAnotherOpen: false,
+  serviceChargeWaivedCount: 0,
+  serviceChargeWaivedMinor: 0,
+  totalServiceChargeMinor: 0,
+  totalTaxMinor: 0,
+);
 
 const _movements = <CashMovementView>[
   CashMovementView(
@@ -238,13 +243,16 @@ const _movements = <CashMovementView>[
     movedByName: 'Sara',
     createdAt: '2026-09-12T16:05:00Z',
   ),
+  // A pay-out that says what it was for (owner, 2026-12-12).
   CashMovementView(
     id: 'cm-1',
     kind: 'pay_out',
     amountMinor: -9000,
-    note: 'Milk, Seoudi',
+    note: 'Seoudi',
     movedByName: 'Sara',
     createdAt: '2026-09-12T15:40:00Z',
+    payoutType: 'stock_purchase',
+    payoutItemName: 'Milk',
   ),
 ];
 
@@ -320,7 +328,13 @@ class _FakeBridge implements MadarBridge {
     this.preflight,
     this.figuresVisible = true,
     this.dawamOn = true,
+    this.byPerson = const [],
+    this.branchTills = _branchTills,
   });
+
+  /// The till's sales by who served them ("Who's serving?"); empty on a
+  /// till where nobody was picked.
+  final List<TillPersonLineView> byPerson;
 
   /// The org has Dawam switched on (minor #40).
   final bool dawamOn;
@@ -347,7 +361,7 @@ class _FakeBridge implements MadarBridge {
   /// The sync opening a till started.
   final TillOpenSyncView? sync;
 
-  final List<BranchOpenTillView> branchTills = _branchTills;
+  final List<BranchOpenTillView> branchTills;
   final List<CloseTillMethodView> methods;
 
   /// What reached the core.
@@ -355,6 +369,9 @@ class _FakeBridge implements MadarBridge {
   final List<String> forceClosed = [];
   int opens = 0;
   int syncNows = 0;
+
+  /// How many times the till was reconciled with the server.
+  int refreshTills = 0;
 
   /// The drawer's expected cash as the local rows hold it now, and what a
   /// manual sync landing does to them (a person's pull).
@@ -435,6 +452,31 @@ class _FakeBridge implements MadarBridge {
       return (arabic ? _ar[key] : _en[key]) ?? key;
     }
     if (name == #locale) return arabic ? 'ar' : 'en';
+    String word(String key) => (arabic ? _ar[key] : _en[key]) ?? key;
+    if (name == #payoutTypes) {
+      return [
+        for (final t in const [
+          'expense',
+          'stock_purchase',
+          'owner_withdrawal',
+          'staff_payment',
+          'bank_deposit',
+        ])
+          PayoutTypeView(key: t, label: word('cash.payout_type.$t')),
+      ];
+    }
+    // The core's line rule (pay_out.rs `cash_line_label`), in miniature.
+    if (name == #cashLineLabel) {
+      final a = invocation.namedArguments;
+      final type = a[#payoutType] as String?;
+      final note = (a[#note] as String).trim();
+      if (type == null) return note.isEmpty ? a[#movedByName] as String : note;
+      return [
+        word('cash.payout_type.$type'),
+        ?(a[#item] as String?),
+        if (note.isNotEmpty) note,
+      ].join(' · ');
+    }
     final lang = arabic ? 'ar' : 'en';
     if (name == #formatMoney) {
       final a = invocation.namedArguments;
@@ -502,18 +544,19 @@ class _FakeBridge implements MadarBridge {
       return (t?.isOpen ?? false) ? t : null;
     }
     if (name == #currentTill || name == #refreshTill) {
+      if (name == #refreshTill) refreshTills += 1;
       return Future<TillView?>.value(till);
     }
     const hidden = MadarError.forbidden(resource: 'till', action: 'spot.blind');
     if (name == #tillReport) {
       if (!figuresVisible) return Future<TillReportView>.error(hidden);
       return Future<TillReportView>.value(
-        _report(fromServer: online, expected: expectedCash),
+        _report(fromServer: online, expected: expectedCash, byPerson: byPerson),
       );
     }
     if (name == #tillReportFor) {
       return Future<TillReportView>.value(
-        _report(fromServer: true, expected: expectedCash),
+        _report(fromServer: true, expected: expectedCash, byPerson: byPerson),
       );
     }
     if (name == #listTillOrders) {
@@ -557,6 +600,7 @@ class _FakeBridge implements MadarBridge {
       );
     }
     if (name == #suggestedOpeningCashMinor) return Future<int>.value(85000);
+    if (name == #openingCashCarryoverMinor) return Future<int?>.value();
     if (name == #refreshConnectivity) return Future<bool>.value(online);
     if (name == #lanStop || name == #logout) return Future<void>.value();
     if (name == #pendingOutboxCount) return Future<int>.value(0);
@@ -635,6 +679,7 @@ Future<void> _shoot(
   required ThemeData theme,
   required String name,
   Future<void> Function(WidgetTester tester)? then,
+  List<Override> overrides = const [],
 }) async {
   tester.view.devicePixelRatio = 1.0;
   tester.view.physicalSize = size;
@@ -646,7 +691,7 @@ Future<void> _shoot(
     RepaintBoundary(
       key: const ValueKey('shot'),
       child: ProviderScope(
-        overrides: [bridgeProvider.overrideWithValue(bridge)],
+        overrides: [bridgeProvider.overrideWithValue(bridge), ...overrides],
         child: MaterialApp(
           theme: theme,
           locale: Locale(bridge.arabic ? 'ar' : 'en'),
@@ -765,6 +810,74 @@ void main() {
     expect(bridge.syncNows, 1, reason: 'one manual sync per pull');
     expect(find.text('EGP 2,500.00'), findsWidgets);
     expect(find.text('EGP 2,380.00'), findsNothing);
+  });
+
+  // "Who's serving?": the Z report splits the sales by the person picked,
+  // and says nothing of it on a till where nobody was.
+  // "Who's serving?": the Z report splits the sales by the person picked,
+  // and says nothing of it on a till where nobody was.
+  testWidgets('a till where nobody was picked has no Sales by person', (
+    tester,
+  ) async {
+    await _shoot(
+      tester,
+      screen: const Scaffold(body: TillReportSheet()),
+      bridge: _FakeBridge(),
+      size: _ipad,
+      theme: MadarTheme.light(),
+      name: 'report-no-people',
+    );
+    expect(
+      find.text(coreWord('till.payment_methods').toUpperCase()),
+      findsOneWidget,
+    );
+    expect(
+      find.text(
+        coreWord('till.z_by_person').toUpperCase(),
+        skipOffstage: false,
+      ),
+      findsNothing,
+    );
+  });
+
+  testWidgets('the report splits the sales by the person picked', (
+    tester,
+  ) async {
+    await _shoot(
+      tester,
+      screen: const Scaffold(body: TillReportSheet()),
+      bridge: _FakeBridge(
+        byPerson: const [
+          TillPersonLineView(
+            personId: 'u-mona',
+            name: 'Mona',
+            orderCount: 2,
+            totalMinor: 400000,
+            tipsMinor: 2000,
+          ),
+          TillPersonLineView(
+            personId: 'u-gone',
+            name: '—',
+            orderCount: 1,
+            totalMinor: 223000,
+            tipsMinor: 0,
+          ),
+        ],
+      ),
+      size: _ipad,
+      theme: MadarTheme.light(),
+      name: 'report-by-person',
+    );
+    expect(
+      find.text(
+        coreWord('till.z_by_person').toUpperCase(),
+        skipOffstage: false,
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Mona', skipOffstage: false), findsOneWidget);
+    expect(find.text('—', skipOffstage: false), findsWidgets);
+    expect(find.text('EGP 4,000.00', skipOffstage: false), findsWidgets);
   });
 
   testWidgets('the Till on an iPad, mid-shift', (tester) async {
@@ -890,6 +1003,43 @@ void main() {
     expect(field.controller?.text, '850');
   });
 
+  // Owner, 2026-12-05: "enter doesn't work for like the open till button".
+  testWidgets('no shift on a computer: Enter opens the till, from the count '
+      'and from anywhere on the card', (tester) async {
+    final bridge = _FakeBridge(till: null);
+    await _shoot(
+      tester,
+      screen: const TillScreen(),
+      bridge: bridge,
+      size: _ipad,
+      theme: MadarTheme.light(),
+      name: 'ipad-no-shift-enter',
+    );
+    // The count, typed in: its Return opens the till.
+    await tester.showKeyboard(find.byType(TextField).first);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+    expect(bridge.opens, 1);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets('no shift on a computer: Enter with no field focused opens '
+      'the till', (tester) async {
+    final bridge = _FakeBridge(till: null);
+    await _shoot(
+      tester,
+      screen: const TillScreen(),
+      bridge: bridge,
+      size: _ipad,
+      theme: MadarTheme.light(),
+      name: 'ipad-no-shift-enter-key',
+    );
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(bridge.opens, 1);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
   testWidgets('no shift, a manager still sees the drawers', (tester) async {
     await _shoot(
       tester,
@@ -976,6 +1126,49 @@ void main() {
     );
     expect(record.enabled, isFalse);
   });
+
+  // Owner, 2026-12-12: a pay-out says what it was for. Five chips, none
+  // picked, Record off until one is; a stock purchase may name its item. The
+  // movement list reads the type (and item) of a typed pay-out.
+  for (final (label, arabic) in [('en', false), ('ar', true)]) {
+    testWidgets('a pay-out asks what it was for, $label', (tester) async {
+      String w(String key) => (arabic ? _ar[key] : _en[key])!;
+      await _shoot(
+        tester,
+        screen: const CashMovementsScreen(),
+        bridge: _FakeBridge(arabic: arabic),
+        size: _ipad,
+        theme: MadarTheme.light(),
+        name: 'cash-payout-type-$label',
+      );
+      // The section header shows its label in capitals.
+      expect(find.text(w('cash.payout_type').toUpperCase()), findsOneWidget);
+      for (final t in [
+        'expense',
+        'stock_purchase',
+        'owner_withdrawal',
+        'staff_payment',
+        'bank_deposit',
+      ]) {
+        expect(find.text(w('cash.payout_type.$t')), findsOneWidget, reason: t);
+      }
+      // A typed pay-out in the list leads with its type and item.
+      expect(
+        find.textContaining(
+          '${w('cash.payout_type.stock_purchase')} · Milk · Seoudi',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text(w('cash.payout_item')), findsNothing);
+
+      await tester.tap(find.text(w('cash.payout_type.stock_purchase')).first);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.text(w('cash.payout_item')), findsOneWidget);
+      expect(find.text(w('cash.payout_item_none')), findsOneWidget);
+      await _capture(tester, 'cash-payout-type-$label-picked');
+    });
+  }
 
   // ── Tills rework flows ────────────────────────────────────────────────
 
@@ -1134,6 +1327,61 @@ void main() {
     expect(manager.forceClosed, ['sh-9']);
   });
 
+  // P1: a person the core signed out because a manager removed their account
+  // leaves their drawer open on THIS device. It never blocks the next person,
+  // and a manager closes it from the branch's open tills; the signed-in
+  // person's own till here still closes the ordinary way.
+  testWidgets('a manager closes a till left open here by someone signed out', (
+    tester,
+  ) async {
+    final manager = _FakeBridge(
+      role: 'branch_manager',
+      branchTills: const [
+        BranchOpenTillView(
+          tillId: 'sh-gone',
+          tellerId: 'u-9',
+          tellerName: 'Mona',
+          deviceCode: '36B',
+          openedAt: '2026-09-12T08:00:00Z',
+          isThisDevice: true,
+          source: 'both',
+        ),
+        ..._branchTills,
+      ],
+    );
+    await _shoot(
+      tester,
+      screen: TillScreen(onOpenOrders: () {}),
+      bridge: manager,
+      size: _ipad,
+      theme: MadarTheme.light(),
+      name: 'branch-tills-signed-out',
+      then: (tester) async {
+        await tester.scrollUntilVisible(
+          find.text('Mona').last,
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pump(const Duration(milliseconds: 300));
+      },
+    );
+    final close = find.widgetWithText(
+      MadarButton,
+      _en['till.force_close_elsewhere']!,
+    );
+    // Mona's (here, someone else's) and Hany's (another device); none on
+    // the manager's own till.
+    expect(close, findsNWidgets(2));
+    await tester.ensureVisible(close.first);
+    await tester.pump();
+    await tester.tap(close.first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(manager.forceClosed, isEmpty, reason: 'a confirm first');
+    await tapButton(tester, _en['till.force_close_elsewhere']!);
+    expect(manager.forceClosed, ['sh-gone']);
+  });
+
   testWidgets('open_till_screen_shows_open_bills_banner', (tester) async {
     await _shoot(
       tester,
@@ -1161,6 +1409,128 @@ void main() {
     expect(open.enabled, isTrue);
   });
 
+  group('one connection state', () {
+    FixedTillConnection fixed(WidgetTester tester) =>
+        ProviderScope.containerOf(
+              tester.element(find.byType(MaterialApp)),
+            ).read(tillConnectionProvider.notifier)
+            as FixedTillConnection;
+
+    testWidgets('the open-till banner follows online, offline, online', (
+      tester,
+    ) async {
+      await _shoot(
+        tester,
+        overrides: [tillConnectionOverride(kOnlineConnection)],
+        screen: const OpenTillScreen(),
+        bridge: _FakeBridge(till: null),
+        size: _ipad,
+        theme: MadarTheme.light(),
+        name: 'conn-open-till-banner',
+        then: (tester) async {
+          final banner = _en['chrome.offline_banner']!;
+          expect(find.text(banner), findsNothing);
+          fixed(tester).set(kOfflineConnection);
+          await tester.pump();
+          expect(find.text(banner), findsOneWidget);
+          fixed(tester).set(kOnlineConnection);
+          await tester.pump();
+          expect(find.text(banner), findsNothing);
+        },
+      );
+    });
+
+    for (final (connection, word) in [
+      (kOnlineConnection, 'till.unconfirmed'),
+      (kOfflineConnection, 'chrome.offline'),
+    ]) {
+      testWidgets('a figure not from the server says $word', (tester) async {
+        final bridge = _FakeBridge(online: false);
+        await _shoot(
+          tester,
+          overrides: [tillConnectionOverride(connection)],
+          screen: TillScreen(onOpenOrders: () {}),
+          bridge: bridge,
+          size: _ipad,
+          theme: MadarTheme.light(),
+          name: 'conn-badge-$word',
+        );
+        expect(find.text(_en[word]!), findsOneWidget);
+        final other = word == 'till.unconfirmed'
+            ? 'chrome.offline'
+            : 'till.unconfirmed';
+        expect(find.text(_en[other]!), findsNothing);
+      });
+    }
+
+    testWidgets('a stale-offline strip goes once the till is online + fresh', (
+      tester,
+    ) async {
+      final stale = TillConnection(
+        signedIn: true,
+        server: ServerReach.offline,
+        sync: fakeSyncStatus(online: false),
+      );
+      final back = TillConnection(
+        signedIn: true,
+        server: ServerReach.online,
+        sync: fakeSyncStatus(),
+      );
+      final line = _en['sync.stale_offline']!.split('{')[0];
+      await _shoot(
+        tester,
+        overrides: [tillConnectionOverride(stale)],
+        screen: const OpenTillScreen(),
+        bridge: _FakeBridge(till: null, sync: _syncStale),
+        size: _ipad,
+        theme: MadarTheme.light(),
+        name: 'conn-stale-strip',
+        then: (tester) async {
+          expect(find.textContaining(line), findsOneWidget);
+          fixed(tester).set(back);
+          await tester.pump();
+          expect(find.textContaining(line), findsNothing);
+          // Online but the data is not caught up: the line stays.
+          fixed(tester).set(
+            TillConnection(
+              signedIn: true,
+              server: ServerReach.online,
+              sync: fakeSyncStatus(freshness: 'stale'),
+            ),
+          );
+          await tester.pump();
+          expect(find.textContaining(line), findsOneWidget);
+        },
+      );
+    });
+
+    testWidgets('a reconnect reconciles the open-till form', (tester) async {
+      final bridge = _FakeBridge(till: null);
+      await _shoot(
+        tester,
+        overrides: [tillConnectionOverride(kOfflineConnection)],
+        screen: const OpenTillScreen(),
+        bridge: bridge,
+        size: _ipad,
+        theme: MadarTheme.light(),
+        name: 'conn-reconnect',
+        then: (tester) async {
+          final before = bridge.refreshTills;
+          fixed(tester).set(
+            const TillConnection(
+              signedIn: true,
+              server: ServerReach.online,
+              reconnects: 1,
+            ),
+          );
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 50));
+          expect(bridge.refreshTills, greaterThan(before));
+        },
+      );
+    });
+  });
+
   for (final (view, key) in [
     (_syncRunning, 'sync.running'),
     (_syncDone, 'sync.done'),
@@ -1182,6 +1552,7 @@ void main() {
     final stale = _FakeBridge(till: null, sync: _syncStale);
     await _shoot(
       tester,
+      overrides: [tillConnectionOverride(kOfflineConnection)],
       screen: const TillScreen(),
       bridge: stale,
       size: _ipad,

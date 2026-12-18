@@ -95,9 +95,10 @@ class StocktakeFull {
 
   final List<StocktakeItem> items;
 
-  /// Org tolerance: a counted row whose |difference| is >= this percent of
-  /// book stock (or that appears-from / vanishes-to zero) is flagged and
-  /// requires a `variance_reason` before the count can be finalized.
+  /// Org tolerance: a row counted SHORT of book stock by at least this
+  /// percent is flagged and requires a `variance_reason` before the count
+  /// can be finalized. A row counted above book stock is flagged only at
+  /// double the book or more, whatever this is.
   final double varianceThresholdPct;
 
   /// Wire names of optional fields to send as an explicit `null` when unset

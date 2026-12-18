@@ -50,7 +50,7 @@ pub struct StaffContext {
     pub employee_id: uuid::Uuid,
     /// The first day (from my today) not inside an approved or paid month: where a new bonus or deduction lands by default (\"lands in October's pay\", minor default M27).
     #[serde(rename = "first_open_date")]
-    pub first_open_date: chrono::NaiveDate,
+    pub first_open_date: String,
     /// The org's modules (`pos`, `dawam`); POS on means till punches (CL-13).
     #[serde(rename = "modules")]
     pub modules: Vec<String>,
@@ -69,7 +69,7 @@ pub struct StaffContext {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub privacy_accepted_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub privacy_accepted_at: Option<Option<String>>,
     /// `owner` · `manager` · `employee`
     #[serde(rename = "role")]
     pub role: String,
@@ -93,7 +93,7 @@ impl StaffContext {
         caps: Vec<String>,
         caps_everywhere: Vec<String>,
         employee_id: uuid::Uuid,
-        first_open_date: chrono::NaiveDate,
+        first_open_date: String,
         modules: Vec<String>,
         name: String,
         org_id: uuid::Uuid,

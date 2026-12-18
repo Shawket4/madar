@@ -6,6 +6,7 @@ import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
+import 'package:dashboard_sell/src/orders/export_data.dart';
 import 'package:dashboard_sell/src/orders/export_sheet.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -29,7 +30,7 @@ Future<DashHarness> _openExport(
     size: size,
     locale: locale,
   );
-  await h.tap(find.byKey(const ValueKey('orders-export')));
+  await h.tapKey(const ValueKey('orders-export'));
   return h;
 }
 
@@ -179,7 +180,7 @@ void main() {
     await h.tap(find.byKey(const ValueKey('export-customize')));
     await h.tap(inExport(find.text('Cancel')));
     expect(find.byType(OrdersExportSheet), findsNothing);
-    await h.tap(find.byKey(const ValueKey('orders-export')));
+    await h.tapKey(const ValueKey('orders-export'));
     expect(
       find.byWidgetPredicate(
         (w) =>
@@ -268,6 +269,7 @@ void main() {
       'Staff drinks given free',
       'Subtotal',
       'Discount',
+      'Service charge',
       'Tax',
       'Tip',
       'Delivery fee',
@@ -279,7 +281,7 @@ void main() {
     ]);
     expect(sheet.totalsRow, isNotNull);
     final rows = sheet.rows;
-    expect(rows.every((r) => r[15] == 'Completed'), isTrue);
+    expect(rows.every((r) => r[16] == 'Completed'), isTrue);
     // The staff drink: given free 160.00, subtotal 25.00 (money in pounds).
     final staffRef = h.db!['orders'].find(
       OrderSeedIds.showcase('staff'),
@@ -288,10 +290,10 @@ void main() {
     expect(staff[6], 160);
     expect(staff[7], 25);
     // The outside delivery: a Maps link and the Delivery type.
-    final out = rows.firstWhere((r) => r[14] != '—');
-    expect(out[13], 'Delivery');
+    final out = rows.firstWhere((r) => r[15] != '—');
+    expect(out[14], 'Delivery');
     expect(
-      out[14],
+      out[15],
       startsWith('https://www.google.com/maps/search/?api=1&query='),
     );
   });
@@ -376,6 +378,29 @@ void main() {
     expect(qty, [...qty]..sort((a, b) => b.compareTo(a)));
   });
 
+  testWidgets('teller pick: the Orders sheet\'s Teller column names who '
+      'sold (the picked person), else the signed-in person', (tester) async {
+    final s = ordersServer();
+    final completed = todaysOrders(
+      s.db,
+      SeedIds.heliopolis,
+    ).where((o) => o['status'] == 'completed').toList();
+    final picked = completed[0];
+    final plain = completed[1];
+    picked
+      ..['sold_by'] = SeedIds.user('mona')
+      ..['sold_by_name'] = 'Mona Adel';
+    final h = await _openExport(tester, server: s.server, db: s.db);
+    await h.tap(_run);
+    await h.flushTimers();
+    final sheet = h.exports.built.single.sheets.single;
+    expect(sheet.columns[2].header, 'Teller');
+    List<Object?> rowOf(Map<String, Object?> o) =>
+        sheet.rows.firstWhere((r) => r[0] == o['order_ref']);
+    expect(rowOf(picked)[2], 'Mona Adel');
+    expect(rowOf(plain)[2], plain['teller_name']);
+  });
+
   testWidgets('SELL-ORD-079 nothing matched: the toast, the sheet stays', (
     tester,
   ) async {
@@ -419,6 +444,27 @@ void main() {
     },
   );
 
+  testWidgets('the export walks by pages (limit, offset, marked as an export) '
+      'and can be cancelled while it walks: nothing is saved', (tester) async {
+    final h = await _openExport(tester);
+    final gate = h.server.hold('GET', exportRoute);
+    await h.tap(_run);
+    final call = h.server.callsTo(exportRoute).last;
+    expect(call.query['limit'], ['500']);
+    expect(call.query['offset'], ['0']);
+    expect(call.headers['X-Madar-Export'], '1');
+    final cancel = find.byKey(const ValueKey('export-cancel'));
+    expect(tester.widget<DashButton>(cancel).label, 'Cancel export');
+    await h.tap(cancel);
+    gate.release();
+    h.server.clearFailures();
+    await h.settle();
+    await h.expectToast('Export cancelled. Nothing was saved.');
+    expect(h.files.saved, isEmpty);
+    expect(find.byType(OrdersExportSheet), findsOneWidget);
+    await h.flushTimers();
+  });
+
   testWidgets(
     'SELL-ORD-070 while exporting: Close and Cancel off, Escape ignored',
     (tester) async {
@@ -454,4 +500,55 @@ void main() {
       expect(find.byType(OrdersExportSheet), findsNothing);
     },
   );
+
+  testWidgets('the format, remembered as every export\'s; a PDF or CSV of '
+      'several sheets asks which', (tester) async {
+    final h = await _openExport(tester);
+    // Excel, PDF or CSV; Excel is the whole workbook.
+    for (final f in ['Excel', 'PDF', 'CSV']) {
+      expect(inExport(find.text(f)), findsOneWidget, reason: f);
+    }
+    expect(find.byKey(const ValueKey('export-sheet')), findsNothing);
+    expect(tester.widget<DashButton>(_run).label, 'Download Excel');
+    // Till handoff is two sheets: a CSV asks which.
+    await h.tap(find.byKey(const ValueKey('preset-till_handoff')));
+    await h.tap(inExport(find.text('CSV')));
+    expect(h.container.read(exportFormatProvider), DashExportFormat.csv);
+    expect(find.byKey(const ValueKey('export-sheet')), findsOneWidget);
+    await h.tap(inExport(find.text('Payments')).last);
+    expect(tester.widget<DashButton>(_run).label, 'Download CSV');
+    await h.tap(_run);
+    await h.settle();
+    expect(h.exports.built, isEmpty, reason: 'no workbook');
+    final saved = h.files.saved.single;
+    expect(saved.filename, contains('-Payments-'));
+    expect(saved.filename, endsWith('.csv'));
+    expect(saved.bytes.take(3), [0xEF, 0xBB, 0xBF]);
+    await h.flushTimers();
+  });
+
+  testWidgets('orderSheetNames: buildExportSheets\' names, in its order', (
+    tester,
+  ) async {
+    final h = await pumpOrders(tester);
+    final t = h.container.read(tProvider);
+    for (final grains in <Set<ExportGrain>>[
+      {ExportGrain.order},
+      {ExportGrain.order, ExportGrain.payment},
+      {ExportGrain.deduction},
+      ExportGrain.values.toSet(),
+    ]) {
+      expect(
+        orderSheetNames(grains, t),
+        buildExportSheets(
+          orders: const [],
+          grains: grains,
+          t: t,
+          fmt: h.container.read(formatProvider),
+          lang: 'en',
+        ).map((s) => s.name),
+        reason: '$grains',
+      );
+    }
+  });
 }

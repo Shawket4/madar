@@ -76,6 +76,10 @@ class AttendanceAddDialog extends ConsumerStatefulWidget {
 }
 
 class _AttendanceAddDialogState extends ConsumerState<AttendanceAddDialog> {
+  /// One `client_ref` per record across its tries (sweep T4): Save again
+  /// after an answer that never came is that record, never "a record
+  /// already exists".
+  final _keys = AttemptKeys();
   String _employee = '';
   late String _date = teamTodayIsoOf(ref);
   String _status = _derived;
@@ -116,6 +120,18 @@ class _AttendanceAddDialogState extends ConsumerState<AttendanceAddDialog> {
     });
     final f = ref.read(formatProvider);
     final staff = ref.read(staffRevisionsProvider.notifier);
+    final act = {
+      'employee': _employee,
+      'branch': recordBranch,
+      'date': _date,
+      'shift': _shift,
+      // As text: an act is JSON (a DateTime is not).
+      'in': _in,
+      'out': _out,
+      'tz': tz,
+      'status': _status,
+      'reason': _reason.trim(),
+    };
     try {
       await ref
           .read(apiProvider)
@@ -130,6 +146,7 @@ class _AttendanceAddDialogState extends ConsumerState<AttendanceAddDialog> {
               checkOutAt: fromZonedInput(_out, tz),
               status: _status == _derived ? null : _status,
               reason: _reason.trim(),
+              clientRef: _keys.keyFor(act),
               explicitNulls: const {
                 'work_shift_id',
                 'check_in_at',
@@ -144,6 +161,7 @@ class _AttendanceAddDialogState extends ConsumerState<AttendanceAddDialog> {
       setState(() => _busy = false);
       return;
     }
+    _keys.settle(act);
     staff.invalidateAttendance();
     if (!mounted) return;
     DashToast.success(context, t('staff.recordAdded'));

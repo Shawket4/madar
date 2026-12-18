@@ -8,7 +8,6 @@ import 'package:feature_auth/src/providers.dart';
 import 'package:feature_auth/src/reconfigure_sheet.dart';
 import 'package:feature_auth/src/widgets.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Greeting metrics (natives: 28.sp Black, −0.5 tracking).
@@ -122,37 +121,6 @@ class _TellerFormState extends ConsumerState<_TellerForm>
     if (ref.read(authProvider.notifier).pushDigit(digit)) _submit();
   }
 
-  /// A hardware keyboard types the PIN too: digits (row or numpad), delete,
-  /// and Enter to sign in with a 4–5 digit PIN that does not auto-submit.
-  /// While a text field has focus (the name) the keys are its own.
-  KeyEventResult _onKey(FocusNode _, KeyEvent event) {
-    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
-      return KeyEventResult.ignored;
-    }
-    final focused = FocusManager.instance.primaryFocus?.context;
-    if (focused != null &&
-        (focused.widget is EditableText ||
-            focused.findAncestorWidgetOfExactType<EditableText>() != null)) {
-      return KeyEventResult.ignored;
-    }
-    final key = event.logicalKey;
-    if (key == LogicalKeyboardKey.backspace) {
-      ref.read(authProvider.notifier).popDigit();
-      return KeyEventResult.handled;
-    }
-    if (key == LogicalKeyboardKey.enter ||
-        key == LogicalKeyboardKey.numpadEnter) {
-      if (event is KeyDownEvent) _submit();
-      return KeyEventResult.handled;
-    }
-    final char = event.character;
-    if (char != null && char.length == 1 && '0123456789'.contains(char)) {
-      _digit(char);
-      return KeyEventResult.handled;
-    }
-    return KeyEventResult.ignored;
-  }
-
   /// Reconfigure is a gated fresh install: the sheet shows what blocks it
   /// and only wipes once the core allows it.
   Future<void> _reconfigure() => showReconfigureSheet(context);
@@ -173,6 +141,9 @@ class _TellerFormState extends ConsumerState<_TellerForm>
     final bridge = ref.bridge;
     String t(String key) => bridge.tr(key: key);
     final config = bridge.deviceConfig();
+    // Why the last person was signed out, when a manager removed or turned
+    // off their account (P1): shown until someone signs in.
+    final signedOut = bridge.signedOutNotice();
     final branchName = config.branchName?.trim() ?? '';
     // Never the raw id: a UUID fragment is not a place anybody works.
     final branchLabel = branchName.isNotEmpty ? branchName : t('login.branch');
@@ -229,11 +200,16 @@ class _TellerFormState extends ConsumerState<_TellerForm>
             ),
           ],
         ),
+        if (signedOut != null) ...[
+          const SizedBox(height: Space.md),
+          NoticeBanner(text: signedOut, icon: 'person.fill'),
+        ],
         const SizedBox(height: Space.xxl),
         PinPad(
           pin: pin,
           onDigit: _digit,
           onBackspace: ref.read(authProvider.notifier).popDigit,
+          onEnter: _submit,
           enabled: wait <= 0 && !busy,
         ),
         if (wait > 0) ...[
@@ -270,17 +246,15 @@ class _TellerFormState extends ConsumerState<_TellerForm>
       ],
     );
 
-    return Focus(
-      autofocus: true,
-      onKeyEvent: _onKey,
-      child: AnimatedBuilder(
-        animation: _shakeOffset,
-        builder: (context, child) => Transform.translate(
-          offset: Offset(_shakeOffset.value, 0),
-          child: child,
-        ),
-        child: form,
+    // The keyboard types the PIN through the pad itself (digits, delete, and
+    // Enter to sign in with a 4–5 digit PIN that does not auto-submit).
+    return AnimatedBuilder(
+      animation: _shakeOffset,
+      builder: (context, child) => Transform.translate(
+        offset: Offset(_shakeOffset.value, 0),
+        child: child,
       ),
+      child: form,
     );
   }
 }

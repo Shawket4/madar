@@ -157,8 +157,14 @@ class _OrderBody extends ConsumerWidget {
     );
     final knownCogs = items.fold<int>(0, (s, it) => s + (it.lineCost ?? 0));
     final anyMissing = items.any((it) => it.costMissing || it.lineCost == null);
-    final profit = order.totalAmount - knownCogs;
-    final profitPct = rules.margin(price: order.totalAmount, cost: knownCogs);
+    // The server's measure: profit on the net revenue (FDASH-W2-7).
+    final net = orderNetRevenue(
+      total: order.totalAmount,
+      tax: order.taxAmount,
+      deliveryFee: order.deliveryFee,
+    );
+    final profit = net - knownCogs;
+    final profitPct = rules.margin(price: net, cost: knownCogs);
     final voided = order.status == 'voided';
     final legs = order.paymentLegs;
 
@@ -194,7 +200,18 @@ class _OrderBody extends ConsumerWidget {
             t('common.date'),
             f.fmtDateTimeFull(order.createdAt.toIso8601String()),
           ),
-          _Row(t('tills.teller'), order.tellerName),
+          // Who sold (teller pick), and who was signed in when it differs.
+          _Row(
+            t('tills.teller'),
+            order.seller.teller,
+            key: const ValueKey('staff-order-teller'),
+          ),
+          if (order.seller.signedIn case final signedIn?)
+            _Row(
+              t('orders.signedIn'),
+              signedIn,
+              key: const ValueKey('staff-order-signed-in'),
+            ),
           if (order.startedByName != null && order.startedBy != order.tellerId)
             _Row(t('orders.startedBy'), order.startedByName!),
           if (order.waiterName != null)
@@ -479,6 +496,7 @@ class _Row extends StatelessWidget {
     this.strong = false,
     this.small = false,
     this.struck = false,
+    super.key,
   });
 
   final String label;

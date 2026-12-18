@@ -23,7 +23,7 @@ pub struct MenuItem {
     )]
     pub category_id: Option<Option<uuid::Uuid>>,
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     #[serde(
         rename = "default_milk_addon_id",
         default,
@@ -37,7 +37,7 @@ pub struct MenuItem {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub deleted_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub deleted_at: Option<Option<String>>,
     #[serde(
         rename = "description",
         default,
@@ -76,20 +76,20 @@ pub struct MenuItem {
     #[serde(rename = "org_id")]
     pub org_id: uuid::Uuid,
     #[serde(rename = "updated_at")]
-    pub updated_at: chrono::DateTime<chrono::FixedOffset>,
+    pub updated_at: String,
 }
 
 impl MenuItem {
     pub fn new(
         base_price: i32,
-        created_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
         description_translations: serde_json::Value,
         id: uuid::Uuid,
         is_active: bool,
         name: String,
         name_translations: serde_json::Value,
         org_id: uuid::Uuid,
-        updated_at: chrono::DateTime<chrono::FixedOffset>,
+        updated_at: String,
     ) -> MenuItem {
         MenuItem {
             base_price,
