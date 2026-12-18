@@ -420,7 +420,9 @@ class MadarListRow extends StatelessWidget {
           MadarHaptics.selection();
           onTap!();
         },
-        child: TactileScale(scale: _pressScale, haptic: false, child: row),
+        child: MadarTapOwned(
+          child: TactileScale(scale: _pressScale, haptic: false, child: row),
+        ),
       ),
     );
   }

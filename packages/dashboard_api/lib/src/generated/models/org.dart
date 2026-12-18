@@ -14,6 +14,7 @@ class Org {
     required this.customBranding,
     required this.id,
     required this.isActive,
+    this.kitchenChitPrint,
     this.logoUrl,
     this.maxWarehouses,
     required this.modules,
@@ -55,6 +56,11 @@ class Org {
     customBranding: decBool(json['custom_branding'], 'Org.custom_branding'),
     id: decString(json['id'], 'Org.id'),
     isActive: decBool(json['is_active'], 'Org.is_active'),
+    kitchenChitPrint: decEnumN(
+      json['kitchen_chit_print'],
+      'Org.kitchen_chit_print',
+      KitchenChitPrint.fromJson,
+    ),
     logoUrl: decStringN(json['logo_url'], 'Org.logo_url'),
     maxWarehouses: decIntN(json['max_warehouses'], 'Org.max_warehouses'),
     modules: decList<String>(
@@ -115,6 +121,10 @@ class Org {
   final String id;
 
   final bool isActive;
+
+  /// When the till prints kitchen chits: the business rule, which every
+  /// branch without its own follows. The owner sets it. Additive.
+  final KitchenChitPrint? kitchenChitPrint;
 
   final String? logoUrl;
 
@@ -192,6 +202,9 @@ class Org {
     'custom_branding': customBranding,
     'id': id,
     'is_active': isActive,
+    if (kitchenChitPrint != null ||
+        explicitNulls.contains('kitchen_chit_print'))
+      'kitchen_chit_print': kitchenChitPrint?.toJson(),
     if (logoUrl != null || explicitNulls.contains('logo_url'))
       'logo_url': logoUrl,
     if (maxWarehouses != null || explicitNulls.contains('max_warehouses'))

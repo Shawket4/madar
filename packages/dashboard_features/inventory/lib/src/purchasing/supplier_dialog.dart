@@ -38,6 +38,9 @@ class SupplierDialog extends ConsumerStatefulWidget {
 }
 
 class _SupplierDialogState extends ConsumerState<SupplierDialog> {
+  /// One `client_ref` per new supplier across tries (sweep T4): a save whose
+  /// answer never came is that supplier, never a second one.
+  final _keys = AttemptKeys();
   late String _name;
   late String _contact;
   late String _email;
@@ -102,6 +105,13 @@ class _SupplierDialogState extends ConsumerState<SupplierDialog> {
           ),
         );
       } else {
+        final act = {
+          'org': widget.orgId,
+          'name': _name.trim(),
+          'contact': _orNull(_contact),
+          'email': _orNull(_email),
+          'phone': _orNull(_phone),
+        };
         await api.createSupplier(
           orgId: widget.orgId,
           body: CreateSupplierRequest(
@@ -109,9 +119,11 @@ class _SupplierDialogState extends ConsumerState<SupplierDialog> {
             contactName: _orNull(_contact),
             email: _orNull(_email),
             phone: _orNull(_phone),
+            clientRef: _keys.keyFor(act),
             explicitNulls: nulls,
           ),
         );
+        _keys.settle(act);
       }
       bus.invalidate(inventoryPathFamilies);
       if (!mounted) return;

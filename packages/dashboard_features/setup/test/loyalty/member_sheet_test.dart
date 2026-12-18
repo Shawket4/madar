@@ -412,6 +412,8 @@ void main() {
         'customer_id': nadaId,
         'points': 2,
         'note': 'Two stamps missed on Friday',
+        // One key per adjustment across retries (sweep T4).
+        'client_ref': isA<String>(),
       });
       await h.expectToast('Balance adjusted');
       expect(seen, contains(const ['/customers', '/loyalty/']));

@@ -451,6 +451,8 @@ pub struct Updater {
     busy: tokio::sync::Mutex<()>,
     key: [u8; 32],
     http: Mutex<Option<reqwest::Client>>,
+    /// This build opened a store a NEWER build wrote ([`Self::set_newer_store`]).
+    newer_store: std::sync::atomic::AtomicBool,
 }
 
 impl Default for Updater {
@@ -474,7 +476,19 @@ impl Updater {
             busy: tokio::sync::Mutex::new(()),
             key,
             http: Mutex::new(None),
+            newer_store: std::sync::atomic::AtomicBool::new(false),
         }
+    }
+
+    /// This build is running on a store a newer build migrated, so it opened
+    /// it read-only: no till can be opened and no sale rung. A newer build
+    /// whose verify start failed after its migration left the store that way
+    /// (sweep CORE-W2-2), and its bad marker kept it from ever being offered
+    /// again. While this holds, `check` offers it anyway: only a build that
+    /// knows the store can write it, and a second try (its migration already
+    /// done) usually boots.
+    pub fn set_newer_store(&self, yes: bool) {
+        self.newer_store.store(yes, std::sync::atomic::Ordering::SeqCst);
     }
 
     fn st(&self) -> std::sync::MutexGuard<'_, State> {
@@ -616,10 +630,19 @@ impl Updater {
             Ok(None) => self.settle(was, "up_to_date", None),
             Ok(Some(r)) if r.app != host.app || r.platform != "windows" => self.settle(was, "error", Some("wrong_app")),
             Ok(Some(r)) if !is_newer(&r, &host.version, host.build) => self.settle(was, "up_to_date", None),
-            Ok(Some(r)) if paths.bad_marker(&r.version, r.build).exists() => {
+            Ok(Some(r))
+                if paths.bad_marker(&r.version, r.build).exists()
+                    && !self.newer_store.load(std::sync::atomic::Ordering::SeqCst) =>
+            {
                 self.settle(was, "up_to_date", Some("skipped_bad_build"))
             }
             Ok(Some(r)) => {
+                if paths.bad_marker(&r.version, r.build).exists() {
+                    self.log(&format!(
+                        "offering {}+{} again although it was reverted: this build cannot write the store a newer build left",
+                        r.version, r.build
+                    ));
+                }
                 let same = self.st().release.as_ref().is_some_and(|s| s.version == r.version && s.build == r.build);
                 if !(was == "ready" && same) {
                     self.log(&format!("available {}+{} ({} bytes)", r.version, r.build, r.size));
@@ -1003,6 +1026,7 @@ impl crate::MadarCore {
             Host { app, version, build: build.max(0) as u64, base: DEFAULT_BASE.to_string(), beta },
             paths,
         );
+        self.updates.set_newer_store(self.store.future_schema());
         if on {
             let _ = self.api.set_upgrade_capable(true);
         }

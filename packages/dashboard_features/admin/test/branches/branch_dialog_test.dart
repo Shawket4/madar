@@ -120,8 +120,17 @@ Future<DashHarness> _edit(
 );
 
 /// A platform admin with Sabah picked, on [path].
-Future<DashHarness> _asPlatform(WidgetTester tester, String path) async {
-  final h = await pumpBranches(tester, persona: Persona.platform);
+Future<DashHarness> _asPlatform(
+  WidgetTester tester,
+  String path, {
+  ({MockServer server, MockDb db})? s,
+}) async {
+  final h = await pumpBranches(
+    tester,
+    persona: Persona.platform,
+    server: s?.server,
+    db: s?.db,
+  );
   await h.container.read(selectedOrgProvider.notifier).select(SeedIds.sabahOrg);
   await h.settle();
   await h.go(path);
@@ -220,6 +229,48 @@ void main() {
   ) async {
     final h = await _edit(tester, SeedIds.zamalek);
     await h.tap(_dialogText('Africa/Cairo'));
+    await h.enterText(find.byType(DashOptionList<String>), 'riyadh');
+    await h.tapText('Asia/Riyadh');
+    await _submit(h);
+    expect(_patch(h)['timezone'], 'Asia/Riyadh');
+    await h.flushTimers();
+  });
+
+  // FDASH-U7 (both halves): the server says whether a branch follows the
+  // business's zone (`timezone_own: null`) and takes an explicit null to go
+  // back to it. "Same as the business (<zone>)" is the first choice.
+  testWidgets('ADM-BRA-023 a branch that follows the business shows it, and '
+      'saving leaves it following', (tester) async {
+    final s = branchesServer();
+    branchRow(s.db, SeedIds.zamalek)['timezone'] = null;
+    final h = await _edit(tester, SeedIds.zamalek, s: s);
+    expect(_dialogText('Same as the business (Africa/Cairo)'), findsOneWidget);
+    await _submit(h);
+    expect(_patch(h).containsKey('timezone'), isFalse);
+    expect(branchRow(s.db, SeedIds.zamalek)['timezone'], isNull);
+    await h.flushTimers();
+  });
+
+  testWidgets('ADM-BRA-023 a branch with its own zone can go back to the '
+      "business's: an explicit null", (tester) async {
+    final s = branchesServer();
+    final h = await _edit(tester, SeedIds.zamalek, s: s);
+    await h.tap(_dialogText('Africa/Cairo'));
+    await h.tapText('Same as the business (Africa/Cairo)');
+    await _submit(h);
+    final body = _patch(h);
+    expect(body.containsKey('timezone'), isTrue);
+    expect(body['timezone'], isNull);
+    expect(branchRow(s.db, SeedIds.zamalek)['timezone'], isNull);
+    await h.flushTimers();
+  });
+
+  testWidgets('ADM-BRA-023 a following branch given a zone of its own sends '
+      'that zone', (tester) async {
+    final s = branchesServer();
+    branchRow(s.db, SeedIds.zamalek)['timezone'] = null;
+    final h = await _edit(tester, SeedIds.zamalek, s: s);
+    await h.tap(_dialogText('Same as the business (Africa/Cairo)'));
     await h.enterText(find.byType(DashOptionList<String>), 'riyadh');
     await h.tapText('Asia/Riyadh');
     await _submit(h);
@@ -363,6 +414,41 @@ void main() {
     expect(_patch(h)['old_bill_hours'], 3);
   });
 
+  // WEB-U9 (Flutter twin): the override is per field on the server
+  // (COALESCE(branch, org) each). A branch with only its tax rate set was
+  // saved with the dialog's defaults for the rest (exclusive, no service
+  // charge), flipping an inclusive business's branch.
+  testWidgets('ADM-BRA-031 a partly-set override shows the business\'s '
+      'figures for the rest, and saving keeps them', (tester) async {
+    final s = branchesServer();
+    branchRow(s.db, SeedIds.zamalek)
+      ..['tax_rate'] = 0.05
+      ..['tax_inclusive'] = null
+      ..['service_charge_rate'] = null
+      ..['service_charge_taxable'] = null;
+    s.db['orgs'].get(SeedIds.sabahOrg)
+      ..['tax_rate'] = 0.14
+      ..['tax_inclusive'] = true
+      ..['service_charge_rate'] = 0.12
+      ..['service_charge_taxable'] = false;
+    final h = await _asPlatform(
+      tester,
+      '$branchesPath?edit=${SeedIds.zamalek}',
+      s: s,
+    );
+    expect(
+      tester.widget<DashSwitch>(_switch('Menu prices include tax')).value,
+      isTrue,
+    );
+    await _submit(h);
+    final body = _patch(h);
+    expect(body['tax_rate'], closeTo(0.05, 1e-9));
+    expect(body['tax_inclusive'], isTrue);
+    expect(body['service_charge_rate'], closeTo(0.12, 1e-9));
+    expect(body['service_charge_taxable'], isFalse);
+    await h.flushTimers();
+  });
+
   testWidgets('ADM-BRA-030/031 an owner never sees the override; the stored '
       'rates go back unchanged', (tester) async {
     final s = branchesServer();
@@ -403,10 +489,12 @@ void main() {
     expect(body['name'], 'Zamalek Riverside');
     expect(body['is_active'], isFalse);
     expect(body.containsKey('kind'), isFalse, reason: 'Type unchanged');
+    // FDASH-U7: the zone is the EFFECTIVE one (the business's for a branch
+    // that follows it); sent back untouched it pinned it on the branch.
+    expect(body.containsKey('timezone'), isFalse, reason: 'zone untouched');
     for (final k in [
       'address',
       'phone',
-      'timezone',
       'printer_brand',
       'latitude',
       'geo_radius_meters',

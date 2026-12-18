@@ -261,7 +261,14 @@ void main() {
       for (final c in h.server.callsTo(LoyaltyRoutes.customers))
         if (c.headers['X-Madar-Export'] == '1') c,
     ];
-    expect(q1(walk.first), {'member': 'true', 'limit': '500', 'offset': '0'});
+    // A keyset walk in an order no activity changes (review F2, F6).
+    expect(q1(walk.first), {
+      'member': 'true',
+      'sort': 'created',
+      'limit': '500',
+      'offset': '0',
+    });
+    if (walk.length > 1) expect(q1(walk[1]).containsKey('after'), isTrue);
     expect(h.files.saved.single.filename, startsWith('Madar-Loyalty-Members-'));
     final sheet = h.exports.built.single.sheets.single;
     expect(sheet.name, 'Members');

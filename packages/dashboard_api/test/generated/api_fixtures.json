@@ -439,6 +439,7 @@
    "lead_time_minutes": 7,
    "max_party": 7,
    "min_party": 7,
+   "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "org_name": "text",
    "require_otp": true,
    "slot_minutes": 7,
@@ -1899,6 +1900,7 @@
    "tax_inclusive": true,
    "tax_rate": 1.5,
    "timezone": "text",
+   "timezone_own": "text",
    "updated_at": "2026-10-08T07:00:00.000Z"
   },
   "create_catalog_item": {
@@ -1950,6 +1952,99 @@
     "url": "text"
    },
    "updated_at": "2026-10-08T07:00:00.000Z"
+  },
+  "create_choice": {
+   "amount": {
+    "if_untouched": "sell_start",
+    "max": 1.5,
+    "min": 1.5,
+    "price_per_unit": 7,
+    "start": 1.5,
+    "step": 1.5,
+    "stops": [
+     {
+      "amount": 1.5,
+      "label": "text"
+     }
+    ],
+    "unit": "text",
+    "unit_ar": "text",
+    "unit_option_id": "text",
+    "unit_recipe": [
+     {
+      "ingredient_id": "text",
+      "quantity": 1.5
+     }
+    ]
+   },
+   "branches": [
+    {
+     "branch_id": "text",
+     "stops": []
+    }
+   ],
+   "facts": {
+    "legacy_private": true,
+    "sold": true,
+    "till_type": "text"
+   },
+   "id": "text",
+   "is_active": true,
+   "kind": "list",
+   "name": "text",
+   "name_ar": "text",
+   "options": [
+    {
+     "id": "text",
+     "is_active": true,
+     "name": "text",
+     "name_ar": "text",
+     "pours_ingredient_id": "text",
+     "price": 7,
+     "recipe": [],
+     "sale_record": "addon",
+     "staff_default": true,
+     "takes_out_ingredient_id": "text"
+    }
+   ],
+   "owner_item_id": "text",
+   "pick": {
+    "max": 7,
+    "min": 7
+   },
+   "prices": [
+    {
+     "branch_id": "text",
+     "channel": "text",
+     "is_available": true,
+     "option_id": "text",
+     "price": 7
+    }
+   ],
+   "revision": "text",
+   "sort": 7,
+   "stock": {
+    "category_id": "text",
+    "effect": "none"
+   },
+   "template": "milk",
+   "used_on": [
+    {
+     "category_id": "text",
+     "item_id": "text",
+     "item_name": "text",
+     "item_name_ar": "text",
+     "offered_option_ids": [],
+     "offers_all": true,
+     "pick": {
+      "min": 7
+     },
+     "size_labels": [],
+     "sizes": [],
+     "sort": 7,
+     "stops": []
+    }
+   ]
   },
   "create_code": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -2967,6 +3062,7 @@
    "custom_branding": true,
    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "is_active": true,
+   "kitchen_chit_print": "auto_after_receipt",
    "logo_url": "text",
    "max_warehouses": 7,
    "modules": [
@@ -3272,6 +3368,7 @@
      "stocktake_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "unit": "text",
      "unit_cost": 7,
+     "unit_cost_exact": 1.5,
      "variance": 1.5,
      "variance_reason": "text"
     }
@@ -4533,6 +4630,7 @@
      "stocktake_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "unit": "text",
      "unit_cost": 7,
+     "unit_cost_exact": 1.5,
      "variance": 1.5,
      "variance_reason": "text"
     }
@@ -4863,6 +4961,7 @@
    "tax_inclusive": true,
    "tax_rate": 1.5,
    "timezone": "text",
+   "timezone_own": "text",
    "updated_at": "2026-10-08T07:00:00.000Z"
   },
   "get_branch_settings": {
@@ -4916,6 +5015,99 @@
      "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "kind": "text",
      "name": "text"
+    }
+   ]
+  },
+  "get_choice": {
+   "amount": {
+    "if_untouched": "sell_start",
+    "max": 1.5,
+    "min": 1.5,
+    "price_per_unit": 7,
+    "start": 1.5,
+    "step": 1.5,
+    "stops": [
+     {
+      "amount": 1.5,
+      "label": "text"
+     }
+    ],
+    "unit": "text",
+    "unit_ar": "text",
+    "unit_option_id": "text",
+    "unit_recipe": [
+     {
+      "ingredient_id": "text",
+      "quantity": 1.5
+     }
+    ]
+   },
+   "branches": [
+    {
+     "branch_id": "text",
+     "stops": []
+    }
+   ],
+   "facts": {
+    "legacy_private": true,
+    "sold": true,
+    "till_type": "text"
+   },
+   "id": "text",
+   "is_active": true,
+   "kind": "list",
+   "name": "text",
+   "name_ar": "text",
+   "options": [
+    {
+     "id": "text",
+     "is_active": true,
+     "name": "text",
+     "name_ar": "text",
+     "pours_ingredient_id": "text",
+     "price": 7,
+     "recipe": [],
+     "sale_record": "addon",
+     "staff_default": true,
+     "takes_out_ingredient_id": "text"
+    }
+   ],
+   "owner_item_id": "text",
+   "pick": {
+    "max": 7,
+    "min": 7
+   },
+   "prices": [
+    {
+     "branch_id": "text",
+     "channel": "text",
+     "is_available": true,
+     "option_id": "text",
+     "price": 7
+    }
+   ],
+   "revision": "text",
+   "sort": 7,
+   "stock": {
+    "category_id": "text",
+    "effect": "none"
+   },
+   "template": "milk",
+   "used_on": [
+    {
+     "category_id": "text",
+     "item_id": "text",
+     "item_name": "text",
+     "item_name_ar": "text",
+     "offered_option_ids": [],
+     "offers_all": true,
+     "pick": {
+      "min": 7
+     },
+     "size_labels": [],
+     "sizes": [],
+     "sort": 7,
+     "stops": []
     }
    ]
   },
@@ -6461,6 +6653,7 @@
    "custom_branding": true,
    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "is_active": true,
+   "kitchen_chit_print": "auto_after_receipt",
    "logo_url": "text",
    "max_warehouses": 7,
    "modules": [
@@ -6545,12 +6738,15 @@
      "section_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
     }
    ],
+   "kitchen_chit_print": "auto_after_receipt",
+   "kitchen_chit_print_effective": "auto_after_receipt",
    "open_items": [
     {
      "count": 7,
      "section_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
     }
    ],
+   "org_kitchen_chit_print": "auto_after_receipt",
    "plan": {
     "devices": [
      {
@@ -7003,6 +7199,7 @@
      "stocktake_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "unit": "text",
      "unit_cost": 7,
+     "unit_cost_exact": 1.5,
      "variance": 1.5,
      "variance_reason": "text"
     }
@@ -7897,6 +8094,7 @@
     "tax_inclusive": true,
     "tax_rate": 1.5,
     "timezone": "text",
+    "timezone_own": "text",
     "updated_at": "2026-10-08T07:00:00.000Z"
    }
   ],
@@ -8002,6 +8200,60 @@
     "is_available": true,
     "menu_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "price_override": 7
+   }
+  ],
+  "list_choice_templates": [
+   {
+    "doc": {
+     "amount": {
+      "if_untouched": "sell_start",
+      "max": 1.5,
+      "min": 1.5,
+      "start": 1.5,
+      "step": 1.5
+     },
+     "branches": [],
+     "facts": {},
+     "id": "text",
+     "is_active": true,
+     "kind": "list",
+     "name": "text",
+     "name_ar": "text",
+     "options": [],
+     "owner_item_id": "text",
+     "pick": {
+      "min": 7
+     },
+     "prices": [],
+     "revision": "text",
+     "sort": 7,
+     "stock": {
+      "effect": "none"
+     },
+     "template": "milk",
+     "used_on": []
+    },
+    "fits": true,
+    "key": "milk",
+    "kind": "list",
+    "reason": "text"
+   }
+  ],
+  "list_choices": [
+   {
+    "effect": "none",
+    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "is_active": true,
+    "kind": "list",
+    "legacy_private": true,
+    "name": "text",
+    "name_ar": "text",
+    "option_count": 7,
+    "owner_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "sold": true,
+    "template": "milk",
+    "till_type": "text",
+    "used_on_count": 7
    }
   ],
   "list_client_versions": [
@@ -9120,6 +9372,7 @@
     "custom_branding": true,
     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "is_active": true,
+    "kitchen_chit_print": "auto_after_receipt",
     "logo_url": "text",
     "max_warehouses": 7,
     "modules": [
@@ -10191,6 +10444,7 @@
    "rewards_ready": 7,
    "stamp_unit": "text",
    "tap_linked": true,
+   "timezone": "text",
    "tracks": [
     {
      "balance": 7,
@@ -10215,6 +10469,7 @@
      "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "items": [],
      "placed_at": "2026-10-08T07:00:00.000Z",
+     "timezone": "text",
      "total": 7
     }
    ]
@@ -12107,6 +12362,7 @@
    "service_charge_amount": 7,
    "subtotal": 7,
    "tax_collected": 7,
+   "taxable_sales_net": 7,
    "to": "2026-10-08T07:00:00.000Z",
    "voided_orders": 7
   },
@@ -12204,6 +12460,7 @@
    "tax_inclusive": true,
    "tax_rate": 1.5,
    "timezone": "text",
+   "timezone_own": "text",
    "updated_at": "2026-10-08T07:00:00.000Z"
   },
   "patch_group": {
@@ -12346,6 +12603,60 @@
     "source": "text"
    }
   ],
+  "preview_choice": {
+   "problems": [
+    {
+     "blocking": true,
+     "code": "text",
+     "field": "text",
+     "step": "kind"
+    }
+   ],
+   "sheets": {
+    "receipt_lines": [
+     "text"
+    ],
+    "storefront": {
+     "caption": "text",
+     "dial": {
+      "max": 1.5,
+      "min": 1.5,
+      "start": 1.5,
+      "step": 1.5
+     },
+     "max": 7,
+     "min": 7,
+     "required": true,
+     "rows": [],
+     "title": "text"
+    },
+    "till": {
+     "caption": "text",
+     "dial": {
+      "max": 1.5,
+      "min": 1.5,
+      "start": 1.5,
+      "step": 1.5
+     },
+     "max": 7,
+     "min": 7,
+     "required": true,
+     "rows": [],
+     "title": "text"
+    }
+   },
+   "stock_sample": [
+    {
+     "ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "ingredient_name": "text",
+     "item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "item_name": "text",
+     "quantity": 1.5,
+     "size_label": "text",
+     "unit": "text"
+    }
+   ]
+  },
   "preview_loyalty_birthday_message": {
    "ar": "text",
    "en": "text"
@@ -12499,6 +12810,7 @@
     "custom_branding": true,
     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "is_active": true,
+    "kitchen_chit_print": "auto_after_receipt",
     "logo_url": "text",
     "max_warehouses": 7,
     "modules": [
@@ -12575,6 +12887,13 @@
     "timezone": "text",
     "umbrella_enabled": true,
     "umbrella_open_now": true
+   }
+  ],
+  "public_geocode": [
+   {
+    "label": "text",
+    "lat": 1.5,
+    "lng": 1.5
    }
   ],
   "public_menu": {
@@ -13419,6 +13738,99 @@
    "umbrella_fee": 7,
    "umbrella_open_time": "text",
    "umbrella_override": "text"
+  },
+  "put_choice": {
+   "amount": {
+    "if_untouched": "sell_start",
+    "max": 1.5,
+    "min": 1.5,
+    "price_per_unit": 7,
+    "start": 1.5,
+    "step": 1.5,
+    "stops": [
+     {
+      "amount": 1.5,
+      "label": "text"
+     }
+    ],
+    "unit": "text",
+    "unit_ar": "text",
+    "unit_option_id": "text",
+    "unit_recipe": [
+     {
+      "ingredient_id": "text",
+      "quantity": 1.5
+     }
+    ]
+   },
+   "branches": [
+    {
+     "branch_id": "text",
+     "stops": []
+    }
+   ],
+   "facts": {
+    "legacy_private": true,
+    "sold": true,
+    "till_type": "text"
+   },
+   "id": "text",
+   "is_active": true,
+   "kind": "list",
+   "name": "text",
+   "name_ar": "text",
+   "options": [
+    {
+     "id": "text",
+     "is_active": true,
+     "name": "text",
+     "name_ar": "text",
+     "pours_ingredient_id": "text",
+     "price": 7,
+     "recipe": [],
+     "sale_record": "addon",
+     "staff_default": true,
+     "takes_out_ingredient_id": "text"
+    }
+   ],
+   "owner_item_id": "text",
+   "pick": {
+    "max": 7,
+    "min": 7
+   },
+   "prices": [
+    {
+     "branch_id": "text",
+     "channel": "text",
+     "is_available": true,
+     "option_id": "text",
+     "price": 7
+    }
+   ],
+   "revision": "text",
+   "sort": 7,
+   "stock": {
+    "category_id": "text",
+    "effect": "none"
+   },
+   "template": "milk",
+   "used_on": [
+    {
+     "category_id": "text",
+     "item_id": "text",
+     "item_name": "text",
+     "item_name_ar": "text",
+     "offered_option_ids": [],
+     "offers_all": true,
+     "pick": {
+      "min": 7
+     },
+     "size_labels": [],
+     "sizes": [],
+     "sort": 7,
+     "stops": []
+    }
+   ]
   },
   "put_chunk": {
    "a": 1
@@ -15267,12 +15679,15 @@
      "section_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
     }
    ],
+   "kitchen_chit_print": "auto_after_receipt",
+   "kitchen_chit_print_effective": "auto_after_receipt",
    "open_items": [
     {
      "count": 7,
      "section_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
     }
    ],
+   "org_kitchen_chit_print": "auto_after_receipt",
    "plan": {
     "devices": [
      {
@@ -16529,6 +16944,7 @@
    "tax_inclusive": true,
    "tax_rate": 1.5,
    "timezone": "text",
+   "timezone_own": "text",
    "updated_at": "2026-10-08T07:00:00.000Z"
   },
   "update_catalog_item": {
@@ -16892,6 +17308,7 @@
    "custom_branding": true,
    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "is_active": true,
+   "kitchen_chit_print": "auto_after_receipt",
    "logo_url": "text",
    "max_warehouses": 7,
    "modules": [
@@ -17100,6 +17517,7 @@
    "custom_branding": true,
    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "is_active": true,
+   "kitchen_chit_print": "auto_after_receipt",
    "logo_url": "text",
    "max_warehouses": 7,
    "modules": [
@@ -17131,6 +17549,7 @@
    "custom_branding": true,
    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "is_active": true,
+   "kitchen_chit_print": "auto_after_receipt",
    "logo_url": "text",
    "max_warehouses": 7,
    "modules": [
@@ -17182,6 +17601,7 @@
      "stocktake_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "unit": "text",
      "unit_cost": 7,
+     "unit_cost_exact": 1.5,
      "variance": 1.5,
      "variance_reason": "text"
     }
@@ -17261,6 +17681,7 @@
      "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "unit": "text",
      "unit_cost": 7,
+     "unit_cost_exact": 1.5,
      "variance": 1.5,
      "variance_reason": "text",
      "variance_value": 7
@@ -17864,6 +18285,7 @@
   },
   "AdjustRequest": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "client_ref": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "customer_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "note": "text",
    "points": 7,
@@ -17954,6 +18376,7 @@
    "text": "text"
   },
   "AiChatRequest": {
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "conversation_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "history": [
     {
@@ -18002,6 +18425,31 @@
     "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
    ],
    "restricted": true
+  },
+  "AmountRule": {
+   "if_untouched": "sell_start",
+   "max": 1.5,
+   "min": 1.5,
+   "price_per_unit": 7,
+   "start": 1.5,
+   "step": 1.5,
+   "stops": [
+    {
+     "amount": 1.5,
+     "label": "text",
+     "label_ar": "text"
+    }
+   ],
+   "unit": "text",
+   "unit_ar": "text",
+   "unit_option_id": "text",
+   "unit_recipe": [
+    {
+     "ingredient_id": "text",
+     "quantity": 1.5,
+     "size_label": "text"
+    }
+   ]
   },
   "AnalyticsOrder": {
    "business_date": "2026-10-08",
@@ -18707,6 +19155,7 @@
    "tax_inclusive": true,
    "tax_rate": 1.5,
    "timezone": "text",
+   "timezone_own": "text",
    "updated_at": "2026-10-08T07:00:00.000Z"
   },
   "BranchAddonOverride": {
@@ -18945,12 +19394,15 @@
      "section_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
     }
    ],
+   "kitchen_chit_print": "auto_after_receipt",
+   "kitchen_chit_print_effective": "auto_after_receipt",
    "open_items": [
     {
      "count": 7,
      "section_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
     }
    ],
+   "org_kitchen_chit_print": "auto_after_receipt",
    "plan": {
     "devices": [
      {
@@ -19050,6 +19502,16 @@
    "total_tax": 7,
    "total_tips": 7,
    "voided_orders": 7
+  },
+  "BranchSetting": {
+   "branch_id": "text",
+   "stops": [
+    {
+     "amount": 1.5,
+     "label": "text",
+     "label_ar": "text"
+    }
+   ]
   },
   "BranchSettingsInput": {
    "auto_reject_minutes": 7,
@@ -19175,6 +19637,8 @@
      }
     ]
    },
+   "client_ref": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "idempotency_key": "text",
    "message": {
     "ar": "text",
     "en": "text"
@@ -19948,6 +20412,7 @@
    "rewards_ready": 7,
    "stamp_unit": "text",
    "tap_linked": true,
+   "timezone": "text",
    "tracks": [
     {
      "balance": 7,
@@ -20278,6 +20743,7 @@
   "CheckLevel": "blocking",
   "CheckOutRequest": {
    "accuracy_meters": 1.5,
+   "client_ref": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "is_mock": true,
    "latitude": 1.5,
    "longitude": 1.5,
@@ -20287,7 +20753,194 @@
     "gps_time": "2026-10-08T07:00:00.000Z",
     "rebooted": true,
     "server_time": "2026-10-08T07:00:00.000Z"
-   }
+   },
+   "tapped_at": "2026-10-08T07:00:00.000Z"
+  },
+  "ChoiceDoc": {
+   "amount": {
+    "if_untouched": "sell_start",
+    "max": 1.5,
+    "min": 1.5,
+    "price_per_unit": 7,
+    "start": 1.5,
+    "step": 1.5,
+    "stops": [
+     {
+      "amount": 1.5,
+      "label": "text"
+     }
+    ],
+    "unit": "text",
+    "unit_ar": "text",
+    "unit_option_id": "text",
+    "unit_recipe": [
+     {
+      "ingredient_id": "text",
+      "quantity": 1.5
+     }
+    ]
+   },
+   "branches": [
+    {
+     "branch_id": "text",
+     "stops": []
+    }
+   ],
+   "facts": {
+    "legacy_private": true,
+    "sold": true,
+    "till_type": "text"
+   },
+   "id": "text",
+   "is_active": true,
+   "kind": "list",
+   "name": "text",
+   "name_ar": "text",
+   "options": [
+    {
+     "id": "text",
+     "is_active": true,
+     "name": "text",
+     "name_ar": "text",
+     "pours_ingredient_id": "text",
+     "price": 7,
+     "recipe": [],
+     "sale_record": "addon",
+     "staff_default": true,
+     "takes_out_ingredient_id": "text"
+    }
+   ],
+   "owner_item_id": "text",
+   "pick": {
+    "max": 7,
+    "min": 7
+   },
+   "prices": [
+    {
+     "branch_id": "text",
+     "channel": "text",
+     "is_available": true,
+     "option_id": "text",
+     "price": 7
+    }
+   ],
+   "revision": "text",
+   "sort": 7,
+   "stock": {
+    "category_id": "text",
+    "effect": "none"
+   },
+   "template": "milk",
+   "used_on": [
+    {
+     "category_id": "text",
+     "item_id": "text",
+     "item_name": "text",
+     "item_name_ar": "text",
+     "offered_option_ids": [],
+     "offers_all": true,
+     "pick": {
+      "min": 7
+     },
+     "size_labels": [],
+     "sizes": [],
+     "sort": 7,
+     "stops": []
+    }
+   ]
+  },
+  "ChoiceFacts": {
+   "legacy_private": true,
+   "sold": true,
+   "till_type": "text"
+  },
+  "ChoiceKind": "list",
+  "ChoiceOption": {
+   "id": "text",
+   "is_active": true,
+   "name": "text",
+   "name_ar": "text",
+   "pours_ingredient_id": "text",
+   "price": 7,
+   "recipe": [
+    {
+     "ingredient_id": "text",
+     "quantity": 1.5,
+     "size_label": "text"
+    }
+   ],
+   "sale_record": "addon",
+   "staff_default": true,
+   "takes_out_ingredient_id": "text"
+  },
+  "ChoicePreview": {
+   "problems": [
+    {
+     "blocking": true,
+     "code": "text",
+     "field": "text",
+     "step": "kind"
+    }
+   ],
+   "sheets": {
+    "receipt_lines": [
+     "text"
+    ],
+    "storefront": {
+     "caption": "text",
+     "dial": {
+      "max": 1.5,
+      "min": 1.5,
+      "start": 1.5,
+      "step": 1.5
+     },
+     "max": 7,
+     "min": 7,
+     "required": true,
+     "rows": [],
+     "title": "text"
+    },
+    "till": {
+     "caption": "text",
+     "dial": {
+      "max": 1.5,
+      "min": 1.5,
+      "start": 1.5,
+      "step": 1.5
+     },
+     "max": 7,
+     "min": 7,
+     "required": true,
+     "rows": [],
+     "title": "text"
+    }
+   },
+   "stock_sample": [
+    {
+     "ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "ingredient_name": "text",
+     "item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "item_name": "text",
+     "quantity": 1.5,
+     "size_label": "text",
+     "unit": "text"
+    }
+   ]
+  },
+  "ChoiceSummary": {
+   "effect": "none",
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "is_active": true,
+   "kind": "list",
+   "legacy_private": true,
+   "name": "text",
+   "name_ar": "text",
+   "option_count": 7,
+   "owner_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "sold": true,
+   "template": "milk",
+   "till_type": "text",
+   "used_on_count": 7
   },
   "ClaimDecision": {
    "status": "text",
@@ -21201,6 +21854,7 @@
   },
   "CreateAdvanceRequest": {
    "amount_piastres": 7,
+   "client_ref": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "employee_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "installments": 7,
    "reason": "text"
@@ -21215,6 +21869,7 @@
   },
   "CreateBookingRequest": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "client_ref": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "duration_minutes": 7,
    "force": true,
    "guest_name": "text",
@@ -21245,6 +21900,7 @@
   },
   "CreateCatalogItemRequest": {
    "category_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "client_ref": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "cost_per_unit": 1.5,
    "density_g_per_ml": 1.5,
    "description": "text",
@@ -21262,6 +21918,100 @@
     "a": 1
    },
    "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+  },
+  "CreateChoiceRequest": {
+   "amount": {
+    "if_untouched": "sell_start",
+    "max": 1.5,
+    "min": 1.5,
+    "price_per_unit": 7,
+    "start": 1.5,
+    "step": 1.5,
+    "stops": [
+     {
+      "amount": 1.5,
+      "label": "text"
+     }
+    ],
+    "unit": "text",
+    "unit_ar": "text",
+    "unit_option_id": "text",
+    "unit_recipe": [
+     {
+      "ingredient_id": "text",
+      "quantity": 1.5
+     }
+    ]
+   },
+   "branches": [
+    {
+     "branch_id": "text",
+     "stops": []
+    }
+   ],
+   "client_ref": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "facts": {
+    "legacy_private": true,
+    "sold": true,
+    "till_type": "text"
+   },
+   "id": "text",
+   "is_active": true,
+   "kind": "list",
+   "name": "text",
+   "name_ar": "text",
+   "options": [
+    {
+     "id": "text",
+     "is_active": true,
+     "name": "text",
+     "name_ar": "text",
+     "pours_ingredient_id": "text",
+     "price": 7,
+     "recipe": [],
+     "sale_record": "addon",
+     "staff_default": true,
+     "takes_out_ingredient_id": "text"
+    }
+   ],
+   "owner_item_id": "text",
+   "pick": {
+    "max": 7,
+    "min": 7
+   },
+   "prices": [
+    {
+     "branch_id": "text",
+     "channel": "text",
+     "is_available": true,
+     "option_id": "text",
+     "price": 7
+    }
+   ],
+   "revision": "text",
+   "sort": 7,
+   "stock": {
+    "category_id": "text",
+    "effect": "none"
+   },
+   "template": "milk",
+   "used_on": [
+    {
+     "category_id": "text",
+     "item_id": "text",
+     "item_name": "text",
+     "item_name_ar": "text",
+     "offered_option_ids": [],
+     "offers_all": true,
+     "pick": {
+      "min": 7
+     },
+     "size_labels": [],
+     "sizes": [],
+     "sort": 7,
+     "stops": []
+    }
+   ]
   },
   "CreateCombinedCategoryRequest": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -21300,6 +22050,7 @@
    "size_label": "text"
   },
   "CreateDiscountRequest": {
+   "client_ref": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "dtype": "text",
    "is_active": true,
    "name": "text",
@@ -21322,6 +22073,7 @@
    "branch_ids": [
     "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
    ],
+   "client_ref": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "department_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "employee_code": "text",
    "gender": "text",
@@ -21353,6 +22105,7 @@
    "target_table_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
   },
   "CreateGroupRequest": {
+   "client_ref": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "effect": "text",
    "is_required": true,
    "legacy_addon_type": "text",
@@ -21378,6 +22131,7 @@
   "CreateMenuItemRequest": {
    "base_price": 7,
    "category_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "client_ref": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "description": "text",
    "description_translations": {
     "a": 1
@@ -21424,6 +22178,7 @@
    "table_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
   },
   "CreateOptionRequest": {
+   "client_ref": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "is_active": true,
    "is_default": true,
    "name": "text",
@@ -21600,6 +22355,7 @@
    "start_date": "2026-10-08"
   },
   "CreatePurchaseOrderRequest": {
+   "client_ref": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "expected_at": "2026-10-08T07:00:00.000Z",
    "lines": [
     {
@@ -21657,6 +22413,7 @@
    "till_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
   },
   "CreateReturnRequest": {
+   "client_ref": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "lines": [
     {
      "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -21717,6 +22474,7 @@
    ]
   },
   "CreateSupplierRequest": {
+   "client_ref": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "contact_name": "text",
    "email": "text",
    "name": "text",
@@ -21726,6 +22484,7 @@
    "label": "text"
   },
   "CreateTransferRequest": {
+   "client_ref": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "destination_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "lines": [
     {
@@ -21742,6 +22501,7 @@
    "branch_ids": [
     "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
    ],
+   "client_ref": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "email": "nour@sabah.test",
    "name": "text",
    "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -21763,6 +22523,7 @@
    }
   },
   "CreateWasteRequest": {
+   "client_ref": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "note": "text",
    "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "quantity": 1.5,
@@ -22221,6 +22982,7 @@
    ]
   },
   "DealWrite": {
+   "client_ref": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "get_percent": 7,
    "get_qty": 7,
    "is_active": true,
@@ -22675,6 +23437,7 @@
    "member_token": "text",
    "payment_method_hint": "text",
    "place_name": "text",
+   "quoted_fee": 7,
    "save_address": true,
    "unit_number": "text"
   },
@@ -23164,6 +23927,7 @@
     "a": 1
    }
   },
+  "ErrorCode": "ABOVE_LIMIT",
   "ExpenseAdvance": {
    "amount_piastres": 7,
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -24441,6 +25205,7 @@
    ],
    "verify_required": true
   },
+  "KitchenChitPrint": "auto_after_receipt",
   "KitchenComboTag": {
    "line_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "name": "text",
@@ -24615,6 +25380,11 @@
    "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "standard_float": 7,
    "updated_at": "2026-10-08T07:00:00.000Z"
+  },
+  "Level": {
+   "amount": 1.5,
+   "label": "text",
+   "label_ar": "text"
   },
   "LiabilityTrend": {
    "currency": "text",
@@ -24918,6 +25688,7 @@
    "business_date": "2026-10-08",
    "check_in_at": "2026-10-08T07:00:00.000Z",
    "check_out_at": "2026-10-08T07:00:00.000Z",
+   "client_ref": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "employee_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "notes": "text",
    "reason": "text",
@@ -25779,6 +26550,7 @@
    "viz": "auto"
   },
   "MetricsQueryRequest": {
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "locale": "text",
    "period": {
     "from": "text",
@@ -26239,6 +27011,7 @@
   },
   "NewAdjustment": {
    "amount_piastres": 7,
+   "client_ref": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "effective_date": "2026-10-08",
    "employee_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "kind": "text",
@@ -26249,6 +27022,7 @@
   "NewExpenseAdvance": {
    "amount_piastres": 7,
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "client_ref": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "employee_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "given_on": "2026-10-08",
    "purpose": "text",
@@ -26445,6 +27219,13 @@
    "opening_cash": 7,
    "opening_cash_edited": true,
    "verification": "server"
+  },
+  "OptionPrice": {
+   "branch_id": "text",
+   "channel": "text",
+   "is_available": true,
+   "option_id": "text",
+   "price": 7
   },
   "OptionRecipeLineInput": {
    "ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -27308,6 +28089,7 @@
    "custom_branding": true,
    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "is_active": true,
+   "kitchen_chit_print": "auto_after_receipt",
    "logo_url": "text",
    "max_warehouses": 7,
    "modules": [
@@ -27869,6 +28651,7 @@
     "text"
    ],
    "placed_at": "2026-10-08T07:00:00.000Z",
+   "timezone": "text",
    "total": 7
   },
   "PastOrders": {
@@ -27878,6 +28661,7 @@
      "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "items": [],
      "placed_at": "2026-10-08T07:00:00.000Z",
+     "timezone": "text",
      "total": 7
     }
    ]
@@ -28266,6 +29050,10 @@
    "role_default": true,
    "user_override": true
   },
+  "PickRule": {
+   "max": 7,
+   "min": 7
+  },
   "PinSuggestion": {
    "pin": "text"
   },
@@ -28290,6 +29078,11 @@
     "text"
    ],
    "inside": true
+  },
+  "Place": {
+   "label": "text",
+   "lat": 1.5,
+   "lng": 1.5
   },
   "PlanBranch": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -28583,6 +29376,20 @@
    "source": "text",
    "unit": "text"
   },
+  "PreviewDial": {
+   "max": 1.5,
+   "min": 1.5,
+   "start": 1.5,
+   "step": 1.5,
+   "stops": [
+    {
+     "amount": 1.5,
+     "label": "text",
+     "label_ar": "text"
+    }
+   ],
+   "unit": "text"
+  },
   "PreviewDose": {
    "amount": 1.5,
    "option_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
@@ -28683,6 +29490,85 @@
     }
    ]
   },
+  "PreviewRow": {
+   "amount": 1.5,
+   "label": "text",
+   "option_id": "text",
+   "price": 7
+  },
+  "PreviewSheet": {
+   "caption": "text",
+   "dial": {
+    "max": 1.5,
+    "min": 1.5,
+    "start": 1.5,
+    "step": 1.5,
+    "stops": [
+     {
+      "amount": 1.5,
+      "label": "text"
+     }
+    ],
+    "unit": "text"
+   },
+   "max": 7,
+   "min": 7,
+   "required": true,
+   "rows": [
+    {
+     "amount": 1.5,
+     "label": "text",
+     "option_id": "text",
+     "price": 7
+    }
+   ],
+   "title": "text"
+  },
+  "PreviewSheets": {
+   "receipt_lines": [
+    "text"
+   ],
+   "storefront": {
+    "caption": "text",
+    "dial": {
+     "max": 1.5,
+     "min": 1.5,
+     "start": 1.5,
+     "step": 1.5,
+     "stops": [],
+     "unit": "text"
+    },
+    "max": 7,
+    "min": 7,
+    "required": true,
+    "rows": [
+     {
+      "label": "text"
+     }
+    ],
+    "title": "text"
+   },
+   "till": {
+    "caption": "text",
+    "dial": {
+     "max": 1.5,
+     "min": 1.5,
+     "start": 1.5,
+     "step": 1.5,
+     "stops": [],
+     "unit": "text"
+    },
+    "max": 7,
+    "min": 7,
+    "required": true,
+    "rows": [
+     {
+      "label": "text"
+     }
+    ],
+    "title": "text"
+   }
+  },
   "PriceOverrideOut": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "channel": "text",
@@ -28775,6 +29661,12 @@
   "PrivacyAccepted": {
    "accepted_at": "2026-10-08T07:00:00.000Z"
   },
+  "Problem": {
+   "blocking": true,
+   "code": "text",
+   "field": "text",
+   "step": "kind"
+  },
   "ProcessingGroupRef": {
    "group_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "job_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -28825,6 +29717,7 @@
     "custom_branding": true,
     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "is_active": true,
+    "kitchen_chit_print": "auto_after_receipt",
     "logo_url": "text",
     "max_warehouses": 7,
     "modules": [
@@ -28878,6 +29771,7 @@
    "lead_time_minutes": 7,
    "max_party": 7,
    "min_party": 7,
+   "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "org_name": "text",
    "require_otp": true,
    "slot_minutes": 7,
@@ -28886,6 +29780,7 @@
   },
   "PublicBookingInput": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "client_ref": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "device_token": "text",
    "guest_name": "text",
    "locale": "text",
@@ -29952,6 +30847,7 @@
    "unit_cost": 7
   },
   "ReceivePurchaseOrderRequest": {
+   "client_ref": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "lines": [
     {
      "line_cost": 7,
@@ -30180,6 +31076,11 @@
    ],
    "size_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
   },
+  "RecipeLine": {
+   "ingredient_id": "text",
+   "quantity": 1.5,
+   "size_label": "text"
+  },
   "RecipeLineInput": {
    "ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "quantity": 1.5,
@@ -30246,6 +31147,7 @@
   },
   "RecordAdvance": {
    "amount_piastres": 7,
+   "client_ref": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "employee_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "installments": 7,
    "reason": "text"
@@ -31013,6 +31915,7 @@
    "remaining_piastres": 7,
    "status": "text"
   },
+  "SaleRecord": "addon",
   "SaleWindow": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "ends_at": "text",
@@ -31040,6 +31943,7 @@
   "SavePlanRequest": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "expected_version": 7,
+   "kitchen_chit_print": "auto_after_receipt",
    "plan": {
     "devices": [
      {
@@ -31899,6 +32803,11 @@
    "price": 7,
    "size_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
   },
+  "SizeSetting": {
+   "label": "text",
+   "max": 1.5,
+   "start": 1.5
+  },
   "SizeSurcharge": {
    "size_label": "text",
    "surcharge": 7
@@ -32248,6 +33157,8 @@
   "StatusInput": {
    "status": "text"
   },
+  "Step": "kind",
+  "StockEffect": "none",
   "StockMovement": {
    "approved_by_name": "text",
    "balance_after": 1.5,
@@ -32293,6 +33204,19 @@
    "on_hand": 1.5,
    "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "par_min": 1.5,
+   "unit": "text"
+  },
+  "StockRule": {
+   "category_id": "text",
+   "effect": "none"
+  },
+  "StockSampleLine": {
+   "ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "ingredient_name": "text",
+   "item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "item_name": "text",
+   "quantity": 1.5,
+   "size_label": "text",
    "unit": "text"
   },
   "StockTransfer": {
@@ -32399,6 +33323,7 @@
      "stocktake_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "unit": "text",
      "unit_cost": 7,
+     "unit_cost_exact": 1.5,
      "variance": 1.5,
      "variance_reason": "text"
     }
@@ -32431,6 +33356,7 @@
    "stocktake_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "unit": "text",
    "unit_cost": 7,
+   "unit_cost_exact": 1.5,
    "variance": 1.5,
    "variance_reason": "text"
   },
@@ -32881,6 +33807,7 @@
    "service_charge_amount": 7,
    "subtotal": 7,
    "tax_collected": 7,
+   "taxable_sales_net": 7,
    "to": "2026-10-08T07:00:00.000Z",
    "voided_orders": 7
   },
@@ -32917,6 +33844,72 @@
    "teller_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "teller_name": "text",
    "voided": 7
+  },
+  "TemplateKey": "milk",
+  "TemplateOffer": {
+   "doc": {
+    "amount": {
+     "if_untouched": "sell_start",
+     "max": 1.5,
+     "min": 1.5,
+     "price_per_unit": 7,
+     "start": 1.5,
+     "step": 1.5,
+     "stops": [],
+     "unit": "text",
+     "unit_ar": "text",
+     "unit_option_id": "text",
+     "unit_recipe": []
+    },
+    "branches": [
+     {
+      "branch_id": "text",
+      "stops": []
+     }
+    ],
+    "facts": {
+     "legacy_private": true,
+     "sold": true,
+     "till_type": "text"
+    },
+    "id": "text",
+    "is_active": true,
+    "kind": "list",
+    "name": "text",
+    "name_ar": "text",
+    "options": [
+     {
+      "id": "text",
+      "name": "text"
+     }
+    ],
+    "owner_item_id": "text",
+    "pick": {
+     "max": 7,
+     "min": 7
+    },
+    "prices": [
+     {
+      "option_id": "text"
+     }
+    ],
+    "revision": "text",
+    "sort": 7,
+    "stock": {
+     "category_id": "text",
+     "effect": "none"
+    },
+    "template": "milk",
+    "used_on": [
+     {
+      "item_id": "text"
+     }
+    ]
+   },
+   "fits": true,
+   "key": "milk",
+   "kind": "list",
+   "reason": "text"
   },
   "TextAlign": "start",
   "TextSize": "small",
@@ -33629,6 +34622,7 @@
    "starts_on": "2026-10-08",
    "status": "text"
   },
+  "Untouched": "sell_start",
   "UpdateAddonItemRequest": {
    "addon_type": "text",
    "default_price": 7,
@@ -33792,6 +34786,7 @@
    "currency_code": "text",
    "custom_branding": true,
    "is_active": true,
+   "kitchen_chit_print": "auto_after_receipt",
    "logo_url": "text",
    "max_warehouses": 7,
    "modules": [
@@ -33995,6 +34990,38 @@
     7
    ]
   },
+  "UsedOn": {
+   "category_id": "text",
+   "item_id": "text",
+   "item_name": "text",
+   "item_name_ar": "text",
+   "offered_option_ids": [
+    "text"
+   ],
+   "offers_all": true,
+   "pick": {
+    "max": 7,
+    "min": 7
+   },
+   "size_labels": [
+    "text"
+   ],
+   "sizes": [
+    {
+     "label": "text",
+     "max": 1.5,
+     "start": 1.5
+    }
+   ],
+   "sort": 7,
+   "stops": [
+    {
+     "amount": 1.5,
+     "label": "text",
+     "label_ar": "text"
+    }
+   ]
+  },
   "UserAccess": {
    "assignments": [
     {
@@ -34072,6 +35099,7 @@
      "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "unit": "text",
      "unit_cost": 7,
+     "unit_cost_exact": 1.5,
      "variance": 1.5,
      "variance_reason": "text",
      "variance_value": 7
@@ -34093,6 +35121,7 @@
    "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "unit": "text",
    "unit_cost": 7,
+   "unit_cost_exact": 1.5,
    "variance": 1.5,
    "variance_reason": "text",
    "variance_value": 7

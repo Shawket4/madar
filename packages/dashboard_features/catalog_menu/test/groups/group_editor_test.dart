@@ -80,6 +80,12 @@ Future<void> pick(DashHarness h, Finder trigger, String option) async {
 Future<void> save(DashHarness h) =>
     h.tap(inEditor(find.widgetWithText(DashButton, 'Save')));
 
+/// [save], then lets the success toast time out so no timer outlives the test.
+Future<void> saveAndToast(DashHarness h) async {
+  await save(h);
+  await h.tester.pump(const Duration(seconds: 5));
+}
+
 Map<String, Object?> body(MockCall c) => (c.body! as Map).cast();
 
 String opt(String group, String key) => MenuSeedIds.option(group, key);
@@ -89,7 +95,7 @@ void main() {
   group('MENU-GRP-023..025 the dialog, its reads and seeding', () {
     testWidgets('MENU-GRP-023 titles, description, 768 wide', (tester) async {
       final h = await openEditor(tester, null);
-      expect(inEditor(find.text('New choice group')), findsOneWidget);
+      expect(inEditor(find.text('New choice')), findsOneWidget);
       expect(
         inEditor(
           find.text(
@@ -103,7 +109,7 @@ void main() {
       await h.shot('groups/editor-new');
       await h.tap(inEditor(find.text('Cancel')));
       await h.tap(labelIn(rowOf(milkId), 'Edit'));
-      expect(inEditor(find.text('Edit choice group')), findsOneWidget);
+      expect(inEditor(find.text('Edit choice')), findsOneWidget);
     });
 
     testWidgets('MENU-GRP-024 reads: catalog, active groups, categories, and '
@@ -225,7 +231,7 @@ void main() {
       tester,
     ) async {
       final h = await openEditor(tester, null);
-      expect(field(editor(), 'Name (ع)'), findsOneWidget);
+      expect(field(editor(), 'Arabic name'), findsOneWidget);
       await h.enterText(field(editor(), 'Name'), '   ');
       await save(h);
       expect(inEditor(find.text('This field is required')), findsOneWidget);
@@ -778,7 +784,7 @@ void main() {
         'recipes send nothing', (tester) async {
       final h = await openEditor(tester, sweetnessId);
       await h.enterText(field(editor(), 'Name'), '  Sugar level ');
-      await h.enterText(field(editor(), 'Name (ع)'), 'السكر');
+      await h.enterText(field(editor(), 'Arabic name').first, 'السكر');
       await save(h);
       final patch = h.server.callsTo(groupT, method: 'PATCH').single;
       expect(patch.path, '/modifier-groups/$sweetnessId');
@@ -832,7 +838,9 @@ void main() {
       await h.enterText(input(card(0), 'Amount'), '12');
       await save(h);
       final post = h.server.callsTo(listT, method: 'POST').single;
-      expect(body(post), {
+      // client_ref is a fresh uuid per attempt: present, but not comparable.
+      expect(body(post)['client_ref'], isA<String>());
+      expect(Map<String, Object?>.of(body(post))..remove('client_ref'), {
         'name': 'Red Bull Type',
         'name_translations': <String, Object?>{},
         'selection_type': 'multi',
@@ -849,7 +857,8 @@ void main() {
       );
       final optPost = h.server.callsTo(optionsT, method: 'POST').single;
       expect(optPost.path, '/modifier-groups/${created['id']}/options');
-      expect(body(optPost), {
+      expect(body(optPost)['client_ref'], isA<String>());
+      expect(Map<String, Object?>.of(body(optPost))..remove('client_ref'), {
         'name': 'Sugar free',
         'name_translations': {'ar': 'بدون سكر'},
         'price': 550,
@@ -872,6 +881,7 @@ void main() {
       await h.expectToast('Changes saved');
       expect(rowOf(created['id']! as String), findsOneWidget);
       expect(h.location.queryParameters.containsKey('edit'), isFalse);
+      await h.tester.pump(const Duration(seconds: 5)); // the toast times out
     });
 
     testWidgets('MENU-GRP-045 create: a swap group sends no legacy type', (
@@ -1216,5 +1226,32 @@ void main() {
     await save(h);
     expect(h.server.callsTo(groupT, method: 'PATCH'), hasLength(1));
     await h.expectToast('Changes saved');
+  });
+
+  testWidgets('M0 Active: on for a new group; off is saved on an edit', (
+    tester,
+  ) async {
+    final h = await openEditor(tester, sweetnessId);
+    final sw = inEditor(
+      find.byWidgetPredicate(
+        (w) => w is DashSwitch && w.semanticLabel == 'Active',
+      ),
+    );
+    expect(tester.widget<DashSwitch>(sw.first).value, isTrue);
+    await h.tap(sw.first);
+    await saveAndToast(h);
+    expect(
+      body(h.server.callsTo(groupT, method: 'PATCH').single)['is_active'],
+      false,
+    );
+  });
+
+  testWidgets('M0 Takes out: an option saves removes_ingredient_id, and '
+      'clears it', (tester) async {
+    final h = await openEditor(tester, extrasId);
+    await pick(h, select(card(0), 'Takes out'), 'Oat milk');
+    await saveAndToast(h);
+    final p = h.server.callsTo(optionT, method: 'PATCH');
+    expect(body(p.first)['removes_ingredient_id'], ing('oat_milk'));
   });
 }

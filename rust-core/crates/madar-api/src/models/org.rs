@@ -60,6 +60,9 @@ pub struct Org {
     pub id: uuid::Uuid,
     #[serde(rename = "is_active")]
     pub is_active: bool,
+    /// When the till prints kitchen chits: the business rule, which every branch without its own follows. The owner sets it. Additive.
+    #[serde(rename = "kitchen_chit_print", skip_serializing_if = "Option::is_none")]
+    pub kitchen_chit_print: Option<models::KitchenChitPrint>,
     #[serde(
         rename = "logo_url",
         default,
@@ -155,6 +158,7 @@ impl Org {
             custom_branding,
             id,
             is_active,
+            kitchen_chit_print: None,
             logo_url: None,
             max_warehouses: None,
             modules,

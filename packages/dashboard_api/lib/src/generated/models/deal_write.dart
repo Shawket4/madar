@@ -6,6 +6,7 @@ part of '../models.dart';
 @immutable
 class DealWrite {
   const DealWrite({
+    this.clientRef,
     this.getPercent,
     this.getQty,
     this.isActive,
@@ -23,6 +24,7 @@ class DealWrite {
   });
 
   factory DealWrite.fromJson(Map<String, Object?> json) => DealWrite(
+    clientRef: decStringN(json['client_ref'], 'DealWrite.client_ref'),
     getPercent: decIntN(json['get_percent'], 'DealWrite.get_percent'),
     getQty: decIntN(json['get_qty'], 'DealWrite.get_qty'),
     isActive: decBoolN(json['is_active'], 'DealWrite.is_active'),
@@ -52,6 +54,11 @@ class DealWrite {
       (e) => decObject(e, 'DealWrite.windows[]', SaleWindow.fromJson),
     ),
   );
+
+  /// Client-minted idempotency key for `POST /deals` (sweep T4): the same
+  /// save sent again with it is answered with the first answer, never
+  /// recorded twice. A `PUT` ignores it.
+  final String? clientRef;
 
   /// buy_get only (1–100; 100 = free).
   final int? getPercent;
@@ -89,6 +96,8 @@ class DealWrite {
   final Set<String> explicitNulls;
 
   Map<String, Object?> toJson() => <String, Object?>{
+    if (clientRef != null || explicitNulls.contains('client_ref'))
+      'client_ref': clientRef,
     if (getPercent != null || explicitNulls.contains('get_percent'))
       'get_percent': getPercent,
     if (getQty != null || explicitNulls.contains('get_qty')) 'get_qty': getQty,

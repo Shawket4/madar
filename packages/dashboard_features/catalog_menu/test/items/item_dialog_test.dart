@@ -125,6 +125,8 @@ void main() {
         'description': 'Steamed milk, rose',
         'name': 'Rose Latte',
         'org_id': sabahOrg,
+        // The create's key across retries (sweep T4).
+        'client_ref': isA<String>(),
       });
       final row = s.db[MenuTables.menuItems].firstWhere(
         (m) => m['name'] == 'Rose Latte',
@@ -159,6 +161,8 @@ void main() {
       await _pickCategory(h, 'Hot Coffee');
       await _save(h);
       expect(lastCall(h, 'POST', '/menu-items').body, {
+        // One key per act across retries (sweep T4).
+        'client_ref': isA<String>(),
         'base_price': 0,
         'category_id': category('hot'),
         'description': null,

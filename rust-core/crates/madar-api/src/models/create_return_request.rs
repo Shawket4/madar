@@ -13,6 +13,14 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct CreateReturnRequest {
+    /// Client-minted idempotency key (sweep T4): the same save sent again with it is answered with the first answer, never recorded twice.
+    #[serde(
+        rename = "client_ref",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub client_ref: Option<Option<uuid::Uuid>>,
     #[serde(rename = "lines")]
     pub lines: Vec<models::ReturnLineInput>,
     #[serde(
@@ -48,6 +56,7 @@ pub struct CreateReturnRequest {
 impl CreateReturnRequest {
     pub fn new(lines: Vec<models::ReturnLineInput>) -> CreateReturnRequest {
         CreateReturnRequest {
+            client_ref: None,
             lines,
             note: None,
             purchase_order_id: None,

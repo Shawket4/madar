@@ -1627,11 +1627,35 @@ class _Summary extends ConsumerWidget {
               child: Text(attribution, style: small),
             ),
         ],
+        // Inside the total, so the lines add up to it (the web's ADMW-W2-9).
+        if ((o.serviceChargeAmount ?? 0) > 0)
+          DashSummaryLine(
+            label: t('orders.serviceCharge'),
+            value: fmt.fmtMoney(o.serviceChargeAmount),
+          ),
         if (o.taxAmount > 0)
           DashSummaryLine(
             label: t('orders.tax'),
             value: fmt.fmtMoney(o.taxAmount),
           ),
+        if (o.deliveryFee > 0)
+          DashSummaryLine(
+            label: t('orders.deliveryFee'),
+            value: fmt.fmtMoney(o.deliveryFee),
+          ),
+        Container(
+          margin: const EdgeInsets.only(top: Space.xs),
+          decoration: BoxDecoration(
+            border: Border(top: BorderSide(color: c.hairline)),
+          ),
+          child: _TotalLine(
+            label: t('common.total'),
+            value: fmt.fmtMoney(o.totalAmount),
+            struck: o.status == 'voided',
+          ),
+        ),
+        // The tip is on top of the total, never inside it (madar-money), so it
+        // reads after it (sweep W2WEB-F3).
         if ((o.tipAmount ?? 0) != 0) ...[
           DashSummaryLine(
             label: t('orders.tip'),
@@ -1651,22 +1675,6 @@ class _Summary extends ConsumerWidget {
               ),
             ),
         ],
-        if (o.deliveryFee > 0)
-          DashSummaryLine(
-            label: t('orders.deliveryFee'),
-            value: fmt.fmtMoney(o.deliveryFee),
-          ),
-        Container(
-          margin: const EdgeInsets.only(top: Space.xs),
-          decoration: BoxDecoration(
-            border: Border(top: BorderSide(color: c.hairline)),
-          ),
-          child: _TotalLine(
-            label: t('common.total'),
-            value: fmt.fmtMoney(o.totalAmount),
-            struck: o.status == 'voided',
-          ),
-        ),
         if (o.items.isNotEmpty)
           Container(
             key: const ValueKey('order-sheet-cogs'),

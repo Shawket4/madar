@@ -604,14 +604,52 @@ class _Handlers {
     });
     String lastSeen(MockRow c) =>
         (c['last_order_at'] ?? c['created_at'])! as String;
+    // `sort=created` (an export walk, sweep FDASH-U4): oldest first, an order
+    // no activity changes; otherwise latest activity first.
+    final sort = req.q('sort')?.trim();
+    if (sort != null &&
+        sort.isNotEmpty &&
+        sort != 'recent' &&
+        sort != 'created') {
+      req.badRequest('Unknown sort `$sort` (recent or created)');
+    }
+    // Each row's instant parsed once per request: an export walks 50,000
+    // rows a page at a time, and parsing inside the comparator made that slow.
+    final parsedCreated = Map<MockRow, DateTime>.identity();
+    final parsedSeen = Map<MockRow, DateTime>.identity();
+    DateTime createdAt(MockRow c) => parsedCreated.putIfAbsent(
+      c,
+      () => DateTime.parse(c['created_at']! as String),
+    );
+    DateTime seenAt(MockRow c) =>
+        parsedSeen.putIfAbsent(c, () => DateTime.parse(lastSeen(c)));
     rows.sort((a, b) {
-      final byLast = DateTime.parse(
-        lastSeen(b),
-      ).compareTo(DateTime.parse(lastSeen(a)));
+      if (sort == 'created') {
+        final byCreated = createdAt(a).compareTo(createdAt(b));
+        return byCreated != 0
+            ? byCreated
+            : (a['id']! as String).compareTo(b['id']! as String);
+      }
+      final byLast = seenAt(b).compareTo(seenAt(a));
       return byLast != 0
           ? byLast
           : (a['id']! as String).compareTo(b['id']! as String);
     });
+    // The keyset `after` (`<created_at>,<id>`, with sort=created): rows after
+    // the last one received, offset ignored (review F6).
+    final after = req.q('after');
+    if (after != null && after.isNotEmpty) {
+      if (sort != 'created') req.badRequest('after needs sort=created');
+      final at = DateTime.parse(after.substring(0, after.lastIndexOf(',')));
+      final id = after.substring(after.lastIndexOf(',') + 1);
+      final rest = rows.where((c) {
+        final created = createdAt(c);
+        return created.isAfter(at) ||
+            (created.isAtSameMomentAs(at) &&
+                (c['id']! as String).compareTo(id) > 0);
+      });
+      return MockResponse.ok([for (final c in rest.take(limit)) _public(c)]);
+    }
     final page = rows.skip(offset).take(limit);
     return MockResponse.ok([for (final c in page) _public(c)]);
   }

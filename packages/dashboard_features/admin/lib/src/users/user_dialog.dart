@@ -53,6 +53,11 @@ class UserDialog extends ConsumerStatefulWidget {
 
 class _UserDialogState extends ConsumerState<UserDialog> {
   final _form = GlobalKey<FormState>();
+
+  /// One `client_ref` per new account across tries (sweep T4): a save whose
+  /// answer never came is that account, never a second one. The act names
+  /// the credentials too (in memory only; the server keeps no hash of them).
+  final _keys = AttemptKeys();
   bool _busy = false;
   bool _suggesting = false;
 
@@ -190,6 +195,15 @@ class _UserDialogState extends ConsumerState<UserDialog> {
         final current = ref.read(orgIdProvider);
         final orgId = (_platform ? _orgId : current) ?? current;
         if (orgId == null) return;
+        final act = {
+          'org': orgId,
+          'name': _name,
+          'role': '$_role',
+          'email': email,
+          'phone': phone,
+          'pin': pin,
+          'password': password,
+        };
         await api.createUser(
           body: CreateUserRequest(
             name: _name,
@@ -199,9 +213,11 @@ class _UserDialogState extends ConsumerState<UserDialog> {
             phone: phone,
             pin: pin,
             password: password,
+            clientRef: _keys.keyFor(act),
             explicitNulls: const {'email', 'phone'},
           ),
         );
+        _keys.settle(act);
       }
       bus.invalidate(const ['/users']);
       if (!mounted) return;
@@ -317,7 +333,10 @@ class _UserDialogState extends ConsumerState<UserDialog> {
               maxLength: 6,
               mono: true,
               textDirection: TextDirection.ltr,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              inputFormatters: [
+                dashLatinDigits,
+                FilteringTextInputFormatter.digitsOnly,
+              ],
               onChanged: (v) => setState(() => _pin = v),
               onSubmitted: (_) => _submit(),
             ),

@@ -393,6 +393,9 @@ class _FakeBridge implements MadarBridge {
     if (name == #currentSession) return session;
     if (name == #appRoute) return AppRoute.order;
     if (name == #deviceConfig) return config;
+    // This till's say on automatic kitchen chits (Settings > Printer).
+    if (name == #kitchenChitOverride) return 'follow';
+    if (name == #setKitchenChitOverride) return Future<void>.value();
     if (name == #setDeviceReceiptStub || name == #setDeviceReceiptGetMadar) {
       footerWrites++;
       return Future<void>.value();

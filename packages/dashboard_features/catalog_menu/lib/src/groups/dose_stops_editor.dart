@@ -110,6 +110,7 @@ class DoseStopsEditor extends ConsumerWidget {
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           // A finer amount than the dial is refused in words, never rounded.
           inputFormatters: [
+            dashLatinDigits,
             FilteringTextInputFormatter.allow(RegExp('[0-9.]')),
           ],
           onChanged: (v) => _set(i, s.copyWith(amount: v)),

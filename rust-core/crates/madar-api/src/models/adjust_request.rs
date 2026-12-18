@@ -15,6 +15,14 @@ use serde::{Deserialize, Serialize};
 pub struct AdjustRequest {
     #[serde(rename = "branch_id")]
     pub branch_id: uuid::Uuid,
+    /// Client-minted idempotency key (sweep T4): the same save sent again with it is answered with the first answer, never recorded twice.
+    #[serde(
+        rename = "client_ref",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub client_ref: Option<Option<uuid::Uuid>>,
     #[serde(rename = "customer_id")]
     pub customer_id: uuid::Uuid,
     #[serde(
@@ -41,6 +49,7 @@ impl AdjustRequest {
     pub fn new(branch_id: uuid::Uuid, customer_id: uuid::Uuid, points: i32) -> AdjustRequest {
         AdjustRequest {
             branch_id,
+            client_ref: None,
             customer_id,
             note: None,
             points,

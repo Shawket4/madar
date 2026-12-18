@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Mirror a release's files to https://downloads.madar-pos.cloud (rsync as the
 # restricted madar-deploy user, then the box's `rebuild` of its page manifest
-# and the update channels). Best effort: a missing secret or an unreachable
-# box is a warning, never a failed release.
+# and the update channels). A missing secret is a warning (skipped); an
+# unreachable box fails the step after 5 attempts. The GitHub release is made
+# before this runs, so it is never affected.
 #
 #   .github/scripts/publish-downloads.sh <product> <base-name> <version> <artifacts-dir> [ota-dir]
 #
@@ -14,7 +15,8 @@
 # --ignore-existing: a published version's bytes never change (immutable
 # caching, and the signed SHA-256 names those bytes), so a re-run on the same
 # tag adds what is missing and replaces nothing. No --partial: an interrupted
-# upload leaves no half file under its final name.
+# upload leaves no half file under its final name. The upload itself (retries,
+# timeouts, failing the step) lives in downloads-upload.sh.
 #
 # Env: DOWNLOADS_SSH_KEY, DOWNLOADS_HOST, DOWNLOADS_KNOWN_HOSTS (secrets).
 set -euo pipefail
@@ -50,15 +52,4 @@ if [ -n "$OTA" ] && [ -f "$OTA/$zip.release.json" ] && [ -f "$OTA/$zip.release.j
   fi
 fi
 ls -l "$out"
-install -m 600 /dev/null "$RUNNER_TEMP/dl_key"
-printf '%s\n' "$DOWNLOADS_SSH_KEY" > "$RUNNER_TEMP/dl_key"
-printf '%s\n' "$DOWNLOADS_KNOWN_HOSTS" > "$RUNNER_TEMP/dl_kh"
-SSH="ssh -i $RUNNER_TEMP/dl_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$RUNNER_TEMP/dl_kh -o ConnectTimeout=20 -o ServerAliveInterval=30"
-# The box's gate takes only this rsync (jailed to its files/ folder) and "rebuild".
-if rsync -rt --ignore-existing -e "$SSH" "$RUNNER_TEMP/dl/" "madar-deploy@$DOWNLOADS_HOST:" \
-   && $SSH "madar-deploy@$DOWNLOADS_HOST" rebuild; then
-  echo "Published $P $V to https://downloads.madar-pos.cloud/"
-else
-  echo "::warning::downloads.madar-pos.cloud upload failed (box unreachable?). The GitHub release is unaffected."
-fi
-rm -f "$RUNNER_TEMP/dl_key"
+exec "$(dirname "$0")/downloads-upload.sh" "$RUNNER_TEMP/dl" "$P $V"

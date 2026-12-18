@@ -71,6 +71,12 @@ pub struct CreateCategoryParams {
     pub create_category_request: models::CreateCategoryRequest,
 }
 
+/// struct for passing parameters to the method [`create_choice`]
+#[derive(Clone, Debug)]
+pub struct CreateChoiceParams {
+    pub create_choice_request: models::CreateChoiceRequest,
+}
+
 /// struct for passing parameters to the method [`create_combined_category`]
 #[derive(Clone, Debug)]
 pub struct CreateCombinedCategoryParams {
@@ -189,6 +195,13 @@ pub struct DeleteBranchMenuOverrideParams {
 #[derive(Clone, Debug)]
 pub struct DeleteCategoryParams {
     /// Category ID
+    pub id: String,
+}
+
+/// struct for passing parameters to the method [`delete_choice`]
+#[derive(Clone, Debug)]
+pub struct DeleteChoiceParams {
+    /// Choice (modifier group) id
     pub id: String,
 }
 
@@ -316,6 +329,13 @@ pub struct GetBaseUsageParams {
 pub struct GetCategoryImageArtParams {
     /// `<key>.svg`, a kind of the catalogue
     pub file: String,
+}
+
+/// struct for passing parameters to the method [`get_choice`]
+#[derive(Clone, Debug)]
+pub struct GetChoiceParams {
+    /// Choice (modifier group) id
+    pub id: String,
 }
 
 /// struct for passing parameters to the method [`get_combo`]
@@ -456,6 +476,22 @@ pub struct ListCategoriesParams {
     pub org_id: String,
 }
 
+/// struct for passing parameters to the method [`list_choice_templates`]
+#[derive(Clone, Debug)]
+pub struct ListChoiceTemplatesParams {
+    /// The drink the editor was opened from (Studio), if any.
+    pub item_id: Option<String>,
+}
+
+/// struct for passing parameters to the method [`list_choices`]
+#[derive(Clone, Debug)]
+pub struct ListChoicesParams {
+    /// Required of a super admin; an org user's own org is read from the token.
+    pub org_id: Option<String>,
+    /// Also list this drink's private choices.
+    pub item_id: Option<String>,
+}
+
 /// struct for passing parameters to the method [`list_combined_categories`]
 #[derive(Clone, Debug)]
 pub struct ListCombinedCategoriesParams {
@@ -561,6 +597,14 @@ pub struct PatchRuleParams {
     pub patch_packaging_rule_request: models::PatchPackagingRuleRequest,
 }
 
+/// struct for passing parameters to the method [`preview_choice`]
+#[derive(Clone, Debug)]
+pub struct PreviewChoiceParams {
+    pub choice_doc: models::ChoiceDoc,
+    /// `en` (default) or `ar`.
+    pub lang: Option<String>,
+}
+
 /// struct for passing parameters to the method [`preview_menu_item`]
 #[derive(Clone, Debug)]
 pub struct PreviewMenuItemParams {
@@ -601,6 +645,14 @@ pub struct PutBranchDoseStopsParams {
     /// Dose group id
     pub gid: String,
     pub dose_stops_input: models::DoseStopsInput,
+}
+
+/// struct for passing parameters to the method [`put_choice`]
+#[derive(Clone, Debug)]
+pub struct PutChoiceParams {
+    /// Choice (modifier group) id
+    pub id: String,
+    pub choice_doc: models::ChoiceDoc,
 }
 
 /// struct for passing parameters to the method [`put_deal_branch`]
@@ -955,6 +1007,14 @@ pub enum CreateCategoryError {
     UnknownValue(serde_json::Value),
 }
 
+/// struct for typed errors of method [`create_choice`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum CreateChoiceError {
+    Status422(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
 /// struct for typed errors of method [`create_combined_category`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -1182,6 +1242,19 @@ pub enum DeleteCategoryError {
     UnknownValue(serde_json::Value),
 }
 
+/// struct for typed errors of method [`delete_choice`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum DeleteChoiceError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
 /// struct for typed errors of method [`delete_combined_category`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -1395,6 +1468,19 @@ pub enum GetBaseUsageError {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum GetCategoryImageArtError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`get_choice`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum GetChoiceError {
     Status400(models::ErrorBody),
     Status401(models::ErrorBody),
     Status403(models::ErrorBody),
@@ -1665,6 +1751,32 @@ pub enum ListCategoryImagesError {
     UnknownValue(serde_json::Value),
 }
 
+/// struct for typed errors of method [`list_choice_templates`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum ListChoiceTemplatesError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`list_choices`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum ListChoicesError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
 /// struct for typed errors of method [`list_combined_categories`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -1834,6 +1946,19 @@ pub enum PatchRuleError {
     UnknownValue(serde_json::Value),
 }
 
+/// struct for typed errors of method [`preview_choice`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum PreviewChoiceError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
 /// struct for typed errors of method [`preview_menu_item`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -1897,6 +2022,15 @@ pub enum PutBranchDoseStopsError {
     Status404(models::ErrorBody),
     Status409(models::ErrorBody),
     Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`put_choice`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum PutChoiceError {
+    Status409(models::ErrorBody),
+    Status422(models::ErrorBody),
     UnknownValue(serde_json::Value),
 }
 
@@ -2687,6 +2821,52 @@ pub async fn create_category(
     }
 }
 
+pub async fn create_choice(
+    configuration: &configuration::Configuration,
+    params: CreateChoiceParams,
+) -> Result<models::ChoiceDoc, Error<CreateChoiceError>> {
+    let uri_str = format!("{}/choices", configuration.base_path);
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::POST, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+    req_builder = req_builder.json(&params.create_choice_request);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::ChoiceDoc`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::ChoiceDoc`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<CreateChoiceError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
 pub async fn create_combined_category(
     configuration: &configuration::Configuration,
     params: CreateCombinedCategoryParams,
@@ -3404,6 +3584,44 @@ pub async fn delete_category(
     }
 }
 
+pub async fn delete_choice(
+    configuration: &configuration::Configuration,
+    params: DeleteChoiceParams,
+) -> Result<(), Error<DeleteChoiceError>> {
+    let uri_str = format!(
+        "{}/choices/{id}",
+        configuration.base_path,
+        id = crate::apis::urlencode(params.id)
+    );
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::DELETE, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+
+    if !status.is_client_error() && !status.is_server_error() {
+        Ok(())
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<DeleteChoiceError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
 pub async fn delete_combined_category(
     configuration: &configuration::Configuration,
     params: DeleteCombinedCategoryParams,
@@ -4100,6 +4318,53 @@ pub async fn get_category_image_art(
     } else {
         let content = resp.text().await?;
         let entity: Option<GetCategoryImageArtError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn get_choice(
+    configuration: &configuration::Configuration,
+    params: GetChoiceParams,
+) -> Result<models::ChoiceDoc, Error<GetChoiceError>> {
+    let uri_str = format!(
+        "{}/choices/{id}",
+        configuration.base_path,
+        id = crate::apis::urlencode(params.id)
+    );
+    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::ChoiceDoc`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::ChoiceDoc`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<GetChoiceError> = serde_json::from_str(&content).ok();
         Err(Error::ResponseError(ResponseContent {
             status,
             content,
@@ -5044,6 +5309,101 @@ pub async fn list_category_images(
     }
 }
 
+pub async fn list_choice_templates(
+    configuration: &configuration::Configuration,
+    params: ListChoiceTemplatesParams,
+) -> Result<Vec<models::TemplateOffer>, Error<ListChoiceTemplatesError>> {
+    let uri_str = format!("{}/choice-templates", configuration.base_path);
+    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
+
+    if let Some(ref param_value) = params.item_id {
+        req_builder = req_builder.query(&[("item_id", &param_value.to_string())]);
+    }
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::TemplateOffer&gt;`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `Vec&lt;models::TemplateOffer&gt;`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<ListChoiceTemplatesError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn list_choices(
+    configuration: &configuration::Configuration,
+    params: ListChoicesParams,
+) -> Result<Vec<models::ChoiceSummary>, Error<ListChoicesError>> {
+    let uri_str = format!("{}/choices", configuration.base_path);
+    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
+
+    if let Some(ref param_value) = params.org_id {
+        req_builder = req_builder.query(&[("org_id", &param_value.to_string())]);
+    }
+    if let Some(ref param_value) = params.item_id {
+        req_builder = req_builder.query(&[("item_id", &param_value.to_string())]);
+    }
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::ChoiceSummary&gt;`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `Vec&lt;models::ChoiceSummary&gt;`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<ListChoicesError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
 pub async fn list_combined_categories(
     configuration: &configuration::Configuration,
     params: ListCombinedCategoriesParams,
@@ -5694,6 +6054,55 @@ pub async fn patch_rule(
     }
 }
 
+pub async fn preview_choice(
+    configuration: &configuration::Configuration,
+    params: PreviewChoiceParams,
+) -> Result<models::ChoicePreview, Error<PreviewChoiceError>> {
+    let uri_str = format!("{}/choices/preview", configuration.base_path);
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::POST, &uri_str);
+
+    if let Some(ref param_value) = params.lang {
+        req_builder = req_builder.query(&[("lang", &param_value.to_string())]);
+    }
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+    req_builder = req_builder.json(&params.choice_doc);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::ChoicePreview`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::ChoicePreview`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<PreviewChoiceError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
 pub async fn preview_menu_item(
     configuration: &configuration::Configuration,
     params: PreviewMenuItemParams,
@@ -5907,6 +6316,54 @@ pub async fn put_branch_dose_stops(
     } else {
         let content = resp.text().await?;
         let entity: Option<PutBranchDoseStopsError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn put_choice(
+    configuration: &configuration::Configuration,
+    params: PutChoiceParams,
+) -> Result<models::ChoiceDoc, Error<PutChoiceError>> {
+    let uri_str = format!(
+        "{}/choices/{id}",
+        configuration.base_path,
+        id = crate::apis::urlencode(params.id)
+    );
+    let mut req_builder = configuration.client.request(reqwest::Method::PUT, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+    req_builder = req_builder.json(&params.choice_doc);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::ChoiceDoc`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::ChoiceDoc`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<PutChoiceError> = serde_json::from_str(&content).ok();
         Err(Error::ResponseError(ResponseContent {
             status,
             content,

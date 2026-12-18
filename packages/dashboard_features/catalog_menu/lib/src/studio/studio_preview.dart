@@ -244,6 +244,7 @@ class _StudioPreviewPanelState extends ConsumerState<StudioPreviewPanel> {
                     decimal: true,
                   ),
                   inputFormatters: [
+                    dashLatinDigits,
                     FilteringTextInputFormatter.allow(RegExp('[0-9.]')),
                   ],
                   onChanged: (v) => _dial(dial, v),

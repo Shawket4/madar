@@ -325,6 +325,9 @@ pub(crate) const K_LAST_FULL: &str = "sync:last_full_at:";
 /// The types the branch's last complete snapshot listed (a mirror built from a
 /// type the server does not send yet must not overwrite the legacy fetch).
 pub(crate) const K_TYPES: &str = "sync:types:";
+/// `[[type, id], …]` rows whose local data was kept over a newer server
+/// version while an op held them (A3), per branch: healed once unheld.
+const K_HEAL: &str = "sync:heal:";
 /// The ledger retention (hours) the server last advertised for this branch
 /// (sync protocol v2, `ledger_retention_hours`). Absent = the server has not
 /// said (an older server, or one that answers v1 only).
@@ -444,6 +447,12 @@ pub(crate) fn branch_settings_row(store: &Store, branch_id: &str) -> Option<serd
         .ok()
         .flatten()
         .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok())
+}
+
+/// Should the till refetch its `branch_settings` row once this run: the row is
+/// cached but lacks `kitchen_chit_print`, and no refetch was tried yet.
+pub(crate) fn needs_branch_settings_refetch(row: Option<&serde_json::Value>, tried: bool) -> bool {
+    !tried && row.is_some_and(|r| r.get("kitchen_chit_print").is_none())
 }
 
 /// A field of the branch's settings row, when the server sends it (an older
@@ -637,7 +646,7 @@ fn row_seq(tx: &rusqlite::Connection, branch: &str, ty: &str, id: &str) -> CoreR
         .optional()?)
 }
 
-fn upsert_row(
+pub(crate) fn upsert_row(
     tx: &rusqlite::Connection,
     branch: &str,
     ty: &str,
@@ -662,19 +671,75 @@ fn upsert_row(
         // A3: keep local data, advance the seq only when a row exists.
         if cur.is_some() {
             tx.execute(
-                "UPDATE sync_rows SET seq=?4 WHERE branch_id=?1 AND type=?2 AND id=?3",
+                "UPDATE sync_rows SET seq=?4, srv_seq=NULL, srv_data=NULL WHERE branch_id=?1 AND type=?2 AND id=?3",
                 rusqlite::params![branch, ty, id, seq],
             )?;
+            // The checksum is `id:seq`, so with the server's seq taken the
+            // kept data would never be compared again (SYNC-U4): remember
+            // the row, and heal it once its op is gone (`release_held_over`).
+            if !is_ledger(ty) {
+                note_held_over(tx, branch, ty, id)?;
+            }
         }
         return Ok(false);
     }
     tx.prepare_cached(
         "INSERT INTO sync_rows(type,id,branch_id,seq,data) VALUES(?1,?2,?3,?4,?5)
-         ON CONFLICT(branch_id,type,id) DO UPDATE SET seq=excluded.seq, data=excluded.data, peer_seq=NULL",
+         ON CONFLICT(branch_id,type,id) DO UPDATE SET seq=excluded.seq, data=excluded.data, peer_seq=NULL,
+           srv_seq=NULL, srv_data=NULL",
     )?
     .execute(rusqlite::params![ty, id, branch, seq, data.to_string()])?;
     mirror_local(tx, ty, id, Some(data))?;
     Ok(true)
+}
+
+fn held_over(tx: &rusqlite::Connection, branch: &str) -> CoreResult<Vec<(String, String)>> {
+    use rusqlite::OptionalExtension;
+    let raw: Option<String> = tx
+        .query_row("SELECT v FROM kv WHERE k=?1", [format!("{K_HEAL}{branch}")], |r| r.get(0))
+        .optional()?;
+    Ok(raw.and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default())
+}
+
+fn save_held_over(tx: &rusqlite::Connection, branch: &str, rows: &[(String, String)]) -> CoreResult<()> {
+    let k = format!("{K_HEAL}{branch}");
+    if rows.is_empty() {
+        tx.execute("DELETE FROM kv WHERE k=?1", [k])?;
+        return Ok(());
+    }
+    put_kv(tx, &k, &serde_json::to_string(rows)?)
+}
+
+fn note_held_over(tx: &rusqlite::Connection, branch: &str, ty: &str, id: &str) -> CoreResult<()> {
+    let mut rows = held_over(tx, branch)?;
+    if !rows.iter().any(|(t, i)| t == ty && i == id) {
+        rows.push((ty.to_string(), id.to_string()));
+        save_held_over(tx, branch, &rows)?;
+    }
+    Ok(())
+}
+
+/// Rows kept local over the server's version whose op has left the queue
+/// (acked, discarded) drop back to seq 0: this pull's checksum then differs
+/// and the type is re-fetched ONCE, landing the server's version (SYNC-U4).
+/// A row still held stays remembered, so nothing re-fetches over and over
+/// while its op waits (or sits dead).
+fn release_held_over(tx: &rusqlite::Connection, branch: &str, is_prot: &dyn Fn(&str, &str) -> bool) -> CoreResult<()> {
+    let rows = held_over(tx, branch)?;
+    if rows.is_empty() {
+        return Ok(());
+    }
+    let (still, freed): (Vec<_>, Vec<_>) = rows.into_iter().partition(|(t, i)| is_prot(t, i));
+    if freed.is_empty() {
+        return Ok(());
+    }
+    for (ty, id) in &freed {
+        tx.execute(
+            "UPDATE sync_rows SET seq=0 WHERE branch_id=?1 AND type=?2 AND id=?3",
+            rusqlite::params![branch, ty, id],
+        )?;
+    }
+    save_held_over(tx, branch, &still)
 }
 
 /// A feed type that is ALSO kept in a typed local table gets written there in
@@ -812,6 +877,7 @@ pub(crate) fn apply_page_with(
     store.with_tx_touch(|tx, touched| {
         let mut n = 0u32;
         let is_prot = |ty: &str, id: &str| protected.contains(&(ty.to_string(), id.to_string()));
+        release_held_over(tx, branch, &is_prot)?;
         let next = resp.next.flatten();
         let types = resp.types.clone().unwrap_or_default();
         let stream_window_from = stream_window(tx, branch)?;
@@ -1429,6 +1495,24 @@ impl MadarCore {
                     ),
                 );
             }
+            // A till that just upgraded holds a cached settings row from before
+            // the server sent it `kitchen_chit_print` (the key rides only to
+            // clients new enough), and the (id, seq) checksums never notice. Ask
+            // for that one type once per run; whatever happens, the pull is fine.
+            let cached = branch_settings_row(&self.store, &branch);
+            if needs_branch_settings_refetch(cached.as_ref(), !self.branch_fills.first_settings_refetch()) {
+                let refetched: Result<u32, CoreError> = async {
+                    let body = self.post_pull(None, &branch, Some(vec!["branch_settings".to_string()]), None).await?;
+                    let (fix, fix_raw) = decode_pull(&body)?;
+                    let protected = protected_rows(&self.store);
+                    apply_page_with(&self.store, &branch, &fix, fix_raw.as_ref(), &protected, false, None, &mut |_| Ok(()))
+                }
+                .await;
+                match refetched {
+                    Ok(n) => applied += n,
+                    Err(e) => crate::obs::capture_bg_warning("sync.settings_refetch", format!("branch_settings refetch failed: {e}")),
+                }
+            }
             self.store
                 .kv_put(&format!("{K_LAST_OK}{branch}"), &madar_time::OffsetDateTime::now_utc().rfc3339())?;
             // Cloud wins: a LAN peer's row the feed should have confirmed by now
@@ -1436,12 +1520,16 @@ impl MadarCore {
             let cursor = self.store.kv_get(&format!("{K_NEXT}{branch}"))?.and_then(|v| v.parse::<i64>().ok()).unwrap_or(0);
             let purged = self.store.with_tx_touch(|tx, touched| {
                 let k = crate::lan_sync::purge_unconfirmed(tx, &branch, cursor)?;
+                crate::lan_sync::reset_after_pull(tx, &branch)?;
                 if k > 0 {
                     touched.push(crate::changes::ALL);
                 }
                 Ok(k)
             })?;
             applied += purged;
+            // A LAN copy the server accepted the op for and made no ticket
+            // (the feed is past its ack): withdrawn (review N10).
+            self.settle_kitchen_watches();
             self.project_pull_mirrors(&branch);
             // A grant change re-emits the person's teller row: keep the live
             // session's capabilities equal to the feed's (no-op when unchanged
@@ -2311,6 +2399,46 @@ mod tests {
         assert_eq!((seq, data["v"].as_i64()), (21, Some(1)));
     }
 
+    /// SYNC-U4: a protected row keeps its local data and takes the server's
+    /// seq, and the checksum is `id:seq`, so once its op left the queue the
+    /// till never saw the server's (different) version until the row changed
+    /// again. Now the first pull after the op is gone makes the checksum
+    /// differ, and the type's re-fetch lands the server's version. While the
+    /// op is still queued (or dead) nothing re-fetches over and over.
+    #[test]
+    fn a_protected_row_heals_once_its_op_is_gone() {
+        // A bill (a plain A3 state type). A customer row takes another path:
+        // `customer_sync` makes the feed row its base and lays the queued
+        // edits over it, so it never keeps stale local data to heal.
+        let store = Store::open("").unwrap();
+        let ty = vec!["open_ticket".to_string()];
+        let server: Checksums =
+            [("open_ticket".to_string(), TypeChecksum { count: 1, checksum: checksum_of(&[(uid("t1"), 21)]) })].into();
+        apply_page(&store, B, &incr(3, vec![change(3, "open_ticket", "t1", "upsert", 1)]), &Protected::new(), true).unwrap();
+        let mut prot = Protected::new();
+        prot.insert(("open_ticket".into(), uid("t1")));
+        // The server's version (merged elsewhere: v 9) while the op is queued.
+        apply_page(&store, B, &incr(21, vec![change(21, "open_ticket", "t1", "upsert", 9)]), &prot, true).unwrap();
+        assert_eq!(row(&store, "open_ticket", "t1").unwrap().1["v"], 1, "local data kept while protected");
+        apply_page(&store, B, &incr(22, vec![]), &prot, true).unwrap();
+        assert!(
+            mismatched_types(&server, &local_checksums(&store, B, &ty)).is_empty(),
+            "no re-fetch loop while the op is still queued"
+        );
+        // The op leaves the queue; the next pull brings nothing for the row.
+        apply_page(&store, B, &incr(23, vec![]), &Protected::new(), true).unwrap();
+        let mismatch = mismatched_types(&server, &local_checksums(&store, B, &ty));
+        assert_eq!(mismatch, ty, "the checksum now asks for the server's version");
+        let fix = full(&["open_ticket"], vec![("open_ticket", serde_json::json!({"id": "t1", "seq": 21, "v": 9}))], 23);
+        apply_page(&store, B, &fix, &Protected::new(), false).unwrap();
+        let (seq, data) = row(&store, "open_ticket", "t1").unwrap();
+        assert_eq!((seq, data["v"].as_i64()), (21, Some(9)), "healed to the server's version");
+        assert!(mismatched_types(&server, &local_checksums(&store, B, &ty)).is_empty());
+        // Healed once: the next pull does not ask again.
+        apply_page(&store, B, &incr(24, vec![]), &Protected::new(), true).unwrap();
+        assert!(mismatched_types(&server, &local_checksums(&store, B, &ty)).is_empty());
+    }
+
     #[test]
     fn full_replace_deletes_server_rows_missing_from_snapshot() {
         let store = Store::open("").unwrap();
@@ -2362,6 +2490,16 @@ mod tests {
         apply_page(&store, B, &fix, &Protected::new(), false).unwrap();
         assert_eq!(cursor(&store).as_deref(), Some("7"));
         assert!(row(&store, "menu_item", "a").is_none() && row(&store, "menu_item", "b").is_some());
+    }
+
+    #[test]
+    fn a_settings_row_without_the_chit_key_is_refetched_once() {
+        let old = serde_json::json!({"id": B, "kitchen_routing_effective": "till"});
+        let new = serde_json::json!({"id": B, "kitchen_chit_print": "on_tap"});
+        assert!(needs_branch_settings_refetch(Some(&old), false));
+        assert!(!needs_branch_settings_refetch(Some(&old), true), "once per run");
+        assert!(!needs_branch_settings_refetch(Some(&new), false), "the key is there");
+        assert!(!needs_branch_settings_refetch(None, false), "no cached row: the pull brings it");
     }
 
     #[test]

@@ -12,7 +12,7 @@ library;
 import 'dart:async';
 
 import 'package:collection/collection.dart';
-import 'package:dashboard_api/dashboard_api.dart' hide Column;
+import 'package:dashboard_api/dashboard_api.dart' hide Column, Problem;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/shell.dart' show DashLeaveGuard;
 import 'package:dashboard_kit/dashboard_kit.dart';
@@ -300,10 +300,14 @@ class _BranchBuilderState extends ConsumerState<BranchBuilder> {
       screenA: t('builder.names.hotScreen'),
       screenB: t('builder.names.coldScreen'),
     );
+    // A new setup keeps the branch's rule for when chits print.
     _draft.replace(
       planForSetup(setup, names, [
         for (final c in view.categories) c.id,
-      ], newPieceId),
+      ], newPieceId).copyWith(
+        kitchenChitPrint: () => _plan.kitchenChitPrint,
+        orgKitchenChitPrint: _plan.orgKitchenChitPrint,
+      ),
     );
     setState(() {
       _editable = true;
@@ -312,7 +316,10 @@ class _BranchBuilderState extends ConsumerState<BranchBuilder> {
   }
 
   void _loadVersion(PlanVersionView v, BranchPlanView view) {
-    final earlier = fromWire(v.plan);
+    // An earlier version never held the chit rule: it stays as it is now.
+    final earlier = fromWire(
+      v.plan,
+    ).copyWith(kitchenChitPrint: () => _plan.kitchenChitPrint);
     final registered = {for (final d in view.devices) d.id};
     final live = {for (final c in view.categories) c.id};
     // A device retired since can't fill a place again, nor can a deleted
@@ -394,10 +401,13 @@ class _BranchBuilderState extends ConsumerState<BranchBuilder> {
     _saving.value = true;
     try {
       final view = await api.branchPlan.savePlan(
-        body: SavePlanRequest(
+        body: SavePlanBody(
           branchId: _branch,
           expectedVersion: base,
           plan: toWire(plan),
+          kitchenChitPrint: plan.kitchenChitPrint,
+          // Only a rule the person changed: absent keeps the server's.
+          sendRule: plan.kitchenChitPrint != _draft.basePlan?.kitchenChitPrint,
         ),
       );
       cache.write(view);
@@ -405,7 +415,7 @@ class _BranchBuilderState extends ConsumerState<BranchBuilder> {
       // kitchen pages read the same rows.
       bus.invalidate(const [BranchPlanPaths.versions, BranchPlanPaths.kitchen]);
       if (!mounted) return;
-      _draft.adopt(fromWire(view.plan), view.version);
+      _draft.adopt(fromView(view), view.version);
       _closeReview();
       DashToast.success(context, t('builder.saved'));
     } on Object catch (e) {
@@ -541,7 +551,7 @@ class _BranchBuilderState extends ConsumerState<BranchBuilder> {
   BuilderPlan _savedOf(BranchPlanView view) {
     final t = ref.read(tProvider);
     final plan = localizeServerNames(
-      fromWire(view.plan),
+      fromView(view),
       t('builder.kind.receiptPrinter'),
       (section) =>
           t('builder.names.sectionPrinter', args: {'section': section}),

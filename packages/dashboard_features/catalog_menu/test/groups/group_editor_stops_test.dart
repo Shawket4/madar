@@ -475,4 +475,20 @@ void main() {
       expect(find.byKey(const ValueKey('dose-preset-sugar')), findsOneWidget);
     });
   });
+
+  testWidgets('M0 the sugar preset: only on a new dose or a teaspoon one', (
+    tester,
+  ) async {
+    await openSweetness(tester, seeded: sugarServer());
+    expect(find.byKey(const ValueKey('dose-preset-sugar')), findsOneWidget);
+  });
+
+  testWidgets('M0 a stored dose in grams has no sugar preset', (tester) async {
+    final s = sugarServer();
+    s.db[MenuTables.groups].update(sweetnessId, {
+      'amount': {...storedRule(s.db), 'unit': 'g'},
+    });
+    await openSweetness(tester, seeded: s);
+    expect(find.byKey(const ValueKey('dose-preset-sugar')), findsNothing);
+  });
 }

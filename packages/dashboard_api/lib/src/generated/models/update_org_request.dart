@@ -8,6 +8,7 @@ class UpdateOrgRequest {
     this.currencyCode,
     this.customBranding,
     this.isActive,
+    this.kitchenChitPrint,
     this.logoUrl,
     this.maxWarehouses,
     this.modules,
@@ -37,6 +38,11 @@ class UpdateOrgRequest {
           'UpdateOrgRequest.custom_branding',
         ),
         isActive: decBoolN(json['is_active'], 'UpdateOrgRequest.is_active'),
+        kitchenChitPrint: decEnumN(
+          json['kitchen_chit_print'],
+          'UpdateOrgRequest.kitchen_chit_print',
+          KitchenChitPrint.fromJson,
+        ),
         logoUrl: decStringN(json['logo_url'], 'UpdateOrgRequest.logo_url'),
         maxWarehouses: decIntN(
           json['max_warehouses'],
@@ -92,6 +98,8 @@ class UpdateOrgRequest {
   final bool? customBranding;
 
   final bool? isActive;
+
+  final KitchenChitPrint? kitchenChitPrint;
 
   /// `null` clears the logo; absent leaves it unchanged. To set a new
   /// logo, use `PUT /orgs/{id}/logo` (multipart) instead — JSON updates
@@ -151,6 +159,9 @@ class UpdateOrgRequest {
       'custom_branding': customBranding,
     if (isActive != null || explicitNulls.contains('is_active'))
       'is_active': isActive,
+    if (kitchenChitPrint != null ||
+        explicitNulls.contains('kitchen_chit_print'))
+      'kitchen_chit_print': kitchenChitPrint?.toJson(),
     if (logoUrl != null || explicitNulls.contains('logo_url'))
       'logo_url': logoUrl,
     if (maxWarehouses != null || explicitNulls.contains('max_warehouses'))

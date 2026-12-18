@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SetTicketCustomerResponse {
-    /// False when nothing was written: unknown customer, unknown or voided bill.
+    /// False when nothing was written: unknown customer, unknown or voided bill, or a settled sale that earned for a member and the pick names someone else (the sale keeps its member; `customer_id` names them).
     #[serde(rename = "applied")]
     pub applied: bool,
     /// What the bill now says, after the merge chain: the survivor of a merged id, `null` when the customer was taken off, and the PREVIOUS value when the id was unknown (the pick is dropped, the bill is untouched).

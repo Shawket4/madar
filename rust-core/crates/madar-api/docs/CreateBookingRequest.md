@@ -5,6 +5,7 @@
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **branch_id** | **uuid::Uuid** |  | 
+**client_ref** | Option<**uuid::Uuid**> | Client-minted idempotency key (sweep T4): the same save sent again with it is answered with the first answer, never recorded twice. | [optional]
 **duration_minutes** | Option<**i32**> | Defaults to the branch's `default_duration_minutes`. | [optional]
 **force** | Option<**bool**> | Create even when no table fits (the booking shows as \"needs a table\"). | [optional]
 **guest_name** | **String** |  | 

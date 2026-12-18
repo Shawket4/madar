@@ -31,6 +31,7 @@ docs/AiChatKindOneOf2.md
 docs/AiChatRequest.md
 docs/AiChatResponse.md
 docs/AllowList.md
+docs/AmountRule.md
 docs/AnalyticsOrder.md
 docs/AnalyticsPayment.md
 docs/AnalyticsResponse.md
@@ -95,6 +96,7 @@ docs/BranchPlanApi.md
 docs/BranchPlanView.md
 docs/BranchRules.md
 docs/BranchSalesReport.md
+docs/BranchSetting.md
 docs/BranchSettingsInput.md
 docs/BranchSizeOverride.md
 docs/BranchSizeOverrideInput.md
@@ -171,6 +173,12 @@ docs/ChatFrameOneOf5.md
 docs/CheckInRequest.md
 docs/CheckLevel.md
 docs/CheckOutRequest.md
+docs/ChoiceDoc.md
+docs/ChoiceFacts.md
+docs/ChoiceKind.md
+docs/ChoiceOption.md
+docs/ChoicePreview.md
+docs/ChoiceSummary.md
 docs/ClaimDecision.md
 docs/ClearTableRequest.md
 docs/ClientSeen.md
@@ -229,6 +237,7 @@ docs/CreateBookingRequest.md
 docs/CreateBranchRequest.md
 docs/CreateCatalogItemRequest.md
 docs/CreateCategoryRequest.md
+docs/CreateChoiceRequest.md
 docs/CreateCombinedCategoryRequest.md
 docs/CreateCredentialRequest.md
 docs/CreateCustomerRequest.md
@@ -353,6 +362,7 @@ docs/ElsewhereShift.md
 docs/Employee.md
 docs/EmptyStyle.md
 docs/ErrorBody.md
+docs/ErrorCode.md
 docs/ExpenseAdvance.md
 docs/ExpenseAdvanceRow.md
 docs/ExplainStep.md
@@ -434,6 +444,7 @@ docs/JoinInfo.md
 docs/JoinInput.md
 docs/JoinResult.md
 docs/KitchenApi.md
+docs/KitchenChitPrint.md
 docs/KitchenComboTag.md
 docs/KitchenLine.md
 docs/KitchenStation.md
@@ -452,6 +463,7 @@ docs/LedgerEntry.md
 docs/LedgerTotals.md
 docs/LedgerWindow.md
 docs/LegacyTill.md
+docs/Level.md
 docs/LiabilityTrend.md
 docs/LiabilityTrendPoint.md
 docs/Limits.md
@@ -551,6 +563,7 @@ docs/OpenTicketItemView.md
 docs/OpenTicketView.md
 docs/OpenTicketsApi.md
 docs/OpenTillRequest.md
+docs/OptionPrice.md
 docs/OptionRecipeLineInput.md
 docs/OptionalField.md
 docs/Order.md
@@ -639,9 +652,11 @@ docs/PeriodStatusRequest.md
 docs/Permission.md
 docs/PermissionMatrix.md
 docs/PermissionsApi.md
+docs/PickRule.md
 docs/PinSuggestion.md
 docs/PingRequest.md
 docs/PingResult.md
+docs/Place.md
 docs/PlanBranch.md
 docs/PlanCategory.md
 docs/PlanDevice.md
@@ -670,6 +685,7 @@ docs/PreviewAddonInput.md
 docs/PreviewBalance.md
 docs/PreviewCost.md
 docs/PreviewDeduction.md
+docs/PreviewDial.md
 docs/PreviewDose.md
 docs/PreviewIngredient.md
 docs/PreviewOptionPrice.md
@@ -677,6 +693,9 @@ docs/PreviewPrice.md
 docs/PreviewRecipeRequest.md
 docs/PreviewRequest.md
 docs/PreviewResponse.md
+docs/PreviewRow.md
+docs/PreviewSheet.md
+docs/PreviewSheets.md
 docs/PriceOverrideOut.md
 docs/PriceOverrideRequest.md
 docs/PrintAlign.md
@@ -690,6 +709,7 @@ docs/PrintStat.md
 docs/PrintTable.md
 docs/PrinterBrand.md
 docs/PrivacyAccepted.md
+docs/Problem.md
 docs/ProcessingGroupRef.md
 docs/ProvisionBranch.md
 docs/ProvisionOrgRequest.md
@@ -785,6 +805,7 @@ docs/RecipeCardRow.md
 docs/RecipeCardSize.md
 docs/RecipeCardStep.md
 docs/RecipeCostResult.md
+docs/RecipeLine.md
 docs/RecipeLineInput.md
 docs/RecipeLineOut.md
 docs/RecipeLinkInfo.md
@@ -863,6 +884,7 @@ docs/RuleOneOf6.md
 docs/RuleOneOf7.md
 docs/SalaryAdvance.md
 docs/SalaryAdvanceRow.md
+docs/SaleRecord.md
 docs/SaleWindow.md
 docs/SaveLayoutRequest.md
 docs/SavePlanRequest.md
@@ -915,6 +937,7 @@ docs/SizeCostOut.md
 docs/SizeInput.md
 docs/SizeOut.md
 docs/SizeOverrideOut.md
+docs/SizeSetting.md
 docs/SizeSurcharge.md
 docs/SkuCost.md
 docs/SlotAvailability.md
@@ -947,8 +970,12 @@ docs/StationRoutes.md
 docs/StatsDay.md
 docs/StatsTrack.md
 docs/StatusInput.md
+docs/Step.md
+docs/StockEffect.md
 docs/StockMovement.md
 docs/StockRow.md
+docs/StockRule.md
+docs/StockSampleLine.md
 docs/StockTransfer.md
 docs/StockTransferLine.md
 docs/Stocktake.md
@@ -989,6 +1016,8 @@ docs/TaxPolicyPublic.md
 docs/TaxReport.md
 docs/TeamPresence.md
 docs/TellerStats.md
+docs/TemplateKey.md
+docs/TemplateOffer.md
 docs/TextAlign.md
 docs/TextSize.md
 docs/TicketBill.md
@@ -1028,6 +1057,7 @@ docs/Transform.md
 docs/TypeChecksum.md
 docs/UnregisterPushDevice.md
 docs/UnsettledPeriod.md
+docs/Untouched.md
 docs/UpdateAddonItemRequest.md
 docs/UpdateAddonSlotRequest.md
 docs/UpdateBookingRequest.md
@@ -1064,6 +1094,7 @@ docs/UpsertPermissionRequest.md
 docs/UpsertRolePermissionRequest.md
 docs/UpsertSizeRequest.md
 docs/UpsertWorkShiftRequest.md
+docs/UsedOn.md
 docs/UserAccess.md
 docs/UserAllowList.md
 docs/UserBranch.md
@@ -1185,6 +1216,7 @@ src/models/ai_chat_kind_one_of_2.rs
 src/models/ai_chat_request.rs
 src/models/ai_chat_response.rs
 src/models/allow_list.rs
+src/models/amount_rule.rs
 src/models/analytics_order.rs
 src/models/analytics_payment.rs
 src/models/analytics_response.rs
@@ -1243,6 +1275,7 @@ src/models/branch_plan.rs
 src/models/branch_plan_view.rs
 src/models/branch_rules.rs
 src/models/branch_sales_report.rs
+src/models/branch_setting.rs
 src/models/branch_settings_input.rs
 src/models/branch_size_override.rs
 src/models/branch_size_override_input.rs
@@ -1318,6 +1351,12 @@ src/models/chat_frame_one_of_5.rs
 src/models/check_in_request.rs
 src/models/check_level.rs
 src/models/check_out_request.rs
+src/models/choice_doc.rs
+src/models/choice_facts.rs
+src/models/choice_kind.rs
+src/models/choice_option.rs
+src/models/choice_preview.rs
+src/models/choice_summary.rs
 src/models/claim_decision.rs
 src/models/clear_table_request.rs
 src/models/client_seen.rs
@@ -1375,6 +1414,7 @@ src/models/create_booking_request.rs
 src/models/create_branch_request.rs
 src/models/create_catalog_item_request.rs
 src/models/create_category_request.rs
+src/models/create_choice_request.rs
 src/models/create_combined_category_request.rs
 src/models/create_credential_request.rs
 src/models/create_customer_request.rs
@@ -1493,6 +1533,7 @@ src/models/elsewhere_shift.rs
 src/models/employee.rs
 src/models/empty_style.rs
 src/models/error_body.rs
+src/models/error_code.rs
 src/models/expense_advance.rs
 src/models/expense_advance_row.rs
 src/models/explain_step.rs
@@ -1567,6 +1608,7 @@ src/models/item_size.rs
 src/models/join_info.rs
 src/models/join_input.rs
 src/models/join_result.rs
+src/models/kitchen_chit_print.rs
 src/models/kitchen_combo_tag.rs
 src/models/kitchen_line.rs
 src/models/kitchen_station.rs
@@ -1585,6 +1627,7 @@ src/models/ledger_entry.rs
 src/models/ledger_totals.rs
 src/models/ledger_window.rs
 src/models/legacy_till.rs
+src/models/level.rs
 src/models/liability_trend.rs
 src/models/liability_trend_point.rs
 src/models/limits.rs
@@ -1680,6 +1723,7 @@ src/models/open_shift_request.rs
 src/models/open_ticket_item_view.rs
 src/models/open_ticket_view.rs
 src/models/open_till_request.rs
+src/models/option_price.rs
 src/models/option_recipe_line_input.rs
 src/models/optional_field.rs
 src/models/order.rs
@@ -1761,9 +1805,11 @@ src/models/period_preset.rs
 src/models/period_status_request.rs
 src/models/permission.rs
 src/models/permission_matrix.rs
+src/models/pick_rule.rs
 src/models/pin_suggestion.rs
 src/models/ping_request.rs
 src/models/ping_result.rs
+src/models/place.rs
 src/models/plan_branch.rs
 src/models/plan_category.rs
 src/models/plan_device.rs
@@ -1792,6 +1838,7 @@ src/models/preview_addon_input.rs
 src/models/preview_balance.rs
 src/models/preview_cost.rs
 src/models/preview_deduction.rs
+src/models/preview_dial.rs
 src/models/preview_dose.rs
 src/models/preview_ingredient.rs
 src/models/preview_option_price.rs
@@ -1799,6 +1846,9 @@ src/models/preview_price.rs
 src/models/preview_recipe_request.rs
 src/models/preview_request.rs
 src/models/preview_response.rs
+src/models/preview_row.rs
+src/models/preview_sheet.rs
+src/models/preview_sheets.rs
 src/models/price_override_out.rs
 src/models/price_override_request.rs
 src/models/print_align.rs
@@ -1812,6 +1862,7 @@ src/models/print_stat.rs
 src/models/print_table.rs
 src/models/printer_brand.rs
 src/models/privacy_accepted.rs
+src/models/problem.rs
 src/models/processing_group_ref.rs
 src/models/provision_branch.rs
 src/models/provision_org_request.rs
@@ -1902,6 +1953,7 @@ src/models/recipe_card_row.rs
 src/models/recipe_card_size.rs
 src/models/recipe_card_step.rs
 src/models/recipe_cost_result.rs
+src/models/recipe_line.rs
 src/models/recipe_line_input.rs
 src/models/recipe_line_out.rs
 src/models/recipe_link_info.rs
@@ -1976,6 +2028,7 @@ src/models/rule_one_of_6.rs
 src/models/rule_one_of_7.rs
 src/models/salary_advance.rs
 src/models/salary_advance_row.rs
+src/models/sale_record.rs
 src/models/sale_window.rs
 src/models/save_layout_request.rs
 src/models/save_plan_request.rs
@@ -2026,6 +2079,7 @@ src/models/size_cost_out.rs
 src/models/size_input.rs
 src/models/size_out.rs
 src/models/size_override_out.rs
+src/models/size_setting.rs
 src/models/size_surcharge.rs
 src/models/sku_cost.rs
 src/models/slot_availability.rs
@@ -2055,8 +2109,12 @@ src/models/station_routes.rs
 src/models/stats_day.rs
 src/models/stats_track.rs
 src/models/status_input.rs
+src/models/step.rs
+src/models/stock_effect.rs
 src/models/stock_movement.rs
 src/models/stock_row.rs
+src/models/stock_rule.rs
+src/models/stock_sample_line.rs
 src/models/stock_transfer.rs
 src/models/stock_transfer_line.rs
 src/models/stocktake.rs
@@ -2095,6 +2153,8 @@ src/models/tax_policy_public.rs
 src/models/tax_report.rs
 src/models/team_presence.rs
 src/models/teller_stats.rs
+src/models/template_key.rs
+src/models/template_offer.rs
 src/models/text_align.rs
 src/models/text_size.rs
 src/models/ticket_bill.rs
@@ -2133,6 +2193,7 @@ src/models/transform.rs
 src/models/type_checksum.rs
 src/models/unregister_push_device.rs
 src/models/unsettled_period.rs
+src/models/untouched.rs
 src/models/update_addon_item_request.rs
 src/models/update_addon_slot_request.rs
 src/models/update_booking_request.rs
@@ -2168,6 +2229,7 @@ src/models/upsert_permission_request.rs
 src/models/upsert_role_permission_request.rs
 src/models/upsert_size_request.rs
 src/models/upsert_work_shift_request.rs
+src/models/used_on.rs
 src/models/user_access.rs
 src/models/user_allow_list.rs
 src/models/user_branch.rs

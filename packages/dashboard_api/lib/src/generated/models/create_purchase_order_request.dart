@@ -5,6 +5,7 @@ part of '../models.dart';
 @immutable
 class CreatePurchaseOrderRequest {
   const CreatePurchaseOrderRequest({
+    this.clientRef,
     this.expectedAt,
     required this.lines,
     this.note,
@@ -15,6 +16,10 @@ class CreatePurchaseOrderRequest {
 
   factory CreatePurchaseOrderRequest.fromJson(Map<String, Object?> json) =>
       CreatePurchaseOrderRequest(
+        clientRef: decStringN(
+          json['client_ref'],
+          'CreatePurchaseOrderRequest.client_ref',
+        ),
         expectedAt: decDateTimeN(
           json['expected_at'],
           'CreatePurchaseOrderRequest.expected_at',
@@ -39,6 +44,10 @@ class CreatePurchaseOrderRequest {
         ),
       );
 
+  /// Client-minted idempotency key (sweep T4): the same save sent again
+  /// with it is answered with the first answer, never recorded twice.
+  final String? clientRef;
+
   final DateTime? expectedAt;
 
   final List<POLineInput> lines;
@@ -54,6 +63,8 @@ class CreatePurchaseOrderRequest {
   final Set<String> explicitNulls;
 
   Map<String, Object?> toJson() => <String, Object?>{
+    if (clientRef != null || explicitNulls.contains('client_ref'))
+      'client_ref': clientRef,
     if (expectedAt != null || explicitNulls.contains('expected_at'))
       'expected_at': encDateTimeN(expectedAt),
     'lines': lines.map((e) => e.toJson()).toList(),

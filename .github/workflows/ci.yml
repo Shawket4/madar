@@ -96,6 +96,11 @@ jobs:
       - name: Pub get
         run: dart pub get
 
+      # The release uploads to downloads.madar-pos.cloud never resume a cut file
+      # under its real name (sweep 2026-12, ADMW-W2-10).
+      - name: Release uploads are whole-file
+        run: tool/check_release_uploads.sh
+
       - name: Analyze
         run: flutter analyze .
 

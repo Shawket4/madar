@@ -134,7 +134,10 @@ pub(crate) fn for_day(conn: &Connection, branch_id: &str, business_date: &str) -
                 id: s(&v, "id").unwrap_or("").to_string(),
                 item_name: s(&v, "item_name").unwrap_or("").to_string(),
                 size_label: s(&v, "size_label").map(str::to_string),
-                quantity: v.get("quantity").and_then(Value::as_i64).unwrap_or(1) as i32,
+                // A view row: saturate rather than wrap (no error to return here).
+                quantity: crate::till::saturating_i32(
+                    v.get("quantity").and_then(Value::as_i64).unwrap_or(1),
+                ),
                 note: s(&v, "note").unwrap_or("").to_string(),
                 overspent: v.get("overspent").and_then(Value::as_bool).unwrap_or(false),
                 recorded_at: s(&v, "recorded_at").unwrap_or("").to_string(),

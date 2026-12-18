@@ -1,0 +1,8 @@
+{
+  "notes": {
+    "en": "Kitchen tickets print automatically after the customer's receipt; turn it off for the business or a branch. A new step-by-step choices editor with ready-made templates and a preview. Press any cut-off text to read it in full. Saving never makes a duplicate when the connection drops. Clearer words across the app, and many fixes.",
+    "ar": "تذاكر المطبخ بقت بتتطبع لوحدها بعد إيصال العميل؛ تقدر تقفلها للشركة أو لفرع. محرر اختيارات جديد خطوة بخطوة، فيه قوالب جاهزة ومعاينة. اضغط على أي كلام مقطوع عشان تقراه كامل. الحفظ مش بيكرر حاجة لما النت يقطع. كلام أوضح في التطبيق كله، وتصليحات كتير."
+  },
+  "min_supported_version": null,
+  "mandatory": false
+}

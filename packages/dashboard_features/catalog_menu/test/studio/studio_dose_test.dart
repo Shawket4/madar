@@ -107,6 +107,25 @@ void main() {
     expect(inStudio(find.byType(DoseBadge)), findsNothing);
   });
 
+  testWidgets('M0 a dose group hides Required, Min and Max', (tester) async {
+    final h = await pumpStudio(
+      tester,
+      key: 'frappe',
+      seeded: withDoses([toppings]),
+    );
+    await show(tester, block(toppings));
+    final card = find.byKey(ValueKey('studio-group-$toppings'));
+    for (final k in ['required', 'min', 'max']) {
+      expect(
+        find.descendant(
+          of: card,
+          matching: find.bySemanticsLabel(h.t('menu.studio.modifiers.$k')),
+        ),
+        findsNothing,
+      );
+    }
+  });
+
   testWidgets('DOSE-STU-002 a dose group: its mark, one field per saved '
       'size, the default as the placeholder', (tester) async {
     final h = await pumpStudio(

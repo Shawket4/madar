@@ -4,7 +4,7 @@
 
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
-**addons** | **i64** | SUM(order_item_addons.quantity) across non-voided orders in this period. | 
+**addons** | **i64** | Add-ons sold, per unit (each add-on row × its line's quantity), across non-voided orders in this period. | 
 **discount** | **i64** |  | 
 **line_items** | **i64** | SUM(order_items.quantity) across non-voided orders in this period. | 
 **orders** | **i64** |  | 

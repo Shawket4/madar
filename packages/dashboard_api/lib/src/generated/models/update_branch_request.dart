@@ -175,6 +175,9 @@ class UpdateBranchRequest {
 
   final double? taxRate;
 
+  /// Absent (or `""`) = leave the zone as it is; an IANA name = the branch's
+  /// own zone; explicit `null` = follow the organisation's zone again (sweep
+  /// FDASH-U7: `null` used to be ignored like absent, so no client sent it).
   final String? timezone;
 
   /// Wire names of optional fields to send as an explicit `null` when unset

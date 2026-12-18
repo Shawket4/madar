@@ -63,6 +63,10 @@ class MenuItemsPage extends ConsumerStatefulWidget {
 
 class _MenuItemsPageState extends ConsumerState<MenuItemsPage>
     with DashRememberedState {
+  /// One `client_ref` per pasted row across "Retry failed" (sweep T4): a
+  /// row whose answer never came is not created twice.
+  final _pasteKeys = AttemptKeys();
+
   MenuTab _tab = MenuTab.items;
   String? _category;
   RecipeFilter _recipe = RecipeFilter.all;
@@ -252,6 +256,13 @@ class _MenuItemsPageState extends ConsumerState<MenuItemsPage>
       if (categoryId == null) throw StateError(row['category'] ?? '');
       if (price == null) throw StateError(row['base_price'] ?? '');
       final desc = row['description'] ?? '';
+      final act = {
+        'org': orgId,
+        'name': row['name'] ?? '',
+        'price': price,
+        'category': categoryId,
+        'description': desc,
+      };
       await api.createMenuItem(
         body: CreateMenuItemRequest(
           orgId: orgId,
@@ -259,6 +270,7 @@ class _MenuItemsPageState extends ConsumerState<MenuItemsPage>
           basePrice: price,
           categoryId: categoryId,
           description: desc.isEmpty ? null : desc,
+          clientRef: _pasteKeys.keyFor(act),
           explicitNulls: const {'description'},
         ),
       );
@@ -539,7 +551,7 @@ class _MenuItemsPageState extends ConsumerState<MenuItemsPage>
     key: 'name',
     label: _t('common.name'),
     getValue: raw,
-    display: (context, r) => Text(
+    display: (context, r) => MadarClippedText(
       shown(r),
       maxLines: 2,
       overflow: TextOverflow.ellipsis,
@@ -574,7 +586,7 @@ class _MenuItemsPageState extends ConsumerState<MenuItemsPage>
         key: 'name',
         label: t('common.name'),
         getValue: (m) => m.name,
-        display: (context, m) => Text(
+        display: (context, m) => MadarClippedText(
           _name(m.name, m.nameTranslations),
           maxLines: 2,
           overflow: TextOverflow.ellipsis,

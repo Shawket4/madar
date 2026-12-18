@@ -2,7 +2,9 @@
 // ported case by case (inventory §8.15), plus the list badges, the seeding
 // of the editor and its validation (with the hidden-field divergence,
 // MENU-GRP-049).
-import 'package:dashboard_api/dashboard_api.dart';
+import 'package:dashboard_api/dashboard_api.dart' hide PickRule;
+import 'package:dashboard_catalog_menu/src/groups/dose_model.dart'
+    show sugarPresetOffered;
 import 'package:dashboard_catalog_menu/src/groups/group_form.dart';
 import 'package:dashboard_catalog_menu/src/groups/group_model.dart';
 import 'package:flutter/foundation.dart';
@@ -640,6 +642,26 @@ void main() {
       expect(shownName('Milk', const {'ar': 'اللبن'}, 'en'), 'Milk');
       expect(arrayMove([1, 2, 3, 4], 0, 2), [2, 3, 1, 4]);
       expect(arrayMove([1, 2, 3, 4], 3, 1), [1, 4, 2, 3]);
+    });
+  });
+
+  group('M0 sugar preset and Takes out', () {
+    test('sugar preset: a new dose, or a teaspoon unit only', () {
+      expect(sugarPresetOffered(isNew: true, unit: 'g'), isTrue);
+      expect(sugarPresetOffered(isNew: false, unit: ' TSP '), isTrue);
+      expect(sugarPresetOffered(isNew: false, unit: 'Teaspoon'), isTrue);
+      expect(
+        sugarPresetOffered(isNew: false, unit: '', unitAr: 'معلقة'),
+        isTrue,
+      );
+      expect(sugarPresetOffered(isNew: false, unit: 'ملعقة'), isTrue);
+      expect(sugarPresetOffered(isNew: false, unit: 'g'), isFalse);
+      expect(sugarPresetOffered(isNew: false, unit: ''), isFalse);
+    });
+
+    test('an option draft starts with Takes out empty', () {
+      expect(OptionDraft(key: const ValueKey('a')).removesIngredientId, '');
+      expect(GroupDraft().isActive, isTrue);
     });
   });
 }

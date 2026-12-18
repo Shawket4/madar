@@ -217,10 +217,17 @@ Future<void> pumpDashApp(
 
 /// What the one pager on screen says ("11–20 of 23", "Page 2 of 3"), without
 /// the marks that keep its figures whole in Arabic.
-String dashPagerLabel(WidgetTester tester) => tester
-    .widget<Text>(find.byKey(const ValueKey('pager-range')))
-    .data!
-    .replaceAll(RegExp('[\u2066\u2069]'), '');
+/// The label is a [MadarClippedText] (a cut label shows itself on a press);
+/// a plain [Text] is read the same way.
+String dashPagerLabel(WidgetTester tester) {
+  final label = tester.widget(find.byKey(const ValueKey('pager-range')));
+  final data = switch (label) {
+    MadarClippedText(:final data) => data,
+    Text(:final data) => data,
+    _ => null,
+  };
+  return data!.replaceAll(RegExp('[\u2066\u2069]'), '');
+}
 
 /// The pager on screen (the one under [of], when several) as "Page 2 of 5"
 /// ("Page 2" when the list cannot count its pages): what its view says,

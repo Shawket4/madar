@@ -864,6 +864,36 @@ void main() {
       await h.flushTimers();
     });
 
+    testWidgets('M0 Min above Max: an inline error, Save disabled, nothing '
+        'written; fixed, it saves', (tester) async {
+      final h = await pumpStudio(tester);
+      final card = groupCard('extras');
+      Finder count(String key) =>
+          find.descendant(of: card, matching: find.bySemanticsLabel(h.t(key)));
+      final error = find.byKey(
+        ValueKey('studio-min-over-max-${MenuSeedIds.group('extras')}'),
+      );
+      expect(error, findsNothing);
+      await h.enterText(count('menu.studio.modifiers.max'), '1');
+      await h.enterText(count('menu.studio.modifiers.min'), '3');
+      expect(error, findsOneWidget);
+      expect(
+        find.descendant(
+          of: card,
+          matching: find.text("Min can't be higher than Max."),
+        ),
+        findsOneWidget,
+      );
+      await tapSave(h);
+      expect(h.server.callsTo(groupsT, method: 'PUT'), isEmpty);
+      // A blank Max is unlimited: never "below" the Min.
+      await h.enterText(count('menu.studio.modifiers.max'), '');
+      expect(error, findsNothing);
+      await tapSave(h);
+      expect(h.server.callsTo(groupsT, method: 'PUT'), hasLength(1));
+      await h.flushTimers();
+    });
+
     testWidgets('MENU-STUDIO-082 attach: active, reusable, not attached', (
       tester,
     ) async {

@@ -7,6 +7,7 @@ Name | Type | Description | Notes
 **currency_code** | Option<**String**> |  | [optional]
 **custom_branding** | Option<**bool**> | May this organisation wear its own mark and colours on the customer's card and signup page? A paid tier, and this endpoint is already super-admin only — which is the whole reason it lives here rather than with the other branding controls an org manager can reach. | [optional]
 **is_active** | Option<**bool**> |  | [optional]
+**kitchen_chit_print** | Option<[**models::KitchenChitPrint**](KitchenChitPrint.md)> | When kitchen chits print (see [`Org`]); absent keeps it. Same path and permission as `serve_pick`. | [optional]
 **logo_url** | Option<**String**> | `null` clears the logo; absent leaves it unchanged. To set a new logo, use `PUT /orgs/{id}/logo` (multipart) instead — JSON updates only accept the clear-to-null case here. | [optional]
 **max_warehouses** | Option<**i32**> | Warehouses this org may have. `null` = unlimited; absent = unchanged. | [optional]
 **modules** | Option<**Vec<String>**> | `pos`, `dawam`: at least one (PS-2, SA-5). Super admin only, like the rest of this endpoint. | [optional]

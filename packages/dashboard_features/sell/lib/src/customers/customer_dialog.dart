@@ -46,6 +46,11 @@ class CustomerDialog extends ConsumerStatefulWidget {
 
 class _CustomerDialogState extends ConsumerState<CustomerDialog> {
   final _form = GlobalKey<FormState>();
+
+  /// A new customer's id, minted once per act: the request's idempotency key
+  /// (sweep T4). Save again after an answer that never came is that
+  /// customer (the server answers a repeated id with it), never a second one.
+  final _keys = AttemptKeys();
   final _phoneFocus = FocusNode();
   late String _name = widget.customer?.name ?? '';
   late String _phone = widget.customer?.phone ?? '';
@@ -108,11 +113,17 @@ class _CustomerDialogState extends ConsumerState<CustomerDialog> {
     setState(() => _pending = true);
     final api = ref.read(apiProvider).customers;
     final invalidate = peopleInvalidator(ref);
+    final act = {
+      'name': _name.trim(),
+      'phone': _phone.trim(),
+      'notes': _notes.trim(),
+    };
     try {
       final c = widget.customer;
       final detail = c == null
           ? await api.createCustomer(
               body: CreateCustomerRequest(
+                id: _keys.keyFor(act),
                 name: _name.trim(),
                 phone: _phone.trim().isEmpty ? null : _phone.trim(),
                 notes: _notes.trim().isEmpty ? null : _notes.trim(),
@@ -131,6 +142,7 @@ class _CustomerDialogState extends ConsumerState<CustomerDialog> {
                 notes: _notes.trim(),
               ),
             );
+      _keys.settle(act);
       invalidate();
       _toast(_editing ? t('customers.saved') : t('customers.created'));
       if (mounted) Navigator.of(context).pop(detail);

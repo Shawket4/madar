@@ -97,6 +97,9 @@ class PurchaseOrderDialog extends ConsumerStatefulWidget {
 }
 
 class _PurchaseOrderDialogState extends ConsumerState<PurchaseOrderDialog> {
+  /// One `client_ref` per order across tries (sweep T4): Save again after an
+  /// answer that never came is the same order, never a second one.
+  final _keys = AttemptKeys();
   var _nextKey = 0;
   String? _supplierId;
   DateTime? _expected;
@@ -272,6 +275,27 @@ class _PurchaseOrderDialogState extends ConsumerState<PurchaseOrderDialog> {
               f.cairoDateISO(d.year, d.month - 1, d.day, endOfDay: true),
             );
       final reference = _reference.trim().isEmpty ? null : _reference.trim();
+      final lines = [
+        for (final l in valid)
+          POLineInput(
+            orgIngredientId: l.ingredientId!,
+            // A real stock unit in the ingredient's measure; the
+            // server derives the pack factor from it.
+            purchaseUnit: l.purchaseUnit.isNotEmpty
+                ? l.purchaseUnit
+                : (_ingredient(l.ingredientId)?.unit ?? 'pcs'),
+            quantityOrdered: parseInputNumber(l.qty),
+            lineCost: _linePiastres(l).toInt(),
+            explicitNulls: const {'units_per_purchase_unit'},
+          ),
+      ];
+      final act = {
+        'branch': widget.branchId,
+        'supplier': _supplierId,
+        'expected': '$expectedAt',
+        'reference': reference,
+        'lines': [for (final l in lines) l.toJson()],
+      };
       await ref
           .read(apiProvider)
           .purchasing
@@ -281,27 +305,16 @@ class _PurchaseOrderDialogState extends ConsumerState<PurchaseOrderDialog> {
               supplierId: _supplierId,
               expectedAt: expectedAt,
               reference: reference,
+              clientRef: _keys.keyFor(act),
               explicitNulls: {
                 if (_supplierId == null) 'supplier_id',
                 if (expectedAt == null) 'expected_at',
                 if (reference == null) 'reference',
               },
-              lines: [
-                for (final l in valid)
-                  POLineInput(
-                    orgIngredientId: l.ingredientId!,
-                    // A real stock unit in the ingredient's measure; the
-                    // server derives the pack factor from it.
-                    purchaseUnit: l.purchaseUnit.isNotEmpty
-                        ? l.purchaseUnit
-                        : (_ingredient(l.ingredientId)?.unit ?? 'pcs'),
-                    quantityOrdered: parseInputNumber(l.qty),
-                    lineCost: _linePiastres(l).toInt(),
-                    explicitNulls: const {'units_per_purchase_unit'},
-                  ),
-              ],
+              lines: lines,
             ),
           );
+      _keys.settle(act);
       bus.invalidate(inventoryPathFamilies);
       if (!mounted) return;
       DashToast.success(context, t('inventory.purchasing.newOrder'));

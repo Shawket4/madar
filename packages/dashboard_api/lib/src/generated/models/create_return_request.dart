@@ -5,6 +5,7 @@ part of '../models.dart';
 @immutable
 class CreateReturnRequest {
   const CreateReturnRequest({
+    this.clientRef,
     required this.lines,
     this.note,
     this.purchaseOrderId,
@@ -16,6 +17,7 @@ class CreateReturnRequest {
   factory CreateReturnRequest.fromJson(
     Map<String, Object?> json,
   ) => CreateReturnRequest(
+    clientRef: decStringN(json['client_ref'], 'CreateReturnRequest.client_ref'),
     lines: decList<ReturnLineInput>(
       json['lines'],
       'CreateReturnRequest.lines',
@@ -34,6 +36,10 @@ class CreateReturnRequest {
     ),
   );
 
+  /// Client-minted idempotency key (sweep T4): the same save sent again
+  /// with it is answered with the first answer, never recorded twice.
+  final String? clientRef;
+
   final List<ReturnLineInput> lines;
 
   final String? note;
@@ -49,6 +55,8 @@ class CreateReturnRequest {
   final Set<String> explicitNulls;
 
   Map<String, Object?> toJson() => <String, Object?>{
+    if (clientRef != null || explicitNulls.contains('client_ref'))
+      'client_ref': clientRef,
     'lines': lines.map((e) => e.toJson()).toList(),
     if (note != null || explicitNulls.contains('note')) 'note': note,
     if (purchaseOrderId != null || explicitNulls.contains('purchase_order_id'))

@@ -197,6 +197,14 @@ pub struct Branch {
     /// Effective IANA timezone name for this branch, resolved as `branch.timezone → org.timezone → Africa/Cairo`. Always present; clients should format all of this branch's timestamps in this zone.
     #[serde(rename = "timezone")]
     pub timezone: String,
+    /// The branch's OWN zone: `null` when it follows the organisation's (then `timezone` is the org's). `timezone` alone cannot say which, so an editor that sent it back pinned the org's zone on an inheriting branch (sweep FDASH-U7). Added in the 2026-12 release: older servers omit it.
+    #[serde(
+        rename = "timezone_own",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub timezone_own: Option<Option<String>>,
     #[serde(rename = "updated_at")]
     pub updated_at: String,
 }
@@ -245,6 +253,7 @@ impl Branch {
             tax_inclusive: None,
             tax_rate: None,
             timezone,
+            timezone_own: None,
             updated_at,
         }
     }

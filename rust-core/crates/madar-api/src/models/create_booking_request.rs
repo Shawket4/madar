@@ -15,6 +15,14 @@ use serde::{Deserialize, Serialize};
 pub struct CreateBookingRequest {
     #[serde(rename = "branch_id")]
     pub branch_id: uuid::Uuid,
+    /// Client-minted idempotency key (sweep T4): the same save sent again with it is answered with the first answer, never recorded twice.
+    #[serde(
+        rename = "client_ref",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub client_ref: Option<Option<uuid::Uuid>>,
     /// Defaults to the branch's `default_duration_minutes`.
     #[serde(
         rename = "duration_minutes",
@@ -90,6 +98,7 @@ impl CreateBookingRequest {
     ) -> CreateBookingRequest {
         CreateBookingRequest {
             branch_id,
+            client_ref: None,
             duration_minutes: None,
             force: None,
             guest_name,

@@ -46,7 +46,7 @@ No authorization required
 > models::OrderNowContext order_now_context(token, device_token)
 \"Order now\" from a wallet card: the member's last branch and channel, to prefill an order.
 
-The card's token alone shows only a first name and a masked phone. With a `device_token` for the member's current phone it gives the full prefill and saved addresses.
+The card's token alone shows only a first name and a masked phone. With a `device_token` for the member's current phone it gives the full prefill and saved addresses. Send the token in the `X-Phone-Token` header (a URL is logged); the query parameter is still read.
 
 ### Parameters
 

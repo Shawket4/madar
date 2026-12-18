@@ -21,7 +21,7 @@ pub struct CreateCustomerRequest {
         skip_serializing_if = "Option::is_none"
     )]
     pub branch_id: Option<Option<uuid::Uuid>>,
-    /// Client-minted id; a repeat with the same id returns the stored customer.
+    /// Client-minted id, the request's idempotency key: a repeat with the same id returns the stored customer (200), never a second one.
     #[serde(
         rename = "id",
         default,

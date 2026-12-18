@@ -155,6 +155,7 @@ Future<List<StockTransfer>> fetchAllTransfers(
 }) {
   final api = apiWithHeaders(transport, exportRequestHeaders);
   return fetchAllPages(
+    idOf: (t) => t.id,
     run: run,
     (offset, limit) async => ExportPage(
       await api.inventory.listTransfers(

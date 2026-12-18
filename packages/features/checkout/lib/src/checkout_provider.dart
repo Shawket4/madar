@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:app_core/app_core.dart';
 import 'package:design_system/design_system.dart';
 import 'package:feature_checkout/src/charge_target.dart';
+import 'package:feature_checkout/src/kitchen_auto_print.dart';
 import 'package:feature_checkout/src/receipt_printing.dart';
 import 'package:feature_checkout/src/tap_award.dart';
 import 'package:flutter/foundation.dart';
@@ -1477,6 +1478,21 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
       return;
     }
     _update((st) => st.copyWith(isPlacingOrder: true, error: null));
+    // A counter sale's kitchen chits are built from the cart as it is NOW:
+    // Charge clears it. Best effort and never an error; a bill's rounds
+    // printed when they were fired, and an online order has no cart.
+    final toasts = ref.read(appToastProvider.notifier);
+    final autoChits = switch (s.target) {
+      OnlineChargeTarget() || BillChargeTarget() => null,
+      final cart => await captureAutoChitCart(
+        bridge,
+        tableId: s.cartTableId,
+        dineIn: s.dineIn,
+        tableLabel: s.cartTableId == null
+            ? null
+            : (cart is CartChargeTarget ? cart.label : null),
+      ),
+    };
     try {
       final taken = await switch (s.target) {
         OnlineChargeTarget(:final order) => _chargeOnline(
@@ -1504,18 +1520,33 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
       // The drawer opens when cash went in (TILL-4), on the first print or,
       // with nothing to print (a queued settle), on its own.
       final cashIn = s.takesCash;
-      final outcome = receipt == null
+      final printer = ref.read(printerServiceProvider);
+      final withReceipt = receipt == null
           ? taken
           : taken.withPrintJob(
-              printReceiptView(
-                bridge,
-                ref.read(printerServiceProvider),
-                receipt,
-                kickDrawer: cashIn,
+              printReceiptView(bridge, printer, receipt, kickDrawer: cashIn),
+            );
+      // The kitchen chits follow the receipt (whatever it ends as; at once
+      // with no receipt), after the sale has landed. Each failure says so on
+      // its own; none of it can reach the sale.
+      final outcome = autoChits == null
+          ? withReceipt
+          : withReceipt.withKitchenChitsJob(
+              runAutoKitchenChits(
+                bridge: bridge,
+                printer: printer,
+                capture: autoChits,
+                receiptJob: withReceipt.printJob,
+                soldBy: soldBy,
+                onFailure: (message) => toasts.show(
+                  message,
+                  tone: ChipTone.danger,
+                  icon: 'printer',
+                ),
               ),
             );
       if (receipt == null && cashIn) {
-        unawaited(openCashDrawer(bridge, ref.read(printerServiceProvider)));
+        unawaited(openCashDrawer(bridge, printer));
       }
       if (!_live) return;
       _update(

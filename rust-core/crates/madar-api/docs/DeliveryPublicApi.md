@@ -11,6 +11,7 @@ Method | HTTP request | Description
 [**otp_request**](DeliveryPublicApi.md#otp_request) | **POST** /public/otp/request | Send a 4-digit code by WhatsApp to verify a phone number.
 [**otp_verify**](DeliveryPublicApi.md#otp_verify) | **POST** /public/otp/verify | Check a WhatsApp code and get a `device_token` that proves the phone.
 [**public_branches**](DeliveryPublicApi.md#public_branches) | **GET** /public/branches | A shop's branches that take online orders, with each channel's hours and settings.
+[**public_geocode**](DeliveryPublicApi.md#public_geocode) | **GET** /public/geocode | Address search for the delivery map: up to six places in Egypt. Public and rate-limited per IP; the geocoder is reached only from the server.
 [**public_menu**](DeliveryPublicApi.md#public_menu) | **GET** /public/branches/{id}/menu | A branch's menu for one ordering channel, with prices in piastres.
 [**track_delivery_order**](DeliveryPublicApi.md#track_delivery_order) | **GET** /public/delivery-orders/{id}/track | An online order's status, timeline and totals, from the id in its tracking link.
 
@@ -84,7 +85,7 @@ No authorization required
 > Vec<models::OrderHistorySummary> guest_order_history(phone, org_id, device_token)
 A customer's past orders at a shop, by their verified phone.
 
-Needs `phone` and the `device_token` from `/public/otp/verify`; a phone number alone unlocks nothing.
+Needs `phone` and the `device_token` from `/public/otp/verify`; a phone number alone unlocks nothing. Send the token in the `X-Phone-Token` header (a URL is logged); the `device_token` query parameter is still read.
 
 ### Parameters
 
@@ -116,7 +117,7 @@ No authorization required
 > Vec<models::GuestSavedLocation> guest_past_locations(phone, org_id, branch_id, device_token)
 A customer's saved delivery addresses at a shop, by their verified phone.
 
-Needs `phone` and the `device_token` from `/public/otp/verify`.
+Needs `phone` and the `device_token` from `/public/otp/verify`, best in the `X-Phone-Token` header (the query parameter is still read).
 
 ### Parameters
 
@@ -222,6 +223,35 @@ Name | Type | Description  | Required | Notes
 ### Return type
 
 [**Vec<models::PublicBranch>**](PublicBranch.md)
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
+## public_geocode
+
+> Vec<models::Place> public_geocode(q, lang)
+Address search for the delivery map: up to six places in Egypt. Public and rate-limited per IP; the geocoder is reached only from the server.
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**q** | **String** | What the customer typed: 3 to 200 characters. | [required] |
+**lang** | Option<**String**> | `en` (default) or `ar`: the language the places are named in. |  |
+
+### Return type
+
+[**Vec<models::Place>**](Place.md)
 
 ### Authorization
 

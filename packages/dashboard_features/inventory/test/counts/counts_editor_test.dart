@@ -563,8 +563,8 @@ void main() {
       expect(inEditor(find.text('0/25 done')), findsOneWidget);
     });
 
-    testWidgets('INV-CNT-041 1.2 s after the last change, every counted row '
-        'with its reason; one save at a time', (tester) async {
+    testWidgets('INV-CNT-041 1.2 s after the last change, the rows changed '
+        'here with their reasons; one save at a time', (tester) async {
       final s = countsServer();
       final h = await pumpOpen(tester, s: s);
       await typeCount(h, 'decaf', '46');
@@ -577,17 +577,14 @@ void main() {
       await h.settle();
       expect(h.server.callsTo(itemsRoute), hasLength(1));
       final items = (lastBody(h, itemsRoute, 'PUT')! as Map)['items']! as List;
-      expect(items, hasLength(10));
-      expect(
-        items.firstWhere(
-          (i) => (i as Map)['org_ingredient_id'] == _id('decaf'),
-        ),
+      // FDASH-U2: only what changed here, never the figures it opened with.
+      expect(items, [
         {
           'counted_qty': 460,
           'org_ingredient_id': _id('decaf'),
           'variance_reason': null,
         },
-      );
+      ]);
       // A change while that save is out waits for it.
       await typeCount(h, 'turkish', '990');
       await waitAutosave(h);
@@ -596,8 +593,12 @@ void main() {
       await h.settle();
       expect(h.server.callsTo(itemsRoute), hasLength(2));
       expect(
-        ((lastBody(h, itemsRoute, 'PUT')! as Map)['items']! as List),
-        hasLength(11),
+        [
+          for (final i
+              in (lastBody(h, itemsRoute, 'PUT')! as Map)['items']! as List)
+            (i as Map)['org_ingredient_id'],
+        ],
+        [_id('turkish')],
       );
       expect(itemRow(s.db, openNewCairo, 'turkish')['counted_qty'], 990);
     });
@@ -612,7 +613,7 @@ void main() {
       await typeCount(h, 'decaf', '');
       await waitAutosave(h);
       final items = (lastBody(h, itemsRoute, 'PUT')! as Map)['items']! as List;
-      expect(items, hasLength(9));
+      expect(items, hasLength(1));
       expect(
         [
           for (final i in items)

@@ -7,7 +7,9 @@ class SavePlanRequest {
   const SavePlanRequest({
     required this.branchId,
     required this.expectedVersion,
+    this.kitchenChitPrint,
     required this.plan,
+    this.explicitNulls = const {},
   });
 
   factory SavePlanRequest.fromJson(Map<String, Object?> json) =>
@@ -16,6 +18,11 @@ class SavePlanRequest {
         expectedVersion: decInt(
           json['expected_version'],
           'SavePlanRequest.expected_version',
+        ),
+        kitchenChitPrint: decEnumN(
+          json['kitchen_chit_print'],
+          'SavePlanRequest.kitchen_chit_print',
+          KitchenChitPrint.fromJson,
         ),
         plan: decObject(
           json['plan'],
@@ -31,11 +38,20 @@ class SavePlanRequest {
   /// silently overwrite each other.
   final int expectedVersion;
 
+  final KitchenChitPrint? kitchenChitPrint;
+
   final BranchPlan plan;
+
+  /// Wire names of optional fields to send as an explicit `null` when unset
+  /// (a PATCH that clears a value). Unset optional fields are omitted.
+  final Set<String> explicitNulls;
 
   Map<String, Object?> toJson() => <String, Object?>{
     'branch_id': branchId,
     'expected_version': expectedVersion,
+    if (kitchenChitPrint != null ||
+        explicitNulls.contains('kitchen_chit_print'))
+      'kitchen_chit_print': kitchenChitPrint?.toJson(),
     'plan': plan.toJson(),
   };
 

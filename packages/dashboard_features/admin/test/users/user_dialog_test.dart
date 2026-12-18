@@ -259,6 +259,8 @@ void main() {
     await h.tapKey(const ValueKey('user-submit'));
     await h.expectToast('User created');
     expect(lastBody(h.server, listRoute, method: 'POST'), {
+      // One key per act across retries (sweep T4).
+      'client_ref': isA<String>(),
       'name': 'Sara Lotfy',
       'role': 'teller',
       'org_id': SeedIds.sabahOrg,

@@ -282,7 +282,7 @@ class _FlowAllRow extends ConsumerWidget {
                     overflow: TextOverflow.ellipsis,
                     style: MadarType.title.copyWith(color: colors.textPrimary),
                   ),
-                  Text(
+                  MadarClippedText(
                     '$step · ${flowWaitLabel(bridge, unit)}$late',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,

@@ -35,6 +35,7 @@ Name | Type | Description | Notes
 **tax_inclusive** | Option<**bool**> |  | [optional]
 **tax_rate** | Option<**f64**> | Tax policy OVERRIDES. `null` means inherit the organisation's setting — which is not the same as `0`. An org that changes its rate still moves every branch that never asked to differ; a branch that genuinely charges no tax says so with an explicit `0`. | [optional]
 **timezone** | **String** | Effective IANA timezone name for this branch, resolved as `branch.timezone → org.timezone → Africa/Cairo`. Always present; clients should format all of this branch's timestamps in this zone. | 
+**timezone_own** | Option<**String**> | The branch's OWN zone: `null` when it follows the organisation's (then `timezone` is the org's). `timezone` alone cannot say which, so an editor that sent it back pinned the org's zone on an inheriting branch (sweep FDASH-U7). Added in the 2026-12 release: older servers omit it. | [optional]
 **updated_at** | **String** |  | 
 
 [[Back to Model list]](../README.md#documentation-for-models) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to README]](../README.md)

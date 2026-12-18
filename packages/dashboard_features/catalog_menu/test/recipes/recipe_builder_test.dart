@@ -665,6 +665,8 @@ void main() {
       final post = h.server.callsTo(_catalog, method: 'POST').single;
       expect(post.path, '/inventory/orgs/$sabahOrg/catalog');
       expect(post.body, {
+        // One key per act across retries (sweep T4).
+        'client_ref': isA<String>(),
         'name': 'Rose syrup',
         'category_id': MenuSeedIds.ingredientCategory('syrup'),
         'unit': 'ml',
@@ -714,6 +716,8 @@ void main() {
       await h.enterText(name(), 'Rose water');
       await h.tap(_inDialog(find.text('Save')));
       expect(h.server.callsTo(_catalog, method: 'POST').single.body, {
+        // One key per act across retries (sweep T4).
+        'client_ref': isA<String>(),
         'name': 'Rose water',
         'category_id': null,
         'unit': 'g',

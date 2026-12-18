@@ -5,6 +5,7 @@
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **branch_id** | **uuid::Uuid** |  | 
+**client_ref** | Option<**uuid::Uuid**> | Client-minted idempotency key (sweep T4): the same save sent again with it is answered with the first answer, never recorded twice. | [optional]
 **device_token** | Option<**String**> | From `/public/otp/verify`; required when the branch requires OTP. | [optional]
 **guest_name** | **String** |  | 
 **locale** | Option<**String**> |  | [optional]

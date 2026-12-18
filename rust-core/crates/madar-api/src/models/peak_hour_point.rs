@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PeakHourPoint {
-    /// SUM(order_item_addons.quantity) across non-voided orders in this hour bucket.
+    /// Add-ons sold, per unit (each add-on row × its line's quantity), across non-voided orders in this hour bucket.
     #[serde(rename = "addons")]
     pub addons: i64,
     /// Orders averaged over the number of calendar days (may be fractional).

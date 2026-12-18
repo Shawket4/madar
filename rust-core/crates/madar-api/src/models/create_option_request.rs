@@ -13,6 +13,14 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct CreateOptionRequest {
+    /// Client-minted idempotency key (sweep T4): the same save sent again with it is answered with the first answer, never recorded twice.
+    #[serde(
+        rename = "client_ref",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub client_ref: Option<Option<uuid::Uuid>>,
     #[serde(rename = "is_active", skip_serializing_if = "Option::is_none")]
     pub is_active: Option<bool>,
     #[serde(rename = "is_default", skip_serializing_if = "Option::is_none")]
@@ -48,6 +56,7 @@ pub struct CreateOptionRequest {
 impl CreateOptionRequest {
     pub fn new(name: String, price: i32) -> CreateOptionRequest {
         CreateOptionRequest {
+            client_ref: None,
             is_active: None,
             is_default: None,
             name,

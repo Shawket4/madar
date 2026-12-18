@@ -265,22 +265,30 @@ void main() {
       );
       await h.tap(inSurface(find.text('Create 2')));
       final posts = callsOf(h, 'POST', '/menu-items');
-      expect(posts.map((c) => c.body).toSet(), {
+      // Each row carries its own key (sweep T4): a row whose answer never
+      // came is not created twice by "Retry failed".
+      final keys = [for (final c in posts) (c.body! as Map)['client_ref']];
+      expect(keys, everyElement(isA<String>()));
+      expect(keys.toSet(), hasLength(posts.length));
+      expect(
+        posts.map((c) => Map.of(c.body! as Map)..remove('client_ref')).toSet(),
         {
-          'base_price': 12550,
-          'category_id': category('hot'),
-          'description': 'Steamed milk and rose',
-          'name': 'Rose Latte',
-          'org_id': sabahOrg,
+          {
+            'base_price': 12550,
+            'category_id': category('hot'),
+            'description': 'Steamed milk and rose',
+            'name': 'Rose Latte',
+            'org_id': sabahOrg,
+          },
+          {
+            'base_price': 9000,
+            'category_id': category('juice'),
+            'description': null,
+            'name': 'Dates Shake',
+            'org_id': sabahOrg,
+          },
         },
-        {
-          'base_price': 9000,
-          'category_id': category('juice'),
-          'description': null,
-          'name': 'Dates Shake',
-          'org_id': sabahOrg,
-        },
-      });
+      );
       expect(find.byType(DashSurface), findsNothing);
       await h.expectToast('Created 2 items');
       expect(liveItems(s.db).length, 42);
@@ -326,6 +334,8 @@ void main() {
       expect(inSurface(find.text('1 of 4 rows are valid')), findsOneWidget);
       await h.tap(inSurface(find.text('Create 1')));
       expect(lastCall(h, 'POST', '/menu-items').body, {
+        // One key per act across retries (sweep T4).
+        'client_ref': isA<String>(),
         'base_price': 4500,
         'category_id': category('hot'),
         'description': null,

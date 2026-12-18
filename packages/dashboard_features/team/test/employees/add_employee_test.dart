@@ -336,6 +336,8 @@ void main() {
       'hire_date': null,
       'gender': null,
       'base_salary_piastres': 900000,
+      // One key per new person across retries (sweep T4).
+      'client_ref': isA<String>(),
     });
     await h.expectToast(h.t('dawam.employeeAdded'));
     expect(find.byType(AddEmployeeDialog), findsNothing);

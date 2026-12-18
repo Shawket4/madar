@@ -8,6 +8,7 @@ import 'dart:async';
 import 'package:design_system/src/banners.dart';
 import 'package:design_system/src/brand.dart';
 import 'package:design_system/src/chrome.dart';
+import 'package:design_system/src/clipped_text.dart';
 import 'package:design_system/src/controls.dart';
 import 'package:design_system/src/glyphs.dart';
 import 'package:design_system/src/icons.dart';
@@ -253,7 +254,7 @@ class _GalleryScreenState extends State<GalleryScreen> {
                     ),
                   ),
                   const SizedBox(height: Space.xs),
-                  Text(
+                  MadarClippedText(
                     name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -865,7 +866,7 @@ class _GalleryScreenState extends State<GalleryScreen> {
                     ),
                   ),
                   const SizedBox(height: Space.xs),
-                  Text(
+                  MadarClippedText(
                     name,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,

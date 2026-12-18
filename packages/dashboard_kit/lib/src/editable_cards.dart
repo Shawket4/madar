@@ -661,21 +661,31 @@ class _InlineCellState<T> extends State<_InlineCell<T>> {
       );
     }
     final fmt = context.dashFormats;
+    final isMoney = f.type == DashEditableType.money;
+    final shown = isMoney
+        ? fmt.money(v is num ? v.round() : null)
+        : (v == null || '$v'.isEmpty ? '—' : '$v');
+    final shownStyle = (widget.title ? DashType.bodyStrong : DashType.body)
+        .copyWith(
+          color: c.textPrimary,
+          fontFeatures: f.type == DashEditableType.text
+              ? null
+              : const [FontFeature.tabularFigures()],
+        );
     final Widget face = f.display != null
         ? f.display!(context, widget.row)
-        : Text(
-            f.type == DashEditableType.money
-                ? fmt.money(v is num ? v.round() : null)
-                : (v == null || '$v'.isEmpty ? '—' : '$v'),
+        : isMoney
+        // An amount is never cut: it scales down to fit the cell.
+        ? FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: AlignmentDirectional.centerStart,
+            child: Text(shown, maxLines: 1, softWrap: false, style: shownStyle),
+          )
+        : MadarClippedText(
+            shown,
             maxLines: widget.title ? 2 : 1,
             overflow: TextOverflow.ellipsis,
-            style: (widget.title ? DashType.bodyStrong : DashType.body)
-                .copyWith(
-                  color: c.textPrimary,
-                  fontFeatures: f.type == DashEditableType.text
-                      ? null
-                      : const [FontFeature.tabularFigures()],
-                ),
+            style: shownStyle,
           );
     return DashPressable(
       onTap: f.editable ? _start : null,
@@ -876,7 +886,7 @@ class _PasteDialogState extends State<_PasteDialog> {
                                 ),
                                 for (var ci = 0; ci < table[r].length; ci++)
                                   Expanded(
-                                    child: Text(
+                                    child: MadarClippedText(
                                       table[r][ci],
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,

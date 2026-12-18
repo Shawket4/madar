@@ -328,6 +328,7 @@ class _PayoutsPageState extends ConsumerState<PayoutsPage>
     final expected = report.payoutRows;
     final seen = <String>{};
     final all = await fetchAllPages<PayoutRow>(
+      idOf: (r) => r.id,
       run: ref.read(exportRunProvider.notifier),
       (offset, _) async {
         final page = await api.reports.branchPayoutRows(

@@ -51,6 +51,11 @@ class ReceiveDialog extends ConsumerStatefulWidget {
 }
 
 class _ReceiveDialogState extends ConsumerState<ReceiveDialog> {
+  /// One `client_ref` per delivery across tries (sweep T4): Save again after
+  /// an answer that never came is the same delivery, never received twice
+  /// (a partial receipt sent again would otherwise take the rest).
+  final _keys = AttemptKeys();
+
   /// What is arriving, per line (text as typed).
   Map<String, String> _receiving = {};
 
@@ -124,14 +129,22 @@ class _ReceiveDialogState extends ConsumerState<ReceiveDialog> {
     // Captured now: the lists refresh even if the dialog closes mid-save.
     final bus = ref.read(realtimeBusProvider);
     setState(() => _busy = true);
+    final act = {
+      'order': widget.purchaseOrderId,
+      'lines': [for (final l in lines) l.toJson()],
+    };
     try {
       await ref
           .read(apiProvider)
           .purchasing
           .receivePurchaseOrder(
             id: widget.purchaseOrderId,
-            body: ReceivePurchaseOrderRequest(lines: lines),
+            body: ReceivePurchaseOrderRequest(
+              lines: lines,
+              clientRef: _keys.keyFor(act),
+            ),
           );
+      _keys.settle(act);
       bus.invalidate(inventoryPathFamilies);
       if (!mounted) return;
       DashToast.success(context, t('inventory.purchasing.receive'));
@@ -705,8 +718,14 @@ class _History extends ConsumerWidget {
                       cost: r.lines[i].lineCost != null
                           ? f.fmtMoney(r.lines[i].lineCost)
                           : '—',
-                      unitCost: r.lines[i].unitCostExact != null
-                          ? formatUnitCost(f, r.lines[i].unitCostExact!)
+                      unitCost:
+                          (r.lines[i].unitCostExact ?? r.lines[i].unitCost) !=
+                              null
+                          ? formatUnitCost(
+                              f,
+                              (r.lines[i].unitCostExact ??
+                                  r.lines[i].unitCost)!,
+                            )
                           : '—',
                       mono: mono,
                     ),

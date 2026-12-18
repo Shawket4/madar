@@ -34,6 +34,32 @@ void main() {
     expect(keyed['CreateRefundRequest'], 'clientRef');
     expect(keyed['CounterStampRequest'], 'idempotencyKey');
     expect(keyed['RecordWasteRequest'], 'id');
+    // Sweep T4: every create and money move the dashboard sends takes a
+    // client_ref (a new customer, its id).
+    for (final model in [
+      'RecordAdvance',
+      'NewAdjustment',
+      'NewExpenseAdvance',
+      'AdjustRequest',
+      'CreatePurchaseOrderRequest',
+      'ReceivePurchaseOrderRequest',
+      'CreateWasteRequest',
+      'CreateTransferRequest',
+      'CreateMenuItemRequest',
+      'CreateGroupRequest',
+      'CreateOptionRequest',
+      'CreateCatalogItemRequest',
+      'CreateSupplierRequest',
+      'DealWrite',
+      'CreateDiscountRequest',
+      'CreateEmployeeRequest',
+      'CreateUserRequest',
+      'CreateBookingRequest',
+      'ManualRecordRequest',
+    ]) {
+      expect(keyed[model], 'clientRef', reason: model);
+    }
+    expect(keyed['CreateCustomerRequest'], 'id');
   });
 
   test('every keyed request the dashboard sends carries an attempt key', () {
@@ -54,10 +80,25 @@ void main() {
             );
           }
         }
+        // Built from a JSON map (a whole document, as the choice editor
+        // sends): the map's wire key holds the attempt key.
+        final wire = "'${_snake(field)}'";
+        for (final args in _calls(code, '$model.fromJson')) {
+          constructions++;
+          final value = _argument(args, wire);
+          if (value == null || !value.contains('.keyFor(')) {
+            bad.add(
+              '$rel: $model.fromJson(...) sends ${value == null ? 'no $wire' : '$wire: $value'}'
+              ' (use AttemptKeys.keyFor(act))',
+            );
+          }
+        }
       }
       for (final MapEntry(key: method, value: model) in endpoints.entries) {
         if (!RegExp('\\.$method\\(').hasMatch(code)) continue;
-        if (_calls(code, model).isEmpty) {
+        if (_calls(code, model).isEmpty &&
+            _calls(code, '$model.fromJson').isEmpty &&
+            !_builtBy.containsKey(rel)) {
           bad.add('$rel: calls $method without building its keyed $model');
         }
       }
@@ -67,6 +108,18 @@ void main() {
     expect(constructions, greaterThan(0));
   });
 }
+
+/// A dialog whose keyed request is built by a helper it hands its
+/// `AttemptKeys` to (the web's WRAPS): dialog -> the file that builds it.
+/// That file's constructions are held to `keyFor` like any other.
+const _builtBy = {
+  'packages/dashboard_features/catalog_offers/lib/src/deals/deal_dialog.dart':
+      'packages/dashboard_features/catalog_offers/lib/src/deals/deal_form.dart',
+};
+
+/// A Dart field's wire name (`clientRef` -> `client_ref`).
+String _snake(String field) =>
+    field.replaceAllMapped(RegExp('[A-Z]'), (m) => '_${m[0]!.toLowerCase()}');
 
 Directory _workspaceRoot() {
   for (var d = Directory.current.absolute; ; d = d.parent) {
@@ -174,7 +227,8 @@ String _stripComments(String src) => src
 /// The argument text of every `name(` call or construction in [code].
 List<String> _calls(String code, String name) {
   final out = <String>[];
-  for (final m in RegExp('(?<![\\w.])$name\\(').allMatches(code)) {
+  final escaped = RegExp.escape(name);
+  for (final m in RegExp('(?<![\\w.])$escaped\\(').allMatches(code)) {
     var depth = 1;
     var i = m.end;
     for (; i < code.length && depth > 0; i++) {

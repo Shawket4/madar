@@ -464,7 +464,8 @@ void main() {
         'No discount',
         'Student Discount · 15%',
         'Loyalty Welcome · EGP 25.00',
-        'Corporate: Vodafone · 13%',
+        // The stored rate (12.5%), never the legacy integer 13 (WEB-U12).
+        'Corporate: Vodafone · 12.5%',
       ]) {
         expect(find.text(w).hitTestable(), findsOneWidget, reason: w);
       }
@@ -515,8 +516,11 @@ void main() {
       await h.tap(
         inKey('dlv-outside-discount', find.byType(DashSelectTrigger)),
       );
-      expect(find.text('خصم الطلاب · 15%').hitTestable(), findsOneWidget);
       final fmt = h.container.read(formatProvider);
+      expect(
+        find.text('خصم الطلاب · ${fmt.fmtPercent(0.15)}').hitTestable(),
+        findsOneWidget,
+      );
       expect(
         find.text('ترحيب برنامج الولاء · ${fmt.fmtMoney(2500)}').hitTestable(),
         findsOneWidget,

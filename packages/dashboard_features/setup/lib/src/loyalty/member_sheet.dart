@@ -641,6 +641,10 @@ class AdjustDialog extends ConsumerStatefulWidget {
 
 class _AdjustDialogState extends ConsumerState<AdjustDialog> {
   final _form = GlobalKey<FormState>();
+
+  /// One `client_ref` per adjustment across tries (sweep T4): Save again
+  /// after an answer that never came is the same points, never twice.
+  final _keys = AttemptKeys();
   final _reasonFocus = FocusNode();
   late String _branchId =
       widget.defaultBranchId ??
@@ -697,15 +701,24 @@ class _AdjustDialogState extends ConsumerState<AdjustDialog> {
     final api = ref.read(apiProvider);
     final bus = ref.read(realtimeBusProvider);
     setState(() => _pending = true);
+    final points = _direction == 'deduct' ? -amount : amount;
+    final act = {
+      'branch': _branchId,
+      'member': _m.id,
+      'points': points,
+      'note': _reason.trim(),
+    };
     try {
       await api.loyalty.loyaltyAdjust(
         body: AdjustRequest(
           branchId: _branchId,
           customerId: _m.id,
-          points: _direction == 'deduct' ? -amount : amount,
+          points: points,
           note: _reason.trim(),
+          clientRef: _keys.keyFor(act),
         ),
       );
+      _keys.settle(act);
     } on Object catch (e) {
       if (!mounted) return;
       final refused = loyaltyServerError(e, t);

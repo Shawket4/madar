@@ -110,11 +110,41 @@ const MIGRATIONS: &[&str] = &[
     // dropped for those; after an hour of them the person is told, and later
     // punches of another shift stop waiting behind it.
     "ALTER TABLE outbox ADD COLUMN failing_since INTEGER",
+    // ── the clocks at enqueue (sweep T10, SYNC-U1) ──
+    // The wall clock (epoch ms) and the boot clock (ms since the device
+    // started, sleep included) when the op was queued. `wall − boot` moving
+    // between enqueue and the drain is the wall clock having been changed,
+    // which the skew re-base alone cannot see. NULL on older rows.
+    "ALTER TABLE outbox ADD COLUMN enq_wall_ms INTEGER",
+    "ALTER TABLE outbox ADD COLUMN enq_boot_ms INTEGER",
 ];
 
 /// How long a Dawam op may keep failing at the server before the person is
 /// told and later shifts stop waiting behind it (staff review r2 S2).
 pub(crate) const DAWAM_STUCK_MS: i64 = 60 * 60 * 1000;
+/// The same idempotent column adds for tables [`POST_MIGRATION_SCHEMA`]
+/// creates (they run after it).
+const POST_MIGRATIONS: &[&str] = &[
+    // ── LAN catch-up (kitchen review round 2, B2) ──
+    // The cloud's version of a row while a peer's newer, unconfirmed one is
+    // shown: the purge after a pull puts it back when the feed never confirms
+    // the peer's. NULL on every row the cloud wrote last.
+    "ALTER TABLE sync_rows ADD COLUMN srv_seq INTEGER",
+    "ALTER TABLE sync_rows ADD COLUMN srv_data TEXT",
+];
+
+/// And how many counted server failures it needs by then (review r3 N4): one
+/// 502 followed by an hour offline, or a clock moved forward, is not "stuck".
+pub(crate) const DAWAM_STUCK_ATTEMPTS: i64 = 4;
+
+/// A live Dawam op of `alias` that has kept failing at the server since
+/// before `before_ms` (the SQL both the queue rule and the notice read).
+fn dawam_stuck_sql(alias: &str, before_ms: i64) -> String {
+    format!(
+        "{alias}.status IN ('pending','inflight') AND {alias}.failing_since IS NOT NULL \
+         AND {alias}.failing_since <= {before_ms} AND {alias}.attempts >= {DAWAM_STUCK_ATTEMPTS}"
+    )
+}
 
 /// Tables + indexes created AFTER the column migrations (they reference them).
 const POST_MIGRATION_SCHEMA: &str = r#"
@@ -187,6 +217,10 @@ pub struct OutboxItem {
     pub device_id: Option<String>,
     pub entity_type: Option<String>,
     pub entity_id: Option<String>,
+    /// The wall clock (epoch ms) when it was queued; None on older rows.
+    pub enq_wall_ms: Option<i64>,
+    /// The boot clock (`dawam::boot_ms`) when it was queued; None on older rows.
+    pub enq_boot_ms: Option<i64>,
 }
 
 /// One queued Sentry envelope awaiting upload (see `crate::obs`).
@@ -305,6 +339,9 @@ impl Store {
         // The base of a protected feed row (`customer_sync.rs`): a new table,
         // so `IF NOT EXISTS` on every open is the whole migration.
         conn.execute_batch(crate::customer_sync::SCHEMA)?;
+        for stmt in POST_MIGRATIONS {
+            let _ = conn.execute(stmt, []); // "duplicate column" is expected + fine
+        }
         migrate_tills_v1(&conn)?;
         let mut conn = conn;
         let migrated = crate::schema::migrate(&mut conn)?;
@@ -507,6 +544,38 @@ impl Store {
         Ok(value)
     }
 
+    /// Run `f` with THIS thread's kv writes to THIS store held back (the same
+    /// batch [`Self::kv_atomic`] uses: reads inside see them) and hand them
+    /// over UNWRITTEN, for the caller to write inside its own transaction
+    /// with [`apply_kv_writes`]. How a sale's emptied cart commits with the
+    /// sale (TILL-U1) without a second copy of what clearing a cart writes.
+    /// Refused inside another batch. The batch is dropped however `f` ends.
+    pub(crate) fn kv_capture<R>(&self, f: impl FnOnce() -> CoreResult<R>) -> CoreResult<(R, KvWrites)> {
+        let me = std::thread::current().id();
+        {
+            let mut all = self.batches.lock().unwrap_or_else(|e| e.into_inner());
+            if all.contains_key(&me) {
+                return Err(crate::error::CoreError::Internal { detail: "nested kv capture".into() });
+            }
+            all.insert(me, KvBatch::default());
+        }
+        struct Release<'a>(&'a Store, ThreadId);
+        impl Drop for Release<'_> {
+            fn drop(&mut self) {
+                self.0.batches.lock().unwrap_or_else(|e| e.into_inner()).remove(&self.1);
+            }
+        }
+        let release = Release(self, me);
+        let out = f();
+        let batch = self.batches.lock().unwrap_or_else(|e| e.into_inner()).remove(&me).unwrap_or_default();
+        drop(release);
+        // An op enqueued inside would never be written: refuse, never lose it.
+        if !batch.ops.is_empty() {
+            return Err(crate::error::CoreError::Internal { detail: "outbox op inside a kv capture".into() });
+        }
+        Ok((out?, KvWrites(batch.kv)))
+    }
+
     /// Hold a kv write back when this thread is inside a [`Store::kv_atomic`].
     /// `true` when it was held (the caller writes nothing).
     fn hold_kv(&self, key: &str, value: Option<&str>) -> bool {
@@ -673,18 +742,25 @@ impl Store {
     }
 
     /// Upsert a state-TOGGLING LAN-mirror backup (kitchen bump/unbump on one line),
-    /// keyed line-scoped so the LATEST tap wins. Unlike [`Self::enqueue`] (keep-first),
-    /// a repeated tap after an opposite one must OVERWRITE the queued backup — else
-    /// the mirror replays a STALE direction if the originating device dies before its
-    /// own primary op reaches the cloud. Only a still-re-sendable (pending/dead) row
-    /// is replaced + re-armed; an in-flight send is left to finish (bump/unbump is
-    /// idempotent server-side, so a momentary stale-in-flight is harmless).
+    /// keyed line-scoped so the LATEST tap wins: a repeated tap after an opposite
+    /// one must OVERWRITE the backup, else the mirror replays a STALE direction if
+    /// the originating device dies before its own primary op reaches the cloud.
+    ///
+    /// A still-re-sendable (pending/dead) row is replaced in place and re-armed. A
+    /// row already sent (`acked`) or being sent (`inflight`) is replaced by a fresh
+    /// row with a new seq, in one transaction: updating it in place left the newer
+    /// tap unrecorded (sweep CORE-U7), and the drain's ack of the old seq now finds
+    /// nothing to mark, so the newer tap is sent after it. Nothing depends on a
+    /// mirror row's seq.
     pub fn upsert_mirror(&self, op: &NewOutboxOp) -> CoreResult<()> {
-        self.lock().execute(
+        let conn = self.lock();
+        let tx = conn.unchecked_transaction()?;
+        tx.execute("DELETE FROM outbox WHERE id=?1 AND status IN ('acked','inflight')", params![op.id])?;
+        tx.execute(
             "INSERT INTO outbox(id, op_type, idempotency_key, payload, event_at, enqueued_at,
                                 depends_on_seq, user_id, clock_offset_ms, till_id,
-                                device_id, entity_type, entity_id)
-             VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)
+                                device_id, entity_type, entity_id, enq_wall_ms, enq_boot_ms)
+             VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15)
              ON CONFLICT(id) DO UPDATE SET
                 payload=excluded.payload, op_type=excluded.op_type,
                 idempotency_key=excluded.idempotency_key, event_at=excluded.event_at,
@@ -703,9 +779,12 @@ impl Store {
                 op.till_id,
                 op.device_id,
                 op.entity_type,
-                op.entity_id
+                op.entity_id,
+                now_ms(),
+                crate::dawam::boot_ms()
             ],
         )?;
+        tx.commit()?;
         Ok(())
     }
 
@@ -958,14 +1037,25 @@ impl Store {
     ///   what the till took and flags the gap.
     pub fn must_wait(&self, item: &OutboxItem) -> CoreResult<bool> {
         if let Some(dep) = item.depends_on_seq {
-            if matches!(
-                self.status_of_seq(dep)?.as_deref(),
-                Some("pending") | Some("inflight") | Some("dead")
-            ) {
-                return Ok(true);
+            let held = self
+                .lock()
+                .query_row("SELECT status, op_type FROM outbox WHERE seq=?1", [dep], |r| {
+                    Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+                })
+                .optional()?;
+            match held.as_ref().map(|(s, op)| (s.as_str(), op.as_str())) {
+                Some(("pending" | "inflight", _)) => return Ok(true),
+                // A DEAD backup of a peer's op holds nothing (kitchen review
+                // round 3): nobody on this device made it, so nobody here would
+                // clear it, and the op gets the server's own answer instead.
+                Some(("dead", op)) if op != "lan_mirror" => return Ok(true),
+                _ => {}
             }
         }
         if item.op_type == "settle_open_ticket" && self.bill_edit_in_flight(item)? {
+            return Ok(true);
+        }
+        if self.bill_backup_in_flight(item)? {
             return Ok(true);
         }
         let Some(till) = item.till_id.as_deref() else {
@@ -985,53 +1075,68 @@ impl Store {
         Ok(blocking > 0)
     }
 
-    /// One person's Dawam queue (staff review r2 S2): FIFO, so a check-out
-    /// never overtakes its check-in, with two ways past an op the server has
-    /// kept failing since before `stuck_before_ms`:
+    /// One person's Dawam queue (staff review r2 S2, r3 S1): FIFO, so a
+    /// check-out never overtakes its check-in, with two ways past an op the
+    /// server has kept failing since before `stuck_before_ms`:
     /// - a stuck PING holds nothing (a location is never worth a punch);
-    /// - a later SHIFT goes: the ops from the next check-in or cover on (that
-    ///   shift's own punches, in their order) stop waiting for an earlier
-    ///   shift that is held by a stuck op. Ops of the held shift still wait.
+    /// - a later SHIFT goes, all of it: every op carries its shift's key (the
+    ///   id of the check-in or cover that opened it, `shift_key` in the
+    ///   payload), and an earlier op of ANOTHER shift holds this one only
+    ///   while its own shift has no stuck op. The held shift's ops still wait
+    ///   for it, in order. Ops from before the key existed share one key, so
+    ///   they keep plain FIFO.
     ///
     /// The server places each punch by its own time, so a later shift sent
     /// first changes nothing about the held one when it lands.
     fn dawam_must_wait(&self, till: &str, seq: i64, stuck_before_ms: i64) -> CoreResult<bool> {
         let conn = self.lock();
-        let live = "status IN ('pending','inflight')";
-        let stuck = format!(
-            "{live} AND failing_since IS NOT NULL AND failing_since <= {stuck_before_ms}"
-        );
-        // Where this op's shift starts: the newest check-in or cover at or
-        // before it.
-        let boundary: Option<i64> = conn.query_row(
+        let key = |a: &str| format!("COALESCE(json_extract({a}.payload, '$.shift_key'), '')");
+        let (ke, ks, km) = (key("e"), key("s"), key("m"));
+        let (stuck_e, stuck_s) = (dawam_stuck_sql("e", stuck_before_ms), dawam_stuck_sql("s", stuck_before_ms));
+        let blocking: i64 = conn.query_row(
             &format!(
-                "SELECT MAX(seq) FROM outbox WHERE till_id = ?1 AND seq <= ?2 AND {live} \
-                   AND op_type IN ('dawam_check_in','dawam_cover')"
+                "SELECT COUNT(*) FROM outbox e, (SELECT {km} AS k FROM outbox m WHERE m.seq = ?2) mine \
+                  WHERE e.till_id = ?1 AND e.seq < ?2 AND e.status IN ('pending','inflight') \
+                    AND NOT (e.op_type = 'dawam_ping' AND {stuck_e}) \
+                    AND ({ke} = mine.k \
+                         OR NOT EXISTS (SELECT 1 FROM outbox s WHERE s.till_id = ?1 AND s.seq <= e.seq \
+                                          AND {ks} = {ke} AND {stuck_s}))"
             ),
             params![till, seq],
             |r| r.get(0),
         )?;
-        let held_before = |from: i64| -> CoreResult<bool> {
-            Ok(conn.query_row(
-                &format!("SELECT COUNT(*) FROM outbox WHERE till_id = ?1 AND seq < ?2 AND {stuck}"),
-                params![till, from],
-                |r| r.get::<_, i64>(0),
-            )? > 0)
-        };
-        // Only the ops of its own shift hold it when an earlier shift is held.
-        let from = match boundary {
-            Some(b) if held_before(b)? => b,
-            _ => i64::MIN,
-        };
-        let blocking: i64 = conn.query_row(
-            &format!(
-                "SELECT COUNT(*) FROM outbox WHERE till_id = ?1 AND seq < ?2 AND seq >= ?3 AND {live} \
-                   AND NOT (op_type = 'dawam_ping' AND {stuck})"
-            ),
-            params![till, seq, from],
-            |r| r.get(0),
-        )?;
         Ok(blocking > 0)
+    }
+
+    /// An op on a bill (a round, a settle, a bill or line void) whose bill this
+    /// device knows only from a peer's LAN copy waits, at drain time, while its
+    /// backup of that peer's fire is on its way, so it never reaches the server
+    /// before the bill (kitchen review rounds 2 and 3). Decided here and not by
+    /// the op's one `depends_on_seq`: that may name the till's open or a new
+    /// customer instead, and the backup can arrive after the op was queued. A
+    /// dead backup holds nothing.
+    fn bill_backup_in_flight(&self, item: &OutboxItem) -> CoreResult<bool> {
+        if !matches!(
+            item.op_type.as_str(),
+            "ticket_add_round" | "settle_open_ticket" | "void_ticket" | "void_ticket_line"
+        ) {
+            return Ok(false);
+        }
+        let Some(bill) = serde_json::from_str::<serde_json::Value>(&item.payload)
+            .ok()
+            .and_then(|v| v.get("ticket_id").and_then(|t| t.as_str()).map(str::to_string))
+        else {
+            return Ok(false);
+        };
+        Ok(self
+            .lock()
+            .query_row(
+                "SELECT 1 FROM outbox WHERE id=?1 AND status IN ('pending','inflight')",
+                [format!("lanmirror:fire_open_ticket:{bill}")],
+                |_| Ok(()),
+            )
+            .optional()?
+            .is_some())
     }
 
     /// A round or line void of `settle`'s bill queued before it and still
@@ -1175,7 +1280,7 @@ impl Store {
             "SELECT {COLS},refused_cap FROM outbox              WHERE status='dead' AND refused_cap IS NOT NULL ORDER BY seq ASC"
         ))?;
         let rows = stmt
-            .query_map([], |r| Ok((map_item(r)?, r.get::<_, String>(18)?)))?
+            .query_map([], |r| Ok((map_item(r)?, r.get::<_, String>(20)?)))?
             .collect::<Result<Vec<_>, _>>()?;
         Ok(rows)
     }
@@ -1216,18 +1321,25 @@ impl Store {
         Ok(())
     }
 
+    /// An attempt failed for a reason that is not the server (the network
+    /// down, a session park, the server pacing us): the op is no longer
+    /// "failing at the server" (review r3 N4).
+    pub fn clear_failing(&self, seq: i64) -> CoreResult<()> {
+        self.lock().execute("UPDATE outbox SET failing_since = NULL WHERE seq = ?1", params![seq])?;
+        Ok(())
+    }
+
     /// The person's Dawam ops (pending or in flight) that have kept failing
     /// at the server since before `before_ms`: `(op_type, event_at)`, oldest
     /// first (staff review r2 S2).
     pub fn dawam_failing(&self, till_id: &str, before_ms: i64) -> CoreResult<Vec<(String, String)>> {
         let conn = self.lock();
-        let mut stmt = conn.prepare(
-            "SELECT op_type, event_at FROM outbox \
-              WHERE till_id = ?1 AND status IN ('pending','inflight') \
-                AND failing_since IS NOT NULL AND failing_since <= ?2 ORDER BY seq",
-        )?;
+        let mut stmt = conn.prepare(&format!(
+            "SELECT o.op_type, o.event_at FROM outbox o WHERE o.till_id = ?1 AND {} ORDER BY o.seq",
+            dawam_stuck_sql("o", before_ms)
+        ))?;
         let rows = stmt
-            .query_map(params![till_id, before_ms], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
+            .query_map(params![till_id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
             .collect::<Result<Vec<_>, _>>()?;
         Ok(rows)
     }
@@ -1462,8 +1574,8 @@ pub(crate) fn enqueue_on(conn: &Connection, op: &NewOutboxOp) -> CoreResult<i64>
     conn.execute(
         "INSERT INTO outbox(id, op_type, idempotency_key, payload, event_at, enqueued_at,
                             depends_on_seq, user_id, clock_offset_ms, till_id,
-                            device_id, entity_type, entity_id)
-         VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)
+                            device_id, entity_type, entity_id, enq_wall_ms, enq_boot_ms)
+         VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15)
          ON CONFLICT(id) DO NOTHING",
         params![
             op.id,
@@ -1478,10 +1590,40 @@ pub(crate) fn enqueue_on(conn: &Connection, op: &NewOutboxOp) -> CoreResult<i64>
             op.till_id,
             op.device_id,
             op.entity_type,
-            op.entity_id
+            op.entity_id,
+            now_ms(),
+            crate::dawam::boot_ms()
         ],
     )?;
     Ok(conn.query_row("SELECT seq FROM outbox WHERE id=?1", [&op.id], |r| r.get(0))?)
+}
+
+/// kv writes held back by [`Store::kv_capture`] (`None` = a delete).
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub(crate) struct KvWrites(BTreeMap<String, Option<String>>);
+
+impl KvWrites {
+    /// Tests only: production code applies whatever was captured.
+    #[cfg(test)]
+    pub(crate) fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+}
+
+/// Write captured kv rows on `conn` (a caller's open transaction).
+pub(crate) fn apply_kv_writes(conn: &Connection, writes: &KvWrites) -> CoreResult<()> {
+    let now = now_iso();
+    for (k, v) in &writes.0 {
+        match v {
+            Some(v) => conn.execute(
+                "INSERT INTO kv(k, v, updated_at) VALUES(?1, ?2, ?3)
+                 ON CONFLICT(k) DO UPDATE SET v=excluded.v, updated_at=excluded.updated_at",
+                params![k, v, now],
+            )?,
+            None => conn.execute("DELETE FROM kv WHERE k=?1", [k])?,
+        };
+    }
+    Ok(())
 }
 
 /// Mark an op acked on `conn` (inside the fold transaction).
@@ -1496,7 +1638,7 @@ pub(crate) fn mark_acked_on(conn: &Connection, seq: i64, server_id: Option<&str>
 /// The column list every `OutboxItem` SELECT shares (kept in sync with `map_item`).
 const COLS: &str = "seq,id,op_type,idempotency_key,payload,event_at,status,attempts,last_error,\
                     server_id,depends_on_seq,next_attempt_at,user_id,clock_offset_ms,till_id,\
-                    device_id,entity_type,entity_id";
+                    device_id,entity_type,entity_id,enq_wall_ms,enq_boot_ms";
 
 pub(crate) const OUTBOX_COLS: &str = COLS;
 
@@ -1526,6 +1668,8 @@ fn map_item(r: &rusqlite::Row<'_>) -> rusqlite::Result<OutboxItem> {
         device_id: r.get(15)?,
         entity_type: r.get(16)?,
         entity_id: r.get(17)?,
+        enq_wall_ms: r.get(18)?,
+        enq_boot_ms: r.get(19)?,
     })
 }
 
@@ -1580,6 +1724,68 @@ fn now_ms() -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // ── kv capture (T10: TILL-U1 / CORE-U6) ──
+    #[test]
+    fn a_kv_capture_holds_writes_back_and_reads_its_own() {
+        let s = Store::open("").unwrap();
+        s.kv_put("a", "1").unwrap();
+        s.kv_put("gone", "x").unwrap();
+        let (seen, writes) = s
+            .kv_capture(|| {
+                s.kv_put("a", "2")?;
+                s.kv_put_many(&[("b", "3")])?;
+                s.kv_delete("gone")?;
+                Ok((s.kv_get("a")?, s.kv_get("b")?, s.kv_get("gone")?))
+            })
+            .unwrap();
+        assert_eq!(seen, (Some("2".into()), Some("3".into()), None), "read-your-writes inside");
+        assert_eq!(s.kv_get("a").unwrap().as_deref(), Some("1"), "nothing written yet");
+        assert_eq!(s.kv_get("b").unwrap(), None);
+        assert_eq!(s.kv_get("gone").unwrap().as_deref(), Some("x"));
+        s.with_tx(|tx| apply_kv_writes(tx, &writes)).unwrap();
+        assert_eq!(s.kv_get("a").unwrap().as_deref(), Some("2"));
+        assert_eq!(s.kv_get("b").unwrap().as_deref(), Some("3"));
+        assert_eq!(s.kv_get("gone").unwrap(), None);
+    }
+
+    #[test]
+    fn a_kv_capture_is_this_threads_and_this_stores_only() {
+        let s = std::sync::Arc::new(Store::open("").unwrap());
+        let other = Store::open("").unwrap();
+        let (_, writes) = s
+            .kv_capture(|| {
+                other.kv_put("o", "1")?;
+                let s2 = s.clone();
+                std::thread::spawn(move || s2.kv_put("t", "1").unwrap()).join().unwrap();
+                s.kv_put("mine", "1")
+            })
+            .unwrap();
+        assert_eq!(other.kv_get("o").unwrap().as_deref(), Some("1"), "another store writes through");
+        assert_eq!(s.kv_get("t").unwrap().as_deref(), Some("1"), "another thread writes through");
+        assert_eq!(s.kv_get("mine").unwrap(), None);
+        assert!(!writes.is_empty());
+        assert!(s.kv_capture(|| s.kv_capture(|| Ok(()))).is_err(), "nested refused");
+        s.kv_put("after", "1").unwrap();
+        assert_eq!(s.kv_get("after").unwrap().as_deref(), Some("1"), "the refused nesting closed its capture");
+    }
+
+    #[test]
+    fn kv_atomic_lands_all_or_nothing() {
+        let s = Store::open("").unwrap();
+        s.kv_atomic(|| {
+            s.kv_put("x", "1")?;
+            s.kv_put("y", "1")
+        })
+        .unwrap();
+        assert_eq!(s.kv_get("y").unwrap().as_deref(), Some("1"));
+        let failed: CoreResult<()> = s.kv_atomic(|| {
+            s.kv_put("x", "2")?;
+            Err(crate::error::CoreError::Internal { detail: "boom".into() })
+        });
+        assert!(failed.is_err());
+        assert_eq!(s.kv_get("x").unwrap().as_deref(), Some("1"), "a failed block writes nothing");
+    }
 
     // ════════════════════════════════════════════════════════════════════════
     // tills rework: migrations, per-till gating, dead-letter isolation

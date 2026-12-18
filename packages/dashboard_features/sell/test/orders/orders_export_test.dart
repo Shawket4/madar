@@ -269,6 +269,7 @@ void main() {
       'Staff drinks given free',
       'Subtotal',
       'Discount',
+      'Service charge',
       'Tax',
       'Tip',
       'Delivery fee',
@@ -280,7 +281,7 @@ void main() {
     ]);
     expect(sheet.totalsRow, isNotNull);
     final rows = sheet.rows;
-    expect(rows.every((r) => r[15] == 'Completed'), isTrue);
+    expect(rows.every((r) => r[16] == 'Completed'), isTrue);
     // The staff drink: given free 160.00, subtotal 25.00 (money in pounds).
     final staffRef = h.db!['orders'].find(
       OrderSeedIds.showcase('staff'),
@@ -289,10 +290,10 @@ void main() {
     expect(staff[6], 160);
     expect(staff[7], 25);
     // The outside delivery: a Maps link and the Delivery type.
-    final out = rows.firstWhere((r) => r[14] != '—');
-    expect(out[13], 'Delivery');
+    final out = rows.firstWhere((r) => r[15] != '—');
+    expect(out[14], 'Delivery');
     expect(
-      out[14],
+      out[15],
       startsWith('https://www.google.com/maps/search/?api=1&query='),
     );
   });

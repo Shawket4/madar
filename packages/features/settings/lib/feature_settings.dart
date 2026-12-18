@@ -13,7 +13,12 @@ export 'src/me_screen.dart' show MeBillsNotifier, MeScreen, meBillsProvider;
 export 'src/metrics_screen.dart'
     show MetricsNotifier, MetricsScreen, MetricsState, metricsProvider;
 export 'src/settings_provider.dart'
-    show SettingsNotifier, SettingsState, settingsProvider;
+    show
+        KitchenChitOverrideNotifier,
+        SettingsNotifier,
+        SettingsState,
+        kitchenChitOverrideProvider,
+        settingsProvider;
 export 'src/settings_screen.dart'
     show
         AppearanceCard,

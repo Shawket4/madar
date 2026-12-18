@@ -286,6 +286,55 @@ void main() {
       expect(minor, 1250, reason: 'EGP 12.50, typed on an Arabic keyboard');
     });
 
+    // TILL-U3: the decimal key of a comma-locale keypad (Android in a comma
+    // locale, a Windows numpad) types `,`. It was dropped, so "12,50"
+    // tendered read as 1,250.00 and the change shown was huge.
+    testWidgets('a comma decimal key is the decimal point', (tester) async {
+      _size(tester, _ipad9);
+      int? minor;
+      await tester.pumpWidget(
+        _app(
+          MadarAmountField(
+            amountMinor: null,
+            currencyCode: 'EGP',
+            onAmountMinor: (v) => minor = v,
+          ),
+        ),
+      );
+      await tester.enterText(find.byType(TextField), '12,50');
+      await tester.pump();
+      expect(minor, 1250, reason: 'EGP 12.50, not 1,250.00');
+      expect(_field(tester).controller!.text, '12.50', reason: 'shown as kept');
+    });
+
+    test('a comma in an amount: decimal alone, grouping beside a point', () {
+      const f = MadarDigitsFormatter(decimal: true);
+      String typed(String s) => f
+          .formatEditUpdate(
+            TextEditingValue.empty,
+            TextEditingValue(
+              text: s,
+              selection: TextSelection.collapsed(offset: s.length),
+            ),
+          )
+          .text;
+      expect(typed('12,5'), '12.5');
+      expect(typed('12,'), '12.');
+      expect(typed('1,234.50'), '1234.50', reason: 'grouping beside a point');
+      expect(typed('1,234,567'), '1234567', reason: 'several commas group');
+      expect(typed('12.5,'), '12.5', reason: 'a comma after the point');
+      // Fields that take no decimal never gain one from a comma.
+      expect(
+        const MadarDigitsFormatter()
+            .formatEditUpdate(
+              TextEditingValue.empty,
+              const TextEditingValue(text: '12,5'),
+            )
+            .text,
+        '125',
+      );
+    });
+
     // The split rows: "EGP" sat outside the text box, so a tap on it (or on
     // the padding) did nothing. The whole box is the field.
     testWidgets('a tap on the currency focuses the amount field', (

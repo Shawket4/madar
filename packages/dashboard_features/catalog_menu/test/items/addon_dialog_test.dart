@@ -134,6 +134,27 @@ void main() {
       );
     });
 
+    testWidgets('M0 a shared group with no legacy type is offered too', (
+      tester,
+    ) async {
+      final s = itemsServer();
+      s.db[MenuTables.groups].insert({
+        ...s.db[MenuTables.groups].find(MenuSeedIds.group('extras'))!,
+        'id': 'untyped-shared',
+        'name': 'Untyped extras',
+        'legacy_addon_type': null,
+        'is_item_options': false,
+      }, timestamps: false);
+      final h = await _onAddons(tester, seeded: s);
+      await _new(h);
+      await h.tap(selectIn(surface, 'Group'));
+      final list = find.byWidgetPredicate((w) => w is DashOptionList);
+      expect(
+        find.descendant(of: list, matching: find.text('Untyped extras')),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('MENU-ITEMS-096 edit: the group shown and locked, with the '
         'note', (tester) async {
       final h = await _onAddons(tester);
@@ -198,7 +219,13 @@ void main() {
         post.path,
         '/modifier-groups/${MenuSeedIds.group('extras')}/options',
       );
-      expect(post.body, {'is_active': false, 'name': 'Honey', 'price': 1250});
+      expect(post.body, {
+        'is_active': false,
+        'name': 'Honey',
+        'price': 1250,
+        // One key per new add-on across retries (sweep T4).
+        'client_ref': isA<String>(),
+      });
       await h.expectToast('Changes saved');
       expect(find.byType(DashSurface), findsNothing);
       expect(inPage(find.text('Honey')), findsOneWidget);

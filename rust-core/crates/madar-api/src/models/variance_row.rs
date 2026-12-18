@@ -44,6 +44,14 @@ pub struct VarianceRow {
         skip_serializing_if = "Option::is_none"
     )]
     pub unit_cost: Option<Option<i64>>,
+    /// The unit cost at full precision, when the count kept it (see `StocktakeItem::unit_cost_exact`); `variance_value` uses it.
+    #[serde(
+        rename = "unit_cost_exact",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub unit_cost_exact: Option<Option<f64>>,
     /// counted − book.
     #[serde(
         rename = "variance",
@@ -89,6 +97,7 @@ impl VarianceRow {
             org_ingredient_id,
             unit,
             unit_cost: None,
+            unit_cost_exact: None,
             variance: None,
             variance_reason: None,
             variance_value: None,

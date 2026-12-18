@@ -38,6 +38,7 @@ class OptionDraft {
     this.isActive = true,
     this.isDefault = false,
     this.swapIngredientId = '',
+    this.removesIngredientId = '',
     List<OptionLineDraft>? lines,
     bool? perSize,
   }) : lines = lines ?? [],
@@ -59,6 +60,10 @@ class OptionDraft {
 
   /// Swap groups: the one ingredient the option pours instead.
   String swapIngredientId;
+
+  /// "Takes out": the ingredient whose lines the drink does not deduct when
+  /// this is chosen (`removes_ingredient_id`); '' = nothing.
+  String removesIngredientId;
 
   /// Adds groups: the lines deducted when chosen (`sizeLabel` null = every
   /// size). The source of truth; the per-size grid writes through it.
@@ -263,6 +268,7 @@ GroupDraft? seedGroupDraft(
               o.replacesIngredientId ??
               (o.recipe ?? const []).firstOrNull?.ingredientId ??
               '',
+          removesIngredientId: o.removesIngredientId ?? '',
           lines: [
             for (final l in o.recipe ?? const <GroupOptionRecipeLine>[])
               OptionLineDraft(

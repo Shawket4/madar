@@ -13,6 +13,7 @@ Name | Type | Description | Notes
 **custom_branding** | **bool** | The branding tier. Super admin only — see `UpdateOrgRequest`. | 
 **id** | **uuid::Uuid** |  | 
 **is_active** | **bool** |  | 
+**kitchen_chit_print** | Option<[**models::KitchenChitPrint**](KitchenChitPrint.md)> | When the till prints kitchen chits: the business rule, which every branch without its own follows. The owner sets it. Additive. | [optional]
 **logo_url** | Option<**String**> |  | [optional]
 **max_warehouses** | Option<**i32**> | How many warehouses this org may have; `null` = unlimited. Set by a super admin (WAREHOUSE_DESIGN.md). | [optional]
 **modules** | **Vec<String>** | Switched-on modules: `pos`, `dawam` (PS-2). Switching one off hides it and keeps every record. | 

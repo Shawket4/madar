@@ -212,7 +212,7 @@ class PaletteButton extends ConsumerWidget {
           children: [
             DashIcon('search', size: IconSize.sm, color: c.textSecondary),
             Expanded(
-              child: Text(
+              child: MadarClippedText(
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -349,8 +349,8 @@ class DashOrgPicker extends ConsumerWidget {
   }
 }
 
-/// The branch (or all branches), for whoever works every branch
-/// (`canPickBranch`); everyone else is scoped by the server.
+/// The branch (or all branches), for whoever works every branch, or several
+/// (`canPickBranch`); someone with one branch is scoped by the server.
 class DashBranchPicker extends ConsumerWidget {
   const DashBranchPicker({super.key});
 
@@ -763,7 +763,7 @@ class _MenuRow extends StatelessWidget {
               color: destructive ? fg : c.textSecondary,
             ),
             Expanded(
-              child: Text(
+              child: MadarClippedText(
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,

@@ -52,6 +52,8 @@ export interface Ticket {
   status: string;
   createdAt: string;
   items: Line[];
+  /** When the kitchen finished it; set on a ticket the board keeps a while after (Ready, Recall). */
+  finishedAt?: string;
 }
 
 export interface DeviceState {
@@ -85,6 +87,8 @@ export interface KitchenPart {
   roundNumber: number;
   /** ISO time the round was fired. */
   createdAt: string;
+  /** ISO time the kitchen finished the whole ticket, when it has (sweep APPS-W2-1). */
+  finishedAt?: string;
   /** SPEC OF-2: the order note; not in the kitchen feed yet. */
   note?: string;
   items: KitchenLine[];

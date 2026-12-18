@@ -76,6 +76,13 @@ class DealDialog extends ConsumerStatefulWidget {
 
 class _DealDialogState extends ConsumerState<DealDialog> {
   late DealRule? _deal = widget.deal;
+
+  /// A new deal's `client_ref`, one per act across tries (sweep T4), built
+  /// into its body by `DealDraft.toWire`. The sort is taken once, at the
+  /// first try: the list is read again after a lost answer, and the deal
+  /// that landed would move it (another body, another key).
+  final _keys = AttemptKeys();
+  int? _firstSort;
   late String _seed = _fingerprint(widget.deal);
   late DealDraft _v = _draftOf(widget.deal);
 
@@ -148,7 +155,9 @@ class _DealDialogState extends ConsumerState<DealDialog> {
     final deal = _deal;
     final toast = widget.toast;
     final listed = ref.read(dealsProvider).value?.length ?? 0;
-    final body = _v.toWire(sort: deal?.sort ?? listed);
+    final body = deal == null
+        ? _v.toWire(sort: _firstSort ??= listed, keys: _keys)
+        : _v.toWire(sort: deal.sort);
     final calls = branchChanges(_initialBranches, _v.branches);
     setState(() => _saving = true);
     DealRule? saved;
@@ -156,6 +165,8 @@ class _DealDialogState extends ConsumerState<DealDialog> {
       saved = deal == null
           ? await api.createDeal(body: body)
           : await api.updateDeal(id: deal.id, body: body);
+      // Kept until the whole save is through: a branch step that fails is
+      // retried with the create, which the server answers with this deal.
       for (final c in calls) {
         final on = c.isActive;
         if (on == null) {

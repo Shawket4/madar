@@ -574,7 +574,7 @@ class _FileList extends StatelessWidget {
                       spacing: Space.sm,
                       children: [
                         Expanded(
-                          child: Text(
+                          child: MadarClippedText(
                             f.label,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,

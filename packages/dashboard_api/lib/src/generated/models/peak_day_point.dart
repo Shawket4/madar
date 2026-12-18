@@ -40,7 +40,7 @@ class PeakDayPoint {
     voided: decInt(json['voided'], 'PeakDayPoint.voided'),
   );
 
-  /// SUM(order_item_addons.quantity) across non-voided orders on this weekday.
+  /// Add-ons sold, per unit (each add-on row × its line's quantity), across non-voided orders on this weekday.
   final int addons;
 
   /// Orders averaged over how many times this weekday occurred (may be fractional).

@@ -14,6 +14,14 @@ use serde::{Deserialize, Serialize};
 /// DealWrite : `POST /deals`, `PUT /deals/{id}`.
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct DealWrite {
+    /// Client-minted idempotency key for `POST /deals` (sweep T4): the same save sent again with it is answered with the first answer, never recorded twice. A `PUT` ignores it.
+    #[serde(
+        rename = "client_ref",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub client_ref: Option<Option<uuid::Uuid>>,
     /// buy_get only (1–100; 100 = free).
     #[serde(
         rename = "get_percent",
@@ -76,6 +84,7 @@ impl DealWrite {
         qty: i32,
     ) -> DealWrite {
         DealWrite {
+            client_ref: None,
             get_percent: None,
             get_qty: None,
             is_active: None,

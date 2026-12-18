@@ -127,6 +127,8 @@ void registerBookingSettingsMocks(MockServer server, MockDb db) {
 
   onIfAbsent(server, 'PUT', '/bookings/settings', (req) {
     req.requireCap('bookings.edit');
+    // The server checks this too, at the branch (sweep CUST-B8).
+    req.requireCap('delivery.settings.edit');
     final body = req.json;
     final branchId = body['branch_id'];
     if (branchId is! String) {

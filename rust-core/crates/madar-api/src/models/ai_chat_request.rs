@@ -13,6 +13,14 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct AiChatRequest {
+    /// The scope, as the dashboard's scope bar says it: a branch id, or the nil id for every branch the caller may see. A branch the caller cannot see is refused (403). Omit it and the `X-Branch-Id` header decides, as before.
+    #[serde(
+        rename = "branch_id",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub branch_id: Option<Option<uuid::Uuid>>,
     /// Continue a stored conversation. When set, history is loaded from the server and `history` below is ignored — this is the path that gives resumable chats and unlimited, compacted context.  Omit it to start a new conversation; the response says which one was created.
     #[serde(
         rename = "conversation_id",
@@ -45,6 +53,7 @@ pub struct AiChatRequest {
 impl AiChatRequest {
     pub fn new(question: String) -> AiChatRequest {
         AiChatRequest {
+            branch_id: None,
             conversation_id: None,
             history: None,
             locale: None,

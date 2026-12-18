@@ -645,7 +645,7 @@ const List<SettingsNavGroup> settingsNav = <SettingsNavGroup>[
         desc: 'Slots, party sizes, holds and the phone code.',
         icon: 'fork.knife',
         lucide: 'utensils',
-        caps: <String>['bookings.edit'],
+        allCaps: <String>['bookings.edit', 'delivery.settings.edit'],
         module: 'pos',
       ),
       SettingsNavLeaf(

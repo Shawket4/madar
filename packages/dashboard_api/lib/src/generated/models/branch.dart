@@ -36,6 +36,7 @@ class Branch {
     this.taxInclusive,
     this.taxRate,
     required this.timezone,
+    this.timezoneOwn,
     required this.updatedAt,
     this.explicitNulls = const {},
   });
@@ -111,6 +112,7 @@ class Branch {
     taxInclusive: decBoolN(json['tax_inclusive'], 'Branch.tax_inclusive'),
     taxRate: decDoubleN(json['tax_rate'], 'Branch.tax_rate'),
     timezone: decString(json['timezone'], 'Branch.timezone'),
+    timezoneOwn: decStringN(json['timezone_own'], 'Branch.timezone_own'),
     updatedAt: decDateTime(json['updated_at'], 'Branch.updated_at'),
   );
 
@@ -215,6 +217,12 @@ class Branch {
   /// clients should format all of this branch's timestamps in this zone.
   final String timezone;
 
+  /// The branch's OWN zone: `null` when it follows the organisation's (then
+  /// `timezone` is the org's). `timezone` alone cannot say which, so an editor
+  /// that sent it back pinned the org's zone on an inheriting branch (sweep
+  /// FDASH-U7). Added in the 2026-12 release: older servers omit it.
+  final String? timezoneOwn;
+
   final DateTime updatedAt;
 
   /// Wire names of optional fields to send as an explicit `null` when unset
@@ -283,6 +291,8 @@ class Branch {
     if (taxRate != null || explicitNulls.contains('tax_rate'))
       'tax_rate': taxRate,
     'timezone': timezone,
+    if (timezoneOwn != null || explicitNulls.contains('timezone_own'))
+      'timezone_own': timezoneOwn,
     'updated_at': encDateTime(updatedAt),
   };
 

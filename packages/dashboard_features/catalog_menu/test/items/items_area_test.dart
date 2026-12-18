@@ -47,7 +47,7 @@ void main() {
       'Catalog',
       'Menu',
       'Items',
-      'Choice groups',
+      'Choices',
       'Pricing & Availability',
       'Recipe bases',
       'Packaging rules',
@@ -93,7 +93,7 @@ void main() {
       seeded: serverWithCaps(['menu.items.read', 'orders.read']),
     );
     expect(sideText('Items'), findsOneWidget);
-    expect(sideText('Choice groups'), findsOneWidget);
+    expect(sideText('Choices'), findsOneWidget);
     expect(sideText('Pricing & Availability'), findsNothing);
   });
 

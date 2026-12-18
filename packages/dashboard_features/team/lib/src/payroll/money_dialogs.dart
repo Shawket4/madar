@@ -39,6 +39,12 @@ mixin _MoneyForm<W extends ConsumerStatefulWidget> on ConsumerState<W> {
   final formKey = GlobalKey<FormState>();
   bool busy = false;
 
+  /// One `client_ref` per money act across its tries, for this opening of
+  /// the dialog (sweep T4): Save pressed again after an answer that never
+  /// came is the same advance or pay line, which the server answers with the
+  /// first answer instead of recording a second one.
+  final keys = AttemptKeys();
+
   /// A form seeded from cached data follows a background refresh until the
   /// person changes a field.
   bool edited = false;
@@ -305,6 +311,15 @@ class _AdjustmentDialogState extends ConsumerState<AdjustmentDialog>
 
   Future<void> _save() => submit(() async {
     final month = _month ?? _openMonth;
+    final act = {
+      'employee': _employee,
+      'kind': _kind,
+      'reason': _reason.trim(),
+      'recurring': _recurring,
+      'amount': _percent ? null : egpToPiastres(_amount!),
+      'percent': _percent ? _amount : null,
+      'month': month,
+    };
     final line = await ref
         .read(apiProvider)
         .staff
@@ -317,9 +332,11 @@ class _AdjustmentDialogState extends ConsumerState<AdjustmentDialog>
             amountPiastres: _percent ? null : egpToPiastres(_amount!),
             percentOfBase: _percent ? _amount : null,
             effectiveDate: monthToDate(month),
+            clientRef: keys.keyFor(act),
             explicitNulls: {_percent ? 'amount_piastres' : 'percent_of_base'},
           ),
         );
+    keys.settle(act);
     if (!mounted) return;
     if (line.status == 'pending') {
       DashToast.info(context, t('dawam.payLinePending'));
@@ -452,6 +469,12 @@ class _RecordAdvanceDialogState extends ConsumerState<RecordAdvanceDialog>
   String _reason = '';
 
   Future<void> _save() => submit(() async {
+    final act = {
+      'employee': _employee,
+      'amount': _amount,
+      'installments': _installments!.round(),
+      'reason': _reason.trim(),
+    };
     await ref
         .read(apiProvider)
         .staff
@@ -461,9 +484,11 @@ class _RecordAdvanceDialogState extends ConsumerState<RecordAdvanceDialog>
             amountPiastres: _amount!,
             installments: _installments!.round(),
             reason: _reason.trim().isEmpty ? null : _reason.trim(),
+            clientRef: keys.keyFor(act),
             explicitNulls: {if (_reason.trim().isEmpty) 'reason'},
           ),
         );
+    keys.settle(act);
     if (mounted) DashToast.success(context, t('dawam.advanceRecorded'));
   });
 
@@ -533,6 +558,14 @@ class _ExpenseAdvanceDialogState extends ConsumerState<ExpenseAdvanceDialog>
   String? _branch;
 
   Future<void> _save() => submit(() async {
+    final act = {
+      'employee': _employee,
+      'amount': _amount,
+      'purpose': _purpose.trim(),
+      'via': _via,
+      'given_on': _givenOn,
+      'branch': _branch,
+    };
     await ref
         .read(apiProvider)
         .staff
@@ -544,8 +577,10 @@ class _ExpenseAdvanceDialogState extends ConsumerState<ExpenseAdvanceDialog>
             via: _via,
             givenOn: _givenOn,
             branchId: _branch,
+            clientRef: keys.keyFor(act),
           ),
         );
+    keys.settle(act);
     if (mounted) DashToast.success(context, t('dawam.expenseLogged'));
   });
 

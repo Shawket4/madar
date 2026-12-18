@@ -28,6 +28,11 @@ pub(crate) const F_LOYALTY: (&str, &str) = ("loyalty", crate::K_LOYALTY_SETTINGS
 /// backend that has never heard of the pool simply leaves it off.
 pub(crate) const F_STAFF_POOL: (&str, &str) = ("staff_pool", "cache:staff_pool_settings");
 
+/// When kitchen chits print: `auto_after_receipt` or `on_tap`, the branch's
+/// EFFECTIVE rule. No legacy endpoint: a backend without it leaves the key
+/// off and the till keeps tap-to-print.
+pub(crate) const F_CHIT_PRINT: (&str, &str) = ("kitchen_chit_print", "cache:kitchen_chit_print");
+
 /// Fields already filled (or being filled) this session.
 #[derive(Default)]
 pub(crate) struct FillState {
@@ -35,6 +40,9 @@ pub(crate) struct FillState {
     /// Tills filled from the server this session (`ledger_ops::fill_till_soon`),
     /// with the newest feed seq the device held for the till at that fill.
     tills: Mutex<std::collections::HashMap<String, i64>>,
+    /// The one-per-run refetch of a cached settings row that predates the
+    /// `kitchen_chit_print` key (see `sync_pull`). Not persisted.
+    settings_refetch_tried: std::sync::atomic::AtomicBool,
     /// One-off attempts made this session.
     attempts: Mutex<HashSet<String>>,
     /// Tills with a fill running now.
@@ -52,6 +60,10 @@ impl FillState {
     /// newest feed seq the device now holds for the till.)
     pub(crate) fn till_filled(&self, till_id: &str, newest: i64) -> bool {
         self.tills.lock().unwrap_or_else(|e| e.into_inner()).get(till_id).is_some_and(|at| newest <= *at)
+    }
+    /// `true` the first time it is asked this run; every later ask is `false`.
+    pub(crate) fn first_settings_refetch(&self) -> bool {
+        !self.settings_refetch_tried.swap(true, std::sync::atomic::Ordering::SeqCst)
     }
     /// Start a till fill; `false` when one is already running.
     pub(crate) fn begin_fill(&self, till_id: &str) -> bool {

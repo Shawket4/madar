@@ -44,6 +44,9 @@ pub struct TaxReport {
     /// Tax on every non-voided sale in the range, before refunds (a sale later refunded in full included).
     #[serde(rename = "tax_collected")]
     pub tax_collected: i64,
+    /// The base `tax_collected` was charged on, WITHOUT the VAT, in both tax modes: an inclusive sale's figure excludes the tax inside its price. `total_amount - tax_amount - delivery_fee`, less a service charge that was not taxed, over the same sales as `tax_collected` (every non-voided sale, before refunds), so `tax_collected / taxable_sales_net` reads the rate. `subtotal - discount_amount` still contains an inclusive sale's tax (sweep WEB-U17). Added in the 2026-12 release: older servers omit it.
+    #[serde(rename = "taxable_sales_net")]
+    pub taxable_sales_net: i64,
     #[serde(
         rename = "to",
         default,
@@ -66,6 +69,7 @@ impl TaxReport {
         service_charge_amount: i64,
         subtotal: i64,
         tax_collected: i64,
+        taxable_sales_net: i64,
         voided_orders: i64,
     ) -> TaxReport {
         TaxReport {
@@ -79,6 +83,7 @@ impl TaxReport {
             service_charge_amount,
             subtotal,
             tax_collected,
+            taxable_sales_net,
             to: None,
             voided_orders,
         }

@@ -325,18 +325,33 @@ class _CustomersListState extends ConsumerState<CustomersList>
     setState(() => _exporting = true);
     try {
       final api = apiWithHeaders(transport, exportRequestHeaders);
-      final people = await fetchAllPages<Customer>(
+      // Walked in an order no activity changes (`sort: created`) by a keyset
+      // cursor, each id once, then put back in the list's order (latest
+      // activity first): a customer who ordered or left mid-walk used to be
+      // written twice or push another out of the file (sweep FDASH-U4,
+      // review F6).
+      final people = await fetchAllByCursor<Customer>(
         run: ref.read(exportRunProvider.notifier),
-        (offset, limit) async => ExportPage(
+        idOf: (c) => c.id,
+        cursorOf: customerCursor,
+        (after, offset, limit) async => ExportPage(
           await api.customers.listCustomers(
             q: key.q.isEmpty ? null : key.q,
             member: key.member,
             source: key.source,
-            limit: limit,
+            sort: 'created',
+            after: after,
             offset: offset,
+            limit: limit,
           ),
         ),
       );
+      people.sort((a, b) {
+        final byActivity = (b.lastOrderAt ?? b.createdAt).compareTo(
+          a.lastOrderAt ?? a.createdAt,
+        );
+        return byActivity != 0 ? byActivity : a.id.compareTo(b.id);
+      });
       final rows = [for (final p in people) PersonRow(customer: p, mode: mode)];
       String yesNo(bool v) => v ? t('common.yes') : t('common.no');
       final columns = <ExcelColumn<PersonRow>>[
@@ -497,3 +512,7 @@ class _MembersOnlySwitch extends StatelessWidget {
     ),
   );
 }
+
+/// The keyset cursor of a customer row for `GET /customers?sort=created&after=`.
+String customerCursor(Customer c) =>
+    '${c.createdAt.toUtc().toIso8601String()},${c.id}';

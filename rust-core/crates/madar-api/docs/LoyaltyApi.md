@@ -802,7 +802,7 @@ Name | Type | Description  | Required | Notes
 
 ## list_loyalty_members
 
-> models::MembersPage list_loyalty_members(branch_id, q, limit, offset)
+> models::MembersPage list_loyalty_members(branch_id, q, limit, offset, after)
 
 
 ### Parameters
@@ -814,6 +814,7 @@ Name | Type | Description  | Required | Notes
 **q** | Option<**String**> | Name or phone fragment. |  |
 **limit** | Option<**i64**> |  |  |
 **offset** | Option<**i64**> |  |  |
+**after** | Option<**String**> | Continue after this row, `<enrolled_at>,<id>` of the last one received (a keyset walk in the list's order, newest joined first; `offset` is then ignored), so a member leaving mid-export cannot push another out of the file (review F6). |  |
 
 ### Return type
 
