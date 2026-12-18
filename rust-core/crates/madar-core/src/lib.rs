@@ -11860,6 +11860,8 @@ impl MadarCore {
         // longer exists is dropped rather than sent as a name nothing matches,
         // which would 400 the whole settle over one stale button.
         if !splits.is_empty() {
+            // A leg past i32 refuses the sale (`wire_i32`), as the whole-sale
+            // figures do; it used to wrap into a different amount.
             let legs: Vec<madar_api::models::PaymentSplitInput> = splits
                 .iter()
                 .filter_map(|s| {
@@ -11867,13 +11869,17 @@ impl MadarCore {
                         .ok()
                         .flatten()?
                         .name;
-                    Some(madar_api::models::PaymentSplitInput {
-                        amount: s.amount_minor as i32,
-                        method: name,
-                        reference: None,
-                    })
+                    Some(
+                        checkout::wire_i32(s.amount_minor, "splits").map(|amount| {
+                            madar_api::models::PaymentSplitInput {
+                                amount,
+                                method: name,
+                                reference: None,
+                            }
+                        }),
+                    )
                 })
-                .collect();
+                .collect::<Result<Vec<_>, CoreError>>()?;
             if !legs.is_empty() {
                 request.payment_splits = Some(Some(legs));
             }

@@ -1000,6 +1000,14 @@ pub(crate) fn remember_login_open_till(
     }
 }
 
+/// A figure for a wire/view `i32` field where the caller has no error to
+/// return (a till view built for display): saturates at the i32 bounds, where
+/// `as i32` used to wrap into a different number. What is SENT to the server
+/// goes through `checkout::wire_i32`, which refuses instead.
+pub(crate) fn saturating_i32(v: i64) -> i32 {
+    i32::try_from(v).unwrap_or(if v < 0 { i32::MIN } else { i32::MAX })
+}
+
 /// Sign-in's answer as a prefill, while it is fresh: the person's till open on
 /// another device is `open_elsewhere`; open on THIS device it resumes the local
 /// record (sign-in does not carry the opening cash, so only a till this device
@@ -1031,7 +1039,7 @@ pub(crate) fn login_prefill(
         brief.id,
         brief.opened_at,
         brief.opened_while_another_open,
-        local.opening_cash as i32,
+        saturating_i32(local.opening_cash),
         local.opening_cash_was_edited,
         models::TillStatus::Open,
         brief.teller_id,
@@ -1474,6 +1482,17 @@ pub(crate) fn effective_method_ids(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn saturating_i32_saturates_where_as_i32_wrapped() {
+        assert_eq!(saturating_i32(12_345), 12_345);
+        assert_eq!(saturating_i32(-12_345), -12_345);
+        assert_eq!(saturating_i32(i64::from(i32::MAX)), i32::MAX);
+        assert_eq!(saturating_i32(i64::from(i32::MAX) + 1), i32::MAX);
+        assert_eq!(saturating_i32(i64::from(i32::MIN) - 1), i32::MIN);
+        // `as i32` turned 2^32 + 5 into 5.
+        assert_eq!(saturating_i32((1_i64 << 32) + 5), i32::MAX);
+    }
 
     const DEV: &str = "dddddddd-0000-0000-0000-000000000001";
     const OTHER_DEV: &str = "dddddddd-0000-0000-0000-000000000002";
