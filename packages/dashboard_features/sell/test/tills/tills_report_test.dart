@@ -434,6 +434,81 @@ void main() {
     expect(text, contains('Ali Hassan · '));
   });
 
+  group('P2 what a pay-out was for', () {
+    /// Ali's Heliopolis morning till's one movement of [kind] in [db].
+    MockRow movement(MockDb db, String kind) =>
+        db[TillTables.movements].rows.singleWhere(
+          (m) => m['till_id'] == TillIds.helioMorning && m['kind'] == kind,
+        );
+
+    String row(WidgetTester tester, MockRow m) =>
+        _texts(tester, _section('till-movement:${m['id']}'));
+
+    testWidgets('a pay-out shows its type and the item it names; a pay-in '
+        'reads as before', (tester) async {
+      final s = tillsServer();
+      final milk = movement(s.db, 'pay_out');
+      final float = movement(s.db, 'pay_in');
+      await _report(tester, TillIds.helioMorning, server: s.server, db: s.db);
+      expect(
+        row(tester, milk),
+        contains('Stock purchase · Full cream milk · Ali Hassan · '),
+      );
+      final floatText = row(tester, float);
+      expect(floatText, contains('Change float from the safe'));
+      expect(floatText, contains('${float['moved_by_name']} · '));
+      for (final w in [
+        'Unspecified',
+        'Expense',
+        'Stock purchase',
+        'Owner withdrawal',
+        'Staff payment',
+        'Bank deposit',
+      ]) {
+        expect(floatText, isNot(contains(w)), reason: w);
+      }
+    });
+
+    testWidgets('an untyped pay-out (every one before the types) reads '
+        '"Unspecified"', (tester) async {
+      final s = tillsServer();
+      final milk = movement(s.db, 'pay_out')
+        ..['payout_type'] = null
+        ..['payout_item_id'] = null
+        ..['payout_item_name'] = null;
+      await _report(tester, TillIds.helioMorning, server: s.server, db: s.db);
+      final text = row(tester, milk);
+      expect(text, contains('Unspecified · Ali Hassan · '));
+      expect(text, isNot(contains('Full cream milk')));
+    });
+
+    testWidgets('an owner withdrawal names no item', (tester) async {
+      final s = tillsServer();
+      final milk = movement(s.db, 'pay_out')
+        ..['payout_type'] = 'owner_withdrawal'
+        ..['payout_item_id'] = null
+        ..['payout_item_name'] = null;
+      await _report(tester, TillIds.helioMorning, server: s.server, db: s.db);
+      expect(row(tester, milk), contains('Owner withdrawal · Ali Hassan · '));
+    });
+
+    testWidgets('Arabic: an untyped pay-out in formal words', (tester) async {
+      final s = tillsServer();
+      final milk = movement(s.db, 'pay_out')
+        ..['payout_type'] = null
+        ..['payout_item_id'] = null
+        ..['payout_item_name'] = null;
+      await pumpTills(
+        tester,
+        query: 'report=${TillIds.helioMorning}',
+        server: s.server,
+        db: s.db,
+        locale: 'ar',
+      );
+      expect(row(tester, milk), contains('غير محدد · '));
+    });
+  });
+
   testWidgets('SELL-TIL-062 a movement without a note is titled by its '
       'direction', (tester) async {
     final s = tillsServer();

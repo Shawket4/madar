@@ -1,0 +1,8 @@
+{
+  "notes": {
+    "en": "Take a customer off an order with one tap (with Undo). A member's points or stamps now show on their profile. Parked orders are safer: they keep their customer, guest, covers and kitchen notes, re-price to today's menu with a clear notice, and never disappear or ring twice.",
+    "ar": "تقدر تشيل العميل من الطلب بضغطة واحدة (مع تراجع). نقاط أو أختام العضو بقت ظاهرة في ملفه. الطلبات المركونة بقت أأمن: بتحتفظ بالعميل والضيف وعدد الأفراد وملاحظات المطبخ، وبتتحسب بأسعار النهارده مع تنبيه واضح، ومش بتختفي ولا بتتحسب مرتين."
+  },
+  "min_supported_version": null,
+  "mandatory": false
+}

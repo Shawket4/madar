@@ -8,7 +8,6 @@ library;
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
-import 'package:flutter/services.dart';
 
 // ── Native-verbatim metrics (Components.kt literals that fall between the
 // 4-pt Space steps — kept exact so the port measures identically) ────────────
@@ -35,12 +34,14 @@ const double _dotGlowBlur = 6;
 /// The natives' `PinPad`: 6 spring-animated dots over a 4×3 circular keypad.
 /// Forced LTR so the digit rows and dots keep phone/POS order in Arabic.
 ///
-/// A keyboard types it too: digits (number row, keypad with Num Lock on or
-/// off, Arabic digits), Backspace, and Enter for [onEnter]. It listens to the
-/// keyboard itself, not through the focus, so a click elsewhere on the screen
-/// never leaves it deaf (owner, 2026-12-05: "typing on the keypad sometimes
-/// works sometimes doesn't"); a text field that has the focus keeps its keys.
-class PinPad extends StatefulWidget {
+/// A keyboard types it too, through the app's one PIN keyboard handler
+/// ([MadarPinKeys]): digits (number row, keypad with Num Lock on or off,
+/// Arabic digits), Backspace or Delete, and Enter for [onEnter]. It listens
+/// to the keyboard itself, not through the focus, so a click elsewhere on the
+/// screen never leaves it deaf (owner, 2026-12-05: "typing on the keypad
+/// sometimes works sometimes doesn't"); a text field that has the focus keeps
+/// its keys.
+class PinPad extends StatelessWidget {
   /// Creates a PIN pad reflecting [pin].
   const PinPad({
     required this.pin,
@@ -82,63 +83,12 @@ class PinPad extends StatefulWidget {
   ];
 
   @override
-  State<PinPad> createState() => _PinPadState();
-}
-
-class _PinPadState extends State<PinPad> {
-  /// Tells which surface the pad is on ([madarKeysReach]); never focused.
-  final FocusNode _own = FocusNode(
-    debugLabel: 'PinPad',
-    canRequestFocus: false,
-    skipTraversal: true,
-  );
-
-  @override
-  void initState() {
-    super.initState();
-    HardwareKeyboard.instance.addHandler(_onKey);
-  }
-
-  @override
-  void dispose() {
-    HardwareKeyboard.instance.removeHandler(_onKey);
-    _own.dispose();
-    super.dispose();
-  }
-
-  bool _onKey(KeyEvent event) {
-    final pressed = HardwareKeyboard.instance;
-    if (!widget.enabled ||
-        event is KeyUpEvent ||
-        !mounted ||
-        // Any device: a tablet with a keyboard types its PIN too.
-        !madarKeysReach(context, _own) ||
-        madarTyping() ||
-        pressed.isControlPressed ||
-        pressed.isAltPressed ||
-        pressed.isMetaPressed) {
-      return false;
-    }
-    if (event.logicalKey == LogicalKeyboardKey.backspace) {
-      widget.onBackspace();
-      return true;
-    }
-    if (madarIsEnter(event)) {
-      if (event is KeyDownEvent) widget.onEnter?.call();
-      return widget.onEnter != null;
-    }
-    final digit = madarDigitOf(event);
-    if (digit == null) return false;
-    widget.onDigit('$digit');
-    return true;
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final PinPad(:pin, :maxLength, :enabled, :keySize, :onDigit, :onBackspace) =
-        widget;
-    return Focus(
-      focusNode: _own,
+    return MadarPinKeys(
+      enabled: enabled,
+      onDigit: onDigit,
+      onBackspace: onBackspace,
+      onEnter: onEnter,
       child: Directionality(
         textDirection: TextDirection.ltr,
         child: Column(
@@ -156,7 +106,7 @@ class _PinPadState extends State<PinPad> {
                 ],
               ),
             ),
-            for (final row in PinPad._rows)
+            for (final row in _rows)
               Opacity(
                 opacity: enabled ? 1 : 0.4,
                 child: IgnorePointer(

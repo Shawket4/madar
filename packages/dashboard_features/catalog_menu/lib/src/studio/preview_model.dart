@@ -85,6 +85,7 @@ class PreviewDial {
     required this.start,
     required this.places,
     required this.unit,
+    this.optional = false,
   });
 
   final String groupId;
@@ -100,6 +101,10 @@ class PreviewDial {
   final double start;
   final int places;
   final String unit;
+
+  /// An optional dose (sugar in a Turkish coffee): untouched, none is sold;
+  /// [start] is only where the till's wheel opens.
+  final bool optional;
 }
 
 /// `toPreviewDials`: the item's doses for [size], by group id. A dose with
@@ -122,6 +127,7 @@ Map<String, PreviewDial> toPreviewDials(List<ItemDose> doses, String? size) {
       start: amount > max ? max : amount,
       places: rule.decimals ?? 0,
       unit: rule.unit?.trim() ?? '',
+      optional: rule.optional ?? false,
     );
   }
   return dials;
@@ -199,7 +205,7 @@ PreviewSelection toggleOptional(PreviewSelection sel, String id) =>
 /// The request body (`toPreviewBody`). A dose is dialled, never ticked: its
 /// option travels in `doses` with its amount, and only once someone has
 /// dialled it. Untouched, the server makes the drink at the size's start, as
-/// it does for a sale that says nothing.
+/// it does for a sale that says nothing; an optional dose untouched is none.
 PreviewRequest toPreviewBody(
   PreviewSelection sel,
   List<PreviewGroup> groups,

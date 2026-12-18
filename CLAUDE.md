@@ -133,6 +133,10 @@ or shift (`queue.rs` rules); another till never sees them, and a till close leav
 them parked for the next till (`held_orders_left_open`). A resumed order IS the cart
 in hand, so its claim must never outlive that cart: emptying a cart hands it back,
 firing retires it, checkout completes it, and boot runs `held::repair_mirror`.
+A parked order carries its customer, guest, covers and kitchen notes; park and resume
+are each one store commit (`Store::kv_atomic`); a resume re-prices to today's menu and
+says what moved (`DraftSwitchView.notices`). A device with parked orders cannot be
+reconfigured (blocker `parked`).
 
 Realtime is the fast path (`floor.*`, ticket ticks); a gated poll is the fallback while
 the SSE stream is down. Both exist on purpose — don't remove the poll.

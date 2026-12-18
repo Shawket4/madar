@@ -292,11 +292,16 @@ class GroupMessages {
     required this.priceMin,
     required this.notANumber,
     this.dose = doseMessagesPlain,
+    this.stops = stopMessagesPlain,
   });
 
   /// The dose rule's words ("Sold as an amount"); plain English when left
   /// out (tests of other things).
   final DoseMessages dose;
+
+  /// The named stops' words for the dial the form describes (null while
+  /// its numbers do not hold together).
+  final StopMessages Function(Dial? dial) stops;
 
   final String required;
   final String maxAtLeastOne;
@@ -331,6 +336,12 @@ Map<String, String> validateGroup(GroupDraft d, GroupMessages m) {
   errors.addAll(
     validateDose(d.amount, m.dose, swaps: d.effect == GroupEffect.swaps),
   );
+  // Its named stops, against the dial the form describes (until that holds
+  // together, only their names and numbers).
+  if (d.amount.on) {
+    final dial = dialOfDraft(d.amount);
+    errors.addAll(validateStops(dial, d.amount.stops, m.stops(dial)));
+  }
   // Hidden while the group is a dose, and a hidden field is not validated.
   if (!d.amount.on &&
       d.effect != GroupEffect.swaps &&

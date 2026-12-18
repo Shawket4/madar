@@ -27,6 +27,7 @@ Method | HTTP request | Description
 [**delete_base**](MenuApi.md#delete_base) | **DELETE** /recipe-bases/{id} | 
 [**delete_branch_addon_override**](MenuApi.md#delete_branch_addon_override) | **DELETE** /branch-addon-overrides | 
 [**delete_branch_channels**](MenuApi.md#delete_branch_channels) | **DELETE** /settings/combos/branches/{branch_id} | 
+[**delete_branch_dose_stops**](MenuApi.md#delete_branch_dose_stops) | **DELETE** /branch-dose-stops/{bid}/{gid} | The branch goes back to the organisation's named stops for a dose group. Answers the branch's dose groups.
 [**delete_branch_menu_override**](MenuApi.md#delete_branch_menu_override) | **DELETE** /branch-menu-overrides | 
 [**delete_category**](MenuApi.md#delete_category) | **DELETE** /categories/{id} | 
 [**delete_combined_category**](MenuApi.md#delete_combined_category) | **DELETE** /combined-categories/{id} | 
@@ -34,7 +35,8 @@ Method | HTTP request | Description
 [**delete_deal_branch**](MenuApi.md#delete_deal_branch) | **DELETE** /deals/{id}/branches/{branch_id} | 
 [**delete_group**](MenuApi.md#delete_group) | **DELETE** /modifier-groups/{gid} | 
 [**delete_menu_item**](MenuApi.md#delete_menu_item) | **DELETE** /menu-items/{id} | 
-[**delete_modifier_group_amount**](MenuApi.md#delete_modifier_group_amount) | **DELETE** /modifier-groups/{gid}/amount | Make a dose group an ordinary choice group again. Its starting amounts per size go with it.
+[**delete_menu_item_dose_stops**](MenuApi.md#delete_menu_item_dose_stops) | **DELETE** /menu-items/{id}/doses/{gid}/stops | The drink goes back to the branch's or the organisation's named stops. Answers the item's doses.
+[**delete_modifier_group_amount**](MenuApi.md#delete_modifier_group_amount) | **DELETE** /modifier-groups/{gid}/amount | Make a dose group an ordinary choice group again. Its starting amounts per size and its named stops, at every level, go with it.
 [**delete_option**](MenuApi.md#delete_option) | **DELETE** /modifier-options/{oid} | 
 [**delete_optional_field**](MenuApi.md#delete_optional_field) | **DELETE** /menu-items/{id}/optionals/{field_id} | 
 [**delete_price_override**](MenuApi.md#delete_price_override) | **DELETE** /menu-price-overrides | 
@@ -61,12 +63,14 @@ Method | HTTP request | Description
 [**list_addon_slots**](MenuApi.md#list_addon_slots) | **GET** /menu-items/{id}/addon-slots | 
 [**list_bases**](MenuApi.md#list_bases) | **GET** /recipe-bases | 
 [**list_branch_addon_overrides**](MenuApi.md#list_branch_addon_overrides) | **GET** /branch-addon-overrides | 
+[**list_branch_dose_stops**](MenuApi.md#list_branch_dose_stops) | **GET** /branch-dose-stops | Every dose group of the organisation, with the named stops a branch's dials show and where they come from.
 [**list_branch_menu_overrides**](MenuApi.md#list_branch_menu_overrides) | **GET** /branch-menu-overrides | 
 [**list_categories**](MenuApi.md#list_categories) | **GET** /categories | 
 [**list_category_images**](MenuApi.md#list_category_images) | **GET** /category-images | 
 [**list_combined_categories**](MenuApi.md#list_combined_categories) | **GET** /combined-categories | 
 [**list_combos**](MenuApi.md#list_combos) | **GET** /combos | 
 [**list_deals**](MenuApi.md#list_deals) | **GET** /deals | 
+[**list_dose_presets**](MenuApi.md#list_dose_presets) | **GET** /dose-presets | The built-in starting points a shop may fill a dose group from (the standard Egyptian sugar levels: Sada, Ala el-riha, Mazboot, Ziyada). One copy, madar-shared's; nothing is applied until the group is saved.
 [**list_groups**](MenuApi.md#list_groups) | **GET** /modifier-groups | 
 [**list_menu_catalog**](MenuApi.md#list_menu_catalog) | **GET** /costing/catalog | 
 [**list_menu_items**](MenuApi.md#list_menu_items) | **GET** /menu-items | 
@@ -80,10 +84,12 @@ Method | HTTP request | Description
 [**put_allowed_addons**](MenuApi.md#put_allowed_addons) | **PUT** /menu-items/{id}/allowed-addons | 
 [**put_base_lines**](MenuApi.md#put_base_lines) | **PUT** /recipe-bases/{id}/lines | 
 [**put_branch_channels**](MenuApi.md#put_branch_channels) | **PUT** /settings/combos/branches/{branch_id} | 
+[**put_branch_dose_stops**](MenuApi.md#put_branch_dose_stops) | **PUT** /branch-dose-stops/{bid}/{gid} | A branch's own named stops for a dose group: they replace the organisation's at this branch (a drink's own list still wins). Answers the branch's dose groups.
 [**put_deal_branch**](MenuApi.md#put_deal_branch) | **PUT** /deals/{id}/branches/{branch_id} | 
 [**put_item_options**](MenuApi.md#put_item_options) | **PUT** /menu-items/{id}/options | 
 [**put_meal**](MenuApi.md#put_meal) | **PUT** /menu-items/{id}/meal | 
 [**put_menu_item_dose**](MenuApi.md#put_menu_item_dose) | **PUT** /menu-items/{id}/doses/{gid} | Where the dose starts for each size of this item, and how far each size may be dialled.
+[**put_menu_item_dose_stops**](MenuApi.md#put_menu_item_dose_stops) | **PUT** /menu-items/{id}/doses/{gid}/stops | A drink's own named stops for one of its dose groups: they replace the organisation's and any branch's for this drink. Answers the item's doses.
 [**put_modifier_group_amount**](MenuApi.md#put_modifier_group_amount) | **PUT** /modifier-groups/{gid}/amount | Make a choice group a dose: its option is sold in an amount the teller dials, inside this range.
 [**put_modifier_groups**](MenuApi.md#put_modifier_groups) | **PUT** /menu-items/{id}/modifier-groups | 
 [**put_option_recipe**](MenuApi.md#put_option_recipe) | **PUT** /modifier-options/{oid}/recipe | 
@@ -761,6 +767,35 @@ Name | Type | Description  | Required | Notes
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
 
+## delete_branch_dose_stops
+
+> Vec<models::BranchDoseStops> delete_branch_dose_stops(bid, gid)
+The branch goes back to the organisation's named stops for a dose group. Answers the branch's dose groups.
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**bid** | **uuid::Uuid** | Branch id | [required] |
+**gid** | **uuid::Uuid** | Dose group id | [required] |
+
+### Return type
+
+[**Vec<models::BranchDoseStops>**](BranchDoseStops.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
 ## delete_branch_menu_override
 
 > delete_branch_menu_override(branch_id, menu_item_id)
@@ -959,10 +994,39 @@ Name | Type | Description  | Required | Notes
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
 
+## delete_menu_item_dose_stops
+
+> Vec<models::ItemDose> delete_menu_item_dose_stops(id, gid)
+The drink goes back to the branch's or the organisation's named stops. Answers the item's doses.
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**id** | **uuid::Uuid** | Menu item id | [required] |
+**gid** | **uuid::Uuid** | Dose group id | [required] |
+
+### Return type
+
+[**Vec<models::ItemDose>**](ItemDose.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
 ## delete_modifier_group_amount
 
 > delete_modifier_group_amount(gid)
-Make a dose group an ordinary choice group again. Its starting amounts per size go with it.
+Make a dose group an ordinary choice group again. Its starting amounts per size and its named stops, at every level, go with it.
 
 ### Parameters
 
@@ -1726,6 +1790,34 @@ Name | Type | Description  | Required | Notes
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
 
+## list_branch_dose_stops
+
+> Vec<models::BranchDoseStops> list_branch_dose_stops(branch_id)
+Every dose group of the organisation, with the named stops a branch's dials show and where they come from.
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**branch_id** | **uuid::Uuid** |  | [required] |
+
+### Return type
+
+[**Vec<models::BranchDoseStops>**](BranchDoseStops.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
 ## list_branch_menu_overrides
 
 > Vec<models::BranchMenuOverride> list_branch_menu_overrides(branch_id)
@@ -1882,6 +1974,31 @@ Name | Type | Description  | Required | Notes
 ### Return type
 
 [**Vec<models::DealRule>**](DealRule.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
+## list_dose_presets
+
+> Vec<models::DosePreset> list_dose_presets()
+The built-in starting points a shop may fill a dose group from (the standard Egyptian sugar levels: Sada, Ala el-riha, Mazboot, Ziyada). One copy, madar-shared's; nothing is applied until the group is saved.
+
+### Parameters
+
+This endpoint does not need any parameter.
+
+### Return type
+
+[**Vec<models::DosePreset>**](DosePreset.md)
 
 ### Authorization
 
@@ -2277,6 +2394,36 @@ Name | Type | Description  | Required | Notes
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
 
+## put_branch_dose_stops
+
+> Vec<models::BranchDoseStops> put_branch_dose_stops(bid, gid, dose_stops_input)
+A branch's own named stops for a dose group: they replace the organisation's at this branch (a drink's own list still wins). Answers the branch's dose groups.
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**bid** | **uuid::Uuid** | Branch id | [required] |
+**gid** | **uuid::Uuid** | Dose group id | [required] |
+**dose_stops_input** | [**DoseStopsInput**](DoseStopsInput.md) |  | [required] |
+
+### Return type
+
+[**Vec<models::BranchDoseStops>**](BranchDoseStops.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: application/json
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
 ## put_deal_branch
 
 > put_deal_branch(id, branch_id, deal_branch_write)
@@ -2378,6 +2525,36 @@ Name | Type | Description  | Required | Notes
 **id** | **uuid::Uuid** | Menu item id | [required] |
 **gid** | **uuid::Uuid** | Dose group id | [required] |
 **item_dose_input** | [**ItemDoseInput**](ItemDoseInput.md) |  | [required] |
+
+### Return type
+
+[**Vec<models::ItemDose>**](ItemDose.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: application/json
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
+## put_menu_item_dose_stops
+
+> Vec<models::ItemDose> put_menu_item_dose_stops(id, gid, dose_stops_input)
+A drink's own named stops for one of its dose groups: they replace the organisation's and any branch's for this drink. Answers the item's doses.
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**id** | **uuid::Uuid** | Menu item id | [required] |
+**gid** | **uuid::Uuid** | Dose group id | [required] |
+**dose_stops_input** | [**DoseStopsInput**](DoseStopsInput.md) |  | [required] |
 
 ### Return type
 

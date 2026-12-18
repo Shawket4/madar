@@ -48,6 +48,8 @@ pub mod catstyle;
 /// Checkout — assemble an order from the cart + place it via the outbox.
 pub mod checkout;
 pub mod customers;
+pub mod customer_profile;
+pub(crate) mod customer_sync;
 pub mod phone;
 pub mod waste;
 /// "N actions need a manager": the till's refused + flagged acts and the one
@@ -93,6 +95,7 @@ pub mod obs;
 mod offline_pin;
 /// Order history reads — synced + still-queued orders for the shift.
 pub mod orders;
+pub mod pay_out;
 /// The order flow: paid, preparing, ready, handed over (rules: madar-flow).
 pub mod order_flow;
 /// A queued op the server refused, worded in the till's language (B-POS-6).
@@ -143,6 +146,8 @@ mod testkit;
 #[cfg(test)]
 mod trust_tests;
 #[cfg(test)]
+mod account_ended_tests;
+#[cfg(test)]
 mod offline_b_tests;
 #[cfg(test)]
 mod staff_comp_tests;
@@ -152,6 +157,8 @@ mod dose_tests;
 mod recipe_choice_tests;
 #[cfg(test)]
 mod combos_tests;
+#[cfg(test)]
+mod parked_tests;
 pub(crate) mod schema;
 pub(crate) mod integrity;
 pub mod synced;
@@ -324,6 +331,10 @@ const K_HELD_CLEANUP_LOG: &str = "held:cleanup_log";
 
 /// Unix seconds until which the server refuses PINs on this tablet (§3.4).
 pub(crate) const K_PIN_BLOCKED_UNTIL: &str = "auth:pin_blocked_until";
+/// The words the sign-in screen shows after the core signed someone out
+/// because a manager removed or turned off their account (P1): who, and
+/// why. Cleared by the next successful sign-in.
+pub(crate) const K_SIGNED_OUT_NOTICE: &str = "auth:signed_out_notice";
 /// Voiding a bill or a bill line (TILL-6).
 pub(crate) const TICKETS_VOID: &str = "tickets.void";
 /// Throwing away a refused money record (CORE-W2-3): the review capability.
@@ -847,6 +858,7 @@ impl MadarCore {
         let mut state = match session::unlock_from_bundle(&self.store, &name, &pin, &branch_id) {
             Ok(s) => {
                 offline_pin::cleared(&self.store);
+                let _ = self.store.kv_delete(K_SIGNED_OUT_NOTICE);
                 s
             }
             Err(e) => {
@@ -1311,6 +1323,9 @@ impl MadarCore {
             let mut body = None;
             let mut sync_seq = None;
             let mut refusal = None;
+            // The token this op goes out with: a refusal is judged against it
+            // (review N1), not against one installed while it was in flight.
+            let sent_with = self.api.bearer();
             let outcome = self.send_outbox_item_body(&item, &mut body, &mut sync_seq, &mut refusal).await;
             // What the stuck list says for a refusal: the server's code worded
             // in the till's language (B-POS-6); the server's own text stays in
@@ -1350,6 +1365,14 @@ impl MadarCore {
                     self.store.with_tx_touch(|tx, touched| {
                         store::mark_acked_on(tx, item.seq, server_id.as_deref())?;
                         touched.extend(ledger::fold::fold(tx, &item, body.as_ref(), &methods)?);
+                        // A customer's add or edit (or a peer's backup of one):
+                        // folded into the row's base as the server answered,
+                        // unless the base already holds a server row from at
+                        // or after this answer (`customer_sync::acked`).
+                        if item.entity_type.as_deref() == Some(customer_sync::TYPE) {
+                            customer_sync::acked(tx, &item, body.as_ref(), sync_seq)?;
+                            touched.push(changes::CUSTOMERS);
+                        }
                         // The horizon that includes this op: the feed decides by
                         // seq, not by time, when the row may be treated as gone.
                         if let (Some(seq), Some(ty)) = (sync_seq, item.entity_type.as_deref()) {
@@ -1400,9 +1423,20 @@ impl MadarCore {
                         .emit_changes(changes::tables_for_op(&item.op_type));
                     self.push_diag("error", format!("{} refused: {err}", item.op_type));
                 }
+                // The signed-in person's account is gone (P1): they are signed
+                // out with words, the op waits (uncounted) for whoever signs in
+                // next, and the queue is not parked behind a PIN that can never
+                // work. A borrowed token's owner removed: as any refused token.
+                SendOutcome::AccountEnded(code)
+                    if self.account_ended(code, sent_with.as_deref()) =>
+                {
+                    self.store
+                        .mark_retry_no_count(item.seq, now_ms() + K_NETWORK_RETRY_MS)?;
+                    return Ok(());
+                }
                 // Token expired → park the whole queue (no budget burned) until
                 // the next successful login re-drains.
-                SendOutcome::AuthExpired => {
+                SendOutcome::AuthExpired | SendOutcome::AccountEnded(_) => {
                     self.store
                         .mark_retry_no_count(item.seq, now_ms() + K_NETWORK_RETRY_MS)?;
                     self.store.clear_failing(item.seq)?;
@@ -1916,10 +1950,33 @@ impl MadarCore {
                     Ok(c) => c,
                     Err(e) => return Err(SendOutcome::Dead(format!("payload: {e}"))),
                 };
+                // When it was made (re-based like every stamp): a LAN peer
+                // stamps the customer with it, never with when it heard it
+                // (review U1, S3). The server ignores the field.
+                let created_at = time_compat::rebase_text(&item.event_at, delta).unwrap_or_else(|| item.event_at.clone());
                 (
-                    serde_json::json!({ "op": "create_customer", "teller_id": teller_id, "request": request }),
+                    serde_json::json!({ "op": "create_customer", "teller_id": teller_id,
+                                        "created_at": created_at, "request": request }),
                     Idem::Yes(&[]),
                 )
+            }
+            // A customer edited here: the queued payload IS the envelope but
+            // its author; the edit's own time is re-based like every stamp.
+            "update_customer" => {
+                let mut env: serde_json::Value = match serde_json::from_str(&item.payload) {
+                    Ok(c) => c,
+                    Err(e) => return Err(SendOutcome::Dead(format!("payload: {e}"))),
+                };
+                if let Some(at) = env.get("edited_at").and_then(|v| v.as_str()) {
+                    if let Some(moved) = time_compat::rebase_text(at, delta) {
+                        env["edited_at"] = serde_json::json!(moved);
+                    }
+                }
+                env["op"] = serde_json::json!("update_customer");
+                env["teller_id"] = serde_json::json!(teller_id);
+                // The server applies it as of when it was made, field by
+                // field, so a re-flush is the same edit.
+                (env, Idem::Yes(&[]))
             }
             "attach_customer" => {
                 let cmd: serde_json::Value = match serde_json::from_str(&item.payload) {
@@ -2364,21 +2421,25 @@ impl MadarCore {
             }
             other => return Err(SendOutcome::Dead(format!("unknown op_type {other}"))),
         };
-        // Every op that carries an approval names the till that rang it, so a
-        // LAN peer relaying it keeps the approval that till took (MadarRust
-        // review round 3, R3-S3). Sales, refunds, wastes, drinks and spot
-        // views already name it; these did not.
+        // Every op that carries an approval names the till that rang it, where
+        // the server reads it, so a LAN peer relaying it keeps the approval
+        // that till took (MadarRust review round 3, R3-S3; T1b, R4-S1). Sales,
+        // wastes, spot views and cash movements already name it; these did
+        // not. A bill's void is queued as `void_ticket` (its envelope's op is
+        // `void_open_ticket`).
+        let device = || item.device_id.clone().unwrap_or_else(|| self.lan_device_id());
         if matches!(
             item.op_type.as_str(),
-            "void_order"
-                | "settle_open_ticket"
-                | "void_open_ticket"
-                | "void_ticket_line"
-                | "record_discard"
+            "void_order" | "settle_open_ticket" | "void_ticket" | "void_ticket_line" | "record_discard"
         ) && envelope.get("device_id").is_none_or(serde_json::Value::is_null)
         {
-            let device = item.device_id.clone().unwrap_or_else(|| self.lan_device_id());
-            envelope["device_id"] = serde_json::json!(device);
+            envelope["device_id"] = serde_json::json!(device());
+        }
+        if matches!(item.op_type.as_str(), "refund_order" | "record_staff_drink")
+            && envelope["request"].get("device_id").is_none_or(serde_json::Value::is_null)
+            && envelope["request"].is_object()
+        {
+            envelope["request"]["device_id"] = serde_json::json!(device());
         }
         Ok((envelope, idem))
     }
@@ -2448,6 +2509,13 @@ impl MadarCore {
                 Err(e) => self.dawam_refusal(item, e),
             };
         }
+        // A customer edit (this device's, or a peer's backup) goes only to a
+        // server that says it takes one: an older one refuses the op with a
+        // 400, which would dead-letter it (review U1, B1). Kept, uncounted.
+        let customer_edit = customer_sync::is_edit(&item.op_type, &item.payload);
+        if customer_edit && !self.server_takes(customer_sync::EDIT_OP) {
+            return SendOutcome::Held("waits for the server to take customer edits".into());
+        }
         let (envelope, idem) = match self.replay_envelope(item) {
             Ok(e) => e,
             Err(outcome) => return outcome,
@@ -2477,10 +2545,17 @@ impl MadarCore {
                 // an empty body OR a real JSON object is the backend's ack. A non-empty
                 // non-object (HTML portal) keeps the backup queued.
                 if item.op_type == "lan_mirror" {
-                    return if body.trim().is_empty() || replay_backend_object(&body).is_some() {
-                        SendOutcome::Acked(None)
-                    } else {
-                        SendOutcome::Offline
+                    if body.trim().is_empty() {
+                        return SendOutcome::Acked(None);
+                    }
+                    return match replay_backend_object(&body) {
+                        Some(v) => {
+                            // A customer backup's answer says what the server
+                            // kept (`customer_sync::acked`).
+                            *body_out = Some(v);
+                            SendOutcome::Acked(None)
+                        }
+                        None => SendOutcome::Offline,
                     };
                 }
                 // Captive-portal / transparent-proxy defense. Our backend ALWAYS
@@ -2610,6 +2685,24 @@ impl MadarCore {
                 Some(untagged) => self.resend_untagged(&untagged, body_out, seq_out, refusal_out).await,
                 None => {
                     let code = raw.as_ref().and_then(|(_, text)| net::extract_error_code(text));
+                    if customer_edit {
+                        if let Some(why) = customer_edit_waits(code.as_deref(), raw.as_ref().map(|(_, t)| t.as_str())) {
+                            // Waiting for its customer to reach the server: for a
+                            // while, then shown as stuck with its reason (and the
+                            // usual discard), never forever and unseen.
+                            let for_customer = code.as_deref() == Some("CUSTOMER_NOT_YET");
+                            let may_wait = !for_customer
+                                || self
+                                    .store
+                                    .with_conn(|c| customer_sync::may_wait(c, &item.id, now_ms()))
+                                    .unwrap_or(true);
+                            return if may_wait {
+                                SendOutcome::Held(why)
+                            } else {
+                                SendOutcome::Dead(i18n::tr(&self.current_locale(), "customers.err_never_reached"))
+                            };
+                        }
+                    }
                     *refusal_out = raw;
                     classify_send(e, idem, code.as_deref())
                 }
@@ -2759,12 +2852,82 @@ impl MadarCore {
             }
             return;
         }
-        if madar_api::apis::auth_api::get_my_permissions(&self.api.config())
-            .await
-            .is_ok()
-        {
-            self.auth_paused.store(false, Relaxed);
+        let asked_with = self.api.bearer();
+        match madar_api::apis::auth_api::get_my_permissions(&self.api.config()).await {
+            Ok(_) => self.auth_paused.store(false, Relaxed),
+            // The person, not just the session, is gone (P1).
+            Err(e) => {
+                if let Some(code) = net::account_ended_code(&net::map_api_error(e)) {
+                    self.account_ended(code, asked_with.as_deref());
+                }
+            }
         }
+    }
+
+    /// The server refused this till's own bearer because a manager REMOVED or
+    /// TURNED OFF the signed-in person's account (401 `ACCOUNT_REMOVED` /
+    /// `ACCOUNT_INACTIVE`, P1). Asking them for their PIN again (the reauth
+    /// sheet, and a queue parked behind it) could never work, and each try
+    /// counted toward the tablet's wrong-PIN wait. Instead:
+    ///
+    /// - they are signed out at once, as `logout` does (carts parked under
+    ///   them, the outbox kept whole, their open drawer left as device state);
+    /// - they leave this device's offline list, so they cannot sign in here
+    ///   again even before the next list is fetched;
+    /// - the sign-in screen says who and why (`signed_out_notice`);
+    /// - the outbox is NOT parked: it holds silently with nobody signed in and
+    ///   drains under the next person's online sign-in, every op keeping its
+    ///   own author (the server books and flags a removed author's work).
+    ///
+    /// Only when the REFUSED token (`sent_with`, the bearer the request went
+    /// out with — not whatever is installed by the time the answer lands,
+    /// review N1) is the signed-in person's own. A borrowed token whose owner
+    /// was removed is dropped like any refused borrowed token and the person
+    /// signed in now stays; its owner leaves the offline list (review N3).
+    /// Returns whether it signed someone out.
+    pub(crate) fn account_ended(&self, code: &str, sent_with: Option<&str>) -> bool {
+        use std::sync::atomic::Ordering::Relaxed;
+        let Some(sub) = sent_with.and_then(jwt_sub) else {
+            return false;
+        };
+        let Some(session) = self.current_session() else {
+            return false;
+        };
+        if sub != session.user_id {
+            // Someone else's token (borrowed, or one still in flight across a
+            // sign-in): the server just said THEIR account is gone, so they
+            // leave the list; the person signed in now stays.
+            session::forget_person(&self.store, &sub);
+            return false;
+        }
+        if self.borrowed_token.load(Relaxed) {
+            return false;
+        }
+        self.sign_out_removed(&session, code);
+        true
+    }
+
+    /// Sign `session`'s person out because the server said a manager removed
+    /// or turned off their account: the words, the offline list, the sign-out,
+    /// and no park (see [`Self::account_ended`]).
+    fn sign_out_removed(&self, session: &session::SessionSnapshot, code: &str) {
+        use std::sync::atomic::Ordering::Relaxed;
+        let key = if code == net::ACCOUNT_INACTIVE {
+            "login.account_inactive"
+        } else {
+            "login.account_removed"
+        };
+        let words =
+            i18n::tr(&self.current_locale(), key).replace("{name}", session.display_name.trim());
+        let _ = self.store.kv_put(K_SIGNED_OUT_NOTICE, &words);
+        session::forget_person(&self.store, &session.user_id);
+        let _ = self.logout(false);
+        self.auth_paused.store(false, Relaxed);
+        self.push_diag("warn", format!("signed out: {code} for {}", session.user_id));
+        // The shell re-reads the session on a till change and lands on sign-in;
+        // the sync chrome re-reads the outbox.
+        self.store
+            .emit_changes([changes::TILLS, changes::OUTBOX, changes::SYNC]);
     }
 
     /// Drop a BORROWED (foreign) bearer + its persisted token and require this teller
@@ -2801,6 +2964,9 @@ enum SendOutcome {
     Refused(String),
     /// 401 — park the whole queue until the next successful login.
     AuthExpired,
+    /// 401 `ACCOUNT_REMOVED` / `ACCOUNT_INACTIVE` — the signed-in person is
+    /// gone (P1): sign them out, keep the op for the next person.
+    AccountEnded(&'static str),
     /// Connectivity blip — reschedule without burning retry budget; stop the pass.
     Offline,
     /// Retryable server/transport error — counted exponential backoff.
@@ -2916,10 +3082,28 @@ fn replay_backend_object(body: &str) -> Option<serde_json::Value> {
 /// reach (MadarRust `sync::handlers`, the replay author rule).
 pub(crate) const NO_APPROVAL_LIFTS: &[&str] = &["REPLAY_AUTHOR_UNVERIFIED", "REPLAY_WRONG_BRANCH"];
 
+/// A customer edit the server did not take YET, never a refusal: it is kept,
+/// uncounted, and sent again later (`SendOutcome::Held`).
+/// - `CUSTOMER_NOT_YET`: the customer's create (another till's, heard over the
+///   LAN) has not landed (review U1, S2).
+/// - An "unknown variant" 400: a server older than the op, or rolled back to
+///   one, after this till last heard it takes edits (B1).
+pub(crate) fn customer_edit_waits(code: Option<&str>, body: Option<&str>) -> Option<String> {
+    if code == Some("CUSTOMER_NOT_YET") {
+        return Some("waits for the customer to reach the server".into());
+    }
+    let body = body?;
+    (body.contains("unknown variant") && body.contains(customer_sync::EDIT_OP))
+        .then(|| "waits for the server to take customer edits".into())
+}
+
 pub(crate) fn classify_send(err: CoreError, idem: Idem, code: Option<&str>) -> SendOutcome {
     match err {
         CoreError::Offline { .. } => SendOutcome::Offline,
-        CoreError::Unauthenticated { .. } => SendOutcome::AuthExpired,
+        ref e @ CoreError::Unauthenticated { .. } => match net::account_ended_code(e) {
+            Some(code) => SendOutcome::AccountEnded(code),
+            None => SendOutcome::AuthExpired,
+        },
         // 5xx / timeouts / undecodable 2xx — retry with backoff.
         CoreError::Transient { detail } | CoreError::Internal { detail } => {
             SendOutcome::Retry(detail)
@@ -3001,6 +3185,20 @@ pub(crate) fn map_cash_kind(kind: &str) -> madar_api::models::CashMovementKind {
         "safe_drop" | "drop" => K::SafeDrop,
         "correction" => K::Correction,
         _ => K::PayIn,
+    }
+}
+
+/// A pay-out type word to the wire enum (`crate::pay_out`); `None` for a word
+/// the wire does not know, so a bad word is never sent.
+pub(crate) fn map_payout_type(word: &str) -> Option<madar_api::models::PayoutType> {
+    use madar_api::models::PayoutType as P;
+    match word.trim() {
+        "expense" => Some(P::Expense),
+        "stock_purchase" => Some(P::StockPurchase),
+        "owner_withdrawal" => Some(P::OwnerWithdrawal),
+        "staff_payment" => Some(P::StaffPayment),
+        "bank_deposit" => Some(P::BankDeposit),
+        _ => None,
     }
 }
 
@@ -3129,6 +3327,9 @@ pub(crate) fn queued_ticket_view(
         customer_name: cmd.request.customer_name.clone().flatten(),
         customer_id: cmd.request.customer_id.flatten().map(|u| u.to_string()),
         waiter_name,
+        // Fired here by the person signed in; the server's copy names them by
+        // id once it lands (the till matches by name meanwhile).
+        waiter_id: None,
         guest_count: cmd.request.guest_count.flatten(),
         subtotal_minor,
         bill,
@@ -3787,7 +3988,7 @@ impl LanBridge {
         }
         if let Some(op) = &e.replay_op {
             if relays_for(&self.store, op) {
-                mirror_replay_op(&self.store, op);
+                mirror_replay_op_at(&self.store, op, Some(self.branch_id.clone()));
             }
         }
     }
@@ -3910,7 +4111,15 @@ fn lan_kds_apply_bump(store: &store::Store, item_id: &str, bumped: bool) {
 /// keyed on the op's idempotency key so a duplicate (we + the originator both drain
 /// it) collapses server-side. Best-effort — a parse/enqueue failure just drops the
 /// backup (the originator's own outbox is still the primary path).
+#[cfg(test)]
 fn mirror_replay_op(store: &store::Store, envelope_json: &str) {
+    mirror_replay_op_at(store, envelope_json, None)
+}
+
+/// [`mirror_replay_op`] on a device signed in at `branch` (the live relay
+/// passes the session's): a peer's customer act names this branch or changes
+/// nothing here (review U1, S5).
+fn mirror_replay_op_at(store: &store::Store, envelope_json: &str, branch: Option<String>) {
     let Ok(env) = serde_json::from_str::<serde_json::Value>(envelope_json) else {
         return;
     };
@@ -3948,6 +4157,8 @@ fn mirror_replay_op(store: &store::Store, envelope_json: &str) {
         .and_then(|r| r.get("idempotency_key").or_else(|| r.get("client_ref")).or_else(|| r.get("id")))
         .and_then(|v| v.as_str())
         .or_else(|| env.get("item_id").and_then(|v| v.as_str()))
+        // A customer edit is one per edit (its client-minted id).
+        .or_else(|| env.get("edit_id").and_then(|v| v.as_str()))
         .or_else(|| env.get("order_id").and_then(|v| v.as_str()))
         .or_else(|| env.get("ticket_id").and_then(|v| v.as_str()))
         .unwrap_or(op);
@@ -3997,6 +4208,11 @@ fn mirror_replay_op(store: &store::Store, envelope_json: &str) {
     };
     let teller_name = name_of(&teller_id);
     let request = env.get("request").cloned().unwrap_or(serde_json::Value::Null);
+    // A peer's stock purchase names its item by id; named from this device's feed.
+    let payout_item_name = request
+        .get("payout_item_id")
+        .and_then(|v| v.as_str())
+        .and_then(|id| pay_out::feed_item_name(store, id));
     // The person the peer's cashier picked as serving rides inside its request;
     // named from this device's teller rows.
     let sold_by = request.get("sold_by").and_then(|v| v.as_str()).filter(|s| !s.is_empty()).map(str::to_string);
@@ -4010,6 +4226,28 @@ fn mirror_replay_op(store: &store::Store, envelope_json: &str) {
         sold_by_name: sold_by_name.as_deref(),
     };
     let str_of = |v: &serde_json::Value, k: &str| v.get(k).and_then(|x| x.as_str()).map(str::to_string);
+    // THIS device's branch, read before the transaction (it takes the store):
+    // the session's, else the device's, else where its rows are filed (a
+    // store with no session, in a test), else the frame's own.
+    let own_branch = branch
+        .filter(|b| !b.is_empty())
+        .or_else(|| device::load(store).branch_id.filter(|b| !b.is_empty()))
+        .or_else(|| {
+            use rusqlite::OptionalExtension;
+            store
+                .with_conn(|c| {
+                    Ok(c.query_row(
+                        "SELECT branch_id FROM sync_rows WHERE type IN ('customer','teller') LIMIT 1",
+                        [],
+                        |r| r.get::<_, String>(0),
+                    )
+                    .optional()?)
+                })
+                .ok()
+                .flatten()
+        })
+        .or_else(|| str_of(&env, "branch_id").or_else(|| str_of(&request, "branch_id")))
+        .unwrap_or_default();
     let _ = store.with_tx_touch(|tx, touched| {
         match op {
             "create_order" => {
@@ -4071,6 +4309,11 @@ fn mirror_replay_op(store: &store::Store, envelope_json: &str) {
                     "corrects_id": str_of(&request, "corrects_id"), "note": str_of(&request, "note"),
                     "moved_by_name": teller_name, "created_at": str_of(&request, "created_at").unwrap_or(event_at.clone()),
                     "device_id": str_of(&env, "device_id"),
+                    // The pay-out's label (`pay_out`); the name from this
+                    // device's own feed, the server's row brings it otherwise.
+                    "payout_type": str_of(&request, "payout_type"),
+                    "payout_item_id": str_of(&request, "payout_item_id"),
+                    "payout_item_name": payout_item_name,
                 });
                 backup.entity_type = Some(ledger::T_CASH.into());
                 backup.entity_id = Some(key);
@@ -4131,9 +4374,15 @@ fn mirror_replay_op(store: &store::Store, envelope_json: &str) {
                 backup.till_id = Some(till);
                 ledger::local::commit_order(tx, &backup, &row)?;
             }
+            // A peer's customer, added or edited: the row at once when this
+            // device may take it, held by the backup from the feed until it
+            // lands, behind whatever else is queued on them (`customer_sync`).
+            customer_sync::CREATE_OP | customer_sync::EDIT_OP => {
+                customer_sync::peer_op(tx, &own_branch, &env, &mut backup)?;
+            }
             _ => enqueue_plain(tx, &backup)?,
         }
-        touched.extend(changes::tables_for_op("lan_mirror"));
+        touched.extend(changes::lan_mirror_tables(op));
         Ok(())
     });
 }
@@ -4208,10 +4457,19 @@ impl MadarCore {
             "settle_open_ticket" => "ticket.settled",
             "void_ticket" => "ticket.voided",
             "void_ticket_line" => "ticket.line_voided",
+            // A customer added or edited here: the peers list them at once.
+            "create_customer" => "customer.created",
+            customers::EDIT_OP => "customer.updated",
             _ => return,
         };
         let Ok((envelope, _)) = self.replay_envelope(&item) else { return };
-        let topic = if event.starts_with("ticket.") { "tickets" } else { "orders" };
+        let topic = if event.starts_with("ticket.") {
+            "tickets"
+        } else if event.starts_with("customer.") {
+            "customers"
+        } else {
+            "orders"
+        };
         self.lan_publish(topic, event, "{}".into(), Some(envelope.to_string())).await;
     }
 
@@ -4283,6 +4541,8 @@ impl MadarCore {
                 "cash_movement" => ("orders", "till.cash_movement"),
                 "record_staff_drink" => ("orders", "staff_drink.recorded"),
                 order_flow::OP => ("orders", order_flow::EVENT),
+                "create_customer" => ("customers", "customer.created"),
+                customers::EDIT_OP => ("customers", "customer.updated"),
                 _ => continue,
             };
             let Ok((envelope, _)) = self.replay_envelope(&item) else { continue };
@@ -4550,6 +4810,11 @@ impl MadarCore {
     /// en, then the key). The single source of truth for both hosts.
     pub fn tr(&self, key: String) -> String {
         i18n::tr(&self.current_locale(), &key)
+    }
+    /// [`tr`] for a phrase with a count: the form `n` takes in the till's
+    /// language (Arabic has six), the placeholders left for the host.
+    pub fn tr_count(&self, key: String, n: i64) -> String {
+        i18n::tr_count(&self.current_locale(), &key, n)
     }
     /// The same string in a NAMED locale, whatever the device is set to: a
     /// payslip PDF in Arabic from an English phone (PAY-10).
@@ -5910,13 +6175,19 @@ impl MadarCore {
             }
         }
         for h in held::stranded(&self.store, &device, &in_hand).unwrap_or_default() {
-            if held::terminate_local(&self.store, &h.id, "discarded", Some(&device), &now).is_err()
-            {
+            let cleared = self.store.kv_atomic(|| {
+                held::terminate_local(&self.store, &h.id, "discarded", Some(&device), &now)?;
+                self.sync_hold_occupancy(
+                    h.table_id.clone().filter(|t| !t.is_empty()),
+                    None,
+                    false,
+                )?;
+                self.log_held_cleanup(&h, &now);
+                Ok(())
+            });
+            if cleared.is_err() {
                 continue;
             }
-            let _ =
-                self.sync_hold_occupancy(h.table_id.clone().filter(|t| !t.is_empty()), None, false);
-            self.log_held_cleanup(&h, &now);
         }
         let _ = held::repair_mirror(&self.store, &device, &in_hand, &now);
     }
@@ -6001,6 +6272,38 @@ impl MadarCore {
         }
         cart::set_meta(&self.store, ctx, &meta)
     }
+    /// Put a customer on one context's cart — or, with no `customer_id`, take
+    /// them off — and answer with the meta as it now stands.
+    ///
+    /// The one way a cart's customer changes (a search pick, the Customers
+    /// tab, a tap, the charge sheet, the cart's own Remove), so taking someone
+    /// off always leaves nothing of them behind: no id, and not the order
+    /// name their pick gave it (`cart::with_customer`). A typed name stays.
+    /// `customer_name` is the name to show them under (the till's row, or the
+    /// tap's); nothing else of the meta moves.
+    pub fn cart_set_customer(
+        &self,
+        table_id: Option<String>,
+        customer_id: Option<String>,
+        customer_name: Option<String>,
+    ) -> Result<cart::CartMeta, CoreError> {
+        let _guard = self.cart_ops.lock().unwrap_or_else(|e| e.into_inner());
+        let ctx = table_id.as_deref();
+        let before = cart::meta(&self.store, ctx)?;
+        // An order named before `customer_name` was kept: the till's own row
+        // says what their pick called it.
+        let fallback = match (&before.customer_id, &before.customer_name) {
+            (Some(id), None) => self
+                .session_branch_id()
+                .ok()
+                .and_then(|b| self.customer_row_slim(&b, id))
+                .and_then(|r| r.get("name").and_then(|v| v.as_str()).map(str::to_string)),
+            _ => None,
+        };
+        let meta = cart::with_customer(before, customer_id, customer_name, fallback);
+        cart::set_meta(&self.store, ctx, &meta)?;
+        Ok(meta)
+    }
     /// Every table context that currently holds unsent lines.
     pub fn cart_table_contexts(&self) -> Result<Vec<String>, CoreError> {
         cart::table_contexts_with_lines(&self.store)
@@ -6077,13 +6380,18 @@ impl MadarCore {
         onto_table_id: Option<String>,
     ) -> Result<bool, CoreError> {
         let _guard = self.cart_ops.lock().unwrap_or_else(|e| e.into_inner());
-        self.hold_cart_on_table_locked(
-            table_id.as_deref(),
-            name,
-            draft_id,
-            started_at,
-            onto_table_id,
-        )
+        // One commit: the order lands on the strip AND leaves the cart, or
+        // neither (a cut between the two left it both parked and in the cart,
+        // and both could be rung).
+        self.store.kv_atomic(|| {
+            self.hold_cart_on_table_locked(
+                table_id.as_deref(),
+                name,
+                draft_id,
+                started_at,
+                onto_table_id,
+            )
+        })
     }
 
     /// Resume a parked order in ONE call, parking whatever is in the way first.
@@ -6151,6 +6459,35 @@ impl MadarCore {
         }
         let approved = self.gate_draft_act(queue::DraftAct::Resume, &id, approval.as_ref())?;
         let approval = approval.filter(|_| approved);
+        // ONE commit for the whole resume (CORE-U6): the parks on the way,
+        // the claim, the cart, its meta and its owner. They were separate kv
+        // writes, and a kill after the claim but before the cart was filled
+        // left the order "resumed here, in no cart" — which the next boot
+        // discarded. Now the order is either still parked or in the cart.
+        self.store.kv_atomic(|| {
+            self.switch_to_draft_in(
+                from_table_id,
+                &id,
+                &draft,
+                park_in_hand,
+                park_at_target,
+                approval,
+            )
+        })
+    }
+
+    /// The body of [`Self::switch_to_draft_approved`], inside its commit.
+    fn switch_to_draft_in(
+        &self,
+        from_table_id: Option<String>,
+        id: &str,
+        draft: &held::HeldWire,
+        park_in_hand: Option<cart::HeldParkInput>,
+        park_at_target: Option<cart::HeldParkInput>,
+        approval: Option<approvals::ApprovalView>,
+    ) -> Result<cart::DraftSwitchView, CoreError> {
+        let device = self.lan_device_id();
+        let id = id.to_string();
         let mut table_taken = false;
         let from = from_table_id.filter(|s| !s.is_empty());
         if let Some(park) = park_in_hand {
@@ -6182,9 +6519,20 @@ impl MadarCore {
                 )?;
             }
         }
+        // A cart in the way that is EMPTY but still names another order it
+        // was resumed from (its lines swiped away) hands that one back first:
+        // overwriting its meta would leave a claim with no cart.
+        if cart::draft_in_hand(&self.store, target).is_some_and(|d| d != id)
+            && cart::lines(&self.store, target)?.is_empty()
+        {
+            self.release_draft_in(target);
+        }
         let now = self.corrected_now().rfc3339();
         let payload = held::claim_local(&self.store, &id, &device, &now)?;
-        let lines = cart::set_cart_payload(&self.store, target, &payload)?;
+        cart::set_cart_payload(&self.store, target, &payload)?;
+        // Today's menu, said out loud when it moved since the order was parked.
+        let notices = self.reprice_resumed(target)?;
+        let lines = cart::lines(&self.store, target)?;
         // A parked counter cart resumed at a TABLE loses its staff drinks; at
         // the counter they are re-priced from today's catalogue.
         let lines = self.lines_with_staff_marks_settled(target, lines)?;
@@ -6193,16 +6541,102 @@ impl MadarCore {
         meta.draft_id = Some(id.clone());
         meta.table_label = draft.table_label.clone();
         meta.started_at = Some(draft.created_at.clone());
+        // Its guest, covers and booking come back with it.
+        cart::apply_payload_meta(&payload, &mut meta);
         cart::set_meta(&self.store, target, &meta)?;
-        self.adopt_draft_owner(target, &draft, approval)?;
+        self.adopt_draft_owner(target, draft, approval)?;
         Ok(cart::DraftSwitchView {
             lines,
             table_id: target_table,
-            table_label: draft.table_label,
-            name: draft.name,
-            created_at: draft.created_at,
+            table_label: draft.table_label.clone(),
+            name: draft.name.clone(),
+            created_at: draft.created_at.clone(),
             table_taken,
+            notices,
         })
+    }
+
+    /// Bring the cart of `ctx` (an order just resumed) to today's menu
+    /// (`cart::reprice_lines`) and say what that changed, in the till's
+    /// language: the lines whose price moved, old → new, and the lines the
+    /// menu can no longer make as parked (kept as they were, to be checked).
+    /// Nothing to say: empty. With no catalogue on the device the lines stay.
+    fn reprice_resumed(&self, ctx: cart::Ctx<'_>) -> Result<Vec<String>, CoreError> {
+        let Ok(catalog) = self.catalog() else {
+            return Ok(Vec::new());
+        };
+        if catalog.items.is_empty() {
+            return Ok(Vec::new());
+        }
+        let found = cart::reprice_lines(
+            &self.store,
+            ctx,
+            &catalog.items,
+            &catalog.addons,
+            &catalog.pricing,
+        )?;
+        // The deals follow the prices: each one still taking its units is
+        // kept at what today's prices make it (the total the teller sees is
+        // what is charged), and one that no longer applies is said HERE,
+        // beside the prices — its own toast was replaced by this one.
+        let repriced = found
+            .iter()
+            .any(|f| matches!(f, cart::Repriced::Moved { .. }));
+        let deals_off = self.settle_resumed_deals(ctx, repriced);
+        let locale = self.current_locale();
+        let currency = self
+            .current_session()
+            .map(|s| s.currency_code)
+            .unwrap_or_default();
+        let money = |m: i64| display::format_money(m, &currency, &locale, false);
+        // Old to new in reading order: right to left in Arabic, so the
+        // arrow points that way.
+        let arrow = if i18n::is_arabic(&locale) {
+            '\u{2190}'
+        } else {
+            '\u{2192}'
+        };
+        let moved: Vec<String> = found
+            .iter()
+            .filter_map(|f| match f {
+                cart::Repriced::Moved { name, was, now } => {
+                    Some(format!("{name} {} {arrow} {}", money(*was), money(*now)))
+                }
+                cart::Repriced::Gone { .. } => None,
+            })
+            .collect();
+        let gone: Vec<String> = found
+            .iter()
+            .filter_map(|f| match f {
+                cart::Repriced::Gone { name } => Some(name.clone()),
+                cart::Repriced::Moved { .. } => None,
+            })
+            .collect();
+        let sep = if i18n::is_arabic(&locale) {
+            "، "
+        } else {
+            ", "
+        };
+        let mut out = Vec::new();
+        if !moved.is_empty() {
+            let mut said =
+                i18n::tr(&locale, "drafts.reprice_moved").replace("{list}", &moved.join(sep));
+            for d in &deals_off {
+                said.push_str(" · ");
+                said.push_str(&i18n::tr(&locale, "drafts.reprice_deal_off").replace("{deal}", d));
+            }
+            out.push(said);
+        } else {
+            out.extend(
+                deals_off
+                    .iter()
+                    .map(|d| i18n::tr(&locale, "deal.dropped").replace("{deal}", d)),
+            );
+        }
+        if !gone.is_empty() {
+            out.push(i18n::tr(&locale, "drafts.reprice_gone").replace("{list}", &gone.join(sep)));
+        }
+        Ok(out)
     }
 
     fn hold_cart_on_table_locked(
@@ -6273,6 +6707,9 @@ impl MadarCore {
         held::set_author_if_missing(&self.store, &entry.id, &author, &author_name)?;
         self.sync_hold_occupancy(was_on, entry.table_id.clone(), false)?;
         cart::clear(&self.store, ctx)?;
+        // The cook's notes went with the order (its payload): left here, they
+        // landed on the next order rung into this cart.
+        cart::forget_kitchen_notes(&self.store, ctx)?;
         Ok(conflict)
     }
 
@@ -6288,23 +6725,20 @@ impl MadarCore {
 
     /// Restore a held order into the cart (claims it for this till so no other
     /// till edits it concurrently). Errors when another till holds the claim.
+    ///
+    /// The older call for [`Self::switch_to_draft`], kept for hosts that still
+    /// make it. It claimed the order and filled the cart but never named the
+    /// order in the cart's meta, so nothing held it: the next strip refresh
+    /// counted it stranded and DISCARDED it (and a re-park made a second
+    /// copy). It is now the same one-commit resume, into the order's own
+    /// context (`table_id` is where the host is, as for `switch_to_draft`).
     pub fn restore_draft(
         &self,
         table_id: Option<String>,
         id: String,
     ) -> Result<Vec<cart::CartLineView>, CoreError> {
-        self.gate_draft_act(queue::DraftAct::Resume, &id, None)?;
-        let device = self.lan_device_id();
-        let now = self.corrected_now().rfc3339();
-        let draft = held::get(&self.store, &id)?;
-        let payload = held::claim_local(&self.store, &id, &device, &now)?;
-        let lines = cart::set_cart_payload(&self.store, table_id.as_deref(), &payload)?;
-        let lines = self.lines_with_staff_marks_settled(table_id.as_deref(), lines)?;
-        if let Some(d) = draft {
-            self.adopt_draft_owner(table_id.as_deref(), &d, None)?;
-        }
-        // Device-local: nothing to queue (see `hold_cart_on_table`).
-        Ok(lines)
+        self.switch_to_draft_approved(table_id, id, None, None, None)
+            .map(|v| v.lines)
     }
 
     /// Rename a parked order in place, without disturbing anything else.
@@ -6350,8 +6784,11 @@ impl MadarCore {
         let was_on = self.draft_table(&id);
         // The order is device-local (see `hold_cart_on_table`); its table is
         // not. Nobody ever sat, so the table goes straight back to the room.
-        held::terminate_local(&self.store, &id, "discarded", Some(&device), &now)?;
-        self.sync_hold_occupancy(was_on, None, false)
+        // One commit: the order, its table and the table's op together.
+        self.store.kv_atomic(|| {
+            held::terminate_local(&self.store, &id, "discarded", Some(&device), &now)?;
+            self.sync_hold_occupancy(was_on, None, false)
+        })
     }
 
     /// Mark a restored draft COMPLETED after its cart checked out (the host
@@ -6376,8 +6813,10 @@ impl MadarCore {
         // The order is device-local (see `hold_cart_on_table`); its table is
         // not. The party ATE, so the table needs a cloth before anyone else
         // sits — `dirty`, not `free`, on the server exactly as locally.
-        held::terminate_local(&self.store, &id, "completed", None, &now)?;
-        self.sync_hold_occupancy(was_on, None, true)
+        self.store.kv_atomic(|| {
+            held::terminate_local(&self.store, &id, "completed", None, &now)?;
+            self.sync_hold_occupancy(was_on, None, true)
+        })
     }
 
     /// Assign / move / unassign a parked draft's table (interactive — loud
@@ -6392,8 +6831,10 @@ impl MadarCore {
         // The order is device-local (see `hold_cart_on_table`); its table is
         // not — a move releases the old one and takes the new one, in that
         // order.
-        let out = held::assign_table_local(&self.store, &id, table_id, &now)?;
-        self.sync_hold_occupancy(was_on, out.table_id, false)
+        self.store.kv_atomic(|| {
+            let out = held::assign_table_local(&self.store, &id, table_id, &now)?;
+            self.sync_hold_occupancy(was_on, out.table_id, false)
+        })
     }
 
     /// Move or swap whatever party sits on two tables — a bill, a party with
@@ -7308,14 +7749,14 @@ impl MadarCore {
         // as the server has it (offline plan B §5 "Dead letters").
         let removed = self.store.with_tx_touch(|tx, touched| {
             use rusqlite::OptionalExtension;
-            let op: Option<(String, Option<String>, Option<String>)> = tx
+            let op: Option<(String, Option<String>, Option<String>, String)> = tx
                 .query_row(
-                    "SELECT op_type, entity_type, entity_id FROM outbox WHERE id=?1 AND status='dead'",
+                    "SELECT op_type, entity_type, entity_id, payload FROM outbox WHERE id=?1 AND status='dead'",
                     [&id],
-                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
                 )
                 .optional()?;
-            let Some((op_type, ty, key)) = op else { return Ok(false) };
+            let Some((op_type, ty, key, payload)) = op else { return Ok(false) };
             tx.execute("DELETE FROM outbox WHERE id=?1 AND status='dead'", [&id])?;
             // The owner's record goes with it, in the same transaction.
             if let Some(rec) = &record {
@@ -7341,6 +7782,13 @@ impl MadarCore {
                     // A drink nobody will ever send is a drink the branch never
                     // spent: it stops counting against today's pool too.
                     tx.execute("DELETE FROM ledger_staff_drinks WHERE id=?1 AND origin='local'", [&key])?;
+                }
+                if ty == customer_sync::TYPE {
+                    // The customer row is laid again without it: back to what
+                    // the server has (an edit), or away (a create of this
+                    // device's the server never had).
+                    customer_sync::discarded(tx, &op_type, &payload, &key)?;
+                    touched.push(changes::CUSTOMERS);
                 }
             }
             touched.extend(changes::tables_for_op(&op_type));
@@ -7708,6 +8156,32 @@ impl MadarCore {
                     // authority on the next online attempt.
                     offline_pin::server_wait(&self.store, secs);
                 }
+                // The right PIN of someone a manager removed or turned off
+                // (P1). Whoever on this device's offline list that PIN opens
+                // leaves it now (review S2: from the sign-in screen too, so
+                // they cannot turn the Wi-Fi off and sign in offline). Typed
+                // into the re-sign-in sheet of the person signed in here (a
+                // stale token cannot say it, only the PIN can): they are
+                // signed out with words — only when the answer is about THEM
+                // (their name, or their own entry opened), never a namesake's
+                // (review N2).
+                if let Some(code) = net::account_ended_code(&e) {
+                    let name = req.name.clone().unwrap_or_default();
+                    let opened = session::forget_by_pin(
+                        &self.store,
+                        &name,
+                        req.pin.as_deref().unwrap_or_default(),
+                    );
+                    if let Some(session) = self.current_session() {
+                        let theirs = (!name.trim().is_empty()
+                            && madar_ids::person_name::key(&name)
+                                == madar_ids::person_name::key(&session.display_name))
+                            || opened.contains(&session.user_id);
+                        if theirs {
+                            self.sign_out_removed(&session, code);
+                        }
+                    }
+                }
                 return Err(self.sign_in_refusal(e).await);
             }
         };
@@ -7733,6 +8207,8 @@ impl MadarCore {
         // Token is live from here on. A fresh token un-parks a 401-stalled
         // outbox so a re-login resumes syncing immediately.
         self.api.set_bearer(Some(resp.token.clone()));
+        // Someone signed in: the last sign-out notice has been read (P1).
+        let _ = self.store.kv_delete(K_SIGNED_OUT_NOTICE);
         self.auth_paused
             .store(false, std::sync::atomic::Ordering::Relaxed);
         // A fresh online login installs THIS teller's own token, so any borrowed
@@ -7933,6 +8409,19 @@ impl MadarCore {
     pub fn pin_wait_seconds(&self) -> u32 {
         // Counted by the steady clock, never the wall clock (`offline_pin`).
         offline_pin::wait_left(&self.store)
+    }
+
+    /// Why the last person was signed out by the core, in the app's language,
+    /// when it was because a manager removed or turned off their account
+    /// ("Mona's account was removed by a manager, so they were signed out. Ask
+    /// someone else to sign in."). `None` otherwise. The sign-in screen shows
+    /// it until the next successful sign-in clears it (P1).
+    pub fn signed_out_notice(&self) -> Option<String> {
+        self.store
+            .kv_get(K_SIGNED_OUT_NOTICE)
+            .ok()
+            .flatten()
+            .filter(|w| !w.trim().is_empty())
     }
 
     /// One-call sign-in. The online→offline decision lives HERE, not in the host
@@ -9926,6 +10415,9 @@ impl MadarCore {
         request.note = Some(note);
         request.issued_at = Some(Some(time_compat::serde_text(issued_at)));
         request.client_ref = Some(Some(client_ref));
+        // The till that took it (and any approval for it): a LAN peer relaying
+        // the refund keeps that till's approval (MadarRust T1b, R4-S1).
+        request.device_id = uuid::Uuid::parse_str(&self.lan_device_id()).ok().map(Some);
         request.till_id = Some(Some(uuid::Uuid::parse_str(&open_till.id).map_err(
             |_| CoreError::Validation {
                 field: "till_id".into(),
@@ -12851,7 +13343,7 @@ mod lifecycle_tests {
         let meta = core.cart_meta(Some(t1.clone())).unwrap();
         assert_eq!(meta.draft_id.as_deref(), Some(id.as_str()));
         assert_eq!(meta.name, "Sara");
-        assert_eq!(core.cart_meta(None).unwrap(), cart::CartMeta::default());
+        assert_eq!(core.cart_meta(None).unwrap().without_epoch(), cart::CartMeta::default());
 
         // Sign-out empties both.
         core.cart_clear_all().unwrap();
@@ -16167,12 +16659,18 @@ mod lifecycle_tests {
         // fixture does not have yet (follow-up: regenerate it with
         // MADAR_WRITE_REPLAY_FIXTURE and tag madar-shared): the till's own
         // device on the approval-carrying envelopes (MadarRust review round 3,
-        // R3-S3). Every other difference still fails.
+        // R3-S3; T1b R4-S1: a bill's void, a refund, and a staff drink queued
+        // by an older build). Every other difference still fails.
         const NOT_YET_SHARED: &[(&str, &str)] = &[
             ("void_order", "device_id"),
             ("settle_open_ticket", "device_id"),
             ("void_open_ticket", "device_id"),
             ("void_ticket_line", "device_id"),
+            ("refund_order", "request.device_id"),
+            ("record_staff_drink", "request.device_id"),
+            // When a customer was added, for a LAN peer (review U1, S3); the
+            // server ignores it.
+            ("create_customer", "created_at"),
         ];
         let committed_shapes = by_op(&committed);
         let mut ours = by_op(&doc);
@@ -16267,6 +16765,142 @@ mod lifecycle_tests {
             .expect("a queued settle");
         let cmd = serde_json::from_str(&item.payload).unwrap();
         (item, cmd)
+    }
+
+    /// MadarRust T1b, R4-S1: every op that carries an approval names the till
+    /// that rang it WHERE THE SERVER READS IT (`ReplayOp::device_hint`), in the
+    /// envelope this core builds from what its own actions queued. A LAN peer
+    /// relays that envelope as built, so the approval the till took holds on
+    /// the relayed copy. A bill's void (queued as `void_ticket`) and a refund
+    /// did not name it.
+    ///
+    /// `MADAR_WRITE_RELAY_FIXTURE=<path>` writes these envelopes for the
+    /// server's test (MadarRust `tests/fixtures/core_relay_envelopes.json`).
+    #[tokio::test]
+    async fn every_approval_carrying_envelope_names_its_till_where_the_server_reads_it() {
+        use crate::trust_tests::approval;
+        let core = signed_in_offline_core().await;
+        let dev = core.lan_device_id();
+        let u = |n: u64| format!("00000000-0000-4000-8000-{n:012}");
+        seed_priced_bill(&core, 20_000);
+        core.open_till(50_000, None).await.unwrap();
+        // A sale, a bill settled, a sale voided, a sale refunded, a bill
+        // voided, a line taken off, a spot look and a refused sale thrown
+        // away: each by the till's own action, with a manager's approval where
+        // one is asked.
+        core.cart_add(None, u(36), "Tea".into(), 3_000).unwrap();
+        core.checkout(
+            None,
+            checkout::CheckoutInput {
+                sold_by: None,
+                serve_split: None,
+                payment_method_id: S_CASH.into(),
+                amount_tendered_minor: 10_000,
+                tip_minor: 0,
+                tip_payment_method_id: None,
+                customer_name: None,
+                notes: None,
+                splits: vec![],
+                loyalty_customer_id: None,
+                dine_in: false,
+                customer_id: None,
+                loyalty_redemptions: vec![],
+            },
+        )
+        .await
+        .unwrap();
+        settle_cash(&core, Some(20_000), None).await;
+        let reason = |r: &str| r.to_string();
+        core.void_order_approved(u(30), reason("customer_request"), None, true, Some(approval("orders.void")))
+            .await
+            .unwrap();
+        let refund = Some(approval("refunds.create"));
+        core.refund_order_approved(u(31), 20, "Cash".into(), reason("quality_issue"), None, refund)
+            .await
+            .unwrap();
+        core.void_ticket(u(33), Some("wrong_order".into()), Some(approval("tickets.void")))
+            .await
+            .unwrap();
+        core.void_ticket_line(u(34), u(35), Some("quality_issue".into()), Some(approval("tickets.void")))
+            .await
+            .unwrap();
+        // The unlock `approve_cash_spot` keeps until the look spends it.
+        let unlock = approval("till.cash_spot_check");
+        core.store
+            .kv_put(&format!("cash_spot:approval:{}", unlock.id), &serde_json::to_string(&unlock).unwrap())
+            .unwrap();
+        core.cash_spot_view(Some(unlock)).await.unwrap();
+        let dead = u(39);
+        let seq = core
+            .store
+            .enqueue(&store::NewOutboxOp {
+                id: dead.clone(),
+                op_type: "create_order".into(),
+                idempotency_key: dead.clone(),
+                payload: serde_json::json!({ "request": { "branch_id": core.session_branch_id().unwrap(),
+                    "total_amount": 500, "payment_method": "Cash", "items": [] } })
+                .to_string(),
+                event_at: "2026-12-12T09:00:00Z".into(),
+                user_id: core.current_session().map(|s| s.user_id),
+                ..Default::default()
+            })
+            .unwrap();
+        core.store.mark_dead(seq, "the till was closed").unwrap();
+        core.discard_outbox_item(dead, Some(approval("approvals.review"))).unwrap();
+
+        let mut envelopes = Vec::new();
+        for op_type in [
+            "create_order",
+            "settle_open_ticket",
+            "void_order",
+            "refund_order",
+            "void_ticket",
+            "void_ticket_line",
+            "spot_report_view",
+            "record_discard",
+        ] {
+            let item = core
+                .store
+                .list_active()
+                .unwrap()
+                .into_iter()
+                .find(|i| i.op_type == op_type)
+                .unwrap_or_else(|| panic!("{op_type} queued"));
+            let (env, _) = core.replay_envelope(&item).unwrap_or_else(|_| panic!("{op_type} builds"));
+            let named = match env["op"].as_str().unwrap() {
+                "refund_order" | "record_waste" | "record_staff_drink" => &env["request"]["device_id"],
+                _ => &env["device_id"],
+            };
+            assert_eq!(named, &serde_json::json!(dev), "{op_type}: {env}");
+            envelopes.push(env);
+        }
+        // A refund queued before this release named no till: its envelope
+        // names it now.
+        let mut old = core
+            .store
+            .list_active()
+            .unwrap()
+            .into_iter()
+            .find(|i| i.op_type == "refund_order")
+            .unwrap();
+        let mut cmd: serde_json::Value = serde_json::from_str(&old.payload).unwrap();
+        cmd["request"].as_object_mut().unwrap().remove("device_id");
+        old.payload = cmd.to_string();
+        let (env, _) = core.replay_envelope(&old).unwrap_or_else(|_| panic!("old refund builds"));
+        assert_eq!(env["request"]["device_id"], serde_json::json!(dev));
+
+        if let Ok(path) = std::env::var("MADAR_WRITE_RELAY_FIXTURE") {
+            let doc = serde_json::json!({
+                "about": "Approval-carrying /sync/replay envelopes exactly as madar-core builds them \
+                          from what its own actions queued (madar-core lib.rs, \
+                          every_approval_carrying_envelope_names_its_till_where_the_server_reads_it). \
+                          The server test swaps in real ids and a server-minted token; the till's \
+                          device stays where the core put it.",
+                "device_id": dev,
+                "envelopes": envelopes,
+            });
+            std::fs::write(path, serde_json::to_string_pretty(&doc).unwrap() + "\n").unwrap();
+        }
     }
 
     /// A queued refund's `issued_at` is re-based for clock skew like every

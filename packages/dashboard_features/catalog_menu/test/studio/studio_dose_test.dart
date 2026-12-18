@@ -3,7 +3,9 @@
 // starts (empty = the group's default) and the most it may be dialled to
 // (empty = the group's max), saved together and on their own with only the
 // sizes that have a value, and the warning when the drink's own recipe also
-// holds what the dose deducts.
+// holds what the dose deducts. Against today's production server, from
+// before named stops (review S1), the block still works and the drink's
+// stops are not offered. In the preview an optional dose reads "Not set".
 //
 // Seed facts: Caramel Frappé has sizes Regular / Large and the Toppings and
 // Extras groups; its own recipe holds caramel syrup, which Toppings' first
@@ -12,6 +14,8 @@
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_catalog_menu/src/area_seed.dart';
 import 'package:dashboard_catalog_menu/src/groups/group_usage_dialog.dart';
+import 'package:dashboard_catalog_menu/src/mock/dose_mock.dart'
+    show registerDoseServerBeforeStops;
 import 'package:dashboard_catalog_menu/src/studio/studio_dose.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
@@ -530,5 +534,71 @@ void main() {
     expect(find.text('Starting amount and most per size'), findsNothing);
     expect(fieldOf(tester, toppings, 'Large').value, '18');
     await h.shot('studio/dose-by-size');
+  });
+
+  testWidgets('DOSE-STU-017 a server from before named stops: the per-size '
+      "block reads and saves; the drink's stops are not offered", (
+    tester,
+  ) async {
+    final s = withDoses([toppings], frappeSizes: {'Large': 18});
+    registerDoseServerBeforeStops(s.server, s.db);
+    final h = await pumpStudio(tester, key: 'frappe', seeded: s);
+    await show(tester, block(toppings));
+    expect(fieldOf(tester, toppings, 'Large').value, '18');
+    expect(
+      find.byKey(ValueKey('studio-dose-stops-$toppings')),
+      findsNothing,
+      reason: 'no stops_source: no named stops on that server',
+    );
+    expect(
+      inStudio(find.byKey(ValueKey('preview-dose-$toppings'))),
+      findsOneWidget,
+    );
+    await h.enterText(sizeField(toppings, 'Regular'), '14');
+    await show(tester, saveAmounts(toppings));
+    await h.tap(saveAmounts(toppings));
+    expect(lastBody(h, 'PUT', doseT), {
+      'by_size': {'Regular': 14.0, 'Large': 18.0},
+      'max_by_size': <String, Object?>{},
+    });
+    await h.expectToast('Changes saved');
+    expect(fieldOf(tester, toppings, 'Regular').value, '14');
+  });
+
+  testWidgets('DOSE-STU-018 the preview of an optional dose: "Not set" and '
+      'none sold until an amount is typed', (tester) async {
+    final s = withDoses(
+      [toppings],
+      rule: {
+        'min': 0,
+        'max': 20,
+        'step': 1,
+        'default': 16,
+        'decimals': 0,
+        'unit': 'g',
+        'optional': true,
+      },
+      frappeSizes: {'Regular': 14},
+      frappeMost: {'Regular': 15},
+    );
+    final h = await pumpStudio(tester, key: 'frappe', seeded: s);
+    await h.flushTimers();
+    final field = inStudio(find.byKey(ValueKey('preview-dose-$toppings')));
+    await show(tester, field);
+    expect(tester.widget<DashTextInput>(field).placeholder, 'Not set');
+    expect(
+      inStudio(
+        find.text(
+          'Optional: none until an amount is set. Opens at 14 g, up to 15 g '
+          'for this size.',
+        ),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      inStudio(find.text('Starts at 14 g, up to 15 g for this size.')),
+      findsNothing,
+    );
+    expect(lastBody(h, 'POST', previewT).containsKey('doses'), isFalse);
   });
 }

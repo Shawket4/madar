@@ -85,6 +85,17 @@ void main() {
     expect(h.server.callsTo(listRoute, method: 'POST'), isEmpty);
   });
 
+  // P1 review S3: a name of only spaces is no name, caught here in the
+  // reader's language before the server's NAME_REQUIRED.
+  testWidgets('ADM-USR-021 a name of only spaces is no name', (tester) async {
+    final h = await _new(tester);
+    await _type(h, 'user-name', '   ');
+    await _type(h, 'user-pin', '135790');
+    await h.tapKey(const ValueKey('user-submit'));
+    expect(inSurface('This field is required'), findsOneWidget);
+    expect(h.server.callsTo(listRoute, method: 'POST'), isEmpty);
+  });
+
   testWidgets('ADM-USR-022 role options by the viewer\'s role', (tester) async {
     await _new(tester);
     expect(_roleOptions(tester), [

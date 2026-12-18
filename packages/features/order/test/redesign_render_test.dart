@@ -703,6 +703,7 @@ class _FakeBridge implements MadarBridge {
           name: draft?.name ?? '',
           createdAt: draft?.createdAt ?? '',
           tableTaken: false,
+          notices: const [],
         ),
       );
     }
@@ -1503,8 +1504,18 @@ void _cartContextTests() {
         bridge: bridge,
       );
       await settle(tester);
-      // The parked chip (a 340 column shows its number; T5 is its name).
-      await tester.tap(find.byKey(const ValueKey('d-t5')));
+      // The parked order, from the parked list (a 340 column folds the
+      // strip into "1 parked ▾"; T5 is its name there).
+      await tester.tap(find.byKey(const ValueKey('cart-parked-fold')));
+      await settle(tester);
+      await tester.tap(
+        find
+            .descendant(
+              of: find.byKey(const ValueKey('parked-row-d-t5')),
+              matching: find.byType(TactileScale),
+            )
+            .first,
+      );
       await settle(tester);
       final pushed = find.byType(TableOrderScreen);
       expect(pushed, findsOneWidget);

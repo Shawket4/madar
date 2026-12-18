@@ -33,6 +33,9 @@ const _till = TillView(
 class _CoreBridge implements MadarBridge {
   final List<CashMovementView> movements = [];
   final List<String> advances = [];
+
+  /// Every `recordPayOut` call: `type|item|advanceTo|amount`.
+  final List<String> payOuts = [];
   int reportReads = 0;
 
   /// What the core has to tell the teller about queued pay-outs (D10).
@@ -189,6 +192,28 @@ class _CoreBridge implements MadarBridge {
       movements.insert(0, m);
       return Future<CashMovementView>.value(m);
     }
+    if (name == #recordPayOut) {
+      // What it was for rides the pay-out; an advance tag too (AV-8).
+      final advanceTo = args[#advanceTo] as String?;
+      payOuts.add(
+        '${args[#payoutType]}|${args[#item]}|$advanceTo|${args[#amountMinor]}',
+      );
+      if (advanceTo != null) {
+        advances.add('$advanceTo:${args[#amountMinor]}');
+      }
+      final m = CashMovementView(
+        id: 'cm-${movements.length}',
+        kind: 'pay_out',
+        amountMinor: -(args[#amountMinor] as int),
+        note: args[#note] as String,
+        movedByName: 'Sara',
+        createdAt: _till.openedAt,
+        payoutType: args[#payoutType] as String,
+        payoutItemName: args[#item] == null ? null : 'Milk',
+      );
+      movements.insert(0, m);
+      return Future<CashMovementView>.value(m);
+    }
     if (name == #recordExpenseAdvance) {
       advances.add('${args[#person]}:${args[#amountMinor]}');
       final m = CashMovementView(
@@ -256,6 +281,8 @@ void main() {
       ..setDirection(isIn: isIn)
       ..setAmount(minor)
       ..setNote('milk');
+    // A pay-out says what it was for (owner, 2026-12-12).
+    if (!isIn) cash.setPayoutType('expense');
     expect(await cash.record(), isTrue);
     await _settle();
   }
@@ -323,10 +350,12 @@ void main() {
       ..setDirection(isIn: false)
       ..setAmount(15000)
       ..setNote('cups')
+      ..setPayoutType('stock_purchase')
       ..setAdvanceTo('u-amal', 'Amal');
     expect(await cash.record(), isTrue);
     await _settle();
     expect(bridge.advances, ['u-amal:15000']);
+    expect(bridge.payOuts, ['stock_purchase|null|u-amal|15000']);
     expect(container.read(cashMovementsProvider).advanceTo, isNull);
     expect(
       container.read(tillProvider).report?.expectedCashMinor,
@@ -338,6 +367,54 @@ void main() {
       ..setAdvanceTo('u-amal', 'Amal')
       ..setDirection(isIn: true);
     expect(container.read(cashMovementsProvider).advanceTo, isNull);
+  });
+
+  // Owner, 2026-12-12: a pay-out says what it was for. Nothing is
+  // pre-selected (Record stays off until the teller picks), a stock purchase
+  // may name its item, and the label never changes the drawer figure.
+  test('a pay-out asks what it was for, and the figure is unchanged', () async {
+    container
+      ..listen(tillProvider, (_, _) {})
+      ..listen(cashMovementsProvider, (_, _) {});
+    await _settle();
+    final cash = container.read(cashMovementsProvider.notifier)
+      ..setDirection(isIn: false)
+      ..setAmount(3000)
+      ..setNote('weekly');
+    expect(container.read(cashMovementsProvider).payoutType, isNull);
+    expect(container.read(cashMovementsProvider).canRecord, isFalse);
+    expect(await cash.record(), isFalse, reason: 'no type, no pay-out');
+    expect(bridge.payOuts, isEmpty);
+
+    cash
+      ..setPayoutType('stock_purchase')
+      ..setPayoutItem('ing-milk', 'Milk');
+    expect(container.read(cashMovementsProvider).canRecord, isTrue);
+    // Another type drops the item: only a stock purchase names one.
+    cash.setPayoutType('expense');
+    expect(container.read(cashMovementsProvider).payoutItem, isNull);
+    cash
+      ..setPayoutType('stock_purchase')
+      ..setPayoutItem('ing-milk', 'Milk');
+    expect(await cash.record(), isTrue);
+    await _settle();
+    expect(bridge.payOuts, ['stock_purchase|ing-milk|null|3000']);
+    final after = container.read(cashMovementsProvider);
+    expect(after.payoutType, isNull, reason: 'the next pay-out asks again');
+    expect(after.payoutItem, isNull);
+    expect(
+      container.read(tillProvider).report?.expectedCashMinor,
+      _opening - 3000,
+    );
+
+    // A pay-in is not asked.
+    cash
+      ..setDirection(isIn: true)
+      ..setAmount(500)
+      ..setNote('float');
+    expect(container.read(cashMovementsProvider).canRecord, isTrue);
+    expect(await cash.record(), isTrue);
+    expect(bridge.payOuts, hasLength(1), reason: 'a pay-in is no pay-out');
   });
 
   // Decision #10: a queued pay-out whose expense-advance tag the server

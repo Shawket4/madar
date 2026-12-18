@@ -1011,6 +1011,61 @@ class _MadarFieldState extends State<MadarField>
     super.dispose();
   }
 
+  /// A PIN field disabled while it held the focus (the PIN being checked):
+  /// a disabled field gives its focus up, so it takes it back once enabled,
+  /// for the PIN typed again after a wrong one.
+  bool _regainFocus = false;
+
+  @override
+  void didUpdateWidget(MadarField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.kind != MadarFieldKind.pin) return;
+    if (oldWidget.enabled && !widget.enabled) {
+      // Still focused here: the inner field lets go after this.
+      _regainFocus = _focus.hasFocus;
+    } else if (!oldWidget.enabled && widget.enabled && _regainFocus) {
+      _regainFocus = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        // Not over something opened meanwhile, nor from someone typing
+        // elsewhere.
+        if (!mounted ||
+            !widget.enabled ||
+            _focus.hasFocus ||
+            madarTyping() ||
+            !madarKeysReach(context, _focus)) {
+          return;
+        }
+        _focus.requestFocus();
+      });
+    }
+  }
+
+  /// A digit from the keyboard ([MadarPinKeys]), on the end: a PIN is a row
+  /// of digits, not text edited at a caret.
+  void _pinDigit(String digit) {
+    final text = widget.controller.text;
+    final cap = widget.maxLength;
+    if (cap != null && text.length >= cap) return;
+    final next = text + digit;
+    widget.controller.value = TextEditingValue(
+      text: next,
+      selection: TextSelection.collapsed(offset: next.length),
+    );
+    widget.onChanged?.call(next);
+  }
+
+  /// Backspace or Delete from the keyboard: the last digit.
+  void _pinBackspace() {
+    final text = widget.controller.text;
+    if (text.isEmpty) return;
+    final next = text.substring(0, text.length - 1);
+    widget.controller.value = TextEditingValue(
+      text: next,
+      selection: TextSelection.collapsed(offset: next.length),
+    );
+    widget.onChanged?.call(next);
+  }
+
   /// Two things happen when a field takes focus on a tablet, and both of them
   /// are about the keyboard that is on its way up.
   void _onFocusChanged() {
@@ -1098,6 +1153,24 @@ class _MadarFieldState extends State<MadarField>
 
   @override
   Widget build(BuildContext context) {
+    final field = _buildField(context);
+    // A PIN is typed through the one PIN keyboard handler, focused or not:
+    // on a computer a click anywhere else takes the focus out of the field.
+    if (widget.kind != MadarFieldKind.pin) return field;
+    return MadarPinKeys(
+      field: _focus,
+      enabled: widget.enabled,
+      onDigit: _pinDigit,
+      onBackspace: _pinBackspace,
+      onEnter: () => _submit(widget.controller.text),
+      // On a computer the field leaves its caret and delete keys to it.
+      child: madarOnDesktop
+          ? Shortcuts(shortcuts: madarPinFieldKeys, child: field)
+          : field,
+    );
+  }
+
+  Widget _buildField(BuildContext context) {
     final colors = context.madarColors;
     final obscure = widget.obscure ?? widget.kind.obscures;
     final single = obscure || widget.maxLines == 1;

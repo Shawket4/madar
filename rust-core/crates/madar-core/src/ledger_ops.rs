@@ -233,6 +233,12 @@ impl MadarCore {
                     note: cmd.request.note,
                     moved_by_name: teller.clone(),
                     created_at: i.event_at.clone(),
+                    payout_type: cmd.request.payout_type.flatten().map(|t| t.to_string()),
+                    payout_item_name: cmd
+                        .request
+                        .payout_item_id
+                        .flatten()
+                        .and_then(|u| crate::pay_out::feed_item_name(&self.store, &u.to_string())),
                 })
             })
             .collect())

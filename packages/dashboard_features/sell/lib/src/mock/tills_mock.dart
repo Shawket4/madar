@@ -51,6 +51,7 @@ import 'package:dashboard_api/dashboard_api.dart'
         OpenTillRequest,
         OrderNumberRange,
         PaymentSummaryRow,
+        PayoutType,
         ReconciliationInput,
         ShiftSummary,
         Till,
@@ -65,6 +66,7 @@ import 'package:dashboard_api/dashboard_api.dart'
 import 'package:dashboard_api/mock.dart';
 
 import '../area_seed.dart' show SellTables;
+import 'orders_mock.dart' show OrderSeedIds, catalogItemName;
 
 /// The [MockDb] tables this unit reads and writes.
 abstract final class TillTables {
@@ -152,8 +154,11 @@ void loadTillsScenario(MockDb db) {
     String kind,
     String note,
     String byKey,
-    DateTime at,
-  ) {
+    DateTime at, {
+    String? payoutType,
+    String? itemKey,
+    String? itemName,
+  }) {
     final n = db[TillTables.movements].length + 1;
     db[TillTables.movements].insert(
       CashMovement(
@@ -166,6 +171,9 @@ void loadTillsScenario(MockDb db) {
         movedBy: SeedIds.user(byKey),
         movedByName: _staffName(byKey),
         createdAt: at,
+        payoutType: payoutType,
+        payoutItemId: itemKey == null ? null : OrderSeedIds.ingredient(itemKey),
+        payoutItemName: itemName,
       ).toJson(),
       timestamps: false,
     );
@@ -220,6 +228,9 @@ void loadTillsScenario(MockDb db) {
     'Milk top-up from the corner shop',
     'ali',
     _at(0, 8, 40),
+    payoutType: 'stock_purchase',
+    itemKey: 'full_milk',
+    itemName: 'Full cream milk',
   );
   spot(TillIds.helioMorning, 'rana', _at(0, 8, 30), printed: true);
   spot(TillIds.helioMorning, 'ali', _at(0, 9, 40), approverKey: 'rana');
@@ -981,6 +992,9 @@ TillReportResponse _report(MockDb db, MockRow till, DateTime now) {
           movedByName: m['moved_by_name']! as String,
           createdAt: DateTime.parse(m['created_at']! as String),
           correctsId: m['corrects_id'] as String?,
+          payoutType: m['payout_type'] as String?,
+          payoutItemId: m['payout_item_id'] as String?,
+          payoutItemName: m['payout_item_name'] as String?,
         ),
     ],
     cashMovementsIn: bucket('pay_in'),
@@ -1411,6 +1425,25 @@ void registerTillsMocks(MockServer server, MockDb db) {
         ),
       );
     }
+    // The pay-out's type and item (labels only; MadarRust's live checks,
+    // plain messages, no codes: no dashboard can send these combinations).
+    final type = body.payoutType;
+    final itemId = body.payoutItemId;
+    if (type != null && !type.isKnown) {
+      req.badRequest('Unknown pay-out type');
+    }
+    if (type != null && kind != 'pay_out') {
+      req.badRequest('Only a pay-out has a type');
+    }
+    if (itemId != null && type != PayoutType.stockPurchase) {
+      req.badRequest('Only a stock purchase names an item');
+    }
+    final itemName = itemId == null
+        ? null
+        : catalogItemName(db, req.persona.orgId ?? '', itemId);
+    if (itemId != null && itemName == null) {
+      req.notFound('Inventory item not found');
+    }
     final id = t['id']! as String;
     final movement = CashMovement(
       id: db.newId(TillTables.movements),
@@ -1425,6 +1458,9 @@ void registerTillsMocks(MockServer server, MockDb db) {
       deviceId: body.deviceId,
       clientRef: body.clientRef,
       correctsId: body.correctsId,
+      payoutType: type?.value,
+      payoutItemId: itemId,
+      payoutItemName: itemName,
     ).toJson();
     db[TillTables.movements].insert(movement, timestamps: false);
     return MockResponse.created(movement);
