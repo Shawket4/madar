@@ -399,6 +399,10 @@ pub struct ActiveScopeView {
     pub branch_id: Option<String>,
 }
 
+/// Test seam (CORE-U5): runs once between a catalog build and its store.
+#[cfg(test)]
+type CatalogBuildHook = Box<dyn FnOnce(&MadarCore) + Send>;
+
 #[cfg_attr(feature = "uniffi-ffi", derive(uniffi::Object))]
 pub struct MadarCore {
     config: MadarConfig,
@@ -453,7 +457,7 @@ pub struct MadarCore {
     /// Test seam: runs once between a catalog build and its store, where a
     /// pull's invalidation can land (CORE-U5).
     #[cfg(test)]
-    catalog_build_hook: Mutex<Option<Box<dyn FnOnce(&MadarCore) + Send>>>,
+    catalog_build_hook: Mutex<Option<CatalogBuildHook>>,
     /// Serialises the multi-step cart verbs (edit a line, park-and-switch) so
     /// two taps landing on two FFI threads cannot interleave their reads and
     /// writes — the double-park that left a ghost draft behind.
@@ -17794,8 +17798,8 @@ mod lifecycle_tests {
     /// SETTLE-F2: a settle an older build queued (no `settled_at`, before
     /// SYNC-1) and a newer build drains says when the bill was paid: its
     /// outbox `event_at`, the same `corrected_now()` instant. A stamp the
-    /// server would refuse as from the future is left off: stamped at the
-    /// drain, as it always was.
+    /// server would refuse as from the future never goes: it is the drain's
+    /// moment (or left off), as it always was.
     #[tokio::test]
     async fn an_older_builds_queued_settle_says_when_the_bill_was_paid() {
         let core = signed_in_offline_core().await;
@@ -17812,11 +17816,15 @@ mod lifecycle_tests {
         let sent = env["request"]["settled_at"].as_str().and_then(time_compat::api_instant);
         assert_eq!(sent, Some(paid), "the bill was paid two hours ago, not at the drain");
 
-        // A till clock an hour fast with no skew known: left off, as before.
+        // A till clock an hour fast with no skew known: never sent as a time
+        // the server would refuse as from the future. Since SYNC-U1's cap
+        // (`rebase_delta`: no op is stamped after the moment it is sent) the
+        // stamp is the drain's moment, which is what leaving it off gave.
         item.event_at = (core.corrected_now() + madar_time::Duration::hours(1)).rfc3339();
         let (env, _) = core.replay_envelope(&item).unwrap_or_else(|_| panic!("envelope"));
+        let sent = env["request"]["settled_at"].as_str().and_then(time_compat::api_instant);
         assert!(
-            env["request"].get("settled_at").is_none_or(serde_json::Value::is_null),
+            sent.is_none_or(|t| t <= core.corrected_now() + madar_time::Duration::minutes(1)),
             "a future stamp would be refused: {env}"
         );
     }

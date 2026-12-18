@@ -2407,16 +2407,19 @@ mod tests {
     /// op is still queued (or dead) nothing re-fetches over and over.
     #[test]
     fn a_protected_row_heals_once_its_op_is_gone() {
+        // A bill (a plain A3 state type). A customer row takes another path:
+        // `customer_sync` makes the feed row its base and lays the queued
+        // edits over it, so it never keeps stale local data to heal.
         let store = Store::open("").unwrap();
-        let ty = vec!["customer".to_string()];
+        let ty = vec!["open_ticket".to_string()];
         let server: Checksums =
-            [("customer".to_string(), TypeChecksum { count: 1, checksum: checksum_of(&[(uid("c1"), 21)]) })].into();
-        apply_page(&store, B, &incr(3, vec![change(3, "customer", "c1", "upsert", 1)]), &Protected::new(), true).unwrap();
+            [("open_ticket".to_string(), TypeChecksum { count: 1, checksum: checksum_of(&[(uid("t1"), 21)]) })].into();
+        apply_page(&store, B, &incr(3, vec![change(3, "open_ticket", "t1", "upsert", 1)]), &Protected::new(), true).unwrap();
         let mut prot = Protected::new();
-        prot.insert(("customer".into(), uid("c1")));
+        prot.insert(("open_ticket".into(), uid("t1")));
         // The server's version (merged elsewhere: v 9) while the op is queued.
-        apply_page(&store, B, &incr(21, vec![change(21, "customer", "c1", "upsert", 9)]), &prot, true).unwrap();
-        assert_eq!(row(&store, "customer", "c1").unwrap().1["v"], 1, "local data kept while protected");
+        apply_page(&store, B, &incr(21, vec![change(21, "open_ticket", "t1", "upsert", 9)]), &prot, true).unwrap();
+        assert_eq!(row(&store, "open_ticket", "t1").unwrap().1["v"], 1, "local data kept while protected");
         apply_page(&store, B, &incr(22, vec![]), &prot, true).unwrap();
         assert!(
             mismatched_types(&server, &local_checksums(&store, B, &ty)).is_empty(),
@@ -2426,9 +2429,9 @@ mod tests {
         apply_page(&store, B, &incr(23, vec![]), &Protected::new(), true).unwrap();
         let mismatch = mismatched_types(&server, &local_checksums(&store, B, &ty));
         assert_eq!(mismatch, ty, "the checksum now asks for the server's version");
-        let fix = full(&["customer"], vec![("customer", serde_json::json!({"id": "c1", "seq": 21, "v": 9}))], 23);
+        let fix = full(&["open_ticket"], vec![("open_ticket", serde_json::json!({"id": "t1", "seq": 21, "v": 9}))], 23);
         apply_page(&store, B, &fix, &Protected::new(), false).unwrap();
-        let (seq, data) = row(&store, "customer", "c1").unwrap();
+        let (seq, data) = row(&store, "open_ticket", "t1").unwrap();
         assert_eq!((seq, data["v"].as_i64()), (21, Some(9)), "healed to the server's version");
         assert!(mismatched_types(&server, &local_checksums(&store, B, &ty)).is_empty());
         // Healed once: the next pull does not ask again.
