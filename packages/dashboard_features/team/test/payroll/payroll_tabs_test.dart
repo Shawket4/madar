@@ -521,6 +521,7 @@ void main() {
         final key = (sent.first.body! as Map)['client_ref'];
         expect(key, isA<String>());
         expect((sent.last.body! as Map)['client_ref'], key);
+        await h.expectToast('Advance recorded');
       },
     );
 

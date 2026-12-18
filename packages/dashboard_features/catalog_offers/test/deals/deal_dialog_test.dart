@@ -702,6 +702,8 @@ void main() {
         ],
         'reward_pool': <Object?>[],
         'windows': <Object?>[],
+        // The create's key across retries (sweep T4).
+        'client_ref': isA<String>(),
       });
       expect(callsTo(h, 'PUT', branchRoute), isEmpty);
       expect(callsTo(h, 'DELETE', branchRoute), isEmpty);

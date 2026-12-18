@@ -125,8 +125,10 @@ class _AttendanceAddDialogState extends ConsumerState<AttendanceAddDialog> {
       'branch': recordBranch,
       'date': _date,
       'shift': _shift,
-      'in': fromZonedInput(_in, tz),
-      'out': fromZonedInput(_out, tz),
+      // As text: an act is JSON (a DateTime is not).
+      'in': _in,
+      'out': _out,
+      'tz': tz,
       'status': _status,
       'reason': _reason.trim(),
     };
