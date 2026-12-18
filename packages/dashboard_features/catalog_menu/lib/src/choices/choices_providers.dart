@@ -11,7 +11,7 @@ library;
 import 'dart:async';
 
 import 'package:dashboard_api/dashboard_api.dart'
-    show ApiException, ChoiceDoc;
+    show ApiException, ChoiceDoc, CreateChoiceRequest;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -244,6 +244,12 @@ class ChoiceEditorController extends Notifier<ChoiceEditorState> {
 
   final ChoiceEditorKey key;
 
+  /// One key per create, kept across its retries while this editor is open
+  /// (the controller lives as long as the dialog): a create whose answer was
+  /// lost and is pressed again is answered with the first, never a second
+  /// choice (sweep T4). An edited document is another act.
+  final AttemptKeys _keys = AttemptKeys();
+
   @override
   ChoiceEditorState build() {
     ref.listen<ChoicePreviewState>(choicePreviewProvider(key), (prev, next) {
@@ -362,10 +368,19 @@ class ChoiceEditorController extends Notifier<ChoiceEditorState> {
     final api = ref.read(apiProvider).menu;
     final invalidate = MenuInvalidator(ref.read(realtimeBusProvider));
     try {
-      final body = ChoiceDoc.fromJson(d.toJson());
-      final out = d.id == null
-          ? await api.createChoice(body: body)
-          : await api.putChoice(id: d.id!, body: body);
+      final json = d.toJson();
+      final ChoiceDoc out;
+      if (d.id == null) {
+        out = await api.createChoice(
+          body: CreateChoiceRequest.fromJson({
+            ...json,
+            'client_ref': _keys.keyFor(json),
+          }),
+        );
+        _keys.settle(json);
+      } else {
+        out = await api.putChoice(id: d.id!, body: ChoiceDoc.fromJson(json));
+      }
       final saved = ChoiceDraft.fromJson(out.toJson().cast<String, Object?>());
       // What the old editor refreshes after a save, and the choice reads.
       invalidate

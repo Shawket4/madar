@@ -42,6 +42,8 @@ void main() {
     final body = bodyOf(posts(h).single);
     expect(body['name'], 'Syrups');
     expect(body['kind'], 'list');
+    // The create's idempotency key (sweep T4): a lost answer pressed again is the same create.
+    expect(body['client_ref'], isA<String>());
     expect(body['pick'], {'min': 1, 'max': 1});
     final options = (body['options']! as List).cast<Map>();
     expect(options.single['name'], 'Vanilla');

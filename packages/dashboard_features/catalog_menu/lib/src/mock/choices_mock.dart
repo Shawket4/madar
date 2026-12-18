@@ -312,7 +312,8 @@ class ChoicesBackend {
   }
 
   Map<String, Object?> save(MockRequest req, String? id) {
-    final body = Map<String, Object?>.of(req.json);
+    // The create's idempotency key is the request's, never the document's (as on the server).
+    final body = Map<String, Object?>.of(req.json)..remove('client_ref');
     final stored = id == null ? null : get(req, id);
     if (stored != null &&
         body['revision'] != null &&
