@@ -65,6 +65,29 @@ pub struct _CashMovementView {
     pub note: String,
     pub moved_by_name: String,
     pub created_at: String,
+    /// What a pay-out was for (`expense` | `stock_purchase` |
+    /// `owner_withdrawal` | `staff_payment` | `bank_deposit`); none when not
+    /// said. A label: no figure reads it.
+    pub payout_type: Option<String>,
+    /// A stock purchase's inventory item, by name.
+    pub payout_item_name: Option<String>,
+}
+
+pub use madar_core::pay_out::{PayoutItemView, PayoutTypeView};
+
+/// A pay-out type the cash sheet offers, worded.
+#[frb(mirror(PayoutTypeView))]
+pub struct _PayoutTypeView {
+    pub key: String,
+    pub label: String,
+}
+
+/// An inventory item a stock purchase may name (a label: no stock moves).
+#[frb(mirror(PayoutItemView))]
+pub struct _PayoutItemView {
+    pub id: String,
+    pub name: String,
+    pub unit: String,
 }
 
 /// A past till, projected for the history list.
@@ -101,6 +124,8 @@ pub struct _TillReportCashLine {
     pub note: String,
     pub moved_by_name: String,
     pub created_at: String,
+    pub payout_type: Option<String>,
+    pub payout_item_name: Option<String>,
 }
 
 /// The till report (Z report / close figures).
@@ -343,6 +368,52 @@ impl MadarBridge {
             .record_cash_movement(amount_minor, note, kind, corrects)
             .await
             .map_err(MadarError::from)
+    }
+
+    /// A pay-out from the cash sheet saying what it was for (owner,
+    /// 2026-12-12): `payout_type` is a `payout_types()` key; `item` (stock
+    /// purchase only, optional) a `payout_items()` id; `advance_to` tags it
+    /// as an employee's expense advance. `amount_minor` is positive. Labels
+    /// only: nothing touches stock, cost or the drawer figures.
+    pub async fn record_pay_out(
+        &self,
+        amount_minor: i64,
+        note: String,
+        payout_type: String,
+        item: Option<String>,
+        advance_to: Option<String>,
+    ) -> Result<CashMovementView, MadarError> {
+        self.inner
+            .record_pay_out(amount_minor, note, payout_type, item, advance_to)
+            .await
+            .map_err(MadarError::from)
+    }
+
+    /// How a movement line reads (Z report, movement list): a typed pay-out
+    /// leads with its type and item, then its note; anything else reads as it
+    /// always did (the note, else who moved it).
+    #[frb(sync)]
+    pub fn cash_line_label(
+        &self,
+        payout_type: Option<String>,
+        item: Option<String>,
+        note: String,
+        moved_by_name: String,
+    ) -> String {
+        self.inner.cash_line_label(payout_type, item, note, moved_by_name)
+    }
+
+    /// The pay-out types, in the sheet's order, in the till's language.
+    #[frb(sync)]
+    pub fn payout_types(&self) -> Vec<PayoutTypeView> {
+        self.inner.payout_types()
+    }
+
+    /// The branch's inventory items matching `query` (offline): what a stock
+    /// purchase may name.
+    #[frb(sync)]
+    pub fn payout_items(&self, query: String) -> Result<Vec<PayoutItemView>, MadarError> {
+        self.inner.payout_items(query).map_err(MadarError::from)
     }
 
     /// A pay-out handed to an employee for shop purchases: their expense

@@ -163,6 +163,7 @@ const ICONS = {
   CupSoda: "cat.drink",
   FileBarChart: "chart.pie",
   Gem: "creditcard",
+  HandCoins: "banknote",
   HandPlatter: "person",
   Home: "house",
   Image: "camera",

@@ -421,6 +421,14 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// A cart's lines a reward could name.
   List<RewardLineInput> cartRewardLines({String? tableId});
 
+  /// Put a customer on one context's cart (or, with no `customer_id`, take
+  /// them off, leaving nothing of them behind) and answer with the meta.
+  Future<CartMeta> cartSetCustomer({
+    String? tableId,
+    String? customerId,
+    String? customerName,
+  });
+
   /// Apply a discount (by id) to the cart — reflected in `cart_totals`.
   Future<void> cartSetDiscount({String? tableId, required String discountId});
 
@@ -476,6 +484,16 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// Cash-drawer kick bytes for the chosen printer dialect — send via
   /// `send_to_printer` right after a CASH sale's receipt so the till pops.
   Future<Uint8List> cashDrawerKick({required PrinterBrand brand});
+
+  /// How a movement line reads (Z report, movement list): a typed pay-out
+  /// leads with its type and item, then its note; anything else reads as it
+  /// always did (the note, else who moved it).
+  String cashLineLabel({
+    String? payoutType,
+    String? item,
+    required String note,
+    required String movedByName,
+  });
 
   /// Place the current cart as an order: price it (client-authoritative),
   /// queue an idempotent `create_order` command, clear the cart, and try to
@@ -624,6 +642,11 @@ abstract class MadarBridge implements RustOpaqueInterface {
     required String customerId,
   });
 
+  /// A member's loyalty balance for their profile, from the till's own rows
+  /// (offline too, marked "as of" when stale). `None` for a non-member or
+  /// where the server sends no balance.
+  CustomerBalanceView? customerBalance({required String customerId});
+
   /// One customer from the till's list.
   CustomerView? customerById({required String id});
 
@@ -631,6 +654,24 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// scan attaches the person, not just a balance. `None` when the list does
   /// not hold them.
   CustomerView? customerForMember({required String memberId});
+
+  /// A customer's profile: figures, their usual, favourites coloured by how
+  /// strong the habit is, and what is worth knowing. Offline. `None` when
+  /// this till does not hold them. Off the UI thread.
+  Future<CustomerProfileView?> customerProfile({required String customerId});
+
+  /// The customer this till holds under a phone number, however typed:
+  /// "New customer" offers them instead of adding a second one.
+  CustomerView? customerWithPhone({required String phone});
+
+  /// A page of the Customers table: every customer this till holds, most
+  /// recent first, narrowed by a name or phone search. Offline. Off the UI
+  /// thread: it reads the whole list.
+  Future<CustomerPageView> customersPage({
+    required String query,
+    required int offset,
+    required int limit,
+  });
 
   /// The chrome a date-range picker draws itself with: today in the branch
   /// zone, the week start, and the month / weekday words in the till's
@@ -1258,6 +1299,13 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// A payment method code in the till's language — never a raw code.
   String paymentMethodLabel({required String code});
 
+  /// The branch's inventory items matching `query` (offline): what a stock
+  /// purchase may name.
+  List<PayoutItemView> payoutItems({required String query});
+
+  /// The pay-out types, in the sheet's order, in the till's language.
+  List<PayoutTypeView> payoutTypes();
+
   /// Everything at this till that needs a manager. Offline — the outbox and
   /// the last pulled flags, never the network.
   ManagerActionsView pendingManagerActions();
@@ -1327,6 +1375,16 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// feed. Captures sync dead-letters, cascade failures, and auth parks.
   Future<List<DiagLogView>> recentLogs();
 
+  /// Discard everything the `parked` blocker counts, approved by a manager's
+  /// PIN (`orders.void` at this device's branch) — so a device nobody can
+  /// sign in to any more is never stuck. Returns how many went.
+  Future<int> reconfigureDiscardParked({required String approverPin});
+
+  /// What the reconfigure gate's `parked` blocker counts, each named: every
+  /// order parked on this device and any cart holding lines. Local; works
+  /// with nobody signed in.
+  List<HeldLeftOpenView> reconfigureParked();
+
   /// "Push now": confirm online, drain the outbox, final `/sync/pull`, and
   /// record the outcome the reconfigure gate reads.
   Future<ReconfigureReadinessView> reconfigurePushNow();
@@ -1355,6 +1413,19 @@ abstract class MadarBridge implements RustOpaqueInterface {
     required PlatformInt64 amountMinor,
     required String note,
     required String person,
+  });
+
+  /// A pay-out from the cash sheet saying what it was for (owner,
+  /// 2026-12-12): `payout_type` is a `payout_types()` key; `item` (stock
+  /// purchase only, optional) a `payout_items()` id; `advance_to` tags it
+  /// as an employee's expense advance. `amount_minor` is positive. Labels
+  /// only: nothing touches stock, cost or the drawer figures.
+  Future<CashMovementView> recordPayOut({
+    required PlatformInt64 amountMinor,
+    required String note,
+    required String payoutType,
+    String? item,
+    String? advanceTo,
   });
 
   /// Put the drink on the branch's pool (queued; works offline).
@@ -1748,6 +1819,11 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// One-call sign-in: online first, offline PIN unlock fallback.
   Future<SessionSnapshot> signIn({required LoginRequest req});
 
+  /// Why the last person was signed out by the core, when a manager removed
+  /// or turned off their account; shown on the sign-in screen until someone
+  /// signs in. `None` otherwise.
+  String? signedOutNotice();
+
   /// The leg a typed amount auto-fills (the only one still open), if any.
   CheckoutSplit? splitAutoFill({
     required PlatformInt64 dueMinor,
@@ -1935,6 +2011,10 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// Localized UI string for `key` (en/ar; falls back to en, then the key).
   String tr({required String key});
 
+  /// [`tr`] in the form a count `n` takes in the till's language (Arabic
+  /// has six); the host fills the placeholders.
+  String trCount({required String key, required PlatformInt64 n});
+
   /// Offline PIN unlock (argon2id against the cached credentials bundle).
   Future<SessionSnapshot> unlockOffline({
     required String name,
@@ -1972,6 +2052,15 @@ abstract class MadarBridge implements RustOpaqueInterface {
     required String version,
     required PlatformInt64 build,
     required bool enabled,
+  });
+
+  /// Edit a customer's name and/or phone (`None` leaves it; an empty phone
+  /// takes it off). Needs `customers.edit`. Shows at once, queued for the
+  /// server, told to LAN peers.
+  CustomerView updateCustomer({
+    required String customerId,
+    String? name,
+    String? phone,
   });
 
   /// Download, check (size, SHA-256) and stage the available release.

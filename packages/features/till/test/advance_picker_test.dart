@@ -27,6 +27,12 @@ class _Bridge implements MadarBridge {
     if (name == #tillFiguresVisible) return true;
     if (name == #tillDawamOn) return dawamOn;
     if (name == #formatMoney) return '${args[#minor]}';
+    if (name == #payoutTypes) {
+      return const [
+        PayoutTypeView(key: 'expense', label: 'Expense'),
+        PayoutTypeView(key: 'stock_purchase', label: 'Stock purchase'),
+      ];
+    }
     if (name == #branchPeople) {
       return Future<List<BranchPersonView>>.value([
         for (var i = 1; i <= 14; i++)

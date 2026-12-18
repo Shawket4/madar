@@ -240,6 +240,36 @@ pub struct CashMovementView {
     pub note: String,
     pub moved_by_name: String,
     pub created_at: String,
+    /// What a pay-out was for (`expense` | `stock_purchase` |
+    /// `owner_withdrawal` | `staff_payment` | `bank_deposit`); `None` when it
+    /// was not said (an older till, a pay-in). A label: no figure reads it.
+    #[serde(default)]
+    pub payout_type: Option<String>,
+    /// A stock purchase's inventory item, by name (a label).
+    #[serde(default)]
+    pub payout_item_name: Option<String>,
+}
+
+/// A pay-out's label as the sheet picked it (`crate::pay_out`): the type, and
+/// for a stock purchase the item's id and (when the feed knows it) name.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct PayOutLabel {
+    pub payout_type: Option<String>,
+    pub item: Option<(String, Option<String>)>,
+}
+
+/// The pay-out types a till offers, in the order the sheet shows them
+/// (owner, 2026-12-12). Labels for the pay-outs analytics only.
+pub const PAYOUT_TYPES: [&str; 5] = ["expense", "stock_purchase", "owner_withdrawal", "staff_payment", "bank_deposit"];
+
+/// A movement row's pay-out label (the type, the stock item's name), from the
+/// local row or the server's feed row; blanks and unknown words read as
+/// none, so a word from a newer server never shows raw.
+pub(crate) fn payout_label_of(row: &serde_json::Value) -> (Option<String>, Option<String>) {
+    let text = |k: &str| row.get(k).and_then(|v| v.as_str()).map(str::trim).filter(|t| !t.is_empty()).map(str::to_string);
+    let ty = text("payout_type").filter(|t| PAYOUT_TYPES.contains(&t.as_str()));
+    let item = text("payout_item_name").filter(|_| ty.as_deref() == Some("stock_purchase"));
+    (ty, item)
 }
 
 /// Merge synced server cash movements with the still-queued offline ones, dropping
@@ -430,6 +460,11 @@ pub struct TillReportCashLine {
     pub note: String,
     pub moved_by_name: String,
     pub created_at: String,
+    /// A pay-out's type, when it was said (a label; the drawer figures above
+    /// never read it).
+    pub payout_type: Option<String>,
+    /// A stock purchase's inventory item, by name.
+    pub payout_item_name: Option<String>,
 }
 
 /// Project the server report, adding still-queued cash sales to expected cash.
@@ -489,6 +524,8 @@ pub(crate) fn report_view(
                 note: m.note.clone(),
                 moved_by_name: m.moved_by_name.clone(),
                 created_at: m.created_at.rfc3339_own(),
+                payout_type: m.payout_type.clone().flatten().filter(|t| PAYOUT_TYPES.contains(&t.as_str())),
+                payout_item_name: m.payout_item_name.clone().flatten().filter(|n| !n.trim().is_empty()),
             })
             .collect(),
         from_server: true,
@@ -1991,12 +2028,16 @@ mod tests {
                 note: "pay-in".into(),
                 moved_by_name: "Ali".into(),
                 created_at: "2026-09-06T10:00:00Z".into(),
+                payout_type: None,
+                payout_item_name: None,
             },
             TillReportCashLine {
                 amount_minor: -500,
                 note: "pay-out".into(),
                 moved_by_name: "Ali".into(),
                 created_at: "2026-09-06T11:00:00Z".into(),
+                payout_type: None,
+                payout_item_name: None,
             },
         ];
         let v = cached_report_view(&report, 3000, queued, &|m| m.to_string());
@@ -2134,6 +2175,8 @@ mod tests {
             note: String::new(),
             moved_by_name: String::new(),
             created_at: String::new(),
+            payout_type: None,
+            payout_item_name: None,
         };
         // 'ref-1' synced (server row id == client_ref) AND still queued → must dedup.
         let server = vec![view("ref-1", 100)];

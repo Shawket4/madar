@@ -246,6 +246,43 @@ void main() {
     expect(bridge.batches.single, ['op:7'], reason: 'the trust flag stays');
   });
 
+  // T1b (R4-N5): the core counts only what a PIN here clears, so with only a
+  // trust flag left the badge is silent, and the screen still lists it for
+  // the dashboard instead of saying everything is cleared.
+  testWidgets('only a trust flag left: no badge, still listed', (tester) async {
+    const trust = ManagerActionView(
+      id: 'flag:9',
+      kind: 'dashboard',
+      what: 'Sale',
+      why: 'Recorded under the person signed in.',
+      capability: 'pos.sign_in',
+      personName: 'Sara',
+      personId: 'u-teller',
+      occurredAt: '2026-09-17T08:00:00Z',
+    );
+    const view = ManagerActionsView(
+      count: 0,
+      items: [trust],
+      headline: '0 actions need a manager',
+      canAuthorize: false,
+      blockedReason: '',
+    );
+    final bridge = _Bridge(
+      view: view,
+      result: const BatchAuthorizeView(authorized: [], left: [], summary: ''),
+    );
+    await _pump(tester, bridge, const ManagerActionsBanner());
+    expect(find.byType(NoticeBanner), findsNothing);
+    await _pump(tester, bridge, const ManagerActionsScreen());
+    expect(find.byKey(const ValueKey('dashboard-only-flag:9')), findsOneWidget);
+    expect(find.text('review.cleared'), findsNothing);
+    expect(
+      find.text('review.title'),
+      findsOneWidget,
+      reason: 'the title only, no button',
+    );
+  });
+
   testWidgets('a partial result keeps what is left, with its reason', (
     tester,
   ) async {

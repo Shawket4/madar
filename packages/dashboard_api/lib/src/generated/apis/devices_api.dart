@@ -197,4 +197,26 @@ class DevicesApi {
       (json) => decObject(json, 'update_device', Device.fromJson),
     );
   }
+
+  /// The owner forgets that this till has shown its own key (T1b, R4-S2): a
+  /// till rolled back to an app that sends no key, or one that lost its key,
+  /// vouches for who signed in on it again ("rule 3c"). The till keeps its key;
+  /// the next time it shows it, the mark is set again. Owner only (403
+  /// `OWNER_ONLY`): the mark guards the owner's own trust rule. Who reset it
+  /// and when are kept on the device (`credential_seen_reset_by/_at`).
+  ///
+  /// `POST /devices/{id}/credential-seen/reset` (reset_credential_seen)
+  Future<Device> resetCredentialSeen({required String id}) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'POST',
+        path: '/devices/${pathSegment(id)}/credential-seen/reset',
+      ),
+    );
+    return decodeResponse(
+      response,
+      'reset_credential_seen',
+      (json) => decObject(json, 'reset_credential_seen', Device.fromJson),
+    );
+  }
 }

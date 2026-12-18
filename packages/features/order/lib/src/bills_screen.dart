@@ -132,7 +132,8 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
     });
 
     final state = ref.watch(orderProvider);
-    final me = state.displayName.trim();
+    final me = state.displayName;
+    final myId = bridge.currentSession()?.userId;
     final live = state.openTickets.where(isLiveTicket).toList(growable: false)
       ..sort((a, b) {
         final ar = a.ready ? 0 : 1;
@@ -141,7 +142,7 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
         return a.openedAt.compareTo(b.openedAt);
       });
     final mine = live
-        .where((t) => me.isNotEmpty && t.waiterName?.trim() == me)
+        .where((t) => isMyBill(t, myId: myId, myName: me))
         .toList(growable: false);
     final others = live.where((t) => !mine.contains(t)).toList(growable: false);
     final now = DateTime.now().toUtc();
@@ -305,3 +306,33 @@ class _BillRow extends StatelessWidget {
     );
   }
 }
+
+/// Is [t] the signed-in waiter's own bill? By the waiter's id when the bill
+/// carries one (P1 review N3: two waiters whose names differ only in spacing
+/// or case are two people); else — a bill fired here and not yet back from the
+/// server — by name, compared the way sign-in compares names
+/// (`madar_ids::person_name::key`: trimmed, spaces collapsed, invisible marks
+/// dropped, lower case).
+@visibleForTesting
+bool isMyBill(TicketView t, {required String? myId, required String myName}) {
+  final id = t.waiterId;
+  if (id != null && id.isNotEmpty && myId != null && myId.isNotEmpty) {
+    return id == myId;
+  }
+  final mine = personNameKey(myName);
+  return mine.isNotEmpty && personNameKey(t.waiterName ?? '') == mine;
+}
+
+/// The name key sign-in compares people by, in Dart for the one screen that
+/// groups by name (`madar_ids::person_name::key`).
+@visibleForTesting
+String personNameKey(String name) => name
+    .replaceAll(
+      RegExp(
+        '[\u200B\u200E\u200F\u061C\u202A-\u202E\u2060\u2066-\u2069\uFEFF]',
+      ),
+      '',
+    )
+    .trim()
+    .replaceAll(RegExp(r'\s+'), ' ')
+    .toLowerCase();

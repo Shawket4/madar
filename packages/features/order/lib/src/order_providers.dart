@@ -101,8 +101,8 @@ class OrderState {
   // teller opened one (owner report 2026-09-25).
 
   /// The signed-in person, as the server names them. The waiter's Bills tab
-  /// groups MINE by matching this against `TicketView.waiterName` — a string
-  /// match, because the view carries a name and no `opened_by` id.
+  /// groups MINE by `TicketView.waiterId` when a bill carries one, else by this
+  /// name's key (`isMyBill`).
   final String displayName;
 
   /// The shop puts every sale on a table (the org/branch rule, merged). Sell
@@ -745,15 +745,25 @@ class OrderNotifier extends Notifier<OrderState> {
       await loadDrafts();
       return null;
     }
-    if (view.tableTaken) {
-      showToast(_tr('tables.taken'), tone: ChipTone.warning, icon: 'table');
-    }
     await Future.wait([
       cartOf(fromTableId).load(),
       if (view.tableId != fromTableId) cartOf(view.tableId).load(),
       loadDrafts(),
       loadFloor(),
     ]);
+    // Said after the carts reloaded (a reload toasts its own news, and the
+    // app shows one toast: this one must be the one left standing). The
+    // core's words: what moved on the menu since the order was parked — it
+    // now rings at today's prices — and a table taken on the way.
+    final said = [...view.notices, if (view.tableTaken) _tr('tables.taken')];
+    if (said.isNotEmpty) {
+      showToast(
+        said.join(' · '),
+        tone: ChipTone.warning,
+        icon: view.notices.isEmpty ? 'table' : 'exclamationmark.circle',
+        seconds: view.notices.isEmpty ? 4 : 10,
+      );
+    }
     _refreshShell();
     return (tableId: view.tableId);
   }

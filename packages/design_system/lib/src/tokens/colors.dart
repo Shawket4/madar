@@ -43,6 +43,7 @@ class MadarColors extends ThemeExtension<MadarColors> {
     required this.onBrand,
     this.info = const Color(0xFF2563C9),
     this.infoBg = const Color(0xFFE1EBFA),
+    this.chartViolet = const Color(0xFF795DBA),
   });
 
   // ── Work surface ──────────────────────────────────────────────────────
@@ -134,6 +135,12 @@ class MadarColors extends ThemeExtension<MadarColors> {
   /// The wash behind [info].
   final Color infoBg;
 
+  /// The web dashboard's fifth chart hue (`--chart-violet`: oklch 0.55 0.14
+  /// 295 light, 0.7 0.12 295 dark), for a chart that needs one more hue
+  /// than the roles give: a stock purchase on the Pay-outs report. Never a
+  /// state; never on a control.
+  final Color chartViolet;
+
   /// Light: ink on paper.
   static const light = MadarColors(
     bg: Color(0xFFF1F3F3),
@@ -199,6 +206,7 @@ class MadarColors extends ThemeExtension<MadarColors> {
     onBrand: Color(0xFF06191D),
     info: Color(0xFF6EA3F5),
     infoBg: Color(0xFF172F4D),
+    chartViolet: Color(0xFFA48FE1),
   );
 
   static MadarColors of(BuildContext context) =>
@@ -242,6 +250,7 @@ class MadarColors extends ThemeExtension<MadarColors> {
       onBrand: l(onBrand, other.onBrand),
       info: l(info, other.info),
       infoBg: l(infoBg, other.infoBg),
+      chartViolet: l(chartViolet, other.chartViolet),
     );
   }
 }

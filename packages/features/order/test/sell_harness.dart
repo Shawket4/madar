@@ -1118,6 +1118,7 @@ class _FakeBridge implements MadarBridge {
           name: draft?.name ?? '',
           createdAt: draft?.createdAt ?? '',
           tableTaken: false,
+          notices: const [],
         ),
       );
     }

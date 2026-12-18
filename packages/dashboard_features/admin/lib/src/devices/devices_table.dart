@@ -174,27 +174,44 @@ class DevicesTable extends ConsumerWidget {
                     style: DashType.body.copyWith(color: c.textPrimary),
                   );
             // Who keyed this till by signing in on it (a tablet bound the old
-            // way), so the owner sees it (till trust, review round 1).
+            // way), so the owner sees it (till trust, review round 1); and who
+            // last reset its key check (T1b review).
             final keyedBy = d.credentialKeyedByName;
-            if (keyedBy == null) return label;
+            final resetBy = d.credentialSeenResetByName;
+            if (keyedBy == null && resetBy == null) return label;
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
                 label,
-                MadarClippedText(
-                  t(
-                    'devices.keyedBy',
-                    args: {
-                      'name': keyedBy,
-                      'when': fmt.fmtStamp(d.credentialKeyedAt),
-                    },
+                if (keyedBy != null)
+                  MadarClippedText(
+                    t(
+                      'devices.keyedBy',
+                      args: {
+                        'name': keyedBy,
+                        'when': fmt.fmtStamp(d.credentialKeyedAt),
+                      },
+                    ),
+                    key: ValueKey('device-keyed-${d.id}'),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: muted,
                   ),
-                  key: ValueKey('device-keyed-${d.id}'),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: muted,
-                ),
+                if (resetBy != null)
+                  MadarClippedText(
+                    t(
+                      'devices.keyCheck.resetBy',
+                      args: {
+                        'name': resetBy,
+                        'when': fmt.fmtStamp(d.credentialSeenResetAt),
+                      },
+                    ),
+                    key: ValueKey('device-key-reset-${d.id}'),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: muted,
+                  ),
               ],
             );
           },
