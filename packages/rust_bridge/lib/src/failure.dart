@@ -27,6 +27,10 @@ extension MadarErrorMessage on MadarBridge {
       MadarError_Server(code: 'PIN_THROTTLED', :final detail) => tr(
         key: 'login.pin_wait',
       ).replaceAll('{seconds}', detail),
+      // A coded refusal whose code survived the core's mapping.
+      MadarError_Server(:final code) when coreCodeKeys.containsKey(code) => tr(
+        key: coreCodeKeys[code]!,
+      ),
       MadarError_Server(:final detail) => _or(detail),
       MadarError_Transient() => tr(key: 'err.network'),
       // A deal the person may not apply: the core already worded why
@@ -34,6 +38,14 @@ extension MadarErrorMessage on MadarBridge {
       MadarError_Forbidden(resource: 'deal', :final action)
           when action.trim().isNotEmpty =>
         action,
+      MadarError_Forbidden(:final resource)
+          when coreCodeKeys.containsKey(resource) =>
+        tr(key: coreCodeKeys[resource]!),
+      // A coded 403 reaches the core as `api` + the server's sentence (the
+      // code is dropped): the sentence says which refusal it was.
+      MadarError_Forbidden(resource: 'api', :final action)
+          when _sentenceKey(action) != null =>
+        tr(key: _sentenceKey(action)!),
       // A plan refusal (`plan_feature:kitchen`, `plan_device_limit`…): the
       // plan's own sentence in the app's language, then the hint to ask the
       // owner to upgrade. The inactive-till screen words itself.
@@ -60,9 +72,18 @@ extension MadarErrorMessage on MadarBridge {
 
   String _or(String detail) {
     if (detail.trim().isEmpty) return tr(key: 'err.generic');
-    final key = coreDetailKeys[detail];
+    final key = coreDetailKeys[detail] ?? _sentenceKey(detail);
     return key == null ? detail : tr(key: key);
   }
+
+  /// The key for a server sentence in [coreCodeSentences], whatever kind
+  /// prefix (`Conflict: `…) the server put in front of it.
+  static String? _sentenceKey(String text) => coreCodeSentences[text
+      .trim()
+      .replaceFirst(
+        RegExp(r'^(?:Unauthorized|Forbidden|Not found|Bad request|Conflict): '),
+        '',
+      )];
 }
 
 /// The core's own refusals (raised in English, so a log reads them) → the key
@@ -150,4 +171,54 @@ const Map<String, String> coreDetailKeys = {
       'err.refund_queued',
   'required — an override with no reason is indistinguishable from a mistake':
       'till.opening_reason_required',
+};
+
+/// Coded refusals a till can receive → the key that words them in the app's
+/// language. Used when the code survives (`Forbidden.resource`,
+/// `Server.code`); [coreCodeSentences] covers the shapes where the core kept
+/// only the server's English sentence. Pinned by `tests/i18n_call_sites.rs`.
+const Map<String, String> coreCodeKeys = {
+  'APPROVAL_ACT_REQUIRED': 'err.code.approval_act_required',
+  'APPROVAL_NOT_VERIFIED': 'err.code.approval_not_verified',
+  'APPROVER_CANNOT': 'err.code.approver_cannot',
+  'CREDENTIAL_NOT_ON_DEVICE': 'err.code.credential_not_on_device',
+  'DEVICE_CREDENTIAL_REQUIRED': 'err.code.device_credential_required',
+  'DEVICE_HAS_CREDENTIAL': 'err.code.device_has_credential',
+  'DEVICE_OTHER_BRANCH': 'err.code.device_other_branch',
+  'LOYALTY_SALE_REFUNDED': 'err.code.loyalty_sale_refunded',
+  'REPLAY_AUTHOR_UNVERIFIED': 'err.code.replay_author_unverified',
+  'REPLAY_WRONG_BRANCH': 'err.code.replay_wrong_branch',
+  'WASTE_VALUE_UNKNOWN': 'err.code.waste_value_unknown',
+};
+
+/// The same refusals by the English sentence the server sends (MadarRust),
+/// for a 400 / 403 / 409 where the core drops the code (`net::status_to_error`
+/// makes a coded 403 `api` + sentence, a 400 a `Validation`, a 409 a `Server`
+/// whose code is the status text). A sentence not listed shows as written.
+const Map<String, String> coreCodeSentences = {
+  'Say which sale, bill, line or till this approval is for.':
+      'err.code.approval_act_required',
+  "A manager's approval has to be checked by the server. Ask for it again while online.":
+      'err.code.approval_not_verified',
+  'You cannot approve your own act. Ask another manager.':
+      'err.code.approver_own_act',
+  'This is over what this manager may approve.':
+      'err.code.approver_over_limit',
+  'This person may not approve this here.': 'err.code.approver_cannot',
+  'Sign in on the tablet itself, at its branch, to set up its key.':
+      'err.code.credential_not_on_device',
+  'Offline sign-in needs this till to be set up by a manager: a manager signs in on it once, or it is activated with a code.':
+      'err.code.device_credential_required',
+  'This tablet already has its key. To replace it, activate it again from the dashboard.':
+      'err.code.device_has_credential',
+  'This device belongs to another branch. Ask a manager to move it.':
+      'err.code.device_other_branch',
+  'That sale was refunded in full — it earns no points':
+      'err.code.loyalty_sale_refunded',
+  'This was done under the name of someone who was not signed in on this till, so it was not applied.':
+      'err.code.replay_author_unverified',
+  'This was done at a branch this sign-in does not work at, so it was not applied.':
+      'err.code.replay_wrong_branch',
+  "The server cannot work out this waste's value. A manager has to approve it, online, for the value the till shows.":
+      'err.code.waste_value_unknown',
 };
