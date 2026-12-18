@@ -28,6 +28,11 @@ pub(crate) const F_LOYALTY: (&str, &str) = ("loyalty", crate::K_LOYALTY_SETTINGS
 /// backend that has never heard of the pool simply leaves it off.
 pub(crate) const F_STAFF_POOL: (&str, &str) = ("staff_pool", "cache:staff_pool_settings");
 
+/// When kitchen chits print: `auto_after_receipt` or `on_tap`, the branch's
+/// EFFECTIVE rule. No legacy endpoint: a backend without it leaves the key
+/// off and the till keeps tap-to-print.
+pub(crate) const F_CHIT_PRINT: (&str, &str) = ("kitchen_chit_print", "cache:kitchen_chit_print");
+
 /// Fields already filled (or being filled) this session.
 #[derive(Default)]
 pub(crate) struct FillState {

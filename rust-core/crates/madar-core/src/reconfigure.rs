@@ -102,6 +102,7 @@ fn printer_only(c: &DeviceConfig) -> DeviceConfig {
         scan_camera: c.scan_camera.clone(),
         hide_receipt_stub: c.hide_receipt_stub,
         hide_receipt_get_madar: c.hide_receipt_get_madar,
+        kitchen_chit_override: c.kitchen_chit_override.clone(),
         ..DeviceConfig::default()
     }
 }

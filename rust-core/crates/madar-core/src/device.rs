@@ -84,6 +84,11 @@ pub(crate) struct DeviceConfig {
     /// the stub. Stored inverted too, so it prints until someone turns it off.
     #[serde(default)]
     pub hide_receipt_get_madar: bool,
+    /// This till's say on automatic kitchen chits after a sale: `"follow"`
+    /// (the branch's rule), `"always"` or `"never"`. `None` = follow. Never
+    /// on the wire.
+    #[serde(default)]
+    pub kitchen_chit_override: Option<String>,
 }
 
 impl DeviceConfig {

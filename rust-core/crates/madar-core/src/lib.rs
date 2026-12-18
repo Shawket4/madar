@@ -5113,10 +5113,34 @@ impl MadarCore {
         with_recipe: bool,
         teller: Option<String>,
     ) -> Result<receipt::CartLineChit, CoreError> {
-        let loc = self.current_locale();
-        let at = timefmt::format(&self.store, &self.corrected_now().rfc3339(), timefmt::TimeStyle::Time, &loc);
         let order_note = cart::note(&self.store, table_id)?;
         let cart_kitchen_note = cart::kitchen_note(&self.store, table_id)?;
+        self.build_line_chit_noted(
+            line, table_label, ticket_ref, service_mode, width, till_brand, with_recipe, teller, order_note, cart_kitchen_note,
+        )
+    }
+
+    /// [`Self::build_line_chit`] with the two cart-level notes handed in, for a
+    /// caller whose cart is already gone (Charge clears it).
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "the chit entry points' inputs, passed through"
+    )]
+    fn build_line_chit_noted(
+        &self,
+        line: &cart::CartLineView,
+        table_label: Option<String>,
+        ticket_ref: Option<String>,
+        service_mode: Option<String>,
+        width: u32,
+        till_brand: receipt::PrinterBrand,
+        with_recipe: bool,
+        teller: Option<String>,
+        order_note: Option<String>,
+        cart_kitchen_note: Option<String>,
+    ) -> Result<receipt::CartLineChit, CoreError> {
+        let loc = self.current_locale();
+        let at = timefmt::format(&self.store, &self.corrected_now().rfc3339(), timefmt::TimeStyle::Time, &loc);
         let mut slip =
             receipt::slip_for_cart_line(line, table_label, ticket_ref, at, teller, order_note, cart_kitchen_note, service_mode, &loc);
         let mut labels = self.kitchen_chit_labels();
@@ -5143,19 +5167,7 @@ impl MadarCore {
             .ok()
             .and_then(|items| items.into_iter().find(|i| i.id == routed_item))
             .and_then(|i| i.category_id);
-        let stations: Vec<kds::KdsStationView> = self
-            .branch_field::<Vec<madar_api::models::KitchenStation>>(branch_reads::F_STATIONS)
-            .ok()
-            .and_then(|s| s.value())
-            .unwrap_or_default()
-            .iter()
-            .map(kds::station_view)
-            .collect();
-        let routes = self
-            .branch_field::<madar_api::models::StationRoutes>(kds::F_ROUTES)
-            .ok()
-            .and_then(|s| s.value())
-            .unwrap_or_else(|| madar_api::models::StationRoutes { categories: vec![], items: vec![] });
+        let (stations, routes) = self.chit_routing();
         let target = kds::resolve_chit_printer(&routed_item, category_id.as_deref(), &routes, &stations);
 
         let brand = match target.brand.as_deref() {
@@ -5169,6 +5181,116 @@ impl MadarCore {
             chit: slip,
             target,
         })
+    }
+
+    /// The branch's kitchen stations and routes, as the synced rows hold them
+    /// (empty when none): what routes a chit to a printer.
+    fn chit_routing(&self) -> (Vec<kds::KdsStationView>, madar_api::models::StationRoutes) {
+        let stations: Vec<kds::KdsStationView> = self
+            .branch_field::<Vec<madar_api::models::KitchenStation>>(branch_reads::F_STATIONS)
+            .ok()
+            .and_then(|s| s.value())
+            .unwrap_or_default()
+            .iter()
+            .map(kds::station_view)
+            .collect();
+        let routes = self
+            .branch_field::<madar_api::models::StationRoutes>(kds::F_ROUTES)
+            .ok()
+            .and_then(|s| s.value())
+            .unwrap_or_else(|| madar_api::models::StationRoutes { categories: vec![], items: vec![] });
+        (stations, routes)
+    }
+
+    /// The kitchen chits a counter sale prints by itself after its receipt:
+    /// one routed chit per kitchen-bound line, built exactly as
+    /// [`Self::cart_line_chit`] builds one (same bytes, same routing).
+    ///
+    /// Empty when the rule is off for this till ([`kds::auto_chits_on`]: the
+    /// branch's effective `kitchen_chit_print` row key under this till's
+    /// override) or the branch's routing mode takes no paper
+    /// ([`kds::kitchen_bound_target`]).
+    ///
+    /// Takes the line VIEWS, not the cart: Charge clears the cart, so the host
+    /// reads the lines and the two cart-level notes just before it, and asks
+    /// for the chits once the sale has landed. Local only, changes nothing.
+    ///
+    /// `sold_by`: the person picked as serving; the chit names them.
+    #[allow(clippy::too_many_arguments, reason = "mirrored 1:1 by the generated host bindings")]
+    pub fn auto_kitchen_chits(
+        &self,
+        lines: Vec<cart::CartLineView>,
+        table_label: Option<String>,
+        ticket_ref: Option<String>,
+        dine_in: bool,
+        order_note: Option<String>,
+        kitchen_note: Option<String>,
+        width: u32,
+        till_brand: receipt::PrinterBrand,
+        sold_by: Option<String>,
+    ) -> Result<Vec<receipt::CartLineChit>, CoreError> {
+        let rule = self.branch_field::<String>(branch_reads::F_CHIT_PRINT).ok().and_then(|s| s.value());
+        if !kds::auto_chits_on(rule.as_deref(), self.kitchen_chit_override_value()) || lines.is_empty() {
+            return Ok(vec![]);
+        }
+        let mode = self.branch_field::<String>(branch_reads::F_ROUTING).ok().and_then(|s| s.value());
+        if !kds::till_shows_kitchen(mode.as_deref()) {
+            return Ok(vec![]);
+        }
+        let loc = self.current_locale();
+        let items = menu::menu_items(&self.store, &loc).unwrap_or_default();
+        let (stations, routes) = self.chit_routing();
+        let teller = self.chit_teller(sold_by.as_deref());
+        let order_note = order_note.filter(|n| !n.trim().is_empty());
+        let kitchen_note = kitchen_note.filter(|n| !n.trim().is_empty());
+        let mut out = Vec::new();
+        for line in &lines {
+            // The same item the per-line chit routes by (a combo: its first part).
+            let routed_item = line.parts.first().map(|p| p.item_id.clone()).unwrap_or_else(|| line.item_id.clone());
+            let category_id = items.iter().find(|i| i.id == routed_item).and_then(|i| i.category_id.clone());
+            if kds::kitchen_bound_target(mode.as_deref(), &routes, &stations, &routed_item, category_id.as_deref()).is_none() {
+                continue;
+            }
+            let dine = line.dine_in.unwrap_or(dine_in);
+            out.push(self.build_line_chit_noted(
+                line,
+                table_label.clone(),
+                ticket_ref.clone(),
+                service_mode_of(dine),
+                width,
+                till_brand,
+                false,
+                teller.clone(),
+                order_note.clone(),
+                kitchen_note.clone(),
+            )?);
+        }
+        Ok(out)
+    }
+
+    /// This till's say on automatic kitchen chits: `follow` (the default: the
+    /// branch's rule), `always` or `never`. Device-local, never synced.
+    pub fn kitchen_chit_override(&self) -> String {
+        self.kitchen_chit_override_value().as_str().to_string()
+    }
+
+    fn kitchen_chit_override_value(&self) -> kds::KitchenChitOverride {
+        device::load(&self.store)
+            .kitchen_chit_override
+            .as_deref()
+            .and_then(kds::KitchenChitOverride::parse)
+            .unwrap_or_default()
+    }
+
+    /// Set this till's say on automatic kitchen chits (Settings > Printer):
+    /// `follow`, `always` or `never`; anything else is refused.
+    pub fn set_kitchen_chit_override(&self, value: String) -> Result<(), CoreError> {
+        let parsed = kds::KitchenChitOverride::parse(&value).ok_or_else(|| CoreError::Validation {
+            field: "kitchen_chit_override".into(),
+            detail: "must be follow, always or never".into(),
+        })?;
+        device::update(&self.store, |c| c.kitchen_chit_override = Some(parsed.as_str().to_string()))?;
+        Ok(())
     }
 
     /// The WHOLE cart as ONE continuous kitchen slip — one header, the order

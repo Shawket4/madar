@@ -2966,3 +2966,116 @@ async fn a_combo_with_anything_to_choose_opens_the_sheet() {
     assert!(core.combo_one_tap_draft(BOX.into()).is_none(), "a required pick");
     assert!(core.cart_lines(None).unwrap().is_empty(), "nothing was added");
 }
+
+/// Put the branch's settings row on the device: routing mode, one station with
+/// a printer that the mains route to, and the effective chit rule.
+fn seed_chit_branch(core: &MadarCore, mode: &str, rule: Option<&str>) {
+    let station = "00000000-0000-0000-0000-0000000005a1";
+    let mut row = json!({
+        "id": testkit::BRANCH, "kitchen_routing_effective": mode,
+        "kitchen_stations": [{
+            "branch_id": testkit::BRANCH, "created_at": "2026-06-19T10:00:00Z", "id": station,
+            "is_active": true, "is_default": false, "name": "Grill", "name_translations": null,
+            "org_id": testkit::ORG, "printer_brand": "star", "printer_ip": "10.0.0.5",
+            "printer_port": 9100, "sort_order": 0, "updated_at": "2026-06-19T10:00:00Z" }],
+        "kitchen_routes": { "categories": [{ "category_id": CAT_MAINS, "station_id": station }], "items": [] },
+    });
+    if let Some(rule) = rule {
+        row["kitchen_chit_print"] = json!(rule);
+    }
+    core.store
+        .with_conn(|c| {
+            c.execute(
+                "INSERT OR REPLACE INTO sync_rows(type,id,branch_id,seq,data) VALUES('branch_settings',?1,?1,1,?2)",
+                rusqlite::params![testkit::BRANCH, row.to_string()],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+}
+
+/// Kitchen chits after the receipt: off unless the rule (or the till) says so,
+/// only the lines a station takes, routed like the per-line chit, and built from
+/// the line views so a cleared cart does not matter.
+#[tokio::test]
+async fn auto_kitchen_chits_follow_the_rule_and_route_like_the_line_chit() {
+    let core = testkit::offline_core("http://127.0.0.1:1", "").await;
+    seed(&core);
+    core.cart_add(None, BURGER.into(), "Burger".into(), 12000).unwrap();
+    core.cart_add(None, COOKIE.into(), "Cookie".into(), 4000).unwrap();
+    let lines = core.cart_lines(None).unwrap();
+    assert_eq!(lines.len(), 2);
+    let ask = |core: &MadarCore| {
+        core.auto_kitchen_chits(lines.clone(), None, None, false, None, None, 32, receipt::PrinterBrand::Epson, None)
+            .unwrap()
+    };
+
+    // The rule is off: tap only, today's behaviour. No key on the row: the same.
+    seed_chit_branch(&core, "till", Some("on_tap"));
+    assert!(ask(&core).is_empty());
+    seed_chit_branch(&core, "till", None);
+    assert!(ask(&core).is_empty());
+
+    // On: one chit, for the burger (its category routes to the Grill); the
+    // cookie has no station, so no chit.
+    seed_chit_branch(&core, "till", Some("auto_after_receipt"));
+    let chits = ask(&core);
+    assert_eq!(chits.len(), 1, "only the kitchen-bound line");
+    assert_eq!(chits[0].target.station_name.as_deref(), Some("Grill"));
+    assert_eq!(chits[0].target.host.as_deref(), Some("10.0.0.5"));
+    assert!(!chits[0].bytes.is_empty());
+    // The same target the per-line chit gives for that line.
+    let burger_key = lines.iter().find(|l| l.item_id == BURGER).unwrap().key.clone();
+    let one = core
+        .cart_line_chit(None, burger_key, None, None, false, 32, receipt::PrinterBrand::Epson, None)
+        .unwrap();
+    assert_eq!(chits[0].target, one.target);
+    assert_eq!(chits[0].preview.len(), one.preview.len());
+
+    // `both` prints too; `kds` and `off` never do (screens, or no kitchen).
+    seed_chit_branch(&core, "both", Some("auto_after_receipt"));
+    assert_eq!(ask(&core).len(), 1);
+    for mode in ["kds", "off"] {
+        seed_chit_branch(&core, mode, Some("auto_after_receipt"));
+        assert!(ask(&core).is_empty(), "{mode}");
+    }
+
+    // The till's override: always beats on_tap, never beats auto; default follow.
+    assert_eq!(core.kitchen_chit_override(), "follow");
+    seed_chit_branch(&core, "till", Some("on_tap"));
+    core.set_kitchen_chit_override("always".into()).unwrap();
+    assert_eq!(core.kitchen_chit_override(), "always");
+    assert_eq!(ask(&core).len(), 1);
+    seed_chit_branch(&core, "till", Some("auto_after_receipt"));
+    core.set_kitchen_chit_override("never".into()).unwrap();
+    assert!(ask(&core).is_empty());
+    assert!(core.set_kitchen_chit_override("sometimes".into()).is_err());
+    assert_eq!(core.kitchen_chit_override(), "never", "a refused value changes nothing");
+    core.set_kitchen_chit_override("follow".into()).unwrap();
+    assert_eq!(ask(&core).len(), 1);
+
+    // No station at all: every line, on the till printer.
+    core.store
+        .with_conn(|c| {
+            c.execute("DELETE FROM sync_rows WHERE type='branch_settings'", [])?;
+            Ok(())
+        })
+        .unwrap();
+    core.store
+        .with_conn(|c| {
+            c.execute(
+                "INSERT INTO sync_rows(type,id,branch_id,seq,data) VALUES('branch_settings',?1,?1,1,?2)",
+                rusqlite::params![
+                    testkit::BRANCH,
+                    json!({ "id": testkit::BRANCH, "kitchen_routing_effective": "till",
+                            "kitchen_stations": [], "kitchen_chit_print": "auto_after_receipt" })
+                    .to_string()
+                ],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+    let all = ask(&core);
+    assert_eq!(all.len(), 2);
+    assert!(all.iter().all(|c| c.target.is_till()));
+}
