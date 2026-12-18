@@ -81,7 +81,7 @@ extension MadarErrorMessage on MadarBridge {
   static String? _sentenceKey(String text) => coreCodeSentences[text
       .trim()
       .replaceFirst(
-        RegExp(r'^(?:Unauthorized|Forbidden|Not found|Bad request|Conflict): '),
+        RegExp('^(?:Unauthorized|Forbidden|Not found|Bad request|Conflict): '),
         '',
       )];
 }

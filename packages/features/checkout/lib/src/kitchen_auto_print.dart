@@ -65,6 +65,7 @@ Future<List<CartLineChit>> buildAutoKitchenChits(
       tillBrand: printerBrandOf(bridge.deviceConfig().printerBrand),
       soldBy: soldBy,
     );
+    // Any failure: printing never gates the sale.
     // ignore: avoid_catches_without_on_clauses
   } catch (_) {
     return const [];
@@ -98,6 +99,7 @@ Future<int> printKitchenChits(
     var result = PrintState.failed;
     try {
       result = await printCartLineChit(bridge, printer, chit, timeout: timeout);
+      // Any failure: printing never gates the sale.
       // ignore: avoid_catches_without_on_clauses
     } catch (_) {
       result = PrintState.failed;
@@ -106,6 +108,7 @@ Future<int> printKitchenChits(
       failed++;
       try {
         onFailure(chitFailureText(bridge, chit));
+        // Any failure: printing never gates the sale.
         // ignore: avoid_catches_without_on_clauses
       } catch (_) {
         // A toast that cannot show changes nothing.
@@ -132,6 +135,7 @@ Future<List<CartLineChit>> runAutoKitchenChits({
     if (receiptJob != null) {
       try {
         await receiptJob;
+        // Any failure: printing never gates the sale.
         // ignore: avoid_catches_without_on_clauses
       } catch (_) {
         // The receipt's own failure stays on the Done card.
@@ -147,6 +151,7 @@ Future<List<CartLineChit>> runAutoKitchenChits({
       timeout: timeout,
     );
     return chits;
+    // Any failure: printing never gates the sale.
     // ignore: avoid_catches_without_on_clauses
   } catch (_) {
     return const [];
