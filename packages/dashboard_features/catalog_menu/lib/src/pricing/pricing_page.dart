@@ -11,7 +11,6 @@ library;
 
 import 'package:dashboard_api/dashboard_api.dart'
     show
-        AddonItem,
         Branch,
         BranchAddonOverride,
         ChannelAddonOverride,
@@ -26,6 +25,8 @@ import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../choices/choice_wire.dart' show ChoiceSummaryRow;
+import '../choices/choices_providers.dart';
 import '../items/items_providers.dart';
 import '../items/items_widgets.dart' show MenuImageTile;
 import '../shared/menu_queries.dart';
@@ -56,6 +57,10 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
   int _addonsPage = 0;
   String _addonsSearch = '';
 
+  /// The Choices tab: under each choice (`choice`, the default) or the flat
+  /// list of every option (`all`).
+  _PricingView _view = _PricingView.choice;
+
   // ── memory: the tab, searches and pages come back with the page
   // (`DashRememberedState`); staged cells are not filters. ──
 
@@ -69,6 +74,7 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
     'itemsSearch': _itemsSearch,
     'addonsPage': _addonsPage,
     'addonsSearch': _addonsSearch,
+    'view': _view.name,
   };
 
   @override
@@ -78,6 +84,7 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
     _itemsSearch = m.getOr('itemsSearch', '');
     _addonsPage = m.getOr('addonsPage', 0);
     _addonsSearch = m.getOr('addonsSearch', '');
+    _view = m.string('view') == 'all' ? _PricingView.all : _PricingView.choice;
   }
 
   /// Staged cells by `cellKey` (`useDirtyCells`).
@@ -93,7 +100,7 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
 
   /// Every add-on shown so far, so a cell staged on another page is saved
   /// too (MENU-PRC-028).
-  final Map<String, AddonItem> _addons = {};
+  final Map<String, ({String name, int price})> _addonRows = {};
   bool _saving = false;
 
   /// The last lists that arrived, shown while the next page or search loads
@@ -192,10 +199,10 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
     final pending = [
       for (final e in _items.values)
         ...collectPending(e.targets, e.name, _drafts, cleared: _cleared),
-      for (final a in _addons.values)
+      for (final e in _addonRows.entries)
         ...collectPending(
-          [addonTarget(a, ovr.branch, ovr.channels)],
-          _name(a.name, a.nameTranslations),
+          [optionTarget(e.key, e.value.price, ovr.branch, ovr.channels)],
+          e.value.name,
           _drafts,
           cleared: _cleared,
         ),
@@ -398,6 +405,22 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
                 ),
               ],
             ),
+            if (!items)
+              DashSegmentedControl<_PricingView>(
+                value: _view,
+                semanticLabel: t('menu.pricing.byChoice.viewLabel'),
+                onChanged: (v) => setState(() => _view = v),
+                options: [
+                  DashOption(
+                    value: _PricingView.choice,
+                    label: t('menu.pricing.byChoice.byChoice'),
+                  ),
+                  DashOption(
+                    value: _PricingView.all,
+                    label: t('menu.pricing.byChoice.allOptions'),
+                  ),
+                ],
+              ),
             DashSearchInput(
               value: items ? _itemsSearch : _addonsSearch,
               placeholder: t('common.search'),
@@ -884,6 +907,9 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
   // ── add-ons tab ─────────────────────────────────────────────────────────
 
   Widget _addonsTab(Translator t, String org, String branchId, bool phone) {
+    if (_view == _PricingView.choice) {
+      return _byChoiceTab(t, org, branchId, phone);
+    }
     final key = _addonsKey(org);
     final q = ref.watch(pricingAddonCatalogProvider(key));
     if (q.value case final v?) _lastAddons = v;
@@ -932,7 +958,10 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
     }
     final list = data.data;
     for (final a in list) {
-      _addons[a.id] = a;
+      _addonRows[a.id] = (
+        name: _name(a.name, a.nameTranslations),
+        price: a.defaultPrice,
+      );
     }
     final Widget content;
     if (list.isEmpty) {
@@ -945,62 +974,7 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
             target: addonTarget(a, ovr.branch, ovr.channels),
           ),
       ];
-      final c = context.madarColors;
-      Widget head(String name, PricingTarget target) => Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: Space.md,
-          vertical: Space.sm + DashMetrics.hair,
-        ),
-        child: Row(
-          spacing: Space.sm + DashMetrics.hair,
-          children: [
-            const MenuImageTile(
-              url: null,
-              icon: 'tag',
-              size: PricingMetrics.tile,
-            ),
-            Expanded(
-              child: MadarClippedText(
-                name,
-                maxLines: 1,
-                style: DashType.bodyMedium.copyWith(color: c.textPrimary),
-              ),
-            ),
-            if (_anyDirty([target])) const PricingDirtyDot(),
-          ],
-        ),
-      );
-      content = phone
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: Space.md,
-              children: [
-                for (final r in rows)
-                  _card(
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        head(r.name, r.target),
-                        _scopeList(t, r.target),
-                      ],
-                    ),
-                  ),
-              ],
-            )
-          : PricingMatrix(
-              rows: (w, sticky) => [
-                _head(t, w, sticky, t('menu.pricing.addonColumn')),
-                for (final r in rows)
-                  sticky(
-                    MatrixCell(
-                      width: w.first,
-                      padding: EdgeInsets.zero,
-                      child: head(r.name, r.target),
-                    ),
-                    _targetCells(w, r.target),
-                  ),
-              ],
-            );
+      content = _optionRows(t, rows, phone);
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1020,7 +994,209 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
       ],
     );
   }
+
+  /// The add-on rows as the matrix (cards on a phone): one row per option,
+  /// the same cells in the flat list and under a choice.
+  Widget _optionRows(
+    Translator t,
+    List<({String name, PricingTarget target})> rows,
+    bool phone,
+  ) {
+    final c = context.madarColors;
+    Widget head(String name, PricingTarget target) => Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: Space.md,
+        vertical: Space.sm + DashMetrics.hair,
+      ),
+      child: Row(
+        spacing: Space.sm + DashMetrics.hair,
+        children: [
+          const MenuImageTile(
+            url: null,
+            icon: 'tag',
+            size: PricingMetrics.tile,
+          ),
+          Expanded(
+            child: MadarClippedText(
+              name,
+              maxLines: 1,
+              style: DashType.bodyMedium.copyWith(color: c.textPrimary),
+            ),
+          ),
+          if (_anyDirty([target])) const PricingDirtyDot(),
+        ],
+      ),
+    );
+    return phone
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: Space.md,
+            children: [
+              for (final r in rows)
+                _card(
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [head(r.name, r.target), _scopeList(t, r.target)],
+                  ),
+                ),
+            ],
+          )
+        : PricingMatrix(
+            rows: (w, sticky) => [
+              _head(t, w, sticky, t('menu.pricing.addonColumn')),
+              for (final r in rows)
+                sticky(
+                  MatrixCell(
+                    width: w.first,
+                    padding: EdgeInsets.zero,
+                    child: head(r.name, r.target),
+                  ),
+                  _targetCells(w, r.target),
+                ),
+            ],
+          );
+  }
+
+  // ── choices tab, By choice ──────────────────────────────────────────────
+
+  /// The add-ons under each choice, in the choices' order. Reads the choices
+  /// list, each choice whole (its options in order) and one catalogue page of
+  /// up to [pricingByChoiceCatalogCap] options: nothing here is paged and the
+  /// search filters the rows shown. Saving is the page's own ([_save]).
+  Widget _byChoiceTab(Translator t, String org, String branchId, bool phone) {
+    final lang = ref.watch(localeProvider);
+    final summaries = ref.watch(
+      choicesListProvider((orgId: org, itemId: null)),
+    );
+    final catalogQ = ref.watch(pricingByChoiceCatalogProvider(org));
+    final docQs = [
+      for (final s in summaries.value ?? const <ChoiceSummaryRow>[])
+        ref.watch(choiceProvider(s.id)),
+    ];
+    final reads = [
+      ref.watch(branchAddonOverridesProvider(branchId)),
+      for (final ch in pricingChannels)
+        ref.watch(
+          channelAddonOverridesProvider((branchId: branchId, channel: ch)),
+        ),
+    ];
+    final ovr = _addonOverrides(branchId);
+    final all = <AsyncValue<Object?>>[
+      summaries,
+      catalogQ,
+      ...docQs,
+      reads.first,
+      ...reads.skip(1),
+    ];
+    final failed = [
+      for (final r in all)
+        if (r.failedFirst) r,
+    ];
+    if (failed.isNotEmpty) {
+      return DashErrorState(
+        title: t('menu.pricing.byChoice.loadError'),
+        message: errorMessage(failed.first.error, t),
+        retryLabel: t('common.retry'),
+        retrying: all.any((r) => r.isLoading),
+        onRetry: () {
+          ref.invalidate(choicesListProvider((orgId: org, itemId: null)));
+          ref.invalidate(pricingByChoiceCatalogProvider(org));
+          for (final s in summaries.value ?? const <ChoiceSummaryRow>[]) {
+            ref.invalidate(choiceProvider(s.id));
+          }
+          ref.invalidate(branchAddonOverridesProvider(branchId));
+          for (final ch in pricingChannels) {
+            ref.invalidate(
+              channelAddonOverridesProvider((branchId: branchId, channel: ch)),
+            );
+          }
+        },
+      );
+    }
+    if (!summaries.hasValue ||
+        !catalogQ.hasValue ||
+        docQs.any((q) => !q.hasValue) ||
+        reads.any((r) => !r.hasValue)) {
+      return const DashSkeleton(
+        height: PricingMetrics.skeleton,
+        radius: Radii.xl,
+      );
+    }
+    final catalogPage = catalogQ.requireValue;
+    final groups = groupByChoice(
+      [for (final q in docQs) q.requireValue],
+      [
+        for (final a in catalogPage.data)
+          (
+            id: a.id,
+            name: _name(a.name, a.nameTranslations),
+            price: a.defaultPrice,
+          ),
+      ],
+      lang,
+      t('menu.pricing.byChoice.other'),
+    );
+    // Every option listed (unfiltered), so Save covers a cell staged before
+    // the search narrowed the rows.
+    for (final g in groups) {
+      for (final o in g.options) {
+        _addonRows[o.id] = (name: o.name, price: o.price);
+      }
+    }
+    if (groups.isEmpty) {
+      return DashEmptyState(icon: 'tag', title: t('menu.pricing.noAddons'));
+    }
+    final shown = filterByChoice(groups, _addonsSearch);
+    final c = context.madarColors;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: Space.xl,
+      children: [
+        if (catalogPage.total > pricingByChoiceCatalogCap)
+          Text(
+            t(
+              'menu.pricing.byChoice.truncated',
+              args: {'count': pricingByChoiceCatalogCap},
+            ),
+            style: DashType.body.copyWith(color: c.textSecondary),
+          ),
+        if (shown.isEmpty)
+          DashEmptyState(icon: 'tag', title: t('menu.pricing.byChoice.noMatch'))
+        else
+          for (final g in shown)
+            Column(
+              key: ValueKey('pricing-choice-${g.key}'),
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: Space.sm,
+              children: [
+                Semantics(
+                  header: true,
+                  child: Text(
+                    g.name,
+                    style: DashType.bodyMedium.copyWith(color: c.textPrimary),
+                  ),
+                ),
+                _optionRows(t, [
+                  for (final o in g.options)
+                    (
+                      name: o.name,
+                      target: optionTarget(
+                        o.id,
+                        o.price,
+                        ovr.branch,
+                        ovr.channels,
+                      ),
+                    ),
+                ], phone),
+              ],
+            ),
+      ],
+    );
+  }
 }
+
+/// The Choices tab's view.
+enum _PricingView { choice, all }
 
 typedef _ItemView = ({
   MenuItemWithCosts item,

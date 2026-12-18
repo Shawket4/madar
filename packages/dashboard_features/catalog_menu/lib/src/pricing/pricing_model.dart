@@ -10,6 +10,7 @@ import 'package:dashboard_api/dashboard_api.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:rust_bridge_dashboard/rules.dart' as rules;
 
+import '../choices/choice_draft.dart' show ChoiceDraft;
 import '../shared/menu_text.dart';
 
 /// The four delivery channels a `branch_channel` override can name.
@@ -350,21 +351,107 @@ PricingTarget addonTarget(
   AddonItem addon,
   Map<String, BranchAddonOverride> branch,
   Map<String, Map<String, ChannelAddonOverride>> byChannel,
+) => optionTarget(addon.id, addon.defaultPrice, branch, byChannel);
+
+/// The target of the option [id] at catalogue price [price] (the flat list's
+/// add-on rows and the By choice rows share it, so a cell writes the same
+/// override either way).
+PricingTarget optionTarget(
+  String id,
+  int price,
+  Map<String, BranchAddonOverride> branch,
+  Map<String, Map<String, ChannelAddonOverride>> byChannel,
 ) {
-  final b = branch[addon.id];
+  final b = branch[id];
   return PricingTarget(
     targetType: 'modifier_option',
-    targetId: addon.id,
-    catalogPrice: addon.defaultPrice,
+    targetId: id,
+    catalogPrice: price,
     branch: (price: b?.priceOverride, isAvailable: b?.isAvailable),
     byChannel: {
       for (final ch in pricingChannels)
         ch: (
-          price: byChannel[ch]?[addon.id]?.priceOverride,
-          isAvailable: byChannel[ch]?[addon.id]?.isAvailable,
+          price: byChannel[ch]?[id]?.priceOverride,
+          isAvailable: byChannel[ch]?[id]?.isAvailable,
         ),
     },
   );
+}
+
+/// One option row of the By choice view: the name as shown and its
+/// catalogue price in piastres.
+typedef ByChoiceOption = ({String id, String name, int price});
+
+/// A choice's heading and its options; [key] is the choice id, or `other`.
+typedef ByChoiceGroup = ({
+  String key,
+  String name,
+  List<ByChoiceOption> options,
+});
+
+/// The key of the last group, for options that belong to no choice.
+const String byChoiceOtherKey = 'other';
+
+/// Pure grouping: [choices] in their order (each with its options in theirs),
+/// then the catalogue's options no choice holds under [otherLabel]. A
+/// catalogue entry gives the option's name and price (the flat list's), else
+/// the choice's own; a switched-off option the catalogue does not list is
+/// dropped; a choice left with none is not shown.
+List<ByChoiceGroup> groupByChoice(
+  List<ChoiceDraft> choices,
+  List<({String id, String name, int price})> catalog,
+  String lang,
+  String otherLabel,
+) {
+  final ar = lang.startsWith('ar');
+  final byId = {for (final c in catalog) c.id: c};
+  final seen = <String>{};
+  final groups = <ByChoiceGroup>[];
+  for (final c in choices) {
+    final options = <ByChoiceOption>[];
+    for (final o in c.options) {
+      final listed = byId[o.id];
+      if (listed == null && !o.isActive) continue;
+      if (!seen.add(o.id)) continue;
+      final own = ar && (o.nameAr?.isNotEmpty ?? false) ? o.nameAr! : o.name;
+      options.add((
+        id: o.id,
+        name: listed?.name ?? own,
+        price: listed?.price ?? o.price,
+      ));
+    }
+    if (options.isEmpty) continue;
+    groups.add((
+      key: c.id ?? c.name,
+      name: ar && (c.nameAr?.isNotEmpty ?? false) ? c.nameAr! : c.name,
+      options: options,
+    ));
+  }
+  final rest = [
+    for (final c in catalog)
+      if (!seen.contains(c.id)) (id: c.id, name: c.name, price: c.price),
+  ];
+  if (rest.isNotEmpty) {
+    groups.add((key: byChoiceOtherKey, name: otherLabel, options: rest));
+  }
+  return groups;
+}
+
+/// The groups whose name, or whose options' names, hold [q] (the search box).
+List<ByChoiceGroup> filterByChoice(List<ByChoiceGroup> groups, String q) {
+  final needle = q.trim().toLowerCase();
+  if (needle.isEmpty) return groups;
+  return [
+    for (final g in groups)
+      if (g.name.toLowerCase().contains(needle))
+        g
+      else if ([
+            for (final o in g.options)
+              if (o.name.toLowerCase().contains(needle)) o,
+          ]
+          case final hit when hit.isNotEmpty)
+        (key: g.key, name: g.name, options: hit),
+  ];
 }
 
 /// The dirty cells of [targets] (`collectPending`).
