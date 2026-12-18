@@ -155,7 +155,7 @@ fn discount_cap(payload: &str) -> Option<&'static str> {
         discount_amount: r
             .get("discount_amount")
             .and_then(Value::as_i64)
-            .map(|a| a.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32),
+            .map(|a| a.clamp(i64::from(i32::MIN), i64::from(i32::MAX))),
         discount_kind: text("discount_kind"),
         discount_percent_bps: None,
     };

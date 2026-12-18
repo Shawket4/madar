@@ -1437,15 +1437,15 @@ pub(crate) fn local_reconciliation_lines(
         .map(|i| madar_till::reconcile::Input {
             method: &i.method,
             status: &i.status,
-            declared_amount: i.declared_amount.flatten(),
+            declared_amount: i.declared_amount.flatten().map(i64::from),
             note: i.note.as_ref().and_then(|n| n.as_deref()),
         })
         .collect();
     // Validated already (`reconciliation_wire`); a replayed close never fails.
     let planned = madar_till::reconcile::plan_lines(
         &totals,
-        clamp(closing_cash_minor),
-        clamp(system_cash),
+        i64::from(clamp(closing_cash_minor)),
+        i64::from(clamp(system_cash)),
         cash_note,
         &said,
         true,
@@ -1460,9 +1460,9 @@ pub(crate) fn local_reconciliation_lines(
                 .map_or_else(|| l.method.clone(), |m| m.label.clone()),
             method: l.method,
             is_cash: l.is_cash,
-            system_total_minor: i64::from(l.system_total),
+            system_total_minor: l.system_total,
             status: l.status.to_string(),
-            declared_amount_minor: l.declared_amount.map(i64::from),
+            declared_amount_minor: l.declared_amount,
             note: l.note,
             changed_after_close: false,
         })

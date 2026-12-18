@@ -2670,7 +2670,10 @@ impl StaffCompLine<'_> {
         unified: Option<&[menu::UnifiedGroup]>,
         eligible: bool,
     ) -> crate::staff_comp::CompInput {
+        // Counts stay the rule's `i32`; money is `i64` (madar-shared v0.27.0),
+        // held to the same [0, i32::MAX] bounds as before (value-identical).
         let m = |v: i64| v.clamp(0, i32::MAX as i64) as i32;
+        let money = |v: i64| v.clamp(0, i64::from(i32::MAX));
         let l = self.line;
         let mut view = pricing.view_for(item, addon_catalog);
         if view.item.groups.is_empty() {
@@ -2679,7 +2682,7 @@ impl StaffCompLine<'_> {
         let line = madar_catalog::staff::StaffLine {
             size_label: l.size_label.clone(),
             eligible,
-            unit_price: m(l.unit_price_minor),
+            unit_price: money(l.unit_price_minor),
             picks: l
                 .addons
                 .iter()
@@ -2688,11 +2691,11 @@ impl StaffCompLine<'_> {
                 .filter(|a| !a.is_unasked_zero_dose())
                 .map(|a| crate::staff_comp::CompPick {
                     option_id: a.addon_item_id.clone(),
-                    unit_price: m(a.price_modifier_minor),
+                    unit_price: money(a.price_modifier_minor),
                     quantity: m(a.qty),
                 })
                 .collect(),
-            optionals_per_unit: m(l.optionals.iter().map(|o| o.price_minor).sum()),
+            optionals_per_unit: money(l.optionals.iter().map(|o| o.price_minor).sum()),
             quantity: m(l.qty),
         };
         madar_catalog::staff::comp_input(&view.item, &line)
