@@ -433,3 +433,34 @@ fn every_core_detail_the_app_translates_is_still_raised() {
         "details no longer raised by the core: {stale:?}"
     );
 }
+
+/// Every key `failure.dart` maps a coded refusal to (`coreCodeKeys`,
+/// `coreCodeSentences`) must have words in both languages.
+#[test]
+fn every_coded_refusal_key_has_both_languages() {
+    let root = dart_root();
+    let failure = std::fs::read_to_string(root.join("packages/rust_bridge/lib/src/failure.dart"))
+        .expect("failure.dart");
+    let mut keys = BTreeSet::new();
+    for map in ["coreCodeKeys = {", "coreCodeSentences = {"] {
+        let start = failure.find(map).expect("the code map");
+        let end = failure[start..].find("};").map(|e| start + e).unwrap();
+        for part in failure[start..end].split("'err.code.").skip(1) {
+            let name: String = part
+                .chars()
+                .take_while(|c| c.is_ascii_lowercase() || *c == '_')
+                .collect();
+            keys.insert(format!("err.code.{name}"));
+        }
+    }
+    assert!(keys.len() >= 10, "parsed only {} keys", keys.len());
+    let mut missing = Vec::new();
+    for key in &keys {
+        for locale in ["en", "ar"] {
+            if madar_core::i18n::tr(locale, key) == *key {
+                missing.push(format!("{key} ({locale})"));
+            }
+        }
+    }
+    assert!(missing.is_empty(), "coded refusal words missing: {missing:?}");
+}
