@@ -1316,6 +1316,7 @@ void main() {
       final key = (posts.first.body! as Map)['client_ref'];
       expect(key, isA<String>());
       expect((posts.last.body! as Map)['client_ref'], key);
+      await h.expectToast('Waste recorded');
     });
 
     testWidgets('INV-TOD-030 Log waste records a line and Today shows it', (

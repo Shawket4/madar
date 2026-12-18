@@ -294,6 +294,8 @@ void main() {
       'note': 'For Friday',
       'request': false,
       'source_branch_id': SeedIds.zamalek,
+      // One key per new transfer across retries (sweep T4).
+      'client_ref': isA<String>(),
     });
     await h.expectToast('Draft saved');
     expect(dialog, findsNothing);
