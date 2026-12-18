@@ -27,7 +27,7 @@ CartLineChit _chit(String? station, {String? host}) => CartLineChit(
 class _Fake implements MadarBridge {
   /// What the core answers to `autoKitchenChits`.
   List<CartLineChit> chits = [];
-  String override = 'follow';
+  String tillOverride = 'follow';
   final Set<String> failingHosts = {};
 
   /// Everything that reached a printer, in order: `till` or the station host.
@@ -51,12 +51,9 @@ class _Fake implements MadarBridge {
       return const DeviceConfigView(
         reconfiguring: false,
         configured: true,
-        receiptStub: true,
-        receiptGetMadar: true,
-        receiptFooterLocked: false,
       );
     }
-    if (name == #kitchenChitOverride) return override;
+    if (name == #kitchenChitOverride) return tillOverride;
     if (name == #cartLines) return Future.value(<CartLineView>[]);
     if (name == #cartNote || name == #cartKitchenNote) {
       return Future<String?>.value();
@@ -191,7 +188,7 @@ void main() {
   });
 
   test('this till set to Never captures nothing', () async {
-    final bridge = _Fake()..override = 'never';
+    final bridge = _Fake()..tillOverride = 'never';
     final capture = await captureAutoChitCart(
       bridge,
       tableId: null,

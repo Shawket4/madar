@@ -231,6 +231,7 @@ void main() {
     expect(byKey('bb-unsaved'), findsOneWidget);
     await h.tap(byKey('bb-save'));
     await h.tap(byKey('bb-review-save'));
+    await h.expectToast('Branch plan saved');
     var puts = m.server.callsTo(BranchPlanRoutes.plan, method: 'PUT');
     expect(puts, hasLength(1));
     final body = puts.single.body! as Map;
@@ -253,6 +254,7 @@ void main() {
     expect(planOf(tester).kitchenChitPrint, isNull);
     await h.tap(byKey('bb-save'));
     await h.tap(byKey('bb-review-save'));
+    await h.expectToast('Branch plan saved');
     puts = m.server.callsTo(BranchPlanRoutes.plan, method: 'PUT');
     expect(puts, hasLength(2));
     final again = puts.last.body! as Map;

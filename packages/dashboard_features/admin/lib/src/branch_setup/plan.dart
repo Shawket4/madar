@@ -364,22 +364,26 @@ BuilderPlan fromView(BranchPlanView v) {
 /// the server keeps the branch's rule: the builder sends it only when the
 /// person changed it, so a build whose generated `BranchPlanView` cannot read
 /// the rule (it reads as null) never clears an override set elsewhere.
+///
+/// The rule is kept as its wire string in [chitRule] (the generated
+/// [SavePlanRequest.kitchenChitPrint] is left unset, so the key is written
+/// here alone: a value, or an explicit null to follow the business).
 class SavePlanBody extends SavePlanRequest {
   const SavePlanBody({
     required super.branchId,
     required super.expectedVersion,
     required super.plan,
-    required this.kitchenChitPrint,
+    required String? kitchenChitPrint,
     this.sendRule = true,
-  });
+  }) : chitRule = kitchenChitPrint;
 
-  final String? kitchenChitPrint;
+  final String? chitRule;
   final bool sendRule;
 
   @override
   Map<String, Object?> toJson() => {
     ...super.toJson(),
-    if (sendRule) 'kitchen_chit_print': kitchenChitPrint,
+    if (sendRule) 'kitchen_chit_print': chitRule,
   };
 }
 

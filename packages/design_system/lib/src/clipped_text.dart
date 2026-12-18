@@ -32,6 +32,8 @@
 /// @docImport 'package:design_system/src/controls.dart';
 library;
 
+import 'dart:async';
+
 import 'package:design_system/src/tokens/colors.dart';
 import 'package:design_system/src/tokens/dimens.dart';
 import 'package:design_system/src/tokens/typography.dart';
@@ -329,6 +331,24 @@ class MadarHoldHint extends StatefulWidget {
 class _MadarHoldHintState extends State<MadarHoldHint> {
   final GlobalKey<TooltipState> _tip = GlobalKey<TooltipState>();
 
+  /// Takes a TAPPED bubble away after [_linger]: a tooltip shown from code
+  /// stays up until dismissed (the long press has its own release timer).
+  Timer? _hide;
+
+  void _reveal() {
+    _hide?.cancel();
+    _tip.currentState?.ensureTooltipVisible();
+    _hide = Timer(_linger, () {
+      if (mounted) Tooltip.dismissAllToolTips();
+    });
+  }
+
+  @override
+  void dispose() {
+    _hide?.cancel();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final w = widget;
@@ -363,7 +383,7 @@ class _MadarHoldHintState extends State<MadarHoldHint> {
       textStyle: _bubbleText(colors),
       child: w.tap
           ? _TapReveal(
-              onTap: () => _tip.currentState?.ensureTooltipVisible(),
+              onTap: _reveal,
               child: w.child,
             )
           : w.child,
@@ -387,13 +407,18 @@ class _TapReveal extends StatefulWidget {
 class _TapRevealState extends State<_TapReveal> {
   int? _pointer;
   Offset _from = Offset.zero;
-  Duration _at = Duration.zero;
+
+  /// Ends the tap at the long-press time: a press held that long is a long
+  /// press (the bubble's own), not a tap. A timer, not event timestamps, so it
+  /// is the same clock the long press runs on.
+  Timer? _press;
 
   void _down(PointerDownEvent e) {
     // A second finger spoils it: that is not a tap.
     _pointer = _pointer == null ? e.pointer : -1;
     _from = e.position;
-    _at = e.timeStamp;
+    _press?.cancel();
+    _press = Timer(kLongPressTimeout, () => _pointer = null);
   }
 
   void _move(PointerMoveEvent e) {
@@ -403,15 +428,26 @@ class _TapRevealState extends State<_TapReveal> {
 
   void _up(PointerUpEvent e) {
     final mine = e.pointer == _pointer;
-    if (mine &&
-        (e.position - _from).distance <= kTouchSlop &&
-        e.timeStamp - _at < kLongPressTimeout) {
-      widget.onTap();
+    _press?.cancel();
+    if (mine && (e.position - _from).distance <= kTouchSlop) {
+      // After this event is done: the tooltip's own long-press recognizer
+      // rejects the short press on this very pointer-up and dismisses, so
+      // showing now would be undone at once.
+      scheduleMicrotask(widget.onTap);
     }
     if (mine || _pointer == -1) _pointer = null;
   }
 
-  void _cancel(PointerCancelEvent e) => _pointer = null;
+  void _cancel(PointerCancelEvent e) {
+    _press?.cancel();
+    _pointer = null;
+  }
+
+  @override
+  void dispose() {
+    _press?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) => Listener(
