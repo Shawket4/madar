@@ -5168,6 +5168,7 @@ impl MadarCore {
             .and_then(|items| items.into_iter().find(|i| i.id == routed_item))
             .and_then(|i| i.category_id);
         let (stations, routes) = self.chit_routing();
+        let routes = routes.unwrap_or_else(|| madar_api::models::StationRoutes { categories: vec![], items: vec![] });
         let target = kds::resolve_chit_printer(&routed_item, category_id.as_deref(), &routes, &stations);
 
         let brand = match target.brand.as_deref() {
@@ -5183,9 +5184,10 @@ impl MadarCore {
         })
     }
 
-    /// The branch's kitchen stations and routes, as the synced rows hold them
-    /// (empty when none): what routes a chit to a printer.
-    fn chit_routing(&self) -> (Vec<kds::KdsStationView>, madar_api::models::StationRoutes) {
+    /// The branch's kitchen stations, and its routes when this till KNOWS them
+    /// (the synced row carries `kitchen_routes`, or a fill stored it); `None`
+    /// = unknown (an older backend), which is not the same as "no routes".
+    fn chit_routing(&self) -> (Vec<kds::KdsStationView>, Option<madar_api::models::StationRoutes>) {
         let stations: Vec<kds::KdsStationView> = self
             .branch_field::<Vec<madar_api::models::KitchenStation>>(branch_reads::F_STATIONS)
             .ok()
@@ -5197,8 +5199,7 @@ impl MadarCore {
         let routes = self
             .branch_field::<madar_api::models::StationRoutes>(kds::F_ROUTES)
             .ok()
-            .and_then(|s| s.value())
-            .unwrap_or_else(|| madar_api::models::StationRoutes { categories: vec![], items: vec![] });
+            .and_then(|s| s.value());
         (stations, routes)
     }
 
@@ -5248,7 +5249,7 @@ impl MadarCore {
             // The same item the per-line chit routes by (a combo: its first part).
             let routed_item = line.parts.first().map(|p| p.item_id.clone()).unwrap_or_else(|| line.item_id.clone());
             let category_id = items.iter().find(|i| i.id == routed_item).and_then(|i| i.category_id.clone());
-            if kds::kitchen_bound_target(mode.as_deref(), &routes, &stations, &routed_item, category_id.as_deref()).is_none() {
+            if kds::kitchen_bound_target(mode.as_deref(), routes.as_ref(), &stations, &routed_item, category_id.as_deref()).is_none() {
                 continue;
             }
             let dine = line.dine_in.unwrap_or(dine_in);

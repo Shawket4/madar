@@ -2970,6 +2970,10 @@ async fn a_combo_with_anything_to_choose_opens_the_sheet() {
 /// Put the branch's settings row on the device: routing mode, one station with
 /// a printer that the mains route to, and the effective chit rule.
 fn seed_chit_branch(core: &MadarCore, mode: &str, rule: Option<&str>) {
+    seed_chit_branch_with(core, mode, rule, true);
+}
+
+fn seed_chit_branch_with(core: &MadarCore, mode: &str, rule: Option<&str>, routes_known: bool) {
     let station = "00000000-0000-0000-0000-0000000005a1";
     let mut row = json!({
         "id": testkit::BRANCH, "kitchen_routing_effective": mode,
@@ -2980,6 +2984,9 @@ fn seed_chit_branch(core: &MadarCore, mode: &str, rule: Option<&str>) {
             "printer_port": 9100, "sort_order": 0, "updated_at": "2026-06-19T10:00:00Z" }],
         "kitchen_routes": { "categories": [{ "category_id": CAT_MAINS, "station_id": station }], "items": [] },
     });
+    if !routes_known {
+        row.as_object_mut().unwrap().remove("kitchen_routes");
+    }
     if let Some(rule) = rule {
         row["kitchen_chit_print"] = json!(rule);
     }
@@ -3053,6 +3060,14 @@ async fn auto_kitchen_chits_follow_the_rule_and_route_like_the_line_chit() {
     assert_eq!(core.kitchen_chit_override(), "never", "a refused value changes nothing");
     core.set_kitchen_chit_override("follow".into()).unwrap();
     assert_eq!(ask(&core).len(), 1);
+
+    // A backend that never sent `kitchen_routes`: routes unknown, so every line
+    // is bound and goes where the Kitchen button sends it (no default station:
+    // the till printer), instead of nothing at all.
+    seed_chit_branch_with(&core, "till", Some("auto_after_receipt"), false);
+    let unknown = ask(&core);
+    assert_eq!(unknown.len(), 2);
+    assert!(unknown.iter().all(|c| c.target.is_till()));
 
     // No station at all: every line, on the till printer.
     core.store
