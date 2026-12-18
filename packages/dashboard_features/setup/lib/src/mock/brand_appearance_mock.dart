@@ -4,7 +4,7 @@
 /// Routes this unit answers (`orgs::handlers`), each only when no other area
 /// does (`onIfAbsent`: admin's org dialog answers the same routes in the app):
 /// - `PATCH /orgs/{id}` (`update_org`): [requireOrgPatch] (B3: a body of
-///   only `social_links`, `logo_url` and/or `serve_pick` is the caller's own
+///   only `social_links`, `logo_url` `serve_pick` and/or `kitchen_chit_print` is the caller's own
 ///   org's to save with `org.settings.edit`; anything else is super admin
 ///   only);
 ///   `social_links` checked (closed list, https only) and stored cleaned,
@@ -124,6 +124,8 @@ void registerBrandAppearanceMocks(MockServer server, MockDb db) {
       'receipt_footer',
       'custom_branding',
       'serve_pick',
+      // The business's rule for when chits print (owner-editable).
+      'kitchen_chit_print',
     ]) {
       if (body[f] != null) patch[f] = body[f];
     }

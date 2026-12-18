@@ -205,6 +205,8 @@ void registerOrgsMocks(MockServer server, MockDb db) {
         // "Who's serving?" (owner-editable): every branch without its own
         // follows it, as each branch read resolves.
         'serve_pick',
+        // When the till prints kitchen chits (owner-editable, absent keeps).
+        'kitchen_chit_print',
       ])
         if (body[f] != null) f: body[f],
       if (tz is String && tz.isNotEmpty) 'timezone': tz,
