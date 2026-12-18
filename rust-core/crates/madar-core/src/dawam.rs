@@ -68,8 +68,10 @@ const K_ATTEMPT_KEYS: &str = "dawam:attempt_keys";
 const ATTEMPT_KEY_MS: i64 = 20 * 60 * 60_000;
 /// One read-modify-write of [`K_ATTEMPT_KEYS`] at a time.
 static ATTEMPT_KEYS_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
-/// The server's answers to a keyed act sent again (sweep T4).
-const KEY_CODES: &[&str] = &["ALREADY_SAVED", "IDEMPOTENCY_KEY_REUSED"];
+/// The server's answers to a keyed act sent again (sweep T4). Their code is
+/// kept whatever the status (`net::status_to_error`), so the staff app words
+/// them (`staff.err_*`).
+pub(crate) const KEY_CODES: &[&str] = &["ALREADY_SAVED", "IDEMPOTENCY_KEY_REUSED"];
 
 /// A tried act's key and when it was minted.
 #[derive(Serialize, Deserialize)]
@@ -9414,7 +9416,10 @@ mod tests {
         })
         .await;
         core.dawam_snapshot(true).await.unwrap();
-        let keys = |path: &str| -> Vec<Value> { stub.requests(path).iter().map(|r| r.json()["client_ref"].clone()).collect() };
+        // The acts' own sends: a refresh also reads some of these paths (GET).
+        let keys = |path: &str| -> Vec<Value> {
+            stub.requests(path).iter().filter(|r| r.method == "POST").map(|r| r.json()["client_ref"].clone()).collect()
+        };
         let acts = [
             ("/staff/adjustments", json!({ "action": "add_adjustment", "emp": "e1", "bonus": true, "amount": 5000, "reason": "week", "recurring": false })),
             ("/staff/advances/record", json!({ "action": "record_advance", "emp": "e1", "amount": 150000, "installments": 3 })),

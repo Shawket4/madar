@@ -1084,6 +1084,12 @@ pub(crate) fn status_to_error(status: u16, body: &str) -> CoreError {
     if let Some(code) = extract_error_code(body).filter(|c| crate::dawam::ROSTER_CODES.contains(&c.as_str())) {
         return CoreError::Server { status, code, detail: message };
     }
+    // A keyed write sent again (sweep T4: 409 ALREADY_SAVED, 422
+    // IDEMPOTENCY_KEY_REUSED) keeps its code, so the staff app words it
+    // (`dawam::KEY_CODES`) instead of a bare "Conflict" or a validation line.
+    if let Some(code) = extract_error_code(body).filter(|c| crate::dawam::KEY_CODES.contains(&c.as_str())) {
+        return CoreError::Server { status, code, detail: message };
+    }
     // A punch refusal keeps the whole body: its `vars` (the distance, the
     // opening time…) are what the core words it with (`dawam::punch_words`).
     if let Some(code) = extract_error_code(body).filter(|c| crate::dawam::PUNCH_CODES.contains(&c.as_str())) {
