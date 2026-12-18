@@ -317,9 +317,9 @@ class _BranchBuilderState extends ConsumerState<BranchBuilder> {
 
   void _loadVersion(PlanVersionView v, BranchPlanView view) {
     // An earlier version never held the chit rule: it stays as it is now.
-    final earlier = fromWire(v.plan).copyWith(
-      kitchenChitPrint: () => _plan.kitchenChitPrint,
-    );
+    final earlier = fromWire(
+      v.plan,
+    ).copyWith(kitchenChitPrint: () => _plan.kitchenChitPrint);
     final registered = {for (final d in view.devices) d.id};
     final live = {for (final c in view.categories) c.id};
     // A device retired since can't fill a place again, nor can a deleted

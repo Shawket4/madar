@@ -10,8 +10,7 @@ import 'package:dashboard_api/dashboard_api.dart'
     show ApiException, OrgIngredient;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
-import 'package:design_system/design_system.dart'
-    show MadarClippedText, Space;
+import 'package:design_system/design_system.dart' show MadarClippedText, Space;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 

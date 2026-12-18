@@ -139,7 +139,10 @@ class _ChoiceEditorDialogState extends ConsumerState<ChoiceEditorDialog> {
 
     final rail = _Rail(editorKey: key, steps: steps, horizontal: phone);
     final showPane = s.ready && s.step != DraftStep.review;
-    final height = (MediaQuery.sizeOf(context).height * 0.72).clamp(360.0, 760.0);
+    final height = (MediaQuery.sizeOf(context).height * 0.72).clamp(
+      360.0,
+      760.0,
+    );
 
     final Widget body = phone
         ? Column(
@@ -294,7 +297,9 @@ class _Rail extends ConsumerWidget {
           t(step.wordKey),
           if (dirty) t('choices.actions.changed'),
         ].join(', '),
-        variant: current ? DashButtonVariant.secondary : DashButtonVariant.ghost,
+        variant: current
+            ? DashButtonVariant.secondary
+            : DashButtonVariant.ghost,
         size: DashButtonSize.compact,
         onPressed: canJump ? () => ctl.goTo(step) : null,
       );

@@ -285,51 +285,50 @@ void main() {
     ]);
   });
 
-  testWidgets(
-    'SELL-BKG-048/049/050/051/052 duration, notes, tables and force',
-    (tester) async {
-      final h = await _openNew(tester);
-      final duration = find.descendant(
-        of: _k('booking-duration'),
-        matching: find.byType(DashTextInput),
-      );
-      expect(tester.widget<DashTextInput>(duration).placeholder, '90');
-      expect(
-        inDialog(find.text('Birthday, high chair, window seat…')),
-        findsOneWidget,
-      );
-      expect(
-        inDialog(
-          find.text(
-            'The smallest table that seats the party is picked; two tables in one section when needed.',
-          ),
+  testWidgets('SELL-BKG-048/049/050/051/052 duration, notes, tables and force', (
+    tester,
+  ) async {
+    final h = await _openNew(tester);
+    final duration = find.descendant(
+      of: _k('booking-duration'),
+      matching: find.byType(DashTextInput),
+    );
+    expect(tester.widget<DashTextInput>(duration).placeholder, '90');
+    expect(
+      inDialog(find.text('Birthday, high chair, window seat…')),
+      findsOneWidget,
+    );
+    expect(
+      inDialog(
+        find.text(
+          'The smallest table that seats the party is picked; two tables in one section when needed.',
         ),
-        findsOneWidget,
-      );
-      await h.tap(_k('slot-$_six'));
-      expect(inDialog(find.text('Auto: T3')), findsOneWidget);
-      await h.tap(_switch('Choose tables myself'));
-      expect(
-        inDialog(find.text('Selected: 0 seats for a party of 2')),
-        findsOneWidget,
-      );
-      expect(
-        _k('booking-table-${SellIds.table('heliopolis', 'T9')}'),
-        findsNothing,
-      );
-      await h.tap(_k('booking-table-${SellIds.table('heliopolis', 'T1')}'));
-      expect(
-        inDialog(find.text('Selected: 4 seats for a party of 2')),
-        findsOneWidget,
-      );
-      expect(
-        inDialog(
-          find.text('It shows under “needs a table” until you assign one.'),
-        ),
-        findsOneWidget,
-      );
-    },
-  );
+      ),
+      findsOneWidget,
+    );
+    await h.tap(_k('slot-$_six'));
+    expect(inDialog(find.text('Auto: T3')), findsOneWidget);
+    await h.tap(_switch('Choose tables myself'));
+    expect(
+      inDialog(find.text('Selected: 0 seats for a party of 2')),
+      findsOneWidget,
+    );
+    expect(
+      _k('booking-table-${SellIds.table('heliopolis', 'T9')}'),
+      findsNothing,
+    );
+    await h.tap(_k('booking-table-${SellIds.table('heliopolis', 'T1')}'));
+    expect(
+      inDialog(find.text('Selected: 4 seats for a party of 2')),
+      findsOneWidget,
+    );
+    expect(
+      inDialog(
+        find.text('It shows under “needs a table” until you assign one.'),
+      ),
+      findsOneWidget,
+    );
+  });
 
   testWidgets(
     'SELL-BKG-055 Confirm booking: the body, a toast, the day refetched, closed',

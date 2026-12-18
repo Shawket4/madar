@@ -650,7 +650,10 @@ void main() {
       expect(sugarPresetOffered(isNew: true, unit: 'g'), isTrue);
       expect(sugarPresetOffered(isNew: false, unit: ' TSP '), isTrue);
       expect(sugarPresetOffered(isNew: false, unit: 'Teaspoon'), isTrue);
-      expect(sugarPresetOffered(isNew: false, unit: '', unitAr: 'معلقة'), isTrue);
+      expect(
+        sugarPresetOffered(isNew: false, unit: '', unitAr: 'معلقة'),
+        isTrue,
+      );
       expect(sugarPresetOffered(isNew: false, unit: 'ملعقة'), isTrue);
       expect(sugarPresetOffered(isNew: false, unit: 'g'), isFalse);
       expect(sugarPresetOffered(isNew: false, unit: ''), isFalse);

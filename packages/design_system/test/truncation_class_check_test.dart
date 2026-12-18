@@ -191,9 +191,8 @@ List<File> _libFiles(Directory root) {
   return files;
 }
 
-bool _isAllowed(_Site s) => _allowed.any(
-  (a) => a.file == s.file && s.call.contains(a.snippet),
-);
+bool _isAllowed(_Site s) =>
+    _allowed.any((a) => a.file == s.file && s.call.contains(a.snippet));
 
 void main() {
   group('the scanner', () {

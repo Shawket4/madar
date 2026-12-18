@@ -86,10 +86,7 @@ void main() {
     expect(patches, hasLength(1));
     expect(patches.single.path, '/orgs/${SeedIds.sabahOrg}');
     expect(patches.single.body, {'kitchen_chit_print': 'on_tap'});
-    expect(
-      m.db['orgs'].get(SeedIds.sabahOrg)['kitchen_chit_print'],
-      'on_tap',
-    );
+    expect(m.db['orgs'].get(SeedIds.sabahOrg)['kitchen_chit_print'], 'on_tap');
     expect(m.server.callsTo(_org, method: 'GET').length, greaterThan(orgReads));
     expect(_choice(tester).value, kitchenChitOnTap);
     expect(tester.widget<DashButton>(_key('prt-save')).onPressed, isNull);

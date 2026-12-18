@@ -381,12 +381,7 @@ class _MadarHoldHintState extends State<MadarHoldHint> {
       margin: const EdgeInsets.symmetric(horizontal: Space.lg),
       decoration: _bubbleDecoration(colors),
       textStyle: _bubbleText(colors),
-      child: w.tap
-          ? _TapReveal(
-              onTap: _reveal,
-              child: w.child,
-            )
-          : w.child,
+      child: w.tap ? _TapReveal(onTap: _reveal, child: w.child) : w.child,
     );
   }
 }

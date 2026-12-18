@@ -679,12 +679,7 @@ class _InlineCellState<T> extends State<_InlineCell<T>> {
         ? FittedBox(
             fit: BoxFit.scaleDown,
             alignment: AlignmentDirectional.centerStart,
-            child: Text(
-              shown,
-              maxLines: 1,
-              softWrap: false,
-              style: shownStyle,
-            ),
+            child: Text(shown, maxLines: 1, softWrap: false, style: shownStyle),
           )
         : MadarClippedText(
             shown,

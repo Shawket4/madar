@@ -146,7 +146,10 @@ void main() {
       final r = readFlagCapability('orders.create:amount_over_cap');
       expect(r.capability, 'orders.create');
       expect(r.known?.tone, DashTone.warning);
-      expect(r.known?.key, 'access.review.details.orders_create.amount_over_cap');
+      expect(
+        r.known?.key,
+        'access.review.details.orders_create.amount_over_cap',
+      );
       expect(readFlagCapability('orders.create:new').known, isNull);
     });
 

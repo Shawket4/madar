@@ -63,10 +63,7 @@ class PreviewSheetView extends ConsumerWidget {
               ),
             ],
           ),
-          Text(
-            caption,
-            style: DashType.small.copyWith(color: c.textSecondary),
-          ),
+          Text(caption, style: DashType.small.copyWith(color: c.textSecondary)),
           for (final r in sheet.rows)
             Row(
               spacing: Space.sm,

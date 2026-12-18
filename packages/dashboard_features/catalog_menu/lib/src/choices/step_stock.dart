@@ -28,7 +28,9 @@ List<String> usedOnSizeLabels(WidgetRef ref, ChoiceDraft d) {
   for (final u in d.usedOn) {
     out.addAll(u.sizeLabels);
     if (u.sizeLabels.isEmpty) {
-      final MenuItemFull? item = ref.watch(studioMenuItemProvider(u.itemId)).value;
+      final MenuItemFull? item = ref
+          .watch(studioMenuItemProvider(u.itemId))
+          .value;
       for (final z in item?.sizes ?? const []) {
         if (z.label.isNotEmpty && z.label != oneSize) out.add(z.label);
       }
@@ -77,7 +79,9 @@ class StepStock extends ConsumerWidget {
     void setCategory(String id) => ctl.edit(
       (x) => x.copyWith(
         stock: DraftStock(effect: DraftEffect.replace, categoryId: id),
-        options: [for (final o in x.options) o.copyWith(poursIngredientId: null)],
+        options: [
+          for (final o in x.options) o.copyWith(poursIngredientId: null),
+        ],
       ),
     );
 
@@ -282,17 +286,12 @@ class StepStock extends ConsumerWidget {
                       searchable: true,
                       searchPlaceholder: t('choices.stock.ingredient'),
                       value: o.poursIngredientId,
-                      options: ingredientOptions(
-                        [
-                          for (final k in catalog)
-                            if (k.categoryId == d.stock.categoryId) k,
-                        ],
-                        t,
-                      ),
-                      onChanged: (v) => setOption(
-                        i,
-                        (x) => x.copyWith(poursIngredientId: v),
-                      ),
+                      options: ingredientOptions([
+                        for (final k in catalog)
+                          if (k.categoryId == d.stock.categoryId) k,
+                      ], t),
+                      onChanged: (v) =>
+                          setOption(i, (x) => x.copyWith(poursIngredientId: v)),
                     ),
                   ),
                 ],
@@ -339,9 +338,7 @@ class StepStock extends ConsumerWidget {
                     perSize:
                         sizes.isNotEmpty &&
                         (o.recipe.any((l) => l.sizeLabel != null) ||
-                            ref.watch(
-                              choiceToggleProvider('persize-${o.id}'),
-                            )),
+                            ref.watch(choiceToggleProvider('persize-${o.id}'))),
                     onChanged: (v) =>
                         setOption(i, (x) => x.copyWith(recipe: v)),
                   ),
@@ -366,7 +363,9 @@ class StepStock extends ConsumerWidget {
                   key: ValueKey('choice-takes-out-$i'),
                   spacing: Space.sm,
                   children: [
-                    Expanded(child: Text(o.name.isEmpty ? '#${i + 1}' : o.name)),
+                    Expanded(
+                      child: Text(o.name.isEmpty ? '#${i + 1}' : o.name),
+                    ),
                     SizedBox(
                       width: 240,
                       child: DashSelect<String>(

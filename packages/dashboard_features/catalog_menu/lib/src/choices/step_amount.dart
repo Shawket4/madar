@@ -39,7 +39,10 @@ class StepAmount extends ConsumerWidget {
     );
 
     final unit = a.unit ?? '';
-    final word = Text(unit, style: DashType.body.copyWith(color: c.textPrimary));
+    final word = Text(
+      unit,
+      style: DashType.body.copyWith(color: c.textPrimary),
+    );
     final body = DashType.body.copyWith(color: c.textPrimary);
     Widget box(String key, double? v, String label, ValueChanged<double?> f) =>
         SizedBox(
@@ -72,7 +75,8 @@ class StepAmount extends ConsumerWidget {
           maxLength: 12,
           enKey: const ValueKey('choice-unit'),
           arKey: const ValueKey('choice-unit-ar'),
-          onEn: (v) => set((x) => x.copyWith(unit: v.trim().isEmpty ? null : v)),
+          onEn: (v) =>
+              set((x) => x.copyWith(unit: v.trim().isEmpty ? null : v)),
           onAr: (v) =>
               set((x) => x.copyWith(unitAr: v.trim().isEmpty ? null : v)),
         ),
@@ -86,17 +90,33 @@ class StepAmount extends ConsumerWidget {
               runSpacing: Space.sm,
               children: [
                 Text(t('choices.amount.from'), style: body),
-                box('choice-amount-min', a.min, t('choices.amount.from'),
-                    (v) => set((x) => x.copyWith(min: v ?? 0))),
+                box(
+                  'choice-amount-min',
+                  a.min,
+                  t('choices.amount.from'),
+                  (v) => set((x) => x.copyWith(min: v ?? 0)),
+                ),
                 Text(t('choices.amount.to'), style: body),
-                box('choice-amount-max', a.max, t('choices.amount.to'),
-                    (v) => set((x) => x.copyWith(max: v ?? 0))),
+                box(
+                  'choice-amount-max',
+                  a.max,
+                  t('choices.amount.to'),
+                  (v) => set((x) => x.copyWith(max: v ?? 0)),
+                ),
                 Text(t('choices.amount.step'), style: body),
-                box('choice-amount-step', a.step, t('choices.amount.step'),
-                    (v) => set((x) => x.copyWith(step: v ?? 1))),
+                box(
+                  'choice-amount-step',
+                  a.step,
+                  t('choices.amount.step'),
+                  (v) => set((x) => x.copyWith(step: v ?? 1)),
+                ),
                 Text(t('choices.amount.start'), style: body),
-                box('choice-amount-start', a.start, t('choices.amount.start'),
-                    (v) => set((x) => x.copyWith(start: v ?? 0))),
+                box(
+                  'choice-amount-start',
+                  a.start,
+                  t('choices.amount.start'),
+                  (v) => set((x) => x.copyWith(start: v ?? 0)),
+                ),
                 if (unit.isNotEmpty) word,
               ],
             ),
@@ -181,10 +201,7 @@ class StepAmount extends ConsumerWidget {
                       ),
                       Padding(
                         padding: const EdgeInsets.only(top: Space.lg),
-                        child: Text(
-                          t('choices.amount.levelAt'),
-                          style: body,
-                        ),
+                        child: Text(t('choices.amount.levelAt'), style: body),
                       ),
                       Padding(
                         padding: const EdgeInsets.only(top: Space.md),

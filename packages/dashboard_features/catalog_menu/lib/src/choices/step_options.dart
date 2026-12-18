@@ -38,9 +38,7 @@ class StepOptions extends ConsumerWidget {
 
     void setOption(int i, DraftOption Function(DraftOption o) f) => ctl.edit(
       (x) => x.copyWith(
-        options: [
-          for (final (j, o) in x.options.indexed) j == i ? f(o) : o,
-        ],
+        options: [for (final (j, o) in x.options.indexed) j == i ? f(o) : o],
       ),
     );
 
@@ -108,7 +106,8 @@ class StepOptions extends ConsumerWidget {
                             maxLength: 80,
                             enKey: ValueKey('choice-option-name-$i'),
                             arKey: ValueKey('choice-option-name-ar-$i'),
-                            onEn: (v) => setOption(i, (x) => x.copyWith(name: v)),
+                            onEn: (v) =>
+                                setOption(i, (x) => x.copyWith(name: v)),
                             onAr: (v) => setOption(
                               i,
                               (x) => x.copyWith(
@@ -135,7 +134,8 @@ class StepOptions extends ConsumerWidget {
                             key: ValueKey('choice-option-delete-$i'),
                             icon: 'trash-2',
                             semanticLabel: t('choices.options.delete'),
-                            onPressed: () => ctl.edit((x) => x.withoutOption(o.id)),
+                            onPressed: () =>
+                                ctl.edit((x) => x.withoutOption(o.id)),
                           ),
                         ),
                       ],
@@ -235,9 +235,8 @@ class StepOptions extends ConsumerWidget {
                       allowEmpty: true,
                       emptyLabel: t('choices.options.noMax'),
                       semanticLabel: t('choices.options.and'),
-                      onChanged: (v) => setPick(
-                        DraftPick(min: pick.min, max: v?.round()),
-                      ),
+                      onChanged: (v) =>
+                          setPick(DraftPick(min: pick.min, max: v?.round())),
                     ),
                   ),
                 ],

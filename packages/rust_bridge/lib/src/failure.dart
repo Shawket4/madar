@@ -78,9 +78,8 @@ extension MadarErrorMessage on MadarBridge {
 
   /// The key for a server sentence in [coreCodeSentences], whatever kind
   /// prefix (`Conflict: `…) the server put in front of it.
-  static String? _sentenceKey(String text) => coreCodeSentences[text
-      .trim()
-      .replaceFirst(
+  static String? _sentenceKey(String text) =>
+      coreCodeSentences[text.trim().replaceFirst(
         RegExp('^(?:Unauthorized|Forbidden|Not found|Bad request|Conflict): '),
         '',
       )];
@@ -202,8 +201,7 @@ const Map<String, String> coreCodeSentences = {
       'err.code.approval_not_verified',
   'You cannot approve your own act. Ask another manager.':
       'err.code.approver_own_act',
-  'This is over what this manager may approve.':
-      'err.code.approver_over_limit',
+  'This is over what this manager may approve.': 'err.code.approver_over_limit',
   'This person may not approve this here.': 'err.code.approver_cannot',
   'Sign in on the tablet itself, at its branch, to set up its key.':
       'err.code.credential_not_on_device',

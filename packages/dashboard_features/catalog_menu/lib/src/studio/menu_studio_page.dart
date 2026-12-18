@@ -268,7 +268,10 @@ class _MenuStudioPageState extends ConsumerState<MenuStudioPage> {
         ? const <GroupOut>[]
         : ref
                   .read(
-                    modifierGroupsProvider((orgId: org, includeInactive: false)),
+                    modifierGroupsProvider((
+                      orgId: org,
+                      includeInactive: false,
+                    )),
                   )
                   .value ??
               const <GroupOut>[];

@@ -98,8 +98,9 @@ void _put(Map<String, Object?> m, String key, Object? v) {
   if (v != null) m[key] = v;
 }
 
-double _num(Object? v, [double fallback = 0]) =>
-    v is num ? v.toDouble() : (v is String ? double.tryParse(v) : null) ?? fallback;
+double _num(Object? v, [double fallback = 0]) => v is num
+    ? v.toDouble()
+    : (v is String ? double.tryParse(v) : null) ?? fallback;
 
 double? _numN(Object? v) => v == null ? null : _num(v);
 
@@ -132,8 +133,10 @@ String newOptionId([Random? random]) {
 class DraftPick {
   const DraftPick({required this.min, this.max});
 
-  factory DraftPick.fromJson(Map<String, Object?> j) =>
-      DraftPick(min: _int(j['min']), max: j['max'] == null ? null : _int(j['max']));
+  factory DraftPick.fromJson(Map<String, Object?> j) => DraftPick(
+    min: _int(j['min']),
+    max: j['max'] == null ? null : _int(j['max']),
+  );
 
   /// "Exactly one" is 1/1, "One at most" 0/1, "Any number" 0/no cap,
   /// "Between" n/m.
@@ -228,12 +231,15 @@ class DraftLevel {
   final String? labelAr;
   final double amount;
 
-  DraftLevel copyWith({String? label, Object? labelAr = _keep, double? amount}) =>
-      DraftLevel(
-        label: label ?? this.label,
-        labelAr: _opt<String>(labelAr, this.labelAr),
-        amount: amount ?? this.amount,
-      );
+  DraftLevel copyWith({
+    String? label,
+    Object? labelAr = _keep,
+    double? amount,
+  }) => DraftLevel(
+    label: label ?? this.label,
+    labelAr: _opt<String>(labelAr, this.labelAr),
+    amount: amount ?? this.amount,
+  );
 
   Map<String, Object?> toJson() => {
     'label': label,
@@ -305,7 +311,9 @@ class DraftAmount {
     ifUntouched: DraftUntouched.parse(j['if_untouched']),
     stops: [for (final m in _maps(j['stops'])) DraftLevel.fromJson(m)],
     pricePerUnit: _int(j['price_per_unit']),
-    unitRecipe: [for (final m in _maps(j['unit_recipe'])) DraftLine.fromJson(m)],
+    unitRecipe: [
+      for (final m in _maps(j['unit_recipe'])) DraftLine.fromJson(m),
+    ],
     unitOptionId: _str(j['unit_option_id']),
   );
 
@@ -471,7 +479,11 @@ class DraftSize {
     max: _opt<double>(max, this.max),
   );
 
-  Map<String, Object?> toJson() => {'label': label, 'start': ?start, 'max': ?max};
+  Map<String, Object?> toJson() => {
+    'label': label,
+    'start': ?start,
+    'max': ?max,
+  };
 }
 
 /// One drink the choice is used on, with that drink's own settings.
@@ -664,7 +676,11 @@ class DraftStock {
 
 /// Facts the server fills in; ignored on save.
 class DraftFacts {
-  const DraftFacts({this.sold = false, this.tillType, this.legacyPrivate = false});
+  const DraftFacts({
+    this.sold = false,
+    this.tillType,
+    this.legacyPrivate = false,
+  });
 
   factory DraftFacts.fromJson(Map<String, Object?> j) => DraftFacts(
     sold: j['sold'] as bool? ?? false,
@@ -1032,8 +1048,8 @@ class ChoiceDraft {
     );
     if (e == DraftEffect.replace && !isAmount) {
       final p = pick ?? const DraftPick(min: 1, max: 1);
-      final single = p.preset == PickPreset.exactlyOne ||
-          p.preset == PickPreset.oneAtMost;
+      final single =
+          p.preset == PickPreset.exactlyOne || p.preset == PickPreset.oneAtMost;
       if (!single) {
         next = next.copyWith(
           pick: p.min >= 1
@@ -1076,7 +1092,9 @@ class ChoiceDraft {
       return a;
     }(),
     DraftStep.prices => [
-      [for (final o in options) [o.id, o.price]],
+      [
+        for (final o in options) [o.id, o.price],
+      ],
       amount?.pricePerUnit,
       [for (final p in prices) p.toJson()],
     ],
@@ -1084,7 +1102,12 @@ class ChoiceDraft {
       stock.toJson(),
       [
         for (final o in options)
-          [o.id, o.poursIngredientId, o.takesOutIngredientId, [for (final l in o.recipe) l.toJson()]],
+          [
+            o.id,
+            o.poursIngredientId,
+            o.takesOutIngredientId,
+            [for (final l in o.recipe) l.toJson()],
+          ],
       ],
       [for (final l in amount?.unitRecipe ?? const <DraftLine>[]) l.toJson()],
     ],

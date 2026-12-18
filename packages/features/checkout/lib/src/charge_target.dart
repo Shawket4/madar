@@ -155,11 +155,7 @@ class ChargeOutcome {
   bool get canAwardPoints => orderId != null || orderKey != null;
 
   ChargeOutcome withKitchenChitsJob(Future<List<CartLineChit>> job) =>
-      _copy(
-        printState: printState,
-        printJob: printJob,
-        kitchenChitsJob: job,
-      );
+      _copy(printState: printState, printJob: printJob, kitchenChitsJob: job);
 
   ChargeOutcome withPrintState(PrintState state) =>
       _copy(printState: state, printJob: null);

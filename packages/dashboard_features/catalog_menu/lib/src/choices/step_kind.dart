@@ -88,7 +88,9 @@ class StepKind extends ConsumerWidget {
         : items.where((i) => i.id == d.ownerItemId).firstOrNull;
     final summaries = d.isNew && org != null
         ? ref
-                  .watch(choicesListProvider((orgId: org, itemId: editorKey.itemId)))
+                  .watch(
+                    choicesListProvider((orgId: org, itemId: editorKey.itemId)),
+                  )
                   .value ??
               const <ChoiceSummaryRow>[]
         : const <ChoiceSummaryRow>[];
@@ -99,12 +101,7 @@ class StepKind extends ConsumerWidget {
       children: [
         StepHeading(t('choices.kind.title')),
         if (d.ownerItemId != null)
-          Note(
-            t(
-              'choices.kind.privateTo',
-              args: {'item': owner?.name ?? ''},
-            ),
-          ),
+          Note(t('choices.kind.privateTo', args: {'item': owner?.name ?? ''})),
         NamePair(
           label: t('choices.kind.name'),
           labelAr: t('choices.kind.nameAr'),
@@ -115,14 +112,10 @@ class StepKind extends ConsumerWidget {
           autofocus: d.isNew,
           maxLength: 80,
           onEn: (v) => ctl.edit((x) => x.copyWith(name: v)),
-          onAr: (v) => ctl.edit(
-            (x) => x.copyWith(nameAr: v.trim().isEmpty ? null : v),
-          ),
+          onAr: (v) =>
+              ctl.edit((x) => x.copyWith(nameAr: v.trim().isEmpty ? null : v)),
         ),
-        StepProblems(
-          editorKey: editorKey,
-          step: DraftStep.kind,
-        ),
+        StepProblems(editorKey: editorKey, step: DraftStep.kind),
         DashRadioGroup<DraftKind>(
           key: const ValueKey('choice-kind'),
           value: d.kind,

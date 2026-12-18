@@ -157,13 +157,16 @@ void main() {
 
   group('how many can be picked', () {
     test('the four presets are the stored min and max', () {
-      expect(DraftPick.of(PickPreset.exactlyOne).toJson(), {'min': 1, 'max': 1});
+      expect(DraftPick.of(PickPreset.exactlyOne).toJson(), {
+        'min': 1,
+        'max': 1,
+      });
       expect(DraftPick.of(PickPreset.oneAtMost).toJson(), {'min': 0, 'max': 1});
       expect(DraftPick.of(PickPreset.any).toJson(), {'min': 0});
-      expect(
-        DraftPick.of(PickPreset.between, min: 1, max: 3).toJson(),
-        {'min': 1, 'max': 3},
-      );
+      expect(DraftPick.of(PickPreset.between, min: 1, max: 3).toJson(), {
+        'min': 1,
+        'max': 3,
+      });
     });
 
     test('a stored rule reads back as its radio', () {
@@ -288,9 +291,10 @@ void main() {
       expect(copy.usedOn, isEmpty);
       expect(copy.prices, isEmpty);
       expect(
-        copy.options.map((o) => o.id).toSet().intersection(
-          src.options.map((o) => o.id).toSet(),
-        ),
+        copy.options
+            .map((o) => o.id)
+            .toSet()
+            .intersection(src.options.map((o) => o.id).toSet()),
         isEmpty,
       );
       expect(copy.options.first.name, 'Oat');
@@ -321,17 +325,14 @@ void main() {
 
   group('steps, changes and problems', () {
     test('a list walks options, an amount walks the amount', () {
-      expect(
-        ChoiceDraft.empty(DraftKind.list).steps(),
-        [
-          DraftStep.kind,
-          DraftStep.options,
-          DraftStep.prices,
-          DraftStep.stock,
-          DraftStep.usedOn,
-          DraftStep.review,
-        ],
-      );
+      expect(ChoiceDraft.empty(DraftKind.list).steps(), [
+        DraftStep.kind,
+        DraftStep.options,
+        DraftStep.prices,
+        DraftStep.stock,
+        DraftStep.usedOn,
+        DraftStep.review,
+      ]);
       expect(
         ChoiceDraft.empty(DraftKind.amount).steps().contains(DraftStep.amount),
         isTrue,
@@ -390,9 +391,10 @@ void main() {
   });
 
   group('the stock effect', () {
-    ChoiceDraft anyNumber({int min = 0, int? max}) => ChoiceDraft.fromJson(
-      listJson(),
-    ).copyWith(pick: DraftPick(min: min, max: max));
+    ChoiceDraft anyNumber({int min = 0, int? max}) =>
+        ChoiceDraft.fromJson(listJson()).copyWith(
+          pick: DraftPick(min: min, max: max),
+        );
 
     test('replace on "Any number" falls back to One at most', () {
       final d = anyNumber().withEffect(DraftEffect.replace);
@@ -410,9 +412,9 @@ void main() {
         const DraftPick(min: 1, max: 1),
         const DraftPick(min: 0, max: 1),
       ]) {
-        final d = ChoiceDraft.fromJson(listJson())
-            .copyWith(pick: p)
-            .withEffect(DraftEffect.replace);
+        final d = ChoiceDraft.fromJson(
+          listJson(),
+        ).copyWith(pick: p).withEffect(DraftEffect.replace);
         expect(d.pick, p);
       }
     });

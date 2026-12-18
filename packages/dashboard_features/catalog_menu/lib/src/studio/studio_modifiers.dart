@@ -268,12 +268,17 @@ class StudioModifiersSection extends ConsumerWidget {
                           children: [
                             DashSwitch(
                               value: a.isRequired,
-                              semanticLabel: t('menu.studio.modifiers.required'),
-                              onChanged: (v) => update(i, a.copyWith(isRequired: v)),
+                              semanticLabel: t(
+                                'menu.studio.modifiers.required',
+                              ),
+                              onChanged: (v) =>
+                                  update(i, a.copyWith(isRequired: v)),
                             ),
                             Text(
                               t('menu.studio.modifiers.required'),
-                              style: DashType.body.copyWith(color: c.textPrimary),
+                              style: DashType.body.copyWith(
+                                color: c.textPrimary,
+                              ),
                             ),
                           ],
                         ),
@@ -282,7 +287,9 @@ class StudioModifiersSection extends ConsumerWidget {
                           value: '${a.min}',
                           onChanged: (v) => update(
                             i,
-                            a.copyWith(min: v.isEmpty ? 0 : int.tryParse(v) ?? 0),
+                            a.copyWith(
+                              min: v.isEmpty ? 0 : int.tryParse(v) ?? 0,
+                            ),
                           ),
                         ),
                         _CountField(
@@ -292,7 +299,8 @@ class StudioModifiersSection extends ConsumerWidget {
                           onChanged: (v) => update(
                             i,
                             a.copyWith(
-                              max: () => v.isEmpty ? null : int.tryParse(v) ?? 0,
+                              max: () =>
+                                  v.isEmpty ? null : int.tryParse(v) ?? 0,
                             ),
                           ),
                         ),

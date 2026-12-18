@@ -43,7 +43,10 @@ class StepReview extends ConsumerWidget {
       PickPreset.between =>
         p.max == null
             ? t('choices.review.pickAtLeast', args: {'min': p.min})
-            : t('choices.review.pickBetween', args: {'min': p.min, 'max': p.max}),
+            : t(
+                'choices.review.pickBetween',
+                args: {'min': p.min, 'max': p.max},
+              ),
     };
 
     final a = d.amount;
@@ -135,8 +138,7 @@ class StepReview extends ConsumerWidget {
               ),
             ],
           ),
-        for (final p in warnings)
-          Note(problemWords(t, p, d), warning: true),
+        for (final p in warnings) Note(problemWords(t, p, d), warning: true),
         if (preview != null) ...[
           PreviewSheetView(
             sheetKey: const ValueKey('choice-review-till'),
@@ -155,10 +157,7 @@ class StepReview extends ConsumerWidget {
               children: [
                 FieldLabel(t('choices.review.receiptLine')),
                 for (final l in preview.receiptLines)
-                  Text(
-                    l,
-                    style: DashType.body.copyWith(color: c.textPrimary),
-                  ),
+                  Text(l, style: DashType.body.copyWith(color: c.textPrimary)),
               ],
             ),
           if (preview.stockSample.isNotEmpty)

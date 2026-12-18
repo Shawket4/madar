@@ -1825,11 +1825,7 @@ class MadarRow extends StatelessWidget {
         // The press the pre-rebuild settings, sync and incoming rows had —
         // shallow, because a full-width row at the card's 0.97 lurches.
         child: MadarTapOwned(
-          child: TactileScale(
-            scale: _rowPressScale,
-            haptic: false,
-            child: row,
-          ),
+          child: TactileScale(scale: _rowPressScale, haptic: false, child: row),
         ),
       ),
     );

@@ -7,21 +7,33 @@ import 'package:rust_bridge/rust_bridge.dart';
 
 void main() {
   test('a refused approval is mapped by its code', () {
-    expect(coreCodeKeys['APPROVAL_NOT_VERIFIED'], 'err.code.approval_not_verified');
+    expect(
+      coreCodeKeys['APPROVAL_NOT_VERIFIED'],
+      'err.code.approval_not_verified',
+    );
   });
 
-  test('the same refusal is mapped by its server sentence, kind prefix or not', () {
-    const s =
-        "A manager's approval has to be checked by the server. Ask for it again while online.";
-    expect(coreCodeSentences[s], 'err.code.approval_not_verified');
-  });
+  test(
+    'the same refusal is mapped by its server sentence, kind prefix or not',
+    () {
+      const s =
+          "A manager's approval has to be checked by the server. Ask for it again while online.";
+      expect(coreCodeSentences[s], 'err.code.approval_not_verified');
+    },
+  );
 
-  test('every code key has a sentence of its own, and unknown ones are not mapped', () {
-    final viaSentence = coreCodeSentences.values.toSet();
-    for (final k in coreCodeKeys.values) {
-      expect(viaSentence, contains(k));
-    }
-    expect(coreCodeKeys.containsKey('SOMETHING_ELSE'), isFalse);
-    expect(coreCodeSentences.containsKey('Something else happened.'), isFalse);
-  });
+  test(
+    'every code key has a sentence of its own, and unknown ones are not mapped',
+    () {
+      final viaSentence = coreCodeSentences.values.toSet();
+      for (final k in coreCodeKeys.values) {
+        expect(viaSentence, contains(k));
+      }
+      expect(coreCodeKeys.containsKey('SOMETHING_ELSE'), isFalse);
+      expect(
+        coreCodeSentences.containsKey('Something else happened.'),
+        isFalse,
+      );
+    },
+  );
 }

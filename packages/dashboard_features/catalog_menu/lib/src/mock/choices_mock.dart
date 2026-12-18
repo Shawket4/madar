@@ -17,7 +17,6 @@ import 'package:dashboard_api/mock.dart';
 
 import '../area_seed.dart';
 
-
 const String _read = 'menu.items.read';
 const String _edit = 'menu.items.edit';
 
@@ -146,11 +145,7 @@ class ChoicesBackend {
       'template': 'milk',
       'pick': {'min': 1, 'max': 1},
       'stock': {'effect': 'none'},
-      'options': [
-        _opt('Full cream'),
-        _opt('Skimmed'),
-        _opt('Oat'),
-      ],
+      'options': [_opt('Full cream'), _opt('Skimmed'), _opt('Oat')],
     }),
     _offer('beans', 'list', null, reason: 'no_bean_category'),
     _offer('extras', 'list', {
@@ -185,7 +180,8 @@ class ChoicesBackend {
   ];
 
   Map<String, Object?> _opt(String name) => {
-    'id': '00000000-0000-4000-8000-0000000002${(_next++).toString().padLeft(2, '0')}',
+    'id':
+        '00000000-0000-4000-8000-0000000002${(_next++).toString().padLeft(2, '0')}',
     'name': name,
     'price': 0,
     'is_active': true,
@@ -302,9 +298,7 @@ class ChoicesBackend {
       'sheets': {
         'till': sheet(),
         'storefront': sheet(),
-        'receipt_lines': [
-          for (final r in rows.take(3)) '${r['label']}',
-        ],
+        'receipt_lines': [for (final r in rows.take(3)) '${r['label']}'],
       },
       'problems': check(doc),
       'stock_sample': <Object?>[],
@@ -331,7 +325,9 @@ class ChoicesBackend {
         vars: {'problems': blocking},
       );
     }
-    final newId = id ?? '00000000-0000-4000-8000-0000000003${(_next++).toString().padLeft(2, '0')}';
+    final newId =
+        id ??
+        '00000000-0000-4000-8000-0000000003${(_next++).toString().padLeft(2, '0')}';
     final saved = {
       ...body,
       'id': newId,

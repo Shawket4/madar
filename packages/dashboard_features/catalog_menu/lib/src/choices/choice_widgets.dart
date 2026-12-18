@@ -339,7 +339,8 @@ class CollapseHeader extends ConsumerWidget {
       label: label,
       icon: open ? 'chevron-down' : 'chevron-right',
       variant: DashButtonVariant.ghost,
-      onPressed: () => ref.read(choiceToggleProvider(toggleKey).notifier).toggle(),
+      onPressed: () =>
+          ref.read(choiceToggleProvider(toggleKey).notifier).toggle(),
     );
   }
 }
@@ -355,6 +356,4 @@ class TextNotifier extends Notifier<String> {
 }
 
 final choiceSearchProvider = NotifierProvider.autoDispose
-    .family<TextNotifier, String, ChoiceEditorKey>(
-      (key) => TextNotifier(),
-    );
+    .family<TextNotifier, String, ChoiceEditorKey>((key) => TextNotifier());

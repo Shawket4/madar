@@ -237,8 +237,10 @@ void main() {
     final body = puts.single.body! as Map;
     expect(body['kitchen_chit_print'], 'auto_after_receipt');
     expect((body['plan']! as Map).containsKey('kitchen_chit_print'), isFalse);
-    expect(m.db['branches'].get(SeedIds.heliopolis)['kitchen_chit_print'],
-        'auto_after_receipt');
+    expect(
+      m.db['branches'].get(SeedIds.heliopolis)['kitchen_chit_print'],
+      'auto_after_receipt',
+    );
     expect(byKey('bb-unsaved'), findsNothing);
     // Back to following the business.
     await h.tap(
@@ -260,8 +262,10 @@ void main() {
     final again = puts.last.body! as Map;
     expect(again.containsKey('kitchen_chit_print'), isTrue);
     expect(again['kitchen_chit_print'], isNull);
-    expect(m.db['branches'].get(SeedIds.heliopolis)['kitchen_chit_print'],
-        isNull);
+    expect(
+      m.db['branches'].get(SeedIds.heliopolis)['kitchen_chit_print'],
+      isNull,
+    );
   });
 
   testWidgets('ADM-BSU-021/087 someone else saves while the draft is dirty: '

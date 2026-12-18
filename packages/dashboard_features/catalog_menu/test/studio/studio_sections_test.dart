@@ -868,10 +868,8 @@ void main() {
         'written; fixed, it saves', (tester) async {
       final h = await pumpStudio(tester);
       final card = groupCard('extras');
-      Finder count(String key) => find.descendant(
-        of: card,
-        matching: find.bySemanticsLabel(h.t(key)),
-      );
+      Finder count(String key) =>
+          find.descendant(of: card, matching: find.bySemanticsLabel(h.t(key)));
       final error = find.byKey(
         ValueKey('studio-min-over-max-${MenuSeedIds.group('extras')}'),
       );
@@ -880,7 +878,10 @@ void main() {
       await h.enterText(count('menu.studio.modifiers.min'), '3');
       expect(error, findsOneWidget);
       expect(
-        find.descendant(of: card, matching: find.text("Min can't be higher than Max.")),
+        find.descendant(
+          of: card,
+          matching: find.text("Min can't be higher than Max."),
+        ),
         findsOneWidget,
       );
       await tapSave(h);

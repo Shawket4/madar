@@ -1096,7 +1096,10 @@ class _EditorBody extends ConsumerWidget {
           spacing: Space.xs,
           children: [
             _LabelledSwitch(
-              label: t('menu.groups.editor.activeLabel', defaultValue: 'Active'),
+              label: t(
+                'menu.groups.editor.activeLabel',
+                defaultValue: 'Active',
+              ),
               value: d.isActive,
               enabled: enabled,
               onChanged: (v) => onEdit(() => d.isActive = v),
@@ -1614,7 +1617,8 @@ class _OptionCard extends ConsumerWidget {
 
     // "Takes out": only for an organisation with stock (a catalog), and not
     // on a swap (it pours one ingredient instead).
-    final takesOut = draft.effect == GroupEffect.swaps || ingredientOptions.isEmpty
+    final takesOut =
+        draft.effect == GroupEffect.swaps || ingredientOptions.isEmpty
         ? null
         : Column(
             key: ValueKey('takes-out-$i'),
@@ -1623,7 +1627,9 @@ class _OptionCard extends ConsumerWidget {
             children: [
               _SmallLabel(t('menu.groups.editor.takesOut')),
               ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: _Metrics.swapPicker),
+                constraints: const BoxConstraints(
+                  maxWidth: _Metrics.swapPicker,
+                ),
                 child: DashSelect<String>(
                   options: [
                     DashOption<String>(
@@ -1648,9 +1654,7 @@ class _OptionCard extends ConsumerWidget {
                   ),
                 ),
               ),
-              _SmallLabel(
-                t('menu.groups.editor.takesOutHelp'),
-              ),
+              _SmallLabel(t('menu.groups.editor.takesOutHelp')),
             ],
           );
 

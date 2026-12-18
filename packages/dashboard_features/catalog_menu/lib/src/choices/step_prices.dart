@@ -78,9 +78,8 @@ class StepPrices extends ConsumerWidget {
             label: t('choices.prices.pricePerUnit', args: {'unit': unit}),
             value: a.pricePerUnit,
             onChanged: (v) => ctl.edit(
-              (x) => x.copyWith(
-                amount: x.amount?.copyWith(pricePerUnit: v ?? 0),
-              ),
+              (x) =>
+                  x.copyWith(amount: x.amount?.copyWith(pricePerUnit: v ?? 0)),
             ),
           ),
           Text(
@@ -141,13 +140,9 @@ class StepPrices extends ConsumerWidget {
                 index: i,
                 price: p,
                 options: named,
-                branches: [
-                  for (final b in branches) (id: b.id, name: b.name),
-                ],
+                branches: [for (final b in branches) (id: b.id, name: b.name)],
                 onChanged: (np) => setPrices(
-                  (all) => [
-                    for (final (j, x) in all.indexed) j == i ? np : x,
-                  ],
+                  (all) => [for (final (j, x) in all.indexed) j == i ? np : x],
                 ),
                 onRemove: () => setPrices(
                   (all) => [

@@ -411,8 +411,9 @@ void main() {
       expect(old.kitchenChitPrintEffective, 'auto_after_receipt');
       // Anything unknown reads as not set.
       expect(
-        BuilderPlan.fromJson(const {'kitchen_chit_print': 'sometimes'})
-            .kitchenChitPrint,
+        BuilderPlan.fromJson(const {
+          'kitchen_chit_print': 'sometimes',
+        }).kitchenChitPrint,
         isNull,
       );
     });
@@ -421,7 +422,10 @@ void main() {
       const base = BuilderPlan();
       final own = base.copyWith(kitchenChitPrint: () => 'on_tap');
       expect(samePlan(base, own), isFalse);
-      expect(samePlan(own, own.copyWith(kitchenChitPrint: () => null)), isFalse);
+      expect(
+        samePlan(own, own.copyWith(kitchenChitPrint: () => null)),
+        isFalse,
+      );
       expect(
         samePlan(base, own.copyWith(kitchenChitPrint: () => null)),
         isTrue,
@@ -430,35 +434,43 @@ void main() {
       expect(toWire(own).toJson().containsKey('kitchen_chit_print'), isFalse);
     });
 
-    test('the save body carries it at the top level beside plan; null follows',
-        () {
-      const plan = BuilderPlan();
-      final body = SavePlanBody(
-        branchId: 'b1',
-        expectedVersion: 3,
-        plan: toWire(plan),
-        kitchenChitPrint: null,
-      ).toJson();
-      expect(body.keys, containsAll(['branch_id', 'expected_version', 'plan']));
-      expect(body.containsKey('kitchen_chit_print'), isTrue);
-      expect(body['kitchen_chit_print'], isNull);
-      expect((body['plan']! as Map).containsKey('kitchen_chit_print'), isFalse);
-      final kept = SavePlanBody(
-        branchId: 'b1',
-        expectedVersion: 3,
-        plan: toWire(plan),
-        kitchenChitPrint: null,
-        sendRule: false,
-      ).toJson();
-      expect(kept.containsKey('kitchen_chit_print'), isFalse);
-      final own = SavePlanBody(
-        branchId: 'b1',
-        expectedVersion: 3,
-        plan: toWire(plan),
-        kitchenChitPrint: 'on_tap',
-      ).toJson();
-      expect(own['kitchen_chit_print'], 'on_tap');
-    });
+    test(
+      'the save body carries it at the top level beside plan; null follows',
+      () {
+        const plan = BuilderPlan();
+        final body = SavePlanBody(
+          branchId: 'b1',
+          expectedVersion: 3,
+          plan: toWire(plan),
+          kitchenChitPrint: null,
+        ).toJson();
+        expect(
+          body.keys,
+          containsAll(['branch_id', 'expected_version', 'plan']),
+        );
+        expect(body.containsKey('kitchen_chit_print'), isTrue);
+        expect(body['kitchen_chit_print'], isNull);
+        expect(
+          (body['plan']! as Map).containsKey('kitchen_chit_print'),
+          isFalse,
+        );
+        final kept = SavePlanBody(
+          branchId: 'b1',
+          expectedVersion: 3,
+          plan: toWire(plan),
+          kitchenChitPrint: null,
+          sendRule: false,
+        ).toJson();
+        expect(kept.containsKey('kitchen_chit_print'), isFalse);
+        final own = SavePlanBody(
+          branchId: 'b1',
+          expectedVersion: 3,
+          plan: toWire(plan),
+          kitchenChitPrint: 'on_tap',
+        ).toJson();
+        expect(own['kitchen_chit_print'], 'on_tap');
+      },
+    );
   });
 }
 

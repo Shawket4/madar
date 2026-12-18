@@ -464,54 +464,57 @@ void main() {
     );
     expect(e.status, 404);
   });
-  test('KAP the chit rule: GET carries own/effective/business; PUT absent '
-      'keeps, a value sets, null follows, an unknown value is refused', () async {
-    final b = PlanBackend();
-    b.db['orgs'].get(SeedIds.sabahOrg)['kitchen_chit_print'] = 'on_tap';
-    final branchId = SeedIds.heliopolis;
-    Future<Map<String, Object?>> read() async =>
-        (await b.api.branchPlan.getPlan(branchId: branchId)).toJson();
-    // [sends] false leaves the key out of the body (a client that predates
-    // the rule); true sends [rule], null included.
-    Future<BranchPlanView> put({bool sends = true, String? rule}) async {
-      final view = await b.api.branchPlan.getPlan(branchId: branchId);
-      return b.api.branchPlan.savePlan(
-        body: sends
-            ? SavePlanBody(
-                branchId: branchId,
-                expectedVersion: view.version,
-                plan: view.plan,
-                kitchenChitPrint: rule,
-              )
-            : SavePlanRequest(
-                branchId: branchId,
-                expectedVersion: view.version,
-                plan: view.plan,
-              ),
-      );
-    }
+  test(
+    'KAP the chit rule: GET carries own/effective/business; PUT absent '
+    'keeps, a value sets, null follows, an unknown value is refused',
+    () async {
+      final b = PlanBackend();
+      b.db['orgs'].get(SeedIds.sabahOrg)['kitchen_chit_print'] = 'on_tap';
+      final branchId = SeedIds.heliopolis;
+      Future<Map<String, Object?>> read() async =>
+          (await b.api.branchPlan.getPlan(branchId: branchId)).toJson();
+      // [sends] false leaves the key out of the body (a client that predates
+      // the rule); true sends [rule], null included.
+      Future<BranchPlanView> put({bool sends = true, String? rule}) async {
+        final view = await b.api.branchPlan.getPlan(branchId: branchId);
+        return b.api.branchPlan.savePlan(
+          body: sends
+              ? SavePlanBody(
+                  branchId: branchId,
+                  expectedVersion: view.version,
+                  plan: view.plan,
+                  kitchenChitPrint: rule,
+                )
+              : SavePlanRequest(
+                  branchId: branchId,
+                  expectedVersion: view.version,
+                  plan: view.plan,
+                ),
+        );
+      }
 
-    var j = await read();
-    expect(j['kitchen_chit_print'], isNull);
-    expect(j['kitchen_chit_print_effective'], 'on_tap');
-    expect(j['org_kitchen_chit_print'], 'on_tap');
-    // A value is the branch's own rule.
-    await put(rule: 'auto_after_receipt');
-    j = await read();
-    expect(j['kitchen_chit_print'], 'auto_after_receipt');
-    expect(j['kitchen_chit_print_effective'], 'auto_after_receipt');
-    expect(j['org_kitchen_chit_print'], 'on_tap');
-    // Absent keeps it.
-    await put(sends: false);
-    expect((await read())['kitchen_chit_print'], 'auto_after_receipt');
-    // null follows the business again.
-    await put();
-    j = await read();
-    expect(j['kitchen_chit_print'], isNull);
-    expect(j['kitchen_chit_print_effective'], 'on_tap');
-    // Unknown: refused, nothing written.
-    final e = await refused(put(rule: 'sometimes'));
-    expect(e.status, 400);
-    expect((await read())['kitchen_chit_print'], isNull);
-  });
+      var j = await read();
+      expect(j['kitchen_chit_print'], isNull);
+      expect(j['kitchen_chit_print_effective'], 'on_tap');
+      expect(j['org_kitchen_chit_print'], 'on_tap');
+      // A value is the branch's own rule.
+      await put(rule: 'auto_after_receipt');
+      j = await read();
+      expect(j['kitchen_chit_print'], 'auto_after_receipt');
+      expect(j['kitchen_chit_print_effective'], 'auto_after_receipt');
+      expect(j['org_kitchen_chit_print'], 'on_tap');
+      // Absent keeps it.
+      await put(sends: false);
+      expect((await read())['kitchen_chit_print'], 'auto_after_receipt');
+      // null follows the business again.
+      await put();
+      j = await read();
+      expect(j['kitchen_chit_print'], isNull);
+      expect(j['kitchen_chit_print_effective'], 'on_tap');
+      // Unknown: refused, nothing written.
+      final e = await refused(put(rule: 'sometimes'));
+      expect(e.status, 400);
+      expect((await read())['kitchen_chit_print'], isNull);
+    },
+  );
 }

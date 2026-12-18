@@ -48,10 +48,7 @@ class _Fake implements MadarBridge {
       };
     }
     if (name == #deviceConfig) {
-      return const DeviceConfigView(
-        reconfiguring: false,
-        configured: true,
-      );
+      return const DeviceConfigView(reconfiguring: false, configured: true);
     }
     if (name == #kitchenChitOverride) return tillOverride;
     if (name == #cartLines) return Future.value(<CartLineView>[]);

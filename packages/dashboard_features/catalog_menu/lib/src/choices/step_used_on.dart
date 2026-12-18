@@ -41,10 +41,14 @@ class StepUsedOn extends ConsumerWidget {
         if (i.isActive || d.usedOn.any((u) => u.itemId == i.id)) i,
     ];
     final categories = ref.menuCategories(org);
-    final query = ref.watch(choiceSearchProvider(editorKey)).trim().toLowerCase();
+    final query = ref
+        .watch(choiceSearchProvider(editorKey))
+        .trim()
+        .toLowerCase();
     final attached = {for (final u in d.usedOn) u.itemId: u};
     final private = d.ownerItemId != null;
-    String nameOf(MenuItem i) => translatedName(i.name, i.nameTranslations, t.lang);
+    String nameOf(MenuItem i) =>
+        translatedName(i.name, i.nameTranslations, t.lang);
 
     void setUsed(List<DraftUsedOn> Function(List<DraftUsedOn> u) f) =>
         ctl.edit((x) => x.copyWith(usedOn: f(x.usedOn)));
@@ -66,10 +70,12 @@ class StepUsedOn extends ConsumerWidget {
 
     void detach(Iterable<MenuItem> which) {
       final ids = {for (final i in which) i.id};
-      setUsed((all) => [
-        for (final u in all)
-          if (!ids.contains(u.itemId)) u,
-      ]);
+      setUsed(
+        (all) => [
+          for (final u in all)
+            if (!ids.contains(u.itemId)) u,
+        ],
+      );
     }
 
     if (private) {
@@ -86,7 +92,11 @@ class StepUsedOn extends ConsumerWidget {
             ),
           ),
           for (final u in d.usedOn)
-            _DrinkSettings(editorKey: editorKey, itemId: u.itemId, always: true),
+            _DrinkSettings(
+              editorKey: editorKey,
+              itemId: u.itemId,
+              always: true,
+            ),
           StepProblems(editorKey: editorKey, step: DraftStep.usedOn),
         ],
       );
@@ -94,7 +104,8 @@ class StepUsedOn extends ConsumerWidget {
 
     final byCategory = <String?, List<MenuItem>>{};
     for (final i in items) {
-      if (query.isNotEmpty && !nameOf(i).toLowerCase().contains(query)) continue;
+      if (query.isNotEmpty && !nameOf(i).toLowerCase().contains(query))
+        continue;
       (byCategory[i.categoryId] ??= []).add(i);
     }
     final ordered = <(String?, String, List<MenuItem>)>[
@@ -128,7 +139,8 @@ class StepUsedOn extends ConsumerWidget {
           key: const ValueKey('choice-used-search'),
           value: query,
           placeholder: t('choices.usedOn.search'),
-          onChanged: (v) => ref.read(choiceSearchProvider(editorKey).notifier).set(v),
+          onChanged: (v) =>
+              ref.read(choiceSearchProvider(editorKey).notifier).set(v),
         ),
         if (items.isEmpty || d.usedOn.isEmpty && ordered.isEmpty)
           Text(
@@ -232,8 +244,7 @@ class _CategoryBlock extends ConsumerWidget {
                         key: ValueKey('choice-drink-tick-${i.id}'),
                         value: attached.containsKey(i.id),
                         semanticLabel: nameOf(i),
-                        onChanged: (v) =>
-                            v ? onAttach([i]) : onDetach([i]),
+                        onChanged: (v) => v ? onAttach([i]) : onDetach([i]),
                       ),
                       Expanded(
                         child: Text(
@@ -370,14 +381,18 @@ class _DrinkSettings extends ConsumerWidget {
             if (!always)
               DashButton(
                 key: ValueKey('choice-settings-$itemId'),
-                label: t('choices.usedOn.settingsFor', args: {'item': itemName}),
+                label: t(
+                  'choices.usedOn.settingsFor',
+                  args: {'item': itemName},
+                ),
                 variant: DashButtonVariant.ghost,
                 size: DashButtonSize.compact,
                 icon: open ? 'chevron-down' : 'chevron-right',
                 onPressed: () => ref
                     .read(
-                      choiceToggleProvider(StepUsedOn.settingsToggle(itemId))
-                          .notifier,
+                      choiceToggleProvider(
+                        StepUsedOn.settingsToggle(itemId),
+                      ).notifier,
                     )
                     .toggle(),
               ),
@@ -506,7 +521,8 @@ class _DrinkSettings extends ConsumerWidget {
             for (final label in sizes)
               _SizeRow(
                 label: label,
-                size: u.sizes.where((z) => z.label == label).firstOrNull ??
+                size:
+                    u.sizes.where((z) => z.label == label).firstOrNull ??
                     DraftSize(label: label),
                 startWord: t('choices.usedOn.sizeStarts'),
                 maxWord: t('choices.usedOn.sizeUpTo'),
@@ -537,16 +553,14 @@ class _DrinkSettings extends ConsumerWidget {
                     value: false,
                     label: t('choices.usedOn.sameAsChoice'),
                   ),
-                  DashOption(
-                    value: true,
-                    label: t('choices.usedOn.ownList'),
-                  ),
+                  DashOption(value: true, label: t('choices.usedOn.ownList')),
                 ],
                 onChanged: (own) => set(
                   (x) => x.copyWith(
                     stops: own
                         ? [
-                            for (final l in d.amount?.stops ?? const <DraftLevel>[])
+                            for (final l
+                                in d.amount?.stops ?? const <DraftLevel>[])
                               l,
                           ]
                         : null,
@@ -636,9 +650,8 @@ class LevelsEditor extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(tProvider);
-    void setAt(int i, DraftLevel Function(DraftLevel l) f) => onChanged([
-      for (final (j, l) in levels.indexed) j == i ? f(l) : l,
-    ]);
+    void setAt(int i, DraftLevel Function(DraftLevel l) f) =>
+        onChanged([for (final (j, l) in levels.indexed) j == i ? f(l) : l]);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: Space.xs,
@@ -746,7 +759,9 @@ class _BranchLevels extends ConsumerWidget {
         if (open)
           for (final b in branches)
             () {
-              final own = d.branches.where((x) => x.branchId == b.id).firstOrNull;
+              final own = d.branches
+                  .where((x) => x.branchId == b.id)
+                  .firstOrNull;
               return Column(
                 key: ValueKey('choice-branch-${b.id}'),
                 crossAxisAlignment: CrossAxisAlignment.stretch,

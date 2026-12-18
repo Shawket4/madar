@@ -96,7 +96,11 @@ const Duration choicePreviewDelay = Duration(milliseconds: 400);
 
 /// The preview of the draft as it stands.
 class ChoicePreviewState {
-  const ChoicePreviewState({this.data, this.loading = false, this.failed = false});
+  const ChoicePreviewState({
+    this.data,
+    this.loading = false,
+    this.failed = false,
+  });
 
   final PreviewData? data;
   final bool loading;
@@ -130,10 +134,7 @@ class ChoicePreviewController extends Notifier<ChoicePreviewState> {
       final out = await ref
           .read(apiProvider)
           .menu
-          .previewChoice(
-            lang: lang,
-            body: ChoiceDoc.fromJson(draft.toJson()),
-          );
+          .previewChoice(lang: lang, body: ChoiceDoc.fromJson(draft.toJson()));
       if (!ref.mounted || seq != _seq) return;
       state = ChoicePreviewState(
         data: PreviewData.fromJson(out.toJson().cast<String, Object?>()),
@@ -264,18 +265,12 @@ class ChoiceEditorController extends Notifier<ChoiceEditorState> {
       final empty = ChoiceDraft.empty(
         DraftKind.list,
         ownerItemId: key.isPrivate ? item : null,
-      ).copyWith(
-        usedOn: [if (item != null) DraftUsedOn(itemId: item)],
-      );
+      ).copyWith(usedOn: [if (item != null) DraftUsedOn(itemId: item)]);
       // The first preview carries the problems of the empty form (a name is
       // required), so Next is blocked from the start.
       unawaited(Future.microtask(_preview));
       // A new choice has typed nothing yet: its base is the empty document.
-      return ChoiceEditorState(
-        loading: false,
-        base: empty,
-        draft: empty,
-      );
+      return ChoiceEditorState(loading: false, base: empty, draft: empty);
     }
     unawaited(Future.microtask(load));
     return const ChoiceEditorState();
@@ -332,8 +327,7 @@ class ChoiceEditorController extends Notifier<ChoiceEditorState> {
   List<DraftStep> steps() {
     final features = ref.read(planFeaturesProvider);
     final inventory = features == null || features.contains('inventory');
-    return state.draft?.steps(inventory: inventory) ??
-        const [DraftStep.kind];
+    return state.draft?.steps(inventory: inventory) ?? const [DraftStep.kind];
   }
 
   void goTo(DraftStep step) =>
@@ -392,7 +386,12 @@ class ChoiceEditorController extends Notifier<ChoiceEditorState> {
           MenuPaths.choiceTemplates,
         ]);
       if (!ref.mounted) return true;
-      state = state.copyWith(saving: false, saved: saved, base: saved, draft: saved);
+      state = state.copyWith(
+        saving: false,
+        saved: saved,
+        base: saved,
+        draft: saved,
+      );
       return true;
     } on Object catch (e) {
       if (!ref.mounted) return false;
