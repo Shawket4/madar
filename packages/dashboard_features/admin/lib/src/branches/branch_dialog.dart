@@ -367,7 +367,7 @@ class _BranchDialogState extends ConsumerState<BranchDialog> {
       _timezone == DashTimezoneSelect.inheritValue &&
       _branch?.timezoneOwn != null;
 
-  /// "Same as the business (<zone>)": the business's zone is the branch's own
+  /// `Same as the business (<zone>)`: the business's zone is the branch's own
   /// effective one when it follows it, else the organisation's when known.
   String _zoneInheritLabel(Translator t) {
     final b = _branch;
