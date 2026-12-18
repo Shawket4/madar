@@ -392,6 +392,7 @@ class StudioModifiersSection extends ConsumerWidget {
                           invalidate.studio(itemId);
                           return;
                         }
+                        if (!context.mounted) return;
                         final saved = await showGroupEditorDialog(
                           context,
                           orgId: org,

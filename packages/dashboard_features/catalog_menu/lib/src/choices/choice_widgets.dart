@@ -319,7 +319,7 @@ class ToggleNotifier extends Notifier<bool> {
 }
 
 final choiceToggleProvider = NotifierProvider.autoDispose
-    .family<ToggleNotifier, bool, String>((ref, name) => ToggleNotifier(false));
+    .family<ToggleNotifier, bool, String>((name) => ToggleNotifier(false));
 
 /// A header that opens and closes the part below it.
 class CollapseHeader extends ConsumerWidget {
@@ -356,5 +356,5 @@ class TextNotifier extends Notifier<String> {
 
 final choiceSearchProvider = NotifierProvider.autoDispose
     .family<TextNotifier, String, ChoiceEditorKey>(
-      (ref, key) => TextNotifier(),
+      (key) => TextNotifier(),
     );

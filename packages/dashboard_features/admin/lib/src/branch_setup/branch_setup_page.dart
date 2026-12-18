@@ -12,7 +12,7 @@ library;
 import 'dart:async';
 
 import 'package:collection/collection.dart';
-import 'package:dashboard_api/dashboard_api.dart' hide Column;
+import 'package:dashboard_api/dashboard_api.dart' hide Column, Problem;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/shell.dart' show DashLeaveGuard;
 import 'package:dashboard_kit/dashboard_kit.dart';

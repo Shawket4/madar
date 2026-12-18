@@ -49,7 +49,7 @@ void main() {
       // Opened from a drink: the templates are asked for that drink.
       expect(
         h.server.callsTo('/choice-templates').any(
-          (c) => c.query['item_id'] == studio.item('latte'),
+          (c) => c.query['item_id']?.contains(studio.item('latte')) ?? false,
         ),
         isTrue,
       );
