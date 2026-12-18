@@ -20,11 +20,6 @@ import 'package:madar/app/notifications.dart';
 import 'package:madar/app/push.dart';
 import 'package:rust_bridge/rust_bridge.dart';
 
-/// How often the outbox pill re-reads `syncStatus()` between the events
-/// that announce a change. A fire queued while offline announces nothing,
-/// and the pill is the one place the till admits what it has not sent.
-const Duration _pillBeat = Duration(seconds: 10);
-
 /// A device clock this far from the server's is worth a banner: chits and
 /// receipts start carrying times nobody recognises.
 const int _clockSkewBannerMinutes = 5;
@@ -102,90 +97,11 @@ final chromeProvider = NotifierProvider<ChromeNotifier, ChromeState>(
 );
 
 // ── The outbox pill's truth ────────────────────────────────────────────────
-
-/// What the top bar's pill says, reduced from the core's `syncStatus()`:
-/// the pill's four states with their count, plus the two facts the banners
-/// under the bar need (auth paused, clock skew).
-class OutboxSnapshot {
-  const OutboxSnapshot({
-    this.state = OutboxState.synced,
-    this.count = 0,
-    this.online = true,
-    this.authPaused = false,
-    this.clockSkewMinutes = 0,
-    this.freshnessBanner,
-  });
-
-  final OutboxState state;
-
-  /// Queued rows, or dead rows when [state] is stuck.
-  final int count;
-  final bool online;
-  final bool authPaused;
-  final int clockSkewMinutes;
-
-  /// The core's banner key for the local data's freshness, when it needs one.
-  final String? freshnessBanner;
-}
-
-/// Reads the outbox for the pill. Every signal that can move it triggers a
-/// re-read (a connectivity pulse, a realtime tick, a route change); the
-/// shell's own beat covers the queued op nothing announces.
-class OutboxNotifier extends Notifier<OutboxSnapshot> {
-  @override
-  OutboxSnapshot build() {
-    ref
-      ..listen(connectivityPulseProvider, (_, _) => unawaited(refresh()))
-      ..listen(ticketTickProvider, (_, _) => unawaited(refresh()))
-      ..listen(deliveryTickProvider, (_, _) => unawaited(refresh()))
-      ..listen(kitchenTickProvider, (_, _) => unawaited(refresh()))
-      ..listen(floorTickProvider, (_, _) => unawaited(refresh()))
-      ..listen(syncTickProvider, (_, _) => unawaited(refresh()))
-      ..listen(drawerTickProvider, (_, _) => unawaited(refresh()))
-      ..listen(shellProvider, (_, _) => unawaited(refresh()));
-    return const OutboxSnapshot();
-  }
-
-  Future<void> refresh() async {
-    final bridge = ref.read(bridgeProvider);
-    SyncStatusView status;
-    try {
-      status = bridge.syncStatus();
-    } on Object {
-      // A store hiccup leaves the last honest reading in place.
-      return;
-    }
-    final OutboxState pillState;
-    final int count;
-    // Refused work outranks everything: someone has to act. Offline is a
-    // supported mode, not an error, and the queued count rides on it.
-    if (status.deadOutbox > 0) {
-      pillState = OutboxState.stuck;
-      count = status.deadOutbox;
-    } else if (!status.online) {
-      pillState = OutboxState.offline;
-      count = status.pendingOutbox;
-    } else if (status.pendingOutbox > 0) {
-      pillState = OutboxState.queued;
-      count = status.pendingOutbox;
-    } else {
-      pillState = OutboxState.synced;
-      count = 0;
-    }
-    state = OutboxSnapshot(
-      state: pillState,
-      count: count,
-      online: status.online,
-      authPaused: status.authPaused,
-      clockSkewMinutes: bridge.clockSkewMinutes(),
-      freshnessBanner: status.freshness.banner,
-    );
-  }
-}
-
-final outboxProvider = NotifierProvider<OutboxNotifier, OutboxSnapshot>(
-  OutboxNotifier.new,
-);
+//
+// The pill, the avatar dot and the banners under the bar all read the till's
+// ONE connection state (`tillConnectionProvider`, app_core). The shell keeps
+// no copy and no timer of its own: the state re-reads the core on its own
+// beat and on every change the core announces.
 
 /// This device's code ("36B") for the top bar — a till is a person's
 /// session, not the device's, so the device names itself by its code. Null
@@ -269,7 +185,6 @@ class _RoleShellState extends ConsumerState<RoleShell> {
   AudioPlayer? _player;
   NotificationService? _notifications;
   PosPush? _fcm;
-  Timer? _pillBeatTimer;
 
   /// Bodies already visited, kept alive in the stack.
   final Map<_Tab, Widget> _bodies = {};
@@ -337,10 +252,6 @@ class _RoleShellState extends ConsumerState<RoleShell> {
       unawaited(push.start());
     }
     HardwareKeyboard.instance.addHandler(_onKey);
-    _pillBeatTimer = Timer.periodic(
-      _pillBeat,
-      (_) => unawaited(ref.read(outboxProvider.notifier).refresh()),
-    );
     // Post-frame: notifier writes during initState land mid-build. The
     // shared order truth (catalog, floor, open bills) is what the tabs and
     // their badges read, so it loads whichever tab is first; the teller's
@@ -353,14 +264,13 @@ class _RoleShellState extends ConsumerState<RoleShell> {
         unawaited(queue.loadOpenTickets());
         unawaited(queue.loadDeliveryOrders());
       }
-      unawaited(ref.read(outboxProvider.notifier).refresh());
+      ref.read(tillConnectionProvider.notifier).sample();
     });
   }
 
   @override
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_onKey);
-    _pillBeatTimer?.cancel();
     unawaited(_fcm?.dispose());
     final player = _player;
     if (player != null) unawaited(player.dispose());
@@ -665,7 +575,7 @@ class _RoleShellState extends ConsumerState<RoleShell> {
   /// story and the reconnect re-raises the request.
   void _onReauthRequest() {
     if (_reauthShowing || !mounted) return;
-    if (!ref.read(outboxProvider).online) return;
+    if (!ref.read(tillConnectionProvider).isOnline) return;
     _reauthShowing = true;
     unawaited(_handleAuthPaused().whenComplete(() => _reauthShowing = false));
   }
@@ -675,7 +585,7 @@ class _RoleShellState extends ConsumerState<RoleShell> {
     if (!mounted || outcome == null) return;
     switch (outcome) {
       case ReauthOutcome.resumed:
-        await ref.read(outboxProvider.notifier).refresh();
+        ref.read(tillConnectionProvider.notifier).sample();
         ref
             .read(chromeProvider.notifier)
             .showToast(
@@ -858,7 +768,21 @@ class _RoleShellState extends ConsumerState<RoleShell> {
       ),
     );
     final queueBadge = ref.watch(incomingProvider.select((s) => s.queueBadge));
-    final outbox = ref.watch(outboxProvider);
+    final pill = ref.watch(
+      tillConnectionProvider.select(
+        (c) => (c.pill, c.pillCount, c.pillWordKey),
+      ),
+    );
+    final online = ref.watch(tillConnectionProvider.select((c) => c.isOnline));
+    final authPaused = ref.watch(
+      tillConnectionProvider.select((c) => c.authPaused),
+    );
+    final clockSkewMinutes = ref.watch(
+      tillConnectionProvider.select((c) => c.clockSkewMinutes),
+    );
+    final freshnessBanner = ref.watch(
+      tillConnectionProvider.select((c) => c.freshnessBanner),
+    );
     final deviceCode = ref.watch(deviceCodeProvider);
     final colors = context.madarColors;
     final layout = context.madarLayout;
@@ -867,17 +791,13 @@ class _RoleShellState extends ConsumerState<RoleShell> {
     final person = MadarPerson(
       name: name,
       initial: name.isEmpty ? '·' : name.characters.first.toUpperCase(),
-      online: outbox.online,
+      online: online,
     );
-    final pillWord = switch (outbox.state) {
-      OutboxState.synced => bridge.tr(key: 'chrome.online'),
-      OutboxState.queued => bridge.tr(key: 'chrome.queued'),
-      OutboxState.offline => bridge.tr(key: 'chrome.offline'),
-      OutboxState.stuck => bridge.tr(key: 'chrome.stuck'),
-    };
+    final (pillState, pillCount, pillWordKey) = pill;
+    final pillWord = bridge.tr(key: pillWordKey);
 
     final banners = <Widget>[
-      if (outbox.authPaused)
+      if (authPaused)
         NoticeBanner(
           text: bridge.tr(key: 'chrome.auth_paused'),
           icon: 'lock',
@@ -887,12 +807,12 @@ class _RoleShellState extends ConsumerState<RoleShell> {
             style: MadarType.label.copyWith(color: colors.warning),
           ),
         ),
-      if (outbox.clockSkewMinutes.abs() >= _clockSkewBannerMinutes)
+      if (clockSkewMinutes.abs() >= _clockSkewBannerMinutes)
         NoticeBanner(
           text: bridge.tr(key: 'chrome.clock_skew'),
           icon: 'clock',
         ),
-      if (outbox.freshnessBanner case final key?)
+      if (freshnessBanner case final key?)
         FreshnessBanner(text: bridge.tr(key: key)),
     ];
 
@@ -973,9 +893,9 @@ class _RoleShellState extends ConsumerState<RoleShell> {
             title: _branchName(bridge, session),
             subtitle: deviceCode,
             pill: MadarOutboxPill(
-              state: outbox.state,
+              state: pillState,
               label: pillWord,
-              count: outbox.count,
+              count: pillCount,
               onTap: () => _openOwned(_OwnedPage.sync),
             ),
           ),
@@ -1025,7 +945,7 @@ class _PersonSheet extends ConsumerWidget {
     final colors = context.madarColors;
     final bridge = ref.bridge;
     final session = ref.watch(shellProvider.select((s) => s.session));
-    final online = ref.watch(outboxProvider.select((s) => s.online));
+    final online = ref.watch(tillConnectionProvider.select((c) => c.isOnline));
     final tillOpen = ref.watch(shellProvider.select((s) => s.tillOpen));
     final name = session?.displayName ?? '';
     final role = session?.role ?? '';

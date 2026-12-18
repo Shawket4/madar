@@ -179,6 +179,9 @@ class TillConnectionNotifier extends Notifier<TillConnection> {
   /// background): say "checking" until a fresh check answers.
   void markStale() {
     _evidence = false;
+    // Unknown only while a check will answer: without the app's checker (a
+    // test) the core's last answer stands rather than "checking" for ever.
+    _expected = _checker != null;
     sample();
     requestCheck(force: true);
   }
@@ -324,8 +327,11 @@ class TillConnectionNotifier extends Notifier<TillConnection> {
       problem = ConnectionProblem.none;
     }
 
+    // Only an answer backed by evidence is "known": the core's cold
+    // offline-until-proven flag at boot is not news, and coming online from
+    // it is no reconnect.
     var reconnects = prev.reconnects;
-    if (server != ServerReach.unknown) {
+    if (server != ServerReach.unknown && _evidence) {
       if (server == ServerReach.online &&
           _lastKnown == ServerReach.offline &&
           !atBuild) {
