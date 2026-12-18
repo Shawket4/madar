@@ -1526,10 +1526,12 @@ class _MadarAmountFieldState extends State<MadarAmountField>
 
 /// Typed major-unit text to minor units. Tolerates whatever a keyboard hands
 /// over — grouping marks, a stray currency glyph — by keeping only digits and
-/// the decimal point.
+/// the decimal point (a lone comma is one: [MadarDigitsFormatter.commaAsDecimal]).
 int textToMinor(String s) {
   final cleaned = String.fromCharCodes(
-    s.codeUnits.where((u) => (u >= 0x30 && u <= 0x39) || u == 0x2E),
+    MadarDigitsFormatter.commaAsDecimal(
+      s,
+    ).codeUnits.where((u) => (u >= 0x30 && u <= 0x39) || u == 0x2E),
   );
   final major = double.tryParse(cleaned) ?? 0;
   return (major * 100).round();

@@ -211,7 +211,8 @@ class MadarDigitsFormatter extends TextInputFormatter {
     this.letters = false,
   });
 
-  /// Accept one decimal separator (`.` or `٫`, folded to `.`).
+  /// Accept one decimal separator (`.` or `٫`, folded to `.`; a lone `,` is
+  /// one too, see [commaAsDecimal]).
   final bool decimal;
 
   /// Extra characters this field accepts beyond digits.
@@ -245,12 +246,24 @@ class MadarDigitsFormatter extends TextInputFormatter {
     return out.toString();
   }
 
+  /// A comma in a typed figure. The decimal key of a comma-locale keypad (an
+  /// Android decimal pad, a Windows numpad) types `,`, and dropping it read
+  /// "12,50" as 1,250.00. Beside a point every comma is grouping and goes;
+  /// alone, one comma is the decimal point; several are grouping.
+  static String commaAsDecimal(String s) {
+    final commas = ','.allMatches(s).length;
+    if (commas == 0) return s;
+    if (commas > 1 || s.contains('.')) return s.replaceAll(',', '');
+    return s.replaceFirst(',', '.');
+  }
+
   @override
   TextEditingValue formatEditUpdate(
     TextEditingValue oldValue,
     TextEditingValue newValue,
   ) {
-    final folded = foldDigits(newValue.text);
+    final digits = foldDigits(newValue.text);
+    final folded = decimal ? commaAsDecimal(digits) : digits;
     final kept = StringBuffer();
     var seenSeparator = false;
     for (final rune in folded.runes) {

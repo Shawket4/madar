@@ -360,9 +360,14 @@ class _FakeBridge implements MadarBridge {
     this.fullyRefunded = false,
     this.refunded = true,
     this.blind = false,
+    this.refundLines = false,
   });
 
   final bool online;
+
+  /// `refundableLines` answers one Latte line (two units, EGP 65.00 each);
+  /// off, the sheet reads no lines (a money-only refund).
+  final bool refundLines;
 
   /// The signed-in person does not hold `till.cash_spot_check`.
   final bool blind;
@@ -437,6 +442,17 @@ class _FakeBridge implements MadarBridge {
           (a[#serviceMinor] as int) +
           (a[#deliveryMinor] as int);
       return (a[#taxMinor] as int) > 0 && a[#totalMinor] == before;
+    }
+    if (name == #refundableLines && refundLines) {
+      return Future<List<RefundableLineView>>.value(const [
+        RefundableLineView(
+          orderItemId: 'li-latte',
+          name: 'Latte',
+          soldQty: 2,
+          refundableQty: 2,
+          unitShareMinor: 6500,
+        ),
+      ]);
     }
     if (name == #refundMethodPlan) {
       final method = invocation.namedArguments[#orderPaymentMethod] as String;
@@ -1057,6 +1073,40 @@ void main() {
       find.widgetWithText(MadarButton, 'Refund'),
     );
     expect(refund.enabled, isTrue);
+  });
+
+  // TILL-U7: un-picking every line put nothing back — the amount stayed at
+  // the last sum, and a money-only refund then silently used it.
+  testWidgets('un-picking every refund line puts back what is left', (
+    tester,
+  ) async {
+    await _shoot(
+      tester,
+      screen: const OrderHistoryScreen(),
+      bridge: _FakeBridge(refundLines: true),
+      size: _ipad,
+      theme: MadarTheme.light(),
+      name: 'ipad-refund-unpick',
+      then: (t) => _open(t, 1042),
+    );
+    final refund = find.widgetWithText(MadarButton, 'Refund');
+    await tester.ensureVisible(refund);
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(refund);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    int? amount() => tester
+        .widget<MadarAmountField>(find.byType(MadarAmountField))
+        .amountMinor;
+    MadarStepper stepper() =>
+        tester.widget<MadarStepper>(find.byType(MadarStepper));
+    expect(amount(), 19000, reason: 'opens on what is left');
+    stepper().onChanged(1);
+    await tester.pump();
+    expect(amount(), 6500, reason: 'follows the picked Latte');
+    stepper().onChanged(0);
+    await tester.pump();
+    expect(amount(), 19000, reason: 'nothing picked: what is left again');
   });
 
   testWidgets('a sale refunded in full earns no points', (tester) async {

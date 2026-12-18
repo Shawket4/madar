@@ -1014,3 +1014,45 @@ fn a_sale_from_the_feed_decodes_without_its_stock_snapshot() {
     let full = views::decode_order_full(&v).expect("a feed row decodes");
     assert_eq!((full.items.len(), full.items[0].quantity), (1, 2));
 }
+
+/// SYNC-U6-till: a till restored from an old copy (or two cloned tills) reuses
+/// a receipt number. When the OLD sale's server row reaches the till by the
+/// feed before the NEW sale acks, the new sale's pending row used to be folded
+/// into it by `order_ref` (its queued op re-pointed, its cash gone from the
+/// drawer). Two different client keys are two sales: the receipt number joins
+/// rows only when one side has no key.
+#[test]
+fn a_reused_receipt_number_never_folds_a_pending_sale_into_another() {
+    let store = Store::open("").unwrap();
+    open_till(&store, 0);
+    sell(&store, "k-new", 700); // order_ref REF-k-new, queued
+    let mut old = server_order("srv-old", Some("k-old"), 300);
+    old["order_ref"] = json!("REF-k-new");
+    feed_full(&store, &[(T_ORDER, old.clone(), 90)]).unwrap();
+    assert_eq!(order_rows(&store), 2, "two sales, two rows");
+    let held_by: String = store
+        .with_conn(|c| Ok(c.query_row("SELECT entity_id FROM outbox WHERE id='k-new'", [], |r| r.get(0))?))
+        .unwrap();
+    assert_eq!(held_by, "k-new", "the new sale's op still holds its own row");
+    assert_eq!(expected(&store), 1_000, "both sales in the drawer");
+    // The new sale acks (the server booked it under a suffixed number) and
+    // the feed confirms both: still two rows, each its own.
+    ack(&store, "k-new", Some({
+        let mut v = server_order("srv-new", Some("k-new"), 700);
+        v["order_ref"] = json!("REF-k-new-2");
+        v
+    }));
+    let mut new = server_order("srv-new", Some("k-new"), 700);
+    new["order_ref"] = json!("REF-k-new-2");
+    feed_full(&store, &[(T_ORDER, old, 90), (T_ORDER, new, 91)]).unwrap();
+    assert_eq!(order_rows(&store), 2);
+    let keys: Vec<(String, Option<String>)> = store
+        .with_conn(|c| {
+            let mut st = c.prepare("SELECT okey, server_id FROM ledger_orders ORDER BY okey")?;
+            let v = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<Vec<_>, _>>()?;
+            Ok(v)
+        })
+        .unwrap();
+    assert_eq!(keys, vec![("k-new".into(), Some("srv-new".into())), ("k-old".into(), Some("srv-old".into()))]);
+    assert_eq!(expected(&store), 1_000);
+}

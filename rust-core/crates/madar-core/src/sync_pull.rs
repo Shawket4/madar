@@ -325,6 +325,9 @@ pub(crate) const K_LAST_FULL: &str = "sync:last_full_at:";
 /// The types the branch's last complete snapshot listed (a mirror built from a
 /// type the server does not send yet must not overwrite the legacy fetch).
 pub(crate) const K_TYPES: &str = "sync:types:";
+/// `[[type, id], …]` rows whose local data was kept over a newer server
+/// version while an op held them (A3), per branch: healed once unheld.
+const K_HEAL: &str = "sync:heal:";
 /// The ledger retention (hours) the server last advertised for this branch
 /// (sync protocol v2, `ledger_retention_hours`). Absent = the server has not
 /// said (an older server, or one that answers v1 only).
@@ -665,6 +668,12 @@ pub(crate) fn upsert_row(
                 "UPDATE sync_rows SET seq=?4, srv_seq=NULL, srv_data=NULL WHERE branch_id=?1 AND type=?2 AND id=?3",
                 rusqlite::params![branch, ty, id, seq],
             )?;
+            // The checksum is `id:seq`, so with the server's seq taken the
+            // kept data would never be compared again (SYNC-U4): remember
+            // the row, and heal it once its op is gone (`release_held_over`).
+            if !is_ledger(ty) {
+                note_held_over(tx, branch, ty, id)?;
+            }
         }
         return Ok(false);
     }
@@ -676,6 +685,55 @@ pub(crate) fn upsert_row(
     .execute(rusqlite::params![ty, id, branch, seq, data.to_string()])?;
     mirror_local(tx, ty, id, Some(data))?;
     Ok(true)
+}
+
+fn held_over(tx: &rusqlite::Connection, branch: &str) -> CoreResult<Vec<(String, String)>> {
+    use rusqlite::OptionalExtension;
+    let raw: Option<String> = tx
+        .query_row("SELECT v FROM kv WHERE k=?1", [format!("{K_HEAL}{branch}")], |r| r.get(0))
+        .optional()?;
+    Ok(raw.and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default())
+}
+
+fn save_held_over(tx: &rusqlite::Connection, branch: &str, rows: &[(String, String)]) -> CoreResult<()> {
+    let k = format!("{K_HEAL}{branch}");
+    if rows.is_empty() {
+        tx.execute("DELETE FROM kv WHERE k=?1", [k])?;
+        return Ok(());
+    }
+    put_kv(tx, &k, &serde_json::to_string(rows)?)
+}
+
+fn note_held_over(tx: &rusqlite::Connection, branch: &str, ty: &str, id: &str) -> CoreResult<()> {
+    let mut rows = held_over(tx, branch)?;
+    if !rows.iter().any(|(t, i)| t == ty && i == id) {
+        rows.push((ty.to_string(), id.to_string()));
+        save_held_over(tx, branch, &rows)?;
+    }
+    Ok(())
+}
+
+/// Rows kept local over the server's version whose op has left the queue
+/// (acked, discarded) drop back to seq 0: this pull's checksum then differs
+/// and the type is re-fetched ONCE, landing the server's version (SYNC-U4).
+/// A row still held stays remembered, so nothing re-fetches over and over
+/// while its op waits (or sits dead).
+fn release_held_over(tx: &rusqlite::Connection, branch: &str, is_prot: &dyn Fn(&str, &str) -> bool) -> CoreResult<()> {
+    let rows = held_over(tx, branch)?;
+    if rows.is_empty() {
+        return Ok(());
+    }
+    let (still, freed): (Vec<_>, Vec<_>) = rows.into_iter().partition(|(t, i)| is_prot(t, i));
+    if freed.is_empty() {
+        return Ok(());
+    }
+    for (ty, id) in &freed {
+        tx.execute(
+            "UPDATE sync_rows SET seq=0 WHERE branch_id=?1 AND type=?2 AND id=?3",
+            rusqlite::params![branch, ty, id],
+        )?;
+    }
+    save_held_over(tx, branch, &still)
 }
 
 /// A feed type that is ALSO kept in a typed local table gets written there in
@@ -813,6 +871,7 @@ pub(crate) fn apply_page_with(
     store.with_tx_touch(|tx, touched| {
         let mut n = 0u32;
         let is_prot = |ty: &str, id: &str| protected.contains(&(ty.to_string(), id.to_string()));
+        release_held_over(tx, branch, &is_prot)?;
         let next = resp.next.flatten();
         let types = resp.types.clone().unwrap_or_default();
         let stream_window_from = stream_window(tx, branch)?;
@@ -2314,6 +2373,43 @@ mod tests {
         apply_page(&store, B, &incr(21, vec![change(21, "open_ticket", "t1", "upsert", 9)]), &prot, true).unwrap();
         let (seq, data) = row(&store, "open_ticket", "t1").unwrap();
         assert_eq!((seq, data["v"].as_i64()), (21, Some(1)));
+    }
+
+    /// SYNC-U4: a protected row keeps its local data and takes the server's
+    /// seq, and the checksum is `id:seq`, so once its op left the queue the
+    /// till never saw the server's (different) version until the row changed
+    /// again. Now the first pull after the op is gone makes the checksum
+    /// differ, and the type's re-fetch lands the server's version. While the
+    /// op is still queued (or dead) nothing re-fetches over and over.
+    #[test]
+    fn a_protected_row_heals_once_its_op_is_gone() {
+        let store = Store::open("").unwrap();
+        let ty = vec!["customer".to_string()];
+        let server: Checksums =
+            [("customer".to_string(), TypeChecksum { count: 1, checksum: checksum_of(&[(uid("c1"), 21)]) })].into();
+        apply_page(&store, B, &incr(3, vec![change(3, "customer", "c1", "upsert", 1)]), &Protected::new(), true).unwrap();
+        let mut prot = Protected::new();
+        prot.insert(("customer".into(), uid("c1")));
+        // The server's version (merged elsewhere: v 9) while the op is queued.
+        apply_page(&store, B, &incr(21, vec![change(21, "customer", "c1", "upsert", 9)]), &prot, true).unwrap();
+        assert_eq!(row(&store, "customer", "c1").unwrap().1["v"], 1, "local data kept while protected");
+        apply_page(&store, B, &incr(22, vec![]), &prot, true).unwrap();
+        assert!(
+            mismatched_types(&server, &local_checksums(&store, B, &ty)).is_empty(),
+            "no re-fetch loop while the op is still queued"
+        );
+        // The op leaves the queue; the next pull brings nothing for the row.
+        apply_page(&store, B, &incr(23, vec![]), &Protected::new(), true).unwrap();
+        let mismatch = mismatched_types(&server, &local_checksums(&store, B, &ty));
+        assert_eq!(mismatch, ty, "the checksum now asks for the server's version");
+        let fix = full(&["customer"], vec![("customer", serde_json::json!({"id": "c1", "seq": 21, "v": 9}))], 23);
+        apply_page(&store, B, &fix, &Protected::new(), false).unwrap();
+        let (seq, data) = row(&store, "customer", "c1").unwrap();
+        assert_eq!((seq, data["v"].as_i64()), (21, Some(9)), "healed to the server's version");
+        assert!(mismatched_types(&server, &local_checksums(&store, B, &ty)).is_empty());
+        // Healed once: the next pull does not ask again.
+        apply_page(&store, B, &incr(24, vec![]), &Protected::new(), true).unwrap();
+        assert!(mismatched_types(&server, &local_checksums(&store, B, &ty)).is_empty());
     }
 
     #[test]
