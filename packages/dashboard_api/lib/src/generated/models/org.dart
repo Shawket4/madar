@@ -10,6 +10,7 @@ class Org {
     this.brandCardImage,
     this.brandForeground,
     this.brandLogoIsMark,
+    this.chargeChannelPrices,
     required this.currencyCode,
     required this.customBranding,
     required this.id,
@@ -51,6 +52,10 @@ class Org {
     brandLogoIsMark: decBoolN(
       json['brand_logo_is_mark'],
       'Org.brand_logo_is_mark',
+    ),
+    chargeChannelPrices: decBoolN(
+      json['charge_channel_prices'],
+      'Org.charge_channel_prices',
     ),
     currencyCode: decString(json['currency_code'], 'Org.currency_code'),
     customBranding: decBool(json['custom_branding'], 'Org.custom_branding'),
@@ -112,6 +117,10 @@ class Org {
   /// True when the logo is a shape on transparency, so a card may repaint it
   /// for contrast (`branding::is_mark`). NULL until it has been looked at.
   final bool? brandLogoIsMark;
+
+  /// Charge the prices set per channel online (D7): branch_channel > branch
+  /// > channel > catalogue. Off by default. Tills never read it. Additive.
+  final bool? chargeChannelPrices;
 
   final String currencyCode;
 
@@ -198,6 +207,9 @@ class Org {
       'brand_foreground': brandForeground,
     if (brandLogoIsMark != null || explicitNulls.contains('brand_logo_is_mark'))
       'brand_logo_is_mark': brandLogoIsMark,
+    if (chargeChannelPrices != null ||
+        explicitNulls.contains('charge_channel_prices'))
+      'charge_channel_prices': chargeChannelPrices,
     'currency_code': currencyCode,
     'custom_branding': customBranding,
     'id': id,

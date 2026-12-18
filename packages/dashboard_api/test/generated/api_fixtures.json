@@ -475,6 +475,15 @@
      "a": 1
     },
     "addon_type": "text",
+    "dose_decimals": 7,
+    "dose_ticks": 7,
+    "dose_unit": "text",
+    "dose_unit_ar": "text",
+    "group_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "group_name": "text",
+    "group_name_translations": {
+     "a": 1
+    },
     "quantity_sold": 7,
     "revenue": 7
    }
@@ -3058,6 +3067,7 @@
    "brand_card_image": "text",
    "brand_foreground": "text",
    "brand_logo_is_mark": true,
+   "charge_channel_prices": true,
    "currency_code": "text",
    "custom_branding": true,
    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -6649,6 +6659,7 @@
    "brand_card_image": "text",
    "brand_foreground": "text",
    "brand_logo_is_mark": true,
+   "charge_channel_prices": true,
    "currency_code": "text",
    "custom_branding": true,
    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -9368,6 +9379,7 @@
     "brand_card_image": "text",
     "brand_foreground": "text",
     "brand_logo_is_mark": true,
+    "charge_channel_prices": true,
     "currency_code": "text",
     "custom_branding": true,
     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -12806,6 +12818,7 @@
     "brand_card_image": "text",
     "brand_foreground": "text",
     "brand_logo_is_mark": true,
+    "charge_channel_prices": true,
     "currency_code": "text",
     "custom_branding": true,
     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -17304,6 +17317,7 @@
    "brand_card_image": "text",
    "brand_foreground": "text",
    "brand_logo_is_mark": true,
+   "charge_channel_prices": true,
    "currency_code": "text",
    "custom_branding": true,
    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -17513,6 +17527,7 @@
    "brand_card_image": "text",
    "brand_foreground": "text",
    "brand_logo_is_mark": true,
+   "charge_channel_prices": true,
    "currency_code": "text",
    "custom_branding": true,
    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -17545,6 +17560,7 @@
    "brand_card_image": "text",
    "brand_foreground": "text",
    "brand_logo_is_mark": true,
+   "charge_channel_prices": true,
    "currency_code": "text",
    "custom_branding": true,
    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -18267,6 +18283,15 @@
     "a": 1
    },
    "addon_type": "text",
+   "dose_decimals": 7,
+   "dose_ticks": 7,
+   "dose_unit": "text",
+   "dose_unit_ar": "text",
+   "group_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "group_name": "text",
+   "group_name_translations": {
+    "a": 1
+   },
    "quantity_sold": 7,
    "revenue": 7
   },
@@ -28085,6 +28110,7 @@
    "brand_card_image": "text",
    "brand_foreground": "text",
    "brand_logo_is_mark": true,
+   "charge_channel_prices": true,
    "currency_code": "text",
    "custom_branding": true,
    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -29713,6 +29739,7 @@
     "brand_card_image": "text",
     "brand_foreground": "text",
     "brand_logo_is_mark": true,
+    "charge_channel_prices": true,
     "currency_code": "text",
     "custom_branding": true,
     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -34783,6 +34810,7 @@
    "size_label": "text"
   },
   "UpdateOrgRequest": {
+   "charge_channel_prices": true,
    "currency_code": "text",
    "custom_branding": true,
    "is_active": true,

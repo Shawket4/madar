@@ -21,6 +21,62 @@ pub struct AddonSalesRow {
     pub addon_name_translations: serde_json::Value,
     #[serde(rename = "addon_type")]
     pub addon_type: String,
+    /// DOSE rows only: the group's decimals (a tick is 10^-decimals of the unit).
+    #[serde(
+        rename = "dose_decimals",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub dose_decimals: Option<Option<i32>>,
+    /// DOSE rows only: the total amount dialled over every unit sold, in the group's ticks (amount x 10^`dose_decimals`). Every amount of one dose option merges into one row.
+    #[serde(
+        rename = "dose_ticks",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub dose_ticks: Option<Option<i64>>,
+    /// DOSE rows only: the group's unit word (\"g\", \"ml\").
+    #[serde(
+        rename = "dose_unit",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub dose_unit: Option<Option<String>>,
+    /// DOSE rows only: the unit's Arabic word, when the group sets one.
+    #[serde(
+        rename = "dose_unit_ar",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub dose_unit_ar: Option<Option<String>>,
+    /// The choice (modifier group) the row was sold under: the group recorded on the sale, else the option's current group. Null for an option deleted before choices were recorded: the row stays name-only.
+    #[serde(
+        rename = "group_id",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub group_id: Option<Option<uuid::Uuid>>,
+    /// That group's current name.
+    #[serde(
+        rename = "group_name",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub group_name: Option<Option<String>>,
+    /// That group's current name in each language.
+    #[serde(
+        rename = "group_name_translations",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub group_name_translations: Option<Option<serde_json::Value>>,
     /// How many were sold, per unit: a line of 3 lattes with the add-on once counts 3 (each add-on row × its line's quantity), like `revenue`.
     #[serde(rename = "quantity_sold")]
     pub quantity_sold: i64,
@@ -42,6 +98,13 @@ impl AddonSalesRow {
             addon_name,
             addon_name_translations,
             addon_type,
+            dose_decimals: None,
+            dose_ticks: None,
+            dose_unit: None,
+            dose_unit_ar: None,
+            group_id: None,
+            group_name: None,
+            group_name_translations: None,
             quantity_sold,
             revenue,
         }
