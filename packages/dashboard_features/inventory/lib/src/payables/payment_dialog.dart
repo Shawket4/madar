@@ -16,6 +16,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../shared/inventory_data.dart';
+import 'doc_form.dart' show DialogRefusal, branchTagOptions, defaultBranchTag, isOrgWide;
 import 'payables_data.dart';
 import 'payables_format.dart';
 import 'payables_logic.dart';
@@ -60,6 +61,20 @@ class _PaymentDialogState extends ConsumerState<PaymentDialog> {
   String _reference = '';
   final Map<String, int> _edits = {};
   bool _busy = false;
+  String? _refusal;
+  bool _branchPicked = false;
+
+  /// The branch in force: the person's pick, else the default for them.
+  String? _effBranch() {
+    if (_branchPicked) return _branchId;
+    return defaultBranchTag(
+      orgWide: isOrgWide(ref.read(authzProvider)),
+      scopeBranchId: ref.read(currentScopeProvider).branchId,
+      branchIds: [
+        for (final b in ref.read(activeBranchesProvider) ?? const []) b.id,
+      ],
+    );
+  }
 
   List<OpenLine> _open(List<dynamic> groups) => [
     for (final g in groups)
@@ -100,7 +115,7 @@ class _PaymentDialogState extends ConsumerState<PaymentDialog> {
           supplierId: sid,
           method: _method,
           amount: amount,
-          branchId: _method == PaymentMethod.tillCash ? null : _branchId,
+          branchId: _effBranch(),
           tillId: _method == PaymentMethod.tillCash ? _tillId : null,
           paidOn: date,
           reference: _reference.trim().isEmpty ? null : _reference.trim(),
@@ -123,7 +138,10 @@ class _PaymentDialogState extends ConsumerState<PaymentDialog> {
       Navigator.of(context).pop(true);
     } on Object catch (e) {
       if (!mounted) return;
-      setState(() => _busy = false);
+      setState(() {
+        _busy = false;
+        _refusal = errorMessage(e, t);
+      });
       DashToast.error(context, errorMessage(e, t));
     }
   }
@@ -156,8 +174,8 @@ class _PaymentDialogState extends ConsumerState<PaymentDialog> {
     final amount = _amount ?? 0;
     final auto = autoAllocate(lines, amount);
     final prev = withEdits(auto, amount, _edits);
-    final tills = _method == PaymentMethod.tillCash && _branchId != null
-        ? ref.watch(payablesOpenTillsProvider(_branchId!))
+    final tills = _method == PaymentMethod.tillCash && _effBranch() != null
+        ? ref.watch(payablesOpenTillsProvider(_effBranch()!))
         : null;
     final ready =
         sid != null &&
@@ -223,26 +241,28 @@ class _PaymentDialogState extends ConsumerState<PaymentDialog> {
               ),
             ],
           ),
-          if (_method == PaymentMethod.tillCash) ...[
-            Row(
+          Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: Space.md,
               children: [
                 Expanded(
-                  child: DashSelectField<String>(
+                  child: DashSelectField<String?>(
                     key: const ValueKey('pay-branch'),
                     label: t('payables.field.branch'),
-                    options: [
-                      for (final b in branches)
-                        DashOption(value: b.id, label: b.name),
-                    ],
-                    value: _branchId,
+                    options: branchTagOptions(
+                      t,
+                      branches,
+                      orgWide: isOrgWide(ref.watch(authzProvider)),
+                    ),
+                    value: _effBranch(),
                     onChanged: (v) => setState(() {
                       _branchId = v;
+                      _branchPicked = true;
                       _tillId = null;
                     }),
                   ),
                 ),
+                if (_method == PaymentMethod.tillCash)
                 Expanded(
                   child: DashSelectField<String>(
                     key: const ValueKey('pay-till'),
@@ -266,11 +286,11 @@ class _PaymentDialogState extends ConsumerState<PaymentDialog> {
                 ),
               ],
             ),
+          if (_method == PaymentMethod.tillCash)
             Text(
               t('payables.pay.tillPostsNow'),
               style: DashType.small.copyWith(color: c.textSecondary),
             ),
-          ],
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: Space.md,
@@ -310,6 +330,7 @@ class _PaymentDialogState extends ConsumerState<PaymentDialog> {
                 }
               }),
             ),
+          DialogRefusal(_refusal),
           if (!posts)
             Text(
               t('payables.pay.recordOnly'),

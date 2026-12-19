@@ -53,6 +53,8 @@ class _BillDialogState extends ConsumerState<BillDialog> {
   late String _date;
   final List<DocLineDraft> _lines = [];
   bool _busy = false;
+  String? _refusal;
+  bool _branchPicked = false;
   bool _filled = false;
 
   bool get _editing => widget.doc != null;
@@ -64,18 +66,30 @@ class _BillDialogState extends ConsumerState<BillDialog> {
     if (d == null) {
       _date = today;
       _lines.add(DocLineDraft());
-      // A person who works at one branch tags it.
-      _branchId = ref.read(currentScopeProvider).branchId;
       return;
     }
     _supplierId = d.supplierId;
     _branchId = d.branchId;
+    _branchPicked = true;
     _number = d.supplierNumber ?? '';
     _note = d.note ?? '';
     _termId = d.paymentTermId;
     _date = d.docDate;
     _lines.addAll([for (final l in d.lines) DocLineDraft.from(l)]);
     if (_lines.isEmpty) _lines.add(DocLineDraft());
+  }
+
+
+  /// The branch tag in force: the person's pick, else the default for them.
+  String? _effBranch() {
+    if (_branchPicked) return _branchId;
+    return defaultBranchTag(
+      orgWide: isOrgWide(ref.read(authzProvider)),
+      scopeBranchId: ref.read(currentScopeProvider).branchId,
+      branchIds: [
+        for (final b in ref.read(activeBranchesProvider) ?? const []) b.id,
+      ],
+    );
   }
 
   bool get _valid =>
@@ -101,14 +115,14 @@ class _BillDialogState extends ConsumerState<BillDialog> {
           id: widget.doc!.id,
           body: UpdateSupplierDoc(
             supplierId: _supplierId,
-            branchId: _branchId,
+            branchId: _effBranch(),
             supplierNumber: _number.trim().isEmpty ? null : _number.trim(),
             docDate: _date,
             paymentTermId: _termId,
             lines: lines,
             note: _note.trim().isEmpty ? null : _note.trim(),
             explicitNulls: {
-              if (_branchId == null) 'branch_id',
+              if (_effBranch() == null) 'branch_id',
               if (_termId == null) 'payment_term_id',
               if (_number.trim().isEmpty) 'supplier_number',
               if (_note.trim().isEmpty) 'note',
@@ -119,7 +133,7 @@ class _BillDialogState extends ConsumerState<BillDialog> {
         final act = {
           'org': widget.orgId,
           'supplier': _supplierId,
-          'branch': _branchId,
+          'branch': _effBranch(),
           'number': _number.trim(),
           'date': _date,
           'term': _termId,
@@ -140,7 +154,7 @@ class _BillDialogState extends ConsumerState<BillDialog> {
           body: CreateSupplierDoc(
             kind: DocKind.bill,
             supplierId: _supplierId!,
-            branchId: _branchId,
+            branchId: _effBranch(),
             supplierNumber: _number.trim().isEmpty ? null : _number.trim(),
             docDate: _date,
             paymentTermId: _termId,
@@ -157,7 +171,10 @@ class _BillDialogState extends ConsumerState<BillDialog> {
       Navigator.of(context).pop(true);
     } on Object catch (e) {
       if (!mounted) return;
-      setState(() => _busy = false);
+      setState(() {
+        _busy = false;
+        _refusal = errorMessage(e, t);
+      });
       DashToast.error(context, errorMessage(e, t));
     }
   }
@@ -227,9 +244,12 @@ class _BillDialogState extends ConsumerState<BillDialog> {
                 child: DashSelectField<String?>(
                   key: const ValueKey('bill-branch'),
                   label: t('payables.field.branch'),
-                  options: branchTagOptions(t, branches),
-                  value: _branchId,
-                  onChanged: (v) => setState(() => _branchId = v),
+                  options: branchTagOptions(t, branches, orgWide: isOrgWide(ref.watch(authzProvider))),
+                  value: _effBranch(),
+                  onChanged: (v) => setState(() {
+                    _branchId = v;
+                    _branchPicked = true;
+                  }),
                 ),
               ),
               Expanded(
@@ -264,6 +284,7 @@ class _BillDialogState extends ConsumerState<BillDialog> {
             value: _note,
             onChanged: (v) => setState(() => _note = v),
           ),
+          DialogRefusal(_refusal),
           Container(
             padding: const EdgeInsets.symmetric(
               horizontal: Space.lg,

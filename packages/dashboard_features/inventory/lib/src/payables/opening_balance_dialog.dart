@@ -42,6 +42,21 @@ class _OpeningBalanceDialogState extends ConsumerState<OpeningBalanceDialog> {
   int? _total;
   String _note = '';
   bool _busy = false;
+  String? _refusal;
+  bool _branchPicked = false;
+
+
+  /// The branch tag in force: the person's pick, else the default for them.
+  String? _effBranch() {
+    if (_branchPicked) return _branchId;
+    return defaultBranchTag(
+      orgWide: isOrgWide(ref.read(authzProvider)),
+      scopeBranchId: ref.read(currentScopeProvider).branchId,
+      branchIds: [
+        for (final b in ref.read(activeBranchesProvider) ?? const []) b.id,
+      ],
+    );
+  }
 
   bool get _valid => _supplierId != null && (_total ?? 0) != 0;
 
@@ -53,7 +68,7 @@ class _OpeningBalanceDialogState extends ConsumerState<OpeningBalanceDialog> {
     final act = {
       'org': widget.orgId,
       'supplier': _supplierId,
-      'branch': _branchId,
+      'branch': _effBranch(),
       'date': date,
       'total': _total,
       'note': _note.trim(),
@@ -65,7 +80,7 @@ class _OpeningBalanceDialogState extends ConsumerState<OpeningBalanceDialog> {
         body: CreateSupplierDoc(
           kind: DocKind.opening,
           supplierId: _supplierId!,
-          branchId: _branchId,
+          branchId: _effBranch(),
           docDate: date,
           lines: const <DocLineInput>[],
           total: _total,
@@ -80,7 +95,10 @@ class _OpeningBalanceDialogState extends ConsumerState<OpeningBalanceDialog> {
       Navigator.of(context).pop(true);
     } on Object catch (e) {
       if (!mounted) return;
-      setState(() => _busy = false);
+      setState(() {
+        _busy = false;
+        _refusal = errorMessage(e, t);
+      });
       DashToast.error(context, errorMessage(e, t));
     }
   }
@@ -137,9 +155,12 @@ class _OpeningBalanceDialogState extends ConsumerState<OpeningBalanceDialog> {
                 child: DashSelectField<String?>(
                   key: const ValueKey('ob-branch'),
                   label: t('payables.field.branch'),
-                  options: branchTagOptions(t, branches),
-                  value: _branchId,
-                  onChanged: (v) => setState(() => _branchId = v),
+                  options: branchTagOptions(t, branches, orgWide: isOrgWide(ref.watch(authzProvider))),
+                  value: _effBranch(),
+                  onChanged: (v) => setState(() {
+                    _branchId = v;
+                    _branchPicked = true;
+                  }),
                 ),
               ),
             ],
@@ -150,6 +171,7 @@ class _OpeningBalanceDialogState extends ConsumerState<OpeningBalanceDialog> {
             value: _note,
             onChanged: (v) => setState(() => _note = v),
           ),
+          DialogRefusal(_refusal),
         ],
       ),
       actions: [
