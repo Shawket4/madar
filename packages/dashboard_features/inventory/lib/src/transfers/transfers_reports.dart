@@ -166,7 +166,7 @@ class InTransitView extends ConsumerWidget {
                       small: true,
                     ),
                   Text(
-                    ageText(x.ageMinutes),
+                    ageText(x.ageMinutes, (k, a) => t(k, args: a)),
                     style: x.overdue == true
                         ? DashType.body.copyWith(color: danger)
                         : null,

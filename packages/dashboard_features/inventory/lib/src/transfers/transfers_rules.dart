@@ -133,10 +133,27 @@ bool isPartReceived(StockTransfer t) =>
   return (waiting: waiting, other: other);
 }
 
-/// "40 m", "1 h 0 m", "26 h 30 m".
-String ageText(int minutes) {
+/// A key and its arguments, worded by the caller's translator.
+typedef SayKey = String Function(String key, Map<String, String> args);
+
+/// The age as (hours, minutes); hours are 0 under an hour.
+(int, int) ageParts(int minutes) {
   final m = minutes < 0 ? 0 : minutes;
-  return m < 60 ? '$m m' : '${m ~/ 60} h ${m % 60} m';
+  return (m ~/ 60, m % 60);
+}
+
+/// "40 m", "1 h 0 m", "26 h 30 m" (Arabic: "40 د", "1 س 00 د"), worded
+/// through [say] with the keys `inventory.transfers.ageM` / `ageHM`. `m` is
+/// the minutes as they are, `mm` zero-padded to two digits.
+String ageText(int minutes, SayKey say) {
+  final (h, m) = ageParts(minutes);
+  return h == 0
+      ? say('inventory.transfers.ageM', {'m': '$m'})
+      : say('inventory.transfers.ageHM', {
+          'h': '$h',
+          'm': '$m',
+          'mm': m.toString().padLeft(2, '0'),
+        });
 }
 
 int _milli(num q) => (q * 1000).round();

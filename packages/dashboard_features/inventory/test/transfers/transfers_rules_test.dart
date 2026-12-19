@@ -163,11 +163,14 @@ void main() {
     expect(groupRequests([_tr('draft')], {'src', 'dst'}).waiting, isEmpty);
   });
 
-  test('ages read 40 m, 1 h 0 m, 26 h 30 m', () {
-    expect(ageText(40), '40 m');
-    expect(ageText(60), '1 h 0 m');
-    expect(ageText(26 * 60 + 30), '26 h 30 m');
-    expect(ageText(-5), '0 m');
+  test('ages: parts, and the words through the translator', () {
+    String say(String k, Map<String, String> a) => '$k|${a['h']}|${a['m']}|${a['mm']}';
+    expect(ageParts(40), (0, 40));
+    expect(ageParts(26 * 60 + 30), (26, 30));
+    expect(ageParts(-5), (0, 0));
+    expect(ageText(40, say), 'inventory.transfers.ageM|null|40|null');
+    expect(ageText(60, say), 'inventory.transfers.ageHM|1|0|00');
+    expect(ageText(26 * 60 + 30, say), 'inventory.transfers.ageHM|26|30|30');
   });
 
   test('open quantity: sent minus received, never below zero', () {
