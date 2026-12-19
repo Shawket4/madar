@@ -372,6 +372,23 @@ void main() {
     await h.flushTimers();
   });
 
+  testWidgets('Release D2: Suppliers and payables is a box of its own and is '
+      'sent with the others', (tester) async {
+    final h = await _open(tester, AdminSeed.qahwaOrg);
+    expect(find.byKey(const ValueKey('org-module-payables')), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('org-module-payables')),
+        matching: find.text('Suppliers and payables'),
+      ),
+      findsOneWidget,
+    );
+    await h.tapKey(const ValueKey('org-module-payables'));
+    await _save(h);
+    expect(_patch(h)['modules'], contains('payables'));
+    await h.flushTimers();
+  });
+
   testWidgets('Release D: a super admin sets the factory limit; untouched '
       'sends nothing, empty sends null', (tester) async {
     final h = await _open(tester, AdminSeed.qahwaOrg);

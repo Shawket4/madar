@@ -17,12 +17,15 @@ const List<String> orgModuleKeys = [
   OrgModule.dawam,
   // Release D1: the factory (production) module.
   OrgModule.factory,
+  // Release D2: suppliers and payables (S8).
+  OrgModule.payables,
 ];
 
 /// A module's checkbox label.
 String orgModuleLabel(Translator t, String m) => switch (m) {
   OrgModule.pos => t('dawam.modulePos'),
   OrgModule.factory => t('org.moduleFactory'),
+  OrgModule.payables => t('org.modulePayables'),
   _ => t('dawam.moduleDawam'),
 };
 
