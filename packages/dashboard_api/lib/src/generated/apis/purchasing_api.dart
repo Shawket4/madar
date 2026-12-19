@@ -236,13 +236,13 @@ class PurchasingApi {
   /// `POST /purchasing/orders/{id}/cancel` (cancel_purchase_order)
   Future<PurchaseOrder> cancelPurchaseOrder({
     required String id,
-    required CancelPurchaseOrderRequest body,
+    CancelPurchaseOrderRequest? body,
   }) async {
     final response = await _transport.send(
       ApiRequest(
         method: 'POST',
         path: '/purchasing/orders/${pathSegment(id)}/cancel',
-        body: body.toJson(),
+        body: body?.toJson(),
       ),
     );
     return decodeResponse(
@@ -380,13 +380,13 @@ class PurchasingApi {
   /// `POST /purchasing/orders/{id}/submit` (submit_purchase_order)
   Future<PurchaseOrder> submitPurchaseOrder({
     required String id,
-    required SubmitPurchaseOrderRequest body,
+    SubmitPurchaseOrderRequest? body,
   }) async {
     final response = await _transport.send(
       ApiRequest(
         method: 'POST',
         path: '/purchasing/orders/${pathSegment(id)}/submit',
-        body: body.toJson(),
+        body: body?.toJson(),
       ),
     );
     return decodeResponse(
