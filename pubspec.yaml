@@ -23,6 +23,7 @@ workspace:
   - packages/dashboard_features/catalog_offers
   - packages/dashboard_features/reports
   - packages/dashboard_features/inventory
+  - packages/dashboard_features/factory
   - packages/dashboard_features/team
   - packages/dashboard_features/setup
   - packages/dashboard_features/admin
