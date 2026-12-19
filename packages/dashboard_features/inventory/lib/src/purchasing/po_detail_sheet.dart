@@ -226,7 +226,8 @@ class _Loaded extends ConsumerWidget {
                         po.closedShort
                             ? 0
                             : (l.quantityOrdered - l.quantityReceived)
-                                  .clamp(0, double.infinity),
+                                      .clamp(0, double.infinity) +
+                                  l.quantityToReplace,
                       ),
                     ),
                     width: fig,
@@ -292,10 +293,10 @@ class _Loaded extends ConsumerWidget {
               Text(
                 t(
                   'inventory.purchasing.submittedBy',
-                  args: {'name': '', 'when': f.fmtDate(po.submittedAt)},
-                ).replaceAll(RegExp(r'\s*·?\s*$'), '').replaceFirst(
-                  RegExp(r'\s{2,}'),
-                  ' ',
+                  args: {
+                    'name': po.submittedByName ?? '—',
+                    'when': f.fmtDate(po.submittedAt),
+                  },
                 ),
                 style: DashType.body.copyWith(color: c.textSecondary),
               ),
@@ -311,20 +312,22 @@ class _Loaded extends ConsumerWidget {
     }
 
     // ── timeline ──
-    String ev(String key) =>
-        t(key, args: {'name': ''}).replaceAll(RegExp(r'\s*·\s*$'), '');
+    // "Created · Name"; the name drops out when the server has none.
+    String ev(String key, String? name) => name == null || name.isEmpty
+        ? t(key, args: {'name': ''}).replaceAll(RegExp(r'\s*·\s*$'), '')
+        : t(key, args: {'name': name});
     final events = <(DateTime, String)>[
-      (po.createdAt, ev('inventory.purchasing.timeline.created')),
+      (po.createdAt, ev('inventory.purchasing.timeline.created', po.createdByName)),
       if (po.sentAt != null)
-        (po.sentAt!, ev('inventory.purchasing.timeline.sent')),
+        (po.sentAt!, ev('inventory.purchasing.timeline.sent', po.sentByName)),
       if (po.submittedAt != null)
-        (po.submittedAt!, ev('inventory.purchasing.timeline.submitted')),
+        (po.submittedAt!, ev('inventory.purchasing.timeline.submitted', po.submittedByName)),
       if (po.approvedAt != null)
-        (po.approvedAt!, ev('inventory.purchasing.timeline.approved')),
+        (po.approvedAt!, ev('inventory.purchasing.timeline.approved', po.approvedByName)),
       if (po.rejectedAt != null)
         (
           po.rejectedAt!,
-          '${ev('inventory.purchasing.timeline.rejected')}'
+          '${ev('inventory.purchasing.timeline.rejected', po.rejectedByName)}'
               '${po.rejectNote == null ? '' : ': ${po.rejectNote}'}',
         ),
       for (final r in receipts)
@@ -343,15 +346,18 @@ class _Loaded extends ConsumerWidget {
       if (po.closedShort && po.closedShortAt != null)
         (
           po.closedShortAt!,
-          t(
-            'inventory.purchasing.closedShort',
-            args: {'reason': po.closedShortReason ?? ''},
-          ),
+          [
+            t(
+              'inventory.purchasing.closedShort',
+              args: {'reason': po.closedShortReason ?? ''},
+            ),
+            if (po.closedShortByName != null) po.closedShortByName!,
+          ].join(' · '),
         ),
       if (po.status == 'cancelled')
         (
           po.updatedAt,
-          '${ev('inventory.purchasing.timeline.cancelled')}'
+          '${ev('inventory.purchasing.timeline.cancelled', null)}'
               '${po.cancelNote == null ? '' : ': ${po.cancelNote}'}',
         ),
     ]..sort((a, b) => a.$1.compareTo(b.$1));
