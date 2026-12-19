@@ -371,6 +371,17 @@ void registerUsersMocks(MockServer server, MockDb db) {
     checkNewPassword(req, body.password);
     final email = body.email;
     if (email != null && emailTaken(email, except: id)) emailInUse(req);
+    // `till_close_report` (Release D): absent keeps, null follows the
+    // branch, `show` / `hide` is the person's own.
+    final tillRule = req.json.containsKey('till_close_report')
+        ? req.json['till_close_report']
+        : null;
+    if (tillRule != null && tillRule != 'show' && tillRule != 'hide') {
+      req.badRequest(
+        'Json deserialize error: unknown variant `$tillRule`, expected '
+        '`show` or `hide`',
+      );
+    }
     // `COALESCE($n, column)`: a null keeps what is stored.
     users.update(id, {
       'name': ?body.name,
@@ -379,6 +390,9 @@ void registerUsersMocks(MockServer server, MockDb db) {
       'role': ?role,
       'is_active': ?body.isActive,
     });
+    if (req.json.containsKey('till_close_report')) {
+      users.update(id, {'till_close_report': tillRule});
+    }
     if (pin != null) db[UsersTables.pins].put({'id': id, 'pin': pin});
     return MockResponse.ok(users.get(id));
   });

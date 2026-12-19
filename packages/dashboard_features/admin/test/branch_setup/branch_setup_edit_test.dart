@@ -268,6 +268,72 @@ void main() {
     );
   });
 
+  testWidgets('Release D till report: follow shows the business rule; Hide '
+      'sends "hide" at the top level; back to follow sends null; an untouched '
+      'rule sends nothing', (tester) async {
+    final m = PlanBackend();
+    m.db['orgs'].get(SeedIds.sabahOrg)['till_close_report'] = 'show';
+    final h = await pumpBuilder(
+      tester,
+      branchId: SeedIds.heliopolis,
+      backend: m,
+    );
+    await h.tap(byKey('bb-lock'));
+    expect(byKey('bb-till-close'), findsOneWidget);
+    final follow = inInspector(
+      find.text(
+        h.t(
+          'tillClose.followBusiness',
+          args: {'rule': h.t('tillClose.ruleShow')},
+        ),
+      ),
+    );
+    expect(follow, findsOneWidget);
+    expect(inInspector(find.text(h.t('tillClose.versionNote'))), findsOneWidget);
+    expect(planOf(tester).tillCloseReport, isNull);
+    // An unrelated change: the till rule is not sent.
+    await h.tap(inInspector(find.text(h.t('printing.auto'))));
+    await h.tap(byKey('bb-save'));
+    await h.tap(byKey('bb-review-save'));
+    await h.expectToast('Branch plan saved');
+    var puts = m.server.callsTo(BranchPlanRoutes.plan, method: 'PUT');
+    expect(puts, hasLength(1));
+    expect((puts.single.body! as Map).containsKey('till_close_report'), isFalse);
+    // Hide.
+    await h.tap(inInspector(find.text(h.t('tillClose.hide'))));
+    expect(planOf(tester).tillCloseReport, 'hide');
+    expect(byKey('bb-unsaved'), findsOneWidget);
+    await h.tap(byKey('bb-save'));
+    await h.tap(byKey('bb-review-save'));
+    await h.expectToast('Branch plan saved');
+    puts = m.server.callsTo(BranchPlanRoutes.plan, method: 'PUT');
+    expect(puts, hasLength(2));
+    final hidden = puts.last.body! as Map;
+    expect(hidden['till_close_report'], 'hide');
+    expect((hidden['plan']! as Map).containsKey('till_close_report'), isFalse);
+    expect(
+      m.db['branches'].get(SeedIds.heliopolis)['till_close_report'],
+      'hide',
+    );
+    // The hint says it is hidden here.
+    expect(byKey('bb-till-close-hint'), findsOneWidget);
+    // Back to following the business.
+    await h.tap(follow);
+    expect(planOf(tester).tillCloseReport, isNull);
+    await h.tap(byKey('bb-save'));
+    await h.tap(byKey('bb-review-save'));
+    await h.expectToast('Branch plan saved');
+    puts = m.server.callsTo(BranchPlanRoutes.plan, method: 'PUT');
+    expect(puts, hasLength(3));
+    final again = puts.last.body! as Map;
+    expect(again.containsKey('till_close_report'), isTrue);
+    expect(again['till_close_report'], isNull);
+    expect(
+      m.db['branches'].get(SeedIds.heliopolis)['till_close_report'],
+      isNull,
+    );
+  });
+
   testWidgets('ADM-BSU-021/087 someone else saves while the draft is dirty: '
       'the banner, the draft kept; "Load their version" follows theirs', (
     tester,

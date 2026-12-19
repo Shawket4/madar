@@ -87,8 +87,14 @@ Map<String, Object?> withServePick(MockDb db, Map<String, Object?> row) {
   final org = db['orgs'].find(row['org_id'] as String? ?? '');
   final effective = own ?? org?['serve_pick'] as String? ?? 'off';
   final zone = row['timezone'] as String?;
+  // Release D, S13: the branch's own till-report rule (null follows the
+  // business) and what its tills use; an org without one shows.
+  final tillOwn = row['till_close_report'] as String?;
   return {
     ...row,
+    'till_close_report': tillOwn,
+    'till_close_report_effective':
+        tillOwn ?? org?['till_close_report'] as String? ?? 'show',
     'serve_pick': own,
     'serve_pick_effective': effective,
     'pick_teller_at_checkout': effective != 'off',

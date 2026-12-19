@@ -240,6 +240,8 @@ class BuilderPlan {
     this.tillPrintsKitchen = false,
     this.kitchenChitPrint,
     this.orgKitchenChitPrint = kitchenChitAuto,
+    this.tillCloseReport,
+    this.orgTillCloseReport = tillCloseShow,
   });
 
   factory BuilderPlan.fromJson(Map<String, Object?> j) => BuilderPlan(
@@ -259,6 +261,9 @@ class BuilderPlan {
     kitchenChitPrint: _chitRule(j['kitchen_chit_print']),
     orgKitchenChitPrint:
         _chitRule(j['org_kitchen_chit_print']) ?? kitchenChitAuto,
+    tillCloseReport: _tillRule(j['till_close_report']),
+    orgTillCloseReport:
+        _tillRule(j['org_till_close_report']) ?? tillCloseShow,
   );
 
   static const BuilderPlan empty = BuilderPlan();
@@ -285,6 +290,19 @@ class BuilderPlan {
   String get kitchenChitPrintEffective =>
       kitchenChitPrint ?? orgKitchenChitPrint;
 
+  /// This branch's own "till report after close" rule (Release D, S13):
+  /// `show`, `hide`, or null = follows the business. Like the chit rule it
+  /// travels at the top level of the save (`till_close_report`), and a server
+  /// that predates it never sends it (null).
+  final String? tillCloseReport;
+
+  /// The business's rule (`org_till_close_report`), read-only here; labels
+  /// "Follow the business: ...". `show` when the server sends none.
+  final String orgTillCloseReport;
+
+  /// What this branch's tills use (`till_close_report_effective`).
+  String get tillCloseReportEffective => tillCloseReport ?? orgTillCloseReport;
+
   bool get isEmpty => devices.isEmpty && printers.isEmpty && sections.isEmpty;
 
   BuilderDevice? device(String? id) =>
@@ -301,6 +319,8 @@ class BuilderPlan {
     bool? tillPrintsKitchen,
     String? Function()? kitchenChitPrint,
     String? orgKitchenChitPrint,
+    String? Function()? tillCloseReport,
+    String? orgTillCloseReport,
   }) => BuilderPlan(
     devices: devices ?? this.devices,
     printers: printers ?? this.printers,
@@ -310,6 +330,10 @@ class BuilderPlan {
         ? this.kitchenChitPrint
         : kitchenChitPrint(),
     orgKitchenChitPrint: orgKitchenChitPrint ?? this.orgKitchenChitPrint,
+    tillCloseReport: tillCloseReport == null
+        ? this.tillCloseReport
+        : tillCloseReport(),
+    orgTillCloseReport: orgTillCloseReport ?? this.orgTillCloseReport,
   );
 
   BuilderPlan mapDevices(BuilderDevice Function(BuilderDevice d) f) =>
@@ -333,6 +357,7 @@ const _eq = DeepCollectionEquality();
 bool samePlan(BuilderPlan a, BuilderPlan b) =>
     identical(a, b) ||
     (a.kitchenChitPrint == b.kitchenChitPrint &&
+        a.tillCloseReport == b.tillCloseReport &&
         _eq.equals(a.toJson(), b.toJson()));
 
 /// The two rules the server knows; anything else reads as "not set".
@@ -341,6 +366,14 @@ const String kitchenChitOnTap = 'on_tap';
 
 String? _chitRule(Object? v) =>
     v == kitchenChitAuto || v == kitchenChitOnTap ? v as String : null;
+
+/// The two values of "till report after close"; anything else reads as
+/// "not set".
+const String tillCloseShow = 'show';
+const String tillCloseHide = 'hide';
+
+String? _tillRule(Object? v) =>
+    v == tillCloseShow || v == tillCloseHide ? v as String : null;
 
 // ── Wire ──────────────────────────────────────────────────────────────────
 
@@ -356,6 +389,8 @@ BuilderPlan fromView(BranchPlanView v) {
     ...v.plan.toJson(),
     'kitchen_chit_print': j['kitchen_chit_print'],
     'org_kitchen_chit_print': j['org_kitchen_chit_print'],
+    'till_close_report': j['till_close_report'],
+    'org_till_close_report': j['org_till_close_report'],
   });
 }
 
@@ -375,15 +410,25 @@ class SavePlanBody extends SavePlanRequest {
     required super.plan,
     required String? kitchenChitPrint,
     this.sendRule = true,
-  }) : chitRule = kitchenChitPrint;
+    String? tillCloseReport,
+    this.sendTillRule = false,
+  }) : chitRule = kitchenChitPrint,
+       tillRule = tillCloseReport;
 
   final String? chitRule;
   final bool sendRule;
+
+  /// The branch's "till report after close" (`show`, `hide`, null follows
+  /// the business), sent only when [sendTillRule]: absent keeps what the
+  /// server has, so a build that cannot read it never clears it.
+  final String? tillRule;
+  final bool sendTillRule;
 
   @override
   Map<String, Object?> toJson() => {
     ...super.toJson(),
     if (sendRule) 'kitchen_chit_print': chitRule,
+    if (sendTillRule) 'till_close_report': tillRule,
   };
 }
 
@@ -714,6 +759,8 @@ BuilderPlan removePieces(BuilderPlan plan, Set<String> keys) {
     tillPrintsKitchen: plan.tillPrintsKitchen,
     kitchenChitPrint: plan.kitchenChitPrint,
     orgKitchenChitPrint: plan.orgKitchenChitPrint,
+    tillCloseReport: plan.tillCloseReport,
+    orgTillCloseReport: plan.orgTillCloseReport,
     devices: [
       for (final d in plan.devices)
         if (!gone(PieceKind.device, d.id))
