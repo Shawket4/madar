@@ -330,7 +330,7 @@ void main() {
   testWidgets('INV-TRF-009 the drawer stays open after a step moves the '
       'transfer out of the current tab', (tester) async {
     final h = await pumpTransfers(tester);
-    await h.tap(inPage(find.text('Draft')));
+    await h.tap(inPage(find.text('Being prepared')));
     await openRow(h, 'TR-7');
     await h.tap(inDrawer(byKey('transfer-step-dispatch')));
     await h.tap(find.byKey(const ValueKey('dispatch-submit')));
@@ -371,7 +371,8 @@ void main() {
     expect(
       find.descendant(
         of: inDrawer(find.byType(DashStatusPill)),
-        matching: find.text('Draft'),
+        // An accepted request is an Accepted draft (Release D pill).
+        matching: find.text('Accepted'),
       ),
       findsOneWidget,
     );
