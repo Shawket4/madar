@@ -4,7 +4,7 @@
 /// Capability keys the till gates on. Ask the core (`bridge.can`), never a role.
 abstract final class Cap {
   static const int specVersion = 2;
-  static const String specHash = '1d7457f6930a3c23';
+  static const String specHash = '1821aa6d68358687';
   static const String orgSettingsRead = 'org.settings.read';
   static const String orgSettingsEdit = 'org.settings.edit';
   static const String branchesCreate = 'branches.create';
@@ -139,6 +139,11 @@ abstract final class Cap {
   static const String purchasingPaymentsCreate = 'purchasing.payments.create';
   static const String purchasingPaymentsPost = 'purchasing.payments.post';
   static const String purchasingStatementsRead = 'purchasing.statements.read';
+  static const String accountingRead = 'accounting.read';
+  static const String accountingReportsRead = 'accounting.reports.read';
+  static const String accountingEntriesCreate = 'accounting.entries.create';
+  static const String accountingEntriesPost = 'accounting.entries.post';
+  static const String accountingSettingsEdit = 'accounting.settings.edit';
   static const String posSignIn = 'pos.sign_in';
   static const String tillForceClose = 'till.force_close';
   static const String tillReadBranch = 'till.read.branch';
