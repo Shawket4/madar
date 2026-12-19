@@ -185,6 +185,7 @@ void main() {
     expect(body['propose'], true);
     expect(body['request'], false);
     expect(body['source_branch_id'], SeedIds.maadi);
+    await h.flushTimers();
   });
 
   testWidgets('the drawer of an accepted draft: Send now opens the dispatch '
@@ -249,6 +250,7 @@ void main() {
       'qty': 1,
       'note': 'Short',
     });
+    await h.flushTimers();
   });
 
   testWidgets('receive: the keep-in-transit switch exists only with partial '
@@ -282,6 +284,7 @@ void main() {
       expect(body['close'], false);
       expect(body['client_ref'], isA<String>());
       expect((body['lines']! as List).single['qty_received'], 3);
+    await h.flushTimers();
     },
   );
 
@@ -294,6 +297,7 @@ void main() {
     await h.tap(inDrawer(byKey('transfer-step-close')));
     await h.tap(find.byKey(const ValueKey('transfer-close-open-submit')));
     expect(h.server.callsTo(stepRoute('close')), hasLength(1));
+    await h.flushTimers();
     // Without the switch the step is not offered.
     final off = _v2();
     final h2 = await pumpTransfers(tester, server: off.server, db: off.db);

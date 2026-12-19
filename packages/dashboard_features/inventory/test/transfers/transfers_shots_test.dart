@@ -134,7 +134,7 @@ void main() {
       await h.tap(
         find.descendant(
           of: inPage(byKey('transfers-status')),
-          matching: find.text(h.t('inventory.transfers.status.cancelled')),
+          matching: find.text(h.t('inventory.transfers.tabReceived')),
         ),
       );
       await h.shot('transfers/empty');
