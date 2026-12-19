@@ -131,6 +131,10 @@ pub(crate) struct Pump {
     pub(crate) clock: Clock,
     /// Passes run (the tests).
     passes: AtomicU64,
+    /// A test holds the pump's own wakes (`hold_pump*`): only a waiting caller
+    /// and a person's action run a pass. Nothing else (nudges, polls) changes.
+    #[cfg(test)]
+    held: AtomicBool,
 }
 
 impl Pump {
@@ -147,6 +151,8 @@ impl Pump {
             live: Mutex::new(HashSet::new()),
             clock: Clock::default(),
             passes: AtomicU64::new(0),
+            #[cfg(test)]
+            held: AtomicBool::new(false),
         })
     }
 
@@ -154,6 +160,15 @@ impl Pump {
     pub(crate) fn close(&self) {
         self.closed.store(true, SeqCst);
         self.wake.notify_one();
+    }
+
+    /// A test holds the pump's own wakes.
+    fn held(&self) -> bool {
+        #[cfg(test)]
+        let held = self.held.load(SeqCst);
+        #[cfg(not(test))]
+        let held = false;
+        held
     }
 
     /// Is this queued Dawam op the punch a person is waiting on?
@@ -380,6 +395,7 @@ impl MadarCore {
     pub(crate) fn pump_may_send(&self) -> bool {
         use std::sync::atomic::Ordering::Relaxed;
         !self.scheduler.manual.load(SeqCst)
+            && !self.pump.held()
             && !self.auth_paused.load(Relaxed)
             && self
                 .session
@@ -488,16 +504,16 @@ impl MadarCore {
         clock
     }
 
-    /// Run `f` with the pump's own wakes held (manual scheduling): a test that
+    /// Run `f` with the pump's own wakes held: a test that
     /// fabricates history in the outbox (a row "queued earlier", then edited
     /// or marked refused) must not have it sent half-made. A waiting caller and
-    /// a person's action still run a pass, as under manual scheduling. For a
+    /// a person's action still run a pass. For a
     /// current-thread runtime (no pass runs beside `f`); on a multi-threaded
     /// one use [`Self::hold_pump_settled`].
     pub(crate) fn hold_pump<T>(&self, f: impl FnOnce() -> T) -> T {
-        let was = self.scheduler.manual.swap(true, SeqCst);
+        let was = self.pump.held.swap(true, SeqCst);
         let out = f();
-        self.scheduler.manual.store(was, SeqCst);
+        self.pump.held.store(was, SeqCst);
         out
     }
 
@@ -507,11 +523,21 @@ impl MadarCore {
     /// and send it half-made: CI, `a_refusal_waits_for_its_own_person`), run
     /// `f`, let go. The pass waited on is a drain with nothing new to send.
     pub(crate) async fn hold_pump_settled<T>(&self, f: impl FnOnce() -> T) -> T {
-        let was = self.scheduler.manual.swap(true, SeqCst);
+        let was = self.pump.held.swap(true, SeqCst);
         let _ = self.drain_outbox().await;
         let out = f();
-        self.scheduler.manual.store(was, SeqCst);
+        self.pump.held.store(was, SeqCst);
         out
+    }
+
+    /// Hold the pump's own wakes for the rest of a test that scripts every
+    /// drain itself (its sends happen only when it asks, as before the pump),
+    /// settled: a pass already under way is waited out first. On a slow
+    /// runner a background pass between two scripted steps sends what the
+    /// test is still arranging (CI on Windows, 2026-12-19).
+    pub(crate) async fn hold_pump_for_good(&self) {
+        self.pump.held.store(true, SeqCst);
+        let _ = self.drain_outbox().await;
     }
 
     /// Passes the pump has run.

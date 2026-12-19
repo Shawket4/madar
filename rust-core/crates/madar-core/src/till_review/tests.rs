@@ -194,7 +194,7 @@ async fn one_pin_clears_the_whole_batch_and_the_refused_op_goes_back_in_the_queu
     // This test reads the queue the re-send leaves, not the server's answer
     // (its ops are not whole enough to send): the outbox pump's own wakes are
     // held, as the drain was never woken here before it.
-    core.set_manual_scheduling(true);
+    core.hold_pump_for_good().await;
     core.set_online(true);
     add_manager(
         &core,
@@ -351,7 +351,7 @@ async fn re_submitting_the_same_batch_is_a_no_op() {
     // This test reads the queue the re-send leaves, not the server's answer
     // (its ops are not whole enough to send): the outbox pump's own wakes are
     // held, as the drain was never woken here before it.
-    core.set_manual_scheduling(true);
+    core.hold_pump_for_good().await;
     core.set_online(true);
     add_manager(&core, &["orders.void"]);
     let seq = refused(&core, "void_order", json!({"order_id":"o1"}), "orders.void");
@@ -502,7 +502,7 @@ async fn a_refused_bulk_call_keeps_the_re_sent_ops_and_repeats_the_servers_words
     // This test reads the queue the re-send leaves, not the server's answer
     // (its ops are not whole enough to send): the outbox pump's own wakes are
     // held, as the drain was never woken here before it.
-    core.set_manual_scheduling(true);
+    core.hold_pump_for_good().await;
     core.set_online(true);
     add_manager(&core, &["orders.void", "approvals.review"]);
     let seq = refused(&core, "void_order", json!({"order_id":"o1"}), "orders.void");
