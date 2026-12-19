@@ -127699,6 +127699,13 @@
             "format": "date-time",
             "description": "When the transfer was closed."
           },
+          "closed_by_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who closed the transfer (the early close, else the final receive)."
+          },
           "destination_branch_id": {
             "type": "string",
             "format": "uuid"
