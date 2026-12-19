@@ -15,32 +15,32 @@ use serde::{Deserialize, Serialize};
 /// The ledger CSV's category column: `AP_BILL`, `AP_DEBIT_NOTE`, `AP_OPENING`, `AP_PAYMENT`, `AP_PAYMENT_REVERSAL`.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, Serialize, Deserialize)]
 pub enum LedgerCategory {
-    #[serde(rename = "BILL")]
-    Bill,
-    #[serde(rename = "DEBIT_NOTE")]
-    DebitNote,
-    #[serde(rename = "OPENING")]
-    Opening,
-    #[serde(rename = "PAYMENT")]
-    Payment,
-    #[serde(rename = "PAYMENT_REVERSAL")]
-    PaymentReversal,
+    #[serde(rename = "AP_BILL")]
+    ApBill,
+    #[serde(rename = "AP_DEBIT_NOTE")]
+    ApDebitNote,
+    #[serde(rename = "AP_OPENING")]
+    ApOpening,
+    #[serde(rename = "AP_PAYMENT")]
+    ApPayment,
+    #[serde(rename = "AP_PAYMENT_REVERSAL")]
+    ApPaymentReversal,
 }
 
 impl std::fmt::Display for LedgerCategory {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         match self {
-            Self::Bill => write!(f, "BILL"),
-            Self::DebitNote => write!(f, "DEBIT_NOTE"),
-            Self::Opening => write!(f, "OPENING"),
-            Self::Payment => write!(f, "PAYMENT"),
-            Self::PaymentReversal => write!(f, "PAYMENT_REVERSAL"),
+            Self::ApBill => write!(f, "AP_BILL"),
+            Self::ApDebitNote => write!(f, "AP_DEBIT_NOTE"),
+            Self::ApOpening => write!(f, "AP_OPENING"),
+            Self::ApPayment => write!(f, "AP_PAYMENT"),
+            Self::ApPaymentReversal => write!(f, "AP_PAYMENT_REVERSAL"),
         }
     }
 }
 
 impl Default for LedgerCategory {
     fn default() -> LedgerCategory {
-        Self::Bill
+        Self::ApBill
     }
 }
