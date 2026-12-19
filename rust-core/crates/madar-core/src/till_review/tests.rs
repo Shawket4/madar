@@ -42,8 +42,19 @@ fn add_manager(core: &crate::MadarCore, caps: &[&str]) {
         .unwrap();
 }
 
-/// Queue an op and let the server have refused it for `cap`.
+/// Queue an op and let the server have refused it for `cap`. Made with the
+/// outbox pump held: an online till would otherwise send the row the moment
+/// it is written, before it is marked refused.
 fn refused(core: &crate::MadarCore, op_type: &str, payload: serde_json::Value, cap: &str) -> i64 {
+    core.hold_pump(|| refused_now(core, op_type, payload, cap))
+}
+
+fn refused_now(
+    core: &crate::MadarCore,
+    op_type: &str,
+    payload: serde_json::Value,
+    cap: &str,
+) -> i64 {
     core.store
         .enqueue(&store::NewOutboxOp {
             id: uuid::Uuid::new_v4().to_string(),
@@ -180,6 +191,10 @@ async fn one_pin_clears_the_whole_batch_and_the_refused_op_goes_back_in_the_queu
     })
     .await;
     let core = testkit::online_core(&stub.base, "").await;
+    // This test reads the queue the re-send leaves, not the server's answer
+    // (its ops are not whole enough to send): the outbox pump's own wakes are
+    // held, as the drain was never woken here before it.
+    core.hold_pump_for_good().await;
     core.set_online(true);
     add_manager(
         &core,
@@ -333,6 +348,10 @@ async fn re_submitting_the_same_batch_is_a_no_op() {
     })
     .await;
     let core = testkit::online_core(&stub.base, "").await;
+    // This test reads the queue the re-send leaves, not the server's answer
+    // (its ops are not whole enough to send): the outbox pump's own wakes are
+    // held, as the drain was never woken here before it.
+    core.hold_pump_for_good().await;
     core.set_online(true);
     add_manager(&core, &["orders.void"]);
     let seq = refused(&core, "void_order", json!({"order_id":"o1"}), "orders.void");
@@ -480,6 +499,10 @@ async fn a_refused_bulk_call_keeps_the_re_sent_ops_and_repeats_the_servers_words
     })
     .await;
     let core = testkit::online_core(&stub.base, "").await;
+    // This test reads the queue the re-send leaves, not the server's answer
+    // (its ops are not whole enough to send): the outbox pump's own wakes are
+    // held, as the drain was never woken here before it.
+    core.hold_pump_for_good().await;
     core.set_online(true);
     add_manager(&core, &["orders.void", "approvals.review"]);
     let seq = refused(&core, "void_order", json!({"order_id":"o1"}), "orders.void");

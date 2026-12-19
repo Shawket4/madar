@@ -363,7 +363,8 @@ class _FakeBridge implements MadarBridge {
   final LastTillWarningView? lastTill;
 
   /// The sync opening a till started.
-  final TillOpenSyncView? sync;
+  /// The core's answer; a test swaps it as the core would.
+  TillOpenSyncView? sync;
 
   final List<BranchOpenTillView> branchTills;
   final List<CloseTillMethodView> methods;
@@ -1468,46 +1469,100 @@ void main() {
       });
     }
 
-    testWidgets('a stale-offline strip goes once the till is online + fresh', (
+    testWidgets('the strip words the core: a stale run it answered goes', (
       tester,
     ) async {
-      final stale = TillConnection(
-        signedIn: true,
-        server: ServerReach.offline,
-        sync: fakeSyncStatus(online: false),
-      );
-      final back = TillConnection(
-        signedIn: true,
-        server: ServerReach.online,
-        sync: fakeSyncStatus(),
-      );
+      final bridge = _FakeBridge(till: null, sync: _syncStale);
       final line = _en['sync.stale_offline']!.split('{')[0];
       await _shoot(
         tester,
-        overrides: [tillConnectionOverride(stale)],
+        overrides: [
+          tillConnectionOverride(
+            TillConnection(
+              signedIn: true,
+              server: ServerReach.offline,
+              sync: fakeSyncStatus(online: false),
+            ),
+          ),
+        ],
         screen: const OpenTillScreen(),
-        bridge: _FakeBridge(till: null, sync: _syncStale),
+        bridge: bridge,
         size: _ipad,
         theme: MadarTheme.light(),
         name: 'conn-stale-strip',
         then: (tester) async {
           expect(find.textContaining(line), findsOneWidget);
-          fixed(tester).set(back);
-          await tester.pump();
-          expect(find.textContaining(line), findsNothing);
-          // Online but the data is not caught up: the line stays.
+          // Back online, and a later pull answered the run: the core says
+          // done, and the strip stops saying anything failed.
+          bridge.sync = _syncDone;
           fixed(tester).set(
             TillConnection(
               signedIn: true,
               server: ServerReach.online,
-              sync: fakeSyncStatus(freshness: 'stale'),
+              sync: fakeSyncStatus(),
             ),
           );
           await tester.pump();
-          expect(find.textContaining(line), findsOneWidget);
+          await tester.pump();
+          expect(find.textContaining(line), findsNothing);
+          expect(find.text(_en['sync.stale_error']!), findsNothing);
+          expect(find.text(_en['sync.done']!), findsOneWidget);
         },
       );
     });
+
+    // What the core says is wrong now, in plain words; Retry where a retry
+    // can help.
+    for (final (reason, key, retry) in [
+      ('server_error', 'sync.stale_server', true),
+      ('auth_expired', 'sync.stale_auth', true),
+      ('throttled', 'sync.stale_throttled', true),
+      ('refused', 'sync.stale_refused', false),
+    ]) {
+      testWidgets('a stale strip says what failed: $reason', (tester) async {
+        final bridge = _FakeBridge(
+          till: null,
+          sync: TillOpenSyncView(
+            blocked: 0,
+            blockedClose: false,
+            state: 'stale',
+            tillId: 'sh-1',
+            startedAt: '2026-09-12T15:02:00Z',
+            finishedAt: '2026-09-12T15:02:09Z',
+            staleReason: reason,
+            changesApplied: 0,
+            pendingOutbox: 0,
+          ),
+        );
+        await _shoot(
+          tester,
+          overrides: [
+            tillConnectionOverride(
+              TillConnection(
+                signedIn: true,
+                server: ServerReach.online,
+                dead: 2,
+                sync: fakeSyncStatus(freshness: 'stale'),
+              ),
+            ),
+          ],
+          screen: const OpenTillScreen(),
+          bridge: bridge,
+          size: _ipad,
+          theme: MadarTheme.light(),
+          name: 'conn-stale-$reason',
+          then: (tester) async {
+            final words = _en[key]!.replaceAll(RegExp(r'\{[^}]*\}'), '').trim();
+            expect(find.textContaining(words), findsOneWidget);
+            expect(find.text(_en['sync.stale_error']!), findsNothing);
+            expect(
+              find.text(_en['sync.retry']!),
+              retry ? findsOneWidget : findsNothing,
+            );
+          },
+        );
+      });
+    }
 
     testWidgets('a reconnect reconciles the open-till form', (tester) async {
       final bridge = _FakeBridge(till: null);

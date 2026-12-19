@@ -19,11 +19,17 @@ import 'package:rust_bridge/rust_bridge.dart';
 ///      — debounced so a burst becomes one probe,
 ///   4. a person's pull to refresh or Sync now (forced, joins a running one).
 ///
-/// The ONLY timer runs while the outbox has queued/failed work (a drain every
+/// The ONLY timer runs while the outbox has queued/failed work (a check every
 /// minute) or while the device is OFFLINE (a re-check every 20s, queue or no
 /// queue). Both catch a SILENT recovery — the server returns with the link
 /// never dropping, so no OS event fires. An online, idle fleet makes zero
 /// polling traffic.
+///
+/// Sending the outbox is NOT this timer's job: the core's outbox pump sends
+/// every op the moment it is queued and retries each at its own time, from
+/// any thread (rust-core `pump.rs`, 2026-12-19). The minute check stays only
+/// as a safety net for the connection state (a till the core flipped offline
+/// by itself, with no check of ours running).
 ///
 /// A reconnect shows at once: the fast `/health` probe flips the pill before
 /// the drain and pull that follow, which can take minutes on a big backlog.
@@ -58,8 +64,9 @@ class ConnectivityService with WidgetsBindingObserver {
   /// needs no internet, so it retries on these rather than on [onReconnect].
   final VoidCallback? onNetworkSignal;
 
-  /// Drain-probe cadence — active ONLY while the outbox has pending/failed
-  /// rows; cancelled the moment it drains.
+  /// Safety-net check cadence — active ONLY while the outbox has
+  /// pending/failed rows. The core's pump does the sending; this only
+  /// re-checks the connection.
   static const _drainPeriod = Duration(seconds: 60);
 
   /// Recovery re-check while offline — one `/health` per offline device.
@@ -185,7 +192,7 @@ class ConnectivityService with WidgetsBindingObserver {
     }
   }
 
-  /// The one timer. While there is queued work it drains every minute; while
+  /// The one timer. While there is queued work it re-checks every minute; while
   /// OFFLINE it re-checks every [_offlinePeriod] even with nothing queued —
   /// otherwise a server that comes back without the OS reporting a network
   /// change (Wi-Fi never dropped) leaves the pill reading offline until the

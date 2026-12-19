@@ -638,11 +638,18 @@ pub(crate) mod session_tests {
         (madar_time::OffsetDateTime::now_utc() + madar_time::Duration::minutes(60)).rfc3339()
     }
 
+    /// Sara signed in on the staff app. The Dawam and staff tests script
+    /// every drain themselves (`dawam_do`, `dawam_sync`, `dawam_ping`), so the
+    /// outbox pump's own wakes are held for the whole test, settled: a
+    /// background pass between two scripted steps sent what a test was still
+    /// arranging on the slower Windows runner (CI, 2026-12-19). The pump's
+    /// own behaviour is `pump_tests`'.
     pub(crate) async fn signed_in(stub: &Stub) -> Arc<MadarCore> {
         let core = fresh(&stub.base);
         core.staff_otp_verify("+201001234567".into(), "123456".into(), None, None, None)
             .await
             .unwrap();
+        core.hold_pump_for_good().await;
         core
     }
 
