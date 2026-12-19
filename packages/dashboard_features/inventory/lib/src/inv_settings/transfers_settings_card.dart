@@ -264,7 +264,6 @@ class _TransfersSettingsCardState extends ConsumerState<TransfersSettingsCard> {
             k('approveOver'),
             _approveV,
             (v) => _approve = v,
-            suffix: f.fmtMoney(0).replaceAll(RegExp(r'[0-9.,\s‎‏⁦-⁩]'), ''),
             hint: k('approveOverHint'),
           ),
           DashSwitchField(
