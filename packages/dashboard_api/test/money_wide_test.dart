@@ -13,8 +13,8 @@ void main() {
 
   test('PaymentLeg keeps an amount above 2^31 through JSON', () {
     for (final v in [big, justOver]) {
-      final wire = jsonDecode('{"method":"card","amount":$v}')
-          as Map<String, Object?>;
+      final wire =
+          jsonDecode('{"method":"card","amount":$v}') as Map<String, Object?>;
       final leg = PaymentLeg.fromJson(wire);
       expect(leg.amount, v);
       expect(leg.toJson()['amount'], v);
@@ -25,8 +25,10 @@ void main() {
 
   test('SettleOpenTicketRequest keeps nullable money fields above 2^31', () {
     final r = SettleOpenTicketRequest.fromJson(
-      jsonDecode('{"payment_method":"cash","till_id":"t1",'
-          '"amount_tendered":$big,"change_given":$justOver}')
+      jsonDecode(
+            '{"payment_method":"cash","till_id":"t1",'
+            '"amount_tendered":$big,"change_given":$justOver}',
+          )
           as Map<String, Object?>,
     );
     expect(r.amountTendered, big);
