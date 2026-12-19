@@ -17,6 +17,7 @@ import '../shared/inventory_lib.dart';
 import 'purchasing_data.dart';
 import 'po_actions.dart';
 import 'po_detail_sheet.dart';
+import 'purchase_order_dialog.dart' show showPurchaseOrderDialog;
 import 'purchasing_widgets.dart';
 import 'receive_dialog.dart';
 
@@ -148,7 +149,6 @@ class _PurchaseOrdersTabState extends ConsumerState<PurchaseOrdersTab> {
       if (_payables && _canEdit) ...[
         if (po.status == 'draft' || po.status == 'to_approve')
           DashMenuItem(
-            key: ValueKey('po-edit-${po.id}'),
             label: t('inventory.purchasing.editOrder'),
             icon: 'pencil',
             onSelected: () => _afterMenu(() => _edit(po)),
@@ -157,8 +157,7 @@ class _PurchaseOrdersTabState extends ConsumerState<PurchaseOrdersTab> {
           DashMenuItem(
             label: t('inventory.purchasing.sendPdf'),
             icon: 'file-down',
-            onSelected: () =>
-                _afterMenu(() => _sendOrder(po, whatsapp: false)),
+            onSelected: () => _afterMenu(() => _sendOrder(po, whatsapp: false)),
           ),
           DashMenuItem(
             label: t('inventory.purchasing.sendWhatsapp'),
@@ -180,14 +179,13 @@ class _PurchaseOrdersTabState extends ConsumerState<PurchaseOrdersTab> {
       ],
       if (_payables && _canApprove && po.status == 'to_approve')
         DashMenuItem(
-          key: ValueKey('po-reject-${po.id}'),
           label: t('inventory.purchasing.reject'),
           icon: 'undo-2',
           onSelected: () => _afterMenu(
-            () => PoActions(context, ref).reject(
-              po.id,
-              poReference(id: po.id, reference: po.reference),
-            ),
+            () => PoActions(
+              context,
+              ref,
+            ).reject(po.id, poReference(id: po.id, reference: po.reference)),
           ),
         ),
       // A partly received order cannot be cancelled (the server refuses):
@@ -342,9 +340,9 @@ class _PurchaseOrdersTabState extends ConsumerState<PurchaseOrdersTab> {
         DashColumn(
           id: 'total',
           label: t('inventory.purchasing.orderTotal'),
-          text: (po) => f.fmtMoney(po.total),
+          text: (po) => f.fmtMoney(po.total ?? 0),
           cell: (context, po) => Text(
-            dashFigure(f.fmtMoney(po.total)),
+            dashFigure(f.fmtMoney(po.total ?? 0)),
             textDirection: TextDirection.ltr,
             style: DashType.mono.copyWith(color: c.textPrimary),
           ),
@@ -355,8 +353,9 @@ class _PurchaseOrdersTabState extends ConsumerState<PurchaseOrdersTab> {
         DashColumn(
           id: 'late',
           label: t('inventory.purchasing.late'),
-          text: (po) => po.isLate ? t('inventory.purchasing.late') : '',
-          cell: (context, po) => po.isLate
+          text: (po) =>
+              (po.isLate ?? false) ? t('inventory.purchasing.late') : '',
+          cell: (context, po) => (po.isLate ?? false)
               ? DashStatusPill(
                   key: ValueKey('po-late-${po.id}'),
                   label: t('inventory.purchasing.late'),
@@ -407,8 +406,12 @@ class _PurchaseOrdersTabState extends ConsumerState<PurchaseOrdersTab> {
             label: t('inventory.purchasing.allStatuses'),
           ),
           for (final s in [
-            if (_payables) ...['draft', 'to_approve', ...poStatuses.skip(1)]
-            else ...poStatuses,
+            if (_payables) ...[
+              'draft',
+              'to_approve',
+              ...poStatuses.skip(1),
+            ] else
+              ...poStatuses,
           ])
             DashOption(value: s, label: poStatusLabel(t, s)),
         ],
@@ -489,7 +492,7 @@ class _PurchaseOrdersTabState extends ConsumerState<PurchaseOrdersTab> {
                     (
                       t('inventory.purchasing.orderTotal'),
                       Text(
-                        dashFigure(f.fmtMoney(po.total)),
+                        dashFigure(f.fmtMoney(po.total ?? 0)),
                         style: DashType.mono.copyWith(color: c.textPrimary),
                       ),
                     ),
@@ -520,10 +523,10 @@ class _PurchaseOrdersTabState extends ConsumerState<PurchaseOrdersTab> {
           orders: waiting,
           onOpen: _open,
           onApprove: (po) => PoActions(context, ref).approve(po.id),
-          onReject: (po) => PoActions(context, ref).reject(
-            po.id,
-            poReference(id: po.id, reference: po.reference),
-          ),
+          onReject: (po) => PoActions(
+            context,
+            ref,
+          ).reject(po.id, poReference(id: po.id, reference: po.reference)),
         ),
         table,
       ],
@@ -583,7 +586,7 @@ class _WaitingForYou extends ConsumerWidget {
                         ),
                       ),
                       Text(
-                        dashFigure(f.fmtMoney(po.total)),
+                        dashFigure(f.fmtMoney(po.total ?? 0)),
                         textDirection: TextDirection.ltr,
                         style: DashType.mono.copyWith(color: c.textSecondary),
                       ),

@@ -353,18 +353,21 @@ abstract final class InvViews {
   };
 
   /// `PurchaseOrderFull`: the order and its lines.
-  static MockRow purchaseOrderFull(MockDb db, MockRow po) => {
-    ...purchaseOrder(db, po),
-    'approval_line': ((db['orgs'].find(po['org_id']! as String)?['modules']
-                as List?)
-            ?.contains('payables') ??
-        false)
-        ? db['orgs'].find(po['org_id']! as String)?['po_approve_over']
-        : null,
-    'lines': db[InvTables.poLines].where(
-      (l) => l['purchase_order_id'] == po['id'],
-    ),
-  };
+  static MockRow purchaseOrderFull(MockDb db, MockRow po) {
+    final org = db['orgs'].find(po['org_id']! as String);
+    final payables = ((org?['modules'] as List?) ?? const []).contains(
+      'payables',
+    );
+    return {
+      ...purchaseOrder(db, po),
+      'approval_line': (payables && org != null)
+          ? org['po_approve_over']
+          : null,
+      'lines': db[InvTables.poLines].where(
+        (l) => l['purchase_order_id'] == po['id'],
+      ),
+    };
+  }
 
   /// Orders matching [where], `status`, `expected_before` (inclusive).
   static List<MockRow> purchaseOrders(
