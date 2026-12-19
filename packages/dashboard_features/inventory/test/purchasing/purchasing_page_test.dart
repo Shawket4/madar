@@ -686,23 +686,24 @@ void main() {
       );
     });
 
-    testWidgets('INV-PUR-058 All branches: Delivers to column, New purchase order '
-        'on (the dialog asks where), Reorder on; Place order, Receive and Cancel still work', (
-      tester,
-    ) async {
-      final s = purchasingServer();
-      final h = await pumpPurchasing(tester, server: s.server, db: s.db);
-      expect(inOrders(find.text('DELIVERS TO')), findsOneWidget);
-      expect(button(tester, 'purchasing-new-order').onPressed, isNotNull);
-      await h.tap(inPage(byKey('po-place-$_po1040')));
-      await h.expectToast('Order placed');
-      await h.tap(inPage(byKey('po-receive-$_po1041')));
-      expect(receiveDialog, findsOneWidget);
-      await h.tap(inReceive(find.text('Cancel')));
-      await orderMenu(h, _po1042, 'Cancel order');
-      await h.tap(find.text('Cancel order').hitTestable().last);
-      await h.expectToast('Done');
-    });
+    testWidgets(
+      'INV-PUR-058 All branches: Delivers to column, New purchase order '
+      'on (the dialog asks where), Reorder on; Place order, Receive and Cancel still work',
+      (tester) async {
+        final s = purchasingServer();
+        final h = await pumpPurchasing(tester, server: s.server, db: s.db);
+        expect(inOrders(find.text('DELIVERS TO')), findsOneWidget);
+        expect(button(tester, 'purchasing-new-order').onPressed, isNotNull);
+        await h.tap(inPage(byKey('po-place-$_po1040')));
+        await h.expectToast('Order placed');
+        await h.tap(inPage(byKey('po-receive-$_po1041')));
+        expect(receiveDialog, findsOneWidget);
+        await h.tap(inReceive(find.text('Cancel')));
+        await orderMenu(h, _po1042, 'Cancel order');
+        await h.tap(find.text('Cancel order').hitTestable().last);
+        await h.expectToast('Done');
+      },
+    );
   });
 
   group('suppliers tab (INV-PUR-017…021, -059)', () {

@@ -27,7 +27,7 @@ import '../shared/archive.dart';
 import '../shared/inventory_data.dart';
 import '../shared/inventory_lib.dart' show jsNumberString;
 import 'purchasing_d2_data.dart';
-import 'purchasing_data.dart' show parseInputNumber;
+import 'purchasing_data.dart' show parseInputNumber, poUnitWord;
 import 'purchasing_widgets.dart';
 
 /// The unit picker's value for "a unit the item does not list".
@@ -112,8 +112,7 @@ class _PriceLineDialogState extends ConsumerState<PriceLineDialog> {
   bool _valid(OrgIngredient? ing) {
     if (_supplierId == null || ing == null) return false;
     if (_unitValue.isEmpty || !_priceExact.isFinite) return false;
-    if (needsUnitsPer(ing, _unitValue) &&
-        !(parseInputNumber(_unitsPer) > 0)) {
+    if (needsUnitsPer(ing, _unitValue) && !(parseInputNumber(_unitsPer) > 0)) {
       return false;
     }
     if (_minQty.trim().isNotEmpty) {
@@ -148,8 +147,7 @@ class _PriceLineDialogState extends ConsumerState<PriceLineDialog> {
           if (_from == null && s.validFrom != null) 'valid_from',
           if (_to == null && s.validTo != null) 'valid_to',
           if (lead == null && s.leadDays != null) 'lead_days',
-          if (_orNull(_code) == null && s.supplierCode != null)
-            'supplier_code',
+          if (_orNull(_code) == null && s.supplierCode != null) 'supplier_code',
         };
         final fromIso = _from == null ? null : dateOnlyIso(_from!);
         final toIso = _to == null ? null : dateOnlyIso(_to!);
@@ -244,7 +242,7 @@ class _PriceLineDialogState extends ConsumerState<PriceLineDialog> {
     final today = DateTime(now.year, now.month, now.day);
     final unitWord = _unitValue.isEmpty
         ? t('inventory.purchasing.purchaseUnit')
-        : t('units.$_unitValue', defaultValue: _unitValue);
+        : poUnitWord(t, _unitValue);
 
     Widget field(String label, Widget child, {String? optional}) =>
         DashFormField<String>(
@@ -319,7 +317,7 @@ class _PriceLineDialogState extends ConsumerState<PriceLineDialog> {
                       for (final u in shownUnits)
                         DashOption(
                           value: u,
-                          label: t('units.$u', defaultValue: u),
+                          label: poUnitWord(t, u),
                         ),
                       DashOption(
                         value: otherUnitValue,

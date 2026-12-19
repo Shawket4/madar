@@ -128,11 +128,6 @@ int? _packEstimate(OrgIngredient ing, double qty, String unit) {
   return estimateLineTotal(ing.costPerUnit, qty * size, ing.unit, ing.unit);
 }
 
-/// A unit's name: the translated stock unit, or a pack's own name ("sack").
-String _unitWord(Translator t, String unit) => inventoryUnits.contains(unit)
-    ? t('units.$unit', defaultValue: unit)
-    : unit;
-
 /// What a started line still lacks before it can go out.
 enum _LineGap { ingredient, qty, total }
 
@@ -220,9 +215,7 @@ class _PurchaseOrderDialogState extends ConsumerState<PurchaseOrderDialog> {
     final p = widget.prefill;
     _supplierId = p?.supplierId;
     final given = widget.branchId;
-    _placeId = given != null && given != allBranchesId
-        ? given
-        : p?.branchId;
+    _placeId = given != null && given != allBranchesId ? given : p?.branchId;
     final org = _orgId;
     _catalog = org == null
         ? const <OrgIngredient>[]
@@ -235,9 +228,9 @@ class _PurchaseOrderDialogState extends ConsumerState<PurchaseOrderDialog> {
       _supplierRef = e.supplierRef ?? '';
       final at = e.expectedAt;
       if (at != null) {
-        final d = ref.read(formatProvider).cairoParts(
-          at.toUtc().toIso8601String(),
-        );
+        final d = ref
+            .read(formatProvider)
+            .cairoParts(at.toUtc().toIso8601String());
         _expected = DateTime(d.y, d.m + 1, d.d);
       }
       _lines = [
@@ -250,7 +243,9 @@ class _PurchaseOrderDialogState extends ConsumerState<PurchaseOrderDialog> {
             ..total = piastresToEgpFixed(l.lineCost)
             // What was saved is not re-defaulted behind the person's back.
             ..totalTouched = true
-            ..priceSource = l.priceSource
+            ..priceSource = l.priceSource == 'auto'
+                ? LinePriceSource.auto
+                : LinePriceSource.typed
             ..priceLineId = l.priceLineId,
       ];
     } else if (p != null && p.lines.isNotEmpty) {
@@ -357,9 +352,10 @@ class _PurchaseOrderDialogState extends ConsumerState<PurchaseOrderDialog> {
           ..priceSource = LinePriceSource.auto
           ..priceLineId = q.priceLineId
           ..priceRule = (q.minQty ?? 0) > 0
-              ? ref
-                    .read(tProvider)('inventory.purchasing.fromQtyValue',
-                        args: {'qty': ref.read(formatProvider).fmtNumber(q.minQty!)})
+              ? ref.read(tProvider)(
+                  'inventory.purchasing.fromQtyValue',
+                  args: {'qty': ref.read(formatProvider).fmtNumber(q.minQty!)},
+                )
               : (q.supplierName ?? '');
         // The first price list line fixes the supplier.
         if (_supplierId == null && q.supplierId != null) {
@@ -375,8 +371,10 @@ class _PurchaseOrderDialogState extends ConsumerState<PurchaseOrderDialog> {
   String? _priceHint(Translator t, _Line l) {
     if (!_payables || l.ingredientId == null) return null;
     return l.priceSource == LinePriceSource.auto
-        ? t('inventory.purchasing.priceFromList',
-            args: {'rule': l.priceRule ?? ''})
+        ? t(
+            'inventory.purchasing.priceFromList',
+            args: {'rule': l.priceRule ?? ''},
+          )
         : t('inventory.purchasing.priceTyped');
   }
 
@@ -442,7 +440,8 @@ class _PurchaseOrderDialogState extends ConsumerState<PurchaseOrderDialog> {
   /// (FDASH-W2-3, the web's WEB-18).
   bool get _canSubmit =>
       _placeId != null &&
-      _lines.any(_valid) && _lines.every((l) => _gap(l) == null);
+      _lines.any(_valid) &&
+      _lines.every((l) => _gap(l) == null);
 
   Future<void> _submit() async {
     final place = _placeId;
@@ -880,7 +879,7 @@ class _LineBox extends ConsumerWidget {
       parseInputNumber(line.qty),
     );
     final unitWord = line.purchaseUnit.isNotEmpty
-        ? _unitWord(t, line.purchaseUnit)
+        ? poUnitWord(t, line.purchaseUnit)
         : t('inventory.purchasing.unitCostUnit');
     final lastUnit = line.purchaseUnit.isNotEmpty
         ? line.purchaseUnit
@@ -956,10 +955,7 @@ class _LineBox extends ConsumerWidget {
                     key: ValueKey('po-line-unit-$index'),
                     options: [
                       for (final u in units)
-                        DashOption(
-                          value: u,
-                          label: _unitWord(t, u),
-                        ),
+                        DashOption(value: u, label: poUnitWord(t, u)),
                     ],
                     value: line.purchaseUnit.isEmpty ? null : line.purchaseUnit,
                     onChanged: onUnit,
@@ -1111,7 +1107,7 @@ class _LastPriceHint extends ConsumerWidget {
       'inventory.purchasing.lastPrice',
       args: {
         'price': f.fmtMoney(price, maxFractionDigits: 6),
-        'unit': _unitWord(t, unit),
+        'unit': poUnitWord(t, unit),
         'date': f.fmtDate(last.receivedAt ?? last.orderedAt),
       },
     );
