@@ -11,7 +11,7 @@ use crate::api::error::MadarError;
 use flutter_rust_bridge::frb;
 
 use crate::api::orders::{ServeDraft, ServeLine};
-pub use madar_core::order_flow::{FlowReceiptQr, FlowSettings, FlowUnitView};
+pub use madar_core::order_flow::{FlowLineView, FlowReceiptQr, FlowSettings, FlowUnitView};
 pub use madar_core::serve_pick::ServePickInput;
 
 /// What the handover sheet answered, on a branch that asks "Who's serving?"
@@ -85,6 +85,23 @@ pub struct _FlowUnitView {
     /// What it holds, in words ("2× Latte (Large), 1× Cake"); only the Orders
     /// list (`include_recent`) is given it.
     pub items: Option<String>,
+    /// The same lines one by one, with their options, add-ons, dose and note
+    /// (the handover sheet's rows). Filled where `items` is; empty otherwise.
+    pub lines: Vec<FlowLineView>,
+    /// The order's own note.
+    pub order_note: Option<String>,
+}
+
+/// One line of an order on the handover sheet.
+#[frb(mirror(FlowLineView))]
+pub struct _FlowLineView {
+    pub qty: i64,
+    pub name: String,
+    /// Only a real size.
+    pub size_label: Option<String>,
+    /// Options, add-ons, swaps and the dose, worded as the receipt words them.
+    pub details: Vec<String>,
+    pub note: Option<String>,
 }
 
 /// The tracking QR a receipt carries.
