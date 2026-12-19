@@ -56,7 +56,7 @@ pub(crate) fn pending_refunds(
         out.push(RefundView {
             id: item.id.clone(),
             order_id: order_id.to_string(),
-            amount_minor: i64::from(cmd.request.amount),
+            amount_minor: cmd.request.amount,
             method: cmd.request.method.clone(),
             // Unknowable here: whether a method is cash is the server's fact,
             // and guessing it would put a wrong figure in the drawer line.
@@ -172,11 +172,11 @@ fn line_kind(it: &models::OrderItemFull) -> &str {
 /// What a line comes to with its add-on and optional rows (the header of a
 /// combo carries no money: its parts do).
 fn with_extras(it: &models::OrderItemFull) -> i64 {
-    it.line_total as i64
-        + it.addons.iter().map(|a| a.line_total as i64).sum::<i64>()
+    it.line_total
+        + it.addons.iter().map(|a| a.line_total).sum::<i64>()
         + it.optionals
             .iter()
-            .map(|o| o.price as i64 * it.quantity.max(1) as i64)
+            .map(|o| o.price * it.quantity.max(1) as i64)
             .sum::<i64>()
 }
 
@@ -292,7 +292,7 @@ pub(crate) fn refund_view(r: &models::RefundFull) -> RefundView {
     RefundView {
         id: r.id.to_string(),
         order_id: r.order_id.to_string(),
-        amount_minor: r.amount as i64,
+        amount_minor: r.amount,
         method: r.method.clone(),
         is_cash: r.is_cash,
         reason: r.reason.clone(),
@@ -307,7 +307,7 @@ pub(crate) fn refund_view(r: &models::RefundFull) -> RefundView {
                 order_item_id: l.order_item_id.to_string(),
                 item_name: l.item_name.clone(),
                 qty: l.quantity,
-                amount_minor: l.amount as i64,
+                amount_minor: l.amount,
                 restocked: l.restock,
             })
             .collect(),
@@ -359,7 +359,7 @@ pub(crate) fn refundable_lines(
             let line_total = if line_kind(it) == crate::menu::KIND_COMBO {
                 parts_of(o, it).iter().map(|p| with_extras(p)).sum::<i64>()
             } else {
-                i64::from(it.line_total)
+                it.line_total
             };
             let done: i32 = refunds
                 .refunds
@@ -405,7 +405,7 @@ pub(crate) fn order_refunds_view(r: &models::OrderRefunds) -> OrderRefundsView {
     OrderRefundsView {
         order_id: r.order_id.to_string(),
         order_status: r.order_status.clone(),
-        total_minor: r.total_amount as i64,
+        total_minor: r.total_amount,
         refunded_minor: r.refunded_amount,
         refunded_cash_minor: r.refunded_cash,
         refundable_remaining_minor: r.refundable_remaining,
@@ -442,7 +442,7 @@ fn priced_addons(
         .iter()
         .map(|a| crate::checkout::ReceiptModifierView {
             name: addon_label(&a.addon_name, &a.name_translations, a.quantity, locale),
-            price_minor: a.line_total as i64,
+            price_minor: a.line_total,
         })
         .collect()
 }
@@ -456,7 +456,7 @@ fn priced_optionals(
         .iter()
         .map(|op| crate::checkout::ReceiptModifierView {
             name: loc(&op.name_translations, &op.field_name, locale),
-            price_minor: op.price as i64 * it.quantity.max(1) as i64,
+            price_minor: op.price * it.quantity.max(1) as i64,
         })
         .collect()
 }
@@ -468,7 +468,7 @@ fn deal_views(o: &models::OrderFull, locale: &str) -> Vec<crate::checkout::Recei
         .flatten()
         .map(|d| crate::checkout::ReceiptDealView {
             name: loc(&d.name_translations, &d.name, locale),
-            discount_minor: d.discount as i64,
+            discount_minor: d.discount,
         })
         .collect()
 }
@@ -480,14 +480,13 @@ pub(crate) fn order_detail_view(o: &models::OrderFull, locale: &str) -> OrderDet
         order_number: Some(o.order_number),
         status: o.status.clone(),
         payment_label: o.payment_method.clone(),
-        subtotal_minor: o.subtotal as i64,
+        subtotal_minor: o.subtotal,
         // The lines print at their normal prices, so the subtotal they sit
         // over does too; each deal then comes off as its own row (B5).
-        gross_subtotal_minor: o.subtotal as i64
-            + deals.iter().map(|d| d.discount_minor).sum::<i64>(),
-        discount_minor: o.discount_amount as i64,
-        tax_minor: o.tax_amount as i64,
-        total_minor: o.total_amount as i64,
+        gross_subtotal_minor: o.subtotal + deals.iter().map(|d| d.discount_minor).sum::<i64>(),
+        discount_minor: o.discount_amount,
+        tax_minor: o.tax_amount,
+        total_minor: o.total_amount,
         created_at: o.created_at.rfc3339_own(),
         lines: o
             .items
@@ -508,7 +507,7 @@ pub(crate) fn order_detail_view(o: &models::OrderFull, locale: &str) -> OrderDet
                 line_total_minor: match line_kind(it) {
                     crate::menu::KIND_COMBO => parts_of(o, it).iter().map(|p| with_extras(p)).sum(),
                     "combo_part" => with_extras(it),
-                    _ => it.line_total as i64 + it.deal_minor.unwrap_or(0).max(0) as i64,
+                    _ => it.line_total + it.deal_minor.unwrap_or(0).max(0),
                 },
                 addons: priced_addons(it, locale),
                 optionals: priced_optionals(it, locale),
@@ -552,7 +551,7 @@ fn combo_receipt_line(
         addons: vec![],
         optionals: vec![],
         kind: crate::menu::KIND_COMBO.to_string(),
-        unit_price_minor: header.combo_unit_price.flatten().unwrap_or(0) as i64,
+        unit_price_minor: header.combo_unit_price.flatten().unwrap_or(0),
         parts: parts
             .iter()
             .map(|p| ReceiptPartView {
@@ -580,7 +579,7 @@ fn combo_receipt_line(
                             locale,
                         )
                     }),
-                surcharge_minor: p.combo_surcharge.unwrap_or(0) as i64,
+                surcharge_minor: p.combo_surcharge.unwrap_or(0),
                 addons: priced_addons(p, locale),
                 optionals: priced_optionals(p, locale),
                 note: crate::checkout::note_text(p.notes.clone().flatten().as_deref()),
@@ -639,7 +638,7 @@ pub(crate) fn order_to_receipt_with(
                 .iter()
                 .map(|a| ReceiptModifierView {
                     name: addon_label(&a.addon_name, &a.name_translations, a.quantity, locale),
-                    price_minor: a.unit_price as i64 * a.quantity.max(1) as i64,
+                    price_minor: a.unit_price * a.quantity.max(1) as i64,
                 })
                 .collect();
             let optionals = it
@@ -647,7 +646,7 @@ pub(crate) fn order_to_receipt_with(
                 .iter()
                 .map(|op| ReceiptModifierView {
                     name: loc(&op.name_translations, &op.field_name, locale),
-                    price_minor: op.price as i64,
+                    price_minor: op.price,
                 })
                 .collect();
             // A staff drink: the stored figures are NET of the comp (contract
@@ -666,7 +665,7 @@ pub(crate) fn order_to_receipt_with(
                 name: loc(&it.name_translations, &it.item_name, locale),
                 qty: it.quantity as i64,
                 size_label: crate::cart::real_size(it.size_label.clone().flatten()),
-                line_total_minor: it.line_total as i64 + staff_on_size,
+                line_total_minor: it.line_total + staff_on_size,
                 staff_label: (staff_comp > 0 || it.staff_drink_id.flatten().is_some())
                     .then(|| crate::i18n::tr(locale, "staff_pool.badge")),
                 staff_comp_minor: staff_comp,
@@ -687,9 +686,9 @@ pub(crate) fn order_to_receipt_with(
                 addons,
                 optionals,
                 kind: crate::menu::KIND_ITEM.to_string(),
-                unit_price_minor: it.unit_price as i64,
+                unit_price_minor: it.unit_price,
                 parts: vec![],
-                deal_minor: it.deal_minor.unwrap_or(0).max(0) as i64,
+                deal_minor: it.deal_minor.unwrap_or(0).max(0),
                 note: line_note(o, it, locale),
             }
         })
@@ -718,20 +717,20 @@ pub(crate) fn order_to_receipt_with(
         is_voided: o.status == "voided",
         lines,
         payment_label: o.payment_method.clone(),
-        subtotal_minor: o.subtotal as i64,
-        discount_minor: o.discount_amount as i64,
-        tax_minor: o.tax_amount as i64,
-        service_charge_minor: o.service_charge_amount.unwrap_or(0) as i64,
+        subtotal_minor: o.subtotal,
+        discount_minor: o.discount_amount,
+        tax_minor: o.tax_amount,
+        service_charge_minor: o.service_charge_amount.unwrap_or(0),
         // The bill's own flag; an order from before it was recorded reads it
         // from its figures, as the till's views do.
         tax_inclusive: o.tax_inclusive.flatten().unwrap_or_else(|| {
             crate::till_views::sale_tax_inclusive(
-                o.subtotal as i64,
-                o.discount_amount as i64,
-                o.service_charge_amount.unwrap_or(0) as i64,
-                o.delivery_fee as i64,
-                o.tax_amount as i64,
-                o.total_amount as i64,
+                o.subtotal,
+                o.discount_amount,
+                o.service_charge_amount.unwrap_or(0),
+                o.delivery_fee,
+                o.tax_amount,
+                o.total_amount,
             )
         }),
         // The rate that actually applied to THIS sale — a reprint must not
@@ -742,18 +741,18 @@ pub(crate) fn order_to_receipt_with(
         service_charge_waived_minor: o
             .service_charge_waived_by
             .flatten()
-            .map(|_| o.service_charge_waived_amount.flatten().unwrap_or(0) as i64)
+            .map(|_| o.service_charge_waived_amount.flatten().unwrap_or(0))
             .unwrap_or(0),
         service_charge_waived_by_name: o
             .service_charge_waived_by
             .flatten()
             .and(o.service_charge_waived_by_name.clone().flatten())
             .filter(|s| !s.is_empty()),
-        delivery_fee_minor: o.delivery_fee as i64,
-        total_minor: o.total_amount as i64,
-        tip_minor: o.tip_amount.flatten().unwrap_or(0) as i64,
-        amount_tendered_minor: o.amount_tendered.flatten().unwrap_or(0) as i64,
-        change_minor: o.change_given.flatten().unwrap_or(0) as i64,
+        delivery_fee_minor: o.delivery_fee,
+        total_minor: o.total_amount,
+        tip_minor: o.tip_amount.flatten().unwrap_or(0),
+        amount_tendered_minor: o.amount_tendered.flatten().unwrap_or(0),
+        change_minor: o.change_given.flatten().unwrap_or(0),
         is_cash: o.amount_tendered.flatten().is_some(),
         customer_name: o.customer_name.clone().flatten().filter(|s| !s.is_empty()),
         teller_name: Some(o.teller_name.clone()).filter(|s| !s.is_empty()),
@@ -811,7 +810,7 @@ pub(crate) fn order_to_receipt_with(
                 .iter()
                 .map(|leg| crate::checkout::ReceiptPaymentView {
                     label: leg.method.clone(),
-                    amount_minor: leg.amount as i64,
+                    amount_minor: leg.amount,
                 })
                 .collect()
         } else {
@@ -895,9 +894,9 @@ pub(crate) fn from_server(o: &models::Order) -> OrderSummaryView {
     OrderSummaryView {
         id: o.id.to_string(),
         order_number: Some(o.order_number),
-        subtotal_minor: o.subtotal as i64,
-        tax_minor: o.tax_amount as i64,
-        total_minor: o.total_amount as i64,
+        subtotal_minor: o.subtotal,
+        tax_minor: o.tax_amount,
+        total_minor: o.total_amount,
         payment_label: o.payment_method.clone(),
         status: o.status.clone(),
         created_at: o.created_at.rfc3339_own(),
@@ -1139,26 +1138,26 @@ mod tests {
         madar_time::wire::parse_rfc3339("2026-06-21T10:00:00+00:00").unwrap()
     }
 
-    fn addon(name: &str, qty: i32, unit_price: i32) -> models::OrderItemAddon {
+    fn addon(name: &str, qty: i32, unit_price: i64) -> models::OrderItemAddon {
         let mut a = models::OrderItemAddon::new(
             uid(1),
             name.into(),
             uid(2),
-            unit_price * qty,
+            unit_price * i64::from(qty),
             serde_json::json!({}),
             uid(3),
             qty,
             unit_price,
         );
-        a.line_total = unit_price * qty;
+        a.line_total = unit_price * i64::from(qty);
         a
     }
 
-    fn optional(field: &str, price: i32) -> models::OrderItemOptional {
+    fn optional(field: &str, price: i64) -> models::OrderItemOptional {
         models::OrderItemOptional::new(field.into(), uid(4), serde_json::json!({}), uid(5), price)
     }
 
-    fn item(name: &str, qty: i32, line_total: i32) -> models::OrderItemFull {
+    fn item(name: &str, qty: i32, line_total: i64) -> models::OrderItemFull {
         models::OrderItemFull::new(
             false,
             None,
@@ -1168,7 +1167,7 @@ mod tests {
             serde_json::json!({}),
             uid(21),
             qty,
-            line_total / qty.max(1),
+            line_total / i64::from(qty.max(1)),
             vec![],
             vec![],
         )
@@ -1201,7 +1200,7 @@ mod tests {
         o
     }
 
-    fn server_order(total: i32, status: &str) -> models::Order {
+    fn server_order(total: i64, status: &str) -> models::Order {
         let mut o = models::Order::new(
             uid(40),
             ts().rfc3339_z(),
@@ -1216,8 +1215,8 @@ mod tests {
             "Card".into(),
             uid(42),
             status.into(),
-            (total as f64 / 1.14).round() as i32,
-            total - (total as f64 / 1.14).round() as i32,
+            (total as f64 / 1.14).round() as i64,
+            total - (total as f64 / 1.14).round() as i64,
             uid(43),
             "Bob".into(),
             uid(42), // till_id
@@ -1245,7 +1244,7 @@ mod tests {
         header.combo_unit_price = Some(Some(15000));
         header.name_translations = serde_json::json!({ "ar": "وجبة الغداء" });
         let part =
-            |id: u8, name: &str, slot: &str, size: Option<&str>, share: i32, surcharge: i32| {
+            |id: u8, name: &str, slot: &str, size: Option<&str>, share: i64, surcharge: i64| {
                 let mut p = item(name, 2, share + surcharge);
                 p.id = uid(id);
                 p.line_kind = Some("combo_part".into());
@@ -1411,7 +1410,7 @@ mod tests {
         header.unit_price = 0;
         header.line_kind = Some("combo".into());
         header.combo_unit_price = Some(Some(25000));
-        let part = |id: u8, name: &str, line_total: i32, surcharge: i32| {
+        let part = |id: u8, name: &str, line_total: i64, surcharge: i64| {
             let mut p = item(name, 2, line_total);
             p.id = uid(id);
             p.line_kind = Some("combo_part".into());
@@ -1988,8 +1987,8 @@ mod tests {
         assert_eq!(v.id, o.id.to_string());
         assert_eq!(v.order_number, Some(7));
         assert_eq!(v.total_minor, 11400);
-        assert_eq!(v.tax_minor, o.tax_amount as i64);
-        assert_eq!(v.subtotal_minor, o.subtotal as i64);
+        assert_eq!(v.tax_minor, o.tax_amount);
+        assert_eq!(v.subtotal_minor, o.subtotal);
         assert_eq!(v.payment_label, "Card");
         assert_eq!(v.status, "completed");
         assert_eq!(v.created_at, ts().rfc3339_own());

@@ -292,7 +292,7 @@ pub(crate) fn to_view_with(
             removed += line.line_total_minor;
         }
     }
-    let subtotal = (v.subtotal as i64 - removed).max(0);
+    let subtotal = (v.subtotal - removed).max(0);
     let bill = v
         .bill
         .as_deref()
@@ -439,11 +439,11 @@ fn bill_view_with(b: &models::TicketBill, fallback_taxable: bool) -> TicketBillV
     TicketBillView {
         service_charge_taxable: b.service_charge_taxable.unwrap_or(fallback_taxable),
         service_charge_waived_minor: 0,
-        subtotal_minor: b.subtotal as i64,
-        discount_minor: b.discount_amount as i64,
-        service_charge_minor: b.service_charge_amount as i64,
-        tax_minor: b.tax_amount as i64,
-        total_minor: b.total as i64,
+        subtotal_minor: b.subtotal,
+        discount_minor: b.discount_amount,
+        service_charge_minor: b.service_charge_amount,
+        tax_minor: b.tax_amount,
+        total_minor: b.total,
         tax_rate: b.tax_rate,
         service_charge_rate: b.service_charge_rate,
         tax_inclusive: b.tax_inclusive,
@@ -481,7 +481,7 @@ fn line_view(it: &models::OpenTicketItemView) -> TicketLineView {
         qty,
         size_label: crate::cart::real_size(s("size_label")),
         modifiers,
-        line_total_minor: it.line_total as i64,
+        line_total_minor: it.line_total,
         voided: it.voided,
         is_combo: line.is_some_and(|l| {
             l.get("combo").is_some_and(|c| !c.is_null())
@@ -753,9 +753,9 @@ mod tests {
 
     /// A fixture bill: two lines at the given totals, priced by the "server"
     /// under `rate` exclusive with no service charge.
-    fn priced_ticket(a: i32, b: i32, rate: f64) -> models::OpenTicketView {
+    fn priced_ticket(a: i64, b: i64, rate: f64) -> models::OpenTicketView {
         let subtotal = a + b;
-        let tax = (f64::from(subtotal) * rate).round() as i32;
+        let tax = (subtotal as f64 * rate).round() as i64;
         models::OpenTicketView {
             id: uuid::Uuid::new_v4(),
             branch_id: uuid::Uuid::new_v4(),

@@ -612,7 +612,7 @@ fn reward_view(r: &madar_api::models::RewardItem, unit: &str) -> LoyaltyRewardVi
     LoyaltyRewardView {
         menu_item_id: r.menu_item_id.to_string(),
         name: r.name.clone(),
-        price_minor: r.base_price as i64,
+        price_minor: r.base_price,
         cost_currency: r.cost_currency.clone(),
         cost_amount: r.cost_amount as i64,
         cost_label: format!("{} {unit}", r.cost_amount),

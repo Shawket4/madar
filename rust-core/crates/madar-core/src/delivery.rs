@@ -130,12 +130,12 @@ pub(crate) fn order_view(
             .flatten()
             .or_else(|| o.payment_method.clone().flatten())
             .filter(|s| !s.trim().is_empty()),
-        subtotal_minor: o.subtotal as i64,
-        discount_minor: o.discount_amount.unwrap_or(0) as i64,
-        delivery_fee_minor: o.delivery_fee as i64,
-        tax_minor: o.tax_amount.unwrap_or(0) as i64,
+        subtotal_minor: o.subtotal,
+        discount_minor: o.discount_amount.unwrap_or(0),
+        delivery_fee_minor: o.delivery_fee,
+        tax_minor: o.tax_amount.unwrap_or(0),
         tax_inclusive: o.tax_inclusive.unwrap_or(false),
-        total_minor: o.total as i64,
+        total_minor: o.total,
         item_count: lines.len() as i64,
         lines,
         created_at: o.created_at.rfc3339_own(),
@@ -311,7 +311,7 @@ pub(crate) fn settings_view(s: &models::BranchDeliverySettings) -> DeliverySetti
     DeliverySettingsView {
         in_mall_enabled: s.in_mall_enabled,
         in_mall_override: s.in_mall_override.clone(),
-        in_mall_fee_minor: s.in_mall_fee as i64,
+        in_mall_fee_minor: s.in_mall_fee,
         outside_enabled: s.outside_enabled,
         outside_override: s.outside_override.clone(),
         prep_time_minutes: s.prep_time_minutes as i64,
