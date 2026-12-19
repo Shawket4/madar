@@ -82,6 +82,7 @@ void main() {
       tester,
       ProviderScope(
         overrides: [
+          formatProvider.overrideWithValue(const DashFormat()),
           tProvider.overrideWithValue(
             Translator(Strings({'en': _words}), 'en'),
           ),
