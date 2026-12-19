@@ -23599,8 +23599,8 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   TicketLineView dco_decode_ticket_line_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 11)
-      throw Exception('unexpected arr length: expect 11 but see ${arr.length}');
+    if (arr.length != 12)
+      throw Exception('unexpected arr length: expect 12 but see ${arr.length}');
     return TicketLineView(
       id: dco_decode_String(arr[0]),
       menuItemId: dco_decode_opt_String(arr[1]),
@@ -23613,6 +23613,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
       roundNumber: dco_decode_i_32(arr[8]),
       roundFiredAt: dco_decode_String(arr[9]),
       isCombo: dco_decode_bool(arr[10]),
+      note: dco_decode_opt_String(arr[11]),
     );
   }
 
@@ -30978,6 +30979,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     var var_roundNumber = sse_decode_i_32(deserializer);
     var var_roundFiredAt = sse_decode_String(deserializer);
     var var_isCombo = sse_decode_bool(deserializer);
+    var var_note = sse_decode_opt_String(deserializer);
     return TicketLineView(
       id: var_id,
       menuItemId: var_menuItemId,
@@ -30990,6 +30992,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
       roundNumber: var_roundNumber,
       roundFiredAt: var_roundFiredAt,
       isCombo: var_isCombo,
+      note: var_note,
     );
   }
 
@@ -37050,6 +37053,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     sse_encode_i_32(self.roundNumber, serializer);
     sse_encode_String(self.roundFiredAt, serializer);
     sse_encode_bool(self.isCombo, serializer);
+    sse_encode_opt_String(self.note, serializer);
   }
 
   @protected

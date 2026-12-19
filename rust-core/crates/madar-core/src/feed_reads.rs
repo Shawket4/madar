@@ -261,6 +261,7 @@ impl MadarCore {
                     round_number,
                     round_fired_at: at.clone(),
                     is_combo: it.combo.as_ref().is_some_and(Option::is_some),
+                    note: crate::checkout::note_text(it.notes.clone().flatten().as_deref()),
                 });
             }
             bill.subtotal_minor += added;

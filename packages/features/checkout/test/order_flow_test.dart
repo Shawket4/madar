@@ -342,6 +342,45 @@ void main() {
     expect(find.byKey(const ValueKey('flow-unit-line-0')), findsNothing);
   });
 
+  testWidgets('a dine-in round shows each line with its options and note', (
+    tester,
+  ) async {
+    final bridge = _Fake();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [bridgeProvider.overrideWithValue(bridge)],
+        child: MaterialApp(
+          theme: MadarTheme.light(),
+          home: Scaffold(
+            body: FlowUnitSheet(
+              unit: _unit(
+                'round-1',
+                kind: 'round',
+                ticket: 't-1',
+                round: 1,
+                table: 'T4',
+                lines: const [
+                  FlowLineView(
+                    qty: 1,
+                    name: 'Sash Classic',
+                    sizeLabel: 'Iced',
+                    details: ['Sugar: Mazboot (1 tsp)', 'Oat milk'],
+                    note: 'no ice, glass cup',
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.byKey(const ValueKey('flow-unit-line-0')), findsOneWidget);
+    expect(find.textContaining('Sash Classic (Iced)'), findsOneWidget);
+    expect(find.textContaining('Sugar: Mazboot (1 tsp)'), findsOneWidget);
+    expect(find.textContaining('no ice, glass cup'), findsOneWidget);
+  });
+
   testWidgets('takes no room while the switch is off or nothing waits', (
     tester,
   ) async {
