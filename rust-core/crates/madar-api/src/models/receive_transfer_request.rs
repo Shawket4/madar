@@ -11,9 +11,25 @@
 use crate::models;
 use serde::{Deserialize, Serialize};
 
-/// ReceiveTransferRequest : `POST /inventory/transfers/{id}/receive`: every line, once. Closes it.
+/// ReceiveTransferRequest : `POST /inventory/transfers/{id}/receive`: every line, once; closes it. That holds while partial receipts are off. With them on, `lines` may be a subset (a missing line is 0 now) and `qty_received` is what arrived NOW; the line's running sum is checked.
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ReceiveTransferRequest {
+    /// The client's id for this receipt, so a retry is not counted twice.
+    #[serde(
+        rename = "client_ref",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub client_ref: Option<Option<uuid::Uuid>>,
+    /// `None` = `true` = today: this receipt closes the transfer. `false` leaves it open for another receipt (needs partial receipts on).
+    #[serde(
+        rename = "close",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub close: Option<Option<bool>>,
     #[serde(rename = "lines")]
     pub lines: Vec<models::ReceiveTransferLine>,
     #[serde(
@@ -26,8 +42,13 @@ pub struct ReceiveTransferRequest {
 }
 
 impl ReceiveTransferRequest {
-    /// `POST /inventory/transfers/{id}/receive`: every line, once. Closes it.
+    /// `POST /inventory/transfers/{id}/receive`: every line, once; closes it. That holds while partial receipts are off. With them on, `lines` may be a subset (a missing line is 0 now) and `qty_received` is what arrived NOW; the line's running sum is checked.
     pub fn new(lines: Vec<models::ReceiveTransferLine>) -> ReceiveTransferRequest {
-        ReceiveTransferRequest { lines, note: None }
+        ReceiveTransferRequest {
+            client_ref: None,
+            close: None,
+            lines,
+            note: None,
+        }
     }
 }

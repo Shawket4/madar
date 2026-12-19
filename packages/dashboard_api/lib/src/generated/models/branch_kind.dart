@@ -2,7 +2,9 @@
 // ignore_for_file: type=lint
 part of '../models.dart';
 
-/// What a `branches` row is. A warehouse holds stock and never sells.
+/// What a `branches` row is. Only a branch sells. A warehouse holds stock; a
+/// factory (Release D, owner 2026-12-19: its own kind, not a warehouse with a
+/// switch) holds stock and makes goods with production orders. Neither sells.
 /// Unknown values from a newer server are kept (`isKnown` is false).
 @immutable
 final class BranchKind {
@@ -17,8 +19,9 @@ final class BranchKind {
 
   static const branch = BranchKind._('branch');
   static const warehouse = BranchKind._('warehouse');
+  static const factory_ = BranchKind._('factory');
 
-  static const List<BranchKind> values = [branch, warehouse];
+  static const List<BranchKind> values = [branch, warehouse, factory_];
 
   final String value;
 

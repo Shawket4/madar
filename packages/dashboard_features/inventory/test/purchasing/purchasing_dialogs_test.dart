@@ -374,15 +374,16 @@ void main() {
       final unit = tester.widget<DashSelect<String>>(byKey('po-line-unit-0'));
       expect(unit.enabled, isTrue);
       expect(unit.value, 'g');
-      expect([for (final o in unit.options) o.label], ['g', 'kg']);
+      // Decaf Beans is bought by the bag too: its pack is a unit of the line.
+      expect([for (final o in unit.options) o.label], ['g', 'kg', 'bag']);
 
       await pickIngredient(h, 0, 'Oat Milk');
       final ml = tester.widget<DashSelect<String>>(byKey('po-line-unit-0'));
       expect(ml.value, 'ml');
-      expect([for (final o in ml.options) o.label], ['ml', 'L']);
+      expect([for (final o in ml.options) o.label], ['ml', 'L', 'carton']);
       await pickIngredient(h, 0, 'Cup Lid');
       final pcs = tester.widget<DashSelect<String>>(byKey('po-line-unit-0'));
-      expect([for (final o in pcs.options) o.value], ['pcs']);
+      expect([for (final o in pcs.options) o.value], ['pcs', 'sleeve']);
     });
 
     testWidgets('INV-PUR-036 / INV-PUR-037 the total follows the catalog '
@@ -651,13 +652,14 @@ void main() {
           findsOneWidget,
           reason: l.ingredientName,
         );
+        // A pack item is ordered in packs (the pack's name, the pack count).
         expect(
           inputText(tester, 'po-line-qty-$n'),
-          jsNumberString(l.suggestedQty),
+          jsNumberString(l.suggestedPacks ?? l.suggestedQty),
         );
         expect(
           tester.widget<DashSelect<String>>(byKey('po-line-unit-$n')).value,
-          l.unit,
+          l.packUnit ?? l.unit,
         );
         final ing = s.db[InvTables.ingredients].find(l.orgIngredientId)!;
         final cost = ing['cost_per_unit'] as num?;
@@ -700,9 +702,10 @@ void main() {
       expect(i, isNot(-1), reason: 'a group of two lines, the first costed');
       final g = groups[i];
       await h.tap(byKey('reorder-create-$i'));
+      // Before the catalog lands a line has its pack's name, else no unit.
       expect(
         tester.widget<DashSelect<String>>(byKey('po-line-unit-0')).value,
-        isNull,
+        g.lines[0].packUnit,
       );
       expect(inputText(tester, 'po-line-total-0'), '');
       await h.enterText(byKey('po-line-total-1'), '12.34');
@@ -712,7 +715,7 @@ void main() {
       for (var n = 0; n < 2; n++) {
         expect(
           tester.widget<DashSelect<String>>(byKey('po-line-unit-$n')).value,
-          g.lines[n].unit,
+          g.lines[n].packUnit ?? g.lines[n].unit,
         );
       }
       final cost = costOf(g.lines[0].orgIngredientId)!;
@@ -738,8 +741,14 @@ void main() {
       );
       await openTab(h, 'Reorder');
       await h.tap(byKey('reorder-create-0'));
+      final first = h.container
+          .read(reorderSuggestionsProvider(SeedIds.zamalek))
+          .requireValue
+          .first
+          .lines
+          .first;
       final unit = tester.widget<DashSelect<String>>(byKey('po-line-unit-0'));
-      expect(unit.value, isNull);
+      expect(unit.value, first.packUnit);
       expect(unit.enabled, isFalse);
       expect(inputText(tester, 'po-line-total-0'), '');
       expect(inPo(find.text('Pick an ingredient')), findsWidgets);
@@ -752,7 +761,7 @@ void main() {
       final line =
           (lastBody(h, PurT.orders, 'POST')['lines']! as List).first
               as Map<String, Object?>;
-      expect(line['purchase_unit'], 'pcs');
+      expect(line['purchase_unit'], first.packUnit ?? 'pcs');
       await h.flushTimers();
     });
   });

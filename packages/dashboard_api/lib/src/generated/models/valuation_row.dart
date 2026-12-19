@@ -5,6 +5,7 @@ part of '../models.dart';
 @immutable
 class ValuationRow {
   const ValuationRow({
+    this.costMissing,
     this.costPerUnit,
     required this.ingredientName,
     required this.onHand,
@@ -15,6 +16,7 @@ class ValuationRow {
   });
 
   factory ValuationRow.fromJson(Map<String, Object?> json) => ValuationRow(
+    costMissing: decBoolN(json['cost_missing'], 'ValuationRow.cost_missing'),
     costPerUnit: decIntN(json['cost_per_unit'], 'ValuationRow.cost_per_unit'),
     ingredientName: decString(
       json['ingredient_name'],
@@ -29,6 +31,11 @@ class ValuationRow {
     value: decIntN(json['value'], 'ValuationRow.value'),
   );
 
+  /// Some location holding the item has no known cost: `value` counts only
+  /// the others (Release D: a made product is costed per location, so one
+  /// costless location no longer blanks the org's figure). Older servers omit it.
+  final bool? costMissing;
+
   /// Piastres per unit; `null` ⟺ unknown.
   final int? costPerUnit;
 
@@ -40,7 +47,8 @@ class ValuationRow {
 
   final String unit;
 
-  /// on_hand × cost_per_unit in piastres; `null` when cost unknown.
+  /// on_hand × cost_per_unit in piastres, summed over the locations whose
+  /// cost is known; `null` when no location's cost is known.
   final int? value;
 
   /// Wire names of optional fields to send as an explicit `null` when unset
@@ -48,6 +56,8 @@ class ValuationRow {
   final Set<String> explicitNulls;
 
   Map<String, Object?> toJson() => <String, Object?>{
+    if (costMissing != null || explicitNulls.contains('cost_missing'))
+      'cost_missing': costMissing,
     if (costPerUnit != null || explicitNulls.contains('cost_per_unit'))
       'cost_per_unit': costPerUnit,
     'ingredient_name': ingredientName,

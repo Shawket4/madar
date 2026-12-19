@@ -24,6 +24,14 @@ pub struct CreateTransferRequest {
     pub client_ref: Option<Option<uuid::Uuid>>,
     #[serde(rename = "destination_branch_id")]
     pub destination_branch_id: uuid::Uuid,
+    /// When the goods are expected to arrive (optional).
+    #[serde(
+        rename = "expected_at",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub expected_at: Option<Option<String>>,
     /// At least one; each ingredient once.
     #[serde(rename = "lines")]
     pub lines: Vec<models::TransferLineInput>,
@@ -34,6 +42,9 @@ pub struct CreateTransferRequest {
         skip_serializing_if = "Option::is_none"
     )]
     pub note: Option<Option<String>>,
+    /// The SOURCE offers stock the destination has not asked for (status `requested`, accepted by the destination). Not together with `request`.
+    #[serde(rename = "propose", skip_serializing_if = "Option::is_none")]
+    pub propose: Option<bool>,
     #[serde(rename = "request", skip_serializing_if = "Option::is_none")]
     pub request: Option<bool>,
     #[serde(rename = "source_branch_id")]
@@ -50,8 +61,10 @@ impl CreateTransferRequest {
         CreateTransferRequest {
             client_ref: None,
             destination_branch_id,
+            expected_at: None,
             lines,
             note: None,
+            propose: None,
             request: None,
             source_branch_id,
         }

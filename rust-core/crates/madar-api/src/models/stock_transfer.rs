@@ -13,6 +13,32 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct StockTransfer {
+    /// Who accepted the request or proposal.
+    #[serde(
+        rename = "accepted",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub accepted: Option<Option<Box<models::TransferStamp>>>,
+    /// Accepting it needs `inventory.transfers.approve` (value over the limit).
+    #[serde(rename = "approval_needed", skip_serializing_if = "Option::is_none")]
+    pub approval_needed: Option<bool>,
+    /// The transfer this one re-sends a shortfall of.
+    #[serde(
+        rename = "backorder_of",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub backorder_of: Option<Option<uuid::Uuid>>,
+    #[serde(
+        rename = "backorder_of_reference",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub backorder_of_reference: Option<Option<String>>,
     #[serde(
         rename = "cancelled",
         default,
@@ -20,6 +46,21 @@ pub struct StockTransfer {
         skip_serializing_if = "Option::is_none"
     )]
     pub cancelled: Option<Option<Box<models::TransferStamp>>>,
+    #[serde(
+        rename = "close_note",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub close_note: Option<Option<String>>,
+    /// Who closed it (a part-received transfer ended).
+    #[serde(
+        rename = "closed",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub closed: Option<Option<Box<models::TransferStamp>>>,
     #[serde(rename = "created")]
     pub created: Box<models::TransferStamp>,
     #[serde(rename = "destination_branch_id")]
@@ -28,6 +69,9 @@ pub struct StockTransfer {
     pub destination_branch_name: String,
     #[serde(rename = "destination_kind")]
     pub destination_kind: models::BranchKind,
+    /// The differences it closed with.
+    #[serde(rename = "differences", skip_serializing_if = "Option::is_none")]
+    pub differences: Option<Vec<models::TransferDifference>>,
     #[serde(
         rename = "dispatched",
         default,
@@ -35,10 +79,29 @@ pub struct StockTransfer {
         skip_serializing_if = "Option::is_none"
     )]
     pub dispatched: Option<Option<Box<models::TransferStamp>>>,
+    /// When the stock is expected to arrive.
+    #[serde(
+        rename = "expected_at",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub expected_at: Option<Option<String>>,
     #[serde(rename = "id")]
     pub id: uuid::Uuid,
+    /// Which SIDE started it (not a user): `destination` = a request, `source` = a draft or a proposal.
+    #[serde(rename = "initiated_by", skip_serializing_if = "Option::is_none")]
+    pub initiated_by: Option<models::Side>,
     #[serde(rename = "lines")]
     pub lines: Vec<models::StockTransferLine>,
+    /// The markup (basis points) frozen at dispatch for `cost_plus`.
+    #[serde(
+        rename = "markup_bp",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub markup_bp: Option<Option<i32>>,
     #[serde(
         rename = "note",
         default,
@@ -48,6 +111,17 @@ pub struct StockTransfer {
     pub note: Option<Option<String>>,
     #[serde(rename = "org_id")]
     pub org_id: uuid::Uuid,
+    /// How it was priced, frozen at dispatch.
+    #[serde(
+        rename = "pricing",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub pricing: Option<Option<models::TransferPricing>>,
+    /// Every receipt so far, oldest first.
+    #[serde(rename = "receipts", skip_serializing_if = "Option::is_none")]
+    pub receipts: Option<Vec<models::TransferReceipt>>,
     #[serde(
         rename = "received",
         default,
@@ -73,6 +147,14 @@ pub struct StockTransfer {
     pub source_kind: models::BranchKind,
     #[serde(rename = "status")]
     pub status: models::TransferStatus,
+    /// Piastres: Σ qty_sent × (frozen unit cost, else the source's current cost); `None` when no line has a cost.
+    #[serde(
+        rename = "value",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub value: Option<Option<i64>>,
 }
 
 impl StockTransfer {
@@ -91,16 +173,28 @@ impl StockTransfer {
         status: models::TransferStatus,
     ) -> StockTransfer {
         StockTransfer {
+            accepted: None,
+            approval_needed: None,
+            backorder_of: None,
+            backorder_of_reference: None,
             cancelled: None,
+            close_note: None,
+            closed: None,
             created: Box::new(created),
             destination_branch_id,
             destination_branch_name,
             destination_kind,
+            differences: None,
             dispatched: None,
+            expected_at: None,
             id,
+            initiated_by: None,
             lines,
+            markup_bp: None,
             note: None,
             org_id,
+            pricing: None,
+            receipts: None,
             received: None,
             reference,
             requested: None,
@@ -108,6 +202,7 @@ impl StockTransfer {
             source_branch_name,
             source_kind,
             status,
+            value: None,
         }
     }
 }

@@ -83,6 +83,9 @@ void main() {
       expect(c.query, {
         'org_id': [SeedIds.sabahOrg],
         'include_warehouses': ['true'],
+        // Release D: factories are listed only when asked (older dashboards
+        // never see one); this dashboard always asks.
+        'include_factories': ['true'],
       });
     }
     expect(_pageText('Obour Warehouse'), findsOneWidget);

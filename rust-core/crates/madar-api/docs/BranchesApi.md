@@ -100,7 +100,7 @@ Name | Type | Description  | Required | Notes
 
 ## list_branches
 
-> Vec<models::Branch> list_branches(org_id, kind, include_warehouses)
+> Vec<models::Branch> list_branches(org_id, kind, include_warehouses, include_factories)
 
 
 ### Parameters
@@ -109,8 +109,9 @@ Name | Type | Description  | Required | Notes
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **org_id** | **uuid::Uuid** | Organization whose branches to list. Must match the caller's JWT org. | [required] |
-**kind** | Option<[**BranchKind**](BranchKind.md)> | Only this kind. Omitted: selling branches, plus warehouses when `include_warehouses` is set. |  |
+**kind** | Option<[**BranchKind**](BranchKind.md)> | Only this kind. Omitted: selling branches, plus warehouses when `include_warehouses` is set and factories when `include_factories` is. |  |
 **include_warehouses** | Option<**bool**> | Also list warehouses (when `kind` is omitted). Off by default so a client that predates warehouses (POS and KDS device setup, the staff app) never offers one as a branch to sell from. |  |
+**include_factories** | Option<**bool**> | Also list factories (when `kind` is omitted). New dashboards (Release D) send true; older clients never see a factory, because they treat any kind that is not `warehouse` as a shop. |  |
 
 ### Return type
 

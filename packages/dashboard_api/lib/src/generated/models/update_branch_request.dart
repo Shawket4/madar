@@ -37,6 +37,7 @@ class UpdateBranchRequest {
     this.standardFloat,
     this.taxInclusive,
     this.taxRate,
+    this.tillCloseReport,
     this.timezone,
     this.explicitNulls = const {},
   });
@@ -115,6 +116,11 @@ class UpdateBranchRequest {
       'UpdateBranchRequest.tax_inclusive',
     ),
     taxRate: decDoubleN(json['tax_rate'], 'UpdateBranchRequest.tax_rate'),
+    tillCloseReport: decEnumN(
+      json['till_close_report'],
+      'UpdateBranchRequest.till_close_report',
+      TillCloseReport.fromJson,
+    ),
     timezone: decStringN(json['timezone'], 'UpdateBranchRequest.timezone'),
   );
 
@@ -174,6 +180,8 @@ class UpdateBranchRequest {
   final bool? taxInclusive;
 
   final double? taxRate;
+
+  final TillCloseReport? tillCloseReport;
 
   /// Absent (or `""`) = leave the zone as it is; an IANA name = the branch's
   /// own zone; explicit `null` = follow the organisation's zone again (sweep
@@ -235,6 +243,8 @@ class UpdateBranchRequest {
       'tax_inclusive': taxInclusive,
     if (taxRate != null || explicitNulls.contains('tax_rate'))
       'tax_rate': taxRate,
+    if (tillCloseReport != null || explicitNulls.contains('till_close_report'))
+      'till_close_report': tillCloseReport?.toJson(),
     if (timezone != null || explicitNulls.contains('timezone'))
       'timezone': timezone,
   };

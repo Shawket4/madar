@@ -3,11 +3,16 @@
 // charged. Which orders wait, which are late and what a tap does are the
 // core's; these pin what the screens show and send.
 
+import 'dart:io';
+import 'dart:ui' as ui;
+
 import 'package:app_core/app_core.dart';
 import 'package:app_core/testing.dart';
 import 'package:design_system/design_system.dart';
 import 'package:feature_checkout/feature_checkout.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rust_bridge/rust_bridge.dart';
@@ -30,6 +35,8 @@ FlowUnitView _unit(
   String? items,
   bool needsServePick = false,
   String? chargerName,
+  List<FlowLineView> lines = const [],
+  String? orderNote,
 }) => FlowUnitView(
   id: id,
   kind: kind,
@@ -50,6 +57,8 @@ FlowUnitView _unit(
   needsServePick: needsServePick,
   chargerName: chargerName,
   items: items,
+  lines: lines,
+  orderNote: orderNote,
 );
 
 const _mona = '00000000-0000-0000-0000-00000000a001';
@@ -167,7 +176,211 @@ Future<ProviderContainer> _pump(
   return container;
 }
 
+/// Loads the design system's Plex faces so the pictures render real type.
+Future<void> _loadFonts() async {
+  const cuts = ['Regular', 'Medium', 'SemiBold', 'Bold'];
+  for (final family in [MadarType.fontFamily, MadarType.monoFamily]) {
+    final loader = FontLoader('packages/${MadarType.fontPackage}/$family');
+    for (final cut in cuts) {
+      final file = File('../../design_system/assets/fonts/$family-$cut.ttf');
+      loader.addFont(file.readAsBytes().then<ByteData>(ByteData.sublistView));
+    }
+    await loader.load();
+  }
+}
+
+/// An order with everything a drink can carry, and enough lines to scroll.
+FlowUnitView _rich() => _unit(
+  'rich',
+  number: '6FF-52',
+  customer: 'marco nagy',
+  items: '1× Sash Classic (Iced), 2× Sash Classic (Double), 1× Karak Tea',
+  orderNote: 'Call the name at the window',
+  lines: [
+    const FlowLineView(
+      qty: 1,
+      name: 'Sash Classic',
+      sizeLabel: 'Iced',
+      details: [
+        'Sugar: Medium',
+        'Oat milk',
+        'Extra shot ×2',
+        'Caramel drizzle',
+        'خالي من اللاكتوز والسكر المضاف بالكامل مع حليب جوز الهند',
+      ],
+      note: 'very hot, in a glass cup',
+    ),
+    const FlowLineView(
+      qty: 2,
+      name: 'Sash Classic',
+      sizeLabel: 'Double',
+      details: ['Coffee 17.5 g', 'Sugar: Mazboot (1 tsp)'],
+    ),
+    for (var i = 0; i < 6; i++)
+      FlowLineView(
+        qty: i + 1,
+        name: i.isEven ? 'Karak Tea' : 'قهوة تركية',
+        details: const ['Cardamom', 'Less sugar'],
+        note: i == 3 ? 'no lid' : null,
+      ),
+  ],
+);
+
+Future<void> _shootSheet(
+  WidgetTester tester, {
+  required bool arabic,
+  required Size size,
+  required String name,
+}) async {
+  tester.view.devicePixelRatio = 1.0;
+  tester.view.physicalSize = size;
+  addTearDown(() {
+    tester.view.resetPhysicalSize();
+    tester.view.resetDevicePixelRatio();
+  });
+  final bridge = _Fake(units: [_rich()], arabic: arabic);
+  await tester.pumpWidget(
+    RepaintBoundary(
+      key: const ValueKey('shot'),
+      child: ProviderScope(
+        overrides: [bridgeProvider.overrideWithValue(bridge)],
+        child: MaterialApp(
+          theme: MadarTheme.light(),
+          locale: Locale(arabic ? 'ar' : 'en'),
+          builder: (context, child) => Directionality(
+            textDirection: arabic ? TextDirection.rtl : TextDirection.ltr,
+            child: child!,
+          ),
+          home: Scaffold(
+            body: Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 560),
+                child: FlowUnitSheet(unit: _rich()),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 50));
+  expect(tester.takeException(), isNull, reason: '$name laid out cleanly');
+
+  // Each piece of the order is on the sheet (the long list scrolls inside it).
+  expect(find.byKey(const ValueKey('flow-unit-items')), findsOneWidget);
+  expect(find.byKey(const ValueKey('flow-unit-line-0')), findsOneWidget);
+  expect(find.textContaining('1×'), findsWidgets);
+  expect(find.textContaining('Sash Classic (Iced)'), findsOneWidget);
+  expect(find.textContaining('Sugar: Medium'), findsOneWidget);
+  expect(find.textContaining('Extra shot ×2'), findsOneWidget);
+  expect(find.textContaining('خالي من اللاكتوز'), findsOneWidget);
+  expect(find.textContaining('very hot, in a glass cup'), findsOneWidget);
+  final scroll = find.byKey(const ValueKey('flow-unit-sheet:rich'));
+  await tester.drag(scroll, const Offset(0, -2000));
+  await tester.pump();
+  expect(find.byKey(const ValueKey('flow-unit-order-note')), findsOneWidget);
+  expect(
+    find.textContaining('Call the name at the window'),
+    findsOneWidget,
+  );
+  expect(
+    find.textContaining(coreWord('flow.order_note', arabic: arabic)),
+    findsOneWidget,
+  );
+  await tester.drag(scroll, const Offset(0, 2000));
+  await tester.pump();
+
+  final boundary =
+      tester.renderObject(find.byKey(const ValueKey('shot')))
+          as RenderRepaintBoundary;
+  await tester.runAsync(() async {
+    final image = await boundary.toImage(pixelRatio: 2);
+    final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+    final dir = Directory('/home/apex/work/shots/release-d')
+      ..createSync(recursive: true);
+    File(
+      '${dir.path}/handover-$name.png',
+    ).writeAsBytesSync(bytes!.buffer.asUint8List());
+  });
+}
+
 void main() {
+  setUpAll(_loadFonts);
+
+  for (final (name, arabic, size) in [
+    ('en-phone', false, const Size(412, 915)),
+    ('ar-phone', true, const Size(412, 915)),
+    ('en-tablet', false, const Size(1280, 800)),
+    ('ar-tablet', true, const Size(1280, 800)),
+  ]) {
+    testWidgets('the handover sheet lists every line in full ($name)', (
+      tester,
+    ) async {
+      await _shootSheet(tester, arabic: arabic, size: size, name: name);
+    });
+  }
+
+  testWidgets('a unit without lines keeps the one-line items text', (
+    tester,
+  ) async {
+    final bridge = _Fake();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [bridgeProvider.overrideWithValue(bridge)],
+        child: MaterialApp(
+          theme: MadarTheme.light(),
+          home: Scaffold(
+            body: FlowUnitSheet(unit: _unit('old', items: '1× Latte')),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('1× Latte'), findsOneWidget);
+    expect(find.byKey(const ValueKey('flow-unit-line-0')), findsNothing);
+  });
+
+  testWidgets('a dine-in round shows each line with its options and note', (
+    tester,
+  ) async {
+    final bridge = _Fake();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [bridgeProvider.overrideWithValue(bridge)],
+        child: MaterialApp(
+          theme: MadarTheme.light(),
+          home: Scaffold(
+            body: FlowUnitSheet(
+              unit: _unit(
+                'round-1',
+                kind: 'round',
+                ticket: 't-1',
+                round: 1,
+                table: 'T4',
+                lines: const [
+                  FlowLineView(
+                    qty: 1,
+                    name: 'Sash Classic',
+                    sizeLabel: 'Iced',
+                    details: ['Sugar: Mazboot (1 tsp)', 'Oat milk'],
+                    note: 'no ice, glass cup',
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.byKey(const ValueKey('flow-unit-line-0')), findsOneWidget);
+    expect(find.textContaining('Sash Classic (Iced)'), findsOneWidget);
+    expect(find.textContaining('Sugar: Mazboot (1 tsp)'), findsOneWidget);
+    expect(find.textContaining('no ice, glass cup'), findsOneWidget);
+  });
+
   testWidgets('takes no room while the switch is off or nothing waits', (
     tester,
   ) async {

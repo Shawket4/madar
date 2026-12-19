@@ -4,7 +4,7 @@
 /// Capability keys the till gates on. Ask the core (`bridge.can`), never a role.
 abstract final class Cap {
   static const int specVersion = 2;
-  static const String specHash = '43524700faad24f4';
+  static const String specHash = '1821aa6d68358687';
   static const String orgSettingsRead = 'org.settings.read';
   static const String orgSettingsEdit = 'org.settings.edit';
   static const String branchesCreate = 'branches.create';
@@ -120,6 +120,30 @@ abstract final class Cap {
   static const String hrPayrollDelete = 'hr.payroll.delete';
   static const String ordersServiceChargeWaive = 'orders.service_charge.waive';
   static const String loyaltyTapManage = 'loyalty.tap.manage';
+  static const String productionOrdersRead = 'production.orders.read';
+  static const String productionOrdersCreate = 'production.orders.create';
+  static const String productionOrdersEdit = 'production.orders.edit';
+  static const String productionOrdersComplete = 'production.orders.complete';
+  static const String productionOrdersVoid = 'production.orders.void';
+  static const String productionBomsRead = 'production.boms.read';
+  static const String productionBomsEdit = 'production.boms.edit';
+  static const String inventoryTransfersApprove = 'inventory.transfers.approve';
+  static const String purchasingOrdersApprove = 'purchasing.orders.approve';
+  static const String purchasingPricesRead = 'purchasing.prices.read';
+  static const String purchasingPricesEdit = 'purchasing.prices.edit';
+  static const String purchasingBillsRead = 'purchasing.bills.read';
+  static const String purchasingBillsCreate = 'purchasing.bills.create';
+  static const String purchasingBillsPost = 'purchasing.bills.post';
+  static const String purchasingBillsApprove = 'purchasing.bills.approve';
+  static const String purchasingPaymentsRead = 'purchasing.payments.read';
+  static const String purchasingPaymentsCreate = 'purchasing.payments.create';
+  static const String purchasingPaymentsPost = 'purchasing.payments.post';
+  static const String purchasingStatementsRead = 'purchasing.statements.read';
+  static const String accountingRead = 'accounting.read';
+  static const String accountingReportsRead = 'accounting.reports.read';
+  static const String accountingEntriesCreate = 'accounting.entries.create';
+  static const String accountingEntriesPost = 'accounting.entries.post';
+  static const String accountingSettingsEdit = 'accounting.settings.edit';
   static const String posSignIn = 'pos.sign_in';
   static const String tillForceClose = 'till.force_close';
   static const String tillReadBranch = 'till.read.branch';

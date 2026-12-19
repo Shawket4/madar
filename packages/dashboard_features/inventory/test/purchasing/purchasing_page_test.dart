@@ -189,20 +189,15 @@ void main() {
       expect(inPage(find.text('Export')), findsOneWidget);
     });
 
-    testWidgets('INV-PUR-022 / INV-PUR-058 Reorder is off with All branches; '
-        'its read runs only while the tab is open', (tester) async {
+    testWidgets('INV-PUR-022 / INV-PUR-058 Reorder works with All branches '
+        '(Release D): its read runs only while the tab is open, for every '
+        'place', (tester) async {
       final h = await pumpPurchasing(tester);
       final reorder = find.ancestor(
         of: find.descendant(of: tabStrip, matching: find.text('Reorder')),
         matching: find.byType(DashPressable),
       );
-      expect(tester.widget<DashPressable>(reorder.first).enabled, isFalse);
-      await tester.tap(
-        find.descendant(of: tabStrip, matching: find.text('Reorder')),
-        warnIfMissed: false,
-      );
-      await h.settle();
-      expect(ordersTable, findsOneWidget);
+      expect(tester.widget<DashPressable>(reorder.first).enabled, isTrue);
       expect(h.server.callsTo(PurT.reorder), isEmpty);
     });
 
@@ -220,10 +215,8 @@ void main() {
       );
     });
 
-    testWidgets('INV-PUR-072 (divergence) Reorder open, then All branches: '
-        'the orders show (the web shows a false "No items to reorder"); '
-        'picking the branch again returns to Reorder; tab and status filter '
-        'are kept', (tester) async {
+    testWidgets('INV-PUR-072 Reorder open, then All branches: the tab stays '
+        'and reads every place', (tester) async {
       final h = await pumpPurchasing(
         tester,
         path: purchasingAt(SeedIds.zamalek),
@@ -231,20 +224,15 @@ void main() {
       await h.tap(inPage(byKey('po-status-filter')));
       await pick(h, 'Ordered');
       await openTab(h, 'Reorder');
-      final reads = h.server.callsTo(PurT.reorder).length;
 
       await h.container.read(scopeProvider.notifier).setBranch(null);
       await h.settle();
-      expect(ordersTable, findsOneWidget);
-      expect(inPage(find.text('No items to reorder')), findsNothing);
-      expect(button(tester, 'purchasing-new-order').onPressed, isNull);
-      // The status filter was kept: the all-branches read asks for it.
+      expect(ordersTable, findsNothing);
+      expect(byKey('purchasing-new-order'), findsNothing);
       expect(
-        h.server.callsTo(PurT.orders).last.path,
-        '/purchasing/branches/$allBranchesId/orders',
+        h.server.callsTo(PurT.reorder).last.path,
+        '/purchasing/branches/$allBranchesId/reorder-suggestions',
       );
-      expect(h.server.callsTo(PurT.orders).last.query['status'], ['ordered']);
-      expect(h.server.callsTo(PurT.reorder).length, reads);
 
       await h.container.read(scopeProvider.notifier).setBranch(SeedIds.zamalek);
       await h.settle();
@@ -254,13 +242,13 @@ void main() {
 
   group('orders table (INV-PUR-008…016, -058, -060, -064)', () {
     testWidgets('INV-PUR-009 / INV-PUR-058 / INV-PUR-064 columns with All '
-        'branches: Reference, Branch, Supplier, Status, Expected, Created; '
+        'branches: Reference, Delivers to, Supplier, Status, Expected, Created; '
         'newest first', (tester) async {
       final s = purchasingServer();
       final h = await pumpPurchasing(tester, server: s.server, db: s.db);
       for (final head in [
         'REFERENCE',
-        'BRANCH',
+        'DELIVERS TO',
         'SUPPLIER',
         'STATUS',
         'EXPECTED',
@@ -329,7 +317,7 @@ void main() {
         db: s.db,
         path: purchasingAt(SeedIds.zamalek),
       );
-      expect(inOrders(find.text('BRANCH')), findsNothing);
+      expect(inOrders(find.text('DELIVERS TO')), findsNothing);
       expect(inOrders(find.text('Zamalek')), findsNothing);
       expect(inOrders(find.text('Nile Roasters')), findsNothing);
       expect(inOrders(find.text('—')), findsWidgets);
@@ -371,7 +359,7 @@ void main() {
       await h.tap(inPage(find.text('Columns')));
       for (final c in [
         'Reference',
-        'Branch',
+        'Delivers to',
         'Supplier',
         'Status',
         'Expected',
@@ -698,23 +686,24 @@ void main() {
       );
     });
 
-    testWidgets('INV-PUR-058 All branches: Branch column, New purchase order '
-        'off, Reorder off; Place order, Receive and Cancel still work', (
-      tester,
-    ) async {
-      final s = purchasingServer();
-      final h = await pumpPurchasing(tester, server: s.server, db: s.db);
-      expect(inOrders(find.text('BRANCH')), findsOneWidget);
-      expect(button(tester, 'purchasing-new-order').onPressed, isNull);
-      await h.tap(inPage(byKey('po-place-$_po1040')));
-      await h.expectToast('Order placed');
-      await h.tap(inPage(byKey('po-receive-$_po1041')));
-      expect(receiveDialog, findsOneWidget);
-      await h.tap(inReceive(find.text('Cancel')));
-      await orderMenu(h, _po1042, 'Cancel order');
-      await h.tap(find.text('Cancel order').hitTestable().last);
-      await h.expectToast('Done');
-    });
+    testWidgets(
+      'INV-PUR-058 All branches: Delivers to column, New purchase order '
+      'on (the dialog asks where), Reorder on; Place order, Receive and Cancel still work',
+      (tester) async {
+        final s = purchasingServer();
+        final h = await pumpPurchasing(tester, server: s.server, db: s.db);
+        expect(inOrders(find.text('DELIVERS TO')), findsOneWidget);
+        expect(button(tester, 'purchasing-new-order').onPressed, isNotNull);
+        await h.tap(inPage(byKey('po-place-$_po1040')));
+        await h.expectToast('Order placed');
+        await h.tap(inPage(byKey('po-receive-$_po1041')));
+        expect(receiveDialog, findsOneWidget);
+        await h.tap(inReceive(find.text('Cancel')));
+        await orderMenu(h, _po1042, 'Cancel order');
+        await h.tap(find.text('Cancel order').hitTestable().last);
+        await h.expectToast('Done');
+      },
+    );
   });
 
   group('suppliers tab (INV-PUR-017…021, -059)', () {
@@ -1200,7 +1189,7 @@ void main() {
       final card = byKey('po-card-$_po1041');
       await h.scrollUntilVisible(card);
       for (final label in [
-        'Branch',
+        'Delivers to',
         'Supplier',
         'Status',
         'Expected',

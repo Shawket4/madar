@@ -15,6 +15,9 @@ import '../shared/inventory_data.dart';
 import '../shared/inventory_labels.dart';
 import '../shared/inventory_lib.dart';
 import 'purchasing_data.dart';
+import 'po_actions.dart';
+import 'po_detail_sheet.dart';
+import 'purchase_order_dialog.dart' show showPurchaseOrderDialog;
 import 'purchasing_widgets.dart';
 import 'receive_dialog.dart';
 
@@ -46,47 +49,38 @@ class _PurchaseOrdersTabState extends ConsumerState<PurchaseOrdersTab> {
   String? _submitting;
 
   Future<void> _place(PurchaseOrder po) async {
-    final t = ref.read(tProvider);
-    final bus = ref.read(realtimeBusProvider);
     setState(() => _submitting = po.id);
     try {
-      await ref.read(apiProvider).purchasing.submitPurchaseOrder(id: po.id);
-      bus.invalidate(inventoryPathFamilies);
-      if (mounted) {
-        DashToast.success(context, t('inventory.purchasing.orderPlaced'));
-      }
-    } on Object catch (e) {
-      if (mounted) DashToast.error(context, errorMessage(e, t));
+      await PoActions(context, ref).submit(po.id);
     } finally {
       if (mounted) setState(() => _submitting = null);
     }
   }
 
-  Future<void> _cancel(PurchaseOrder po) async {
-    final t = ref.read(tProvider);
-    final ok = await showDashConfirm(
-      context,
-      title: t(
-        'inventory.purchasing.cancelTitle',
-        args: {'ref': poReference(id: po.id, reference: po.reference)},
-      ),
-      description: t('inventory.purchasing.cancelConsequence'),
-      confirmLabel: t('inventory.purchasing.cancel'),
-      destructive: true,
-    );
-    if (!ok || !mounted) return;
-    final bus = ref.read(realtimeBusProvider);
-    try {
-      await ref.read(apiProvider).purchasing.cancelPurchaseOrder(id: po.id);
-      bus.invalidate(inventoryPathFamilies);
-      if (mounted) DashToast.success(context, t('common.done'));
-    } on Object catch (e) {
-      if (mounted) DashToast.error(context, errorMessage(e, t));
-    }
+  Future<void> _cancel(PurchaseOrder po) => PoActions(
+    context,
+    ref,
+  ).cancel(po.id, poReference(id: po.id, reference: po.reference));
+
+  /// With payables on a row opens the order sheet; else the receive dialog.
+  void _open(PurchaseOrder po) => _payables
+      ? showPoDetailSheet(context, purchaseOrderId: po.id)
+      : showReceiveDialog(context, purchaseOrderId: po.id);
+
+  bool _payables = false;
+  bool _canApprove = false;
+
+  Future<void> _edit(PurchaseOrder po) async {
+    final full = await ref.read(purchaseOrderProvider(po.id).future);
+    if (!mounted) return;
+    await showPurchaseOrderDialog(context, edit: full);
   }
 
-  void _open(PurchaseOrder po) =>
-      showReceiveDialog(context, purchaseOrderId: po.id);
+  Future<void> _sendOrder(PurchaseOrder po, {required bool whatsapp}) async {
+    final full = await ref.read(purchaseOrderProvider(po.id).future);
+    if (!mounted) return;
+    await PoActions(context, ref).send(full, whatsapp: whatsapp);
+  }
 
   /// Whether this person may change an order (purchase_orders:update:
   /// place, receive, cancel), as of the last build. Without it the orders
@@ -96,6 +90,16 @@ class _PurchaseOrdersTabState extends ConsumerState<PurchaseOrdersTab> {
   /// Place order on a draft; Receive on a draft or ordered order, Receive
   /// remaining on a partly received one.
   List<Widget> _buttons(Translator t, PurchaseOrder po) => [
+    // An approver's one tap on an order waiting for them.
+    if (_payables && _canApprove && po.status == 'to_approve')
+      DashButton(
+        key: ValueKey('po-approve-${po.id}'),
+        label: t('inventory.purchasing.approve'),
+        icon: 'check',
+        variant: DashButtonVariant.outline,
+        size: DashButtonSize.compact,
+        onPressed: () => PoActions(context, ref).approve(po.id),
+      ),
     if (_canEdit) ...[
       if (po.status == 'draft')
         DashButton(
@@ -118,7 +122,7 @@ class _PurchaseOrdersTabState extends ConsumerState<PurchaseOrdersTab> {
           icon: 'package-check',
           variant: DashButtonVariant.outline,
           size: DashButtonSize.compact,
-          onPressed: () => _open(po),
+          onPressed: () => showReceiveDialog(context, purchaseOrderId: po.id),
           onIntent: () => _warmOrder(po),
         ),
     ],
@@ -142,9 +146,54 @@ class _PurchaseOrdersTabState extends ConsumerState<PurchaseOrdersTab> {
         onSelected: () => _afterMenu(() => _open(po)),
         onIntent: () => _warmOrder(po),
       ),
+      if (_payables && _canEdit) ...[
+        if (po.status == 'draft' || po.status == 'to_approve')
+          DashMenuItem(
+            label: t('inventory.purchasing.editOrder'),
+            icon: 'pencil',
+            onSelected: () => _afterMenu(() => _edit(po)),
+          ),
+        if (po.status != 'received' && po.status != 'cancelled') ...[
+          DashMenuItem(
+            label: t('inventory.purchasing.sendPdf'),
+            icon: 'file-down',
+            onSelected: () => _afterMenu(() => _sendOrder(po, whatsapp: false)),
+          ),
+          DashMenuItem(
+            label: t('inventory.purchasing.sendWhatsapp'),
+            icon: 'message-circle',
+            onSelected: () => _afterMenu(() => _sendOrder(po, whatsapp: true)),
+          ),
+        ],
+        if (po.status == 'partially_received')
+          DashMenuItem(
+            label: t('inventory.purchasing.closeShort'),
+            icon: 'package-x',
+            onSelected: () => _afterMenu(
+              () => PoActions(context, ref).closeShort(
+                po.id,
+                poReference(id: po.id, reference: po.reference),
+              ),
+            ),
+          ),
+      ],
+      if (_payables && _canApprove && po.status == 'to_approve')
+        DashMenuItem(
+          label: t('inventory.purchasing.reject'),
+          icon: 'undo-2',
+          onSelected: () => _afterMenu(
+            () => PoActions(
+              context,
+              ref,
+            ).reject(po.id, poReference(id: po.id, reference: po.reference)),
+          ),
+        ),
       // A partly received order cannot be cancelled (the server refuses):
       // the goods have to be reversed first.
-      if (_canEdit && (po.status == 'draft' || po.status == 'ordered'))
+      if (_canEdit &&
+          (po.status == 'draft' ||
+              po.status == 'ordered' ||
+              (_payables && po.status == 'to_approve')))
         DashMenuItem(
           label: t('inventory.purchasing.cancel'),
           icon: 'x-circle',
@@ -181,8 +230,11 @@ class _PurchaseOrdersTabState extends ConsumerState<PurchaseOrdersTab> {
     }
 
     var widest = 0.0;
-    for (final po in _canEdit ? rows : const <PurchaseOrder>[]) {
+    for (final po in _canEdit || _canApprove ? rows : const <PurchaseOrder>[]) {
       var w = 0.0;
+      if (_payables && _canApprove && po.status == 'to_approve') {
+        w += button(t('inventory.purchasing.approve')) + Space.xs;
+      }
       if (po.status == 'draft') {
         w += button(t('inventory.purchasing.placeOrder')) + Space.xs;
         w += button(t('inventory.purchasing.receive')) + Space.xs;
@@ -206,6 +258,8 @@ class _PurchaseOrdersTabState extends ConsumerState<PurchaseOrdersTab> {
     _canEdit = ref.watch(
       authzProvider.select((a) => a.can(Cap.purchasingOrdersEdit)),
     );
+    _payables = ref.watch(poPayablesProvider);
+    _canApprove = ref.watch(poCanApproveProvider);
     final all = widget.allBranches;
 
     Widget muted(String s) =>
@@ -221,7 +275,7 @@ class _PurchaseOrdersTabState extends ConsumerState<PurchaseOrdersTab> {
 
     Widget pill(PurchaseOrder po) => DashStatusPill(
       label: poStatusLabel(t, po.status),
-      tone: poStatusTone(po.status),
+      tone: poTone(po.status),
     );
 
     final columns = <DashColumn<PurchaseOrder>>[
@@ -237,7 +291,7 @@ class _PurchaseOrdersTabState extends ConsumerState<PurchaseOrdersTab> {
       if (all)
         DashColumn(
           id: 'branch_name',
-          label: t('inventory.purchasing.branch'),
+          label: t('inventory.purchasing.deliversTo'),
           text: (po) => po.branchName ?? '—',
           minWidth: Space.xxl * 3,
           searchable: false,
@@ -282,9 +336,47 @@ class _PurchaseOrdersTabState extends ConsumerState<PurchaseOrdersTab> {
         minWidth: Space.xxl * 4 + Space.sm,
         searchable: false,
       ),
+      if (_payables) ...[
+        DashColumn(
+          id: 'total',
+          label: t('inventory.purchasing.orderTotal'),
+          text: (po) => f.fmtMoney(po.total ?? 0),
+          cell: (context, po) => Text(
+            dashFigure(f.fmtMoney(po.total ?? 0)),
+            textDirection: TextDirection.ltr,
+            style: DashType.mono.copyWith(color: c.textPrimary),
+          ),
+          numeric: true,
+          minWidth: Space.xxl * 4,
+          searchable: false,
+        ),
+        DashColumn(
+          id: 'late',
+          label: t('inventory.purchasing.late'),
+          text: (po) =>
+              (po.isLate ?? false) ? t('inventory.purchasing.late') : '',
+          cell: (context, po) => (po.isLate ?? false)
+              ? DashStatusPill(
+                  key: ValueKey('po-late-${po.id}'),
+                  label: t('inventory.purchasing.late'),
+                  tone: DashTone.danger,
+                  small: true,
+                )
+              : const SizedBox.shrink(),
+          minWidth: Space.xxl * 3,
+          searchable: false,
+        ),
+      ],
     ];
 
-    return DashDataTable<PurchaseOrder>(
+    final waiting = !_payables || !_canApprove
+        ? const <PurchaseOrder>[]
+        : [
+            for (final po in rows)
+              if (po.status == 'to_approve') po,
+          ];
+
+    final table = DashDataTable<PurchaseOrder>(
       key: const ValueKey('po-table'),
       columns: columns,
       rows: rows,
@@ -313,7 +405,14 @@ class _PurchaseOrdersTabState extends ConsumerState<PurchaseOrdersTab> {
             value: allPoStatuses,
             label: t('inventory.purchasing.allStatuses'),
           ),
-          for (final s in poStatuses)
+          for (final s in [
+            if (_payables) ...[
+              'draft',
+              'to_approve',
+              ...poStatuses.skip(1),
+            ] else
+              ...poStatuses,
+          ])
             DashOption(value: s, label: poStatusLabel(t, s)),
         ],
         value: widget.status,
@@ -359,7 +458,7 @@ class _PurchaseOrdersTabState extends ConsumerState<PurchaseOrdersTab> {
                 entries: [
                   if (all)
                     (
-                      t('inventory.purchasing.branch'),
+                      t('inventory.purchasing.deliversTo'),
                       Text(po.branchName ?? '—'),
                     ),
                   (
@@ -389,6 +488,14 @@ class _PurchaseOrdersTabState extends ConsumerState<PurchaseOrdersTab> {
                       style: DashType.mono.copyWith(color: c.textPrimary),
                     ),
                   ),
+                  if (_payables)
+                    (
+                      t('inventory.purchasing.orderTotal'),
+                      Text(
+                        dashFigure(f.fmtMoney(po.total ?? 0)),
+                        style: DashType.mono.copyWith(color: c.textPrimary),
+                      ),
+                    ),
                 ],
               ),
               if (buttons.isNotEmpty)
@@ -404,6 +511,112 @@ class _PurchaseOrdersTabState extends ConsumerState<PurchaseOrdersTab> {
           ),
         );
       },
+    );
+
+    if (waiting.isEmpty) return table;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      spacing: Space.xl,
+      children: [
+        _WaitingForYou(
+          orders: waiting,
+          onOpen: _open,
+          onApprove: (po) => PoActions(context, ref).approve(po.id),
+          onReject: (po) => PoActions(
+            context,
+            ref,
+          ).reject(po.id, poReference(id: po.id, reference: po.reference)),
+        ),
+        table,
+      ],
+    );
+  }
+}
+
+/// "Waiting for you": the orders over the approval line an approver can
+/// settle in one tap each.
+class _WaitingForYou extends ConsumerWidget {
+  const _WaitingForYou({
+    required this.orders,
+    required this.onOpen,
+    required this.onApprove,
+    required this.onReject,
+  });
+
+  final List<PurchaseOrder> orders;
+  final ValueChanged<PurchaseOrder> onOpen;
+  final ValueChanged<PurchaseOrder> onApprove;
+  final ValueChanged<PurchaseOrder> onReject;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = ref.watch(tProvider);
+    final f = ref.watch(formatProvider);
+    final c = context.madarColors;
+    return Column(
+      key: const ValueKey('po-waiting'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      spacing: Space.sm,
+      children: [
+        DashSectionHeader(
+          title: t('inventory.purchasing.waitingForYou'),
+          count: orders.length,
+        ),
+        for (final po in orders)
+          DashCard(
+            key: ValueKey('po-waiting-${po.id}'),
+            padding: const EdgeInsets.all(Space.md),
+            child: Row(
+              spacing: Space.md,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      MadarClippedText(
+                        '${poReference(id: po.id, reference: po.reference)}'
+                        '${po.supplierName == null ? '' : ' · ${po.supplierName}'}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: DashType.bodyMedium.copyWith(
+                          color: c.textPrimary,
+                        ),
+                      ),
+                      Text(
+                        dashFigure(f.fmtMoney(po.total ?? 0)),
+                        textDirection: TextDirection.ltr,
+                        style: DashType.mono.copyWith(color: c.textSecondary),
+                      ),
+                    ],
+                  ),
+                ),
+                DashButton(
+                  key: ValueKey('po-waiting-open-${po.id}'),
+                  label: t('inventory.purchasing.viewOrder'),
+                  variant: DashButtonVariant.outline,
+                  size: DashButtonSize.compact,
+                  onPressed: () => onOpen(po),
+                ),
+                DashButton(
+                  key: ValueKey('po-waiting-reject-${po.id}'),
+                  label: t('inventory.purchasing.reject'),
+                  variant: DashButtonVariant.outline,
+                  size: DashButtonSize.compact,
+                  onPressed: () => onReject(po),
+                ),
+                DashButton(
+                  key: ValueKey('po-waiting-approve-${po.id}'),
+                  label: t('inventory.purchasing.approve'),
+                  size: DashButtonSize.compact,
+                  onPressed: () => onApprove(po),
+                ),
+              ],
+            ),
+          ),
+      ],
     );
   }
 }

@@ -6,6 +6,8 @@ import 'package:dashboard_admin/dashboard_admin.dart';
 import 'package:dashboard_catalog_menu/dashboard_catalog_menu.dart';
 import 'package:dashboard_catalog_offers/dashboard_catalog_offers.dart';
 import 'package:dashboard_core/dashboard_core.dart' show AreaOpeners, DashArea;
+import 'package:dashboard_accounting/dashboard_accounting.dart';
+import 'package:dashboard_factory/dashboard_factory.dart';
 import 'package:dashboard_inventory/dashboard_inventory.dart';
 import 'package:dashboard_overview/dashboard_overview.dart';
 import 'package:dashboard_reports/dashboard_reports.dart';
@@ -20,6 +22,11 @@ const List<DashArea> dashboardAreas = [
   catalogOffersArea,
   reportsArea,
   inventoryArea,
+  // Release D: the factory back office. Its pages show only with the
+  // `factory` module on (S1).
+  factoryArea,
+  // Release D3: the accounting ledger (module `accounting`).
+  accountingArea,
   teamArea,
   setupArea,
   adminArea,

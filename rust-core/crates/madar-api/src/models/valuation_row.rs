@@ -13,6 +13,9 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ValuationRow {
+    /// Some location holding the item has no known cost: `value` counts only the others (Release D: a made product is costed per location, so one costless location no longer blanks the org's figure). Older servers omit it.
+    #[serde(rename = "cost_missing", skip_serializing_if = "Option::is_none")]
+    pub cost_missing: Option<bool>,
     /// Piastres per unit; `null` ⟺ unknown.
     #[serde(
         rename = "cost_per_unit",
@@ -29,7 +32,7 @@ pub struct ValuationRow {
     pub org_ingredient_id: uuid::Uuid,
     #[serde(rename = "unit")]
     pub unit: String,
-    /// on_hand × cost_per_unit in piastres; `null` when cost unknown.
+    /// on_hand × cost_per_unit in piastres, summed over the locations whose cost is known; `null` when no location's cost is known.
     #[serde(
         rename = "value",
         default,
@@ -47,6 +50,7 @@ impl ValuationRow {
         unit: String,
     ) -> ValuationRow {
         ValuationRow {
+            cost_missing: None,
             cost_per_unit: None,
             ingredient_name,
             on_hand,

@@ -11,16 +11,71 @@
 use crate::models;
 use serde::{Deserialize, Serialize};
 
-/// ReorderLine : One ingredient to reorder, with the quantity needed to reach its order-up-to level (par_max, else the reorder point).
+/// ReorderLine : One ingredient to reorder at one location, netted against what is already on order or on the way and rounded up to whole packs.
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ReorderLine {
+    /// The location this line is for (the same as its group's `branch_id`), so a flat list or an export needs no group lookup.
+    #[serde(rename = "branch_id")]
+    pub branch_id: uuid::Uuid,
+    #[serde(rename = "branch_name")]
+    pub branch_name: String,
+    /// Low on the shelf, but what is on order or on the way already covers it (`suggested_qty` is 0). Only returned with `include_covered=true`.
+    #[serde(rename = "covered")]
+    pub covered: bool,
+    /// Base units on the way here in dispatched transfers.
+    #[serde(rename = "in_transit")]
+    pub in_transit: f64,
     #[serde(rename = "ingredient_name")]
     pub ingredient_name: String,
     #[serde(rename = "on_hand")]
     pub on_hand: f64,
+    /// Base units on open purchase orders at this location (drafts and to-approve orders included).
+    #[serde(rename = "on_order")]
+    pub on_order: f64,
+    /// The part of `on_order` that sits in DRAFT orders, shown apart.
+    #[serde(rename = "on_order_draft")]
+    pub on_order_draft: f64,
+    /// The open purchase orders behind `on_order`.
+    #[serde(rename = "open_orders")]
+    pub open_orders: Vec<models::OpenOrder>,
     #[serde(rename = "org_ingredient_id")]
     pub org_ingredient_id: uuid::Uuid,
-    /// Quantity (in base units) to bring stock up to the order-up-to level.
+    /// Base units per pack; set together with `pack_unit`.
+    #[serde(
+        rename = "pack_size",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub pack_size: Option<Option<f64>>,
+    /// The named pack the item is bought in (for example \"case\"), if any.
+    #[serde(
+        rename = "pack_unit",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub pack_unit: Option<Option<String>>,
+    /// The order-up-to level; `null` when only a reorder point is set.
+    #[serde(
+        rename = "par_max",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub par_max: Option<Option<f64>>,
+    /// The reorder point (`par_min`) the item is at or below.
+    #[serde(rename = "par_min")]
+    pub par_min: f64,
+    /// `suggested_qty / pack_size` when the item has a pack.
+    #[serde(
+        rename = "suggested_packs",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub suggested_packs: Option<Option<f64>>,
+    /// Quantity (in base units) still to order: the shortfall to the order-up-to level after on-order and on-the-way, rounded up to whole packs. 0 when the line is `covered`.
     #[serde(rename = "suggested_qty")]
     pub suggested_qty: f64,
     #[serde(rename = "unit")]
@@ -28,18 +83,38 @@ pub struct ReorderLine {
 }
 
 impl ReorderLine {
-    /// One ingredient to reorder, with the quantity needed to reach its order-up-to level (par_max, else the reorder point).
+    /// One ingredient to reorder at one location, netted against what is already on order or on the way and rounded up to whole packs.
     pub fn new(
+        branch_id: uuid::Uuid,
+        branch_name: String,
+        covered: bool,
+        in_transit: f64,
         ingredient_name: String,
         on_hand: f64,
+        on_order: f64,
+        on_order_draft: f64,
+        open_orders: Vec<models::OpenOrder>,
         org_ingredient_id: uuid::Uuid,
+        par_min: f64,
         suggested_qty: f64,
         unit: String,
     ) -> ReorderLine {
         ReorderLine {
+            branch_id,
+            branch_name,
+            covered,
+            in_transit,
             ingredient_name,
             on_hand,
+            on_order,
+            on_order_draft,
+            open_orders,
             org_ingredient_id,
+            pack_size: None,
+            pack_unit: None,
+            par_max: None,
+            par_min,
+            suggested_packs: None,
             suggested_qty,
             unit,
         }

@@ -406,6 +406,54 @@ class InventoryApi {
     );
   }
 
+  /// Stock that has left a location and not yet arrived, line by line, oldest
+  /// dispatch first.
+  ///
+  /// `GET /inventory/orgs/{org_id}/in-transit` (in_transit)
+  Future<InTransitReport> inTransit({required String orgId}) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'GET',
+        path: '/inventory/orgs/${pathSegment(orgId)}/in-transit',
+      ),
+    );
+    return decodeResponse(
+      response,
+      'in_transit',
+      (json) => decObject(json, 'in_transit', InTransitReport.fromJson),
+    );
+  }
+
+  /// What each location charged each other under cost-plus pricing, for what was
+  /// received in the range.
+  ///
+  /// `GET /inventory/orgs/{org_id}/internal-charges` (internal_charges)
+  Future<List<InternalChargeRow>> internalCharges({
+    required String orgId,
+    DateTime? from,
+    DateTime? to,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'GET',
+        path: '/inventory/orgs/${pathSegment(orgId)}/internal-charges',
+        query: {
+          if (from != null) 'from': [queryValue(from)],
+          if (to != null) 'to': [queryValue(to)],
+        },
+      ),
+    );
+    return decodeResponse(
+      response,
+      'internal_charges',
+      (json) => decList<InternalChargeRow>(
+        json,
+        'internal_charges',
+        (e) => decObject(e, 'internal_charges[]', InternalChargeRow.fromJson),
+      ),
+    );
+  }
+
   /// `GET /inventory/orgs/{org_id}/settings` (get_inventory_settings)
   Future<OrgInventorySettings> getInventorySettings({
     required String orgId,
@@ -450,6 +498,40 @@ class InventoryApi {
     );
   }
 
+  /// `GET /inventory/orgs/{org_id}/transfer-difference-reviews` (list_transfer_difference_reviews)
+  Future<List<TransferDifference>> listTransferDifferenceReviews({
+    required String orgId,
+    String? state,
+    DateTime? from,
+    DateTime? to,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'GET',
+        path:
+            '/inventory/orgs/${pathSegment(orgId)}/transfer-difference-reviews',
+        query: {
+          if (state != null) 'state': [queryValue(state)],
+          if (from != null) 'from': [queryValue(from)],
+          if (to != null) 'to': [queryValue(to)],
+        },
+      ),
+    );
+    return decodeResponse(
+      response,
+      'list_transfer_difference_reviews',
+      (json) => decList<TransferDifference>(
+        json,
+        'list_transfer_difference_reviews',
+        (e) => decObject(
+          e,
+          'list_transfer_difference_reviews[]',
+          TransferDifference.fromJson,
+        ),
+      ),
+    );
+  }
+
   /// `GET /inventory/orgs/{org_id}/transfer-differences` (transfer_differences)
   Future<List<TransferDifferenceRow>> transferDifferences({
     required String orgId,
@@ -488,11 +570,16 @@ class InventoryApi {
   /// `GET /inventory/orgs/{org_id}/transfer-locations` (transfer_locations)
   Future<List<TransferLocation>> transferLocations({
     required String orgId,
+    bool? includeFactories,
   }) async {
     final response = await _transport.send(
       ApiRequest(
         method: 'GET',
         path: '/inventory/orgs/${pathSegment(orgId)}/transfer-locations',
+        query: {
+          if (includeFactories != null)
+            'include_factories': [queryValue(includeFactories)],
+        },
       ),
     );
     return decodeResponse(
@@ -502,6 +589,29 @@ class InventoryApi {
         json,
         'transfer_locations',
         (e) => decObject(e, 'transfer_locations[]', TransferLocation.fromJson),
+      ),
+    );
+  }
+
+  /// `POST /inventory/transfer-lines/{line_id}/resolve` (resolve_transfer_difference)
+  Future<TransferDifference> resolveTransferDifference({
+    required String lineId,
+    required ResolveDifferenceRequest body,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'POST',
+        path: '/inventory/transfer-lines/${pathSegment(lineId)}/resolve',
+        body: body.toJson(),
+      ),
+    );
+    return decodeResponse(
+      response,
+      'resolve_transfer_difference',
+      (json) => decObject(
+        json,
+        'resolve_transfer_difference',
+        TransferDifference.fromJson,
       ),
     );
   }
@@ -597,6 +707,25 @@ class InventoryApi {
     );
   }
 
+  /// `POST /inventory/transfers/{id}/close` (close_transfer)
+  Future<StockTransfer> closeTransfer({
+    required String id,
+    required CloseTransferRequest body,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'POST',
+        path: '/inventory/transfers/${pathSegment(id)}/close',
+        body: body.toJson(),
+      ),
+    );
+    return decodeResponse(
+      response,
+      'close_transfer',
+      (json) => decObject(json, 'close_transfer', StockTransfer.fromJson),
+    );
+  }
+
   /// `POST /inventory/transfers/{id}/decline` (decline_transfer)
   Future<StockTransfer> declineTransfer({
     required String id,
@@ -617,11 +746,15 @@ class InventoryApi {
   }
 
   /// `POST /inventory/transfers/{id}/dispatch` (dispatch_transfer)
-  Future<StockTransfer> dispatchTransfer({required String id}) async {
+  Future<StockTransfer> dispatchTransfer({
+    required String id,
+    DispatchTransferRequest? body,
+  }) async {
     final response = await _transport.send(
       ApiRequest(
         method: 'POST',
         path: '/inventory/transfers/${pathSegment(id)}/dispatch',
+        body: body?.toJson(),
       ),
     );
     return decodeResponse(

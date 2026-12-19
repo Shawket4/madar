@@ -30,6 +30,8 @@ import 'replenish_dialog.dart';
 import 'transfer_dialog.dart';
 import 'transfer_drawer.dart';
 import 'transfers_data.dart';
+import 'transfers_reports.dart';
+import 'transfers_rules.dart';
 
 /// The page's own view of the org (INV-TRF-002): the active locations this
 /// person works at (warehouses included on Inventory), none without an org.
@@ -56,6 +58,9 @@ class _TransfersPageState extends ConsumerState<TransfersPage>
   /// direction or location starts again from the first window).
   int _limit = transfersWindow;
   String? _limitFor;
+
+  /// Rows waiting for you, from the last list that held the requests.
+  int _waiting = 0;
 
   /// The rows on screen while the window widens (`keepWhilePaging`).
   List<StockTransfer>? _shown;
@@ -235,12 +240,21 @@ class _TransfersPageState extends ConsumerState<TransfersPage>
     }
   }
 
+  /// A row of the in-transit report opens its transfer (the cached list's
+  /// copy, else a read).
+  Future<void> _openById(String id) async {
+    final tr = await ref.read(apiProvider).inventory.getTransfer(id: id);
+    if (mounted) _open(tr);
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = ref.watch(tProvider);
     final scope = ref.watch(currentScopeProvider);
     final orgId = scope.orgId;
+    final sw = watchSwitches(ref);
     final active = transferBranches(ref);
+    final mine = {for (final b in active) b.id};
     final here = active.firstWhereOrNull((b) => b.id == scope.branchId);
     final canCreate = ref.watch(
       authzProvider.select((a) => a.can(Cap.inventoryTransfersCreate)),
@@ -258,18 +272,49 @@ class _TransfersPageState extends ConsumerState<TransfersPage>
         (ref.watch(authzAtProvider(here.id)).value ?? Authz.none).can(
           Cap.inventoryTransfersCreate,
         );
-    final diffTab = _tab == 'differences';
-    final listFor = '${scope.scopeBranchId}|$_tab|$_dir';
+    // A remembered Internal charges tab outlives the pricing switch.
+    final tab = _tab == 'charges' && !sw.costPlus ? 'all' : _tab;
+    final diffTab = tab == 'differences';
+    final transitTab = tab == 'dispatched';
+    final chargesTab = tab == 'charges';
+    final reportTab = diffTab || transitTab || chargesTab;
+    final listFor = '${scope.scopeBranchId}|$tab|$_dir';
     if (listFor != _limitFor) {
       _limitFor = listFor;
       _limit = transfersWindow;
     }
-    final key = _key(scope, limit: _limit);
-    final list = diffTab ? null : ref.watch(transfersProvider(key));
+    final key = _key(scope, tab: tab, limit: _limit);
+    final list = reportTab ? null : ref.watch(transfersProvider(key));
     final dkey = scope.differencesKey;
-    final diffs = diffTab && dkey != null
+    final reviewOn = sw.differenceReview && orgId != null;
+    final diffs = diffTab && !reviewOn && dkey != null
         ? ref.watch(transferDifferencesProvider(dkey))
         : null;
+    final reviews = diffTab && reviewOn
+        ? ref.watch(differenceReviewsProvider((orgId: orgId, state: null)))
+        : null;
+    final transit = transitTab && orgId != null
+        ? ref.watch(inTransitProvider(orgId))
+        : null;
+    final charges = chargesTab && dkey != null
+        ? ref.watch(internalChargesProvider(dkey))
+        : null;
+    // The badges: rows waiting for you, open differences.
+    // Counted from the list when it holds the requests (Requests, All); the
+    // other tabs keep the last count (no extra read for a badge).
+    if (list?.value != null && (tab == 'requested' || tab == 'all')) {
+      _waiting = groupRequests(list!.value!, mine).waiting.length;
+    }
+    final waitingCount = _waiting;
+    final openDiffs = reviewOn
+        ? (ref
+                  .watch(
+                    differenceReviewsProvider((orgId: orgId, state: 'open')),
+                  )
+                  .value
+                  ?.length ??
+              0)
+        : 0;
     if (list?.value case final v?) {
       _shown = v;
       _shownFor = listFor;
@@ -294,17 +339,157 @@ class _TransfersPageState extends ConsumerState<TransfersPage>
         ..warm(authzAtProvider(here.id));
     }
 
+    String tabLabel(String s) => switch (s) {
+      'requested' =>
+        waitingCount > 0
+            ? '${t('inventory.transfers.tabRequests')} ($waitingCount)'
+            : t('inventory.transfers.tabRequests'),
+      'draft' => t('inventory.transfers.tabPreparing'),
+      'dispatched' => t('inventory.transfers.tabInTransit'),
+      'differences' =>
+        openDiffs > 0
+            ? '${t('inventory.transfers.differences')} ($openDiffs)'
+            : t('inventory.transfers.differences'),
+      'received' => t('inventory.transfers.tabReceived'),
+      'charges' => t('inventory.transfers.internalCharges'),
+      'cancelled' => t('inventory.transfers.status.cancelled'),
+      _ => t('inventory.transfers.tabAll'),
+    };
+
+    Widget body;
+    if (transitTab) {
+      body = InTransitView(
+        report: transit?.value,
+        loading: transit?.awaitingFirst ?? false,
+        errorText: transit != null && transit.failedFirst
+            ? errorMessage(transit.error, t)
+            : null,
+        onRetry: () => ref.invalidate(inTransitProvider(orgId!)),
+        retrying: transit?.isLoading ?? false,
+        onOpen: _openById,
+      );
+    } else if (diffTab && reviewOn) {
+      body = DifferenceReviewsTable(
+        rows: reviews?.value ?? const [],
+        loading: reviews?.awaitingFirst ?? false,
+        errorText: reviews != null && reviews.failedFirst
+            ? errorMessage(reviews.error, t)
+            : null,
+        onRetry: () => ref.invalidate(
+          differenceReviewsProvider((orgId: orgId, state: null)),
+        ),
+        retrying: reviews?.isLoading ?? false,
+        onOpen: _openById,
+      );
+    } else if (diffTab) {
+      body = DifferencesTable(
+        rows: diffs?.value ?? const [],
+        loading: diffs?.awaitingFirst ?? false,
+        errorText: diffs != null && diffs.failedFirst
+            ? errorMessage(diffs.error, t)
+            : null,
+        onRetry: () => ref.invalidate(transferDifferencesProvider(dkey!)),
+        retrying: diffs?.isLoading ?? false,
+      );
+    } else if (chargesTab) {
+      body = InternalChargesTable(
+        rows: charges?.value ?? const [],
+        loading: charges?.awaitingFirst ?? false,
+        errorText: charges != null && charges.failedFirst
+            ? errorMessage(charges.error, t)
+            : null,
+        onRetry: () => ref.invalidate(internalChargesProvider(dkey!)),
+        retrying: charges?.isLoading ?? false,
+      );
+    } else if (tab == 'requested') {
+      final g = groupRequests(rows, mine);
+      Widget table(List<StockTransfer> r, String id) => TransfersTable(
+        key: ValueKey('transfers-table-$id'),
+        kind: TransfersTableKind.requests,
+        mine: mine,
+        rows: r,
+        loading: false,
+        errorText: null,
+        onRetry: () {},
+        onOpen: _open,
+        onIntent: (tr) => warmDrawer(ref, tr),
+      );
+      final loading = list!.awaitingFirst && !widening;
+      final failed = list.failedFirst;
+      body = loading || failed || rows.isEmpty
+          ? TransfersTable(
+              kind: TransfersTableKind.requests,
+              mine: mine,
+              rows: const [],
+              loading: loading,
+              errorText: failed ? errorMessage(list.error, t) : null,
+              onRetry: () => ref.invalidate(transfersProvider(key)),
+              retrying: list.isLoading,
+              onOpen: _open,
+              onIntent: (tr) => warmDrawer(ref, tr),
+              emptyTitle: t('inventory.transfers.noRequests'),
+              emptyHint: t('inventory.transfers.noRequestsHint'),
+            )
+          : Column(
+              key: const ValueKey('transfers-requests'),
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: Space.lg,
+              children: [
+                if (g.waiting.isNotEmpty) ...[
+                  _GroupTitle(
+                    key: const ValueKey('transfers-group-waiting'),
+                    label: t('inventory.transfers.waitingForYou'),
+                    count: g.waiting.length,
+                  ),
+                  table(g.waiting, 'waiting'),
+                ],
+                if (g.other.isNotEmpty) ...[
+                  _GroupTitle(
+                    key: const ValueKey('transfers-group-other'),
+                    label: t('inventory.transfers.waitingForOther'),
+                    count: g.other.length,
+                  ),
+                  table(g.other, 'other'),
+                ],
+              ],
+            );
+    } else {
+      body = TransfersTable(
+        kind: tab == 'draft'
+            ? TransfersTableKind.preparing
+            : TransfersTableKind.standard,
+        mine: mine,
+        rows: rows,
+        loading: list!.awaitingFirst && !widening,
+        more: DashRowWindow(
+          hasMore: hasMore,
+          onMore: () => setState(
+            () => _limit = (_limit + transfersWindow).clamp(
+              transfersWindow,
+              transfersWindowMax,
+            ),
+          ),
+        ),
+        // Kept while Retry runs (no false "No transfers found" between).
+        errorText: list.failedFirst ? errorMessage(list.error, t) : null,
+        onRetry: () => ref.invalidate(transfersProvider(key)),
+        retrying: list.isLoading,
+        onOpen: _open,
+        onIntent: (tr) => warmDrawer(ref, tr),
+      );
+    }
+
     return DashPageScaffold(
       title: t('inventory.transfers.title'),
       actions: [
         DashExportButton(
           key: const ValueKey('transfers-export'),
           loading: _exporting,
-          enabled: !diffTab && rows.isNotEmpty,
+          enabled: !reportTab && rows.isNotEmpty,
           onExport: (_) => _export(key),
         ),
         if (here != null &&
-            here.kind == BranchKind.warehouse &&
+            here.kind != BranchKind.branch &&
             canCreateHere &&
             selling.isNotEmpty)
           DashButton(
@@ -339,29 +524,24 @@ class _TransfersPageState extends ConsumerState<TransfersPage>
         children: [
           DashSegmentedControl<String>(
             key: const ValueKey('transfers-status'),
-            value: _tab,
+            value: tab,
             semanticLabel: t('common.status'),
             options: [
-              for (final s in transferTabs)
-                DashOption(
-                  value: s,
-                  label: switch (s) {
-                    'all' => t('inventory.transfers.all'),
-                    'differences' => t('inventory.transfers.differences'),
-                    _ => transferStatusLabel(t, s),
-                  },
-                ),
+              for (final s in visibleTransferTabs(sw))
+                DashOption(value: s, label: tabLabel(s)),
             ],
             onIntent: (s) {
-              if (s != 'differences') {
+              if (s == 'differences') {
+                if (dkey != null && !reviewOn) {
+                  ref.warm(transferDifferencesProvider(dkey));
+                }
+              } else if (s != 'dispatched' && s != 'charges') {
                 ref.warm(transfersProvider(_key(scope, tab: s)));
-              } else if (dkey != null) {
-                ref.warm(transferDifferencesProvider(dkey));
               }
             },
             onChanged: (s) => setState(() => _tab = s),
           ),
-          if (!diffTab)
+          if (!reportTab)
             DashSegmentedControl<String?>(
               key: const ValueKey('transfers-direction'),
               value: _dir,
@@ -375,42 +555,34 @@ class _TransfersPageState extends ConsumerState<TransfersPage>
               ],
               onIntent: (d) => ref.warm(
                 transfersProvider(
-                  scope.transfersKey(direction: d, status: tabStatus(_tab)),
+                  scope.transfersKey(direction: d, status: tabStatus(tab)),
                 ),
               ),
               onChanged: (d) => setState(() => _dir = d),
             ),
         ],
       ),
-      body: diffTab
-          ? DifferencesTable(
-              rows: diffs?.value ?? const [],
-              loading: diffs?.awaitingFirst ?? false,
-              errorText: diffs != null && diffs.failedFirst
-                  ? errorMessage(diffs.error, t)
-                  : null,
-              onRetry: () => ref.invalidate(transferDifferencesProvider(dkey!)),
-              retrying: diffs?.isLoading ?? false,
-            )
-          : TransfersTable(
-              rows: rows,
-              loading: list!.awaitingFirst && !widening,
-              more: DashRowWindow(
-                hasMore: hasMore,
-                onMore: () => setState(
-                  () => _limit = (_limit + transfersWindow).clamp(
-                    transfersWindow,
-                    transfersWindowMax,
-                  ),
-                ),
-              ),
-              // Kept while Retry runs (no false "No transfers found" between).
-              errorText: list.failedFirst ? errorMessage(list.error, t) : null,
-              onRetry: () => ref.invalidate(transfersProvider(key)),
-              retrying: list.isLoading,
-              onOpen: _open,
-              onIntent: (tr) => warmDrawer(ref, tr),
-            ),
+      body: body,
+    );
+  }
+}
+
+/// A group's title with its count ("Waiting for you  2").
+class _GroupTitle extends ConsumerWidget {
+  const _GroupTitle({required this.label, required this.count, super.key});
+
+  final String label;
+  final int count;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = context.madarColors;
+    return Row(
+      spacing: Space.sm,
+      children: [
+        Text(label, style: DashType.bodyMedium.copyWith(color: c.textPrimary)),
+        Text('$count', style: DashType.body.copyWith(color: c.textMuted)),
+      ],
     );
   }
 }
@@ -423,6 +595,8 @@ class TransferRoute extends StatelessWidget {
     required this.destination,
     this.sourceWarehouse = false,
     this.destinationWarehouse = false,
+    this.sourceFactory = false,
+    this.destinationFactory = false,
     this.style,
     super.key,
   });
@@ -431,6 +605,10 @@ class TransferRoute extends StatelessWidget {
   final String destination;
   final bool sourceWarehouse;
   final bool destinationWarehouse;
+
+  /// A factory side wears the factory glyph instead of the warehouse's.
+  final bool sourceFactory;
+  final bool destinationFactory;
   final TextStyle? style;
 
   @override
@@ -438,15 +616,23 @@ class TransferRoute extends StatelessWidget {
     final c = context.madarColors;
     Widget glyph(String name) =>
         DashIcon(name, size: IconSize.xs, color: c.textMuted);
+    Widget factory() =>
+        Icon(Icons.factory_outlined, size: IconSize.xs, color: c.textMuted);
     return Wrap(
       crossAxisAlignment: WrapCrossAlignment.center,
       spacing: Space.xs,
       runSpacing: Space.xs,
       children: [
-        if (sourceWarehouse) glyph('warehouse'),
+        if (sourceFactory)
+          factory()
+        else if (sourceWarehouse)
+          glyph('warehouse'),
         Text(source, textDirection: dashTextDirectionOf(source), style: style),
         glyph(DashIcon.arrowForward(context)),
-        if (destinationWarehouse) glyph('warehouse'),
+        if (destinationFactory)
+          factory()
+        else if (destinationWarehouse)
+          glyph('warehouse'),
         Text(
           destination,
           textDirection: dashTextDirectionOf(destination),
@@ -460,6 +646,11 @@ class TransferRoute extends StatelessWidget {
 /// The list (INV-TRF-008/010/012): Ref, Date, Direction, Items, Status; 10
 /// a page; a row opens the drawer. Below 760 each row is a card led by the
 /// reference.
+/// Which columns a list shows: today's (`standard`), the Requests groups
+/// (a "by whom" line, Value, a Needs approver tag) or Being prepared
+/// (Accepted instead of Date, Value).
+enum TransfersTableKind { standard, requests, preparing }
+
 class TransfersTable extends ConsumerWidget {
   const TransfersTable({
     required this.rows,
@@ -470,11 +661,21 @@ class TransfersTable extends ConsumerWidget {
     required this.onOpen,
     required this.onIntent,
     this.more,
+    this.kind = TransfersTableKind.standard,
+    this.mine = const {},
+    this.emptyTitle,
+    this.emptyHint,
     super.key,
   });
 
   /// The "Load more" footer (the list is a window from the newest).
   final DashRowWindow? more;
+  final TransfersTableKind kind;
+
+  /// The locations the viewer works at ("by you").
+  final Set<String> mine;
+  final String? emptyTitle;
+  final String? emptyHint;
   final List<StockTransfer> rows;
   final bool loading;
   final String? errorText;
@@ -488,6 +689,8 @@ class TransfersTable extends ConsumerWidget {
     final t = ref.watch(tProvider);
     final f = ref.watch(formatProvider);
     final c = context.madarColors;
+    final requests = kind == TransfersTableKind.requests;
+    final preparing = kind == TransfersTableKind.preparing;
     return DashDataTable<StockTransfer>(
       key: const ValueKey('transfers-table'),
       rows: rows,
@@ -501,7 +704,8 @@ class TransfersTable extends ConsumerWidget {
       onRowIntent: onIntent,
       empty: DashEmptyState(
         icon: 'arrow-left-right',
-        title: t('inventory.transfers.noTransfers'),
+        title: emptyTitle ?? t('inventory.transfers.noTransfers'),
+        description: emptyHint,
       ),
       columns: [
         DashColumn(
@@ -519,8 +723,18 @@ class TransfersTable extends ConsumerWidget {
         ),
         DashColumn(
           id: 'date',
-          label: t('common.date'),
-          cell: (context, tr) => Text(f.fmtDateTime(transferWhen(tr))),
+          label: preparing
+              ? t('inventory.transfers.acceptedCol')
+              : t('common.date'),
+          cell: (context, tr) => Text(
+            f.fmtDateTime(
+              preparing
+                  ? (tr.accepted ?? tr.created).at
+                  : requests
+                  ? (tr.requested ?? tr.created).at
+                  : transferWhen(tr),
+            ),
+          ),
           numeric: true,
           align: DashAlign.start,
           // "30 Sept, 12:15 PM" uncut, as the web's nowrap cell, leaving
@@ -530,12 +744,46 @@ class TransfersTable extends ConsumerWidget {
         DashColumn(
           id: 'route',
           label: t('inventory.transfers.direction'),
-          cell: (context, tr) => TransferRoute(
-            source: tr.sourceBranchName,
-            destination: tr.destinationBranchName,
-            sourceWarehouse: tr.sourceKind == BranchKind.warehouse,
-            destinationWarehouse: tr.destinationKind == BranchKind.warehouse,
-          ),
+          cell: (context, tr) {
+            final route = TransferRoute(
+              source: tr.sourceBranchName,
+              destination: tr.destinationBranchName,
+              sourceWarehouse: tr.sourceKind != BranchKind.branch,
+              destinationWarehouse: tr.destinationKind != BranchKind.branch,
+              sourceFactory: tr.sourceKind.value == 'factory',
+              destinationFactory: tr.destinationKind.value == 'factory',
+            );
+            if (!requests) return route;
+            final proposal = isProposal(tr);
+            final byYou = mine.contains(startingBranchId(tr));
+            final name = initiatedSide(tr) == 'source'
+                ? tr.sourceBranchName
+                : tr.destinationBranchName;
+            final by = byYou
+                ? t(
+                    proposal
+                        ? 'inventory.transfers.proposedByYou'
+                        : 'inventory.transfers.requestedByYou',
+                  )
+                : t(
+                    proposal
+                        ? 'inventory.transfers.proposedByLoc'
+                        : 'inventory.transfers.requestedByLoc',
+                    args: {'location': name},
+                  );
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                route,
+                Text(
+                  '$by · ${f.fmtDate((tr.requested ?? tr.created).at)}',
+                  key: ValueKey('transfer-by-${tr.id}'),
+                  style: DashType.small.copyWith(color: c.textMuted),
+                ),
+              ],
+            );
+          },
           // "New Cairo → Zamalek" on one line, as the web's sized column.
           minWidth: Space.xxl * 5 + Space.md,
         ),
@@ -549,15 +797,34 @@ class TransfersTable extends ConsumerWidget {
           ),
           minWidth: Space.xxl * 4 + Space.lg,
         ),
+        if (requests || preparing)
+          DashColumn(
+            id: 'value',
+            label: t('inventory.transfers.value'),
+            cell: (context, tr) =>
+                Text(tr.value == null ? '—' : f.fmtMoney(tr.value)),
+            numeric: true,
+            width: Space.xxl * 3 + Space.lg,
+          ),
         DashColumn(
           id: 'status',
           label: t('common.status'),
-          cell: (context, tr) => Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: DashStatusPill(
-              label: transferStatusLabel(t, tr.status.value),
-              tone: transferTone(tr.status.value),
-            ),
+          cell: (context, tr) => Wrap(
+            spacing: Space.xs,
+            runSpacing: Space.xs,
+            children: [
+              DashStatusPill(
+                label: transferPillLabel(t, tr),
+                tone: transferPillTone(tr),
+              ),
+              if (requests && tr.approvalNeeded == true)
+                DashStatusPill(
+                  key: ValueKey('transfer-needs-approver-${tr.id}'),
+                  label: t('inventory.transfers.needsApprover'),
+                  tone: DashTone.warning,
+                  small: true,
+                ),
+            ],
           ),
           width: Space.xxl * 4 + Space.sm,
         ),

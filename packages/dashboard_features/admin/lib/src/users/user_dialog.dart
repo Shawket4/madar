@@ -38,6 +38,54 @@ Future<bool> showUserDialog(BuildContext context, {UserPublic? user}) async {
   return saved ?? false;
 }
 
+/// The radio's value for "no rule of its own" (follow the branch).
+const String _tillFollow = 'follow';
+
+/// What the till shows after the person closes it (Release D, S13): the two
+/// wire values; anything else (a server that predates it) is "not set".
+String? _tillRule(Object? v) => v == 'show' || v == 'hide' ? v as String : null;
+
+/// Who can close a till, so whose "till report after close" applies: a
+/// manager or owner force-closing a till uses their own setting. Not
+/// kitchen (no till) and not super admin.
+bool _closesTills(UserRole r) =>
+    r == UserRole.teller ||
+    r == UserRole.waiter ||
+    r == UserRole.branchManager ||
+    r == UserRole.orgAdmin;
+
+/// The PATCH body with `till_close_report` beside the generated fields:
+/// sent only when the person changed it ([send]); then a value is their own
+/// rule and null follows the branch. Written here (not through
+/// [UpdateUserRequest.tillCloseReport]) so an unchanged rule is never sent
+/// and a null is an explicit one.
+class _UserPatch extends UpdateUserRequest {
+  _UserPatch(
+    UpdateUserRequest base, {
+    required this.tillRule,
+    required this.send,
+  }) : super(
+         name: base.name,
+         email: base.email,
+         phone: base.phone,
+         role: base.role,
+         isActive: base.isActive,
+         pin: base.pin,
+         password: base.password,
+         endTillSessions: base.endTillSessions,
+         explicitNulls: base.explicitNulls,
+       );
+
+  final String? tillRule;
+  final bool send;
+
+  @override
+  Map<String, Object?> toJson() => {
+    ...super.toJson(),
+    if (send) 'till_close_report': tillRule,
+  };
+}
+
 /// zod's `.email()`, near enough: something @ something . something.
 final RegExp _emailPattern = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
 
@@ -70,6 +118,11 @@ class _UserDialogState extends ConsumerState<UserDialog> {
   String _password = '';
   late bool _active;
 
+  /// The person's own "till report after close" (null follows the branch),
+  /// as read, and as on screen.
+  String? _tillSaved;
+  String? _tillOwn;
+
   /// With a new password while editing: end their till (PIN) sessions too.
   bool _endTill = false;
 
@@ -93,6 +146,8 @@ class _UserDialogState extends ConsumerState<UserDialog> {
     _role = u?.role ?? UserRole.teller;
     _orgId = u?.orgId ?? ref.read(orgIdProvider);
     _active = u?.isActive ?? true;
+    _tillSaved = _tillRule(u?.toJson()['till_close_report']);
+    _tillOwn = _tillSaved;
   }
 
   bool get _platform => ref.read(currentSessionProvider)?.isPlatform ?? false;
@@ -178,17 +233,22 @@ class _UserDialogState extends ConsumerState<UserDialog> {
       if (u != null) {
         await api.updateUser(
           id: u.id,
-          body: UpdateUserRequest(
-            name: _name,
-            email: email,
-            phone: phone,
-            // Your own role and Active are not yours to change.
-            role: self ? null : _role,
-            isActive: self ? null : _active,
-            pin: pin,
-            password: password,
-            endTillSessions: endTill ? true : null,
-            explicitNulls: const {'email', 'phone'},
+          body: _UserPatch(
+            UpdateUserRequest(
+              name: _name,
+              email: email,
+              phone: phone,
+              // Your own role and Active are not yours to change.
+              role: self ? null : _role,
+              isActive: self ? null : _active,
+              pin: pin,
+              password: password,
+              endTillSessions: endTill ? true : null,
+              explicitNulls: const {'email', 'phone'},
+            ),
+            tillRule: _tillOwn,
+            // Only a rule the person changed: absent keeps the stored one.
+            send: _closesTills(_role) && _tillOwn != _tillSaved,
           ),
         );
       } else {
@@ -394,6 +454,51 @@ class _UserDialogState extends ConsumerState<UserDialog> {
             ),
           )
         : null;
+    // What the till shows after this person closes it: their own rule, or the
+    // branch's. Only for someone who works a till, on an existing account.
+    final tillReport = _editing && _closesTills(_role)
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: Space.sm,
+            children: [
+              DashRadioGroup<String>(
+                key: const ValueKey('user-till-close'),
+                label: t('tillClose.title'),
+                value: _tillOwn ?? _tillFollow,
+                options: [
+                  DashOption(
+                    value: _tillFollow,
+                    label: t('tillClose.followBranchPlain'),
+                  ),
+                  DashOption(value: 'show', label: t('tillClose.show')),
+                  DashOption(value: 'hide', label: t('tillClose.hide')),
+                ],
+                onChanged: (v) =>
+                    setState(() => _tillOwn = v == _tillFollow ? null : v),
+              ),
+              Text(
+                _tillOwn == null
+                    ? t('tillClose.hintFollowsBranches')
+                    : t(
+                        'tillClose.hintOwn',
+                        args: {
+                          'sentence': t(
+                            _tillOwn == 'hide'
+                                ? 'tillClose.sentenceHide'
+                                : 'tillClose.sentenceShow',
+                          ),
+                        },
+                      ),
+                key: const ValueKey('user-till-close-hint'),
+                style: DashType.small.copyWith(color: c.textSecondary),
+              ),
+              Text(
+                t('tillClose.versionNote'),
+                style: DashType.small.copyWith(color: c.textSecondary),
+              ),
+            ],
+          )
+        : null;
     // Switching yourself off is not offered (the server refuses it).
     final active = _editing && !self
         ? Container(
@@ -428,6 +533,7 @@ class _UserDialogState extends ConsumerState<UserDialog> {
             pair(email, password),
             ?endTill,
             hint,
+            ?tillReport,
             ?active,
           ],
         ),

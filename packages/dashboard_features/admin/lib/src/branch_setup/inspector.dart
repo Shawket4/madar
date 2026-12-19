@@ -447,6 +447,15 @@ const String _chitFollow = 'follow';
 String _chitRuleLabel(Translator t, String rule) =>
     t(rule == kitchenChitOnTap ? 'printing.onTap' : 'printing.auto');
 
+/// A till-report rule's sentence ("the till shows its report ...").
+String _tillSentence(Translator t, String rule) => t(
+  rule == tillCloseHide ? 'tillClose.sentenceHide' : 'tillClose.sentenceShow',
+);
+
+/// A till-report rule as one word, for "Follow the business: show".
+String _tillRuleWord(Translator t, String rule) =>
+    t(rule == tillCloseHide ? 'tillClose.ruleHide' : 'tillClose.ruleShow');
+
 // ── Nothing selected: the branch ──────────────────────────────────────────
 
 class _BranchSummary extends ConsumerWidget {
@@ -567,6 +576,59 @@ class _BranchSummary extends ConsumerWidget {
             ),
             Text(
               t('builder.kitchenChitPrintHint'),
+              style: DashType.small.copyWith(color: c.textSecondary),
+            ),
+          ],
+        ),
+      if (plan.devices.any((d) => d.kind == 'pos'))
+        _Group(
+          label: t('tillClose.title'),
+          children: [
+            // What the till shows after closing: the branch's own rule, or
+            // the business's.
+            DashRadioGroup<String>(
+              key: const ValueKey('bb-till-close'),
+              label: t('tillClose.title'),
+              value: plan.tillCloseReport ?? _chitFollow,
+              enabled: p.editable,
+              options: [
+                DashOption(
+                  value: _chitFollow,
+                  label: t(
+                    'tillClose.followBusiness',
+                    args: {'rule': _tillRuleWord(t, plan.orgTillCloseReport)},
+                  ),
+                ),
+                DashOption(value: tillCloseShow, label: t('tillClose.show')),
+                DashOption(value: tillCloseHide, label: t('tillClose.hide')),
+              ],
+              onChanged: (v) => p.change(
+                (x) => x.copyWith(
+                  tillCloseReport: () => v == _chitFollow ? null : v,
+                ),
+              ),
+            ),
+            Text(
+              plan.tillCloseReport == null
+                  ? t(
+                      'tillClose.hintFollowsBusiness',
+                      args: {
+                        'sentence': _tillSentence(t, plan.orgTillCloseReport),
+                      },
+                    )
+                  : t(
+                      plan.tillCloseReport == tillCloseHide
+                          ? 'tillClose.hintHidden'
+                          : 'tillClose.hintShown',
+                      args: {
+                        'sentence': _tillSentence(t, plan.tillCloseReport!),
+                      },
+                    ),
+              key: const ValueKey('bb-till-close-hint'),
+              style: DashType.small.copyWith(color: c.textSecondary),
+            ),
+            Text(
+              t('tillClose.versionNote'),
               style: DashType.small.copyWith(color: c.textSecondary),
             ),
           ],

@@ -1,0 +1,113 @@
+{
+  "accounting": {
+    "accounts": {
+      "desc": "Every account the books use, grouped by type. Archive an account you no longer need; delete only one that was never used.",
+      "new": "New account",
+      "showArchived": "Show archived",
+      "newTitle": "New account",
+      "editTitle": "Edit account",
+      "nameEn": "Name (English)",
+      "nameAr": "Name (Arabic)",
+      "subtype": "Kind",
+      "subtypeLocked": "This account has entries, so its kind cannot change.",
+      "typeFollowsKind": "The account type follows the kind you choose.",
+      "created": "Account added",
+      "saved": "Account saved",
+      "archivedToast": "Account archived",
+      "restoredToast": "Account restored",
+      "deletedToast": "Account deleted",
+      "deleteTitleNamed": "Delete this account?",
+      "deleteBodyChart": "{{name}} will be removed from the chart. This cannot be undone.",
+      "delete": "Delete",
+      "edit": "Edit",
+      "archive": "Archive",
+      "unarchive": "Restore",
+      "archivedBadge": "Archived"
+    },
+    "entry": {
+      "newTitle": "New journal entry",
+      "hint": "Every line is a debit or a credit. The entry can be posted when the two sides are equal.",
+      "kind": "Kind",
+      "openingHint": "An opening balance is dated the day before the books start.",
+      "lines": "Lines",
+      "noBranch": "No branch",
+      "noSupplier": "No supplier",
+      "outOfBalance": "Out of balance by {{amount}}",
+      "balanced": "Balanced",
+      "saveDraft": "Save draft",
+      "post": "Post",
+      "noPostCap": "You can save a draft. Posting needs the permission to post entries.",
+      "savedDraft": "Draft saved"
+    },
+    "settings": {
+      "readOnly": "You can read these settings. Changing them needs the permission to set up the books.",
+      "notSetUp": "The other settings appear once the books have a start date.",
+      "startTitle": "Start the books",
+      "startExplainer": "Pick the date the books start from. Madar posts every sale, purchase, stock movement and payment from that date on, automatically. Anything before it is covered by one opening balance entry that you write yourself.",
+      "startButton": "Start the books",
+      "saved": "Settings saved",
+      "booksTitle": "Books",
+      "startNote": "Documents before this date are never posted.",
+      "lockDate": "Lock date",
+      "lockExplainer": "Nothing can be posted or changed on or before this date. Automatic entries that arrive late are dated the next day instead. Clear it to unlock.",
+      "fiscalMonth": "Fiscal year starts in",
+      "fiscalNote": "Profit and loss restart from this month each year.",
+      "month": {
+        "1": "January",
+        "2": "February",
+        "3": "March",
+        "4": "April",
+        "5": "May",
+        "6": "June",
+        "7": "July",
+        "8": "August",
+        "9": "September",
+        "10": "October",
+        "11": "November",
+        "12": "December"
+      },
+      "posterTitle": "Posting",
+      "lastRunAt": "Last run: {{when}}",
+      "notPostedYet": "Nothing has been posted yet.",
+      "entriesInBooks": "{{count}} entries in the books",
+      "lastProblem": "Last problem: {{error}}",
+      "runResult": "{{posted}} entries posted, {{unposted}} documents not posted.",
+      "postNow": "Post now"
+    },
+    "mapping": {
+      "title": "Account mapping",
+      "save": "Save mapping",
+      "saved": "Mapping saved",
+      "family": {
+        "cash": "Cash and payments",
+        "sales": "Sales and tax",
+        "stock": "Stock and cost",
+        "purchasing": "Purchasing",
+        "equity": "Equity",
+        "other": "Other"
+      },
+      "required": "Required",
+      "requiredMissing": "Needs an account",
+      "pick": "Choose an account",
+      "useDefaultNamed": "Default: {{name}}",
+      "useDefaultNone": "No default",
+      "defaultNamedHint": "Default: {{name}}"
+    },
+    "unposted": {
+      "title": "Not posted",
+      "none": "Everything is posted.",
+      "mappingMissing": "No account is mapped for {{what}}.",
+      "accountArchived": "The account mapped for {{what}} is archived.",
+      "unknown": "This document could not be posted.",
+      "postAll": "Post all again",
+      "postAgain": "Post again",
+      "openMapping": "Open the mapping",
+      "attemptsTried": "Tried {{count}} times"
+    },
+    "payMethods": {
+      "bank_transfer": "Bank transfer",
+      "instapay": "InstaPay",
+      "cheque": "Cheque"
+    }
+  }
+}

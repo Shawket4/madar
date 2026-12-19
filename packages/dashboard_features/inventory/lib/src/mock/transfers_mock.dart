@@ -9,7 +9,11 @@
 /// - POST /inventory/transfers (createTransfer)
 /// - PATCH /inventory/transfers/{id} (updateTransfer)
 /// - POST /inventory/transfers/{id}/accept | decline | dispatch | receive |
-///   cancel
+///   cancel | close
+/// - POST /inventory/transfer-lines/{line_id}/resolve
+///   (resolveTransferDifference)
+/// - GET /inventory/orgs/{org_id}/in-transit | transfer-difference-reviews |
+///   internal-charges (Release D)
 ///
 /// As the backend (`MadarRust/src/inventory/transfers.rs` @ 87340e2): every
 /// step reads the transfer (404 / same org), looks it up in the step table
@@ -30,6 +34,7 @@ import 'package:dashboard_api/mock.dart';
 import 'package:rust_bridge_dashboard/rules.dart' as rules;
 
 import '../area_seed.dart';
+import '../transfers/transfers_rules.dart' show stepFor;
 import 'inventory_views.dart';
 
 const String _allBranches = '00000000-0000-0000-0000-000000000000';
@@ -407,17 +412,22 @@ void transferDispatch(MockDb db, MockRow t, Persona who, {MockRequest? req}) {
 }
 
 /// The receive step's effect (no gate, no checks): [got] maps a line id to
-/// what arrived (and its note); missing lines arrive as sent.
+/// what arrived NOW (and its note); missing lines arrive as what is still
+/// open. Every receive writes one receipt; `qty_received` is the running
+/// sum. With [close] false the transfer stays in transit until every line is
+/// complete; closing opens the difference rows when the review is on.
 void transferReceive(
   MockDb db,
   MockRow t,
   Persona who, {
   Map<String, (double, String?)> got = const {},
+  bool close = true,
 }) {
+  final receiptLines = <MockRow>[];
   for (final l in _linesOf(t)) {
-    final (qty, note) =
-        got[l['id']] ?? ((l['qty_sent']! as num).toDouble(), null);
-    l['qty_received'] = _round3(qty);
+    final (qty, note) = got[l['id']] ?? (_openQty(l), null);
+    l['qty_received'] = _round3(((l['qty_received'] as num?) ?? 0) + qty);
+    receiptLines.add({'line_id': l['id'], 'qty': _round3(qty)});
     if (note != null) {
       final was = l['note'] as String?;
       l['note'] = was == null ? note : '$was\n$note';
@@ -436,7 +446,348 @@ void transferReceive(
       );
     }
   }
-  _setStatus(db, t, 'received', who);
+  final receipts = [
+    ...((t['receipts'] as List?) ?? const []).cast<MockRow>(),
+    {
+      'id': db.newId('receipt'),
+      'at': db.nowIso,
+      'by': who.userId,
+      'by_name': who.displayName,
+      'note': null,
+      'lines': receiptLines,
+    },
+  ];
+  t['receipts'] = receipts;
+  final complete = _linesOf(t).every((l) => _openQty(l) == 0);
+  if (close || complete) {
+    _setStatus(db, t, 'received', who);
+    final sw = transferSwitchesOf(db, t['org_id']! as String);
+    // A Closed stamp only where partial receipts exist (today's drawer has
+    // none).
+    if (sw.partial) {
+      t['closed'] = _stamp(db.nowIso, who.userId, who.displayName);
+    }
+    if (sw.review) _openDifferences(db, t);
+  }
+}
+
+// ── Release D: switches, derived facts, the v2 seed ─────────────────────
+
+/// The org's transfer switches from the settings row (today's defaults).
+({
+  String rule,
+  int? approveOver,
+  bool partial,
+  bool review,
+  String pricing,
+  int markupBp,
+  int overdueHours,
+})
+transferSwitchesOf(MockDb db, String orgId) {
+  final r = db[InvTables.settings].find(orgId);
+  return (
+    rule: (r?['transfer_rule'] as String?) ?? 'open',
+    approveOver: (r?['transfer_approve_over'] as num?)?.toInt(),
+    partial: r?['transfer_partial_receive'] == true,
+    review: r?['transfer_difference_review'] == true,
+    pricing: (r?['transfer_pricing'] as String?) ?? 'cost',
+    markupBp: (r?['transfer_markup_bp'] as num?)?.toInt() ?? 0,
+    overdueHours: (r?['transfer_overdue_hours'] as num?)?.toInt() ?? 24,
+  );
+}
+
+/// Sets the org's transfer switches (a test's set-up); null = unchanged.
+void setTransferSwitches(
+  MockDb db, {
+  String? rule,
+  Object? approveOver = #keep,
+  bool? partial,
+  bool? review,
+  String? pricing,
+  int? markupBp,
+  int? overdueHours,
+}) {
+  final org = SeedIds.sabahOrg;
+  final was = db[InvTables.settings].find(org);
+  db[InvTables.settings].put({
+    ...?was,
+    'id': org,
+    'org_id': org,
+    'stocktake_variance_threshold_pct':
+        was?['stocktake_variance_threshold_pct'] ?? 10.0,
+    'transfer_rule': ?rule,
+    if (approveOver != #keep) 'transfer_approve_over': approveOver,
+    'transfer_partial_receive': ?partial,
+    'transfer_difference_review': ?review,
+    'transfer_pricing': ?pricing,
+    'transfer_markup_bp': ?markupBp,
+    'transfer_overdue_hours': ?overdueHours,
+  });
+}
+
+/// Fills the Release D facts a transfer answers with (idempotent): who
+/// started it, the value, whether accepting needs an approver, each line's
+/// frozen request and what the source holds while it is open.
+void _refresh(MockDb db, MockRow t) {
+  final org = t['org_id']! as String;
+  final sw = transferSwitchesOf(db, org);
+  final status = t['status']! as String;
+  t.putIfAbsent(
+    'initiated_by',
+    () =>
+        status == 'draft' && t['requested'] == null ? 'source' : 'destination',
+  );
+  for (final k in const [
+    'accepted',
+    'closed',
+    'close_note',
+    'expected_at',
+    'backorder_of',
+    'backorder_of_reference',
+    'pricing',
+    'markup_bp',
+  ]) {
+    t.putIfAbsent(k, () => null);
+  }
+  t.putIfAbsent('receipts', () => <MockRow>[]);
+  t.putIfAbsent('differences', () => <MockRow>[]);
+  final src = t['source_branch_id']! as String;
+  final open = status == 'requested' || status == 'draft';
+  var sum = 0.0;
+  var any = false;
+  for (final l in _linesOf(t)) {
+    l.putIfAbsent('qty_requested', () => null);
+    l.putIfAbsent('transfer_price', () => null);
+    final ing = db[InvTables.ingredients].find(
+      l['org_ingredient_id']! as String,
+    );
+    l['source_on_hand'] = open && ing != null
+        ? _onHand(db, src, ing['id']! as String)
+        : null;
+    final cost =
+        (l['unit_cost'] as num?)?.toDouble() ??
+        (open && ing != null ? _cost(db, src, ing) : null);
+    if (cost != null) {
+      any = true;
+      sum += (l['qty_sent']! as num).toDouble() * cost;
+    }
+  }
+  final value = any ? _roundEven(sum) : null;
+  t['value'] = value;
+  t['approval_needed'] =
+      status == 'requested' &&
+      sw.approveOver != null &&
+      value != null &&
+      value >= sw.approveOver!;
+}
+
+double _openQty(MockRow l) {
+  final open =
+      _milli(l['qty_sent']! as num) - _milli((l['qty_received'] as num?) ?? 0);
+  return open <= 0 ? 0 : open / 1000;
+}
+
+/// The difference rows of every transfer of [org], as the review lists them.
+List<MockRow> _differencesOf(MockDb db, String org) => [
+  for (final t in db[InvTables.transfers].rows)
+    if (t['org_id'] == org)
+      for (final d in ((t['differences'] as List?) ?? const []).cast<MockRow>())
+        d,
+];
+
+/// Opens one difference row per line where received != sent (the review).
+void _openDifferences(MockDb db, MockRow t) {
+  final diffs = <MockRow>[];
+  for (final l in _linesOf(t)) {
+    final sent = (l['qty_sent']! as num).toDouble();
+    final got = ((l['qty_received'] as num?) ?? 0).toDouble();
+    if (_milli(got) == _milli(sent)) continue;
+    final cost = (l['unit_cost'] as num?)?.toDouble();
+    final diff = (_milli(got) - _milli(sent)) / 1000;
+    diffs.add({
+      'id': mockUuid('difference:${l['id']}'),
+      'transfer_id': t['id'],
+      'reference': t['reference'],
+      'line_id': l['id'],
+      'org_ingredient_id': l['org_ingredient_id'],
+      'ingredient_name': l['ingredient_name'],
+      'unit': l['unit'],
+      'source_branch_id': t['source_branch_id'],
+      'source_branch_name': t['source_branch_name'],
+      'destination_branch_id': t['destination_branch_id'],
+      'destination_branch_name': t['destination_branch_name'],
+      'closed_at': (t['closed'] as Map?)?['at'] ?? db.nowIso,
+      // As the server: the early close's person, else the final receive's.
+      'closed_by_name':
+          (t['closed'] as Map?)?['by_name'] ??
+          (t['received'] as Map?)?['by_name'],
+      'qty_sent': sent,
+      'qty_received': got,
+      'difference': diff,
+      'unit_cost': cost,
+      'value': cost == null ? null : _roundEven(diff * cost),
+      'state': 'open',
+      'resolution': null,
+      'charged_to': null,
+      'resolved': null,
+      'note': null,
+      'follow_up_transfer_id': null,
+      'follow_up_reference': null,
+    });
+  }
+  t['differences'] = diffs;
+}
+
+/// Adds the Release D documents (opt-in: the base seed's TR-1…TR-8 stay as
+/// they are for the existing tests):
+///
+/// - TR-9 a proposal, Maadi offers Zamalek oat milk (source-initiated)
+/// - TR-10 an accepted draft, Maadi to Heliopolis, quantities fixed
+/// - TR-11 in transit, Maadi to Zamalek, part received (6 of 10 L oat milk)
+/// - TR-12 received, Maadi to Zamalek, closed 1 short with an OPEN difference
+void seedTransfersV2(MockDb db) {
+  final table = db[InvTables.transfers];
+  if (table.rows.any((r) => r['reference'] == 'TR-9')) return;
+  final org = SeedIds.sabahOrg;
+  final maadi = SeedIds.maadi, zamalek = SeedIds.zamalek;
+  final heliopolis = SeedIds.heliopolis;
+  final oat = db[InvTables.ingredients].find(InvIds.ingredient('oat'));
+  final blend = db[InvTables.ingredients].find(
+    InvIds.ingredient('house-blend'),
+  );
+  if (oat == null || blend == null) return;
+  final karim = _stamp(
+    '2026-10-08T09:00:00Z',
+    SeedIds.user('karim'),
+    InventorySeed.personName('karim'),
+  );
+  final tarek = _stamp(
+    '2026-10-08T10:00:00Z',
+    SeedIds.user('tarek'),
+    InventorySeed.personName('tarek'),
+  );
+  var n = table.rows.fold<int>(
+    0,
+    (m, t) => (t['number']! as int) > m ? t['number']! as int : m,
+  );
+  MockRow make(
+    String key,
+    String status,
+    String from,
+    String to,
+    MockRow stamp,
+    List<MockRow> Function(String id) lines, {
+    String initiated = 'destination',
+    MockRow? requested,
+    MockRow? accepted,
+    MockRow? dispatched,
+    MockRow? received,
+    MockRow? closed,
+    List<MockRow> receipts = const [],
+  }) {
+    final id = InvIds.transfer(key);
+    final doc = table.insert({
+      'id': id,
+      'org_id': org,
+      'number': ++n,
+      'reference': 'TR-$n',
+      'status': status,
+      'source_branch_id': from,
+      'source_branch_name': InvScope.branchName(db, from),
+      'source_kind': _kind(_branch(db, from)),
+      'destination_branch_id': to,
+      'destination_branch_name': InvScope.branchName(db, to),
+      'destination_kind': _kind(_branch(db, to)),
+      'note': null,
+      'created': stamp,
+      'requested': requested,
+      'dispatched': dispatched,
+      'received': received,
+      'cancelled': null,
+      'initiated_by': initiated,
+      'accepted': accepted,
+      'closed': closed,
+      'receipts': receipts,
+      'lines': lines(id),
+    }, timestamps: false);
+    _sortLines(doc);
+    return doc;
+  }
+
+  make(
+    't9',
+    'requested',
+    maadi,
+    zamalek,
+    karim,
+    (id) => [_line(id, 1, oat, qty: 4)..['qty_requested'] = 4.0],
+    initiated: 'source',
+    requested: karim,
+  );
+  make(
+    't10',
+    'draft',
+    maadi,
+    heliopolis,
+    karim,
+    (id) => [_line(id, 1, blend, qty: 2)..['qty_requested'] = 2.0],
+    requested: karim,
+    accepted: tarek,
+  );
+  final sentAt = _stamp(
+    '2026-10-08T11:00:00Z',
+    SeedIds.user('tarek'),
+    InventorySeed.personName('tarek'),
+  );
+  make(
+    't11',
+    'dispatched',
+    maadi,
+    zamalek,
+    karim,
+    (id) => [
+      _line(id, 1, oat, qty: 10, received: 6, cost: 12.5)
+        ..['qty_requested'] = 10.0,
+    ],
+    requested: karim,
+    accepted: tarek,
+    dispatched: sentAt,
+    receipts: [
+      {
+        'id': mockUuid('receipt:t11:1'),
+        'at': '2026-10-08T13:00:00Z',
+        'by': SeedIds.user('karim'),
+        'by_name': InventorySeed.personName('karim'),
+        'note': null,
+        'lines': [
+          {
+            'line_id': mockUuid('transfer-line:${InvIds.transfer('t11')}:1'),
+            'qty': 6.0,
+          },
+        ],
+      },
+    ],
+  );
+  final t12 = make(
+    't12',
+    'received',
+    maadi,
+    zamalek,
+    karim,
+    (id) => [_line(id, 1, blend, qty: 5, received: 4, cost: 30)],
+    dispatched: sentAt,
+    received: _stamp(
+      '2026-10-08T15:00:00Z',
+      SeedIds.user('karim'),
+      InventorySeed.personName('karim'),
+    ),
+    closed: _stamp(
+      '2026-10-08T15:00:00Z',
+      SeedIds.user('karim'),
+      InventorySeed.personName('karim'),
+    ),
+  );
+  _openDifferences(db, t12);
 }
 
 double _onHand(MockDb db, String branchId, String ingId) =>
@@ -451,7 +802,7 @@ void registerTransfersMocks(MockServer server, MockDb db) {
   /// (409) and the step's capability at its side; returns (transfer, next).
   (MockRow, String) authorize(MockRequest req, String action) {
     req.requireCap(
-      action == 'receive'
+      action == 'receive' || action == 'close'
           ? 'inventory.transfers.edit'
           : 'inventory.transfers.create',
     );
@@ -459,19 +810,32 @@ void registerTransfersMocks(MockServer server, MockDb db) {
     if (t == null) req.notFound('Transfer not found');
     req.requireSameOrg(t['org_id'] as String?);
     final status = t['status']! as String;
-    // The step table is madar-inventory's (`transfer::step`), through the core.
-    final step = rules.transferStep(status: status, action: action);
+    _refresh(db, t);
+    // The step table is madar-inventory's (`transfer::step`), through the
+    // core, with the side swap for a proposal (`step_for`).
+    final step = stepFor(
+      (t['initiated_by'] as String?) ?? 'destination',
+      status,
+      action,
+      (st, a) => switch (rules.transferStep(status: st, action: a)) {
+        final x? => (side: x.side, cap: x.cap, next: x.next),
+        _ => null,
+      },
+    );
     if (step == null) {
       req.conflict(
         "A $status transfer can't be ${_past(action)}.",
         code: 'TRANSFER_STEP_NOT_OPEN',
       );
     }
+    final at = step.side == 'source'
+        ? t['source_branch_id']! as String
+        : t['destination_branch_id']! as String;
     req.requireCap(
-      step.cap,
-      branchId: step.side == 'source'
-          ? t['source_branch_id']! as String
-          : t['destination_branch_id']! as String,
+      action == 'accept' && t['approval_needed'] == true
+          ? 'inventory.transfers.approve'
+          : step.cap,
+      branchId: at,
     );
     return (t, step.next);
   }
@@ -548,29 +912,48 @@ void registerTransfersMocks(MockServer server, MockDb db) {
     if (status != null && status.isNotEmpty && !known.contains(status)) {
       req.badRequest('Unknown transfer status.');
     }
-    return MockResponse.ok(
-      sliceOf(
-        transfersOf(
-          db,
-          orgId: orgId,
-          ids: ids,
-          direction: req.q('direction'),
-          status: status == null || status.isEmpty ? null : status,
-        ),
-        req,
-        defaultLimit: 100,
-        maxLimit: 500,
-      ),
+    final listed = transfersOf(
+      db,
+      orgId: orgId,
+      ids: ids,
+      direction: req.q('direction'),
+      status: status == null || status.isEmpty ? null : status,
     );
+    for (final t in listed) {
+      _refresh(db, t);
+    }
+    return MockResponse.ok(
+      sliceOf(listed, req, defaultLimit: 100, maxLimit: 500),
+    );
+  });
+
+  server.on('GET', '/inventory/transfers/{id}', (req) {
+    req.requireCap('inventory.transfers.read');
+    final t = db[InvTables.transfers].find(req.param('id'));
+    if (t == null) req.notFound('Transfer not found');
+    req.requireSameOrg(t['org_id'] as String?);
+    final mine = req.persona.branchIds;
+    if (mine != null &&
+        !mine.contains(t['source_branch_id']) &&
+        !mine.contains(t['destination_branch_id'])) {
+      req.notFound('Transfer not found');
+    }
+    _refresh(db, t);
+    return MockResponse.ok(t);
   });
 
   server.on('GET', '/inventory/orgs/{org_id}/transfer-locations', (req) {
     final org = req.param('org_id');
     req.requireSameOrg(org);
     req.requireCap('inventory.transfers.create');
+    // As the server: factories only with include_factories=true.
+    final withFactories = req.q('include_factories') == 'true';
     final rows =
         db['branches'].where(
-          (b) => b['org_id'] == org && b['is_active'] != false,
+          (b) =>
+              b['org_id'] == org &&
+              b['is_active'] != false &&
+              (withFactories || _kind(b) != 'factory'),
         )..sort((a, b) {
           final k = _kind(a).compareTo(_kind(b));
           return k != 0
@@ -738,6 +1121,10 @@ void registerTransfersMocks(MockServer server, MockDb db) {
     }
     if (src == dst) req.badRequest('Pick two different locations.');
     final request = body['request'] == true;
+    final propose = body['propose'] == true;
+    if (request && propose) {
+      req.badRequest('A transfer is either a request or a proposal, not both.');
+    }
     req.requireCap('inventory.transfers.create', branchId: request ? dst : src);
     final s = _branch(db, src), d = _branch(db, dst);
     if (s == null || d == null || s['org_id'] != d['org_id']) {
@@ -747,8 +1134,22 @@ void registerTransfersMocks(MockServer server, MockDb db) {
     }
     final org = s['org_id']! as String;
     req.requireSameOrg(org);
+    if (transferSwitchesOf(db, org).rule == 'request_accept' &&
+        !request &&
+        !propose) {
+      req.conflict(
+        'This organization needs the other side to accept every transfer.',
+        code: 'TRANSFER_NEEDS_ACCEPTANCE',
+      );
+    }
     final id = db.newId(InvTables.transfers);
     final next = lines(req, org, id, body['lines']);
+    // A request or a proposal freezes what was asked.
+    if (request || propose) {
+      for (final l in next) {
+        l['qty_requested'] = l['qty_sent'];
+      }
+    }
     final number =
         db[InvTables.transfers].rows
             .where((t) => t['org_id'] == org)
@@ -764,7 +1165,8 @@ void registerTransfersMocks(MockServer server, MockDb db) {
       'org_id': org,
       'number': number,
       'reference': 'TR-$number',
-      'status': request ? 'requested' : 'draft',
+      'status': request || propose ? 'requested' : 'draft',
+      'initiated_by': request ? 'destination' : 'source',
       'source_branch_id': src,
       'source_branch_name': s['name'],
       'source_kind': _kind(s),
@@ -773,19 +1175,29 @@ void registerTransfersMocks(MockServer server, MockDb db) {
       'destination_kind': _kind(d),
       'note': _trimmed(body['note']),
       'created': stamp,
-      'requested': request ? stamp : null,
+      'requested': request || propose ? stamp : null,
       'dispatched': null,
       'received': null,
       'cancelled': null,
       'lines': next,
     }, timestamps: false);
     _sortLines(t);
+    _refresh(db, t);
     return MockResponse.created(t);
   });
 
   server.on('PATCH', '/inventory/transfers/{id}', (req) {
     final (t, _) = authorize(req, 'edit');
     final body = req.json;
+    if (body['lines'] != null &&
+        t['status'] == 'draft' &&
+        transferSwitchesOf(db, t['org_id']! as String).rule ==
+            'request_accept') {
+      req.conflict(
+        'Quantities are fixed once accepted.',
+        code: 'TRANSFER_LINES_FIXED',
+      );
+    }
     if (body['lines'] != null) {
       setLines(
         t,
@@ -802,12 +1214,25 @@ void registerTransfersMocks(MockServer server, MockDb db) {
     final (t, next) = authorize(req, 'accept');
     final body = req.json;
     if (body['lines'] != null) {
+      final asked = {
+        for (final l in _linesOf(t))
+          l['org_ingredient_id']: l['qty_requested'] ?? l['qty_sent'],
+      };
       setLines(
         t,
         lines(req, t['org_id']! as String, t['id']! as String, body['lines']),
       );
+      for (final l in _linesOf(t)) {
+        l['qty_requested'] = asked[l['org_ingredient_id']];
+      }
     }
     _setStatus(db, t, next, req.persona);
+    t['accepted'] = _stamp(
+      db.nowIso,
+      req.persona.userId,
+      req.persona.displayName,
+    );
+    _refresh(db, t);
     return MockResponse.ok(t);
   });
 
@@ -823,12 +1248,55 @@ void registerTransfersMocks(MockServer server, MockDb db) {
 
   server.on('POST', '/inventory/transfers/{id}/dispatch', (req) {
     final (t, _) = authorize(req, 'dispatch');
+    final body = req.json;
+    if (body['lines'] is List) {
+      final own = _linesOf(t);
+      for (final g in (body['lines']! as List).cast<Map>()) {
+        final l = own.firstWhere(
+          (x) => x['id'] == g['line_id'],
+          orElse: () => req.badRequest('Unknown line.'),
+        );
+        final q = g['qty'];
+        if (q is! num || q < 0) req.badRequest("Quantities can't be negative.");
+        final planned = l['qty_sent']! as num;
+        if (_milli(q) > _milli(planned)) {
+          req.conflict(
+            "You can't send more than was accepted.",
+            code: 'DISPATCH_MORE_THAN_ACCEPTED',
+          );
+        }
+        if (_milli(q) < _milli(planned)) {
+          if (_trimmed(g['note']) == null) {
+            req.conflict(
+              "Say why you're sending less.",
+              code: 'DISPATCH_LESS_NEEDS_NOTE',
+            );
+          }
+          l['qty_requested'] ??= planned;
+          l['note'] = _trimmed(g['note']);
+        }
+        l['qty_sent'] = _round3(q);
+      }
+      if (own.every((l) => _milli(l['qty_sent']! as num) == 0)) {
+        req.badRequest('There is nothing left to send.');
+      }
+    }
     transferDispatch(db, t, req.persona, req: req);
+    if (body['expected_at'] is String) t['expected_at'] = body['expected_at'];
+    _refresh(db, t);
     return MockResponse.ok(t);
   });
 
   server.on('POST', '/inventory/transfers/{id}/receive', (req) {
     final (t, _) = authorize(req, 'receive');
+    final sw = transferSwitchesOf(db, t['org_id']! as String);
+    final close = req.json['close'] != false;
+    if (!close && !sw.partial) {
+      req.conflict(
+        'Partial receipts are off for this organization.',
+        code: 'PARTIAL_RECEIPTS_OFF',
+      );
+    }
     final given = <String, (double, String?)>{};
     final raw = req.json['lines'];
     final list = raw is List ? raw.cast<Map>() : const <Map>[];
@@ -841,21 +1309,20 @@ void registerTransfersMocks(MockServer server, MockDb db) {
     }
     final own = _linesOf(t);
     if (given.length != list.length ||
-        given.length != own.length ||
-        own.any((l) => !given.containsKey(l['id']))) {
+        (!sw.partial &&
+            (given.length != own.length ||
+                own.any((l) => !given.containsKey(l['id']))))) {
       req.badRequest(
         'Say what arrived for every line on the transfer, once each.',
       );
     }
     for (final l in own) {
-      final (q, note) = given[l['id']]!;
+      final g = given[l['id']];
+      if (g == null) continue;
+      final (q, note) = g;
       if (!q.isFinite) req.badRequest('qty_received must be a number.');
       final refused = rules
-          .checkReceiveLine(
-            sent: (l['qty_sent']! as num).toDouble(),
-            got: q,
-            note: note,
-          )
+          .checkReceiveLine(sent: _openQty(l), got: q, note: note)
           .refused;
       if (refused == 'negative') {
         req.badRequest("A received quantity can't be negative.");
@@ -871,7 +1338,35 @@ void registerTransfersMocks(MockServer server, MockDb db) {
         );
       }
     }
-    transferReceive(db, t, req.persona, got: given);
+    if (!close && given.values.every((g) => _milli(g.$1) == 0)) {
+      req.badRequest('Nothing arrived.');
+    }
+    transferReceive(db, t, req.persona, got: given, close: close);
+    _refresh(db, t);
+    return MockResponse.ok(t);
+  });
+
+  server.on('POST', '/inventory/transfers/{id}/close', (req) {
+    final t0 = db[InvTables.transfers].find(req.param('id'));
+    if (t0 != null &&
+        !transferSwitchesOf(db, t0['org_id']! as String).partial) {
+      req.conflict(
+        'Partial receipts are off for this organization.',
+        code: 'PARTIAL_RECEIPTS_OFF',
+      );
+    }
+    final (t, _) = authorize(req, 'close');
+    _setStatus(db, t, 'received', req.persona);
+    t['closed'] = _stamp(
+      db.nowIso,
+      req.persona.userId,
+      req.persona.displayName,
+    );
+    t['close_note'] = _trimmed(req.json['note']);
+    if (transferSwitchesOf(db, t['org_id']! as String).review) {
+      _openDifferences(db, t);
+    }
+    _refresh(db, t);
     return MockResponse.ok(t);
   });
 
@@ -887,7 +1382,7 @@ void registerTransfersMocks(MockServer server, MockDb db) {
             l['org_ingredient_id']! as String,
           )!,
           type: 'transfer_in',
-          qty: (l['qty_sent']! as num).toDouble(),
+          qty: _openQty(l),
           cost: (l['unit_cost'] as num?)?.toDouble(),
           transferId: t['id']! as String,
           note: 'Transfer cancelled',
@@ -897,5 +1392,198 @@ void registerTransfersMocks(MockServer server, MockDb db) {
     _appendNote(t, _trimmed(req.json['note']));
     _setStatus(db, t, next, req.persona);
     return MockResponse.ok(t);
+  });
+
+  /// Differences visible to the persona (the locations they work at).
+  bool seen(MockRequest req, MockRow d) {
+    final mine = req.persona.branchIds;
+    return mine == null ||
+        mine.contains(d['source_branch_id']) ||
+        mine.contains(d['destination_branch_id']);
+  }
+
+  server.on('GET', '/inventory/orgs/{org_id}/transfer-difference-reviews', (
+    req,
+  ) {
+    final org = req.param('org_id');
+    req.requireSameOrg(org);
+    req.requireCap('inventory.transfers.read');
+    final state = req.q('state');
+    final rows = [
+      for (final d in _differencesOf(db, org))
+        if (seen(req, d) &&
+            (state == null || state == 'all' || d['state'] == state))
+          d,
+    ]..sort((a, b) => '${b['closed_at']}'.compareTo('${a['closed_at']}'));
+    return MockResponse.ok(rows);
+  });
+
+  server.on('POST', '/inventory/transfer-lines/{line_id}/resolve', (req) {
+    MockRow? found;
+    MockRow? owner;
+    for (final t in db[InvTables.transfers].rows) {
+      for (final d
+          in ((t['differences'] as List?) ?? const []).cast<MockRow>()) {
+        if (d['line_id'] == req.param('line_id')) {
+          found = d;
+          owner = t;
+        }
+      }
+    }
+    if (found == null || owner == null) {
+      req.notFound('No difference on this line');
+    }
+    req.requireSameOrg(owner['org_id'] as String?);
+    req.requireCap(
+      'inventory.transfers.approve',
+      branchId: owner['source_branch_id']! as String,
+    );
+    if (found['state'] == 'resolved') {
+      req.conflict(
+        'This difference was already settled.',
+        code: 'DIFFERENCE_RESOLVED',
+      );
+    }
+    final b = req.json;
+    final res = b['resolution'] as String?;
+    final short = (found['difference']! as num) < 0;
+    final fits = short
+        ? const ['loss', 'resend', 'not_sent'].contains(res)
+        : const ['sender_correction', 'keep'].contains(res);
+    if (!fits) {
+      req.conflict(
+        "That way of settling doesn't fit this difference.",
+        code: 'RESOLUTION_DOESNT_FIT',
+      );
+    }
+    final charged = b['charged_to'] as String?;
+    if (res == 'loss' && charged == null) {
+      req.badRequest('Say who is charged for the loss.');
+    }
+    if (res != 'loss' && charged != null) {
+      req.badRequest('Only a loss is charged.');
+    }
+    final ing = db[InvTables.ingredients].find(
+      found['org_ingredient_id']! as String,
+    )!;
+    final diff = (found['difference']! as num).toDouble();
+    if (res == 'not_sent' || res == 'sender_correction') {
+      _move(
+        db,
+        req.persona,
+        branchId: owner['source_branch_id']! as String,
+        ing: ing,
+        type: res == 'not_sent' ? 'transfer_in' : 'transfer_out',
+        qty: res == 'not_sent' ? diff.abs() : -diff.abs(),
+        cost: (found['unit_cost'] as num?)?.toDouble(),
+        transferId: owner['id']! as String,
+        note: 'Dispatch correction',
+      );
+    }
+    found
+      ..['state'] = 'resolved'
+      ..['resolution'] = res
+      ..['charged_to'] = charged
+      ..['note'] = _trimmed(b['note'])
+      ..['resolved'] = _stamp(
+        db.nowIso,
+        req.persona.userId,
+        req.persona.displayName,
+      );
+    return MockResponse.ok(found);
+  });
+
+  server.on('GET', '/inventory/orgs/{org_id}/in-transit', (req) {
+    final org = req.param('org_id');
+    req.requireSameOrg(org);
+    req.requireCap('inventory.transfers.read');
+    final sw = transferSwitchesOf(db, org);
+    final now = DateTime.parse(db.nowIso);
+    final rows = <MockRow>[];
+    var value = 0, missing = 0;
+    final transfers = <Object?>{};
+    for (final t in db[InvTables.transfers].rows) {
+      if (t['org_id'] != org || t['status'] != 'dispatched') continue;
+      if (!seen(req, t)) continue;
+      final at = (t['dispatched']! as Map)['at']! as String;
+      final age = now.difference(DateTime.parse(at)).inMinutes;
+      for (final l in _linesOf(t)) {
+        final open = _openQty(l);
+        if (open <= 0) continue;
+        final cost = (l['unit_cost'] as num?)?.toDouble();
+        final v = cost == null ? null : _roundEven(open * cost);
+        if (v == null) missing++;
+        value += v ?? 0;
+        transfers.add(t['id']);
+        rows.add({
+          'transfer_id': t['id'],
+          'reference': t['reference'],
+          'source_branch_id': t['source_branch_id'],
+          'source_branch_name': t['source_branch_name'],
+          'destination_branch_id': t['destination_branch_id'],
+          'destination_branch_name': t['destination_branch_name'],
+          'line_id': l['id'],
+          'org_ingredient_id': l['org_ingredient_id'],
+          'ingredient_name': l['ingredient_name'],
+          'unit': l['unit'],
+          'qty_sent': l['qty_sent'],
+          'qty_received': l['qty_received'] ?? 0,
+          'qty_open': open,
+          'unit_cost': cost,
+          'value': v,
+          'dispatched_at': at,
+          'expected_at': t['expected_at'],
+          'age_minutes': age,
+          'overdue': age >= sw.overdueHours * 60,
+        });
+      }
+    }
+    return MockResponse.ok({
+      'overdue_hours': sw.overdueHours,
+      'rows': rows,
+      'total_value': value,
+      'transfers': transfers.length,
+      'lines': rows.length,
+      'missing_cost_lines': missing,
+    });
+  });
+
+  server.on('GET', '/inventory/orgs/{org_id}/internal-charges', (req) {
+    final org = req.param('org_id');
+    req.requireSameOrg(org);
+    req.requireCap('inventory.transfers.read');
+    final sw = transferSwitchesOf(db, org);
+    final groups = <String, MockRow>{};
+    for (final t in db[InvTables.transfers].rows) {
+      if (t['org_id'] != org || t['status'] != 'received') continue;
+      if (!seen(req, t)) continue;
+      var cost = 0.0;
+      for (final l in _linesOf(t)) {
+        cost +=
+            ((l['qty_received'] as num?) ?? 0).toDouble() *
+            ((l['unit_cost'] as num?)?.toDouble() ?? 0);
+      }
+      final key = '${t['source_branch_id']}>${t['destination_branch_id']}';
+      final g = groups.putIfAbsent(
+        key,
+        () => {
+          'source_branch_id': t['source_branch_id'],
+          'source_branch_name': t['source_branch_name'],
+          'destination_branch_id': t['destination_branch_id'],
+          'destination_branch_name': t['destination_branch_name'],
+          'lines': 0,
+          'value_at_cost': 0,
+          'charge': 0,
+          'margin': 0,
+        },
+      );
+      final c = _roundEven(cost);
+      final price = _roundEven(cost * (10000 + sw.markupBp) / 10000);
+      g['lines'] = (g['lines']! as int) + _linesOf(t).length;
+      g['value_at_cost'] = (g['value_at_cost']! as int) + c;
+      g['charge'] = (g['charge']! as int) + price;
+      g['margin'] = (g['margin']! as int) + (price - c);
+    }
+    return MockResponse.ok(groups.values.toList());
   });
 }

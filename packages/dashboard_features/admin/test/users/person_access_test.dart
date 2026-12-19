@@ -429,9 +429,15 @@ void main() {
     final boom = MockResponse.error(500, 'boom');
     s.server.fail('GET', explainRoute, boom);
     final h = await _open(tester, server: s.server, db: s.db);
-    final why = find
-        .descendant(of: _sheet, matching: find.bySemanticsLabel('Why?'))
-        .first;
+    // A capability Mariam (a teller) holds by her role, so the second open
+    // answers "Allowed" (the sheet's first row is now whatever group sorts
+    // first, e.g. accounting, which a teller doesn't hold).
+    final why = find.descendant(
+      of: find
+          .ancestor(of: _effect('orders.create'), matching: find.byType(Wrap))
+          .first,
+      matching: find.bySemanticsLabel('Why?'),
+    );
     await h.tap(why);
     await h.expectToast(shown(h, boom));
     expect(find.byType(DashSkeleton), findsWidgets);

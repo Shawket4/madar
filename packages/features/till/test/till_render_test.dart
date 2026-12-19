@@ -330,7 +330,11 @@ class _FakeBridge implements MadarBridge {
     this.dawamOn = true,
     this.byPerson = const [],
     this.branchTills = _branchTills,
+    this.closeReport = 'show',
   });
+
+  /// The core's `till_close_report()`: what the till shows after a close.
+  final String closeReport;
 
   /// The till's sales by who served them ("Who's serving?"); empty on a
   /// till where nobody was picked.
@@ -388,6 +392,7 @@ class _FakeBridge implements MadarBridge {
   dynamic noSuchMethod(Invocation invocation) {
     if (invocation.memberName == #tillFiguresVisible) return figuresVisible;
     if (invocation.memberName == #tillDawamOn) return dawamOn;
+    if (invocation.memberName == #tillCloseReport) return closeReport;
     final can = fakeCanInvocation(invocation, () => currentSession()?.role);
     if (can != null) return can;
     final name = invocation.memberName;
@@ -1691,6 +1696,75 @@ void main() {
     expect(sent.first.note, 'Machine batch cut early');
     expect(sent.last.status, 'checked');
     expect(sent.last.declaredAmountMinor, isNull);
+  });
+
+  // Release D, A1: with the rule on `hide` the close ends in "Till closed" and
+  // the teller's own count, never the expected cash or the difference.
+  testWidgets('close_till_hide_shows_only_the_count', (tester) async {
+    final bridge = _FakeBridge(methods: [_methods.first], closeReport: 'hide');
+    await _shoot(
+      tester,
+      screen: const CloseTillScreen(),
+      bridge: bridge,
+      size: _phone,
+      theme: MadarTheme.light(),
+      name: 'flow-close-blind',
+    );
+    await tester.enterText(find.byType(TextField).first, '2380');
+    await tester.pump(const Duration(milliseconds: 100));
+    await tapButton(tester, _en['till.close_title']!);
+    expect(bridge.closes, hasLength(1));
+    expect(find.text(_en['till.closed_blind_title']!), findsOneWidget);
+    expect(find.text(_en['till.closed_blind_counted']!), findsOneWidget);
+    expect(find.text(_en['till.closed_blind_note']!), findsOneWidget);
+    // The count the teller typed, in the sheet (the form behind it shows it too).
+    expect(
+      find.descendant(
+        of: find.byType(TillClosedSheet),
+        matching: find.textContaining('2,380.00'),
+      ),
+      findsOneWidget,
+    );
+    // No Z report, no Print, and none of the words that give the figures away.
+    expect(find.text(_en['till.closed_report_title']!), findsNothing);
+    expect(find.text(_en['till.print_report']!), findsNothing);
+    for (final key in const [
+      'till.expected_cash',
+      'till.difference',
+      'till.system_cash',
+      'till.drawer_short',
+      'till.drawer_over',
+    ]) {
+      final word = _en[key];
+      // In the sheet: the count form behind it is the teller's own screen.
+      if (word != null) {
+        expect(
+          find.descendant(
+            of: find.byType(TillClosedSheet),
+            matching: find.textContaining(word),
+          ),
+          findsNothing,
+        );
+      }
+    }
+  });
+
+  testWidgets('close_till_show_opens_the_z_report_as_before', (tester) async {
+    final bridge = _FakeBridge(methods: [_methods.first]);
+    await _shoot(
+      tester,
+      screen: const CloseTillScreen(),
+      bridge: bridge,
+      size: _phone,
+      theme: MadarTheme.light(),
+      name: 'flow-close-show',
+    );
+    await tester.enterText(find.byType(TextField).first, '2380');
+    await tester.pump(const Duration(milliseconds: 100));
+    await tapButton(tester, _en['till.close_title']!);
+    expect(bridge.closes, hasLength(1));
+    expect(find.text(_en['till.closed_report_title']!), findsOneWidget);
+    expect(find.text(_en['till.closed_blind_title']!), findsNothing);
   });
 
   testWidgets('close_till_unanswered_checks_never_block', (tester) async {

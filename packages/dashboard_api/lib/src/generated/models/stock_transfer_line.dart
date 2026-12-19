@@ -10,7 +10,10 @@ class StockTransferLine {
     this.note,
     required this.orgIngredientId,
     this.qtyReceived,
+    this.qtyRequested,
     required this.qtySent,
+    this.sourceOnHand,
+    this.transferPrice,
     required this.unit,
     this.unitCost,
     this.explicitNulls = const {},
@@ -32,7 +35,19 @@ class StockTransferLine {
           json['qty_received'],
           'StockTransferLine.qty_received',
         ),
+        qtyRequested: decDoubleN(
+          json['qty_requested'],
+          'StockTransferLine.qty_requested',
+        ),
         qtySent: decDouble(json['qty_sent'], 'StockTransferLine.qty_sent'),
+        sourceOnHand: decDoubleN(
+          json['source_on_hand'],
+          'StockTransferLine.source_on_hand',
+        ),
+        transferPrice: decDoubleN(
+          json['transfer_price'],
+          'StockTransferLine.transfer_price',
+        ),
         unit: decString(json['unit'], 'StockTransferLine.unit'),
         unitCost: decDoubleN(json['unit_cost'], 'StockTransferLine.unit_cost'),
       );
@@ -48,8 +63,17 @@ class StockTransferLine {
   /// `None` until received.
   final double? qtyReceived;
 
+  /// What was first asked for, once the source has changed `qty_sent`.
+  final double? qtyRequested;
+
   /// Asked for while `requested`, planned while `draft`, sent from dispatch on.
   final double qtySent;
+
+  /// The source's stock, filled only while `requested` / `draft`.
+  final double? sourceOnHand;
+
+  /// Piastres per unit between locations (`cost_plus`), frozen at dispatch.
+  final double? transferPrice;
 
   final String unit;
 
@@ -67,7 +91,13 @@ class StockTransferLine {
     'org_ingredient_id': orgIngredientId,
     if (qtyReceived != null || explicitNulls.contains('qty_received'))
       'qty_received': qtyReceived,
+    if (qtyRequested != null || explicitNulls.contains('qty_requested'))
+      'qty_requested': qtyRequested,
     'qty_sent': qtySent,
+    if (sourceOnHand != null || explicitNulls.contains('source_on_hand'))
+      'source_on_hand': sourceOnHand,
+    if (transferPrice != null || explicitNulls.contains('transfer_price'))
+      'transfer_price': transferPrice,
     'unit': unit,
     if (unitCost != null || explicitNulls.contains('unit_cost'))
       'unit_cost': unitCost,

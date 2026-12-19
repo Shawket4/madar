@@ -2216,6 +2216,7 @@ class _SizeProbe {
       canReopen: false,
       queued: false,
       needsServePick: false,
+      lines: const [],
     );
     void reread() {
       container.read(catalogTickProvider.notifier).bump();

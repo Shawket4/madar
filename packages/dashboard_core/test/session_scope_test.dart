@@ -760,6 +760,17 @@ void main() {
       return r;
     }
 
+    test('only a branch sells: a factory is not selling either', () async {
+      final r = withWarehouse();
+      addTearDown(r.dispose);
+      r.db['branches'].update(wh, {'kind': 'factory'});
+      await r.ready();
+      final b = (await r.c.read(branchesProvider.future))!.firstWhere(
+        (x) => x.id == wh,
+      );
+      expect(isSelling(b), isFalse);
+    });
+
     List<String> listed(Rig r) => [
       for (final b in r.c.read(activeBranchesProvider)!) b.id,
     ];

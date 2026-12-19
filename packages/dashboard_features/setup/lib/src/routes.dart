@@ -2,8 +2,10 @@
 /// `/settings/links-qr`, `/settings/delivery`, `/settings/delivery-zones`,
 /// `/settings/bookings`, `/settings/loyalty`, `/settings/combos`,
 /// `/settings/payment-methods`, `/settings/staff-pool`,
-/// `/settings/who-serving`, `/settings/printing`, `/settings/kitchen-stations`, `/settings/kitchen-routing`,
-/// `/settings/integrations`, `/settings/whatsapp`), each inside the settings
+/// `/settings/who-serving`, `/settings/printing`, `/settings/tills`, `/settings/kitchen-stations`, `/settings/kitchen-routing`,
+/// `/settings/integrations`, `/settings/whatsapp`, Release D2's
+/// `/settings/purchasing` (module `payables`) and Release D3's
+/// `/settings/accounting` (module `accounting`)), each inside the settings
 /// shell (the web's `routes/_app/settings/route.tsx` layout).
 ///
 /// Gates, as the web's route files have them: NONE at the route. The
@@ -28,6 +30,9 @@ import 'brand_appearance/appearance_page.dart';
 import 'brand_appearance/brand_page.dart';
 import 'brand_appearance/settings_shell.dart';
 import 'combo_settings/combo_settings_data.dart' show comboSettingsProvider;
+import 'accounting_settings/accounting_settings_page.dart';
+import 'purchasing_settings/purchasing_settings_page.dart';
+import 'purchasing_settings/purchasing_settings_prefetch.dart';
 import 'combo_settings/combo_settings_page.dart';
 import 'delivery/delivery_data.dart';
 import 'delivery/delivery_settings_page.dart';
@@ -50,6 +55,7 @@ import 'qr/qr_output.dart' show qrOutputProvider;
 import 'qr/qr_output_panel.dart' show qrLinksHasAddress, qrSampleKey;
 import 'qr/qr_providers.dart' show qrCodeProvider, qrTablesProvider;
 import 'serve_pick/who_serving_page.dart';
+import 'till_close/tills_page.dart';
 import 'staff_pool/staff_pool_settings_page.dart';
 import 'whatsapp/whatsapp_page.dart';
 
@@ -149,6 +155,14 @@ const List<DashRoute> setupRoutes = [
     prefetch: prefetchPrinting,
   ),
   DashRoute(
+    path: TillsPage.path,
+    builder: _tills,
+    titleKey: 'tillClose.nav',
+    titleFallback: 'Tills',
+    module: OrgModule.pos,
+    prefetch: prefetchTills,
+  ),
+  DashRoute(
     path: '/settings/kitchen-stations',
     builder: _kitchenStations,
     titleKey: 'nav.kitchenStations',
@@ -179,6 +193,26 @@ const List<DashRoute> setupRoutes = [
     titleFallback: 'WhatsApp',
     prefetch: prefetchWhatsapp,
   ),
+  // Release D2: PO approval and supplier bill rules (S9–S12). The page is the
+  // payables area's; no route caps, as for every pane here (it refuses itself).
+  DashRoute(
+    path: '/settings/purchasing',
+    builder: _purchasingSettings,
+    titleKey: 'nav.settingsPurchasing',
+    titleFallback: 'Purchasing',
+    module: OrgModule.payables,
+    prefetch: prefetchPurchasingSettings,
+  ),
+  // Release D3: the books' start and lock dates, account mapping and the
+  // documents not posted. The page is the accounting area's.
+  DashRoute(
+    path: '/settings/accounting',
+    builder: _accountingSettings,
+    titleKey: 'nav.settingsAccounting',
+    titleFallback: 'Accounting',
+    module: OrgModule.accounting,
+    prefetch: _prefetchAccountingSettings,
+  ),
 ];
 
 Widget _shell(GoRouterState s, Widget pane) =>
@@ -188,6 +222,12 @@ Widget _appearance(BuildContext c, GoRouterState s) =>
     _shell(s, const AppearancePage());
 
 Widget _brand(BuildContext c, GoRouterState s) => _shell(s, const BrandPage());
+
+Widget _purchasingSettings(BuildContext c, GoRouterState s) =>
+    _shell(s, const PurchasingSettingsPage());
+
+Widget _accountingSettings(BuildContext c, GoRouterState s) =>
+    _shell(s, const AccountingSettingsPage());
 
 Widget _linksQr(BuildContext c, GoRouterState s) => _shell(
   s,
@@ -226,6 +266,8 @@ Widget _whoServing(BuildContext c, GoRouterState s) =>
 
 Widget _printing(BuildContext c, GoRouterState s) =>
     _shell(s, const PrintingPage());
+
+Widget _tills(BuildContext c, GoRouterState s) => _shell(s, const TillsPage());
 
 Widget _kitchenStations(BuildContext c, GoRouterState s) =>
     _shell(s, const KitchenStationsPage());
@@ -300,6 +342,16 @@ void _prefetchDelivery(DashPrefetcher warm, Scope s) {
 /// rules are read only when its dialog opens.
 void _prefetchBookings(DashPrefetcher warm, Scope s) {
   if (s.orgId != null) warm(branchesProvider);
+}
+
+/// The books' settings (the page's first read).
+void _prefetchAccountingSettings(DashPrefetcher warm, Scope s) {
+  final orgId = s.orgId;
+  if (orgId == null) return;
+  warm(accountingSettingsProvider(orgId));
+  warm(accountingMappingProvider(orgId));
+  warm(accountingMappingAccountsProvider(orgId));
+  warm(accountingUnpostedProvider(orgId));
 }
 
 /// The branch's zone rings.

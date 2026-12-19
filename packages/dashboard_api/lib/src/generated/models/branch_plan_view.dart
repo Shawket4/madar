@@ -13,9 +13,12 @@ class BranchPlanView {
     required this.kitchenChitPrintEffective,
     required this.openItems,
     required this.orgKitchenChitPrint,
+    required this.orgTillCloseReport,
     required this.plan,
     required this.routingMode,
     required this.saved,
+    this.tillCloseReport,
+    required this.tillCloseReportEffective,
     required this.version,
     this.explicitNulls = const {},
   });
@@ -65,9 +68,24 @@ class BranchPlanView {
       'BranchPlanView.org_kitchen_chit_print',
       KitchenChitPrint.fromJson,
     ),
+    orgTillCloseReport: decEnum(
+      json['org_till_close_report'],
+      'BranchPlanView.org_till_close_report',
+      TillCloseReport.fromJson,
+    ),
     plan: decObject(json['plan'], 'BranchPlanView.plan', BranchPlan.fromJson),
     routingMode: decString(json['routing_mode'], 'BranchPlanView.routing_mode'),
     saved: decBool(json['saved'], 'BranchPlanView.saved'),
+    tillCloseReport: decEnumN(
+      json['till_close_report'],
+      'BranchPlanView.till_close_report',
+      TillCloseReport.fromJson,
+    ),
+    tillCloseReportEffective: decEnum(
+      json['till_close_report_effective'],
+      'BranchPlanView.till_close_report_effective',
+      TillCloseReport.fromJson,
+    ),
     version: decInt(json['version'], 'BranchPlanView.version'),
   );
 
@@ -92,6 +110,9 @@ class BranchPlanView {
   /// The business rule, to label "Follow the business: ...".
   final KitchenChitPrint orgKitchenChitPrint;
 
+  /// The business rule, to label "Follow the business: ...".
+  final TillCloseReport orgTillCloseReport;
+
   final BranchPlan plan;
 
   /// The branch's kitchen routing mode as stored now.
@@ -100,6 +121,11 @@ class BranchPlanView {
   /// False until the plan is first saved. Until then it is assembled from the
   /// branch's existing stations, printers and registered devices.
   final bool saved;
+
+  final TillCloseReport? tillCloseReport;
+
+  /// What this branch's tills use: the override, else the business rule.
+  final TillCloseReport tillCloseReportEffective;
 
   /// Bumped by every save; send it back as `expected_version`.
   final int version;
@@ -119,9 +145,13 @@ class BranchPlanView {
     'kitchen_chit_print_effective': kitchenChitPrintEffective.toJson(),
     'open_items': openItems.map((e) => e.toJson()).toList(),
     'org_kitchen_chit_print': orgKitchenChitPrint.toJson(),
+    'org_till_close_report': orgTillCloseReport.toJson(),
     'plan': plan.toJson(),
     'routing_mode': routingMode,
     'saved': saved,
+    if (tillCloseReport != null || explicitNulls.contains('till_close_report'))
+      'till_close_report': tillCloseReport?.toJson(),
+    'till_close_report_effective': tillCloseReportEffective.toJson(),
     'version': version,
   };
 

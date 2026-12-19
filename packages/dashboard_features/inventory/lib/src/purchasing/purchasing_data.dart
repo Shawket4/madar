@@ -15,8 +15,12 @@ import 'package:dashboard_api/dashboard_api.dart'
         PurchaseOrderFull,
         ReorderSuggestion;
 import 'package:dashboard_core/dashboard_core.dart';
-import 'package:dashboard_kit/dashboard_kit.dart' show dashParseNumber;
+import 'package:dashboard_kit/dashboard_kit.dart'
+    show DashTone, dashParseNumber;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../shared/inventory_labels.dart' show poStatusTone;
+import '../shared/inventory_lib.dart' show inventoryUnits;
 
 /// `listPurchaseOrders(scopeBranchId, {status})`: a branch, or the
 /// all-branches sentinel; [status] null = every status.
@@ -36,7 +40,9 @@ final purchaseOrdersProvider = FutureProvider.autoDispose
     });
 
 /// `GET /purchasing/branches/{branch_id}/reorder-suggestions`: one group
-/// per default supplier, in the server's order.
+/// per (place, default supplier), in the server's order; [branchId] may be
+/// the all-branches sentinel. Asks for the covered rows too (they say
+/// "Nothing to order").
 final reorderSuggestionsProvider = FutureProvider.autoDispose
     .family<List<ReorderSuggestion>, String>((ref, branchId) {
       ref.webCache();
@@ -48,7 +54,7 @@ final reorderSuggestionsProvider = FutureProvider.autoDispose
       return ref
           .watch(apiProvider)
           .purchasing
-          .reorderSuggestions(branchId: branchId);
+          .reorderSuggestions(branchId: branchId, includeCovered: true);
     });
 
 /// `GET /purchasing/orders/{id}`: the order and its lines (the receive
@@ -101,3 +107,46 @@ double parseInputNumber(String raw) => dashParseNumber(raw) ?? double.nan;
 
 /// `piastres / 100` at exactly two decimals (`toFixed(2)`), for an input.
 String piastresToEgpFixed(num piastres) => (piastres / 100).toStringAsFixed(2);
+
+// ── Release D2: approval, alternatives, price lists ───────────────────────
+
+/// The org has the payables module: every D2 purchasing screen (approval,
+/// price lists, returns, send, close short, delivery notes) shows only then;
+/// without it the page is today's.
+final poPayablesProvider = Provider<bool>(
+  (ref) =>
+      ref.watch(orgModulesProvider.select((m) => m.has(OrgModule.payables))),
+);
+
+/// May this person approve orders over the approval line.
+final poCanApproveProvider = Provider<bool>(
+  (ref) => ref.watch(
+    authzProvider.select((a) => a.can(Cap.purchasingOrdersApprove)),
+  ),
+);
+
+/// `GET /purchasing/orders/{id}/alternatives`: the order's quote group,
+/// itself included, each with its total.
+final poAlternativesProvider = FutureProvider.autoDispose
+    .family<List<PurchaseOrder>, String>((ref, id) {
+      ref.webCache();
+      ref.watch(realtimeEpochProvider('/purchasing/orders/$id/alternatives'));
+      return ref
+          .watch(apiProvider)
+          .purchasing
+          .listPurchaseOrderAlternatives(id: id);
+    });
+
+/// A whole number of days, "1 day" / "5 days" (`days_one`, `days_other`).
+String poDays(Translator t, int n) => n == 1
+    ? t('inventory.purchasing.days_one')
+    : t('inventory.purchasing.days_other', args: {'count': '$n'});
+
+/// A status pill's tone: `to_approve` waits (warning); the rest as before.
+DashTone poTone(String status) =>
+    status == 'to_approve' ? DashTone.warning : poStatusTone(status);
+
+/// A unit's name: the translated stock unit, or a pack's own name ("sack").
+String poUnitWord(Translator t, String unit) => inventoryUnits.contains(unit)
+    ? t('units.$unit', defaultValue: unit)
+    : unit;

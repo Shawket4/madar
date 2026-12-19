@@ -6,7 +6,9 @@ part of '../models.dart';
 class ReceivePurchaseOrderRequest {
   const ReceivePurchaseOrderRequest({
     this.clientRef,
+    this.deliveryNoteRef,
     required this.lines,
+    this.overNote,
     this.explicitNulls = const {},
   });
 
@@ -15,6 +17,10 @@ class ReceivePurchaseOrderRequest {
         clientRef: decStringN(
           json['client_ref'],
           'ReceivePurchaseOrderRequest.client_ref',
+        ),
+        deliveryNoteRef: decStringN(
+          json['delivery_note_ref'],
+          'ReceivePurchaseOrderRequest.delivery_note_ref',
         ),
         lines: decList<ReceiveLineInput>(
           json['lines'],
@@ -25,13 +31,23 @@ class ReceivePurchaseOrderRequest {
             ReceiveLineInput.fromJson,
           ),
         ),
+        overNote: decStringN(
+          json['over_note'],
+          'ReceivePurchaseOrderRequest.over_note',
+        ),
       );
 
   /// Client-minted idempotency key (sweep T4): the same save sent again
   /// with it is answered with the first answer, never recorded twice.
   final String? clientRef;
 
+  /// The supplier's delivery note number.
+  final String? deliveryNoteRef;
+
   final List<ReceiveLineInput> lines;
+
+  /// Why an over-delivery is accepted (required with `accept_over`).
+  final String? overNote;
 
   /// Wire names of optional fields to send as an explicit `null` when unset
   /// (a PATCH that clears a value). Unset optional fields are omitted.
@@ -40,7 +56,11 @@ class ReceivePurchaseOrderRequest {
   Map<String, Object?> toJson() => <String, Object?>{
     if (clientRef != null || explicitNulls.contains('client_ref'))
       'client_ref': clientRef,
+    if (deliveryNoteRef != null || explicitNulls.contains('delivery_note_ref'))
+      'delivery_note_ref': deliveryNoteRef,
     'lines': lines.map((e) => e.toJson()).toList(),
+    if (overNote != null || explicitNulls.contains('over_note'))
+      'over_note': overNote,
   };
 
   @override

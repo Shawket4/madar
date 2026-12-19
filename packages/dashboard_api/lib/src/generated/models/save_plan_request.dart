@@ -9,6 +9,7 @@ class SavePlanRequest {
     required this.expectedVersion,
     this.kitchenChitPrint,
     required this.plan,
+    this.tillCloseReport,
     this.explicitNulls = const {},
   });
 
@@ -29,6 +30,11 @@ class SavePlanRequest {
           'SavePlanRequest.plan',
           BranchPlan.fromJson,
         ),
+        tillCloseReport: decEnumN(
+          json['till_close_report'],
+          'SavePlanRequest.till_close_report',
+          TillCloseReport.fromJson,
+        ),
       );
 
   final String branchId;
@@ -42,6 +48,8 @@ class SavePlanRequest {
 
   final BranchPlan plan;
 
+  final TillCloseReport? tillCloseReport;
+
   /// Wire names of optional fields to send as an explicit `null` when unset
   /// (a PATCH that clears a value). Unset optional fields are omitted.
   final Set<String> explicitNulls;
@@ -53,6 +61,8 @@ class SavePlanRequest {
         explicitNulls.contains('kitchen_chit_print'))
       'kitchen_chit_print': kitchenChitPrint?.toJson(),
     'plan': plan.toJson(),
+    if (tillCloseReport != null || explicitNulls.contains('till_close_report'))
+      'till_close_report': tillCloseReport?.toJson(),
   };
 
   @override

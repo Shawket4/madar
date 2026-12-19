@@ -9,14 +9,19 @@ class PurchaseOrderLine {
     required this.ingredientName,
     required this.lineCost,
     required this.orgIngredientId,
+    this.priceLineId,
+    this.priceSource,
     required this.purchaseOrderId,
     required this.purchaseUnit,
     required this.quantityOrdered,
     required this.quantityReceived,
+    this.quantityReturned,
+    this.quantityToReplace,
     required this.unit,
     required this.unitCost,
     required this.unitCostExact,
     required this.unitsPerPurchaseUnit,
+    this.explicitNulls = const {},
   });
 
   factory PurchaseOrderLine.fromJson(Map<String, Object?> json) =>
@@ -30,6 +35,14 @@ class PurchaseOrderLine {
         orgIngredientId: decString(
           json['org_ingredient_id'],
           'PurchaseOrderLine.org_ingredient_id',
+        ),
+        priceLineId: decStringN(
+          json['price_line_id'],
+          'PurchaseOrderLine.price_line_id',
+        ),
+        priceSource: decStringN(
+          json['price_source'],
+          'PurchaseOrderLine.price_source',
         ),
         purchaseOrderId: decString(
           json['purchase_order_id'],
@@ -46,6 +59,14 @@ class PurchaseOrderLine {
         quantityReceived: decDouble(
           json['quantity_received'],
           'PurchaseOrderLine.quantity_received',
+        ),
+        quantityReturned: decDoubleN(
+          json['quantity_returned'],
+          'PurchaseOrderLine.quantity_returned',
+        ),
+        quantityToReplace: decDoubleN(
+          json['quantity_to_replace'],
+          'PurchaseOrderLine.quantity_to_replace',
         ),
         unit: decString(json['unit'], 'PurchaseOrderLine.unit'),
         unitCost: decInt(json['unit_cost'], 'PurchaseOrderLine.unit_cost'),
@@ -69,6 +90,12 @@ class PurchaseOrderLine {
 
   final String orgIngredientId;
 
+  /// The price-list line the price came from.
+  final String? priceLineId;
+
+  /// `auto` follows the price list, `typed` is the person's own price.
+  final String? priceSource;
+
   final String purchaseOrderId;
 
   final String purchaseUnit;
@@ -76,6 +103,12 @@ class PurchaseOrderLine {
   final double quantityOrdered;
 
   final double quantityReceived;
+
+  /// Purchase units sent back to the supplier from this line.
+  final double? quantityReturned;
+
+  /// Purchase units a return for replacement still owes (the order stays open for them).
+  final double? quantityToReplace;
 
   /// Ingredient's base stock unit.
   final String unit;
@@ -89,15 +122,28 @@ class PurchaseOrderLine {
 
   final double unitsPerPurchaseUnit;
 
+  /// Wire names of optional fields to send as an explicit `null` when unset
+  /// (a PATCH that clears a value). Unset optional fields are omitted.
+  final Set<String> explicitNulls;
+
   Map<String, Object?> toJson() => <String, Object?>{
     'id': id,
     'ingredient_name': ingredientName,
     'line_cost': lineCost,
     'org_ingredient_id': orgIngredientId,
+    if (priceLineId != null || explicitNulls.contains('price_line_id'))
+      'price_line_id': priceLineId,
+    if (priceSource != null || explicitNulls.contains('price_source'))
+      'price_source': priceSource,
     'purchase_order_id': purchaseOrderId,
     'purchase_unit': purchaseUnit,
     'quantity_ordered': quantityOrdered,
     'quantity_received': quantityReceived,
+    if (quantityReturned != null || explicitNulls.contains('quantity_returned'))
+      'quantity_returned': quantityReturned,
+    if (quantityToReplace != null ||
+        explicitNulls.contains('quantity_to_replace'))
+      'quantity_to_replace': quantityToReplace,
     'unit': unit,
     'unit_cost': unitCost,
     'unit_cost_exact': unitCostExact,

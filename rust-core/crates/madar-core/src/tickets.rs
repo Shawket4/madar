@@ -208,6 +208,10 @@ pub struct TicketLineView {
     /// A COMBO line (its items print under it). No reward is taken on it
     /// (C7: `REWARD_IN_COMBO`).
     pub is_combo: bool,
+    /// The line's own note, as the kitchen chit prints it: the fired line's
+    /// `notes` (the server keeps the till's input on the frozen line). Additive;
+    /// `None` when the line has none.
+    pub note: Option<String>,
 }
 
 // ── Request builders ──────────────────────────────────────────────────────────
@@ -487,6 +491,13 @@ fn line_view(it: &models::OpenTicketItemView) -> TicketLineView {
             l.get("combo").is_some_and(|c| !c.is_null())
                 || l.get("line_kind").and_then(|k| k.as_str()) == Some("combo")
         }),
+        // The server's frozen line keeps the till's input (`StoredTicketLine
+        // .input`); its `notes` is what the kitchen chit prints for the line.
+        note: crate::checkout::note_text(
+            line.and_then(|l| l.get("input"))
+                .and_then(|i| i.get("notes"))
+                .and_then(|v| v.as_str()),
+        ),
     }
 }
 
@@ -671,7 +682,8 @@ mod tests {
             id: uuid::Uuid::new_v4(),
             line: Some(serde_json::json!({
                 "name": "Burger", "size_label": "Large", "qty": 3,
-                "modifiers": ["No onion", "Extra cheese"]
+                "modifiers": ["No onion", "Extra cheese"],
+                "input": { "menu_item_id": null, "quantity": 3, "notes": "  well done  " }
             })),
             line_total: 4500,
             menu_item_id: None,
@@ -688,6 +700,11 @@ mod tests {
         assert_eq!(lv.modifiers, vec!["No onion", "Extra cheese"]);
         assert_eq!(lv.line_total_minor, 4500);
         assert!(!lv.voided);
+        assert_eq!(
+            lv.note.as_deref(),
+            Some("well done"),
+            "the fired line's own note, trimmed"
+        );
     }
 
     /// THE DRAWER COLLECTS WHAT THE SETTLE BOOKS.

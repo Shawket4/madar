@@ -24,13 +24,15 @@ import '../shared/no_org.dart';
 import 'orders_tab.dart';
 import 'purchase_order_dialog.dart';
 import 'purchasing_data.dart';
+import 'price_lists_tab.dart';
 import 'purchasing_widgets.dart';
 import 'reorder_tab.dart';
+import 'returns_tab.dart';
 import 'supplier_dialog.dart';
 import 'suppliers_tab.dart';
 
 /// The page's tabs.
-enum PurchasingView { orders, suppliers, reorder }
+enum PurchasingView { orders, suppliers, reorder, prices, returns }
 
 class PurchasingPage extends ConsumerStatefulWidget {
   const PurchasingPage({super.key});
@@ -61,7 +63,9 @@ class _PurchasingPageState extends ConsumerState<PurchasingPage>
   void restoreRemembered(DashMemo m) {
     _view = m.enumOr('view', PurchasingView.values, PurchasingView.orders);
     final status = m.string('status');
-    _status = status != null && poStatuses.contains(status)
+    _status =
+        status != null &&
+            (poStatuses.contains(status) || status == 'to_approve')
         ? status
         : allPoStatuses;
   }
@@ -202,11 +206,12 @@ class _PurchasingPageState extends ConsumerState<PurchasingPage>
     );
     final orders = ref.watch(purchaseOrdersProvider(ordersKey));
 
-    // Reorder is per branch: with All branches its tab is off and the page
-    // shows the orders instead (the web would show a false "No items to
-    // reorder"; see the divergence log). The choice is kept, so picking a
-    // branch again returns to it.
-    final view = _view == PurchasingView.reorder && allBranches
+    // Reorder works under All branches too (the nil UUID, a Place column).
+    // Price lists and Returns exist only with payables on.
+    final payables = ref.watch(poPayablesProvider);
+    final view =
+        !payables &&
+            (_view == PurchasingView.prices || _view == PurchasingView.returns)
         ? PurchasingView.orders
         : _view;
 
@@ -242,9 +247,9 @@ class _PurchasingPageState extends ConsumerState<PurchasingPage>
             key: const ValueKey('purchasing-new-order'),
             label: t('inventory.purchasing.newOrder'),
             icon: 'plus-circle',
-            onPressed: branchId == null
-                ? null
-                : () => showPurchaseOrderDialog(context, branchId: branchId),
+            // Under All branches the dialog asks where it is delivered.
+            onPressed: () =>
+                showPurchaseOrderDialog(context, branchId: branchId),
           )
         else if (view == PurchasingView.suppliers && canCreateSupplier)
           DashButton(
@@ -271,15 +276,26 @@ class _PurchasingPageState extends ConsumerState<PurchasingPage>
             value: PurchasingView.reorder,
             label: t('inventory.purchasing.reorder'),
             icon: 'trending-down',
-            enabled: !allBranches,
           ),
+          if (payables) ...[
+            PurchasingTab(
+              value: PurchasingView.prices,
+              label: t('inventory.purchasing.priceLists'),
+              icon: 'tag',
+            ),
+            PurchasingTab(
+              value: PurchasingView.returns,
+              label: t('inventory.purchasing.returns'),
+              icon: 'undo-2',
+            ),
+          ],
         ],
         value: view,
         onChanged: (v) => setState(() => _view = v),
         // Orders and Suppliers are read already; Reorder only once opened.
         onIntent: (v) {
-          if (v == PurchasingView.reorder && branchId != null) {
-            ref.warm(reorderSuggestionsProvider(branchId));
+          if (v == PurchasingView.reorder) {
+            ref.warm(reorderSuggestionsProvider(scopeBranchId));
           }
         },
       ),
@@ -291,7 +307,15 @@ class _PurchasingPageState extends ConsumerState<PurchasingPage>
           onStatus: (s) => setState(() => _status = s),
         ),
         PurchasingView.suppliers => SuppliersTab(orgId: orgId),
-        PurchasingView.reorder => ReorderTab(branchId: branchId!),
+        PurchasingView.reorder => ReorderTab(
+          branchId: scopeBranchId,
+          allBranches: allBranches,
+        ),
+        PurchasingView.prices => PriceListsTab(orgId: orgId),
+        PurchasingView.returns => ReturnsTab(
+          branchId: scopeBranchId,
+          allBranches: allBranches,
+        ),
       },
     );
   }

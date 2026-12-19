@@ -15,12 +15,19 @@ library;
 
 import 'package:dashboard_api/dashboard_api.dart'
     show
+        Branch,
+        BranchKind,
         CreatePurchaseOrderRequest,
         LastPrice,
         LastPriceSource,
+        LinePriceSource,
         OrgIngredient,
         POLineInput,
-        Supplier;
+        PoLineEdit,
+        PriceSource,
+        PurchaseOrderFull,
+        Supplier,
+        UpdatePurchaseOrderRequest;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
@@ -50,7 +57,22 @@ class PurchaseOrderPrefillLine {
 
 /// What the dialog opens with (Today's low-stock row, a Reorder group).
 class PurchaseOrderPrefill {
-  const PurchaseOrderPrefill({this.supplierId, this.lines = const []});
+  const PurchaseOrderPrefill({
+    this.supplierId,
+    this.branchId,
+    this.lines = const [],
+    this.alternativeOfId,
+    this.alternativeOfRef,
+  });
+
+  /// Set when this is a competing quote for another draft order (payables):
+  /// the new order joins that order's quote group.
+  final String? alternativeOfId;
+  final String? alternativeOfRef;
+
+  /// Where it is delivered (a Reorder group's place); the dialog's `branchId`
+  /// wins when it names one.
+  final String? branchId;
 
   /// May name an inactive supplier: the picker then shows its placeholder
   /// while the id is still sent (INV-ALL-023).
@@ -58,17 +80,53 @@ class PurchaseOrderPrefill {
   final List<PurchaseOrderPrefillLine> lines;
 }
 
-/// Opens the dialog for [branchId]; true once an order was created (the
-/// dialog has invalidated inventory and toasted by then).
+/// Opens the dialog; [edit] opens it on that draft (or waiting-for-approval)
+/// order to change it (PATCH); [branchId] is where it is delivered by default (null
+/// under All branches: the person chooses). True once an order was created
+/// (the dialog has invalidated inventory and toasted by then).
 Future<bool?> showPurchaseOrderDialog(
   BuildContext context, {
-  required String branchId,
+  String? branchId,
   PurchaseOrderPrefill? prefill,
+  PurchaseOrderFull? edit,
 }) => showDashDialog<bool>(
   context,
   width: DashMetrics.dialogWide,
-  builder: (_) => PurchaseOrderDialog(branchId: branchId, prefill: prefill),
+  builder: (_) => PurchaseOrderDialog(
+    branchId: branchId ?? edit?.branchId,
+    prefill: prefill,
+    edit: edit,
+  ),
 );
+
+/// The places a PO can be delivered to, grouped Factories, Warehouses, Branches; an empty group is not shown; inactive
+/// places are left out.
+List<DashOption<String>> deliverToOptions(Translator t, List<Branch> places) {
+  String groupOf(Branch b) => b.kind == BranchKind.factory_
+      ? 'factory'
+      : b.kind == BranchKind.warehouse
+      ? 'warehouse'
+      : 'branch';
+  return [
+    for (final g in const ['factory', 'warehouse', 'branch'])
+      for (final b in places)
+        if (b.isActive && groupOf(b) == g)
+          DashOption(
+            value: b.id,
+            label: b.name,
+            group: t('inventory.purchasing.placeGroups.$g'),
+          ),
+  ];
+}
+
+/// The catalog estimate for a line bought in the item's named pack: the
+/// pack's size in stock units × the quantity × the cost; null otherwise.
+int? _packEstimate(OrgIngredient ing, double qty, String unit) {
+  final size = ing.packSize;
+  final pack = ing.packUnit;
+  if (pack == null || size == null || size <= 0 || unit != pack) return null;
+  return estimateLineTotal(ing.costPerUnit, qty * size, ing.unit, ing.unit);
+}
 
 /// What a started line still lacks before it can go out.
 enum _LineGap { ingredient, qty, total }
@@ -83,12 +141,33 @@ class _Line {
   String qty = '';
   String total = '';
   bool totalTouched = false;
+
+  /// The order line being edited (edit mode), else null.
+  String? id;
+
+  /// Where the total came from: a price list ('auto') or typed by hand.
+  LinePriceSource priceSource = LinePriceSource.typed;
+  String? priceLineId;
+
+  /// The price rule shown under the line ("From 20 kg"), null when typed.
+  String? priceRule;
+
+  /// Bumps with each price ask; an older answer is dropped.
+  int quoteSeq = 0;
 }
 
 class PurchaseOrderDialog extends ConsumerStatefulWidget {
-  const PurchaseOrderDialog({required this.branchId, this.prefill, super.key});
+  const PurchaseOrderDialog({
+    this.branchId,
+    this.prefill,
+    this.edit,
+    super.key,
+  });
 
-  final String branchId;
+  final String? branchId;
+
+  /// The order being changed; null creates one.
+  final PurchaseOrderFull? edit;
   final PurchaseOrderPrefill? prefill;
 
   @override
@@ -102,8 +181,12 @@ class _PurchaseOrderDialogState extends ConsumerState<PurchaseOrderDialog> {
   final _keys = AttemptKeys();
   var _nextKey = 0;
   String? _supplierId;
+
+  /// Where it is delivered; null until chosen (All branches).
+  String? _placeId;
   DateTime? _expected;
   String _reference = '';
+  String _supplierRef = '';
   late List<_Line> _lines;
   bool _busy = false;
 
@@ -131,11 +214,41 @@ class _PurchaseOrderDialogState extends ConsumerState<PurchaseOrderDialog> {
     super.initState();
     final p = widget.prefill;
     _supplierId = p?.supplierId;
+    final given = widget.branchId;
+    _placeId = given != null && given != allBranchesId ? given : p?.branchId;
     final org = _orgId;
     _catalog = org == null
         ? const <OrgIngredient>[]
         : ref.read(inventoryCatalogProvider(org)).value ?? const [];
-    if (p != null && p.lines.isNotEmpty) {
+    final e = widget.edit;
+    if (e != null) {
+      _supplierId = e.supplierId;
+      _placeId = e.branchId;
+      _reference = e.reference ?? '';
+      _supplierRef = e.supplierRef ?? '';
+      final at = e.expectedAt;
+      if (at != null) {
+        final d = ref
+            .read(formatProvider)
+            .cairoParts(at.toUtc().toIso8601String());
+        _expected = DateTime(d.y, d.m + 1, d.d);
+      }
+      _lines = [
+        for (final l in e.lines)
+          _Line(++_nextKey)
+            ..id = l.id
+            ..ingredientId = l.orgIngredientId
+            ..purchaseUnit = l.purchaseUnit
+            ..qty = jsNumberString(l.quantityOrdered)
+            ..total = piastresToEgpFixed(l.lineCost)
+            // What was saved is not re-defaulted behind the person's back.
+            ..totalTouched = true
+            ..priceSource = l.priceSource == 'auto'
+                ? LinePriceSource.auto
+                : LinePriceSource.typed
+            ..priceLineId = l.priceLineId,
+      ];
+    } else if (p != null && p.lines.isNotEmpty) {
       final catalog = _catalog;
       _lines = [
         for (final l in p.lines)
@@ -195,6 +308,74 @@ class _PurchaseOrderDialogState extends ConsumerState<PurchaseOrderDialog> {
   void _setSupplier(String? id) {
     setState(() => _supplierId = id);
     _listenLastPrices();
+    for (final l in _lines) {
+      _askPrice(l);
+    }
+  }
+
+  bool get _payables => ref.read(poPayablesProvider);
+
+  /// With payables on: the price list's price for a line whose total nobody
+  /// typed (the cheapest valid line of the supplier it picks). A typed total
+  /// is never overwritten; with no list price the line stays as it was.
+  Future<void> _askPrice(_Line l) async {
+    final org = _orgId;
+    if (!_payables || org == null || l.totalTouched) return;
+    final qty = parseInputNumber(l.qty);
+    final id = l.ingredientId;
+    if (id == null || !(qty > 0) || l.purchaseUnit.isEmpty) return;
+    final seq = ++l.quoteSeq;
+    try {
+      final q = await ref
+          .read(apiProvider)
+          .purchasing
+          .getPurchasePrice(
+            orgId: org,
+            orgIngredientId: id,
+            qty: qty,
+            purchaseUnit: l.purchaseUnit,
+            supplierId: _supplierId,
+          );
+      if (!mounted || seq != l.quoteSeq || l.totalTouched) return;
+      final price = q.priceExact;
+      if (q.source != PriceSource.priceList || price == null) {
+        setState(() {
+          l.priceSource = LinePriceSource.typed;
+          l.priceLineId = null;
+          l.priceRule = null;
+        });
+        return;
+      }
+      setState(() {
+        l
+          ..total = piastresToEgpFixed((price * qty).round())
+          ..priceSource = LinePriceSource.auto
+          ..priceLineId = q.priceLineId
+          ..priceRule = (q.minQty ?? 0) > 0
+              ? ref.read(tProvider)(
+                  'inventory.purchasing.fromQtyValue',
+                  args: {'qty': ref.read(formatProvider).fmtNumber(q.minQty!)},
+                )
+              : (q.supplierName ?? '');
+        // The first price list line fixes the supplier.
+        if (_supplierId == null && q.supplierId != null) {
+          _supplierId = q.supplierId;
+        }
+      });
+    } on Object {
+      // A failed price ask leaves the line as typed: it never blocks the order.
+    }
+  }
+
+  /// "Price list · From 20 kg" or "Typed by hand"; null off payables.
+  String? _priceHint(Translator t, _Line l) {
+    if (!_payables || l.ingredientId == null) return null;
+    return l.priceSource == LinePriceSource.auto
+        ? t(
+            'inventory.purchasing.priceFromList',
+            args: {'rule': l.priceRule ?? ''},
+          )
+        : t('inventory.purchasing.priceTyped');
   }
 
   /// Refills an untouched total: the last price paid × the quantity, else
@@ -216,7 +397,8 @@ class _PurchaseOrderDialogState extends ConsumerState<PurchaseOrderDialog> {
         ? null
         : last != null
         ? lastPriceLineTotal(last, qty)
-        : estimateLineTotal(ing.costPerUnit, qty, l.purchaseUnit, ing.unit);
+        : _packEstimate(ing, qty, l.purchaseUnit) ??
+              estimateLineTotal(ing.costPerUnit, qty, l.purchaseUnit, ing.unit);
     l.total = est == null ? '' : piastresToEgpFixed(est);
     return l;
   }
@@ -257,10 +439,13 @@ class _PurchaseOrderDialogState extends ConsumerState<PurchaseOrderDialog> {
   /// once silently left off the order, and its supplier never asked
   /// (FDASH-W2-3, the web's WEB-18).
   bool get _canSubmit =>
-      _lines.any(_valid) && _lines.every((l) => _gap(l) == null);
+      _placeId != null &&
+      _lines.any(_valid) &&
+      _lines.every((l) => _gap(l) == null);
 
   Future<void> _submit() async {
-    if (!_canSubmit) return;
+    final place = _placeId;
+    if (!_canSubmit || place == null) return;
     final valid = _lines.where(_valid).toList();
     final t = ref.read(tProvider);
     final f = ref.read(formatProvider);
@@ -275,6 +460,10 @@ class _PurchaseOrderDialogState extends ConsumerState<PurchaseOrderDialog> {
               f.cairoDateISO(d.year, d.month - 1, d.day, endOfDay: true),
             );
       final reference = _reference.trim().isEmpty ? null : _reference.trim();
+      final payables = ref.read(poPayablesProvider);
+      final supplierRef = !payables || _supplierRef.trim().isEmpty
+          ? null
+          : _supplierRef.trim();
       final lines = [
         for (final l in valid)
           POLineInput(
@@ -286,25 +475,79 @@ class _PurchaseOrderDialogState extends ConsumerState<PurchaseOrderDialog> {
                 : (_ingredient(l.ingredientId)?.unit ?? 'pcs'),
             quantityOrdered: parseInputNumber(l.qty),
             lineCost: _linePiastres(l).toInt(),
+            // Payables only: where the total came from.
+            priceSource: payables ? l.priceSource : null,
+            priceLineId: payables ? l.priceLineId : null,
             explicitNulls: const {'units_per_purchase_unit'},
           ),
       ];
+      final edit = widget.edit;
+      if (edit != null) {
+        // Saving sends a waiting order back to draft (the server's rule).
+        await ref
+            .read(apiProvider)
+            .purchasing
+            .updatePurchaseOrder(
+              id: edit.id,
+              body: UpdatePurchaseOrderRequest(
+                supplierId: _supplierId,
+                expectedAt: expectedAt,
+                reference: reference,
+                supplierRef: supplierRef,
+                explicitNulls: {
+                  if (_supplierId == null) 'supplier_id',
+                  if (expectedAt == null) 'expected_at',
+                  if (reference == null) 'reference',
+                  if (supplierRef == null) 'supplier_ref',
+                },
+                lines: [
+                  for (final l in valid)
+                    PoLineEdit(
+                      id: l.id,
+                      orgIngredientId: l.ingredientId!,
+                      purchaseUnit: l.purchaseUnit.isNotEmpty
+                          ? l.purchaseUnit
+                          : (_ingredient(l.ingredientId)?.unit ?? 'pcs'),
+                      quantityOrdered: parseInputNumber(l.qty),
+                      lineCost: _linePiastres(l).toInt(),
+                      priceSource: l.priceSource,
+                      priceLineId: l.priceLineId,
+                      explicitNulls: {
+                        'units_per_purchase_unit',
+                        if (l.id == null) 'id',
+                        if (l.priceLineId == null) 'price_line_id',
+                      },
+                    ),
+                ],
+              ),
+            );
+        bus.invalidate(inventoryPathFamilies);
+        if (!mounted) return;
+        DashToast.success(context, t('inventory.purchasing.saveChanges'));
+        Navigator.of(context).pop(true);
+        return;
+      }
+      final alternativeOf = widget.prefill?.alternativeOfId;
       final act = {
-        'branch': widget.branchId,
+        'branch': place,
         'supplier': _supplierId,
         'expected': '$expectedAt',
         'reference': reference,
+        'supplier_ref': supplierRef,
+        'alternative_of': alternativeOf,
         'lines': [for (final l in lines) l.toJson()],
       };
       await ref
           .read(apiProvider)
           .purchasing
           .createPurchaseOrder(
-            branchId: widget.branchId,
+            branchId: place,
             body: CreatePurchaseOrderRequest(
               supplierId: _supplierId,
               expectedAt: expectedAt,
               reference: reference,
+              supplierRef: supplierRef,
+              alternativeOf: payables ? alternativeOf : null,
               clientRef: _keys.keyFor(act),
               explicitNulls: {
                 if (_supplierId == null) 'supplier_id',
@@ -362,6 +605,25 @@ class _PurchaseOrderDialogState extends ConsumerState<PurchaseOrderDialog> {
     final canSubmit = _canSubmit;
     final now = f.cairoNow();
 
+    final places = ref.watch(branchesProvider).value ?? const <Branch>[];
+    final editing = widget.edit != null;
+    final payables = ref.watch(poPayablesProvider);
+    final deliverField = DashFormField<String?>(
+      label: t('inventory.purchasing.deliverTo'),
+      builder: (context, _) => DashSelect<String>(
+        key: const ValueKey('po-deliver-to'),
+        options: deliverToOptions(t, places),
+        value: _placeId,
+        onChanged: (id) => setState(() => _placeId = id),
+        // An order's place is fixed once it is made.
+        enabled: !editing,
+        placeholder: t('inventory.purchasing.deliverToPick'),
+        semanticLabel: t('inventory.purchasing.deliverTo'),
+        searchable: true,
+        searchPlaceholder: t('common.search'),
+        emptyText: t('common.noResults'),
+      ),
+    );
     final supplierField = DashFormField<String?>(
       label: t('inventory.purchasing.supplier'),
       builder: (context, _) => DashSelect<String>(
@@ -393,13 +655,36 @@ class _PurchaseOrderDialogState extends ConsumerState<PurchaseOrderDialog> {
     );
 
     return DashSurface(
-      title: t('inventory.purchasing.newOrder'),
-      description: t('inventory.purchasing.orders'),
+      title: editing
+          ? t('inventory.purchasing.editOrder')
+          : t('inventory.purchasing.newOrder'),
+      description: widget.prefill?.alternativeOfRef != null
+          ? t(
+              'inventory.purchasing.alternativeOf',
+              args: {'ref': widget.prefill!.alternativeOfRef},
+            )
+          : t('inventory.purchasing.orders'),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         spacing: Space.md,
         children: [
+          if (editing && widget.edit!.status == 'to_approve')
+            Container(
+              key: const ValueKey('po-edit-banner'),
+              padding: const EdgeInsets.all(Space.md),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(Radii.sm),
+                color: DashTone.warning.wash(c),
+              ),
+              child: Text(
+                t('inventory.purchasing.editBackToDraft'),
+                style: DashType.body.copyWith(
+                  color: DashTone.warning.foreground(c),
+                ),
+              ),
+            ),
+          deliverField,
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: Space.md,
@@ -418,6 +703,17 @@ class _PurchaseOrderDialogState extends ConsumerState<PurchaseOrderDialog> {
               onChanged: (v) => setState(() => _reference = v),
             ),
           ),
+          if (payables)
+            DashFormField<String>(
+              label: t('inventory.purchasing.supplierRef'),
+              optionalText: '(${t('common.optional')})',
+              builder: (context, _) => DashTextInput(
+                key: const ValueKey('po-supplier-ref'),
+                value: _supplierRef,
+                semanticLabel: t('inventory.purchasing.supplierRef'),
+                onChanged: (v) => setState(() => _supplierRef = v),
+              ),
+            ),
           Divider(height: 1, thickness: 1, color: c.hairline),
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -439,18 +735,32 @@ class _PurchaseOrderDialogState extends ConsumerState<PurchaseOrderDialog> {
                   otherSupplier: _supplierId != null,
                   linePiastres: _linePiastres(_lines[i]),
                   gap: _gap(_lines[i]),
-                  onPick: (id) => _setLine(_lines[i], (l) {
-                    l
-                      ..ingredientId = id
-                      ..purchaseUnit = _ingredient(id)?.unit ?? '';
-                  }),
-                  onUnit: (u) => _setLine(_lines[i], (l) => l.purchaseUnit = u),
-                  onQty: (v) => _setLine(_lines[i], (l) => l.qty = v),
+                  onPick: (id) {
+                    _setLine(_lines[i], (l) {
+                      l
+                        ..ingredientId = id
+                        ..purchaseUnit = _ingredient(id)?.unit ?? '';
+                    });
+                    _askPrice(_lines[i]);
+                  },
+                  onUnit: (u) {
+                    _setLine(_lines[i], (l) => l.purchaseUnit = u);
+                    _askPrice(_lines[i]);
+                  },
+                  onQty: (v) {
+                    _setLine(_lines[i], (l) => l.qty = v);
+                    _askPrice(_lines[i]);
+                  },
                   onTotal: (v) => _setLine(_lines[i], (l) {
                     l
                       ..total = v
-                      ..totalTouched = true;
+                      ..totalTouched = true
+                      // Typed by hand: never overwritten, never "auto".
+                      ..priceSource = LinePriceSource.typed
+                      ..priceLineId = null
+                      ..priceRule = null;
                   }),
+                  priceHint: _priceHint(t, _lines[i]),
                   onRemove: () {
                     final key = _lines[i].key;
                     setState(() => _lines.removeWhere((x) => x.key == key));
@@ -492,7 +802,9 @@ class _PurchaseOrderDialogState extends ConsumerState<PurchaseOrderDialog> {
         ),
         DashButton(
           key: const ValueKey('po-submit'),
-          label: t('inventory.purchasing.order'),
+          label: editing
+              ? t('inventory.purchasing.saveChanges')
+              : t('inventory.purchasing.order'),
           loading: _busy,
           onPressed: canSubmit ? _submit : null,
         ),
@@ -513,6 +825,7 @@ class _LineBox extends ConsumerWidget {
     required this.otherSupplier,
     required this.linePiastres,
     required this.gap,
+    required this.priceHint,
     required this.onPick,
     required this.onUnit,
     required this.onQty,
@@ -536,6 +849,10 @@ class _LineBox extends ConsumerWidget {
 
   /// What the line still lacks; said under it.
   final _LineGap? gap;
+
+  /// Where the price came from (a price list rule, or typed); null without
+  /// payables.
+  final String? priceHint;
   final ValueChanged<String> onPick;
   final ValueChanged<String> onUnit;
   final ValueChanged<String> onQty;
@@ -548,15 +865,21 @@ class _LineBox extends ConsumerWidget {
     final f = ref.watch(formatProvider);
     final c = context.madarColors;
     final ing = ingredient;
-    final units = ing == null
+    final baseUnits = ing == null
         ? const <String>[]
         : rules.unitsOf(base: ing.unit);
+    // The item's pack (a Reorder draft is ordered in packs) is a unit too.
+    final units = <String>{
+      ...baseUnits,
+      for (final u in [ing?.packUnit, line.purchaseUnit])
+        if (u != null && u.isNotEmpty && !baseUnits.contains(u)) u,
+    }.toList();
     final unitCost = unitCostFromTotal(
       linePiastres,
       parseInputNumber(line.qty),
     );
     final unitWord = line.purchaseUnit.isNotEmpty
-        ? t('units.${line.purchaseUnit}', defaultValue: line.purchaseUnit)
+        ? poUnitWord(t, line.purchaseUnit)
         : t('inventory.purchasing.unitCostUnit');
     final lastUnit = line.purchaseUnit.isNotEmpty
         ? line.purchaseUnit
@@ -632,10 +955,7 @@ class _LineBox extends ConsumerWidget {
                     key: ValueKey('po-line-unit-$index'),
                     options: [
                       for (final u in units)
-                        DashOption(
-                          value: u,
-                          label: t('units.$u', defaultValue: u),
-                        ),
+                        DashOption(value: u, label: poUnitWord(t, u)),
                     ],
                     value: line.purchaseUnit.isEmpty ? null : line.purchaseUnit,
                     onChanged: onUnit,
@@ -725,6 +1045,12 @@ class _LineBox extends ConsumerWidget {
               ),
             ),
           ),
+          if (priceHint != null)
+            Text(
+              priceHint!,
+              key: ValueKey('po-line-price-hint-$index'),
+              style: DashType.small.copyWith(color: c.textSecondary),
+            ),
           if (gap case final gap?)
             Semantics(
               liveRegion: true,
@@ -781,7 +1107,7 @@ class _LastPriceHint extends ConsumerWidget {
       'inventory.purchasing.lastPrice',
       args: {
         'price': f.fmtMoney(price, maxFractionDigits: 6),
-        'unit': t('units.$unit', defaultValue: unit),
+        'unit': poUnitWord(t, unit),
         'date': f.fmtDate(last.receivedAt ?? last.orderedAt),
       },
     );

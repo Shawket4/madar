@@ -194,7 +194,7 @@ fn cart_lines(cart: &serde_json::Value) -> Vec<crate::tickets::TicketLineView> {
         .unwrap_or_default()
 }
 
-fn project_line(l: &serde_json::Value) -> crate::tickets::TicketLineView {
+pub(crate) fn project_line(l: &serde_json::Value) -> crate::tickets::TicketLineView {
     let str_of = |k: &str| {
         l.get(k)
             .and_then(|v| v.as_str())
@@ -263,6 +263,8 @@ fn project_line(l: &serde_json::Value) -> crate::tickets::TicketLineView {
         round_number: 1,
         round_fired_at: String::new(),
         is_combo: false,
+        // The cart line's own note (`SnapshotLine.notes`), as the chit prints it.
+        note: crate::checkout::note_text(l.get("notes").and_then(|v| v.as_str())),
     }
 }
 

@@ -447,7 +447,7 @@ class _NameCell extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.madarColors;
     final address = branch.address;
-    final warehouse = branch.kind == BranchKind.warehouse;
+    final warehouse = branch.kind != BranchKind.branch;
     return Row(
       mainAxisSize: MainAxisSize.min,
       spacing: Space.md,
@@ -461,7 +461,11 @@ class _NameCell extends ConsumerWidget {
             borderRadius: BorderRadius.circular(Radii.xs),
           ),
           child: DashIcon(
-            warehouse ? 'warehouse' : 'git-branch',
+            branch.kind == BranchKind.factory_
+                ? 'factory'
+                : warehouse
+                ? 'warehouse'
+                : 'git-branch',
             size: IconSize.sm,
             color: c.textSecondary,
           ),

@@ -87,8 +87,14 @@ Map<String, Object?> withServePick(MockDb db, Map<String, Object?> row) {
   final org = db['orgs'].find(row['org_id'] as String? ?? '');
   final effective = own ?? org?['serve_pick'] as String? ?? 'off';
   final zone = row['timezone'] as String?;
+  // Release D, S13: the branch's own till-report rule (null follows the
+  // business) and what its tills use; an org without one shows.
+  final tillOwn = row['till_close_report'] as String?;
   return {
     ...row,
+    'till_close_report': tillOwn,
+    'till_close_report_effective':
+        tillOwn ?? org?['till_close_report'] as String? ?? 'show',
     'serve_pick': own,
     'serve_pick_effective': effective,
     'pick_teller_at_checkout': effective != 'off',
@@ -223,14 +229,22 @@ void registerCoreMocks(MockServer server, MockDb db) {
     }
     req.requireSameOrg(orgId);
     // `kind` picks one kind; omitted: selling branches only, plus the
-    // warehouses with `include_warehouses=true` (branches/handlers.rs).
-    final kind =
-        req.q('kind') ??
-        (req.qBool('include_warehouses') ?? false ? null : 'branch');
+    // warehouses with `include_warehouses=true` and the factories with
+    // `include_factories=true` (branches/handlers.rs).
+    final kind = req.q('kind');
+    final withWarehouses = req.qBool('include_warehouses') ?? false;
+    final withFactories = req.qBool('include_factories') ?? false;
+    bool kindShown(Object? k) => switch (k) {
+      'warehouse' => withWarehouses,
+      'factory' => withFactories,
+      _ => true,
+    };
     return MockResponse.ok([
       for (final b in db['branches'].query(
         filters: {'org_id': orgId, 'kind': ?kind},
-        where: (b) => req.persona.seesBranch(b['id']! as String),
+        where: (b) =>
+            req.persona.seesBranch(b['id']! as String) &&
+            (kind != null || kindShown(b['kind'])),
         sort: 'name',
       ))
         withServePick(db, b),

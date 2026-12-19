@@ -354,6 +354,79 @@ void main() {
     await h.flushTimers();
   });
 
+  testWidgets('Release D1: the Factory module is a box of its own and is '
+      'sent with the others', (tester) async {
+    final h = await _open(tester, AdminSeed.qahwaOrg);
+    expect(find.byKey(const ValueKey('org-module-factory')), findsOneWidget);
+    // The sidebar has a Factory group too: look inside the box.
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('org-module-factory')),
+        matching: find.text('Factory'),
+      ),
+      findsOneWidget,
+    );
+    await h.tapKey(const ValueKey('org-module-factory'));
+    await _save(h);
+    expect(_patch(h)['modules'], contains('factory'));
+    await h.flushTimers();
+  });
+
+  testWidgets('Release D2: Suppliers and payables is a box of its own and is '
+      'sent with the others', (tester) async {
+    final h = await _open(tester, AdminSeed.qahwaOrg);
+    expect(find.byKey(const ValueKey('org-module-payables')), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('org-module-payables')),
+        matching: find.text('Suppliers and payables'),
+      ),
+      findsOneWidget,
+    );
+    await h.tapKey(const ValueKey('org-module-payables'));
+    await _save(h);
+    expect(_patch(h)['modules'], contains('payables'));
+    await h.flushTimers();
+  });
+
+  testWidgets('Release D3: Accounting is a box of its own and is sent with '
+      'the others', (tester) async {
+    final h = await _open(tester, AdminSeed.qahwaOrg);
+    expect(find.byKey(const ValueKey('org-module-accounting')), findsOneWidget);
+    // The sidebar has an Accounting group too: look inside the box.
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('org-module-accounting')),
+        matching: find.text('Accounting'),
+      ),
+      findsOneWidget,
+    );
+    await h.tapKey(const ValueKey('org-module-accounting'));
+    await _save(h);
+    expect(_patch(h)['modules'], contains('accounting'));
+    await h.flushTimers();
+  });
+
+  testWidgets('Release D: a super admin sets the factory limit; untouched '
+      'sends nothing, empty sends null', (tester) async {
+    final h = await _open(tester, AdminSeed.qahwaOrg);
+    expect(_field('maxFactories'), findsOneWidget);
+    await _type(h, 'name', 'Qahwa');
+    await _save(h);
+    expect(_patch(h).containsKey('max_factories'), isFalse);
+    await h.flushTimers();
+  });
+
+  testWidgets('Release D: typing a factory limit sends it as a number', (
+    tester,
+  ) async {
+    final h = await _open(tester, AdminSeed.qahwaOrg);
+    await _type(h, 'maxFactories', '3');
+    await _save(h);
+    expect(_patch(h)['max_factories'], 3);
+    await h.flushTimers();
+  });
+
   testWidgets('ADM-ORG-053 anyone else: no Modules box, modules never sent '
       '(and the server refuses the save)', (tester) async {
     final s = orgsServer(persona: Persona.owner);

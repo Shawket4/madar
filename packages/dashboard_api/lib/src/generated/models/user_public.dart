@@ -13,6 +13,7 @@ class UserPublic {
     this.orgId,
     this.phone,
     required this.role,
+    this.tillCloseReport,
     this.explicitNulls = const {},
   });
 
@@ -25,6 +26,11 @@ class UserPublic {
     orgId: decStringN(json['org_id'], 'UserPublic.org_id'),
     phone: decStringN(json['phone'], 'UserPublic.phone'),
     role: decEnum(json['role'], 'UserPublic.role', UserRole.fromJson),
+    tillCloseReport: decEnumN(
+      json['till_close_report'],
+      'UserPublic.till_close_report',
+      TillCloseReport.fromJson,
+    ),
   );
 
   final String? branchId;
@@ -43,6 +49,8 @@ class UserPublic {
 
   final UserRole role;
 
+  final TillCloseReport? tillCloseReport;
+
   /// Wire names of optional fields to send as an explicit `null` when unset
   /// (a PATCH that clears a value). Unset optional fields are omitted.
   final Set<String> explicitNulls;
@@ -57,6 +65,8 @@ class UserPublic {
     if (orgId != null || explicitNulls.contains('org_id')) 'org_id': orgId,
     if (phone != null || explicitNulls.contains('phone')) 'phone': phone,
     'role': role.toJson(),
+    if (tillCloseReport != null || explicitNulls.contains('till_close_report'))
+      'till_close_report': tillCloseReport?.toJson(),
   };
 
   @override
