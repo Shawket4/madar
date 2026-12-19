@@ -1,0 +1,8 @@
+{
+  "notes": {
+    "en": "The handover screen now shows each item in full: size, options, sugar dose, the item's note and the order's note. Anything waiting to sync, like a customer edit, now sends by itself with no sale or manual sync, and the \"Sync failed\" strip clears after the next good sync. A new setting lets the owner hide the till report after closing (for the business, a branch or a person): the teller then sees \"Till closed\" and their own count only.",
+    "ar": "شاشة التسليم بقت بتعرض كل صنف بالتفصيل: الحجم والإضافات ودرجة السكر وملاحظة الصنف وملاحظة الطلب. أي حاجة مستنية تتزامن، زي تعديل بيانات عميل، بقت بتتبعت لوحدها من غير بيع ولا مزامنة يدوي، وشريط «فشلت المزامنة» بيختفي بعد أول مزامنة ناجحة. وفيه إعداد جديد يخلّي صاحب المحل يخفي تقرير الوردية بعد القفل (للمحل أو للفرع أو لشخص): الكاشير ساعتها بيشوف «الوردية اتقفلت» والعدّ بتاعه هو بس."
+  },
+  "min_supported_version": null,
+  "mandatory": false
+}

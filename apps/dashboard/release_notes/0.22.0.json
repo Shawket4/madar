@@ -1,0 +1,8 @@
+{
+  "notes": {
+    "en": "Release D, each part switched on per business: Factory (production orders, recipes per batch, factory locations), Transfers with requests and acceptance both ways, partial receipts and differences, Purchasing approvals, returns and supplier price lists, Payables (bills, payments, statements, aging) and Accounting (journal, general ledger, financial statements). Also: search on every permissions screen, and the till report setting.",
+    "ar": "إصدار D، وكل جزء بيتفعّل لكل محل لوحده: المصنع (أوامر الإنتاج، ووصفات بالدفعة، ومواقع المصانع)، والتحويلات بالطلب والقبول من الناحيتين والاستلام الجزئي والفروقات، والمشتريات بالموافقات والمرتجعات وقوائم أسعار الموردين، والمستحقات (الفواتير والمدفوعات وكشوف الحساب وأعمار الديون)، والمحاسبة (اليومية ودفتر الأستاذ والقوائم المالية). وكمان: بحث في كل شاشات الصلاحيات، وإعداد تقرير الوردية."
+  },
+  "min_supported_version": null,
+  "mandatory": false
+}
