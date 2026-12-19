@@ -71,11 +71,12 @@ class _ReturnDialogState extends ConsumerState<ReturnDialog> {
     _poId = widget.poId;
   }
 
+  /// The delivery picked; the only one is picked for the person.
   GoodsReceipt? _delivery(List<GoodsReceipt> deliveries) {
     for (final d in deliveries) {
       if (d.id == _receiptId) return d;
     }
-    return null;
+    return deliveries.length == 1 ? deliveries.single : null;
   }
 
   /// The quantity typed for [l], capped at what is still returnable.
@@ -276,7 +277,7 @@ class _ReturnDialogState extends ConsumerState<ReturnDialog> {
                   for (final d in deliveries)
                     DashOption(value: d.id, label: deliveryLabel(d)),
                 ],
-                value: _receiptId,
+                value: delivery?.id,
                 onChanged: (id) => setState(() {
                   _receiptId = id;
                   _qty.clear();

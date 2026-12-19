@@ -132,19 +132,7 @@ class _PriceListsTabState extends ConsumerState<PriceListsTab> {
       for (final l in all) l.orgIngredientId: l.ingredientName ?? '—',
     };
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(bottom: Space.sm),
-          child: Text(
-            t('inventory.purchasing.priorityHint'),
-            key: const ValueKey('price-priority-hint'),
-            style: DashType.small.copyWith(color: c.textSecondary),
-          ),
-        ),
-        Expanded(
-          child: DashDataTable<SupplierPriceLine>(
+    return DashDataTable<SupplierPriceLine>(
             key: const ValueKey('price-table'),
             columns: [
               DashColumn(
@@ -248,7 +236,7 @@ class _PriceListsTabState extends ConsumerState<PriceListsTab> {
                 label: t('common.status'),
                 text: (l) => l.isActive ? t('common.active') : t('common.inactive'),
                 cell: (context, l) => l.isActive
-                    ? Text('', style: DashType.body)
+                    ? const SizedBox.shrink()
                     : DashStatusPill(
                         label: t('common.inactive'),
                         icon: 'minus-circle',
@@ -295,9 +283,19 @@ class _PriceListsTabState extends ConsumerState<PriceListsTab> {
                       onPressed: ctl.toggle,
                     ),
                   ),
-            toolbar: Row(
+            toolbar: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
+              spacing: Space.xs,
+              children: [
+                Text(
+                  t('inventory.purchasing.priorityHint'),
+                  key: const ValueKey('price-priority-hint'),
+                  style: DashType.small.copyWith(color: c.textSecondary),
+                ),
+                Wrap(
               spacing: Space.sm,
+              runSpacing: Space.sm,
               children: [
                 DashSelect<String>(
                   key: const ValueKey('price-filter-supplier'),
@@ -351,9 +349,8 @@ class _PriceListsTabState extends ConsumerState<PriceListsTab> {
                   ),
               ],
             ),
-          ),
-        ),
-      ],
+              ],
+            ),
     );
   }
 }

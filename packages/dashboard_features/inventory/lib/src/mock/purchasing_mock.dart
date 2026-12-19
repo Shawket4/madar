@@ -623,7 +623,200 @@ void registerPurchasingMocks(MockServer server, MockDb db) {
       );
     return MockResponse.ok(out);
   });
+
+  // ── D2: price lists, returns, payment terms ─────────────────────────────
+
+  final priceLines = db['supplier_price_lines'];
+
+  /// A price line as the API reads it: the supplier's and the item's names
+  /// and the item's stock unit joined on.
+  MockRow priceLineView(MockRow l) {
+    final ing = db[InvTables.ingredients].find(l['org_ingredient_id']! as String);
+    return {
+      ...l,
+      'supplier_name': suppliers.find(l['supplier_id']! as String)?['name'],
+      'ingredient_name': ing?['name'],
+      'unit': ing?['unit'],
+    };
+  }
+
+  server.on('GET', '/purchasing/orgs/{org_id}/price-lines', (req) {
+    req.requireCap('purchasing.prices.read');
+    final orgId = org(req);
+    final supplierId = req.query['supplier_id'];
+    final ingredientId = req.query['org_ingredient_id'];
+    final inactive = req.query['include_inactive'] == 'true';
+    return MockResponse.ok([
+      for (final l in priceLines.query(filters: {'org_id': orgId}))
+        if ((supplierId == null || l['supplier_id'] == supplierId) &&
+            (ingredientId == null || l['org_ingredient_id'] == ingredientId) &&
+            (inactive || l['is_active'] == true))
+          priceLineView(l),
+    ]);
+  });
+
+  server.on('POST', '/purchasing/orgs/{org_id}/price-lines', (req) {
+    req.requireCap('purchasing.prices.edit');
+    final orgId = org(req);
+    final b = req.json;
+    final price = (b['price_exact'] as num?)?.toDouble();
+    if (price == null || price < 0) {
+      req.badRequest('price must be 0 or more', code: 'PRICE_LINE_INVALID');
+    }
+    final unit = (b['purchase_unit'] as String?)?.trim() ?? '';
+    final ing = db[InvTables.ingredients].find(b['org_ingredient_id']! as String);
+    final known = ing == null ? null : _basePer(ing, unit);
+    final per = (b['units_per_purchase_unit'] as num?)?.toDouble() ?? known;
+    if (unit.isEmpty || per == null || per <= 0) {
+      req.badRequest('units per purchase unit', code: 'PRICE_LINE_INVALID');
+    }
+    final row = priceLines.insert({
+      'org_id': orgId,
+      'supplier_id': b['supplier_id'],
+      'org_ingredient_id': b['org_ingredient_id'],
+      'purchase_unit': unit,
+      'units_per_purchase_unit': per,
+      'min_qty': (b['min_qty'] as num?)?.toDouble() ?? 0.0,
+      'price_exact': price,
+      'valid_from': b['valid_from'],
+      'valid_to': b['valid_to'],
+      'lead_days': b['lead_days'],
+      'priority': b['priority'] ?? 1,
+      'supplier_code': b['supplier_code'],
+      'is_active': true,
+    });
+    return MockResponse.created(priceLineView(row));
+  });
+
+  MockRow priceLine(MockRequest req) {
+    final l = priceLines.get(req.param('id'), what: 'Price line not found');
+    req.requireSameOrg(l['org_id'] as String?);
+    return l;
+  }
+
+  server.on('PATCH', '/purchasing/price-lines/{id}', (req) {
+    req.requireCap('purchasing.prices.edit');
+    final l = priceLine(req);
+    final b = req.json;
+    // A field left out keeps; a nullable one sent null clears.
+    final patch = <String, Object?>{
+      for (final k in [
+        'purchase_unit',
+        'units_per_purchase_unit',
+        'min_qty',
+        'price_exact',
+        'priority',
+        'is_active',
+      ])
+        if (b[k] != null) k: b[k],
+      for (final k in ['valid_from', 'valid_to', 'lead_days', 'supplier_code'])
+        if (b.containsKey(k)) k: b[k],
+    };
+    return MockResponse.ok(
+      priceLineView(priceLines.update(l['id']! as String, patch)),
+    );
+  });
+
+  server.on('DELETE', '/purchasing/price-lines/{id}', (req) {
+    req.requireCap('purchasing.prices.edit');
+    priceLines.delete(priceLine(req)['id']! as String);
+    return MockResponse.empty();
+  });
+
+  server.on('GET', '/purchasing/branches/{branch_id}/returns', (req) {
+    req.requireCap('purchasing.orders.read');
+    final ids = InvViews.branchIds(req, db, req.param('branch_id'));
+    final supplierId = req.query['supplier_id'];
+    return MockResponse.ok([
+      for (final r in receipts.query(sort: '-received_at'))
+        if (r['is_return'] == true &&
+            ids.contains(r['branch_id']) &&
+            (supplierId == null || r['supplier_id'] == supplierId))
+          r,
+    ]);
+  });
+
+  server.on('POST', '/purchasing/branches/{branch_id}/returns', (req) {
+    req.requireCap('purchasing.orders.edit');
+    final branchId = req.param('branch_id');
+    branch(req, branchId);
+    final b = req.json;
+    final given = ((b['lines'] as List?) ?? const []).cast<MockRow>();
+    if (given.isEmpty) req.badRequest('a return needs at least one line');
+    final poId = b['purchase_order_id'] as String?;
+    final po = poId == null ? null : orders.find(poId);
+    // Every line against its receipt line: capped at received - returned.
+    final lineRows = <MockRow>[];
+    for (final g in given) {
+      final qty = (g['quantity'] as num).toDouble();
+      final rl = g['receipt_line_id'] as String?;
+      MockRow? source;
+      if (rl != null) {
+        for (final r in receipts.rows) {
+          for (final l in ((r['lines'] as List?) ?? const []).cast<MockRow>()) {
+            if (l['id'] == rl) source = l;
+          }
+        }
+        if (source == null) req.notFound('Receipt line not found');
+        final max =
+            (source['quantity']! as num).toDouble() -
+            ((source['returned_qty'] as num?) ?? 0).toDouble();
+        if (qty > max + 1e-9) {
+          throw MockHttpError(
+            MockResponse.error(
+              400,
+              'Only ${_rustNumber(max)} can be returned from that delivery.',
+              code: 'RETURN_OVER_RECEIVED',
+              vars: {'max': _rustNumber(max)},
+            ),
+          );
+        }
+        source['returned_qty'] =
+            ((source['returned_qty'] as num?) ?? 0).toDouble() + qty;
+      }
+      final unitCost = (source?['unit_cost_exact'] as num?)?.toDouble();
+      lineRows.add({
+        'id': db.newId('goods_receipt_lines'),
+        'org_ingredient_id': g['org_ingredient_id'],
+        'ingredient_name': source?['ingredient_name'] ?? '',
+        'quantity': -qty,
+        'unit_cost_exact': unitCost,
+        'unit_cost': unitCost == null ? null : _roundPiastres(unitCost),
+        'line_cost': unitCost == null ? null : -_roundPiastres(unitCost * qty),
+        'returns_line_id': rl,
+      });
+    }
+    final n = receipts.where((r) => r['is_return'] == true).length + 1;
+    final row = receipts.insert({
+      'branch_id': branchId,
+      'purchase_order_id': poId,
+      'supplier_id': b['supplier_id'] ?? po?['supplier_id'],
+      'supplier_name': po?['supplier_name'],
+      'is_return': true,
+      'reference': 'RT-$n',
+      'note': b['note'],
+      'for_credit': b['for_credit'] ?? (rlGiven(given) ? true : null),
+      'reason': b['reason'],
+      'received_by': req.persona.userId,
+      'received_by_name': req.persona.displayName,
+      'received_at': db.nowIso,
+      'lines': lineRows,
+    }, timestamps: false);
+    return MockResponse.created(row);
+  });
+
+  server.on('GET', '/purchasing/orgs/{org_id}/payment-terms', (req) {
+    req.requireCap('purchasing.orders.read');
+    org(req);
+    return MockResponse.ok(db['payment_terms'].query(
+      filters: {'org_id': req.param('org_id')},
+    ));
+  });
 }
+
+/// Whether any line of a return names its receipt line.
+bool rlGiven(List<MockRow> lines) =>
+    lines.any((l) => l['receipt_line_id'] != null);
 
 /// True when [a] sorts strictly before [b], element by element.
 bool _ranksBefore(List<int> a, List<int> b) {
