@@ -99,12 +99,13 @@ Future<bool?> showPurchaseOrderDialog(
   ),
 );
 
-/// The places a PO can be delivered to, grouped Factories (a warehouse that
-/// produces), Warehouses, Branches; an empty group is not shown; inactive
+/// The places a PO can be delivered to, grouped Factories, Warehouses, Branches; an empty group is not shown; inactive
 /// places are left out.
 List<DashOption<String>> deliverToOptions(Translator t, List<Branch> places) {
-  String groupOf(Branch b) => b.kind == BranchKind.warehouse
-      ? ((b.produces ?? false) ? 'factory' : 'warehouse')
+  String groupOf(Branch b) => b.kind == BranchKind.factory_
+      ? 'factory'
+      : b.kind == BranchKind.warehouse
+      ? 'warehouse'
       : 'branch';
   return [
     for (final g in const ['factory', 'warehouse', 'branch'])
