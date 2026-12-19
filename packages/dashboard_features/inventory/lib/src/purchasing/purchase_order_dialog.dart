@@ -15,6 +15,8 @@ library;
 
 import 'package:dashboard_api/dashboard_api.dart'
     show
+        Branch,
+        BranchKind,
         CreatePurchaseOrderRequest,
         LastPrice,
         LastPriceSource,
@@ -50,7 +52,15 @@ class PurchaseOrderPrefillLine {
 
 /// What the dialog opens with (Today's low-stock row, a Reorder group).
 class PurchaseOrderPrefill {
-  const PurchaseOrderPrefill({this.supplierId, this.lines = const []});
+  const PurchaseOrderPrefill({
+    this.supplierId,
+    this.branchId,
+    this.lines = const [],
+  });
+
+  /// Where it is delivered (a Reorder group's place); the dialog's `branchId`
+  /// wins when it names one.
+  final String? branchId;
 
   /// May name an inactive supplier: the picker then shows its placeholder
   /// while the id is still sent (INV-ALL-023).
@@ -58,17 +68,37 @@ class PurchaseOrderPrefill {
   final List<PurchaseOrderPrefillLine> lines;
 }
 
-/// Opens the dialog for [branchId]; true once an order was created (the
-/// dialog has invalidated inventory and toasted by then).
+/// Opens the dialog; [branchId] is where it is delivered by default (null
+/// under All branches: the person chooses). True once an order was created
+/// (the dialog has invalidated inventory and toasted by then).
 Future<bool?> showPurchaseOrderDialog(
   BuildContext context, {
-  required String branchId,
+  String? branchId,
   PurchaseOrderPrefill? prefill,
 }) => showDashDialog<bool>(
   context,
   width: DashMetrics.dialogWide,
   builder: (_) => PurchaseOrderDialog(branchId: branchId, prefill: prefill),
 );
+
+/// The places a PO can be delivered to, grouped Factories (a warehouse that
+/// produces), Warehouses, Branches; an empty group is not shown; inactive
+/// places are left out.
+List<DashOption<String>> deliverToOptions(Translator t, List<Branch> places) {
+  String groupOf(Branch b) => b.kind == BranchKind.warehouse
+      ? ((b.produces ?? false) ? 'factory' : 'warehouse')
+      : 'branch';
+  return [
+    for (final g in const ['factory', 'warehouse', 'branch'])
+      for (final b in places)
+        if (b.isActive && groupOf(b) == g)
+          DashOption(
+            value: b.id,
+            label: b.name,
+            group: t('inventory.purchasing.placeGroups.$g'),
+          ),
+  ];
+}
 
 /// What a started line still lacks before it can go out.
 enum _LineGap { ingredient, qty, total }
@@ -86,9 +116,9 @@ class _Line {
 }
 
 class PurchaseOrderDialog extends ConsumerStatefulWidget {
-  const PurchaseOrderDialog({required this.branchId, this.prefill, super.key});
+  const PurchaseOrderDialog({this.branchId, this.prefill, super.key});
 
-  final String branchId;
+  final String? branchId;
   final PurchaseOrderPrefill? prefill;
 
   @override
@@ -102,6 +132,9 @@ class _PurchaseOrderDialogState extends ConsumerState<PurchaseOrderDialog> {
   final _keys = AttemptKeys();
   var _nextKey = 0;
   String? _supplierId;
+
+  /// Where it is delivered; null until chosen (All branches).
+  String? _placeId;
   DateTime? _expected;
   String _reference = '';
   late List<_Line> _lines;
@@ -131,6 +164,10 @@ class _PurchaseOrderDialogState extends ConsumerState<PurchaseOrderDialog> {
     super.initState();
     final p = widget.prefill;
     _supplierId = p?.supplierId;
+    final given = widget.branchId;
+    _placeId = given != null && given != allBranchesId
+        ? given
+        : p?.branchId;
     final org = _orgId;
     _catalog = org == null
         ? const <OrgIngredient>[]
@@ -257,10 +294,12 @@ class _PurchaseOrderDialogState extends ConsumerState<PurchaseOrderDialog> {
   /// once silently left off the order, and its supplier never asked
   /// (FDASH-W2-3, the web's WEB-18).
   bool get _canSubmit =>
+      _placeId != null &&
       _lines.any(_valid) && _lines.every((l) => _gap(l) == null);
 
   Future<void> _submit() async {
-    if (!_canSubmit) return;
+    final place = _placeId;
+    if (!_canSubmit || place == null) return;
     final valid = _lines.where(_valid).toList();
     final t = ref.read(tProvider);
     final f = ref.read(formatProvider);
@@ -290,7 +329,7 @@ class _PurchaseOrderDialogState extends ConsumerState<PurchaseOrderDialog> {
           ),
       ];
       final act = {
-        'branch': widget.branchId,
+        'branch': place,
         'supplier': _supplierId,
         'expected': '$expectedAt',
         'reference': reference,
@@ -300,7 +339,7 @@ class _PurchaseOrderDialogState extends ConsumerState<PurchaseOrderDialog> {
           .read(apiProvider)
           .purchasing
           .createPurchaseOrder(
-            branchId: widget.branchId,
+            branchId: place,
             body: CreatePurchaseOrderRequest(
               supplierId: _supplierId,
               expectedAt: expectedAt,
@@ -362,6 +401,21 @@ class _PurchaseOrderDialogState extends ConsumerState<PurchaseOrderDialog> {
     final canSubmit = _canSubmit;
     final now = f.cairoNow();
 
+    final places = ref.watch(branchesProvider).value ?? const <Branch>[];
+    final deliverField = DashFormField<String?>(
+      label: t('inventory.purchasing.deliverTo'),
+      builder: (context, _) => DashSelect<String>(
+        key: const ValueKey('po-deliver-to'),
+        options: deliverToOptions(t, places),
+        value: _placeId,
+        onChanged: (id) => setState(() => _placeId = id),
+        placeholder: t('inventory.purchasing.deliverToPick'),
+        semanticLabel: t('inventory.purchasing.deliverTo'),
+        searchable: true,
+        searchPlaceholder: t('common.search'),
+        emptyText: t('common.noResults'),
+      ),
+    );
     final supplierField = DashFormField<String?>(
       label: t('inventory.purchasing.supplier'),
       builder: (context, _) => DashSelect<String>(
@@ -400,6 +454,7 @@ class _PurchaseOrderDialogState extends ConsumerState<PurchaseOrderDialog> {
         mainAxisSize: MainAxisSize.min,
         spacing: Space.md,
         children: [
+          deliverField,
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: Space.md,
@@ -548,9 +603,15 @@ class _LineBox extends ConsumerWidget {
     final f = ref.watch(formatProvider);
     final c = context.madarColors;
     final ing = ingredient;
-    final units = ing == null
+    final baseUnits = ing == null
         ? const <String>[]
         : rules.unitsOf(base: ing.unit);
+    // The item's pack (a Reorder draft is ordered in packs) is a unit too.
+    final units = [
+      ...baseUnits,
+      for (final u in [ing?.packUnit, line.purchaseUnit])
+        if (u != null && u.isNotEmpty && !baseUnits.contains(u)) u,
+    ].toSet().toList();
     final unitCost = unitCostFromTotal(
       linePiastres,
       parseInputNumber(line.qty),

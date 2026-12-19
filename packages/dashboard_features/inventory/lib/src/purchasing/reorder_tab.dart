@@ -1,6 +1,8 @@
-/// The Reorder tab (INV-PUR-022…027): what the branch should buy, one group
-/// per default supplier, each with "Create draft PO". Read only while the
-/// tab is open, and only with a branch picked.
+/// The Reorder tab (INV-PUR-022…027): what a place should buy, one group per
+/// (place, default supplier), each with "Create draft PO". Read only while
+/// the tab is open. Works under All branches too (the nil UUID), with a
+/// Place column. Counts open orders and transfers on the way: a line they
+/// already cover says "Nothing to order" (Release D, §4.9).
 library;
 
 import 'package:dashboard_api/dashboard_api.dart'
@@ -17,64 +19,182 @@ import 'purchase_order_dialog.dart';
 import 'purchasing_data.dart';
 
 class ReorderTab extends ConsumerWidget {
-  const ReorderTab({required this.branchId, super.key});
+  const ReorderTab({
+    required this.branchId,
+    this.allBranches = false,
+    super.key,
+  });
 
+  /// The place, or [allBranchesId] under All branches.
   final String branchId;
+  final bool allBranches;
 
   List<DashColumn<ReorderLine>> _columns(
     Translator t,
     DashFormat f,
     BuildContext context,
+    Map<String, String> placeOf,
   ) {
     final c = context.madarColors;
+    Widget figure(String text, {bool strong = false, Color? color}) => Text(
+      dashFigure(text),
+      textDirection: TextDirection.ltr,
+      style: (strong ? DashType.monoStrong : DashType.mono).copyWith(
+        color: color ?? c.textPrimary,
+      ),
+    );
     return [
       DashColumn(
         id: 'ingredient_name',
         label: t('inventory.catalog.name'),
         text: (l) => l.ingredientName,
-        cell: (context, l) => MadarClippedText(
-          l.ingredientName,
-          textDirection: dashTextDirectionOf(l.ingredientName),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: DashType.bodyMedium.copyWith(color: c.textPrimary),
+        cell: (context, l) => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            MadarClippedText(
+              l.ingredientName,
+              textDirection: dashTextDirectionOf(l.ingredientName),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: DashType.bodyMedium.copyWith(color: c.textPrimary),
+            ),
+            for (final o in l.openOrders)
+              MadarClippedText(
+                t(
+                  'inventory.purchasing.openOrderRef',
+                  args: {
+                    'ref': poReference(id: o.id, reference: o.reference),
+                    'supplier': o.supplierName ?? '—',
+                  },
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: DashType.small.copyWith(color: c.textSecondary),
+              ),
+          ],
         ),
         phone: DashPhoneRole.title,
         minWidth: Space.xxl * 5,
       ),
+      if (allBranches)
+        DashColumn(
+          id: 'place',
+          label: t('inventory.purchasing.place'),
+          text: (l) => placeOf[l.orgIngredientId] ?? '',
+          minWidth: Space.xxl * 4,
+          searchable: false,
+        ),
       DashColumn(
         id: 'on_hand',
         label: t('inventory.catalog.onHand'),
         text: (l) => qtyWithUnit(f, l.onHand, l.unit),
-        cell: (context, l) => Text(
-          dashFigure(qtyWithUnit(f, l.onHand, l.unit)),
-          textDirection: TextDirection.ltr,
-          style: DashType.mono.copyWith(color: OnHand.negativeColor(context)),
+        cell: (context, l) => figure(
+          qtyWithUnit(f, l.onHand, l.unit),
+          color: OnHand.negativeColor(context),
         ),
+        numeric: true,
+        minWidth: Space.xxl * 4,
+      ),
+      DashColumn(
+        id: 'par_min',
+        label: t('inventory.purchasing.minimum'),
+        text: (l) => qtyWithUnit(f, l.parMin, l.unit),
+        cell: (context, l) => figure(qtyWithUnit(f, l.parMin, l.unit)),
+        numeric: true,
+        minWidth: Space.xxl * 4,
+      ),
+      DashColumn(
+        id: 'on_order',
+        label: t('inventory.purchasing.onOrder'),
+        text: (l) => qtyWithUnit(f, l.onOrder, l.unit),
+        cell: (context, l) => Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            figure(qtyWithUnit(f, l.onOrder, l.unit)),
+            if (l.onOrderDraft > 0)
+              Text(
+                t(
+                  'inventory.purchasing.onOrderDrafts',
+                  args: {'qty': qtyWithUnit(f, l.onOrderDraft, l.unit)},
+                ),
+                style: DashType.small.copyWith(color: c.textSecondary),
+              ),
+          ],
+        ),
+        numeric: true,
+        minWidth: Space.xxl * 4,
+      ),
+      DashColumn(
+        id: 'in_transit',
+        label: t('inventory.purchasing.inTransit'),
+        text: (l) => qtyWithUnit(f, l.inTransit, l.unit),
+        cell: (context, l) => figure(qtyWithUnit(f, l.inTransit, l.unit)),
         numeric: true,
         minWidth: Space.xxl * 4,
       ),
       DashColumn(
         id: 'suggested',
         label: t('inventory.purchasing.suggested'),
-        text: (l) => qtyWithUnit(f, l.suggestedQty, l.unit),
-        cell: (context, l) => Text(
-          dashFigure(qtyWithUnit(f, l.suggestedQty, l.unit)),
-          textDirection: TextDirection.ltr,
-          style: DashType.monoStrong.copyWith(color: c.textPrimary),
-        ),
+        text: (l) => _suggestedText(t, f, l),
+        cell: (context, l) => l.covered
+            ? Tooltip(
+                message: t('inventory.purchasing.coveredHint'),
+                child: Text(
+                  t('inventory.purchasing.nothingToOrder'),
+                  style: DashType.small.copyWith(color: c.textSecondary),
+                ),
+              )
+            : figure(_suggestedText(t, f, l), strong: true),
         numeric: true,
         minWidth: Space.xxl * 4,
       ),
     ];
   }
 
+  /// "Nothing to order", "500 kg · 10 sacks" (a pack), or the plain figure.
+  static String _suggestedText(Translator t, DashFormat f, ReorderLine l) {
+    if (l.covered) return t('inventory.purchasing.nothingToOrder');
+    final qty = qtyWithUnit(f, l.suggestedQty, l.unit);
+    final packs = l.suggestedPacks;
+    final packUnit = l.packUnit;
+    if (packs == null || packUnit == null) return qty;
+    return t(
+      'inventory.purchasing.qtyInPacks',
+      args: {'qty': qty, 'packs': f.fmtNumber(packs), 'packUnit': packUnit},
+    );
+  }
+
+  /// The group's draft: covered lines are left out; a line whose item has a
+  /// pack is ordered in packs.
+  static PurchaseOrderPrefill prefillOf(ReorderSuggestion g) =>
+      PurchaseOrderPrefill(
+        supplierId: g.supplierId,
+        branchId: g.branchId,
+        lines: [
+          for (final l in g.lines)
+            if (!l.covered && l.suggestedQty > 0)
+              if (l.packUnit != null && l.suggestedPacks != null)
+                PurchaseOrderPrefillLine(
+                  orgIngredientId: l.orgIngredientId,
+                  quantity: l.suggestedPacks!,
+                  purchaseUnit: l.packUnit,
+                )
+              else
+                PurchaseOrderPrefillLine(
+                  orgIngredientId: l.orgIngredientId,
+                  quantity: l.suggestedQty,
+                ),
+        ],
+      );
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(tProvider);
     final f = ref.watch(formatProvider);
     final async = ref.watch(reorderSuggestionsProvider(branchId));
-    final columns = _columns(t, f, context);
+    final columns = _columns(t, f, context, const {});
     // purchase_orders:create (FDASH-W2-8).
     final canCreatePo = ref.watch(
       authzProvider.select((a) => a.can(Cap.purchasingOrdersCreate)),
@@ -123,13 +243,17 @@ class ReorderTab extends ConsumerWidget {
       children: [
         for (final (i, g) in groups.indexed)
           Column(
-            key: ValueKey('reorder-group-${g.supplierId ?? 'none'}'),
+            key: ValueKey(
+              'reorder-group-${g.branchId}-${g.supplierId ?? 'none'}',
+            ),
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             spacing: Space.md,
             children: [
               DashSectionHeader(
-                title: g.supplierName ?? t('inventory.purchasing.noSupplier'),
+                title: allBranches
+                    ? '${g.branchName} · ${g.supplierName ?? t('inventory.purchasing.noSupplier')}'
+                    : g.supplierName ?? t('inventory.purchasing.noSupplier'),
                 count: g.lines.length,
                 trailing: !canCreatePo
                     ? null
@@ -140,22 +264,15 @@ class ReorderTab extends ConsumerWidget {
                         size: DashButtonSize.compact,
                         onPressed: () => showPurchaseOrderDialog(
                           context,
-                          branchId: branchId,
-                          prefill: PurchaseOrderPrefill(
-                            supplierId: g.supplierId,
-                            lines: [
-                              for (final l in g.lines)
-                                PurchaseOrderPrefillLine(
-                                  orgIngredientId: l.orgIngredientId,
-                                  quantity: l.suggestedQty,
-                                ),
-                            ],
-                          ),
+                          branchId: g.branchId,
+                          prefill: prefillOf(g),
                         ),
                       ),
               ),
               DashDataTable<ReorderLine>(
-                columns: columns,
+                columns: _columns(t, f, context, {
+                  for (final l in g.lines) l.orgIngredientId: g.branchName,
+                }),
                 rows: g.lines,
                 rowKey: (l) => l.orgIngredientId,
                 hideViewOptions: true,

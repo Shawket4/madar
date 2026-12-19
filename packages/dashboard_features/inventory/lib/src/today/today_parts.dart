@@ -351,6 +351,12 @@ class TodayLowStockSection extends ConsumerWidget {
               text: (r) => qtyWithUnit(f, r.parMin, r.unit),
             ),
             DashColumn<LowStockRow>(
+              id: 'onOrder',
+              label: t('inventory.today.onOrder'),
+              numeric: true,
+              text: (r) => qtyWithUnit(f, r.onOrder, r.unit),
+            ),
+            DashColumn<LowStockRow>(
               id: 'suggested',
               label: t('inventory.today.suggested'),
               numeric: true,
@@ -393,11 +399,14 @@ Future<void> openReorderPo(BuildContext context, LowStockRow r) async {
     branchId: r.branchId,
     prefill: PurchaseOrderPrefill(
       supplierId: r.supplierId,
+      // Already covered by open orders or transfers on the way (the netted
+      // suggestion is 0): nothing is prefilled.
       lines: [
-        PurchaseOrderPrefillLine(
-          orgIngredientId: r.orgIngredientId,
-          quantity: reorderQuantity(r.suggestedQty).toDouble(),
-        ),
+        if (r.suggestedQty > 0)
+          PurchaseOrderPrefillLine(
+            orgIngredientId: r.orgIngredientId,
+            quantity: reorderQuantity(r.suggestedQty).toDouble(),
+          ),
       ],
     ),
   );
