@@ -625,7 +625,7 @@ impl MadarCore {
                     .iter()
                     .filter(|l| !l.voided && Some(l.round_number) == u.round_number)
                     .collect();
-                // A bill line view carries its modifiers but not its note.
+                // The bill line's own words: its modifiers and its note.
                 rows = kept
                     .iter()
                     .filter(|l| !l.name.trim().is_empty())
@@ -634,7 +634,7 @@ impl MadarCore {
                         name: l.name.clone(),
                         size_label: crate::cart::real_size(l.size_label.clone()),
                         details: l.modifiers.clone(),
-                        note: None,
+                        note: l.note.clone(),
                     })
                     .collect();
                 kept.iter()
@@ -646,6 +646,8 @@ impl MadarCore {
                     .iter()
                     .find(|r| str_of(r, "id") == u.delivery_order_id)?;
                 let cart = row.get("cart")?;
+                // The sale's own note is the order's `delivery_notes` (the server
+                // writes `orders.notes` from it when the order is accepted).
                 order_note = str_of(row, "delivery_notes")
                     .and_then(|n| checkout::note_text(Some(n.as_str())));
                 // The same lines the serve split counts: a combo's parts are
@@ -666,15 +668,15 @@ impl MadarCore {
                     if s.name.trim().is_empty() {
                         continue;
                     }
+                    // The incoming order's own line words (`SnapshotLine`:
+                    // add-ons, options, `notes`).
+                    let p = crate::delivery::project_line(l);
                     rows.push(FlowLineView {
                         qty: s.qty,
                         name: s.name.clone(),
                         size_label: s.size_label.clone(),
-                        details: crate::delivery::project_line(l).modifiers,
-                        note: l
-                            .get("notes")
-                            .and_then(Value::as_str)
-                            .and_then(|n| checkout::note_text(Some(n))),
+                        details: p.modifiers,
+                        note: p.note,
                     });
                 }
                 serve
@@ -1469,6 +1471,97 @@ mod core_tests {
             "from acceptance: {}",
             u.waited_seconds
         );
+    }
+
+    /// The handover sheet names a dine-in round's lines in full: the bill
+    /// line's options AND its note (the fired line's `input.notes`, as the
+    /// kitchen chit prints it). Local rows only.
+    #[tokio::test]
+    async fn a_dine_in_rounds_rows_carry_each_lines_note() {
+        let core = shop(Some(json!({ "order_flow": true }))).await;
+        let now = core.corrected_now();
+        let fired = (now - madar_time::Duration::minutes(3)).rfc3339();
+        let ticket = "00000000-0000-0000-0000-00000000b111";
+        seed_row(
+            &core,
+            "open_ticket",
+            ticket,
+            json!({
+                "id": ticket, "branch_id": BRANCH, "status": "open", "subtotal": 9_000,
+                "opened_at": fired, "opened_by": testkit::TELLER,
+                "items": [
+                    { "id": "00000000-0000-0000-0000-00000000b201", "round_number": 1, "round_fired_at": fired,
+                      "line_total": 6_000, "voided": false,
+                      "line": { "name": "Sash Classic", "size_label": "Iced", "qty": 1,
+                                "modifiers": ["Sugar: Mazboot (1 tsp)", "Oat milk"],
+                                "input": { "quantity": 1, "notes": "no ice, glass cup" } } },
+                    { "id": "00000000-0000-0000-0000-00000000b202", "round_number": 1, "round_fired_at": fired,
+                      "line_total": 3_000, "voided": false,
+                      "line": { "name": "Karak Tea", "qty": 1, "modifiers": [], "input": { "quantity": 1 } } }
+                ],
+                "bill": { "subtotal": 9_000, "discount_amount": 0, "service_charge_amount": 0, "tax_amount": 0,
+                          "total": 9_000, "tax_rate": 0.0, "service_charge_rate": 0.0, "tax_inclusive": false }
+            }),
+        );
+        seed_row(
+            &core,
+            WIRE_TYPE,
+            "round-1",
+            json!({ "id": "round-1", "kind": "round", "step": "preparing", "started_at": fired,
+                    "open_ticket_id": ticket, "round_number": 1, "table_label": "T4" }),
+        );
+        let units = core.order_flow_units(true);
+        let u = units.iter().find(|u| u.id == "round-1").expect("the round is in the flow");
+        assert_eq!(u.kind, "round");
+        assert_eq!(u.lines.len(), 2, "{:?}", u.lines);
+        assert_eq!(u.lines[0].name, "Sash Classic");
+        assert_eq!(u.lines[0].size_label.as_deref(), Some("Iced"));
+        assert_eq!(u.lines[0].details, vec!["Sugar: Mazboot (1 tsp)", "Oat milk"]);
+        assert_eq!(u.lines[0].note.as_deref(), Some("no ice, glass cup"));
+        assert_eq!(u.lines[1].note, None, "a line without a note has none");
+    }
+
+    /// An online order's rows: each cart line's add-ons, options and note
+    /// (`SnapshotLine.notes`), and the order's note (`delivery_notes`, which the
+    /// server copies onto the sale's `notes`), as the delivery feed row has them.
+    #[tokio::test]
+    async fn an_online_orders_rows_carry_its_line_and_order_notes() {
+        let core = shop(Some(json!({ "order_flow": true }))).await;
+        let now = core.corrected_now();
+        seed_row(
+            &core,
+            "delivery",
+            "d-notes",
+            json!({
+                "id": "d-notes", "status": "preparing", "customer_name": "Omar", "delivery_ref": "D-12",
+                "delivery_notes": "  Ring twice  ",
+                "cart": { "lines": [
+                    { "menu_item_id": "00000000-0000-0000-0000-00000000c001", "item_name": "Latte",
+                      "size_label": "Large", "unit_price": 5_000, "quantity": 2, "line_total": 10_000,
+                      "notes": "extra hot",
+                      "addons": [ { "addon_item_id": "00000000-0000-0000-0000-00000000c101",
+                                    "addon_name": "Sugar: Medium", "unit_price": 0, "quantity": 1 } ],
+                      "optionals": [ { "optional_field_id": "00000000-0000-0000-0000-00000000c201",
+                                       "field_name": "Oat milk", "price": 500 } ] },
+                    { "menu_item_id": "00000000-0000-0000-0000-00000000c002", "item_name": "Cake",
+                      "unit_price": 4_000, "quantity": 1, "line_total": 4_000, "notes": null,
+                      "addons": [], "optionals": [] }
+                ] },
+                "created_at": (now - madar_time::Duration::minutes(9)).rfc3339(),
+                "accepted_at": (now - madar_time::Duration::minutes(4)).rfc3339(),
+                "preparing_at": (now - madar_time::Duration::minutes(3)).rfc3339(),
+            }),
+        );
+        let units = core.order_flow_units(true);
+        let u = units.iter().find(|u| u.delivery_order_id.as_deref() == Some("d-notes")).expect("in the flow");
+        assert_eq!(u.lines.len(), 2, "{:?}", u.lines);
+        assert_eq!(u.lines[0].name, "Latte");
+        assert_eq!(u.lines[0].qty, 2);
+        assert!(u.lines[0].details.contains(&"Sugar: Medium".to_string()), "{:?}", u.lines[0].details);
+        assert!(u.lines[0].details.contains(&"Oat milk".to_string()), "{:?}", u.lines[0].details);
+        assert_eq!(u.lines[0].note.as_deref(), Some("extra hot"));
+        assert_eq!(u.lines[1].note, None);
+        assert_eq!(u.order_note.as_deref(), Some("Ring twice"));
     }
 
     /// The receipt's tracking address is derived on the till with NO network:

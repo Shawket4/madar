@@ -92,6 +92,8 @@ pub struct _TicketLineView {
     pub round_fired_at: String,
     /// A combo line (no reward is taken on it).
     pub is_combo: bool,
+    /// The line's own note (Release D, the handover sheet).
+    pub note: Option<String>,
 }
 
 impl MadarBridge {
