@@ -352,6 +352,7 @@ class _TransfersPageState extends ConsumerState<TransfersPage>
             : t('inventory.transfers.differences'),
       'received' => t('inventory.transfers.tabReceived'),
       'charges' => t('inventory.transfers.internalCharges'),
+      'cancelled' => t('inventory.transfers.status.cancelled'),
       _ => t('inventory.transfers.tabAll'),
     };
 
@@ -523,8 +524,7 @@ class _TransfersPageState extends ConsumerState<TransfersPage>
         children: [
           DashSegmentedControl<String>(
             key: const ValueKey('transfers-status'),
-            // Cancelled is reached from All (an old link still parses).
-            value: tab == 'cancelled' ? 'all' : tab,
+            value: tab,
             semanticLabel: t('common.status'),
             options: [
               for (final s in visibleTransferTabs(sw))

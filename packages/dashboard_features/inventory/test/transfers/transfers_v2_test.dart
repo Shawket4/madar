@@ -63,7 +63,7 @@ Future<void> _tab(DashHarness h, WidgetTester tester, String value) async {
 
 void main() {
   testWidgets('the tab bar: Requests, Being prepared, In transit, Differences, '
-      'Received, All', (tester) async {
+      'Received, All, then Cancelled (decision 16b)', (tester) async {
     final s = _v2();
     await pumpTransfers(tester, server: s.server, db: s.db);
     expect(_tabs(tester), [
@@ -73,6 +73,7 @@ void main() {
       'differences',
       'received',
       'all',
+      'cancelled',
     ]);
   });
 
@@ -81,8 +82,9 @@ void main() {
   ) async {
     final s = _v2(pricing: 'cost_plus');
     await pumpTransfers(tester, server: s.server, db: s.db);
-    expect(_tabs(tester).last, 'charges');
-    expect(_tabs(tester), hasLength(7));
+    // Internal charges after All, Cancelled stays last.
+    expect(_tabs(tester).sublist(5), ['all', 'charges', 'cancelled']);
+    expect(_tabs(tester), hasLength(8));
   });
 
   testWidgets('Requests: two groups, a proposal waits for the receiver', (

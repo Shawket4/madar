@@ -66,9 +66,11 @@ const List<String> transferTabs = [
 ];
 
 /// The tab bar for [sw].
+/// Cancelled stays, last (decision 16b): current clients use it today.
 List<String> visibleTransferTabs(TransferSwitches sw) => [
   ...transferBarTabs,
   if (sw.costPlus) 'charges',
+  'cancelled',
 ];
 
 /// The direction segments (INV-TRF-006; null = "Both ways").
