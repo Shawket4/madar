@@ -79,6 +79,7 @@
 | BranchNoLocation | BRANCH_NO_LOCATION |
 | BranchOtherOrg | BRANCH_OTHER_ORG |
 | BranchStillSelling | BRANCH_STILL_SELLING |
+| BranchTagRequired | BRANCH_TAG_REQUIRED |
 | BulkMenuInvalid | BULK_MENU_INVALID |
 | BulkMenuUnsupportedVersion | BULK_MENU_UNSUPPORTED_VERSION |
 | CancelReasonRequired | CANCEL_REASON_REQUIRED |

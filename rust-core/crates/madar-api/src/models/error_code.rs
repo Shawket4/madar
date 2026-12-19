@@ -165,6 +165,8 @@ pub enum ErrorCode {
     BranchOtherOrg,
     #[serde(rename = "BRANCH_STILL_SELLING")]
     BranchStillSelling,
+    #[serde(rename = "BRANCH_TAG_REQUIRED")]
+    BranchTagRequired,
     #[serde(rename = "BULK_MENU_INVALID")]
     BulkMenuInvalid,
     #[serde(rename = "BULK_MENU_UNSUPPORTED_VERSION")]
@@ -985,6 +987,7 @@ impl std::fmt::Display for ErrorCode {
             Self::BranchNoLocation => write!(f, "BRANCH_NO_LOCATION"),
             Self::BranchOtherOrg => write!(f, "BRANCH_OTHER_ORG"),
             Self::BranchStillSelling => write!(f, "BRANCH_STILL_SELLING"),
+            Self::BranchTagRequired => write!(f, "BRANCH_TAG_REQUIRED"),
             Self::BulkMenuInvalid => write!(f, "BULK_MENU_INVALID"),
             Self::BulkMenuUnsupportedVersion => write!(f, "BULK_MENU_UNSUPPORTED_VERSION"),
             Self::CancelReasonRequired => write!(f, "CANCEL_REASON_REQUIRED"),
