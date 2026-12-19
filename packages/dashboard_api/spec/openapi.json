@@ -53307,15 +53307,21 @@
           }
         ],
         "requestBody": {
-          "description": "Optional",
+          "description": "Optional: why it is cancelled",
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CancelPurchaseOrderRequest"
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/CancelPurchaseOrderRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -53949,15 +53955,21 @@
           }
         ],
         "requestBody": {
-          "description": "Optional",
+          "description": "Optional: a note for the other quotes of the group",
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SubmitPurchaseOrderRequest"
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/SubmitPurchaseOrderRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
