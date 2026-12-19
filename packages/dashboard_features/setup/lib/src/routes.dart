@@ -3,8 +3,9 @@
 /// `/settings/bookings`, `/settings/loyalty`, `/settings/combos`,
 /// `/settings/payment-methods`, `/settings/staff-pool`,
 /// `/settings/who-serving`, `/settings/printing`, `/settings/tills`, `/settings/kitchen-stations`, `/settings/kitchen-routing`,
-/// `/settings/integrations`, `/settings/whatsapp`, and Release D2's
-/// `/settings/purchasing`, module `payables`), each inside the settings
+/// `/settings/integrations`, `/settings/whatsapp`, Release D2's
+/// `/settings/purchasing` (module `payables`) and Release D3's
+/// `/settings/accounting` (module `accounting`)), each inside the settings
 /// shell (the web's `routes/_app/settings/route.tsx` layout).
 ///
 /// Gates, as the web's route files have them: NONE at the route. The
@@ -29,6 +30,7 @@ import 'brand_appearance/appearance_page.dart';
 import 'brand_appearance/brand_page.dart';
 import 'brand_appearance/settings_shell.dart';
 import 'combo_settings/combo_settings_data.dart' show comboSettingsProvider;
+import 'accounting_settings/accounting_settings_page.dart';
 import 'purchasing_settings/purchasing_settings_page.dart';
 import 'combo_settings/combo_settings_page.dart';
 import 'delivery/delivery_data.dart';
@@ -199,6 +201,15 @@ const List<DashRoute> setupRoutes = [
     titleFallback: 'Purchasing',
     module: OrgModule.payables,
   ),
+  // Release D3: the books' start and lock dates, account mapping and the
+  // documents not posted. The page is the accounting area's.
+  DashRoute(
+    path: '/settings/accounting',
+    builder: _accountingSettings,
+    titleKey: 'nav.settingsAccounting',
+    titleFallback: 'Accounting',
+    module: OrgModule.accounting,
+  ),
 ];
 
 Widget _shell(GoRouterState s, Widget pane) =>
@@ -211,6 +222,9 @@ Widget _brand(BuildContext c, GoRouterState s) => _shell(s, const BrandPage());
 
 Widget _purchasingSettings(BuildContext c, GoRouterState s) =>
     _shell(s, const PurchasingSettingsPage());
+
+Widget _accountingSettings(BuildContext c, GoRouterState s) =>
+    _shell(s, const AccountingSettingsPage());
 
 Widget _linksQr(BuildContext c, GoRouterState s) => _shell(
   s,
