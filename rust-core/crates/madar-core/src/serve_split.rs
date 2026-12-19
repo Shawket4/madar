@@ -571,7 +571,8 @@ impl Split {
             .iter()
             .filter_map(|t| {
                 Some(ServeTipInput::new(
-                    t.amount.to_i32().ok()?,
+                    // A tip past the 32-bit range is left out, as before.
+                    i64::from(t.amount.to_i32().ok()?),
                     uuid::Uuid::parse_str(&t.person).ok()?,
                 ))
             })

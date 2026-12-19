@@ -858,7 +858,7 @@ pub(crate) fn prepare(
             continue;
         };
         let mut sd = models::StaffDrinkLine::new(id, s.note.trim().to_string());
-        sd.comp_minor = Some(Some(wire_i32(s.comp_minor, "comp_minor")?));
+        sd.comp_minor = Some(Some(wire_money(s.comp_minor, "comp_minor")?));
         sd.overspent = Some(Some(false));
         item.staff_drink = Some(Some(Box::new(sd)));
     }
@@ -1350,8 +1350,8 @@ fn combo_wire_item(l: &cart::CartLineView) -> CoreResult<models::OrderItemInput>
                 pick.optional_field_ids = Some(optional_ids);
             }
             pick.notes = p.notes.clone().map(Some);
-            pick.share = Some(Some(wire_i32(p.share_minor, "share")?));
-            pick.surcharge = Some(Some(wire_i32(p.qty * p.surcharge_minor, "surcharge")?));
+            pick.share = Some(Some(wire_money(p.share_minor, "share")?));
+            pick.surcharge = Some(Some(wire_money(p.qty * p.surcharge_minor, "surcharge")?));
             picks.push(pick);
         }
     }

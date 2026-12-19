@@ -1031,6 +1031,11 @@ pub(crate) fn remember_login_open_till(
     }
 }
 
+/// A COUNT for an `i32` view field (a quantity), saturated rather than wrapped.
+pub(crate) fn saturating_i32(v: i64) -> i32 {
+    i32::try_from(v).unwrap_or(if v < 0 { i32::MIN } else { i32::MAX })
+}
+
 /// Sign-in's answer as a prefill, while it is fresh: the person's till open on
 /// another device is `open_elsewhere`; open on THIS device it resumes the local
 /// record (sign-in does not carry the opening cash, so only a till this device

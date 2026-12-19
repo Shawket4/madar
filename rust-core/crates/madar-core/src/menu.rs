@@ -287,7 +287,7 @@ struct FullItem {
     description_translations: Value,
     #[serde(default)]
     category_id: Option<uuid::Uuid>,
-    base_price: i32,
+    base_price: i64,
     #[serde(default)]
     image_url: Option<String>,
     is_active: bool,
@@ -352,7 +352,7 @@ struct FullRecipe {
 struct FullSize {
     id: uuid::Uuid,
     label: String,
-    price_override: i32,
+    price_override: i64,
     is_active: bool,
 }
 
@@ -376,7 +376,7 @@ struct FullOptional {
     name: String,
     #[serde(default)]
     name_translations: Value,
-    price: i32,
+    price: i64,
     is_active: bool,
     #[serde(default)]
     ingredient_name: Option<String>,
@@ -400,7 +400,7 @@ struct FullAddon {
     #[serde(default)]
     name_translations: Value,
     addon_type: String,
-    default_price: i32,
+    default_price: i64,
     is_active: bool,
     #[serde(default)]
     ingredients: Vec<FullAddonIngredient>,
