@@ -3,6 +3,9 @@
 /// `/inventory/transfers`, `/inventory/settings`) with the web's capabilities
 /// (any-of, from the generated nav: `nav.ts:164-170`) and module (`pos`).
 ///
+/// Release D2 (the `payables` module, S8): `/inventory/payables` and
+/// `/reports/purchasing`, whose pages live in this package (`src/payables/`).
+///
 /// The legacy paths (`/inventory`, `/inventory/items`, `/inventory/reports`)
 /// are the shell's redirects (INV-ALL-007).
 library;
@@ -14,6 +17,8 @@ import 'package:go_router/go_router.dart';
 import 'counts/counts_page.dart';
 import 'ingredients/ingredients_page.dart';
 import 'inv_settings/inventory_settings_page.dart';
+import 'payables/payables_page.dart';
+import 'payables/reports/purchasing_reports_page.dart';
 import 'purchasing/purchasing_data.dart';
 import 'purchasing/purchasing_page.dart';
 import 'shared/inventory_data.dart';
@@ -41,6 +46,12 @@ Widget _transfers(BuildContext context, GoRouterState state) =>
 
 Widget _settings(BuildContext context, GoRouterState state) =>
     const InventorySettingsPage();
+
+Widget _payables(BuildContext context, GoRouterState state) =>
+    const PayablesPage();
+
+Widget _purchasingReports(BuildContext context, GoRouterState state) =>
+    const PurchasingReportsPage();
 
 const List<DashRoute> inventoryRoutes = [
   DashRoute(
@@ -105,6 +116,26 @@ const List<DashRoute> inventoryRoutes = [
     caps: [Cap.inventoryAdjust],
     module: OrgModule.pos,
     prefetch: _prefetchSettings,
+  ),
+  DashRoute(
+    path: '/inventory/payables',
+    builder: _payables,
+    titleKey: 'nav.invPayables',
+    titleFallback: 'Payables',
+    caps: [
+      Cap.purchasingBillsRead,
+      Cap.purchasingPaymentsRead,
+      Cap.purchasingStatementsRead,
+    ],
+    module: OrgModule.payables,
+  ),
+  DashRoute(
+    path: '/reports/purchasing',
+    builder: _purchasingReports,
+    titleKey: 'nav.reportsPurchasing',
+    titleFallback: 'Purchasing',
+    caps: [Cap.purchasingOrdersRead, Cap.purchasingBillsRead],
+    module: OrgModule.payables,
   ),
 ];
 

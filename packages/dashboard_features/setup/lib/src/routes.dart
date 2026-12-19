@@ -3,7 +3,8 @@
 /// `/settings/bookings`, `/settings/loyalty`, `/settings/combos`,
 /// `/settings/payment-methods`, `/settings/staff-pool`,
 /// `/settings/who-serving`, `/settings/printing`, `/settings/tills`, `/settings/kitchen-stations`, `/settings/kitchen-routing`,
-/// `/settings/integrations`, `/settings/whatsapp`), each inside the settings
+/// `/settings/integrations`, `/settings/whatsapp`, and Release D2's
+/// `/settings/purchasing`, module `payables`), each inside the settings
 /// shell (the web's `routes/_app/settings/route.tsx` layout).
 ///
 /// Gates, as the web's route files have them: NONE at the route. The
@@ -28,6 +29,7 @@ import 'brand_appearance/appearance_page.dart';
 import 'brand_appearance/brand_page.dart';
 import 'brand_appearance/settings_shell.dart';
 import 'combo_settings/combo_settings_data.dart' show comboSettingsProvider;
+import 'purchasing_settings/purchasing_settings_page.dart';
 import 'combo_settings/combo_settings_page.dart';
 import 'delivery/delivery_data.dart';
 import 'delivery/delivery_settings_page.dart';
@@ -188,6 +190,15 @@ const List<DashRoute> setupRoutes = [
     titleFallback: 'WhatsApp',
     prefetch: prefetchWhatsapp,
   ),
+  // Release D2: PO approval and supplier bill rules (S9–S12). The page is the
+  // payables area's; no route caps, as for every pane here (it refuses itself).
+  DashRoute(
+    path: '/settings/purchasing',
+    builder: _purchasingSettings,
+    titleKey: 'nav.settingsPurchasing',
+    titleFallback: 'Purchasing',
+    module: OrgModule.payables,
+  ),
 ];
 
 Widget _shell(GoRouterState s, Widget pane) =>
@@ -197,6 +208,9 @@ Widget _appearance(BuildContext c, GoRouterState s) =>
     _shell(s, const AppearancePage());
 
 Widget _brand(BuildContext c, GoRouterState s) => _shell(s, const BrandPage());
+
+Widget _purchasingSettings(BuildContext c, GoRouterState s) =>
+    _shell(s, const PurchasingSettingsPage());
 
 Widget _linksQr(BuildContext c, GoRouterState s) => _shell(
   s,
