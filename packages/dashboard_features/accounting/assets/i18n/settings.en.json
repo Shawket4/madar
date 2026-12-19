@@ -4,47 +4,39 @@
       "desc": "Every account the books use, grouped by type. Archive an account you no longer need; delete only one that was never used.",
       "new": "New account",
       "showArchived": "Show archived",
-      "empty": "There are no accounts yet.",
       "newTitle": "New account",
       "editTitle": "Edit account",
       "nameEn": "Name (English)",
       "nameAr": "Name (Arabic)",
       "subtype": "Kind",
       "subtypeLocked": "This account has entries, so its kind cannot change.",
-      "typeFollows": "The account type follows the kind you choose.",
+      "typeFollowsKind": "The account type follows the kind you choose.",
       "created": "Account added",
       "saved": "Account saved",
       "archivedToast": "Account archived",
       "restoredToast": "Account restored",
       "deletedToast": "Account deleted",
-      "deleteTitle": "Delete this account?",
-      "deleteBody": "{{name}} will be removed from the chart. This cannot be undone.",
+      "deleteTitleNamed": "Delete this account?",
+      "deleteBodyChart": "{{name}} will be removed from the chart. This cannot be undone.",
       "delete": "Delete",
       "edit": "Edit",
       "archive": "Archive",
       "unarchive": "Restore",
-      "archivedBadge": "Archived",
-      "used": "Has entries",
-      "mappedTo": "Mapped: {{roles}}"
+      "archivedBadge": "Archived"
     },
     "entry": {
       "newTitle": "New journal entry",
-      "editTitle": "Edit journal entry",
       "hint": "Every line is a debit or a credit. The entry can be posted when the two sides are equal.",
       "kind": "Kind",
       "openingHint": "An opening balance is dated the day before the books start.",
       "lines": "Lines",
-      "addLine": "Add a line",
-      "removeLine": "Remove this line",
       "noBranch": "No branch",
       "noSupplier": "No supplier",
-      "label": "Line note",
       "outOfBalance": "Out of balance by {{amount}}",
       "balanced": "Balanced",
       "saveDraft": "Save draft",
       "post": "Post",
       "noPostCap": "You can save a draft. Posting needs the permission to post entries.",
-      "posted": "Entry posted",
       "savedDraft": "Draft saved"
     },
     "settings": {
@@ -52,9 +44,7 @@
       "notSetUp": "The other settings appear once the books have a start date.",
       "startTitle": "Start the books",
       "startExplainer": "Pick the date the books start from. Madar posts every sale, purchase, stock movement and payment from that date on, automatically. Anything before it is covered by one opening balance entry that you write yourself.",
-      "startDate": "Start date",
       "startButton": "Start the books",
-      "started": "The books are started",
       "saved": "Settings saved",
       "booksTitle": "Books",
       "startNote": "Documents before this date are never posted.",
@@ -77,17 +67,15 @@
         "12": "December"
       },
       "posterTitle": "Posting",
-      "lastRun": "Last run: {{when}}",
-      "never": "never",
+      "lastRunAt": "Last run: {{when}}",
       "notPostedYet": "Nothing has been posted yet.",
-      "entriesCount": "{{count}} entries in the books",
-      "lastError": "Last problem: {{error}}",
+      "entriesInBooks": "{{count}} entries in the books",
+      "lastProblem": "Last problem: {{error}}",
       "runResult": "{{posted}} entries posted, {{unposted}} documents not posted.",
       "postNow": "Post now"
     },
     "mapping": {
       "title": "Account mapping",
-      "desc": "Which account each kind of posting uses. A row left on its default uses the standard account.",
       "save": "Save mapping",
       "saved": "Mapping saved",
       "family": {
@@ -101,13 +89,12 @@
       "required": "Required",
       "requiredMissing": "Needs an account",
       "pick": "Choose an account",
-      "useDefault": "Default: {{name}}",
+      "useDefaultNamed": "Default: {{name}}",
       "useDefaultNone": "No default",
-      "defaultHint": "Default: {{name}}"
+      "defaultNamedHint": "Default: {{name}}"
     },
     "unposted": {
       "title": "Not posted",
-      "desc": "Documents the books could not post yet. Fix the cause, then post them again.",
       "none": "Everything is posted.",
       "mappingMissing": "No account is mapped for {{what}}.",
       "accountArchived": "The account mapped for {{what}} is archived.",
@@ -115,14 +102,12 @@
       "postAll": "Post all again",
       "postAgain": "Post again",
       "openMapping": "Open the mapping",
-      "attempts": "Tried {{count}} times"
+      "attemptsTried": "Tried {{count}} times"
     },
     "payMethods": {
-      "safe_cash": "Safe cash",
       "bank_transfer": "Bank transfer",
       "instapay": "InstaPay",
-      "cheque": "Cheque",
-      "wallet": "Wallet"
+      "cheque": "Cheque"
     }
   }
 }

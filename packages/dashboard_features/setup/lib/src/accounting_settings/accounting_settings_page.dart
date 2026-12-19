@@ -391,7 +391,7 @@ class _BooksCard extends ConsumerWidget {
             children: [
               Text(
                 t(
-                  'accounting.settings.lastRun',
+                  'accounting.settings.lastRunAt',
                   args: {
                     'when': s.lastRunAt == null
                         ? t('accounting.settings.never')
@@ -411,7 +411,7 @@ class _BooksCard extends ConsumerWidget {
               ),
               Text(
                 t(
-                  'accounting.settings.entriesCount',
+                  'accounting.settings.entriesInBooks',
                   args: {'count': f.fmtNumber(s.entriesCount)},
                 ),
                 style: DashType.body.copyWith(color: c.textSecondary),
@@ -419,7 +419,7 @@ class _BooksCard extends ConsumerWidget {
               if (s.lastError != null && s.lastError!.isNotEmpty)
                 Text(
                   t(
-                    'accounting.settings.lastError',
+                    'accounting.settings.lastProblem',
                     args: {'error': s.lastError},
                   ),
                   key: const ValueKey('as-last-error'),
@@ -730,7 +730,7 @@ class _MappingRowTile extends ConsumerWidget {
                 label: def == null
                     ? t('accounting.mapping.useDefaultNone')
                     : t(
-                        'accounting.mapping.useDefault',
+                        'accounting.mapping.useDefaultNamed',
                         args: {'name': _accountLabel(def)},
                       ),
               ),
@@ -751,7 +751,7 @@ class _MappingRowTile extends ConsumerWidget {
           if (def != null)
             Text(
               t(
-                'accounting.mapping.defaultHint',
+                'accounting.mapping.defaultNamedHint',
                 args: {'name': _accountLabel(def)},
               ),
               style: DashType.small.copyWith(color: c.textMuted),
@@ -985,7 +985,7 @@ class _UnpostedRow extends ConsumerWidget {
             style: DashType.body.copyWith(color: c.textPrimary),
           ),
           Text(
-            t('accounting.unposted.attempts', args: {'count': doc.attempts}),
+            t('accounting.unposted.attemptsTried', args: {'count': doc.attempts}),
             style: DashType.small.copyWith(color: c.textMuted),
           ),
           if (canEdit || reason.targetKey != null)

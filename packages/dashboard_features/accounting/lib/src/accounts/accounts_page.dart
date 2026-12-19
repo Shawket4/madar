@@ -195,9 +195,9 @@ class AccountRow extends ConsumerWidget {
     }
     final ok = await showDashConfirm(
       context,
-      title: t('accounting.accounts.deleteTitle'),
+      title: t('accounting.accounts.deleteTitleNamed'),
       description: t(
-        'accounting.accounts.deleteBody',
+        'accounting.accounts.deleteBodyChart',
         args: {'name': '${account.code} ${account.name}'},
       ),
       confirmLabel: t('accounting.accounts.delete'),

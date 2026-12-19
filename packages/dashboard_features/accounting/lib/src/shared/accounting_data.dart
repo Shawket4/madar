@@ -52,6 +52,12 @@ NotifierProvider<Cell<T>, T> cellProvider<T>(T init) =>
 
 // ── Settings and chart ─────────────────────────────────────────────────────
 
+/// One `AttemptKeys` for the accounting writes: Save again after an answer
+/// that never came reuses the same `client_ref`.
+final accountingAttemptKeysProvider = Provider<AttemptKeys>(
+  (ref) => AttemptKeys(),
+);
+
 /// `GET /accounting/orgs/{org_id}/settings` (getAccountingSettings): the
 /// start and lock dates, how far the books are posted, the not-posted count.
 final accountingSettingsProvider = FutureProvider.autoDispose
