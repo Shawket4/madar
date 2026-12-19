@@ -88,7 +88,8 @@ int totalCredit(Iterable<EntryLine> lines) =>
     lines.fold(0, (s, l) => s + l.creditAmount);
 
 /// Debit minus credit: positive when the debits are ahead.
-int imbalance(Iterable<EntryLine> lines) => totalDebit(lines) - totalCredit(lines);
+int imbalance(Iterable<EntryLine> lines) =>
+    totalDebit(lines) - totalCredit(lines);
 
 /// The lines that will be sent: the blank ones dropped.
 List<EntryLine> sendable(Iterable<EntryLine> lines) => [

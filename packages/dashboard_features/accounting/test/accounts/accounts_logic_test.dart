@@ -14,13 +14,15 @@ void main() {
       (code: '1110', type: 'asset'),
       (code: '4110', type: 'income'),
     ];
-    final g = groupByType<_A>(rows, typeOf: (a) => a.type, codeOf: (a) => a.code);
-    expect([for (final x in g) x.type], [
-      'asset',
-      'liability',
-      'income',
-      'expense',
-    ]);
+    final g = groupByType<_A>(
+      rows,
+      typeOf: (a) => a.type,
+      codeOf: (a) => a.code,
+    );
+    expect(
+      [for (final x in g) x.type],
+      ['asset', 'liability', 'income', 'expense'],
+    );
     expect([for (final a in g.first.items) a.code], ['1110', '1120']);
   });
 
@@ -46,10 +48,7 @@ void main() {
   });
 
   test('delete: used first, then mapped, else allowed', () {
-    expect(
-      deleteBlocker(used: true, mappedRoles: ['ap']),
-      'ACC_ACCOUNT_USED',
-    );
+    expect(deleteBlocker(used: true, mappedRoles: ['ap']), 'ACC_ACCOUNT_USED');
     expect(
       deleteBlocker(used: false, mappedRoles: ['ap']),
       'ACC_ACCOUNT_MAPPED',
@@ -73,7 +72,10 @@ void main() {
     expect(ok.copyWith(code: ' ').valid, isFalse);
     expect(ok.copyWith(nameAr: '').valid, isFalse);
     expect(ok.copyWith(subtype: 'bogus').valid, isFalse);
-    expect(const AccountForm(code: '1', nameEn: 'a', nameAr: 'b').valid, isFalse);
+    expect(
+      const AccountForm(code: '1', nameEn: 'a', nameAr: 'b').valid,
+      isFalse,
+    );
   });
 
   test('a negative signed balance is abnormal', () {

@@ -27,29 +27,86 @@ const List<(String, String, String, String, String)> _chart = [
   ('1110', 'till_cash', 'Cash in tills', 'النقدية بالأدراج', 'cash'),
   ('1120', 'safe_cash', 'Cash in safe', 'النقدية بالخزنة', 'cash'),
   ('1130', 'bank', 'Bank', 'البنك', 'bank'),
-  ('1140', 'card_clearing', 'Card payments clearing', 'حساب وسيط مدفوعات البطاقات', 'clearing'),
+  (
+    '1140',
+    'card_clearing',
+    'Card payments clearing',
+    'حساب وسيط مدفوعات البطاقات',
+    'clearing',
+  ),
   ('1310', 'inventory', 'Inventory', 'المخزون', 'inventory'),
-  ('1410', 'vat_input', 'VAT input', 'ضريبة القيمة المضافة على المشتريات', 'vat_input'),
-  ('2110', 'ap', 'Accounts payable (suppliers)', 'الموردون (ذمم دائنة)', 'payable'),
-  ('2210', 'vat_output', 'VAT output', 'ضريبة القيمة المضافة على المبيعات', 'vat_output'),
+  (
+    '1410',
+    'vat_input',
+    'VAT input',
+    'ضريبة القيمة المضافة على المشتريات',
+    'vat_input',
+  ),
+  (
+    '2110',
+    'ap',
+    'Accounts payable (suppliers)',
+    'الموردون (ذمم دائنة)',
+    'payable',
+  ),
+  (
+    '2210',
+    'vat_output',
+    'VAT output',
+    'ضريبة القيمة المضافة على المبيعات',
+    'vat_output',
+  ),
   ('3110', 'capital', "Owner's capital", 'رأس المال', 'equity'),
-  ('3210', 'retained_earnings', 'Retained earnings', 'الأرباح المحتجزة', 'retained_earnings'),
+  (
+    '3210',
+    'retained_earnings',
+    'Retained earnings',
+    'الأرباح المحتجزة',
+    'retained_earnings',
+  ),
   ('4110', 'sales', 'Sales', 'المبيعات', 'sales'),
   ('4120', 'discounts', 'Discounts given', 'الخصومات الممنوحة', 'contra_sales'),
   ('4910', 'other_income', 'Other income', 'إيرادات أخرى', 'other_income'),
-  ('5110', 'cogs', 'Cost of goods sold', 'تكلفة البضاعة المباعة', 'cost_of_sales'),
+  (
+    '5110',
+    'cogs',
+    'Cost of goods sold',
+    'تكلفة البضاعة المباعة',
+    'cost_of_sales',
+  ),
   ('5210', 'waste', 'Waste', 'الهالك', 'cost_of_sales'),
-  ('6110', 'salaries', 'Salaries and wages', 'الرواتب والأجور', 'operating_expense'),
+  (
+    '6110',
+    'salaries',
+    'Salaries and wages',
+    'الرواتب والأجور',
+    'operating_expense',
+  ),
   ('6210', 'rent', 'Rent', 'الإيجار', 'operating_expense'),
   ('6310', 'utilities', 'Utilities', 'المرافق', 'operating_expense'),
   ('6410', 'marketing', 'Marketing', 'التسويق', 'operating_expense'),
-  ('7110', 'cash_over_short', 'Cash over and short', 'عجز وزيادة النقدية', 'other_expense'),
+  (
+    '7110',
+    'cash_over_short',
+    'Cash over and short',
+    'عجز وزيادة النقدية',
+    'other_expense',
+  ),
 ];
 
 String _typeOf(String subtype) => switch (subtype) {
-  'cash' || 'bank' || 'clearing' || 'receivable' || 'inventory' || 'vat_input' ||
-  'current_asset' || 'fixed_asset' => 'asset',
-  'payable' || 'grni' || 'vat_output' || 'current_liability' ||
+  'cash' ||
+  'bank' ||
+  'clearing' ||
+  'receivable' ||
+  'inventory' ||
+  'vat_input' ||
+  'current_asset' ||
+  'fixed_asset' => 'asset',
+  'payable' ||
+  'grni' ||
+  'vat_output' ||
+  'current_liability' ||
   'long_term_liability' => 'liability',
   'equity' || 'retained_earnings' || 'opening_balance' => 'equity',
   'sales' || 'contra_sales' || 'other_income' => 'income',
@@ -59,7 +116,14 @@ String _typeOf(String subtype) => switch (subtype) {
 bool _debitNormal(String type) => type == 'asset' || type == 'expense';
 
 class _Acc {
-  _Acc(this.id, this.code, this.templateKey, this.nameEn, this.nameAr, this.subtype);
+  _Acc(
+    this.id,
+    this.code,
+    this.templateKey,
+    this.nameEn,
+    this.nameAr,
+    this.subtype,
+  );
 
   final String id;
   String code;
@@ -88,7 +152,6 @@ class _Entry {
     required this.kind,
     required this.status,
     required this.lines,
-    this.number,
     this.sourceType,
     this.sourceRef,
     this.branch,
@@ -120,44 +183,70 @@ class _Entry {
 class _Books {
   _Books(this.db) {
     final now = db.clock.now;
-    String day(int back) => _ymd(DateTime.utc(now.year, now.month, now.day - back));
+    String day(int back) =>
+        _ymd(DateTime.utc(now.year, now.month, now.day - back));
     today = day(0);
     postedThrough = day(1);
     for (final c in _chart) {
-      accounts.add(_Acc(AccountingIds.account(c.$1), c.$1, c.$2, c.$3, c.$4, c.$5));
+      accounts.add(
+        _Acc(AccountingIds.account(c.$1), c.$1, c.$2, c.$3, c.$4, c.$5),
+      );
     }
     final h = AccountingIds.heliopolis;
     final m = AccountingIds.maadi;
-    _add('2025-11-30', 'opening', 'posted', [
-      _Line('1130', 80000_00, 0),
-      _Line('1310', 20000_00, 0),
-      _Line('3110', 0, 100000_00),
-    ], memo: 'Opening balances', sourceType: 'manual');
+    _add(
+      '2025-11-30',
+      'opening',
+      'posted',
+      [
+        _Line('1130', 80000_00, 0),
+        _Line('1310', 20000_00, 0),
+        _Line('3110', 0, 100000_00),
+      ],
+      memo: 'Opening balances',
+      sourceType: 'manual',
+    );
     _day('2025-12-15', 60000_00, h, 'Dec');
     for (var i = 0; i < 5; i++) {
       _day(day(5 - i), 4560_00 + i * 500_00, h, null);
     }
     _day(day(1), 2100_00, m, null);
-    _add(day(4), 'manual', 'posted', [
-      _Line('6210', 12000_00, 0, branch: h),
-      _Line('1130', 0, 12000_00),
-    ], memo: 'October rent', sourceType: 'manual');
-    final marketing = _add(day(3), 'manual', 'posted', [
-      _Line('6410', 800_00, 0),
-      _Line('1130', 0, 800_00),
-    ], memo: 'Flyers', sourceType: 'manual');
-    final back = _add(day(2), 'reversal', 'posted', [
-      _Line('1130', 800_00, 0),
-      _Line('6410', 0, 800_00),
-    ], memo: 'Wrong month', sourceType: 'manual');
+    _add(
+      day(4),
+      'manual',
+      'posted',
+      [_Line('6210', 12000_00, 0, branch: h), _Line('1130', 0, 12000_00)],
+      memo: 'October rent',
+      sourceType: 'manual',
+    );
+    final marketing = _add(
+      day(3),
+      'manual',
+      'posted',
+      [_Line('6410', 800_00, 0), _Line('1130', 0, 800_00)],
+      memo: 'Flyers',
+      sourceType: 'manual',
+    );
+    final back = _add(
+      day(2),
+      'reversal',
+      'posted',
+      [_Line('1130', 800_00, 0), _Line('6410', 0, 800_00)],
+      memo: 'Wrong month',
+      sourceType: 'manual',
+    );
     back.reversesId = marketing.id;
     marketing
       ..reversedById = back.id
       ..status = 'reversed';
-    _add(day(1), 'manual', 'draft', [
-      _Line('6310', 1500_00, 0),
-      _Line('1130', 0, 1500_00),
-    ], memo: 'Electricity', sourceType: 'manual');
+    _add(
+      day(1),
+      'manual',
+      'draft',
+      [_Line('6310', 1500_00, 0), _Line('1130', 0, 1500_00)],
+      memo: 'Electricity',
+      sourceType: 'manual',
+    );
   }
 
   final MockDb db;
@@ -187,9 +276,8 @@ class _Books {
   static String _ymd(DateTime d) =>
       '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
-  static const Map<String, String> branchNames = {};
-
-  String branchName(String id) => id == AccountingIds.maadi ? 'Maadi' : 'Heliopolis';
+  String branchName(String id) =>
+      id == AccountingIds.maadi ? 'Maadi' : 'Heliopolis';
 
   _Acc byCode(String code) => accounts.firstWhere((a) => a.code == code);
   _Acc? byId(String id) => accounts.where((a) => a.id == id).firstOrNull;
@@ -299,7 +387,11 @@ class _Books {
       _debitNormal(a.type) ? debitMinusCredit : -debitMinusCredit;
 
   String dayBefore(String d) {
-    final p = DateTime.utc(int.parse(d.substring(0, 4)), int.parse(d.substring(5, 7)), int.parse(d.substring(8, 10)));
+    final p = DateTime.utc(
+      int.parse(d.substring(0, 4)),
+      int.parse(d.substring(5, 7)),
+      int.parse(d.substring(8, 10)),
+    );
     return _ymd(p.subtract(const Duration(days: 1)));
   }
 
@@ -325,11 +417,18 @@ class _Books {
           oe += n;
       }
     }
-    return (netSales: sales, cos: cos, opex: opex, otherIncome: oi, otherExpense: oe);
+    return (
+      netSales: sales,
+      cos: cos,
+      opex: opex,
+      otherIncome: oi,
+      otherExpense: oe,
+    );
   }
 
-  int profit(({int netSales, int cos, int opex, int otherIncome, int otherExpense}) p) =>
-      p.netSales - p.cos - p.opex + p.otherIncome - p.otherExpense;
+  int profit(
+    ({int netSales, int cos, int opex, int otherIncome, int otherExpense}) p,
+  ) => p.netSales - p.cos - p.opex + p.otherIncome - p.otherExpense;
 
   // ── JSON views ──────────────────────────────────────────────────────────
 
@@ -414,7 +513,9 @@ class _Books {
       'reversed_by_id': e.reversedById,
       'reversed_by_ref': refOf(e.reversedById),
       'total': e.total,
-      'lines': withLines ? [for (var i = 0; i < e.lines.length; i++) lineJson(e, i)] : <Object?>[],
+      'lines': withLines
+          ? [for (var i = 0; i < e.lines.length; i++) lineJson(e, i)]
+          : <Object?>[],
       'created_at': e.createdAt,
       'created_by': 'mock',
       'created_by_name': 'Omar Said',
@@ -434,10 +535,13 @@ void registerAccountingRoutes(MockServer server, MockDb db) {
 
   void read(MockRequest req) => req.requireCap('accounting.read');
   void reports(MockRequest req) => req.requireCap('accounting.reports.read');
-  void settingsEdit(MockRequest req) => req.requireCap('accounting.settings.edit');
+  void settingsEdit(MockRequest req) =>
+      req.requireCap('accounting.settings.edit');
 
   Never coded(int status, String words, String code, [Object? vars]) =>
-      throw MockHttpError(MockResponse.error(status, words, code: code, vars: vars));
+      throw MockHttpError(
+        MockResponse.error(status, words, code: code, vars: vars),
+      );
 
   server.on('GET', '$org/settings', (req) {
     read(req);
@@ -477,7 +581,14 @@ void registerAccountingRoutes(MockServer server, MockDb db) {
     if (b.accounts.any((a) => a.code == code)) {
       coded(409, 'Code taken', 'ACC_CODE_TAKEN');
     }
-    final a = _Acc(b.newId(), code, null, j['name_en']! as String, j['name_ar']! as String, j['subtype']! as String);
+    final a = _Acc(
+      b.newId(),
+      code,
+      null,
+      j['name_en']! as String,
+      j['name_ar']! as String,
+      j['subtype']! as String,
+    );
     b.accounts.add(a);
     return MockResponse.created(b.accountJson(a));
   });
@@ -557,7 +668,9 @@ void registerAccountingRoutes(MockServer server, MockDb db) {
 
   server.on('PUT', '$org/mapping', (req) {
     settingsEdit(req);
-    for (final r in (req.json['rows'] as List? ?? const []).cast<Map<String, Object?>>()) {
+    for (final r
+        in (req.json['rows'] as List? ?? const [])
+            .cast<Map<String, Object?>>()) {
       final key = (r['role']! as String, r['ref']! as String);
       final id = r['account_id'] as String?;
       if (id == null) {
@@ -567,7 +680,10 @@ void registerAccountingRoutes(MockServer server, MockDb db) {
       final a = b.byId(id);
       if (a == null) req.notFound('Account not found');
       if (!(allowedBy[key.$1] ?? const <String>[]).contains(a.subtype)) {
-        coded(400, 'Account kind does not fit', 'ACC_MAPPING_TYPE', {'role': key.$1, 'ref': key.$2});
+        coded(400, 'Account kind does not fit', 'ACC_MAPPING_TYPE', {
+          'role': key.$1,
+          'ref': key.$2,
+        });
       }
       if (!a.active) coded(409, 'Archived', 'ACC_ACCOUNT_ARCHIVED');
       b.mapping[key] = a.code;
@@ -582,35 +698,47 @@ void registerAccountingRoutes(MockServer server, MockDb db) {
     final from = req.q('from'), to = req.q('to');
     final q = req.q('q')?.toLowerCase();
     final account = req.q('account_id');
-    final rows = [
-      for (final e in b.entries)
-        if ((from == null || e.date.compareTo(from) >= 0) &&
-            (to == null || e.date.compareTo(to) <= 0) &&
-            (req.q('source_type') == null || e.sourceType == req.q('source_type')) &&
-            (req.q('kind') == null || e.kind == req.q('kind')) &&
-            (req.q('status') == null || e.status == req.q('status')) &&
-            (req.q('branch_id') == null ||
-                e.branch == req.q('branch_id') ||
-                e.lines.any((l) => l.branch == req.q('branch_id'))) &&
-            (account == null || e.lines.any((l) => b.byCode(l.code).id == account)) &&
-            (q == null ||
-                '${e.ref ?? ''} ${e.memo ?? ''} ${e.sourceRef ?? ''}'.toLowerCase().contains(q)))
-          e,
-    ]..sort((x, y) {
-        final c = y.date.compareTo(x.date);
-        return c != 0 ? c : (y.number ?? 1 << 30).compareTo(x.number ?? 1 << 30);
-      });
+    final rows =
+        [
+          for (final e in b.entries)
+            if ((from == null || e.date.compareTo(from) >= 0) &&
+                (to == null || e.date.compareTo(to) <= 0) &&
+                (req.q('source_type') == null ||
+                    e.sourceType == req.q('source_type')) &&
+                (req.q('kind') == null || e.kind == req.q('kind')) &&
+                (req.q('status') == null || e.status == req.q('status')) &&
+                (req.q('branch_id') == null ||
+                    e.branch == req.q('branch_id') ||
+                    e.lines.any((l) => l.branch == req.q('branch_id'))) &&
+                (account == null ||
+                    e.lines.any((l) => b.byCode(l.code).id == account)) &&
+                (q == null ||
+                    '${e.ref ?? ''} ${e.memo ?? ''} ${e.sourceRef ?? ''}'
+                        .toLowerCase()
+                        .contains(q)))
+              e,
+        ]..sort((x, y) {
+          final c = y.date.compareTo(x.date);
+          return c != 0
+              ? c
+              : (y.number ?? 1 << 30).compareTo(x.number ?? 1 << 30);
+        });
     final limit = (req.qInt('limit') ?? 50).clamp(1, 500);
     final offset = req.qInt('offset') ?? 0;
     return MockResponse.ok({
       'items': [
-        for (final e in rows.skip(offset).take(limit)) b.entryJson(e, withLines: false),
+        for (final e in rows.skip(offset).take(limit))
+          b.entryJson(e, withLines: false),
       ],
       'total': rows.length,
     });
   });
 
-  List<_Line> parseLines(MockRequest req, List<Object?> raw, {required bool posting}) {
+  List<_Line> parseLines(
+    MockRequest req,
+    List<Object?> raw, {
+    required bool posting,
+  }) {
     final lines = <_Line>[];
     for (final r in raw.cast<Map<String, Object?>>()) {
       final d = (r['debit'] as num?)?.toInt() ?? 0;
@@ -620,19 +748,32 @@ void registerAccountingRoutes(MockServer server, MockDb db) {
       final a = b.byId(r['account_id']! as String);
       if (a == null) req.notFound('Account not found');
       if (!a.active) coded(409, 'Archived', 'ACC_ACCOUNT_ARCHIVED');
-      lines.add(_Line(a.code, d, c, branch: r['branch_id'] as String?, label: r['label'] as String?));
+      lines.add(
+        _Line(
+          a.code,
+          d,
+          c,
+          branch: r['branch_id'] as String?,
+          label: r['label'] as String?,
+        ),
+      );
     }
     if (lines.length < 2) coded(400, 'Needs two lines', 'ACC_ENTRY_EMPTY');
     final debit = lines.fold(0, (n, l) => n + l.debit);
     final credit = lines.fold(0, (n, l) => n + l.credit);
     if (posting && debit != credit) {
-      coded(400, 'Unbalanced', 'ACC_UNBALANCED', {'debit': debit, 'credit': credit});
+      coded(400, 'Unbalanced', 'ACC_UNBALANCED', {
+        'debit': debit,
+        'credit': credit,
+      });
     }
     return lines;
   }
 
   void checkDate(String date) {
-    if (b.startDate != null && date.compareTo(b.startDate!) < 0 && date.compareTo(b.dayBefore(b.startDate!)) < 0) {
+    if (b.startDate != null &&
+        date.compareTo(b.startDate!) < 0 &&
+        date.compareTo(b.dayBefore(b.startDate!)) < 0) {
       coded(400, 'Before start', 'ACC_BEFORE_START');
     }
     final lock = b.lockDate;
@@ -645,7 +786,10 @@ void registerAccountingRoutes(MockServer server, MockDb db) {
     final debit = e.lines.fold(0, (n, l) => n + l.debit);
     final credit = e.lines.fold(0, (n, l) => n + l.credit);
     if (debit != credit) {
-      coded(400, 'Unbalanced', 'ACC_UNBALANCED', {'debit': debit, 'credit': credit});
+      coded(400, 'Unbalanced', 'ACC_UNBALANCED', {
+        'debit': debit,
+        'credit': credit,
+      });
     }
     checkDate(e.date);
     e
@@ -662,7 +806,11 @@ void registerAccountingRoutes(MockServer server, MockDb db) {
     if (b.startDate == null) coded(409, 'Not set up', 'ACC_NOT_SET_UP');
     final date = j['date']! as String;
     checkDate(date);
-    final lines = parseLines(req, (j['lines'] as List?) ?? const [], posting: wantsPost);
+    final lines = parseLines(
+      req,
+      (j['lines'] as List?) ?? const [],
+      posting: wantsPost,
+    );
     final e = _Entry(
       id: b.newId(),
       date: date,
@@ -734,20 +882,30 @@ void registerAccountingRoutes(MockServer server, MockDb db) {
     }
     final date = (req.json['date'] as String?) ?? b.today;
     checkDate(date);
-    final back = _Entry(
-      id: b.newId(),
-      date: date,
-      kind: 'reversal',
-      status: 'posted',
-      lines: [for (final l in e.lines) _Line(l.code, l.credit, l.debit, branch: l.branch, label: l.label)],
-      memo: req.json['reason'] as String?,
-      sourceType: 'manual',
-      eventDate: date,
-    )
-      ..createdAt = db.nowIso
-      ..number = b._nextNumber++
-      ..postedAt = db.nowIso
-      ..reversesId = e.id;
+    final back =
+        _Entry(
+            id: b.newId(),
+            date: date,
+            kind: 'reversal',
+            status: 'posted',
+            lines: [
+              for (final l in e.lines)
+                _Line(
+                  l.code,
+                  l.credit,
+                  l.debit,
+                  branch: l.branch,
+                  label: l.label,
+                ),
+            ],
+            memo: req.json['reason'] as String?,
+            sourceType: 'manual',
+            eventDate: date,
+          )
+          ..createdAt = db.nowIso
+          ..number = b._nextNumber++
+          ..postedAt = db.nowIso
+          ..reversesId = e.id;
     b.entries.add(back);
     e
       ..status = 'reversed'
@@ -797,8 +955,12 @@ void registerAccountingRoutes(MockServer server, MockDb db) {
     final t = List<int>.filled(6, 0);
     for (final a in b.accounts) {
       final opening = b.net(a.code, to: b.dayBefore(from), branch: br);
-      final pd = b.lines(from: from, to: to, branch: br, code: a.code).fold(0, (n, x) => n + x.$2.debit);
-      final pc = b.lines(from: from, to: to, branch: br, code: a.code).fold(0, (n, x) => n + x.$2.credit);
+      final pd = b
+          .lines(from: from, to: to, branch: br, code: a.code)
+          .fold(0, (n, x) => n + x.$2.debit);
+      final pc = b
+          .lines(from: from, to: to, branch: br, code: a.code)
+          .fold(0, (n, x) => n + x.$2.credit);
       final (od, oc) = b.sides(opening);
       final (cd, cc) = b.sides(opening + pd - pc);
       if (od + oc + pd + pc + cd + cc == 0) continue;
@@ -844,10 +1006,17 @@ void registerAccountingRoutes(MockServer server, MockDb db) {
     final comparing = cf != null && ct != null;
     final branchIds = [
       if (split)
-        for (final id in {for (final x in b.lines(from: from, to: to)) x.$2.branch}.whereType<String>()) id,
+        for (final id in {
+          for (final x in b.lines(from: from, to: to)) x.$2.branch,
+        }.whereType<String>())
+          id,
     ]..sort();
 
-    Map<String, Object?> section(String key, List<String> subtypes, bool creditNormal) {
+    Map<String, Object?> section(
+      String key,
+      List<String> subtypes,
+      bool creditNormal,
+    ) {
       final rows = <Map<String, Object?>>[];
       var total = 0, ctotal = 0;
       for (final a in b.accounts.where((a) => subtypes.contains(a.subtype))) {
@@ -870,7 +1039,11 @@ void registerAccountingRoutes(MockServer server, MockDb db) {
           if (split)
             'by_branch': [
               for (final id in branchIds)
-                {'branch_id': id, 'branch_name': b.branchName(id), 'amount': amt(from, to, id)},
+                {
+                  'branch_id': id,
+                  'branch_name': b.branchName(id),
+                  'amount': amt(from, to, id),
+                },
             ],
         });
       }
@@ -884,8 +1057,12 @@ void registerAccountingRoutes(MockServer server, MockDb db) {
 
     final p = b.pl(from: from, to: to, branch: br);
     final cp = comparing ? b.pl(from: cf, to: ct, branch: br) : null;
-    int gross(({int netSales, int cos, int opex, int otherIncome, int otherExpense}) x) => x.netSales - x.cos;
-    int oper(({int netSales, int cos, int opex, int otherIncome, int otherExpense}) x) => x.netSales - x.cos - x.opex;
+    int gross(
+      ({int netSales, int cos, int opex, int otherIncome, int otherExpense}) x,
+    ) => x.netSales - x.cos;
+    int oper(
+      ({int netSales, int cos, int opex, int otherIncome, int otherExpense}) x,
+    ) => x.netSales - x.cos - x.opex;
     return MockResponse.ok({
       'from': from,
       'to': to,
@@ -911,7 +1088,8 @@ void registerAccountingRoutes(MockServer server, MockDb db) {
       },
       if (split)
         'branches': [
-          for (final id in branchIds) {'branch_id': id, 'branch_name': b.branchName(id)},
+          for (final id in branchIds)
+            {'branch_id': id, 'branch_name': b.branchName(id)},
         ],
       'posted_through': b.postedThrough,
     });
@@ -933,7 +1111,8 @@ void registerAccountingRoutes(MockServer server, MockDb db) {
             'amount': b.signed(a, b.net(a.code, to: asOf, branch: br)),
           },
     ];
-    int sum(List<Map<String, Object?>> r) => r.fold(0, (n, x) => n + (x['amount']! as int));
+    int sum(List<Map<String, Object?>> r) =>
+        r.fold(0, (n, x) => n + (x['amount']! as int));
     final assets = rowsOf('asset');
     final liabilities = rowsOf('liability');
     final equity = rowsOf('equity');
@@ -990,7 +1169,13 @@ void registerAccountingRoutes(MockServer server, MockDb db) {
     });
   });
 
-  List<Map<String, Object?>> ledgerLines(_Acc a, String from, String to, String? br, int opening) {
+  List<Map<String, Object?>> ledgerLines(
+    _Acc a,
+    String from,
+    String to,
+    String? br,
+    int opening,
+  ) {
     var run = opening;
     final rows = <Map<String, Object?>>[];
     final all = b.lines(from: from, to: to, branch: br, code: a.code).toList()
@@ -1021,7 +1206,10 @@ void registerAccountingRoutes(MockServer server, MockDb db) {
     final a = b.byId(req.q('account_id') ?? '');
     if (a == null) req.notFound('Account not found');
     final from = req.q('from')!, to = req.q('to')!, br = req.q('branch_id');
-    final opening = b.signed(a, b.net(a.code, to: b.dayBefore(from), branch: br));
+    final opening = b.signed(
+      a,
+      b.net(a.code, to: b.dayBefore(from), branch: br),
+    );
     final rows = ledgerLines(a, from, to, br, opening);
     final td = rows.fold(0, (n, r) => n + (r['debit']! as int));
     final tc = rows.fold(0, (n, r) => n + (r['credit']! as int));
@@ -1041,7 +1229,10 @@ void registerAccountingRoutes(MockServer server, MockDb db) {
     reports(req);
     final from = req.q('from')!, to = req.q('to')!, br = req.q('branch_id');
     final rows = <Map<String, Object?>>[];
-    for (final e in b.entries.where((e) => e.counts && e.date.compareTo(from) >= 0 && e.date.compareTo(to) <= 0)) {
+    for (final e in b.entries.where(
+      (e) =>
+          e.counts && e.date.compareTo(from) >= 0 && e.date.compareTo(to) <= 0,
+    )) {
       for (final l in e.lines) {
         if (br != null && l.branch != br) continue;
         final a = b.byCode(l.code);
@@ -1071,7 +1262,10 @@ void registerAccountingRoutes(MockServer server, MockDb db) {
     final only = req.q('account_id');
     final rows = <Map<String, Object?>>[];
     for (final a in b.accounts.where((a) => only == null || a.id == only)) {
-      final opening = b.signed(a, b.net(a.code, to: b.dayBefore(from), branch: br));
+      final opening = b.signed(
+        a,
+        b.net(a.code, to: b.dayBefore(from), branch: br),
+      );
       for (final r in ledgerLines(a, from, to, br, opening)) {
         rows.add({
           'account_code': a.code,

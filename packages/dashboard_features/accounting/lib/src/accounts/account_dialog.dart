@@ -17,7 +17,11 @@ import 'value_cell.dart';
 
 /// The form of one opening, keyed by the account's id (or `new`).
 final accountFormProvider = NotifierProvider.autoDispose
-    .family<ValueCell<AccountForm>, AccountForm, ({String id, Account? account})>(
+    .family<
+      ValueCell<AccountForm>,
+      AccountForm,
+      ({String id, Account? account})
+    >(
       (k) => ValueCell(() {
         final a = k.account;
         return a == null
@@ -84,7 +88,11 @@ class AccountDialog extends ConsumerWidget {
       if (!context.mounted) return;
       DashToast.success(
         context,
-        t(a == null ? 'accounting.accounts.created' : 'accounting.accounts.saved'),
+        t(
+          a == null
+              ? 'accounting.accounts.created'
+              : 'accounting.accounts.saved',
+        ),
       );
       Navigator.of(context).pop(true);
     } on Object catch (e) {

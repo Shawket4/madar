@@ -62,7 +62,10 @@ List<({String type, List<T> items})> groupByType<T>(
   ];
   return [
     for (final type in order)
-      (type: type, items: by[type]!..sort((a, b) => codeOf(a).compareTo(codeOf(b)))),
+      (
+        type: type,
+        items: by[type]!..sort((a, b) => codeOf(a).compareTo(codeOf(b))),
+      ),
   ];
 }
 

@@ -13,8 +13,10 @@ import 'package:dashboard_api/dashboard_api.dart'
         Account,
         Branch,
         CreateJournalEntry,
+        EntryKind,
         JournalEntry,
         JournalLineInput,
+        PostJournalEntry,
         Supplier,
         UpdateJournalEntry;
 import 'package:dashboard_core/dashboard_core.dart';
@@ -127,7 +129,10 @@ class ManualEntryCell extends Notifier<ManualEntryState> {
   void setMemo(String memo) => state = state.copyWith(memo: memo);
 
   void addLine() => state = state.copyWith(
-    lines: [...state.lines, EntryLine(key: state.nextKey)],
+    lines: [
+      ...state.lines,
+      EntryLine(key: state.nextKey),
+    ],
     nextKey: state.nextKey + 1,
   );
 
@@ -140,9 +145,7 @@ class ManualEntryCell extends Notifier<ManualEntryState> {
 
   void changeLine(int key, EntryLine Function(EntryLine) change) =>
       state = state.copyWith(
-        lines: [
-          for (final l in state.lines) l.key == key ? change(l) : l,
-        ],
+        lines: [for (final l in state.lines) l.key == key ? change(l) : l],
       );
 
   /// Saves the entry as a draft, or posts it. The entry on success, null
@@ -176,7 +179,7 @@ class ManualEntryCell extends Notifier<ManualEntryState> {
           body: CreateJournalEntry(
             date: s.date!,
             memo: memo,
-            kind: s.kind,
+            kind: EntryKind.fromJson(s.kind),
             lines: inputs,
             post: post,
             clientRef: s.clientRef,
@@ -187,7 +190,9 @@ class ManualEntryCell extends Notifier<ManualEntryState> {
           id: id,
           body: UpdateJournalEntry(date: s.date, memo: memo, lines: inputs),
         );
-        out = post ? await api.postJournalEntry(id: id) : saved;
+        out = post
+            ? await api.postJournalEntry(id: id, body: const PostJournalEntry())
+            : saved;
       }
       bus.invalidate(accountingPathFamilies);
       state = state.copyWith(busy: false, savedId: out.id);
@@ -250,7 +255,9 @@ class ManualEntryDialog extends ConsumerWidget {
     );
     final accounts = orgId == null
         ? null
-        : ref.watch(accountsListProvider((orgId: orgId, archived: false))).value;
+        : ref
+              .watch(accountsListProvider((orgId: orgId, archived: false)))
+              .value;
     final branches = ref.watch(branchesProvider).value ?? const <Branch>[];
     final suppliers = orgId == null
         ? const <Supplier>[]
@@ -394,7 +401,11 @@ class ManualEntryDialog extends ConsumerWidget {
 }
 
 class _Totals extends ConsumerWidget {
-  const _Totals({required this.debit, required this.credit, required this.diff});
+  const _Totals({
+    required this.debit,
+    required this.credit,
+    required this.diff,
+  });
 
   final int debit;
   final int credit;
@@ -600,7 +611,8 @@ class _LineEditor extends ConsumerWidget {
                   key: ValueKey('line-label-$k'),
                   placeholder: t('accounting.entry.label'),
                   value: line.label,
-                  onChanged: (v) => cell.changeLine(k, (l) => l.copyWith(label: v)),
+                  onChanged: (v) =>
+                      cell.changeLine(k, (l) => l.copyWith(label: v)),
                 ),
               ),
               const SizedBox(width: 40),

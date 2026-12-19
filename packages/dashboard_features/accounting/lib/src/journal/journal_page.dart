@@ -7,6 +7,7 @@ library;
 import 'package:dashboard_api/dashboard_api.dart'
     show EntryKind, EntryStatus, JournalEntry, JournalExportRow, SourceType;
 import 'package:dashboard_core/dashboard_core.dart';
+import 'package:dashboard_core/shell.dart' show publicBrandProvider;
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
@@ -76,14 +77,21 @@ class JournalPage extends ConsumerWidget {
                 },
               ),
           ],
-          body: JournalBody(orgId: orgId, postedThrough: settings.postedThrough),
+          body: JournalBody(
+            orgId: orgId,
+            postedThrough: settings.postedThrough,
+          ),
         );
       },
     );
   }
 
   /// Every row of the filters' period, written as a spreadsheet.
-  Future<void> _export(BuildContext context, WidgetRef ref, String orgId) async {
+  Future<void> _export(
+    BuildContext context,
+    WidgetRef ref,
+    String orgId,
+  ) async {
     final t = ref.read(tProvider);
     final today = context.dashFormats.today();
     final range = journalRange(
@@ -165,23 +173,80 @@ ExcelConfig journalExcel(
         rows: rows,
         totals: true,
         columns: [
-          col(t.a('accounting.common.date', 'Date'), (r) => r.date, ExcelColumnType.date, 14),
-          col(t.a('accounting.common.reference', 'Reference'), (r) => r.entryRef ?? '', ExcelColumnType.text, 14),
-          col(t.a('accounting.journal.col.kind', 'Kind'), (r) => kindLabel(t, r.kind), ExcelColumnType.text, 16),
+          col(
+            t.a('accounting.common.date', 'Date'),
+            (r) => r.date,
+            ExcelColumnType.date,
+            14,
+          ),
+          col(
+            t.a('accounting.common.reference', 'Reference'),
+            (r) => r.entryRef ?? '',
+            ExcelColumnType.text,
+            14,
+          ),
+          col(
+            t.a('accounting.journal.col.kind', 'Kind'),
+            (r) => kindLabel(t, r.kind),
+            ExcelColumnType.text,
+            16,
+          ),
           col(
             t.a('accounting.common.source', 'Source'),
             (r) => r.sourceRef ?? '',
             ExcelColumnType.text,
             20,
           ),
-          col(t.a('accounting.common.memo', 'Memo'), (r) => r.memo ?? '', ExcelColumnType.text, 32),
-          col(t.a('accounting.common.code', 'Code'), (r) => r.accountCode, ExcelColumnType.text, 10),
-          col(t.a('accounting.common.account', 'Account'), (r) => r.accountName, ExcelColumnType.text, 30),
-          col(t.a('accounting.common.branch', 'Branch'), (r) => r.branchName ?? '', ExcelColumnType.text, 20),
-          col(t.a('accounting.common.supplier', 'Supplier'), (r) => r.supplierName ?? '', ExcelColumnType.text, 20),
-          col(t.a('accounting.journal.col.label', 'Label'), (r) => r.label ?? '', ExcelColumnType.text, 24),
-          col(t.a('accounting.common.debit', 'Debit'), (r) => r.debit, ExcelColumnType.money, 16, total: true),
-          col(t.a('accounting.common.credit', 'Credit'), (r) => r.credit, ExcelColumnType.money, 16, total: true),
+          col(
+            t.a('accounting.common.memo', 'Memo'),
+            (r) => r.memo ?? '',
+            ExcelColumnType.text,
+            32,
+          ),
+          col(
+            t.a('accounting.common.code', 'Code'),
+            (r) => r.accountCode,
+            ExcelColumnType.text,
+            10,
+          ),
+          col(
+            t.a('accounting.common.account', 'Account'),
+            (r) => r.accountName,
+            ExcelColumnType.text,
+            30,
+          ),
+          col(
+            t.a('accounting.common.branch', 'Branch'),
+            (r) => r.branchName ?? '',
+            ExcelColumnType.text,
+            20,
+          ),
+          col(
+            t.a('accounting.common.supplier', 'Supplier'),
+            (r) => r.supplierName ?? '',
+            ExcelColumnType.text,
+            20,
+          ),
+          col(
+            t.a('accounting.journal.col.label', 'Label'),
+            (r) => r.label ?? '',
+            ExcelColumnType.text,
+            24,
+          ),
+          col(
+            t.a('accounting.common.debit', 'Debit'),
+            (r) => r.debit,
+            ExcelColumnType.money,
+            16,
+            total: true,
+          ),
+          col(
+            t.a('accounting.common.credit', 'Credit'),
+            (r) => r.credit,
+            ExcelColumnType.money,
+            16,
+            total: true,
+          ),
         ],
       ),
     ],
@@ -190,7 +255,11 @@ ExcelConfig journalExcel(
 
 /// The filters, the table and the "posted through" line.
 class JournalBody extends ConsumerWidget {
-  const JournalBody({required this.orgId, required this.postedThrough, super.key});
+  const JournalBody({
+    required this.orgId,
+    required this.postedThrough,
+    super.key,
+  });
 
   final String orgId;
   final String? postedThrough;
@@ -251,9 +320,8 @@ class JournalBody extends ConsumerWidget {
             semanticLabel: t.a('common.search', 'Search'),
             leadingIcon: 'search',
             clearable: true,
-            onChanged: (v) => reset(
-              () => ref.read(journalQueryProvider.notifier).set(v),
-            ),
+            onChanged: (v) =>
+                reset(() => ref.read(journalQueryProvider.notifier).set(v)),
           ),
         ),
         DashFilterSelect<SourceType>(
@@ -421,7 +489,9 @@ class _EntryCell extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.madarColors;
     final memo = entry.memo;
-    final title = memo != null && memo.isNotEmpty ? memo : entrySourceText(t, entry);
+    final title = memo != null && memo.isNotEmpty
+        ? memo
+        : entrySourceText(t, entry);
     final sub = [
       if (memo != null && memo.isNotEmpty) entrySourceText(t, entry),
       if (entry.branchName != null) entry.branchName!,
