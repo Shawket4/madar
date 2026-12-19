@@ -894,7 +894,7 @@ impl MadarCore {
                     crate::store::enqueue_on(tx, &op)?;
                     tx.execute(
                         "UPDATE outbox SET payload=?2, event_at=?3, depends_on_seq=?4, status='pending',
-                                attempts=0, next_attempt_at=0, last_error=NULL
+                                attempts=0, next_attempt_at=0, last_error=NULL, failing_since=NULL
                           WHERE id=?1 AND status IN ('pending','dead')",
                         rusqlite::params![op_id, op.payload, op.event_at, op.depends_on_seq],
                     )?;
@@ -1080,7 +1080,7 @@ impl MadarCore {
                     crate::store::enqueue_on(tx, &op)?;
                     tx.execute(
                         "UPDATE outbox SET payload=?2, event_at=?3, depends_on_seq=?4, status='pending',
-                                attempts=0, next_attempt_at=0, last_error=NULL
+                                attempts=0, next_attempt_at=0, last_error=NULL, failing_since=NULL
                           WHERE id=?1 AND status IN ('pending','dead')",
                         rusqlite::params![op.id, op.payload, op.event_at, op.depends_on_seq],
                     )?;

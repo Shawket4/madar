@@ -5,8 +5,11 @@
 /// it, in the background). The teller sells straight away — so this line
 /// never disables anything; it only tells.
 ///
-/// The core owns the state (`syncOnTillOpenStatus`); the strip re-reads it
-/// when the core says it moved (the `sync.status` tick), and never polls.
+/// The core owns the state (`syncOnTillOpenStatus`) and judges it against the
+/// one sync state: a run that failed at open reads `done` once a later pull
+/// answered it, and while it is stale its reason is what is wrong now. The
+/// strip only words that answer. It re-reads when the core says it moved (the
+/// `sync.status` tick), and never polls.
 library;
 
 import 'dart:async';
@@ -120,22 +123,9 @@ class TillSyncStrip extends ConsumerWidget {
     String t(String key) => bridge.tr(key: key);
     final view = ref.watch(tillSyncProvider.select((s) => s.view));
     final retrying = ref.watch(tillSyncProvider.select((s) => s.retrying));
-    final online = ref.watch(tillConnectionProvider.select((c) => c.isOnline));
-    final fresh =
-        ref.watch(
-          tillConnectionProvider.select((c) => c.sync?.freshness.state),
-        ) ==
-        'fresh';
     final pending = ref.watch(tillConnectionProvider.select((c) => c.pending));
+    final refused = ref.watch(tillConnectionProvider.select((c) => c.dead));
     if (view == null) return const SizedBox.shrink();
-    // "Offline since 10:02" is superseded once the till is back and the
-    // reconnect pull has caught the data up.
-    if (view.state == 'stale' &&
-        view.staleReason == 'offline' &&
-        online &&
-        fresh) {
-      return const SizedBox.shrink();
-    }
     if (headerOnly &&
         !tillSyncShowsInHeader(view, (now ?? DateTime.now).call())) {
       return const SizedBox.shrink();
@@ -158,6 +148,19 @@ class TillSyncStrip extends ConsumerWidget {
               : MadarFormat.isolate(bridge.formatStamp(rfc3339: at)),
         ),
         'checksum_mismatch' => t('sync.stale_checksum'),
+        // What failed, in plain words, where the core knows it.
+        'server_error' ||
+        'http_error' ||
+        'resync_failed' => t('sync.stale_server'),
+        'auth_expired' => t('sync.stale_auth'),
+        'forbidden' => t('sync.stale_forbidden'),
+        'throttled' => t('sync.stale_throttled'),
+        'decode' => t('sync.stale_decode'),
+        'never_synced' => t('sync.freshness_never_synced'),
+        'newer_build' => t('sync.store_newer_build'),
+        'refused' => t(
+          'sync.stale_refused',
+        ).replaceAll('{count}', MadarFormat.ltr('$refused')),
         _ => t('sync.stale_error'),
       };
       tone = MadarTone.warning;
@@ -198,7 +201,9 @@ class TillSyncStrip extends ConsumerWidget {
                 maxLines: 1,
                 style: MadarType.bodySm.copyWith(color: colors.textMuted),
               ),
-            if (stale)
+            // Retry runs the outbox pump and a pull (`syncNow`). It cannot
+            // bring back what the server refused: that line points to Sync.
+            if (stale && view.staleReason != 'refused')
               MadarButton(
                 label: t('sync.retry'),
                 variant: MadarButtonVariant.ghost,

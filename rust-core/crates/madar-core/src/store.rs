@@ -11,7 +11,8 @@
 
 use madar_time::ext::*;
 use std::collections::{BTreeMap, HashMap};
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::thread::ThreadId;
 use std::time::Duration;
 
@@ -237,6 +238,10 @@ pub struct Store {
     conn: Mutex<Connection>,
     /// Logical-table change notifications, sent after a write commits.
     changes: crate::changes::TableChanges,
+    /// The outbox pump's wake (`pump.rs`): raised by the connection's own
+    /// SQLite hooks after every commit that changed an `outbox` row, so no
+    /// enqueue path can forget it (see [`install_outbox_hooks`]).
+    outbox_wake: Arc<tokio::sync::Notify>,
     /// The file was written by a newer build: the connection is `query_only`
     /// (every write fails), and the sync applier does not run.
     future_schema: bool,
@@ -314,9 +319,12 @@ impl Store {
         // work, and the host is told (freshness reason `newer_build`).
         if crate::schema::user_version(&conn)? > crate::schema::latest() {
             conn.pragma_update(None, "query_only", "ON")?;
+            let mut conn = conn;
+            let outbox_wake = install_outbox_hooks(&mut conn)?;
             return Ok(Store {
                 conn: Mutex::new(conn),
                 changes: crate::changes::TableChanges::new(),
+                outbox_wake,
                 future_schema: true,
                 faults: Mutex::new(FaultState::default()),
                 batches: Mutex::new(HashMap::new()),
@@ -345,9 +353,13 @@ impl Store {
         migrate_tills_v1(&conn)?;
         let mut conn = conn;
         let migrated = crate::schema::migrate(&mut conn)?;
+        // After the migrations: only the outbox writes of a running till wake
+        // the pump, never the ones a schema upgrade makes.
+        let outbox_wake = install_outbox_hooks(&mut conn)?;
         Ok(Store {
             conn: Mutex::new(conn),
             changes: crate::changes::TableChanges::new(),
+            outbox_wake,
             future_schema: migrated.future_schema,
             faults: Mutex::new(FaultState::default()),
             batches: Mutex::new(HashMap::new()),
@@ -398,6 +410,12 @@ impl Store {
     /// The store was written by a newer build than this one.
     pub fn future_schema(&self) -> bool {
         self.future_schema
+    }
+
+    /// The outbox pump's wake: notified after every commit that changed an
+    /// `outbox` row outside the pump's own pass (`pump.rs`).
+    pub(crate) fn outbox_wake(&self) -> Arc<tokio::sync::Notify> {
+        self.outbox_wake.clone()
     }
 
     /// Subscribe to logical-table change notifications (see `changes.rs`).
@@ -794,7 +812,7 @@ impl Store {
              ON CONFLICT(id) DO UPDATE SET
                 payload=excluded.payload, op_type=excluded.op_type,
                 idempotency_key=excluded.idempotency_key, event_at=excluded.event_at,
-                status='pending', attempts=0, next_attempt_at=0, last_error=NULL
+                status='pending', attempts=0, next_attempt_at=0, last_error=NULL, failing_since=NULL
              WHERE outbox.status IN ('pending','dead')",
             params![
                 op.id,
@@ -949,7 +967,7 @@ impl Store {
     /// so the next drain retries it. Returns how many were requeued.
     pub fn requeue_dead(&self) -> CoreResult<u32> {
         let n = self.lock().execute(
-            "UPDATE outbox SET status='pending', last_error=NULL, attempts=0, next_attempt_at=0 WHERE status='dead'", [])?;
+            "UPDATE outbox SET status='pending', last_error=NULL, attempts=0, next_attempt_at=0, failing_since=NULL WHERE status='dead'", [])?;
         Ok(n as u32)
     }
 
@@ -1014,8 +1032,8 @@ impl Store {
     /// till — the retry for a dead `open_till` and everything waiting on it.
     pub fn requeue_dead_for_till(&self, till_id: &str) -> CoreResult<u32> {
         let n = self.lock().execute(
-            "UPDATE outbox SET status='pending', last_error=NULL, attempts=0, next_attempt_at=0 \
-             WHERE status='dead' AND till_id=?1",
+            "UPDATE outbox SET status='pending', last_error=NULL, attempts=0, next_attempt_at=0, \
+             failing_since=NULL WHERE status='dead' AND till_id=?1",
             params![till_id],
         )?;
         Ok(n as u32)
@@ -1333,7 +1351,7 @@ impl Store {
     /// payload. The retry budget starts over and the refusal mark is cleared.
     pub fn requeue_refused(&self, seq: i64, payload: &str) -> CoreResult<()> {
         self.lock().execute(
-            "UPDATE outbox SET status='pending', attempts=0, next_attempt_at=0,                     last_error=NULL, refused_cap=NULL, payload=?2               WHERE seq=?1 AND status='dead'",
+            "UPDATE outbox SET status='pending', attempts=0, next_attempt_at=0,                     last_error=NULL, refused_cap=NULL, payload=?2, failing_since=NULL               WHERE seq=?1 AND status='dead'",
             params![seq, payload],
         )?;
         self.changes.emit([crate::changes::OUTBOX]);
@@ -1366,6 +1384,20 @@ impl Store {
             params![seq, at_ms],
         )?;
         Ok(())
+    }
+
+    /// [`Self::note_failing`], answering when the op first failed at the
+    /// server (this failure's `at_ms` if it is the first).
+    pub(crate) fn failing_since(&self, seq: i64, at_ms: i64) -> CoreResult<i64> {
+        Ok(self
+            .lock()
+            .query_row(
+                "UPDATE outbox SET failing_since = COALESCE(failing_since, ?2) WHERE seq = ?1 \
+             RETURNING failing_since",
+                params![seq, at_ms],
+                |r| r.get::<_, Option<i64>>(0),
+            )?
+            .unwrap_or(at_ms))
     }
 
     /// An attempt failed for a reason that is not the server (the network
@@ -1422,6 +1454,19 @@ impl Store {
             [],
         )?;
         Ok(n as u32)
+    }
+
+    /// The earliest `next_attempt_at` of a pending op that was NOT yet due at
+    /// `after_ms` (the moment a drain pass took its list): when the outbox
+    /// pump must look again. An op due at `after_ms` was in that pass's list;
+    /// it went, or it waits on something no clock moves (a dependency, a dead
+    /// root, its author signing in), and a timer for it would only spin.
+    pub(crate) fn next_attempt_after(&self, after_ms: i64) -> CoreResult<Option<i64>> {
+        Ok(self.lock().query_row(
+            "SELECT MIN(next_attempt_at) FROM outbox WHERE status='pending' AND next_attempt_at>?1",
+            [after_ms],
+            |r| r.get::<_, Option<i64>>(0),
+        )?)
     }
 
     /// Drop acked recovery-log rows older than `cutoff_ms` (kept ~48h so a crash
@@ -1626,6 +1671,43 @@ impl Store {
 
 /// Insert one outbox op on `conn` (a plain connection or an open transaction),
 /// idempotent on `id`; returns the row's `seq`. The caller emits the change.
+/// Wake the outbox pump after every commit that changed an `outbox` row.
+///
+/// ONE notify for every path that queues, re-arms or removes an op: this
+/// device's actions (`Store::enqueue`, `enqueue_on` inside a transaction, a
+/// `kv_atomic` batch), a LAN peer's backup (`upsert_mirror`), a retry or a
+/// requeue, a discarded root that frees its dependants. It is the connection's
+/// own hook, so a new path cannot forget it (owner 2026-12-19: an edit queued
+/// on the till sat "1 queued" because nothing woke a drain for it).
+///
+/// The update hook marks the transaction; the commit hook rings once it
+/// commits, a rollback forgets it. The pump reads the store through this same
+/// connection's lock, which the committing writer still holds, so it always
+/// sees the committed row. The pump's OWN pass is not a wake: it decides for
+/// itself whether to go round again (`pump.rs`).
+fn install_outbox_hooks(conn: &mut Connection) -> CoreResult<Arc<tokio::sync::Notify>> {
+    let wake = Arc::new(tokio::sync::Notify::new());
+    let dirty = Arc::new(AtomicBool::new(false));
+    let marked = dirty.clone();
+    conn.update_hook(Some(
+        move |_: rusqlite::hooks::Action, _: &str, table: &str, _: i64| {
+            if table == "outbox" && !crate::pump::in_pass() {
+                marked.store(true, Ordering::Relaxed);
+            }
+        },
+    ))?;
+    let committed = dirty.clone();
+    let ring = wake.clone();
+    conn.commit_hook(Some(move || {
+        if committed.swap(false, Ordering::Relaxed) {
+            ring.notify_one();
+        }
+        false
+    }))?;
+    conn.rollback_hook(Some(move || dirty.store(false, Ordering::Relaxed)))?;
+    Ok(wake)
+}
+
 pub(crate) fn enqueue_on(conn: &Connection, op: &NewOutboxOp) -> CoreResult<i64> {
     conn.execute(
         "INSERT INTO outbox(id, op_type, idempotency_key, payload, event_at, enqueued_at,
