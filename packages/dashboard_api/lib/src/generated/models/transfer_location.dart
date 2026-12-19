@@ -20,7 +20,7 @@ class TransferLocation {
 
   final String id;
 
-  /// `branch` | `warehouse`
+  /// `branch` | `warehouse` | `factory` (a factory only with `include_factories`)
   final String kind;
 
   final String name;

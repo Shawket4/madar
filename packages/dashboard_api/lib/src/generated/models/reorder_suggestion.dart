@@ -2,34 +2,49 @@
 // ignore_for_file: type=lint
 part of '../models.dart';
 
-/// Reorder suggestions grouped by the ingredient's default supplier so the
-/// dashboard can raise one draft PO per supplier.
+/// Reorder suggestions grouped by location and the ingredient's default
+/// supplier so the dashboard can raise one draft PO per place and supplier.
 @immutable
 class ReorderSuggestion {
   const ReorderSuggestion({
+    required this.branchId,
+    required this.branchKind,
+    required this.branchName,
     required this.lines,
     this.supplierId,
     this.supplierName,
     this.explicitNulls = const {},
   });
 
-  factory ReorderSuggestion.fromJson(Map<String, Object?> json) =>
-      ReorderSuggestion(
-        lines: decList<ReorderLine>(
-          json['lines'],
-          'ReorderSuggestion.lines',
-          (e) =>
-              decObject(e, 'ReorderSuggestion.lines[]', ReorderLine.fromJson),
-        ),
-        supplierId: decStringN(
-          json['supplier_id'],
-          'ReorderSuggestion.supplier_id',
-        ),
-        supplierName: decStringN(
-          json['supplier_name'],
-          'ReorderSuggestion.supplier_name',
-        ),
-      );
+  factory ReorderSuggestion.fromJson(
+    Map<String, Object?> json,
+  ) => ReorderSuggestion(
+    branchId: decString(json['branch_id'], 'ReorderSuggestion.branch_id'),
+    branchKind: decString(json['branch_kind'], 'ReorderSuggestion.branch_kind'),
+    branchName: decString(json['branch_name'], 'ReorderSuggestion.branch_name'),
+    lines: decList<ReorderLine>(
+      json['lines'],
+      'ReorderSuggestion.lines',
+      (e) => decObject(e, 'ReorderSuggestion.lines[]', ReorderLine.fromJson),
+    ),
+    supplierId: decStringN(
+      json['supplier_id'],
+      'ReorderSuggestion.supplier_id',
+    ),
+    supplierName: decStringN(
+      json['supplier_name'],
+      'ReorderSuggestion.supplier_name',
+    ),
+  );
+
+  /// The location (branch, warehouse or factory) the lines are for.
+  final String branchId;
+
+  /// `branch`, `warehouse` or `factory` (a factory is its own kind and buys
+  /// like a warehouse, RELEASE-D §5.1b).
+  final String branchKind;
+
+  final String branchName;
 
   final List<ReorderLine> lines;
 
@@ -42,6 +57,9 @@ class ReorderSuggestion {
   final Set<String> explicitNulls;
 
   Map<String, Object?> toJson() => <String, Object?>{
+    'branch_id': branchId,
+    'branch_kind': branchKind,
+    'branch_name': branchName,
     'lines': lines.map((e) => e.toJson()).toList(),
     if (supplierId != null || explicitNulls.contains('supplier_id'))
       'supplier_id': supplierId,

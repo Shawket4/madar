@@ -44,6 +44,7 @@ part 'apis/orders_api.dart';
 part 'apis/orgs_api.dart';
 part 'apis/payment_methods_api.dart';
 part 'apis/permissions_api.dart';
+part 'apis/production_api.dart';
 part 'apis/public_api.dart';
 part 'apis/purchasing_api.dart';
 part 'apis/push_api.dart';

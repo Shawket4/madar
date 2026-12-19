@@ -48,6 +48,11 @@ final class ErrorCode {
   static const aSSIGNMENTNOTFOUND = ErrorCode._('ASSIGNMENT_NOT_FOUND');
   static const bADSNAPSHOTCURSOR = ErrorCode._('BAD_SNAPSHOT_CURSOR');
   static const bATCHTOOLARGE = ErrorCode._('BATCH_TOO_LARGE');
+  static const bOMCYCLE = ErrorCode._('BOM_CYCLE');
+  static const bOMEMPTY = ErrorCode._('BOM_EMPTY');
+  static const bOMEXISTS = ErrorCode._('BOM_EXISTS');
+  static const bOMSELF = ErrorCode._('BOM_SELF');
+  static const bOMTOODEEP = ErrorCode._('BOM_TOO_DEEP');
   static const bOOKINGLIMIT = ErrorCode._('BOOKING_LIMIT');
   static const bOOKINGNOTACTIVE = ErrorCode._('BOOKING_NOT_ACTIVE');
   static const bOOKINGNOTCHANGEABLE = ErrorCode._('BOOKING_NOT_CHANGEABLE');
@@ -147,7 +152,12 @@ final class ErrorCode {
   static const dIAGOFFSET = ErrorCode._('DIAG_OFFSET');
   static const dIAGQUOTA = ErrorCode._('DIAG_QUOTA');
   static const dIAGTOOLARGE = ErrorCode._('DIAG_TOO_LARGE');
+  static const dIFFERENCERESOLVED = ErrorCode._('DIFFERENCE_RESOLVED');
   static const dIRECTIONINVALID = ErrorCode._('DIRECTION_INVALID');
+  static const dISPATCHLESSNEEDSNOTE = ErrorCode._('DISPATCH_LESS_NEEDS_NOTE');
+  static const dISPATCHMORETHANACCEPTED = ErrorCode._(
+    'DISPATCH_MORE_THAN_ACCEPTED',
+  );
   static const dOSEGROUPNOTONITEM = ErrorCode._('DOSE_GROUP_NOT_ON_ITEM');
   static const dOSEGROUPSWAPS = ErrorCode._('DOSE_GROUP_SWAPS');
   static const dOSERULEINVALID = ErrorCode._('DOSE_RULE_INVALID');
@@ -169,6 +179,8 @@ final class ErrorCode {
   static const eXCUSETIMESREQUIRED = ErrorCode._('EXCUSE_TIMES_REQUIRED');
   static const eXPENSEVIAINVALID = ErrorCode._('EXPENSE_VIA_INVALID');
   static const eXPORTRATELIMITED = ErrorCode._('EXPORT_RATE_LIMITED');
+  static const fACTORYCANNOTSELL = ErrorCode._('FACTORY_CANNOT_SELL');
+  static const fACTORYLIMIT = ErrorCode._('FACTORY_LIMIT');
   static const fLAGACTIONUNKNOWN = ErrorCode._('FLAG_ACTION_UNKNOWN');
   static const fLAGCOVERCONFIRMORREJECT = ErrorCode._(
     'FLAG_COVER_CONFIRM_OR_REJECT',
@@ -301,6 +313,7 @@ final class ErrorCode {
   static const oWNSWAP = ErrorCode._('OWN_SWAP');
   static const pAGINGREQUIRESFULL = ErrorCode._('PAGING_REQUIRES_FULL');
   static const pAIDBYPAYSLIPS = ErrorCode._('PAID_BY_PAYSLIPS');
+  static const pARTIALRECEIPTSOFF = ErrorCode._('PARTIAL_RECEIPTS_OFF');
   static const pASSWORDTOOSHORT = ErrorCode._('PASSWORD_TOO_SHORT');
   static const pAYMENTMETHODUNAVAILABLE = ErrorCode._(
     'PAYMENT_METHOD_UNAVAILABLE',
@@ -330,6 +343,15 @@ final class ErrorCode {
   static const pLANNOTFREE = ErrorCode._('PLAN_NOT_FREE');
   static const pREFERENCESINVALID = ErrorCode._('PREFERENCES_INVALID');
   static const pRIVACYNOTACCEPTED = ErrorCode._('PRIVACY_NOT_ACCEPTED');
+  static const pRODUCTIONBADQTY = ErrorCode._('PRODUCTION_BAD_QTY');
+  static const pRODUCTIONNOTEREQUIRED = ErrorCode._('PRODUCTION_NOTE_REQUIRED');
+  static const pRODUCTIONNOTAFACTORY = ErrorCode._('PRODUCTION_NOT_A_FACTORY');
+  static const pRODUCTIONNOACTIVEBOM = ErrorCode._('PRODUCTION_NO_ACTIVE_BOM');
+  static const pRODUCTIONOPENORDERS = ErrorCode._('PRODUCTION_OPEN_ORDERS');
+  static const pRODUCTIONOUTPUTGONE = ErrorCode._('PRODUCTION_OUTPUT_GONE');
+  static const pRODUCTIONVOIDWINDOW = ErrorCode._('PRODUCTION_VOID_WINDOW');
+  static const pRODUCTIONWRONGSTATUS = ErrorCode._('PRODUCTION_WRONG_STATUS');
+  static const pRODUCTIONZEROOUTPUT = ErrorCode._('PRODUCTION_ZERO_OUTPUT');
   static const pUNCHDIRECTIONCHANGED = ErrorCode._('PUNCH_DIRECTION_CHANGED');
   static const pUNCHINFUTURE = ErrorCode._('PUNCH_IN_FUTURE');
   static const pUNCHTOOOLD = ErrorCode._('PUNCH_TOO_OLD');
@@ -355,6 +377,7 @@ final class ErrorCode {
   static const rEQUESTALREADYDECIDED = ErrorCode._('REQUEST_ALREADY_DECIDED');
   static const rEQUESTKINDUNKNOWN = ErrorCode._('REQUEST_KIND_UNKNOWN');
   static const rEQUESTNOTFOUND = ErrorCode._('REQUEST_NOT_FOUND');
+  static const rESOLUTIONDOESNTFIT = ErrorCode._('RESOLUTION_DOESNT_FIT');
   static const rETURNORDERNOTHERE = ErrorCode._('RETURN_ORDER_NOT_HERE');
   static const rEWARDINCOMBO = ErrorCode._('REWARD_IN_COMBO');
   static const rULESNOTSET = ErrorCode._('RULES_NOT_SET');
@@ -430,6 +453,10 @@ final class ErrorCode {
   static const tRANSFERINSUFFICIENTSTOCK = ErrorCode._(
     'TRANSFER_INSUFFICIENT_STOCK',
   );
+  static const tRANSFERLINESFIXED = ErrorCode._('TRANSFER_LINES_FIXED');
+  static const tRANSFERNEEDSACCEPTANCE = ErrorCode._(
+    'TRANSFER_NEEDS_ACCEPTANCE',
+  );
   static const tRANSFERSTEPNOTOPEN = ErrorCode._('TRANSFER_STEP_NOT_OPEN');
   static const tRYAGAIN = ErrorCode._('TRY_AGAIN');
   static const tYPESREQUIREFULL = ErrorCode._('TYPES_REQUIRE_FULL');
@@ -487,6 +514,11 @@ final class ErrorCode {
     aSSIGNMENTNOTFOUND,
     bADSNAPSHOTCURSOR,
     bATCHTOOLARGE,
+    bOMCYCLE,
+    bOMEMPTY,
+    bOMEXISTS,
+    bOMSELF,
+    bOMTOODEEP,
     bOOKINGLIMIT,
     bOOKINGNOTACTIVE,
     bOOKINGNOTCHANGEABLE,
@@ -566,7 +598,10 @@ final class ErrorCode {
     dIAGOFFSET,
     dIAGQUOTA,
     dIAGTOOLARGE,
+    dIFFERENCERESOLVED,
     dIRECTIONINVALID,
+    dISPATCHLESSNEEDSNOTE,
+    dISPATCHMORETHANACCEPTED,
     dOSEGROUPNOTONITEM,
     dOSEGROUPSWAPS,
     dOSERULEINVALID,
@@ -586,6 +621,8 @@ final class ErrorCode {
     eXCUSETIMESREQUIRED,
     eXPENSEVIAINVALID,
     eXPORTRATELIMITED,
+    fACTORYCANNOTSELL,
+    fACTORYLIMIT,
     fLAGACTIONUNKNOWN,
     fLAGCOVERCONFIRMORREJECT,
     fLAGHANDLED,
@@ -696,6 +733,7 @@ final class ErrorCode {
     oWNSWAP,
     pAGINGREQUIRESFULL,
     pAIDBYPAYSLIPS,
+    pARTIALRECEIPTSOFF,
     pASSWORDTOOSHORT,
     pAYMENTMETHODUNAVAILABLE,
     pAYROLLNOTAPPROVED,
@@ -723,6 +761,15 @@ final class ErrorCode {
     pLANNOTFREE,
     pREFERENCESINVALID,
     pRIVACYNOTACCEPTED,
+    pRODUCTIONBADQTY,
+    pRODUCTIONNOTEREQUIRED,
+    pRODUCTIONNOTAFACTORY,
+    pRODUCTIONNOACTIVEBOM,
+    pRODUCTIONOPENORDERS,
+    pRODUCTIONOUTPUTGONE,
+    pRODUCTIONVOIDWINDOW,
+    pRODUCTIONWRONGSTATUS,
+    pRODUCTIONZEROOUTPUT,
     pUNCHDIRECTIONCHANGED,
     pUNCHINFUTURE,
     pUNCHTOOOLD,
@@ -744,6 +791,7 @@ final class ErrorCode {
     rEQUESTALREADYDECIDED,
     rEQUESTKINDUNKNOWN,
     rEQUESTNOTFOUND,
+    rESOLUTIONDOESNTFIT,
     rETURNORDERNOTHERE,
     rEWARDINCOMBO,
     rULESNOTSET,
@@ -815,6 +863,8 @@ final class ErrorCode {
     tRANSFEREXISTS,
     tRANSFERFULFILLED,
     tRANSFERINSUFFICIENTSTOCK,
+    tRANSFERLINESFIXED,
+    tRANSFERNEEDSACCEPTANCE,
     tRANSFERSTEPNOTOPEN,
     tRYAGAIN,
     tYPESREQUIREFULL,

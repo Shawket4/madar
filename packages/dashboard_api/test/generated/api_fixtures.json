@@ -23,7 +23,21 @@
    "accepted_at": "2026-10-08T07:00:00.000Z"
   },
   "accept_transfer": {
+   "accepted": {
+    "at": "2026-10-08T07:00:00.000Z",
+    "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "by_name": "text"
+   },
+   "approval_needed": true,
+   "backorder_of": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "backorder_of_reference": "text",
    "cancelled": {
+    "at": "2026-10-08T07:00:00.000Z",
+    "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "by_name": "text"
+   },
+   "close_note": "text",
+   "closed": {
     "at": "2026-10-08T07:00:00.000Z",
     "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "by_name": "text"
@@ -36,12 +50,46 @@
    "destination_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "destination_branch_name": "text",
    "destination_kind": "branch",
+   "differences": [
+    {
+     "charged_to": "source",
+     "closed_at": "2026-10-08T07:00:00.000Z",
+     "destination_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "destination_branch_name": "text",
+     "difference": 1.5,
+     "follow_up_reference": "text",
+     "follow_up_transfer_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "ingredient_name": "text",
+     "line_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "note": "text",
+     "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "qty_received": 1.5,
+     "qty_sent": 1.5,
+     "reference": "text",
+     "resolution": "loss",
+     "resolved": {
+      "at": "2026-10-08T07:00:00.000Z",
+      "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+      "by_name": "text"
+     },
+     "source_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "source_branch_name": "text",
+     "state": "open",
+     "transfer_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "unit": "text",
+     "unit_cost": 1.5,
+     "value": 7
+    }
+   ],
    "dispatched": {
     "at": "2026-10-08T07:00:00.000Z",
     "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "by_name": "text"
    },
+   "expected_at": "2026-10-08T07:00:00.000Z",
    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "initiated_by": "source",
    "lines": [
     {
      "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -49,13 +97,28 @@
      "note": "text",
      "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "qty_received": 1.5,
+     "qty_requested": 1.5,
      "qty_sent": 1.5,
+     "source_on_hand": 1.5,
+     "transfer_price": 1.5,
      "unit": "text",
      "unit_cost": 1.5
     }
    ],
+   "markup_bp": 7,
    "note": "text",
    "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "pricing": "cost",
+   "receipts": [
+    {
+     "at": "2026-10-08T07:00:00.000Z",
+     "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "by_name": "text",
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "lines": [],
+     "note": "text"
+    }
+   ],
    "received": {
     "at": "2026-10-08T07:00:00.000Z",
     "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -70,7 +133,8 @@
    "source_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "source_branch_name": "text",
    "source_kind": "branch",
-   "status": "requested"
+   "status": "requested",
+   "value": 7
   },
   "activate": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -563,8 +627,11 @@
    {
     "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "branch_name": "text",
+    "in_transit": 1.5,
     "ingredient_name": "text",
     "on_hand": 1.5,
+    "on_order": 1.5,
+    "on_order_draft": 1.5,
     "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "par_max": 1.5,
     "par_min": 1.5,
@@ -1128,6 +1195,81 @@
    "whatsapp": 7,
    "whatsapp_fallback": true
   },
+  "cancel_production_order": {
+   "bom_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "bom_output_qty": 1.5,
+   "bom_version": 7,
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "branch_name": "text",
+   "cancelled": {
+    "at": "2026-10-08T07:00:00.000Z",
+    "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "by_name": "text"
+   },
+   "completed": {
+    "at": "2026-10-08T07:00:00.000Z",
+    "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "by_name": "text"
+   },
+   "consumed_cost": 7,
+   "cost_missing": true,
+   "created": {
+    "at": "2026-10-08T07:00:00.000Z",
+    "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "by_name": "text"
+   },
+   "due_date": "2026-10-08",
+   "expires_on": "2026-10-08",
+   "extra_cost": 7,
+   "extra_cost_per_batch": 7,
+   "good_qty": 1.5,
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "inputs": [
+    {
+     "actual_qty": 1.5,
+     "bom_qty": 1.5,
+     "expected_qty": 1.5,
+     "from_bom": true,
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "name": "text",
+     "on_hand": 1.5,
+     "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "short": 1.5,
+     "unit": "text",
+     "unit_cost": 1.5,
+     "value": 7
+    }
+   ],
+   "made_on": "2026-10-08",
+   "note": "text",
+   "number": 7,
+   "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "output_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "output_name": "text",
+   "planned_batch_cost": 7,
+   "planned_qty": 1.5,
+   "reference": "text",
+   "scrap_qty": 1.5,
+   "scrap_rate": 1.5,
+   "shortfall_of": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "started": {
+    "at": "2026-10-08T07:00:00.000Z",
+    "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "by_name": "text"
+   },
+   "status": "draft",
+   "total_cost": 7,
+   "unit": "text",
+   "unit_cost": 1.5,
+   "void_note": "text",
+   "void_until": "2026-10-08T07:00:00.000Z",
+   "voided": {
+    "at": "2026-10-08T07:00:00.000Z",
+    "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "by_name": "text"
+   },
+   "yield_ratio": 1.5
+  },
   "cancel_public_booking": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "branch_name": "text",
@@ -1160,7 +1302,21 @@
    "updated_at": "2026-10-08T07:00:00.000Z"
   },
   "cancel_stock_transfer": {
+   "accepted": {
+    "at": "2026-10-08T07:00:00.000Z",
+    "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "by_name": "text"
+   },
+   "approval_needed": true,
+   "backorder_of": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "backorder_of_reference": "text",
    "cancelled": {
+    "at": "2026-10-08T07:00:00.000Z",
+    "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "by_name": "text"
+   },
+   "close_note": "text",
+   "closed": {
     "at": "2026-10-08T07:00:00.000Z",
     "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "by_name": "text"
@@ -1173,12 +1329,46 @@
    "destination_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "destination_branch_name": "text",
    "destination_kind": "branch",
+   "differences": [
+    {
+     "charged_to": "source",
+     "closed_at": "2026-10-08T07:00:00.000Z",
+     "destination_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "destination_branch_name": "text",
+     "difference": 1.5,
+     "follow_up_reference": "text",
+     "follow_up_transfer_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "ingredient_name": "text",
+     "line_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "note": "text",
+     "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "qty_received": 1.5,
+     "qty_sent": 1.5,
+     "reference": "text",
+     "resolution": "loss",
+     "resolved": {
+      "at": "2026-10-08T07:00:00.000Z",
+      "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+      "by_name": "text"
+     },
+     "source_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "source_branch_name": "text",
+     "state": "open",
+     "transfer_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "unit": "text",
+     "unit_cost": 1.5,
+     "value": 7
+    }
+   ],
    "dispatched": {
     "at": "2026-10-08T07:00:00.000Z",
     "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "by_name": "text"
    },
+   "expected_at": "2026-10-08T07:00:00.000Z",
    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "initiated_by": "source",
    "lines": [
     {
      "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -1186,13 +1376,28 @@
      "note": "text",
      "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "qty_received": 1.5,
+     "qty_requested": 1.5,
      "qty_sent": 1.5,
+     "source_on_hand": 1.5,
+     "transfer_price": 1.5,
      "unit": "text",
      "unit_cost": 1.5
     }
    ],
+   "markup_bp": 7,
    "note": "text",
    "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "pricing": "cost",
+   "receipts": [
+    {
+     "at": "2026-10-08T07:00:00.000Z",
+     "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "by_name": "text",
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "lines": [],
+     "note": "text"
+    }
+   ],
    "received": {
     "at": "2026-10-08T07:00:00.000Z",
     "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -1207,7 +1412,8 @@
    "source_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "source_branch_name": "text",
    "source_kind": "branch",
-   "status": "requested"
+   "status": "requested",
+   "value": 7
   },
   "cancel_stocktake": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -1620,6 +1826,120 @@
     "verification": "server"
    }
   },
+  "close_transfer": {
+   "accepted": {
+    "at": "2026-10-08T07:00:00.000Z",
+    "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "by_name": "text"
+   },
+   "approval_needed": true,
+   "backorder_of": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "backorder_of_reference": "text",
+   "cancelled": {
+    "at": "2026-10-08T07:00:00.000Z",
+    "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "by_name": "text"
+   },
+   "close_note": "text",
+   "closed": {
+    "at": "2026-10-08T07:00:00.000Z",
+    "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "by_name": "text"
+   },
+   "created": {
+    "at": "2026-10-08T07:00:00.000Z",
+    "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "by_name": "text"
+   },
+   "destination_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "destination_branch_name": "text",
+   "destination_kind": "branch",
+   "differences": [
+    {
+     "charged_to": "source",
+     "closed_at": "2026-10-08T07:00:00.000Z",
+     "destination_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "destination_branch_name": "text",
+     "difference": 1.5,
+     "follow_up_reference": "text",
+     "follow_up_transfer_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "ingredient_name": "text",
+     "line_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "note": "text",
+     "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "qty_received": 1.5,
+     "qty_sent": 1.5,
+     "reference": "text",
+     "resolution": "loss",
+     "resolved": {
+      "at": "2026-10-08T07:00:00.000Z",
+      "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+      "by_name": "text"
+     },
+     "source_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "source_branch_name": "text",
+     "state": "open",
+     "transfer_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "unit": "text",
+     "unit_cost": 1.5,
+     "value": 7
+    }
+   ],
+   "dispatched": {
+    "at": "2026-10-08T07:00:00.000Z",
+    "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "by_name": "text"
+   },
+   "expected_at": "2026-10-08T07:00:00.000Z",
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "initiated_by": "source",
+   "lines": [
+    {
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "ingredient_name": "text",
+     "note": "text",
+     "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "qty_received": 1.5,
+     "qty_requested": 1.5,
+     "qty_sent": 1.5,
+     "source_on_hand": 1.5,
+     "transfer_price": 1.5,
+     "unit": "text",
+     "unit_cost": 1.5
+    }
+   ],
+   "markup_bp": 7,
+   "note": "text",
+   "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "pricing": "cost",
+   "receipts": [
+    {
+     "at": "2026-10-08T07:00:00.000Z",
+     "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "by_name": "text",
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "lines": [],
+     "note": "text"
+    }
+   ],
+   "received": {
+    "at": "2026-10-08T07:00:00.000Z",
+    "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "by_name": "text"
+   },
+   "reference": "text",
+   "requested": {
+    "at": "2026-10-08T07:00:00.000Z",
+    "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "by_name": "text"
+   },
+   "source_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "source_branch_name": "text",
+   "source_kind": "branch",
+   "status": "requested",
+   "value": 7
+  },
   "combo_economics": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "cost_default": 7,
@@ -1703,6 +2023,156 @@
      "done": true,
      "key": "text",
      "required": true
+    }
+   ]
+  },
+  "complete_production_order": {
+   "order": {
+    "bom_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "bom_output_qty": 1.5,
+    "bom_version": 7,
+    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "branch_name": "text",
+    "cancelled": {
+     "at": "2026-10-08T07:00:00.000Z",
+     "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "by_name": "text"
+    },
+    "completed": {
+     "at": "2026-10-08T07:00:00.000Z",
+     "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "by_name": "text"
+    },
+    "consumed_cost": 7,
+    "cost_missing": true,
+    "created": {
+     "at": "2026-10-08T07:00:00.000Z",
+     "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "by_name": "text"
+    },
+    "due_date": "2026-10-08",
+    "expires_on": "2026-10-08",
+    "extra_cost": 7,
+    "extra_cost_per_batch": 7,
+    "good_qty": 1.5,
+    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "inputs": [
+     {
+      "actual_qty": 1.5,
+      "expected_qty": 1.5,
+      "from_bom": true,
+      "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+      "name": "text",
+      "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+      "unit": "text"
+     }
+    ],
+    "made_on": "2026-10-08",
+    "note": "text",
+    "number": 7,
+    "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "output_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "output_name": "text",
+    "planned_batch_cost": 7,
+    "planned_qty": 1.5,
+    "reference": "text",
+    "scrap_qty": 1.5,
+    "scrap_rate": 1.5,
+    "shortfall_of": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "started": {
+     "at": "2026-10-08T07:00:00.000Z",
+     "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "by_name": "text"
+    },
+    "status": "draft",
+    "total_cost": 7,
+    "unit": "text",
+    "unit_cost": 1.5,
+    "void_note": "text",
+    "void_until": "2026-10-08T07:00:00.000Z",
+    "voided": {
+     "at": "2026-10-08T07:00:00.000Z",
+     "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "by_name": "text"
+    },
+    "yield_ratio": 1.5
+   },
+   "shortfall_order": {
+    "bom_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "bom_output_qty": 1.5,
+    "bom_version": 7,
+    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "branch_name": "text",
+    "cancelled": {
+     "at": "2026-10-08T07:00:00.000Z",
+     "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "by_name": "text"
+    },
+    "completed": {
+     "at": "2026-10-08T07:00:00.000Z",
+     "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "by_name": "text"
+    },
+    "consumed_cost": 7,
+    "cost_missing": true,
+    "created": {
+     "at": "2026-10-08T07:00:00.000Z",
+     "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "by_name": "text"
+    },
+    "due_date": "2026-10-08",
+    "expires_on": "2026-10-08",
+    "extra_cost": 7,
+    "extra_cost_per_batch": 7,
+    "good_qty": 1.5,
+    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "inputs": [
+     {
+      "actual_qty": 1.5,
+      "expected_qty": 1.5,
+      "from_bom": true,
+      "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+      "name": "text",
+      "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+      "unit": "text"
+     }
+    ],
+    "made_on": "2026-10-08",
+    "note": "text",
+    "number": 7,
+    "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "output_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "output_name": "text",
+    "planned_batch_cost": 7,
+    "planned_qty": 1.5,
+    "reference": "text",
+    "scrap_qty": 1.5,
+    "scrap_rate": 1.5,
+    "shortfall_of": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "started": {
+     "at": "2026-10-08T07:00:00.000Z",
+     "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "by_name": "text"
+    },
+    "status": "draft",
+    "total_cost": 7,
+    "unit": "text",
+    "unit_cost": 1.5,
+    "void_note": "text",
+    "void_until": "2026-10-08T07:00:00.000Z",
+    "voided": {
+     "at": "2026-10-08T07:00:00.000Z",
+     "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "by_name": "text"
+    },
+    "yield_ratio": 1.5
+   },
+   "warnings": [
+    {
+     "code": "INPUT_SHORT",
+     "name": "text",
+     "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "qty": 1.5
     }
    ]
   },
@@ -1908,6 +2378,8 @@
    "standard_float": 7,
    "tax_inclusive": true,
    "tax_rate": 1.5,
+   "till_close_report": "show",
+   "till_close_report_effective": "show",
    "timezone": "text",
    "timezone_own": "text",
    "updated_at": "2026-10-08T07:00:00.000Z"
@@ -3074,6 +3546,7 @@
    "is_active": true,
    "kitchen_chit_print": "auto_after_receipt",
    "logo_url": "text",
+   "max_factories": 7,
    "max_warehouses": 7,
    "modules": [
     "text"
@@ -3092,6 +3565,7 @@
    },
    "tax_inclusive": true,
    "tax_rate": 1.5,
+   "till_close_report": "show",
    "timezone": "text"
   },
   "create_payment_method": {
@@ -3124,6 +3598,149 @@
    "status": "text",
    "total_net_piastres": 7,
    "updated_at": "2026-10-08T07:00:00.000Z"
+  },
+  "create_production_bom": {
+   "batch_cost": 7,
+   "cost_missing": true,
+   "created": {
+    "at": "2026-10-08T07:00:00.000Z",
+    "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "by_name": "text"
+   },
+   "extra_cost_per_batch": 7,
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "ingredients_cost": 7,
+   "is_active": true,
+   "lines": [
+    {
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "is_producible": true,
+     "line_cost": 7,
+     "name": "text",
+     "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "position": 7,
+     "quantity": 1.5,
+     "unit": "text",
+     "unit_cost": 1.5
+    }
+   ],
+   "note": "text",
+   "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "output_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "output_name": "text",
+   "output_qty": 1.5,
+   "shelf_life_days": 7,
+   "unit": "text",
+   "version": 7
+  },
+  "create_production_bom_version": {
+   "batch_cost": 7,
+   "cost_missing": true,
+   "created": {
+    "at": "2026-10-08T07:00:00.000Z",
+    "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "by_name": "text"
+   },
+   "extra_cost_per_batch": 7,
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "ingredients_cost": 7,
+   "is_active": true,
+   "lines": [
+    {
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "is_producible": true,
+     "line_cost": 7,
+     "name": "text",
+     "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "position": 7,
+     "quantity": 1.5,
+     "unit": "text",
+     "unit_cost": 1.5
+    }
+   ],
+   "note": "text",
+   "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "output_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "output_name": "text",
+   "output_qty": 1.5,
+   "shelf_life_days": 7,
+   "unit": "text",
+   "version": 7
+  },
+  "create_production_order": {
+   "bom_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "bom_output_qty": 1.5,
+   "bom_version": 7,
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "branch_name": "text",
+   "cancelled": {
+    "at": "2026-10-08T07:00:00.000Z",
+    "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "by_name": "text"
+   },
+   "completed": {
+    "at": "2026-10-08T07:00:00.000Z",
+    "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "by_name": "text"
+   },
+   "consumed_cost": 7,
+   "cost_missing": true,
+   "created": {
+    "at": "2026-10-08T07:00:00.000Z",
+    "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "by_name": "text"
+   },
+   "due_date": "2026-10-08",
+   "expires_on": "2026-10-08",
+   "extra_cost": 7,
+   "extra_cost_per_batch": 7,
+   "good_qty": 1.5,
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "inputs": [
+    {
+     "actual_qty": 1.5,
+     "bom_qty": 1.5,
+     "expected_qty": 1.5,
+     "from_bom": true,
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "name": "text",
+     "on_hand": 1.5,
+     "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "short": 1.5,
+     "unit": "text",
+     "unit_cost": 1.5,
+     "value": 7
+    }
+   ],
+   "made_on": "2026-10-08",
+   "note": "text",
+   "number": 7,
+   "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "output_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "output_name": "text",
+   "planned_batch_cost": 7,
+   "planned_qty": 1.5,
+   "reference": "text",
+   "scrap_qty": 1.5,
+   "scrap_rate": 1.5,
+   "shortfall_of": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "started": {
+    "at": "2026-10-08T07:00:00.000Z",
+    "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "by_name": "text"
+   },
+   "status": "draft",
+   "total_cost": 7,
+   "unit": "text",
+   "unit_cost": 1.5,
+   "void_note": "text",
+   "void_until": "2026-10-08T07:00:00.000Z",
+   "voided": {
+    "at": "2026-10-08T07:00:00.000Z",
+    "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "by_name": "text"
+   },
+   "yield_ratio": 1.5
   },
   "create_public_booking": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -3416,7 +4033,21 @@
    "updated_at": "2026-10-08T07:00:00.000Z"
   },
   "create_transfer": {
+   "accepted": {
+    "at": "2026-10-08T07:00:00.000Z",
+    "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "by_name": "text"
+   },
+   "approval_needed": true,
+   "backorder_of": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "backorder_of_reference": "text",
    "cancelled": {
+    "at": "2026-10-08T07:00:00.000Z",
+    "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "by_name": "text"
+   },
+   "close_note": "text",
+   "closed": {
     "at": "2026-10-08T07:00:00.000Z",
     "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "by_name": "text"
@@ -3429,12 +4060,46 @@
    "destination_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "destination_branch_name": "text",
    "destination_kind": "branch",
+   "differences": [
+    {
+     "charged_to": "source",
+     "closed_at": "2026-10-08T07:00:00.000Z",
+     "destination_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "destination_branch_name": "text",
+     "difference": 1.5,
+     "follow_up_reference": "text",
+     "follow_up_transfer_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "ingredient_name": "text",
+     "line_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "note": "text",
+     "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "qty_received": 1.5,
+     "qty_sent": 1.5,
+     "reference": "text",
+     "resolution": "loss",
+     "resolved": {
+      "at": "2026-10-08T07:00:00.000Z",
+      "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+      "by_name": "text"
+     },
+     "source_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "source_branch_name": "text",
+     "state": "open",
+     "transfer_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "unit": "text",
+     "unit_cost": 1.5,
+     "value": 7
+    }
+   ],
    "dispatched": {
     "at": "2026-10-08T07:00:00.000Z",
     "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "by_name": "text"
    },
+   "expected_at": "2026-10-08T07:00:00.000Z",
    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "initiated_by": "source",
    "lines": [
     {
      "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -3442,13 +4107,28 @@
      "note": "text",
      "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "qty_received": 1.5,
+     "qty_requested": 1.5,
      "qty_sent": 1.5,
+     "source_on_hand": 1.5,
+     "transfer_price": 1.5,
      "unit": "text",
      "unit_cost": 1.5
     }
    ],
+   "markup_bp": 7,
    "note": "text",
    "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "pricing": "cost",
+   "receipts": [
+    {
+     "at": "2026-10-08T07:00:00.000Z",
+     "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "by_name": "text",
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "lines": [],
+     "note": "text"
+    }
+   ],
    "received": {
     "at": "2026-10-08T07:00:00.000Z",
     "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -3463,7 +4143,8 @@
    "source_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "source_branch_name": "text",
    "source_kind": "branch",
-   "status": "requested"
+   "status": "requested",
+   "value": 7
   },
   "create_user": {
    "user": {
@@ -3474,7 +4155,8 @@
     "name": "text",
     "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "phone": "text",
-    "role": "super_admin"
+    "role": "super_admin",
+    "till_close_report": "show"
    }
   },
   "create_waste": {
@@ -3863,7 +4545,21 @@
    ]
   },
   "decline_transfer": {
+   "accepted": {
+    "at": "2026-10-08T07:00:00.000Z",
+    "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "by_name": "text"
+   },
+   "approval_needed": true,
+   "backorder_of": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "backorder_of_reference": "text",
    "cancelled": {
+    "at": "2026-10-08T07:00:00.000Z",
+    "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "by_name": "text"
+   },
+   "close_note": "text",
+   "closed": {
     "at": "2026-10-08T07:00:00.000Z",
     "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "by_name": "text"
@@ -3876,12 +4572,46 @@
    "destination_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "destination_branch_name": "text",
    "destination_kind": "branch",
+   "differences": [
+    {
+     "charged_to": "source",
+     "closed_at": "2026-10-08T07:00:00.000Z",
+     "destination_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "destination_branch_name": "text",
+     "difference": 1.5,
+     "follow_up_reference": "text",
+     "follow_up_transfer_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "ingredient_name": "text",
+     "line_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "note": "text",
+     "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "qty_received": 1.5,
+     "qty_sent": 1.5,
+     "reference": "text",
+     "resolution": "loss",
+     "resolved": {
+      "at": "2026-10-08T07:00:00.000Z",
+      "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+      "by_name": "text"
+     },
+     "source_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "source_branch_name": "text",
+     "state": "open",
+     "transfer_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "unit": "text",
+     "unit_cost": 1.5,
+     "value": 7
+    }
+   ],
    "dispatched": {
     "at": "2026-10-08T07:00:00.000Z",
     "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "by_name": "text"
    },
+   "expected_at": "2026-10-08T07:00:00.000Z",
    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "initiated_by": "source",
    "lines": [
     {
      "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -3889,13 +4619,28 @@
      "note": "text",
      "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "qty_received": 1.5,
+     "qty_requested": 1.5,
      "qty_sent": 1.5,
+     "source_on_hand": 1.5,
+     "transfer_price": 1.5,
      "unit": "text",
      "unit_cost": 1.5
     }
    ],
+   "markup_bp": 7,
    "note": "text",
    "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "pricing": "cost",
+   "receipts": [
+    {
+     "at": "2026-10-08T07:00:00.000Z",
+     "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "by_name": "text",
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "lines": [],
+     "note": "text"
+    }
+   ],
    "received": {
     "at": "2026-10-08T07:00:00.000Z",
     "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -3910,7 +4655,8 @@
    "source_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "source_branch_name": "text",
    "source_kind": "branch",
-   "status": "requested"
+   "status": "requested",
+   "value": 7
   },
   "deduction_overrides_audit": {
    "by_issuer": [
@@ -4112,7 +4858,8 @@
     "name": "text",
     "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "phone": "text",
-    "role": "super_admin"
+    "role": "super_admin",
+    "till_close_report": "show"
    }
   },
   "device_snapshot": {
@@ -4203,7 +4950,21 @@
    "total_count": 7
   },
   "dispatch_transfer": {
+   "accepted": {
+    "at": "2026-10-08T07:00:00.000Z",
+    "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "by_name": "text"
+   },
+   "approval_needed": true,
+   "backorder_of": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "backorder_of_reference": "text",
    "cancelled": {
+    "at": "2026-10-08T07:00:00.000Z",
+    "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "by_name": "text"
+   },
+   "close_note": "text",
+   "closed": {
     "at": "2026-10-08T07:00:00.000Z",
     "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "by_name": "text"
@@ -4216,12 +4977,46 @@
    "destination_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "destination_branch_name": "text",
    "destination_kind": "branch",
+   "differences": [
+    {
+     "charged_to": "source",
+     "closed_at": "2026-10-08T07:00:00.000Z",
+     "destination_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "destination_branch_name": "text",
+     "difference": 1.5,
+     "follow_up_reference": "text",
+     "follow_up_transfer_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "ingredient_name": "text",
+     "line_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "note": "text",
+     "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "qty_received": 1.5,
+     "qty_sent": 1.5,
+     "reference": "text",
+     "resolution": "loss",
+     "resolved": {
+      "at": "2026-10-08T07:00:00.000Z",
+      "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+      "by_name": "text"
+     },
+     "source_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "source_branch_name": "text",
+     "state": "open",
+     "transfer_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "unit": "text",
+     "unit_cost": 1.5,
+     "value": 7
+    }
+   ],
    "dispatched": {
     "at": "2026-10-08T07:00:00.000Z",
     "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "by_name": "text"
    },
+   "expected_at": "2026-10-08T07:00:00.000Z",
    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "initiated_by": "source",
    "lines": [
     {
      "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -4229,13 +5024,28 @@
      "note": "text",
      "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "qty_received": 1.5,
+     "qty_requested": 1.5,
      "qty_sent": 1.5,
+     "source_on_hand": 1.5,
+     "transfer_price": 1.5,
      "unit": "text",
      "unit_cost": 1.5
     }
    ],
+   "markup_bp": 7,
    "note": "text",
    "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "pricing": "cost",
+   "receipts": [
+    {
+     "at": "2026-10-08T07:00:00.000Z",
+     "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "by_name": "text",
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "lines": [],
+     "note": "text"
+    }
+   ],
    "received": {
     "at": "2026-10-08T07:00:00.000Z",
     "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -4250,7 +5060,8 @@
    "source_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "source_branch_name": "text",
    "source_kind": "branch",
-   "status": "requested"
+   "status": "requested",
+   "value": 7
   },
   "duplicate_item": {
    "availability": {
@@ -4970,6 +5781,8 @@
    "standard_float": 7,
    "tax_inclusive": true,
    "tax_rate": 1.5,
+   "till_close_report": "show",
+   "till_close_report_effective": "show",
    "timezone": "text",
    "timezone_own": "text",
    "updated_at": "2026-10-08T07:00:00.000Z"
@@ -5503,6 +6316,130 @@
    "updated_at": "2026-10-08T07:00:00.000Z",
    "user_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
   },
+  "get_factory_today": {
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "date": "2026-10-08",
+   "dispatch_queue": 7,
+   "due": [
+    {
+     "bom_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "bom_output_qty": 1.5,
+     "bom_version": 7,
+     "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "branch_name": "text",
+     "cancelled": {
+      "at": "2026-10-08T07:00:00.000Z",
+      "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+      "by_name": "text"
+     },
+     "completed": {
+      "at": "2026-10-08T07:00:00.000Z",
+      "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+      "by_name": "text"
+     },
+     "consumed_cost": 7,
+     "cost_missing": true,
+     "created": {
+      "at": "2026-10-08T07:00:00.000Z",
+      "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+      "by_name": "text"
+     },
+     "due_date": "2026-10-08",
+     "expires_on": "2026-10-08",
+     "extra_cost": 7,
+     "extra_cost_per_batch": 7,
+     "good_qty": 1.5,
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "inputs": [],
+     "made_on": "2026-10-08",
+     "note": "text",
+     "number": 7,
+     "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "output_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "output_name": "text",
+     "planned_batch_cost": 7,
+     "planned_qty": 1.5,
+     "reference": "text",
+     "scrap_qty": 1.5,
+     "scrap_rate": 1.5,
+     "shortfall_of": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "started": {
+      "at": "2026-10-08T07:00:00.000Z",
+      "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+      "by_name": "text"
+     },
+     "status": "draft",
+     "total_cost": 7,
+     "unit": "text",
+     "unit_cost": 1.5,
+     "void_note": "text",
+     "void_until": "2026-10-08T07:00:00.000Z",
+     "voided": {
+      "at": "2026-10-08T07:00:00.000Z",
+      "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+      "by_name": "text"
+     },
+     "yield_ratio": 1.5
+    }
+   ],
+   "expiring": [
+    {
+     "age_state": "fresh",
+     "expires_on": "2026-10-08",
+     "low": true,
+     "name": "text",
+     "oldest_in_on": "2026-10-08",
+     "on_hand": 1.5,
+     "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "par_max": 1.5,
+     "par_min": 1.5,
+     "shelf_life_days": 7,
+     "unit": "text",
+     "unit_cost": 1.5
+    }
+   ],
+   "finished_goods": [
+    {
+     "age_state": "fresh",
+     "expires_on": "2026-10-08",
+     "low": true,
+     "name": "text",
+     "oldest_in_on": "2026-10-08",
+     "on_hand": 1.5,
+     "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "par_max": 1.5,
+     "par_min": 1.5,
+     "shelf_life_days": 7,
+     "unit": "text",
+     "unit_cost": 1.5
+    }
+   ],
+   "in_progress": 7,
+   "made_today": [
+    {
+     "good_qty": 1.5,
+     "name": "text",
+     "output_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "unit": "text"
+    }
+   ],
+   "made_today_total": 1.5,
+   "requests_waiting": 7,
+   "shortages": [
+    {
+     "name": "text",
+     "need": 1.5,
+     "on_hand": 1.5,
+     "order_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "output_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "output_name": "text",
+     "reference": "text",
+     "short": 1.5,
+     "unit": "text"
+    }
+   ]
+  },
   "get_group_usage": [
    {
     "category_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -5532,7 +6469,22 @@
    }
   ],
   "get_inventory_settings": {
-   "stocktake_variance_threshold_pct": 1.5
+   "stocktake_variance_threshold_pct": 1.5,
+   "transfer_approve_over": 7,
+   "transfer_difference_review": true,
+   "transfer_location_markups": [
+    {
+     "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "branch_name": "text",
+     "kind": "branch",
+     "markup_bp": 7
+    }
+   ],
+   "transfer_markup_bp": 7,
+   "transfer_overdue_hours": 7,
+   "transfer_partial_receive": true,
+   "transfer_pricing": "cost",
+   "transfer_rule": "open"
   },
   "get_item_cost": [
    {
@@ -6666,6 +7618,7 @@
    "is_active": true,
    "kitchen_chit_print": "auto_after_receipt",
    "logo_url": "text",
+   "max_factories": 7,
    "max_warehouses": 7,
    "modules": [
     "text"
@@ -6684,6 +7637,7 @@
    },
    "tax_inclusive": true,
    "tax_rate": 1.5,
+   "till_close_report": "show",
    "timezone": "text"
   },
   "get_org_modules": {
@@ -6758,6 +7712,7 @@
     }
    ],
    "org_kitchen_chit_print": "auto_after_receipt",
+   "org_till_close_report": "show",
    "plan": {
     "devices": [
      {
@@ -6792,12 +7747,151 @@
    },
    "routing_mode": "text",
    "saved": true,
+   "till_close_report": "show",
+   "till_close_report_effective": "show",
    "version": 7
   },
   "get_policy": [
    {
     "ask_manager": true,
     "capability": "text"
+   }
+  ],
+  "get_production_bom": {
+   "batch_cost": 7,
+   "cost_missing": true,
+   "created": {
+    "at": "2026-10-08T07:00:00.000Z",
+    "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "by_name": "text"
+   },
+   "extra_cost_per_batch": 7,
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "ingredients_cost": 7,
+   "is_active": true,
+   "lines": [
+    {
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "is_producible": true,
+     "line_cost": 7,
+     "name": "text",
+     "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "position": 7,
+     "quantity": 1.5,
+     "unit": "text",
+     "unit_cost": 1.5
+    }
+   ],
+   "note": "text",
+   "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "output_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "output_name": "text",
+   "output_qty": 1.5,
+   "shelf_life_days": 7,
+   "unit": "text",
+   "version": 7
+  },
+  "get_production_order": {
+   "bom_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "bom_output_qty": 1.5,
+   "bom_version": 7,
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "branch_name": "text",
+   "cancelled": {
+    "at": "2026-10-08T07:00:00.000Z",
+    "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "by_name": "text"
+   },
+   "completed": {
+    "at": "2026-10-08T07:00:00.000Z",
+    "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "by_name": "text"
+   },
+   "consumed_cost": 7,
+   "cost_missing": true,
+   "created": {
+    "at": "2026-10-08T07:00:00.000Z",
+    "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "by_name": "text"
+   },
+   "due_date": "2026-10-08",
+   "expires_on": "2026-10-08",
+   "extra_cost": 7,
+   "extra_cost_per_batch": 7,
+   "good_qty": 1.5,
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "inputs": [
+    {
+     "actual_qty": 1.5,
+     "bom_qty": 1.5,
+     "expected_qty": 1.5,
+     "from_bom": true,
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "name": "text",
+     "on_hand": 1.5,
+     "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "short": 1.5,
+     "unit": "text",
+     "unit_cost": 1.5,
+     "value": 7
+    }
+   ],
+   "made_on": "2026-10-08",
+   "note": "text",
+   "number": 7,
+   "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "output_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "output_name": "text",
+   "planned_batch_cost": 7,
+   "planned_qty": 1.5,
+   "reference": "text",
+   "scrap_qty": 1.5,
+   "scrap_rate": 1.5,
+   "shortfall_of": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "started": {
+    "at": "2026-10-08T07:00:00.000Z",
+    "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "by_name": "text"
+   },
+   "status": "draft",
+   "total_cost": 7,
+   "unit": "text",
+   "unit_cost": 1.5,
+   "void_note": "text",
+   "void_until": "2026-10-08T07:00:00.000Z",
+   "voided": {
+    "at": "2026-10-08T07:00:00.000Z",
+    "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "by_name": "text"
+   },
+   "yield_ratio": 1.5
+  },
+  "get_production_plan": [
+   {
+    "batch_qty": 1.5,
+    "batches": 7,
+    "bom_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "bom_version": 7,
+    "name": "text",
+    "need": 1.5,
+    "on_hand": 1.5,
+    "open_requests": 1.5,
+    "output_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "par_max": 1.5,
+    "par_min": 1.5,
+    "planned": 1.5,
+    "shortages": [
+     {
+      "available": 1.5,
+      "name": "text",
+      "need": 1.5,
+      "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+      "short": 1.5,
+      "unit": "text"
+     }
+    ],
+    "suggested": 1.5,
+    "unit": "text"
    }
   ],
   "get_public_booking": {
@@ -7185,6 +8279,19 @@
    "remaining": 7,
    "used": 7
   },
+  "get_stock_age": [
+   {
+    "age_days": 7,
+    "age_state": "fresh",
+    "expires_on": "2026-10-08",
+    "name": "text",
+    "oldest_in_on": "2026-10-08",
+    "on_hand": 1.5,
+    "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "shelf_life_days": 7,
+    "unit": "text"
+   }
+  ],
   "get_stocktake": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "branch_name": "text",
@@ -7499,7 +8606,21 @@
    "voided_amount": 7
   },
   "get_transfer": {
+   "accepted": {
+    "at": "2026-10-08T07:00:00.000Z",
+    "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "by_name": "text"
+   },
+   "approval_needed": true,
+   "backorder_of": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "backorder_of_reference": "text",
    "cancelled": {
+    "at": "2026-10-08T07:00:00.000Z",
+    "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "by_name": "text"
+   },
+   "close_note": "text",
+   "closed": {
     "at": "2026-10-08T07:00:00.000Z",
     "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "by_name": "text"
@@ -7512,12 +8633,46 @@
    "destination_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "destination_branch_name": "text",
    "destination_kind": "branch",
+   "differences": [
+    {
+     "charged_to": "source",
+     "closed_at": "2026-10-08T07:00:00.000Z",
+     "destination_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "destination_branch_name": "text",
+     "difference": 1.5,
+     "follow_up_reference": "text",
+     "follow_up_transfer_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "ingredient_name": "text",
+     "line_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "note": "text",
+     "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "qty_received": 1.5,
+     "qty_sent": 1.5,
+     "reference": "text",
+     "resolution": "loss",
+     "resolved": {
+      "at": "2026-10-08T07:00:00.000Z",
+      "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+      "by_name": "text"
+     },
+     "source_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "source_branch_name": "text",
+     "state": "open",
+     "transfer_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "unit": "text",
+     "unit_cost": 1.5,
+     "value": 7
+    }
+   ],
    "dispatched": {
     "at": "2026-10-08T07:00:00.000Z",
     "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "by_name": "text"
    },
+   "expected_at": "2026-10-08T07:00:00.000Z",
    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "initiated_by": "source",
    "lines": [
     {
      "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -7525,13 +8680,28 @@
      "note": "text",
      "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "qty_received": 1.5,
+     "qty_requested": 1.5,
      "qty_sent": 1.5,
+     "source_on_hand": 1.5,
+     "transfer_price": 1.5,
      "unit": "text",
      "unit_cost": 1.5
     }
    ],
+   "markup_bp": 7,
    "note": "text",
    "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "pricing": "cost",
+   "receipts": [
+    {
+     "at": "2026-10-08T07:00:00.000Z",
+     "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "by_name": "text",
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "lines": [],
+     "note": "text"
+    }
+   ],
    "received": {
     "at": "2026-10-08T07:00:00.000Z",
     "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -7546,7 +8716,8 @@
    "source_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "source_branch_name": "text",
    "source_kind": "branch",
-   "status": "requested"
+   "status": "requested",
+   "value": 7
   },
   "get_user": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -7556,7 +8727,8 @@
    "name": "text",
    "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "phone": "text",
-   "role": "super_admin"
+   "role": "super_admin",
+   "till_close_report": "show"
   },
   "get_user_permissions": [
    {
@@ -7628,6 +8800,48 @@
    "status": "text",
    "tap_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
   },
+  "in_transit": {
+   "lines": 7,
+   "missing_cost_lines": 7,
+   "overdue_hours": 7,
+   "rows": [
+    {
+     "age_minutes": 7,
+     "destination_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "destination_branch_name": "text",
+     "dispatched_at": "2026-10-08T07:00:00.000Z",
+     "expected_at": "2026-10-08T07:00:00.000Z",
+     "ingredient_name": "text",
+     "line_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "overdue": true,
+     "qty_open": 1.5,
+     "qty_received": 1.5,
+     "qty_sent": 1.5,
+     "reference": "text",
+     "source_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "source_branch_name": "text",
+     "transfer_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "unit": "text",
+     "unit_cost": 1.5,
+     "value": 7
+    }
+   ],
+   "total_value": 7,
+   "transfers": 7
+  },
+  "internal_charges": [
+   {
+    "charge": 7,
+    "destination_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "destination_branch_name": "text",
+    "lines": 7,
+    "margin": 7,
+    "source_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "source_branch_name": "text",
+    "value_at_cost": 7
+   }
+  ],
   "labour_vs_sales": [
    {
     "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -8104,6 +9318,8 @@
     "standard_float": 7,
     "tax_inclusive": true,
     "tax_rate": 1.5,
+    "till_close_report": "show",
+    "till_close_report_effective": "show",
     "timezone": "text",
     "timezone_own": "text",
     "updated_at": "2026-10-08T07:00:00.000Z"
@@ -9386,6 +10602,7 @@
     "is_active": true,
     "kitchen_chit_print": "auto_after_receipt",
     "logo_url": "text",
+    "max_factories": 7,
     "max_warehouses": 7,
     "modules": [
      "text"
@@ -9404,6 +10621,7 @@
     },
     "tax_inclusive": true,
     "tax_rate": 1.5,
+    "till_close_report": "show",
     "timezone": "text"
    }
   ],
@@ -9494,6 +10712,140 @@
     "reference": "text",
     "supplier_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "supplier_name": "text"
+   }
+  ],
+  "list_production_boms": [
+   {
+    "batch_cost": 7,
+    "cost_missing": true,
+    "created": {
+     "at": "2026-10-08T07:00:00.000Z",
+     "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "by_name": "text"
+    },
+    "extra_cost_per_batch": 7,
+    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "ingredients_cost": 7,
+    "is_active": true,
+    "lines": [
+     {
+      "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+      "is_producible": true,
+      "name": "text",
+      "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+      "position": 7,
+      "quantity": 1.5,
+      "unit": "text"
+     }
+    ],
+    "note": "text",
+    "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "output_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "output_name": "text",
+    "output_qty": 1.5,
+    "shelf_life_days": 7,
+    "unit": "text",
+    "version": 7
+   }
+  ],
+  "list_production_locations": [
+   {
+    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "kind": "branch",
+    "name": "text",
+    "open_orders": 7
+   }
+  ],
+  "list_production_orders": [
+   {
+    "bom_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "bom_output_qty": 1.5,
+    "bom_version": 7,
+    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "branch_name": "text",
+    "cancelled": {
+     "at": "2026-10-08T07:00:00.000Z",
+     "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "by_name": "text"
+    },
+    "completed": {
+     "at": "2026-10-08T07:00:00.000Z",
+     "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "by_name": "text"
+    },
+    "consumed_cost": 7,
+    "cost_missing": true,
+    "created": {
+     "at": "2026-10-08T07:00:00.000Z",
+     "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "by_name": "text"
+    },
+    "due_date": "2026-10-08",
+    "expires_on": "2026-10-08",
+    "extra_cost": 7,
+    "extra_cost_per_batch": 7,
+    "good_qty": 1.5,
+    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "inputs": [
+     {
+      "actual_qty": 1.5,
+      "expected_qty": 1.5,
+      "from_bom": true,
+      "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+      "name": "text",
+      "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+      "unit": "text"
+     }
+    ],
+    "made_on": "2026-10-08",
+    "note": "text",
+    "number": 7,
+    "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "output_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "output_name": "text",
+    "planned_batch_cost": 7,
+    "planned_qty": 1.5,
+    "reference": "text",
+    "scrap_qty": 1.5,
+    "scrap_rate": 1.5,
+    "shortfall_of": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "started": {
+     "at": "2026-10-08T07:00:00.000Z",
+     "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "by_name": "text"
+    },
+    "status": "draft",
+    "total_cost": 7,
+    "unit": "text",
+    "unit_cost": 1.5,
+    "void_note": "text",
+    "void_until": "2026-10-08T07:00:00.000Z",
+    "voided": {
+     "at": "2026-10-08T07:00:00.000Z",
+     "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "by_name": "text"
+    },
+    "yield_ratio": 1.5
+   }
+  ],
+  "list_production_products": [
+   {
+    "active_bom": {
+     "batch_cost": 7,
+     "cost_missing": true,
+     "extra_cost_per_batch": 7,
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "ingredients_cost": 7,
+     "output_qty": 1.5,
+     "version": 7
+    },
+    "category_name": "text",
+    "is_producible": true,
+    "name": "text",
+    "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "shelf_life_days": 7,
+    "unit": "text",
+    "versions": 7
    }
   ],
   "list_purchase_last_prices": [
@@ -10007,9 +11359,55 @@
   "list_timezones": [
    "text"
   ],
+  "list_transfer_difference_reviews": [
+   {
+    "charged_to": "source",
+    "closed_at": "2026-10-08T07:00:00.000Z",
+    "destination_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "destination_branch_name": "text",
+    "difference": 1.5,
+    "follow_up_reference": "text",
+    "follow_up_transfer_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "ingredient_name": "text",
+    "line_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "note": "text",
+    "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "qty_received": 1.5,
+    "qty_sent": 1.5,
+    "reference": "text",
+    "resolution": "loss",
+    "resolved": {
+     "at": "2026-10-08T07:00:00.000Z",
+     "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "by_name": "text"
+    },
+    "source_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "source_branch_name": "text",
+    "state": "open",
+    "transfer_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "unit": "text",
+    "unit_cost": 1.5,
+    "value": 7
+   }
+  ],
   "list_transfers": [
    {
+    "accepted": {
+     "at": "2026-10-08T07:00:00.000Z",
+     "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "by_name": "text"
+    },
+    "approval_needed": true,
+    "backorder_of": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "backorder_of_reference": "text",
     "cancelled": {
+     "at": "2026-10-08T07:00:00.000Z",
+     "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "by_name": "text"
+    },
+    "close_note": "text",
+    "closed": {
      "at": "2026-10-08T07:00:00.000Z",
      "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "by_name": "text"
@@ -10022,12 +11420,34 @@
     "destination_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "destination_branch_name": "text",
     "destination_kind": "branch",
+    "differences": [
+     {
+      "closed_at": "2026-10-08T07:00:00.000Z",
+      "destination_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+      "destination_branch_name": "text",
+      "difference": 1.5,
+      "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+      "ingredient_name": "text",
+      "line_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+      "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+      "qty_received": 1.5,
+      "qty_sent": 1.5,
+      "reference": "text",
+      "source_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+      "source_branch_name": "text",
+      "state": "open",
+      "transfer_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+      "unit": "text"
+     }
+    ],
     "dispatched": {
      "at": "2026-10-08T07:00:00.000Z",
      "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "by_name": "text"
     },
+    "expected_at": "2026-10-08T07:00:00.000Z",
     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "initiated_by": "source",
     "lines": [
      {
       "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -10037,8 +11457,19 @@
       "unit": "text"
      }
     ],
+    "markup_bp": 7,
     "note": "text",
     "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "pricing": "cost",
+    "receipts": [
+     {
+      "at": "2026-10-08T07:00:00.000Z",
+      "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+      "by_name": "text",
+      "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+      "lines": []
+     }
+    ],
     "received": {
      "at": "2026-10-08T07:00:00.000Z",
      "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -10053,7 +11484,8 @@
     "source_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "source_branch_name": "text",
     "source_kind": "branch",
-    "status": "requested"
+    "status": "requested",
+    "value": 7
    }
   ],
   "list_user_branches": [
@@ -10071,7 +11503,8 @@
     "name": "text",
     "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "phone": "text",
-    "role": "super_admin"
+    "role": "super_admin",
+    "till_close_report": "show"
    }
   ],
   "list_versions": [
@@ -10223,7 +11656,8 @@
     "name": "text",
     "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "phone": "text",
-    "role": "super_admin"
+    "role": "super_admin",
+    "till_close_report": "show"
    }
   },
   "loyalty_adjust": {
@@ -11058,7 +12492,8 @@
     "name": "text",
     "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "phone": "text",
-    "role": "super_admin"
+    "role": "super_admin",
+    "till_close_report": "show"
    }
   },
   "menu_margin_ledger": {
@@ -12290,8 +13725,11 @@
    {
     "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "branch_name": "text",
+    "in_transit": 1.5,
     "ingredient_name": "text",
     "on_hand": 1.5,
+    "on_order": 1.5,
+    "on_order_draft": 1.5,
     "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "par_max": 1.5,
     "par_min": 1.5,
@@ -12471,6 +13909,8 @@
    "standard_float": 7,
    "tax_inclusive": true,
    "tax_rate": 1.5,
+   "till_close_report": "show",
+   "till_close_report_effective": "show",
    "timezone": "text",
    "timezone_own": "text",
    "updated_at": "2026-10-08T07:00:00.000Z"
@@ -12736,6 +14176,42 @@
     "worked_days": 1.5
    }
   ],
+  "preview_production_order": {
+   "consumed_cost": 7,
+   "cost_missing": true,
+   "extra_cost": 7,
+   "good_qty": 1.5,
+   "inputs": [
+    {
+     "actual_qty": 1.5,
+     "expected_qty": 1.5,
+     "name": "text",
+     "on_hand": 1.5,
+     "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "short": 1.5,
+     "unit": "text",
+     "unit_cost": 1.5,
+     "variance": 1.5,
+     "variance_value": 7
+    }
+   ],
+   "planned_qty": 1.5,
+   "planned_unit_cost": 1.5,
+   "scrap_qty": 1.5,
+   "scrap_rate": 1.5,
+   "shortfall_qty": 1.5,
+   "total_cost": 7,
+   "unit_cost": 1.5,
+   "warnings": [
+    {
+     "code": "INPUT_SHORT",
+     "name": "text",
+     "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "qty": 1.5
+    }
+   ],
+   "yield_ratio": 1.5
+  },
   "preview_recipe": [
    {
     "category": "text",
@@ -12810,6 +14286,67 @@
    "total_amount_minor": 7,
    "total_count": 7
   },
+  "production_report_consumption": [
+   {
+    "name": "text",
+    "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "qty": 1.5,
+    "unit": "text",
+    "value": 7
+   }
+  ],
+  "production_report_cost_trend": [
+   {
+    "completed_on": "2026-10-08",
+    "cost_missing": true,
+    "good_qty": 1.5,
+    "name": "text",
+    "order_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "output_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "reference": "text",
+    "unit": "text",
+    "unit_cost": 1.5
+   }
+  ],
+  "production_report_output": [
+   {
+    "day": "2026-10-08",
+    "good_qty": 1.5,
+    "name": "text",
+    "output_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "unit": "text",
+    "value": 7
+   }
+  ],
+  "production_report_variance": [
+   {
+    "actual": 1.5,
+    "expected": 1.5,
+    "name": "text",
+    "orders": 7,
+    "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "output_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "output_name": "text",
+    "unit": "text",
+    "variance": 1.5,
+    "variance_value": 7
+   }
+  ],
+  "production_report_yield": [
+   {
+    "avg_unit_cost": 1.5,
+    "good": 1.5,
+    "name": "text",
+    "orders": 7,
+    "output_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "planned": 1.5,
+    "scrap": 1.5,
+    "scrap_rate": 1.5,
+    "total_cost": 7,
+    "unit": "text",
+    "yield_ratio": 1.5
+   }
+  ],
   "provision_org": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "org": {
@@ -12825,6 +14362,7 @@
     "is_active": true,
     "kitchen_chit_print": "auto_after_receipt",
     "logo_url": "text",
+    "max_factories": 7,
     "max_warehouses": 7,
     "modules": [
      "text"
@@ -12843,6 +14381,7 @@
     },
     "tax_inclusive": true,
     "tax_rate": 1.5,
+    "till_close_report": "show",
     "timezone": "text"
    },
    "owner_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -14981,7 +16520,21 @@
    "updated_at": "2026-10-08T07:00:00.000Z"
   },
   "receive_transfer": {
+   "accepted": {
+    "at": "2026-10-08T07:00:00.000Z",
+    "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "by_name": "text"
+   },
+   "approval_needed": true,
+   "backorder_of": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "backorder_of_reference": "text",
    "cancelled": {
+    "at": "2026-10-08T07:00:00.000Z",
+    "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "by_name": "text"
+   },
+   "close_note": "text",
+   "closed": {
     "at": "2026-10-08T07:00:00.000Z",
     "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "by_name": "text"
@@ -14994,12 +16547,46 @@
    "destination_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "destination_branch_name": "text",
    "destination_kind": "branch",
+   "differences": [
+    {
+     "charged_to": "source",
+     "closed_at": "2026-10-08T07:00:00.000Z",
+     "destination_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "destination_branch_name": "text",
+     "difference": 1.5,
+     "follow_up_reference": "text",
+     "follow_up_transfer_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "ingredient_name": "text",
+     "line_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "note": "text",
+     "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "qty_received": 1.5,
+     "qty_sent": 1.5,
+     "reference": "text",
+     "resolution": "loss",
+     "resolved": {
+      "at": "2026-10-08T07:00:00.000Z",
+      "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+      "by_name": "text"
+     },
+     "source_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "source_branch_name": "text",
+     "state": "open",
+     "transfer_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "unit": "text",
+     "unit_cost": 1.5,
+     "value": 7
+    }
+   ],
    "dispatched": {
     "at": "2026-10-08T07:00:00.000Z",
     "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "by_name": "text"
    },
+   "expected_at": "2026-10-08T07:00:00.000Z",
    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "initiated_by": "source",
    "lines": [
     {
      "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -15007,13 +16594,28 @@
      "note": "text",
      "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "qty_received": 1.5,
+     "qty_requested": 1.5,
      "qty_sent": 1.5,
+     "source_on_hand": 1.5,
+     "transfer_price": 1.5,
      "unit": "text",
      "unit_cost": 1.5
     }
    ],
+   "markup_bp": 7,
    "note": "text",
    "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "pricing": "cost",
+   "receipts": [
+    {
+     "at": "2026-10-08T07:00:00.000Z",
+     "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "by_name": "text",
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "lines": [],
+     "note": "text"
+    }
+   ],
    "received": {
     "at": "2026-10-08T07:00:00.000Z",
     "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -15028,7 +16630,8 @@
    "source_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "source_branch_name": "text",
    "source_kind": "branch",
-   "status": "requested"
+   "status": "requested",
+   "value": 7
   },
   "record_advance": {
    "amount_piastres": 7,
@@ -15291,11 +16894,22 @@
   ],
   "reorder_suggestions": [
    {
+    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "branch_kind": "text",
+    "branch_name": "text",
     "lines": [
      {
+      "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+      "branch_name": "text",
+      "covered": true,
+      "in_transit": 1.5,
       "ingredient_name": "text",
       "on_hand": 1.5,
+      "on_order": 1.5,
+      "on_order_draft": 1.5,
+      "open_orders": [],
       "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+      "par_min": 1.5,
       "suggested_qty": 1.5,
       "unit": "text"
      }
@@ -15435,6 +17049,36 @@
    "resolution": "text",
    "resolved_at": "2026-10-08T07:00:00.000Z",
    "suggested_deduction_piastres": 7
+  },
+  "resolve_transfer_difference": {
+   "charged_to": "source",
+   "closed_at": "2026-10-08T07:00:00.000Z",
+   "destination_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "destination_branch_name": "text",
+   "difference": 1.5,
+   "follow_up_reference": "text",
+   "follow_up_transfer_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "ingredient_name": "text",
+   "line_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "note": "text",
+   "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "qty_received": 1.5,
+   "qty_sent": 1.5,
+   "reference": "text",
+   "resolution": "loss",
+   "resolved": {
+    "at": "2026-10-08T07:00:00.000Z",
+    "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "by_name": "text"
+   },
+   "source_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "source_branch_name": "text",
+   "state": "open",
+   "transfer_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "unit": "text",
+   "unit_cost": 1.5,
+   "value": 7
   },
   "review_advance": {
    "amount_piastres": 7,
@@ -15701,6 +17345,7 @@
     }
    ],
    "org_kitchen_chit_print": "auto_after_receipt",
+   "org_till_close_report": "show",
    "plan": {
     "devices": [
      {
@@ -15735,6 +17380,8 @@
    },
    "routing_mode": "text",
    "saved": true,
+   "till_close_report": "show",
+   "till_close_report_effective": "show",
    "version": 7
   },
   "schema": {
@@ -16324,7 +17971,8 @@
     "name": "text",
     "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "phone": "text",
-    "role": "super_admin"
+    "role": "super_admin",
+    "till_close_report": "show"
    }
   },
   "signup_otp": {
@@ -16364,6 +18012,81 @@
    "expires_at": "2026-10-08T07:00:00.000Z",
    "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "token": "text"
+  },
+  "start_production_order": {
+   "bom_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "bom_output_qty": 1.5,
+   "bom_version": 7,
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "branch_name": "text",
+   "cancelled": {
+    "at": "2026-10-08T07:00:00.000Z",
+    "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "by_name": "text"
+   },
+   "completed": {
+    "at": "2026-10-08T07:00:00.000Z",
+    "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "by_name": "text"
+   },
+   "consumed_cost": 7,
+   "cost_missing": true,
+   "created": {
+    "at": "2026-10-08T07:00:00.000Z",
+    "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "by_name": "text"
+   },
+   "due_date": "2026-10-08",
+   "expires_on": "2026-10-08",
+   "extra_cost": 7,
+   "extra_cost_per_batch": 7,
+   "good_qty": 1.5,
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "inputs": [
+    {
+     "actual_qty": 1.5,
+     "bom_qty": 1.5,
+     "expected_qty": 1.5,
+     "from_bom": true,
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "name": "text",
+     "on_hand": 1.5,
+     "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "short": 1.5,
+     "unit": "text",
+     "unit_cost": 1.5,
+     "value": 7
+    }
+   ],
+   "made_on": "2026-10-08",
+   "note": "text",
+   "number": 7,
+   "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "output_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "output_name": "text",
+   "planned_batch_cost": 7,
+   "planned_qty": 1.5,
+   "reference": "text",
+   "scrap_qty": 1.5,
+   "scrap_rate": 1.5,
+   "shortfall_of": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "started": {
+    "at": "2026-10-08T07:00:00.000Z",
+    "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "by_name": "text"
+   },
+   "status": "draft",
+   "total_cost": 7,
+   "unit": "text",
+   "unit_cost": 1.5,
+   "void_note": "text",
+   "void_until": "2026-10-08T07:00:00.000Z",
+   "voided": {
+    "at": "2026-10-08T07:00:00.000Z",
+    "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "by_name": "text"
+   },
+   "yield_ratio": 1.5
   },
   "start_upload": {
    "chunk_size": 7,
@@ -16959,6 +18682,8 @@
    "standard_float": 7,
    "tax_inclusive": true,
    "tax_rate": 1.5,
+   "till_close_report": "show",
+   "till_close_report_effective": "show",
    "timezone": "text",
    "timezone_own": "text",
    "updated_at": "2026-10-08T07:00:00.000Z"
@@ -17272,7 +18997,22 @@
    "updated_at": "2026-10-08T07:00:00.000Z"
   },
   "update_inventory_settings": {
-   "stocktake_variance_threshold_pct": 1.5
+   "stocktake_variance_threshold_pct": 1.5,
+   "transfer_approve_over": 7,
+   "transfer_difference_review": true,
+   "transfer_location_markups": [
+    {
+     "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "branch_name": "text",
+     "kind": "branch",
+     "markup_bp": 7
+    }
+   ],
+   "transfer_markup_bp": 7,
+   "transfer_overdue_hours": 7,
+   "transfer_partial_receive": true,
+   "transfer_pricing": "cost",
+   "transfer_rule": "open"
   },
   "update_loyalty_tap_stand": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -17327,6 +19067,7 @@
    "is_active": true,
    "kitchen_chit_print": "auto_after_receipt",
    "logo_url": "text",
+   "max_factories": 7,
    "max_warehouses": 7,
    "modules": [
     "text"
@@ -17345,6 +19086,7 @@
    },
    "tax_inclusive": true,
    "tax_rate": 1.5,
+   "till_close_report": "show",
    "timezone": "text"
   },
   "update_payment_method": {
@@ -17359,6 +19101,133 @@
    "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "updated_at": "2026-10-08T07:00:00.000Z",
    "visible_in_integrations": true
+  },
+  "update_production_bom": {
+   "batch_cost": 7,
+   "cost_missing": true,
+   "created": {
+    "at": "2026-10-08T07:00:00.000Z",
+    "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "by_name": "text"
+   },
+   "extra_cost_per_batch": 7,
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "ingredients_cost": 7,
+   "is_active": true,
+   "lines": [
+    {
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "is_producible": true,
+     "line_cost": 7,
+     "name": "text",
+     "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "position": 7,
+     "quantity": 1.5,
+     "unit": "text",
+     "unit_cost": 1.5
+    }
+   ],
+   "note": "text",
+   "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "output_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "output_name": "text",
+   "output_qty": 1.5,
+   "shelf_life_days": 7,
+   "unit": "text",
+   "version": 7
+  },
+  "update_production_item": {
+   "active_bom": {
+    "batch_cost": 7,
+    "cost_missing": true,
+    "extra_cost_per_batch": 7,
+    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "ingredients_cost": 7,
+    "output_qty": 1.5,
+    "version": 7
+   },
+   "category_name": "text",
+   "is_producible": true,
+   "name": "text",
+   "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "shelf_life_days": 7,
+   "unit": "text",
+   "versions": 7
+  },
+  "update_production_order": {
+   "bom_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "bom_output_qty": 1.5,
+   "bom_version": 7,
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "branch_name": "text",
+   "cancelled": {
+    "at": "2026-10-08T07:00:00.000Z",
+    "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "by_name": "text"
+   },
+   "completed": {
+    "at": "2026-10-08T07:00:00.000Z",
+    "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "by_name": "text"
+   },
+   "consumed_cost": 7,
+   "cost_missing": true,
+   "created": {
+    "at": "2026-10-08T07:00:00.000Z",
+    "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "by_name": "text"
+   },
+   "due_date": "2026-10-08",
+   "expires_on": "2026-10-08",
+   "extra_cost": 7,
+   "extra_cost_per_batch": 7,
+   "good_qty": 1.5,
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "inputs": [
+    {
+     "actual_qty": 1.5,
+     "bom_qty": 1.5,
+     "expected_qty": 1.5,
+     "from_bom": true,
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "name": "text",
+     "on_hand": 1.5,
+     "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "short": 1.5,
+     "unit": "text",
+     "unit_cost": 1.5,
+     "value": 7
+    }
+   ],
+   "made_on": "2026-10-08",
+   "note": "text",
+   "number": 7,
+   "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "output_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "output_name": "text",
+   "planned_batch_cost": 7,
+   "planned_qty": 1.5,
+   "reference": "text",
+   "scrap_qty": 1.5,
+   "scrap_rate": 1.5,
+   "shortfall_of": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "started": {
+    "at": "2026-10-08T07:00:00.000Z",
+    "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "by_name": "text"
+   },
+   "status": "draft",
+   "total_cost": 7,
+   "unit": "text",
+   "unit_cost": 1.5,
+   "void_note": "text",
+   "void_until": "2026-10-08T07:00:00.000Z",
+   "voided": {
+    "at": "2026-10-08T07:00:00.000Z",
+    "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "by_name": "text"
+   },
+   "yield_ratio": 1.5
   },
   "update_public_booking": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -17412,7 +19281,21 @@
    "updated_at": "2026-10-08T07:00:00.000Z"
   },
   "update_transfer": {
+   "accepted": {
+    "at": "2026-10-08T07:00:00.000Z",
+    "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "by_name": "text"
+   },
+   "approval_needed": true,
+   "backorder_of": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "backorder_of_reference": "text",
    "cancelled": {
+    "at": "2026-10-08T07:00:00.000Z",
+    "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "by_name": "text"
+   },
+   "close_note": "text",
+   "closed": {
     "at": "2026-10-08T07:00:00.000Z",
     "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "by_name": "text"
@@ -17425,12 +19308,46 @@
    "destination_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "destination_branch_name": "text",
    "destination_kind": "branch",
+   "differences": [
+    {
+     "charged_to": "source",
+     "closed_at": "2026-10-08T07:00:00.000Z",
+     "destination_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "destination_branch_name": "text",
+     "difference": 1.5,
+     "follow_up_reference": "text",
+     "follow_up_transfer_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "ingredient_name": "text",
+     "line_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "note": "text",
+     "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "qty_received": 1.5,
+     "qty_sent": 1.5,
+     "reference": "text",
+     "resolution": "loss",
+     "resolved": {
+      "at": "2026-10-08T07:00:00.000Z",
+      "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+      "by_name": "text"
+     },
+     "source_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "source_branch_name": "text",
+     "state": "open",
+     "transfer_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "unit": "text",
+     "unit_cost": 1.5,
+     "value": 7
+    }
+   ],
    "dispatched": {
     "at": "2026-10-08T07:00:00.000Z",
     "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "by_name": "text"
    },
+   "expected_at": "2026-10-08T07:00:00.000Z",
    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "initiated_by": "source",
    "lines": [
     {
      "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -17438,13 +19355,28 @@
      "note": "text",
      "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "qty_received": 1.5,
+     "qty_requested": 1.5,
      "qty_sent": 1.5,
+     "source_on_hand": 1.5,
+     "transfer_price": 1.5,
      "unit": "text",
      "unit_cost": 1.5
     }
    ],
+   "markup_bp": 7,
    "note": "text",
    "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "pricing": "cost",
+   "receipts": [
+    {
+     "at": "2026-10-08T07:00:00.000Z",
+     "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "by_name": "text",
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "lines": [],
+     "note": "text"
+    }
+   ],
    "received": {
     "at": "2026-10-08T07:00:00.000Z",
     "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -17459,7 +19391,8 @@
    "source_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "source_branch_name": "text",
    "source_kind": "branch",
-   "status": "requested"
+   "status": "requested",
+   "value": 7
   },
   "update_user": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -17469,7 +19402,8 @@
    "name": "text",
    "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "phone": "text",
-   "role": "super_admin"
+   "role": "super_admin",
+   "till_close_report": "show"
   },
   "update_work_shift": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -17537,6 +19471,7 @@
    "is_active": true,
    "kitchen_chit_print": "auto_after_receipt",
    "logo_url": "text",
+   "max_factories": 7,
    "max_warehouses": 7,
    "modules": [
     "text"
@@ -17555,6 +19490,7 @@
    },
    "tax_inclusive": true,
    "tax_rate": 1.5,
+   "till_close_report": "show",
    "timezone": "text"
   },
   "upload_org_logo": {
@@ -17570,6 +19506,7 @@
    "is_active": true,
    "kitchen_chit_print": "auto_after_receipt",
    "logo_url": "text",
+   "max_factories": 7,
    "max_warehouses": 7,
    "modules": [
     "text"
@@ -17588,6 +19525,7 @@
    },
    "tax_inclusive": true,
    "tax_rate": 1.5,
+   "till_close_report": "show",
    "timezone": "text"
   },
   "upload_status": {
@@ -17865,6 +19803,81 @@
    "voided_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "waiter_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "waiter_name": "text"
+  },
+  "void_production_order": {
+   "bom_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "bom_output_qty": 1.5,
+   "bom_version": 7,
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "branch_name": "text",
+   "cancelled": {
+    "at": "2026-10-08T07:00:00.000Z",
+    "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "by_name": "text"
+   },
+   "completed": {
+    "at": "2026-10-08T07:00:00.000Z",
+    "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "by_name": "text"
+   },
+   "consumed_cost": 7,
+   "cost_missing": true,
+   "created": {
+    "at": "2026-10-08T07:00:00.000Z",
+    "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "by_name": "text"
+   },
+   "due_date": "2026-10-08",
+   "expires_on": "2026-10-08",
+   "extra_cost": 7,
+   "extra_cost_per_batch": 7,
+   "good_qty": 1.5,
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "inputs": [
+    {
+     "actual_qty": 1.5,
+     "bom_qty": 1.5,
+     "expected_qty": 1.5,
+     "from_bom": true,
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "name": "text",
+     "on_hand": 1.5,
+     "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "short": 1.5,
+     "unit": "text",
+     "unit_cost": 1.5,
+     "value": 7
+    }
+   ],
+   "made_on": "2026-10-08",
+   "note": "text",
+   "number": 7,
+   "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "output_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "output_name": "text",
+   "planned_batch_cost": 7,
+   "planned_qty": 1.5,
+   "reference": "text",
+   "scrap_qty": 1.5,
+   "scrap_rate": 1.5,
+   "shortfall_of": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "started": {
+    "at": "2026-10-08T07:00:00.000Z",
+    "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "by_name": "text"
+   },
+   "status": "draft",
+   "total_cost": 7,
+   "unit": "text",
+   "unit_cost": 1.5,
+   "void_note": "text",
+   "void_until": "2026-10-08T07:00:00.000Z",
+   "voided": {
+    "at": "2026-10-08T07:00:00.000Z",
+    "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "by_name": "text"
+   },
+   "yield_ratio": 1.5
   },
   "void_ticket_line": {
    "bill": {
@@ -18376,6 +20389,7 @@
    "salary_given_piastres": 7,
    "salary_outstanding_piastres": 7
   },
+  "AgeState": "fresh",
   "AiChatKind": {
    "kind": "answer",
    "results": [
@@ -19080,6 +21094,20 @@
     "text"
    ]
   },
+  "BomLineInput": {
+   "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "quantity": 1.5,
+   "unit": "text"
+  },
+  "BomSummary": {
+   "batch_cost": 7,
+   "cost_missing": true,
+   "extra_cost_per_batch": 7,
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "ingredients_cost": 7,
+   "output_qty": 1.5,
+   "version": 7
+  },
   "BookingSettings": {
    "auto_no_show_minutes": 7,
    "blackout_dates": [
@@ -19182,6 +21210,8 @@
    "standard_float": 7,
    "tax_inclusive": true,
    "tax_rate": 1.5,
+   "till_close_report": "show",
+   "till_close_report_effective": "show",
    "timezone": "text",
    "timezone_own": "text",
    "updated_at": "2026-10-08T07:00:00.000Z"
@@ -19431,6 +21461,7 @@
     }
    ],
    "org_kitchen_chit_print": "auto_after_receipt",
+   "org_till_close_report": "show",
    "plan": {
     "devices": [
      {
@@ -19465,6 +21496,8 @@
    },
    "routing_mode": "text",
    "saved": true,
+   "till_close_report": "show",
+   "till_close_report_effective": "show",
    "version": 7
   },
   "BranchRules": {
@@ -19990,6 +22023,9 @@
   "CancelInput": {
    "reason": "text",
    "restore_inventory": true
+  },
+  "CancelProductionRequest": {
+   "note": "text"
   },
   "CapabilityAccess": {
    "capability": "text",
@@ -20762,6 +22798,7 @@
    "optional_field_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "unit_price": 7
   },
+  "ChargedTo": "source",
   "ChatFrame": {
    "conversation_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "event": "started"
@@ -21614,6 +23651,18 @@
    ]
   },
   "Compare": "none",
+  "CompleteProductionRequest": {
+   "client_ref": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "good_qty": 1.5,
+   "inputs": [
+    {
+     "actual_qty": 1.5,
+     "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+    }
+   ],
+   "plan_shortfall": true,
+   "scrap_qty": 1.5
+  },
   "ComputedPayslip": {
    "absent_days": 1.5,
    "advance_installment_piastres": 7,
@@ -21632,6 +23681,13 @@
    "overtime_piastres": 7,
    "salary_missing": true,
    "worked_days": 1.5
+  },
+  "ConsumptionReportRow": {
+   "name": "text",
+   "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "qty": 1.5,
+   "unit": "text",
+   "value": 7
   },
   "ConsumptionRow": {
    "consumed_qty": 1.5,
@@ -21731,6 +23787,17 @@
    "notes": "text",
    "reason": "text",
    "status": "text"
+  },
+  "CostTrendReportRow": {
+   "completed_on": "2026-10-08",
+   "cost_missing": true,
+   "good_qty": 1.5,
+   "name": "text",
+   "order_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "output_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "reference": "text",
+   "unit": "text",
+   "unit_cost": 1.5
   },
   "CounterGiftRequest": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -21907,6 +23974,34 @@
    "effective_to": "2026-10-08",
    "employee_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "work_shift_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+  },
+  "CreateBomRequest": {
+   "client_ref": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "extra_cost_per_batch": 7,
+   "lines": [
+    {
+     "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "quantity": 1.5,
+     "unit": "text"
+    }
+   ],
+   "note": "text",
+   "output_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "output_qty": 1.5,
+   "shelf_life_days": 7
+  },
+  "CreateBomVersionRequest": {
+   "client_ref": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "extra_cost_per_batch": 7,
+   "lines": [
+    {
+     "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "quantity": 1.5,
+     "unit": "text"
+    }
+   ],
+   "note": "text",
+   "output_qty": 1.5
   },
   "CreateBookingRequest": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -22395,6 +24490,13 @@
    "name": "text",
    "start_date": "2026-10-08"
   },
+  "CreateProductionOrderRequest": {
+   "client_ref": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "due_date": "2026-10-08",
+   "note": "text",
+   "output_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "planned_qty": 1.5
+  },
   "CreatePurchaseOrderRequest": {
    "client_ref": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "expected_at": "2026-10-08T07:00:00.000Z",
@@ -22527,6 +24629,7 @@
   "CreateTransferRequest": {
    "client_ref": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "destination_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "expected_at": "2026-10-08T07:00:00.000Z",
    "lines": [
     {
      "note": "text",
@@ -22535,6 +24638,7 @@
     }
    ],
    "note": "text",
+   "propose": true,
    "request": true,
    "source_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
   },
@@ -22560,7 +24664,8 @@
     "name": "text",
     "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "phone": "text",
-    "role": "super_admin"
+    "role": "super_admin",
+    "till_close_report": "show"
    }
   },
   "CreateWasteRequest": {
@@ -23757,6 +25862,8 @@
     }
    ]
   },
+  "DifferenceResolution": "loss",
+  "DifferenceState": "open",
   "Dir": "asc",
   "DisciplineReport": {
    "from": "2026-10-08",
@@ -23820,6 +25927,22 @@
    "percent_bps": 7,
    "preset_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "preset_name": "text"
+  },
+  "DispatchTransferLine": {
+   "line_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "note": "text",
+   "qty": 1.5
+  },
+  "DispatchTransferRequest": {
+   "expected_at": "2026-10-08T07:00:00.000Z",
+   "lines": [
+    {
+     "line_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "note": "text",
+     "qty": 1.5
+    }
+   ],
+   "note": "text"
   },
   "DosePreset": {
    "key": "text",
@@ -24120,6 +26243,130 @@
    },
    "total": 7
   },
+  "FactoryToday": {
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "date": "2026-10-08",
+   "dispatch_queue": 7,
+   "due": [
+    {
+     "bom_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "bom_output_qty": 1.5,
+     "bom_version": 7,
+     "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "branch_name": "text",
+     "cancelled": {
+      "at": "2026-10-08T07:00:00.000Z",
+      "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+      "by_name": "text"
+     },
+     "completed": {
+      "at": "2026-10-08T07:00:00.000Z",
+      "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+      "by_name": "text"
+     },
+     "consumed_cost": 7,
+     "cost_missing": true,
+     "created": {
+      "at": "2026-10-08T07:00:00.000Z",
+      "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+      "by_name": "text"
+     },
+     "due_date": "2026-10-08",
+     "expires_on": "2026-10-08",
+     "extra_cost": 7,
+     "extra_cost_per_batch": 7,
+     "good_qty": 1.5,
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "inputs": [],
+     "made_on": "2026-10-08",
+     "note": "text",
+     "number": 7,
+     "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "output_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "output_name": "text",
+     "planned_batch_cost": 7,
+     "planned_qty": 1.5,
+     "reference": "text",
+     "scrap_qty": 1.5,
+     "scrap_rate": 1.5,
+     "shortfall_of": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "started": {
+      "at": "2026-10-08T07:00:00.000Z",
+      "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+      "by_name": "text"
+     },
+     "status": "draft",
+     "total_cost": 7,
+     "unit": "text",
+     "unit_cost": 1.5,
+     "void_note": "text",
+     "void_until": "2026-10-08T07:00:00.000Z",
+     "voided": {
+      "at": "2026-10-08T07:00:00.000Z",
+      "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+      "by_name": "text"
+     },
+     "yield_ratio": 1.5
+    }
+   ],
+   "expiring": [
+    {
+     "age_state": "fresh",
+     "expires_on": "2026-10-08",
+     "low": true,
+     "name": "text",
+     "oldest_in_on": "2026-10-08",
+     "on_hand": 1.5,
+     "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "par_max": 1.5,
+     "par_min": 1.5,
+     "shelf_life_days": 7,
+     "unit": "text",
+     "unit_cost": 1.5
+    }
+   ],
+   "finished_goods": [
+    {
+     "age_state": "fresh",
+     "expires_on": "2026-10-08",
+     "low": true,
+     "name": "text",
+     "oldest_in_on": "2026-10-08",
+     "on_hand": 1.5,
+     "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "par_max": 1.5,
+     "par_min": 1.5,
+     "shelf_life_days": 7,
+     "unit": "text",
+     "unit_cost": 1.5
+    }
+   ],
+   "in_progress": 7,
+   "made_today": [
+    {
+     "good_qty": 1.5,
+     "name": "text",
+     "output_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "unit": "text"
+    }
+   ],
+   "made_today_total": 1.5,
+   "requests_waiting": 7,
+   "shortages": [
+    {
+     "name": "text",
+     "need": 1.5,
+     "on_hand": 1.5,
+     "order_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "output_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "output_name": "text",
+     "reference": "text",
+     "short": 1.5,
+     "unit": "text"
+    }
+   ]
+  },
   "FairnessAudit": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "computed_at": "2026-10-08T07:00:00.000Z",
@@ -24283,6 +26530,20 @@
    "warnings": [
     "text"
    ]
+  },
+  "FinishedGoodRow": {
+   "age_state": "fresh",
+   "expires_on": "2026-10-08",
+   "low": true,
+   "name": "text",
+   "oldest_in_on": "2026-10-08",
+   "on_hand": 1.5,
+   "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "par_max": 1.5,
+   "par_min": 1.5,
+   "shelf_life_days": 7,
+   "unit": "text",
+   "unit_cost": 1.5
   },
   "FloorSection": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -24931,6 +27192,57 @@
    "dow": 7,
    "open": "text"
   },
+  "InTransitReport": {
+   "lines": 7,
+   "missing_cost_lines": 7,
+   "overdue_hours": 7,
+   "rows": [
+    {
+     "age_minutes": 7,
+     "destination_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "destination_branch_name": "text",
+     "dispatched_at": "2026-10-08T07:00:00.000Z",
+     "expected_at": "2026-10-08T07:00:00.000Z",
+     "ingredient_name": "text",
+     "line_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "overdue": true,
+     "qty_open": 1.5,
+     "qty_received": 1.5,
+     "qty_sent": 1.5,
+     "reference": "text",
+     "source_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "source_branch_name": "text",
+     "transfer_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "unit": "text",
+     "unit_cost": 1.5,
+     "value": 7
+    }
+   ],
+   "total_value": 7,
+   "transfers": 7
+  },
+  "InTransitRow": {
+   "age_minutes": 7,
+   "destination_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "destination_branch_name": "text",
+   "dispatched_at": "2026-10-08T07:00:00.000Z",
+   "expected_at": "2026-10-08T07:00:00.000Z",
+   "ingredient_name": "text",
+   "line_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "overdue": true,
+   "qty_open": 1.5,
+   "qty_received": 1.5,
+   "qty_sent": 1.5,
+   "reference": "text",
+   "source_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "source_branch_name": "text",
+   "transfer_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "unit": "text",
+   "unit_cost": 1.5,
+   "value": 7
+  },
   "IngredientBranchStock": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "branch_name": "text",
@@ -24975,6 +27287,16 @@
    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "kind": "text",
    "name": "text"
+  },
+  "InternalChargeRow": {
+   "charge": 7,
+   "destination_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "destination_branch_name": "text",
+   "lines": 7,
+   "margin": 7,
+   "source_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "source_branch_name": "text",
+   "value_at_cost": 7
   },
   "InventoryValuationReport": {
    "items": [
@@ -25572,6 +27894,16 @@
    "size_label": "text"
   },
   "LintSeverity": "error",
+  "LocationMarkup": {
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "branch_name": "text",
+   "kind": "branch",
+   "markup_bp": 7
+  },
+  "LocationMarkupInput": {
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "markup_bp": 7
+  },
   "LoginRequest": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "email": "nour@sabah.test",
@@ -25616,7 +27948,8 @@
     "name": "text",
     "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "phone": "text",
-    "role": "super_admin"
+    "role": "super_admin",
+    "till_close_report": "show"
    }
   },
   "LookupRequest": {
@@ -25628,8 +27961,11 @@
   "LowStockRow": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "branch_name": "text",
+   "in_transit": 1.5,
    "ingredient_name": "text",
    "on_hand": 1.5,
+   "on_order": 1.5,
+   "on_order_draft": 1.5,
    "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "par_max": 1.5,
    "par_min": 1.5,
@@ -25723,6 +28059,12 @@
    "winback_enabled": true,
    "winback_message": "text",
    "winback_reward_amount": 7
+  },
+  "MadeTodayRow": {
+   "good_qty": 1.5,
+   "name": "text",
+   "output_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "unit": "text"
   },
   "ManualRecordRequest": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -25921,7 +28263,8 @@
     "name": "text",
     "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "phone": "text",
-    "role": "super_admin"
+    "role": "super_admin",
+    "till_close_report": "show"
    }
   },
   "MealLink": {
@@ -27160,6 +29503,13 @@
    },
    "work_shift_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
   },
+  "OpenOrder": {
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "quantity": 1.5,
+   "reference": "text",
+   "status": "text",
+   "supplier_name": "text"
+  },
   "OpenRequest": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "device_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -28133,6 +30483,7 @@
    "is_active": true,
    "kitchen_chit_print": "auto_after_receipt",
    "logo_url": "text",
+   "max_factories": 7,
    "max_warehouses": 7,
    "modules": [
     "text"
@@ -28151,6 +30502,7 @@
    },
    "tax_inclusive": true,
    "tax_rate": 1.5,
+   "till_close_report": "show",
    "timezone": "text"
   },
   "OrgComparisonReport": {
@@ -28197,7 +30549,22 @@
    "yield_pct": 1.5
   },
   "OrgInventorySettings": {
-   "stocktake_variance_threshold_pct": 1.5
+   "stocktake_variance_threshold_pct": 1.5,
+   "transfer_approve_over": 7,
+   "transfer_difference_review": true,
+   "transfer_location_markups": [
+    {
+     "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "branch_name": "text",
+     "kind": "branch",
+     "markup_bp": 7
+    }
+   ],
+   "transfer_markup_bp": 7,
+   "transfer_overdue_hours": 7,
+   "transfer_partial_receive": true,
+   "transfer_pricing": "cost",
+   "transfer_rule": "open"
   },
   "OrgModules": {
    "modules": [
@@ -28239,6 +30606,14 @@
   },
   "OtpVerifyResponse": {
    "device_token": "text"
+  },
+  "OutputReportRow": {
+   "day": "2026-10-08",
+   "good_qty": 1.5,
+   "name": "text",
+   "output_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "unit": "text",
+   "value": 7
   },
   "OverrideDeductionRequest": {
    "amount_piastres": 7,
@@ -29192,6 +31567,14 @@
    "x": 1.5,
    "y": 1.5
   },
+  "PlanShort": {
+   "available": 1.5,
+   "name": "text",
+   "need": 1.5,
+   "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "short": 1.5,
+   "unit": "text"
+  },
   "PlanState": {
    "addons": [
     "text"
@@ -29714,6 +32097,405 @@
    "job_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "status": "text"
   },
+  "ProductionBom": {
+   "batch_cost": 7,
+   "cost_missing": true,
+   "created": {
+    "at": "2026-10-08T07:00:00.000Z",
+    "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "by_name": "text"
+   },
+   "extra_cost_per_batch": 7,
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "ingredients_cost": 7,
+   "is_active": true,
+   "lines": [
+    {
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "is_producible": true,
+     "line_cost": 7,
+     "name": "text",
+     "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "position": 7,
+     "quantity": 1.5,
+     "unit": "text",
+     "unit_cost": 1.5
+    }
+   ],
+   "note": "text",
+   "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "output_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "output_name": "text",
+   "output_qty": 1.5,
+   "shelf_life_days": 7,
+   "unit": "text",
+   "version": 7
+  },
+  "ProductionBomLine": {
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "is_producible": true,
+   "line_cost": 7,
+   "name": "text",
+   "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "position": 7,
+   "quantity": 1.5,
+   "unit": "text",
+   "unit_cost": 1.5
+  },
+  "ProductionCompleted": {
+   "order": {
+    "bom_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "bom_output_qty": 1.5,
+    "bom_version": 7,
+    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "branch_name": "text",
+    "cancelled": {
+     "at": "2026-10-08T07:00:00.000Z",
+     "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "by_name": "text"
+    },
+    "completed": {
+     "at": "2026-10-08T07:00:00.000Z",
+     "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "by_name": "text"
+    },
+    "consumed_cost": 7,
+    "cost_missing": true,
+    "created": {
+     "at": "2026-10-08T07:00:00.000Z",
+     "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "by_name": "text"
+    },
+    "due_date": "2026-10-08",
+    "expires_on": "2026-10-08",
+    "extra_cost": 7,
+    "extra_cost_per_batch": 7,
+    "good_qty": 1.5,
+    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "inputs": [
+     {
+      "actual_qty": 1.5,
+      "expected_qty": 1.5,
+      "from_bom": true,
+      "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+      "name": "text",
+      "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+      "unit": "text"
+     }
+    ],
+    "made_on": "2026-10-08",
+    "note": "text",
+    "number": 7,
+    "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "output_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "output_name": "text",
+    "planned_batch_cost": 7,
+    "planned_qty": 1.5,
+    "reference": "text",
+    "scrap_qty": 1.5,
+    "scrap_rate": 1.5,
+    "shortfall_of": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "started": {
+     "at": "2026-10-08T07:00:00.000Z",
+     "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "by_name": "text"
+    },
+    "status": "draft",
+    "total_cost": 7,
+    "unit": "text",
+    "unit_cost": 1.5,
+    "void_note": "text",
+    "void_until": "2026-10-08T07:00:00.000Z",
+    "voided": {
+     "at": "2026-10-08T07:00:00.000Z",
+     "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "by_name": "text"
+    },
+    "yield_ratio": 1.5
+   },
+   "shortfall_order": {
+    "bom_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "bom_output_qty": 1.5,
+    "bom_version": 7,
+    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "branch_name": "text",
+    "cancelled": {
+     "at": "2026-10-08T07:00:00.000Z",
+     "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "by_name": "text"
+    },
+    "completed": {
+     "at": "2026-10-08T07:00:00.000Z",
+     "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "by_name": "text"
+    },
+    "consumed_cost": 7,
+    "cost_missing": true,
+    "created": {
+     "at": "2026-10-08T07:00:00.000Z",
+     "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "by_name": "text"
+    },
+    "due_date": "2026-10-08",
+    "expires_on": "2026-10-08",
+    "extra_cost": 7,
+    "extra_cost_per_batch": 7,
+    "good_qty": 1.5,
+    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "inputs": [
+     {
+      "actual_qty": 1.5,
+      "expected_qty": 1.5,
+      "from_bom": true,
+      "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+      "name": "text",
+      "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+      "unit": "text"
+     }
+    ],
+    "made_on": "2026-10-08",
+    "note": "text",
+    "number": 7,
+    "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "output_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "output_name": "text",
+    "planned_batch_cost": 7,
+    "planned_qty": 1.5,
+    "reference": "text",
+    "scrap_qty": 1.5,
+    "scrap_rate": 1.5,
+    "shortfall_of": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "started": {
+     "at": "2026-10-08T07:00:00.000Z",
+     "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "by_name": "text"
+    },
+    "status": "draft",
+    "total_cost": 7,
+    "unit": "text",
+    "unit_cost": 1.5,
+    "void_note": "text",
+    "void_until": "2026-10-08T07:00:00.000Z",
+    "voided": {
+     "at": "2026-10-08T07:00:00.000Z",
+     "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "by_name": "text"
+    },
+    "yield_ratio": 1.5
+   },
+   "warnings": [
+    {
+     "code": "INPUT_SHORT",
+     "name": "text",
+     "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "qty": 1.5
+    }
+   ]
+  },
+  "ProductionInputEdit": {
+   "actual_qty": 1.5,
+   "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+  },
+  "ProductionLocation": {
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "kind": "branch",
+   "name": "text",
+   "open_orders": 7
+  },
+  "ProductionOrder": {
+   "bom_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "bom_output_qty": 1.5,
+   "bom_version": 7,
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "branch_name": "text",
+   "cancelled": {
+    "at": "2026-10-08T07:00:00.000Z",
+    "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "by_name": "text"
+   },
+   "completed": {
+    "at": "2026-10-08T07:00:00.000Z",
+    "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "by_name": "text"
+   },
+   "consumed_cost": 7,
+   "cost_missing": true,
+   "created": {
+    "at": "2026-10-08T07:00:00.000Z",
+    "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "by_name": "text"
+   },
+   "due_date": "2026-10-08",
+   "expires_on": "2026-10-08",
+   "extra_cost": 7,
+   "extra_cost_per_batch": 7,
+   "good_qty": 1.5,
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "inputs": [
+    {
+     "actual_qty": 1.5,
+     "bom_qty": 1.5,
+     "expected_qty": 1.5,
+     "from_bom": true,
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "name": "text",
+     "on_hand": 1.5,
+     "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "short": 1.5,
+     "unit": "text",
+     "unit_cost": 1.5,
+     "value": 7
+    }
+   ],
+   "made_on": "2026-10-08",
+   "note": "text",
+   "number": 7,
+   "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "output_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "output_name": "text",
+   "planned_batch_cost": 7,
+   "planned_qty": 1.5,
+   "reference": "text",
+   "scrap_qty": 1.5,
+   "scrap_rate": 1.5,
+   "shortfall_of": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "started": {
+    "at": "2026-10-08T07:00:00.000Z",
+    "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "by_name": "text"
+   },
+   "status": "draft",
+   "total_cost": 7,
+   "unit": "text",
+   "unit_cost": 1.5,
+   "void_note": "text",
+   "void_until": "2026-10-08T07:00:00.000Z",
+   "voided": {
+    "at": "2026-10-08T07:00:00.000Z",
+    "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "by_name": "text"
+   },
+   "yield_ratio": 1.5
+  },
+  "ProductionOrderInput": {
+   "actual_qty": 1.5,
+   "bom_qty": 1.5,
+   "expected_qty": 1.5,
+   "from_bom": true,
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "name": "text",
+   "on_hand": 1.5,
+   "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "short": 1.5,
+   "unit": "text",
+   "unit_cost": 1.5,
+   "value": 7
+  },
+  "ProductionOrderStatus": "draft",
+  "ProductionPlanRow": {
+   "batch_qty": 1.5,
+   "batches": 7,
+   "bom_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "bom_version": 7,
+   "name": "text",
+   "need": 1.5,
+   "on_hand": 1.5,
+   "open_requests": 1.5,
+   "output_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "par_max": 1.5,
+   "par_min": 1.5,
+   "planned": 1.5,
+   "shortages": [
+    {
+     "available": 1.5,
+     "name": "text",
+     "need": 1.5,
+     "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "short": 1.5,
+     "unit": "text"
+    }
+   ],
+   "suggested": 1.5,
+   "unit": "text"
+  },
+  "ProductionPreview": {
+   "consumed_cost": 7,
+   "cost_missing": true,
+   "extra_cost": 7,
+   "good_qty": 1.5,
+   "inputs": [
+    {
+     "actual_qty": 1.5,
+     "expected_qty": 1.5,
+     "name": "text",
+     "on_hand": 1.5,
+     "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "short": 1.5,
+     "unit": "text",
+     "unit_cost": 1.5,
+     "variance": 1.5,
+     "variance_value": 7
+    }
+   ],
+   "planned_qty": 1.5,
+   "planned_unit_cost": 1.5,
+   "scrap_qty": 1.5,
+   "scrap_rate": 1.5,
+   "shortfall_qty": 1.5,
+   "total_cost": 7,
+   "unit_cost": 1.5,
+   "warnings": [
+    {
+     "code": "INPUT_SHORT",
+     "name": "text",
+     "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "qty": 1.5
+    }
+   ],
+   "yield_ratio": 1.5
+  },
+  "ProductionProduct": {
+   "active_bom": {
+    "batch_cost": 7,
+    "cost_missing": true,
+    "extra_cost_per_batch": 7,
+    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "ingredients_cost": 7,
+    "output_qty": 1.5,
+    "version": 7
+   },
+   "category_name": "text",
+   "is_producible": true,
+   "name": "text",
+   "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "shelf_life_days": 7,
+   "unit": "text",
+   "versions": 7
+  },
+  "ProductionStamp": {
+   "at": "2026-10-08T07:00:00.000Z",
+   "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "by_name": "text"
+  },
+  "ProductionVarianceRow": {
+   "actual_qty": 1.5,
+   "expected_qty": 1.5,
+   "name": "text",
+   "on_hand": 1.5,
+   "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "short": 1.5,
+   "unit": "text",
+   "unit_cost": 1.5,
+   "variance": 1.5,
+   "variance_value": 7
+  },
+  "ProductionWarning": {
+   "code": "INPUT_SHORT",
+   "name": "text",
+   "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "qty": 1.5
+  },
+  "ProductionWarningCode": "INPUT_SHORT",
   "ProvisionBranch": {
    "address": "text",
    "name": "text",
@@ -29762,6 +32544,7 @@
     "is_active": true,
     "kitchen_chit_print": "auto_after_receipt",
     "logo_url": "text",
+    "max_factories": 7,
     "max_warehouses": 7,
     "modules": [
      "text"
@@ -29780,6 +32563,7 @@
     },
     "tax_inclusive": true,
     "tax_rate": 1.5,
+    "till_close_report": "show",
     "timezone": "text"
    },
    "owner_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -30906,6 +33690,8 @@
    "qty_received": 1.5
   },
   "ReceiveTransferRequest": {
+   "client_ref": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "close": true,
    "lines": [
     {
      "line_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -31424,18 +34210,53 @@
    "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
   },
   "ReorderLine": {
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "branch_name": "text",
+   "covered": true,
+   "in_transit": 1.5,
    "ingredient_name": "text",
    "on_hand": 1.5,
+   "on_order": 1.5,
+   "on_order_draft": 1.5,
+   "open_orders": [
+    {
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "quantity": 1.5,
+     "reference": "text",
+     "status": "text",
+     "supplier_name": "text"
+    }
+   ],
    "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "pack_size": 1.5,
+   "pack_unit": "text",
+   "par_max": 1.5,
+   "par_min": 1.5,
+   "suggested_packs": 1.5,
    "suggested_qty": 1.5,
    "unit": "text"
   },
   "ReorderSuggestion": {
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "branch_kind": "text",
+   "branch_name": "text",
    "lines": [
     {
+     "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "branch_name": "text",
+     "covered": true,
+     "in_transit": 1.5,
      "ingredient_name": "text",
      "on_hand": 1.5,
+     "on_order": 1.5,
+     "on_order_draft": 1.5,
+     "open_orders": [],
      "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "pack_size": 1.5,
+     "pack_unit": "text",
+     "par_max": 1.5,
+     "par_min": 1.5,
+     "suggested_packs": 1.5,
      "suggested_qty": 1.5,
      "unit": "text"
     }
@@ -31579,6 +34400,11 @@
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "branch_name": "text",
    "distance_meters": 1.5
+  },
+  "ResolveDifferenceRequest": {
+   "charged_to": "source",
+   "note": "text",
+   "resolution": "loss"
   },
   "ResolveFlag": {
    "action": "text",
@@ -32018,7 +34844,8 @@
      }
     ],
     "till_prints_kitchen": true
-   }
+   },
+   "till_close_report": "show"
   },
   "ScanResult": {
    "any_item": true,
@@ -32715,6 +35542,18 @@
    "total_tips": 7,
    "voided_orders": 7
   },
+  "ShortageRow": {
+   "name": "text",
+   "need": 1.5,
+   "on_hand": 1.5,
+   "order_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "output_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "output_name": "text",
+   "reference": "text",
+   "short": 1.5,
+   "unit": "text"
+  },
   "ShrinkageRow": {
    "ingredient_name": "text",
    "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -32723,6 +35562,7 @@
    "shrinkage_value": 7,
    "unit": "text"
   },
+  "Side": "source",
   "Signal": {
    "kind": "text",
    "link": "text",
@@ -32805,7 +35645,8 @@
     "name": "text",
     "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "phone": "text",
-    "role": "super_admin"
+    "role": "super_admin",
+    "till_close_report": "show"
    }
   },
   "SignupVerifyRequest": {
@@ -33217,6 +36058,17 @@
    "status": "text"
   },
   "Step": "kind",
+  "StockAgeRow": {
+   "age_days": 7,
+   "age_state": "fresh",
+   "expires_on": "2026-10-08",
+   "name": "text",
+   "oldest_in_on": "2026-10-08",
+   "on_hand": 1.5,
+   "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "shelf_life_days": 7,
+   "unit": "text"
+  },
   "StockEffect": "none",
   "StockMovement": {
    "approved_by_name": "text",
@@ -33279,7 +36131,21 @@
    "unit": "text"
   },
   "StockTransfer": {
+   "accepted": {
+    "at": "2026-10-08T07:00:00.000Z",
+    "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "by_name": "text"
+   },
+   "approval_needed": true,
+   "backorder_of": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "backorder_of_reference": "text",
    "cancelled": {
+    "at": "2026-10-08T07:00:00.000Z",
+    "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "by_name": "text"
+   },
+   "close_note": "text",
+   "closed": {
     "at": "2026-10-08T07:00:00.000Z",
     "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "by_name": "text"
@@ -33292,12 +36158,46 @@
    "destination_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "destination_branch_name": "text",
    "destination_kind": "branch",
+   "differences": [
+    {
+     "charged_to": "source",
+     "closed_at": "2026-10-08T07:00:00.000Z",
+     "destination_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "destination_branch_name": "text",
+     "difference": 1.5,
+     "follow_up_reference": "text",
+     "follow_up_transfer_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "ingredient_name": "text",
+     "line_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "note": "text",
+     "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "qty_received": 1.5,
+     "qty_sent": 1.5,
+     "reference": "text",
+     "resolution": "loss",
+     "resolved": {
+      "at": "2026-10-08T07:00:00.000Z",
+      "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+      "by_name": "text"
+     },
+     "source_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "source_branch_name": "text",
+     "state": "open",
+     "transfer_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "unit": "text",
+     "unit_cost": 1.5,
+     "value": 7
+    }
+   ],
    "dispatched": {
     "at": "2026-10-08T07:00:00.000Z",
     "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "by_name": "text"
    },
+   "expected_at": "2026-10-08T07:00:00.000Z",
    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "initiated_by": "source",
    "lines": [
     {
      "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -33305,13 +36205,28 @@
      "note": "text",
      "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "qty_received": 1.5,
+     "qty_requested": 1.5,
      "qty_sent": 1.5,
+     "source_on_hand": 1.5,
+     "transfer_price": 1.5,
      "unit": "text",
      "unit_cost": 1.5
     }
    ],
+   "markup_bp": 7,
    "note": "text",
    "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "pricing": "cost",
+   "receipts": [
+    {
+     "at": "2026-10-08T07:00:00.000Z",
+     "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "by_name": "text",
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "lines": [],
+     "note": "text"
+    }
+   ],
    "received": {
     "at": "2026-10-08T07:00:00.000Z",
     "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -33326,7 +36241,8 @@
    "source_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "source_branch_name": "text",
    "source_kind": "branch",
-   "status": "requested"
+   "status": "requested",
+   "value": 7
   },
   "StockTransferLine": {
    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -33334,7 +36250,10 @@
    "note": "text",
    "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "qty_received": 1.5,
+   "qty_requested": 1.5,
    "qty_sent": 1.5,
+   "source_on_hand": 1.5,
+   "transfer_price": 1.5,
    "unit": "text",
    "unit_cost": 1.5
   },
@@ -34033,6 +36952,7 @@
    "teller_name": "text",
    "verification": "server"
   },
+  "TillCloseReport": "show",
   "TillDrawerOpen": {
    "device_code": "text",
    "device_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -34585,6 +37505,36 @@
     }
    ]
   },
+  "TransferDifference": {
+   "charged_to": "source",
+   "closed_at": "2026-10-08T07:00:00.000Z",
+   "destination_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "destination_branch_name": "text",
+   "difference": 1.5,
+   "follow_up_reference": "text",
+   "follow_up_transfer_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "ingredient_name": "text",
+   "line_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "note": "text",
+   "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "qty_received": 1.5,
+   "qty_sent": 1.5,
+   "reference": "text",
+   "resolution": "loss",
+   "resolved": {
+    "at": "2026-10-08T07:00:00.000Z",
+    "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "by_name": "text"
+   },
+   "source_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "source_branch_name": "text",
+   "state": "open",
+   "transfer_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "unit": "text",
+   "unit_cost": 1.5,
+   "value": 7
+  },
   "TransferDifferenceRow": {
    "destination_branch_name": "text",
    "difference": 1.5,
@@ -34611,6 +37561,25 @@
    "kind": "text",
    "name": "text"
   },
+  "TransferPricing": "cost",
+  "TransferReceipt": {
+   "at": "2026-10-08T07:00:00.000Z",
+   "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "by_name": "text",
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "lines": [
+    {
+     "line_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "qty": 1.5
+    }
+   ],
+   "note": "text"
+  },
+  "TransferReceiptLine": {
+   "line_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "qty": 1.5
+  },
+  "TransferRule": "open",
   "TransferStamp": {
    "at": "2026-10-08T07:00:00.000Z",
    "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -34699,6 +37668,10 @@
    },
    "max_selections": 7,
    "min_selections": 7
+  },
+  "UpdateBomRequest": {
+   "is_active": true,
+   "note": "text"
   },
   "UpdateBookingRequest": {
    "duration_minutes": 7,
@@ -34812,7 +37785,20 @@
    "sort_order": 7
   },
   "UpdateInventorySettingsRequest": {
-   "stocktake_variance_threshold_pct": 1.5
+   "stocktake_variance_threshold_pct": 1.5,
+   "transfer_approve_over": 7,
+   "transfer_difference_review": true,
+   "transfer_location_markups": [
+    {
+     "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "markup_bp": 7
+    }
+   ],
+   "transfer_markup_bp": 7,
+   "transfer_overdue_hours": 7,
+   "transfer_partial_receive": true,
+   "transfer_pricing": "cost",
+   "transfer_rule": "open"
   },
   "UpdateMenuItemRequest": {
    "base_price": 7,
@@ -34848,6 +37834,7 @@
    "is_active": true,
    "kitchen_chit_print": "auto_after_receipt",
    "logo_url": "text",
+   "max_factories": 7,
    "max_warehouses": 7,
    "modules": [
     "text"
@@ -34865,6 +37852,7 @@
    },
    "tax_inclusive": true,
    "tax_rate": 1.5,
+   "till_close_report": "show",
    "timezone": "text"
   },
   "UpdatePaymentMethodRequest": {
@@ -34877,6 +37865,23 @@
    },
    "name": "text",
    "visible_in_integrations": true
+  },
+  "UpdateProductionItemRequest": {
+   "is_producible": true,
+   "shelf_life_days": 7
+  },
+  "UpdateProductionOrderRequest": {
+   "due_date": "2026-10-08",
+   "good_qty": 1.5,
+   "inputs": [
+    {
+     "actual_qty": 1.5,
+     "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+    }
+   ],
+   "note": "text",
+   "planned_qty": 1.5,
+   "scrap_qty": 1.5
   },
   "UpdateSectionRequest": {
    "canvas_h": 7,
@@ -34918,7 +37923,8 @@
    "password": "text",
    "phone": "text",
    "pin": "text",
-   "role": "super_admin"
+   "role": "super_admin",
+   "till_close_report": "show"
   },
   "UploadCardImageMultipart": {
    "image": {
@@ -35135,7 +38141,8 @@
    "name": "text",
    "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "phone": "text",
-   "role": "super_admin"
+   "role": "super_admin",
+   "till_close_report": "show"
   },
   "UserRole": "super_admin",
   "ValuationRow": {
@@ -35170,6 +38177,18 @@
    "total_shrinkage_value": 7,
    "unknown_cost_count": 7,
    "variance_threshold_pct": 1.5
+  },
+  "VarianceReportRow": {
+   "actual": 1.5,
+   "expected": 1.5,
+   "name": "text",
+   "orders": 7,
+   "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "output_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "output_name": "text",
+   "unit": "text",
+   "variance": 1.5,
+   "variance_value": 7
   },
   "VarianceRow": {
    "book_qty": 1.5,
@@ -35249,6 +38268,9 @@
    "reason": "text",
    "restore_inventory": true,
    "voided_at": "2026-10-08T07:00:00.000Z"
+  },
+  "VoidProductionRequest": {
+   "note": "text"
   },
   "VoidReason": "customer_request",
   "WaiterStats": {
@@ -35500,6 +38522,19 @@
    "valid_days": [
     7
    ]
+  },
+  "YieldReportRow": {
+   "avg_unit_cost": 1.5,
+   "good": 1.5,
+   "name": "text",
+   "orders": 7,
+   "output_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "planned": 1.5,
+   "scrap": 1.5,
+   "scrap_rate": 1.5,
+   "total_cost": 7,
+   "unit": "text",
+   "yield_ratio": 1.5
   },
   "ZoneInput": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",

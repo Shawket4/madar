@@ -5,16 +5,28 @@ part of '../models.dart';
 @immutable
 class StockTransfer {
   const StockTransfer({
+    this.accepted,
+    this.approvalNeeded,
+    this.backorderOf,
+    this.backorderOfReference,
     this.cancelled,
+    this.closeNote,
+    this.closed,
     required this.created,
     required this.destinationBranchId,
     required this.destinationBranchName,
     required this.destinationKind,
+    this.differences,
     this.dispatched,
+    this.expectedAt,
     required this.id,
+    this.initiatedBy,
     required this.lines,
+    this.markupBp,
     this.note,
     required this.orgId,
+    this.pricing,
+    this.receipts,
     this.received,
     required this.reference,
     this.requested,
@@ -22,13 +34,34 @@ class StockTransfer {
     required this.sourceBranchName,
     required this.sourceKind,
     required this.status,
+    this.value,
     this.explicitNulls = const {},
   });
 
   factory StockTransfer.fromJson(Map<String, Object?> json) => StockTransfer(
+    accepted: decObjectN(
+      json['accepted'],
+      'StockTransfer.accepted',
+      TransferStamp.fromJson,
+    ),
+    approvalNeeded: decBoolN(
+      json['approval_needed'],
+      'StockTransfer.approval_needed',
+    ),
+    backorderOf: decStringN(json['backorder_of'], 'StockTransfer.backorder_of'),
+    backorderOfReference: decStringN(
+      json['backorder_of_reference'],
+      'StockTransfer.backorder_of_reference',
+    ),
     cancelled: decObjectN(
       json['cancelled'],
       'StockTransfer.cancelled',
+      TransferStamp.fromJson,
+    ),
+    closeNote: decStringN(json['close_note'], 'StockTransfer.close_note'),
+    closed: decObjectN(
+      json['closed'],
+      'StockTransfer.closed',
       TransferStamp.fromJson,
     ),
     created: decObject(
@@ -49,19 +82,45 @@ class StockTransfer {
       'StockTransfer.destination_kind',
       BranchKind.fromJson,
     ),
+    differences: decListN<TransferDifference>(
+      json['differences'],
+      'StockTransfer.differences',
+      (e) => decObject(
+        e,
+        'StockTransfer.differences[]',
+        TransferDifference.fromJson,
+      ),
+    ),
     dispatched: decObjectN(
       json['dispatched'],
       'StockTransfer.dispatched',
       TransferStamp.fromJson,
     ),
+    expectedAt: decDateTimeN(json['expected_at'], 'StockTransfer.expected_at'),
     id: decString(json['id'], 'StockTransfer.id'),
+    initiatedBy: decEnumN(
+      json['initiated_by'],
+      'StockTransfer.initiated_by',
+      Side.fromJson,
+    ),
     lines: decList<StockTransferLine>(
       json['lines'],
       'StockTransfer.lines',
       (e) => decObject(e, 'StockTransfer.lines[]', StockTransferLine.fromJson),
     ),
+    markupBp: decIntN(json['markup_bp'], 'StockTransfer.markup_bp'),
     note: decStringN(json['note'], 'StockTransfer.note'),
     orgId: decString(json['org_id'], 'StockTransfer.org_id'),
+    pricing: decEnumN(
+      json['pricing'],
+      'StockTransfer.pricing',
+      TransferPricing.fromJson,
+    ),
+    receipts: decListN<TransferReceipt>(
+      json['receipts'],
+      'StockTransfer.receipts',
+      (e) => decObject(e, 'StockTransfer.receipts[]', TransferReceipt.fromJson),
+    ),
     received: decObjectN(
       json['received'],
       'StockTransfer.received',
@@ -91,9 +150,24 @@ class StockTransfer {
       'StockTransfer.status',
       TransferStatus.fromJson,
     ),
+    value: decIntN(json['value'], 'StockTransfer.value'),
   );
 
+  final TransferStamp? accepted;
+
+  /// Accepting it needs `inventory.transfers.approve` (value over the limit).
+  final bool? approvalNeeded;
+
+  /// The transfer this one re-sends a shortfall of.
+  final String? backorderOf;
+
+  final String? backorderOfReference;
+
   final TransferStamp? cancelled;
+
+  final String? closeNote;
+
+  final TransferStamp? closed;
 
   final TransferStamp created;
 
@@ -103,15 +177,33 @@ class StockTransfer {
 
   final BranchKind destinationKind;
 
+  /// The differences it closed with.
+  final List<TransferDifference>? differences;
+
   final TransferStamp? dispatched;
+
+  /// When the stock is expected to arrive.
+  final DateTime? expectedAt;
 
   final String id;
 
+  /// Which SIDE started it (not a user): `destination` = a request,
+  /// `source` = a draft or a proposal.
+  final Side? initiatedBy;
+
   final List<StockTransferLine> lines;
+
+  /// The markup (basis points) frozen at dispatch for `cost_plus`.
+  final int? markupBp;
 
   final String? note;
 
   final String orgId;
+
+  final TransferPricing? pricing;
+
+  /// Every receipt so far, oldest first.
+  final List<TransferReceipt>? receipts;
 
   final TransferStamp? received;
 
@@ -128,23 +220,52 @@ class StockTransfer {
 
   final TransferStatus status;
 
+  /// Piastres: Σ qty_sent × (frozen unit cost, else the source's current
+  /// cost); `None` when no line has a cost.
+  final int? value;
+
   /// Wire names of optional fields to send as an explicit `null` when unset
   /// (a PATCH that clears a value). Unset optional fields are omitted.
   final Set<String> explicitNulls;
 
   Map<String, Object?> toJson() => <String, Object?>{
+    if (accepted != null || explicitNulls.contains('accepted'))
+      'accepted': accepted?.toJson(),
+    if (approvalNeeded != null || explicitNulls.contains('approval_needed'))
+      'approval_needed': approvalNeeded,
+    if (backorderOf != null || explicitNulls.contains('backorder_of'))
+      'backorder_of': backorderOf,
+    if (backorderOfReference != null ||
+        explicitNulls.contains('backorder_of_reference'))
+      'backorder_of_reference': backorderOfReference,
     if (cancelled != null || explicitNulls.contains('cancelled'))
       'cancelled': cancelled?.toJson(),
+    if (closeNote != null || explicitNulls.contains('close_note'))
+      'close_note': closeNote,
+    if (closed != null || explicitNulls.contains('closed'))
+      'closed': closed?.toJson(),
     'created': created.toJson(),
     'destination_branch_id': destinationBranchId,
     'destination_branch_name': destinationBranchName,
     'destination_kind': destinationKind.toJson(),
+    if (differences != null || explicitNulls.contains('differences'))
+      'differences': differences?.map((e) => e.toJson()).toList(),
     if (dispatched != null || explicitNulls.contains('dispatched'))
       'dispatched': dispatched?.toJson(),
+    if (expectedAt != null || explicitNulls.contains('expected_at'))
+      'expected_at': encDateTimeN(expectedAt),
     'id': id,
+    if (initiatedBy != null || explicitNulls.contains('initiated_by'))
+      'initiated_by': initiatedBy?.toJson(),
     'lines': lines.map((e) => e.toJson()).toList(),
+    if (markupBp != null || explicitNulls.contains('markup_bp'))
+      'markup_bp': markupBp,
     if (note != null || explicitNulls.contains('note')) 'note': note,
     'org_id': orgId,
+    if (pricing != null || explicitNulls.contains('pricing'))
+      'pricing': pricing?.toJson(),
+    if (receipts != null || explicitNulls.contains('receipts'))
+      'receipts': receipts?.map((e) => e.toJson()).toList(),
     if (received != null || explicitNulls.contains('received'))
       'received': received?.toJson(),
     'reference': reference,
@@ -154,6 +275,7 @@ class StockTransfer {
     'source_branch_name': sourceBranchName,
     'source_kind': sourceKind.toJson(),
     'status': status.toJson(),
+    if (value != null || explicitNulls.contains('value')) 'value': value,
   };
 
   @override

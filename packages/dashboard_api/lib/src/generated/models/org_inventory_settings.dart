@@ -4,13 +4,63 @@ part of '../models.dart';
 
 @immutable
 class OrgInventorySettings {
-  const OrgInventorySettings({required this.stocktakeVarianceThresholdPct});
+  const OrgInventorySettings({
+    required this.stocktakeVarianceThresholdPct,
+    this.transferApproveOver,
+    this.transferDifferenceReview,
+    this.transferLocationMarkups,
+    this.transferMarkupBp,
+    this.transferOverdueHours,
+    this.transferPartialReceive,
+    this.transferPricing,
+    this.transferRule,
+    this.explicitNulls = const {},
+  });
 
   factory OrgInventorySettings.fromJson(Map<String, Object?> json) =>
       OrgInventorySettings(
         stocktakeVarianceThresholdPct: decDouble(
           json['stocktake_variance_threshold_pct'],
           'OrgInventorySettings.stocktake_variance_threshold_pct',
+        ),
+        transferApproveOver: decIntN(
+          json['transfer_approve_over'],
+          'OrgInventorySettings.transfer_approve_over',
+        ),
+        transferDifferenceReview: decBoolN(
+          json['transfer_difference_review'],
+          'OrgInventorySettings.transfer_difference_review',
+        ),
+        transferLocationMarkups: decListN<LocationMarkup>(
+          json['transfer_location_markups'],
+          'OrgInventorySettings.transfer_location_markups',
+          (e) => decObject(
+            e,
+            'OrgInventorySettings.transfer_location_markups[]',
+            LocationMarkup.fromJson,
+          ),
+        ),
+        transferMarkupBp: decIntN(
+          json['transfer_markup_bp'],
+          'OrgInventorySettings.transfer_markup_bp',
+        ),
+        transferOverdueHours: decIntN(
+          json['transfer_overdue_hours'],
+          'OrgInventorySettings.transfer_overdue_hours',
+        ),
+        transferPartialReceive: decBoolN(
+          json['transfer_partial_receive'],
+          'OrgInventorySettings.transfer_partial_receive',
+        ),
+        transferPricing: decEnumN(
+          json['transfer_pricing'],
+          'OrgInventorySettings.transfer_pricing',
+          TransferPricing.fromJson,
+        ),
+        transferRule: decEnumN(
+          json['transfer_rule'],
+          'OrgInventorySettings.transfer_rule',
+          TransferRule.fromJson,
         ),
       );
 
@@ -19,8 +69,62 @@ class OrgInventorySettings {
   /// counted above book stock is flagged only at double the book or more.
   final double stocktakeVarianceThresholdPct;
 
+  /// A transfer worth at least this (piastres) needs the approve capability
+  /// to be accepted. `null` = no limit.
+  final int? transferApproveOver;
+
+  /// Short or over lines wait for a settle.
+  final bool? transferDifferenceReview;
+
+  /// Every live location with its own markup (`null` follows the organisation),
+  /// ordered kind then name.
+  final List<LocationMarkup>? transferLocationMarkups;
+
+  /// The organisation's markup, basis points (0..=50000).
+  final int? transferMarkupBp;
+
+  /// Hours in transit before a transfer counts as late (1..=720).
+  final int? transferOverdueHours;
+
+  /// A transfer may be received in several parts.
+  final bool? transferPartialReceive;
+
+  /// `cost` or `cost_plus`.
+  final TransferPricing? transferPricing;
+
+  /// Who may start a transfer: `open` (today) or `request_accept`.
+  final TransferRule? transferRule;
+
+  /// Wire names of optional fields to send as an explicit `null` when unset
+  /// (a PATCH that clears a value). Unset optional fields are omitted.
+  final Set<String> explicitNulls;
+
   Map<String, Object?> toJson() => <String, Object?>{
     'stocktake_variance_threshold_pct': stocktakeVarianceThresholdPct,
+    if (transferApproveOver != null ||
+        explicitNulls.contains('transfer_approve_over'))
+      'transfer_approve_over': transferApproveOver,
+    if (transferDifferenceReview != null ||
+        explicitNulls.contains('transfer_difference_review'))
+      'transfer_difference_review': transferDifferenceReview,
+    if (transferLocationMarkups != null ||
+        explicitNulls.contains('transfer_location_markups'))
+      'transfer_location_markups': transferLocationMarkups
+          ?.map((e) => e.toJson())
+          .toList(),
+    if (transferMarkupBp != null ||
+        explicitNulls.contains('transfer_markup_bp'))
+      'transfer_markup_bp': transferMarkupBp,
+    if (transferOverdueHours != null ||
+        explicitNulls.contains('transfer_overdue_hours'))
+      'transfer_overdue_hours': transferOverdueHours,
+    if (transferPartialReceive != null ||
+        explicitNulls.contains('transfer_partial_receive'))
+      'transfer_partial_receive': transferPartialReceive,
+    if (transferPricing != null || explicitNulls.contains('transfer_pricing'))
+      'transfer_pricing': transferPricing?.toJson(),
+    if (transferRule != null || explicitNulls.contains('transfer_rule'))
+      'transfer_rule': transferRule?.toJson(),
   };
 
   @override

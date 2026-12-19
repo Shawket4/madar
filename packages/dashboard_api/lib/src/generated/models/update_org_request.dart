@@ -11,6 +11,7 @@ class UpdateOrgRequest {
     this.isActive,
     this.kitchenChitPrint,
     this.logoUrl,
+    this.maxFactories,
     this.maxWarehouses,
     this.modules,
     this.name,
@@ -24,6 +25,7 @@ class UpdateOrgRequest {
     this.socialLinks,
     this.taxInclusive,
     this.taxRate,
+    this.tillCloseReport,
     this.timezone,
     this.explicitNulls = const {},
   });
@@ -49,6 +51,10 @@ class UpdateOrgRequest {
           KitchenChitPrint.fromJson,
         ),
         logoUrl: decStringN(json['logo_url'], 'UpdateOrgRequest.logo_url'),
+        maxFactories: decIntN(
+          json['max_factories'],
+          'UpdateOrgRequest.max_factories',
+        ),
         maxWarehouses: decIntN(
           json['max_warehouses'],
           'UpdateOrgRequest.max_warehouses',
@@ -91,6 +97,11 @@ class UpdateOrgRequest {
           'UpdateOrgRequest.tax_inclusive',
         ),
         taxRate: decDoubleN(json['tax_rate'], 'UpdateOrgRequest.tax_rate'),
+        tillCloseReport: decEnumN(
+          json['till_close_report'],
+          'UpdateOrgRequest.till_close_report',
+          TillCloseReport.fromJson,
+        ),
         timezone: decStringN(json['timezone'], 'UpdateOrgRequest.timezone'),
       );
 
@@ -114,6 +125,10 @@ class UpdateOrgRequest {
   /// logo, use `PUT /orgs/{id}/logo` (multipart) instead — JSON updates
   /// only accept the clear-to-null case here.
   final String? logoUrl;
+
+  /// Factories this org may have. `null` = unlimited; absent = unchanged.
+  /// Super admin only, like `max_warehouses`.
+  final int? maxFactories;
 
   /// Warehouses this org may have. `null` = unlimited; absent = unchanged.
   final int? maxWarehouses;
@@ -152,6 +167,8 @@ class UpdateOrgRequest {
 
   final double? taxRate;
 
+  final TillCloseReport? tillCloseReport;
+
   /// IANA timezone name (e.g. `Africa/Cairo`). Validated against the
   /// PostgreSQL timezone database. Branches inherit this when their own
   /// timezone is unset.
@@ -176,6 +193,8 @@ class UpdateOrgRequest {
       'kitchen_chit_print': kitchenChitPrint?.toJson(),
     if (logoUrl != null || explicitNulls.contains('logo_url'))
       'logo_url': logoUrl,
+    if (maxFactories != null || explicitNulls.contains('max_factories'))
+      'max_factories': maxFactories,
     if (maxWarehouses != null || explicitNulls.contains('max_warehouses'))
       'max_warehouses': maxWarehouses,
     if (modules != null || explicitNulls.contains('modules'))
@@ -202,6 +221,8 @@ class UpdateOrgRequest {
       'tax_inclusive': taxInclusive,
     if (taxRate != null || explicitNulls.contains('tax_rate'))
       'tax_rate': taxRate,
+    if (tillCloseReport != null || explicitNulls.contains('till_close_report'))
+      'till_close_report': tillCloseReport?.toJson(),
     if (timezone != null || explicitNulls.contains('timezone'))
       'timezone': timezone,
   };

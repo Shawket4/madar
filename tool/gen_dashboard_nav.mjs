@@ -151,6 +151,8 @@ const ICONS = {
   BadgePercent: "percent",
   Boxes: "shippingbox",
   Building2: "building.2",
+  Factory: "factory",
+  Printer: "printer",
   CalendarClock: "calendar",
   CalendarRange: "calendar.days",
   ChefHat: "fork.knife",
@@ -319,7 +321,7 @@ async function evaluate() {
       const from = path.replace(/^\/_app/, "").replace(/\/$/, "") || "/";
       redirects.push({ from, to: thrown.to, query, keys, set, replace: !!thrown.replace, source: rel });
     }
-    if (redirects.length !== 28) throw new Error(`expected the web's 28 redirect-only routes, found ${redirects.length}`);
+    if (redirects.length !== 29) throw new Error(`expected the web's 29 redirect-only routes, found ${redirects.length}`);
     return forFlutter({
       nav: nav.NAV,
       settings: nav.SETTINGS_NAV,

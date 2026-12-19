@@ -2,10 +2,15 @@
 // ignore_for_file: type=lint
 part of '../models.dart';
 
-/// `POST /inventory/transfers/{id}/receive`: every line, once. Closes it.
+/// `POST /inventory/transfers/{id}/receive`: every line, once; closes it.
+/// That holds while partial receipts are off. With them on, `lines` may be a
+/// subset (a missing line is 0 now) and `qty_received` is what arrived NOW;
+/// the line's running sum is checked.
 @immutable
 class ReceiveTransferRequest {
   const ReceiveTransferRequest({
+    this.clientRef,
+    this.close,
     required this.lines,
     this.note,
     this.explicitNulls = const {},
@@ -13,6 +18,11 @@ class ReceiveTransferRequest {
 
   factory ReceiveTransferRequest.fromJson(Map<String, Object?> json) =>
       ReceiveTransferRequest(
+        clientRef: decStringN(
+          json['client_ref'],
+          'ReceiveTransferRequest.client_ref',
+        ),
+        close: decBoolN(json['close'], 'ReceiveTransferRequest.close'),
         lines: decList<ReceiveTransferLine>(
           json['lines'],
           'ReceiveTransferRequest.lines',
@@ -25,6 +35,13 @@ class ReceiveTransferRequest {
         note: decStringN(json['note'], 'ReceiveTransferRequest.note'),
       );
 
+  /// The client's id for this receipt, so a retry is not counted twice.
+  final String? clientRef;
+
+  /// `None` = `true` = today: this receipt closes the transfer. `false`
+  /// leaves it open for another receipt (needs partial receipts on).
+  final bool? close;
+
   final List<ReceiveTransferLine> lines;
 
   final String? note;
@@ -34,6 +51,9 @@ class ReceiveTransferRequest {
   final Set<String> explicitNulls;
 
   Map<String, Object?> toJson() => <String, Object?>{
+    if (clientRef != null || explicitNulls.contains('client_ref'))
+      'client_ref': clientRef,
+    if (close != null || explicitNulls.contains('close')) 'close': close,
     'lines': lines.map((e) => e.toJson()).toList(),
     if (note != null || explicitNulls.contains('note')) 'note': note,
   };

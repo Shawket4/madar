@@ -13,6 +13,7 @@ class BranchesApi {
     required String orgId,
     BranchKind? kind,
     bool? includeWarehouses,
+    bool? includeFactories,
   }) async {
     final response = await _transport.send(
       ApiRequest(
@@ -23,6 +24,8 @@ class BranchesApi {
           if (kind != null) 'kind': [queryValue(kind)],
           if (includeWarehouses != null)
             'include_warehouses': [queryValue(includeWarehouses)],
+          if (includeFactories != null)
+            'include_factories': [queryValue(includeFactories)],
         },
       ),
     );
