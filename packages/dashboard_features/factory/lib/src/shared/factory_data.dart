@@ -7,6 +7,8 @@
 /// ledger moves.
 library;
 
+import 'dart:async';
+
 import 'package:dashboard_api/dashboard_api.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -196,9 +198,17 @@ String inputsSignature(Map<String, double> used) =>
 /// Writes nothing on the server.
 final completePreviewProvider = FutureProvider.autoDispose
     .family<ProductionPreview?, PreviewKey>((ref, k) async {
+      // A cancellable wait: a newer key (or the dialog closing) disposes this
+      // one, which cancels the timer, so no timer outlives the dialog.
       var stale = false;
-      ref.onDispose(() => stale = true);
-      await Future<void>.delayed(previewDebounce);
+      final waited = Completer<void>();
+      final timer = Timer(previewDebounce, waited.complete);
+      ref.onDispose(() {
+        stale = true;
+        timer.cancel();
+        if (!waited.isCompleted) waited.complete();
+      });
+      await waited.future;
       if (stale) return null;
       final edits = parseInputEdits(k.inputs);
       return ref
@@ -210,6 +220,12 @@ final completePreviewProvider = FutureProvider.autoDispose
               goodQty: k.good,
               scrapQty: k.scrap,
               inputs: edits.isEmpty ? null : edits,
+              // The preview shares the complete body, whose key it ignores
+              // (it writes nothing); a throwaway key keeps the one keyed-
+              // request rule (idempotency_keys_test) without a special case.
+              clientRef: AttemptKeys().keyFor(
+                'preview:${k.orderId}:${k.good}:${k.scrap}:${k.inputs}',
+              ),
             ),
           );
     });

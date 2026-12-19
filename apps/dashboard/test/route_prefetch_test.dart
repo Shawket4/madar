@@ -57,6 +57,13 @@ const Map<String, String> partialHit = {
       'answer (assets, fetched once it lands)',
   '/menu/groups':
       "each group's usage, keyed by the ids in the group list answer",
+  // The factory pages work at the factory picked from the org's factories
+  // (warmed); their own reads are keyed by that answer's id.
+  '/factory/today': "the factory's Today, keyed by the factory the locations answer picks",
+  '/factory/orders': "the factory's orders, keyed by the factory the locations answer picks",
+  '/factory/products': "the products' costs at the factory the locations answer picks",
+  '/factory/plan': "the factory's plan, keyed by the factory the locations answer picks",
+  '/factory/reports': "the reports at the factory the locations answer picks",
 };
 
 class _Row {
