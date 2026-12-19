@@ -284,7 +284,7 @@ void main() {
       expect(body['close'], false);
       expect(body['client_ref'], isA<String>());
       expect((body['lines']! as List).single['qty_received'], 3);
-    await h.flushTimers();
+      await h.flushTimers();
     },
   );
 
