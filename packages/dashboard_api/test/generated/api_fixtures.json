@@ -15809,6 +15809,9 @@
    ],
    "updated_at": "2026-10-08T07:00:00.000Z"
   },
+  "send_cart": {
+   "kitchen_ticket_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+  },
   "set_accepting": {
    "auto_reject_minutes": 7,
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -20455,6 +20458,16 @@
     }
    ]
   },
+  "CartKitchenLine": {
+   "menu_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "modifiers": [
+    "text"
+   ],
+   "name": "text",
+   "notes": "text",
+   "qty": 7,
+   "size_label": "text"
+  },
   "CartLineInput": {
    "addons": [
     {
@@ -20512,6 +20525,9 @@
     }
    ],
    "total_after_deals": 7
+  },
+  "CartSent": {
+   "kitchen_ticket_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
   },
   "CashMovement": {
    "amount": 7,
@@ -32199,6 +32215,22 @@
   "SectionCount": {
    "count": 7,
    "section_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+  },
+  "SendCartRequest": {
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "cart_key": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "kitchen_ref": "text",
+   "lines": [
+    {
+     "menu_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "modifiers": [],
+     "name": "text",
+     "notes": "text",
+     "qty": 7,
+     "size_label": "text"
+    }
+   ],
+   "sent_at": "text"
   },
   "ServeBasisLine": {
    "item": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",

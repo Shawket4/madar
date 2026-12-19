@@ -24476,6 +24476,102 @@
         ]
       }
     },
+    "/kitchen/cart-sends": {
+      "post": {
+        "tags": [
+          "kitchen"
+        ],
+        "summary": "\"Send to kitchen\" on a counter cart: puts it on the branch's kitchen\nscreens now, and pushes a screen that is not watching. Sending the same\ncart again updates its ticket; the sale takes it over. Needs\n`orders.create` at the branch.",
+        "operationId": "send_cart",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendCartRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CartSent"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
     "/kitchen/items/{item_id}/bump": {
       "post": {
         "tags": [
@@ -77424,7 +77520,7 @@
               "integer",
               "null"
             ],
-            "format": "int32",
+            "format": "int64",
             "description": "Charged unit price (piastres) the POS applied for this addon. When present\nit is RECORDED as the addon's unit_price; absent → the server's expected\n(catalog) price is used."
           }
         }
@@ -77452,7 +77548,7 @@
           },
           "default_price": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           },
           "id": {
             "type": "string",
@@ -78204,12 +78300,12 @@
           },
           "delivery_fee": {
             "type": "integer",
-            "format": "int32",
+            "format": "int64",
             "description": "Delivery fee charged on this order, `0` for anything but delivery. Not\npart of `total_amount` or any total; here so `payments` can be\nreconciled."
           },
           "discount_amount": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           },
           "order_id": {
             "type": "string",
@@ -78240,7 +78336,7 @@
           },
           "service_charge": {
             "type": "integer",
-            "format": "int32",
+            "format": "int64",
             "description": "The service charge added to this order, `0` where the branch charges\nnone. This was a hard-coded `0` for every order — the field was\npublished as if it meant something while a service charge did not\nexist. It does now, and this is it."
           },
           "status": {
@@ -78248,16 +78344,16 @@
           },
           "subtotal": {
             "type": "integer",
-            "format": "int32",
+            "format": "int64",
             "description": "Piastres. Sum of the line items before discount. On a branch whose\nprices include tax this already contains the tax."
           },
           "tax_amount": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           },
           "total_amount": {
             "type": "integer",
-            "format": "int32",
+            "format": "int64",
             "description": "The order's own value: `subtotal - discount_amount + service_charge`,\nplus `tax_amount` where tax is added on top of the prices (where prices\ninclude tax it is already inside `subtotal`). This is what the customer\nwas charged less any delivery fee. Tips are not part of it.\n\nIt used to be computed as `subtotal - discount + service_charge + tax`\non every order, which counted the tax twice on a tax-inclusive branch."
           }
         }
@@ -78272,7 +78368,7 @@
         "properties": {
           "amount": {
             "type": "integer",
-            "format": "int32",
+            "format": "int64",
             "description": "Piastres."
           },
           "method": {
@@ -80441,7 +80537,7 @@
               "integer",
               "null"
             ],
-            "format": "int32",
+            "format": "int64",
             "description": "The drawer's standard opening float in minor units; drives the till\nreport's `standard_float` / `suggested_safe_drop`. `null` = none set.",
             "example": 50000,
             "minimum": 0
@@ -80505,7 +80601,7 @@
               "integer",
               "null"
             ],
-            "format": "int32",
+            "format": "int64",
             "description": "Branch price in piastres; null inherits the org default_price."
           },
           "updated_at": {
@@ -80537,7 +80633,7 @@
               "integer",
               "null"
             ],
-            "format": "int32",
+            "format": "int64",
             "description": "Branch price in piastres; null inherits the org default_price."
           }
         }
@@ -80705,7 +80801,7 @@
           },
           "in_mall_fee": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           },
           "in_mall_open_time": {
             "type": [
@@ -80774,7 +80870,7 @@
           },
           "pickup_fee": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           },
           "pickup_open_time": {
             "type": [
@@ -80807,7 +80903,7 @@
           },
           "umbrella_fee": {
             "type": "integer",
-            "format": "int32",
+            "format": "int64",
             "description": "Flat per-branch fees (piastres). Pickup defaults to free."
           },
           "umbrella_open_time": {
@@ -80951,7 +81047,7 @@
               "integer",
               "null"
             ],
-            "format": "int32",
+            "format": "int64",
             "description": "Branch price in piastres; null inherits the org catalog base_price."
           },
           "sizes": {
@@ -80990,7 +81086,7 @@
               "integer",
               "null"
             ],
-            "format": "int32",
+            "format": "int64",
             "description": "Branch price in piastres; null inherits the org catalog base_price."
           },
           "sizes": {
@@ -81353,7 +81449,7 @@
           },
           "in_mall_fee": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           },
           "in_mall_open_time": {
             "type": [
@@ -81416,7 +81512,7 @@
           },
           "pickup_fee": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           },
           "pickup_open_time": {
             "type": [
@@ -81446,7 +81542,7 @@
           },
           "umbrella_fee": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           },
           "umbrella_open_time": {
             "type": [
@@ -81465,7 +81561,7 @@
         "properties": {
           "price_override": {
             "type": "integer",
-            "format": "int32",
+            "format": "int64",
             "description": "Branch price for this size in piastres."
           },
           "size_label": {
@@ -81482,7 +81578,7 @@
         "properties": {
           "price_override": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           },
           "size_label": {
             "type": "string"
@@ -83019,6 +83115,49 @@
           }
         }
       },
+      "CartKitchenLine": {
+        "type": "object",
+        "description": "One line of a sent cart, as the kitchen reads it. Display only: no price.",
+        "required": [
+          "name",
+          "qty"
+        ],
+        "properties": {
+          "menu_item_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Routes the line to its station; `None` for a line the menu no longer has."
+          },
+          "modifiers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "name": {
+            "type": "string"
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "qty": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size_label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "CartLineInput": {
         "type": "object",
         "description": "One line of a public cart. Prices are NOT taken from the client — the server\nresolves them. `addons` reuses [`AddonInput`] but its `unit_price` is ignored.",
@@ -83085,7 +83224,7 @@
         "properties": {
           "deal_discount": {
             "type": "integer",
-            "format": "int32",
+            "format": "int64",
             "description": "Σ deals' discount."
           },
           "deals": {
@@ -83096,7 +83235,7 @@
           },
           "items_total": {
             "type": "integer",
-            "format": "int32",
+            "format": "int64",
             "description": "Σ line_total, before deals."
           },
           "lines": {
@@ -83107,8 +83246,21 @@
           },
           "total_after_deals": {
             "type": "integer",
-            "format": "int32",
+            "format": "int64",
             "description": "`items_total − deal_discount` (before the channel discount, tax and fees)."
+          }
+        }
+      },
+      "CartSent": {
+        "type": "object",
+        "description": "The answer to a cart send: the kitchen ticket it is on, `null` when the\nbranch has no kitchen screen to take it (the rule for a counter sale: `kds`\nor `both` and a registered screen), when no line routes in `kds`, or when\nthe send is too old to be work (it waited in a till's queue).",
+        "properties": {
+          "kitchen_ticket_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
           }
         }
       },
@@ -83128,7 +83280,7 @@
         "properties": {
           "amount": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           },
           "client_ref": {
             "type": [
@@ -83224,7 +83376,7 @@
         "properties": {
           "amount": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           },
           "client_ref": {
             "type": [
@@ -83309,7 +83461,7 @@
         "properties": {
           "amount": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           },
           "corrects_id": {
             "type": [
@@ -83728,7 +83880,7 @@
               "integer",
               "null"
             ],
-            "format": "int32"
+            "format": "int64"
           }
         }
       },
@@ -83762,7 +83914,7 @@
               "integer",
               "null"
             ],
-            "format": "int32"
+            "format": "int64"
           }
         }
       },
@@ -83822,7 +83974,7 @@
               "integer",
               "null"
             ],
-            "format": "int32"
+            "format": "int64"
           }
         }
       },
@@ -83886,7 +84038,7 @@
               "integer",
               "null"
             ],
-            "format": "int32"
+            "format": "int64"
           }
         }
       },
@@ -83940,7 +84092,7 @@
           },
           "unit_price": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           }
         }
       },
@@ -84742,7 +84894,7 @@
           },
           "closing_cash_declared": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           },
           "device_id": {
             "type": [
@@ -84764,7 +84916,7 @@
               "integer",
               "null"
             ],
-            "format": "int32"
+            "format": "int64"
           },
           "reconciliation": {
             "type": [
@@ -85054,7 +85206,7 @@
           },
           "price": {
             "type": "integer",
-            "format": "int32",
+            "format": "int64",
             "description": "P, piastres (the catalogue price; branch prices live in `/menu/pricing`)."
           },
           "slots": {
@@ -85128,7 +85280,7 @@
           },
           "surcharge": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           }
         }
       },
@@ -85177,7 +85329,7 @@
           },
           "surcharge": {
             "type": "integer",
-            "format": "int32",
+            "format": "int64",
             "description": "Per pick unit, piastres (C9 \"per-choice surcharge\")."
           }
         }
@@ -85405,7 +85557,7 @@
               "integer",
               "null"
             ],
-            "format": "int32",
+            "format": "int64",
             "description": "Replay only: this pick's share of P, per combo unit."
           },
           "size_label": {
@@ -85423,7 +85575,7 @@
               "integer",
               "null"
             ],
-            "format": "int32",
+            "format": "int64",
             "description": "Replay only: this pick's surcharge (choice + size), per combo unit."
           }
         }
@@ -85650,7 +85802,7 @@
           },
           "price": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           },
           "slot_count": {
             "type": "integer",
@@ -85717,7 +85869,7 @@
           },
           "price": {
             "type": "integer",
-            "format": "int32",
+            "format": "int64",
             "description": "P, piastres: the combo's `one_size` price (its `base_price`)."
           },
           "slots": {
@@ -86511,7 +86663,7 @@
           },
           "default_price": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           },
           "name": {
             "type": "string"
@@ -87550,7 +87702,7 @@
         "properties": {
           "base_price": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           },
           "category_id": {
             "type": "string",
@@ -87723,7 +87875,7 @@
           "name_translations": {},
           "price": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           },
           "removes_ingredient_id": {
             "type": [
@@ -87781,7 +87933,7 @@
               "integer",
               "null"
             ],
-            "format": "int32"
+            "format": "int64"
           },
           "quantity_used": {
             "type": [
@@ -87812,7 +87964,7 @@
               "integer",
               "null"
             ],
-            "format": "int32"
+            "format": "int64"
           },
           "branch_id": {
             "type": "string",
@@ -87823,7 +87975,7 @@
               "integer",
               "null"
             ],
-            "format": "int32"
+            "format": "int64"
           },
           "created_at": {
             "type": [
@@ -87873,7 +88025,7 @@
               "integer",
               "null"
             ],
-            "format": "int32"
+            "format": "int64"
           },
           "discount_applied_by": {
             "type": [
@@ -88055,14 +88207,14 @@
               "integer",
               "null"
             ],
-            "format": "int32"
+            "format": "int64"
           },
           "tax_amount": {
             "type": [
               "integer",
               "null"
             ],
-            "format": "int32"
+            "format": "int64"
           },
           "till_id": {
             "type": "string",
@@ -88073,7 +88225,7 @@
               "integer",
               "null"
             ],
-            "format": "int32"
+            "format": "int64"
           },
           "tip_payment_method": {
             "type": [
@@ -88086,7 +88238,7 @@
               "integer",
               "null"
             ],
-            "format": "int32"
+            "format": "int64"
           },
           "verification": {
             "type": [
@@ -88400,7 +88552,7 @@
         "properties": {
           "amount": {
             "type": "integer",
-            "format": "int32",
+            "format": "int64",
             "description": "Minor units, > 0. Together with every refund already on the order it\nmay not exceed `orders.total_amount`."
           },
           "client_ref": {
@@ -89729,7 +89881,7 @@
               "integer",
               "null"
             ],
-            "format": "int32",
+            "format": "int64",
             "description": "Replay only: what the till took off, piastres."
           },
           "lines": {
@@ -89895,7 +90047,7 @@
               "integer",
               "null"
             ],
-            "format": "int32",
+            "format": "int64",
             "description": "n_for_price: the price of `qty` units, piastres."
           },
           "qty": {
@@ -90001,7 +90153,7 @@
               "integer",
               "null"
             ],
-            "format": "int32",
+            "format": "int64",
             "description": "n_for_price only."
           },
           "qty": {
@@ -90329,7 +90481,7 @@
           },
           "price": {
             "type": "integer",
-            "format": "int32",
+            "format": "int64",
             "description": "Channel-effective surcharge (piastres). Always present (resolved here)."
           },
           "type": {
@@ -90620,7 +90772,7 @@
           },
           "price": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           },
           "pricing": {
             "type": [
@@ -90649,7 +90801,7 @@
           },
           "price": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           }
         }
       },
@@ -90731,7 +90883,7 @@
           },
           "price": {
             "type": "integer",
-            "format": "int32",
+            "format": "int64",
             "description": "Channel-effective surcharge (piastres): branch_channel → branch →\nchannel → catalog default. Unavailable options are excluded entirely."
           }
         }
@@ -90748,7 +90900,7 @@
               "integer",
               "null"
             ],
-            "format": "int32"
+            "format": "int64"
           },
           "view": {
             "type": "object"
@@ -90777,7 +90929,7 @@
           },
           "price": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           },
           "size_label": {
             "type": [
@@ -90911,7 +91063,7 @@
           },
           "delivery_fee": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           },
           "delivery_notes": {
             "type": [
@@ -90934,7 +91086,7 @@
           },
           "discount_amount": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           },
           "discount_id": {
             "type": [
@@ -91066,7 +91218,7 @@
           },
           "service_charge_amount": {
             "type": "integer",
-            "format": "int32",
+            "format": "int64",
             "description": "Always 0: the service charge is dine-in only. Present so the till can\nrender the same breakdown for every kind of sale."
           },
           "service_charge_rate_applied": {
@@ -91078,11 +91230,11 @@
           },
           "subtotal": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           },
           "tax_amount": {
             "type": "integer",
-            "format": "int32",
+            "format": "int64",
             "description": "The tax as priced at intake, under the policy frozen beside it. Inside\n`total` when `tax_inclusive`, added to it otherwise. Finalize does not\nre-price: a rate the shop changes between the quote and the door does\nnot move a bill the customer already agreed."
           },
           "tax_inclusive": {
@@ -91096,7 +91248,7 @@
           },
           "total": {
             "type": "integer",
-            "format": "int32",
+            "format": "int64",
             "description": "The quote: `subtotal - discount_amount + delivery_fee`, plus\n`tax_amount` when the tax is exclusive. Replayed verbatim at finalize."
           },
           "unit_number": {
@@ -91220,7 +91372,7 @@
               "integer",
               "null"
             ],
-            "format": "int32",
+            "format": "int64",
             "description": "The delivery fee the page showed, in piastres. The server prices the\nfee again; it never charges MORE than this: a higher fee answers 409\n`DELIVERY_FEE_CHANGED` with the new `fee`, nothing stored, and a lower\none is simply charged. Omitted: no check (an older page, a partner)."
           },
           "save_address": {
@@ -91367,7 +91519,7 @@
           },
           "delivery_fee": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           },
           "delivery_ref": {
             "type": [
@@ -91377,7 +91529,7 @@
           },
           "discount_amount": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           },
           "estimated_prep_minutes": {
             "type": "integer",
@@ -91443,11 +91595,11 @@
           },
           "subtotal": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           },
           "tax_amount": {
             "type": "integer",
-            "format": "int32",
+            "format": "int64",
             "description": "The tax line, frozen at intake. Inside `total` when `tax_inclusive`\n(render \"includes VAT\"), added to it otherwise (render a tax line)."
           },
           "tax_inclusive": {
@@ -91464,7 +91616,7 @@
           },
           "total": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           },
           "unit_number": {
             "type": [
@@ -91492,7 +91644,7 @@
           },
           "fee": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           },
           "id": {
             "type": "string",
@@ -92539,7 +92691,7 @@
         "properties": {
           "base_price": {
             "type": "integer",
-            "format": "int32",
+            "format": "int64",
             "description": "Menu price in piastres. Shown so an admin picking items can see what\nthey are handing a stamp for."
           },
           "image_url": {
@@ -95289,7 +95441,7 @@
           "name_translations": {},
           "price": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           },
           "recipe": {
             "type": "array",
@@ -96097,7 +96249,7 @@
           },
           "price": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           },
           "recipe": {
             "type": [
@@ -96145,7 +96297,7 @@
           },
           "price": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           },
           "recipe": {
             "type": "array",
@@ -96274,7 +96426,7 @@
           },
           "price_override": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           }
         }
       },
@@ -97157,7 +97309,7 @@
               "integer",
               "null"
             ],
-            "format": "int32",
+            "format": "int64",
             "description": "Piastres the rule was applied to (earns only)."
           },
           "branch_id": {
@@ -97352,7 +97504,7 @@
               "integer",
               "null"
             ],
-            "format": "int32"
+            "format": "int64"
           },
           "updated_at": {
             "type": "string",
@@ -99895,7 +100047,7 @@
         "properties": {
           "base_price": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           },
           "category_id": {
             "type": [
@@ -100498,7 +100650,7 @@
           },
           "price": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           },
           "recipe": {
             "type": "array",
@@ -101471,7 +101623,7 @@
           },
           "opening_cash": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           },
           "opening_cash_edited": {
             "type": [
@@ -101515,7 +101667,7 @@
           },
           "line_total": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           },
           "menu_item_id": {
             "type": [
@@ -101677,7 +101829,7 @@
           },
           "subtotal": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           },
           "table_id": {
             "type": [
@@ -101757,7 +101909,7 @@
           },
           "opening_cash": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           },
           "opening_cash_edited": {
             "type": [
@@ -101903,7 +102055,7 @@
           },
           "price": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           },
           "quantity_used": {
             "type": [
@@ -101952,7 +102104,7 @@
               "integer",
               "null"
             ],
-            "format": "int32"
+            "format": "int64"
           },
           "branch_id": {
             "type": "string",
@@ -101963,7 +102115,7 @@
               "integer",
               "null"
             ],
-            "format": "int32"
+            "format": "int64"
           },
           "created_at": {
             "type": "string",
@@ -101992,7 +102144,7 @@
           },
           "delivery_fee": {
             "type": "integer",
-            "format": "int32",
+            "format": "int64",
             "description": "Delivery charge in piastres, shown separately from the item subtotal.\nAlways 0 for dine-in orders; for delivery orders\n`total_amount == subtotal + tax_amount + delivery_fee` (minus discount)."
           },
           "delivery_lat": {
@@ -102035,7 +102187,7 @@
           },
           "discount_amount": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           },
           "discount_applied_by": {
             "type": [
@@ -102181,7 +102333,7 @@
               "integer",
               "null"
             ],
-            "format": "int32",
+            "format": "int64",
             "description": "What the catalogue says this sale should have come to, when it differs.\nBeside `subtotal` it is the size of the drift, which is the question\nanyone looking at a flagged sale asks next."
           },
           "price_flagged": {
@@ -102210,7 +102362,7 @@
           },
           "service_charge_amount": {
             "type": "integer",
-            "format": "int32",
+            "format": "int64",
             "description": "The service charge on this bill; `0` where the branch charges none.\nIts own field, and its own receipt line: a charge the customer did not\nchoose is stated separately from the tax rather than folded into it."
           },
           "service_charge_rate_applied": {
@@ -102233,7 +102385,7 @@
               "integer",
               "null"
             ],
-            "format": "int32",
+            "format": "int64",
             "description": "What the removed service charge came to, in minor units; `0` when\nnothing was waived. Not part of the total. Additive."
           },
           "service_charge_waived_at": {
@@ -102302,11 +102454,11 @@
           },
           "subtotal": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           },
           "tax_amount": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           },
           "tax_inclusive": {
             "type": [
@@ -102346,7 +102498,7 @@
               "integer",
               "null"
             ],
-            "format": "int32"
+            "format": "int64"
           },
           "tip_payment_method": {
             "type": [
@@ -102356,7 +102508,7 @@
           },
           "total_amount": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           },
           "verification": {
             "type": [
@@ -102426,7 +102578,7 @@
           },
           "discount": {
             "type": "integer",
-            "format": "int32",
+            "format": "int64",
             "description": "What came off the lines (the till's figure on a replay)."
           },
           "discount_server": {
@@ -102434,7 +102586,7 @@
               "integer",
               "null"
             ],
-            "format": "int32",
+            "format": "int64",
             "description": "The server's verdict; equals `discount` live; `null` when not computable."
           },
           "id": {
@@ -102469,7 +102621,7 @@
         "properties": {
           "discount": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           },
           "order_item_id": {
             "type": "string",
@@ -102702,7 +102854,7 @@
           },
           "delivery_fee": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           },
           "delivery_ref": {
             "type": [
@@ -102712,7 +102864,7 @@
           },
           "discount_amount": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           },
           "id": {
             "type": "string",
@@ -102732,11 +102884,11 @@
           },
           "subtotal": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           },
           "tax_amount": {
             "type": "integer",
-            "format": "int32",
+            "format": "int64",
             "description": "Tax as frozen at intake: inside `total` when `tax_inclusive`, added to\nit otherwise."
           },
           "tax_inclusive": {
@@ -102744,7 +102896,7 @@
           },
           "total": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           }
         }
       },
@@ -102772,7 +102924,7 @@
           },
           "combo_share": {
             "type": "integer",
-            "format": "int32",
+            "format": "int64",
             "description": "A part: its share of the combo price, whole line."
           },
           "combo_slot_id": {
@@ -102796,7 +102948,7 @@
           },
           "combo_surcharge": {
             "type": "integer",
-            "format": "int32",
+            "format": "int64",
             "description": "A part: its choice and size surcharges, whole line."
           },
           "combo_unit_price": {
@@ -102804,7 +102956,7 @@
               "integer",
               "null"
             ],
-            "format": "int32",
+            "format": "int64",
             "description": "A header: P per combo unit, as charged."
           },
           "cost_missing": {
@@ -102813,7 +102965,7 @@
           },
           "deal_minor": {
             "type": "integer",
-            "format": "int32",
+            "format": "int64",
             "description": "A plain line: what an applied deal took off it, already out of\n`line_total` (print it as a line discount, never subtract it again)."
           },
           "deductions_snapshot": {},
@@ -102842,7 +102994,7 @@
           },
           "line_total": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           },
           "menu_item_id": {
             "type": [
@@ -102870,7 +103022,7 @@
           },
           "reward_covered": {
             "type": "integer",
-            "format": "int32",
+            "format": "int64",
             "description": "Minor units the reward took off this line (0 for a paid line)."
           },
           "reward_track": {
@@ -102894,7 +103046,7 @@
           },
           "staff_comp_minor": {
             "type": "integer",
-            "format": "int32",
+            "format": "int64",
             "description": "A staff drink: what the branch's pool comped on this line, in minor\nunits, size part and required-choice part together. ALREADY taken off\n`line_total` (the size part) and the add-ons' `line_total` (their part):\nprint it as a line discount, never subtract it again. 0 on a paid line."
           },
           "staff_drink_id": {
@@ -102915,7 +103067,7 @@
           },
           "unit_price": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           }
         }
       },
@@ -102953,7 +103105,7 @@
           },
           "line_total": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           },
           "name_translations": {
             "type": "object"
@@ -102968,12 +103120,12 @@
           },
           "staff_comp_minor": {
             "type": "integer",
-            "format": "int32",
+            "format": "int64",
             "description": "The part of a staff drink's comp this pick absorbed (whole line), already\ntaken off `line_total`. 0 everywhere else."
           },
           "unit_price": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           }
         }
       },
@@ -103110,7 +103262,7 @@
               "integer",
               "null"
             ],
-            "format": "int32",
+            "format": "int64",
             "description": "What the customer was actually charged, in piastres.\n\nRead ONLY when a queued offline sale is replayed — see [`ClientPrices`].\nOn the live path the server prices the line and this is ignored, so a\ntill cannot charge a price of its own choosing and no manual override\nexists to let anyone try."
           }
         }
@@ -103175,7 +103327,7 @@
           },
           "price": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           },
           "quantity_deducted": {
             "type": [
@@ -103388,7 +103540,7 @@
         "properties": {
           "amount": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           },
           "id": {
             "type": "string",
@@ -103443,7 +103595,7 @@
               },
               "total_amount": {
                 "type": "integer",
-                "format": "int32"
+                "format": "int64"
               }
             }
           }
@@ -104560,7 +104712,7 @@
           },
           "total": {
             "type": "integer",
-            "format": "int32",
+            "format": "int64",
             "description": "In piastres, like every other figure on the wire."
           }
         }
@@ -104684,7 +104836,7 @@
               "integer",
               "null"
             ],
-            "format": "int32"
+            "format": "int64"
           },
           "removes_ingredient_id": {
             "type": [
@@ -104871,7 +105023,7 @@
         "properties": {
           "amount": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           },
           "is_cash": {
             "type": [
@@ -104924,7 +105076,7 @@
         "properties": {
           "amount": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           },
           "method": {
             "type": "string"
@@ -107428,7 +107580,7 @@
           },
           "price_delta": {
             "type": "integer",
-            "format": "int32",
+            "format": "int64",
             "description": "Piastres added to one unit (swap = difference over the default)."
           },
           "reason": {
@@ -107447,7 +107599,7 @@
         "properties": {
           "base": {
             "type": "integer",
-            "format": "int32",
+            "format": "int64",
             "description": "Unit price of the item/size, piastres."
           },
           "options": {
@@ -107458,7 +107610,7 @@
           },
           "total": {
             "type": "integer",
-            "format": "int32",
+            "format": "int64",
             "description": "(base + options) × quantity, piastres."
           }
         }
@@ -107745,7 +107897,7 @@
               "integer",
               "null"
             ],
-            "format": "int32"
+            "format": "int64"
           },
           "scope": {
             "type": "string"
@@ -107792,7 +107944,7 @@
               "integer",
               "null"
             ],
-            "format": "int32"
+            "format": "int64"
           },
           "scope": {
             "type": "string",
@@ -108720,7 +108872,7 @@
           },
           "base_price": {
             "type": "integer",
-            "format": "int32",
+            "format": "int64",
             "description": "The included size's channel price (what the split weighs it by)."
           },
           "image_url": {
@@ -108750,7 +108902,7 @@
           },
           "surcharge": {
             "type": "integer",
-            "format": "int32",
+            "format": "int64",
             "description": "The choice's own surcharge, per pick unit."
           }
         }
@@ -108766,7 +108918,7 @@
         "properties": {
           "extra": {
             "type": "integer",
-            "format": "int32",
+            "format": "int64",
             "description": "What picking it adds inside the combo (the owner's surcharge, else the\ndifference over the included size, floored at 0; 0 for the included size)."
           },
           "label": {
@@ -108774,7 +108926,7 @@
           },
           "price": {
             "type": "integer",
-            "format": "int32",
+            "format": "int64",
             "description": "Its normal channel price."
           }
         }
@@ -109176,7 +109328,7 @@
           },
           "subtotal": {
             "type": "integer",
-            "format": "int32",
+            "format": "int64",
             "description": "Lines as charged, before discount — the bill's first line, not the bill."
           },
           "ticket_id": {
@@ -109185,7 +109337,7 @@
           },
           "total": {
             "type": "integer",
-            "format": "int32",
+            "format": "int64",
             "description": "What the table will be asked to pay, as the SERVER prices it: the\ndiscount, the service charge and the tax are all in here, and none of\nthem is something this page should be recomputing."
           }
         }
@@ -109201,7 +109353,7 @@
         "properties": {
           "line_total": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           },
           "name": {
             "type": "string"
@@ -110540,7 +110692,7 @@
               "integer",
               "null"
             ],
-            "format": "int32"
+            "format": "int64"
           },
           "status": {
             "type": "string",
@@ -110582,17 +110734,17 @@
           },
           "price": {
             "type": "integer",
-            "format": "int32",
+            "format": "int64",
             "description": "P per combo unit."
           },
           "saving_unit": {
             "type": "integer",
-            "format": "int32",
+            "format": "int64",
             "description": "À la carte value of one combo minus `unit_total` (may be ≤ 0)."
           },
           "unit_total": {
             "type": "integer",
-            "format": "int32",
+            "format": "int64",
             "description": "One combo with its surcharges and add-ons."
           }
         }
@@ -110614,20 +110766,20 @@
         "properties": {
           "addons_total": {
             "type": "integer",
-            "format": "int32",
+            "format": "int64",
             "description": "Its add-ons and optional fields, whole line."
           },
           "combo_share": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           },
           "combo_surcharge": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           },
           "line_total": {
             "type": "integer",
-            "format": "int32",
+            "format": "int64",
             "description": "`combo_share + combo_surcharge`."
           },
           "menu_item_id": {
@@ -110647,7 +110799,7 @@
           },
           "unit_price": {
             "type": "integer",
-            "format": "int32",
+            "format": "int64",
             "description": "The item's normal price at this size."
           }
         }
@@ -110670,7 +110822,7 @@
           },
           "discount": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           },
           "lines": {
             "type": "array",
@@ -110712,7 +110864,7 @@
           },
           "deal_minor": {
             "type": "integer",
-            "format": "int32",
+            "format": "int64",
             "description": "What the applied deals took off this line."
           },
           "index": {
@@ -110722,7 +110874,7 @@
           },
           "line_total": {
             "type": "integer",
-            "format": "int32",
+            "format": "int64",
             "description": "The whole line with its add-ons, before deals."
           },
           "quantity": {
@@ -110731,7 +110883,7 @@
           },
           "unit_price": {
             "type": "integer",
-            "format": "int32",
+            "format": "int64",
             "description": "The size price per unit (a combo: 0; see `combo`)."
           }
         }
@@ -111481,7 +111633,7 @@
           },
           "price": {
             "type": "integer",
-            "format": "int32",
+            "format": "int64",
             "description": "The org's price, in piastres."
           },
           "size_id": {
@@ -111894,7 +112046,7 @@
               "integer",
               "null"
             ],
-            "format": "int32"
+            "format": "int64"
           },
           "method": {
             "type": "string"
@@ -111977,7 +112129,7 @@
               "integer",
               "null"
             ],
-            "format": "int32"
+            "format": "int64"
           },
           "device_id": {
             "type": [
@@ -112168,7 +112320,7 @@
         "properties": {
           "amount": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           },
           "branch_id": {
             "type": "string",
@@ -112223,7 +112375,7 @@
           },
           "service_charge_amount": {
             "type": "integer",
-            "format": "int32",
+            "format": "int64",
             "description": "How much of `amount` was service charge, the same way. Additive."
           },
           "shift_id": {
@@ -112233,7 +112385,7 @@
           },
           "tax_amount": {
             "type": "integer",
-            "format": "int32",
+            "format": "int64",
             "description": "How much of `amount` was tax, taken back pro rata of the order's own\ntax (filled by the database, cumulatively across the order's refunds,\nso a full refund takes back exactly the order's tax). Additive."
           },
           "till_id": {
@@ -112306,7 +112458,7 @@
         "properties": {
           "amount": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           },
           "id": {
             "type": "string",
@@ -112341,7 +112493,7 @@
         "properties": {
           "amount": {
             "type": "integer",
-            "format": "int32",
+            "format": "int64",
             "description": "The share of the refund's amount attributed to this line, minor units.\nZero is allowed (a reward line sent back for nothing). The lines of a\nrefund may not add up to more than the refund."
           },
           "order_item_id": {
@@ -113675,7 +113827,7 @@
         "properties": {
           "base_price": {
             "type": "integer",
-            "format": "int32",
+            "format": "int64",
             "description": "Menu price in piastres — what the reward is worth, for the admin's sake."
           },
           "cost_amount": {
@@ -114904,6 +115056,45 @@
           }
         }
       },
+      "SendCartRequest": {
+        "type": "object",
+        "description": "`POST /kitchen/cart-sends` (and the `send_cart_to_kitchen` replay op's\n`request`): a counter cart sent to the kitchen before it is paid. The\nkitchen ticket is keyed by `cart_key`, the key the till will sell the order\nunder: its id is [`derive_kitchen_ticket_id`]`(cart_key)` and the line at\n`index` is [`derive_kitchen_item_id`]. Sending the same cart again updates\nthat ticket; the sale takes it over. Gated by `orders.create` at the\nbranch: whoever may sell the order may send it ahead.",
+        "required": [
+          "branch_id",
+          "cart_key",
+          "lines"
+        ],
+        "properties": {
+          "branch_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "cart_key": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kitchen_ref": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The order number the board calls out, when the till has one yet."
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CartKitchenLine"
+            }
+          },
+          "sent_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When the till sent it (RFC 3339, on the server's clock), so a send that\nwaited in a queue is aged from then, as a replayed sale is from when it\nwas sold; one too old to be work any more is history and does nothing.\n`None` reads as now."
+          }
+        }
+      },
       "ServeBasisLine": {
         "type": "object",
         "description": "One line of `orders.serve_basis`.",
@@ -115081,7 +115272,7 @@
         "properties": {
           "amount": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           },
           "person": {
             "type": "string",
@@ -115532,14 +115723,14 @@
               "integer",
               "null"
             ],
-            "format": "int32"
+            "format": "int64"
           },
           "change_given": {
             "type": [
               "integer",
               "null"
             ],
-            "format": "int32",
+            "format": "int64",
             "description": "What the till handed back. Recorded as the drawer saw it, like a\ncounter sale's; absent, it is derived from `amount_tendered` and the\nserver's total."
           },
           "customer_id": {
@@ -115555,7 +115746,7 @@
               "integer",
               "null"
             ],
-            "format": "int32",
+            "format": "int64",
             "description": "What the till actually took off this bill, in minor units — the figure\nthe drawer charged. Additive; absent, the server computes it as before.\nThis is also what a replayed bill keeps when its preset has since been\nswitched off: the money as rung, never recomputed from a dead rule."
           },
           "discount_applied_by": {
@@ -115703,7 +115894,7 @@
               "integer",
               "null"
             ],
-            "format": "int32"
+            "format": "int64"
           },
           "tip_payment_method": {
             "type": [
@@ -115716,7 +115907,7 @@
               "integer",
               "null"
             ],
-            "format": "int32",
+            "format": "int64",
             "description": "What the till says the bill came to — the figure its drawer collected.\nChecked against the server's own total exactly as a counter checkout is\n(`create_order_inner`'s drift check); a disagreement is refused, not\nrecorded. Absent on older builds, which then get no check. The figure\nto send is `OpenTicketView::bill.total`, which is priced by the same\nengine under the same policy — a till that shows that number cannot\ndisagree with the books."
           },
           "waive_service_charge": {
@@ -115773,7 +115964,7 @@
           },
           "suggested_opening_cash": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           }
         }
       },
@@ -116328,7 +116519,7 @@
           },
           "price": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           },
           "sort": {
             "type": "integer",
@@ -116381,7 +116572,7 @@
           },
           "price": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           },
           "recipe": {
             "type": "array",
@@ -116414,7 +116605,7 @@
               "integer",
               "null"
             ],
-            "format": "int32",
+            "format": "int64",
             "description": "Override price in piastres; `null` = inherit the catalog default."
           },
           "size_id": {
@@ -116462,7 +116653,7 @@
           },
           "surcharge": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           }
         }
       },
@@ -116915,7 +117106,7 @@
               "integer",
               "null"
             ],
-            "format": "int32",
+            "format": "int64",
             "description": "What the pool comped on the sale's line, minor units, as the SERVER\nprices it. `null` on a record-only drink (no priced line behind it)."
           },
           "comp_minor_reported": {
@@ -116923,7 +117114,7 @@
               "integer",
               "null"
             ],
-            "format": "int32",
+            "format": "int64",
             "description": "What the TILL said the comp was, on a replayed sale. Differs from\n`comp_minor` exactly when `orders.staff_drink.record:comp_mismatch` was\nflagged."
           },
           "cost_minor": {
@@ -116931,14 +117122,14 @@
               "integer",
               "null"
             ],
-            "format": "int32"
+            "format": "int64"
           },
           "extras_minor": {
             "type": [
               "integer",
               "null"
             ],
-            "format": "int32",
+            "format": "int64",
             "description": "What that line was still charged: a bigger size, extras, pricier picks."
           },
           "id": {
@@ -117013,7 +117204,7 @@
               "integer",
               "null"
             ],
-            "format": "int32",
+            "format": "int64",
             "description": "What the TILL comped on this line (whole line, minor units). Read ONLY\nwhen a queued offline sale is replayed; live, the server prices the comp\nand this is ignored."
           },
           "id": {
@@ -119204,7 +119395,7 @@
           },
           "price": {
             "type": "integer",
-            "format": "int32",
+            "format": "int64",
             "description": "Effective price in piastres (branch_channel → branch → channel → catalog default)."
           },
           "recipe": {
@@ -119276,7 +119467,7 @@
           },
           "price": {
             "type": "integer",
-            "format": "int32",
+            "format": "int64",
             "description": "Effective price in piastres (branch_channel → branch → channel → catalog default)."
           }
         }
@@ -119577,7 +119768,7 @@
               "integer",
               "null"
             ],
-            "format": "int32",
+            "format": "int64",
             "description": "What the sale came to, in minor units. `None` for an unsettled or\nvoided bill — a table's takings only count money that was taken."
           }
         }
@@ -120121,17 +120312,17 @@
         "properties": {
           "deals_amount": {
             "type": "integer",
-            "format": "int32",
+            "format": "int64",
             "description": "What the deals a QR table's bill takes by itself come to (§11.2, the\nsettle's `deals::order::auto` on the QR channel). `subtotal` is\nalready net of them, so `total` is what the customer's page quoted and\nwhat the settle books (MONEY-2). 0 on every other bill. Additive."
           },
           "discount_amount": {
             "type": "integer",
-            "format": "int32",
+            "format": "int64",
             "description": "The waiter's discount, resolved (a `discount_id` is looked up the way\nthe settle looks it up). A cashier who clears it at settle will see a\ndifferent total than this one, and that is the point of showing it."
           },
           "service_charge_amount": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           },
           "service_charge_rate": {
             "type": "number",
@@ -120143,12 +120334,12 @@
           },
           "subtotal": {
             "type": "integer",
-            "format": "int32",
+            "format": "int64",
             "description": "Live lines as charged, before discount. Gross when tax-inclusive."
           },
           "tax_amount": {
             "type": "integer",
-            "format": "int32",
+            "format": "int64",
             "description": "Inside the total when `tax_inclusive`, on top of it otherwise."
           },
           "tax_inclusive": {
@@ -120161,7 +120352,7 @@
           },
           "total": {
             "type": "integer",
-            "format": "int32",
+            "format": "int64",
             "description": "What the drawer must collect."
           }
         }
@@ -120198,7 +120389,7 @@
               "integer",
               "null"
             ],
-            "format": "int32"
+            "format": "int64"
           },
           "closed_at": {
             "type": [
@@ -120219,14 +120410,14 @@
               "integer",
               "null"
             ],
-            "format": "int32"
+            "format": "int64"
           },
           "closing_cash_system": {
             "type": [
               "integer",
               "null"
             ],
-            "format": "int32"
+            "format": "int64"
           },
           "device_code": {
             "type": [
@@ -120291,7 +120482,7 @@
               "integer",
               "null"
             ],
-            "format": "int32"
+            "format": "int64"
           },
           "id": {
             "type": "string",
@@ -120326,7 +120517,7 @@
           },
           "opening_cash": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           },
           "opening_cash_edit_reason": {
             "type": [
@@ -120339,7 +120530,7 @@
               "integer",
               "null"
             ],
-            "format": "int32"
+            "format": "int64"
           },
           "opening_cash_was_edited": {
             "type": "boolean"
@@ -120544,7 +120735,7 @@
               "integer",
               "null"
             ],
-            "format": "int32"
+            "format": "int64"
           },
           "open_at_branch": {
             "type": "array",
@@ -120574,7 +120765,7 @@
           },
           "suggested_opening_cash": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           }
         }
       },
@@ -120641,14 +120832,14 @@
           },
           "current_system_total": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           },
           "declared_amount": {
             "type": [
               "integer",
               "null"
             ],
-            "format": "int32"
+            "format": "int64"
           },
           "is_cash": {
             "type": "boolean"
@@ -120690,7 +120881,7 @@
           },
           "system_total": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           }
         }
       },
@@ -120939,7 +121130,7 @@
                   "integer",
                   "null"
                 ],
-                "format": "int32"
+                "format": "int64"
               },
               "old_bills_at_close": {
                 "type": [
@@ -121892,7 +122083,7 @@
               "integer",
               "null"
             ],
-            "format": "int32"
+            "format": "int64"
           },
           "is_active": {
             "type": [
@@ -122179,7 +122370,7 @@
               "integer",
               "null"
             ],
-            "format": "int32",
+            "format": "int64",
             "description": "Standard opening float in minor units (>= 0); explicit `null` clears it.",
             "minimum": 0
           },
@@ -122580,7 +122771,7 @@
               "integer",
               "null"
             ],
-            "format": "int32"
+            "format": "int64"
           },
           "category_id": {
             "type": [
@@ -122672,7 +122863,7 @@
               "integer",
               "null"
             ],
-            "format": "int32"
+            "format": "int64"
           },
           "quantity_used": {
             "type": [
@@ -123435,7 +123626,7 @@
           },
           "price_override": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           }
         }
       },
@@ -124890,7 +125081,7 @@
           },
           "fee": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           },
           "is_active": {
             "type": "boolean"

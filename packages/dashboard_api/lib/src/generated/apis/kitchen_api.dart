@@ -8,6 +8,27 @@ class KitchenApi {
 
   final ApiTransport _transport;
 
+  /// "Send to kitchen" on a counter cart: puts it on the branch's kitchen
+  /// screens now, and pushes a screen that is not watching. Sending the same
+  /// cart again updates its ticket; the sale takes it over. Needs
+  /// `orders.create` at the branch.
+  ///
+  /// `POST /kitchen/cart-sends` (send_cart)
+  Future<CartSent> sendCart({required SendCartRequest body}) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'POST',
+        path: '/kitchen/cart-sends',
+        body: body.toJson(),
+      ),
+    );
+    return decodeResponse(
+      response,
+      'send_cart',
+      (json) => decObject(json, 'send_cart', CartSent.fromJson),
+    );
+  }
+
   /// `POST /kitchen/items/{item_id}/bump` (bump)
   Future<void> bump({required String itemId}) async {
     await _transport.send(
