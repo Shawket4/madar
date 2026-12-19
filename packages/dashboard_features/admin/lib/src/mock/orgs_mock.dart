@@ -207,6 +207,8 @@ void registerOrgsMocks(MockServer server, MockDb db) {
         'serve_pick',
         // When the till prints kitchen chits (owner-editable, absent keeps).
         'kitchen_chit_print',
+        // What a till shows after closing (owner-editable, absent keeps).
+        'till_close_report',
       ])
         if (body[f] != null) f: body[f],
       if (tz is String && tz.isNotEmpty) 'timezone': tz,

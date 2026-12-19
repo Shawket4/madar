@@ -354,6 +354,17 @@ void main() {
     await h.flushTimers();
   });
 
+  testWidgets('Release D1: the Factory module is a box of its own and is '
+      'sent with the others', (tester) async {
+    final h = await _open(tester, AdminSeed.qahwaOrg);
+    expect(find.byKey(const ValueKey('org-module-factory')), findsOneWidget);
+    expect(find.text('Factory'), findsOneWidget);
+    await h.tapKey(const ValueKey('org-module-factory'));
+    await _save(h);
+    expect(_patch(h)['modules'], contains('factory'));
+    await h.flushTimers();
+  });
+
   testWidgets('ADM-ORG-053 anyone else: no Modules box, modules never sent '
       '(and the server refuses the save)', (tester) async {
     final s = orgsServer(persona: Persona.owner);

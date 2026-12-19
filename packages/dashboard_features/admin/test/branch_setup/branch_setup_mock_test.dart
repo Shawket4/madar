@@ -517,4 +517,50 @@ void main() {
       expect((await read())['kitchen_chit_print'], isNull);
     },
   );
+  test(
+    'Release D the till report rule: GET carries own/effective/business; PUT '
+    'absent keeps, a value sets, null follows, an unknown value is refused',
+    () async {
+      final b = PlanBackend();
+      b.db['orgs'].get(SeedIds.sabahOrg)['till_close_report'] = 'hide';
+      final branchId = SeedIds.heliopolis;
+      Future<Map<String, Object?>> read() async =>
+          (await b.api.branchPlan.getPlan(branchId: branchId)).toJson();
+      Future<BranchPlanView> put({bool sends = true, String? rule}) async {
+        final view = await b.api.branchPlan.getPlan(branchId: branchId);
+        return b.api.branchPlan.savePlan(
+          body: SavePlanBody(
+            branchId: branchId,
+            expectedVersion: view.version,
+            plan: view.plan,
+            kitchenChitPrint: null,
+            sendRule: false,
+            tillCloseReport: rule,
+            sendTillRule: sends,
+          ),
+        );
+      }
+
+      var j = await read();
+      expect(j['till_close_report'], isNull);
+      expect(j['till_close_report_effective'], 'hide');
+      expect(j['org_till_close_report'], 'hide');
+      await put(rule: 'show');
+      j = await read();
+      expect(j['till_close_report'], 'show');
+      expect(j['till_close_report_effective'], 'show');
+      expect(j['org_till_close_report'], 'hide');
+      // Absent keeps it.
+      await put(sends: false);
+      expect((await read())['till_close_report'], 'show');
+      // null follows the business again.
+      await put();
+      j = await read();
+      expect(j['till_close_report'], isNull);
+      expect(j['till_close_report_effective'], 'hide');
+      final e = await refused(put(rule: 'sometimes'));
+      expect(e.status, 400);
+      expect((await read())['till_close_report'], isNull);
+    },
+  );
 }

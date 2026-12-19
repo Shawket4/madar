@@ -12,7 +12,19 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// The org modules, in the order the boxes list them.
-const List<String> orgModuleKeys = [OrgModule.pos, OrgModule.dawam];
+const List<String> orgModuleKeys = [
+  OrgModule.pos,
+  OrgModule.dawam,
+  // Release D1: the factory (production) module.
+  OrgModule.factory,
+];
+
+/// A module's checkbox label.
+String orgModuleLabel(Translator t, String m) => switch (m) {
+  OrgModule.pos => t('dawam.modulePos'),
+  OrgModule.factory => t('org.moduleFactory'),
+  _ => t('dawam.moduleDawam'),
+};
 
 /// What a rate field lets through: digits (Latin or Arabic), one decimal
 /// mark, a sign (so "-1" can be refused in words, as the web's number input
@@ -198,9 +210,7 @@ class OrgModulesBox extends ConsumerWidget {
               for (final m in orgModuleKeys)
                 OrgCheckRow(
                   key: ValueKey('org-module-$m'),
-                  label: m == OrgModule.pos
-                      ? t('dawam.modulePos')
-                      : t('dawam.moduleDawam'),
+                  label: orgModuleLabel(t, m),
                   value: modules.contains(m),
                   onChanged: (on) => onChanged(
                     on

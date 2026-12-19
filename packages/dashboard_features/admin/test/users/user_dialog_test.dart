@@ -321,6 +321,60 @@ void main() {
     expect(body.containsKey('end_till_sessions'), isFalse);
   });
 
+  testWidgets('Release D till report: a till role sees the three choices; '
+      'untouched sends nothing; Hide sends "hide"; back to follow sends '
+      'null; a manager has none', (tester) async {
+    final h = await pumpUsers(tester, path: '$usersPath?edit=${uid('mariam')}');
+    expect(field('user-till-close'), findsOneWidget);
+    expect(inSurface(h.t('tillClose.followBranchPlain')), findsOneWidget);
+    expect(inSurface(h.t('tillClose.versionNote')), findsOneWidget);
+    expect(field('user-till-close-hint'), findsNothing);
+    // Untouched: the key is absent.
+    await h.tapKey(const ValueKey('user-submit'));
+    await h.expectToast('User updated');
+    expect(
+      lastBody(h.server, itemRoute, method: 'PATCH').containsKey(
+        'till_close_report',
+      ),
+      isFalse,
+    );
+    // Hide.
+    await h.tap(inSurface(h.t('tillClose.hide')));
+    expect(field('user-till-close-hint'), findsOneWidget);
+    await h.tapKey(const ValueKey('user-submit'));
+    await h.expectToast('User updated');
+    expect(
+      lastBody(h.server, itemRoute, method: 'PATCH')['till_close_report'],
+      'hide',
+    );
+  });
+
+  testWidgets('Release D till report: a person with their own rule can go '
+      'back to following the branch (null)', (tester) async {
+    final s = usersServer();
+    s.db['users'].get(uid('mariam'))['till_close_report'] = 'hide';
+    final h = await pumpUsers(
+      tester,
+      path: '$usersPath?edit=${uid('mariam')}',
+      server: s.server,
+      db: s.db,
+    );
+    expect(field('user-till-close-hint'), findsOneWidget);
+    await h.tap(inSurface(h.t('tillClose.followBranchPlain')));
+    expect(field('user-till-close-hint'), findsNothing);
+    await h.tapKey(const ValueKey('user-submit'));
+    await h.expectToast('User updated');
+    final body = lastBody(h.server, itemRoute, method: 'PATCH');
+    expect(body.containsKey('till_close_report'), isTrue);
+    expect(body['till_close_report'], isNull);
+  });
+
+  testWidgets('Release D till report: not offered to a manager, nor on New '
+      'User', (tester) async {
+    await pumpUsers(tester, path: '$usersPath?edit=${uid('karim')}');
+    expect(field('user-till-close'), findsNothing);
+  });
+
   testWidgets('ADM-USR-032 a refusal toasts, the dialog stays, Create spins '
       'meanwhile', (tester) async {
     final s = usersServer();

@@ -126,6 +126,8 @@ void registerBrandAppearanceMocks(MockServer server, MockDb db) {
       'serve_pick',
       // The business's rule for when chits print (owner-editable).
       'kitchen_chit_print',
+      // Release D: what a till shows after closing (owner-editable).
+      'till_close_report',
       // D7: charge the per-channel prices online (owner-editable).
       'charge_channel_prices',
     ]) {
