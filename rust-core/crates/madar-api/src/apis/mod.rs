@@ -156,6 +156,7 @@ pub mod orders_api;
 pub mod orgs_api;
 pub mod payment_methods_api;
 pub mod permissions_api;
+pub mod production_api;
 pub mod public_api;
 pub mod purchasing_api;
 pub mod push_api;

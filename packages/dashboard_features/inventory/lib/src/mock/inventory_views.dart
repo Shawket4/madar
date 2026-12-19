@@ -228,6 +228,10 @@ abstract final class InvViews {
         'suggested_qty': target - onHand > 0 ? target - onHand : 0.0,
         'supplier_id': ing['supplier_id'],
         'supplier_name': sup?['name'],
+        // The seed has no open orders or transfers feeding a branch.
+        'on_order': 0.0,
+        'on_order_draft': 0.0,
+        'in_transit': 0.0,
       });
     }
     out.sort((a, b) {

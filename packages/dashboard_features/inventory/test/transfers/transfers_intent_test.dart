@@ -92,7 +92,7 @@ void main() {
     final mouse = await _mouse(tester);
     final tab = find.descendant(
       of: inPage(byKey('transfers-status')),
-      matching: find.text('Requested'),
+      matching: find.textContaining('Requests'),
     );
     await _hover(h, mouse, tab);
     expect(_gets(h, listRoute), 2);

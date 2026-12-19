@@ -36,7 +36,9 @@ final purchaseOrdersProvider = FutureProvider.autoDispose
     });
 
 /// `GET /purchasing/branches/{branch_id}/reorder-suggestions`: one group
-/// per default supplier, in the server's order.
+/// per (place, default supplier), in the server's order; [branchId] may be
+/// the all-branches sentinel. Asks for the covered rows too (they say
+/// "Nothing to order").
 final reorderSuggestionsProvider = FutureProvider.autoDispose
     .family<List<ReorderSuggestion>, String>((ref, branchId) {
       ref.webCache();
@@ -48,7 +50,7 @@ final reorderSuggestionsProvider = FutureProvider.autoDispose
       return ref
           .watch(apiProvider)
           .purchasing
-          .reorderSuggestions(branchId: branchId);
+          .reorderSuggestions(branchId: branchId, includeCovered: true);
     });
 
 /// `GET /purchasing/orders/{id}`: the order and its lines (the receive

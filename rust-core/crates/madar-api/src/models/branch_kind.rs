@@ -11,14 +11,16 @@
 use crate::models;
 use serde::{Deserialize, Serialize};
 
-/// BranchKind : What a `branches` row is. A warehouse holds stock and never sells.
-/// What a `branches` row is. A warehouse holds stock and never sells.
+/// BranchKind : What a `branches` row is. Only a branch sells. A warehouse holds stock; a factory (Release D, owner 2026-12-19: its own kind, not a warehouse with a switch) holds stock and makes goods with production orders. Neither sells.
+/// What a `branches` row is. Only a branch sells. A warehouse holds stock; a factory (Release D, owner 2026-12-19: its own kind, not a warehouse with a switch) holds stock and makes goods with production orders. Neither sells.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, Serialize, Deserialize)]
 pub enum BranchKind {
     #[serde(rename = "branch")]
     Branch,
     #[serde(rename = "warehouse")]
     Warehouse,
+    #[serde(rename = "factory")]
+    Factory,
 }
 
 impl std::fmt::Display for BranchKind {
@@ -26,6 +28,7 @@ impl std::fmt::Display for BranchKind {
         match self {
             Self::Branch => write!(f, "branch"),
             Self::Warehouse => write!(f, "warehouse"),
+            Self::Factory => write!(f, "factory"),
         }
     }
 }

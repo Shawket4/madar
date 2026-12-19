@@ -1,0 +1,62 @@
+// Completing sends good / rejected / inputs and shows the preview figures;
+// Void needs a note and the cap.
+import 'package:dashboard_api/mock.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../caps_support.dart';
+import '../support.dart';
+
+Finder byKey(String key) => find.byKey(ValueKey(key));
+
+void main() {
+  testWidgets('Complete posts good, rejected and the typed inputs', (
+    tester,
+  ) async {
+    final h = await pumpFactory(tester);
+    await h.tap(find.text('PR-14'));
+    await h.tap(byKey('order-start'));
+    await h.tap(byKey('order-complete'));
+    await h.enterText(byKey('complete-good'), '18');
+    await h.enterText(byKey('complete-scrap'), '2');
+    await tester.pump(const Duration(seconds: 1));
+    // The preview's figures: 18 good of 20 planned.
+    expect(byKey('complete-formula'), findsOneWidget);
+    await h.tap(byKey('complete-confirm'));
+    final post = h.server.callsTo('/production/orders/{id}/complete').single;
+    final body = post.body! as Map<String, Object?>;
+    expect(body['good_qty'], 18);
+    expect(body['scrap_qty'], 2);
+    expect(body['inputs'], isNotEmpty);
+  });
+
+  testWidgets('zero good output keeps Confirm off', (tester) async {
+    final h = await pumpFactory(tester);
+    await h.tap(find.text('PR-14'));
+    await h.tap(byKey('order-start'));
+    await h.tap(byKey('order-complete'));
+    await h.enterText(byKey('complete-good'), '0');
+    expect(byKey('complete-zero'), findsOneWidget);
+    final confirm = tester.widget<dynamic>(byKey('complete-confirm'));
+    expect(confirm.onPressed, isNull);
+  });
+
+  testWidgets('Void without the cap is not offered', (tester) async {
+    final s = factoryServer();
+    grantWithout(s.server, Persona.owner, {'production.orders.void'});
+    final h = await pumpFactory(tester, server: s.server, db: s.db);
+    await h.tap(find.text('PR-13'));
+    expect(byKey('order-void'), findsNothing);
+  });
+
+  testWidgets('Void needs a note', (tester) async {
+    final h = await pumpFactory(tester);
+    await h.tap(find.text('PR-13'));
+    await h.tap(byKey('order-void'));
+    final confirm = tester.widget<dynamic>(byKey('void-confirm'));
+    expect(confirm.onPressed, isNull);
+    await h.enterText(byKey('void-note'), 'wrong batch');
+    final ready = tester.widget<dynamic>(byKey('void-confirm'));
+    expect(ready.onPressed, isNotNull);
+  });
+}

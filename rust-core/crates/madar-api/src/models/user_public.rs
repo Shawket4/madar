@@ -49,6 +49,14 @@ pub struct UserPublic {
     pub phone: Option<Option<String>>,
     #[serde(rename = "role")]
     pub role: models::UserRole,
+    /// This person's own rule for what a till shows after they close it (`show` | `hide`); `null` follows the branch. Filled by the users endpoints the dashboards read (`GET /users`, `GET /users/{id}`, `PATCH /users/{id}`); every other response that carries a `UserPublic` (sign-in, sign-up, create) leaves it `null`. Additive.
+    #[serde(
+        rename = "till_close_report",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub till_close_report: Option<Option<models::TillCloseReport>>,
 }
 
 impl UserPublic {
@@ -67,6 +75,7 @@ impl UserPublic {
             org_id: None,
             phone: None,
             role,
+            till_close_report: None,
         }
     }
 }

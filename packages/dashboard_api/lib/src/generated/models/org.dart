@@ -17,6 +17,7 @@ class Org {
     required this.isActive,
     this.kitchenChitPrint,
     this.logoUrl,
+    this.maxFactories,
     this.maxWarehouses,
     required this.modules,
     required this.name,
@@ -31,6 +32,7 @@ class Org {
     required this.socialLinks,
     required this.taxInclusive,
     required this.taxRate,
+    this.tillCloseReport,
     required this.timezone,
     this.explicitNulls = const {},
   });
@@ -67,6 +69,7 @@ class Org {
       KitchenChitPrint.fromJson,
     ),
     logoUrl: decStringN(json['logo_url'], 'Org.logo_url'),
+    maxFactories: decIntN(json['max_factories'], 'Org.max_factories'),
     maxWarehouses: decIntN(json['max_warehouses'], 'Org.max_warehouses'),
     modules: decList<String>(
       json['modules'],
@@ -98,6 +101,11 @@ class Org {
     socialLinks: decJsonMap(json['social_links'], 'Org.social_links'),
     taxInclusive: decBool(json['tax_inclusive'], 'Org.tax_inclusive'),
     taxRate: decDouble(json['tax_rate'], 'Org.tax_rate'),
+    tillCloseReport: decEnumN(
+      json['till_close_report'],
+      'Org.till_close_report',
+      TillCloseReport.fromJson,
+    ),
     timezone: decString(json['timezone'], 'Org.timezone'),
   );
 
@@ -137,11 +145,16 @@ class Org {
 
   final String? logoUrl;
 
+  /// How many factories this org may have (Release D, a location of kind
+  /// `factory`); `null` = unlimited. Default 1. Set by a super admin, like
+  /// `max_warehouses`. Additive.
+  final int? maxFactories;
+
   /// How many warehouses this org may have; `null` = unlimited. Set by a
   /// super admin (WAREHOUSE_DESIGN.md).
   final int? maxWarehouses;
 
-  /// Switched-on modules: `pos`, `dawam` (PS-2). Switching one off hides it
+  /// Switched-on modules: `pos`, `dawam`, `factory` (PS-2). Switching one off hides it
   /// and keeps every record.
   final List<String> modules;
 
@@ -188,6 +201,11 @@ class Org {
   /// Stored as `BigDecimal` internally; transmitted as a JSON number.
   final double taxRate;
 
+  /// What a till shows when a teller closes it: the business rule, which
+  /// every branch without its own follows (and every person without theirs
+  /// follows the branch). The owner sets it. Additive.
+  final TillCloseReport? tillCloseReport;
+
   /// IANA timezone name. The org-level default that branches inherit when
   /// their own timezone is unset. Defaults to `Africa/Cairo`.
   final String timezone;
@@ -219,6 +237,8 @@ class Org {
       'kitchen_chit_print': kitchenChitPrint?.toJson(),
     if (logoUrl != null || explicitNulls.contains('logo_url'))
       'logo_url': logoUrl,
+    if (maxFactories != null || explicitNulls.contains('max_factories'))
+      'max_factories': maxFactories,
     if (maxWarehouses != null || explicitNulls.contains('max_warehouses'))
       'max_warehouses': maxWarehouses,
     'modules': modules,
@@ -236,6 +256,8 @@ class Org {
     'social_links': socialLinks,
     'tax_inclusive': taxInclusive,
     'tax_rate': taxRate,
+    if (tillCloseReport != null || explicitNulls.contains('till_close_report'))
+      'till_close_report': tillCloseReport?.toJson(),
     'timezone': timezone,
   };
 

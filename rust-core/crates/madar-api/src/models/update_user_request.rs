@@ -73,6 +73,14 @@ pub struct UpdateUserRequest {
         skip_serializing_if = "Option::is_none"
     )]
     pub role: Option<Option<models::UserRole>>,
+    /// What a till shows after this person closes it. Absent keeps their rule; an explicit `null` returns them to the branch's rule; a value overrides it. Same permission as the rest of this request.
+    #[serde(
+        rename = "till_close_report",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub till_close_report: Option<Option<models::TillCloseReport>>,
 }
 
 impl UpdateUserRequest {
@@ -86,6 +94,7 @@ impl UpdateUserRequest {
             phone: None,
             pin: None,
             role: None,
+            till_close_report: None,
         }
     }
 }

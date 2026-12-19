@@ -7,11 +7,15 @@ library;
 import 'package:collection/collection.dart';
 import 'package:dashboard_api/dashboard_api.dart'
     show
+        AcceptTransferRequest,
         BranchKind,
         CloseTransferRequest,
         ReceiveTransferLine,
         ReceiveTransferRequest,
         StockTransfer,
+        StockTransferLine,
+        TransferLineInput,
+        TransferReceipt,
         TransferStamp;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
@@ -25,8 +29,11 @@ import '../shared/inventory_data.dart';
 import '../shared/inventory_labels.dart';
 import '../shared/inventory_lib.dart' show jsNumberString;
 import '../shared/number_input.dart';
+import 'dispatch_dialog.dart';
 import 'transfer_dialog.dart';
 import 'transfers_data.dart';
+import 'transfers_reports.dart' show SettleButton, settledAsText;
+import 'transfers_rules.dart';
 import 'transfers_page.dart' show TransferRoute, transferBranches;
 
 /// Opens the drawer on [transfer]; [listKey] is the list it came from (a
@@ -95,26 +102,38 @@ class _TransferDrawerState extends ConsumerState<TransferDrawer> {
     }
   }
 
-  /// INV-TRF-019: confirm, then dispatch.
+  /// INV-TRF-019 (Release D): the Send dialog (accepted quantities, less
+  /// with a note, an expected arrival), then dispatch.
   Future<void> _dispatch(StockTransfer tr) async {
+    final send = await showDispatchDialog(context, tr);
+    if (send == null || !mounted) return;
     final t = ref.read(tProvider);
     final api = ref.read(apiProvider).inventory;
-    final ok = await showDashConfirm(
-      context,
-      title: t(
-        'inventory.transfers.dispatchConfirm',
-        args: {'ref': tr.reference},
-      ),
-      description: t(
-        'inventory.transfers.dispatchConsequence',
-        args: {'from': tr.sourceBranchName},
-      ),
-      confirmLabel: t('inventory.transfers.sendNow'),
-    );
-    if (!ok || !mounted) return;
     await _act(
-      () => api.dispatchTransfer(id: tr.id),
+      () => api.dispatchTransfer(id: tr.id, body: send.body),
       t('inventory.transfers.dispatchedToast'),
+    );
+  }
+
+  /// Accept as asked, without the quantity dialog (under request and
+  /// accept; the lines are the asked quantities).
+  Future<void> _acceptAsAsked(StockTransfer tr) async {
+    final t = ref.read(tProvider);
+    final api = ref.read(apiProvider).inventory;
+    await _act(
+      () => api.acceptTransfer(
+        id: tr.id,
+        body: AcceptTransferRequest(
+          lines: [
+            for (final l in tr.lines)
+              TransferLineInput(
+                orgIngredientId: l.orgIngredientId,
+                quantity: askedQty(l),
+              ),
+          ],
+        ),
+      ),
+      t('inventory.transfers.acceptedToast'),
     );
   }
 
@@ -128,6 +147,7 @@ class _TransferDrawerState extends ConsumerState<TransferDrawer> {
       _show(next.value?.firstWhereOrNull((x) => x.id == _tr.id));
     });
     final tr = _tr;
+    final sw = watchSwitches(ref);
     final status = tr.status.value;
     final atSource =
         ref.watch(authzAtProvider(tr.sourceBranchId)).value ?? Authz.none;
@@ -138,9 +158,11 @@ class _TransferDrawerState extends ConsumerState<TransferDrawer> {
       tr,
       mine,
       (cap, at) => (at == tr.sourceBranchId ? atSource : atDest).can(cap),
+      partialReceive: sw.partialReceive,
     );
     final received = status == 'received';
     final value = received ? transitValue(tr) : 0.0;
+    final twoStepAccept = sw.requestAccept || isProposal(tr);
     final busy = _busy;
     final muted = DashType.small.copyWith(color: c.textMuted);
 
@@ -187,9 +209,21 @@ class _TransferDrawerState extends ConsumerState<TransferDrawer> {
       title: tr.reference,
       headerTrailing: Padding(
         padding: const EdgeInsets.only(top: Space.sm),
-        child: DashStatusPill(
-          label: transferStatusLabel(t, status),
-          tone: transferTone(status),
+        child: Wrap(
+          spacing: Space.xs,
+          runSpacing: Space.xs,
+          children: [
+            DashStatusPill(
+              label: transferPillLabel(t, tr),
+              tone: transferPillTone(tr),
+            ),
+            if (isPartReceived(tr))
+              DashStatusPill(
+                key: const ValueKey('transfer-part-received'),
+                label: t('inventory.transfers.status.partReceived'),
+                tone: DashTone.warning,
+              ),
+          ],
         ),
       ),
       body: Column(
@@ -201,11 +235,24 @@ class _TransferDrawerState extends ConsumerState<TransferDrawer> {
             key: const ValueKey('transfer-drawer-route'),
             source: tr.sourceBranchName,
             destination: tr.destinationBranchName,
-            sourceWarehouse: tr.sourceKind == BranchKind.warehouse,
-            destinationWarehouse: tr.destinationKind == BranchKind.warehouse,
+            sourceWarehouse: tr.sourceKind != BranchKind.branch,
+            destinationWarehouse: tr.destinationKind != BranchKind.branch,
+            sourceFactory: tr.sourceKind.value == 'factory',
+            destinationFactory: tr.destinationKind.value == 'factory',
             style: DashType.body.copyWith(color: c.textMuted),
           ),
-          _Lines(tr: tr),
+          _Lines(tr: tr, mine: mine),
+          if (sw.approveOver != null && status == 'requested')
+            Text(
+              t(
+                tr.approvalNeeded == true
+                    ? 'inventory.transfers.overApprovalLimit'
+                    : 'inventory.transfers.underApprovalLimit',
+                args: {'limit': f.fmtMoney(sw.approveOver)},
+              ),
+              key: const ValueKey('transfer-approval-caption'),
+              style: muted,
+            ),
           if (received && value.abs() > 0.5)
             Container(
               key: const ValueKey('transfer-transit-value'),
@@ -240,14 +287,19 @@ class _TransferDrawerState extends ConsumerState<TransferDrawer> {
                 Text(note, style: DashType.body.copyWith(color: c.textPrimary)),
               ],
             ),
+          if (received && tr.value != null) _DoneSummary(tr: tr),
+          if (differencesOf(tr).isNotEmpty) _Differences(tr: tr),
           Column(
+            key: const ValueKey('transfer-timeline'),
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: Space.xs,
             children: [
               if (tr.requested != null)
                 stamp(
                   'requested',
-                  t('inventory.transfers.requestedBy'),
+                  isProposal(tr)
+                      ? t('inventory.transfers.proposedBy')
+                      : t('inventory.transfers.requestedBy'),
                   tr.requested,
                 )
               else
@@ -257,15 +309,64 @@ class _TransferDrawerState extends ConsumerState<TransferDrawer> {
                   tr.created,
                 ),
               stamp(
+                'accepted',
+                t('inventory.transfers.acceptedBy'),
+                tr.accepted,
+              ),
+              if (tr.accepted != null && sw.requestAccept)
+                Text(
+                  t(
+                    'inventory.transfers.quantitiesFixed',
+                    args: {
+                      'list': joinAnd(
+                        fixedQuantities(tr).map(f.fmtNumber).toList(),
+                        t('inventory.transfers.and'),
+                      ),
+                    },
+                  ),
+                  key: const ValueKey('transfer-fixed'),
+                  style: muted,
+                ),
+              stamp(
                 'sent',
                 t('inventory.transfers.dispatchedBy'),
                 tr.dispatched,
               ),
+              if (tr.expectedAt != null)
+                Text(
+                  t(
+                    'inventory.transfers.expectedAt',
+                    args: {'time': f.fmtDateTime(tr.expectedAt)},
+                  ),
+                  key: const ValueKey('transfer-expected'),
+                  style: muted,
+                ),
+              for (final (i, r) in receiptsOf(tr).indexed)
+                _ReceiptRow(
+                  key: ValueKey('transfer-receipt-$i'),
+                  tr: tr,
+                  receipt: r,
+                  last: i == receiptsOf(tr).length - 1,
+                ),
               stamp(
                 'received',
                 t('inventory.transfers.receivedBy'),
                 tr.received,
               ),
+              stamp('closed', t('inventory.transfers.closedBy'), tr.closed),
+              if (tr.closeNote case final n? when n.isNotEmpty)
+                Text(
+                  n,
+                  key: const ValueKey('transfer-close-note'),
+                  style: muted,
+                ),
+              for (final (i, d) in differencesOf(tr).indexed)
+                if (d.resolved != null)
+                  stamp(
+                    'settled-$i',
+                    t('inventory.transfers.settledBy'),
+                    d.resolved,
+                  ),
               stamp(
                 'cancelled',
                 t('inventory.transfers.cancelledBy'),
@@ -319,7 +420,27 @@ class _TransferDrawerState extends ConsumerState<TransferDrawer> {
               }
             },
           ),
-        if (actions.contains(TransferAction.accept))
+        if (actions.contains(TransferAction.accept) && twoStepAccept) ...[
+          step(
+            'adjust',
+            t('inventory.transfers.adjustQuantities'),
+            'pencil',
+            () async => _show(
+              await showTransferDialog(
+                context,
+                mode: TransferDialogMode.accept,
+                transfer: tr,
+              ),
+            ),
+            variant: DashButtonVariant.outline,
+          ),
+          step(
+            'accept',
+            t('inventory.transfers.accept'),
+            'check',
+            () => _acceptAsAsked(tr),
+          ),
+        ] else if (actions.contains(TransferAction.accept))
           step(
             'accept',
             t('inventory.transfers.accept'),
@@ -341,6 +462,14 @@ class _TransferDrawerState extends ConsumerState<TransferDrawer> {
             loading: busy,
             onPressed: () => _dispatch(tr),
           ),
+        if (actions.contains(TransferAction.close))
+          step(
+            'close',
+            t('inventory.transfers.closeTransfer'),
+            'x',
+            () async => _show(await showClosePartialDialog(context, tr)),
+            variant: DashButtonVariant.outline,
+          ),
         if (actions.contains(TransferAction.receive))
           step(
             'receive',
@@ -353,24 +482,37 @@ class _TransferDrawerState extends ConsumerState<TransferDrawer> {
   }
 }
 
-/// The lines table (INV-TRF-014): Ingredient (+ the line's note), Asked or
-/// Sent, and once received what arrived with the difference.
+/// The lines table (INV-TRF-014): Ingredient (+ the line's note, what is on
+/// hand here while it is open, what is still on the way), Asked and/or Sent,
+/// what arrived with the difference once received, and a Value column while
+/// the cost is known; a total row when the transfer has a value.
 class _Lines extends ConsumerWidget {
-  const _Lines({required this.tr});
+  const _Lines({required this.tr, required this.mine});
 
   final StockTransfer tr;
+  final Set<String> mine;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(tProvider);
     final f = ref.watch(formatProvider);
     final c = context.madarColors;
-    final received = tr.status.value == 'received';
+    final status = tr.status.value;
+    final received = status == 'received';
+    final receipts = receiptsOf(tr);
+    final showReceived = received || receipts.isNotEmpty;
+    final open = status == 'requested' || status == 'draft';
+    // Under request and accept a line carries what was asked and what is
+    // sent; before that one column does (Asked while requested, else Sent).
+    final showAsked =
+        status != 'requested' && tr.lines.any((l) => l.qtyRequested != null);
+    final showValue = open && tr.lines.any((l) => l.unitCost != null);
     final head = DashType.small.copyWith(
       color: c.textMuted,
       fontWeight: FontWeight.w500,
     );
     final body = DashType.body.copyWith(color: c.textPrimary);
+    final muted = DashType.small.copyWith(color: c.textMuted);
     const qtyWidth = Space.xxl * 3;
     Widget num(String s, {TextStyle? style}) => SizedBox(
       width: qtyWidth,
@@ -396,13 +538,13 @@ class _Lines extends ConsumerWidget {
               Expanded(
                 child: Text(t('inventory.transfers.ingredient'), style: head),
               ),
-              num(
-                tr.status.value == 'requested'
-                    ? t('inventory.transfers.asked')
-                    : t('inventory.transfers.sent'),
-                style: head,
-              ),
-              if (received) num(t('inventory.transfers.received'), style: head),
+              if (status == 'requested' || showAsked)
+                num(t('inventory.transfers.asked'), style: head),
+              if (status != 'requested')
+                num(t('inventory.transfers.sent'), style: head),
+              if (showReceived)
+                num(t('inventory.transfers.received'), style: head),
+              if (showValue) num(t('inventory.transfers.value'), style: head),
             ],
           ),
         ),
@@ -429,15 +571,35 @@ class _Lines extends ConsumerWidget {
                         ),
                       ),
                       if (l.note case final note? when note.isNotEmpty)
+                        Text(note, style: muted),
+                      if (open && l.sourceOnHand != null)
                         Text(
-                          note,
-                          style: DashType.small.copyWith(color: c.textMuted),
+                          t(
+                            'inventory.transfers.onHandHere',
+                            args: {
+                              'qty': qtyWithUnit(f, l.sourceOnHand!, l.unit),
+                            },
+                          ),
+                          key: ValueKey('transfer-onhand-${l.id}'),
+                          style: muted,
+                        ),
+                      if (isPartReceived(tr) && openQty(l) > 0)
+                        Text(
+                          t(
+                            'inventory.transfers.onTheWayQty',
+                            args: {'qty': qtyWithUnit(f, openQty(l), l.unit)},
+                          ),
+                          key: ValueKey('transfer-onway-${l.id}'),
+                          style: muted,
                         ),
                     ],
                   ),
                 ),
-                num(qtyWithUnit(f, l.qtySent, l.unit)),
-                if (received)
+                if (status == 'requested' || showAsked)
+                  num(qtyWithUnit(f, askedQty(l), l.unit)),
+                if (status != 'requested')
+                  num(qtyWithUnit(f, l.qtySent, l.unit)),
+                if (showReceived)
                   SizedBox(
                     width: qtyWidth,
                     child: Column(
@@ -448,21 +610,239 @@ class _Lines extends ConsumerWidget {
                           textAlign: TextAlign.end,
                           style: body,
                         ),
-                        if (l.qtyReceived case final got?
-                            when (got - l.qtySent).abs() > 1e-9)
+                        if (received &&
+                            l.qtyReceived != null &&
+                            ((l.qtyReceived! - l.qtySent).abs() > 1e-9))
                           Text(
-                            '${got - l.qtySent > 0 ? '+' : ''}'
-                            '${f.fmtNumber(got - l.qtySent)}',
+                            '${l.qtyReceived! - l.qtySent > 0 ? '+' : ''}'
+                            '${f.fmtNumber(l.qtyReceived! - l.qtySent)}',
                             key: ValueKey('transfer-line-diff-${l.id}'),
                             style: DashType.small.copyWith(
-                              color: _diffColor(c, got - l.qtySent),
+                              color: _diffColor(c, l.qtyReceived! - l.qtySent),
                             ),
                           ),
                       ],
                     ),
                   ),
+                if (showValue)
+                  num(
+                    l.unitCost == null
+                        ? '—'
+                        : f.fmtMoney((l.qtySent * l.unitCost!).round()),
+                  ),
               ],
             ),
+          ),
+        if (tr.value != null)
+          Container(
+            key: const ValueKey('transfer-total'),
+            padding: const EdgeInsets.symmetric(vertical: Space.sm),
+            decoration: BoxDecoration(border: Border(top: border)),
+            child: Row(
+              spacing: Space.sm,
+              children: [
+                Expanded(
+                  child: Text(
+                    mine.contains(tr.sourceBranchId)
+                        ? t('inventory.transfers.valueAtYourCost')
+                        : t('inventory.transfers.valueAtCost'),
+                    style: head,
+                  ),
+                ),
+                Text(
+                  f.fmtMoney(tr.value),
+                  style: body.copyWith(fontWeight: FontWeight.w500),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// One receipt on the timeline: who counted what and when, with what was
+/// kept in transit on the latest of a transfer still on the road.
+class _ReceiptRow extends ConsumerWidget {
+  const _ReceiptRow({
+    required this.tr,
+    required this.receipt,
+    required this.last,
+    super.key,
+  });
+
+  final StockTransfer tr;
+  final TransferReceipt receipt;
+  final bool last;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = ref.watch(tProvider);
+    final f = ref.watch(formatProvider);
+    final c = context.madarColors;
+    StockTransferLine? line(String id) =>
+        tr.lines.firstWhereOrNull((l) => l.id == id);
+    final got = [
+      for (final x in receipt.lines)
+        if (line(x.lineId) case final l?)
+          '${l.ingredientName} ${qtyWithUnit(f, x.qty, l.unit)}',
+    ].join(', ');
+    final kept = last && tr.status.value == 'dispatched'
+        ? [
+            for (final l in tr.lines)
+              if (openQty(l) > 0) qtyWithUnit(f, openQty(l), l.unit),
+          ].join(', ')
+        : '';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: Space.md,
+          children: [
+            Text(
+              t('inventory.transfers.receivedBy'),
+              style: DashType.body.copyWith(color: c.textMuted),
+            ),
+            Expanded(
+              child: Text(
+                '\u2068${receipt.byName}\u2069 · ${f.fmtDateTime(receipt.at)}',
+                textAlign: TextAlign.end,
+                style: DashType.body.copyWith(color: c.textPrimary),
+              ),
+            ),
+          ],
+        ),
+        if (got.isNotEmpty)
+          Text(got, style: DashType.small.copyWith(color: c.textMuted)),
+        if (kept.isNotEmpty)
+          Text(
+            t('inventory.transfers.keptInTransit', args: {'qty': kept}),
+            key: const ValueKey('transfer-kept'),
+            style: DashType.small.copyWith(color: c.textMuted),
+          ),
+      ],
+    );
+  }
+}
+
+/// The done summary on a received transfer: sent at cost, received at the
+/// destination, and what came back to the sender after a "never left".
+class _DoneSummary extends ConsumerWidget {
+  const _DoneSummary({required this.tr});
+
+  final StockTransfer tr;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = ref.watch(tProvider);
+    final f = ref.watch(formatProvider);
+    final c = context.madarColors;
+    var got = 0.0;
+    for (final l in tr.lines) {
+      if (l.unitCost != null && l.qtyReceived != null) {
+        got += l.qtyReceived! * l.unitCost!;
+      }
+    }
+    var back = 0;
+    for (final d in differencesOf(tr)) {
+      if (d.resolution?.value == 'not_sent') back += (d.value ?? 0).abs();
+    }
+    Widget row(String key, String label, num money) => Row(
+      key: ValueKey(key),
+      children: [
+        Expanded(
+          child: Text(
+            label,
+            style: DashType.body.copyWith(color: c.textSecondary),
+          ),
+        ),
+        Text(
+          f.fmtMoney(money),
+          style: DashType.bodyMedium.copyWith(color: c.textPrimary),
+        ),
+      ],
+    );
+    return Container(
+      key: const ValueKey('transfer-done'),
+      padding: const EdgeInsets.all(Space.md),
+      decoration: BoxDecoration(
+        color: c.surfaceAlt,
+        borderRadius: BorderRadius.circular(Radii.md),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: Space.xs,
+        children: [
+          row(
+            'transfer-done-sent',
+            t('inventory.transfers.sentAtCost'),
+            tr.value!,
+          ),
+          row(
+            'transfer-done-received',
+            t(
+              'inventory.transfers.receivedAtLoc',
+              args: {'location': tr.destinationBranchName},
+            ),
+            got.round(),
+          ),
+          if (back > 0)
+            row(
+              'transfer-done-back',
+              t(
+                'inventory.transfers.backAtLoc',
+                args: {'location': tr.sourceBranchName},
+              ),
+              back,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A closed transfer's differences: the line, its signed quantity and value,
+/// how it was settled, or Settle… for the sender.
+class _Differences extends ConsumerWidget {
+  const _Differences({required this.tr});
+
+  final StockTransfer tr;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = ref.watch(tProvider);
+    final f = ref.watch(formatProvider);
+    final c = context.madarColors;
+    return Column(
+      key: const ValueKey('transfer-differences'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: Space.sm,
+      children: [
+        Text(
+          t('inventory.transfers.differences'),
+          style: DashType.small.copyWith(
+            color: c.textMuted,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+        for (final d in differencesOf(tr))
+          Row(
+            key: ValueKey('transfer-difference-${d.lineId}'),
+            spacing: Space.sm,
+            children: [
+              Expanded(
+                child: Text(
+                  '${d.ingredientName} · '
+                  '${signedQty(d.difference, (q) => qtyWithUnit(f, q, d.unit))}',
+                  style: DashType.body.copyWith(color: c.textPrimary),
+                ),
+              ),
+              if (settledAsText(t, d) case final text?)
+                Text(text, style: DashType.small.copyWith(color: c.textMuted))
+              else
+                SettleButton(difference: d),
+            ],
           ),
       ],
     );
@@ -480,7 +860,10 @@ Future<StockTransfer?> showReceiveTransferDialog(
   builder: (_) => ReceiveTransferDialog(transfer: tr),
 );
 
-/// What arrived, line by line, prefilled with what was sent (INV-TRF-021/022).
+/// What arrived, line by line, prefilled with what is still open (what was
+/// sent, on a first receipt; INV-TRF-021/022). With partial receipts on, a
+/// switch keeps the rest in transit (`close: false`); every dialog opening
+/// mints one `client_ref`, so a retry is the same receipt.
 class ReceiveTransferDialog extends ConsumerStatefulWidget {
   const ReceiveTransferDialog({required this.transfer, super.key});
 
@@ -493,9 +876,11 @@ class ReceiveTransferDialog extends ConsumerStatefulWidget {
 
 class _ReceiveTransferDialogState extends ConsumerState<ReceiveTransferDialog> {
   late final Map<String, String> _qty = {
-    for (final l in widget.transfer.lines) l.id: jsNumberString(l.qtySent),
+    for (final l in widget.transfer.lines) l.id: jsNumberString(openQty(l)),
   };
   final Map<String, String> _notes = {};
+  final String _clientRef = newAttemptKey();
+  bool _keepRest = false;
   bool _busy = false;
 
   Future<void> _submit(List<ReceiveTransferLine> lines) async {
@@ -506,7 +891,12 @@ class _ReceiveTransferDialogState extends ConsumerState<ReceiveTransferDialog> {
     try {
       final next = await api.receiveTransfer(
         id: widget.transfer.id,
-        body: ReceiveTransferRequest(lines: lines),
+        body: ReceiveTransferRequest(
+          lines: lines,
+          // Absent = close (today); only "keep the rest" says it.
+          close: _keepRest ? false : null,
+          clientRef: _clientRef,
+        ),
       );
       bus.invalidate(inventoryPathFamilies);
       if (!mounted) return;
@@ -526,15 +916,18 @@ class _ReceiveTransferDialogState extends ConsumerState<ReceiveTransferDialog> {
     final f = ref.watch(formatProvider);
     final c = context.madarColors;
     final tr = widget.transfer;
+    final sw = watchSwitches(ref);
     final rows = [
       for (final l in tr.lines)
         () {
           final got = double.tryParse((_qty[l.id] ?? '').trim());
-          // The server's rule (madar-inventory's `check_receive_line`).
+          final open = openQty(l);
+          // The server's rule (madar-inventory's `check_receive_line`),
+          // against what is still open (the whole of it on a first receipt).
           final check = got == null || !got.isFinite
               ? null
               : rules.checkReceiveLine(
-                  sent: l.qtySent,
+                  sent: open,
                   got: got,
                   note: _notes[l.id],
                 );
@@ -542,6 +935,7 @@ class _ReceiveTransferDialogState extends ConsumerState<ReceiveTransferDialog> {
           return (
             l: l,
             got: got,
+            open: open,
             ok: check != null && check.refused == null,
             over: needsNote || check?.arrival == 'over',
             short: check?.arrival == 'short',
@@ -552,10 +946,13 @@ class _ReceiveTransferDialogState extends ConsumerState<ReceiveTransferDialog> {
     // Submit only what the rule accepts: no refusal on any line.
     final valid = rows.every((r) => r.ok);
     final shortColor = _diffColor(c, -1);
+    final count = rows.where((r) => (r.got ?? 0) > 0).length;
     return DashSurface(
       key: const ValueKey('transfer-receive'),
       title: t('inventory.transfers.receiveTitle', args: {'ref': tr.reference}),
-      description: t('inventory.transfers.receiveHint'),
+      description: sw.partialReceive
+          ? t('inventory.transfers.countWhatArrived')
+          : t('inventory.transfers.receiveHint'),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
@@ -592,12 +989,28 @@ class _ReceiveTransferDialogState extends ConsumerState<ReceiveTransferDialog> {
                               ),
                             ),
                             Text(
-                              t(
-                                'inventory.transfers.sentQty',
-                                args: {
-                                  'qty': qtyWithUnit(f, r.l.qtySent, r.l.unit),
-                                },
-                              ),
+                              r.l.qtyRequested != null
+                                  ? t(
+                                      'inventory.transfers.askedSent',
+                                      args: {
+                                        'asked': f.fmtNumber(r.l.qtyRequested),
+                                        'sent': qtyWithUnit(
+                                          f,
+                                          r.l.qtySent,
+                                          r.l.unit,
+                                        ),
+                                      },
+                                    )
+                                  : t(
+                                      'inventory.transfers.sentQty',
+                                      args: {
+                                        'qty': qtyWithUnit(
+                                          f,
+                                          r.l.qtySent,
+                                          r.l.unit,
+                                        ),
+                                      },
+                                    ),
                               style: DashType.small.copyWith(
                                 color: c.textMuted,
                               ),
@@ -616,16 +1029,41 @@ class _ReceiveTransferDialogState extends ConsumerState<ReceiveTransferDialog> {
                       ),
                     ],
                   ),
-                  if (r.short)
+                  if (sw.partialReceive && r.got != null && r.ok)
+                    Text(
+                      r.short
+                          ? (_keepRest
+                                ? t(
+                                    'inventory.transfers.arrivedOf',
+                                    args: {
+                                      'got': f.fmtNumber(r.got),
+                                      'sent': f.fmtNumber(r.open),
+                                      'open': f.fmtNumber(r.open - r.got!),
+                                    },
+                                  )
+                                : t(
+                                    'inventory.transfers.shortBy',
+                                    args: {'qty': f.fmtNumber(r.open - r.got!)},
+                                  ))
+                          : t(
+                              'inventory.transfers.allArrived',
+                              args: {'qty': f.fmtNumber(r.got)},
+                            ),
+                      key: ValueKey('receive-arrived-${r.l.id}'),
+                      style: DashType.small.copyWith(
+                        color: r.short ? shortColor : c.textMuted,
+                      ),
+                    )
+                  else if (r.short)
                     Text(
                       t(
                         'inventory.transfers.shortBy',
-                        args: {'qty': f.fmtNumber(r.l.qtySent - r.got!)},
+                        args: {'qty': f.fmtNumber(r.open - r.got!)},
                       ),
                       key: ValueKey('receive-short-${r.l.id}'),
                       style: DashType.small.copyWith(color: shortColor),
                     ),
-                  if (r.over || r.short)
+                  if (r.over || (r.short && !(sw.partialReceive && _keepRest)))
                     DashTextInput(
                       key: ValueKey('receive-note-${r.l.id}'),
                       value: _notes[r.l.id] ?? '',
@@ -641,6 +1079,17 @@ class _ReceiveTransferDialogState extends ConsumerState<ReceiveTransferDialog> {
                 ],
               ),
             ),
+          if (sw.partialReceive)
+            DashSwitchField(
+              key: const ValueKey('receive-keep-rest'),
+              value: _keepRest,
+              label: t('inventory.transfers.keepRestInTransit'),
+              description: t(
+                'inventory.transfers.keepRestHint',
+                args: {'ref': tr.reference},
+              ),
+              onChanged: (v) => setState(() => _keepRest = v),
+            ),
         ],
       ),
       actions: [
@@ -652,7 +1101,9 @@ class _ReceiveTransferDialogState extends ConsumerState<ReceiveTransferDialog> {
         ),
         DashButton(
           key: const ValueKey('receive-submit'),
-          label: t('inventory.transfers.receive'),
+          label: sw.partialReceive
+              ? t('inventory.transfers.receiveCount', args: {'count': '$count'})
+              : t('inventory.transfers.receive'),
           loading: _busy,
           onPressed: !valid
               ? null
@@ -669,6 +1120,96 @@ class _ReceiveTransferDialogState extends ConsumerState<ReceiveTransferDialog> {
                           : const {},
                     ),
                 ]),
+        ),
+      ],
+    );
+  }
+}
+
+// ── Close a part-received transfer ───────────────────────────────────────
+
+/// Opens the Close transfer confirmation; the closed transfer, or null.
+Future<StockTransfer?> showClosePartialDialog(
+  BuildContext context,
+  StockTransfer tr,
+) => showDashDialog<StockTransfer>(
+  context,
+  builder: (_) => ClosePartialDialog(transfer: tr),
+);
+
+/// "Close {ref}?": nothing more is coming; what is still on the way counts
+/// as a difference. `POST /inventory/transfers/{id}/close` (closeTransfer).
+class ClosePartialDialog extends ConsumerStatefulWidget {
+  const ClosePartialDialog({required this.transfer, super.key});
+
+  final StockTransfer transfer;
+
+  @override
+  ConsumerState<ClosePartialDialog> createState() => _ClosePartialDialogState();
+}
+
+class _ClosePartialDialogState extends ConsumerState<ClosePartialDialog> {
+  String _note = '';
+  bool _busy = false;
+
+  Future<void> _submit() async {
+    final t = ref.read(tProvider);
+    final api = ref.read(apiProvider).inventory;
+    final bus = ref.read(realtimeBusProvider);
+    final note = _note.trim();
+    setState(() => _busy = true);
+    try {
+      final next = await api.closeTransfer(
+        id: widget.transfer.id,
+        body: CloseTransferRequest(
+          note: note.isEmpty ? null : note,
+          explicitNulls: note.isEmpty ? const {'note'} : const {},
+        ),
+      );
+      bus.invalidate(inventoryPathFamilies);
+      if (!mounted) return;
+      DashToast.success(context, t('inventory.transfers.closedToast'));
+      Navigator.of(context).pop(next);
+    } on Object catch (e) {
+      if (isStaleRefusal(e)) bus.invalidate(inventoryPathFamilies);
+      if (!mounted) return;
+      setState(() => _busy = false);
+      DashToast.error(context, errorMessage(e, t));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = ref.watch(tProvider);
+    final tr = widget.transfer;
+    return DashSurface(
+      key: const ValueKey('transfer-close-open'),
+      title: t('inventory.transfers.closeTitle', args: {'ref': tr.reference}),
+      description: t('inventory.transfers.closeHint'),
+      body: DashFormField<String>(
+        label: t('inventory.transfers.reason'),
+        optionalText: '(${t('common.optional')})',
+        builder: (context, _) => DashTextInput(
+          key: const ValueKey('transfer-close-open-note'),
+          value: _note,
+          semanticLabel: t('inventory.transfers.reason'),
+          minLines: 2,
+          maxLines: 4,
+          onChanged: (v) => setState(() => _note = v),
+        ),
+      ),
+      actions: [
+        DashButton(
+          key: const ValueKey('transfer-close-open-back'),
+          label: t('common.back'),
+          variant: DashButtonVariant.outline,
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+        DashButton(
+          key: const ValueKey('transfer-close-open-submit'),
+          label: t('inventory.transfers.closeTransfer'),
+          loading: _busy,
+          onPressed: _submit,
         ),
       ],
     );

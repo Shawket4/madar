@@ -49,6 +49,7 @@ class DashboardApi {
   late final OrgsApi orgs = OrgsApi(transport);
   late final PaymentMethodsApi paymentMethods = PaymentMethodsApi(transport);
   late final PermissionsApi permissions = PermissionsApi(transport);
+  late final ProductionApi production = ProductionApi(transport);
   late final PublicApi public = PublicApi(transport);
   late final PurchasingApi purchasing = PurchasingApi(transport);
   late final PushApi push = PushApi(transport);

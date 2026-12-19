@@ -50,29 +50,100 @@ void registerInvSettingsMocks(MockServer server, MockDb db) {
         .length,
   };
 
+  /// The transfer switches the settings row holds (Release D); the defaults
+  /// are today's behaviour.
+  Map<String, Object?> transferFields(String orgId) {
+    final r = db[InvTables.settings].find(orgId);
+    final marks = (r?['location_markups'] as Map?)?.cast<String, Object?>();
+    return {
+      'transfer_rule': r?['transfer_rule'] ?? 'open',
+      'transfer_approve_over': r?['transfer_approve_over'],
+      'transfer_partial_receive': r?['transfer_partial_receive'] ?? false,
+      'transfer_difference_review': r?['transfer_difference_review'] ?? false,
+      'transfer_pricing': r?['transfer_pricing'] ?? 'cost',
+      'transfer_markup_bp': r?['transfer_markup_bp'] ?? 0,
+      'transfer_overdue_hours': r?['transfer_overdue_hours'] ?? 24,
+      'transfer_location_markups': [
+        for (final b in db['branches'].where(
+          (b) => b['org_id'] == orgId && b['is_active'] != false,
+        ))
+          {
+            'branch_id': b['id'],
+            'branch_name': b['name'],
+            'kind': b['kind'] ?? 'branch',
+            'markup_bp': marks?[b['id']],
+          },
+      ],
+    };
+  }
+
   server.on('GET', '/inventory/orgs/{org_id}/settings', (req) {
     req.requireCap('inventory.read');
     final orgId = org(req);
     return MockResponse.ok({
       'stocktake_variance_threshold_pct': InvViews.thresholdPct(db, orgId),
+      ...transferFields(orgId),
     });
   });
 
   server.on('PUT', '/inventory/orgs/{org_id}/settings', (req) {
     req.requireCap('inventory.adjust');
     final orgId = org(req);
-    final pct = req.json['stocktake_variance_threshold_pct'];
+    final b = req.json;
+    final pct = b['stocktake_variance_threshold_pct'];
     if (pct is! num || pct < 0 || pct > 100) {
       req.badRequest(
         'stocktake_variance_threshold_pct must be between 0 and 100',
       );
     }
-    db[InvTables.settings].put({
+    final was = db[InvTables.settings].find(orgId);
+    final row = <String, Object?>{
+      ...?was,
       'id': orgId,
       'org_id': orgId,
       'stocktake_variance_threshold_pct': pct.toDouble(),
+    };
+    // Each transfer field is optional (absent = unchanged); the approval
+    // limit says null out loud to clear it.
+    for (final k in const [
+      'transfer_rule',
+      'transfer_partial_receive',
+      'transfer_difference_review',
+      'transfer_pricing',
+      'transfer_markup_bp',
+      'transfer_overdue_hours',
+    ]) {
+      if (b[k] != null) row[k] = b[k];
+    }
+    if (b.containsKey('transfer_approve_over')) {
+      final v = b['transfer_approve_over'];
+      if (v != null && (v is! num || v <= 0)) {
+        req.badRequest('transfer_approve_over must be greater than 0');
+      }
+      row['transfer_approve_over'] = v;
+    }
+    final markupBp = row['transfer_markup_bp'];
+    if (markupBp is num && (markupBp < 0 || markupBp > 50000)) {
+      req.badRequest('transfer_markup_bp must be between 0 and 50000');
+    }
+    final overdue = row['transfer_overdue_hours'];
+    if (overdue is num && (overdue < 1 || overdue > 720)) {
+      req.badRequest('transfer_overdue_hours must be between 1 and 720');
+    }
+    if (b['transfer_location_markups'] case final List list) {
+      final marks = {
+        ...?(row['location_markups'] as Map?)?.cast<String, Object?>(),
+      };
+      for (final m in list.cast<Map>()) {
+        marks['${m['branch_id']}'] = m['markup_bp'];
+      }
+      row['location_markups'] = marks;
+    }
+    db[InvTables.settings].put(row);
+    return MockResponse.ok({
+      'stocktake_variance_threshold_pct': pct,
+      ...transferFields(orgId),
     });
-    return MockResponse.ok({'stocktake_variance_threshold_pct': pct});
   });
 
   server.on('POST', '/inventory/orgs/{org_id}/categories', (req) {

@@ -13,8 +13,10 @@ class CreateTransferRequest {
   const CreateTransferRequest({
     this.clientRef,
     required this.destinationBranchId,
+    this.expectedAt,
     required this.lines,
     this.note,
+    this.propose,
     this.request,
     required this.sourceBranchId,
     this.explicitNulls = const {},
@@ -30,6 +32,10 @@ class CreateTransferRequest {
           json['destination_branch_id'],
           'CreateTransferRequest.destination_branch_id',
         ),
+        expectedAt: decDateTimeN(
+          json['expected_at'],
+          'CreateTransferRequest.expected_at',
+        ),
         lines: decList<TransferLineInput>(
           json['lines'],
           'CreateTransferRequest.lines',
@@ -40,6 +46,7 @@ class CreateTransferRequest {
           ),
         ),
         note: decStringN(json['note'], 'CreateTransferRequest.note'),
+        propose: decBoolN(json['propose'], 'CreateTransferRequest.propose'),
         request: decBoolN(json['request'], 'CreateTransferRequest.request'),
         sourceBranchId: decString(
           json['source_branch_id'],
@@ -53,10 +60,17 @@ class CreateTransferRequest {
 
   final String destinationBranchId;
 
+  /// When the goods are expected to arrive (optional).
+  final DateTime? expectedAt;
+
   /// At least one; each ingredient once.
   final List<TransferLineInput> lines;
 
   final String? note;
+
+  /// The SOURCE offers stock the destination has not asked for (status
+  /// `requested`, accepted by the destination). Not together with `request`.
+  final bool? propose;
 
   final bool? request;
 
@@ -70,8 +84,12 @@ class CreateTransferRequest {
     if (clientRef != null || explicitNulls.contains('client_ref'))
       'client_ref': clientRef,
     'destination_branch_id': destinationBranchId,
+    if (expectedAt != null || explicitNulls.contains('expected_at'))
+      'expected_at': encDateTimeN(expectedAt),
     'lines': lines.map((e) => e.toJson()).toList(),
     if (note != null || explicitNulls.contains('note')) 'note': note,
+    if (propose != null || explicitNulls.contains('propose'))
+      'propose': propose,
     if (request != null || explicitNulls.contains('request'))
       'request': request,
     'source_branch_id': sourceBranchId,

@@ -127,9 +127,9 @@ final branchesProvider = FutureProvider<List<Branch>?>((ref) async {
   return ref.watch(coreApiProvider).listBranches(orgId);
 }, retry: (_, _) => null);
 
-/// A warehouse only holds stock: pages about selling never offer one as a
-/// branch (`lib/selling.ts` `isSelling`).
-bool isSelling(Branch b) => b.kind != BranchKind.warehouse;
+/// Only a branch sells: a warehouse or a factory only holds stock, so pages
+/// about selling never offer one as a branch (`lib/selling.ts` `isSelling`).
+bool isSelling(Branch b) => b.kind == BranchKind.branch;
 
 /// The path of the page the shell shows; the frame sets it after each
 /// navigation (the web's `useLocation().pathname` in the scope bar).

@@ -17,10 +17,19 @@ pub struct LowStockRow {
     pub branch_id: uuid::Uuid,
     #[serde(rename = "branch_name")]
     pub branch_name: String,
+    /// Base units on the way here in dispatched transfers.
+    #[serde(rename = "in_transit", skip_serializing_if = "Option::is_none")]
+    pub in_transit: Option<f64>,
     #[serde(rename = "ingredient_name")]
     pub ingredient_name: String,
     #[serde(rename = "on_hand")]
     pub on_hand: f64,
+    /// Base units on open purchase orders at this branch (drafts included).
+    #[serde(rename = "on_order", skip_serializing_if = "Option::is_none")]
+    pub on_order: Option<f64>,
+    /// The part of `on_order` that sits in DRAFT orders.
+    #[serde(rename = "on_order_draft", skip_serializing_if = "Option::is_none")]
+    pub on_order_draft: Option<f64>,
     #[serde(rename = "org_ingredient_id")]
     pub org_ingredient_id: uuid::Uuid,
     /// Order-up-to level; `null` when only a reorder point is set.
@@ -34,7 +43,7 @@ pub struct LowStockRow {
     /// Reorder point the item is at or below.
     #[serde(rename = "par_min")]
     pub par_min: f64,
-    /// Quantity to bring stock back to par_max (or par_min when no max is set).
+    /// Quantity still to order to bring stock back to par_max (or par_min when no max is set): netted against `on_order` and `in_transit`, rounded up to whole packs. 0 when what is coming already covers it.
     #[serde(rename = "suggested_qty")]
     pub suggested_qty: f64,
     /// Default supplier for this ingredient (for one-click \"create PO\"); may be null.
@@ -70,8 +79,11 @@ impl LowStockRow {
         LowStockRow {
             branch_id,
             branch_name,
+            in_transit: None,
             ingredient_name,
             on_hand,
+            on_order: None,
+            on_order_draft: None,
             org_ingredient_id,
             par_max: None,
             par_min,

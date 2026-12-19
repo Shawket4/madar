@@ -13,6 +13,7 @@ class UpdateUserRequest {
     this.phone,
     this.pin,
     this.role,
+    this.tillCloseReport,
     this.explicitNulls = const {},
   });
 
@@ -32,6 +33,11 @@ class UpdateUserRequest {
           json['role'],
           'UpdateUserRequest.role',
           UserRole.fromJson,
+        ),
+        tillCloseReport: decEnumN(
+          json['till_close_report'],
+          'UpdateUserRequest.till_close_report',
+          TillCloseReport.fromJson,
         ),
       );
 
@@ -60,6 +66,8 @@ class UpdateUserRequest {
 
   final UserRole? role;
 
+  final TillCloseReport? tillCloseReport;
+
   /// Wire names of optional fields to send as an explicit `null` when unset
   /// (a PATCH that clears a value). Unset optional fields are omitted.
   final Set<String> explicitNulls;
@@ -76,6 +84,8 @@ class UpdateUserRequest {
     if (phone != null || explicitNulls.contains('phone')) 'phone': phone,
     if (pin != null || explicitNulls.contains('pin')) 'pin': pin,
     if (role != null || explicitNulls.contains('role')) 'role': role?.toJson(),
+    if (tillCloseReport != null || explicitNulls.contains('till_close_report'))
+      'till_close_report': tillCloseReport?.toJson(),
   };
 
   @override

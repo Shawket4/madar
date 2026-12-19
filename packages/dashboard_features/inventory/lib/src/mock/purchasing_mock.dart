@@ -474,59 +474,92 @@ void registerPurchasingMocks(MockServer server, MockDb db) {
     req,
   ) {
     req.requireCap('purchasing.orders.read');
-    final b = branch(req, req.param('branch_id'));
-    final rows = <MockRow>[];
-    for (final ing in db[InvTables.ingredients].query(
-      filters: {'org_id': b['org_id']},
-    )) {
-      final bs = InvViews.stockRecord(
-        db,
-        b['id']! as String,
-        ing['id']! as String,
-      );
-      // An archived ingredient is never suggested.
-      if (bs == null || ing['archived_at'] != null) continue;
-      final parMin = (bs['par_min'] as num?)?.toDouble() ?? 0;
-      final onHand = (bs['on_hand'] as num?)?.toDouble() ?? 0;
-      if (parMin <= 0 || onHand > parMin) continue;
-      final target = (bs['par_max'] as num?)?.toDouble() ?? parMin;
-      final supId = ing['supplier_id'] as String?;
-      rows.add({
-        'supplier_id': supId,
-        'supplier_name': supId == null ? null : suppliers.find(supId)?['name'],
-        'org_ingredient_id': ing['id'],
-        'ingredient_name': ing['name'],
-        'unit': ing['unit'],
-        'on_hand': onHand,
-        'suggested_qty': target - onHand > 0 ? target - onHand : 0.0,
-      });
-    }
-    // `ORDER BY oi.supplier_id NULLS LAST, oi.name`, then consecutive rows
-    // of one supplier form a group.
-    rows.sort((a, b) {
-      final c = compareJson(a['supplier_id'], b['supplier_id']);
-      return c != 0
-          ? c
-          : compareJson(a['ingredient_name'], b['ingredient_name']);
-    });
+    // The nil UUID = every place the caller may read (Release D).
+    final asked = req.param('branch_id');
+    final places = asked == '00000000-0000-0000-0000-000000000000'
+        ? InvViews.branches(req, db, req.orgId!)
+        : [branch(req, asked)];
+    final includeCovered = req.query['include_covered'] == 'true';
     final groups = <MockRow>[];
-    for (final r in rows) {
-      final last = groups.isEmpty ? null : groups.last;
-      final line = {
-        'org_ingredient_id': r['org_ingredient_id'],
-        'ingredient_name': r['ingredient_name'],
-        'unit': r['unit'],
-        'on_hand': r['on_hand'],
-        'suggested_qty': r['suggested_qty'],
-      };
-      if (last != null && last['supplier_id'] == r['supplier_id']) {
-        (last['lines']! as List).add(line);
-      } else {
-        groups.add({
-          'supplier_id': r['supplier_id'],
-          'supplier_name': r['supplier_name'],
-          'lines': [line],
+    for (final b in places) {
+      final rows = <MockRow>[];
+      for (final ing in db[InvTables.ingredients].query(
+        filters: {'org_id': b['org_id']},
+      )) {
+        final bs = InvViews.stockRecord(
+          db,
+          b['id']! as String,
+          ing['id']! as String,
+        );
+        // An archived ingredient is never suggested.
+        if (bs == null || ing['archived_at'] != null) continue;
+        final parMin = (bs['par_min'] as num?)?.toDouble() ?? 0;
+        final onHand = (bs['on_hand'] as num?)?.toDouble() ?? 0;
+        if (parMin <= 0 || onHand > parMin) continue;
+        final parMax = (bs['par_max'] as num?)?.toDouble();
+        final target = parMax ?? parMin;
+        final suggested = target - onHand > 0 ? target - onHand : 0.0;
+        // The seed has no open orders or transfers feeding a place, so
+        // nothing is on order: a row is covered only when it needs nothing.
+        final covered = suggested == 0;
+        if (covered && !includeCovered) continue;
+        final packSize = (ing['pack_size'] as num?)?.toDouble();
+        final packUnit = ing['pack_unit'] as String?;
+        final hasPack = packSize != null && packSize > 0 && packUnit != null;
+        final supId = ing['supplier_id'] as String?;
+        rows.add({
+          'supplier_id': supId,
+          'supplier_name': supId == null
+              ? null
+              : suppliers.find(supId)?['name'],
+          'org_ingredient_id': ing['id'],
+          'ingredient_name': ing['name'],
+          'unit': ing['unit'],
+          'on_hand': onHand,
+          'par_min': parMin,
+          'par_max': parMax,
+          'suggested_qty': suggested,
+          'on_order': 0.0,
+          'on_order_draft': 0.0,
+          'in_transit': 0.0,
+          'covered': covered,
+          'pack_unit': hasPack ? packUnit : null,
+          'pack_size': hasPack ? packSize : null,
+          'suggested_packs': hasPack ? suggested / packSize : null,
+          'open_orders': <Object?>[],
         });
+      }
+      // `ORDER BY oi.supplier_id NULLS LAST, oi.name`, then consecutive
+      // rows of one supplier form a group, per place.
+      rows.sort((a, c) {
+        final k = compareJson(a['supplier_id'], c['supplier_id']);
+        return k != 0
+            ? k
+            : compareJson(a['ingredient_name'], c['ingredient_name']);
+      });
+      for (final r in rows) {
+        final last = groups.isEmpty ? null : groups.last;
+        final line = {
+          for (final e in r.entries)
+            if (e.key != 'supplier_id' && e.key != 'supplier_name')
+              e.key: e.value,
+          'branch_id': b['id'],
+          'branch_name': b['name'],
+        };
+        if (last != null &&
+            last['branch_id'] == b['id'] &&
+            last['supplier_id'] == r['supplier_id']) {
+          (last['lines']! as List).add(line);
+        } else {
+          groups.add({
+            'branch_id': b['id'],
+            'branch_name': b['name'],
+            'branch_kind': b['kind'] ?? 'branch',
+            'supplier_id': r['supplier_id'],
+            'supplier_name': r['supplier_name'],
+            'lines': [line],
+          });
+        }
       }
     }
     return MockResponse.ok(groups);

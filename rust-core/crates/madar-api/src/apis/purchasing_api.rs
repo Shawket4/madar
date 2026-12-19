@@ -116,8 +116,10 @@ pub struct ReceivePurchaseOrderParams {
 /// struct for passing parameters to the method [`reorder_suggestions`]
 #[derive(Clone, Debug)]
 pub struct ReorderSuggestionsParams {
-    /// Branch ID
+    /// Location ID, or the all-zeros UUID for every location the caller may read
     pub branch_id: String,
+    /// Also return the items that are low on the shelf but already covered by what is on order or on the way, as `suggested_qty: 0, covered: true`. Default false: only items that still need ordering.
+    pub include_covered: Option<bool>,
 }
 
 /// struct for passing parameters to the method [`submit_purchase_order`]
@@ -929,6 +931,9 @@ pub async fn reorder_suggestions(
     );
     let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
 
+    if let Some(ref param_value) = params.include_covered {
+        req_builder = req_builder.query(&[("include_covered", &param_value.to_string())]);
+    }
     if let Some(ref user_agent) = configuration.user_agent {
         req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
     }

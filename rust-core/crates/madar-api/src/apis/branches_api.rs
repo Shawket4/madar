@@ -38,10 +38,12 @@ pub struct GetBranchParams {
 pub struct ListBranchesParams {
     /// Organization whose branches to list. Must match the caller's JWT org.
     pub org_id: String,
-    /// Only this kind. Omitted: selling branches, plus warehouses when `include_warehouses` is set.
+    /// Only this kind. Omitted: selling branches, plus warehouses when `include_warehouses` is set and factories when `include_factories` is.
     pub kind: Option<models::BranchKind>,
     /// Also list warehouses (when `kind` is omitted). Off by default so a client that predates warehouses (POS and KDS device setup, the staff app) never offers one as a branch to sell from.
     pub include_warehouses: Option<bool>,
+    /// Also list factories (when `kind` is omitted). New dashboards (Release D) send true; older clients never see a factory, because they treat any kind that is not `warehouse` as a shop.
+    pub include_factories: Option<bool>,
 }
 
 /// struct for passing parameters to the method [`patch_branch`]
@@ -295,6 +297,9 @@ pub async fn list_branches(
     }
     if let Some(ref param_value) = params.include_warehouses {
         req_builder = req_builder.query(&[("include_warehouses", &param_value.to_string())]);
+    }
+    if let Some(ref param_value) = params.include_factories {
+        req_builder = req_builder.query(&[("include_factories", &param_value.to_string())]);
     }
     if let Some(ref user_agent) = configuration.user_agent {
         req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());

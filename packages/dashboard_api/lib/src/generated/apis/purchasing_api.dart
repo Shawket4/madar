@@ -56,19 +56,26 @@ class PurchasingApi {
     );
   }
 
-  /// Ingredients at/below their reorder point (par_min, else reorder_threshold),
-  /// with the quantity to reach the order-up-to level (par_max), grouped by the
-  /// ingredient's default supplier — the basis for one-click "create PO".
+  /// Ingredients at/below their reorder point (`par_min`), with the quantity to
+  /// reach the order-up-to level (`par_max`) after what is already on order or on
+  /// the way, rounded up to whole packs, grouped by location and the
+  /// ingredient's default supplier: the basis for one-click "create PO". The nil
+  /// UUID means every location the caller may read.
   ///
   /// `GET /purchasing/branches/{branch_id}/reorder-suggestions` (reorder_suggestions)
   Future<List<ReorderSuggestion>> reorderSuggestions({
     required String branchId,
+    bool? includeCovered,
   }) async {
     final response = await _transport.send(
       ApiRequest(
         method: 'GET',
         path:
             '/purchasing/branches/${pathSegment(branchId)}/reorder-suggestions',
+        query: {
+          if (includeCovered != null)
+            'include_covered': [queryValue(includeCovered)],
+        },
       ),
     );
     return decodeResponse(

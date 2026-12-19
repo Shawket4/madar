@@ -28,7 +28,11 @@ final adminBranchesProvider = FutureProvider.autoDispose
       return ref
           .watch(apiProvider)
           .branches
-          .listBranches(orgId: orgId, includeWarehouses: true);
+          .listBranches(
+            orgId: orgId,
+            includeWarehouses: true,
+            includeFactories: true,
+          );
     });
 
 /// `GET /timezones` (listTimezones) for the timezone select.

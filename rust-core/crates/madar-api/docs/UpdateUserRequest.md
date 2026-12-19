@@ -12,6 +12,7 @@ Name | Type | Description | Notes
 **phone** | Option<**String**> |  | [optional]
 **pin** | Option<**String**> | A NEW PIN is exactly 6 digits; an existing shorter one keeps working until it is changed. | [optional]
 **role** | Option<[**models::UserRole**](UserRole.md)> | Only org-admins and above can change roles. Promoting to `super_admin` requires the caller to be a super-admin. | [optional]
+**till_close_report** | Option<[**models::TillCloseReport**](TillCloseReport.md)> | What a till shows after this person closes it. Absent keeps their rule; an explicit `null` returns them to the branch's rule; a value overrides it. Same permission as the rest of this request. | [optional]
 
 [[Back to Model list]](../README.md#documentation-for-models) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to README]](../README.md)
 

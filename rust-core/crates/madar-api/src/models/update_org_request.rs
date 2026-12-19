@@ -59,6 +59,14 @@ pub struct UpdateOrgRequest {
         skip_serializing_if = "Option::is_none"
     )]
     pub logo_url: Option<Option<String>>,
+    /// Factories this org may have. `null` = unlimited; absent = unchanged. Super admin only, like `max_warehouses`.
+    #[serde(
+        rename = "max_factories",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub max_factories: Option<Option<i32>>,
     /// Warehouses this org may have. `null` = unlimited; absent = unchanged.
     #[serde(
         rename = "max_warehouses",
@@ -155,6 +163,14 @@ pub struct UpdateOrgRequest {
         skip_serializing_if = "Option::is_none"
     )]
     pub tax_rate: Option<Option<f64>>,
+    /// What a till shows after a close (see [`Org`]); absent keeps it. Same path and permission as `serve_pick`.
+    #[serde(
+        rename = "till_close_report",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub till_close_report: Option<Option<models::TillCloseReport>>,
     /// IANA timezone name (e.g. `Africa/Cairo`). Validated against the PostgreSQL timezone database. Branches inherit this when their own timezone is unset.
     #[serde(
         rename = "timezone",
@@ -174,6 +190,7 @@ impl UpdateOrgRequest {
             is_active: None,
             kitchen_chit_print: None,
             logo_url: None,
+            max_factories: None,
             max_warehouses: None,
             modules: None,
             name: None,
@@ -187,6 +204,7 @@ impl UpdateOrgRequest {
             social_links: None,
             tax_inclusive: None,
             tax_rate: None,
+            till_close_report: None,
             timezone: None,
         }
     }

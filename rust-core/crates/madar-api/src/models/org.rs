@@ -76,6 +76,14 @@ pub struct Org {
         skip_serializing_if = "Option::is_none"
     )]
     pub logo_url: Option<Option<String>>,
+    /// How many factories this org may have (Release D, a location of kind `factory`); `null` = unlimited. Default 1. Set by a super admin, like `max_warehouses`. Additive.
+    #[serde(
+        rename = "max_factories",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub max_factories: Option<Option<i32>>,
     /// How many warehouses this org may have; `null` = unlimited. Set by a super admin (WAREHOUSE_DESIGN.md).
     #[serde(
         rename = "max_warehouses",
@@ -84,7 +92,7 @@ pub struct Org {
         skip_serializing_if = "Option::is_none"
     )]
     pub max_warehouses: Option<Option<i32>>,
-    /// Switched-on modules: `pos`, `dawam` (PS-2). Switching one off hides it and keeps every record.
+    /// Switched-on modules: `pos`, `dawam`, `factory` (PS-2). Switching one off hides it and keeps every record.
     #[serde(rename = "modules")]
     pub modules: Vec<String>,
     #[serde(rename = "name")]
@@ -131,6 +139,9 @@ pub struct Org {
     /// Tax rate as a decimal (e.g. `0.14` for 14% VAT). Stored as `BigDecimal` internally; transmitted as a JSON number.
     #[serde(rename = "tax_rate")]
     pub tax_rate: f64,
+    /// What a till shows when a teller closes it: the business rule, which every branch without its own follows (and every person without theirs follows the branch). The owner sets it. Additive.
+    #[serde(rename = "till_close_report", skip_serializing_if = "Option::is_none")]
+    pub till_close_report: Option<models::TillCloseReport>,
     /// IANA timezone name. The org-level default that branches inherit when their own timezone is unset. Defaults to `Africa/Cairo`.
     #[serde(rename = "timezone")]
     pub timezone: String,
@@ -167,6 +178,7 @@ impl Org {
             is_active,
             kitchen_chit_print: None,
             logo_url: None,
+            max_factories: None,
             max_warehouses: None,
             modules,
             name,
@@ -181,6 +193,7 @@ impl Org {
             social_links,
             tax_inclusive,
             tax_rate,
+            till_close_report: None,
             timezone,
         }
     }
