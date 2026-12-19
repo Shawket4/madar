@@ -9,6 +9,7 @@ workspace:
   - apps/madar
   - apps/dashboard
   - apps/staff
+  - apps/tayar
   - packages/app_core
   - packages/design_system
   - packages/app_update

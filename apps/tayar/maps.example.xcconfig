@@ -1,0 +1,10 @@
+// Copy to maps.xcconfig (never committed) and paste the two keys.
+// iOS and Android both read that one file. Without it the app has no map,
+// and Directions still opens Google Maps. Each key needs its Maps SDK and the
+// Routes API enabled in Google Cloud.
+TAYAR_MAPS_KEY_IOS =
+TAYAR_MAPS_KEY_ANDROID =
+
+// The line along the streets: a free key from account.heigit.org
+// (openrouteservice). For invented orders only; empty asks Google instead.
+TAYAR_ROUTES_KEY =

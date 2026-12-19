@@ -1,0 +1,33 @@
+name: tayar
+description: "Tayar by Madar: the delivery rider's app. Runs on mock data for now (docs: the brain's TAYAR_PLAN_2026-12-18)."
+publish_to: 'none'
+version: 0.1.0+1
+resolution: workspace
+
+environment:
+  sdk: ^3.11.0
+
+dependencies:
+  design_system: ^0.1.0
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  flutter_riverpod: ^3.3.2
+  geolocator: ^14.0.3
+  go_router: ^18.0.1
+  google_maps_flutter: ^2.20.1
+  shared_preferences: ^2.5.3
+  # Calls, WhatsApp and directions open in the phone's own apps.
+  url_launcher: ^6.3.3
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true
+  config:
+    # Google Maps comes as a Swift package; this app has no CocoaPods.
+    enable-swift-package-manager: true
