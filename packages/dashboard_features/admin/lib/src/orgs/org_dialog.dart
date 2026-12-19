@@ -56,6 +56,10 @@ class _OrgDialogState extends ConsumerState<OrgDialog> {
   late bool _requireTable;
   late bool _customBranding;
   late List<String> _modules;
+
+  /// Release D: how many factories the org may have, as typed; empty = no
+  /// limit. A super admin's alone, like the modules.
+  late String _maxFactories;
   late Map<String, String> _social;
 
   /// Changed since it opened: a refresh that lands no longer re-seeds it
@@ -87,7 +91,12 @@ class _OrgDialogState extends ConsumerState<OrgDialog> {
         if (orgModuleKeys.contains(m)) m,
     ];
     _social = socialLinksToForm(o.socialLinks);
+    _maxFactories = _maxFactoriesText(o);
   }
+
+  /// The factory limit as the field shows it: empty = no limit.
+  static String _maxFactoriesText(Org o) =>
+      o.maxFactories == null ? '' : '${o.maxFactories}';
 
   /// Save was pressed once: from then on every change re-checks
   /// (react-hook-form's `reValidateMode: onChange`).
@@ -110,6 +119,8 @@ class _OrgDialogState extends ConsumerState<OrgDialog> {
       'serviceCharge': ?percentError(_serviceCharge, t),
       if (_timezone.isEmpty) 'timezone': required,
       if (_modules.isEmpty) 'modules': t('dawam.modulesAtLeastOne'),
+      if (!RegExp(r'^\d{0,4}$').hasMatch(_maxFactories.trim()))
+        'maxFactories': t('orgs.maxFactoriesInvalid'),
       for (final p in socialPlatforms)
         'social.${p.key}': ?socialLinkError(_social[p.key] ?? '', t),
     };
@@ -137,6 +148,10 @@ class _OrgDialogState extends ConsumerState<OrgDialog> {
     setState(() => _busy = true);
     final footer = _receiptFooter;
     final invalidate = orgsInvalidator(ref);
+    // Only a change is sent: empty lifts the limit (an explicit null).
+    final factories = _maxFactories.trim();
+    final sendFactories =
+        _platform && factories != _maxFactoriesText(_org);
     try {
       await ref
           .read(apiProvider)
@@ -160,7 +175,13 @@ class _OrgDialogState extends ConsumerState<OrgDialog> {
               serviceChargeTaxable: _serviceChargeTaxable,
               requireTableForOrders: _requireTable,
               socialLinks: socialLinksPatch(_social, _org.socialLinks),
-              explicitNulls: {if (footer.isEmpty) 'receipt_footer'},
+              maxFactories: sendFactories && factories.isNotEmpty
+                  ? int.parse(factories)
+                  : null,
+              explicitNulls: {
+                if (footer.isEmpty) 'receipt_footer',
+                if (sendFactories && factories.isEmpty) 'max_factories',
+              },
             ),
           );
     } on Object catch (e) {
@@ -446,6 +467,16 @@ class _OrgDialogState extends ConsumerState<OrgDialog> {
               showHint: true,
               error: _errors['modules'],
               onChanged: (v) => _changed(() => _modules = v),
+            ),
+          if (platform)
+            text(
+              'maxFactories',
+              label: t('orgs.maxFactories'),
+              value: _maxFactories,
+              onChanged: (v) => _maxFactories = v,
+              description: t('orgs.maxFactoriesHint'),
+              keyboard: TextInputType.number,
+              direction: TextDirection.ltr,
             ),
           OrgSocialLinksFields(
             values: _social,
