@@ -122,7 +122,7 @@ class NewOrderDialog extends ConsumerWidget {
       if (!context.mounted) return;
       DashToast.success(
         context,
-        t.f('factory.orders.created', '{{ref}} created', args: {'ref': order.reference}),
+        t.f('factory.orders.created', '{{ref}} created', args: {'ref': ltr(order.reference)}),
       );
       Navigator.of(context).pop(order.id);
     } on Object catch (e) {

@@ -77,7 +77,7 @@ class VoidDialog extends ConsumerWidget {
       title: t.f(
         'factory.void.title',
         'Void {{ref}}',
-        args: {'ref': order.reference},
+        args: {'ref': ltr(order.reference)},
       ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
