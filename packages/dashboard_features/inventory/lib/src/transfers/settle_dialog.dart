@@ -113,9 +113,8 @@ class _SettleDialogState extends ConsumerState<SettleDialog> {
           'ref': d.reference,
           'from': d.sourceBranchName,
           'to': d.destinationBranchName,
-          // The receiving place closed it (the receiver closes a part-received
-          // transfer); the wire carries the time, not a name.
-          'name': d.destinationBranchName,
+          // Who closed it (the early close, else the final receive).
+          'name': d.closedByName ?? '—',
           'time': f.fmtDateTime(d.closedAt),
         },
       ),
