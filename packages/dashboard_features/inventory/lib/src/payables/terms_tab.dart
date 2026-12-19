@@ -4,14 +4,16 @@
 library;
 
 import 'package:dashboard_api/dashboard_api.dart'
-    show DueMode, PaymentTerm, PaymentTermLine, TermLineKind;
+    show PaymentTerm, PaymentTermLine, TermLineKind;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
+import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../shared/inventory_data.dart';
 import 'payables_data.dart';
+import 'payables_format.dart';
 import 'payables_logic.dart';
 import 'term_dialog.dart';
 
@@ -100,8 +102,9 @@ class TermsTab extends ConsumerWidget {
         DashColumn(
           id: 'active',
           label: t('payables.col.status'),
-          text: (x) =>
-              x.isActive ? t('payables.terms.active') : t('payables.terms.inactive'),
+          text: (x) => x.isActive
+              ? t('payables.terms.active')
+              : t('payables.terms.inactive'),
           cell: (context, x) => x.isActive
               ? DashStatusPill(
                   label: t('payables.terms.active'),
@@ -130,13 +133,12 @@ class TermsTab extends ConsumerWidget {
               items: [
                 DashMenuItem(
                   label: t('common.edit'),
-                  onSelected: () => WidgetsBinding.instance.addPostFrameCallback(
-                    (_) {
-                      if (context.mounted) {
-                        showTermDialog(context, orgId: orgId, term: x);
-                      }
-                    },
-                  ),
+                  onSelected: () =>
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (context.mounted) {
+                          showTermDialog(context, orgId: orgId, term: x);
+                        }
+                      }),
                 ),
                 DashMenuItem(
                   label: t('common.delete'),

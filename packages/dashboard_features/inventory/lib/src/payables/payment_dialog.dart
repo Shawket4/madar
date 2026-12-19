@@ -293,22 +293,23 @@ class _PaymentDialogState extends ConsumerState<PaymentDialog> {
               ),
             ],
           ),
-          if (sid != null) OpenBillsTable(
-            key: const ValueKey('pay-preview'),
-            rows: prev.rows,
-            onAccount: prev.onAccount,
-            over: prev.over,
-            loading: due?.awaitingFirst ?? false,
-            f: f,
-            t: t,
-            onEdit: (id, v) => setState(() {
-              if (v == null) {
-                _edits.remove(id);
-              } else {
-                _edits[id] = v;
-              }
-            }),
-          ),
+          if (sid != null)
+            OpenBillsTable(
+              key: const ValueKey('pay-preview'),
+              rows: prev.rows,
+              onAccount: prev.onAccount,
+              over: prev.over,
+              loading: due?.awaitingFirst ?? false,
+              f: f,
+              t: t,
+              onEdit: (id, v) => setState(() {
+                if (v == null) {
+                  _edits.remove(id);
+                } else {
+                  _edits[id] = v;
+                }
+              }),
+            ),
           if (!posts)
             Text(
               t('payables.pay.recordOnly'),

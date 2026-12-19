@@ -6,6 +6,7 @@ library;
 import 'package:dashboard_api/dashboard_api.dart' show AgingRow;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
+import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -90,8 +91,17 @@ class _AgingTabState extends ConsumerState<AgingTab> {
             money('d31_60', t('payables.aging.d31_60'), (r) => r.d3160),
             money('d61_90', t('payables.aging.d61_90'), (r) => r.d6190),
             money('d90_plus', t('payables.aging.d90_plus'), (r) => r.d90Plus),
-            money('on_account', t('payables.col.onAccount'), (r) => r.onAccount),
-            money('total', t('payables.col.total'), (r) => r.total, strong: true),
+            money(
+              'on_account',
+              t('payables.col.onAccount'),
+              (r) => r.onAccount,
+            ),
+            money(
+              'total',
+              t('payables.col.total'),
+              (r) => r.total,
+              strong: true,
+            ),
           ],
           rows: data?.rows ?? const [],
           rowKey: (r) => r.supplierId,

@@ -173,10 +173,7 @@ class _PayablesPageState extends ConsumerState<PayablesPage>
     final t = ref.watch(tProvider);
     final orgId = ref.watch(orgIdProvider);
     if (orgId == null) {
-      return InventoryNoOrgPage(
-        title: t('payables.title'),
-        icon: 'hand-coins',
-      );
+      return InventoryNoOrgPage(title: t('payables.title'), icon: 'hand-coins');
     }
     final authz = ref.watch(authzProvider);
     final tabs = _visible(authz);
@@ -202,9 +199,7 @@ class _PayablesPageState extends ConsumerState<PayablesPage>
       actions: _actions(t, orgId, view, authz),
       tabs: DashPageTabs<PayablesView>(
         key: const ValueKey('payables-tabs'),
-        tabs: [
-          for (final v in tabs) DashTab(value: v, label: _tabLabel(t, v)),
-        ],
+        tabs: [for (final v in tabs) DashTab(value: v, label: _tabLabel(t, v))],
         value: view,
         onChanged: (v) => setState(() => _view = v),
       ),
