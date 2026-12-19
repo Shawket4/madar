@@ -128,10 +128,6 @@ int? _packEstimate(OrgIngredient ing, double qty, String unit) {
   return estimateLineTotal(ing.costPerUnit, qty * size, ing.unit, ing.unit);
 }
 
-/// A unit's name: the translated stock unit, or a pack's own name ("sack").
-String _unitWord(Translator t, String unit) =>
-    inventoryUnits.contains(unit) ? t('units.$unit', defaultValue: unit) : unit;
-
 /// What a started line still lacks before it can go out.
 enum _LineGap { ingredient, qty, total }
 
@@ -883,7 +879,7 @@ class _LineBox extends ConsumerWidget {
       parseInputNumber(line.qty),
     );
     final unitWord = line.purchaseUnit.isNotEmpty
-        ? _unitWord(t, line.purchaseUnit)
+        ? poUnitWord(t, line.purchaseUnit)
         : t('inventory.purchasing.unitCostUnit');
     final lastUnit = line.purchaseUnit.isNotEmpty
         ? line.purchaseUnit
@@ -959,7 +955,7 @@ class _LineBox extends ConsumerWidget {
                     key: ValueKey('po-line-unit-$index'),
                     options: [
                       for (final u in units)
-                        DashOption(value: u, label: _unitWord(t, u)),
+                        DashOption(value: u, label: poUnitWord(t, u)),
                     ],
                     value: line.purchaseUnit.isEmpty ? null : line.purchaseUnit,
                     onChanged: onUnit,
@@ -1111,7 +1107,7 @@ class _LastPriceHint extends ConsumerWidget {
       'inventory.purchasing.lastPrice',
       args: {
         'price': f.fmtMoney(price, maxFractionDigits: 6),
-        'unit': _unitWord(t, unit),
+        'unit': poUnitWord(t, unit),
         'date': f.fmtDate(last.receivedAt ?? last.orderedAt),
       },
     );

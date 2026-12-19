@@ -494,7 +494,7 @@ void registerPurchasingMocks(MockServer server, MockDb db) {
               ((r['lines'] as List?) ?? const []).cast<MockRow>(),
               sort: 'ingredient_name',
             ))
-              l,
+              {'returned_qty': 0.0, ...l},
           ],
         },
     ]);
@@ -948,7 +948,14 @@ void registerPurchasingMocks(MockServer server, MockDb db) {
         if (r['is_return'] == true &&
             ids.contains(r['branch_id']) &&
             (supplierId == null || r['supplier_id'] == supplierId))
-          r,
+          {
+            ...r,
+            'lines': [
+              for (final l
+                  in ((r['lines'] as List?) ?? const []).cast<MockRow>())
+                {'returned_qty': 0.0, ...l},
+            ],
+          },
     ]);
   });
 

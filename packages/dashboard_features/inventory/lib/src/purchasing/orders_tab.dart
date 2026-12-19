@@ -122,7 +122,7 @@ class _PurchaseOrdersTabState extends ConsumerState<PurchaseOrdersTab> {
           icon: 'package-check',
           variant: DashButtonVariant.outline,
           size: DashButtonSize.compact,
-          onPressed: () => _open(po),
+          onPressed: () => showReceiveDialog(context, purchaseOrderId: po.id),
           onIntent: () => _warmOrder(po),
         ),
     ],
