@@ -62,7 +62,11 @@ void main() {
   test('a destination-started transfer has today\'s table in every cell', () {
     for (final s in _statuses) {
       for (final a in _actions) {
-        expect(stepFor('destination', s, a, _core), _core(s, a), reason: '$s/$a');
+        expect(
+          stepFor('destination', s, a, _core),
+          _core(s, a),
+          reason: '$s/$a',
+        );
       }
     }
   });
@@ -76,7 +80,10 @@ void main() {
       expect(swapped.cap, base.cap);
     }
     // A proposal's accept is at the destination.
-    expect(stepFor('source', 'requested', 'accept', _core)!.side, 'destination');
+    expect(
+      stepFor('source', 'requested', 'accept', _core)!.side,
+      'destination',
+    );
     for (final s in _statuses.where((s) => s != 'requested')) {
       for (final a in _actions) {
         expect(stepFor('source', s, a, _core), _core(s, a), reason: '$s/$a');
@@ -87,10 +94,16 @@ void main() {
   test('close is the destination\'s, in transit; resolve the source\'s, '
       'received, with the approver right', () {
     final close = stepFor('destination', 'dispatched', 'close', _core)!;
-    expect((close.side, close.cap), ('destination', 'inventory.transfers.edit'));
+    expect(
+      (close.side, close.cap),
+      ('destination', 'inventory.transfers.edit'),
+    );
     expect(stepFor('destination', 'draft', 'close', _core), isNull);
     final resolve = stepFor('destination', 'received', 'resolve', _core)!;
-    expect((resolve.side, resolve.cap), ('source', 'inventory.transfers.approve'));
+    expect(
+      (resolve.side, resolve.cap),
+      ('source', 'inventory.transfers.approve'),
+    );
     expect(stepFor('destination', 'requested', 'resolve', _core), isNull);
   });
 
@@ -107,10 +120,16 @@ void main() {
       transferActions(p, {'dst'}, all),
       containsAll([TransferAction.accept, TransferAction.decline]),
     );
-    expect(transferActions(p, {'src'}, all), isNot(contains(TransferAction.accept)));
+    expect(
+      transferActions(p, {'src'}, all),
+      isNot(contains(TransferAction.accept)),
+    );
     expect(transferActions(p, {'src'}, all), contains(TransferAction.cancel));
     final d = _tr('dispatched');
-    expect(transferActions(d, {'dst'}, all), isNot(contains(TransferAction.close)));
+    expect(
+      transferActions(d, {'dst'}, all),
+      isNot(contains(TransferAction.close)),
+    );
     expect(
       transferActions(d, {'dst'}, all, partialReceive: true),
       contains(TransferAction.close),
@@ -118,7 +137,10 @@ void main() {
     // A destination-started request is today's: the source answers.
     final r = _tr('requested');
     expect(transferActions(r, {'src'}, all), contains(TransferAction.accept));
-    expect(transferActions(r, {'dst'}, all), isNot(contains(TransferAction.accept)));
+    expect(
+      transferActions(r, {'dst'}, all),
+      isNot(contains(TransferAction.accept)),
+    );
   });
 
   test('lines are fixed only for a draft under request and accept', () {
@@ -164,7 +186,8 @@ void main() {
   });
 
   test('ages: parts, and the words through the translator', () {
-    String say(String k, Map<String, String> a) => '$k|${a['h']}|${a['m']}|${a['mm']}';
+    String say(String k, Map<String, String> a) =>
+        '$k|${a['h']}|${a['m']}|${a['mm']}';
     expect(ageParts(40), (0, 40));
     expect(ageParts(26 * 60 + 30), (26, 30));
     expect(ageParts(-5), (0, 0));
@@ -176,7 +199,10 @@ void main() {
   test('open quantity: sent minus received, never below zero', () {
     final l = _tr('dispatched', lines: [_line(10, 6)]).lines.single;
     expect(openQty(l), 4);
-    expect(openQty(_tr('dispatched', lines: [_line(10, null)]).lines.single), 10);
+    expect(
+      openQty(_tr('dispatched', lines: [_line(10, null)]).lines.single),
+      10,
+    );
     expect(openQty(_tr('dispatched', lines: [_line(10, 12)]).lines.single), 0);
     expect(
       openQty(_tr('dispatched', lines: [_line(1, 0.9)]).lines.single),
@@ -185,7 +211,10 @@ void main() {
   });
 
   test('asked quantity falls back to what the line carries', () {
-    expect(askedQty(_tr('draft', lines: [_line(8, null, asked: 10)]).lines.single), 10);
+    expect(
+      askedQty(_tr('draft', lines: [_line(8, null, asked: 10)]).lines.single),
+      10,
+    );
     expect(askedQty(_tr('draft', lines: [_line(8, null)]).lines.single), 8);
   });
 

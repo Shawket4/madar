@@ -214,8 +214,14 @@ class _TransfersSettingsCardState extends ConsumerState<TransfersSettingsCard> {
     final c = context.madarColors;
     final muted = DashType.small.copyWith(color: c.textMuted);
     String k(String s) => t('inventory.settings.transfers.$s');
-    Widget field(String key, String label, String value, ValueChanged<String> on,
-        {String? suffix, String? hint}) => DashFormField<String>(
+    Widget field(
+      String key,
+      String label,
+      String value,
+      ValueChanged<String> on, {
+      String? suffix,
+      String? hint,
+    }) => DashFormField<String>(
       label: label,
       description: hint,
       builder: (context, invalid) => DashTextInput(
@@ -226,7 +232,10 @@ class _TransfersSettingsCardState extends ConsumerState<TransfersSettingsCard> {
         textDirection: TextDirection.ltr,
         trailing: suffix == null
             ? null
-            : Text(suffix, style: DashType.body.copyWith(color: c.textSecondary)),
+            : Text(
+                suffix,
+                style: DashType.body.copyWith(color: c.textSecondary),
+              ),
         onChanged: (v) => setState(() => on(v)),
       ),
     );

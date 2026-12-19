@@ -45,11 +45,7 @@ void main() {
     final exportX = tester.getCenter(inPage(byKey('transfers-export'))).dx;
     final newX = tester.getCenter(inPage(byKey('transfers-new'))).dx;
     expect(exportX, lessThan(newX));
-    for (final w in [
-      'Both ways',
-      'Incoming',
-      'Outgoing',
-    ]) {
+    for (final w in ['Both ways', 'Incoming', 'Outgoing']) {
       expect(
         find
                 .descendant(

@@ -355,7 +355,11 @@ class _TransferDrawerState extends ConsumerState<TransferDrawer> {
               ),
               stamp('closed', t('inventory.transfers.closedBy'), tr.closed),
               if (tr.closeNote case final n? when n.isNotEmpty)
-                Text(n, key: const ValueKey('transfer-close-note'), style: muted),
+                Text(
+                  n,
+                  key: const ValueKey('transfer-close-note'),
+                  style: muted,
+                ),
               for (final (i, d) in differencesOf(tr).indexed)
                 if (d.resolved != null)
                   stamp(
@@ -770,7 +774,11 @@ class _DoneSummary extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: Space.xs,
         children: [
-          row('transfer-done-sent', t('inventory.transfers.sentAtCost'), tr.value!),
+          row(
+            'transfer-done-sent',
+            t('inventory.transfers.sentAtCost'),
+            tr.value!,
+          ),
           row(
             'transfer-done-received',
             t(
@@ -1035,9 +1043,7 @@ class _ReceiveTransferDialogState extends ConsumerState<ReceiveTransferDialog> {
                                   )
                                 : t(
                                     'inventory.transfers.shortBy',
-                                    args: {
-                                      'qty': f.fmtNumber(r.open - r.got!),
-                                    },
+                                    args: {'qty': f.fmtNumber(r.open - r.got!)},
                                   ))
                           : t(
                               'inventory.transfers.allArrived',

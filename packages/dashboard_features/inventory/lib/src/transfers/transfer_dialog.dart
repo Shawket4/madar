@@ -568,39 +568,39 @@ class _TransferDialogState extends ConsumerState<TransferDialog> {
                     )
                   else
                     _LineRow(
-                    key: ValueKey('transfer-line-${l.key}'),
-                    index: i,
-                    line: l,
-                    options: options,
-                    enabled: src.isNotEmpty,
-                    emptyText: stock == null
-                        ? null
-                        : stock.awaitingFirst
-                        ? t('common.loading')
-                        : options.isEmpty && !stock.failedFirst
-                        ? t('inventory.transfers.nothingToSend')
-                        : null,
-                    hint: stockOf(l) == null || sourceName == null
-                        ? null
-                        : t(
-                            'inventory.transfers.onHandHint',
-                            args: {
-                              'branch': sourceName,
-                              'qty': f.fmtNumber(stockOf(l)!.onHand),
-                              'unit': fmtUnit(stockOf(l)!.unit),
-                            },
-                          ),
-                    over: over(l),
-                    unit:
-                        stockOf(l)?.unit ??
-                        (l.ingredientId == null
-                            ? null
-                            : unitById[l.ingredientId]),
-                    canRemove: _lines.length > 1,
-                    onPick: (id) => setState(() => l.ingredientId = id),
-                    onQty: (v) => setState(() => l.qty = v),
-                    onRemove: () => setState(() => _lines.remove(l)),
-                  ),
+                      key: ValueKey('transfer-line-${l.key}'),
+                      index: i,
+                      line: l,
+                      options: options,
+                      enabled: src.isNotEmpty,
+                      emptyText: stock == null
+                          ? null
+                          : stock.awaitingFirst
+                          ? t('common.loading')
+                          : options.isEmpty && !stock.failedFirst
+                          ? t('inventory.transfers.nothingToSend')
+                          : null,
+                      hint: stockOf(l) == null || sourceName == null
+                          ? null
+                          : t(
+                              'inventory.transfers.onHandHint',
+                              args: {
+                                'branch': sourceName,
+                                'qty': f.fmtNumber(stockOf(l)!.onHand),
+                                'unit': fmtUnit(stockOf(l)!.unit),
+                              },
+                            ),
+                      over: over(l),
+                      unit:
+                          stockOf(l)?.unit ??
+                          (l.ingredientId == null
+                              ? null
+                              : unitById[l.ingredientId]),
+                      canRemove: _lines.length > 1,
+                      onPick: (id) => setState(() => l.ingredientId = id),
+                      onQty: (v) => setState(() => l.qty = v),
+                      onRemove: () => setState(() => _lines.remove(l)),
+                    ),
                 if (dupes)
                   Text(
                     t('inventory.transfers.duplicateItem'),
@@ -611,18 +611,18 @@ class _TransferDialogState extends ConsumerState<TransferDialog> {
                   Align(
                     alignment: AlignmentDirectional.centerStart,
                     child: DashButton(
-                    key: const ValueKey('transfer-add-line'),
-                    label: t('inventory.transfers.addItem'),
-                    icon: 'plus',
-                    variant: DashButtonVariant.outline,
-                    size: DashButtonSize.compact,
-                    onPressed: src.isEmpty
-                        ? null
-                        : () => setState(
-                            () => _lines.add(_Line(++_keys, null, '')),
-                          ),
+                      key: const ValueKey('transfer-add-line'),
+                      label: t('inventory.transfers.addItem'),
+                      icon: 'plus',
+                      variant: DashButtonVariant.outline,
+                      size: DashButtonSize.compact,
+                      onPressed: src.isEmpty
+                          ? null
+                          : () => setState(
+                              () => _lines.add(_Line(++_keys, null, '')),
+                            ),
+                    ),
                   ),
-                ),
               ],
             ),
           ),
@@ -844,7 +844,8 @@ class _StockFailed extends ConsumerWidget {
 /// [list] ordered Factories, Warehouses, Branches, then by name.
 List<({String id, String name, String kind})> groupedLocations(
   List<({String id, String name, String kind})> list,
-) => [...list]..sort((a, b) {
-  final k = kindRank(a.kind).compareTo(kindRank(b.kind));
-  return k != 0 ? k : a.name.compareTo(b.name);
-});
+) => [...list]
+  ..sort((a, b) {
+    final k = kindRank(a.kind).compareTo(kindRank(b.kind));
+    return k != 0 ? k : a.name.compareTo(b.name);
+  });

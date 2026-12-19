@@ -123,7 +123,8 @@ class _DispatchDialogState extends ConsumerState<DispatchDialog> {
         ),
     ];
     final changed = rows.any(
-      (r) => r.q != null && (r.q! * 1000).round() != (r.l.qtySent * 1000).round(),
+      (r) =>
+          r.q != null && (r.q! * 1000).round() != (r.l.qtySent * 1000).round(),
     );
     final anySent = rows.any((r) => (r.q ?? 0) > 0);
     final valid = rows.every((r) => r.check == DispatchCheck.ok) && anySent;
@@ -225,8 +226,7 @@ class _DispatchDialogState extends ConsumerState<DispatchDialog> {
                     ),
                   if (r.check == DispatchCheck.lessNeedsNote ||
                       (r.q != null &&
-                          (r.q! * 1000).round() <
-                              (r.l.qtySent * 1000).round()))
+                          (r.q! * 1000).round() < (r.l.qtySent * 1000).round()))
                     DashTextInput(
                       key: ValueKey('dispatch-note-${r.l.id}'),
                       value: _notes[r.l.id] ?? '',

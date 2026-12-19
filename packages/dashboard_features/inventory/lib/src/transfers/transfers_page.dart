@@ -308,7 +308,9 @@ class _TransfersPageState extends ConsumerState<TransfersPage>
     final waitingCount = _waiting;
     final openDiffs = reviewOn
         ? (ref
-                  .watch(differenceReviewsProvider((orgId: orgId!, state: 'open')))
+                  .watch(
+                    differenceReviewsProvider((orgId: orgId!, state: 'open')),
+                  )
                   .value
                   ?.length ??
               0)
@@ -400,18 +402,17 @@ class _TransfersPageState extends ConsumerState<TransfersPage>
       );
     } else if (tab == 'requested') {
       final g = groupRequests(rows, mine);
-      Widget table(List<StockTransfer> r, String id) =>
-          TransfersTable(
-            key: ValueKey('transfers-table-$id'),
-            kind: TransfersTableKind.requests,
-            mine: mine,
-            rows: r,
-            loading: false,
-            errorText: null,
-            onRetry: () {},
-            onOpen: _open,
-            onIntent: (tr) => warmDrawer(ref, tr),
-          );
+      Widget table(List<StockTransfer> r, String id) => TransfersTable(
+        key: ValueKey('transfers-table-$id'),
+        kind: TransfersTableKind.requests,
+        mine: mine,
+        rows: r,
+        loading: false,
+        errorText: null,
+        onRetry: () {},
+        onOpen: _open,
+        onIntent: (tr) => warmDrawer(ref, tr),
+      );
       final loading = list!.awaitingFirst && !widening;
       final failed = list.failedFirst;
       body = loading || failed || rows.isEmpty
@@ -579,10 +580,7 @@ class _GroupTitle extends ConsumerWidget {
     return Row(
       spacing: Space.sm,
       children: [
-        Text(
-          label,
-          style: DashType.bodyMedium.copyWith(color: c.textPrimary),
-        ),
+        Text(label, style: DashType.bodyMedium.copyWith(color: c.textPrimary)),
         Text('$count', style: DashType.body.copyWith(color: c.textMuted)),
       ],
     );
@@ -618,11 +616,8 @@ class TransferRoute extends StatelessWidget {
     final c = context.madarColors;
     Widget glyph(String name) =>
         DashIcon(name, size: IconSize.xs, color: c.textMuted);
-    Widget factory() => Icon(
-      Icons.factory_outlined,
-      size: IconSize.xs,
-      color: c.textMuted,
-    );
+    Widget factory() =>
+        Icon(Icons.factory_outlined, size: IconSize.xs, color: c.textMuted);
     return Wrap(
       crossAxisAlignment: WrapCrossAlignment.center,
       spacing: Space.xs,

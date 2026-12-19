@@ -8,11 +8,7 @@
 library;
 
 import 'package:dashboard_api/dashboard_api.dart'
-    show
-        StockTransfer,
-        StockTransferLine,
-        TransferDifference,
-        TransferReceipt;
+    show StockTransfer, StockTransferLine, TransferDifference, TransferReceipt;
 
 /// One cell of the step table: who acts, with which capability, and the
 /// status it leads to.
@@ -79,14 +75,12 @@ bool isProposal(StockTransfer t) =>
 
 /// The location that must answer a `requested` transfer: the side that did
 /// NOT start it.
-String acceptingBranchId(StockTransfer t) => initiatedSide(t) == 'source'
-    ? t.destinationBranchId
-    : t.sourceBranchId;
+String acceptingBranchId(StockTransfer t) =>
+    initiatedSide(t) == 'source' ? t.destinationBranchId : t.sourceBranchId;
 
 /// The location that started [t].
-String startingBranchId(StockTransfer t) => initiatedSide(t) == 'source'
-    ? t.sourceBranchId
-    : t.destinationBranchId;
+String startingBranchId(StockTransfer t) =>
+    initiatedSide(t) == 'source' ? t.sourceBranchId : t.destinationBranchId;
 
 /// `lines_fixed(rule, status)`: under `request_accept` a draft's lines are
 /// fixed (its note is all that can change).

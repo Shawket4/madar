@@ -327,9 +327,8 @@ TransferSwitches transferSwitches(OrgInventorySettings? s) => s == null
 /// The org's switches, from the cached settings read.
 final transferSwitchesProvider = Provider.autoDispose
     .family<TransferSwitches, String>(
-      (ref, orgId) => transferSwitches(
-        ref.watch(inventorySettingsProvider(orgId)).value,
-      ),
+      (ref, orgId) =>
+          transferSwitches(ref.watch(inventorySettingsProvider(orgId)).value),
     );
 
 /// The org's switches for the signed-in org (defaults without one).

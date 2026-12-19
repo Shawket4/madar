@@ -534,7 +534,8 @@ void _refresh(MockDb db, MockRow t) {
   final status = t['status']! as String;
   t.putIfAbsent(
     'initiated_by',
-    () => status == 'draft' && t['requested'] == null ? 'source' : 'destination',
+    () =>
+        status == 'draft' && t['requested'] == null ? 'source' : 'destination',
   );
   for (final k in const [
     'accepted',
@@ -725,9 +726,7 @@ void seedTransfersV2(MockDb db) {
     maadi,
     heliopolis,
     karim,
-    (id) => [
-      _line(id, 1, blend, qty: 2)..['qty_requested'] = 2.0,
-    ],
+    (id) => [_line(id, 1, blend, qty: 2)..['qty_requested'] = 2.0],
     requested: karim,
     accepted: tarek,
   );
@@ -757,7 +756,10 @@ void seedTransfersV2(MockDb db) {
         'by_name': InventorySeed.personName('karim'),
         'note': null,
         'lines': [
-          {'line_id': mockUuid('transfer-line:${InvIds.transfer('t11')}:1'), 'qty': 6.0},
+          {
+            'line_id': mockUuid('transfer-line:${InvIds.transfer('t11')}:1'),
+            'qty': 6.0,
+          },
         ],
       },
     ],
@@ -912,12 +914,7 @@ void registerTransfersMocks(MockServer server, MockDb db) {
       _refresh(db, t);
     }
     return MockResponse.ok(
-      sliceOf(
-        listed,
-        req,
-        defaultLimit: 100,
-        maxLimit: 500,
-      ),
+      sliceOf(listed, req, defaultLimit: 100, maxLimit: 500),
     );
   });
 
@@ -1201,7 +1198,11 @@ void registerTransfersMocks(MockServer server, MockDb db) {
       }
     }
     _setStatus(db, t, next, req.persona);
-    t['accepted'] = _stamp(db.nowIso, req.persona.userId, req.persona.displayName);
+    t['accepted'] = _stamp(
+      db.nowIso,
+      req.persona.userId,
+      req.persona.displayName,
+    );
     _refresh(db, t);
     return MockResponse.ok(t);
   });
@@ -1327,7 +1328,11 @@ void registerTransfersMocks(MockServer server, MockDb db) {
     }
     final (t, _) = authorize(req, 'close');
     _setStatus(db, t, 'received', req.persona);
-    t['closed'] = _stamp(db.nowIso, req.persona.userId, req.persona.displayName);
+    t['closed'] = _stamp(
+      db.nowIso,
+      req.persona.userId,
+      req.persona.displayName,
+    );
     t['close_note'] = _trimmed(req.json['note']);
     if (transferSwitchesOf(db, t['org_id']! as String).review) {
       _openDifferences(db, t);
@@ -1388,7 +1393,8 @@ void registerTransfersMocks(MockServer server, MockDb db) {
     MockRow? found;
     MockRow? owner;
     for (final t in db[InvTables.transfers].rows) {
-      for (final d in ((t['differences'] as List?) ?? const []).cast<MockRow>()) {
+      for (final d
+          in ((t['differences'] as List?) ?? const []).cast<MockRow>()) {
         if (d['line_id'] == req.param('line_id')) {
           found = d;
           owner = t;

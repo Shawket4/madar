@@ -190,11 +190,7 @@ class _SettleDialogState extends ConsumerState<SettleDialog> {
             }),
           ),
           if (_res != null)
-            Text(
-              hint(_res!),
-              key: const ValueKey('settle-hint'),
-              style: muted,
-            ),
+            Text(hint(_res!), key: const ValueKey('settle-hint'), style: muted),
           if (_res == 'loss')
             DashFormField<String>(
               label: t('inventory.transfers.chargedToLabel'),

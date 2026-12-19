@@ -42,9 +42,10 @@ const _resolveRoute = '/inventory/transfer-lines/{line_id}/resolve';
 
 /// The tab bar's values, in order.
 List<String> _tabs(WidgetTester tester) => [
-  for (final o in tester
-      .widget<DashSegmentedControl<String>>(byKey('transfers-status'))
-      .options)
+  for (final o
+      in tester
+          .widget<DashSegmentedControl<String>>(byKey('transfers-status'))
+          .options)
     o.value,
 ];
 
@@ -55,7 +56,10 @@ Future<void> _tab(DashHarness h, WidgetTester tester, String value) async {
       .options
       .firstWhere((o) => o.value == value);
   await h.tap(
-    find.descendant(of: byKey('transfers-status'), matching: find.text(o.label)),
+    find.descendant(
+      of: byKey('transfers-status'),
+      matching: find.text(o.label),
+    ),
   );
 }
 
@@ -95,7 +99,10 @@ void main() {
     expect(inPage(find.text('TR-9')), findsOneWidget);
     expect(inPage(find.text('TR-6')), findsOneWidget);
     // The "by" line and the Needs approver tag come with the row.
-    expect(inPage(byKey('transfer-by-${docRef(s.db, 'TR-9')['id']}')), findsOneWidget);
+    expect(
+      inPage(byKey('transfer-by-${docRef(s.db, 'TR-9')['id']}')),
+      findsOneWidget,
+    );
     expect(h.server.callsTo(listRoute), isNotEmpty);
   });
 
@@ -190,11 +197,10 @@ void main() {
     await openRow(h, 'TR-10');
     await h.tap(inDrawer(byKey('transfer-step-dispatch')));
     expect(find.byType(DispatchDialog), findsOneWidget);
-    final line = (docRef(s.db, 'TR-10')['lines']! as List).cast<MockRow>().single;
-    expect(
-      find.byKey(ValueKey('dispatch-qty-${line['id']}')),
-      findsOneWidget,
-    );
+    final line = (docRef(s.db, 'TR-10')['lines']! as List)
+        .cast<MockRow>()
+        .single;
+    expect(find.byKey(ValueKey('dispatch-qty-${line['id']}')), findsOneWidget);
   });
 
   test('dispatch refuses more than accepted and wants a note for less', () {
@@ -216,7 +222,9 @@ void main() {
     await _tab(h, tester, 'draft');
     await openRow(h, 'TR-10');
     await h.tap(inDrawer(byKey('transfer-step-dispatch')));
-    final line = (docRef(s.db, 'TR-10')['lines']! as List).cast<MockRow>().single;
+    final line = (docRef(s.db, 'TR-10')['lines']! as List)
+        .cast<MockRow>()
+        .single;
     final id = line['id']! as String;
     // More is refused in the dialog; nothing is sent.
     await h.enterText(find.byKey(ValueKey('dispatch-qty-$id')), '3');
@@ -255,26 +263,29 @@ void main() {
     expect(inReceive(byKey('receive-keep-rest')), findsNothing);
   });
 
-  testWidgets('receive with partial receipts: keep the rest sends close false', (
-    tester,
-  ) async {
-    final s = _v2(partial: true);
-    final h = await pumpTransfers(tester, server: s.server, db: s.db);
-    await _tab(h, tester, 'dispatched');
-    await h.tap(inPage(find.text('TR-11')));
-    await h.tap(inDrawer(byKey('transfer-step-receive')));
-    expect(inReceive(byKey('receive-keep-rest')), findsOneWidget);
-    final line = (docRef(s.db, 'TR-11')['lines']! as List).cast<MockRow>().single;
-    final id = line['id']! as String;
-    // Prefilled with what is still open (10 sent, 6 in).
-    await h.enterText(inReceive(byKey('receive-qty-$id')), '3');
-    await h.tap(inReceive(find.byType(DashSwitch)));
-    await h.tap(inReceive(byKey('receive-submit')));
-    final body = h.server.callsTo(stepRoute('receive')).single.body! as Map;
-    expect(body['close'], false);
-    expect(body['client_ref'], isA<String>());
-    expect((body['lines']! as List).single['qty_received'], 3);
-  });
+  testWidgets(
+    'receive with partial receipts: keep the rest sends close false',
+    (tester) async {
+      final s = _v2(partial: true);
+      final h = await pumpTransfers(tester, server: s.server, db: s.db);
+      await _tab(h, tester, 'dispatched');
+      await h.tap(inPage(find.text('TR-11')));
+      await h.tap(inDrawer(byKey('transfer-step-receive')));
+      expect(inReceive(byKey('receive-keep-rest')), findsOneWidget);
+      final line = (docRef(s.db, 'TR-11')['lines']! as List)
+          .cast<MockRow>()
+          .single;
+      final id = line['id']! as String;
+      // Prefilled with what is still open (10 sent, 6 in).
+      await h.enterText(inReceive(byKey('receive-qty-$id')), '3');
+      await h.tap(inReceive(find.byType(DashSwitch)));
+      await h.tap(inReceive(byKey('receive-submit')));
+      final body = h.server.callsTo(stepRoute('receive')).single.body! as Map;
+      expect(body['close'], false);
+      expect(body['client_ref'], isA<String>());
+      expect((body['lines']! as List).single['qty_received'], 3);
+    },
+  );
 
   testWidgets('Close transfer: with partial receipts the destination closes '
       'a part-received transfer', (tester) async {
@@ -305,7 +316,9 @@ void main() {
     final s = _v2(review: true);
     final h = await pumpTransfers(tester, server: s.server, db: s.db);
     await _tab(h, tester, 'differences');
-    final line = (docRef(s.db, 'TR-12')['lines']! as List).cast<MockRow>().single;
+    final line = (docRef(s.db, 'TR-12')['lines']! as List)
+        .cast<MockRow>()
+        .single;
     final id = line['id']! as String;
     // The approver right is the persona's (the capability list lands with
     // the regenerated authz); without it no Settle button shows.

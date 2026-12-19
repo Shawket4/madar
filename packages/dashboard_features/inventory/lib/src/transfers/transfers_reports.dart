@@ -26,9 +26,7 @@ String? settledAsText(Translator t, TransferDifference d) {
     final who = d.chargedTo?.value;
     return t(
       'inventory.transfers.lostCharged',
-      args: {
-        'who': who == null ? '' : t('inventory.transfers.chargedTo.$who'),
-      },
+      args: {'who': who == null ? '' : t('inventory.transfers.chargedTo.$who')},
     );
   }
   return t(
@@ -295,18 +293,16 @@ class DifferenceReviewsTable extends ConsumerWidget {
         DashColumn(
           id: 'difference',
           label: t('inventory.transfers.difference'),
-          cell: (context, d) => Text(
-            signedQty(d.difference, (q) => qtyWithUnit(f, q, d.unit)),
-          ),
+          cell: (context, d) =>
+              Text(signedQty(d.difference, (q) => qtyWithUnit(f, q, d.unit))),
           numeric: true,
           width: Space.xxl * 4,
         ),
         DashColumn(
           id: 'value',
           label: t('inventory.transfers.value'),
-          cell: (context, d) => Text(
-            d.value == null ? '—' : f.fmtMoney(d.value, signed: true),
-          ),
+          cell: (context, d) =>
+              Text(d.value == null ? '—' : f.fmtMoney(d.value, signed: true)),
           numeric: true,
           width: Space.xxl * 4,
         ),
