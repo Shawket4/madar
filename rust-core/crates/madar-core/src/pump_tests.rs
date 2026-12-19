@@ -134,6 +134,19 @@ fn queue_create(core: &MadarCore, name: &str) -> (String, i64) {
     (id, seq)
 }
 
+/// `(attempts, next_attempt_at)` of one op: a failure is recorded, its retry set.
+fn retry_of(core: &MadarCore, seq: i64) -> (i64, i64) {
+    core.store
+        .with_conn(|c| {
+            Ok(c.query_row(
+                "SELECT attempts, next_attempt_at FROM outbox WHERE seq=?1",
+                [seq],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )?)
+        })
+        .unwrap()
+}
+
 fn status_of(core: &MadarCore, seq: i64) -> String {
     core.store.status_of_seq(seq).unwrap().unwrap_or_default()
 }
@@ -218,6 +231,14 @@ async fn owner_case_a_new_customer_and_their_edit_go_by_themselves_after_a_blip(
     .unwrap();
 
     eventually("the create is tried", || replays(&stub).len() == 1).await;
+    eventually("its retry is set", || {
+        core.store
+            .list_active()
+            .unwrap()
+            .iter()
+            .any(|o| o.op_type == "create_customer" && o.next_attempt_at > 0)
+    })
+    .await;
     settle().await;
     assert_eq!(replays(&stub).len(), 1, "the edit waits behind its create");
     assert_eq!(core.store.pending_count().unwrap(), 2);
@@ -266,7 +287,7 @@ async fn a_blip_is_retried_when_its_retry_comes_due() {
     let (core, clock) = online_till(&stub).await;
     let (_, seq) = queue_create(&core, "Mona");
     eventually("tried once", || replays(&stub).len() == 1).await;
-    settle().await;
+    eventually("its retry is set", || retry_of(&core, seq).1 > 0).await;
     assert_eq!(status_of(&core, seq), "pending");
 
     clock.advance(14_000);
@@ -291,10 +312,16 @@ async fn a_server_error_is_retried_on_its_backoff() {
     .await;
     let (core, clock) = online_till(&stub).await;
     let (_, seq) = queue_create(&core, "Mona");
-    eventually("tried once", || replays(&stub).len() == 1).await;
+    // Wait for the failure to be recorded (its retry is set from the clock
+    // as it stands then), not just for the request to land.
+    let tried = |n: i64| {
+        let core = core.clone();
+        move || op_state(&core, "create_customer").1 == n
+    };
+    eventually("tried once", tried(1)).await;
     // 2 s + jitter (under 1 s), then 4 s + jitter.
     clock.advance(3_000);
-    eventually("tried twice", || replays(&stub).len() == 2).await;
+    eventually("tried twice", tried(2)).await;
     clock.advance(5_000);
     eventually("acked", || status_of(&core, seq) == "acked").await;
     assert_eq!(replays(&stub).len(), 3);
@@ -347,6 +374,7 @@ async fn an_op_waiting_on_a_dependency_goes_as_soon_as_it_is_acked() {
     core.set_manual_scheduling(false);
     core.wake_pump();
     eventually("the dependency is tried", || replays(&stub).len() == 1).await;
+    eventually("its retry is set", || retry_of(&core, later).0 == 1).await;
     settle().await;
     assert_eq!(status_of(&core, first), "pending", "it waits");
     assert_eq!(replays(&stub).len(), 1, "and is not sent");
@@ -428,6 +456,151 @@ async fn a_401_parks_the_queue_and_the_sign_in_flushes_it() {
     eventually("flushed", || core.store.pending_count().unwrap() == 0).await;
     assert_eq!(status_of(&core, seq), "acked");
     assert_eq!(replays(&stub).len(), 3);
+}
+
+// ── A server outage never kills a sale (owner, 2026-12-19) ──────────────────
+
+/// A till whose server answers every replay 503 until `up` is set, and then
+/// takes the till's open and its sale.
+async fn outage_stub(up: Arc<AtomicU32>) -> Stub {
+    Stub::start(move |r| {
+        if !r.path.starts_with("/sync/replay") {
+            return None;
+        }
+        if up.load(SeqCst) == 0 {
+            return Some(StubResponse::json(503, json!({"error": "bad gateway"})));
+        }
+        let body = r.json();
+        let req = &body["request"];
+        Some(match body["op"].as_str().unwrap_or("") {
+            "open_till" => StubResponse::json(201, json!({
+                "id": req["id"], "branch_id": testkit::BRANCH, "teller_id": testkit::TELLER,
+                "teller_name": "Sara", "status": "open", "opening_cash": req["opening_cash"],
+                "opened_at": req["opened_at"], "opening_cash_was_edited": false,
+                "verification": "unverified", "opened_while_another_open": false, "disagreement_count": 0})),
+            "create_order" => StubResponse::json(201, json!({
+                "id": uuid::Uuid::new_v5(&uuid::Uuid::NAMESPACE_OID, req["idempotency_key"].as_str().unwrap().as_bytes()),
+                "branch_id": req["branch_id"], "till_id": req["till_id"], "shift_id": req["till_id"],
+                "teller_id": testkit::TELLER, "teller_name": "Sara", "order_number": 7, "order_ref": req["order_ref"],
+                "status": "completed", "order_type": "takeaway", "payment_method": req["payment_method"],
+                "payment_legs": [], "subtotal": req["subtotal"], "tax_amount": req["tax_amount"],
+                "total_amount": req["total_amount"], "discount_amount": 0, "discount_value": 0, "delivery_fee": 0,
+                "created_at": req["created_at"], "items": []})),
+            _ => StubResponse::json(200, json!({"id": uuid::Uuid::new_v4()})),
+        })
+    })
+    .await
+}
+
+/// `(status, attempts, next_attempt_at)` of the op `op_type`.
+fn op_state(core: &MadarCore, op_type: &str) -> (String, i64, i64) {
+    core.store
+        .with_conn(|c| {
+            Ok(c.query_row(
+                "SELECT status, attempts, next_attempt_at FROM outbox WHERE op_type=?1",
+                [op_type],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )?)
+        })
+        .unwrap()
+}
+
+/// A till opened and a sale rung during an outage: returns when the outage began.
+async fn open_and_sell_in_an_outage(core: &Arc<MadarCore>) -> i64 {
+    crate::offline_b_tests::seed_methods(core);
+    let t0 = core.pump.clock.now_ms();
+    core.open_till(1_000, None).await.unwrap();
+    crate::offline_b_tests::ring(core, 700, crate::offline_b_tests::CASH, 700).await;
+    eventually("the open is tried", || op_state(core, "open_till").1 == 1).await;
+    t0
+}
+
+/// Let the pump retry the open each time it comes due, while the outage lasts
+/// `minutes` from `t0` (and the op is still queued).
+async fn ride_the_outage(
+    core: &MadarCore,
+    clock: &crate::pump::ManualClock,
+    t0: i64,
+    minutes: i64,
+) {
+    // Settled = the retry recorded (`attempts` moved) or the op gone from the
+    // queue; `inflight` is a send still on the wire.
+    let over = |s: &str| matches!(s, "dead" | "acked");
+    loop {
+        let (status, attempts, next) = op_state(core, "open_till");
+        if over(&status) || next > t0 + minutes * 60_000 {
+            return;
+        }
+        clock.advance((next - clock.now_ms()).max(0));
+        eventually("the retry ran", || {
+            let (s, a, _) = op_state(core, "open_till");
+            over(&s) || a > attempts
+        })
+        .await;
+    }
+}
+
+/// A 10-minute 5xx outage (a slow deploy, the proxy's 502s): 8 tries and more
+/// fail, and nothing dead-letters. The server comes back and the open and the
+/// sale go, with nothing else done.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_ten_minute_server_outage_kills_no_sale_and_then_it_flushes() {
+    let up = Arc::new(AtomicU32::new(0));
+    let stub = outage_stub(up.clone()).await;
+    let (core, clock) = online_till(&stub).await;
+    let t0 = open_and_sell_in_an_outage(&core).await;
+    ride_the_outage(&core, &clock, t0, 10).await;
+
+    let (status, attempts, _) = op_state(&core, "open_till");
+    assert_eq!(status, "pending", "ten minutes of 5xx kill nothing");
+    assert!(
+        attempts >= 8,
+        "the old count alone would have killed it: {attempts}"
+    );
+    assert_eq!(
+        op_state(&core, "create_order").0,
+        "pending",
+        "the sale waits"
+    );
+    assert_eq!(core.store.dead_count().unwrap(), 0);
+
+    up.store(1, SeqCst);
+    let (_, _, next) = op_state(&core, "open_till");
+    clock.advance(next - clock.now_ms());
+    eventually("the open and the sale are taken", || {
+        core.store.pending_count().unwrap() == 0
+    })
+    .await;
+    assert_eq!(core.store.dead_count().unwrap(), 0);
+    assert!(replays(&stub).iter().any(|b| b["op"] == "create_order"));
+}
+
+/// Past 15 minutes of 5xx without a break, the op dead-letters as before
+/// (retryable from Sync): at the deadline, not later and not before. The sale
+/// behind its till's open is held, never cascaded dead.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_sixteen_minute_server_outage_dead_letters_at_fifteen() {
+    let up = Arc::new(AtomicU32::new(0));
+    let stub = outage_stub(up).await;
+    let (core, clock) = online_till(&stub).await;
+    let t0 = open_and_sell_in_an_outage(&core).await;
+    ride_the_outage(&core, &clock, t0, 14).await;
+    assert_eq!(op_state(&core, "open_till").0, "pending", "alive at 14 min");
+
+    ride_the_outage(&core, &clock, t0, 16).await;
+    let (status, attempts, _) = op_state(&core, "open_till");
+    assert_eq!(status, "dead", "past 15 minutes it dead-letters");
+    assert!(attempts >= 8);
+    let dead_at = clock.now_ms() - t0;
+    assert!(
+        (15 * 60_000..15 * 60_000 + 5_000).contains(&dead_at),
+        "at the deadline: {dead_at} ms"
+    );
+    assert_eq!(
+        op_state(&core, "create_order").0,
+        "pending",
+        "the sale is held behind it, not killed"
+    );
 }
 
 // ── Single flight, no spin, bounded waits ────────────────────────────────────

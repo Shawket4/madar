@@ -1645,31 +1645,43 @@ impl MadarCore {
                         .mark_retry_no_count(item.seq, now() + K_HELD_RETRY_MS)?;
                     self.push_diag("info", format!("{} waits: {why}", item.op_type));
                 }
-                // Server error (5xx) / undecodable 2xx → counted exponential
-                // backoff; dead-letter after the retry budget is exhausted.
+                // Server error (5xx) / timeout / undecodable 2xx → counted
+                // exponential backoff (2 s → 5 min). Dead-lettered only after
+                // BOTH `K_MAX_RETRIES` tries and `K_DEAD_AFTER_MS` of failing
+                // at the server without a break (owner, 2026-12-19: money is
+                // booked, never refused; an outage, a slow deploy or a 502
+                // from the proxy must not kill sales). The clock starts at
+                // the first failure and a network drop or a pacing server
+                // restarts it (`clear_failing`), so it only ever comes later.
                 SendOutcome::Retry(err) => {
                     let attempts = item.attempts + 1;
+                    let dawam = item.op_type.starts_with(dawam::OP_PREFIX);
+                    let at = now();
+                    let deadline = self.store.failing_since(item.seq, at)? + K_DEAD_AFTER_MS;
                     // A Dawam punch or ping is a fact about where someone was:
                     // a server that answers 5xx for a while (or a token refresh
                     // that does) must never turn it into a dead op the app then
                     // drops. It keeps its place in the person's queue, backing
                     // off up to the cap, until the server takes it or refuses it
                     // (review S1: a 5xx or a timeout never counts against it).
-                    if attempts >= K_MAX_RETRIES && !item.op_type.starts_with(dawam::OP_PREFIX) {
+                    // After an hour of failing the person is told, and a later
+                    // shift's punches stop waiting behind it (review r2 S2:
+                    // never dropped, never silent).
+                    if !dawam && attempts >= K_MAX_RETRIES && at >= deadline {
                         // Retries ran out on 5xx / timeouts: that says nothing
                         // about whether the ticket will exist, so its LAN copy
                         // stays on the boards (review B1).
                         self.store.mark_dead(item.seq, &err)?;
                         report.dead += 1;
                     } else {
-                        let backoff = compute_backoff_ms(attempts, item.seq);
-                        self.store.mark_retry(item.seq, &err, now() + backoff)?;
-                        // After an hour of failing the person is told, and a
-                        // later shift's punches stop waiting behind it
-                        // (review r2 S2: never dropped, never silent).
-                        if item.op_type.starts_with(dawam::OP_PREFIX) {
-                            self.store.note_failing(item.seq, now())?;
+                        let mut next = at + compute_backoff_ms(attempts, item.seq);
+                        // The deadline itself is tried, so an outage that
+                        // outlasts it dead-letters at it, not up to a 5-minute
+                        // beat later (it never comes earlier).
+                        if !dawam && at < deadline {
+                            next = next.min(deadline);
                         }
+                        self.store.mark_retry(item.seq, &err, next)?;
                     }
                 }
             }
@@ -3679,6 +3691,10 @@ pub(crate) fn queued_ticket_view(
 /// The most a screen that shows the server's answer waits for its send.
 const K_SEND_SOON_WAIT: std::time::Duration = std::time::Duration::from_millis(2_500);
 const K_MAX_RETRIES: i64 = 8;
+/// ... and how long an op must have kept failing at the server (5xx, timeout)
+/// before it dead-letters, whatever the count (owner, 2026-12-19): a server
+/// outage or a slow deploy shorter than this never kills a sale.
+const K_DEAD_AFTER_MS: i64 = 15 * 60 * 1000;
 
 /// A server answer that refuses an op for good (review B1): a 4xx the server
 /// judged, not one of the "try again" ones (timeout, throttling) and not an
