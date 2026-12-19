@@ -879,7 +879,9 @@ class _ReceiveTransferDialogState extends ConsumerState<ReceiveTransferDialog> {
     for (final l in widget.transfer.lines) l.id: jsNumberString(openQty(l)),
   };
   final Map<String, String> _notes = {};
-  final String _clientRef = newAttemptKey();
+  // One key per receipt (these quantities, close or keep): a retry after a
+  // lost answer carries the same key and is answered with the first receipt.
+  final _attempts = AttemptKeys();
   bool _keepRest = false;
   bool _busy = false;
 
@@ -888,6 +890,11 @@ class _ReceiveTransferDialogState extends ConsumerState<ReceiveTransferDialog> {
     final api = ref.read(apiProvider).inventory;
     final bus = ref.read(realtimeBusProvider);
     setState(() => _busy = true);
+    final act = {
+      'receive': widget.transfer.id,
+      'close': !_keepRest,
+      'lines': [for (final l in lines) l.toJson()],
+    };
     try {
       final next = await api.receiveTransfer(
         id: widget.transfer.id,
@@ -895,9 +902,10 @@ class _ReceiveTransferDialogState extends ConsumerState<ReceiveTransferDialog> {
           lines: lines,
           // Absent = close (today); only "keep the rest" says it.
           close: _keepRest ? false : null,
-          clientRef: _clientRef,
+          clientRef: _attempts.keyFor(act),
         ),
       );
+      _attempts.settle(act);
       bus.invalidate(inventoryPathFamilies);
       if (!mounted) return;
       DashToast.success(context, t('inventory.transfers.receivedToast'));
