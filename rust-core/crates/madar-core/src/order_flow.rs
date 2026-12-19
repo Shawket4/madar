@@ -111,6 +111,73 @@ pub struct FlowUnitView {
     /// lookups. `None` there, and for a unit whose lines this device does not
     /// hold.
     pub items: Option<String>,
+    /// The same lines, one by one with everything that makes each drink what
+    /// it is (the handover sheet's rows). Filled exactly where `items` is;
+    /// empty otherwise, and from a till build that predates it. A caller
+    /// that finds it empty falls back to `items`.
+    pub lines: Vec<FlowLineView>,
+    /// The order's own note, as the receipt prints it under the items.
+    pub order_note: Option<String>,
+}
+
+/// One line of an order as the handover sheet shows it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FlowLineView {
+    pub qty: i64,
+    pub name: String,
+    /// Only a real size ([`crate::cart::real_size`]): never "one_size".
+    pub size_label: Option<String>,
+    /// Chosen options, add-ons and swaps, and the dose ("Sugar: Mazboot
+    /// (1 tsp)"), each worded as the receipt words them.
+    pub details: Vec<String>,
+    /// The line's own note.
+    pub note: Option<String>,
+}
+
+/// What [`MadarCore::flow_items`] reads of one unit: the summary line and the
+/// structured rows, from one pass.
+struct FlowItems {
+    summary: String,
+    lines: Vec<FlowLineView>,
+    order_note: Option<String>,
+}
+
+/// The sheet's rows from a receipt (a stored order's, or a queued sale's
+/// stash): its line words, so the sheet never words a line a third way.
+fn flow_lines_of_receipt(r: &checkout::ReceiptView) -> Vec<FlowLineView> {
+    let with_extras = |mut words: Vec<String>,
+                       addons: &[checkout::ReceiptModifierView],
+                       optionals: &[checkout::ReceiptModifierView]| {
+        words.extend(addons.iter().map(|m| m.name.clone()));
+        words.extend(optionals.iter().map(|m| m.name.clone()));
+        words
+    };
+    r.lines
+        .iter()
+        .filter(|l| !l.name.trim().is_empty())
+        .map(|l| {
+            let mut details = with_extras(Vec::new(), &l.addons, &l.optionals);
+            // A combo names its choices under its parts.
+            for p in &l.parts {
+                let mut word = match crate::cart::real_size(p.size_label.clone()) {
+                    Some(size) => format!("{} ({size})", p.name),
+                    None => p.name.clone(),
+                };
+                let extras = with_extras(Vec::new(), &p.addons, &p.optionals);
+                if !extras.is_empty() {
+                    word = format!("{word}: {}", extras.join(", "));
+                }
+                details.push(word);
+            }
+            FlowLineView {
+                qty: l.qty,
+                name: l.name.clone(),
+                size_label: crate::cart::real_size(l.size_label.clone()),
+                details,
+                note: checkout::note_text(l.note.as_deref()),
+            }
+        })
+        .collect()
 }
 
 /// The tracking QR a receipt carries: what the printer draws and the
@@ -542,45 +609,110 @@ impl MadarCore {
         u: &Unit,
         bills: &[tickets::TicketView],
         deliveries: &[Value],
-    ) -> Option<String> {
+    ) -> Option<FlowItems> {
+        // The structured rows ride the same pass as the summary words.
+        let mut rows: Vec<FlowLineView> = Vec::new();
+        let mut order_note: Option<String> = None;
         let lines: Vec<(String, Option<String>, i64)> = match u.kind {
             // ponytail: a round whose bill has left this device (settled and
             // synced away) says nothing; read its lines from the sale's row if
             // the server starts numbering rounds there.
-            Kind::Round => bills
-                .iter()
-                .find(|t| Some(t.id.as_str()) == u.open_ticket_id.as_deref())?
-                .lines
-                .iter()
-                .filter(|l| !l.voided && Some(l.round_number) == u.round_number)
-                .map(|l| (l.name.clone(), l.size_label.clone(), i64::from(l.qty)))
-                .collect(),
-            Kind::Online => deliveries
-                .iter()
-                .find(|r| str_of(r, "id") == u.delivery_order_id)
-                .and_then(|r| r.get("cart"))
-                .map(crate::serve_split::delivery_serve_lines)?
-                .into_iter()
-                .map(|l| (l.name, l.size_label, l.qty))
-                .collect(),
+            Kind::Round => {
+                let kept: Vec<&tickets::TicketLineView> = bills
+                    .iter()
+                    .find(|t| Some(t.id.as_str()) == u.open_ticket_id.as_deref())?
+                    .lines
+                    .iter()
+                    .filter(|l| !l.voided && Some(l.round_number) == u.round_number)
+                    .collect();
+                // A bill line view carries its modifiers but not its note.
+                rows = kept
+                    .iter()
+                    .filter(|l| !l.name.trim().is_empty())
+                    .map(|l| FlowLineView {
+                        qty: i64::from(l.qty),
+                        name: l.name.clone(),
+                        size_label: crate::cart::real_size(l.size_label.clone()),
+                        details: l.modifiers.clone(),
+                        note: None,
+                    })
+                    .collect();
+                kept.iter()
+                    .map(|l| (l.name.clone(), l.size_label.clone(), i64::from(l.qty)))
+                    .collect()
+            }
+            Kind::Online => {
+                let row = deliveries
+                    .iter()
+                    .find(|r| str_of(r, "id") == u.delivery_order_id)?;
+                let cart = row.get("cart")?;
+                order_note = str_of(row, "delivery_notes")
+                    .and_then(|n| checkout::note_text(Some(n.as_str())));
+                // The same lines the serve split counts: a combo's parts are
+                // folded into their header, so they get no row of their own.
+                let raw: Vec<&Value> = cart
+                    .get("lines")
+                    .and_then(Value::as_array)
+                    .map(|a| {
+                        a.iter()
+                            .filter(|l| {
+                                l.get("line_kind").and_then(Value::as_str) != Some("combo_part")
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let serve = crate::serve_split::delivery_serve_lines(cart);
+                for (l, s) in raw.iter().zip(serve.iter()) {
+                    if s.name.trim().is_empty() {
+                        continue;
+                    }
+                    rows.push(FlowLineView {
+                        qty: s.qty,
+                        name: s.name.clone(),
+                        size_label: s.size_label.clone(),
+                        details: crate::delivery::project_line(l).modifiers,
+                        note: l
+                            .get("notes")
+                            .and_then(Value::as_str)
+                            .and_then(|n| checkout::note_text(Some(n))),
+                    });
+                }
+                serve
+                    .into_iter()
+                    .map(|l| (l.name, l.size_label, l.qty))
+                    .collect()
+            }
             _ => {
                 let id = u.order_id.as_deref()?;
                 match crate::ledger::views::order_full(&self.store, id)
                     .ok()
                     .flatten()
                 {
-                    Some(full) => full
-                        .items
-                        .into_iter()
-                        .map(|i| (i.item_name, i.size_label.flatten(), i64::from(i.quantity)))
-                        .collect(),
-                    None => crate::ledger::local::queued_receipt(&self.store, id)
-                        .ok()
-                        .flatten()?
-                        .lines
-                        .into_iter()
-                        .map(|l| (l.name, l.size_label, l.qty))
-                        .collect(),
+                    Some(full) => {
+                        let receipt = crate::orders::order_to_receipt_with(
+                            &full,
+                            &self.current_locale(),
+                            &[],
+                        );
+                        rows = flow_lines_of_receipt(&receipt);
+                        order_note = receipt.note;
+                        full.items
+                            .into_iter()
+                            .map(|i| (i.item_name, i.size_label.flatten(), i64::from(i.quantity)))
+                            .collect()
+                    }
+                    None => {
+                        let receipt = crate::ledger::local::queued_receipt(&self.store, id)
+                            .ok()
+                            .flatten()?;
+                        rows = flow_lines_of_receipt(&receipt);
+                        order_note = receipt.note;
+                        receipt
+                            .lines
+                            .into_iter()
+                            .map(|l| (l.name, l.size_label, l.qty))
+                            .collect()
+                    }
                 }
             }
         };
@@ -592,7 +724,11 @@ impl MadarCore {
                 None => format!("{qty}× {name}"),
             })
             .collect();
-        (!words.is_empty()).then(|| crate::serve_split::name_list(&self.current_locale(), &words))
+        (!words.is_empty()).then(|| FlowItems {
+            summary: crate::serve_split::name_list(&self.current_locale(), &words),
+            lines: rows,
+            order_note,
+        })
     }
 
     /// Whether a unit's hand over names who served it, and who charged it.
@@ -631,14 +767,20 @@ impl MadarCore {
         u: Unit,
         now: i64,
         setting: Option<i32>,
-        items: Option<String>,
+        items: Option<FlowItems>,
         at_handover: bool,
     ) -> FlowUnitView {
+        let (items, lines, order_note) = match items {
+            Some(i) => (Some(i.summary), i.lines, i.order_note),
+            None => (None, Vec::new(), None),
+        };
         let (needs_serve_pick, charger_name) = self.serve_pick_of(&u, at_handover);
         FlowUnitView {
             needs_serve_pick,
             charger_name,
             items,
+            lines,
+            order_note,
             waited_seconds: late::waited_ms(u.state.started_at, u.state.done_at, now) / 1000,
             late: late::is_late(&u.state, now, setting),
             can_hand_over: flow::tap(u.kind, u.state.step).is_some(),
@@ -1156,6 +1298,12 @@ mod core_tests {
             core.order_flow_units(true)[0].items.as_deref(),
             Some("1× Latte")
         );
+        // The sheet's rows ride beside the summary, from the same pass.
+        let rows = &core.order_flow_units(true)[0].lines;
+        assert_eq!(rows.len(), 1);
+        assert_eq!((rows[0].qty, rows[0].name.as_str()), (1, "Latte"));
+        assert!(rows[0].details.is_empty() && rows[0].note.is_none());
+        assert_eq!(core.order_flow_units(false)[0].lines, vec![]);
 
         core.order_flow_hand_over(u.id.clone()).await.unwrap();
         assert!(core.order_flow_units(false).is_empty(), "it left the strip");
@@ -1412,5 +1560,51 @@ mod core_tests {
             (u.step.as_str(), u.done_by_name.as_deref()),
             ("handed_over", Some("Badr"))
         );
+    }
+
+    /// The handover sheet's rows say what the receipt says: the dose, the
+    /// options and the note under the line, the order note at the end, and
+    /// the summary line stays as it was.
+    #[test]
+    fn a_receipt_becomes_the_sheets_rows() {
+        use crate::checkout::{ReceiptLineView, ReceiptModifierView, ReceiptView};
+        let m = |n: &str| ReceiptModifierView {
+            name: n.into(),
+            price_minor: 0,
+        };
+        let receipt = ReceiptView {
+            lines: vec![
+                ReceiptLineView {
+                    name: "Sash Classic".into(),
+                    qty: 2,
+                    size_label: Some("Double".into()),
+                    addons: vec![m("Sugar: Mazboot (1 tsp)"), m("Extra shot ×2")],
+                    optionals: vec![m("Iced"), m("Oat milk")],
+                    note: Some("  no ice  ".into()),
+                    ..Default::default()
+                },
+                ReceiptLineView {
+                    name: "Karak Tea".into(),
+                    qty: 1,
+                    size_label: Some("one_size".into()),
+                    ..Default::default()
+                },
+            ],
+            note: Some("for the window".into()),
+            ..Default::default()
+        };
+        let rows = flow_lines_of_receipt(&receipt);
+        assert_eq!(rows.len(), 2);
+        assert_eq!(
+            (rows[0].qty, rows[0].name.as_str(), rows[0].size_label.as_deref()),
+            (2, "Sash Classic", Some("Double"))
+        );
+        assert_eq!(
+            rows[0].details,
+            vec!["Sugar: Mazboot (1 tsp)", "Extra shot ×2", "Iced", "Oat milk"]
+        );
+        assert_eq!(rows[0].note.as_deref(), Some("no ice"));
+        assert_eq!(rows[1].size_label, None, "one_size is not a size");
+        assert!(rows[1].details.is_empty() && rows[1].note.is_none());
     }
 }
