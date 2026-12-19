@@ -54,7 +54,7 @@ final sellFormProvider = NotifierProvider.autoDispose
     );
 
 /// The sale's price in piastres from what was typed, null when not a price.
-int? sellPrice(String text) => egpToPiastres(text);
+int? sellPrice(String text) => egpTextToPiastres(text);
 
 Future<bool?> showSellDialog(
   BuildContext context, {

@@ -83,7 +83,7 @@ class OrderDrawer extends ConsumerWidget {
   Future<void> _step(
     BuildContext context,
     WidgetRef ref,
-    Future<Object?> Function() run,
+    Future<void> Function() run,
     String done,
   ) async {
     final t = ref.read(tProvider);
@@ -703,7 +703,7 @@ class _Posting extends ConsumerWidget {
             ),
             value: s.ingredientsValue == null
                 ? '—'
-                : '${minusSign}${f.fmtMoney(s.ingredientsValue)}',
+                : '$minusSign${f.fmtMoney(s.ingredientsValue)}',
           ),
           DashSummaryLine(
             label: t.f('factory.stock.outputCameIn', 'Output came in'),
