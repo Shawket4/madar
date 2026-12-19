@@ -13,6 +13,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'capability_catalog.dart';
+import 'permission_search.dart';
 
 /// The "Always on" marker of a core capability: locked, never a toggle.
 class AlwaysOnBadge extends ConsumerWidget {
@@ -70,16 +71,31 @@ class CapabilityGroupsList extends ConsumerStatefulWidget {
 
 class _CapabilityGroupsListState extends ConsumerState<CapabilityGroupsList> {
   bool _showAdvanced = false;
+  String _query = '';
 
   @override
   Widget build(BuildContext context) {
     final lang = ref.watch(localeProvider);
     final filter = widget.filter;
+    final words = searchWords(_query);
+    final searching = words.isNotEmpty;
     final groups = [
       for (final g in catalogGroups())
         if (filter == null) g else g.where(filter),
     ].where((g) => !g.isEmpty).toList();
-    final advancedCount = groups.fold<int>(0, (n, g) => n + g.advanced.length);
+    final shown = [
+      for (final g in groups)
+        if (searching)
+          g.where(
+            (m) => capabilityMatches(m, words, groupEn: g.en, groupAr: g.ar),
+          )
+        else
+          g,
+    ].where((g) => !g.isEmpty).toList();
+    final advancedCount = shown.fold<int>(0, (n, g) => n + g.advanced.length);
+    final matchCount =
+        shown.fold<int>(0, (n, g) => n + g.main.length) + advancedCount;
+    final open = searching || _showAdvanced;
 
     Widget section(CatalogGroup g, List<CapabilityMeta> caps) => _GroupCard(
       title: g.label(lang),
@@ -98,21 +114,64 @@ class _CapabilityGroupsListState extends ConsumerState<CapabilityGroupsList> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: Space.lg,
       children: [
-        for (final g in groups)
+        if (groups.isNotEmpty)
+          PermissionSearchField(
+            value: _query,
+            onChanged: (v) => setState(() => _query = v),
+          ),
+        if (searching && shown.isNotEmpty)
+          Text(
+            ref.t('access.searchCount', count: matchCount),
+            key: const ValueKey('permission-search-count'),
+            style: DashType.small.copyWith(
+              color: context.madarColors.textSecondary,
+            ),
+          ),
+        if (searching && shown.isEmpty)
+          DashEmptyState(
+            key: const ValueKey('permission-search-empty'),
+            icon: 'search',
+            title: ref.t('access.searchEmpty', args: {'query': _query}),
+          ),
+        for (final g in shown)
           if (g.main.isNotEmpty) section(g, g.main),
         if (advancedCount > 0)
           _AdvancedToggle(
             label: ref.t('access.advanced'),
             count: advancedCount,
-            open: _showAdvanced,
-            onTap: () => setState(() => _showAdvanced = !_showAdvanced),
+            open: open,
+            // While searching, Advanced is held open.
+            onTap: searching
+                ? () {}
+                : () => setState(() => _showAdvanced = !_showAdvanced),
           ),
-        if (advancedCount > 0 && _showAdvanced)
-          for (final g in groups)
+        if (advancedCount > 0 && open)
+          for (final g in shown)
             if (g.advanced.isNotEmpty) section(g, g.advanced),
       ],
     );
   }
+}
+
+/// The search box over a permission list (placeholder "Search permissions",
+/// × to clear, Esc clears on a keyboard).
+class PermissionSearchField extends ConsumerWidget {
+  const PermissionSearchField({
+    required this.value,
+    required this.onChanged,
+    super.key,
+  });
+
+  final String value;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => DashSearchInput(
+    key: const ValueKey('permission-search'),
+    value: value,
+    onChanged: onChanged,
+    placeholder: ref.t('access.searchPlaceholder'),
+  );
 }
 
 class _GroupCard extends StatelessWidget {

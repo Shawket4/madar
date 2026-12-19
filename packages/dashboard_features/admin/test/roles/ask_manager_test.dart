@@ -5,6 +5,7 @@ import 'package:dashboard_admin/src/roles/ask_manager_card.dart';
 import 'package:dashboard_admin/src/shared/capability_catalog.dart';
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support.dart';
@@ -200,6 +201,35 @@ void main() {
       find.descendant(
         of: policyControl('orders.void'),
         matching: find.text('اطلب من المدير'),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('the roles page shows the permission search field, and the '
+      'approvals card filters by it', (tester) async {
+    final h = await pumpRoles(tester);
+    final fields = find.byKey(const ValueKey('permission-search'));
+    // One over the permission list, one in the approvals card.
+    expect(fields, findsNWidgets(2));
+    expect(find.descendant(of: _card, matching: fields), findsOneWidget);
+    await h.enterText(
+      find.descendant(of: _card, matching: fields),
+      'orders.void',
+    );
+    expect(_inCard('Void orders'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: _card,
+        matching: find.byType(DashSegmentedControl<bool>),
+      ),
+      findsOneWidget,
+    );
+    await h.enterText(find.descendant(of: _card, matching: fields), 'zzzzqq');
+    expect(
+      find.descendant(
+        of: _card,
+        matching: find.byKey(const ValueKey('permission-search-empty')),
       ),
       findsOneWidget,
     );
