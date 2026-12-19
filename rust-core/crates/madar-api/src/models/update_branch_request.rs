@@ -183,6 +183,14 @@ pub struct UpdateBranchRequest {
         skip_serializing_if = "Option::is_none"
     )]
     pub tax_rate: Option<Option<f64>>,
+    /// What a till here shows after a close (Release D, A1). Absent leaves it as it is; an explicit `null` returns the branch to the business's rule; a value overrides it. The same column the branch plan's save writes.
+    #[serde(
+        rename = "till_close_report",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub till_close_report: Option<Option<models::TillCloseReport>>,
     /// Absent (or `\"\"`) = leave the zone as it is; an IANA name = the branch's own zone; explicit `null` = follow the organisation's zone again (sweep FDASH-U7: `null` used to be ignored like absent, so no client sent it).
     #[serde(
         rename = "timezone",
@@ -220,6 +228,7 @@ impl UpdateBranchRequest {
             standard_float: None,
             tax_inclusive: None,
             tax_rate: None,
+            till_close_report: None,
             timezone: None,
         }
     }

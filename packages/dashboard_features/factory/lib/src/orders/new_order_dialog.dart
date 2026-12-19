@@ -6,7 +6,11 @@ library;
 
 import 'package:collection/collection.dart';
 import 'package:dashboard_api/dashboard_api.dart'
-    show CreateProductionOrderRequest, ProductionBom, ProductionProduct;
+    show
+        BranchStockRow,
+        CreateProductionOrderRequest,
+        ProductionBom,
+        ProductionProduct;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
@@ -130,7 +134,6 @@ class NewOrderDialog extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(tProvider);
-    final f = ref.watch(formatProvider);
     final c = context.madarColors;
     final key = (branchId: place.branchId, product: productId, today: today);
     final form = ref.watch(newOrderFormProvider(key));
@@ -163,8 +166,9 @@ class NewOrderDialog extends ConsumerWidget {
           );
     final bom = bomAsync?.value?.firstWhereOrNull((b) => b.isActive);
     final stock = ref.watch(factoryStockProvider(place.branchId)).value;
-    final onHand = {
-      for (final s in stock ?? const []) s.orgIngredientId: s.onHand,
+    final onHand = <String, double>{
+      for (final s in stock ?? const <BranchStockRow>[])
+        s.orgIngredientId: s.onHand,
     };
     final valid = product != null && hasBom && qty != null && qty > 0;
     final scaled = bom != null && qty != null && qty > 0
