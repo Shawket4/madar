@@ -11,7 +11,7 @@ Name | Type | Description | Notes
 **order_status** | **String** |  | 
 **refundable_remaining** | **i64** |  | 
 **refunds** | [**Vec<models::RefundFull>**](RefundFull.md) |  | 
-**total_amount** | **i32** |  | 
+**total_amount** | **i64** |  | 
 
 [[Back to Model list]](../README.md#documentation-for-models) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to README]](../README.md)
 

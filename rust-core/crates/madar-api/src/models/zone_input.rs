@@ -16,7 +16,7 @@ pub struct ZoneInput {
     #[serde(rename = "branch_id")]
     pub branch_id: uuid::Uuid,
     #[serde(rename = "fee")]
-    pub fee: i32,
+    pub fee: i64,
     #[serde(rename = "is_active", skip_serializing_if = "Option::is_none")]
     pub is_active: Option<bool>,
     #[serde(rename = "max_road_distance_meters")]
@@ -30,7 +30,7 @@ pub struct ZoneInput {
 impl ZoneInput {
     pub fn new(
         branch_id: uuid::Uuid,
-        fee: i32,
+        fee: i64,
         max_road_distance_meters: i32,
         name: String,
     ) -> ZoneInput {

@@ -18,14 +18,14 @@ pub struct TillReconciliationLine {
     #[serde(rename = "changed_after_close")]
     pub changed_after_close: bool,
     #[serde(rename = "current_system_total")]
-    pub current_system_total: i32,
+    pub current_system_total: i64,
     #[serde(
         rename = "declared_amount",
         default,
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub declared_amount: Option<Option<i32>>,
+    pub declared_amount: Option<Option<i64>>,
     #[serde(rename = "is_cash")]
     pub is_cash: bool,
     #[serde(rename = "method")]
@@ -59,20 +59,20 @@ pub struct TillReconciliationLine {
     #[serde(rename = "status")]
     pub status: String,
     #[serde(rename = "system_total")]
-    pub system_total: i32,
+    pub system_total: i64,
 }
 
 impl TillReconciliationLine {
     /// One stored reconciliation line (§2.1).
     pub fn new(
         changed_after_close: bool,
-        current_system_total: i32,
+        current_system_total: i64,
         is_cash: bool,
         method: String,
         order_count: i32,
         reconciled_at: String,
         status: String,
-        system_total: i32,
+        system_total: i64,
     ) -> TillReconciliationLine {
         TillReconciliationLine {
             changed_after_close,

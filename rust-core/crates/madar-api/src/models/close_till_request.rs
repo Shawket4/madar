@@ -28,7 +28,7 @@ pub struct CloseTillRequest {
     )]
     pub closed_at: Option<Option<String>>,
     #[serde(rename = "closing_cash_declared")]
-    pub closing_cash_declared: i32,
+    pub closing_cash_declared: i64,
     #[serde(
         rename = "device_id",
         default,
@@ -50,7 +50,7 @@ pub struct CloseTillRequest {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub held_orders_left_open_total: Option<Option<i32>>,
+    pub held_orders_left_open_total: Option<Option<i64>>,
     /// Absent (old clients) → every used method is stored `unreviewed`.
     #[serde(
         rename = "reconciliation",
@@ -62,7 +62,7 @@ pub struct CloseTillRequest {
 }
 
 impl CloseTillRequest {
-    pub fn new(closing_cash_declared: i32) -> CloseTillRequest {
+    pub fn new(closing_cash_declared: i64) -> CloseTillRequest {
         CloseTillRequest {
             cash_note: None,
             closed_at: None,

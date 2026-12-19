@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PaymentSplitInput {
     #[serde(rename = "amount")]
-    pub amount: i32,
+    pub amount: i64,
     #[serde(rename = "method")]
     pub method: String,
     #[serde(
@@ -27,7 +27,7 @@ pub struct PaymentSplitInput {
 }
 
 impl PaymentSplitInput {
-    pub fn new(amount: i32, method: String) -> PaymentSplitInput {
+    pub fn new(amount: i64, method: String) -> PaymentSplitInput {
         PaymentSplitInput {
             amount,
             method,

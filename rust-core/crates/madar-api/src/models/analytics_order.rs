@@ -21,9 +21,9 @@ pub struct AnalyticsOrder {
     pub created_at: String,
     /// Delivery fee charged on this order, `0` for anything but delivery. Not part of `total_amount` or any total; here so `payments` can be reconciled.
     #[serde(rename = "delivery_fee")]
-    pub delivery_fee: i32,
+    pub delivery_fee: i64,
     #[serde(rename = "discount_amount")]
-    pub discount_amount: i32,
+    pub discount_amount: i64,
     #[serde(rename = "order_id")]
     pub order_id: uuid::Uuid,
     /// Per-shift sequence number shown on the POS.
@@ -45,17 +45,17 @@ pub struct AnalyticsOrder {
     pub payments: Vec<models::AnalyticsPayment>,
     /// The service charge added to this order, `0` where the branch charges none. This was a hard-coded `0` for every order — the field was published as if it meant something while a service charge did not exist. It does now, and this is it.
     #[serde(rename = "service_charge")]
-    pub service_charge: i32,
+    pub service_charge: i64,
     #[serde(rename = "status")]
     pub status: String,
     /// Piastres. Sum of the line items before discount. On a branch whose prices include tax this already contains the tax.
     #[serde(rename = "subtotal")]
-    pub subtotal: i32,
+    pub subtotal: i64,
     #[serde(rename = "tax_amount")]
-    pub tax_amount: i32,
+    pub tax_amount: i64,
     /// The order's own value: `subtotal - discount_amount + service_charge`, plus `tax_amount` where tax is added on top of the prices (where prices include tax it is already inside `subtotal`). This is what the customer was charged less any delivery fee. Tips are not part of it.  It used to be computed as `subtotal - discount + service_charge + tax` on every order, which counted the tax twice on a tax-inclusive branch.
     #[serde(rename = "total_amount")]
-    pub total_amount: i32,
+    pub total_amount: i64,
 }
 
 impl AnalyticsOrder {
@@ -63,17 +63,17 @@ impl AnalyticsOrder {
     pub fn new(
         business_date: String,
         created_at: String,
-        delivery_fee: i32,
-        discount_amount: i32,
+        delivery_fee: i64,
+        discount_amount: i64,
         order_id: uuid::Uuid,
         order_number: i32,
         payment_method: String,
         payments: Vec<models::AnalyticsPayment>,
-        service_charge: i32,
+        service_charge: i64,
         status: String,
-        subtotal: i32,
-        tax_amount: i32,
-        total_amount: i32,
+        subtotal: i64,
+        tax_amount: i64,
+        total_amount: i64,
     ) -> AnalyticsOrder {
         AnalyticsOrder {
             business_date,

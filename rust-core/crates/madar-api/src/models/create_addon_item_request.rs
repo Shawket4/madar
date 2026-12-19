@@ -16,7 +16,7 @@ pub struct CreateAddonItemRequest {
     #[serde(rename = "addon_type")]
     pub addon_type: String,
     #[serde(rename = "default_price")]
-    pub default_price: i32,
+    pub default_price: i64,
     #[serde(rename = "name")]
     pub name: String,
     #[serde(
@@ -33,7 +33,7 @@ pub struct CreateAddonItemRequest {
 impl CreateAddonItemRequest {
     pub fn new(
         addon_type: String,
-        default_price: i32,
+        default_price: i64,
         name: String,
         org_id: uuid::Uuid,
     ) -> CreateAddonItemRequest {

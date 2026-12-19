@@ -19,7 +19,7 @@ pub struct SettleOpenTicketRequest {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub amount_tendered: Option<Option<i32>>,
+    pub amount_tendered: Option<Option<i64>>,
     /// What the till handed back. Recorded as the drawer saw it, like a counter sale's; absent, it is derived from `amount_tendered` and the server's total.
     #[serde(
         rename = "change_given",
@@ -27,7 +27,7 @@ pub struct SettleOpenTicketRequest {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub change_given: Option<Option<i32>>,
+    pub change_given: Option<Option<i64>>,
     /// The customer this sale belongs to, when the cashier attached one at settle. Same rules as `customer_id` on an order (needs `customers.attach`; merged ids resolve; unknown ids are ignored). Absent, the sale takes the bill's own customer, if it has one.
     #[serde(
         rename = "customer_id",
@@ -43,7 +43,7 @@ pub struct SettleOpenTicketRequest {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub discount_amount: Option<Option<i32>>,
+    pub discount_amount: Option<Option<i64>>,
     /// Who put the discount on the bill. Read on replay (live, it is the cashier holding the token). Additive.
     #[serde(
         rename = "discount_applied_by",
@@ -178,7 +178,7 @@ pub struct SettleOpenTicketRequest {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub tip_amount: Option<Option<i32>>,
+    pub tip_amount: Option<Option<i64>>,
     #[serde(
         rename = "tip_payment_method",
         default,
@@ -193,7 +193,7 @@ pub struct SettleOpenTicketRequest {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub total_amount: Option<Option<i32>>,
+    pub total_amount: Option<Option<i64>>,
     /// Remove the service charge from this bill. Only someone whose effective permissions include `orders:waive_service` may send `true`; anyone else is refused, live or replayed. The order records who and when. Absent (every build before 0.7.2) means the charge stands.
     #[serde(
         rename = "waive_service_charge",

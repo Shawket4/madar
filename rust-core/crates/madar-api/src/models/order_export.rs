@@ -19,7 +19,7 @@ pub struct OrderExport {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub amount_tendered: Option<Option<i32>>,
+    pub amount_tendered: Option<Option<i64>>,
     #[serde(rename = "branch_id")]
     pub branch_id: uuid::Uuid,
     #[serde(
@@ -28,7 +28,7 @@ pub struct OrderExport {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub change_given: Option<Option<i32>>,
+    pub change_given: Option<Option<i64>>,
     #[serde(rename = "created_at")]
     pub created_at: String,
     /// The customer this sale belongs to (design §2.5) — the same id the sync feed's order row carries. `customer_name` beside it is the snapshot of what was typed or printed; this is who it was. A soft reference: `None` for a walk-in, and it may name a customer since merged (resolve through `GET /customers/{id}`) or erased.
@@ -56,7 +56,7 @@ pub struct OrderExport {
     pub delivery_channel: Option<Option<String>>,
     /// Delivery charge in piastres, shown separately from the item subtotal. Always 0 for dine-in orders; for delivery orders `total_amount == subtotal + tax_amount + delivery_fee` (minus discount).
     #[serde(rename = "delivery_fee")]
-    pub delivery_fee: i32,
+    pub delivery_fee: i64,
     /// Customer location of the linked delivery order, so clients can link out to a map (e.g. Google Maps) without a per-order detail fetch. `null` for dine-in orders or delivery orders without captured coordinates.
     #[serde(
         rename = "delivery_lat",
@@ -97,7 +97,7 @@ pub struct OrderExport {
     )]
     pub device_id: Option<Option<uuid::Uuid>>,
     #[serde(rename = "discount_amount")]
-    pub discount_amount: i32,
+    pub discount_amount: i64,
     /// Who applied the discount. Additive.
     #[serde(
         rename = "discount_applied_by",
@@ -235,7 +235,7 @@ pub struct OrderExport {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub price_expected_total: Option<Option<i32>>,
+    pub price_expected_total: Option<Option<i64>>,
     /// This sale was rung against a catalogue that has since moved: a line was charged at a price the menu no longer says, or the item was disabled at this branch. Both mean a till that was OFFLINE when something changed — a live sale is priced by the server and cannot deviate.  Recorded, never rejected: the money already changed hands. It is here so the POS and the dashboard can SHOW it, which is the whole point of flagging something.
     #[serde(rename = "price_flagged", skip_serializing_if = "Option::is_none")]
     pub price_flagged: Option<bool>,
@@ -260,7 +260,7 @@ pub struct OrderExport {
         rename = "service_charge_amount",
         skip_serializing_if = "Option::is_none"
     )]
-    pub service_charge_amount: Option<i32>,
+    pub service_charge_amount: Option<i64>,
     /// The service charge rate the bill was priced under (a fraction); `0` on a takeaway, a delivery, or a bill whose charge was waived. Additive.
     #[serde(
         rename = "service_charge_rate_applied",
@@ -284,7 +284,7 @@ pub struct OrderExport {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub service_charge_waived_amount: Option<Option<i32>>,
+    pub service_charge_waived_amount: Option<Option<i64>>,
     /// When the service charge was removed. Additive.
     #[serde(
         rename = "service_charge_waived_at",
@@ -348,9 +348,9 @@ pub struct OrderExport {
     #[serde(rename = "status")]
     pub status: String,
     #[serde(rename = "subtotal")]
-    pub subtotal: i32,
+    pub subtotal: i64,
     #[serde(rename = "tax_amount")]
-    pub tax_amount: i32,
+    pub tax_amount: i64,
     /// Whether this bill's prices included tax, as it was priced. A receipt says \"Prices include VAT\" when true. `null` on a read that does not resolve it. Additive.
     #[serde(
         rename = "tax_inclusive",
@@ -387,7 +387,7 @@ pub struct OrderExport {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub tip_amount: Option<Option<i32>>,
+    pub tip_amount: Option<Option<i64>>,
     #[serde(
         rename = "tip_payment_method",
         default,
@@ -396,7 +396,7 @@ pub struct OrderExport {
     )]
     pub tip_payment_method: Option<Option<String>>,
     #[serde(rename = "total_amount")]
-    pub total_amount: i32,
+    pub total_amount: i64,
     /// `server` | `lan` | `unverified` — the till's verification as the ringing device knew it; `null` when not recorded.
     #[serde(
         rename = "verification",
@@ -458,8 +458,8 @@ impl OrderExport {
     pub fn new(
         branch_id: uuid::Uuid,
         created_at: String,
-        delivery_fee: i32,
-        discount_amount: i32,
+        delivery_fee: i64,
+        discount_amount: i64,
         discount_value: i64,
         id: uuid::Uuid,
         order_number: i32,
@@ -468,12 +468,12 @@ impl OrderExport {
         payment_method: String,
         shift_id: uuid::Uuid,
         status: String,
-        subtotal: i32,
-        tax_amount: i32,
+        subtotal: i64,
+        tax_amount: i64,
         teller_id: uuid::Uuid,
         teller_name: String,
         till_id: uuid::Uuid,
-        total_amount: i32,
+        total_amount: i64,
         items: Vec<models::OrderItemFull>,
         payments: Vec<models::OrderPayment>,
     ) -> OrderExport {

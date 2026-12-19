@@ -60,7 +60,7 @@ pub struct Combo {
     pub name_translations: serde_json::Value,
     /// P, piastres (the catalogue price; branch prices live in `/menu/pricing`).
     #[serde(rename = "price")]
-    pub price: i32,
+    pub price: i64,
     #[serde(rename = "slots")]
     pub slots: Vec<models::ComboSlot>,
     #[serde(rename = "updated_at")]
@@ -82,7 +82,7 @@ impl Combo {
         kind: String,
         name: String,
         name_translations: serde_json::Value,
-        price: i32,
+        price: i64,
         slots: Vec<models::ComboSlot>,
         updated_at: String,
         windows: Vec<models::SaleWindow>,

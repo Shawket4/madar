@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct MenuItem {
     #[serde(rename = "base_price")]
-    pub base_price: i32,
+    pub base_price: i64,
     #[serde(
         rename = "category_id",
         default,
@@ -81,7 +81,7 @@ pub struct MenuItem {
 
 impl MenuItem {
     pub fn new(
-        base_price: i32,
+        base_price: i64,
         created_at: String,
         description_translations: serde_json::Value,
         id: uuid::Uuid,

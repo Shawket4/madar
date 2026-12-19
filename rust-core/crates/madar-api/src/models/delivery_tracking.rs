@@ -58,7 +58,7 @@ pub struct DeliveryTracking {
     )]
     pub delivered_at: Option<Option<String>>,
     #[serde(rename = "delivery_fee")]
-    pub delivery_fee: i32,
+    pub delivery_fee: i64,
     #[serde(
         rename = "delivery_ref",
         default,
@@ -67,7 +67,7 @@ pub struct DeliveryTracking {
     )]
     pub delivery_ref: Option<Option<String>>,
     #[serde(rename = "discount_amount")]
-    pub discount_amount: i32,
+    pub discount_amount: i64,
     /// Branch base prep time + the teller's per-order addition (minutes).
     #[serde(rename = "estimated_prep_minutes")]
     pub estimated_prep_minutes: i32,
@@ -127,10 +127,10 @@ pub struct DeliveryTracking {
     #[serde(rename = "status")]
     pub status: String,
     #[serde(rename = "subtotal")]
-    pub subtotal: i32,
+    pub subtotal: i64,
     /// The tax line, frozen at intake. Inside `total` when `tax_inclusive` (render \"includes VAT\"), added to it otherwise (render a tax line).
     #[serde(rename = "tax_amount")]
-    pub tax_amount: i32,
+    pub tax_amount: i64,
     #[serde(rename = "tax_inclusive")]
     pub tax_inclusive: bool,
     #[serde(rename = "tax_rate_applied")]
@@ -139,7 +139,7 @@ pub struct DeliveryTracking {
     #[serde(rename = "timezone")]
     pub timezone: String,
     #[serde(rename = "total")]
-    pub total: i32,
+    pub total: i64,
     #[serde(
         rename = "unit_number",
         default,
@@ -156,18 +156,18 @@ impl DeliveryTracking {
         channel: String,
         created_at: String,
         customer_name: String,
-        delivery_fee: i32,
-        discount_amount: i32,
+        delivery_fee: i64,
+        discount_amount: i64,
         estimated_prep_minutes: i32,
         id: uuid::Uuid,
         org_id: uuid::Uuid,
         status: String,
-        subtotal: i32,
-        tax_amount: i32,
+        subtotal: i64,
+        tax_amount: i64,
         tax_inclusive: bool,
         tax_rate_applied: f64,
         timezone: String,
-        total: i32,
+        total: i64,
     ) -> DeliveryTracking {
         DeliveryTracking {
             address_line: None,

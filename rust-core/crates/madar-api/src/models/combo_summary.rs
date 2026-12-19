@@ -49,7 +49,7 @@ pub struct ComboSummary {
     #[serde(rename = "name_translations")]
     pub name_translations: serde_json::Value,
     #[serde(rename = "price")]
-    pub price: i32,
+    pub price: i64,
     #[serde(rename = "slot_count")]
     pub slot_count: i64,
     #[serde(rename = "warning_count")]
@@ -67,7 +67,7 @@ impl ComboSummary {
         is_fixed: bool,
         name: String,
         name_translations: serde_json::Value,
-        price: i32,
+        price: i64,
         slot_count: i64,
         warning_count: i64,
         window_count: i64,

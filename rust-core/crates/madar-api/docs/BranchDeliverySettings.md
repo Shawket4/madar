@@ -9,7 +9,7 @@ Name | Type | Description | Notes
 **in_mall_close_time** | Option<**String**> |  | [optional]
 **in_mall_discount_id** | Option<**uuid::Uuid**> | Optional discount applied to each channel's item subtotal (reuses the org `discounts` table). Frozen onto the order at intake. `null` = none. | [optional]
 **in_mall_enabled** | **bool** |  | 
-**in_mall_fee** | **i32** |  | 
+**in_mall_fee** | **i64** |  | 
 **in_mall_open_time** | Option<**String**> |  | [optional]
 **in_mall_override** | **String** |  | 
 **in_mall_require_location** | **bool** | When false, in-mall orders may be placed without a device GPS location (\"confirm you're at the branch\"). Shop/company + floor + unit are always required regardless. Default true. | 
@@ -23,14 +23,14 @@ Name | Type | Description | Notes
 **pickup_close_time** | Option<**String**> |  | [optional]
 **pickup_discount_id** | Option<**uuid::Uuid**> |  | [optional]
 **pickup_enabled** | **bool** |  | 
-**pickup_fee** | **i32** |  | 
+**pickup_fee** | **i64** |  | 
 **pickup_open_time** | Option<**String**> |  | [optional]
 **pickup_override** | **String** |  | 
 **prep_time_minutes** | **i32** |  | 
 **umbrella_close_time** | Option<**String**> |  | [optional]
 **umbrella_discount_id** | Option<**uuid::Uuid**> |  | [optional]
 **umbrella_enabled** | **bool** |  | 
-**umbrella_fee** | **i32** | Flat per-branch fees (piastres). Pickup defaults to free. | 
+**umbrella_fee** | **i64** | Flat per-branch fees (piastres). Pickup defaults to free. | 
 **umbrella_open_time** | Option<**String**> |  | [optional]
 **umbrella_override** | **String** |  | 
 

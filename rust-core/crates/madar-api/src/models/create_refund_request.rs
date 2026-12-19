@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 pub struct CreateRefundRequest {
     /// Minor units, > 0. Together with every refund already on the order it may not exceed `orders.total_amount`.
     #[serde(rename = "amount")]
-    pub amount: i32,
+    pub amount: i64,
     /// Client-minted idempotency key. A retried request or a replayed offline queue carrying the same key gets the original refund back instead of handing the money out again.
     #[serde(
         rename = "client_ref",
@@ -78,7 +78,7 @@ pub struct CreateRefundRequest {
 
 impl CreateRefundRequest {
     pub fn new(
-        amount: i32,
+        amount: i64,
         method: String,
         order_id: uuid::Uuid,
         reason: models::RefundReason,

@@ -4,7 +4,7 @@
 
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
-**basis_piastres** | Option<**i32**> | Piastres the rule was applied to (earns only). | [optional]
+**basis_piastres** | Option<**i64**> | Piastres the rule was applied to (earns only). | [optional]
 **branch_id** | **uuid::Uuid** |  | 
 **branch_name** | Option<**String**> |  | [optional]
 **created_at** | **String** |  | 

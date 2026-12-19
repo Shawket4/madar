@@ -41,7 +41,7 @@ pub struct ComboEconomicsRequest {
     pub name_translations: Option<serde_json::Value>,
     /// P, piastres: the combo's `one_size` price (its `base_price`).
     #[serde(rename = "price")]
-    pub price: i32,
+    pub price: i64,
     #[serde(rename = "slots")]
     pub slots: Vec<models::ComboSlotWrite>,
     #[serde(rename = "windows", skip_serializing_if = "Option::is_none")]
@@ -59,7 +59,7 @@ impl ComboEconomicsRequest {
     /// `POST /combos/economics`: a draft, priced for a branch (or the org).
     pub fn new(
         name: String,
-        price: i32,
+        price: i64,
         slots: Vec<models::ComboSlotWrite>,
     ) -> ComboEconomicsRequest {
         ComboEconomicsRequest {

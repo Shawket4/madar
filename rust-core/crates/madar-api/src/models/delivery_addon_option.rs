@@ -24,7 +24,7 @@ pub struct DeliveryAddonOption {
     pub name_translations: serde_json::Value,
     /// Channel-effective surcharge (piastres). Always present (resolved here).
     #[serde(rename = "price")]
-    pub price: i32,
+    pub price: i64,
     /// `milk_type` | `coffee_type` | `extra` — the option's category.
     #[serde(rename = "type")]
     pub r#type: String,
@@ -37,7 +37,7 @@ impl DeliveryAddonOption {
         is_available: bool,
         name: String,
         name_translations: serde_json::Value,
-        price: i32,
+        price: i64,
         r#type: String,
     ) -> DeliveryAddonOption {
         DeliveryAddonOption {

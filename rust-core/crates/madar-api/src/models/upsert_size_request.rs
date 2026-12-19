@@ -16,11 +16,11 @@ pub struct UpsertSizeRequest {
     #[serde(rename = "label")]
     pub label: String,
     #[serde(rename = "price_override")]
-    pub price_override: i32,
+    pub price_override: i64,
 }
 
 impl UpsertSizeRequest {
-    pub fn new(label: String, price_override: i32) -> UpsertSizeRequest {
+    pub fn new(label: String, price_override: i64) -> UpsertSizeRequest {
         UpsertSizeRequest {
             label,
             price_override,

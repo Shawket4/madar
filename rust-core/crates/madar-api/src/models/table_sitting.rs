@@ -86,7 +86,7 @@ pub struct TableSitting {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub total_amount: Option<Option<i32>>,
+    pub total_amount: Option<Option<i64>>,
 }
 
 impl TableSitting {

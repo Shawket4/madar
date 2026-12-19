@@ -4,7 +4,7 @@
 
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
-**amount** | **i32** |  | 
+**amount** | **i64** |  | 
 **id** | **uuid::Uuid** |  | 
 **item_name** | **String** | `order_items.item_name`, so a receipt reprint names the dish without a second lookup. | 
 **order_item_id** | **uuid::Uuid** |  | 

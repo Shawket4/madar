@@ -28,7 +28,7 @@ pub struct OrderItemAddon {
     )]
     pub line_cost: Option<Option<i64>>,
     #[serde(rename = "line_total")]
-    pub line_total: i32,
+    pub line_total: i64,
     #[serde(rename = "name_translations")]
     pub name_translations: serde_json::Value,
     #[serde(rename = "order_item_id")]
@@ -37,9 +37,9 @@ pub struct OrderItemAddon {
     pub quantity: i32,
     /// The part of a staff drink's comp this pick absorbed (whole line), already taken off `line_total`. 0 everywhere else.
     #[serde(rename = "staff_comp_minor", skip_serializing_if = "Option::is_none")]
-    pub staff_comp_minor: Option<i32>,
+    pub staff_comp_minor: Option<i64>,
     #[serde(rename = "unit_price")]
-    pub unit_price: i32,
+    pub unit_price: i64,
 }
 
 impl OrderItemAddon {
@@ -47,11 +47,11 @@ impl OrderItemAddon {
         addon_item_id: uuid::Uuid,
         addon_name: String,
         id: uuid::Uuid,
-        line_total: i32,
+        line_total: i64,
         name_translations: serde_json::Value,
         order_item_id: uuid::Uuid,
         quantity: i32,
-        unit_price: i32,
+        unit_price: i64,
     ) -> OrderItemAddon {
         OrderItemAddon {
             addon_item_id,

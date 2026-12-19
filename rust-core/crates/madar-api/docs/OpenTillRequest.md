@@ -8,7 +8,7 @@ Name | Type | Description | Notes
 **edit_reason** | Option<**String**> |  | [optional]
 **id** | Option<**uuid::Uuid**> |  | [optional]
 **opened_at** | Option<**String**> |  | [optional]
-**opening_cash** | **i32** |  | 
+**opening_cash** | **i64** |  | 
 **opening_cash_edited** | Option<**bool**> | Ignored. The server decides whether the opening was an edit, from its own expected carryover — a stale device computes this against a figure that has since moved on. Kept so older tablets keep parsing. | [optional]
 **verification** | Option<[**models::TillVerification**](TillVerification.md)> | Ignored on the live route (live writes `server`). | [optional]
 

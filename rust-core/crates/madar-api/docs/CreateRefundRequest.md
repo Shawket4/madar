@@ -4,7 +4,7 @@
 
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
-**amount** | **i32** | Minor units, > 0. Together with every refund already on the order it may not exceed `orders.total_amount`. | 
+**amount** | **i64** | Minor units, > 0. Together with every refund already on the order it may not exceed `orders.total_amount`. | 
 **client_ref** | Option<**uuid::Uuid**> | Client-minted idempotency key. A retried request or a replayed offline queue carrying the same key gets the original refund back instead of handing the money out again. | [optional]
 **device_id** | Option<**uuid::Uuid**> | The device issuing the refund (else the `X-Madar-Device` header). | [optional]
 **issued_at** | Option<**String**> | When the refund was issued. Omit for live requests — the server stamps `now()`. An offline till sends the real time; future values are rejected. | [optional]

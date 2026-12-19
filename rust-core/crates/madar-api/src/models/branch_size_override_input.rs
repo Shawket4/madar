@@ -14,13 +14,13 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct BranchSizeOverrideInput {
     #[serde(rename = "price_override")]
-    pub price_override: i32,
+    pub price_override: i64,
     #[serde(rename = "size_label")]
     pub size_label: String,
 }
 
 impl BranchSizeOverrideInput {
-    pub fn new(price_override: i32, size_label: String) -> BranchSizeOverrideInput {
+    pub fn new(price_override: i64, size_label: String) -> BranchSizeOverrideInput {
         BranchSizeOverrideInput {
             price_override,
             size_label,

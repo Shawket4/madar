@@ -18,7 +18,7 @@ pub struct OrderDeal {
     pub deal_rule_id: uuid::Uuid,
     /// What came off the lines (the till's figure on a replay).
     #[serde(rename = "discount")]
-    pub discount: i32,
+    pub discount: i64,
     /// The server's verdict; equals `discount` live; `null` when not computable.
     #[serde(
         rename = "discount_server",
@@ -26,7 +26,7 @@ pub struct OrderDeal {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub discount_server: Option<Option<i32>>,
+    pub discount_server: Option<Option<i64>>,
     #[serde(rename = "id")]
     pub id: uuid::Uuid,
     #[serde(rename = "lines")]
@@ -43,7 +43,7 @@ impl OrderDeal {
     /// An applied deal as stored: `OrderFull.deals[]`.
     pub fn new(
         deal_rule_id: uuid::Uuid,
-        discount: i32,
+        discount: i64,
         id: uuid::Uuid,
         lines: Vec<models::OrderDealLine>,
         name: String,

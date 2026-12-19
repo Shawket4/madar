@@ -16,17 +16,17 @@ use serde::{Deserialize, Serialize};
 pub struct PublicComboSize {
     /// What picking it adds inside the combo (the owner's surcharge, else the difference over the included size, floored at 0; 0 for the included size).
     #[serde(rename = "extra")]
-    pub extra: i32,
+    pub extra: i64,
     #[serde(rename = "label")]
     pub label: String,
     /// Its normal channel price.
     #[serde(rename = "price")]
-    pub price: i32,
+    pub price: i64,
 }
 
 impl PublicComboSize {
     /// A size of a public combo choice.
-    pub fn new(extra: i32, label: String, price: i32) -> PublicComboSize {
+    pub fn new(extra: i64, label: String, price: i64) -> PublicComboSize {
         PublicComboSize {
             extra,
             label,

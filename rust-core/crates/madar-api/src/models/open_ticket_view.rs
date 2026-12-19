@@ -121,7 +121,7 @@ pub struct OpenTicketView {
     #[serde(rename = "status")]
     pub status: String,
     #[serde(rename = "subtotal")]
-    pub subtotal: i32,
+    pub subtotal: i64,
     #[serde(
         rename = "table_id",
         default,
@@ -176,7 +176,7 @@ impl OpenTicketView {
         opened_at: String,
         opened_by: uuid::Uuid,
         status: String,
-        subtotal: i32,
+        subtotal: i64,
     ) -> OpenTicketView {
         OpenTicketView {
             bill: None,

@@ -31,7 +31,7 @@ Name | Type | Description | Notes
 **serve_pick_effective** | Option<[**models::ServePick**](ServePick.md)> | The rule that applies here: the branch's own, else the organisation's. Additive. | [optional]
 **service_charge_rate** | Option<**f64**> |  | [optional]
 **service_charge_taxable** | Option<**bool**> |  | [optional]
-**standard_float** | Option<**u32**> | The drawer's standard opening float in minor units; drives the till report's `standard_float` / `suggested_safe_drop`. `null` = none set. | [optional]
+**standard_float** | Option<**u64**> | The drawer's standard opening float in minor units; drives the till report's `standard_float` / `suggested_safe_drop`. `null` = none set. | [optional]
 **tax_inclusive** | Option<**bool**> |  | [optional]
 **tax_rate** | Option<**f64**> | Tax policy OVERRIDES. `null` means inherit the organisation's setting — which is not the same as `0`. An org that changes its rate still moves every branch that never asked to differ; a branch that genuinely charges no tax says so with an explicit `0`. | [optional]
 **timezone** | **String** | Effective IANA timezone name for this branch, resolved as `branch.timezone → org.timezone → Africa/Cairo`. Always present; clients should format all of this branch's timestamps in this zone. | 

@@ -26,7 +26,7 @@ pub struct BranchMenuOverrideInput {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub price_override: Option<Option<i32>>,
+    pub price_override: Option<Option<i64>>,
     /// Per-size branch prices. `null`/omitted → leave existing size overrides untouched; a list → REPLACE the item's size overrides with exactly that set (empty clears them).
     #[serde(
         rename = "sizes",

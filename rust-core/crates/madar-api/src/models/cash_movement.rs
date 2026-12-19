@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct CashMovement {
     #[serde(rename = "amount")]
-    pub amount: i32,
+    pub amount: i64,
     #[serde(
         rename = "client_ref",
         default,
@@ -81,7 +81,7 @@ pub struct CashMovement {
 
 impl CashMovement {
     pub fn new(
-        amount: i32,
+        amount: i64,
         created_at: String,
         id: uuid::Uuid,
         kind: String,

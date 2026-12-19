@@ -10,7 +10,7 @@ Name | Type | Description | Notes
 **menu_item_id** | Option<**uuid::Uuid**> |  | [optional]
 **size_surcharges** | Option<[**Vec<models::SizeSurcharge>**](SizeSurcharge.md)> |  | [optional]
 **sort** | Option<**i32**> |  | [optional]
-**surcharge** | Option<**i32**> | Per pick unit, piastres (C9 \"per-choice surcharge\"). | [optional]
+**surcharge** | Option<**i64**> | Per pick unit, piastres (C9 \"per-choice surcharge\"). | [optional]
 
 [[Back to Model list]](../README.md#documentation-for-models) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to README]](../README.md)
 

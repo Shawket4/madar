@@ -35,7 +35,7 @@ pub struct CreateOptionRequest {
     )]
     pub name_translations: Option<Option<serde_json::Value>>,
     #[serde(rename = "price")]
-    pub price: i32,
+    pub price: i64,
     /// The ingredient this option takes out of the drink (same org).
     #[serde(
         rename = "removes_ingredient_id",
@@ -54,7 +54,7 @@ pub struct CreateOptionRequest {
 }
 
 impl CreateOptionRequest {
-    pub fn new(name: String, price: i32) -> CreateOptionRequest {
+    pub fn new(name: String, price: i64) -> CreateOptionRequest {
         CreateOptionRequest {
             client_ref: None,
             is_active: None,

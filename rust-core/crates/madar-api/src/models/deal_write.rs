@@ -63,7 +63,7 @@ pub struct DealWrite {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub price: Option<Option<i32>>,
+    pub price: Option<Option<i64>>,
     /// N (n_for_price, 2–20) or the \"buy\" count (buy_get, 1–20).
     #[serde(rename = "qty")]
     pub qty: i32,

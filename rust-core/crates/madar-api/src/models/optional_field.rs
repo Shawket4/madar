@@ -47,7 +47,7 @@ pub struct OptionalField {
     )]
     pub org_ingredient_id: Option<Option<uuid::Uuid>>,
     #[serde(rename = "price")]
-    pub price: i32,
+    pub price: i64,
     #[serde(
         rename = "quantity_used",
         default,
@@ -74,7 +74,7 @@ impl OptionalField {
         menu_item_id: uuid::Uuid,
         name: String,
         name_translations: serde_json::Value,
-        price: i32,
+        price: i64,
         updated_at: String,
     ) -> OptionalField {
         OptionalField {

@@ -6,7 +6,7 @@ Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **allowance_at_record** | Option<**i32**> | What the DEVICE believed the pool stood at. Kept for the owner to compare against what the server recomputed; never trusted. | [optional]
 **branch_id** | **uuid::Uuid** |  | 
-**cost_minor** | Option<**i32**> |  | [optional]
+**cost_minor** | Option<**i64**> |  | [optional]
 **device_id** | Option<**uuid::Uuid**> |  | [optional]
 **id** | **uuid::Uuid** | Client-minted, and the idempotency key: replaying the same drink twice is the same row, not a second one off the allowance. | 
 **item_name** | Option<**String**> | Frozen at the till, so a later rename never rewrites history. | [optional]

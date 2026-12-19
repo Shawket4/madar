@@ -10,7 +10,7 @@ Name | Type | Description | Notes
 **id** | **uuid::Uuid** |  | 
 **is_active** | **bool** |  | 
 **label** | **String** |  | 
-**price** | **i32** |  | 
+**price** | **i64** |  | 
 **recipe** | [**Vec<models::RecipeLineOut>**](RecipeLineOut.md) |  | 
 **sort** | **i32** |  | 
 

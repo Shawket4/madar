@@ -23,11 +23,11 @@ pub struct ShiftPreFill {
     )]
     pub open_shift: Option<Option<Box<models::Shift>>>,
     #[serde(rename = "suggested_opening_cash")]
-    pub suggested_opening_cash: i32,
+    pub suggested_opening_cash: i64,
 }
 
 impl ShiftPreFill {
-    pub fn new(has_open_shift: bool, suggested_opening_cash: i32) -> ShiftPreFill {
+    pub fn new(has_open_shift: bool, suggested_opening_cash: i64) -> ShiftPreFill {
         ShiftPreFill {
             has_open_shift,
             open_shift: None,

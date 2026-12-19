@@ -13,7 +13,7 @@ Name | Type | Description | Notes
 **name** | **String** |  | 
 **name_translations** | **serde_json::Value** |  | 
 **org_ingredient_id** | Option<**uuid::Uuid**> |  | [optional]
-**price** | **i32** |  | 
+**price** | **i64** |  | 
 **quantity_used** | Option<**f64**> |  | [optional]
 **size_label** | Option<**String**> |  | [optional]
 **updated_at** | **String** |  | 

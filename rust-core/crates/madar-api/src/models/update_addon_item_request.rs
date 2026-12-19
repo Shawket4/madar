@@ -26,7 +26,7 @@ pub struct UpdateAddonItemRequest {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub default_price: Option<Option<i32>>,
+    pub default_price: Option<Option<i64>>,
     #[serde(
         rename = "is_active",
         default,

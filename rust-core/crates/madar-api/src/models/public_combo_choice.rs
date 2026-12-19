@@ -19,7 +19,7 @@ pub struct PublicComboChoice {
     pub available: Option<bool>,
     /// The included size's channel price (what the split weighs it by).
     #[serde(rename = "base_price")]
-    pub base_price: i32,
+    pub base_price: i64,
     #[serde(
         rename = "image_url",
         default,
@@ -39,19 +39,19 @@ pub struct PublicComboChoice {
     pub sizes: Vec<models::PublicComboSize>,
     /// The choice's own surcharge, per pick unit.
     #[serde(rename = "surcharge")]
-    pub surcharge: i32,
+    pub surcharge: i64,
 }
 
 impl PublicComboChoice {
     /// One concrete item a public combo slot offers (categories expanded to the category's active items), with whether this channel and branch sell it now.
     pub fn new(
-        base_price: i32,
+        base_price: i64,
         included_size_label: String,
         menu_item_id: uuid::Uuid,
         name: String,
         name_translations: serde_json::Value,
         sizes: Vec<models::PublicComboSize>,
-        surcharge: i32,
+        surcharge: i64,
     ) -> PublicComboChoice {
         PublicComboChoice {
             available: None,

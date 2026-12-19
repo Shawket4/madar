@@ -24,7 +24,7 @@ Name | Type | Description | Notes
 **ready_at** | Option<**String**> | The last moment the kitchen had the whole ticket plated. History for the timing reports; `ready` is the live fact. | [optional]
 **settled_at** | Option<**String**> |  | [optional]
 **status** | **String** | The bill: `open`, `settled` or `voided`. Never `ready` — see [`Self::ready`]. | 
-**subtotal** | **i32** |  | 
+**subtotal** | **i64** |  | 
 **table_id** | Option<**uuid::Uuid**> |  | [optional]
 **ticket_ref** | Option<**String**> |  | [optional]
 **timezone** | Option<**String**> | The branch's effective IANA timezone (see `crate::tz`) — the zone this ticket's times are shown in. Additive. | [optional]

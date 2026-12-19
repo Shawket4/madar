@@ -25,12 +25,12 @@ pub struct PublicTableBill {
     pub rounds: Vec<models::PublicTableRound>,
     /// Lines as charged, before discount — the bill's first line, not the bill.
     #[serde(rename = "subtotal")]
-    pub subtotal: i32,
+    pub subtotal: i64,
     #[serde(rename = "ticket_id")]
     pub ticket_id: uuid::Uuid,
     /// What the table will be asked to pay, as the SERVER prices it: the discount, the service charge and the tax are all in here, and none of them is something this page should be recomputing.
     #[serde(rename = "total")]
-    pub total: i32,
+    pub total: i64,
 }
 
 impl PublicTableBill {
@@ -39,9 +39,9 @@ impl PublicTableBill {
         opened_at: String,
         ready: bool,
         rounds: Vec<models::PublicTableRound>,
-        subtotal: i32,
+        subtotal: i64,
         ticket_id: uuid::Uuid,
-        total: i32,
+        total: i64,
     ) -> PublicTableBill {
         PublicTableBill {
             opened_at,

@@ -21,7 +21,7 @@ pub struct DeliveryOptionalField {
     #[serde(rename = "name_translations")]
     pub name_translations: serde_json::Value,
     #[serde(rename = "price")]
-    pub price: i32,
+    pub price: i64,
     #[serde(
         rename = "size_label",
         default,
@@ -37,7 +37,7 @@ impl DeliveryOptionalField {
         id: uuid::Uuid,
         name: String,
         name_translations: serde_json::Value,
-        price: i32,
+        price: i64,
     ) -> DeliveryOptionalField {
         DeliveryOptionalField {
             id,

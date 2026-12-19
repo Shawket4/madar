@@ -27,7 +27,7 @@ pub struct BranchAddonOverride {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub price_override: Option<Option<i32>>,
+    pub price_override: Option<Option<i64>>,
     #[serde(rename = "updated_at")]
     pub updated_at: String,
 }
