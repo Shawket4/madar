@@ -29,6 +29,8 @@ void main() {
     expect(body['good_qty'], 18);
     expect(body['scrap_qty'], 2);
     expect(body['inputs'], isNotEmpty);
+    // Let the step toasts run out (DashToast keeps a 4 s timer).
+    await tester.pump(const Duration(seconds: 5));
   });
 
   testWidgets('zero good output keeps Confirm off', (tester) async {
@@ -40,6 +42,7 @@ void main() {
     expect(byKey('complete-zero'), findsOneWidget);
     final confirm = tester.widget<DashButton>(byKey('complete-confirm'));
     expect(confirm.onPressed, isNull);
+    await tester.pump(const Duration(seconds: 5));
   });
 
   testWidgets('Void without the cap is not offered', (tester) async {

@@ -923,6 +923,21 @@ void registerTransfersMocks(MockServer server, MockDb db) {
     );
   });
 
+  server.on('GET', '/inventory/transfers/{id}', (req) {
+    req.requireCap('inventory.transfers.read');
+    final t = db[InvTables.transfers].find(req.param('id'));
+    if (t == null) req.notFound('Transfer not found');
+    req.requireSameOrg(t['org_id'] as String?);
+    final mine = req.persona.branchIds;
+    if (mine != null &&
+        !mine.contains(t['source_branch_id']) &&
+        !mine.contains(t['destination_branch_id'])) {
+      req.notFound('Transfer not found');
+    }
+    _refresh(db, t);
+    return MockResponse.ok(t);
+  });
+
   server.on('GET', '/inventory/orgs/{org_id}/transfer-locations', (req) {
     final org = req.param('org_id');
     req.requireSameOrg(org);
