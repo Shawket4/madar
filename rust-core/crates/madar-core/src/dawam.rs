@@ -87,13 +87,12 @@ const FIX_FRESH_MS: i64 = 10 * 60_000;
 /// Sent within this long of being queued, a punch goes as live, not offline.
 const LIVE_MS: i64 = 30_000;
 
-tokio::task_local! {
-    /// The outbox id of the punch the person just made and is waiting on:
-    /// `dawam_do` drains it at once, and its refusal is said on their screen
-    /// in the server's words. Every other refused op was sent later from the
-    /// queue and becomes a toast in the phone's language (`dawam_refusal`).
-    static LIVE_OP: String;
-}
+// The punch the person just made and is waiting on is LIVE: `dawam_do`
+// queues it inside `MadarCore::queue_live` (pump.rs), drains it at once, and
+// its refusal is said on their screen in the server's words. Every other
+// refused op was sent later from the queue and becomes a toast in the phone's
+// language (`dawam_refusal`). It was a task-local the drain read; the drain
+// runs in the outbox pump's task now, which cannot see one.
 
 // ── time since boot (CL-11) ───────────────────────────────────────────────
 
@@ -2905,6 +2904,8 @@ impl MadarCore {
             "queued_run": run_id(),
             "shift_key": shift_key,
         });
+        // Inside `queue_live`: live before the row exists (pump.rs).
+        self.note_if_live(&id);
         self.store.enqueue(&store::NewOutboxOp {
             id: id.clone(),
             op_type: op.to_string(),
@@ -3014,13 +3015,12 @@ impl MadarCore {
             return self.dawam_snapshot(online).await;
         }
         if act.queueable() {
-            let made = self.dawam_queue(act)?;
-            // The punch just made is the one the person waits on (`LIVE_OP`).
-            let drain = self.drain_outbox();
-            let _ = match made.clone() {
-                Some(id) => LIVE_OP.scope(id, drain).await,
-                None => drain.await,
-            };
+            // The punch just made is the one the person waits on: live from
+            // before its row is written until this drain is over.
+            let (made, live) = self.queue_live(|| self.dawam_queue(act));
+            let made = made?;
+            let _ = self.drain_outbox().await;
+            drop(live);
             // Online, the server's answer (lateness, a refusal) shows at once:
             // this punch's own, never an older refusal still in the outbox
             // (APPS-W2-8), which the refreshed picture says once.
@@ -3136,7 +3136,7 @@ impl MadarCore {
     }
 
     /// What the drain makes of a queued Dawam op the server answered with an
-    /// error. The punch the person just made and waits on (`LIVE_OP`) is
+    /// error. The punch the person just made and waits on (live, `queue_live`) is
     /// refused on their screen in the server's words, in theirs where the
     /// core has them (E2E clocking C2, BC-3). One sent later from the queue (a
     /// punch made offline, sent on reconnect) becomes the red toast: the
@@ -3154,7 +3154,7 @@ impl MadarCore {
     ) -> crate::SendOutcome {
         use crate::SendOutcome;
         let loc = self.current_locale();
-        let live = LIVE_OP.try_with(|id| *id == item.id).unwrap_or(false);
+        let live = self.pump.is_live(&item.id);
         let code = match &e {
             CoreError::Server { code, .. } => code.clone(),
             _ => String::new(),
@@ -12678,14 +12678,18 @@ mod tests {
         );
 
         k.up.store(false, Ordering::SeqCst);
-        core.dawam_enqueue(
-            "dawam_check_out",
-            "/staff/me/check-out",
-            json!({ "latitude": 30.0609, "longitude": 31.2197 }),
-            None,
-        )
-        .unwrap();
-        set(boot_ms(), 0);
+        // Made as if queued earlier: held from the outbox pump, which would
+        // send it the moment it is written.
+        core.hold_pump(|| {
+            core.dawam_enqueue(
+                "dawam_check_out",
+                "/staff/me/check-out",
+                json!({ "latitude": 30.0609, "longitude": 31.2197 }),
+                None,
+            )
+            .unwrap();
+            set(boot_ms(), 0);
+        });
         k.up.store(true, Ordering::SeqCst);
         core.dawam_sync().await.unwrap();
         let sent = stub.requests("/staff/me/check-out");
@@ -12711,13 +12715,16 @@ mod tests {
             .as_str()
             .expect("today's shift is mine")
             .to_string();
-        // Last night's queued clock-out, refused in the background.
-        let old = core
-            .dawam_enqueue("dawam_check_out", "/staff/me/check-out", json!({}), None)
-            .unwrap();
-        core.store
-            .with_conn(|c| Ok(c.execute("UPDATE outbox SET status = 'dead', last_error = 'You were already clocked out.' WHERE id = ?1", [&old])?))
-            .unwrap();
+        // Last night's queued clock-out, refused in the background (made
+        // with the outbox pump held, or it is sent before it is refused).
+        core.hold_pump(|| {
+            let old = core
+                .dawam_enqueue("dawam_check_out", "/staff/me/check-out", json!({}), None)
+                .unwrap();
+            core.store
+                .with_conn(|c| Ok(c.execute("UPDATE outbox SET status = 'dead', last_error = 'You were already clocked out.' WHERE id = ?1", [&old])?))
+                .unwrap();
+        });
 
         let fix = DawamFix {
             latitude: 30.0609,
@@ -13202,30 +13209,34 @@ mod tests {
         let stub = two_people(up.clone(), omar.clone()).await;
         let core = crate::staff::session_tests::signed_in(&stub).await;
         core.dawam_snapshot(true).await.unwrap();
-        // Sara's clock-out, refused in a background drain before she signed out.
-        let refused = core
-            .dawam_enqueue("dawam_check_out", "/staff/me/check-out", json!({}), None)
-            .unwrap();
-        core.store
-            .with_conn(|c| Ok(c.execute("UPDATE outbox SET status = 'dead', last_error = 'Your offline clock-out was refused.' WHERE id = ?1", [&refused])?))
-            .unwrap();
-        // And one parked for ten days: older than the server would take.
-        up.store(false, Ordering::SeqCst);
-        let parked = core
-            .dawam_enqueue("dawam_check_in", "/staff/me/check-in", json!({}), None)
-            .unwrap();
-        // Queued in an earlier run, with a stamp ten days old (its age is
-        // read from the server's time, review r2 N7).
-        let ten_days = wall_ms() - 10 * 24 * 60 * 60 * 1000;
-        core.store
-            .with_conn(|c| {
-                Ok(c.execute(
-                    "UPDATE outbox SET payload = json_set(payload, '$.queued_ms', ?2, '$.queued_run', 'an earlier run', \
-                         '$.offline.server_time', ?3, '$.offline.elapsed_ms', 0) WHERE id = ?1",
-                    rusqlite::params![parked, ten_days, ms_rfc3339(ten_days)],
-                )?)
-            })
-            .unwrap();
+        // Sara's history, made with the outbox pump held (it would send each
+        // row the moment it is written).
+        core.hold_pump(|| {
+            // Sara's clock-out, refused in a background drain before she signed out.
+            let refused = core
+                .dawam_enqueue("dawam_check_out", "/staff/me/check-out", json!({}), None)
+                .unwrap();
+            core.store
+                .with_conn(|c| Ok(c.execute("UPDATE outbox SET status = 'dead', last_error = 'Your offline clock-out was refused.' WHERE id = ?1", [&refused])?))
+                .unwrap();
+            // And one parked for ten days: older than the server would take.
+            up.store(false, Ordering::SeqCst);
+            let parked = core
+                .dawam_enqueue("dawam_check_in", "/staff/me/check-in", json!({}), None)
+                .unwrap();
+            // Queued in an earlier run, with a stamp ten days old (its age is
+            // read from the server's time, review r2 N7).
+            let ten_days = wall_ms() - 10 * 24 * 60 * 60 * 1000;
+            core.store
+                .with_conn(|c| {
+                    Ok(c.execute(
+                        "UPDATE outbox SET payload = json_set(payload, '$.queued_ms', ?2, '$.queued_run', 'an earlier run', \
+                             '$.offline.server_time', ?3, '$.offline.elapsed_ms', 0) WHERE id = ?1",
+                        rusqlite::params![parked, ten_days, ms_rfc3339(ten_days)],
+                    )?)
+                })
+                .unwrap();
+        });
         core.logout(false).unwrap();
 
         omar.store(true, Ordering::SeqCst);
