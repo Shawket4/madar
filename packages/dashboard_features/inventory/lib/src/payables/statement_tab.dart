@@ -167,6 +167,45 @@ class _StatementTabState extends ConsumerState<StatementTab> {
     if (mounted) setState(() => _exporting = false);
   }
 
+  /// The Arabic PDF, shared with the system share sheet; saved when the
+  /// platform cannot share.
+  Future<void> _sendToSupplier(SupplierStatement s) async {
+    final t = ref.read(tProvider);
+    final ar = Translator(ref.read(stringsProvider), 'ar');
+    final exporter = DashExporter(
+      exports: ref.read(exportGatewayProvider),
+      files: ref.read(fileGatewayProvider),
+      pdf: ref.read(pdfGatewayProvider),
+      exportFormat: DashExportFormat.pdf,
+      format: ref.read(formatProvider).copyWith(lang: 'ar'),
+      t: ar,
+      clock: ref.read(clockProvider),
+    );
+    final files = ref.read(fileGatewayProvider);
+    final printer = ref.read(pdfGatewayProvider);
+    final config = statementExcel(
+      ar,
+      s,
+      logoUrl: exportLogoUrl(ref.read(publicBrandProvider).value),
+    );
+    setState(() => _exporting = true);
+    try {
+      for (final doc in pdfParts(exporter.printDoc(config))) {
+        final bytes = await printer.renderPdf(doc);
+        final name = '${doc.filename}.pdf';
+        try {
+          await files.share(bytes, filename: name, mimeType: MimeTypes.pdf);
+        } on Object {
+          await files.saveBytes(bytes, filename: name, mimeType: MimeTypes.pdf);
+        }
+      }
+    } on Object catch (e) {
+      if (mounted) DashToast.error(context, errorMessage(e, t));
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = ref.watch(tProvider);
@@ -258,6 +297,14 @@ class _StatementTabState extends ConsumerState<StatementTab> {
             variant: DashButtonVariant.outline,
             loading: _exporting,
             onPressed: () => _exportArabicPdf(s),
+          ),
+          DashButton(
+            key: const ValueKey('statement-send'),
+            label: t('payables.action.sendToSupplier'),
+            icon: 'send',
+            variant: DashButtonVariant.outline,
+            loading: _exporting,
+            onPressed: () => _sendToSupplier(s),
           ),
         ],
       ],

@@ -293,7 +293,7 @@ class _PaymentDialogState extends ConsumerState<PaymentDialog> {
               ),
             ],
           ),
-          if (sid != null) _OpenBills(
+          if (sid != null) OpenBillsTable(
             key: const ValueKey('pay-preview'),
             rows: prev.rows,
             onAccount: prev.onAccount,
@@ -336,8 +336,8 @@ class _PaymentDialogState extends ConsumerState<PaymentDialog> {
 
 /// The open bills with what the payment sets against each: Bill, Due, Open,
 /// Set against, Open after, and the sentence about what stays on account.
-class _OpenBills extends StatelessWidget {
-  const _OpenBills({
+class OpenBillsTable extends StatelessWidget {
+  const OpenBillsTable({
     required this.rows,
     required this.onAccount,
     required this.over,

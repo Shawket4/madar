@@ -4,13 +4,20 @@
 library;
 
 import 'package:dashboard_api/dashboard_api.dart'
-    show PaymentMethod, PaymentStatus, PostPaymentRequest, ReverseRequest, SupplierPayment;
+    show
+        PaymentMethod,
+        PaymentStatus,
+        PostPaymentRequest,
+        PutAllocations,
+        ReverseRequest,
+        SupplierPayment;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../shared/inventory_data.dart';
+import 'allocations_dialog.dart';
 import 'payables_data.dart';
 import 'payables_format.dart';
 
@@ -238,6 +245,24 @@ class _PaymentsTabState extends ConsumerState<PaymentsTab> {
                     onSelected: () => _step(
                       () => api.cancelSupplierPayment(id: p.id),
                       'payables.toast.saved',
+                    ),
+                  ),
+                if ((p.status == PaymentStatus.draft && canCreate) ||
+                    (p.status == PaymentStatus.posted && canPost))
+                  DashMenuItem(
+                    label: t('payables.action.editAllocations'),
+                    onSelected: () => showAllocationsDialog(
+                      context,
+                      orgId: widget.orgId,
+                      supplierId: p.supplierId,
+                      title: p.ref,
+                      capacity: p.amount,
+                      current: p.allocations,
+                      countsAlready: p.status == PaymentStatus.posted,
+                      save: (set) => api.putPaymentAllocations(
+                        id: p.id,
+                        body: PutAllocations(allocations: set),
+                      ),
                     ),
                   ),
                 if (p.status == PaymentStatus.posted && canPost)

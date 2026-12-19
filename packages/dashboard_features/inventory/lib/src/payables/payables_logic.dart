@@ -366,3 +366,66 @@ int vatEstimate(int subtotal, int rateBp) {
   final v = half ~/ 10000;
   return n < 0 ? -v : v;
 }
+
+// ── Changing what a payment or credit is set against ───────────────────────
+
+/// One current (active) allocation, as the editor needs it.
+typedef CurrentAllocation = ({
+  String installmentId,
+  String docId,
+  String ref,
+  String dueDate,
+  int amount,
+});
+
+/// The lines the editor offers: the supplier's open installments, each with
+/// what the current allocations already hold added back when the open figure
+/// is net of them ([countsAlready]: a POSTED payment or credit; a draft's
+/// plans do not count), and any current line that is no longer open (fully
+/// settled by this very payment).
+List<OpenLine> editableLines({
+  required List<OpenLine> open,
+  required List<CurrentAllocation> current,
+  required bool countsAlready,
+}) {
+  final held = {for (final a in current) a.installmentId: a};
+  final out = <OpenLine>[
+    for (final l in open)
+      OpenLine(
+        installmentId: l.installmentId,
+        docId: l.docId,
+        ref: l.ref,
+        dueDate: l.dueDate,
+        residual:
+            l.residual +
+            (countsAlready ? (held[l.installmentId]?.amount ?? 0) : 0),
+      ),
+  ];
+  final seen = {for (final l in out) l.installmentId};
+  for (final a in current) {
+    if (seen.contains(a.installmentId)) continue;
+    out.add(
+      OpenLine(
+        installmentId: a.installmentId,
+        docId: a.docId,
+        ref: a.ref,
+        dueDate: a.dueDate,
+        residual: a.amount,
+      ),
+    );
+  }
+  return out;
+}
+
+/// The editor's starting point: every line set to what it holds now, and
+/// what stays on account out of [capacity] (the payment's amount, or the
+/// credit's size).
+({List<AllocationRow> rows, int onAccount, bool over}) allocationEditPreview({
+  required List<OpenLine> lines,
+  required List<CurrentAllocation> current,
+  required int capacity,
+  Map<String, int> edits = const {},
+}) {
+  final prefill = {for (final a in current) a.installmentId: a.amount};
+  return withEdits(autoAllocate(lines, 0), capacity, {...prefill, ...edits});
+}

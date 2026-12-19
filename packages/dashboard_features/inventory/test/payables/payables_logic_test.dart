@@ -35,6 +35,7 @@ Translator _en() => Translator(
 );
 
 void main() {
+  _editorTests();
   const f = DashFormat();
 
   group('payment preview', () {
@@ -213,5 +214,58 @@ void main() {
     expect(daysBetween('2026-12-17', '2027-01-01'), 15);
     expect(addDays('2026-12-30', 3), '2027-01-02');
     expect(ymd(parseYmd('2026-02-03')), '2026-02-03');
+  });
+}
+
+void _editorTests() {
+  group('change what it is set against', () {
+    final open = [
+      _line('i1', 'BL-118', '2026-12-18', 500000), // 5,000 left
+      _line('i2', 'BL-124', '2027-01-01', 2156000),
+    ];
+    // The payment (10,000) set 10,000 against BL-118: its open figure is
+    // already net of that; BL-117's installment is fully settled by it.
+    final current = <CurrentAllocation>[
+      (installmentId: 'i1', docId: 'd1', ref: 'BL-118', dueDate: '2026-12-18', amount: 1000000),
+      (installmentId: 'i0', docId: 'd0', ref: 'BL-117', dueDate: '2026-12-01', amount: 300000),
+    ];
+
+    test('a posted payment gets its own amounts back, capacity restored', () {
+      final lines = editableLines(open: open, current: current, countsAlready: true);
+      expect({for (final l in lines) l.installmentId: l.residual}, {
+        'i1': 1500000,
+        'i2': 2156000,
+        'i0': 300000,
+      });
+      final p = allocationEditPreview(lines: lines, current: current, capacity: 1300000);
+      expect({for (final r in p.rows) r.line.installmentId: r.amount}, {
+        'i0': 300000,
+        'i1': 1000000,
+        'i2': 0,
+      });
+      expect(p.onAccount, 0);
+      expect(p.over, isFalse);
+    });
+
+    test('a draft plan does not count against the open figure', () {
+      final lines = editableLines(open: open, current: current, countsAlready: false);
+      expect(lines.firstWhere((l) => l.installmentId == 'i1').residual, 500000);
+      final p = allocationEditPreview(lines: lines, current: current, capacity: 1300000);
+      // The plan (10,000) is cut to the 5,000 that is open: the rest stays on
+      // account.
+      expect(p.rows.firstWhere((r) => r.line.installmentId == 'i1').amount, 500000);
+      expect(p.onAccount, 500000);
+    });
+
+    test('an edit past the capacity is flagged', () {
+      final lines = editableLines(open: open, current: current, countsAlready: true);
+      final p = allocationEditPreview(
+        lines: lines,
+        current: current,
+        capacity: 1300000,
+        edits: {'i2': 100},
+      );
+      expect(p.over, isTrue);
+    });
   });
 }

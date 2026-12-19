@@ -18,6 +18,7 @@ import 'package:dashboard_api/dashboard_api.dart'
         DocStatus,
         HoldRequest,
         PostDocRequest,
+        PutAllocations,
         ReverseRequest,
         SupplierDocFull;
 import 'package:dashboard_core/dashboard_core.dart';
@@ -27,6 +28,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../purchasing/purchasing_widgets.dart' show LabelValueGrid;
+import 'allocations_dialog.dart';
 import 'bill_dialog.dart';
 import 'debit_note_dialog.dart';
 import 'payables_data.dart';
@@ -280,6 +282,34 @@ class _BillSheetState extends ConsumerState<BillSheet> {
                     context,
                     orgId: d.orgId,
                     against: d,
+                  ),
+          ),
+        if (isPosted &&
+            canPost &&
+            d.residual > 0 &&
+            (d.kind == DocKind.debitNote ||
+                (d.kind == DocKind.opening && d.total < 0)))
+          DashButton(
+            key: const ValueKey('bill-edit-allocations'),
+            label: t('payables.action.editAllocations'),
+            variant: DashButtonVariant.outline,
+            onPressed: _busy
+                ? null
+                : () => showAllocationsDialog(
+                    context,
+                    orgId: d.orgId,
+                    supplierId: d.supplierId,
+                    title: d.ref,
+                    capacity: d.total.abs(),
+                    current: d.allocations,
+                    countsAlready: true,
+                    save: (set) => ref
+                        .read(apiProvider)
+                        .payables
+                        .putDocAllocations(
+                          id: d.id,
+                          body: PutAllocations(allocations: set),
+                        ),
                   ),
           ),
         if (isPosted && d.kind != DocKind.debitNote && canPost)
