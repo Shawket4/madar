@@ -331,6 +331,11 @@ fn stream_freshness(
 }
 
 /// The one-line strip on the Open-till screen (decision 15).
+///
+/// It reports the sync that opening a till started, judged NOW against the
+/// one sync state (`MadarCore::sync_on_till_open_status`): a run that failed is
+/// answered by any later good pull, so the strip says "Sync failed" only while
+/// the data really is behind, or while ops the server refused are waiting.
 #[cfg_attr(feature = "uniffi-ffi", derive(uniffi::Record))]
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct TillOpenSyncView {
@@ -339,6 +344,11 @@ pub struct TillOpenSyncView {
     pub till_id: Option<String>,
     pub started_at: Option<String>,
     pub finished_at: Option<String>,
+    /// While `stale`, what is wrong now: a [`FreshnessView::reason`]
+    /// (`offline`, `auth_expired`, `server_error`, `forbidden`, `decode`,
+    /// `throttled`, `never_synced`, `newer_build`), `refused` (the data is up
+    /// to date but the server refused ops that wait in Sync), or the run's own
+    /// `http_error` / `checksum_mismatch`.
     pub stale_reason: Option<String>,
     pub changes_applied: u32,
     pub pending_outbox: u32,
@@ -355,6 +365,9 @@ pub(crate) struct SyncState {
     pub stale_reason: Option<String>,
     pub last_error: Option<String>,
     pub till_open: TillOpenSyncView,
+    /// A pull succeeded after the till-open run went stale: that run's failure
+    /// is answered (cleared when the next till opens).
+    pub till_open_answered: bool,
     /// Types the checksum self-heal last rebuilt from the server, and when.
     pub repaired_types: Vec<String>,
     pub repaired_at: Option<String>,
@@ -1537,6 +1550,12 @@ impl MadarCore {
             Ok(_) => {
                 st.phase = "done".into();
                 st.last_error = None;
+                // A good pull answers a till-open sync that failed earlier
+                // (owner, 2026-12-19: a till read "Sync failed" all day after
+                // one failed run at open, its data long since fresh).
+                if st.till_open.state == "stale" {
+                    st.till_open_answered = true;
+                }
             }
             Err(e) => {
                 let offline = crate::net::is_connectivity_failure(e);
@@ -2137,17 +2156,7 @@ impl MadarCore {
             blocked_close: blocked
                 .iter()
                 .any(|(_, op)| matches!(op.as_str(), "close_till" | "close_shift")),
-            freshness: freshness_within(
-                &self.store,
-                &branch,
-                self.realtime_live(),
-                if self.stream_less_plan() {
-                    crate::scheduler::FREE_FRESH_FOR.as_millis() as i64
-                } else {
-                    FRESH_FOR_MS
-                },
-                madar_time::OffsetDateTime::now_utc().unix_millis(),
-            ),
+            freshness: self.branch_freshness(&branch),
             repaired_types: st.repaired_types.clone(),
             repaired_at: st.repaired_at.clone(),
             catalog_freshness: catalog_freshness(
@@ -2189,15 +2198,50 @@ impl MadarCore {
         Ok(self.sync_status())
     }
 
+    /// The branch's freshness: the worse of the pull and catalog streams.
+    fn branch_freshness(&self, branch: &str) -> FreshnessView {
+        freshness_within(
+            &self.store,
+            branch,
+            self.realtime_live(),
+            if self.stream_less_plan() {
+                crate::scheduler::FREE_FRESH_FOR.as_millis() as i64
+            } else {
+                FRESH_FOR_MS
+            },
+            madar_time::OffsetDateTime::now_utc().unix_millis(),
+        )
+    }
+
+    /// The till-open strip, judged against the one sync state (see
+    /// [`TillOpenSyncView`]). A stale run is answered by a later good pull
+    /// (or data that reads fresh) and then reads `done`, unless ops the server
+    /// refused are waiting (`refused`). While it is not answered, its reason
+    /// is what the freshness says is wrong now, not what was wrong at open.
     pub fn sync_on_till_open_status(&self) -> TillOpenSyncView {
-        let st = self.sync_state.lock().unwrap_or_else(|e| e.into_inner());
-        let mut v = st.till_open.clone();
+        let (mut v, answered) = {
+            let st = self.sync_state.lock().unwrap_or_else(|e| e.into_inner());
+            (st.till_open.clone(), st.till_open_answered)
+        };
         v.pending_outbox = self.store.pending_count().unwrap_or(0);
         let blocked = self.store.blocked_by_dead_root().unwrap_or_default();
         v.blocked = blocked.len() as u32;
         v.blocked_close = blocked
             .iter()
             .any(|(_, op)| matches!(op.as_str(), "close_till" | "close_shift"));
+        if v.state == "stale" {
+            let fresh = self.branch_freshness(&self.sync_branch().unwrap_or_default());
+            if answered || fresh.state == "fresh" {
+                if self.store.dead_count().unwrap_or(0) > 0 {
+                    v.stale_reason = Some("refused".into());
+                } else {
+                    v.state = "done".into();
+                    v.stale_reason = None;
+                }
+            } else if let Some(reason) = fresh.reason {
+                v.stale_reason = Some(reason);
+            }
+        }
         v
     }
 }

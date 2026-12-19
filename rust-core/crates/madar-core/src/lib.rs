@@ -128,6 +128,9 @@ mod parked_tests;
 pub mod pay_out;
 pub mod phone;
 pub mod plan;
+pub(crate) mod pump;
+#[cfg(test)]
+mod pump_tests;
 pub mod push;
 pub mod queue;
 /// Client of the unified realtime bus — ONE SSE connection per device, hand-rolled
@@ -502,6 +505,8 @@ pub struct MadarCore {
     /// — the second caller waits, then runs a fresh pass that sees any newly
     /// enqueued op. Mirrors the Flutter queue's `_drainFuture` single-flight.
     drain_lock: tokio::sync::Mutex<()>,
+    /// The outbox pump (`pump.rs`): the one task that runs `drain_pass`.
+    pump: Arc<pump::Pump>,
     /// The single live realtime subscription (the device's ONE SSE connection).
     /// Replacing or clearing it aborts the previous supervisor task, so a device
     /// never holds two streams. `None` = not subscribed.
@@ -545,6 +550,14 @@ pub struct MadarCore {
     reconfigure_check: Mutex<Option<reconfigure::PushCheck>>,
     /// Windows over-the-air updates (`updates.rs`).
     updates: updates::Updater,
+}
+
+impl Drop for MadarCore {
+    /// The pump's task holds only a weak handle while it sleeps: tell it to
+    /// stop rather than leave it waiting for a wake that cannot come.
+    fn drop(&mut self) {
+        self.pump.close();
+    }
 }
 
 /// One diagnostic log line.
@@ -640,6 +653,7 @@ impl MadarCore {
             .ok()
             .flatten()
             .and_then(|s| serde_json::from_str::<ActiveScopeView>(&s).ok());
+        let outbox_pump = pump::Pump::new(store.outbox_wake());
         let core = Arc::new_cyclic(|me| Self {
             me: me.clone(),
             reconfigure_check: Mutex::new(None),
@@ -664,6 +678,7 @@ impl MadarCore {
             staff_vault_pending: Mutex::new(None),
             diag: Mutex::new(std::collections::VecDeque::new()),
             drain_lock: tokio::sync::Mutex::new(()),
+            pump: outbox_pump,
             realtime: Mutex::new(None),
             realtime_plan: Mutex::new(None),
             realtime_topics: Mutex::new(None),
@@ -679,6 +694,9 @@ impl MadarCore {
             updates: updates::Updater::default(),
         });
         core.schedule_integrity_check();
+        // The outbox pump, when a runtime is at hand (an FFI constructor may
+        // have none: the first wake from an async call starts it then).
+        core.ensure_pump();
         // The held queue is this device's own: drop the copies of other tills'
         // orders that pre-refactor builds pulled in and settle every claim
         // whose cart is gone (see `heal_queue`). Local, idempotent, and before
@@ -1116,6 +1134,9 @@ impl MadarCore {
     /// and the till's chrome kept the old answer until something else moved.
     /// A notification only; no sync behaviour depends on it.
     fn set_online(&self, online: bool) {
+        // The first connectivity check of a boot is an async call: the
+        // outbox pump starts here if nothing started it yet.
+        self.ensure_pump();
         let flipped = match self
             .session
             .write()
@@ -1135,6 +1156,11 @@ impl MadarCore {
         }
         if flipped {
             self.store.emit_changes([changes::SYNC]);
+            // Back online: the backlog goes now (`pump.rs`). A pass that
+            // flipped it itself goes round again on its own.
+            if online && !pump::in_pass() {
+                self.wake_pump();
+            }
         }
     }
 
@@ -1260,25 +1286,6 @@ impl MadarCore {
         .await;
     }
 
-    /// Send what a person just did WITHOUT making them wait for it. The action
-    /// is already committed locally with its outbox row, so the screen can close
-    /// now; the drain (network) and the LAN mirror (peer connects) run in the
-    /// background. Awaiting them made every checkout, settle, void and round
-    /// wait on connect timeouts offline (and behind any drain already running,
-    /// since drains are single-flight) — about five seconds per action.
-    pub(crate) fn send_in_background(&self, lan_ops: Vec<String>) {
-        let Some(me) = self.me.upgrade() else { return };
-        let Ok(rt) = tokio::runtime::Handle::try_current() else {
-            return;
-        };
-        rt.spawn(async move {
-            let _ = me.drain_outbox().await;
-            for op in lan_ops {
-                me.lan_mirror_publish(&op).await;
-            }
-        });
-    }
-
     /// Like [`Self::send_in_background`], but when the device believes it is
     /// online, give the send up to [`K_SEND_SOON_WAIT`] to land first, for an
     /// action whose screen shows the server's answer (a settle's receipt, a
@@ -1291,20 +1298,32 @@ impl MadarCore {
         self.send_in_background(lan_ops);
     }
 
-    async fn drain_outbox(&self) -> Result<(), CoreError> {
+    /// ONE pass over the outbox: every op due now, in FIFO order. Only the
+    /// outbox pump runs it (`pump.rs`); everyone else asks the pump
+    /// ([`Self::drain_outbox`], [`Self::send_in_background`]). The report says
+    /// what it did, so the pump knows whether to go round again and when the
+    /// next op comes due. Times are the pump's clock (the wall clock, or a
+    /// test's hand-moved one).
+    async fn drain_pass(&self) -> Result<pump::PassReport, CoreError> {
         use std::sync::atomic::Ordering::Relaxed;
-        // Single-flight: only one drain iterates the backlog at a time. A second
-        // concurrent trigger (heartbeat + a fresh checkout, say) waits here, then
-        // runs its own pass once we finish — so it picks up anything we hadn't
-        // snapshotted, but never double-sends a row this pass already owns.
+        let now = || self.pump.clock.now_ms();
+        // Single-flight: only one pass iterates the backlog at a time. The pump
+        // runs one at a time already; this also holds against the pump's
+        // in-place fallback (a caller whose pump's runtime went away), so a
+        // row this pass owns is never sent twice.
         let _drain_guard = self.drain_lock.lock().await;
+        let due_at = now();
+        let mut report = pump::PassReport {
+            due_at,
+            ..Default::default()
+        };
         // Crash recovery + retention housekeeping (cheap, idempotent). Safe to run
         // under the guard: with drains serialized, the only `inflight` rows here
         // are genuinely crash-stranded, never a live sibling's in-flight op.
         let _ = self.store.recover_inflight();
         let _ = self
             .store
-            .purge_acked_older_than(now_ms() - K_ACKED_RETENTION_MS);
+            .purge_acked_older_than(now() - K_ACKED_RETENTION_MS);
         // Swap out cached shift/order history past the retention window. Rides
         // the drain rather than a timer of its own: a till that never drains is
         // offline, and dropping history it cannot re-fetch is the one moment
@@ -1312,7 +1331,8 @@ impl MadarCore {
         let _ = self.prune_stale_caches();
         // A 401-parked queue burns nothing until the next successful login.
         if self.auth_paused.load(Relaxed) {
-            return Ok(());
+            report.stopped = true;
+            return Ok(report);
         }
         // No bearer (an offline-unlocked session with no cached JWT, or signed out)
         // → there is no credential to authenticate /sync/replay, so every op would
@@ -1327,7 +1347,8 @@ impl MadarCore {
             if self.current_session().is_some() {
                 self.auth_paused.store(true, Relaxed);
             }
-            return Ok(());
+            report.stopped = true;
+            return Ok(report);
         }
 
         // Flush the ENTIRE device backlog regardless of which teller is signed in:
@@ -1335,8 +1356,7 @@ impl MadarCore {
         // (or a device principal) drains everyone's queued work. The old
         // teller-scoped drain stranded a prior teller's ops on a shared till — the
         // "must be the same teller to sync" bug.
-        let mut acked_any = false;
-        for item in self.store.due_for_sync(now_ms(), None)? {
+        for item in self.store.due_for_sync(due_at, None)? {
             // Per-till gating (TILLS_CONTRACT §4.4): FIFO within a till, a dead op
             // isolated to itself (a dead open holds only its own till), and a
             // close waits for its till's pending/inflight writes — never for a
@@ -1352,6 +1372,7 @@ impl MadarCore {
             if item.op_type.starts_with(dawam::OP_PREFIX) && !self.dawam_op_is_mine(&item) {
                 if let Some(words) = self.dawam_parked_too_old(&item) {
                     self.store.mark_dead(item.seq, &words)?;
+                    report.dead += 1;
                 }
                 continue;
             }
@@ -1487,7 +1508,7 @@ impl MadarCore {
                     }
                     // A projected fire / sale: watch the feed for its ticket (review N10).
                     self.watch_ack(&item, sync_seq);
-                    acked_any = true;
+                    report.acked += 1;
                 }
                 // A bill's customer sent ahead of its settle is a courtesy to
                 // the other tills: a server that does not know the op (or will
@@ -1499,6 +1520,7 @@ impl MadarCore {
                 {
                     self.store.mark_dead(item.seq, &err)?;
                     self.store.discard_dead(&item.id)?;
+                    report.dead += 1;
                     self.store
                         .emit_changes(changes::tables_for_op(&item.op_type));
                     self.push_diag(
@@ -1509,6 +1531,7 @@ impl MadarCore {
                 // Permanent rejection — surface in the stuck list, never silently drop.
                 SendOutcome::Dead(err) => {
                     self.store.mark_dead(item.seq, &said(&err))?;
+                    report.dead += 1;
                     self.store
                         .emit_changes(changes::tables_for_op(&item.op_type));
                     self.push_diag("error", format!("{} rejected: {err}", item.op_type));
@@ -1537,6 +1560,7 @@ impl MadarCore {
                         Some(cap) => self.store.mark_dead_refused(item.seq, &said(&err), cap)?,
                         None => self.store.mark_dead(item.seq, &said(&err))?,
                     }
+                    report.dead += 1;
                     self.store
                         .emit_changes(changes::tables_for_op(&item.op_type));
                     self.push_diag("error", format!("{} refused: {err}", item.op_type));
@@ -1549,14 +1573,15 @@ impl MadarCore {
                     if self.account_ended(code, sent_with.as_deref()) =>
                 {
                     self.store
-                        .mark_retry_no_count(item.seq, now_ms() + K_NETWORK_RETRY_MS)?;
-                    return Ok(());
+                        .mark_retry_no_count(item.seq, now() + K_NETWORK_RETRY_MS)?;
+                    report.stopped = true;
+                    return Ok(report);
                 }
                 // Token expired → park the whole queue (no budget burned) until
                 // the next successful login re-drains.
                 SendOutcome::AuthExpired | SendOutcome::AccountEnded(_) => {
                     self.store
-                        .mark_retry_no_count(item.seq, now_ms() + K_NETWORK_RETRY_MS)?;
+                        .mark_retry_no_count(item.seq, now() + K_NETWORK_RETRY_MS)?;
                     self.store.clear_failing(item.seq)?;
                     // A rejected BORROWED (foreign) token is no good — drop it and
                     // require this teller's own relogin; otherwise just park.
@@ -1569,7 +1594,8 @@ impl MadarCore {
                         "warn",
                         "sync paused — session expired; sign in again to resume",
                     );
-                    return Ok(());
+                    report.stopped = true;
+                    return Ok(report);
                 }
                 // Connectivity blip — reschedule WITHOUT consuming retry budget,
                 // and stop this pass (the network is down for the rest too).
@@ -1584,37 +1610,39 @@ impl MadarCore {
                         self.store.mark_retry(
                             item.seq,
                             "the server dropped the connection",
-                            now_ms() + compute_backoff_ms(attempts, item.seq),
+                            now() + compute_backoff_ms(attempts, item.seq),
                         )?;
                         // Failing at the server, not the network: after an
                         // hour of it the person is told (review r2 S2).
-                        self.store.note_failing(item.seq, now_ms())?;
+                        self.store.note_failing(item.seq, now())?;
                         continue;
                     }
                     self.store
-                        .mark_retry_no_count(item.seq, now_ms() + K_NETWORK_RETRY_MS)?;
+                        .mark_retry_no_count(item.seq, now() + K_NETWORK_RETRY_MS)?;
                     // The network, not the server (review r3 N4).
                     self.store.clear_failing(item.seq)?;
-                    return Ok(());
+                    report.stopped = true;
+                    return Ok(report);
                 }
                 // Paced by the server: wait a moment, uncounted, and stop the pass
                 // (every op after this one would be refused the same way).
                 SendOutcome::Throttled(err) => {
                     self.store
-                        .mark_retry_no_count(item.seq, now_ms() + K_THROTTLE_RETRY_MS)?;
+                        .mark_retry_no_count(item.seq, now() + K_THROTTLE_RETRY_MS)?;
                     self.store.clear_failing(item.seq)?;
                     self.push_diag("warn", format!("sync paced by the server: {err}"));
                     self.nudge_sync_after(std::time::Duration::from_millis(
                         K_THROTTLE_RETRY_MS as u64,
                     ));
-                    if acked_any {
+                    if report.acked > 0 {
                         self.store.emit_changes([changes::OUTBOX]);
                     }
-                    return Ok(());
+                    report.stopped = true;
+                    return Ok(report);
                 }
                 SendOutcome::Held(why) => {
                     self.store
-                        .mark_retry_no_count(item.seq, now_ms() + K_HELD_RETRY_MS)?;
+                        .mark_retry_no_count(item.seq, now() + K_HELD_RETRY_MS)?;
                     self.push_diag("info", format!("{} waits: {why}", item.op_type));
                 }
                 // Server error (5xx) / undecodable 2xx → counted exponential
@@ -1632,14 +1660,15 @@ impl MadarCore {
                         // about whether the ticket will exist, so its LAN copy
                         // stays on the boards (review B1).
                         self.store.mark_dead(item.seq, &err)?;
+                        report.dead += 1;
                     } else {
                         let backoff = compute_backoff_ms(attempts, item.seq);
-                        self.store.mark_retry(item.seq, &err, now_ms() + backoff)?;
+                        self.store.mark_retry(item.seq, &err, now() + backoff)?;
                         // After an hour of failing the person is told, and a
                         // later shift's punches stop waiting behind it
                         // (review r2 S2: never dropped, never silent).
                         if item.op_type.starts_with(dawam::OP_PREFIX) {
-                            self.store.note_failing(item.seq, now_ms())?;
+                            self.store.note_failing(item.seq, now())?;
                         }
                     }
                 }
@@ -1657,12 +1686,12 @@ impl MadarCore {
         }
         // What acked is now on the server; the feed confirms it (and brings what
         // other devices did meanwhile).
-        if acked_any {
+        if report.acked > 0 {
             self.nudge_sync();
             // A corruption-time export of the queue is done with once it drained.
             integrity::remove_exports_if_drained(&self.store, &self.config.db_path);
         }
-        Ok(())
+        Ok(report)
     }
 
     /// Dispatch one queued op to the network and classify the result into a
@@ -3127,13 +3156,13 @@ impl MadarCore {
             let stale = self.api.bearer();
             if self.api.refresh_staff(stale.as_deref()).await.is_ok() {
                 self.keep_staff_token();
-                self.auth_paused.store(false, Relaxed);
+                self.unpark_outbox();
             }
             return;
         }
         let asked_with = self.api.bearer();
         match madar_api::apis::auth_api::get_my_permissions(&self.api.config()).await {
-            Ok(_) => self.auth_paused.store(false, Relaxed),
+            Ok(_) => self.unpark_outbox(),
             // The person, not just the session, is gone (P1).
             Err(e) => {
                 if let Some(code) = net::account_ended_code(&net::map_api_error(e)) {
@@ -9301,7 +9330,7 @@ impl MadarCore {
             })?;
 
         self.api.set_bearer(Some(resp.token.clone()));
-        self.auth_paused.store(false, Relaxed);
+        self.unpark_outbox();
         self.borrowed_token.store(false, Relaxed);
 
         // The organisation's plan: the dashboard hides what a Free plan lacks.
@@ -19834,7 +19863,7 @@ impl MadarCore {
         let _ = self
             .store
             .kv_put(staff::K_STAFF_EXPIRES, expires.unwrap_or_default());
-        self.auth_paused.store(false, Relaxed);
+        self.unpark_outbox();
         self.borrowed_token.store(false, Relaxed);
         // The employee is who signed in: "me" everywhere in Dawam is their
         // employee id. A staff token opens `/staff/*` only, so no

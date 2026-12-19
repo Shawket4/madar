@@ -1,0 +1,641 @@
+//! The outbox pump (`pump.rs`), end to end against a stub server.
+//!
+//! Owner, 2026-12-19: a customer edit on the till's Customers profile read
+//! "NOT SYNCED" and the header "1 queued" until someone pressed sync or rang
+//! a sale. Root cause: the edit is an FRB `#[frb(sync)]` call, made on the UI
+//! thread, which has no tokio runtime, so `send_in_background` never spawned
+//! its drain. Nothing else woke one: the drain ran only when someone asked, and
+//! an op it could not finish (a blip, a 5xx, a dependency) had no timer.
+//!
+//! Time here is the pump's hand-moved clock (`MadarCore::pump_manual_clock`):
+//! a 15 s retry is a call to `advance`, not 15 s of waiting.
+
+use std::sync::atomic::{AtomicU32, Ordering::SeqCst};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use madar_time::ext::*;
+use serde_json::json;
+
+use crate::store::NewOutboxOp;
+use crate::testkit::{self, SeenRequest, Stub, StubResponse};
+use crate::MadarCore;
+
+/// How long a test waits for something that should happen at once.
+const SOON: Duration = Duration::from_secs(5);
+
+/// The server's answer to a customer op (an object, as the real one sends).
+fn took(r: &SeenRequest) -> StubResponse {
+    let b = r.json();
+    match b["op"].as_str() {
+        Some("update_customer") => StubResponse::json(
+            200,
+            json!({"id": b["customer_id"], "name": b["request"]["name"]}),
+        ),
+        _ => StubResponse::json(
+            201,
+            json!({"id": b["request"]["id"], "name": b["request"]["name"]}),
+        ),
+    }
+}
+
+/// A stub that answers `/sync/replay` with `answer(n, request)`, `n` counting
+/// from 0 per replay request.
+async fn replay_stub(
+    answer: impl Fn(u32, &SeenRequest) -> StubResponse + Send + Sync + 'static,
+) -> Stub {
+    let n = Arc::new(AtomicU32::new(0));
+    Stub::start(move |r| {
+        r.path
+            .starts_with("/sync/replay")
+            .then(|| answer(n.fetch_add(1, SeqCst), r))
+    })
+    .await
+}
+
+fn replays(stub: &Stub) -> Vec<serde_json::Value> {
+    stub.requests("/sync/replay")
+        .iter()
+        .map(SeenRequest::json)
+        .collect()
+}
+
+/// Wait until `f` holds, or fail after [`SOON`].
+async fn eventually(what: &str, f: impl Fn() -> bool) {
+    let t0 = Instant::now();
+    while !f() {
+        assert!(t0.elapsed() < SOON, "never happened: {what}");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+}
+
+/// Let the pump run whatever it is going to run.
+async fn settle() {
+    tokio::time::sleep(Duration::from_millis(150)).await;
+}
+
+/// The till's grants for the Customers tab, and a server that takes edits.
+fn customers_on(core: &MadarCore) {
+    if let Some(sess) = core.session.write().unwrap().as_mut() {
+        sess.authz = Some(crate::session::AuthzGrants {
+            capabilities: ["customers.view", "customers.create", "customers.edit"]
+                .map(String::from)
+                .to_vec(),
+            ..Default::default()
+        });
+    }
+    core.store
+        .kv_put(
+            crate::sync_pull::K_SERVER_FEATURES,
+            r#"["update_customer"]"#,
+        )
+        .unwrap();
+}
+
+/// A customer the server already has (a feed row).
+fn server_customer(core: &MadarCore, id: &str, name: &str) {
+    core.store
+        .with_conn(|c| {
+            c.execute(
+                "INSERT INTO sync_rows(type,id,branch_id,seq,data) VALUES('customer',?1,?2,5,?3)",
+                rusqlite::params![
+                    id,
+                    testkit::BRANCH,
+                    json!({"id": id, "name": name, "phone": null, "phone_key": null,
+                           "updated_at": "2026-09-01T08:00:00Z"})
+                    .to_string()
+                ],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+}
+
+/// Queue a customer's create straight into the store, the way a path that
+/// never calls `send_in_background` would (a LAN backup, a re-arm): only the
+/// store's hook can wake the pump for it.
+fn queue_create(core: &MadarCore, name: &str) -> (String, i64) {
+    let id = uuid::Uuid::new_v4().to_string();
+    let seq = core
+        .store
+        .enqueue(&NewOutboxOp {
+            id: format!("customer:{id}"),
+            op_type: "create_customer".into(),
+            idempotency_key: format!("customer:{id}"),
+            payload: json!({"id": id, "name": name, "phone": null, "branch_id": testkit::BRANCH})
+                .to_string(),
+            event_at: madar_time::OffsetDateTime::now_utc().rfc3339(),
+            user_id: Some(testkit::TELLER.into()),
+            entity_type: Some("customer".into()),
+            entity_id: Some(id.clone()),
+            ..Default::default()
+        })
+        .unwrap();
+    (id, seq)
+}
+
+fn status_of(core: &MadarCore, seq: i64) -> String {
+    core.store.status_of_seq(seq).unwrap().unwrap_or_default()
+}
+
+/// A signed-in till holding a bearer, that has heard from the server (its
+/// first connectivity check), with the pump on a hand-moved clock.
+async fn online_till(stub: &Stub) -> (Arc<MadarCore>, Arc<crate::pump::ManualClock>) {
+    let core = testkit::online_core(&stub.base, "").await;
+    let clock = core.pump_manual_clock();
+    core.note_connectivity(true);
+    (core, clock)
+}
+
+// ── The owner's case ─────────────────────────────────────────────────────────
+
+/// The owner's report, reproduced: the edit is made on the UI thread (no tokio
+/// runtime, as an FRB `#[frb(sync)]` call), and nothing else happens. Before
+/// the pump this sat "1 queued" forever: the stub never saw a request, the op
+/// stayed `pending` with no attempt and no error. No deferral was involved;
+/// the one pass was never started.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn owner_case_a_customer_edit_made_on_the_ui_thread_reaches_the_server_by_itself() {
+    let stub = replay_stub(|_, r| took(r)).await;
+    let (core, _clock) = online_till(&stub).await;
+    customers_on(&core);
+    let omar = uuid::Uuid::new_v4().to_string();
+    server_customer(&core, &omar, "Omar");
+
+    let ui = core.clone();
+    let id = omar.clone();
+    std::thread::spawn(move || {
+        assert!(
+            tokio::runtime::Handle::try_current().is_err(),
+            "the UI thread has no runtime"
+        );
+        ui.update_customer(id, Some("Omar Khaled".into()), None)
+            .unwrap();
+    })
+    .join()
+    .unwrap();
+
+    // No sale, no Sync button, no connectivity check.
+    eventually("the edit is sent", || !replays(&stub).is_empty()).await;
+    eventually("the edit is acked", || {
+        core.store.pending_count().unwrap() == 0
+    })
+    .await;
+    let sent = replays(&stub);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["op"], "update_customer");
+    assert_eq!(sent[0]["request"]["name"], "Omar Khaled");
+    assert_eq!(
+        core.customer_by_id(omar).unwrap().unwrap().name,
+        "Omar Khaled"
+    );
+}
+
+/// The same edit behind the customer's own create, both made on the UI thread
+/// and the create's first send lost to a blip: the chain goes by itself once
+/// its retry comes due.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn owner_case_a_new_customer_and_their_edit_go_by_themselves_after_a_blip() {
+    let stub = replay_stub(|n, r| {
+        if n == 0 {
+            StubResponse::hangup()
+        } else {
+            took(r)
+        }
+    })
+    .await;
+    let (core, clock) = online_till(&stub).await;
+    customers_on(&core);
+
+    let ui = core.clone();
+    let hana = std::thread::spawn(move || {
+        let hana = ui.create_customer("Hana".into(), None).unwrap();
+        ui.update_customer(hana.id.clone(), Some("Hana Adel".into()), None)
+            .unwrap();
+        hana.id
+    })
+    .join()
+    .unwrap();
+
+    eventually("the create is tried", || replays(&stub).len() == 1).await;
+    settle().await;
+    assert_eq!(replays(&stub).len(), 1, "the edit waits behind its create");
+    assert_eq!(core.store.pending_count().unwrap(), 2);
+
+    clock.advance(15_000);
+    eventually("both acked", || core.store.pending_count().unwrap() == 0).await;
+    let ops: Vec<String> = replays(&stub)
+        .iter()
+        .map(|b| b["op"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(
+        ops,
+        ["create_customer", "create_customer", "update_customer"]
+    );
+    assert_eq!(
+        core.customer_by_id(hana).unwrap().unwrap().name,
+        "Hana Adel"
+    );
+}
+
+// ── Wakes ────────────────────────────────────────────────────────────────────
+
+/// Any write into the outbox wakes the pump, whoever wrote it: here a row the
+/// store takes with no `send_in_background` at all.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_op_queued_while_online_is_sent_with_no_other_action() {
+    let stub = replay_stub(|_, r| took(r)).await;
+    let (core, _clock) = online_till(&stub).await;
+    let (_, seq) = queue_create(&core, "Mona");
+    eventually("acked", || status_of(&core, seq) == "acked").await;
+    assert_eq!(replays(&stub).len(), 1);
+}
+
+/// A blip reschedules the op 15 s out, uncounted; the pump wakes for that time
+/// and not before.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_blip_is_retried_when_its_retry_comes_due() {
+    let stub = replay_stub(|n, r| {
+        if n == 0 {
+            StubResponse::hangup()
+        } else {
+            took(r)
+        }
+    })
+    .await;
+    let (core, clock) = online_till(&stub).await;
+    let (_, seq) = queue_create(&core, "Mona");
+    eventually("tried once", || replays(&stub).len() == 1).await;
+    settle().await;
+    assert_eq!(status_of(&core, seq), "pending");
+
+    clock.advance(14_000);
+    settle().await;
+    assert_eq!(replays(&stub).len(), 1, "not before its time");
+
+    clock.advance(1_000);
+    eventually("retried and acked", || status_of(&core, seq) == "acked").await;
+    assert_eq!(replays(&stub).len(), 2);
+}
+
+/// A 5xx backs off (2 s and up, counted) and is retried on that schedule.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_server_error_is_retried_on_its_backoff() {
+    let stub = replay_stub(|n, r| {
+        if n < 2 {
+            StubResponse::json(503, json!({"error": "busy"}))
+        } else {
+            took(r)
+        }
+    })
+    .await;
+    let (core, clock) = online_till(&stub).await;
+    let (_, seq) = queue_create(&core, "Mona");
+    eventually("tried once", || replays(&stub).len() == 1).await;
+    // 2 s + jitter (under 1 s), then 4 s + jitter.
+    clock.advance(3_000);
+    eventually("tried twice", || replays(&stub).len() == 2).await;
+    clock.advance(5_000);
+    eventually("acked", || status_of(&core, seq) == "acked").await;
+    assert_eq!(replays(&stub).len(), 3);
+    let attempts: i64 = core
+        .store
+        .with_conn(|c| {
+            Ok(
+                c.query_row("SELECT attempts FROM outbox WHERE seq=?1", [seq], |r| {
+                    r.get(0)
+                })?,
+            )
+        })
+        .unwrap();
+    assert_eq!(attempts, 2, "two counted failures, as before");
+}
+
+/// An op waiting on a dependency goes as soon as the dependency is acked, in
+/// the same round, even when it sits EARLIER in the queue than what it waits
+/// on (an attach re-pointed at a later op): the pump goes round again after
+/// any pass that acked something.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_op_waiting_on_a_dependency_goes_as_soon_as_it_is_acked() {
+    let gate = Arc::new(AtomicU32::new(0));
+    let open = gate.clone();
+    let stub = Stub::start(move |r| {
+        if !r.path.starts_with("/sync/replay") {
+            return None;
+        }
+        let b = r.json();
+        // "Later" is refused (5xx) until the test opens the gate.
+        if b["request"]["name"] == "Later" && open.load(SeqCst) == 0 {
+            return Some(StubResponse::json(503, json!({"error": "busy"})));
+        }
+        Some(took(r))
+    })
+    .await;
+    let (core, clock) = online_till(&stub).await;
+    // Hold the pump off while the pair is wired.
+    core.set_manual_scheduling(true);
+    let (_, first) = queue_create(&core, "Earlier");
+    let (_, later) = queue_create(&core, "Later");
+    core.store
+        .with_conn(|c| {
+            Ok(c.execute(
+                "UPDATE outbox SET depends_on_seq=?2 WHERE seq=?1",
+                [first, later],
+            )?)
+        })
+        .unwrap();
+    core.set_manual_scheduling(false);
+    core.wake_pump();
+    eventually("the dependency is tried", || replays(&stub).len() == 1).await;
+    settle().await;
+    assert_eq!(status_of(&core, first), "pending", "it waits");
+    assert_eq!(replays(&stub).len(), 1, "and is not sent");
+
+    gate.store(1, SeqCst);
+    clock.advance(3_000);
+    eventually("both acked", || status_of(&core, first) == "acked").await;
+    assert_eq!(status_of(&core, later), "acked");
+    let names: Vec<String> = replays(&stub)
+        .iter()
+        .map(|b| b["request"]["name"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(names, ["Later", "Later", "Earlier"]);
+}
+
+/// Offline the pump sends nothing on its own: not for a queued op, not for a
+/// retry coming due. Coming back online flushes the lot.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn offline_nothing_is_tried_and_back_online_everything_goes() {
+    let stub = replay_stub(|_, r| took(r)).await;
+    // Signed in offline (PIN unlock): online stays false until a check.
+    let core = testkit::online_core(&stub.base, "").await;
+    let clock = core.pump_manual_clock();
+    assert!(!core.current_session().unwrap().online);
+    let (_, a) = queue_create(&core, "Mona");
+    let (_, b) = queue_create(&core, "Omar");
+    core.store
+        .mark_retry_no_count(b, clock.now_ms() + 15_000)
+        .unwrap();
+    settle().await;
+    clock.advance(60_000);
+    settle().await;
+    assert!(replays(&stub).is_empty(), "no request while offline");
+
+    core.note_connectivity(true);
+    eventually("flushed", || {
+        status_of(&core, a) == "acked" && status_of(&core, b) == "acked"
+    })
+    .await;
+    assert_eq!(replays(&stub).len(), 2);
+}
+
+/// A 401 parks the queue: no retry burns anything, whatever the clock says.
+/// The sign-in that un-parks it flushes it, with nothing else done.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_401_parks_the_queue_and_the_sign_in_flushes_it() {
+    let token_ok = Arc::new(AtomicU32::new(0));
+    let ok = token_ok.clone();
+    let stub = Stub::start(move |r| {
+        if r.path.starts_with("/auth/permissions") {
+            return Some(StubResponse::json(200, json!({"permissions": []})).on_auth());
+        }
+        if !r.path.starts_with("/sync/replay") {
+            return None;
+        }
+        Some(if ok.load(SeqCst) == 0 {
+            StubResponse::json(401, json!({"error": "token expired"}))
+        } else {
+            took(r)
+        })
+    })
+    .await;
+    let (core, clock) = online_till(&stub).await;
+    let (_, seq) = queue_create(&core, "Mona");
+    eventually("refused once", || replays(&stub).len() == 1).await;
+    eventually("parked", || {
+        core.auth_paused.load(std::sync::atomic::Ordering::Relaxed)
+    })
+    .await;
+    clock.advance(600_000);
+    queue_create(&core, "Omar");
+    settle().await;
+    assert_eq!(replays(&stub).len(), 1, "parked: nothing is tried");
+
+    token_ok.store(1, SeqCst);
+    // What a connectivity check does once it can prove the token (a sign-in
+    // un-parks the same way, `unpark_outbox`).
+    core.unpark_if_token_accepted().await;
+    eventually("flushed", || core.store.pending_count().unwrap() == 0).await;
+    assert_eq!(status_of(&core, seq), "acked");
+    assert_eq!(replays(&stub).len(), 3);
+}
+
+// ── Single flight, no spin, bounded waits ────────────────────────────────────
+
+/// Many writers on many threads at once, runtime or not: every op is sent
+/// exactly once.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn many_writers_at_once_send_every_op_exactly_once() {
+    let stub = replay_stub(|_, r| took(r).after_ms(2)).await;
+    let (core, _clock) = online_till(&stub).await;
+    customers_on(&core);
+    let mut threads = Vec::new();
+    for t in 0..6 {
+        let c = core.clone();
+        threads.push(std::thread::spawn(move || {
+            for i in 0..8 {
+                c.create_customer(format!("T{t} C{i}"), None).unwrap();
+            }
+        }));
+    }
+    let mut tasks = Vec::new();
+    for t in 0..4 {
+        let c = core.clone();
+        tasks.push(tokio::spawn(async move {
+            for i in 0..4 {
+                queue_create(&c, &format!("R{t} C{i}"));
+                tokio::task::yield_now().await;
+            }
+        }));
+    }
+    for t in threads {
+        t.join().unwrap();
+    }
+    for t in tasks {
+        t.await.unwrap();
+    }
+    eventually("all acked", || core.store.pending_count().unwrap() == 0).await;
+    let mut ids: Vec<String> = replays(&stub)
+        .iter()
+        .map(|b| b["request"]["id"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(ids.len(), 64);
+    ids.sort();
+    ids.dedup();
+    assert_eq!(ids.len(), 64, "no op sent twice");
+}
+
+/// With nothing due, the pump sleeps: an op behind a dead dependency and an op
+/// whose retry is an hour out cost no pass at all.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_pump_sleeps_when_nothing_is_due() {
+    let stub = replay_stub(|_, r| took(r)).await;
+    let (core, clock) = online_till(&stub).await;
+    core.set_manual_scheduling(true);
+    let (_, root) = queue_create(&core, "Root");
+    let (_, held) = queue_create(&core, "Held");
+    let (_, later) = queue_create(&core, "Later");
+    core.store.mark_dead(root, "refused").unwrap();
+    core.store
+        .with_conn(|c| {
+            Ok(c.execute(
+                "UPDATE outbox SET depends_on_seq=?2 WHERE seq=?1",
+                [held, root],
+            )?)
+        })
+        .unwrap();
+    core.store
+        .mark_retry_no_count(later, clock.now_ms() + 3_600_000)
+        .unwrap();
+    core.set_manual_scheduling(false);
+    core.wake_pump();
+    settle().await;
+    let passes = core.pump_passes();
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(core.pump_passes(), passes, "no pass while nothing is due");
+    assert!(replays(&stub).is_empty());
+    assert!(core.pump_running());
+
+    // Its time comes: one more pass, which sends it.
+    clock.advance(3_600_000);
+    eventually("sent at its time", || status_of(&core, later) == "acked").await;
+    assert_eq!(
+        status_of(&core, held),
+        "pending",
+        "still behind its dead root"
+    );
+}
+
+/// `send_soon` waits at most `K_SEND_SOON_WAIT` online, the send carrying on
+/// behind it; offline it does not wait at all.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn send_soon_returns_within_its_wait() {
+    let stub = replay_stub(|_, r| took(r).after_ms(8_000)).await;
+    let core = testkit::online_core(&stub.base, "").await;
+    queue_create(&core, "Mona");
+    let t0 = Instant::now();
+    core.send_soon(Vec::new()).await;
+    assert!(
+        t0.elapsed() < Duration::from_millis(300),
+        "offline never waits"
+    );
+
+    core.note_connectivity(true);
+    queue_create(&core, "Omar");
+    let t0 = Instant::now();
+    core.send_soon(Vec::new()).await;
+    let took = t0.elapsed();
+    assert!(
+        took >= Duration::from_millis(2_000) && took < Duration::from_millis(4_000),
+        "online it waits up to K_SEND_SOON_WAIT, then lets go: {took:?}"
+    );
+}
+
+/// The pump's runtime goes away (an FFI runtime torn down, a test runtime
+/// ended): the next caller on a live runtime gets a working pump again, and a
+/// caller waiting on the dead one is not left hanging.
+#[test]
+fn a_pump_whose_runtime_ended_starts_again_on_the_next_one() {
+    let first = tokio::runtime::Runtime::new().unwrap();
+    let core = first.block_on(async {
+        let core = testkit::online_core("http://127.0.0.1:1", "").await;
+        assert!(core.pump_running());
+        core
+    });
+    drop(first);
+    assert!(!core.pump_running(), "its task went with its runtime");
+
+    let second = tokio::runtime::Runtime::new().unwrap();
+    second.block_on(async {
+        let (_, seq) = queue_create(&core, "Mona");
+        let passes = core.pump_passes();
+        tokio::time::timeout(SOON, core.drain_outbox())
+            .await
+            .expect("the caller is answered")
+            .unwrap();
+        assert!(core.pump_running(), "started again on this runtime");
+        assert!(core.pump_passes() > passes, "and it ran the pass");
+        assert_eq!(status_of(&core, seq), "pending", "nobody to take it");
+    });
+}
+
+// ── The till-open strip (same owner ask) ─────────────────────────────────────
+
+fn pull_reply(ok: bool) -> StubResponse {
+    if ok {
+        StubResponse::text(
+            200,
+            r#"{"full":true,"next":5,"has_more":false,"server_time":"2026-09-14T10:00:00Z","types":[],"data":{}}"#,
+        )
+    } else {
+        // Not the network (a 5xx reads as offline, and the strip says
+        // "Offline since"): a refusal the core files under `server`.
+        StubResponse::json(422, json!({"error": "cursor ahead of the feed"}))
+    }
+}
+
+/// One failed run at open (the till at Sash, the morning of a deploy) used to
+/// keep "Sync failed" on the Sell screen all day. A later good pull answers it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_failed_till_open_sync_is_answered_by_a_later_good_pull() {
+    let up = Arc::new(AtomicU32::new(0));
+    let serving = up.clone();
+    let stub = Stub::start(move |r| {
+        r.path
+            .starts_with("/sync/pull")
+            .then(|| pull_reply(serving.load(SeqCst) == 1))
+    })
+    .await;
+    let core = testkit::online_core(&stub.base, "").await;
+    core.set_manual_scheduling(true);
+    core.spawn_till_open_sync("till-1".into());
+    core.run_till_open_sync().await;
+    let v = core.sync_on_till_open_status();
+    assert_eq!(v.state, "stale");
+    assert_eq!(
+        v.stale_reason.as_deref(),
+        Some("server_error"),
+        "what failed, as the core knows it"
+    );
+
+    up.store(1, SeqCst);
+    core.pull(false).await.unwrap();
+    let v = core.sync_on_till_open_status();
+    assert_eq!(v.state, "done", "answered: no Sync failed strip");
+    assert_eq!(v.stale_reason, None);
+
+    // Ops the server refused keep it, said as such (Retry cannot help them).
+    let (_, seq) = queue_create(&core, "Mona");
+    core.store.mark_dead(seq, "refused").unwrap();
+    // Answered, but a refused op is waiting.
+    let mut st = core.sync_state.lock().unwrap();
+    st.till_open.state = "stale".into();
+    drop(st);
+    let v = core.sync_on_till_open_status();
+    assert_eq!(v.state, "stale");
+    assert_eq!(v.stale_reason.as_deref(), Some("refused"));
+}
+
+/// A failure that persists still shows, with what failed.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_till_open_sync_that_keeps_failing_still_says_so() {
+    let stub = Stub::start(|r| r.path.starts_with("/sync/pull").then(|| pull_reply(false))).await;
+    let core = testkit::online_core(&stub.base, "").await;
+    core.set_manual_scheduling(true);
+    core.spawn_till_open_sync("till-1".into());
+    core.run_till_open_sync().await;
+    let _ = core.pull(false).await;
+    let v = core.sync_on_till_open_status();
+    assert_eq!(v.state, "stale");
+    assert_eq!(v.stale_reason.as_deref(), Some("server_error"));
+}

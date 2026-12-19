@@ -1231,6 +1231,7 @@ impl MadarCore {
                 started_at: Some(madar_time::OffsetDateTime::now_utc().rfc3339()),
                 ..Default::default()
             };
+            st.till_open_answered = false;
         }
         if self
             .scheduler
