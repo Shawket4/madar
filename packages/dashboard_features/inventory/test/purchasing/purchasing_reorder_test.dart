@@ -203,8 +203,7 @@ void main() {
         'id': _factory,
         'name': 'Central Kitchen',
         'code': 'CK',
-        'kind': 'warehouse',
-        'produces': true,
+        'kind': 'factory',
       });
       db['branches'].insert({
         ...db['branches'].get(SeedIds.maadi),
@@ -212,7 +211,6 @@ void main() {
         'name': 'Central Store',
         'code': 'CS',
         'kind': 'warehouse',
-        'produces': false,
       });
     }
 
