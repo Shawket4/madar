@@ -15,6 +15,8 @@
 | AdjustmentNotFound | ADJUSTMENT_NOT_FOUND |
 | AdvanceNotFound | ADVANCE_NOT_FOUND |
 | AdvanceOverCap | ADVANCE_OVER_CAP |
+| AllocationNotOpen | ALLOCATION_NOT_OPEN |
+| AllocationTooLarge | ALLOCATION_TOO_LARGE |
 | AlreadyCheckedIn | ALREADY_CHECKED_IN |
 | AlreadyClaimed | ALREADY_CLAIMED |
 | AlreadyDecided | ALREADY_DECIDED |
@@ -33,6 +35,9 @@
 | AssignmentNotFound | ASSIGNMENT_NOT_FOUND |
 | BadSnapshotCursor | BAD_SNAPSHOT_CURSOR |
 | BatchTooLarge | BATCH_TOO_LARGE |
+| BillMixedSuppliers | BILL_MIXED_SUPPLIERS |
+| BillNeedsApproval | BILL_NEEDS_APPROVAL |
+| BillOnHold | BILL_ON_HOLD |
 | BomCycle | BOM_CYCLE |
 | BomEmpty | BOM_EMPTY |
 | BomExists | BOM_EXISTS |
@@ -121,6 +126,9 @@
 | DirectionInvalid | DIRECTION_INVALID |
 | DispatchLessNeedsNote | DISPATCH_LESS_NEEDS_NOTE |
 | DispatchMoreThanAccepted | DISPATCH_MORE_THAN_ACCEPTED |
+| DocEmpty | DOC_EMPTY |
+| DocNotDraft | DOC_NOT_DRAFT |
+| DocNotPosted | DOC_NOT_POSTED |
 | DoseGroupNotOnItem | DOSE_GROUP_NOT_ON_ITEM |
 | DoseGroupSwaps | DOSE_GROUP_SWAPS |
 | DoseRuleInvalid | DOSE_RULE_INVALID |
@@ -204,6 +212,7 @@
 | ModuleOff | MODULE_OFF |
 | NameRequired | NAME_REQUIRED |
 | NameTaken | NAME_TAKEN |
+| NothingToBill | NOTHING_TO_BILL |
 | NothingToCombine | NOTHING_TO_COMBINE |
 | NotAnEmployee | NOT_AN_EMPLOYEE |
 | NotARunningLine | NOT_A_RUNNING_LINE |
@@ -238,6 +247,8 @@
 | OutsideYourBranches | OUTSIDE_YOUR_BRANCHES |
 | OverlappingRequest | OVERLAPPING_REQUEST |
 | OverrideNotFound | OVERRIDE_NOT_FOUND |
+| OverNeedsApprover | OVER_NEEDS_APPROVER |
+| OverNeedsNote | OVER_NEEDS_NOTE |
 | OverReceiveNeedsNote | OVER_RECEIVE_NEEDS_NOTE |
 | OwnerOnly | OWNER_ONLY |
 | OwnerPinNeedsUpdate | OWNER_PIN_NEEDS_UPDATE |
@@ -255,6 +266,8 @@
 | PartialReceiptsOff | PARTIAL_RECEIPTS_OFF |
 | PasswordTooShort | PASSWORD_TOO_SHORT |
 | PaymentMethodUnavailable | PAYMENT_METHOD_UNAVAILABLE |
+| PaymentNotDraft | PAYMENT_NOT_DRAFT |
+| PaymentNotPosted | PAYMENT_NOT_POSTED |
 | PayrollNotApproved | PAYROLL_NOT_APPROVED |
 | PayrollPaidNoReopen | PAYROLL_PAID_NO_REOPEN |
 | PayslipAlreadyPaid | PAYSLIP_ALREADY_PAID |
@@ -278,7 +291,14 @@
 | PinWrongBranch | PIN_WRONG_BRANCH |
 | PlanChanged | PLAN_CHANGED |
 | PlanNotFree | PLAN_NOT_FREE |
+| PoHasBill | PO_HAS_BILL |
+| PoNeedsApproval | PO_NEEDS_APPROVAL |
+| PoNotEditable | PO_NOT_EDITABLE |
+| PoNotPartial | PO_NOT_PARTIAL |
+| PoNotSendable | PO_NOT_SENDABLE |
+| PoNotToApprove | PO_NOT_TO_APPROVE |
 | PreferencesInvalid | PREFERENCES_INVALID |
+| PriceLineInvalid | PRICE_LINE_INVALID |
 | PrivacyNotAccepted | PRIVACY_NOT_ACCEPTED |
 | ProductionBadQty | PRODUCTION_BAD_QTY |
 | ProductionNoteRequired | PRODUCTION_NOTE_REQUIRED |
@@ -304,6 +324,7 @@
 | RecordExists | RECORD_EXISTS |
 | RecordNotFound | RECORD_NOT_FOUND |
 | RecordOtherDate | RECORD_OTHER_DATE |
+| RejectNoteRequired | REJECT_NOTE_REQUIRED |
 | ReplayAlreadyApplied | REPLAY_ALREADY_APPLIED |
 | ReplayAuthorUnverified | REPLAY_AUTHOR_UNVERIFIED |
 | ReplayWrongBranch | REPLAY_WRONG_BRANCH |
@@ -312,6 +333,7 @@
 | RequestNotFound | REQUEST_NOT_FOUND |
 | ResolutionDoesntFit | RESOLUTION_DOESNT_FIT |
 | ReturnOrderNotHere | RETURN_ORDER_NOT_HERE |
+| ReturnOverReceived | RETURN_OVER_RECEIVED |
 | RewardInCombo | REWARD_IN_COMBO |
 | RulesNotSet | RULES_NOT_SET |
 | RuleLineNotDeleted | RULE_LINE_NOT_DELETED |
@@ -374,6 +396,7 @@
 | TillOnly | TILL_ONLY |
 | TillOpenAtOtherBranch | TILL_OPEN_AT_OTHER_BRANCH |
 | TillOpenElsewhere | TILL_OPEN_ELSEWHERE |
+| TillRequired | TILL_REQUIRED |
 | TimesBothOrNeither | TIMES_BOTH_OR_NEITHER |
 | TokenExpired | TOKEN_EXPIRED |
 | TooManyHashes | TOO_MANY_HASHES |

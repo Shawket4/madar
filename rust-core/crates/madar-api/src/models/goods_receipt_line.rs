@@ -37,6 +37,17 @@ pub struct GoodsReceiptLine {
     /// Base stock units received (+) or returned (−).
     #[serde(rename = "quantity")]
     pub quantity: f64,
+    /// A delivery line: base stock units already returned against it, so the return dialog can cap what is left (D2). 0 for a return line.
+    #[serde(rename = "returned_qty")]
+    pub returned_qty: f64,
+    /// A return line: the receipt line it sends back (D2).
+    #[serde(
+        rename = "returns_line_id",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub returns_line_id: Option<Option<uuid::Uuid>>,
     /// Piastres per base stock unit (actual), rounded to whole piastres.
     #[serde(
         rename = "unit_cost",
@@ -61,6 +72,7 @@ impl GoodsReceiptLine {
         ingredient_name: String,
         org_ingredient_id: uuid::Uuid,
         quantity: f64,
+        returned_qty: f64,
     ) -> GoodsReceiptLine {
         GoodsReceiptLine {
             id,
@@ -69,6 +81,8 @@ impl GoodsReceiptLine {
             org_ingredient_id,
             purchase_order_line_id: None,
             quantity,
+            returned_qty,
+            returns_line_id: None,
             unit_cost: None,
             unit_cost_exact: None,
         }

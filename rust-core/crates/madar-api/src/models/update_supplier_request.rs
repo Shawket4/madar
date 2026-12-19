@@ -15,6 +15,27 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct UpdateSupplierRequest {
     #[serde(
+        rename = "address",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub address: Option<Option<String>>,
+    #[serde(
+        rename = "bank_details",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub bank_details: Option<Option<String>>,
+    #[serde(
+        rename = "code",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub code: Option<Option<String>>,
+    #[serde(
         rename = "contact_name",
         default,
         with = "::serde_with::rust::double_option",
@@ -36,6 +57,13 @@ pub struct UpdateSupplierRequest {
     )]
     pub is_active: Option<Option<bool>>,
     #[serde(
+        rename = "lead_days",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub lead_days: Option<Option<i32>>,
+    #[serde(
         rename = "name",
         default,
         with = "::serde_with::rust::double_option",
@@ -43,23 +71,51 @@ pub struct UpdateSupplierRequest {
     )]
     pub name: Option<Option<String>>,
     #[serde(
+        rename = "notes",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub notes: Option<Option<String>>,
+    #[serde(
+        rename = "payment_term_id",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub payment_term_id: Option<Option<uuid::Uuid>>,
+    #[serde(
         rename = "phone",
         default,
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
     pub phone: Option<Option<String>>,
+    #[serde(
+        rename = "tax_id",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub tax_id: Option<Option<String>>,
 }
 
 impl UpdateSupplierRequest {
     /// A PATCH: an absent field is left as it is. For the contact fields, `null` or a blank value clears them.
     pub fn new() -> UpdateSupplierRequest {
         UpdateSupplierRequest {
+            address: None,
+            bank_details: None,
+            code: None,
             contact_name: None,
             email: None,
             is_active: None,
+            lead_days: None,
             name: None,
+            notes: None,
+            payment_term_id: None,
             phone: None,
+            tax_id: None,
         }
     }
 }

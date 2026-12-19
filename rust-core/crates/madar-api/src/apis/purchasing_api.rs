@@ -13,11 +13,37 @@ use crate::{apis::ResponseContent, models};
 use reqwest;
 use serde::{de::Error as _, Deserialize, Serialize};
 
+/// struct for passing parameters to the method [`approve_purchase_order`]
+#[derive(Clone, Debug)]
+pub struct ApprovePurchaseOrderParams {
+    /// Purchase order ID
+    pub id: String,
+    pub approve_purchase_order_request: models::ApprovePurchaseOrderRequest,
+}
+
 /// struct for passing parameters to the method [`cancel_purchase_order`]
 #[derive(Clone, Debug)]
 pub struct CancelPurchaseOrderParams {
     /// Purchase order ID
     pub id: String,
+    /// Optional: why it is cancelled
+    pub cancel_purchase_order_request: Option<models::CancelPurchaseOrderRequest>,
+}
+
+/// struct for passing parameters to the method [`close_purchase_order_short`]
+#[derive(Clone, Debug)]
+pub struct ClosePurchaseOrderShortParams {
+    /// Purchase order ID
+    pub id: String,
+    pub close_purchase_order_short_request: models::ClosePurchaseOrderShortRequest,
+}
+
+/// struct for passing parameters to the method [`create_price_line`]
+#[derive(Clone, Debug)]
+pub struct CreatePriceLineParams {
+    /// Organization ID
+    pub org_id: String,
+    pub create_price_line_request: models::CreatePriceLineRequest,
 }
 
 /// struct for passing parameters to the method [`create_purchase_order`]
@@ -44,6 +70,13 @@ pub struct CreateSupplierParams {
     pub create_supplier_request: models::CreateSupplierRequest,
 }
 
+/// struct for passing parameters to the method [`delete_price_line`]
+#[derive(Clone, Debug)]
+pub struct DeletePriceLineParams {
+    /// Price line ID
+    pub id: String,
+}
+
 /// struct for passing parameters to the method [`delete_supplier`]
 #[derive(Clone, Debug)]
 pub struct DeleteSupplierParams {
@@ -56,6 +89,18 @@ pub struct DeleteSupplierParams {
 pub struct GetPurchaseOrderParams {
     /// Purchase order ID
     pub id: String,
+}
+
+/// struct for passing parameters to the method [`get_purchase_price`]
+#[derive(Clone, Debug)]
+pub struct GetPurchasePriceParams {
+    /// Organization ID
+    pub org_id: String,
+    pub org_ingredient_id: String,
+    pub qty: f64,
+    pub purchase_unit: String,
+    pub supplier_id: Option<String>,
+    pub date: Option<String>,
 }
 
 /// struct for passing parameters to the method [`list_org_purchase_orders`]
@@ -76,6 +121,17 @@ pub struct ListPoReceiptsParams {
     pub id: String,
 }
 
+/// struct for passing parameters to the method [`list_price_lines`]
+#[derive(Clone, Debug)]
+pub struct ListPriceLinesParams {
+    /// Organization ID
+    pub org_id: String,
+    pub supplier_id: Option<String>,
+    pub org_ingredient_id: Option<String>,
+    /// Default false: switched-off lines are hidden.
+    pub include_inactive: Option<bool>,
+}
+
 /// struct for passing parameters to the method [`list_purchase_last_prices`]
 #[derive(Clone, Debug)]
 pub struct ListPurchaseLastPricesParams {
@@ -87,6 +143,13 @@ pub struct ListPurchaseLastPricesParams {
     pub ingredient_ids: Option<String>,
 }
 
+/// struct for passing parameters to the method [`list_purchase_order_alternatives`]
+#[derive(Clone, Debug)]
+pub struct ListPurchaseOrderAlternativesParams {
+    /// Purchase order ID
+    pub id: String,
+}
+
 /// struct for passing parameters to the method [`list_purchase_orders`]
 #[derive(Clone, Debug)]
 pub struct ListPurchaseOrdersParams {
@@ -96,6 +159,16 @@ pub struct ListPurchaseOrdersParams {
     pub status: Option<String>,
     /// Only orders expected on or before this instant (for \"arriving by\" views).
     pub expected_before: Option<String>,
+}
+
+/// struct for passing parameters to the method [`list_purchase_returns`]
+#[derive(Clone, Debug)]
+pub struct ListPurchaseReturnsParams {
+    /// Branch ID, or the nil UUID for all
+    pub branch_id: String,
+    pub supplier_id: Option<String>,
+    pub from: Option<String>,
+    pub to: Option<String>,
 }
 
 /// struct for passing parameters to the method [`list_suppliers`]
@@ -113,6 +186,14 @@ pub struct ReceivePurchaseOrderParams {
     pub receive_purchase_order_request: models::ReceivePurchaseOrderRequest,
 }
 
+/// struct for passing parameters to the method [`reject_purchase_order`]
+#[derive(Clone, Debug)]
+pub struct RejectPurchaseOrderParams {
+    /// Purchase order ID
+    pub id: String,
+    pub reject_purchase_order_request: models::RejectPurchaseOrderRequest,
+}
+
 /// struct for passing parameters to the method [`reorder_suggestions`]
 #[derive(Clone, Debug)]
 pub struct ReorderSuggestionsParams {
@@ -122,11 +203,37 @@ pub struct ReorderSuggestionsParams {
     pub include_covered: Option<bool>,
 }
 
+/// struct for passing parameters to the method [`send_purchase_order`]
+#[derive(Clone, Debug)]
+pub struct SendPurchaseOrderParams {
+    /// Purchase order ID
+    pub id: String,
+    pub send_purchase_order_request: models::SendPurchaseOrderRequest,
+}
+
 /// struct for passing parameters to the method [`submit_purchase_order`]
 #[derive(Clone, Debug)]
 pub struct SubmitPurchaseOrderParams {
     /// Purchase order ID
     pub id: String,
+    /// Optional: a note for the other quotes of the group
+    pub submit_purchase_order_request: Option<models::SubmitPurchaseOrderRequest>,
+}
+
+/// struct for passing parameters to the method [`update_price_line`]
+#[derive(Clone, Debug)]
+pub struct UpdatePriceLineParams {
+    /// Price line ID
+    pub id: String,
+    pub update_price_line_request: models::UpdatePriceLineRequest,
+}
+
+/// struct for passing parameters to the method [`update_purchase_order`]
+#[derive(Clone, Debug)]
+pub struct UpdatePurchaseOrderParams {
+    /// Purchase order ID
+    pub id: String,
+    pub update_purchase_order_request: models::UpdatePurchaseOrderRequest,
 }
 
 /// struct for passing parameters to the method [`update_supplier`]
@@ -137,10 +244,49 @@ pub struct UpdateSupplierParams {
     pub update_supplier_request: models::UpdateSupplierRequest,
 }
 
+/// struct for typed errors of method [`approve_purchase_order`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum ApprovePurchaseOrderError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
 /// struct for typed errors of method [`cancel_purchase_order`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum CancelPurchaseOrderError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`close_purchase_order_short`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum ClosePurchaseOrderShortError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`create_price_line`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum CreatePriceLineError {
     Status400(models::ErrorBody),
     Status401(models::ErrorBody),
     Status403(models::ErrorBody),
@@ -189,6 +335,19 @@ pub enum CreateSupplierError {
     UnknownValue(serde_json::Value),
 }
 
+/// struct for typed errors of method [`delete_price_line`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum DeletePriceLineError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
 /// struct for typed errors of method [`delete_supplier`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -206,6 +365,19 @@ pub enum DeleteSupplierError {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum GetPurchaseOrderError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`get_purchase_price`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum GetPurchasePriceError {
     Status400(models::ErrorBody),
     Status401(models::ErrorBody),
     Status403(models::ErrorBody),
@@ -241,6 +413,19 @@ pub enum ListPoReceiptsError {
     UnknownValue(serde_json::Value),
 }
 
+/// struct for typed errors of method [`list_price_lines`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum ListPriceLinesError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
 /// struct for typed errors of method [`list_purchase_last_prices`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -254,10 +439,36 @@ pub enum ListPurchaseLastPricesError {
     UnknownValue(serde_json::Value),
 }
 
+/// struct for typed errors of method [`list_purchase_order_alternatives`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum ListPurchaseOrderAlternativesError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
 /// struct for typed errors of method [`list_purchase_orders`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum ListPurchaseOrdersError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`list_purchase_returns`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum ListPurchaseReturnsError {
     Status400(models::ErrorBody),
     Status401(models::ErrorBody),
     Status403(models::ErrorBody),
@@ -293,10 +504,36 @@ pub enum ReceivePurchaseOrderError {
     UnknownValue(serde_json::Value),
 }
 
+/// struct for typed errors of method [`reject_purchase_order`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum RejectPurchaseOrderError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
 /// struct for typed errors of method [`reorder_suggestions`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum ReorderSuggestionsError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`send_purchase_order`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum SendPurchaseOrderError {
     Status400(models::ErrorBody),
     Status401(models::ErrorBody),
     Status403(models::ErrorBody),
@@ -319,6 +556,32 @@ pub enum SubmitPurchaseOrderError {
     UnknownValue(serde_json::Value),
 }
 
+/// struct for typed errors of method [`update_price_line`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum UpdatePriceLineError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`update_purchase_order`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum UpdatePurchaseOrderError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
 /// struct for typed errors of method [`update_supplier`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -330,6 +593,56 @@ pub enum UpdateSupplierError {
     Status409(models::ErrorBody),
     Status500(models::ErrorBody),
     UnknownValue(serde_json::Value),
+}
+
+pub async fn approve_purchase_order(
+    configuration: &configuration::Configuration,
+    params: ApprovePurchaseOrderParams,
+) -> Result<models::PurchaseOrderFull, Error<ApprovePurchaseOrderError>> {
+    let uri_str = format!(
+        "{}/purchasing/orders/{id}/approve",
+        configuration.base_path,
+        id = crate::apis::urlencode(params.id)
+    );
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::POST, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+    req_builder = req_builder.json(&params.approve_purchase_order_request);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::PurchaseOrderFull`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::PurchaseOrderFull`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<ApprovePurchaseOrderError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
 }
 
 pub async fn cancel_purchase_order(
@@ -351,6 +664,7 @@ pub async fn cancel_purchase_order(
     if let Some(ref token) = configuration.bearer_access_token {
         req_builder = req_builder.bearer_auth(token.to_owned());
     };
+    req_builder = req_builder.json(&params.cancel_purchase_order_request);
 
     let req = req_builder.build()?;
     let resp = configuration.client.execute(req).await?;
@@ -373,6 +687,106 @@ pub async fn cancel_purchase_order(
     } else {
         let content = resp.text().await?;
         let entity: Option<CancelPurchaseOrderError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn close_purchase_order_short(
+    configuration: &configuration::Configuration,
+    params: ClosePurchaseOrderShortParams,
+) -> Result<models::PurchaseOrderFull, Error<ClosePurchaseOrderShortError>> {
+    let uri_str = format!(
+        "{}/purchasing/orders/{id}/close-short",
+        configuration.base_path,
+        id = crate::apis::urlencode(params.id)
+    );
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::POST, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+    req_builder = req_builder.json(&params.close_purchase_order_short_request);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::PurchaseOrderFull`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::PurchaseOrderFull`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<ClosePurchaseOrderShortError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn create_price_line(
+    configuration: &configuration::Configuration,
+    params: CreatePriceLineParams,
+) -> Result<models::SupplierPriceLine, Error<CreatePriceLineError>> {
+    let uri_str = format!(
+        "{}/purchasing/orgs/{org_id}/price-lines",
+        configuration.base_path,
+        org_id = crate::apis::urlencode(params.org_id)
+    );
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::POST, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+    req_builder = req_builder.json(&params.create_price_line_request);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::SupplierPriceLine`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::SupplierPriceLine`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<CreatePriceLineError> = serde_json::from_str(&content).ok();
         Err(Error::ResponseError(ResponseContent {
             status,
             content,
@@ -531,6 +945,44 @@ pub async fn create_supplier(
     }
 }
 
+pub async fn delete_price_line(
+    configuration: &configuration::Configuration,
+    params: DeletePriceLineParams,
+) -> Result<(), Error<DeletePriceLineError>> {
+    let uri_str = format!(
+        "{}/purchasing/price-lines/{id}",
+        configuration.base_path,
+        id = crate::apis::urlencode(params.id)
+    );
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::DELETE, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+
+    if !status.is_client_error() && !status.is_server_error() {
+        Ok(())
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<DeletePriceLineError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
 pub async fn delete_supplier(
     configuration: &configuration::Configuration,
     params: DeleteSupplierParams,
@@ -608,6 +1060,63 @@ pub async fn get_purchase_order(
     } else {
         let content = resp.text().await?;
         let entity: Option<GetPurchaseOrderError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn get_purchase_price(
+    configuration: &configuration::Configuration,
+    params: GetPurchasePriceParams,
+) -> Result<models::PriceQuote, Error<GetPurchasePriceError>> {
+    let uri_str = format!(
+        "{}/purchasing/orgs/{org_id}/price",
+        configuration.base_path,
+        org_id = crate::apis::urlencode(params.org_id)
+    );
+    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
+
+    req_builder =
+        req_builder.query(&[("org_ingredient_id", &params.org_ingredient_id.to_string())]);
+    req_builder = req_builder.query(&[("qty", &params.qty.to_string())]);
+    req_builder = req_builder.query(&[("purchase_unit", &params.purchase_unit.to_string())]);
+    if let Some(ref param_value) = params.supplier_id {
+        req_builder = req_builder.query(&[("supplier_id", &param_value.to_string())]);
+    }
+    if let Some(ref param_value) = params.date {
+        req_builder = req_builder.query(&[("date", &param_value.to_string())]);
+    }
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::PriceQuote`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::PriceQuote`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<GetPurchasePriceError> = serde_json::from_str(&content).ok();
         Err(Error::ResponseError(ResponseContent {
             status,
             content,
@@ -716,6 +1225,62 @@ pub async fn list_po_receipts(
     }
 }
 
+pub async fn list_price_lines(
+    configuration: &configuration::Configuration,
+    params: ListPriceLinesParams,
+) -> Result<Vec<models::SupplierPriceLine>, Error<ListPriceLinesError>> {
+    let uri_str = format!(
+        "{}/purchasing/orgs/{org_id}/price-lines",
+        configuration.base_path,
+        org_id = crate::apis::urlencode(params.org_id)
+    );
+    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
+
+    if let Some(ref param_value) = params.supplier_id {
+        req_builder = req_builder.query(&[("supplier_id", &param_value.to_string())]);
+    }
+    if let Some(ref param_value) = params.org_ingredient_id {
+        req_builder = req_builder.query(&[("org_ingredient_id", &param_value.to_string())]);
+    }
+    if let Some(ref param_value) = params.include_inactive {
+        req_builder = req_builder.query(&[("include_inactive", &param_value.to_string())]);
+    }
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::SupplierPriceLine&gt;`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `Vec&lt;models::SupplierPriceLine&gt;`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<ListPriceLinesError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
 /// For each ingredient: the most recent PO line from `supplier_id`, preferring a received line (at the price its delivery was invoiced at) over one only ordered, and either over a cancelled order's; failing that, the same pick over every supplier (`source = \"any\"`). Ingredients never purchased are absent. Read-only, derived from purchase orders and goods receipts.
 pub async fn list_purchase_last_prices(
     configuration: &configuration::Configuration,
@@ -770,6 +1335,54 @@ pub async fn list_purchase_last_prices(
     }
 }
 
+pub async fn list_purchase_order_alternatives(
+    configuration: &configuration::Configuration,
+    params: ListPurchaseOrderAlternativesParams,
+) -> Result<Vec<models::PurchaseOrder>, Error<ListPurchaseOrderAlternativesError>> {
+    let uri_str = format!(
+        "{}/purchasing/orders/{id}/alternatives",
+        configuration.base_path,
+        id = crate::apis::urlencode(params.id)
+    );
+    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::PurchaseOrder&gt;`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `Vec&lt;models::PurchaseOrder&gt;`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<ListPurchaseOrderAlternativesError> =
+            serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
 pub async fn list_purchase_orders(
     configuration: &configuration::Configuration,
     params: ListPurchaseOrdersParams,
@@ -815,6 +1428,62 @@ pub async fn list_purchase_orders(
     } else {
         let content = resp.text().await?;
         let entity: Option<ListPurchaseOrdersError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn list_purchase_returns(
+    configuration: &configuration::Configuration,
+    params: ListPurchaseReturnsParams,
+) -> Result<Vec<models::GoodsReceipt>, Error<ListPurchaseReturnsError>> {
+    let uri_str = format!(
+        "{}/purchasing/branches/{branch_id}/returns",
+        configuration.base_path,
+        branch_id = crate::apis::urlencode(params.branch_id)
+    );
+    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
+
+    if let Some(ref param_value) = params.supplier_id {
+        req_builder = req_builder.query(&[("supplier_id", &param_value.to_string())]);
+    }
+    if let Some(ref param_value) = params.from {
+        req_builder = req_builder.query(&[("from", &param_value.to_string())]);
+    }
+    if let Some(ref param_value) = params.to {
+        req_builder = req_builder.query(&[("to", &param_value.to_string())]);
+    }
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::GoodsReceipt&gt;`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `Vec&lt;models::GoodsReceipt&gt;`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<ListPurchaseReturnsError> = serde_json::from_str(&content).ok();
         Err(Error::ResponseError(ResponseContent {
             status,
             content,
@@ -920,6 +1589,56 @@ pub async fn receive_purchase_order(
     }
 }
 
+pub async fn reject_purchase_order(
+    configuration: &configuration::Configuration,
+    params: RejectPurchaseOrderParams,
+) -> Result<models::PurchaseOrderFull, Error<RejectPurchaseOrderError>> {
+    let uri_str = format!(
+        "{}/purchasing/orders/{id}/reject",
+        configuration.base_path,
+        id = crate::apis::urlencode(params.id)
+    );
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::POST, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+    req_builder = req_builder.json(&params.reject_purchase_order_request);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::PurchaseOrderFull`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::PurchaseOrderFull`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<RejectPurchaseOrderError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
 pub async fn reorder_suggestions(
     configuration: &configuration::Configuration,
     params: ReorderSuggestionsParams,
@@ -970,6 +1689,57 @@ pub async fn reorder_suggestions(
     }
 }
 
+pub async fn send_purchase_order(
+    configuration: &configuration::Configuration,
+    params: SendPurchaseOrderParams,
+) -> Result<models::PurchaseOrderFull, Error<SendPurchaseOrderError>> {
+    let uri_str = format!(
+        "{}/purchasing/orders/{id}/send",
+        configuration.base_path,
+        id = crate::apis::urlencode(params.id)
+    );
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::POST, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+    req_builder = req_builder.json(&params.send_purchase_order_request);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::PurchaseOrderFull`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::PurchaseOrderFull`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<SendPurchaseOrderError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+/// With Suppliers and payables on, an order whose total is above the organisation's approval line goes to `to_approve` unless the caller may approve; submitting stamps who and when, and confirming the order cancels the other open quotes of its group.
 pub async fn submit_purchase_order(
     configuration: &configuration::Configuration,
     params: SubmitPurchaseOrderParams,
@@ -989,6 +1759,7 @@ pub async fn submit_purchase_order(
     if let Some(ref token) = configuration.bearer_access_token {
         req_builder = req_builder.bearer_auth(token.to_owned());
     };
+    req_builder = req_builder.json(&params.submit_purchase_order_request);
 
     let req = req_builder.build()?;
     let resp = configuration.client.execute(req).await?;
@@ -1011,6 +1782,106 @@ pub async fn submit_purchase_order(
     } else {
         let content = resp.text().await?;
         let entity: Option<SubmitPurchaseOrderError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn update_price_line(
+    configuration: &configuration::Configuration,
+    params: UpdatePriceLineParams,
+) -> Result<models::SupplierPriceLine, Error<UpdatePriceLineError>> {
+    let uri_str = format!(
+        "{}/purchasing/price-lines/{id}",
+        configuration.base_path,
+        id = crate::apis::urlencode(params.id)
+    );
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::PATCH, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+    req_builder = req_builder.json(&params.update_price_line_request);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::SupplierPriceLine`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::SupplierPriceLine`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<UpdatePriceLineError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn update_purchase_order(
+    configuration: &configuration::Configuration,
+    params: UpdatePurchaseOrderParams,
+) -> Result<models::PurchaseOrderFull, Error<UpdatePurchaseOrderError>> {
+    let uri_str = format!(
+        "{}/purchasing/orders/{id}",
+        configuration.base_path,
+        id = crate::apis::urlencode(params.id)
+    );
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::PATCH, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+    req_builder = req_builder.json(&params.update_purchase_order_request);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::PurchaseOrderFull`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::PurchaseOrderFull`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<UpdatePurchaseOrderError> = serde_json::from_str(&content).ok();
         Err(Error::ResponseError(ResponseContent {
             status,
             content,
