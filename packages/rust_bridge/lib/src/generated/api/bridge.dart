@@ -165,7 +165,8 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// `cart_line_chit`. Empty when the rule is off for this till or the
   /// branch's routing takes no paper. Takes the line views (and the two
   /// cart-level notes) the host read before Charge cleared the cart.
-  /// Local only; marks nothing sent.
+  /// Local only; marks nothing sent. `reprint`: the Done card's Kitchen
+  /// reprint, the same chits headed as a reprint.
   Future<List<CartLineChit>> autoKitchenChits({
     required List<CartLineView> lines,
     String? tableLabel,
@@ -176,6 +177,7 @@ abstract class MadarBridge implements RustOpaqueInterface {
     required int width,
     required PrinterBrand tillBrand,
     String? soldBy,
+    required bool reprint,
   });
 
   Future<List<PaymentMethodView>> availablePaymentMethods();
