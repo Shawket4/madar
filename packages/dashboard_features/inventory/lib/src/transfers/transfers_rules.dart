@@ -159,3 +159,21 @@ List<double> fixedQuantities(StockTransfer t) => [
 /// A signed quantity: "−1", "+2" (a true minus sign, as the visuals).
 String signedQty(num q, String Function(num) fmt) =>
     q < 0 ? '−${fmt(-q)}' : (q > 0 ? '+${fmt(q)}' : fmt(q));
+
+/// Locations sort Factories, Warehouses, Branches (a factory is a stock
+/// location like a warehouse; an unknown kind sorts with the branches).
+int kindRank(String kind) => switch (kind) {
+  'factory' => 0,
+  'warehouse' => 1,
+  _ => 2,
+};
+
+/// The group key under `inventory.transfers.group.` for a location kind.
+String kindGroup(String kind) => switch (kind) {
+  'factory' => 'factories',
+  'warehouse' => 'warehouses',
+  _ => 'branches',
+};
+
+/// A stock location that does not sell: anything but a branch.
+bool isStockLocation(String kind) => kind != 'branch';

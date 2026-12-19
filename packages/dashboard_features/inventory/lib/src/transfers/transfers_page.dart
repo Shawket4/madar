@@ -485,7 +485,7 @@ class _TransfersPageState extends ConsumerState<TransfersPage>
           onExport: (_) => _export(key),
         ),
         if (here != null &&
-            here.kind == BranchKind.warehouse &&
+            here.kind != BranchKind.branch &&
             canCreateHere &&
             selling.isNotEmpty)
           DashButton(
@@ -595,6 +595,8 @@ class TransferRoute extends StatelessWidget {
     required this.destination,
     this.sourceWarehouse = false,
     this.destinationWarehouse = false,
+    this.sourceFactory = false,
+    this.destinationFactory = false,
     this.style,
     super.key,
   });
@@ -603,6 +605,10 @@ class TransferRoute extends StatelessWidget {
   final String destination;
   final bool sourceWarehouse;
   final bool destinationWarehouse;
+
+  /// A factory side wears the factory glyph instead of the warehouse's.
+  final bool sourceFactory;
+  final bool destinationFactory;
   final TextStyle? style;
 
   @override
@@ -610,15 +616,26 @@ class TransferRoute extends StatelessWidget {
     final c = context.madarColors;
     Widget glyph(String name) =>
         DashIcon(name, size: IconSize.xs, color: c.textMuted);
+    Widget factory() => Icon(
+      Icons.factory_outlined,
+      size: IconSize.xs,
+      color: c.textMuted,
+    );
     return Wrap(
       crossAxisAlignment: WrapCrossAlignment.center,
       spacing: Space.xs,
       runSpacing: Space.xs,
       children: [
-        if (sourceWarehouse) glyph('warehouse'),
+        if (sourceFactory)
+          factory()
+        else if (sourceWarehouse)
+          glyph('warehouse'),
         Text(source, textDirection: dashTextDirectionOf(source), style: style),
         glyph(DashIcon.arrowForward(context)),
-        if (destinationWarehouse) glyph('warehouse'),
+        if (destinationFactory)
+          factory()
+        else if (destinationWarehouse)
+          glyph('warehouse'),
         Text(
           destination,
           textDirection: dashTextDirectionOf(destination),
@@ -734,8 +751,10 @@ class TransfersTable extends ConsumerWidget {
             final route = TransferRoute(
               source: tr.sourceBranchName,
               destination: tr.destinationBranchName,
-              sourceWarehouse: tr.sourceKind == BranchKind.warehouse,
-              destinationWarehouse: tr.destinationKind == BranchKind.warehouse,
+              sourceWarehouse: tr.sourceKind != BranchKind.branch,
+              destinationWarehouse: tr.destinationKind != BranchKind.branch,
+              sourceFactory: tr.sourceKind.value == 'factory',
+              destinationFactory: tr.destinationKind.value == 'factory',
             );
             if (!requests) return route;
             final proposal = isProposal(tr);

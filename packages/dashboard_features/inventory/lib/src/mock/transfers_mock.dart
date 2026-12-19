@@ -461,10 +461,13 @@ void transferReceive(
   final complete = _linesOf(t).every((l) => _openQty(l) == 0);
   if (close || complete) {
     _setStatus(db, t, 'received', who);
-    t['closed'] = _stamp(db.nowIso, who.userId, who.displayName);
-    if (transferSwitchesOf(db, t['org_id']! as String).review) {
-      _openDifferences(db, t);
+    final sw = transferSwitchesOf(db, t['org_id']! as String);
+    // A Closed stamp only where partial receipts exist (today's drawer has
+    // none).
+    if (sw.partial) {
+      t['closed'] = _stamp(db.nowIso, who.userId, who.displayName);
     }
+    if (sw.review) _openDifferences(db, t);
   }
 }
 

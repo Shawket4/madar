@@ -387,9 +387,14 @@ class _TransferDialogState extends ConsumerState<TransferDialog> {
     // Your own side is where you work; the other side, any location (both,
     // once fixed).
     final all = locations != null
-        ? [for (final l in locations) (id: l.id, name: l.name)]
-        : [for (final b in branches) (id: b.id, name: b.name)];
-    final own = [for (final b in branches) (id: b.id, name: b.name)];
+        ? [for (final l in locations) (id: l.id, name: l.name, kind: l.kind)]
+        : [
+            for (final b in branches)
+              (id: b.id, name: b.name, kind: b.kind.value),
+          ];
+    final own = [
+      for (final b in branches) (id: b.id, name: b.name, kind: b.kind.value),
+    ];
     final fixed = !isNew || _made != null;
     final sourceList = fixed || asRequest ? all : own;
     final destList = fixed || !asRequest ? all : own;
@@ -406,13 +411,24 @@ class _TransferDialogState extends ConsumerState<TransferDialog> {
       String key,
       String label,
       String value,
-      List<({String id, String name})> list,
+      List<({String id, String name, String kind})> list,
       ValueChanged<String> onChanged,
     ) => DashFormField<String>(
       label: label,
       builder: (context, _) => DashSelect<String>(
         key: ValueKey(key),
-        options: [for (final b in list) DashOption(value: b.id, label: b.name)],
+        // Factories, then Warehouses, then Branches, each under its label
+        // (only when more than one kind is on offer).
+        options: [
+          for (final b in groupedLocations(list))
+            DashOption(
+              value: b.id,
+              label: b.name,
+              group: list.map((x) => kindRank(x.kind)).toSet().length > 1
+                  ? t('inventory.transfers.group.${kindGroup(b.kind)}')
+                  : null,
+            ),
+        ],
         value: value.isEmpty ? null : value,
         placeholder: '—',
         semanticLabel: label,
@@ -824,3 +840,11 @@ class _StockFailed extends ConsumerWidget {
     );
   }
 }
+
+/// [list] ordered Factories, Warehouses, Branches, then by name.
+List<({String id, String name, String kind})> groupedLocations(
+  List<({String id, String name, String kind})> list,
+) => [...list]..sort((a, b) {
+  final k = kindRank(a.kind).compareTo(kindRank(b.kind));
+  return k != 0 ? k : a.name.compareTo(b.name);
+});

@@ -24,6 +24,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../shared/inventory_data.dart';
 import '../shared/inventory_lib.dart' show jsNumberString;
 import '../transfers/transfers_data.dart' show transferSwitches;
+import '../transfers/transfers_rules.dart' show kindGroup, kindRank;
 
 /// Piastres as the pounds text a manager types ("500").
 String piastresText(int? p) => p == null ? '' : jsNumberString(p / 100);
@@ -230,6 +231,12 @@ class _TransfersSettingsCardState extends ConsumerState<TransfersSettingsCard> {
       ),
     );
     final markups = widget.server.transferLocationMarkups ?? const [];
+    // Factories, then Warehouses, then Branches; by name inside each.
+    final sortedMarkups = [...markups]
+      ..sort((a, b) {
+        final k = kindRank(a.kind.value).compareTo(kindRank(b.kind.value));
+        return k != 0 ? k : a.branchName.compareTo(b.branchName);
+      });
     return DashCard(
       key: const ValueKey('inv-settings-transfers'),
       child: Column(
@@ -309,7 +316,19 @@ class _TransfersSettingsCardState extends ConsumerState<TransfersSettingsCard> {
                     k('markupByLocation'),
                     style: DashType.bodyMedium.copyWith(color: c.textPrimary),
                   ),
-                  for (final m in markups)
+                  for (final (i, m) in sortedMarkups.indexed) ...[
+                    if (i == 0 ||
+                        kindGroup(sortedMarkups[i - 1].kind.value) !=
+                            kindGroup(m.kind.value))
+                      Text(
+                        t(
+                          'inventory.transfers.group.${kindGroup(m.kind.value)}',
+                        ),
+                        key: ValueKey(
+                          'inv-settings-group-${kindGroup(m.kind.value)}',
+                        ),
+                        style: muted,
+                      ),
                     Row(
                       spacing: Space.md,
                       children: [
@@ -332,6 +351,7 @@ class _TransfersSettingsCardState extends ConsumerState<TransfersSettingsCard> {
                         ),
                       ],
                     ),
+                  ],
                 ],
               ),
           ],
