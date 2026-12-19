@@ -42,7 +42,7 @@ StockTransfer _tr(
   'destination_kind': 'branch',
   'created': _stamp(),
   'lines': lines,
-  if (initiated != null) 'initiated_by': initiated,
+  'initiated_by': ?initiated,
   if (accepted) 'accepted': _stamp(),
   'approval_needed': approval,
   'receipts': receipts,
@@ -55,7 +55,7 @@ Map<String, Object?> _line(double sent, double? got, {double? asked}) => {
   'unit': 'l',
   'qty_sent': sent,
   'qty_received': got,
-  if (asked != null) 'qty_requested': asked,
+  'qty_requested': ?asked,
 };
 
 void main() {

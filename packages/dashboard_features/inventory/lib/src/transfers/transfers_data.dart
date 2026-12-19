@@ -383,5 +383,9 @@ final internalChargesProvider = FutureProvider.autoDispose
       return ref
           .watch(apiProvider)
           .inventory
-          .internalCharges(orgId: k.orgId, from: k.from, to: k.to);
+          .internalCharges(
+            orgId: k.orgId,
+            from: DateTime.parse(k.from),
+            to: DateTime.parse(k.to),
+          );
     });

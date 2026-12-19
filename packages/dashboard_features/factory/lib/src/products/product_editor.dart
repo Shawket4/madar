@@ -129,7 +129,7 @@ class ProductEdit {
     return sum;
   }
 
-  int get extraPiastres => egpToPiastres(extra) ?? 0;
+  int get extraPiastres => egpTextToPiastres(extra) ?? 0;
 
   int? get batchCost =>
       ingredients == null ? null : ingredients! + extraPiastres;
@@ -139,7 +139,7 @@ class ProductEdit {
   bool get valid {
     final q = parseQty(outQty);
     if (q == null || q <= 0 || lines.isEmpty) return false;
-    if (extra.trim().isNotEmpty && egpToPiastres(extra) == null) return false;
+    if (extra.trim().isNotEmpty && egpTextToPiastres(extra) == null) return false;
     if (shelf.trim().isNotEmpty) {
       final s = parseQty(shelf);
       if (s == null || s < 1 || s > 3650) return false;

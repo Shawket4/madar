@@ -291,7 +291,7 @@ class _TransfersPageState extends ConsumerState<TransfersPage>
         ? ref.watch(transferDifferencesProvider(dkey))
         : null;
     final reviews = diffTab && reviewOn
-        ? ref.watch(differenceReviewsProvider((orgId: orgId!, state: null)))
+        ? ref.watch(differenceReviewsProvider((orgId: orgId, state: null)))
         : null;
     final transit = transitTab && orgId != null
         ? ref.watch(inTransitProvider(orgId))
@@ -309,7 +309,7 @@ class _TransfersPageState extends ConsumerState<TransfersPage>
     final openDiffs = reviewOn
         ? (ref
                   .watch(
-                    differenceReviewsProvider((orgId: orgId!, state: 'open')),
+                    differenceReviewsProvider((orgId: orgId, state: 'open')),
                   )
                   .value
                   ?.length ??
@@ -375,7 +375,7 @@ class _TransfersPageState extends ConsumerState<TransfersPage>
             ? errorMessage(reviews.error, t)
             : null,
         onRetry: () => ref.invalidate(
-          differenceReviewsProvider((orgId: orgId!, state: null)),
+          differenceReviewsProvider((orgId: orgId, state: null)),
         ),
         retrying: reviews?.isLoading ?? false,
         onOpen: _openById,

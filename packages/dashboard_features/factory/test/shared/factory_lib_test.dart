@@ -38,9 +38,9 @@ void main() {
 
   group('money helpers', () {
     test('EGP text becomes piastres, nonsense becomes null', () {
-      expect(egpToPiastres('50'), 5000);
-      expect(egpToPiastres('1150.5'), 115050);
-      expect(egpToPiastres('abc'), isNull);
+      expect(egpTextToPiastres('50'), 5000);
+      expect(egpTextToPiastres('1150.5'), 115050);
+      expect(egpTextToPiastres('abc'), isNull);
     });
 
     test('piastres read back as EGP text', () {
