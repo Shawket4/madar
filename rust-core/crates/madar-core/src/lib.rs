@@ -178,12 +178,12 @@ pub mod tap;
 pub mod teller_pick;
 #[cfg(test)]
 mod testkit;
-#[cfg(test)]
-mod till_close_report_tests;
 /// Waiter open tickets — fire-now-pay-later dine-in tickets via the outbox.
 pub mod tickets;
 /// Shift lifecycle — open/current via the outbox (PLAN §7.4).
 pub mod till;
+#[cfg(test)]
+mod till_close_report_tests;
 pub mod till_dawam;
 pub mod till_ops;
 /// "N actions need a manager": the till's refused + flagged acts and the one

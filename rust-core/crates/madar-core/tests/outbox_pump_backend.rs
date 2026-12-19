@@ -103,7 +103,10 @@ async fn a_customer_edit_from_a_plain_thread_flushes_on_its_own() {
     // The queue empties by itself too (the ack lands after the server write).
     let empty = Instant::now() + Duration::from_secs(10);
     while core.pending_outbox_count().unwrap() != 0 {
-        assert!(Instant::now() < empty, "outbox still holds an op after the edit landed");
+        assert!(
+            Instant::now() < empty,
+            "outbox still holds an op after the edit landed"
+        );
         tokio::time::sleep(Duration::from_millis(250)).await;
     }
     eprintln!(

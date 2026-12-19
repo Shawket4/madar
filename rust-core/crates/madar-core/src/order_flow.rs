@@ -1511,12 +1511,18 @@ mod core_tests {
                     "open_ticket_id": ticket, "round_number": 1, "table_label": "T4" }),
         );
         let units = core.order_flow_units(true);
-        let u = units.iter().find(|u| u.id == "round-1").expect("the round is in the flow");
+        let u = units
+            .iter()
+            .find(|u| u.id == "round-1")
+            .expect("the round is in the flow");
         assert_eq!(u.kind, "round");
         assert_eq!(u.lines.len(), 2, "{:?}", u.lines);
         assert_eq!(u.lines[0].name, "Sash Classic");
         assert_eq!(u.lines[0].size_label.as_deref(), Some("Iced"));
-        assert_eq!(u.lines[0].details, vec!["Sugar: Mazboot (1 tsp)", "Oat milk"]);
+        assert_eq!(
+            u.lines[0].details,
+            vec!["Sugar: Mazboot (1 tsp)", "Oat milk"]
+        );
         assert_eq!(u.lines[0].note.as_deref(), Some("no ice, glass cup"));
         assert_eq!(u.lines[1].note, None, "a line without a note has none");
     }
@@ -1553,12 +1559,23 @@ mod core_tests {
             }),
         );
         let units = core.order_flow_units(true);
-        let u = units.iter().find(|u| u.delivery_order_id.as_deref() == Some("d-notes")).expect("in the flow");
+        let u = units
+            .iter()
+            .find(|u| u.delivery_order_id.as_deref() == Some("d-notes"))
+            .expect("in the flow");
         assert_eq!(u.lines.len(), 2, "{:?}", u.lines);
         assert_eq!(u.lines[0].name, "Latte");
         assert_eq!(u.lines[0].qty, 2);
-        assert!(u.lines[0].details.contains(&"Sugar: Medium".to_string()), "{:?}", u.lines[0].details);
-        assert!(u.lines[0].details.contains(&"Oat milk".to_string()), "{:?}", u.lines[0].details);
+        assert!(
+            u.lines[0].details.contains(&"Sugar: Medium".to_string()),
+            "{:?}",
+            u.lines[0].details
+        );
+        assert!(
+            u.lines[0].details.contains(&"Oat milk".to_string()),
+            "{:?}",
+            u.lines[0].details
+        );
         assert_eq!(u.lines[0].note.as_deref(), Some("extra hot"));
         assert_eq!(u.lines[1].note, None);
         assert_eq!(u.order_note.as_deref(), Some("Ring twice"));
@@ -1689,12 +1706,21 @@ mod core_tests {
         let rows = flow_lines_of_receipt(&receipt);
         assert_eq!(rows.len(), 2);
         assert_eq!(
-            (rows[0].qty, rows[0].name.as_str(), rows[0].size_label.as_deref()),
+            (
+                rows[0].qty,
+                rows[0].name.as_str(),
+                rows[0].size_label.as_deref()
+            ),
             (2, "Sash Classic", Some("Double"))
         );
         assert_eq!(
             rows[0].details,
-            vec!["Sugar: Mazboot (1 tsp)", "Extra shot ×2", "Iced", "Oat milk"]
+            vec![
+                "Sugar: Mazboot (1 tsp)",
+                "Extra shot ×2",
+                "Iced",
+                "Oat milk"
+            ]
         );
         assert_eq!(rows[0].note.as_deref(), Some("no ice"));
         assert_eq!(rows[1].size_label, None, "one_size is not a size");

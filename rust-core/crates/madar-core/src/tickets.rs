@@ -700,7 +700,11 @@ mod tests {
         assert_eq!(lv.modifiers, vec!["No onion", "Extra cheese"]);
         assert_eq!(lv.line_total_minor, 4500);
         assert!(!lv.voided);
-        assert_eq!(lv.note.as_deref(), Some("well done"), "the fired line's own note, trimmed");
+        assert_eq!(
+            lv.note.as_deref(),
+            Some("well done"),
+            "the fired line's own note, trimmed"
+        );
     }
 
     /// THE DRAWER COLLECTS WHAT THE SETTLE BOOKS.
