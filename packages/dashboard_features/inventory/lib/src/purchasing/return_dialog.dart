@@ -15,7 +15,6 @@ import 'package:dashboard_api/dashboard_api.dart'
         GoodsReceiptLine,
         OrgIngredient,
         PurchaseOrder,
-        PurchaseOrderFull,
         ReturnLineInput;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';

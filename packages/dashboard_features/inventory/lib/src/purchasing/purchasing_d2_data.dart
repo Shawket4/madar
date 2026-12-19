@@ -132,7 +132,7 @@ DateTime? parseDateOnly(String? iso) {
 /// Quantity returnable from one receipt line (base units): received minus
 /// what earlier returns took, never below 0, at the column's 3 decimals.
 double returnableQty(GoodsReceiptLine line) {
-  final left = line.quantity - (line.returnedQty ?? 0);
+  final left = line.quantity - line.returnedQty;
   return left > 0 ? (left * 1000).round() / 1000 : 0;
 }
 
