@@ -108514,11 +108514,11 @@
         "type": "string",
         "description": "The ledger CSV's category column: `AP_BILL`, `AP_DEBIT_NOTE`, `AP_OPENING`, `AP_PAYMENT`, `AP_PAYMENT_REVERSAL`.",
         "enum": [
-          "BILL",
-          "DEBIT_NOTE",
-          "OPENING",
-          "PAYMENT",
-          "PAYMENT_REVERSAL"
+          "AP_BILL",
+          "AP_DEBIT_NOTE",
+          "AP_OPENING",
+          "AP_PAYMENT",
+          "AP_PAYMENT_REVERSAL"
         ]
       },
       "LedgerEntry": {
