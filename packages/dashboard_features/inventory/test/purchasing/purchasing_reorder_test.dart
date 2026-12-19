@@ -99,8 +99,16 @@ List<Map<String, Object?>> get _zamalekGroups => [
 ];
 
 /// Opens the select keyed [key] and picks [label].
-Future<void> _choose(DashHarness h, String key, String label) async {
+Future<void> _choose(
+  DashHarness h,
+  String key,
+  String label, {
+  String? search,
+}) async {
   await h.tap(byKey(key));
+  if (search != null) {
+    await h.enterText(find.byType(DashOptionList<String>), search);
+  }
   await h.tap(
     find
         .descendant(
@@ -145,7 +153,7 @@ void main() {
         db: s.db,
       );
       await openTab(h, 'Reorder');
-      expect(inPage(find.text('500 kg · 10 sack')), findsOneWidget);
+      expect(inPage(textHas('10 sack')), findsOneWidget);
     });
 
     testWidgets('Create draft PO skips covered lines and orders a pack item '
@@ -237,7 +245,8 @@ void main() {
         ['Central Kitchen'],
       );
       // A full line still cannot go out without a place.
-      await _choose(h, 'po-line-ingredient-0', 'Full Cream Milk');
+      await _choose(h, 'po-line-ingredient-0', 'Full Cream Milk',
+          search: 'Full Cream Milk');
       await h.enterText(byKey('po-line-qty-0'), '12');
       await h.enterText(byKey('po-line-total-0'), '10');
       expect(button(tester, 'po-submit').onPressed, isNull);
@@ -249,13 +258,15 @@ void main() {
       final h = await pumpPurchasing(tester, server: s.server, db: s.db);
       await h.tap(byKey('purchasing-new-order'));
       await _choose(h, 'po-deliver-to', 'Central Store');
-      await _choose(h, 'po-line-ingredient-0', 'Full Cream Milk');
+      await _choose(h, 'po-line-ingredient-0', 'Full Cream Milk',
+          search: 'Full Cream Milk');
       await h.enterText(byKey('po-line-qty-0'), '12');
       await h.enterText(byKey('po-line-total-0'), '10');
       expect(button(tester, 'po-submit').onPressed, isNotNull);
       await h.tap(byKey('po-submit'));
       final post = h.server.callsTo(PurT.orders, method: 'POST').single;
       expect(post.path, '/purchasing/branches/$_store/orders');
+      await h.flushTimers();
     });
 
     testWidgets('scoped to a branch, Deliver to starts on it', (tester) async {

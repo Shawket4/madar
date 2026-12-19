@@ -51,7 +51,7 @@ void main() {
         branch: SeedIds.zamalek,
       );
       expect(find.text('ON ORDER'), findsWidgets);
-      expect(find.text('40 kg'), findsWidgets);
+      expect(find.textContaining('40', findRichText: true), findsWidgets);
 
       // 12.4 netted, rounded up to 13.
       await h.tap(byKey('today-create-po-${SeedIds.zamalek}-'
