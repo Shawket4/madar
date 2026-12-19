@@ -47,6 +47,67 @@ pub(crate) const K_KITCHEN_NOTES: &str = "cart:kitchen_notes";
 /// note, distinct from [`K_NOTE`]'s order note). Same rule: local only,
 /// kitchen-chit only, cleared when the whole-cart chit prints.
 pub(crate) const K_KITCHEN_NOTE: &str = "cart:kitchen_note";
+/// kv key — the order key a counter cart was sent to the kitchen under before
+/// it was charged ("Send to kitchen", from madar #21). The sale takes it as
+/// its own, so the kitchen ticket the server and the LAN copy already have for
+/// the cart becomes the sale's instead of a second one.
+const K_KITCHEN_KEY: &str = "cart:kitchen_key";
+/// kv key — what the cart's last "Send to kitchen" sent (JSON map, line key →
+/// quantity). The automatic chits after the receipt (Release B) leave out a
+/// line sent unchanged, so the kitchen never gets the same chit twice.
+const K_KITCHEN_SENT: &str = "cart:kitchen_sent";
+
+/// The key this cart was sent to the kitchen under, if it was.
+pub(crate) fn kitchen_key(store: &Store, ctx: Ctx<'_>) -> CoreResult<Option<uuid::Uuid>> {
+    Ok(store
+        .kv_get(&key_for(ctx, K_KITCHEN_KEY))?
+        .and_then(|v| uuid::Uuid::parse_str(&v).ok()))
+}
+
+/// That key, minted the first time the cart goes to the kitchen.
+pub(crate) fn kitchen_key_or_new(store: &Store, ctx: Ctx<'_>) -> CoreResult<uuid::Uuid> {
+    if let Some(k) = kitchen_key(store, ctx)? {
+        return Ok(k);
+    }
+    let k = uuid::Uuid::new_v4();
+    store.kv_put(&key_for(ctx, K_KITCHEN_KEY), &k.to_string())?;
+    Ok(k)
+}
+
+fn kitchen_sent_map(store: &Store, ctx: Ctx<'_>) -> CoreResult<HashMap<String, i64>> {
+    Ok(store
+        .kv_get(&key_for(ctx, K_KITCHEN_SENT))?
+        .and_then(|v| serde_json::from_str(&v).ok())
+        .unwrap_or_default())
+}
+
+/// Record the cart as it stands as sent to the kitchen (every line and its
+/// quantity), after the whole-cart chit printed or the cart reached the
+/// kitchen screen.
+pub(crate) fn mark_kitchen_sent(store: &Store, ctx: Ctx<'_>) -> CoreResult<()> {
+    let sent: HashMap<String, i64> = lines(store, ctx)?
+        .into_iter()
+        .map(|l| (l.key, l.qty))
+        .collect();
+    store.kv_put(
+        &key_for(ctx, K_KITCHEN_SENT),
+        &serde_json::to_string(&sent)?,
+    )
+}
+
+/// The cart's lines the kitchen has not had yet: every line the last "Send to
+/// kitchen" did not send, or sent with another quantity. All of them when the
+/// cart was never sent.
+pub(crate) fn lines_unsent_to_kitchen(
+    store: &Store,
+    ctx: Ctx<'_>,
+) -> CoreResult<Vec<CartLineView>> {
+    let sent = kitchen_sent_map(store, ctx)?;
+    Ok(lines(store, ctx)?
+        .into_iter()
+        .filter(|l| sent.get(&l.key) != Some(&l.qty))
+        .collect())
+}
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 struct StoredAddon {
@@ -703,6 +764,8 @@ pub(crate) fn clear_all(store: &Store) -> CoreResult<()> {
         store.kv_put(&key_for(t, K_LAST_REMOVED), "[]")?;
         store.kv_put(&key_for(t, K_META), "{}")?;
         store.kv_put(&key_for(t, K_KITCHEN_NOTES), "{}")?;
+        store.kv_put(&key_for(t, K_KITCHEN_KEY), "")?;
+        store.kv_put(&key_for(t, K_KITCHEN_SENT), "{}")?;
         store.kv_put(&key_for(t, K_KITCHEN_NOTE), "")?;
         store.kv_put(&key_for(t, K_OWNER), "")?;
         store.kv_put(&key_for(t, crate::deals::K_APPS), "[]")?;
@@ -2394,6 +2457,8 @@ pub(crate) fn clear(store: &Store, ctx: Ctx<'_>) -> CoreResult<()> {
     store.kv_put(&ctx_key(ctx, K_LAST_REMOVED)?, "[]")?; // a stale undo must not resurrect a sold line
     store.kv_put(&key_for(ctx, K_META), "{}")?; // the spent cart forgets its name/draft/booking
     store.kv_put(&key_for(ctx, K_OWNER), "")?; // and whose it was
+    store.kv_put(&key_for(ctx, K_KITCHEN_KEY), "")?; // the next cart is a new order
+    store.kv_put(&key_for(ctx, K_KITCHEN_SENT), "{}")?; // that the kitchen has had nothing of
     save(store, ctx, &[])
 }
 
@@ -2871,6 +2936,11 @@ pub(crate) fn cart_payload(store: &Store, ctx: Ctx<'_>) -> CoreResult<serde_json
         },
         "kitchen_notes": kitchen_notes_map(store, ctx)?,
         "kitchen_note": kitchen_note(store, ctx)?,
+        // Additive: a cart already sent to the kitchen parks with the key
+        // its kitchen ticket is under and what it sent, so the resumed
+        // order's sale takes that ticket over and never re-prints those chits.
+        "kitchen_key": kitchen_key(store, ctx)?.map(|k| k.to_string()),
+        "kitchen_sent": kitchen_sent_map(store, ctx)?,
     }))
 }
 
@@ -2965,6 +3035,23 @@ pub(crate) fn set_cart_payload(
         store,
         ctx,
         payload.get("kitchen_note").and_then(|v| v.as_str()),
+    )?;
+    // Sent to the kitchen before it was parked: the same key and what went
+    // (none, from a payload that predates them: a new order for the kitchen).
+    let key = payload
+        .get("kitchen_key")
+        .and_then(|v| v.as_str())
+        .and_then(|k| uuid::Uuid::parse_str(k).ok())
+        .map(|k| k.to_string())
+        .unwrap_or_default();
+    store.kv_put(&key_for(ctx, K_KITCHEN_KEY), &key)?;
+    let sent: HashMap<String, i64> = payload
+        .get("kitchen_sent")
+        .and_then(|v| serde_json::from_value(v.clone()).ok())
+        .unwrap_or_default();
+    store.kv_put(
+        &key_for(ctx, K_KITCHEN_SENT),
+        &serde_json::to_string(&sent)?,
     )?;
     // A held order is in the cart now: another order than whatever it held.
     bump_epoch(store, ctx)?;
