@@ -7,7 +7,11 @@ library;
 import 'dart:convert';
 
 import 'package:dashboard_api/dashboard_api.dart'
-    show CreateSupplierRequest, Supplier, UpdateSupplierRequest;
+    show
+        CreateSupplierRequest,
+        PaymentTerm,
+        Supplier,
+        UpdateSupplierRequest;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
@@ -15,6 +19,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../shared/inventory_data.dart';
+import 'purchasing_d2_data.dart';
+import 'purchasing_widgets.dart' show PoNumberInput;
 
 /// Opens the dialog for [orgId]: a new supplier, or [supplier] to edit; true
 /// once saved (inventory invalidated, toast shown).
@@ -46,6 +52,14 @@ class _SupplierDialogState extends ConsumerState<SupplierDialog> {
   late String _email;
   late String _phone;
   late bool _active;
+  // The payables fields (shown only with the payables module on).
+  late String _code;
+  late String _taxId;
+  late String _address;
+  late String _lead;
+  late String _bank;
+  late String _notes;
+  String? _termId;
   bool _busy = false;
 
   /// The row the form was filled from, and whether the person changed it.
@@ -67,6 +81,13 @@ class _SupplierDialogState extends ConsumerState<SupplierDialog> {
     _email = s?.email ?? '';
     _phone = s?.phone ?? '';
     _active = s?.isActive ?? true;
+    _code = s?.code ?? '';
+    _taxId = s?.taxId ?? '';
+    _address = s?.address ?? '';
+    _lead = s?.leadDays?.toString() ?? '';
+    _bank = s?.bankDetails ?? '';
+    _notes = s?.notes ?? '';
+    _termId = s?.paymentTermId;
   }
 
   /// A change typed by the person: the form stops following refreshes.
@@ -85,12 +106,28 @@ class _SupplierDialogState extends ConsumerState<SupplierDialog> {
     final api = ref.read(apiProvider).purchasing;
     // Captured now: the lists refresh even if the dialog closes mid-save.
     final bus = ref.read(realtimeBusProvider);
+    final payables = ref.read(payablesOnProvider);
+    final seed = widget.supplier;
+    final lead = _lead.trim().isEmpty ? null : parseDays(_lead);
     setState(() => _busy = true);
     final nulls = {
       if (_orNull(_contact) == null) 'contact_name',
       if (_orNull(_email) == null) 'email',
       if (_orNull(_phone) == null) 'phone',
+      // Edit, payables on: only a field the person emptied is cleared.
+      if (payables && _editing) ...{
+        if (_orNull(_code) == null && seed!.code != null) 'code',
+        if (_orNull(_taxId) == null && seed.taxId != null) 'tax_id',
+        if (_orNull(_address) == null && seed.address != null) 'address',
+        if (lead == null && seed.leadDays != null) 'lead_days',
+        if (_orNull(_bank) == null && seed.bankDetails != null) 'bank_details',
+        if (_orNull(_notes) == null && seed.notes != null) 'notes',
+        if (_termId == null && seed.paymentTermId != null) 'payment_term_id',
+      },
     };
+    // Edit sends only what changed among the new fields.
+    String? chg(String v, String? was) =>
+        _orNull(v) != null && _orNull(v) != was ? _orNull(v) : null;
     try {
       if (_editing) {
         await api.updateSupplier(
@@ -101,6 +138,17 @@ class _SupplierDialogState extends ConsumerState<SupplierDialog> {
             email: _orNull(_email),
             phone: _orNull(_phone),
             isActive: _active,
+            code: payables ? chg(_code, seed!.code) : null,
+            taxId: payables ? chg(_taxId, seed!.taxId) : null,
+            address: payables ? chg(_address, seed!.address) : null,
+            leadDays: payables && lead != null && lead != seed!.leadDays
+                ? lead
+                : null,
+            bankDetails: payables ? chg(_bank, seed!.bankDetails) : null,
+            notes: payables ? chg(_notes, seed!.notes) : null,
+            paymentTermId: payables && _termId != null && _termId != seed!.paymentTermId
+                ? _termId
+                : null,
             explicitNulls: nulls,
           ),
         );
@@ -111,6 +159,15 @@ class _SupplierDialogState extends ConsumerState<SupplierDialog> {
           'contact': _orNull(_contact),
           'email': _orNull(_email),
           'phone': _orNull(_phone),
+          if (payables) ...{
+            'code': _orNull(_code),
+            'tax': _orNull(_taxId),
+            'address': _orNull(_address),
+            'lead': lead,
+            'bank': _orNull(_bank),
+            'notes': _orNull(_notes),
+            'term': _termId,
+          },
         };
         await api.createSupplier(
           orgId: widget.orgId,
@@ -119,6 +176,13 @@ class _SupplierDialogState extends ConsumerState<SupplierDialog> {
             contactName: _orNull(_contact),
             email: _orNull(_email),
             phone: _orNull(_phone),
+            code: payables ? _orNull(_code) : null,
+            taxId: payables ? _orNull(_taxId) : null,
+            address: payables ? _orNull(_address) : null,
+            leadDays: payables ? lead : null,
+            bankDetails: payables ? _orNull(_bank) : null,
+            notes: payables ? _orNull(_notes) : null,
+            paymentTermId: payables ? _termId : null,
             clientRef: _keys.keyFor(act),
             explicitNulls: nulls,
           ),
@@ -140,6 +204,11 @@ class _SupplierDialogState extends ConsumerState<SupplierDialog> {
   Widget build(BuildContext context) {
     final t = ref.watch(tProvider);
     final c = context.madarColors;
+    final payables = ref.watch(payablesOnProvider);
+    final terms = payables
+        ? ref.watch(paymentTermsProvider(widget.orgId)).value ?? const []
+        : const <PaymentTerm>[];
+    final leadBad = _lead.trim().isNotEmpty && parseDays(_lead) == null;
     final id = widget.supplier?.id;
     if (id != null) {
       ref.listen(inventorySuppliersProvider(widget.orgId), (_, next) {
@@ -202,6 +271,105 @@ class _SupplierDialogState extends ConsumerState<SupplierDialog> {
               ),
             ],
           ),
+          if (payables) ...[
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: Space.md,
+              children: [
+                Expanded(
+                  child: DashTextField(
+                    key: const ValueKey('supplier-code'),
+                    label: t('inventory.purchasing.supplierCode'),
+                    value: _code,
+                    textDirection: TextDirection.ltr,
+                    onChanged: (v) => _edit(() => _code = v),
+                  ),
+                ),
+                Expanded(
+                  child: DashTextField(
+                    key: const ValueKey('supplier-tax-id'),
+                    label: t('inventory.purchasing.taxId'),
+                    value: _taxId,
+                    textDirection: TextDirection.ltr,
+                    onChanged: (v) => _edit(() => _taxId = v),
+                  ),
+                ),
+              ],
+            ),
+            DashFormField<String>(
+              label: t('inventory.purchasing.address'),
+              builder: (context, _) => DashTextInput(
+                key: const ValueKey('supplier-address'),
+                value: _address,
+                maxLines: 3,
+                minLines: 2,
+                semanticLabel: t('inventory.purchasing.address'),
+                onChanged: (v) => _edit(() => _address = v),
+              ),
+            ),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: Space.md,
+              children: [
+                Expanded(
+                  child: DashFormField<String>(
+                    label: t('inventory.purchasing.leadDays'),
+                    builder: (context, _) => PoNumberInput(
+                      key: const ValueKey('supplier-lead'),
+                      value: _lead,
+                      decimals: false,
+                      invalid: leadBad,
+                      semanticLabel: t('inventory.purchasing.leadDays'),
+                      onChanged: (v) => _edit(() => _lead = v),
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: DashFormField<String>(
+                    label: t('inventory.purchasing.paymentTerms'),
+                    builder: (context, _) => DashSelect<String>(
+                      key: const ValueKey('supplier-terms'),
+                      options: [
+                        DashOption(
+                          value: '',
+                          label: t('inventory.purchasing.noPaymentTerms'),
+                        ),
+                        for (final p in terms)
+                          if (p.isActive || p.id == _termId)
+                            DashOption(value: p.id, label: p.name),
+                      ],
+                      value: _termId ?? '',
+                      onChanged: (v) =>
+                          _edit(() => _termId = v.isEmpty ? null : v),
+                      semanticLabel: t('inventory.purchasing.paymentTerms'),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            DashFormField<String>(
+              label: t('inventory.purchasing.bankDetails'),
+              builder: (context, _) => DashTextInput(
+                key: const ValueKey('supplier-bank'),
+                value: _bank,
+                maxLines: 3,
+                minLines: 2,
+                semanticLabel: t('inventory.purchasing.bankDetails'),
+                onChanged: (v) => _edit(() => _bank = v),
+              ),
+            ),
+            DashFormField<String>(
+              label: t('inventory.purchasing.notes'),
+              builder: (context, _) => DashTextInput(
+                key: const ValueKey('supplier-notes'),
+                value: _notes,
+                maxLines: 3,
+                minLines: 2,
+                semanticLabel: t('inventory.purchasing.notes'),
+                onChanged: (v) => _edit(() => _notes = v),
+              ),
+            ),
+          ],
           if (_editing)
             Container(
               padding: const EdgeInsets.all(Space.md),
@@ -228,7 +396,7 @@ class _SupplierDialogState extends ConsumerState<SupplierDialog> {
           key: const ValueKey('supplier-save'),
           label: t('common.save'),
           loading: _busy,
-          onPressed: _name.trim().isEmpty ? null : _submit,
+          onPressed: _name.trim().isEmpty || leadBad ? null : _submit,
         ),
       ],
     );
