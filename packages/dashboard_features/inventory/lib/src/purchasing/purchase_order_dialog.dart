@@ -101,6 +101,20 @@ List<DashOption<String>> deliverToOptions(Translator t, List<Branch> places) {
   ];
 }
 
+/// The catalog estimate for a line bought in the item's named pack: the
+/// pack's size in stock units × the quantity × the cost; null otherwise.
+int? _packEstimate(OrgIngredient ing, double qty, String unit) {
+  final size = ing.packSize;
+  final pack = ing.packUnit;
+  if (pack == null || size == null || size <= 0 || unit != pack) return null;
+  return estimateLineTotal(ing.costPerUnit, qty * size, ing.unit, ing.unit);
+}
+
+/// A unit's name: the translated stock unit, or a pack's own name ("sack").
+String _unitWord(Translator t, String unit) => inventoryUnits.contains(unit)
+    ? t('units.$unit', defaultValue: unit)
+    : unit;
+
 /// What a started line still lacks before it can go out.
 enum _LineGap { ingredient, qty, total }
 
@@ -254,7 +268,8 @@ class _PurchaseOrderDialogState extends ConsumerState<PurchaseOrderDialog> {
         ? null
         : last != null
         ? lastPriceLineTotal(last, qty)
-        : estimateLineTotal(ing.costPerUnit, qty, l.purchaseUnit, ing.unit);
+        : _packEstimate(ing, qty, l.purchaseUnit) ??
+              estimateLineTotal(ing.costPerUnit, qty, l.purchaseUnit, ing.unit);
     l.total = est == null ? '' : piastresToEgpFixed(est);
     return l;
   }
@@ -618,7 +633,7 @@ class _LineBox extends ConsumerWidget {
       parseInputNumber(line.qty),
     );
     final unitWord = line.purchaseUnit.isNotEmpty
-        ? t('units.${line.purchaseUnit}', defaultValue: line.purchaseUnit)
+        ? _unitWord(t, line.purchaseUnit)
         : t('inventory.purchasing.unitCostUnit');
     final lastUnit = line.purchaseUnit.isNotEmpty
         ? line.purchaseUnit
@@ -696,7 +711,7 @@ class _LineBox extends ConsumerWidget {
                       for (final u in units)
                         DashOption(
                           value: u,
-                          label: t('units.$u', defaultValue: u),
+                          label: _unitWord(t, u),
                         ),
                     ],
                     value: line.purchaseUnit.isEmpty ? null : line.purchaseUnit,
@@ -843,7 +858,7 @@ class _LastPriceHint extends ConsumerWidget {
       'inventory.purchasing.lastPrice',
       args: {
         'price': f.fmtMoney(price, maxFractionDigits: 6),
-        'unit': t('units.$unit', defaultValue: unit),
+        'unit': _unitWord(t, unit),
         'date': f.fmtDate(last.receivedAt ?? last.orderedAt),
       },
     );
