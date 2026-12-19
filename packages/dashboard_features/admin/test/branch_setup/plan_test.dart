@@ -472,6 +472,67 @@ void main() {
       },
     );
   });
+  tillCloseReportTests();
+}
+
+// Release D, S13: the branch's "till report after close" rule.
+void tillCloseReportTests() {
+  group('till_close_report', () {
+    test('read from the view JSON; null follows; unknown reads as not set', () {
+      final own = BuilderPlan.fromJson(const {
+        'till_close_report': 'hide',
+        'org_till_close_report': 'show',
+      });
+      expect(own.tillCloseReport, 'hide');
+      expect(own.tillCloseReportEffective, 'hide');
+      final follow = BuilderPlan.fromJson(const {
+        'till_close_report': null,
+        'org_till_close_report': 'hide',
+      });
+      expect(follow.tillCloseReport, isNull);
+      expect(follow.tillCloseReportEffective, 'hide');
+      final old = BuilderPlan.fromJson(const {});
+      expect(old.tillCloseReport, isNull);
+      expect(old.orgTillCloseReport, 'show');
+      expect(
+        BuilderPlan.fromJson(const {'till_close_report': 'maybe'})
+            .tillCloseReport,
+        isNull,
+      );
+    });
+
+    test('dirty state, never part of the plan on the wire', () {
+      const base = BuilderPlan();
+      final own = base.copyWith(tillCloseReport: () => 'hide');
+      expect(samePlan(base, own), isFalse);
+      expect(
+        samePlan(base, own.copyWith(tillCloseReport: () => null)),
+        isTrue,
+      );
+      expect(own.toJson().containsKey('till_close_report'), isFalse);
+      expect(toWire(own).toJson().containsKey('till_close_report'), isFalse);
+    });
+
+    test('the save body: absent keeps, null follows, a value is own', () {
+      final plan = toWire(const BuilderPlan());
+      Map<String, Object?> body({String? rule, bool send = false}) =>
+          SavePlanBody(
+            branchId: 'b1',
+            expectedVersion: 3,
+            plan: plan,
+            kitchenChitPrint: null,
+            sendRule: false,
+            tillCloseReport: rule,
+            sendTillRule: send,
+          ).toJson();
+      expect(body().containsKey('till_close_report'), isFalse);
+      expect(body(rule: 'hide').containsKey('till_close_report'), isFalse);
+      final follow = body(send: true);
+      expect(follow.containsKey('till_close_report'), isTrue);
+      expect(follow['till_close_report'], isNull);
+      expect(body(rule: 'hide', send: true)['till_close_report'], 'hide');
+    });
+  });
 }
 
 extension on BuilderSection {

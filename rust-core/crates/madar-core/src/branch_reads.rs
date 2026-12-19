@@ -34,6 +34,12 @@ pub(crate) const F_STAFF_POOL: (&str, &str) = ("staff_pool", "cache:staff_pool_s
 /// off and the till keeps tap-to-print.
 pub(crate) const F_CHIT_PRINT: (&str, &str) = ("kitchen_chit_print", "cache:kitchen_chit_print");
 
+/// What a till shows after it closes: `show` or `hide`, the branch's
+/// EFFECTIVE rule (Release D, A1). No legacy endpoint and no refetch: a row
+/// cached before the key exists, or an old backend, reads as `show`.
+pub(crate) const F_TILL_CLOSE_REPORT: (&str, &str) =
+    ("till_close_report", "cache:till_close_report");
+
 /// Fields already filled (or being filled) this session.
 #[derive(Default)]
 pub(crate) struct FillState {

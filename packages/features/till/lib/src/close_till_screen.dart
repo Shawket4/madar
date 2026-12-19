@@ -20,6 +20,7 @@ import 'package:app_core/app_core.dart';
 import 'package:design_system/design_system.dart';
 import 'package:feature_till/src/cash_spot_screen.dart';
 import 'package:feature_till/src/held_orders_close_step.dart';
+import 'package:feature_till/src/till_closed_sheet.dart';
 import 'package:feature_till/src/till_providers.dart';
 import 'package:feature_till/src/till_report_sheet.dart';
 import 'package:flutter/widgets.dart';
@@ -100,12 +101,28 @@ class _CloseTillScreenState extends ConsumerState<CloseTillScreen> {
       );
       if (!go || !mounted) return;
     }
+    // The rule and the count, read BEFORE the close: it ends the session's
+    // till, and the person who closes decides what they see (Release D, A1).
+    // The close needs a typed count, so there is always one to show.
+    final hide = bridge.tillCloseReport() == 'hide';
+    final counted = ref.read(closeTillProvider).countedMinor;
     final ok = await notifier.close(note: _note.text, leaveHeldOpen: true);
     if (!ok || !mounted) return;
-    // The Z report is the close's paper trail: offer it — print or read —
-    // before the page goes, from the CLOSED till's own report.
     final closedId = ref.read(closeTillProvider).closedTillId;
-    if (closedId != null) {
+    if (hide && counted != null) {
+      // Blind: "Till closed" and the teller's own count, never the expected
+      // cash or the difference. The manager reads the full report on the
+      // dashboard, and the till history is unchanged.
+      await showMadarSheet<void>(
+        context,
+        size: SheetSize.hug,
+        maxWidth: 420,
+        builder: (_) => TillClosedSheet(countedMinor: counted),
+      );
+      if (!mounted) return;
+    } else if (closedId != null) {
+      // The Z report is the close's paper trail: offer it — print or read —
+      // before the page goes, from the CLOSED till's own report.
       await showMadarSheet<void>(
         context,
         size: SheetSize.large,

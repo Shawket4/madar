@@ -476,6 +476,18 @@ void registerBranchSetupMocks(MockServer server, MockDb db) {
         '`auto_after_receipt` or `on_tap`',
       );
     }
+    // `till_close_report` (Release D) sits beside it with the same rules.
+    final tillRule = (
+      present: req.json.containsKey('till_close_report'),
+      value: req.json['till_close_report'],
+    );
+    final till = tillRule.value;
+    if (till != null && till != 'show' && till != 'hide') {
+      req.badRequest(
+        'Json deserialize error: unknown variant `$till`, expected `show` '
+        'or `hide`',
+      );
+    }
     allowed(req, 'update');
     branchAccess(req, branchId);
     final problems = serverCheck(plan);
@@ -570,6 +582,7 @@ void registerBranchSetupMocks(MockServer server, MockDb db) {
     _writeSections(db, orgId, branchId, plan, now);
     _writeBranch(db, branch, plan);
     if (chitRule.present) branch['kitchen_chit_print'] = chitRule.value;
+    if (tillRule.present) branch['till_close_report'] = tillRule.value;
     final saved = body.plan.toJson();
     t(BranchPlanTables.versions).insert({
       'id': db.newId(BranchPlanTables.versions),
@@ -850,6 +863,7 @@ BranchPlanView planView(MockDb db, String branchId) {
       : _assemble(db, branchId, b);
   final orgChit =
       db['orgs'].find(orgId)?['kitchen_chit_print'] ?? 'auto_after_receipt';
+  final orgTill = db['orgs'].find(orgId)?['till_close_report'] ?? 'show';
   final open = openItemsAt(db, branchId);
   final overrides = <Object?, int>{};
   for (final r in db[BranchPlanTables.itemRoutes].rows) {
@@ -869,6 +883,10 @@ BranchPlanView planView(MockDb db, String branchId) {
     'kitchen_chit_print': b['kitchen_chit_print'],
     'kitchen_chit_print_effective': b['kitchen_chit_print'] ?? orgChit,
     'org_kitchen_chit_print': orgChit,
+    // The till's report after close: own (null follows), used, business's.
+    'till_close_report': b['till_close_report'],
+    'till_close_report_effective': b['till_close_report'] ?? orgTill,
+    'org_till_close_report': orgTill,
     'devices': [
       for (final d in _registered(db, branchId))
         {

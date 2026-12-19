@@ -307,6 +307,8 @@ class _BranchBuilderState extends ConsumerState<BranchBuilder> {
       ], newPieceId).copyWith(
         kitchenChitPrint: () => _plan.kitchenChitPrint,
         orgKitchenChitPrint: _plan.orgKitchenChitPrint,
+        tillCloseReport: () => _plan.tillCloseReport,
+        orgTillCloseReport: _plan.orgTillCloseReport,
       ),
     );
     setState(() {
@@ -319,7 +321,10 @@ class _BranchBuilderState extends ConsumerState<BranchBuilder> {
     // An earlier version never held the chit rule: it stays as it is now.
     final earlier = fromWire(
       v.plan,
-    ).copyWith(kitchenChitPrint: () => _plan.kitchenChitPrint);
+    ).copyWith(
+      kitchenChitPrint: () => _plan.kitchenChitPrint,
+      tillCloseReport: () => _plan.tillCloseReport,
+    );
     final registered = {for (final d in view.devices) d.id};
     final live = {for (final c in view.categories) c.id};
     // A device retired since can't fill a place again, nor can a deleted
@@ -408,6 +413,10 @@ class _BranchBuilderState extends ConsumerState<BranchBuilder> {
           kitchenChitPrint: plan.kitchenChitPrint,
           // Only a rule the person changed: absent keeps the server's.
           sendRule: plan.kitchenChitPrint != _draft.basePlan?.kitchenChitPrint,
+          tillCloseReport: plan.tillCloseReport,
+          // Only a rule the person changed: absent keeps the server's.
+          sendTillRule:
+              plan.tillCloseReport != _draft.basePlan?.tillCloseReport,
         ),
       );
       cache.write(view);

@@ -2,7 +2,7 @@
 /// `/settings/links-qr`, `/settings/delivery`, `/settings/delivery-zones`,
 /// `/settings/bookings`, `/settings/loyalty`, `/settings/combos`,
 /// `/settings/payment-methods`, `/settings/staff-pool`,
-/// `/settings/who-serving`, `/settings/printing`, `/settings/kitchen-stations`, `/settings/kitchen-routing`,
+/// `/settings/who-serving`, `/settings/printing`, `/settings/tills`, `/settings/kitchen-stations`, `/settings/kitchen-routing`,
 /// `/settings/integrations`, `/settings/whatsapp`), each inside the settings
 /// shell (the web's `routes/_app/settings/route.tsx` layout).
 ///
@@ -50,6 +50,7 @@ import 'qr/qr_output.dart' show qrOutputProvider;
 import 'qr/qr_output_panel.dart' show qrLinksHasAddress, qrSampleKey;
 import 'qr/qr_providers.dart' show qrCodeProvider, qrTablesProvider;
 import 'serve_pick/who_serving_page.dart';
+import 'till_close/tills_page.dart';
 import 'staff_pool/staff_pool_settings_page.dart';
 import 'whatsapp/whatsapp_page.dart';
 
@@ -149,6 +150,14 @@ const List<DashRoute> setupRoutes = [
     prefetch: prefetchPrinting,
   ),
   DashRoute(
+    path: TillsPage.path,
+    builder: _tills,
+    titleKey: 'tillClose.nav',
+    titleFallback: 'Tills',
+    module: OrgModule.pos,
+    prefetch: prefetchTills,
+  ),
+  DashRoute(
     path: '/settings/kitchen-stations',
     builder: _kitchenStations,
     titleKey: 'nav.kitchenStations',
@@ -226,6 +235,9 @@ Widget _whoServing(BuildContext c, GoRouterState s) =>
 
 Widget _printing(BuildContext c, GoRouterState s) =>
     _shell(s, const PrintingPage());
+
+Widget _tills(BuildContext c, GoRouterState s) =>
+    _shell(s, const TillsPage());
 
 Widget _kitchenStations(BuildContext c, GoRouterState s) =>
     _shell(s, const KitchenStationsPage());
