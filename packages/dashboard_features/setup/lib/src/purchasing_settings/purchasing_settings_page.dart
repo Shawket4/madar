@@ -24,7 +24,10 @@ final purchasingSettingsProvider = FutureProvider.autoDispose
     .family<PurchasingSettings, String>((ref, orgId) {
       ref.webCache();
       ref.watch(realtimeEpochProvider('/purchasing/orgs/$orgId/settings'));
-      return ref.watch(apiProvider).payables.getPurchasingSettings(orgId: orgId);
+      return ref
+          .watch(apiProvider)
+          .payables
+          .getPurchasingSettings(orgId: orgId);
     });
 
 class PurchasingSettingsPage extends ConsumerWidget {
@@ -140,7 +143,10 @@ class _PurchasingSettingsFormState
               onRetry: () => ref.invalidate(purchasingSettingsProvider(orgId)),
               retrying: async.isLoading,
             )
-          : const DashSkeleton(key: ValueKey('ps-loading'), height: Space.xxl * 6);
+          : const DashSkeleton(
+              key: ValueKey('ps-loading'),
+              height: Space.xxl * 6,
+            );
     }
     _follow(data);
     final bp = percentTextToBp(_tol);
@@ -151,7 +157,10 @@ class _PurchasingSettingsFormState
       spacing: Space.lg,
       children: [
         if (!canEdit)
-          SetupNote(t('payables.settings.readOnly'), key: const ValueKey('ps-ro')),
+          SetupNote(
+            t('payables.settings.readOnly'),
+            key: const ValueKey('ps-ro'),
+          ),
         DashCard(
           key: const ValueKey('ps-card'),
           child: Column(

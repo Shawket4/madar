@@ -72,7 +72,14 @@ class _DebitNoteDialogState extends ConsumerState<DebitNoteDialog> {
       'note': _note.trim(),
       'lines': [
         for (final l in _lines)
-          [l.itemId, l.category, l.description, l.qty, l.subtotal, l.vatPercent],
+          [
+            l.itemId,
+            l.category,
+            l.description,
+            l.qty,
+            l.subtotal,
+            l.vatPercent,
+          ],
       ],
     };
     setState(() => _busy = true);

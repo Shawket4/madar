@@ -8,7 +8,6 @@ import 'package:dashboard_api/dashboard_api.dart'
     show AllocationInput, AllocationView;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
-import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -167,7 +166,9 @@ class _AllocationsDialogState extends ConsumerState<AllocationsDialog> {
           key: const ValueKey('alloc-save'),
           label: t('common.save'),
           loading: _busy,
-          onPressed: due.hasValue && !prev.over ? () => _submit(prev.rows) : null,
+          onPressed: due.hasValue && !prev.over
+              ? () => _submit(prev.rows)
+              : null,
         ),
       ],
     );

@@ -13,7 +13,6 @@ import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../shared/inventory_data.dart';
 import 'payables_data.dart';
 import 'payables_format.dart';
 import 'payables_logic.dart';
@@ -244,9 +243,9 @@ class _ScheduleTabState extends ConsumerState<ScheduleTab> {
                     Text(
                       f.fmtMoney(cash),
                       key: const ValueKey('schedule-selected-cash'),
-                      style: DashType.statFigure(18).copyWith(
-                        color: c.textPrimary,
-                      ),
+                      style: DashType.statFigure(
+                        18,
+                      ).copyWith(color: c.textPrimary),
                     ),
                   ],
                 ),

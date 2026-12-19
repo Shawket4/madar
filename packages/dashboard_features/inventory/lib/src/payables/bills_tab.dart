@@ -7,6 +7,7 @@ import 'package:dashboard_api/dashboard_api.dart'
     show DocKind, DocStatus, SupplierDoc;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
+import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -146,8 +147,7 @@ class _DocsListTabState extends ConsumerState<DocsListTab> {
           id: 'supplier',
           label: t('payables.col.supplier'),
           text: (d) => d.supplierName,
-          cell: (context, d) =>
-              TwoLineCell(d.supplierName, docRowSub(t, d)),
+          cell: (context, d) => TwoLineCell(d.supplierName, docRowSub(t, d)),
           phone: DashPhoneRole.title,
           minWidth: 200,
         ),

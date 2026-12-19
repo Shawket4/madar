@@ -3,11 +3,7 @@
 // totals and formula, the schedule's selected cash, bp <-> percent, and the
 // branch manager's "Record payment".
 import 'package:dashboard_api/dashboard_api.dart'
-    show
-        BillControl,
-        MatchWarningPriceOff,
-        PaymentMethod,
-        PriceAgainst;
+    show BillControl, MatchWarningPriceOff, PaymentMethod, PriceAgainst;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_inventory/src/payables/payables_logic.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -198,10 +194,7 @@ void main() {
     });
 
     test('posting needs an approver only when it is blocked', () {
-      expect(
-        postMode(blocksPosting: false, canApprove: false),
-        PostMode.post,
-      );
+      expect(postMode(blocksPosting: false, canApprove: false), PostMode.post);
       expect(postMode(blocksPosting: true, canApprove: true), PostMode.approve);
       expect(
         postMode(blocksPosting: true, canApprove: false),
@@ -226,39 +219,72 @@ void _editorTests() {
     // The payment (10,000) set 10,000 against BL-118: its open figure is
     // already net of that; BL-117's installment is fully settled by it.
     final current = <CurrentAllocation>[
-      (installmentId: 'i1', docId: 'd1', ref: 'BL-118', dueDate: '2026-12-18', amount: 1000000),
-      (installmentId: 'i0', docId: 'd0', ref: 'BL-117', dueDate: '2026-12-01', amount: 300000),
+      (
+        installmentId: 'i1',
+        docId: 'd1',
+        ref: 'BL-118',
+        dueDate: '2026-12-18',
+        amount: 1000000,
+      ),
+      (
+        installmentId: 'i0',
+        docId: 'd0',
+        ref: 'BL-117',
+        dueDate: '2026-12-01',
+        amount: 300000,
+      ),
     ];
 
     test('a posted payment gets its own amounts back, capacity restored', () {
-      final lines = editableLines(open: open, current: current, countsAlready: true);
-      expect({for (final l in lines) l.installmentId: l.residual}, {
-        'i1': 1500000,
-        'i2': 2156000,
-        'i0': 300000,
-      });
-      final p = allocationEditPreview(lines: lines, current: current, capacity: 1300000);
-      expect({for (final r in p.rows) r.line.installmentId: r.amount}, {
-        'i0': 300000,
-        'i1': 1000000,
-        'i2': 0,
-      });
+      final lines = editableLines(
+        open: open,
+        current: current,
+        countsAlready: true,
+      );
+      expect(
+        {for (final l in lines) l.installmentId: l.residual},
+        {'i1': 1500000, 'i2': 2156000, 'i0': 300000},
+      );
+      final p = allocationEditPreview(
+        lines: lines,
+        current: current,
+        capacity: 1300000,
+      );
+      expect(
+        {for (final r in p.rows) r.line.installmentId: r.amount},
+        {'i0': 300000, 'i1': 1000000, 'i2': 0},
+      );
       expect(p.onAccount, 0);
       expect(p.over, isFalse);
     });
 
     test('a draft plan does not count against the open figure', () {
-      final lines = editableLines(open: open, current: current, countsAlready: false);
+      final lines = editableLines(
+        open: open,
+        current: current,
+        countsAlready: false,
+      );
       expect(lines.firstWhere((l) => l.installmentId == 'i1').residual, 500000);
-      final p = allocationEditPreview(lines: lines, current: current, capacity: 1300000);
+      final p = allocationEditPreview(
+        lines: lines,
+        current: current,
+        capacity: 1300000,
+      );
       // The plan (10,000) is cut to the 5,000 that is open: the rest stays on
       // account.
-      expect(p.rows.firstWhere((r) => r.line.installmentId == 'i1').amount, 500000);
+      expect(
+        p.rows.firstWhere((r) => r.line.installmentId == 'i1').amount,
+        500000,
+      );
       expect(p.onAccount, 500000);
     });
 
     test('an edit past the capacity is flagged', () {
-      final lines = editableLines(open: open, current: current, countsAlready: true);
+      final lines = editableLines(
+        open: open,
+        current: current,
+        countsAlready: true,
+      );
       final p = allocationEditPreview(
         lines: lines,
         current: current,
