@@ -325,9 +325,7 @@ class _PaymentDialogState extends ConsumerState<PaymentDialog> {
         ),
         DashButton(
           key: const ValueKey('pay-save'),
-          label: posts
-              ? t('payables.action.postPayment')
-              : t('payables.action.recordPayment'),
+          label: t(paymentActionKey(canPost: canPost, method: _method)),
           loading: _busy,
           onPressed: ready ? () => _save(date, prev.rows, posts) : null,
         ),

@@ -195,6 +195,15 @@ bool paymentPostsAtOnce({
   required PaymentMethod method,
 }) => method == PaymentMethod.tillCash || canPost;
 
+/// The payment dialog's button: "Post payment" when it posts, "Record
+/// payment" for someone who may only record it (a branch manager).
+String paymentActionKey({
+  required bool canPost,
+  required PaymentMethod method,
+}) => paymentPostsAtOnce(canPost: canPost, method: method)
+    ? 'payables.action.postPayment'
+    : 'payables.action.recordPayment';
+
 // ── Match panel sentences ──────────────────────────────────────────────────
 
 /// One sentence of the match panel: its i18n key and the figures in it.
