@@ -289,3 +289,7 @@ required-features = ["backend-tests"]
 [[test]]
 name = "waste_backend"
 required-features = ["backend-tests"]
+
+[[test]]
+name = "outbox_pump_backend"
+required-features = ["backend-tests"]
