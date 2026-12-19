@@ -24,13 +24,15 @@ import '../shared/no_org.dart';
 import 'orders_tab.dart';
 import 'purchase_order_dialog.dart';
 import 'purchasing_data.dart';
+import 'price_lists_tab.dart';
 import 'purchasing_widgets.dart';
 import 'reorder_tab.dart';
+import 'returns_tab.dart';
 import 'supplier_dialog.dart';
 import 'suppliers_tab.dart';
 
 /// The page's tabs.
-enum PurchasingView { orders, suppliers, reorder }
+enum PurchasingView { orders, suppliers, reorder, prices, returns }
 
 class PurchasingPage extends ConsumerStatefulWidget {
   const PurchasingPage({super.key});
@@ -61,7 +63,8 @@ class _PurchasingPageState extends ConsumerState<PurchasingPage>
   void restoreRemembered(DashMemo m) {
     _view = m.enumOr('view', PurchasingView.values, PurchasingView.orders);
     final status = m.string('status');
-    _status = status != null && poStatuses.contains(status)
+    _status = status != null &&
+            (poStatuses.contains(status) || status == 'to_approve')
         ? status
         : allPoStatuses;
   }
@@ -203,7 +206,13 @@ class _PurchasingPageState extends ConsumerState<PurchasingPage>
     final orders = ref.watch(purchaseOrdersProvider(ordersKey));
 
     // Reorder works under All branches too (the nil UUID, a Place column).
-    final view = _view;
+    // Price lists and Returns exist only with payables on.
+    final payables = ref.watch(poPayablesProvider);
+    final view =
+        !payables &&
+            (_view == PurchasingView.prices || _view == PurchasingView.returns)
+        ? PurchasingView.orders
+        : _view;
 
     final exportable = view == PurchasingView.orders
         ? orders.value ?? const <PurchaseOrder>[]
@@ -266,6 +275,18 @@ class _PurchasingPageState extends ConsumerState<PurchasingPage>
             label: t('inventory.purchasing.reorder'),
             icon: 'trending-down',
           ),
+          if (payables) ...[
+            PurchasingTab(
+              value: PurchasingView.prices,
+              label: t('inventory.purchasing.priceLists'),
+              icon: 'tag',
+            ),
+            PurchasingTab(
+              value: PurchasingView.returns,
+              label: t('inventory.purchasing.returns'),
+              icon: 'undo-2',
+            ),
+          ],
         ],
         value: view,
         onChanged: (v) => setState(() => _view = v),
@@ -284,7 +305,15 @@ class _PurchasingPageState extends ConsumerState<PurchasingPage>
           onStatus: (s) => setState(() => _status = s),
         ),
         PurchasingView.suppliers => SuppliersTab(orgId: orgId),
-        PurchasingView.reorder => ReorderTab(branchId: scopeBranchId, allBranches: allBranches),
+        PurchasingView.reorder => ReorderTab(
+          branchId: scopeBranchId,
+          allBranches: allBranches,
+        ),
+        PurchasingView.prices => PriceListsTab(orgId: orgId),
+        PurchasingView.returns => ReturnsTab(
+          branchId: scopeBranchId,
+          allBranches: allBranches,
+        ),
       },
     );
   }

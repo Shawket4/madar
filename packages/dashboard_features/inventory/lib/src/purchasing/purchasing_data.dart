@@ -15,8 +15,10 @@ import 'package:dashboard_api/dashboard_api.dart'
         PurchaseOrderFull,
         ReorderSuggestion;
 import 'package:dashboard_core/dashboard_core.dart';
-import 'package:dashboard_kit/dashboard_kit.dart' show dashParseNumber;
+import 'package:dashboard_kit/dashboard_kit.dart' show DashTone, dashParseNumber;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../shared/inventory_labels.dart' show poStatusTone;
 
 /// `listPurchaseOrders(scopeBranchId, {status})`: a branch, or the
 /// all-branches sentinel; [status] null = every status.
@@ -135,3 +137,7 @@ final poAlternativesProvider = FutureProvider.autoDispose
 String poDays(Translator t, int n) => n == 1
     ? t('inventory.purchasing.days_one')
     : t('inventory.purchasing.days_other', args: {'count': '$n'});
+
+/// A status pill's tone: `to_approve` waits (warning); the rest as before.
+DashTone poTone(String status) =>
+    status == 'to_approve' ? DashTone.warning : poStatusTone(status);
