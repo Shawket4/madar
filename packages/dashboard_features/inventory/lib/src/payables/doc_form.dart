@@ -268,12 +268,51 @@ class DocLinesEditor extends StatelessWidget {
   }
 }
 
-/// The branch tag a document can carry: Central (none) and the active
-/// locations, "Delivered to" for a bill.
+/// Whoever sees the whole business: the owner, a platform admin or an
+/// org admin. Anyone else works at some branches and must tag one of them.
+bool isOrgWide(Authz a) =>
+    a.owner || a.platform || a.roleKinds.contains('org_admin');
+
+/// The branch a new document or payment starts with: nothing (Central) for
+/// an org-wide caller who has not picked one; for anyone else the
+/// dashboard's current branch, else the first branch of the picker.
+String? defaultBranchTag({
+  required bool orgWide,
+  required String? scopeBranchId,
+  required List<String> branchIds,
+}) {
+  if (scopeBranchId != null) return scopeBranchId;
+  if (orgWide) return null;
+  return branchIds.isEmpty ? null : branchIds.first;
+}
+
+/// The branch tag a document can carry: "Central" only for an org-wide
+/// caller (the server refuses a branch-scoped one without a branch), and the
+/// active locations.
 List<DashOption<String?>> branchTagOptions(
   Translator t,
-  List<Branch> branches,
-) => [
-  DashOption<String?>(value: null, label: t('payables.field.central')),
+  List<Branch> branches, {
+  required bool orgWide,
+}) => [
+  if (orgWide)
+    DashOption<String?>(value: null, label: t('payables.field.central')),
   for (final b in branches) DashOption<String?>(value: b.id, label: b.name),
 ];
+
+/// A refusal shown in the dialog, above its buttons.
+class DialogRefusal extends StatelessWidget {
+  const DialogRefusal(this.message, {super.key});
+
+  final String? message;
+
+  @override
+  Widget build(BuildContext context) {
+    final m = message;
+    if (m == null) return const SizedBox.shrink();
+    return Text(
+      m,
+      key: const ValueKey('dialog-refusal'),
+      style: DashType.body.copyWith(color: context.madarColors.danger),
+    );
+  }
+}

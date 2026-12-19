@@ -205,7 +205,10 @@ class _BillSheetState extends ConsumerState<BillSheet> {
     // Only a bill with order lines has anything to match.
     final hasMatch =
         isBill && d.lines.any((l) => l.purchaseOrderLineId != null);
-    final match = hasMatch ? ref.watch(docMatchProvider(d.id)).value : null;
+    final matchAsync = hasMatch ? ref.watch(docMatchProvider(d.id)) : null;
+    final match = matchAsync?.value;
+    // Never post before knowing whether the bill needs an approver.
+    final matchPending = hasMatch && match == null;
     final mode = match == null
         ? PostMode.post
         : postMode(
@@ -331,7 +334,7 @@ class _BillSheetState extends ConsumerState<BillSheet> {
                 ? t('payables.action.approveAndPost')
                 : t('payables.action.post'),
             loading: _busy,
-            onPressed: mode == PostMode.blocked
+            onPressed: mode == PostMode.blocked || matchPending
                 ? null
                 : () => _post(d, approve: mode == PostMode.approve),
           ),
