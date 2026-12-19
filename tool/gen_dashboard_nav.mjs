@@ -4,7 +4,7 @@
 //
 //   - src/config/nav.ts            NAV, the module-tagged extra routes
 //   - src/features/settings/settings-nav.ts   SETTINGS_NAV
-//   - the 28 redirect-only route files under src/routes/_app/**
+//   - the 29 redirect-only route files under src/routes/_app/**
 //
 // esbuild (from MadarDashboard/node_modules) bundles each into a temp dir with
 // the Lucide icon imports stubbed to their names and TanStack Router's
@@ -183,6 +183,7 @@ const ICONS = {
   Plug: "link",
   QrCode: "qrcode",
   Receipt: "receipt",
+  ReceiptText: "receipt",
   Sandwich: "cat.lunch",
   Scale: "building.columns",
   Settings: "gearshape",
