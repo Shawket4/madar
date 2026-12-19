@@ -146,9 +146,11 @@ class ChargeOutcome {
   final Future<PrintState>? printJob;
 
   /// A counter sale's automatic kitchen chits, in flight: it waits for the
-  /// receipt, builds and prints them, and resolves with the chits it built
-  /// (empty when the rule is off or nothing is kitchen-bound). Never throws.
-  /// The Done card offers "Kitchen" to resend them once it resolves non-empty.
+  /// receipt, prints the chits of the lines the kitchen has not had yet, and
+  /// resolves with every kitchen line's chit headed as a reprint (empty when
+  /// the rule is off or nothing is kitchen-bound). Never throws. The Done
+  /// card offers "Kitchen" to print those once it resolves non-empty, also
+  /// when "Send to kitchen" had sent every line before Charge.
   final Future<List<CartLineChit>>? kitchenChitsJob;
 
   /// The Done card can offer Add points: something names the sale.

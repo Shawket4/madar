@@ -3183,6 +3183,7 @@ async fn auto_kitchen_chits_follow_the_rule_and_route_like_the_line_chit() {
             32,
             receipt::PrinterBrand::Epson,
             None,
+            false,
         )
         .unwrap()
     };
@@ -3222,6 +3223,38 @@ async fn auto_kitchen_chits_follow_the_rule_and_route_like_the_line_chit() {
         .unwrap();
     assert_eq!(chits[0].target, one.target);
     assert_eq!(chits[0].preview.len(), one.preview.len());
+
+    // The Done card's Kitchen reprint (a tap for a lost chit): the same chits,
+    // headed as a reprint so the kitchen never cooks them twice.
+    let again = core
+        .auto_kitchen_chits(
+            lines.clone(),
+            None,
+            None,
+            false,
+            None,
+            None,
+            32,
+            receipt::PrinterBrand::Epson,
+            None,
+            true,
+        )
+        .unwrap();
+    let text = |c: &receipt::CartLineChit| {
+        c.preview
+            .iter()
+            .map(|l| l.text.clone())
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    assert_eq!(again.len(), 1);
+    assert_eq!(again[0].target, chits[0].target);
+    assert!(
+        text(&again[0]).contains("KITCHEN · REPRINT"),
+        "{}",
+        text(&again[0])
+    );
+    assert!(!text(&chits[0]).contains("REPRINT"));
 
     // `both` prints too; `kds` and `off` never do (screens, or no kitchen).
     seed_chit_branch(&core, "both", Some("auto_after_receipt"));

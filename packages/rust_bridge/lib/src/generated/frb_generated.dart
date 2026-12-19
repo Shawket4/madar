@@ -235,6 +235,7 @@ abstract class RustBridgeApi extends BaseApi {
     required int width,
     required PrinterBrand tillBrand,
     String? soldBy,
+    required bool reprint,
   });
 
   Future<List<PaymentMethodView>>
@@ -3149,6 +3150,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     required int width,
     required PrinterBrand tillBrand,
     String? soldBy,
+    required bool reprint,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -3167,6 +3169,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           sse_encode_u_32(width, serializer);
           sse_encode_printer_brand(tillBrand, serializer);
           sse_encode_opt_String(soldBy, serializer);
+          sse_encode_bool(reprint, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -3190,6 +3193,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           width,
           tillBrand,
           soldBy,
+          reprint,
         ],
         apiImpl: this,
       ),
@@ -3210,6 +3214,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           "width",
           "tillBrand",
           "soldBy",
+          "reprint",
         ],
       );
 
@@ -37546,7 +37551,8 @@ class MadarBridgeImpl extends RustOpaque implements MadarBridge {
   /// `cart_line_chit`. Empty when the rule is off for this till or the
   /// branch's routing takes no paper. Takes the line views (and the two
   /// cart-level notes) the host read before Charge cleared the cart.
-  /// Local only; marks nothing sent.
+  /// Local only; marks nothing sent. `reprint`: the Done card's Kitchen
+  /// reprint, the same chits headed as a reprint.
   Future<List<CartLineChit>> autoKitchenChits({
     required List<CartLineView> lines,
     String? tableLabel,
@@ -37557,6 +37563,7 @@ class MadarBridgeImpl extends RustOpaque implements MadarBridge {
     required int width,
     required PrinterBrand tillBrand,
     String? soldBy,
+    required bool reprint,
   }) => RustBridge.instance.api.crateApiBridgeMadarBridgeAutoKitchenChits(
     that: this,
     lines: lines,
@@ -37568,6 +37575,7 @@ class MadarBridgeImpl extends RustOpaque implements MadarBridge {
     width: width,
     tillBrand: tillBrand,
     soldBy: soldBy,
+    reprint: reprint,
   );
 
   Future<List<PaymentMethodView>> availablePaymentMethods() => RustBridge

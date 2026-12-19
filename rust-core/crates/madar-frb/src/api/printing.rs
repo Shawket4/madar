@@ -138,7 +138,8 @@ impl MadarBridge {
     /// `cart_line_chit`. Empty when the rule is off for this till or the
     /// branch's routing takes no paper. Takes the line views (and the two
     /// cart-level notes) the host read before Charge cleared the cart.
-    /// Local only; marks nothing sent.
+    /// Local only; marks nothing sent. `reprint`: the Done card's Kitchen
+    /// reprint, the same chits headed as a reprint.
     #[allow(
         clippy::too_many_arguments,
         reason = "a bridge signature: changing it means regenerating the bindings"
@@ -154,6 +155,7 @@ impl MadarBridge {
         width: u32,
         till_brand: PrinterBrand,
         sold_by: Option<String>,
+        reprint: bool,
     ) -> Result<Vec<CartLineChit>, MadarError> {
         self.inner
             .auto_kitchen_chits(
@@ -166,6 +168,7 @@ impl MadarBridge {
                 width,
                 till_brand,
                 sold_by,
+                reprint,
             )
             .map_err(MadarError::from)
     }

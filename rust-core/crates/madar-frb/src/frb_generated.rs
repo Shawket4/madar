@@ -1117,6 +1117,7 @@ fn wire__crate__api__bridge__MadarBridge_auto_kitchen_chits_impl(
             let api_till_brand =
                 <crate::api::printing::PrinterBrand>::sse_decode(&mut deserializer);
             let api_sold_by = <Option<String>>::sse_decode(&mut deserializer);
+            let api_reprint = <bool>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, crate::api::error::MadarError>((move || {
@@ -1145,6 +1146,7 @@ fn wire__crate__api__bridge__MadarBridge_auto_kitchen_chits_impl(
                         api_width,
                         api_till_brand,
                         api_sold_by,
+                        api_reprint,
                     )?;
                     std::result::Result::Ok(output_ok)
                 })())
