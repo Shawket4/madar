@@ -37710,6 +37710,7 @@
    "standard_float": 7,
    "tax_inclusive": true,
    "tax_rate": 1.5,
+   "till_close_report": "show",
    "timezone": "text"
   },
   "UpdateCatalogItemRequest": {

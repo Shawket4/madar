@@ -1,6 +1,7 @@
 // Completing sends good / rejected / inputs and shows the preview figures;
 // Void needs a note and the cap.
 import 'package:dashboard_api/mock.dart';
+import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -37,7 +38,7 @@ void main() {
     await h.tap(byKey('order-complete'));
     await h.enterText(byKey('complete-good'), '0');
     expect(byKey('complete-zero'), findsOneWidget);
-    final confirm = tester.widget<dynamic>(byKey('complete-confirm'));
+    final confirm = tester.widget<DashButton>(byKey('complete-confirm'));
     expect(confirm.onPressed, isNull);
   });
 
@@ -53,10 +54,10 @@ void main() {
     final h = await pumpFactory(tester);
     await h.tap(find.text('PR-13'));
     await h.tap(byKey('order-void'));
-    final confirm = tester.widget<dynamic>(byKey('void-confirm'));
+    final confirm = tester.widget<DashButton>(byKey('void-confirm'));
     expect(confirm.onPressed, isNull);
     await h.enterText(byKey('void-note'), 'wrong batch');
-    final ready = tester.widget<dynamic>(byKey('void-confirm'));
+    final ready = tester.widget<DashButton>(byKey('void-confirm'));
     expect(ready.onPressed, isNotNull);
   });
 }

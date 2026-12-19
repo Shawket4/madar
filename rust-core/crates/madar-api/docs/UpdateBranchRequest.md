@@ -27,6 +27,7 @@ Name | Type | Description | Notes
 **standard_float** | Option<**u64**> | Standard opening float in minor units (>= 0); explicit `null` clears it. | [optional]
 **tax_inclusive** | Option<**bool**> |  | [optional]
 **tax_rate** | Option<**f64**> |  | [optional]
+**till_close_report** | Option<[**models::TillCloseReport**](TillCloseReport.md)> | What a till here shows after a close (Release D, A1). Absent leaves it as it is; an explicit `null` returns the branch to the business's rule; a value overrides it. The same column the branch plan's save writes. | [optional]
 **timezone** | Option<**String**> | Absent (or `\"\"`) = leave the zone as it is; an IANA name = the branch's own zone; explicit `null` = follow the organisation's zone again (sweep FDASH-U7: `null` used to be ignored like absent, so no client sent it). | [optional]
 
 [[Back to Model list]](../README.md#documentation-for-models) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to README]](../README.md)

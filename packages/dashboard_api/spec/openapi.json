@@ -128608,6 +128608,17 @@
             ],
             "format": "double"
           },
+          "till_close_report": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TillCloseReport",
+                "description": "What a till here shows after a close (Release D, A1). Absent leaves it\nas it is; an explicit `null` returns the branch to the business's rule;\na value overrides it. The same column the branch plan's save writes."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "timezone": {
             "type": [
               "string",

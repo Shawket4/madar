@@ -322,8 +322,7 @@ void main() {
   });
 
   testWidgets('Release D till report: a till role sees the three choices; '
-      'untouched sends nothing; Hide sends "hide"; back to follow sends '
-      'null; a manager has none', (tester) async {
+      'untouched sends nothing; Hide sends "hide"', (tester) async {
     final h = await pumpUsers(tester, path: '$usersPath?edit=${uid('mariam')}');
     expect(field('user-till-close'), findsOneWidget);
     expect(inSurface(h.t('tillClose.followBranchPlain')), findsOneWidget);
@@ -338,13 +337,17 @@ void main() {
       ),
       isFalse,
     );
-    // Hide.
-    await h.tap(inSurface(h.t('tillClose.hide')));
+    // A save closes the dialog: open it again, then Hide.
+    final again = await pumpUsers(
+      tester,
+      path: '$usersPath?edit=${uid('mariam')}',
+    );
+    await again.tap(inSurface(again.t('tillClose.hide')));
     expect(field('user-till-close-hint'), findsOneWidget);
-    await h.tapKey(const ValueKey('user-submit'));
-    await h.expectToast('User updated');
+    await again.tapKey(const ValueKey('user-submit'));
+    await again.expectToast('User updated');
     expect(
-      lastBody(h.server, itemRoute, method: 'PATCH')['till_close_report'],
+      lastBody(again.server, itemRoute, method: 'PATCH')['till_close_report'],
       'hide',
     );
   });

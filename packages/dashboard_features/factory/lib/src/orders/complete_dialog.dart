@@ -206,8 +206,7 @@ class CompleteDialog extends ConsumerWidget {
 
   /// The used figures that parse.
   Map<String, double> _typedInputs(CompleteForm form) => {
-    for (final e in form.used.entries)
-      if (parseQty(e.value) case final v?) e.key: v,
+    for (final e in form.used.entries) e.key: ?parseQty(e.value),
   };
 
   @override

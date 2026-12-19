@@ -271,9 +271,8 @@ double differenceOf(double expected, double used) =>
 double? parseQty(String s) => dashParseNumber(s);
 
 /// EGP typed → piastres (whole), null for anything but a non-negative number.
-int? egpToPiastres(String s) {
-  final p = egpTextToCostPiastres(s);
-  return p == null ? null : p.round();
+int? egpTextToPiastres(String s) {
+  return egpTextToCostPiastres(s)?.round();
 }
 
 /// Piastres → the EGP text a field shows.

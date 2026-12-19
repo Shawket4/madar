@@ -358,7 +358,14 @@ void main() {
       'sent with the others', (tester) async {
     final h = await _open(tester, AdminSeed.qahwaOrg);
     expect(find.byKey(const ValueKey('org-module-factory')), findsOneWidget);
-    expect(find.text('Factory'), findsOneWidget);
+    // The sidebar has a Factory group too: look inside the box.
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('org-module-factory')),
+        matching: find.text('Factory'),
+      ),
+      findsOneWidget,
+    );
     await h.tapKey(const ValueKey('org-module-factory'));
     await _save(h);
     expect(_patch(h)['modules'], contains('factory'));

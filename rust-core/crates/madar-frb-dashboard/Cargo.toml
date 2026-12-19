@@ -40,23 +40,23 @@ rust_decimal = { version = "1", default-features = false }
 # The business rules the dashboard shows (api/rules.rs): madar-shared's own
 # crates, the same tag as madar-core's (bump them together). Dates and zones
 # are madar-time's (`time` underneath; chrono is gone).
-madar-time = { git = "https://github.com/Shawket4/madar-shared", rev = "79a6054176aba6b929aedda7acc7c3fb9c2e25ff" }
-madar-units = { git = "https://github.com/Shawket4/madar-shared", rev = "79a6054176aba6b929aedda7acc7c3fb9c2e25ff" }
-madar-dawam = { git = "https://github.com/Shawket4/madar-shared", rev = "79a6054176aba6b929aedda7acc7c3fb9c2e25ff" }
-madar-ids = { git = "https://github.com/Shawket4/madar-shared", rev = "79a6054176aba6b929aedda7acc7c3fb9c2e25ff" }
-madar-money = { git = "https://github.com/Shawket4/madar-shared", rev = "79a6054176aba6b929aedda7acc7c3fb9c2e25ff" }
-madar-catalog = { git = "https://github.com/Shawket4/madar-shared", rev = "79a6054176aba6b929aedda7acc7c3fb9c2e25ff" }
-madar-till = { git = "https://github.com/Shawket4/madar-shared", rev = "79a6054176aba6b929aedda7acc7c3fb9c2e25ff" }
-madar-inventory = { git = "https://github.com/Shawket4/madar-shared", rev = "79a6054176aba6b929aedda7acc7c3fb9c2e25ff" }
-madar-loyalty = { git = "https://github.com/Shawket4/madar-shared", rev = "79a6054176aba6b929aedda7acc7c3fb9c2e25ff" }
+madar-time = { git = "https://github.com/Shawket4/madar-shared", rev = "d63dc8bf52f4294a1a6ea587be840ba179012766" }
+madar-units = { git = "https://github.com/Shawket4/madar-shared", rev = "d63dc8bf52f4294a1a6ea587be840ba179012766" }
+madar-dawam = { git = "https://github.com/Shawket4/madar-shared", rev = "d63dc8bf52f4294a1a6ea587be840ba179012766" }
+madar-ids = { git = "https://github.com/Shawket4/madar-shared", rev = "d63dc8bf52f4294a1a6ea587be840ba179012766" }
+madar-money = { git = "https://github.com/Shawket4/madar-shared", rev = "d63dc8bf52f4294a1a6ea587be840ba179012766" }
+madar-catalog = { git = "https://github.com/Shawket4/madar-shared", rev = "d63dc8bf52f4294a1a6ea587be840ba179012766" }
+madar-till = { git = "https://github.com/Shawket4/madar-shared", rev = "d63dc8bf52f4294a1a6ea587be840ba179012766" }
+madar-inventory = { git = "https://github.com/Shawket4/madar-shared", rev = "d63dc8bf52f4294a1a6ea587be840ba179012766" }
+madar-loyalty = { git = "https://github.com/Shawket4/madar-shared", rev = "d63dc8bf52f4294a1a6ea587be840ba179012766" }
 # How a paged list pages and when an export is large (api/rules.rs): the
 # dashboard only. The crate ships with the madar-shared tag AFTER v0.19.3;
 # bump every madar-shared pin to that tag together (until then this builds
 # only against a linked checkout, madar-shared `dev/link.sh`).
-madar-paging = { git = "https://github.com/Shawket4/madar-shared", rev = "79a6054176aba6b929aedda7acc7c3fb9c2e25ff" }
+madar-paging = { git = "https://github.com/Shawket4/madar-shared", rev = "d63dc8bf52f4294a1a6ea587be840ba179012766" }
 # The self-serve menu import (api/rules.rs): the Foodics reader and the bulk
 # menu's checks, the dashboard only (the POS binary never links the reader).
-madar-menu = { git = "https://github.com/Shawket4/madar-shared", rev = "79a6054176aba6b929aedda7acc7c3fb9c2e25ff", features = ["foodics"] }
+madar-menu = { git = "https://github.com/Shawket4/madar-shared", rev = "d63dc8bf52f4294a1a6ea587be840ba179012766", features = ["foodics"] }
 
 [dev-dependencies]
 # Reads the written workbook's XML in the xlsx tests (rust_xlsxwriter's own zip).
