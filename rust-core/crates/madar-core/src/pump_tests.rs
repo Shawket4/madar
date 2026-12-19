@@ -606,6 +606,225 @@ async fn a_sixteen_minute_server_outage_dead_letters_at_fifteen() {
     );
 }
 
+// ── Dawam with the pump live (the staff app, and a till's Dawam) ────────────
+
+/// The staff server: Sara (token `t1`) or, once `omar` is set, Omar (`t2`);
+/// `up` false drops every request; `fail_5xx` answers punches 503.
+#[derive(Default)]
+struct StaffNet {
+    up: std::sync::atomic::AtomicBool,
+    omar: std::sync::atomic::AtomicBool,
+    fail_5xx: std::sync::atomic::AtomicBool,
+}
+
+impl StaffNet {
+    fn new() -> Arc<StaffNet> {
+        let net = StaffNet::default();
+        net.up.store(true, SeqCst);
+        Arc::new(net)
+    }
+}
+
+const OMAR: &str = "00000000-0000-0000-0000-0000000000e2";
+
+async fn staff_stub(net: Arc<StaffNet>) -> Stub {
+    use crate::staff::session_tests::{later, session, EMP, ORG};
+    let exp = later();
+    Stub::start(move |r| {
+        if !net.up.load(SeqCst) {
+            return Some(StubResponse::hangup());
+        }
+        let as_omar = r.header("authorization").as_deref() == Some("Bearer t2");
+        let path = r.path.split('?').next().unwrap_or_default();
+        Some(match path {
+            "/auth/staff/otp/verify" if net.omar.load(SeqCst) => StubResponse::json(200, json!({
+                "needs_org": false, "orgs": [], "new_phone": false,
+                "token": "t2", "token_expires_at": exp, "device_token": "dev-2",
+                "employee_id": OMAR, "user_id": null, "name": "Omar", "org_id": ORG,
+            })),
+            "/auth/staff/otp/verify" => StubResponse::json(200, session(&exp)),
+            "/health" => StubResponse::text(200, "ok"),
+            "/staff/me/context" => StubResponse::json(200, json!({
+                "role": "employee", "org_name": "Nile Café", "caps": [], "privacy_accepted_at": "2026-09-01T08:00:00Z",
+                "branches": [{ "id": testkit::BRANCH, "name": "Zamalek", "geo_radius_meters": 200, "latitude": 30.0609, "longitude": 31.2197, "timezone": "Africa/Cairo" }],
+                "work_shifts": [],
+                "people": [{ "employee_id": if as_omar { OMAR } else { EMP }, "name": if as_omar { "Omar" } else { "Sara" },
+                             "role": "employee", "branch_ids": [testkit::BRANCH], "base_salary_piastres": 900000, "pay_method": "cash", "cant_work_days": [] }],
+                "settings": { "period_start_day": 26, "advance_cap_percent": "50" },
+            })),
+            "/staff/me/roster" => StubResponse::json(200, json!({ "shifts": [], "team": [], "open_shifts": [], "swaps": [], "unpublished_weeks": [] })),
+            "/staff/me/check-in" if net.fail_5xx.load(SeqCst) => {
+                StubResponse::json(503, json!({ "error": "deploying" }))
+            }
+            "/staff/me/check-in" => StubResponse::json(201, json!({ "id": uuid::Uuid::new_v4() })),
+            "/staff/me/sign-out" => StubResponse::json(200, json!({})),
+            p if p.ends_with("estimate") => StubResponse::json(200, json!({})),
+            _ => StubResponse::json(200, json!([])),
+        })
+    })
+    .await
+}
+
+/// Someone signs in on the staff app (Sara, or Omar once `net.omar` is set),
+/// and the app's connectivity check says online. The pump is NOT held.
+async fn staff_sign_in(core: &MadarCore, net: &StaffNet) {
+    let phone = if net.omar.load(SeqCst) {
+        "+201009999999"
+    } else {
+        "+201001234567"
+    };
+    core.staff_otp_verify(phone.into(), "123456".into(), None, None, None)
+        .await
+        .unwrap();
+    core.note_connectivity(true);
+}
+
+/// A staff app on the hand-moved pump clock, Sara signed in, pump live.
+async fn staff_app(stub: &Stub, net: &StaffNet) -> (Arc<MadarCore>, Arc<crate::pump::ManualClock>) {
+    let core = crate::staff::session_tests::fresh(&stub.base);
+    let clock = core.pump_manual_clock();
+    staff_sign_in(&core, net).await;
+    (core, clock)
+}
+
+/// Queue a check-in the way a punch is queued, and nothing else.
+fn punch(core: &MadarCore, who: &str) -> String {
+    core.dawam_enqueue(
+        "dawam_check_in",
+        "/staff/me/check-in",
+        json!({ "who": who }),
+        None,
+    )
+    .unwrap()
+}
+
+/// `(status, attempts, next_attempt_at)` of an op by its id.
+fn op(core: &MadarCore, id: &str) -> (String, i64, i64) {
+    core.store
+        .with_conn(|c| {
+            Ok(c.query_row(
+                "SELECT status, attempts, next_attempt_at FROM outbox WHERE id=?1",
+                [id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )?)
+        })
+        .unwrap()
+}
+
+/// Every check-in the server saw: whose punch, under whose token.
+fn check_ins(stub: &Stub) -> Vec<(String, Option<String>)> {
+    stub.requests("/staff/me/check-in")
+        .iter()
+        .map(|r| {
+            (
+                r.json()["who"].as_str().unwrap_or_default().to_string(),
+                r.header("authorization"),
+            )
+        })
+        .collect()
+}
+
+/// A punch queued while online reaches `/staff/*` by itself (no
+/// `dawam_sync`, no other call), under its own person's token.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_dawam_punch_queued_online_goes_by_itself_under_its_persons_token() {
+    let net = StaffNet::new();
+    let stub = staff_stub(net.clone()).await;
+    let (core, _clock) = staff_app(&stub, &net).await;
+    let id = punch(&core, "sara");
+    eventually("the punch is taken", || op(&core, &id).0 == "acked").await;
+    assert_eq!(
+        check_ins(&stub),
+        [("sara".to_string(), Some("Bearer t1".to_string()))]
+    );
+}
+
+/// Two people on one phone or till. Sara's punch is queued (the network is
+/// down), she signs out, Omar signs in: the pump never sends her punch with
+/// his token, not even once it comes due, and his own punch goes. Sara signs
+/// in again: hers goes, with her token.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_persons_punch_waits_for_them_and_never_goes_under_anothers_token() {
+    let net = StaffNet::new();
+    let stub = staff_stub(net.clone()).await;
+    let (core, clock) = staff_app(&stub, &net).await;
+
+    net.up.store(false, SeqCst);
+    let sara = punch(&core, "sara");
+    eventually("tried and kept", || {
+        let (status, _, next) = op(&core, &sara);
+        status == "pending" && next > 0
+    })
+    .await;
+    core.logout(false).unwrap();
+
+    net.omar.store(true, SeqCst);
+    net.up.store(true, SeqCst);
+    staff_sign_in(&core, &net).await;
+    let omar = punch(&core, "omar");
+    eventually("Omar's punch goes", || op(&core, &omar).0 == "acked").await;
+
+    // Sara's punch comes due while Omar is signed in: a timer pass, then a
+    // pass asked for, both leave it for her.
+    let passes = core.pump_passes();
+    clock.advance(60_000);
+    eventually("the pump woke for it", || core.pump_passes() > passes).await;
+    core.drain_outbox().await.unwrap();
+    assert_eq!(op(&core, &sara).0, "pending", "kept for Sara");
+    assert!(
+        !check_ins(&stub).contains(&("sara".into(), Some("Bearer t2".into()))),
+        "never with Omar's token: {:?}",
+        check_ins(&stub)
+    );
+
+    core.logout(false).unwrap();
+    net.omar.store(false, SeqCst);
+    staff_sign_in(&core, &net).await;
+    eventually("Sara's punch goes", || op(&core, &sara).0 == "acked").await;
+    let sent = check_ins(&stub);
+    assert!(
+        sent.iter().all(|(who, token)| match who.as_str() {
+            "sara" => token.as_deref() == Some("Bearer t1"),
+            _ => token.as_deref() == Some("Bearer t2"),
+        }),
+        "each punch under its own person's token: {sent:?}"
+    );
+    assert_eq!(
+        sent.last(),
+        Some(&("sara".to_string(), Some("Bearer t1".to_string())))
+    );
+}
+
+/// A punch outlives a long server outage (70 minutes of 503s, well past the
+/// 15-minute rule, the 8 tries and the hour mark): Dawam never dies. The
+/// server comes back and it goes, with nothing else done.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_dawam_punch_outlives_a_long_server_outage_and_then_goes() {
+    let net = StaffNet::new();
+    net.fail_5xx.store(true, SeqCst);
+    let stub = staff_stub(net.clone()).await;
+    let (core, clock) = staff_app(&stub, &net).await;
+    let t0 = clock.now_ms();
+    let id = punch(&core, "sara");
+    eventually("tried once", || op(&core, &id).1 == 1).await;
+    loop {
+        let (status, attempts, next) = op(&core, &id);
+        assert_eq!(status, "pending", "a punch is never dead-lettered");
+        if next > t0 + 70 * 60_000 {
+            break;
+        }
+        clock.advance((next - clock.now_ms()).max(0));
+        eventually("the retry ran", || op(&core, &id).1 > attempts).await;
+    }
+    let (status, attempts, next) = op(&core, &id);
+    assert_eq!(status, "pending");
+    assert!(attempts >= 15, "{attempts} tries");
+
+    net.fail_5xx.store(false, SeqCst);
+    clock.advance(next - clock.now_ms());
+    eventually("it goes", || op(&core, &id).0 == "acked").await;
+}
+
 // ── Single flight, no spin, bounded waits ────────────────────────────────────
 
 /// Many writers on many threads at once, runtime or not: every op is sent

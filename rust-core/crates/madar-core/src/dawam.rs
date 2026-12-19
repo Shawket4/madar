@@ -2872,7 +2872,7 @@ impl MadarCore {
     }
 
     /// Queue one Dawam op; returns its outbox id.
-    fn dawam_enqueue(
+    pub(crate) fn dawam_enqueue(
         &self,
         op: &str,
         path: &str,
