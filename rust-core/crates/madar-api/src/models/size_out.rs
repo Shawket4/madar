@@ -40,7 +40,7 @@ pub struct SizeOut {
     #[serde(rename = "label")]
     pub label: String,
     #[serde(rename = "price")]
-    pub price: i32,
+    pub price: i64,
     #[serde(rename = "recipe")]
     pub recipe: Vec<models::RecipeLineOut>,
     #[serde(rename = "sort")]
@@ -54,7 +54,7 @@ impl SizeOut {
         id: uuid::Uuid,
         is_active: bool,
         label: String,
-        price: i32,
+        price: i64,
         recipe: Vec<models::RecipeLineOut>,
         sort: i32,
     ) -> SizeOut {

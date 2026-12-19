@@ -5,7 +5,7 @@
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **branch_id** | **uuid::Uuid** |  | 
-**fee** | **i32** |  | 
+**fee** | **i64** |  | 
 **id** | **uuid::Uuid** |  | 
 **is_active** | **bool** |  | 
 **max_road_distance_meters** | **i32** |  | 

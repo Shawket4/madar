@@ -11,7 +11,7 @@ Name | Type | Description | Notes
 **is_active** | **bool** |  | 
 **is_default** | **bool** |  | 
 **name** | **String** |  | 
-**price** | **i32** |  | 
+**price** | **i64** |  | 
 **recipe** | [**Vec<models::RecipeLineOut>**](RecipeLineOut.md) |  | 
 **removes_ingredient_id** | Option<**uuid::Uuid**> | The ingredient picking this option takes out of the drink. | [optional]
 **replaces_ingredient_id** | Option<**uuid::Uuid**> |  | [optional]

@@ -24,7 +24,7 @@ Name | Type | Description | Notes
 **serve_pick** | Option<[**models::ServePick**](ServePick.md)> | When to ask \"Who's serving?\" here. Absent leaves it as it is; an explicit `null` returns the branch to the organisation's rule; a value overrides it. | [optional]
 **service_charge_rate** | Option<**f64**> |  | [optional]
 **service_charge_taxable** | Option<**bool**> |  | [optional]
-**standard_float** | Option<**u32**> | Standard opening float in minor units (>= 0); explicit `null` clears it. | [optional]
+**standard_float** | Option<**u64**> | Standard opening float in minor units (>= 0); explicit `null` clears it. | [optional]
 **tax_inclusive** | Option<**bool**> |  | [optional]
 **tax_rate** | Option<**f64**> |  | [optional]
 **timezone** | Option<**String**> | Absent (or `\"\"`) = leave the zone as it is; an IANA name = the branch's own zone; explicit `null` = follow the organisation's zone again (sweep FDASH-U7: `null` used to be ignored like absent, so no client sent it). | [optional]

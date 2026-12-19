@@ -16,14 +16,14 @@ use serde::{Deserialize, Serialize};
 pub struct AnalyticsPayment {
     /// Piastres.
     #[serde(rename = "amount")]
-    pub amount: i32,
+    pub amount: i64,
     #[serde(rename = "method")]
     pub method: String,
 }
 
 impl AnalyticsPayment {
     /// One payment against an order, in the merchant's own payment-method names (e.g. `cash`, `card`, `instapay`).
-    pub fn new(amount: i32, method: String) -> AnalyticsPayment {
+    pub fn new(amount: i64, method: String) -> AnalyticsPayment {
         AnalyticsPayment { amount, method }
     }
 }

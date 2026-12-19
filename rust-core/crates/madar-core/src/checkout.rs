@@ -604,6 +604,15 @@ pub(crate) fn wire_i32(v: i64, field: &str) -> CoreResult<i32> {
     })
 }
 
+/// A money figure for the (now 64-bit) wire: the same 32-bit range check as
+/// [`wire_i32`] — an older till in the branch reads it in 32 bits — kept wide.
+pub(crate) fn wire_money(v: i64, field: &str) -> CoreResult<i64> {
+    madar_money::caps::till_range("amount", v).map_err(|_| CoreError::Validation {
+        field: field.into(),
+        detail: format!("{v} is too large to record"),
+    })
+}
+
 /// Map priced cart lines to the wire `OrderItemInput`s the backend records
 /// VERBATIM (client-authoritative pricing). Shared by the POS checkout AND the
 /// waiter ticket-fire path (a fired round is the same cart, minus payment), so a
@@ -634,7 +643,7 @@ pub(crate) fn lines_to_wire_items(
                 .filter_map(|o| {
                     let id = uuid::Uuid::parse_str(&o.optional_field_id).ok()?;
                     Some(
-                        wire_i32(o.price_minor, "optional price")
+                        wire_money(o.price_minor, "optional price")
                             .map(|p| models::ChargedOptional::new(id, p)),
                     )
                 })
@@ -647,7 +656,7 @@ pub(crate) fn lines_to_wire_items(
             }
             item.menu_item_id = uuid::Uuid::parse_str(&l.item_id).ok().map(Some);
             item.size_label = Some(l.size_label.clone());
-            item.unit_price = Some(Some(wire_i32(l.unit_price_minor, "unit_price")?));
+            item.unit_price = Some(Some(wire_money(l.unit_price_minor, "unit_price")?));
             item.service_mode = line_service_mode(l);
             Ok(item)
         })
@@ -834,7 +843,9 @@ pub(crate) fn prepare(
         });
     }
 
-    let order_id = uuid::Uuid::new_v4();
+    // A cart already sent to the kitchen screen sells under that key: its
+    // ticket there is this order's (`cart::kitchen_key`).
+    let order_id = cart::kitchen_key(store, ctx)?.unwrap_or_else(uuid::Uuid::new_v4);
 
     let mut items = lines_to_wire_items(&lines)?;
     // A staff drink rides its order line (staff-drink-comp-contract §2): the
@@ -849,7 +860,7 @@ pub(crate) fn prepare(
             continue;
         };
         let mut sd = models::StaffDrinkLine::new(id, s.note.trim().to_string());
-        sd.comp_minor = Some(Some(wire_i32(s.comp_minor, "comp_minor")?));
+        sd.comp_minor = Some(Some(wire_money(s.comp_minor, "comp_minor")?));
         sd.overspent = Some(Some(false));
         item.staff_drink = Some(Some(Box::new(sd)));
     }
@@ -861,9 +872,9 @@ pub(crate) fn prepare(
     // even months later — dedups against `orders.idempotency_key` server-side.
     request.idempotency_key = Some(Some(order_id));
     request.deals = wire_deals(store, ctx)?;
-    request.subtotal = Some(Some(wire_i32(priced.subtotal_minor, "subtotal")?));
-    request.tax_amount = Some(Some(wire_i32(priced.tax_minor, "tax_amount")?));
-    request.total_amount = Some(Some(wire_i32(priced.total_minor, "total_amount")?));
+    request.subtotal = Some(Some(wire_money(priced.subtotal_minor, "subtotal")?));
+    request.tax_amount = Some(Some(wire_money(priced.tax_minor, "tax_amount")?));
+    request.total_amount = Some(Some(wire_money(priced.total_minor, "total_amount")?));
     // Written as chrono's serde wrote the parsed value (`…Z` for this UTC
     // stamp), the text the queued payload and the wire always carried.
     request.created_at = madar_time::wire::parse_rfc3339(&now_rfc3339)
@@ -886,12 +897,12 @@ pub(crate) fn prepare(
     }
     // A split sends no tender: a 0 here was stored as "Cash 0.00".
     if is_cash && !is_split {
-        request.amount_tendered = Some(Some(wire_i32(amount_tendered_minor, "amount_tendered")?));
-        request.change_given = Some(Some(wire_i32(priced.change_given_minor, "change_given")?));
+        request.amount_tendered = Some(Some(wire_money(amount_tendered_minor, "amount_tendered")?));
+        request.change_given = Some(Some(wire_money(priced.change_given_minor, "change_given")?));
     }
     // Tip, customer, notes (the backend prices the tip separately from the total).
     if tip_minor > 0 {
-        request.tip_amount = Some(Some(wire_i32(tip_minor, "tip_amount")?));
+        request.tip_amount = Some(Some(wire_money(tip_minor, "tip_amount")?));
         let tip_method = input
             .tip_payment_method_id
             .as_ref()
@@ -958,7 +969,7 @@ pub(crate) fn prepare(
                     .flatten()?
                     .name;
                 Some(
-                    wire_i32(s.amount_minor, "splits").map(|amount| models::PaymentSplitInput {
+                    wire_money(s.amount_minor, "splits").map(|amount| models::PaymentSplitInput {
                         amount,
                         method: name,
                         reference: None,
@@ -982,7 +993,7 @@ pub(crate) fn prepare(
             .map(Some);
         request.discount_type = Some(Some(dtype.into()));
         request.discount_value = Some(Some(discount_value));
-        request.discount_amount = Some(Some(wire_i32(priced.discount_minor, "discount_amount")?));
+        request.discount_amount = Some(Some(wire_money(priced.discount_minor, "discount_amount")?));
         // Which act it was (phase 6) and its percentage in basis points; who
         // applied it and the approval are stamped by the caller, which holds
         // the session.
@@ -1314,7 +1325,7 @@ mod line_mode_tests {
 fn combo_wire_item(l: &cart::CartLineView) -> CoreResult<models::OrderItemInput> {
     let mut item = models::OrderItemInput::new(wire_i32(l.qty, "quantity")?);
     item.menu_item_id = uuid::Uuid::parse_str(&l.item_id).ok().map(Some);
-    item.unit_price = Some(Some(wire_i32(l.unit_price_minor, "unit_price")?));
+    item.unit_price = Some(Some(wire_money(l.unit_price_minor, "unit_price")?));
     item.service_mode = line_service_mode(l);
     let mut picks = Vec::with_capacity(l.parts.len());
     for p in &l.parts {
@@ -1341,8 +1352,8 @@ fn combo_wire_item(l: &cart::CartLineView) -> CoreResult<models::OrderItemInput>
                 pick.optional_field_ids = Some(optional_ids);
             }
             pick.notes = p.notes.clone().map(Some);
-            pick.share = Some(Some(wire_i32(p.share_minor, "share")?));
-            pick.surcharge = Some(Some(wire_i32(p.qty * p.surcharge_minor, "surcharge")?));
+            pick.share = Some(Some(wire_money(p.share_minor, "share")?));
+            pick.surcharge = Some(Some(wire_money(p.qty * p.surcharge_minor, "surcharge")?));
             picks.push(pick);
         }
     }
@@ -1368,19 +1379,19 @@ pub(crate) fn wire_line_total(it: &models::OrderItemInput) -> i64 {
                         .iter()
                         .flatten()
                         .map(|a| {
-                            i64::from(a.unit_price.flatten().unwrap_or(0))
+                            a.unit_price.flatten().unwrap_or(0)
                                 * i64::from(a.quantity.unwrap_or(1).max(1))
                         })
                         .sum();
                     // `surcharge` is per combo unit already; add-ons are per pick unit.
-                    i64::from(p.share.flatten().unwrap_or(0))
-                        + i64::from(p.surcharge.flatten().unwrap_or(0))
+                    p.share.flatten().unwrap_or(0)
+                        + p.surcharge.flatten().unwrap_or(0)
                         + pq * addons
                 })
                 .sum();
             qty * per_combo
         }
-        None => i64::from(it.unit_price.flatten().unwrap_or(0)) * qty,
+        None => it.unit_price.flatten().unwrap_or(0) * qty,
     }
 }
 
@@ -1411,7 +1422,7 @@ fn wire_deals(
             })
             .collect::<CoreResult<_>>()?;
         let mut d = models::DealApplicationInput::new(id, lines, wire_i32(a.times, "times")?);
-        d.discount = Some(Some(wire_i32(a.discount, "discount")?));
+        d.discount = Some(Some(wire_money(a.discount, "discount")?));
         out.push(d);
     }
     Ok(Some(out))
@@ -1429,7 +1440,7 @@ fn component_addons(addons: &[cart::CartAddonView]) -> CoreResult<Vec<models::Ad
             let mut ai = models::AddonInput::new(id);
             Some((|| {
                 ai.quantity = Some(wire_i32(a.qty, "quantity")?);
-                ai.unit_price = Some(Some(wire_i32(a.price_modifier_minor, "unit_price")?));
+                ai.unit_price = Some(Some(wire_money(a.price_modifier_minor, "unit_price")?));
                 // A dose says its AMOUNT, in real units, zero included: the
                 // server reads a dose option without one as "nothing said"
                 // and makes the drink at the size's own amount.
@@ -1470,14 +1481,12 @@ fn order_cash_in_drawer(
         Some(legs) if !legs.is_empty() => legs
             .iter()
             .filter(|l| cash_names.contains(&l.method))
-            .map(|l| l.amount as i64)
+            .map(|l| l.amount)
             .sum(),
-        _ if cash_names.contains(&req.payment_method) => {
-            req.total_amount.flatten().unwrap_or(0) as i64
-        }
+        _ if cash_names.contains(&req.payment_method) => req.total_amount.flatten().unwrap_or(0),
         _ => 0,
     };
-    let tip = req.tip_amount.flatten().unwrap_or(0) as i64;
+    let tip = req.tip_amount.flatten().unwrap_or(0);
     let tip_cash = if tip > 0 {
         let tip_method = req
             .tip_payment_method
@@ -1529,7 +1538,7 @@ pub(crate) fn queued_cash_total(store: &Store) -> CoreResult<i64> {
                 if let Ok(cmd) =
                     serde_json::from_str::<crate::till::CashMovementCommand>(&item.payload)
                 {
-                    total += cmd.request.amount as i64;
+                    total += cmd.request.amount;
                 }
             }
             _ => {}
@@ -1568,7 +1577,7 @@ pub(crate) fn queued_cash_total_for(store: &Store, till_id: &str) -> CoreResult<
                 if let Ok(cmd) =
                     serde_json::from_str::<crate::till::CashMovementCommand>(&item.payload)
                 {
-                    total += cmd.request.amount as i64;
+                    total += cmd.request.amount;
                 }
             }
             _ => {}
@@ -1772,6 +1781,19 @@ mod tests {
         }
         // A split payment leg (`lib.rs`) narrows through the same fn.
         assert!(wire_i32(i64::MAX, "splits").is_err());
+    }
+
+    #[test]
+    fn wire_money_keeps_the_32_bit_range_and_returns_the_figure_wide() {
+        assert_eq!(
+            wire_money(i64::from(i32::MAX), "total_amount").unwrap(),
+            i64::from(i32::MAX)
+        );
+        assert_eq!(wire_money(-5, "x").unwrap(), -5);
+        let err = wire_money(i64::from(i32::MAX) + 1, "total_amount").unwrap_err();
+        assert!(matches!(&err, CoreError::Validation { field: f, detail }
+            if f == "total_amount" && detail == "2147483648 is too large to record"));
+        assert!(wire_money(i64::MAX, "splits").is_err());
     }
 
     /// The bug: in split mode the bar dropped the tip while the charge sent it.
@@ -2084,7 +2106,7 @@ mod tests {
     fn queued_cash_total_sums_only_cash_orders() {
         let store = Store::open("").unwrap();
         seed_methods(&store); // "Cash" is_cash=true, "Card" is_cash=false
-        let queue = |id: &str, method: &str, total: i32| {
+        let queue = |id: &str, method: &str, total: i64| {
             let mut req = models::CreateOrderRequest::new(
                 uuid::Uuid::new_v4(),
                 vec![],
@@ -2678,7 +2700,7 @@ mod tests {
             "2026-06-20T12:00:00+00:00".into(),
         )
         .unwrap();
-        let sum: i32 = legs
+        let sum: i64 = legs
             .command
             .request
             .payment_splits
@@ -2995,7 +3017,7 @@ mod tests {
             })
             .unwrap();
 
-        let mv = |id: &str, amount: i32| {
+        let mv = |id: &str, amount: i64| {
             let mut r = models::CashMovementRequest::new(amount, "drawer".into());
             r.client_ref = Some(Some(uuid::Uuid::new_v4()));
             let cmd = crate::till::CashMovementCommand {
@@ -3029,7 +3051,7 @@ mod tests {
         seed_methods(&store);
         const A: &str = "00000000-0000-0000-0000-0000000000aa";
         const B: &str = "00000000-0000-0000-0000-0000000000bb";
-        let order = |id: &str, shift: &str, method: &str, total: i32| {
+        let order = |id: &str, shift: &str, method: &str, total: i64| {
             let mut req = models::CreateOrderRequest::new(
                 uuid::Uuid::new_v4(),
                 vec![],
@@ -3055,7 +3077,7 @@ mod tests {
                 })
                 .unwrap();
         };
-        let movement = |id: &str, shift: &str, amount: i32| {
+        let movement = |id: &str, shift: &str, amount: i64| {
             let mut r = models::CashMovementRequest::new(amount, "drawer".into());
             r.client_ref = Some(Some(uuid::Uuid::new_v4()));
             let cmd = crate::till::CashMovementCommand {

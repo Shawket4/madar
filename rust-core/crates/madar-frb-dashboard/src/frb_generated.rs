@@ -3822,8 +3822,8 @@ fn wire__crate__api__rules__reconcile_refusal_impl(
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_totals =
                 <Vec<crate::api::rules::ReconcileTotal>>::sse_decode(&mut deserializer);
-            let api_closing_cash_declared = <i32>::sse_decode(&mut deserializer);
-            let api_closing_cash_system = <i32>::sse_decode(&mut deserializer);
+            let api_closing_cash_declared = <i64>::sse_decode(&mut deserializer);
+            let api_closing_cash_system = <i64>::sse_decode(&mut deserializer);
             let api_cash_note = <Option<String>>::sse_decode(&mut deserializer);
             let api_inputs =
                 <Vec<crate::api::rules::ReconcileInput>>::sse_decode(&mut deserializer);
@@ -5600,7 +5600,7 @@ impl SseDecode for crate::api::rules::ReconcileInput {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_method = <String>::sse_decode(deserializer);
         let mut var_status = <String>::sse_decode(deserializer);
-        let mut var_declaredAmount = <Option<i32>>::sse_decode(deserializer);
+        let mut var_declaredAmount = <Option<i64>>::sse_decode(deserializer);
         let mut var_note = <Option<String>>::sse_decode(deserializer);
         return crate::api::rules::ReconcileInput {
             method: var_method,
@@ -7953,7 +7953,7 @@ impl SseEncode for crate::api::rules::ReconcileInput {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <String>::sse_encode(self.method, serializer);
         <String>::sse_encode(self.status, serializer);
-        <Option<i32>>::sse_encode(self.declared_amount, serializer);
+        <Option<i64>>::sse_encode(self.declared_amount, serializer);
         <Option<String>>::sse_encode(self.note, serializer);
     }
 }

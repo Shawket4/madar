@@ -30,7 +30,7 @@ pub struct RecordStaffDrinkRequest {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub cost_minor: Option<Option<i32>>,
+    pub cost_minor: Option<Option<i64>>,
     #[serde(
         rename = "device_id",
         default,

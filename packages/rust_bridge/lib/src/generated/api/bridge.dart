@@ -165,7 +165,8 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// `cart_line_chit`. Empty when the rule is off for this till or the
   /// branch's routing takes no paper. Takes the line views (and the two
   /// cart-level notes) the host read before Charge cleared the cart.
-  /// Local only; marks nothing sent.
+  /// Local only; marks nothing sent. `reprint`: the Done card's Kitchen
+  /// reprint, the same chits headed as a reprint.
   Future<List<CartLineChit>> autoKitchenChits({
     required List<CartLineView> lines,
     String? tableLabel,
@@ -176,6 +177,7 @@ abstract class MadarBridge implements RustOpaqueInterface {
     required int width,
     required PrinterBrand tillBrand,
     String? soldBy,
+    required bool reprint,
   });
 
   Future<List<PaymentMethodView>> availablePaymentMethods();
@@ -381,12 +383,20 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// The current cart lines (empty when none).
   Future<List<CartLineView>> cartLines({String? tableId});
 
+  /// The cart's lines the kitchen has not had yet (all of them when it was
+  /// never sent): what the automatic chits after the receipt print.
+  Future<List<CartLineView>> cartLinesUnsentToKitchen({String? tableId});
+
   /// "Make it a meal" from an item line: the draft pre-filled with the
   /// line's item in its slot; save it with `cart_replace_combo`.
   Future<ComboDraft> cartMakeItAMeal({
     String? tableId,
     required String lineKey,
   });
+
+  /// The whole-cart kitchen chit printed: what it carried is sent, so the
+  /// automatic chits after the receipt leave it out (no chit twice).
+  Future<void> cartMarkKitchenSent({String? tableId});
 
   /// One context's cart meta (`None` = takeaway): name, parked-order id,
   /// booking, table label, guest, covers, started_at. Persisted in the core.
@@ -1008,6 +1018,11 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// `both`, or `off`. `null` means this device has never reached the
   /// server — hide kitchen work rather than guess a mode.
   Future<String?> kitchenRoutingMode();
+
+  /// The counter cart's "Send to kitchen": puts it on the kitchen screens
+  /// now, and on the server, when the branch has a screen. `false` when
+  /// nothing went.
+  Future<bool> kitchenSendCart({String? tableId});
 
   /// Whether the LAN relay is currently running.
   bool lanActive();

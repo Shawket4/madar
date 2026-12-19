@@ -10,7 +10,7 @@ Name | Type | Description | Notes
 **is_active** | Option<**bool**> |  | [optional]
 **name** | **String** |  | 
 **name_translations** | Option<**serde_json::Value**> |  | [optional]
-**price** | **i32** | P, piastres: the combo's `one_size` price (its `base_price`). | 
+**price** | **i64** | P, piastres: the combo's `one_size` price (its `base_price`). | 
 **slots** | [**Vec<models::ComboSlotWrite>**](ComboSlotWrite.md) |  | 
 **windows** | Option<[**Vec<models::SaleWindow>**](SaleWindow.md)> |  | [optional]
 

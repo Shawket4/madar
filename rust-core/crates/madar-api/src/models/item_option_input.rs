@@ -26,7 +26,7 @@ pub struct ItemOptionInput {
     #[serde(rename = "name")]
     pub name: String,
     #[serde(rename = "price")]
-    pub price: i32,
+    pub price: i64,
     /// `null` = keep no recipe; else the option's replace-set of recipe lines.
     #[serde(
         rename = "recipe",
@@ -39,7 +39,7 @@ pub struct ItemOptionInput {
 
 impl ItemOptionInput {
     /// One priced optional in the item's per-item `Options` set. `id` present ⇒ update that option; absent ⇒ create a new one. `recipe` null ⇒ leave the option with no recipe lines; else the replace-set of its lines.
-    pub fn new(name: String, price: i32) -> ItemOptionInput {
+    pub fn new(name: String, price: i64) -> ItemOptionInput {
         ItemOptionInput {
             id: None,
             is_active: None,

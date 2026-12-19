@@ -139,8 +139,10 @@ docs/CardDesignView.md
 docs/CardPreferences.md
 docs/CardPreviewRequest.md
 docs/CardView.md
+docs/CartKitchenLine.md
 docs/CartLineInput.md
 docs/CartQuote.md
+docs/CartSent.md
 docs/CashMovement.md
 docs/CashMovementKind.md
 docs/CashMovementRequest.md
@@ -895,6 +897,7 @@ docs/ScheduledDay.md
 docs/ScopeInfo.md
 docs/SeatBookingRequest.md
 docs/SectionCount.md
+docs/SendCartRequest.md
 docs/ServeBasisLine.md
 docs/ServePick.md
 docs/ServeShare.md
@@ -1317,8 +1320,10 @@ src/models/card_design_view.rs
 src/models/card_preferences.rs
 src/models/card_preview_request.rs
 src/models/card_view.rs
+src/models/cart_kitchen_line.rs
 src/models/cart_line_input.rs
 src/models/cart_quote.rs
+src/models/cart_sent.rs
 src/models/cash_movement.rs
 src/models/cash_movement_kind.rs
 src/models/cash_movement_request.rs
@@ -2039,6 +2044,7 @@ src/models/scheduled_day.rs
 src/models/scope_info.rs
 src/models/seat_booking_request.rs
 src/models/section_count.rs
+src/models/send_cart_request.rs
 src/models/serve_basis_line.rs
 src/models/serve_pick.rs
 src/models/serve_share.rs

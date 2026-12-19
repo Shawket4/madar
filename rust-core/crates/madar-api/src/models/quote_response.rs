@@ -26,7 +26,7 @@ pub struct QuoteResponse {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub fee: Option<Option<i32>>,
+    pub fee: Option<Option<i64>>,
     /// \"ok\" | \"out_of_range\" | \"unavailable\"
     #[serde(rename = "status")]
     pub status: String,

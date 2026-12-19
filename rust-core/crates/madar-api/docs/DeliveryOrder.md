@@ -22,11 +22,11 @@ Name | Type | Description | Notes
 **customer_name** | **String** |  | 
 **customer_phone** | **String** |  | 
 **delivered_at** | Option<**String**> |  | [optional]
-**delivery_fee** | **i32** |  | 
+**delivery_fee** | **i64** |  | 
 **delivery_notes** | Option<**String**> |  | [optional]
 **delivery_ref** | Option<**String**> |  | [optional]
 **delivery_zone_id** | Option<**uuid::Uuid**> |  | [optional]
-**discount_amount** | Option<**i32**> |  | [optional]
+**discount_amount** | Option<**i64**> |  | [optional]
 **discount_id** | Option<**uuid::Uuid**> | Frozen channel discount on the item subtotal. `discount_amount` is 0 when none. | [optional]
 **discount_rate** | Option<**f64**> | The stored value — a fraction for a percentage. Same column as [`DeliveryOrder::discount_value`]. | [optional]
 **discount_type** | Option<**String**> |  | [optional]
@@ -48,14 +48,14 @@ Name | Type | Description | Notes
 **receipt_printed_at** | Option<**String**> |  | [optional]
 **rejected_at** | Option<**String**> |  | [optional]
 **road_distance_meters** | Option<**i32**> |  | [optional]
-**service_charge_amount** | Option<**i32**> | Always 0: the service charge is dine-in only. Present so the till can render the same breakdown for every kind of sale. | [optional]
+**service_charge_amount** | Option<**i64**> | Always 0: the service charge is dine-in only. Present so the till can render the same breakdown for every kind of sale. | [optional]
 **service_charge_rate_applied** | Option<**f64**> |  | [optional]
 **status** | **String** |  | 
-**subtotal** | **i32** |  | 
-**tax_amount** | Option<**i32**> | The tax as priced at intake, under the policy frozen beside it. Inside `total` when `tax_inclusive`, added to it otherwise. Finalize does not re-price: a rate the shop changes between the quote and the door does not move a bill the customer already agreed. | [optional]
+**subtotal** | **i64** |  | 
+**tax_amount** | Option<**i64**> | The tax as priced at intake, under the policy frozen beside it. Inside `total` when `tax_inclusive`, added to it otherwise. Finalize does not re-price: a rate the shop changes between the quote and the door does not move a bill the customer already agreed. | [optional]
 **tax_inclusive** | Option<**bool**> | Copy of the ONE inclusivity flag (org, branch override) as it stood at intake — not a setting of its own. | [optional]
 **tax_rate_applied** | Option<**f64**> | Fraction, not a percentage: `0.14` is 14%. | [optional]
-**total** | **i32** | The quote: `subtotal - discount_amount + delivery_fee`, plus `tax_amount` when the tax is exclusive. Replayed verbatim at finalize. | 
+**total** | **i64** | The quote: `subtotal - discount_amount + delivery_fee`, plus `tax_amount` when the tax is exclusive. Replayed verbatim at finalize. | 
 **unit_number** | Option<**String**> |  | [optional]
 **updated_at** | **String** |  | 
 

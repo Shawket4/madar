@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PublicTableLine {
     #[serde(rename = "line_total")]
-    pub line_total: i32,
+    pub line_total: i64,
     #[serde(rename = "name")]
     pub name: String,
     #[serde(rename = "quantity")]
@@ -25,7 +25,7 @@ pub struct PublicTableLine {
 }
 
 impl PublicTableLine {
-    pub fn new(line_total: i32, name: String, quantity: i32, voided: bool) -> PublicTableLine {
+    pub fn new(line_total: i64, name: String, quantity: i32, voided: bool) -> PublicTableLine {
         PublicTableLine {
             line_total,
             name,

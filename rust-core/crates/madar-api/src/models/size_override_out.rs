@@ -29,7 +29,7 @@ pub struct SizeOverrideOut {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub price: Option<Option<i32>>,
+    pub price: Option<Option<i64>>,
     #[serde(rename = "size_id")]
     pub size_id: uuid::Uuid,
 }

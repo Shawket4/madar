@@ -59,7 +59,7 @@ pub struct DealRule {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub price: Option<Option<i32>>,
+    pub price: Option<Option<i64>>,
     #[serde(rename = "qty")]
     pub qty: i32,
     /// buy_get only; `[]` = the rewarded units come from `pool`.

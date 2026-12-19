@@ -275,7 +275,7 @@ impl MadarCore {
                 serde_json::from_str::<till::CashMovementCommand>(&i.payload)
                     .ok()
                     .map(|cmd| till::TillReportCashLine {
-                        amount_minor: cmd.request.amount as i64,
+                        amount_minor: cmd.request.amount,
                         note: cmd.request.note,
                         moved_by_name: teller.clone(),
                         created_at: i.event_at.clone(),

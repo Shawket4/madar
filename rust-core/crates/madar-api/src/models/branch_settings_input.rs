@@ -41,7 +41,7 @@ pub struct BranchSettingsInput {
     #[serde(rename = "in_mall_enabled")]
     pub in_mall_enabled: bool,
     #[serde(rename = "in_mall_fee")]
-    pub in_mall_fee: i32,
+    pub in_mall_fee: i64,
     #[serde(
         rename = "in_mall_open_time",
         default,
@@ -105,7 +105,7 @@ pub struct BranchSettingsInput {
     #[serde(rename = "pickup_enabled", skip_serializing_if = "Option::is_none")]
     pub pickup_enabled: Option<bool>,
     #[serde(rename = "pickup_fee", skip_serializing_if = "Option::is_none")]
-    pub pickup_fee: Option<i32>,
+    pub pickup_fee: Option<i64>,
     #[serde(
         rename = "pickup_open_time",
         default,
@@ -132,7 +132,7 @@ pub struct BranchSettingsInput {
     #[serde(rename = "umbrella_enabled", skip_serializing_if = "Option::is_none")]
     pub umbrella_enabled: Option<bool>,
     #[serde(rename = "umbrella_fee", skip_serializing_if = "Option::is_none")]
-    pub umbrella_fee: Option<i32>,
+    pub umbrella_fee: Option<i64>,
     #[serde(
         rename = "umbrella_open_time",
         default,
@@ -146,7 +146,7 @@ impl BranchSettingsInput {
     pub fn new(
         branch_id: uuid::Uuid,
         in_mall_enabled: bool,
-        in_mall_fee: i32,
+        in_mall_fee: i64,
         outside_enabled: bool,
         prep_time_minutes: i32,
     ) -> BranchSettingsInput {

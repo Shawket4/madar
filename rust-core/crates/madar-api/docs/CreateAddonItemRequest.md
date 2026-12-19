@@ -5,7 +5,7 @@
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **addon_type** | **String** |  | 
-**default_price** | **i32** |  | 
+**default_price** | **i64** |  | 
 **name** | **String** |  | 
 **name_translations** | Option<**serde_json::Value**> |  | [optional]
 **org_id** | **uuid::Uuid** |  | 

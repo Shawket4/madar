@@ -41,7 +41,7 @@ pub struct ComboWrite {
     pub name_translations: Option<serde_json::Value>,
     /// P, piastres: the combo's `one_size` price (its `base_price`).
     #[serde(rename = "price")]
-    pub price: i32,
+    pub price: i64,
     #[serde(rename = "slots")]
     pub slots: Vec<models::ComboSlotWrite>,
     #[serde(rename = "windows", skip_serializing_if = "Option::is_none")]
@@ -50,7 +50,7 @@ pub struct ComboWrite {
 
 impl ComboWrite {
     /// `POST /combos`, `PUT /combos/{id}`, `POST /combos/economics`.
-    pub fn new(name: String, price: i32, slots: Vec<models::ComboSlotWrite>) -> ComboWrite {
+    pub fn new(name: String, price: i64, slots: Vec<models::ComboSlotWrite>) -> ComboWrite {
         ComboWrite {
             category_id: None,
             description: None,

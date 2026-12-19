@@ -9,8 +9,16 @@ class AddonSalesRow {
     required this.addonName,
     required this.addonNameTranslations,
     required this.addonType,
+    this.doseDecimals,
+    this.doseTicks,
+    this.doseUnit,
+    this.doseUnitAr,
+    this.groupId,
+    this.groupName,
+    this.groupNameTranslations,
     required this.quantitySold,
     required this.revenue,
+    this.explicitNulls = const {},
   });
 
   factory AddonSalesRow.fromJson(Map<String, Object?> json) => AddonSalesRow(
@@ -24,6 +32,16 @@ class AddonSalesRow {
       'AddonSalesRow.addon_name_translations',
     ),
     addonType: decString(json['addon_type'], 'AddonSalesRow.addon_type'),
+    doseDecimals: decIntN(json['dose_decimals'], 'AddonSalesRow.dose_decimals'),
+    doseTicks: decIntN(json['dose_ticks'], 'AddonSalesRow.dose_ticks'),
+    doseUnit: decStringN(json['dose_unit'], 'AddonSalesRow.dose_unit'),
+    doseUnitAr: decStringN(json['dose_unit_ar'], 'AddonSalesRow.dose_unit_ar'),
+    groupId: decStringN(json['group_id'], 'AddonSalesRow.group_id'),
+    groupName: decStringN(json['group_name'], 'AddonSalesRow.group_name'),
+    groupNameTranslations: decJsonMapN(
+      json['group_name_translations'],
+      'AddonSalesRow.group_name_translations',
+    ),
     quantitySold: decInt(json['quantity_sold'], 'AddonSalesRow.quantity_sold'),
     revenue: decInt(json['revenue'], 'AddonSalesRow.revenue'),
   );
@@ -36,17 +54,61 @@ class AddonSalesRow {
 
   final String addonType;
 
+  /// DOSE rows only: the group's decimals (a tick is 10^-decimals of the unit).
+  final int? doseDecimals;
+
+  /// DOSE rows only: the total amount dialled over every unit sold, in the
+  /// group's ticks (amount x 10^`dose_decimals`). Every amount of one dose
+  /// option merges into one row.
+  final int? doseTicks;
+
+  /// DOSE rows only: the group's unit word ("g", "ml").
+  final String? doseUnit;
+
+  /// DOSE rows only: the unit's Arabic word, when the group sets one.
+  final String? doseUnitAr;
+
+  /// The choice (modifier group) the row was sold under: the group recorded
+  /// on the sale, else the option's current group. Null for an option
+  /// deleted before choices were recorded: the row stays name-only.
+  final String? groupId;
+
+  /// That group's current name.
+  final String? groupName;
+
+  /// That group's current name in each language.
+  final Map<String, Object?>? groupNameTranslations;
+
   /// How many were sold, per unit: a line of 3 lattes with the add-on once
   /// counts 3 (each add-on row × its line's quantity), like `revenue`.
   final int quantitySold;
 
   final int revenue;
 
+  /// Wire names of optional fields to send as an explicit `null` when unset
+  /// (a PATCH that clears a value). Unset optional fields are omitted.
+  final Set<String> explicitNulls;
+
   Map<String, Object?> toJson() => <String, Object?>{
     'addon_item_id': addonItemId,
     'addon_name': addonName,
     'addon_name_translations': addonNameTranslations,
     'addon_type': addonType,
+    if (doseDecimals != null || explicitNulls.contains('dose_decimals'))
+      'dose_decimals': doseDecimals,
+    if (doseTicks != null || explicitNulls.contains('dose_ticks'))
+      'dose_ticks': doseTicks,
+    if (doseUnit != null || explicitNulls.contains('dose_unit'))
+      'dose_unit': doseUnit,
+    if (doseUnitAr != null || explicitNulls.contains('dose_unit_ar'))
+      'dose_unit_ar': doseUnitAr,
+    if (groupId != null || explicitNulls.contains('group_id'))
+      'group_id': groupId,
+    if (groupName != null || explicitNulls.contains('group_name'))
+      'group_name': groupName,
+    if (groupNameTranslations != null ||
+        explicitNulls.contains('group_name_translations'))
+      'group_name_translations': groupNameTranslations,
     'quantity_sold': quantitySold,
     'revenue': revenue,
   };

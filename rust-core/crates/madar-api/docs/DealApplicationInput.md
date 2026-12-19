@@ -5,7 +5,7 @@
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **deal_rule_id** | **uuid::Uuid** |  | 
-**discount** | Option<**i32**> | Replay only: what the till took off, piastres. | [optional]
+**discount** | Option<**i64**> | Replay only: what the till took off, piastres. | [optional]
 **lines** | [**Vec<models::DealLineInput>**](DealLineInput.md) |  | 
 **times** | **i32** |  | 
 

@@ -23,12 +23,12 @@ pub struct SyncSize {
     pub label: String,
     /// Effective price in piastres (branch_channel → branch → channel → catalog default).
     #[serde(rename = "price")]
-    pub price: i32,
+    pub price: i64,
 }
 
 impl SyncSize {
     /// A size (menu_item_sizes row) with its price/availability resolved for the requested `(branch, channel)`.
-    pub fn new(id: uuid::Uuid, is_available: bool, label: String, price: i32) -> SyncSize {
+    pub fn new(id: uuid::Uuid, is_available: bool, label: String, price: i64) -> SyncSize {
         SyncSize {
             id,
             is_available,

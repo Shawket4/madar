@@ -40,7 +40,7 @@ pub struct AddonInput {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub unit_price: Option<Option<i32>>,
+    pub unit_price: Option<Option<i64>>,
 }
 
 impl AddonInput {

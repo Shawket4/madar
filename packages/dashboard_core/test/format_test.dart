@@ -124,6 +124,16 @@ void main() {
       expect(f.fmtMoney(123456, maxFractionDigits: 0), 'EGP 1,235');
     });
 
+    test('a figure above 2^31 piastres shows exactly (money widening W4)', () {
+      final f = _f('en');
+      expect(f.fmtMoney(3000000000), 'EGP 30,000,000.00');
+      expect(f.fmtMoney(2147483648), 'EGP 21,474,836.48');
+      expect(f.fmtMoney(-3000000000), '−EGP 30,000,000.00');
+      expect(piastresToEgp(3000000000), 30000000.0);
+      final ar = _f('ar');
+      expect(ar.fmtMoney(3000000000), '\u206630,000,000.00\u2069 ج.م');
+    });
+
     test('Arabic: Western digits, LTR-isolated figure, label after', () {
       final f = _f('ar');
       expect(f.fmtMoney(123450), '\u20661,234.50\u2069 ج.م');

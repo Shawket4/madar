@@ -13,9 +13,9 @@ Name | Type | Description | Notes
 **created_at** | **String** |  | 
 **customer_name** | **String** |  | 
 **delivered_at** | Option<**String**> |  | [optional]
-**delivery_fee** | **i32** |  | 
+**delivery_fee** | **i64** |  | 
 **delivery_ref** | Option<**String**> |  | [optional]
-**discount_amount** | **i32** |  | 
+**discount_amount** | **i64** |  | 
 **estimated_prep_minutes** | **i32** | Branch base prep time + the teller's per-order addition (minutes). | 
 **floor** | Option<**String**> |  | [optional]
 **id** | **uuid::Uuid** |  | 
@@ -27,12 +27,12 @@ Name | Type | Description | Notes
 **ready_at** | Option<**String**> |  | [optional]
 **rejected_at** | Option<**String**> |  | [optional]
 **status** | **String** |  | 
-**subtotal** | **i32** |  | 
-**tax_amount** | **i32** | The tax line, frozen at intake. Inside `total` when `tax_inclusive` (render \"includes VAT\"), added to it otherwise (render a tax line). | 
+**subtotal** | **i64** |  | 
+**tax_amount** | **i64** | The tax line, frozen at intake. Inside `total` when `tax_inclusive` (render \"includes VAT\"), added to it otherwise (render a tax line). | 
 **tax_inclusive** | **bool** |  | 
 **tax_rate_applied** | **f64** |  | 
 **timezone** | **String** | The order's branch's effective IANA zone — its own, else its org's, else `Africa/Cairo` (`effective_timezone`). The page writes the step times on this clock, never the device's. | 
-**total** | **i32** |  | 
+**total** | **i64** |  | 
 **unit_number** | Option<**String**> |  | [optional]
 
 [[Back to Model list]](../README.md#documentation-for-models) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to README]](../README.md)

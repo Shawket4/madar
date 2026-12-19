@@ -4,7 +4,7 @@
 
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
-**amount** | **i32** |  | 
+**amount** | **i64** |  | 
 **id** | **uuid::Uuid** |  | 
 **method** | **String** |  | 
 **order_id** | **uuid::Uuid** |  | 

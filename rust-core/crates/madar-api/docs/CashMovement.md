@@ -4,7 +4,7 @@
 
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
-**amount** | **i32** |  | 
+**amount** | **i64** |  | 
 **client_ref** | Option<**uuid::Uuid**> |  | [optional]
 **corrects_id** | Option<**uuid::Uuid**> |  | [optional]
 **created_at** | **String** |  | 

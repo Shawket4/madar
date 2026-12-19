@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct CreateMenuItemRequest {
     #[serde(rename = "base_price")]
-    pub base_price: i32,
+    pub base_price: i64,
     #[serde(rename = "category_id")]
     pub category_id: uuid::Uuid,
     /// Client-minted idempotency key (sweep T4): the same save sent again with it is answered with the first answer, never recorded twice.
@@ -61,7 +61,7 @@ pub struct CreateMenuItemRequest {
 
 impl CreateMenuItemRequest {
     pub fn new(
-        base_price: i32,
+        base_price: i64,
         category_id: uuid::Uuid,
         name: String,
         org_id: uuid::Uuid,

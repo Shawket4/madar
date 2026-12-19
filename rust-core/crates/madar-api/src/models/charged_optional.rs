@@ -17,12 +17,12 @@ pub struct ChargedOptional {
     #[serde(rename = "optional_field_id")]
     pub optional_field_id: uuid::Uuid,
     #[serde(rename = "unit_price")]
-    pub unit_price: i32,
+    pub unit_price: i64,
 }
 
 impl ChargedOptional {
     /// An optional field AS CHARGED (MONEY-7): its id and the unit price the till put on the bill, in piastres. Read only where a line's prices are the till's (a replay, a table bill's frozen line), exactly like an add-on's `unit_price`.
-    pub fn new(optional_field_id: uuid::Uuid, unit_price: i32) -> ChargedOptional {
+    pub fn new(optional_field_id: uuid::Uuid, unit_price: i64) -> ChargedOptional {
         ChargedOptional {
             optional_field_id,
             unit_price,

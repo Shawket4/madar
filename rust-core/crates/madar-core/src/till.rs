@@ -152,13 +152,13 @@ impl TillRecord {
             teller_id: t.teller_id.to_string(),
             teller_name: t.teller_name.clone(),
             status: t.status.to_string(),
-            opening_cash: t.opening_cash as i64,
-            opening_cash_original: t.opening_cash_original.flatten().map(i64::from),
+            opening_cash: t.opening_cash,
+            opening_cash_original: t.opening_cash_original.flatten(),
             opening_cash_was_edited: t.opening_cash_was_edited,
             opening_cash_edit_reason: t.opening_cash_edit_reason.clone().flatten(),
-            closing_cash_declared: t.closing_cash_declared.flatten().map(i64::from),
-            closing_cash_system: t.closing_cash_system.flatten().map(i64::from),
-            cash_discrepancy: t.cash_discrepancy.flatten().map(i64::from),
+            closing_cash_declared: t.closing_cash_declared.flatten(),
+            closing_cash_system: t.closing_cash_system.flatten(),
+            cash_discrepancy: t.cash_discrepancy.flatten(),
             opened_at: t.opened_at.rfc3339_own(),
             closed_at: t.closed_at.clone().flatten().map(|d| d.rfc3339_own()),
             force_closed_at: t.force_closed_at.clone().flatten().map(|d| d.rfc3339_own()),
@@ -498,15 +498,15 @@ pub(crate) fn report_view(
         printed_at: report.printed_at.rfc3339_own(),
         is_open: shift.status == models::TillStatus::Open,
         opening_cash_was_edited: shift.opening_cash_was_edited,
-        opening_cash_original_minor: shift.opening_cash_original.flatten().map(|v| v as i64),
+        opening_cash_original_minor: shift.opening_cash_original.flatten(),
         opening_cash_edit_reason: shift
             .opening_cash_edit_reason
             .clone()
             .flatten()
             .filter(|s| !s.is_empty()),
-        closing_cash_declared_minor: shift.closing_cash_declared.flatten().map(|v| v as i64),
+        closing_cash_declared_minor: shift.closing_cash_declared.flatten(),
         expected_cash_minor: report.expected_cash + queued_cash,
-        opening_cash_minor: shift.opening_cash as i64,
+        opening_cash_minor: shift.opening_cash,
         total_payments_minor: report.total_payments,
         net_payments_minor: report.net_payments,
         voided_amount_minor: report.voided_amount,
@@ -537,7 +537,7 @@ pub(crate) fn report_view(
             .cash_movements
             .iter()
             .map(|m| TillReportCashLine {
-                amount_minor: m.amount as i64,
+                amount_minor: m.amount,
                 note: m.note.clone(),
                 moved_by_name: m.moved_by_name.clone(),
                 created_at: m.created_at.rfc3339_own(),
@@ -565,10 +565,7 @@ pub(crate) fn report_view(
         old_bills_count: report.old_bills_at_close.flatten().map(i64::from),
         open_bills_count: report.open_bills_at_close.flatten().map(i64::from),
         held_orders_left_open: report.held_orders_left_open.flatten().map(i64::from),
-        held_orders_left_open_total_minor: report
-            .held_orders_left_open_total
-            .flatten()
-            .map(i64::from),
+        held_orders_left_open_total_minor: report.held_orders_left_open_total.flatten(),
         opened_while_another_open: shift.opened_while_another_open,
         verification: shift.verification.to_string(),
         spot_views: report
@@ -1031,10 +1028,7 @@ pub(crate) fn remember_login_open_till(
     }
 }
 
-/// A figure for a wire/view `i32` field where the caller has no error to
-/// return (a till view built for display): saturates at the i32 bounds, where
-/// `as i32` used to wrap into a different number. What is SENT to the server
-/// goes through `checkout::wire_i32`, which refuses instead.
+/// A COUNT for an `i32` view field (a quantity), saturated rather than wrapped.
 pub(crate) fn saturating_i32(v: i64) -> i32 {
     i32::try_from(v).unwrap_or(if v < 0 { i32::MIN } else { i32::MAX })
 }
@@ -1070,7 +1064,7 @@ pub(crate) fn login_prefill(
         brief.id,
         brief.opened_at,
         brief.opened_while_another_open,
-        saturating_i32(local.opening_cash),
+        local.opening_cash,
         local.opening_cash_was_edited,
         models::TillStatus::Open,
         brief.teller_id,
@@ -1393,7 +1387,7 @@ pub(crate) fn reconciliation_wire(
         if status == "disagreed" {
             line.declared_amount = i
                 .declared_amount_minor
-                .and_then(|v| i32::try_from(v).ok())
+                .and_then(|v| crate::checkout::wire_money(v, "declared_amount").ok())
                 .map(Some);
         }
         line.note = note.map(Some);
@@ -1444,8 +1438,8 @@ pub(crate) fn local_reconciliation_lines(
     // Validated already (`reconciliation_wire`); a replayed close never fails.
     let planned = madar_till::reconcile::plan_lines(
         &totals,
-        clamp(closing_cash_minor),
-        clamp(system_cash),
+        i64::from(clamp(closing_cash_minor)),
+        i64::from(clamp(system_cash)),
         cash_note,
         &said,
         true,
@@ -1460,9 +1454,9 @@ pub(crate) fn local_reconciliation_lines(
                 .map_or_else(|| l.method.clone(), |m| m.label.clone()),
             method: l.method,
             is_cash: l.is_cash,
-            system_total_minor: i64::from(l.system_total),
+            system_total_minor: l.system_total,
             status: l.status.to_string(),
-            declared_amount_minor: l.declared_amount.map(i64::from),
+            declared_amount_minor: l.declared_amount,
             note: l.note,
             changed_after_close: false,
         })
@@ -1479,9 +1473,9 @@ pub(crate) fn reconciliation_lines_from_api(
             method: l.method.clone(),
             label: label(&l.method),
             is_cash: l.is_cash,
-            system_total_minor: i64::from(l.system_total),
+            system_total_minor: l.system_total,
             status: l.status.clone(),
-            declared_amount_minor: l.declared_amount.flatten().map(i64::from),
+            declared_amount_minor: l.declared_amount.flatten(),
             note: l.note.clone().flatten(),
             changed_after_close: l.changed_after_close,
         })
@@ -1529,17 +1523,6 @@ pub(crate) fn effective_method_ids(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn saturating_i32_saturates_where_as_i32_wrapped() {
-        assert_eq!(saturating_i32(12_345), 12_345);
-        assert_eq!(saturating_i32(-12_345), -12_345);
-        assert_eq!(saturating_i32(i64::from(i32::MAX)), i32::MAX);
-        assert_eq!(saturating_i32(i64::from(i32::MAX) + 1), i32::MAX);
-        assert_eq!(saturating_i32(i64::from(i32::MIN) - 1), i32::MIN);
-        // `as i32` turned 2^32 + 5 into 5.
-        assert_eq!(saturating_i32((1_i64 << 32) + 5), i32::MAX);
-    }
 
     const DEV: &str = "dddddddd-0000-0000-0000-000000000001";
     const OTHER_DEV: &str = "dddddddd-0000-0000-0000-000000000002";

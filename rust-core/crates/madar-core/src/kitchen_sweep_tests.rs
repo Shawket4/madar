@@ -1619,3 +1619,237 @@ async fn a_bill_op_waits_for_the_bills_live_backup_at_drain_time() {
         "behind the backup that came later"
     );
 }
+
+// ── "Send to kitchen" before payment (madar #21 by CompleteGlory, Release C.1) ──
+
+fn checkout_input() -> crate::checkout::CheckoutInput {
+    crate::checkout::CheckoutInput {
+        sold_by: None,
+        serve_split: None,
+        payment_method_id: "00000000-0000-0000-0000-0000000000e1".into(),
+        amount_tendered_minor: 100_000,
+        tip_minor: 0,
+        tip_payment_method_id: None,
+        customer_name: None,
+        notes: None,
+        splits: vec![],
+        loyalty_customer_id: None,
+        dine_in: false,
+        customer_id: None,
+        loyalty_redemptions: vec![],
+    }
+}
+
+/// The queued `send_cart_to_kitchen` requests, oldest first.
+fn cart_sends(core: &MadarCore) -> Vec<serde_json::Value> {
+    core.store
+        .pending()
+        .unwrap()
+        .into_iter()
+        .filter(|i| i.op_type == "send_cart_to_kitchen")
+        .map(|i| serde_json::from_str(&i.payload).unwrap())
+        .collect()
+}
+
+async fn kitchen_branch_core(mode: &str, screen: bool) -> Arc<MadarCore> {
+    let core = testkit::offline_core("http://127.0.0.1:1", "").await;
+    seed_methods(&core);
+    seed_kitchen(&core, mode);
+    if screen {
+        seed_kitchen_screen(&core);
+    }
+    core.open_till(0, None).await.unwrap();
+    core
+}
+
+/// A counter cart sent to the kitchen before it is charged is ONE kitchen
+/// ticket from the send to the sale: on the LAN at once and queued for the
+/// server under the cart's key, with every dish numbered as the server
+/// numbers a sale's lines; the sale is rung under that same key, so its
+/// ticket is the one already on the board, and the next cart is a new order.
+#[tokio::test]
+async fn a_sent_cart_is_one_kitchen_ticket_through_its_sale() {
+    let core = kitchen_branch_core("kds", true).await;
+    core.cart_add(None, uid("burger"), "Burger".into(), 5_000)
+        .unwrap();
+    core.cart_add(None, uid("cola"), "Cola".into(), 1_000)
+        .unwrap();
+    assert!(core.kitchen_send_cart(None).await.unwrap(), "sent");
+
+    let sends = cart_sends(&core);
+    assert_eq!(sends.len(), 1);
+    let req: madar_sync::kitchen::SendCartRequest =
+        serde_json::from_value(sends[0].clone()).expect("madar-shared's request");
+    let key = req.cart_key.to_string();
+    assert_eq!(req.branch_id.to_string(), testkit::BRANCH);
+    assert_eq!(
+        req.lines
+            .iter()
+            .map(|l| (
+                l.menu_item_id.map(|m| m.to_string()),
+                l.name.as_str(),
+                l.qty
+            ))
+            .collect::<Vec<_>>(),
+        vec![
+            (Some(uid("burger")), "Burger", 1),
+            (Some(uid("cola")), "Cola", 1)
+        ],
+        "every dish, in cart order"
+    );
+    assert!(req.sent_at.is_some(), "aged from when it was sent");
+
+    let fired = logged(&core, "kitchen.fired");
+    assert_eq!(fired.len(), 1);
+    let t: kds::KdsTicketView = serde_json::from_str(&fired[0].data).unwrap();
+    let kt = kds::derive_kitchen_ticket_id(&key).unwrap();
+    assert_eq!(t.id, kt, "the id the server derives from the cart's key");
+    assert_eq!(
+        t.items.iter().map(|l| l.id.clone()).collect::<Vec<_>>(),
+        vec![
+            kds::derive_kitchen_item_id(&kt, 0),
+            kds::derive_kitchen_item_id(&kt, 1)
+        ]
+    );
+    assert!(
+        fired[0].replay_op.is_none(),
+        "the op stays this till's to send"
+    );
+
+    // Sent again: the same key, so the server updates the same ticket.
+    assert!(core.kitchen_send_cart(None).await.unwrap());
+    let sends = cart_sends(&core);
+    assert_eq!(sends.len(), 2);
+    assert_eq!(sends[1]["cart_key"].as_str(), Some(key.as_str()));
+
+    let receipt = core.checkout(None, checkout_input()).await.unwrap();
+    assert_eq!(
+        receipt.local_order_id, key,
+        "the sale is rung under the cart's key: the server takes its ticket over"
+    );
+    let fired = logged(&core, "kitchen.fired");
+    assert!(
+        fired
+            .iter()
+            .all(|e| serde_json::from_str::<kds::KdsTicketView>(&e.data)
+                .unwrap()
+                .id
+                == kt),
+        "the sale's LAN copy is the same ticket, never a second one"
+    );
+
+    // The next cart is a new order for the kitchen.
+    core.cart_add(None, uid("cola"), "Cola".into(), 1_000)
+        .unwrap();
+    assert!(core.kitchen_send_cart(None).await.unwrap());
+    let sends = cart_sends(&core);
+    assert_ne!(
+        sends.last().unwrap()["cart_key"].as_str(),
+        Some(key.as_str())
+    );
+}
+
+/// Only where a kitchen screen takes it (the server's rule for a counter
+/// sale, review S3): nothing goes from a `till` branch, from `kds` stations
+/// kept for printers only, or for a table's cart.
+#[tokio::test]
+async fn a_cart_goes_to_the_kitchen_only_where_a_screen_takes_it() {
+    for (mode, screen, expect) in [
+        ("both", true, true),
+        ("kds", false, false),
+        ("till", true, false),
+        ("off", true, false),
+    ] {
+        let core = kitchen_branch_core(mode, screen).await;
+        core.cart_add(None, uid("cola"), "Cola".into(), 1_000)
+            .unwrap();
+        assert_eq!(
+            core.kitchen_send_cart(None).await.unwrap(),
+            expect,
+            "{mode}/screen={screen}"
+        );
+        assert_eq!(cart_sends(&core).len(), usize::from(expect));
+        assert_eq!(logged(&core, "kitchen.fired").len(), usize::from(expect));
+    }
+    let core = kitchen_branch_core("kds", true).await;
+    assert!(
+        !core.kitchen_send_cart(None).await.unwrap(),
+        "an empty cart sends nothing"
+    );
+    assert!(
+        !core.kitchen_send_cart(Some(uid("t1"))).await.unwrap(),
+        "a table's cart reaches the kitchen by its fire"
+    );
+}
+
+/// Release B prints a counter sale's kitchen chits after the receipt. A line
+/// the kitchen already had from "Send to kitchen" (the screen, or the
+/// whole-cart chit) is not printed again; a line added or changed since is.
+#[tokio::test]
+async fn the_chits_after_the_receipt_leave_out_what_was_sent() {
+    let core = kitchen_branch_core("both", true).await;
+    core.cart_add(None, uid("burger"), "Burger".into(), 5_000)
+        .unwrap();
+    core.cart_add(None, uid("cola"), "Cola".into(), 1_000)
+        .unwrap();
+    assert_eq!(core.cart_lines_unsent_to_kitchen(None).unwrap().len(), 2);
+    assert!(core.kitchen_send_cart(None).await.unwrap());
+    assert!(
+        core.cart_lines_unsent_to_kitchen(None).unwrap().is_empty(),
+        "all of it went"
+    );
+    // One more cola and a tea after the send.
+    core.cart_add(None, uid("cola"), "Cola".into(), 1_000)
+        .unwrap();
+    core.cart_add(None, uid("tea"), "Tea".into(), 800).unwrap();
+    let left: Vec<(String, i64)> = core
+        .cart_lines_unsent_to_kitchen(None)
+        .unwrap()
+        .into_iter()
+        .map(|l| (l.name, l.qty))
+        .collect();
+    assert_eq!(left, vec![("Cola".into(), 2), ("Tea".into(), 1)]);
+
+    // The paper half alone (no screen at a `till` branch) counts as sent too.
+    let core = kitchen_branch_core("till", false).await;
+    core.cart_add(None, uid("cola"), "Cola".into(), 1_000)
+        .unwrap();
+    core.cart_mark_kitchen_sent(None).unwrap();
+    assert!(core.cart_lines_unsent_to_kitchen(None).unwrap().is_empty());
+    // Charged: the next cart has nothing sent.
+    core.checkout(None, checkout_input()).await.unwrap();
+    core.cart_add(None, uid("cola"), "Cola".into(), 1_000)
+        .unwrap();
+    assert_eq!(core.cart_lines_unsent_to_kitchen(None).unwrap().len(), 1);
+}
+
+/// A sent cart parked and resumed keeps its kitchen key and what it sent:
+/// its sale still takes over the ticket on the board, and the chits after the
+/// receipt still leave out what the kitchen had.
+#[tokio::test]
+async fn a_parked_sent_cart_keeps_its_kitchen_ticket() {
+    let core = kitchen_branch_core("kds", true).await;
+    core.cart_add(None, uid("cola"), "Cola".into(), 1_000)
+        .unwrap();
+    assert!(core.kitchen_send_cart(None).await.unwrap());
+    let key = cart_sends(&core)[0]["cart_key"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    core.hold_cart(None, "Sara".into(), None, None).unwrap();
+    assert!(
+        core.cart_lines(None).unwrap().is_empty(),
+        "parked: the cart is empty"
+    );
+    let id = core
+        .list_drafts()
+        .unwrap()
+        .into_iter()
+        .find(|d| d.name == "Sara")
+        .unwrap()
+        .id;
+    core.restore_draft(None, id).unwrap();
+    assert!(core.cart_lines_unsent_to_kitchen(None).unwrap().is_empty());
+    let receipt = core.checkout(None, checkout_input()).await.unwrap();
+    assert_eq!(receipt.local_order_id, key);
+}

@@ -22,7 +22,7 @@ pub struct ItemSize {
     #[serde(rename = "menu_item_id")]
     pub menu_item_id: uuid::Uuid,
     #[serde(rename = "price_override")]
-    pub price_override: i32,
+    pub price_override: i64,
 }
 
 impl ItemSize {
@@ -31,7 +31,7 @@ impl ItemSize {
         is_active: bool,
         label: String,
         menu_item_id: uuid::Uuid,
-        price_override: i32,
+        price_override: i64,
     ) -> ItemSize {
         ItemSize {
             id,

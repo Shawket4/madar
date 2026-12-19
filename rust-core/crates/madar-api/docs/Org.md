@@ -9,6 +9,7 @@ Name | Type | Description | Notes
 **brand_card_image** | Option<**String**> | A wide photograph for the loyalty card. Own-org editable, like the logo. | [optional]
 **brand_foreground** | Option<**String**> |  | [optional]
 **brand_logo_is_mark** | Option<**bool**> | True when the logo is a shape on transparency, so a card may repaint it for contrast (`branding::is_mark`). NULL until it has been looked at. | [optional]
+**charge_channel_prices** | Option<**bool**> | Charge the prices set per channel online (D7): branch_channel > branch > channel > catalogue. Off by default. Tills never read it. Additive. | [optional]
 **currency_code** | **String** |  | 
 **custom_branding** | **bool** | The branding tier. Super admin only — see `UpdateOrgRequest`. | 
 **id** | **uuid::Uuid** |  | 

@@ -6,7 +6,7 @@ Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **addon_type** | **String** |  | 
 **created_at** | **String** |  | 
-**default_price** | **i32** |  | 
+**default_price** | **i64** |  | 
 **id** | **uuid::Uuid** |  | 
 **ingredients** | Option<[**Vec<models::AddonItemIngredient>**](AddonItemIngredient.md)> |  | [optional]
 **is_active** | **bool** |  | 

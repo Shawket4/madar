@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 pub struct RefundLineInput {
     /// The share of the refund's amount attributed to this line, minor units. Zero is allowed (a reward line sent back for nothing). The lines of a refund may not add up to more than the refund.
     #[serde(rename = "amount")]
-    pub amount: i32,
+    pub amount: i64,
     #[serde(rename = "order_item_id")]
     pub order_item_id: uuid::Uuid,
     /// How many of the line's units this refund is for. Held, cumulatively across every refund of the order, to what the line sold.
@@ -26,7 +26,7 @@ pub struct RefundLineInput {
 
 impl RefundLineInput {
     /// One line of the order a refund is for. Optional detail: an overcharge or a goodwill gesture is an amount with no line behind it.
-    pub fn new(amount: i32, order_item_id: uuid::Uuid, quantity: i32) -> RefundLineInput {
+    pub fn new(amount: i64, order_item_id: uuid::Uuid, quantity: i32) -> RefundLineInput {
         RefundLineInput {
             amount,
             order_item_id,

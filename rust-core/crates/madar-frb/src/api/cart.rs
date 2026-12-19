@@ -884,6 +884,25 @@ impl MadarBridge {
             .map_err(MadarError::from)
     }
 
+    /// The whole-cart kitchen chit printed: what it carried is sent, so the
+    /// automatic chits after the receipt leave it out (no chit twice).
+    pub fn cart_mark_kitchen_sent(&self, table_id: Option<String>) -> Result<(), MadarError> {
+        self.inner
+            .cart_mark_kitchen_sent(table_id)
+            .map_err(MadarError::from)
+    }
+
+    /// The cart's lines the kitchen has not had yet (all of them when it was
+    /// never sent): what the automatic chits after the receipt print.
+    pub fn cart_lines_unsent_to_kitchen(
+        &self,
+        table_id: Option<String>,
+    ) -> Result<Vec<CartLineView>, MadarError> {
+        self.inner
+            .cart_lines_unsent_to_kitchen(table_id)
+            .map_err(MadarError::from)
+    }
+
     /// The selected discount id (for the tender UI), or `None`.
     pub fn cart_discount_id(&self, table_id: Option<String>) -> Result<Option<String>, MadarError> {
         self.inner

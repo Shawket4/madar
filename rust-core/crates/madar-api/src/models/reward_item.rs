@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 pub struct RewardItem {
     /// Menu price in piastres — what the reward is worth, for the admin's sake.
     #[serde(rename = "base_price")]
-    pub base_price: i32,
+    pub base_price: i64,
     /// How much of that currency it costs. Per item, so one catalogue holds \"espresso, 5 visits\" beside \"cake, 10 visits\".
     #[serde(rename = "cost_amount")]
     pub cost_amount: i32,
@@ -40,7 +40,7 @@ pub struct RewardItem {
 
 impl RewardItem {
     pub fn new(
-        base_price: i32,
+        base_price: i64,
         cost_amount: i32,
         cost_currency: String,
         menu_item_id: uuid::Uuid,

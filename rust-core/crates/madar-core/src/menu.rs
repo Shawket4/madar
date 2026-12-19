@@ -287,7 +287,7 @@ struct FullItem {
     description_translations: Value,
     #[serde(default)]
     category_id: Option<uuid::Uuid>,
-    base_price: i32,
+    base_price: i64,
     #[serde(default)]
     image_url: Option<String>,
     is_active: bool,
@@ -352,7 +352,7 @@ struct FullRecipe {
 struct FullSize {
     id: uuid::Uuid,
     label: String,
-    price_override: i32,
+    price_override: i64,
     is_active: bool,
 }
 
@@ -376,7 +376,7 @@ struct FullOptional {
     name: String,
     #[serde(default)]
     name_translations: Value,
-    price: i32,
+    price: i64,
     is_active: bool,
     #[serde(default)]
     ingredient_name: Option<String>,
@@ -400,7 +400,7 @@ struct FullAddon {
     #[serde(default)]
     name_translations: Value,
     addon_type: String,
-    default_price: i32,
+    default_price: i64,
     is_active: bool,
     #[serde(default)]
     ingredients: Vec<FullAddonIngredient>,
@@ -448,7 +448,7 @@ pub(crate) fn menu_items(store: &Store, locale: &str) -> CoreResult<Vec<MenuItem
                 .clone()
                 .map(|d| resolve(&i.description_translations, &d, locale)),
             category_id: i.category_id.map(|c| c.to_string()),
-            base_price_minor: i.base_price as i64,
+            base_price_minor: i.base_price,
             image_url: i.image_url.clone(),
             local_image_path: None,
             is_active: i.is_active,
@@ -495,7 +495,7 @@ pub(crate) fn menu_items(store: &Store, locale: &str) -> CoreResult<Vec<MenuItem
                 .map(|s| ItemSizeView {
                     id: s.id.to_string(),
                     label: s.label.clone(),
-                    price_minor: s.price_override as i64,
+                    price_minor: s.price_override,
                     is_active: s.is_active,
                 })
                 .collect(),
@@ -520,7 +520,7 @@ pub(crate) fn menu_items(store: &Store, locale: &str) -> CoreResult<Vec<MenuItem
                 .map(|o| OptionalFieldView {
                     id: o.id.to_string(),
                     name: resolve(&o.name_translations, &o.name, locale),
-                    price_minor: o.price as i64,
+                    price_minor: o.price,
                     is_active: o.is_active,
                     ingredient_name: o.ingredient_name.clone().filter(|s| !s.is_empty()),
                     ingredient_unit: o.ingredient_unit.clone().filter(|s| !s.is_empty()),
@@ -832,7 +832,7 @@ pub(crate) fn addons(store: &Store, locale: &str) -> CoreResult<Vec<AddonItemVie
             id: a.id.to_string(),
             name: resolve(&a.name_translations, &a.name, locale),
             addon_type: a.addon_type.clone(),
-            default_price_minor: a.default_price as i64,
+            default_price_minor: a.default_price,
             is_active: a.is_active,
             ingredients: a
                 .ingredients

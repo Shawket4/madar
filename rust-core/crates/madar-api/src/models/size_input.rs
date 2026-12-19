@@ -18,13 +18,13 @@ pub struct SizeInput {
     #[serde(rename = "label")]
     pub label: String,
     #[serde(rename = "price")]
-    pub price: i32,
+    pub price: i64,
     #[serde(rename = "sort", skip_serializing_if = "Option::is_none")]
     pub sort: Option<i32>,
 }
 
 impl SizeInput {
-    pub fn new(label: String, price: i32) -> SizeInput {
+    pub fn new(label: String, price: i64) -> SizeInput {
         SizeInput {
             is_active: None,
             label,

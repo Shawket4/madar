@@ -1352,7 +1352,7 @@ mod core_tests {
             .await
             .unwrap();
         let (cmd, row) = sale(&core, &receipt.local_order_id);
-        let mut tips: Vec<(String, i32)> = cmd
+        let mut tips: Vec<(String, i64)> = cmd
             .request
             .serve_split
             .clone()

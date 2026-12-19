@@ -33,7 +33,13 @@ Finder _inBar(String text) =>
 
 Future<void> _save(DashHarness h) => h.tap(_inBar('Save'));
 
-Future<void> _addonsTab(DashHarness h) => h.tap(pageText('Choices'));
+/// The Choices tab, on its flat list of every option (the By choice view is
+/// the default and has its own tests in `pricing_by_choice_test.dart`).
+Future<void> _addonsTab(DashHarness h) async {
+  await h.tap(pageText('Choices'));
+  await h.tap(pageText('All options'));
+  await h.settle();
+}
 
 /// Types into the toolbar search and lets the 300 ms debounce run.
 Future<void> _search(DashHarness h, String q) async {
@@ -605,11 +611,8 @@ void main() {
     testWidgets('MENU-PRC-019 reads: the add-on page, the branch rows and one '
         'read per channel, all on mount', (tester) async {
       final h = await pumpPricing(tester);
-      expect(h.server.callsTo(addonCatalogT).single.query, {
-        'org_id': [SeedIds.sabahOrg],
-        'page': ['1'],
-        'per_page': ['25'],
-      });
+      // By choice is the default view: no flat page read on mount.
+      expect(h.server.callsTo(addonCatalogT), isEmpty);
       expect(h.server.callsTo(branchAddonT).single.query, {
         'branch_id': [SeedIds.zamalek],
       });
@@ -618,7 +621,11 @@ void main() {
         unorderedEquals(['in_mall', 'outside', 'umbrella', 'pickup']),
       );
       await _addonsTab(h);
-      expect(h.server.callsTo(addonCatalogT), hasLength(1));
+      expect(h.server.callsTo(addonCatalogT).last.query, {
+        'org_id': [SeedIds.sabahOrg],
+        'page': ['1'],
+        'per_page': ['25'],
+      });
       expect(pageText('Oat milk'), findsOneWidget);
     });
 
@@ -638,14 +645,19 @@ void main() {
     ) async {
       final s = pricingServer();
       final lost = MockResponse.error(500, 'Lost it');
-      s.server.fail('GET', addonCatalogT, lost);
+      s.server.fail('GET', addonCatalogT, lost, times: null);
       final h = await pumpPricing(tester, seeded: s);
       await _addonsTab(h);
+      // The flat read starts when the view is picked: let its retries run out.
+      await tester.pump(const Duration(seconds: 30));
+      await h.settle();
       expect(pageText("Couldn't load items"), findsOneWidget);
       expect(pageText(h.refusalWords(lost)), findsOneWidget);
       final branch = h.server.callsTo(branchAddonT).length;
+      final reads = h.server.callsTo(addonCatalogT).length;
+      s.server.clearFailures();
       await h.tap(pageText('Retry'));
-      expect(h.server.callsTo(addonCatalogT), hasLength(2));
+      expect(h.server.callsTo(addonCatalogT), hasLength(reads + 1));
       expect(h.server.callsTo(branchAddonT).length, branch + 1);
       expect(pageText('Oat milk'), findsOneWidget);
     });

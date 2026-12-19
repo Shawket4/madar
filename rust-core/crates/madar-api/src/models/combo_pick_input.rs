@@ -37,7 +37,7 @@ pub struct ComboPickInput {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub share: Option<Option<i32>>,
+    pub share: Option<Option<i64>>,
     #[serde(
         rename = "size_label",
         default,
@@ -54,7 +54,7 @@ pub struct ComboPickInput {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub surcharge: Option<Option<i32>>,
+    pub surcharge: Option<Option<i64>>,
 }
 
 impl ComboPickInput {

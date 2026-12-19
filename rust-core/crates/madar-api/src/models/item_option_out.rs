@@ -30,7 +30,7 @@ pub struct ItemOptionOut {
     #[serde(rename = "name")]
     pub name: String,
     #[serde(rename = "price")]
-    pub price: i32,
+    pub price: i64,
     #[serde(rename = "recipe")]
     pub recipe: Vec<models::RecipeLineOut>,
 }
@@ -42,7 +42,7 @@ impl ItemOptionOut {
         id: uuid::Uuid,
         is_active: bool,
         name: String,
-        price: i32,
+        price: i64,
         recipe: Vec<models::RecipeLineOut>,
     ) -> ItemOptionOut {
         ItemOptionOut {

@@ -27,7 +27,7 @@ pub struct BranchMenuOverride {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub price_override: Option<Option<i32>>,
+    pub price_override: Option<Option<i64>>,
     /// Per-size branch prices for this item (empty when none). Availability is item-level.
     #[serde(rename = "sizes", skip_serializing_if = "Option::is_none")]
     pub sizes: Option<Vec<models::BranchSizeOverride>>,

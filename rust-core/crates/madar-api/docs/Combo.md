@@ -17,7 +17,7 @@ Name | Type | Description | Notes
 **kind** | **String** | Always `combo`. | 
 **name** | **String** |  | 
 **name_translations** | **serde_json::Value** |  | 
-**price** | **i32** | P, piastres (the catalogue price; branch prices live in `/menu/pricing`). | 
+**price** | **i64** | P, piastres (the catalogue price; branch prices live in `/menu/pricing`). | 
 **slots** | [**Vec<models::ComboSlot>**](ComboSlot.md) |  | 
 **updated_at** | **String** |  | 
 **windows** | [**Vec<models::SaleWindow>**](SaleWindow.md) |  | 

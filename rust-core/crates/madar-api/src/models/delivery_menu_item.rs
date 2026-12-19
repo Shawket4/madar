@@ -76,7 +76,7 @@ pub struct DeliveryMenuItem {
     #[serde(rename = "optionals")]
     pub optionals: Vec<models::DeliveryOptionalField>,
     #[serde(rename = "price")]
-    pub price: i32,
+    pub price: i64,
     /// A kind=item row: madar-catalog's view of it at this branch (sizes, the recipe's swap categories and bases, groups), so the storefront prices a swap over the recipe's own choice exactly as the order is charged. No quantities or costs. Additive.
     #[serde(
         rename = "pricing",
@@ -98,7 +98,7 @@ impl DeliveryMenuItem {
         name: String,
         name_translations: serde_json::Value,
         optionals: Vec<models::DeliveryOptionalField>,
-        price: i32,
+        price: i64,
         sizes: Vec<models::DeliveryMenuSize>,
     ) -> DeliveryMenuItem {
         DeliveryMenuItem {

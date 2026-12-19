@@ -36,6 +36,8 @@ const RELEASE: &str = if cfg!(any(feature = "v050", feature = "v051")) {
     "v0.24.1"
 } else if cfg!(feature = "v0250") {
     "v0.25.0"
+} else if cfg!(feature = "v0260") {
+    "v0.26.0"
 } else {
     "none"
 };
@@ -198,10 +200,20 @@ mod field {
             .ok_or_else(|| format!("{at}: madar_catalog::feed::option_of cannot read its pricing"))
     }
 
+    /// A kitchen ticket the release would drop from its boards: one its own
+    /// `KitchenTicketView` cannot read (feed_reads.rs skips such a row). A
+    /// counter cart sent ahead (`source_type: "cart"`, Release C.1) must read.
+    fn kitchen_row(row: &Value, at: &str) -> Result<(), String> {
+        serde_json::from_value::<madar_api::models::KitchenTicketView>(row.clone())
+            .map(|_| ())
+            .map_err(|e| format!("{at}: KitchenTicketView: {e}"))
+    }
+
     fn row(ty: &str, data: &Value, at: &str) -> Result<(), String> {
         match ty {
             "menu_item" => item_row(data, at),
             "addon_item" => addon_row(data, at),
+            "kitchen_ticket" => kitchen_row(data, at),
             _ => Ok(()),
         }
     }

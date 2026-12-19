@@ -13,6 +13,14 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct UpdateOrgRequest {
+    /// Charge channel prices online (see [`Org`]); absent keeps it. Same path and permission as `serve_pick`.
+    #[serde(
+        rename = "charge_channel_prices",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub charge_channel_prices: Option<Option<bool>>,
     #[serde(
         rename = "currency_code",
         default,
@@ -160,6 +168,7 @@ pub struct UpdateOrgRequest {
 impl UpdateOrgRequest {
     pub fn new() -> UpdateOrgRequest {
         UpdateOrgRequest {
+            charge_channel_prices: None,
             currency_code: None,
             custom_branding: None,
             is_active: None,

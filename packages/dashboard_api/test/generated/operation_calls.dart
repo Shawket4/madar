@@ -2293,6 +2293,18 @@ final List<OperationCall> operationCalls = [
     ),
   ),
   OperationCall(
+    'send_cart',
+    'POST',
+    '/kitchen/cart-sends',
+    '/kitchen/cart-sends',
+    [],
+    [],
+    'json',
+    (api, s) => api.kitchen.sendCart(
+      body: SendCartRequest.fromJson(s('SendCartRequest')),
+    ),
+  ),
+  OperationCall(
     'bump',
     'POST',
     '/kitchen/items/{item_id}/bump',

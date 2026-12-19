@@ -15,7 +15,7 @@ Name | Type | Description | Notes
 **name** | **String** |  | 
 **name_translations** | **serde_json::Value** |  | 
 **pool** | [**Vec<models::DealPoolEntry>**](DealPoolEntry.md) |  | 
-**price** | Option<**i32**> | n_for_price: the price of `qty` units, piastres. | [optional]
+**price** | Option<**i64**> | n_for_price: the price of `qty` units, piastres. | [optional]
 **qty** | **i32** |  | 
 **reward_pool** | [**Vec<models::DealPoolEntry>**](DealPoolEntry.md) | buy_get only; `[]` = the rewarded units come from `pool`. | 
 **sell** | Option<[**models::ChannelToggles**](ChannelToggles.md)> | Feed rows only: the branch's channel toggles (§11.1). Absent elsewhere. | [optional]

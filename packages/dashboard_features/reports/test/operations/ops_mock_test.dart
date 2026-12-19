@@ -344,6 +344,14 @@ void main() {
               as List);
       expect(addons, isNotEmpty);
       expect(((addons.first as Map)['revenue'] as num), greaterThan(0));
+      // C9: a row carries its choice, and only a milk (the mock's dose) an
+      // amount with its unit.
+      for (final a in addons.cast<Map>()) {
+        final dose = a['addon_type'] == 'milk_type';
+        expect(a['dose_ticks'] != null, dose, reason: '$a');
+        if (dose) expect(a['dose_unit'], 'ml');
+        if (a['group_id'] != null) expect(a['group_name'], isNotEmpty);
+      }
     });
 
     test('the comparison: every org branch even for a manager; another org '

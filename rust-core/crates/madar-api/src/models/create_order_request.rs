@@ -19,7 +19,7 @@ pub struct CreateOrderRequest {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub amount_tendered: Option<Option<i32>>,
+    pub amount_tendered: Option<Option<i64>>,
     #[serde(rename = "branch_id")]
     pub branch_id: uuid::Uuid,
     #[serde(
@@ -28,7 +28,7 @@ pub struct CreateOrderRequest {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub change_given: Option<Option<i32>>,
+    pub change_given: Option<Option<i64>>,
     #[serde(
         rename = "created_at",
         default,
@@ -76,7 +76,7 @@ pub struct CreateOrderRequest {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub discount_amount: Option<Option<i32>>,
+    pub discount_amount: Option<Option<i64>>,
     /// Who put the discount on the sale (the signed-in till person). Read on replay only; live, it is the caller. Additive.
     #[serde(
         rename = "discount_applied_by",
@@ -247,14 +247,14 @@ pub struct CreateOrderRequest {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub subtotal: Option<Option<i32>>,
+    pub subtotal: Option<Option<i64>>,
     #[serde(
         rename = "tax_amount",
         default,
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub tax_amount: Option<Option<i32>>,
+    pub tax_amount: Option<Option<i64>>,
     #[serde(rename = "till_id")]
     pub till_id: uuid::Uuid,
     #[serde(
@@ -263,7 +263,7 @@ pub struct CreateOrderRequest {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub tip_amount: Option<Option<i32>>,
+    pub tip_amount: Option<Option<i64>>,
     #[serde(
         rename = "tip_payment_method",
         default,
@@ -277,7 +277,7 @@ pub struct CreateOrderRequest {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub total_amount: Option<Option<i32>>,
+    pub total_amount: Option<Option<i64>>,
     /// `server` | `lan` | `unverified` — the till's verification as the device knew it.
     #[serde(
         rename = "verification",

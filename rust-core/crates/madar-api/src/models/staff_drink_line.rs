@@ -21,7 +21,7 @@ pub struct StaffDrinkLine {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub comp_minor: Option<Option<i32>>,
+    pub comp_minor: Option<Option<i64>>,
     /// Client-minted; the idempotency key AND the `staff_drinks` row's id. A row an older flow already recorded under this id is reused and the order attached to it — never a second drink off the allowance.
     #[serde(rename = "id")]
     pub id: uuid::Uuid,

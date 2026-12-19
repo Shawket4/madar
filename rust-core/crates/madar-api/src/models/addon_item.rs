@@ -18,7 +18,7 @@ pub struct AddonItem {
     #[serde(rename = "created_at")]
     pub created_at: String,
     #[serde(rename = "default_price")]
-    pub default_price: i32,
+    pub default_price: i64,
     #[serde(rename = "id")]
     pub id: uuid::Uuid,
     #[serde(rename = "ingredients", skip_serializing_if = "Option::is_none")]
@@ -54,7 +54,7 @@ impl AddonItem {
     pub fn new(
         addon_type: String,
         created_at: String,
-        default_price: i32,
+        default_price: i64,
         id: uuid::Uuid,
         is_active: bool,
         name: String,

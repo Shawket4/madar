@@ -16,11 +16,11 @@ pub struct DeliveryMenuSize {
     #[serde(rename = "label")]
     pub label: String,
     #[serde(rename = "price")]
-    pub price: i32,
+    pub price: i64,
 }
 
 impl DeliveryMenuSize {
-    pub fn new(label: String, price: i32) -> DeliveryMenuSize {
+    pub fn new(label: String, price: i64) -> DeliveryMenuSize {
         DeliveryMenuSize { label, price }
     }
 }

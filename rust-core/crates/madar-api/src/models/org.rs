@@ -51,6 +51,12 @@ pub struct Org {
         skip_serializing_if = "Option::is_none"
     )]
     pub brand_logo_is_mark: Option<Option<bool>>,
+    /// Charge the prices set per channel online (D7): branch_channel > branch > channel > catalogue. Off by default. Tills never read it. Additive.
+    #[serde(
+        rename = "charge_channel_prices",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub charge_channel_prices: Option<bool>,
     #[serde(rename = "currency_code")]
     pub currency_code: String,
     /// The branding tier. Super admin only — see `UpdateOrgRequest`.
@@ -154,6 +160,7 @@ impl Org {
             brand_card_image: None,
             brand_foreground: None,
             brand_logo_is_mark: None,
+            charge_channel_prices: None,
             currency_code,
             custom_branding,
             id,

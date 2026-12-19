@@ -27,7 +27,7 @@ pub struct OpenTicketItemView {
     #[serde(rename = "line", deserialize_with = "Option::deserialize")]
     pub line: Option<serde_json::Value>,
     #[serde(rename = "line_total")]
-    pub line_total: i32,
+    pub line_total: i64,
     #[serde(
         rename = "menu_item_id",
         default,
@@ -55,7 +55,7 @@ impl OpenTicketItemView {
     pub fn new(
         id: uuid::Uuid,
         line: Option<serde_json::Value>,
-        line_total: i32,
+        line_total: i64,
         round_fired_at: String,
         round_number: i32,
         voided: bool,

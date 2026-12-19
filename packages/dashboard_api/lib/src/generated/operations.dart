@@ -1184,6 +1184,13 @@ const List<ApiOperation> apiOperations = [
     'recordWaste',
   ),
   ApiOperation(
+    'send_cart',
+    'POST',
+    '/kitchen/cart-sends',
+    'kitchen',
+    'sendCart',
+  ),
+  ApiOperation(
     'bump',
     'POST',
     '/kitchen/items/{item_id}/bump',

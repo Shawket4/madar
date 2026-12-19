@@ -17,7 +17,7 @@ pub struct QuotedDeal {
     #[serde(rename = "deal_rule_id")]
     pub deal_rule_id: uuid::Uuid,
     #[serde(rename = "discount")]
-    pub discount: i32,
+    pub discount: i64,
     #[serde(rename = "lines")]
     pub lines: Vec<models::DealLineInput>,
     #[serde(rename = "name")]
@@ -32,7 +32,7 @@ impl QuotedDeal {
     /// A deal the server applied to the cart.
     pub fn new(
         deal_rule_id: uuid::Uuid,
-        discount: i32,
+        discount: i64,
         lines: Vec<models::DealLineInput>,
         name: String,
         name_translations: serde_json::Value,

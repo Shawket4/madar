@@ -45,7 +45,7 @@ pub struct OrderHistorySummary {
     #[serde(rename = "customer_name")]
     pub customer_name: String,
     #[serde(rename = "delivery_fee")]
-    pub delivery_fee: i32,
+    pub delivery_fee: i64,
     #[serde(
         rename = "delivery_ref",
         default,
@@ -54,7 +54,7 @@ pub struct OrderHistorySummary {
     )]
     pub delivery_ref: Option<Option<String>>,
     #[serde(rename = "discount_amount")]
-    pub discount_amount: i32,
+    pub discount_amount: i64,
     #[serde(rename = "id")]
     pub id: uuid::Uuid,
     /// Frozen cart snapshot: the items at the time of the order (for display).
@@ -70,14 +70,14 @@ pub struct OrderHistorySummary {
     #[serde(rename = "status")]
     pub status: String,
     #[serde(rename = "subtotal")]
-    pub subtotal: i32,
+    pub subtotal: i64,
     /// Tax as frozen at intake: inside `total` when `tax_inclusive`, added to it otherwise.
     #[serde(rename = "tax_amount")]
-    pub tax_amount: i32,
+    pub tax_amount: i64,
     #[serde(rename = "tax_inclusive")]
     pub tax_inclusive: bool,
     #[serde(rename = "total")]
-    pub total: i32,
+    pub total: i64,
 }
 
 impl OrderHistorySummary {
@@ -87,15 +87,15 @@ impl OrderHistorySummary {
         channel: String,
         created_at: String,
         customer_name: String,
-        delivery_fee: i32,
-        discount_amount: i32,
+        delivery_fee: i64,
+        discount_amount: i64,
         id: uuid::Uuid,
         items: Option<serde_json::Value>,
         status: String,
-        subtotal: i32,
-        tax_amount: i32,
+        subtotal: i64,
+        tax_amount: i64,
         tax_inclusive: bool,
-        total: i32,
+        total: i64,
     ) -> OrderHistorySummary {
         OrderHistorySummary {
             address_line: None,

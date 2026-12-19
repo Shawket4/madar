@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 pub struct EarningItem {
     /// Menu price in piastres. Shown so an admin picking items can see what they are handing a stamp for.
     #[serde(rename = "base_price")]
-    pub base_price: i32,
+    pub base_price: i64,
     #[serde(
         rename = "image_url",
         default,
@@ -35,7 +35,7 @@ pub struct EarningItem {
 impl EarningItem {
     /// One item that collects, denormalised for the picker the same way a reward is.
     pub fn new(
-        base_price: i32,
+        base_price: i64,
         menu_item_id: uuid::Uuid,
         name: String,
         sort_order: i32,

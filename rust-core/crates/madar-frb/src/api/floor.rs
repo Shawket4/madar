@@ -330,7 +330,7 @@ impl MadarBridge {
                     customer_name: s.customer_name.flatten(),
                     guest_count: s.guest_count.flatten(),
                     order_ref: s.order_number.flatten().map(|n| n.to_string()),
-                    total_minor: s.total_amount.flatten().map(i64::from),
+                    total_minor: s.total_amount.flatten(),
                 })
                 .collect(),
         })

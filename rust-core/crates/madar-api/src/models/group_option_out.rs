@@ -25,7 +25,7 @@ pub struct GroupOptionOut {
     #[serde(rename = "name_translations", deserialize_with = "Option::deserialize")]
     pub name_translations: Option<serde_json::Value>,
     #[serde(rename = "price")]
-    pub price: i32,
+    pub price: i64,
     /// The option's recipe lines (base unit), ordered by ingredient name.
     #[serde(rename = "recipe", skip_serializing_if = "Option::is_none")]
     pub recipe: Option<Vec<models::GroupOptionRecipeLine>>,
@@ -56,7 +56,7 @@ impl GroupOptionOut {
         is_default: bool,
         name: String,
         name_translations: Option<serde_json::Value>,
-        price: i32,
+        price: i64,
         sort: i32,
     ) -> GroupOptionOut {
         GroupOptionOut {

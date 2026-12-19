@@ -597,18 +597,15 @@ impl ProjectionRouting {
 /// long; Recall offers the last ten minutes of it (KB-4, in the app).
 pub(crate) const FINISHED_WINDOW_MS: i64 = 30 * 60 * 1000;
 
-/// Build the KDS projection of a just-fired round from the cart lines, with the
-/// SAME ids the server will mint (so reconnect dedups it). `None` if the round id
-/// isn't a UUID (a non-client fire — no projection to predict).
-pub(crate) fn build_fire_projection(
+/// A fire's dishes in the order the server numbers kitchen lines (a combo is
+/// never fired itself: each of its items goes, tagged with it, C12), each with
+/// its derived id, and each dish's menu item (what routes it). Unrouted: the
+/// ids are numbered before any line is dropped, as the server numbers them.
+fn fire_dishes(
+    kt: &str,
     round_idem: &str,
     lines: &[crate::cart::CartLineView],
-    table_label: Option<String>,
-    round_number: i32,
-    created_at: String,
-    routing: &ProjectionRouting,
-) -> Option<KdsTicketView> {
-    let kt = derive_kitchen_ticket_id(round_idem)?;
+) -> (Vec<KdsLineView>, Vec<String>) {
     // Each dish's menu item, in dish order: what routes it (a combo's parts
     // each to their own station, as the server fires them).
     let item_ids: Vec<String> = lines
@@ -673,14 +670,30 @@ pub(crate) fn build_fire_projection(
             }]
         })
         .collect();
-    let items = dishes
+    let dishes = dishes
         .into_iter()
         .enumerate()
         .map(|(i, mut d)| {
-            d.id = derive_kitchen_item_id(&kt, i);
+            d.id = derive_kitchen_item_id(kt, i);
             d
         })
         .collect();
+    (dishes, item_ids)
+}
+
+/// Build the KDS projection of a just-fired round from the cart lines, with the
+/// SAME ids the server will mint (so reconnect dedups it). `None` if the round id
+/// isn't a UUID (a non-client fire — no projection to predict).
+pub(crate) fn build_fire_projection(
+    round_idem: &str,
+    lines: &[crate::cart::CartLineView],
+    table_label: Option<String>,
+    round_number: i32,
+    created_at: String,
+    routing: &ProjectionRouting,
+) -> Option<KdsTicketView> {
+    let kt = derive_kitchen_ticket_id(round_idem)?;
+    let (items, item_ids) = fire_dishes(&kt, round_idem, lines);
     routing.route(
         KdsTicketView {
             id: kt,
@@ -694,6 +707,44 @@ pub(crate) fn build_fire_projection(
         },
         &item_ids,
     )
+}
+
+/// The `send_cart_to_kitchen` request (madar-shared `SendCartRequest`) for a
+/// counter cart (from madar #21): EVERY dish, unrouted, in the order the
+/// server numbers a sale's kitchen lines, so the server's line `i` is the
+/// LAN copy's line `i` (`derive_kitchen_item_id(cart_key, i)`) and the sale
+/// that takes the ticket over numbers its lines the same. The server routes
+/// them itself. A combo's parts are its lines, as on the board.
+pub(crate) fn cart_send_request(
+    branch_id: &str,
+    cart_key: &str,
+    lines: &[crate::cart::CartLineView],
+    kitchen_ref: Option<&str>,
+    sent_at: &str,
+) -> Option<serde_json::Value> {
+    let kt = derive_kitchen_ticket_id(cart_key)?;
+    let (dishes, item_ids) = fire_dishes(&kt, cart_key, lines);
+    let wire: Vec<serde_json::Value> = dishes
+        .iter()
+        .zip(&item_ids)
+        .map(|(d, item)| {
+            serde_json::json!({
+                "menu_item_id": uuid::Uuid::parse_str(item).ok(),
+                "name": d.name,
+                "qty": d.qty.max(1),
+                "size_label": d.size_label,
+                "modifiers": d.modifiers,
+                "notes": d.notes,
+            })
+        })
+        .collect();
+    Some(serde_json::json!({
+        "branch_id": branch_id,
+        "cart_key": cart_key,
+        "kitchen_ref": kitchen_ref,
+        "lines": wire,
+        "sent_at": sent_at,
+    }))
 }
 
 /// The KDS projection of a fire or round from its replay envelope (catch-up of an

@@ -1,0 +1,8 @@
+{
+  "notes": {
+    "en": "Add-on reports now group by choice and show the total amount used for doses. The Pricing page shows option prices grouped by choice (or all options, as before). New setting under Delivery: Charge channel prices online (off by default; the till is never affected).",
+    "ar": "تقارير الإضافات بقت متجمعة حسب الاختيار وبتوضح الكمية المستخدمة من الجرعات. صفحة الأسعار بتعرض أسعار الخيارات متجمعة حسب الاختيار (أو كل الخيارات زي الأول). إعداد جديد في التوصيل: تحصيل أسعار القنوات أونلاين (مقفول من الأول، والكاشير مش بيتأثر أبدًا)."
+  },
+  "min_supported_version": null,
+  "mandatory": false
+}

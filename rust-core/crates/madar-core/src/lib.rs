@@ -2454,6 +2454,26 @@ impl MadarCore {
             // Idempotent on the line: a re-bump, or a bump of a line that is
             // gone, is a 204 on replay. The server has no 409 for a bump, so one
             // is a refusal like any other. 204 No Content — handled below.
+            // "Send to kitchen" on a counter cart (from madar #21): the server
+            // updates the cart's one ticket, so a re-sent op is harmless.
+            // Its time is re-based as a sale's is (correct-at-sync).
+            "send_cart_to_kitchen" => {
+                let mut request: serde_json::Value = match serde_json::from_str(&item.payload) {
+                    Ok(r) => r,
+                    Err(e) => return Err(SendOutcome::Dead(format!("payload: {e}"))),
+                };
+                if let Some(at) = request
+                    .get("sent_at")
+                    .and_then(|v| v.as_str())
+                    .and_then(|t| time_compat::rebase_text(t, delta))
+                {
+                    request["sent_at"] = serde_json::Value::String(at);
+                }
+                (
+                    serde_json::json!({ "op": "send_cart_to_kitchen", "teller_id": teller_id, "request": request }),
+                    Idem::Yes(&[]),
+                )
+            }
             "bump_kitchen" | "unbump_kitchen" => {
                 let cmd: kds::BumpCommand = match serde_json::from_str(&item.payload) {
                     Ok(c) => c,
@@ -3504,15 +3524,18 @@ fn map_refund_reason(reason: &str) -> madar_api::models::RefundReason {
     }
 }
 
-/// Narrow a minor-unit cash amount to the i32 the wire expects, REJECTING a value
-/// that doesn't fit rather than silently wrapping it to a negative (a corrupt
-/// amount that would mis-reconcile the drawer). Amounts this large are never real
-/// cash, so a validation error is the right surface.
-fn cash_i32(v: i64, field: &str) -> Result<i32, CoreError> {
-    i32::try_from(v).map_err(|_| CoreError::Validation {
-        field: field.into(),
-        detail: "amount is out of range".into(),
-    })
+/// Range-check a minor-unit cash amount for the (now 64-bit) wire, REJECTING a
+/// value outside the 32-bit range an older till reads, rather than silently
+/// wrapping it to a negative (a corrupt amount that would mis-reconcile the
+/// drawer). Amounts this large are never real cash, so a validation error is
+/// the right surface. The figure stays wide.
+fn cash_i32(v: i64, field: &str) -> Result<i64, CoreError> {
+    i32::try_from(v)
+        .map(i64::from)
+        .map_err(|_| CoreError::Validation {
+            field: field.into(),
+            detail: "amount is out of range".into(),
+        })
 }
 
 /// kv key for a legacy fill of the branch's loyalty programme (`branch_reads`:
@@ -4616,6 +4639,8 @@ fn projected_ticket_of(item: &store::OutboxItem) -> Option<String> {
         "open_ticket" => payload.pointer("/request/round_idempotency_key"),
         "ticket_add_round" => payload.get("round_id"),
         "create_order" => payload.pointer("/request/idempotency_key"),
+        // A cart sent ahead: its key names the ticket its sale takes over.
+        "send_cart_to_kitchen" => payload.get("cart_key"),
         _ => None,
     }?;
     kds::derive_kitchen_ticket_id(key.as_str()?)
@@ -5939,6 +5964,7 @@ impl MadarCore {
             width,
             till_brand,
             with_recipe,
+            false,
             teller,
             order_note,
             cart_kitchen_note,
@@ -5960,6 +5986,7 @@ impl MadarCore {
         width: u32,
         till_brand: receipt::PrinterBrand,
         with_recipe: bool,
+        reprint: bool,
         teller: Option<String>,
         order_note: Option<String>,
         cart_kitchen_note: Option<String>,
@@ -5983,6 +6010,10 @@ impl MadarCore {
             &loc,
         );
         let mut labels = self.kitchen_chit_labels();
+        // A chit sent again by hand says so, so the kitchen never cooks it twice.
+        if reprint {
+            labels.heading = i18n::tr(&loc, "kitchen.chit_heading_reprint");
+        }
         if with_recipe {
             labels.heading = i18n::tr(&loc, "kitchen.recipe_heading");
             let items = menu::menu_items(&self.store, &loc).unwrap_or_default();
@@ -6079,6 +6110,8 @@ impl MadarCore {
     /// for the chits once the sale has landed. Local only, changes nothing.
     ///
     /// `sold_by`: the person picked as serving; the chit names them.
+    /// `reprint`: the Done card's Kitchen reprint (a tap for a lost or smudged
+    /// chit): the same chits under a heading that says they are a reprint.
     #[allow(
         clippy::too_many_arguments,
         reason = "mirrored 1:1 by the generated host bindings"
@@ -6094,6 +6127,7 @@ impl MadarCore {
         width: u32,
         till_brand: receipt::PrinterBrand,
         sold_by: Option<String>,
+        reprint: bool,
     ) -> Result<Vec<receipt::CartLineChit>, CoreError> {
         let rule = self
             .branch_field::<String>(branch_reads::F_CHIT_PRINT)
@@ -6149,6 +6183,7 @@ impl MadarCore {
                 width,
                 till_brand,
                 false,
+                reprint,
                 teller.clone(),
                 order_note.clone(),
                 kitchen_note.clone(),
@@ -10476,7 +10511,7 @@ impl MadarCore {
         // kept with the cart, or refused before anything is committed.
         if let Some(kind) = prepared.command.request.discount_kind.clone().flatten() {
             let r = &prepared.command.request;
-            let amount = r.discount_amount.flatten().map(i64::from);
+            let amount = r.discount_amount.flatten();
             let bps = r.discount_percent_bps.flatten().map(i64::from);
             if let Some(req) = discounts::discount_request(&kind, amount, bps) {
                 let kept = cart::discount_approval(&self.store, table_id.as_deref())?;
@@ -11749,7 +11784,7 @@ impl MadarCore {
         );
 
         let mut request = madar_api::models::CreateRefundRequest::new(
-            checkout::wire_i32(amount_minor, "amount")?,
+            checkout::wire_money(amount_minor, "amount")?,
             method,
             order_uuid,
             map_refund_reason(&reason),
@@ -11794,7 +11829,7 @@ impl MadarCore {
                         detail: "the sale's line has no server id".into(),
                     })?;
                 inputs.push(madar_api::models::RefundLineInput::new(
-                    checkout::wire_i32(amount, "lines")?,
+                    checkout::wire_money(amount, "lines")?,
                     item,
                     *q,
                 ));
@@ -12669,11 +12704,11 @@ impl MadarCore {
             }))));
         }
         request.amount_tendered = amount_tendered_minor
-            .map(|v| checkout::wire_i32(v, "amount_tendered").map(Some))
+            .map(|v| checkout::wire_money(v, "amount_tendered").map(Some))
             .transpose()?;
         request.tip_amount = tip_minor
             .filter(|v| *v > 0)
-            .map(|v| checkout::wire_i32(v, "tip_amount").map(Some))
+            .map(|v| checkout::wire_money(v, "tip_amount").map(Some))
             .transpose()?;
         request.tip_payment_method = tip_method.map(Some);
         request.discount_id = discount_id
@@ -12709,7 +12744,7 @@ impl MadarCore {
             request.discount_percent_bps = view.percent_bps.map(|b| Some(b as i32));
             // The figure the drawer really takes off. This is also what a
             // replayed bill keeps if its preset is switched off meanwhile.
-            request.discount_amount = Some(Some(checkout::wire_i32(
+            request.discount_amount = Some(Some(checkout::wire_money(
                 view.amount_minor,
                 "discount_amount",
             )?));
@@ -12747,7 +12782,7 @@ impl MadarCore {
         // longer exists is dropped rather than sent as a name nothing matches,
         // which would 400 the whole settle over one stale button.
         if !splits.is_empty() {
-            // A leg past i32 refuses the sale (`wire_i32`), as the whole-sale
+            // A leg past i32 refuses the sale (`wire_money`), as the whole-sale
             // figures do; it used to wrap into a different amount.
             let legs: Vec<madar_api::models::PaymentSplitInput> = splits
                 .iter()
@@ -12756,13 +12791,15 @@ impl MadarCore {
                         .ok()
                         .flatten()?
                         .name;
-                    Some(checkout::wire_i32(s.amount_minor, "splits").map(|amount| {
-                        madar_api::models::PaymentSplitInput {
-                            amount,
-                            method: name,
-                            reference: None,
-                        }
-                    }))
+                    Some(
+                        checkout::wire_money(s.amount_minor, "splits").map(|amount| {
+                            madar_api::models::PaymentSplitInput {
+                                amount,
+                                method: name,
+                                reference: None,
+                            }
+                        }),
+                    )
                 })
                 .collect::<Result<Vec<_>, CoreError>>()?;
             if !legs.is_empty() {
@@ -12829,7 +12866,7 @@ impl MadarCore {
         // drawer took and flagged, instead of at the server's figure in silence
         // (or a dead-lettered split). An older server ignores it with rewards.
         if let Some(b) = priced_bill.as_ref() {
-            request.total_amount = Some(Some(checkout::wire_i32(b.total_minor, "total_amount")?));
+            request.total_amount = Some(Some(checkout::wire_money(b.total_minor, "total_amount")?));
         }
         // The legs must cover the bill the drawer collects, exactly — the
         // server refuses anything else, after the table has left the board.
@@ -12837,7 +12874,7 @@ impl MadarCore {
             request.payment_splits.clone().flatten(),
             priced_bill.as_ref(),
         ) {
-            let sum: i64 = legs.iter().map(|l| l.amount as i64).sum();
+            let sum: i64 = legs.iter().map(|l| l.amount).sum();
             if sum != b.total_minor {
                 return Err(CoreError::Validation {
                     field: "splits".into(),
@@ -12918,7 +12955,7 @@ impl MadarCore {
                 madar_money::Minor::new(settle_bill.total_minor),
                 madar_money::Minor::new(cash_tip),
             );
-            request.change_given = Some(Some(checkout::wire_i32(change.get(), "change_given")?));
+            request.change_given = Some(Some(checkout::wire_money(change.get(), "change_given")?));
         }
         let (settle_user, _) = self.outbox_meta();
         let teller_name = self
@@ -12932,7 +12969,7 @@ impl MadarCore {
             .flatten()
             .unwrap_or_default()
             .iter()
-            .map(|l| (l.method.clone(), l.amount as i64))
+            .map(|l| (l.method.clone(), l.amount))
             .collect();
         let mut settle_row = ledger::local::settle_json(
             &ticket_id,
@@ -12948,7 +12985,7 @@ impl MadarCore {
             &settle_legs,
             &settle_bill,
             waive_service.then_some(settle_user.as_deref().unwrap_or("")),
-            request.tip_amount.flatten().unwrap_or(0) as i64,
+            request.tip_amount.flatten().unwrap_or(0),
             request.tip_payment_method.clone().flatten().as_deref(),
             &paid_at.rfc3339(),
             &methods,
@@ -12968,9 +13005,7 @@ impl MadarCore {
                         service_charge: madar_money::Minor::new(settle_bill.service_charge_minor),
                         delivery_fee: madar_money::Minor::ZERO,
                         total: madar_money::Minor::new(settle_bill.total_minor),
-                        tip: madar_money::Minor::from_i32(
-                            request.tip_amount.flatten().unwrap_or(0),
-                        ),
+                        tip: madar_money::Minor::new(request.tip_amount.flatten().unwrap_or(0)),
                     },
                 ),
             );
@@ -13116,6 +13151,86 @@ impl MadarCore {
             .iter()
             .map(kds::station_view)
             .collect())
+    }
+
+    /// The counter cart's "Send to kitchen" (from madar #21): puts the cart on
+    /// the kitchen screens before it is charged, where the branch has them
+    /// (`kds` / `both` and a registered screen: the server's rule for a
+    /// counter sale, review S3). Over the LAN at once, and to the server
+    /// through the queue (`send_cart_to_kitchen`), which reaches a screen on
+    /// another network and pushes a closed one. The ticket is keyed by the
+    /// cart's kitchen key, which the sale takes as its own: sending again
+    /// updates the ticket, and charging takes it over instead of adding a
+    /// second. `false` when nothing went (no kitchen screen here, a table's
+    /// cart, an empty cart, nothing a station takes).
+    ///
+    /// shortcut: counter carts only; a table's cart reaches the screen by its
+    /// fire, whose round key is its own. Upgrade if tables need an early send.
+    pub async fn kitchen_send_cart(&self, table_id: Option<String>) -> Result<bool, CoreError> {
+        if table_id.is_some() {
+            return Ok(false);
+        }
+        let branch = self.session_branch_id()?;
+        if !self.branch_has_kitchen_screen(&branch) {
+            return Ok(false);
+        }
+        let routing = self.projection_routing();
+        if !matches!(routing.mode.as_deref(), Some("kds") | Some("both")) {
+            return Ok(false);
+        }
+        let lines = cart::lines(&self.store, None)?;
+        if lines.is_empty() {
+            return Ok(false);
+        }
+        let key = cart::kitchen_key_or_new(&self.store, None)?.to_string();
+        let now = self.corrected_now().rfc3339();
+        let Some(mut t) = kds::build_fire_projection(&key, &lines, None, 1, now.clone(), &routing)
+        else {
+            return Ok(false);
+        };
+        t.source_type = "order".into();
+        let Some(request) = kds::cart_send_request(&branch, &key, &lines, None, &now) else {
+            return Ok(false);
+        };
+        // Each send is its own op; the server updates the cart's ticket.
+        let (user_id, clock_offset_ms) = self.outbox_meta();
+        let op_id = uuid::Uuid::new_v4().to_string();
+        self.store.enqueue(&store::NewOutboxOp {
+            id: op_id.clone(),
+            op_type: "send_cart_to_kitchen".into(),
+            idempotency_key: op_id,
+            payload: request.to_string(),
+            event_at: now,
+            depends_on_seq: None,
+            user_id,
+            clock_offset_ms,
+            till_id: None,
+            ..Default::default()
+        })?;
+        // What went: the automatic chits after the receipt leave these out.
+        cart::mark_kitchen_sent(&self.store, None)?;
+        self.watch_projection(&t.id);
+        // The board's copy only: the op stays this till's to send.
+        self.lan_publish("kitchen", "kitchen.fired", serde_json::to_string(&t)?, None)
+            .await;
+        self.send_in_background(Vec::new());
+        Ok(true)
+    }
+
+    /// The whole-cart kitchen chit printed (the paper half of "Send to
+    /// kitchen"): what it carried is sent, so the automatic chits after the
+    /// receipt leave it out (Release B; no line reaches the kitchen twice).
+    pub fn cart_mark_kitchen_sent(&self, table_id: Option<String>) -> Result<(), CoreError> {
+        cart::mark_kitchen_sent(&self.store, table_id.as_deref())
+    }
+
+    /// The cart's lines the kitchen has not had yet ([`cart::lines_unsent_to_kitchen`]):
+    /// what the automatic chits after a counter sale's receipt print.
+    pub fn cart_lines_unsent_to_kitchen(
+        &self,
+        table_id: Option<String>,
+    ) -> Result<Vec<cart::CartLineView>, CoreError> {
+        cart::lines_unsent_to_kitchen(&self.store, table_id.as_deref())
     }
 
     /// Bump a kitchen line (mark it done at its station). OUTBOX-FIRST (Phase E §2):
@@ -14405,9 +14520,7 @@ mod tests {
         let core = signed_in_core_for_connectivity().await;
         core.set_online(true);
         let mut sub = core.store.subscribe_changes();
-        async fn next(
-            sub: &mut crate::changes::TableChangeSubscription,
-        ) -> Option<Vec<String>> {
+        async fn next(sub: &mut crate::changes::TableChangeSubscription) -> Option<Vec<String>> {
             tokio::time::timeout(Duration::from_millis(50), sub.next(Duration::ZERO))
                 .await
                 .ok()
@@ -14421,7 +14534,11 @@ mod tests {
 
         // One failure is not a flip (hysteresis); the second is.
         core.note_connectivity(false);
-        assert_eq!(next(&mut sub).await, None, "an unconfirmed failure stays silent");
+        assert_eq!(
+            next(&mut sub).await,
+            None,
+            "an unconfirmed failure stays silent"
+        );
         core.note_connectivity(false);
         assert_eq!(next(&mut sub).await, Some(vec![changes::SYNC.to_string()]));
 
@@ -18619,6 +18736,13 @@ mod lifecycle_tests {
             ),
             ("bump_kitchen", ser(&kds::BumpCommand { item_id: u(21) })),
             ("unbump_kitchen", ser(&kds::BumpCommand { item_id: u(21) })),
+            (
+                "send_cart_to_kitchen",
+                json(serde_json::json!({
+                    "branch_id": branch, "cart_key": u(22), "kitchen_ref": null, "sent_at": at,
+                    "lines": [{ "menu_item_id": u(23), "name": "Latte", "qty": 1, "size_label": null, "modifiers": [], "notes": null }]
+                })),
+            ),
             (
                 "swap_tables",
                 ser(&held::SwapCommand {

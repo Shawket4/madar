@@ -13,7 +13,7 @@ Name | Type | Description | Notes
 **name** | **String** |  | 
 **name_translations** | Option<**serde_json::Value**> |  | [optional]
 **pool** | [**Vec<models::DealPoolEntry>**](DealPoolEntry.md) |  | 
-**price** | Option<**i32**> | n_for_price only. | [optional]
+**price** | Option<**i64**> | n_for_price only. | [optional]
 **qty** | **i32** | N (n_for_price, 2–20) or the \"buy\" count (buy_get, 1–20). | 
 **reward_pool** | Option<[**Vec<models::DealPoolEntry>**](DealPoolEntry.md)> |  | [optional]
 **sort** | Option<**i32**> |  | [optional]

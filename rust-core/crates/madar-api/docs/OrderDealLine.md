@@ -4,7 +4,7 @@
 
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
-**discount** | **i32** |  | 
+**discount** | **i64** |  | 
 **order_item_id** | **uuid::Uuid** |  | 
 **units** | **i32** |  | 
 

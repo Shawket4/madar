@@ -4,7 +4,7 @@
 
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
-**amount** | **i32** |  | 
+**amount** | **i64** |  | 
 **is_cash** | Option<**bool**> | The leg's stored cash flag (`order_payments.is_cash`), the one the drawer counts by. Additive; `null` for a leg recorded before the flag existed. | [optional]
 **method** | **String** |  | 
 
