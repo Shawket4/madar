@@ -54,7 +54,9 @@ Map<String, Object?> _group(
   'branch_kind': 'branch',
   'supplier_id': PurIds.supplier('delta-dairy'),
   'supplier_name': 'Delta Dairy',
-  'lines': lines,
+  'lines': [
+    for (final l in lines) {...l, 'branch_id': branchId, 'branch_name': branchName},
+  ],
 };
 
 /// A server whose Reorder answer is [groups].

@@ -33,7 +33,6 @@ class ReorderTab extends ConsumerWidget {
     Translator t,
     DashFormat f,
     BuildContext context,
-    Map<String, String> placeOf,
   ) {
     final c = context.madarColors;
     Widget figure(String text, {bool strong = false, Color? color}) => Text(
@@ -81,7 +80,7 @@ class ReorderTab extends ConsumerWidget {
         DashColumn(
           id: 'place',
           label: t('inventory.purchasing.place'),
-          text: (l) => placeOf[l.orgIngredientId] ?? '',
+          text: (l) => l.branchName,
           minWidth: Space.xxl * 4,
           searchable: false,
         ),
@@ -194,7 +193,7 @@ class ReorderTab extends ConsumerWidget {
     final t = ref.watch(tProvider);
     final f = ref.watch(formatProvider);
     final async = ref.watch(reorderSuggestionsProvider(branchId));
-    final columns = _columns(t, f, context, const {});
+    final columns = _columns(t, f, context);
     // purchase_orders:create (FDASH-W2-8).
     final canCreatePo = ref.watch(
       authzProvider.select((a) => a.can(Cap.purchasingOrdersCreate)),
@@ -270,9 +269,7 @@ class ReorderTab extends ConsumerWidget {
                       ),
               ),
               DashDataTable<ReorderLine>(
-                columns: _columns(t, f, context, {
-                  for (final l in g.lines) l.orgIngredientId: g.branchName,
-                }),
+                columns: _columns(t, f, context),
                 rows: g.lines,
                 rowKey: (l) => l.orgIngredientId,
                 hideViewOptions: true,
