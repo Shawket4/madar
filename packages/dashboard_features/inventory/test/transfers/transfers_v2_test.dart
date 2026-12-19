@@ -62,6 +62,7 @@ Future<void> _tab(DashHarness h, WidgetTester tester, String value) async {
 }
 
 void main() {
+  _offerTests();
   testWidgets('the tab bar: Requests, Being prepared, In transit, Differences, '
       'Received, All, then Cancelled (decision 16b)', (tester) async {
     final s = _v2();
@@ -356,5 +357,56 @@ void main() {
     // The groups head the list: Factories first (the key until the words
     // land), and the factory itself is there.
     expect(option('Madar Factory'), findsWidgets);
+  });
+}
+
+/// The drawer's step keys, in order.
+List<String> _drawerSteps(WidgetTester tester) => [
+  for (final e in inDrawer(
+    find.byWidgetPredicate(
+      (w) =>
+          w is DashButton &&
+          w.key is ValueKey<String> &&
+          (w.key! as ValueKey<String>).value.startsWith('transfer-step-'),
+    ),
+  ).evaluate())
+    (e.widget.key! as ValueKey<String>).value.substring(
+      'transfer-step-'.length,
+    ),
+];
+
+void _offerTests() {
+  testWidgets('an offer on the receiving side: Accept offer and Decline only; '
+      'accepting confirms and sends no lines, no dispatch, no stock read of '
+      'the sender (walk finding)', (tester) async {
+    final s = _v2(rule: 'request_accept');
+    // The Zamalek manager receives TR-9 (Maadi offers Zamalek oat milk).
+    final h = await pumpTransfers(
+      tester,
+      persona: Persona.manager,
+      server: s.server,
+      db: s.db,
+      branch: SeedIds.zamalek,
+    );
+    await _tab(h, tester, 'requested');
+    await openRow(h, 'TR-9');
+    final steps = _drawerSteps(tester);
+    expect(steps, containsAll(['decline', 'accept']));
+    expect(steps, isNot(contains('adjust')));
+    expect(steps, isNot(contains('dispatch')));
+    expect(steps, isNot(contains('edit')));
+    await h.tap(inDrawer(byKey('transfer-step-accept')));
+    // The confirmation, then the accept as it stands.
+    await h.tap(find.text('Accept').hitTestable().last);
+    final body = h.server.callsTo(stepRoute('accept')).single.body;
+    expect(body is Map ? body['lines'] : null, isNull);
+    expect(h.server.callsTo(stepRoute('dispatch')), isEmpty);
+    expect(
+      h.server.calls.where(
+        (c) => c.path.contains('/inventory/branches/${SeedIds.maadi}/stock'),
+      ),
+      isEmpty,
+    );
+    await h.flushTimers();
   });
 }

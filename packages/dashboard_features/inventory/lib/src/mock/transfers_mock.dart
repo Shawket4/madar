@@ -617,6 +617,10 @@ void _openDifferences(MockDb db, MockRow t) {
       'destination_branch_id': t['destination_branch_id'],
       'destination_branch_name': t['destination_branch_name'],
       'closed_at': (t['closed'] as Map?)?['at'] ?? db.nowIso,
+      // As the server: the early close's person, else the final receive's.
+      'closed_by_name':
+          (t['closed'] as Map?)?['by_name'] ??
+          (t['received'] as Map?)?['by_name'],
       'qty_sent': sent,
       'qty_received': got,
       'difference': diff,
