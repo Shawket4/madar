@@ -8,7 +8,11 @@
 library;
 
 import 'package:dashboard_api/dashboard_api.dart'
-    show StockTransfer, StockTransferLine;
+    show
+        StockTransfer,
+        StockTransferLine,
+        TransferDifference,
+        TransferReceipt;
 
 /// One cell of the step table: who acts, with which capability, and the
 /// status it leads to.
@@ -103,9 +107,17 @@ String pillKey(StockTransfer t) {
   return s;
 }
 
+/// The receipts on [t] (an old server sends none). The generated field is
+/// guessed as a list with a default; `??` keeps either shape compiling.
+List<TransferReceipt> receiptsOf(StockTransfer t) => t.receipts ?? const [];
+
+/// The differences on [t].
+List<TransferDifference> differencesOf(StockTransfer t) =>
+    t.differences ?? const [];
+
 /// A transfer in transit that has had a receipt: "Part received".
 bool isPartReceived(StockTransfer t) =>
-    t.status.value == 'dispatched' && (t.receipts ?? const []).isNotEmpty;
+    t.status.value == 'dispatched' && receiptsOf(t).isNotEmpty;
 
 /// The Requests tab's two groups: rows waiting for a place [mine] works at
 /// (the accepting side) and rows waiting for the other side.

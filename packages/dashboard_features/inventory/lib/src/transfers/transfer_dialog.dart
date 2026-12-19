@@ -30,6 +30,7 @@ import '../shared/inventory_labels.dart';
 import '../shared/inventory_lib.dart' show jsNumberString;
 import '../shared/number_input.dart';
 import 'transfers_data.dart';
+import 'transfers_rules.dart';
 
 /// `create`: a draft or a request. `edit`: a draft's or request's lines.
 /// `accept`: answer a request.
@@ -105,6 +106,9 @@ class _TransferDialogState extends ConsumerState<TransferDialog> {
 
   TransferDialogMode get _mode => widget.mode;
 
+  /// The quick transfer and the plain draft exist only under the open rule.
+  bool _quickAllowed(TransferSwitches sw) => !sw.requestAccept;
+
   @override
   void initState() {
     super.initState();
@@ -118,7 +122,14 @@ class _TransferDialogState extends ConsumerState<TransferDialog> {
     // request is still asking: the source's stock isn't yours to read.
     _asRequest = _mode == TransferDialogMode.create
         ? _sourceId.isNotEmpty && !mine.contains(_sourceId)
-        : _mode == TransferDialogMode.edit && tr?.status.value == 'requested';
+        : _mode == TransferDialogMode.edit &&
+              tr?.status.value == 'requested' &&
+              !isProposal(tr!);
+    // A proposal is accepted by the receiver, who cannot read the sender's
+    // stock: the quantities pick from the catalogue, as a request does.
+    if (_mode == TransferDialogMode.accept && tr != null && isProposal(tr)) {
+      _asRequest = true;
+    }
     final from = tr != null
         ? [for (final l in tr.lines) (l.orgIngredientId, l.qtySent)]
         : [
@@ -154,6 +165,16 @@ class _TransferDialogState extends ConsumerState<TransferDialog> {
     final note = _note.trim();
     final noteNull = note.isEmpty ? const {'note'} : const <String>{};
     final lines = _payload();
+    final orgId = ref.read(orgIdProvider);
+    final sw = orgId == null
+        ? const TransferSwitches()
+        : ref.read(transferSwitchesProvider(orgId));
+    // Under request and accept an offer is a proposal; a draft's lines are
+    // fixed (its note is all an edit changes).
+    final propose = sw.requestAccept && !_asRequest && !_quickAllowed(sw);
+    final fixedLines =
+        _mode == TransferDialogMode.edit &&
+        linesFixed(sw.rule, widget.transfer?.status.value ?? '');
     setState(() => _busy = true);
     var tr = _made;
     try {
@@ -163,7 +184,7 @@ class _TransferDialogState extends ConsumerState<TransferDialog> {
           tr = await api.updateTransfer(
             id: base.id,
             body: UpdateTransferRequest(
-              lines: lines,
+              lines: fixedLines ? null : lines,
               note: note.isEmpty ? null : note,
               explicitNulls: noteNull,
             ),
@@ -178,6 +199,7 @@ class _TransferDialogState extends ConsumerState<TransferDialog> {
             'from': _sourceId,
             'to': _destId,
             'request': _asRequest,
+            'propose': propose,
             'lines': [for (final l in lines) l.toJson()],
             'note': note,
           };
@@ -186,6 +208,7 @@ class _TransferDialogState extends ConsumerState<TransferDialog> {
               sourceBranchId: _sourceId,
               destinationBranchId: _destId,
               request: _asRequest,
+              propose: propose ? true : null,
               lines: lines,
               note: note.isEmpty ? null : note,
               clientRef: _attempts.keyFor(act),
@@ -228,7 +251,10 @@ class _TransferDialogState extends ConsumerState<TransferDialog> {
       bus.invalidate(inventoryPathFamilies);
       if (!mounted) return;
       DashToast.success(context, switch (tr.status.value) {
-        'requested' => t('inventory.transfers.requestedToast'),
+        'requested' =>
+          isProposal(tr)
+              ? t('inventory.transfers.offeredToast')
+              : t('inventory.transfers.requestedToast'),
         'received' => t('inventory.transfers.receivedToast'),
         'dispatched' => t('inventory.transfers.dispatchedToast'),
         _ => t('inventory.transfers.savedDraft'),
@@ -251,6 +277,11 @@ class _TransferDialogState extends ConsumerState<TransferDialog> {
     final f = ref.watch(formatProvider);
     final c = context.madarColors;
     final orgId = ref.watch(orgIdProvider);
+    final sw = watchSwitches(ref);
+    final offerFlow = sw.requestAccept && _mode == TransferDialogMode.create;
+    final fixedLines =
+        _mode == TransferDialogMode.edit &&
+        linesFixed(sw.rule, widget.transfer?.status.value ?? '');
     final branches = ref.watch(activeBranchesProvider) ?? const [];
     final mine = {for (final b in branches) b.id};
     final src = _sourceId, dst = _destId, asRequest = _asRequest;
@@ -342,10 +373,15 @@ class _TransferDialogState extends ConsumerState<TransferDialog> {
 
     final title = switch (_mode) {
       TransferDialogMode.edit => t('inventory.transfers.editTitle'),
-      TransferDialogMode.accept => t('inventory.transfers.acceptTitle'),
+      TransferDialogMode.accept =>
+        widget.transfer != null && isProposal(widget.transfer!)
+            ? t('inventory.transfers.acceptOfferTitle')
+            : t('inventory.transfers.acceptTitle'),
       _ =>
         asRequest
             ? t('inventory.transfers.requestTitle')
+            : offerFlow
+            ? t('inventory.transfers.offerTitle')
             : t('inventory.transfers.createTitle'),
     };
     // Your own side is where you work; the other side, any location (both,
@@ -396,9 +432,13 @@ class _TransferDialogState extends ConsumerState<TransferDialog> {
       key: const ValueKey('transfer-dialog'),
       title: title,
       description: _mode == TransferDialogMode.accept
-          ? t('inventory.transfers.acceptHint')
+          ? (widget.transfer != null && isProposal(widget.transfer!)
+                ? t('inventory.transfers.acceptOfferHint')
+                : t('inventory.transfers.acceptHint'))
           : asRequest
           ? t('inventory.transfers.requestHint')
+          : offerFlow
+          ? t('inventory.transfers.offerHint')
           : t('inventory.transfers.sendHint'),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -414,7 +454,9 @@ class _TransferDialogState extends ConsumerState<TransferDialog> {
               options: [
                 DashOption(
                   value: false,
-                  label: t('inventory.transfers.modeSend'),
+                  label: offerFlow
+                      ? t('inventory.transfers.modeOffer')
+                      : t('inventory.transfers.modeSend'),
                 ),
                 DashOption(
                   value: true,
@@ -502,7 +544,14 @@ class _TransferDialogState extends ConsumerState<TransferDialog> {
               spacing: Space.sm,
               children: [
                 for (final (i, l) in _lines.indexed)
-                  _LineRow(
+                  if (fixedLines)
+                    Text(
+                      '${widget.transfer?.lines.firstWhereOrNull((x) => x.orgIngredientId == l.ingredientId)?.ingredientName ?? ''}'
+                      ' · ${l.qty}',
+                      key: ValueKey('transfer-fixed-line-${l.key}'),
+                    )
+                  else
+                    _LineRow(
                     key: ValueKey('transfer-line-${l.key}'),
                     index: i,
                     line: l,
@@ -542,9 +591,10 @@ class _TransferDialogState extends ConsumerState<TransferDialog> {
                     key: const ValueKey('transfer-duplicate'),
                     style: warn,
                   ),
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: DashButton(
+                if (!fixedLines)
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: DashButton(
                     key: const ValueKey('transfer-add-line'),
                     label: t('inventory.transfers.addItem'),
                     icon: 'plus',
@@ -573,7 +623,10 @@ class _TransferDialogState extends ConsumerState<TransferDialog> {
                 onChanged: (v) => setState(() => _note = v),
               ),
             ),
-          if (!asRequest && _mode != TransferDialogMode.edit && quickReceive)
+          if (!asRequest &&
+              _mode != TransferDialogMode.edit &&
+              quickReceive &&
+              !offerFlow)
             Container(
               key: const ValueKey('transfer-receive-now'),
               padding: const EdgeInsets.all(Space.md),
@@ -597,11 +650,15 @@ class _TransferDialogState extends ConsumerState<TransferDialog> {
           variant: DashButtonVariant.outline,
           onPressed: () => Navigator.of(context).pop(),
         ),
-        if (asRequest || _mode == TransferDialogMode.edit)
+        if (asRequest || _mode == TransferDialogMode.edit || offerFlow)
           DashButton(
             key: const ValueKey('transfer-save'),
             label: asRequest && isNew
                 ? t('inventory.transfers.sendRequest')
+                : offerFlow
+                ? t('inventory.transfers.sendOffer')
+                : _mode == TransferDialogMode.accept
+                ? t('inventory.transfers.accept')
                 : t('common.save'),
             loading: _busy,
             onPressed: valid ? () => _run(send: false, quick: false) : null,
