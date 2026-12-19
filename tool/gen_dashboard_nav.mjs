@@ -186,6 +186,10 @@ const ICONS = {
   ReceiptText: "receipt",
   Sandwich: "cat.lunch",
   Scale: "building.columns",
+  Landmark: "building.columns",
+  BookOpen: "note.text",
+  BookText: "doc.text",
+  ListTree: "list.bullet.rectangle",
   Settings: "gearshape",
   Settings2: "gearshape",
   Shapes: "square.grid.2x2.fill",
@@ -322,7 +326,7 @@ async function evaluate() {
       const from = path.replace(/^\/_app/, "").replace(/\/$/, "") || "/";
       redirects.push({ from, to: thrown.to, query, keys, set, replace: !!thrown.replace, source: rel });
     }
-    if (redirects.length !== 29) throw new Error(`expected the web's 29 redirect-only routes, found ${redirects.length}`);
+    if (redirects.length !== 30) throw new Error(`expected the web's 30 redirect-only routes, found ${redirects.length}`);
     return forFlutter({
       nav: nav.NAV,
       settings: nav.SETTINGS_NAV,

@@ -5,17 +5,24 @@ part of '../models.dart';
 @immutable
 class CreatePurchaseOrderRequest {
   const CreatePurchaseOrderRequest({
+    this.alternativeOf,
     this.clientRef,
     this.expectedAt,
     required this.lines,
     this.note,
+    this.paymentTermId,
     this.reference,
     this.supplierId,
+    this.supplierRef,
     this.explicitNulls = const {},
   });
 
   factory CreatePurchaseOrderRequest.fromJson(Map<String, Object?> json) =>
       CreatePurchaseOrderRequest(
+        alternativeOf: decStringN(
+          json['alternative_of'],
+          'CreatePurchaseOrderRequest.alternative_of',
+        ),
         clientRef: decStringN(
           json['client_ref'],
           'CreatePurchaseOrderRequest.client_ref',
@@ -34,6 +41,10 @@ class CreatePurchaseOrderRequest {
           ),
         ),
         note: decStringN(json['note'], 'CreatePurchaseOrderRequest.note'),
+        paymentTermId: decStringN(
+          json['payment_term_id'],
+          'CreatePurchaseOrderRequest.payment_term_id',
+        ),
         reference: decStringN(
           json['reference'],
           'CreatePurchaseOrderRequest.reference',
@@ -42,7 +53,15 @@ class CreatePurchaseOrderRequest {
           json['supplier_id'],
           'CreatePurchaseOrderRequest.supplier_id',
         ),
+        supplierRef: decStringN(
+          json['supplier_ref'],
+          'CreatePurchaseOrderRequest.supplier_ref',
+        ),
       );
+
+  /// Another order this one is a competing quote for: both join one group,
+  /// and confirming one cancels the other drafts. Needs Suppliers and payables.
+  final String? alternativeOf;
 
   /// Client-minted idempotency key (sweep T4): the same save sent again
   /// with it is answered with the first answer, never recorded twice.
@@ -54,25 +73,37 @@ class CreatePurchaseOrderRequest {
 
   final String? note;
 
+  /// Needs Suppliers and payables.
+  final String? paymentTermId;
+
   final String? reference;
 
   final String? supplierId;
+
+  /// The supplier's own reference. Needs Suppliers and payables.
+  final String? supplierRef;
 
   /// Wire names of optional fields to send as an explicit `null` when unset
   /// (a PATCH that clears a value). Unset optional fields are omitted.
   final Set<String> explicitNulls;
 
   Map<String, Object?> toJson() => <String, Object?>{
+    if (alternativeOf != null || explicitNulls.contains('alternative_of'))
+      'alternative_of': alternativeOf,
     if (clientRef != null || explicitNulls.contains('client_ref'))
       'client_ref': clientRef,
     if (expectedAt != null || explicitNulls.contains('expected_at'))
       'expected_at': encDateTimeN(expectedAt),
     'lines': lines.map((e) => e.toJson()).toList(),
     if (note != null || explicitNulls.contains('note')) 'note': note,
+    if (paymentTermId != null || explicitNulls.contains('payment_term_id'))
+      'payment_term_id': paymentTermId,
     if (reference != null || explicitNulls.contains('reference'))
       'reference': reference,
     if (supplierId != null || explicitNulls.contains('supplier_id'))
       'supplier_id': supplierId,
+    if (supplierRef != null || explicitNulls.contains('supplier_ref'))
+      'supplier_ref': supplierRef,
   };
 
   @override

@@ -13,6 +13,35 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PurchaseOrderFull {
+    /// Quotes for the same need share this id.
+    #[serde(
+        rename = "alternative_group_id",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub alternative_group_id: Option<Option<uuid::Uuid>>,
+    #[serde(
+        rename = "approved_at",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub approved_at: Option<Option<String>>,
+    #[serde(
+        rename = "approved_by",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub approved_by: Option<Option<uuid::Uuid>>,
+    #[serde(
+        rename = "approved_by_name",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub approved_by_name: Option<Option<String>>,
     #[serde(rename = "branch_id")]
     pub branch_id: uuid::Uuid,
     /// Branch label — populated by the order lists so the \"All branches\" view can show which branch each PO belongs to; other endpoints leave it null.
@@ -23,10 +52,54 @@ pub struct PurchaseOrderFull {
         skip_serializing_if = "Option::is_none"
     )]
     pub branch_name: Option<Option<String>>,
+    #[serde(
+        rename = "cancel_note",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub cancel_note: Option<Option<String>>,
+    #[serde(rename = "closed_short", skip_serializing_if = "Option::is_none")]
+    pub closed_short: Option<bool>,
+    #[serde(
+        rename = "closed_short_at",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub closed_short_at: Option<Option<String>>,
+    #[serde(
+        rename = "closed_short_by",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub closed_short_by: Option<Option<uuid::Uuid>>,
+    #[serde(
+        rename = "closed_short_by_name",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub closed_short_by_name: Option<Option<String>>,
+    #[serde(
+        rename = "closed_short_reason",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub closed_short_reason: Option<Option<String>>,
     #[serde(rename = "created_at")]
     pub created_at: String,
     #[serde(rename = "created_by")]
     pub created_by: uuid::Uuid,
+    #[serde(
+        rename = "created_by_name",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub created_by_name: Option<Option<String>>,
     #[serde(
         rename = "expected_at",
         default,
@@ -36,6 +109,9 @@ pub struct PurchaseOrderFull {
     pub expected_at: Option<Option<String>>,
     #[serde(rename = "id")]
     pub id: uuid::Uuid,
+    /// Past its expected date and still waiting for goods (ordered or partly received).
+    #[serde(rename = "is_late", skip_serializing_if = "Option::is_none")]
+    pub is_late: Option<bool>,
     #[serde(
         rename = "note",
         default,
@@ -45,6 +121,13 @@ pub struct PurchaseOrderFull {
     pub note: Option<Option<String>>,
     #[serde(rename = "org_id")]
     pub org_id: uuid::Uuid,
+    #[serde(
+        rename = "payment_term_id",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub payment_term_id: Option<Option<uuid::Uuid>>,
     #[serde(
         rename = "received_at",
         default,
@@ -66,8 +149,79 @@ pub struct PurchaseOrderFull {
         skip_serializing_if = "Option::is_none"
     )]
     pub reference: Option<Option<String>>,
+    /// Why an approver sent the order back.
+    #[serde(
+        rename = "reject_note",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub reject_note: Option<Option<String>>,
+    #[serde(
+        rename = "rejected_at",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub rejected_at: Option<Option<String>>,
+    #[serde(
+        rename = "rejected_by",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub rejected_by: Option<Option<uuid::Uuid>>,
+    #[serde(
+        rename = "rejected_by_name",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub rejected_by_name: Option<Option<String>>,
+    #[serde(
+        rename = "sent_at",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub sent_at: Option<Option<String>>,
+    #[serde(
+        rename = "sent_by",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub sent_by: Option<Option<uuid::Uuid>>,
+    #[serde(
+        rename = "sent_by_name",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub sent_by_name: Option<Option<String>>,
     #[serde(rename = "status")]
     pub status: String,
+    #[serde(
+        rename = "submitted_at",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub submitted_at: Option<Option<String>>,
+    #[serde(
+        rename = "submitted_by",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub submitted_by: Option<Option<uuid::Uuid>>,
+    #[serde(
+        rename = "submitted_by_name",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub submitted_by_name: Option<Option<String>>,
     #[serde(
         rename = "supplier_id",
         default,
@@ -82,8 +236,27 @@ pub struct PurchaseOrderFull {
         skip_serializing_if = "Option::is_none"
     )]
     pub supplier_name: Option<Option<String>>,
+    /// The supplier's own reference for the order.
+    #[serde(
+        rename = "supplier_ref",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub supplier_ref: Option<Option<String>>,
+    /// Piastres: the sum of the lines' `line_cost`.
+    #[serde(rename = "total", skip_serializing_if = "Option::is_none")]
+    pub total: Option<i64>,
     #[serde(rename = "updated_at")]
     pub updated_at: String,
+    /// The organisation's approval line in piastres (a total above it needs an approver); `null` when none is set or Suppliers and payables is off.
+    #[serde(
+        rename = "approval_line",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub approval_line: Option<Option<i64>>,
     #[serde(rename = "lines")]
     pub lines: Vec<models::PurchaseOrderLine>,
 }
@@ -100,21 +273,47 @@ impl PurchaseOrderFull {
         lines: Vec<models::PurchaseOrderLine>,
     ) -> PurchaseOrderFull {
         PurchaseOrderFull {
+            alternative_group_id: None,
+            approved_at: None,
+            approved_by: None,
+            approved_by_name: None,
             branch_id,
             branch_name: None,
+            cancel_note: None,
+            closed_short: None,
+            closed_short_at: None,
+            closed_short_by: None,
+            closed_short_by_name: None,
+            closed_short_reason: None,
             created_at,
             created_by,
+            created_by_name: None,
             expected_at: None,
             id,
+            is_late: None,
             note: None,
             org_id,
+            payment_term_id: None,
             received_at: None,
             received_by: None,
             reference: None,
+            reject_note: None,
+            rejected_at: None,
+            rejected_by: None,
+            rejected_by_name: None,
+            sent_at: None,
+            sent_by: None,
+            sent_by_name: None,
             status,
+            submitted_at: None,
+            submitted_by: None,
+            submitted_by_name: None,
             supplier_id: None,
             supplier_name: None,
+            supplier_ref: None,
+            total: None,
             updated_at,
+            approval_line: None,
             lines,
         }
     }

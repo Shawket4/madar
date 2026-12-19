@@ -90,6 +90,38 @@ class PurchasingApi {
     );
   }
 
+  /// Supplier returns of a branch (the nil UUID: every branch the caller may
+  /// read), newest first, optionally one supplier and a time window.
+  ///
+  /// `GET /purchasing/branches/{branch_id}/returns` (list_purchase_returns)
+  Future<List<GoodsReceipt>> listPurchaseReturns({
+    required String branchId,
+    String? supplierId,
+    DateTime? from,
+    DateTime? to,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'GET',
+        path: '/purchasing/branches/${pathSegment(branchId)}/returns',
+        query: {
+          if (supplierId != null) 'supplier_id': [queryValue(supplierId)],
+          if (from != null) 'from': [queryValue(from)],
+          if (to != null) 'to': [queryValue(to)],
+        },
+      ),
+    );
+    return decodeResponse(
+      response,
+      'list_purchase_returns',
+      (json) => decList<GoodsReceipt>(
+        json,
+        'list_purchase_returns',
+        (e) => decObject(e, 'list_purchase_returns[]', GoodsReceipt.fromJson),
+      ),
+    );
+  }
+
   /// Return stock to a supplier: decrements branch stock and posts a
   /// 'purchase_return' movement per line, recorded as a goods receipt with
   /// is_return = true. Returns remove stock at its current cost (WAC unchanged).
@@ -126,12 +158,91 @@ class PurchasingApi {
     );
   }
 
+  /// Edit a draft, or an order waiting for approval (which goes back to draft:
+  /// submit it again). A field left out is unchanged, a nullable one sent as
+  /// `null` is cleared; `lines`, when sent, replaces every line.
+  ///
+  /// `PATCH /purchasing/orders/{id}` (update_purchase_order)
+  Future<PurchaseOrderFull> updatePurchaseOrder({
+    required String id,
+    required UpdatePurchaseOrderRequest body,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'PATCH',
+        path: '/purchasing/orders/${pathSegment(id)}',
+        body: body.toJson(),
+      ),
+    );
+    return decodeResponse(
+      response,
+      'update_purchase_order',
+      (json) =>
+          decObject(json, 'update_purchase_order', PurchaseOrderFull.fromJson),
+    );
+  }
+
+  /// The order and the competing quotes of the same need (one group), each with
+  /// its total, so they can be compared side by side.
+  ///
+  /// `GET /purchasing/orders/{id}/alternatives` (list_purchase_order_alternatives)
+  Future<List<PurchaseOrder>> listPurchaseOrderAlternatives({
+    required String id,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'GET',
+        path: '/purchasing/orders/${pathSegment(id)}/alternatives',
+      ),
+    );
+    return decodeResponse(
+      response,
+      'list_purchase_order_alternatives',
+      (json) => decList<PurchaseOrder>(
+        json,
+        'list_purchase_order_alternatives',
+        (e) => decObject(
+          e,
+          'list_purchase_order_alternatives[]',
+          PurchaseOrder.fromJson,
+        ),
+      ),
+    );
+  }
+
+  /// Approve an order that waits for approval: `to_approve → ordered`. The
+  /// order's competing quotes are cancelled.
+  ///
+  /// `POST /purchasing/orders/{id}/approve` (approve_purchase_order)
+  Future<PurchaseOrderFull> approvePurchaseOrder({
+    required String id,
+    required ApprovePurchaseOrderRequest body,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'POST',
+        path: '/purchasing/orders/${pathSegment(id)}/approve',
+        body: body.toJson(),
+      ),
+    );
+    return decodeResponse(
+      response,
+      'approve_purchase_order',
+      (json) =>
+          decObject(json, 'approve_purchase_order', PurchaseOrderFull.fromJson),
+    );
+  }
+
   /// `POST /purchasing/orders/{id}/cancel` (cancel_purchase_order)
-  Future<PurchaseOrder> cancelPurchaseOrder({required String id}) async {
+  Future<PurchaseOrder> cancelPurchaseOrder({
+    required String id,
+    CancelPurchaseOrderRequest? body,
+  }) async {
     final response = await _transport.send(
       ApiRequest(
         method: 'POST',
         path: '/purchasing/orders/${pathSegment(id)}/cancel',
+        body: body?.toJson(),
       ),
     );
     return decodeResponse(
@@ -139,6 +250,32 @@ class PurchasingApi {
       'cancel_purchase_order',
       (json) =>
           decObject(json, 'cancel_purchase_order', PurchaseOrder.fromJson),
+    );
+  }
+
+  /// Close a part-received order without the rest: `partially_received →
+  /// received`, with the reason. What is missing stays recorded as not received.
+  ///
+  /// `POST /purchasing/orders/{id}/close-short` (close_purchase_order_short)
+  Future<PurchaseOrderFull> closePurchaseOrderShort({
+    required String id,
+    required ClosePurchaseOrderShortRequest body,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'POST',
+        path: '/purchasing/orders/${pathSegment(id)}/close-short',
+        body: body.toJson(),
+      ),
+    );
+    return decodeResponse(
+      response,
+      'close_purchase_order_short',
+      (json) => decObject(
+        json,
+        'close_purchase_order_short',
+        PurchaseOrderFull.fromJson,
+      ),
     );
   }
 
@@ -184,17 +321,72 @@ class PurchasingApi {
     );
   }
 
+  /// Send an order that waits for approval back to its author with a note:
+  /// `to_approve → draft`.
+  ///
+  /// `POST /purchasing/orders/{id}/reject` (reject_purchase_order)
+  Future<PurchaseOrderFull> rejectPurchaseOrder({
+    required String id,
+    required RejectPurchaseOrderRequest body,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'POST',
+        path: '/purchasing/orders/${pathSegment(id)}/reject',
+        body: body.toJson(),
+      ),
+    );
+    return decodeResponse(
+      response,
+      'reject_purchase_order',
+      (json) =>
+          decObject(json, 'reject_purchase_order', PurchaseOrderFull.fromJson),
+    );
+  }
+
+  /// Record that the order (or the quote request, while it is a draft) was sent to
+  /// the supplier. The status does not change.
+  ///
+  /// `POST /purchasing/orders/{id}/send` (send_purchase_order)
+  Future<PurchaseOrderFull> sendPurchaseOrder({
+    required String id,
+    required SendPurchaseOrderRequest body,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'POST',
+        path: '/purchasing/orders/${pathSegment(id)}/send',
+        body: body.toJson(),
+      ),
+    );
+    return decodeResponse(
+      response,
+      'send_purchase_order',
+      (json) =>
+          decObject(json, 'send_purchase_order', PurchaseOrderFull.fromJson),
+    );
+  }
+
   /// Place a draft PO with the supplier: `draft → ordered`. Makes "ordered,
   /// awaiting goods" a distinct, queryable state (outstanding-orders views) vs a
   /// draft still being built. Receiving is still allowed directly from draft for
   /// workflows that don't formally place orders first.
   ///
+  /// With Suppliers and payables on, an order whose total is above the
+  /// organisation's approval line goes to `to_approve` unless the caller may
+  /// approve; submitting stamps who and when, and confirming the order cancels the
+  /// other open quotes of its group.
+  ///
   /// `POST /purchasing/orders/{id}/submit` (submit_purchase_order)
-  Future<PurchaseOrder> submitPurchaseOrder({required String id}) async {
+  Future<PurchaseOrder> submitPurchaseOrder({
+    required String id,
+    SubmitPurchaseOrderRequest? body,
+  }) async {
     final response = await _transport.send(
       ApiRequest(
         method: 'POST',
         path: '/purchasing/orders/${pathSegment(id)}/submit',
+        body: body?.toJson(),
       ),
     );
     return decodeResponse(
@@ -270,6 +462,91 @@ class PurchasingApi {
     );
   }
 
+  /// What an order line should cost: the supplier price list, else the item's
+  /// last price, else nothing. `qty` is in `purchase_unit`; the list is asked in
+  /// stock units (`qty × the unit's factor`), so a minimum set in sacks is met
+  /// by the same amount asked in kilos.
+  ///
+  /// `GET /purchasing/orgs/{org_id}/price` (get_purchase_price)
+  Future<PriceQuote> getPurchasePrice({
+    required String orgId,
+    required String orgIngredientId,
+    required double qty,
+    required String purchaseUnit,
+    String? supplierId,
+    String? date,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'GET',
+        path: '/purchasing/orgs/${pathSegment(orgId)}/price',
+        query: {
+          'org_ingredient_id': [queryValue(orgIngredientId)],
+          'qty': [queryValue(qty)],
+          'purchase_unit': [queryValue(purchaseUnit)],
+          if (supplierId != null) 'supplier_id': [queryValue(supplierId)],
+          if (date != null) 'date': [queryValue(date)],
+        },
+      ),
+    );
+    return decodeResponse(
+      response,
+      'get_purchase_price',
+      (json) => decObject(json, 'get_purchase_price', PriceQuote.fromJson),
+    );
+  }
+
+  /// `GET /purchasing/orgs/{org_id}/price-lines` (list_price_lines)
+  Future<List<SupplierPriceLine>> listPriceLines({
+    required String orgId,
+    String? supplierId,
+    String? orgIngredientId,
+    bool? includeInactive,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'GET',
+        path: '/purchasing/orgs/${pathSegment(orgId)}/price-lines',
+        query: {
+          if (supplierId != null) 'supplier_id': [queryValue(supplierId)],
+          if (orgIngredientId != null)
+            'org_ingredient_id': [queryValue(orgIngredientId)],
+          if (includeInactive != null)
+            'include_inactive': [queryValue(includeInactive)],
+        },
+      ),
+    );
+    return decodeResponse(
+      response,
+      'list_price_lines',
+      (json) => decList<SupplierPriceLine>(
+        json,
+        'list_price_lines',
+        (e) => decObject(e, 'list_price_lines[]', SupplierPriceLine.fromJson),
+      ),
+    );
+  }
+
+  /// `POST /purchasing/orgs/{org_id}/price-lines` (create_price_line)
+  Future<SupplierPriceLine> createPriceLine({
+    required String orgId,
+    required CreatePriceLineRequest body,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'POST',
+        path: '/purchasing/orgs/${pathSegment(orgId)}/price-lines',
+        body: body.toJson(),
+      ),
+    );
+    return decodeResponse(
+      response,
+      'create_price_line',
+      (json) =>
+          decObject(json, 'create_price_line', SupplierPriceLine.fromJson),
+    );
+  }
+
   /// `GET /purchasing/orgs/{org_id}/suppliers` (list_suppliers)
   Future<List<Supplier>> listSuppliers({required String orgId}) async {
     final response = await _transport.send(
@@ -305,6 +582,36 @@ class PurchasingApi {
       response,
       'create_supplier',
       (json) => decObject(json, 'create_supplier', Supplier.fromJson),
+    );
+  }
+
+  /// `DELETE /purchasing/price-lines/{id}` (delete_price_line)
+  Future<void> deletePriceLine({required String id}) async {
+    await _transport.send(
+      ApiRequest(
+        method: 'DELETE',
+        path: '/purchasing/price-lines/${pathSegment(id)}',
+      ),
+    );
+  }
+
+  /// `PATCH /purchasing/price-lines/{id}` (update_price_line)
+  Future<SupplierPriceLine> updatePriceLine({
+    required String id,
+    required UpdatePriceLineRequest body,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'PATCH',
+        path: '/purchasing/price-lines/${pathSegment(id)}',
+        body: body.toJson(),
+      ),
+    );
+    return decodeResponse(
+      response,
+      'update_price_line',
+      (json) =>
+          decObject(json, 'update_price_line', SupplierPriceLine.fromJson),
     );
   }
 

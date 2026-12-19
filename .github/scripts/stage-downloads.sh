@@ -10,8 +10,8 @@
 # Writes two trees under $RUNNER_TEMP:
 #   dl/<product>/<version>/   the files under their downloads names, each with
 #                             its .sha256 sidecar, plus the signed Windows
-#                             update when the gate let it through. The SSH
-#                             fallback (downloads-upload.sh) uploads this tree.
+#                             update when the gate let it through: the working
+#                             copy that the sizes and SHA-256s are read from.
 #   dl-release/               what goes on the GitHub release beside its own
 #                             files: the signed update (only when the gate let
 #                             it through) and downloads.json, which names every

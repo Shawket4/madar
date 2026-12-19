@@ -54,7 +54,8 @@ Map<String, Object?> _group(
   'supplier_id': PurIds.supplier('delta-dairy'),
   'supplier_name': 'Delta Dairy',
   'lines': [
-    for (final l in lines) {...l, 'branch_id': branchId, 'branch_name': branchName},
+    for (final l in lines)
+      {...l, 'branch_id': branchId, 'branch_name': branchName},
   ],
 };
 
@@ -132,10 +133,9 @@ void main() {
         db: s.db,
       );
       await openTab(h, 'Reorder');
-      expect(
-        h.server.callsTo(PurT.reorder).single.query['include_covered'],
-        ['true'],
-      );
+      expect(h.server.callsTo(PurT.reorder).single.query['include_covered'], [
+        'true',
+      ]);
       expect(inPage(find.text('Nothing to order')), findsOneWidget);
       expect(inPage(find.text('PO-221 · Delta Mills')), findsOneWidget);
       expect(inPage(find.text('12 kg in drafts')), findsOneWidget);
@@ -229,14 +229,13 @@ void main() {
       final newOrder = button(tester, 'purchasing-new-order');
       expect(newOrder.onPressed, isNotNull);
       await h.tap(byKey('purchasing-new-order'));
-      final deliver = tester.widget<DashSelect<String>>(
-        byKey('po-deliver-to'),
-      );
+      final deliver = tester.widget<DashSelect<String>>(byKey('po-deliver-to'));
       expect(deliver.value, isNull);
-      expect(
-        {for (final o in deliver.options) o.group}.toList(),
-        ['Factories', 'Warehouses', 'Branches'],
-      );
+      expect({for (final o in deliver.options) o.group}.toList(), [
+        'Factories',
+        'Warehouses',
+        'Branches',
+      ]);
       expect(
         [
           for (final o in deliver.options)
@@ -245,8 +244,12 @@ void main() {
         ['Central Kitchen'],
       );
       // A full line still cannot go out without a place.
-      await _choose(h, 'po-line-ingredient-0', 'Full Cream Milk',
-          search: 'Full Cream Milk');
+      await _choose(
+        h,
+        'po-line-ingredient-0',
+        'Full Cream Milk',
+        search: 'Full Cream Milk',
+      );
       await h.enterText(byKey('po-line-qty-0'), '12');
       await h.enterText(byKey('po-line-total-0'), '10');
       expect(button(tester, 'po-submit').onPressed, isNull);
@@ -258,8 +261,12 @@ void main() {
       final h = await pumpPurchasing(tester, server: s.server, db: s.db);
       await h.tap(byKey('purchasing-new-order'));
       await _choose(h, 'po-deliver-to', 'Central Store');
-      await _choose(h, 'po-line-ingredient-0', 'Full Cream Milk',
-          search: 'Full Cream Milk');
+      await _choose(
+        h,
+        'po-line-ingredient-0',
+        'Full Cream Milk',
+        search: 'Full Cream Milk',
+      );
       await h.enterText(byKey('po-line-qty-0'), '12');
       await h.enterText(byKey('po-line-total-0'), '10');
       expect(button(tester, 'po-submit').onPressed, isNotNull);

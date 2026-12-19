@@ -23,6 +23,50 @@ pub enum ErrorCode {
     AccountNotActive,
     #[serde(rename = "ACCOUNT_REMOVED")]
     AccountRemoved,
+    #[serde(rename = "ACC_ACCOUNT_ARCHIVED")]
+    AccAccountArchived,
+    #[serde(rename = "ACC_ACCOUNT_MAPPED")]
+    AccAccountMapped,
+    #[serde(rename = "ACC_ACCOUNT_USED")]
+    AccAccountUsed,
+    #[serde(rename = "ACC_ALREADY_REVERSED")]
+    AccAlreadyReversed,
+    #[serde(rename = "ACC_BEFORE_START")]
+    AccBeforeStart,
+    #[serde(rename = "ACC_CODE_TAKEN")]
+    AccCodeTaken,
+    #[serde(rename = "ACC_DATE_LOCKED")]
+    AccDateLocked,
+    #[serde(rename = "ACC_ENTRY_AUTOMATIC")]
+    AccEntryAutomatic,
+    #[serde(rename = "ACC_ENTRY_EMPTY")]
+    AccEntryEmpty,
+    #[serde(rename = "ACC_ENTRY_NOT_DRAFT")]
+    AccEntryNotDraft,
+    #[serde(rename = "ACC_LINE_BOTH_SIDES")]
+    AccLineBothSides,
+    #[serde(rename = "ACC_LINE_EMPTY")]
+    AccLineEmpty,
+    #[serde(rename = "ACC_LOCK_HAS_UNPOSTED")]
+    AccLockHasUnposted,
+    #[serde(rename = "ACC_LOCK_IN_FUTURE")]
+    AccLockInFuture,
+    #[serde(rename = "ACC_MAPPING_MISSING")]
+    AccMappingMissing,
+    #[serde(rename = "ACC_MAPPING_TYPE")]
+    AccMappingType,
+    #[serde(rename = "ACC_NOT_SET_UP")]
+    AccNotSetUp,
+    #[serde(rename = "ACC_POSTER_BUSY")]
+    AccPosterBusy,
+    #[serde(rename = "ACC_RULE_FAILED")]
+    AccRuleFailed,
+    #[serde(rename = "ACC_START_HAS_ENTRIES")]
+    AccStartHasEntries,
+    #[serde(rename = "ACC_SUBTYPE_MISMATCH")]
+    AccSubtypeMismatch,
+    #[serde(rename = "ACC_UNBALANCED")]
+    AccUnbalanced,
     #[serde(rename = "ACTIVATION_CODE_INVALID")]
     ActivationCodeInvalid,
     #[serde(rename = "ACTIVATION_CODE_USED")]
@@ -37,6 +81,10 @@ pub enum ErrorCode {
     AdvanceNotFound,
     #[serde(rename = "ADVANCE_OVER_CAP")]
     AdvanceOverCap,
+    #[serde(rename = "ALLOCATION_NOT_OPEN")]
+    AllocationNotOpen,
+    #[serde(rename = "ALLOCATION_TOO_LARGE")]
+    AllocationTooLarge,
     #[serde(rename = "ALREADY_CHECKED_IN")]
     AlreadyCheckedIn,
     #[serde(rename = "ALREADY_CLAIMED")]
@@ -73,6 +121,12 @@ pub enum ErrorCode {
     BadSnapshotCursor,
     #[serde(rename = "BATCH_TOO_LARGE")]
     BatchTooLarge,
+    #[serde(rename = "BILL_MIXED_SUPPLIERS")]
+    BillMixedSuppliers,
+    #[serde(rename = "BILL_NEEDS_APPROVAL")]
+    BillNeedsApproval,
+    #[serde(rename = "BILL_ON_HOLD")]
+    BillOnHold,
     #[serde(rename = "BOM_CYCLE")]
     BomCycle,
     #[serde(rename = "BOM_EMPTY")]
@@ -249,6 +303,12 @@ pub enum ErrorCode {
     DispatchLessNeedsNote,
     #[serde(rename = "DISPATCH_MORE_THAN_ACCEPTED")]
     DispatchMoreThanAccepted,
+    #[serde(rename = "DOC_EMPTY")]
+    DocEmpty,
+    #[serde(rename = "DOC_NOT_DRAFT")]
+    DocNotDraft,
+    #[serde(rename = "DOC_NOT_POSTED")]
+    DocNotPosted,
     #[serde(rename = "DOSE_GROUP_NOT_ON_ITEM")]
     DoseGroupNotOnItem,
     #[serde(rename = "DOSE_GROUP_SWAPS")]
@@ -415,6 +475,8 @@ pub enum ErrorCode {
     NameRequired,
     #[serde(rename = "NAME_TAKEN")]
     NameTaken,
+    #[serde(rename = "NOTHING_TO_BILL")]
+    NothingToBill,
     #[serde(rename = "NOTHING_TO_COMBINE")]
     NothingToCombine,
     #[serde(rename = "NOT_AN_EMPLOYEE")]
@@ -483,6 +545,10 @@ pub enum ErrorCode {
     OverlappingRequest,
     #[serde(rename = "OVERRIDE_NOT_FOUND")]
     OverrideNotFound,
+    #[serde(rename = "OVER_NEEDS_APPROVER")]
+    OverNeedsApprover,
+    #[serde(rename = "OVER_NEEDS_NOTE")]
+    OverNeedsNote,
     #[serde(rename = "OVER_RECEIVE_NEEDS_NOTE")]
     OverReceiveNeedsNote,
     #[serde(rename = "OWNER_ONLY")]
@@ -517,6 +583,10 @@ pub enum ErrorCode {
     PasswordTooShort,
     #[serde(rename = "PAYMENT_METHOD_UNAVAILABLE")]
     PaymentMethodUnavailable,
+    #[serde(rename = "PAYMENT_NOT_DRAFT")]
+    PaymentNotDraft,
+    #[serde(rename = "PAYMENT_NOT_POSTED")]
+    PaymentNotPosted,
     #[serde(rename = "PAYROLL_NOT_APPROVED")]
     PayrollNotApproved,
     #[serde(rename = "PAYROLL_PAID_NO_REOPEN")]
@@ -563,8 +633,22 @@ pub enum ErrorCode {
     PlanChanged,
     #[serde(rename = "PLAN_NOT_FREE")]
     PlanNotFree,
+    #[serde(rename = "PO_HAS_BILL")]
+    PoHasBill,
+    #[serde(rename = "PO_NEEDS_APPROVAL")]
+    PoNeedsApproval,
+    #[serde(rename = "PO_NOT_EDITABLE")]
+    PoNotEditable,
+    #[serde(rename = "PO_NOT_PARTIAL")]
+    PoNotPartial,
+    #[serde(rename = "PO_NOT_SENDABLE")]
+    PoNotSendable,
+    #[serde(rename = "PO_NOT_TO_APPROVE")]
+    PoNotToApprove,
     #[serde(rename = "PREFERENCES_INVALID")]
     PreferencesInvalid,
+    #[serde(rename = "PRICE_LINE_INVALID")]
+    PriceLineInvalid,
     #[serde(rename = "PRIVACY_NOT_ACCEPTED")]
     PrivacyNotAccepted,
     #[serde(rename = "PRODUCTION_BAD_QTY")]
@@ -615,6 +699,8 @@ pub enum ErrorCode {
     RecordNotFound,
     #[serde(rename = "RECORD_OTHER_DATE")]
     RecordOtherDate,
+    #[serde(rename = "REJECT_NOTE_REQUIRED")]
+    RejectNoteRequired,
     #[serde(rename = "REPLAY_ALREADY_APPLIED")]
     ReplayAlreadyApplied,
     #[serde(rename = "REPLAY_AUTHOR_UNVERIFIED")]
@@ -631,6 +717,8 @@ pub enum ErrorCode {
     ResolutionDoesntFit,
     #[serde(rename = "RETURN_ORDER_NOT_HERE")]
     ReturnOrderNotHere,
+    #[serde(rename = "RETURN_OVER_RECEIVED")]
+    ReturnOverReceived,
     #[serde(rename = "REWARD_IN_COMBO")]
     RewardInCombo,
     #[serde(rename = "RULES_NOT_SET")]
@@ -755,6 +843,8 @@ pub enum ErrorCode {
     TillOpenAtOtherBranch,
     #[serde(rename = "TILL_OPEN_ELSEWHERE")]
     TillOpenElsewhere,
+    #[serde(rename = "TILL_REQUIRED")]
+    TillRequired,
     #[serde(rename = "TIMES_BOTH_OR_NEITHER")]
     TimesBothOrNeither,
     #[serde(rename = "TOKEN_EXPIRED")]
@@ -824,6 +914,28 @@ impl std::fmt::Display for ErrorCode {
             Self::AccountInactive => write!(f, "ACCOUNT_INACTIVE"),
             Self::AccountNotActive => write!(f, "ACCOUNT_NOT_ACTIVE"),
             Self::AccountRemoved => write!(f, "ACCOUNT_REMOVED"),
+            Self::AccAccountArchived => write!(f, "ACC_ACCOUNT_ARCHIVED"),
+            Self::AccAccountMapped => write!(f, "ACC_ACCOUNT_MAPPED"),
+            Self::AccAccountUsed => write!(f, "ACC_ACCOUNT_USED"),
+            Self::AccAlreadyReversed => write!(f, "ACC_ALREADY_REVERSED"),
+            Self::AccBeforeStart => write!(f, "ACC_BEFORE_START"),
+            Self::AccCodeTaken => write!(f, "ACC_CODE_TAKEN"),
+            Self::AccDateLocked => write!(f, "ACC_DATE_LOCKED"),
+            Self::AccEntryAutomatic => write!(f, "ACC_ENTRY_AUTOMATIC"),
+            Self::AccEntryEmpty => write!(f, "ACC_ENTRY_EMPTY"),
+            Self::AccEntryNotDraft => write!(f, "ACC_ENTRY_NOT_DRAFT"),
+            Self::AccLineBothSides => write!(f, "ACC_LINE_BOTH_SIDES"),
+            Self::AccLineEmpty => write!(f, "ACC_LINE_EMPTY"),
+            Self::AccLockHasUnposted => write!(f, "ACC_LOCK_HAS_UNPOSTED"),
+            Self::AccLockInFuture => write!(f, "ACC_LOCK_IN_FUTURE"),
+            Self::AccMappingMissing => write!(f, "ACC_MAPPING_MISSING"),
+            Self::AccMappingType => write!(f, "ACC_MAPPING_TYPE"),
+            Self::AccNotSetUp => write!(f, "ACC_NOT_SET_UP"),
+            Self::AccPosterBusy => write!(f, "ACC_POSTER_BUSY"),
+            Self::AccRuleFailed => write!(f, "ACC_RULE_FAILED"),
+            Self::AccStartHasEntries => write!(f, "ACC_START_HAS_ENTRIES"),
+            Self::AccSubtypeMismatch => write!(f, "ACC_SUBTYPE_MISMATCH"),
+            Self::AccUnbalanced => write!(f, "ACC_UNBALANCED"),
             Self::ActivationCodeInvalid => write!(f, "ACTIVATION_CODE_INVALID"),
             Self::ActivationCodeUsed => write!(f, "ACTIVATION_CODE_USED"),
             Self::AddonOnPaid => write!(f, "ADDON_ON_PAID"),
@@ -831,6 +943,8 @@ impl std::fmt::Display for ErrorCode {
             Self::AdjustmentNotFound => write!(f, "ADJUSTMENT_NOT_FOUND"),
             Self::AdvanceNotFound => write!(f, "ADVANCE_NOT_FOUND"),
             Self::AdvanceOverCap => write!(f, "ADVANCE_OVER_CAP"),
+            Self::AllocationNotOpen => write!(f, "ALLOCATION_NOT_OPEN"),
+            Self::AllocationTooLarge => write!(f, "ALLOCATION_TOO_LARGE"),
             Self::AlreadyCheckedIn => write!(f, "ALREADY_CHECKED_IN"),
             Self::AlreadyClaimed => write!(f, "ALREADY_CLAIMED"),
             Self::AlreadyDecided => write!(f, "ALREADY_DECIDED"),
@@ -849,6 +963,9 @@ impl std::fmt::Display for ErrorCode {
             Self::AssignmentNotFound => write!(f, "ASSIGNMENT_NOT_FOUND"),
             Self::BadSnapshotCursor => write!(f, "BAD_SNAPSHOT_CURSOR"),
             Self::BatchTooLarge => write!(f, "BATCH_TOO_LARGE"),
+            Self::BillMixedSuppliers => write!(f, "BILL_MIXED_SUPPLIERS"),
+            Self::BillNeedsApproval => write!(f, "BILL_NEEDS_APPROVAL"),
+            Self::BillOnHold => write!(f, "BILL_ON_HOLD"),
             Self::BomCycle => write!(f, "BOM_CYCLE"),
             Self::BomEmpty => write!(f, "BOM_EMPTY"),
             Self::BomExists => write!(f, "BOM_EXISTS"),
@@ -939,6 +1056,9 @@ impl std::fmt::Display for ErrorCode {
             Self::DirectionInvalid => write!(f, "DIRECTION_INVALID"),
             Self::DispatchLessNeedsNote => write!(f, "DISPATCH_LESS_NEEDS_NOTE"),
             Self::DispatchMoreThanAccepted => write!(f, "DISPATCH_MORE_THAN_ACCEPTED"),
+            Self::DocEmpty => write!(f, "DOC_EMPTY"),
+            Self::DocNotDraft => write!(f, "DOC_NOT_DRAFT"),
+            Self::DocNotPosted => write!(f, "DOC_NOT_POSTED"),
             Self::DoseGroupNotOnItem => write!(f, "DOSE_GROUP_NOT_ON_ITEM"),
             Self::DoseGroupSwaps => write!(f, "DOSE_GROUP_SWAPS"),
             Self::DoseRuleInvalid => write!(f, "DOSE_RULE_INVALID"),
@@ -1022,6 +1142,7 @@ impl std::fmt::Display for ErrorCode {
             Self::ModuleOff => write!(f, "MODULE_OFF"),
             Self::NameRequired => write!(f, "NAME_REQUIRED"),
             Self::NameTaken => write!(f, "NAME_TAKEN"),
+            Self::NothingToBill => write!(f, "NOTHING_TO_BILL"),
             Self::NothingToCombine => write!(f, "NOTHING_TO_COMBINE"),
             Self::NotAnEmployee => write!(f, "NOT_AN_EMPLOYEE"),
             Self::NotARunningLine => write!(f, "NOT_A_RUNNING_LINE"),
@@ -1056,6 +1177,8 @@ impl std::fmt::Display for ErrorCode {
             Self::OutsideYourBranches => write!(f, "OUTSIDE_YOUR_BRANCHES"),
             Self::OverlappingRequest => write!(f, "OVERLAPPING_REQUEST"),
             Self::OverrideNotFound => write!(f, "OVERRIDE_NOT_FOUND"),
+            Self::OverNeedsApprover => write!(f, "OVER_NEEDS_APPROVER"),
+            Self::OverNeedsNote => write!(f, "OVER_NEEDS_NOTE"),
             Self::OverReceiveNeedsNote => write!(f, "OVER_RECEIVE_NEEDS_NOTE"),
             Self::OwnerOnly => write!(f, "OWNER_ONLY"),
             Self::OwnerPinNeedsUpdate => write!(f, "OWNER_PIN_NEEDS_UPDATE"),
@@ -1073,6 +1196,8 @@ impl std::fmt::Display for ErrorCode {
             Self::PartialReceiptsOff => write!(f, "PARTIAL_RECEIPTS_OFF"),
             Self::PasswordTooShort => write!(f, "PASSWORD_TOO_SHORT"),
             Self::PaymentMethodUnavailable => write!(f, "PAYMENT_METHOD_UNAVAILABLE"),
+            Self::PaymentNotDraft => write!(f, "PAYMENT_NOT_DRAFT"),
+            Self::PaymentNotPosted => write!(f, "PAYMENT_NOT_POSTED"),
             Self::PayrollNotApproved => write!(f, "PAYROLL_NOT_APPROVED"),
             Self::PayrollPaidNoReopen => write!(f, "PAYROLL_PAID_NO_REOPEN"),
             Self::PayslipAlreadyPaid => write!(f, "PAYSLIP_ALREADY_PAID"),
@@ -1096,7 +1221,14 @@ impl std::fmt::Display for ErrorCode {
             Self::PinWrongBranch => write!(f, "PIN_WRONG_BRANCH"),
             Self::PlanChanged => write!(f, "PLAN_CHANGED"),
             Self::PlanNotFree => write!(f, "PLAN_NOT_FREE"),
+            Self::PoHasBill => write!(f, "PO_HAS_BILL"),
+            Self::PoNeedsApproval => write!(f, "PO_NEEDS_APPROVAL"),
+            Self::PoNotEditable => write!(f, "PO_NOT_EDITABLE"),
+            Self::PoNotPartial => write!(f, "PO_NOT_PARTIAL"),
+            Self::PoNotSendable => write!(f, "PO_NOT_SENDABLE"),
+            Self::PoNotToApprove => write!(f, "PO_NOT_TO_APPROVE"),
             Self::PreferencesInvalid => write!(f, "PREFERENCES_INVALID"),
+            Self::PriceLineInvalid => write!(f, "PRICE_LINE_INVALID"),
             Self::PrivacyNotAccepted => write!(f, "PRIVACY_NOT_ACCEPTED"),
             Self::ProductionBadQty => write!(f, "PRODUCTION_BAD_QTY"),
             Self::ProductionNoteRequired => write!(f, "PRODUCTION_NOTE_REQUIRED"),
@@ -1122,6 +1254,7 @@ impl std::fmt::Display for ErrorCode {
             Self::RecordExists => write!(f, "RECORD_EXISTS"),
             Self::RecordNotFound => write!(f, "RECORD_NOT_FOUND"),
             Self::RecordOtherDate => write!(f, "RECORD_OTHER_DATE"),
+            Self::RejectNoteRequired => write!(f, "REJECT_NOTE_REQUIRED"),
             Self::ReplayAlreadyApplied => write!(f, "REPLAY_ALREADY_APPLIED"),
             Self::ReplayAuthorUnverified => write!(f, "REPLAY_AUTHOR_UNVERIFIED"),
             Self::ReplayWrongBranch => write!(f, "REPLAY_WRONG_BRANCH"),
@@ -1130,6 +1263,7 @@ impl std::fmt::Display for ErrorCode {
             Self::RequestNotFound => write!(f, "REQUEST_NOT_FOUND"),
             Self::ResolutionDoesntFit => write!(f, "RESOLUTION_DOESNT_FIT"),
             Self::ReturnOrderNotHere => write!(f, "RETURN_ORDER_NOT_HERE"),
+            Self::ReturnOverReceived => write!(f, "RETURN_OVER_RECEIVED"),
             Self::RewardInCombo => write!(f, "REWARD_IN_COMBO"),
             Self::RulesNotSet => write!(f, "RULES_NOT_SET"),
             Self::RuleLineNotDeleted => write!(f, "RULE_LINE_NOT_DELETED"),
@@ -1192,6 +1326,7 @@ impl std::fmt::Display for ErrorCode {
             Self::TillOnly => write!(f, "TILL_ONLY"),
             Self::TillOpenAtOtherBranch => write!(f, "TILL_OPEN_AT_OTHER_BRANCH"),
             Self::TillOpenElsewhere => write!(f, "TILL_OPEN_ELSEWHERE"),
+            Self::TillRequired => write!(f, "TILL_REQUIRED"),
             Self::TimesBothOrNeither => write!(f, "TIMES_BOTH_OR_NEITHER"),
             Self::TokenExpired => write!(f, "TOKEN_EXPIRED"),
             Self::TooManyHashes => write!(f, "TOO_MANY_HASHES"),

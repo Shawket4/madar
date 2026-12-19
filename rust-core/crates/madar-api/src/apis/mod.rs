@@ -121,6 +121,7 @@ impl From<&str> for ContentType {
     }
 }
 
+pub mod accounting_api;
 pub mod admin_api;
 pub mod ai_api;
 pub mod assets_api;
@@ -154,6 +155,7 @@ pub mod order_flow_public_api;
 pub mod order_now_api;
 pub mod orders_api;
 pub mod orgs_api;
+pub mod payables_api;
 pub mod payment_methods_api;
 pub mod permissions_api;
 pub mod production_api;

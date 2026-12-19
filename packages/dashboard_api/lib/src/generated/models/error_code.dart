@@ -19,6 +19,28 @@ final class ErrorCode {
   static const aCCOUNTINACTIVE = ErrorCode._('ACCOUNT_INACTIVE');
   static const aCCOUNTNOTACTIVE = ErrorCode._('ACCOUNT_NOT_ACTIVE');
   static const aCCOUNTREMOVED = ErrorCode._('ACCOUNT_REMOVED');
+  static const aCCACCOUNTARCHIVED = ErrorCode._('ACC_ACCOUNT_ARCHIVED');
+  static const aCCACCOUNTMAPPED = ErrorCode._('ACC_ACCOUNT_MAPPED');
+  static const aCCACCOUNTUSED = ErrorCode._('ACC_ACCOUNT_USED');
+  static const aCCALREADYREVERSED = ErrorCode._('ACC_ALREADY_REVERSED');
+  static const aCCBEFORESTART = ErrorCode._('ACC_BEFORE_START');
+  static const aCCCODETAKEN = ErrorCode._('ACC_CODE_TAKEN');
+  static const aCCDATELOCKED = ErrorCode._('ACC_DATE_LOCKED');
+  static const aCCENTRYAUTOMATIC = ErrorCode._('ACC_ENTRY_AUTOMATIC');
+  static const aCCENTRYEMPTY = ErrorCode._('ACC_ENTRY_EMPTY');
+  static const aCCENTRYNOTDRAFT = ErrorCode._('ACC_ENTRY_NOT_DRAFT');
+  static const aCCLINEBOTHSIDES = ErrorCode._('ACC_LINE_BOTH_SIDES');
+  static const aCCLINEEMPTY = ErrorCode._('ACC_LINE_EMPTY');
+  static const aCCLOCKHASUNPOSTED = ErrorCode._('ACC_LOCK_HAS_UNPOSTED');
+  static const aCCLOCKINFUTURE = ErrorCode._('ACC_LOCK_IN_FUTURE');
+  static const aCCMAPPINGMISSING = ErrorCode._('ACC_MAPPING_MISSING');
+  static const aCCMAPPINGTYPE = ErrorCode._('ACC_MAPPING_TYPE');
+  static const aCCNOTSETUP = ErrorCode._('ACC_NOT_SET_UP');
+  static const aCCPOSTERBUSY = ErrorCode._('ACC_POSTER_BUSY');
+  static const aCCRULEFAILED = ErrorCode._('ACC_RULE_FAILED');
+  static const aCCSTARTHASENTRIES = ErrorCode._('ACC_START_HAS_ENTRIES');
+  static const aCCSUBTYPEMISMATCH = ErrorCode._('ACC_SUBTYPE_MISMATCH');
+  static const aCCUNBALANCED = ErrorCode._('ACC_UNBALANCED');
   static const aCTIVATIONCODEINVALID = ErrorCode._('ACTIVATION_CODE_INVALID');
   static const aCTIVATIONCODEUSED = ErrorCode._('ACTIVATION_CODE_USED');
   static const aDDONONPAID = ErrorCode._('ADDON_ON_PAID');
@@ -26,6 +48,8 @@ final class ErrorCode {
   static const aDJUSTMENTNOTFOUND = ErrorCode._('ADJUSTMENT_NOT_FOUND');
   static const aDVANCENOTFOUND = ErrorCode._('ADVANCE_NOT_FOUND');
   static const aDVANCEOVERCAP = ErrorCode._('ADVANCE_OVER_CAP');
+  static const aLLOCATIONNOTOPEN = ErrorCode._('ALLOCATION_NOT_OPEN');
+  static const aLLOCATIONTOOLARGE = ErrorCode._('ALLOCATION_TOO_LARGE');
   static const aLREADYCHECKEDIN = ErrorCode._('ALREADY_CHECKED_IN');
   static const aLREADYCLAIMED = ErrorCode._('ALREADY_CLAIMED');
   static const aLREADYDECIDED = ErrorCode._('ALREADY_DECIDED');
@@ -48,6 +72,9 @@ final class ErrorCode {
   static const aSSIGNMENTNOTFOUND = ErrorCode._('ASSIGNMENT_NOT_FOUND');
   static const bADSNAPSHOTCURSOR = ErrorCode._('BAD_SNAPSHOT_CURSOR');
   static const bATCHTOOLARGE = ErrorCode._('BATCH_TOO_LARGE');
+  static const bILLMIXEDSUPPLIERS = ErrorCode._('BILL_MIXED_SUPPLIERS');
+  static const bILLNEEDSAPPROVAL = ErrorCode._('BILL_NEEDS_APPROVAL');
+  static const bILLONHOLD = ErrorCode._('BILL_ON_HOLD');
   static const bOMCYCLE = ErrorCode._('BOM_CYCLE');
   static const bOMEMPTY = ErrorCode._('BOM_EMPTY');
   static const bOMEXISTS = ErrorCode._('BOM_EXISTS');
@@ -158,6 +185,9 @@ final class ErrorCode {
   static const dISPATCHMORETHANACCEPTED = ErrorCode._(
     'DISPATCH_MORE_THAN_ACCEPTED',
   );
+  static const dOCEMPTY = ErrorCode._('DOC_EMPTY');
+  static const dOCNOTDRAFT = ErrorCode._('DOC_NOT_DRAFT');
+  static const dOCNOTPOSTED = ErrorCode._('DOC_NOT_POSTED');
   static const dOSEGROUPNOTONITEM = ErrorCode._('DOSE_GROUP_NOT_ON_ITEM');
   static const dOSEGROUPSWAPS = ErrorCode._('DOSE_GROUP_SWAPS');
   static const dOSERULEINVALID = ErrorCode._('DOSE_RULE_INVALID');
@@ -265,6 +295,7 @@ final class ErrorCode {
   static const mODULEOFF = ErrorCode._('MODULE_OFF');
   static const nAMEREQUIRED = ErrorCode._('NAME_REQUIRED');
   static const nAMETAKEN = ErrorCode._('NAME_TAKEN');
+  static const nOTHINGTOBILL = ErrorCode._('NOTHING_TO_BILL');
   static const nOTHINGTOCOMBINE = ErrorCode._('NOTHING_TO_COMBINE');
   static const nOTANEMPLOYEE = ErrorCode._('NOT_AN_EMPLOYEE');
   static const nOTARUNNINGLINE = ErrorCode._('NOT_A_RUNNING_LINE');
@@ -299,6 +330,8 @@ final class ErrorCode {
   static const oUTSIDEYOURBRANCHES = ErrorCode._('OUTSIDE_YOUR_BRANCHES');
   static const oVERLAPPINGREQUEST = ErrorCode._('OVERLAPPING_REQUEST');
   static const oVERRIDENOTFOUND = ErrorCode._('OVERRIDE_NOT_FOUND');
+  static const oVERNEEDSAPPROVER = ErrorCode._('OVER_NEEDS_APPROVER');
+  static const oVERNEEDSNOTE = ErrorCode._('OVER_NEEDS_NOTE');
   static const oVERRECEIVENEEDSNOTE = ErrorCode._('OVER_RECEIVE_NEEDS_NOTE');
   static const oWNERONLY = ErrorCode._('OWNER_ONLY');
   static const oWNERPINNEEDSUPDATE = ErrorCode._('OWNER_PIN_NEEDS_UPDATE');
@@ -318,6 +351,8 @@ final class ErrorCode {
   static const pAYMENTMETHODUNAVAILABLE = ErrorCode._(
     'PAYMENT_METHOD_UNAVAILABLE',
   );
+  static const pAYMENTNOTDRAFT = ErrorCode._('PAYMENT_NOT_DRAFT');
+  static const pAYMENTNOTPOSTED = ErrorCode._('PAYMENT_NOT_POSTED');
   static const pAYROLLNOTAPPROVED = ErrorCode._('PAYROLL_NOT_APPROVED');
   static const pAYROLLPAIDNOREOPEN = ErrorCode._('PAYROLL_PAID_NO_REOPEN');
   static const pAYSLIPALREADYPAID = ErrorCode._('PAYSLIP_ALREADY_PAID');
@@ -341,7 +376,14 @@ final class ErrorCode {
   static const pINWRONGBRANCH = ErrorCode._('PIN_WRONG_BRANCH');
   static const pLANCHANGED = ErrorCode._('PLAN_CHANGED');
   static const pLANNOTFREE = ErrorCode._('PLAN_NOT_FREE');
+  static const pOHASBILL = ErrorCode._('PO_HAS_BILL');
+  static const pONEEDSAPPROVAL = ErrorCode._('PO_NEEDS_APPROVAL');
+  static const pONOTEDITABLE = ErrorCode._('PO_NOT_EDITABLE');
+  static const pONOTPARTIAL = ErrorCode._('PO_NOT_PARTIAL');
+  static const pONOTSENDABLE = ErrorCode._('PO_NOT_SENDABLE');
+  static const pONOTTOAPPROVE = ErrorCode._('PO_NOT_TO_APPROVE');
   static const pREFERENCESINVALID = ErrorCode._('PREFERENCES_INVALID');
+  static const pRICELINEINVALID = ErrorCode._('PRICE_LINE_INVALID');
   static const pRIVACYNOTACCEPTED = ErrorCode._('PRIVACY_NOT_ACCEPTED');
   static const pRODUCTIONBADQTY = ErrorCode._('PRODUCTION_BAD_QTY');
   static const pRODUCTIONNOTEREQUIRED = ErrorCode._('PRODUCTION_NOTE_REQUIRED');
@@ -371,6 +413,7 @@ final class ErrorCode {
   static const rECORDEXISTS = ErrorCode._('RECORD_EXISTS');
   static const rECORDNOTFOUND = ErrorCode._('RECORD_NOT_FOUND');
   static const rECORDOTHERDATE = ErrorCode._('RECORD_OTHER_DATE');
+  static const rEJECTNOTEREQUIRED = ErrorCode._('REJECT_NOTE_REQUIRED');
   static const rEPLAYALREADYAPPLIED = ErrorCode._('REPLAY_ALREADY_APPLIED');
   static const rEPLAYAUTHORUNVERIFIED = ErrorCode._('REPLAY_AUTHOR_UNVERIFIED');
   static const rEPLAYWRONGBRANCH = ErrorCode._('REPLAY_WRONG_BRANCH');
@@ -379,6 +422,7 @@ final class ErrorCode {
   static const rEQUESTNOTFOUND = ErrorCode._('REQUEST_NOT_FOUND');
   static const rESOLUTIONDOESNTFIT = ErrorCode._('RESOLUTION_DOESNT_FIT');
   static const rETURNORDERNOTHERE = ErrorCode._('RETURN_ORDER_NOT_HERE');
+  static const rETURNOVERRECEIVED = ErrorCode._('RETURN_OVER_RECEIVED');
   static const rEWARDINCOMBO = ErrorCode._('REWARD_IN_COMBO');
   static const rULESNOTSET = ErrorCode._('RULES_NOT_SET');
   static const rULELINENOTDELETED = ErrorCode._('RULE_LINE_NOT_DELETED');
@@ -443,6 +487,7 @@ final class ErrorCode {
   static const tILLONLY = ErrorCode._('TILL_ONLY');
   static const tILLOPENATOTHERBRANCH = ErrorCode._('TILL_OPEN_AT_OTHER_BRANCH');
   static const tILLOPENELSEWHERE = ErrorCode._('TILL_OPEN_ELSEWHERE');
+  static const tILLREQUIRED = ErrorCode._('TILL_REQUIRED');
   static const tIMESBOTHORNEITHER = ErrorCode._('TIMES_BOTH_OR_NEITHER');
   static const tOKENEXPIRED = ErrorCode._('TOKEN_EXPIRED');
   static const tOOMANYHASHES = ErrorCode._('TOO_MANY_HASHES');
@@ -489,6 +534,28 @@ final class ErrorCode {
     aCCOUNTINACTIVE,
     aCCOUNTNOTACTIVE,
     aCCOUNTREMOVED,
+    aCCACCOUNTARCHIVED,
+    aCCACCOUNTMAPPED,
+    aCCACCOUNTUSED,
+    aCCALREADYREVERSED,
+    aCCBEFORESTART,
+    aCCCODETAKEN,
+    aCCDATELOCKED,
+    aCCENTRYAUTOMATIC,
+    aCCENTRYEMPTY,
+    aCCENTRYNOTDRAFT,
+    aCCLINEBOTHSIDES,
+    aCCLINEEMPTY,
+    aCCLOCKHASUNPOSTED,
+    aCCLOCKINFUTURE,
+    aCCMAPPINGMISSING,
+    aCCMAPPINGTYPE,
+    aCCNOTSETUP,
+    aCCPOSTERBUSY,
+    aCCRULEFAILED,
+    aCCSTARTHASENTRIES,
+    aCCSUBTYPEMISMATCH,
+    aCCUNBALANCED,
     aCTIVATIONCODEINVALID,
     aCTIVATIONCODEUSED,
     aDDONONPAID,
@@ -496,6 +563,8 @@ final class ErrorCode {
     aDJUSTMENTNOTFOUND,
     aDVANCENOTFOUND,
     aDVANCEOVERCAP,
+    aLLOCATIONNOTOPEN,
+    aLLOCATIONTOOLARGE,
     aLREADYCHECKEDIN,
     aLREADYCLAIMED,
     aLREADYDECIDED,
@@ -514,6 +583,9 @@ final class ErrorCode {
     aSSIGNMENTNOTFOUND,
     bADSNAPSHOTCURSOR,
     bATCHTOOLARGE,
+    bILLMIXEDSUPPLIERS,
+    bILLNEEDSAPPROVAL,
+    bILLONHOLD,
     bOMCYCLE,
     bOMEMPTY,
     bOMEXISTS,
@@ -602,6 +674,9 @@ final class ErrorCode {
     dIRECTIONINVALID,
     dISPATCHLESSNEEDSNOTE,
     dISPATCHMORETHANACCEPTED,
+    dOCEMPTY,
+    dOCNOTDRAFT,
+    dOCNOTPOSTED,
     dOSEGROUPNOTONITEM,
     dOSEGROUPSWAPS,
     dOSERULEINVALID,
@@ -685,6 +760,7 @@ final class ErrorCode {
     mODULEOFF,
     nAMEREQUIRED,
     nAMETAKEN,
+    nOTHINGTOBILL,
     nOTHINGTOCOMBINE,
     nOTANEMPLOYEE,
     nOTARUNNINGLINE,
@@ -719,6 +795,8 @@ final class ErrorCode {
     oUTSIDEYOURBRANCHES,
     oVERLAPPINGREQUEST,
     oVERRIDENOTFOUND,
+    oVERNEEDSAPPROVER,
+    oVERNEEDSNOTE,
     oVERRECEIVENEEDSNOTE,
     oWNERONLY,
     oWNERPINNEEDSUPDATE,
@@ -736,6 +814,8 @@ final class ErrorCode {
     pARTIALRECEIPTSOFF,
     pASSWORDTOOSHORT,
     pAYMENTMETHODUNAVAILABLE,
+    pAYMENTNOTDRAFT,
+    pAYMENTNOTPOSTED,
     pAYROLLNOTAPPROVED,
     pAYROLLPAIDNOREOPEN,
     pAYSLIPALREADYPAID,
@@ -759,7 +839,14 @@ final class ErrorCode {
     pINWRONGBRANCH,
     pLANCHANGED,
     pLANNOTFREE,
+    pOHASBILL,
+    pONEEDSAPPROVAL,
+    pONOTEDITABLE,
+    pONOTPARTIAL,
+    pONOTSENDABLE,
+    pONOTTOAPPROVE,
     pREFERENCESINVALID,
+    pRICELINEINVALID,
     pRIVACYNOTACCEPTED,
     pRODUCTIONBADQTY,
     pRODUCTIONNOTEREQUIRED,
@@ -785,6 +872,7 @@ final class ErrorCode {
     rECORDEXISTS,
     rECORDNOTFOUND,
     rECORDOTHERDATE,
+    rEJECTNOTEREQUIRED,
     rEPLAYALREADYAPPLIED,
     rEPLAYAUTHORUNVERIFIED,
     rEPLAYWRONGBRANCH,
@@ -793,6 +881,7 @@ final class ErrorCode {
     rEQUESTNOTFOUND,
     rESOLUTIONDOESNTFIT,
     rETURNORDERNOTHERE,
+    rETURNOVERRECEIVED,
     rEWARDINCOMBO,
     rULESNOTSET,
     rULELINENOTDELETED,
@@ -855,6 +944,7 @@ final class ErrorCode {
     tILLONLY,
     tILLOPENATOTHERBRANCH,
     tILLOPENELSEWHERE,
+    tILLREQUIRED,
     tIMESBOTHORNEITHER,
     tOKENEXPIRED,
     tOOMANYHASHES,

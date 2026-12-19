@@ -5,6 +5,7 @@ part of '../models.dart';
 @immutable
 class ReceiveLineInput {
   const ReceiveLineInput({
+    this.acceptOver,
     this.lineCost,
     required this.lineId,
     required this.quantityReceived,
@@ -14,6 +15,10 @@ class ReceiveLineInput {
 
   factory ReceiveLineInput.fromJson(Map<String, Object?> json) =>
       ReceiveLineInput(
+        acceptOver: decBoolN(
+          json['accept_over'],
+          'ReceiveLineInput.accept_over',
+        ),
         lineCost: decIntN(json['line_cost'], 'ReceiveLineInput.line_cost'),
         lineId: decString(json['line_id'], 'ReceiveLineInput.line_id'),
         quantityReceived: decDouble(
@@ -22,6 +27,10 @@ class ReceiveLineInput {
         ),
         unitCost: decIntN(json['unit_cost'], 'ReceiveLineInput.unit_cost'),
       );
+
+  /// Accept more than the line still waits for. Needs a note, Suppliers and
+  /// payables, and someone who may approve purchase orders.
+  final bool? acceptOver;
 
   /// Optional ACTUAL invoice total (piastres) for what this delivery brought,
   /// when it differs from the ordered price. Preferred over `unit_cost`.
@@ -42,6 +51,8 @@ class ReceiveLineInput {
   final Set<String> explicitNulls;
 
   Map<String, Object?> toJson() => <String, Object?>{
+    if (acceptOver != null || explicitNulls.contains('accept_over'))
+      'accept_over': acceptOver,
     if (lineCost != null || explicitNulls.contains('line_cost'))
       'line_cost': lineCost,
     'line_id': lineId,

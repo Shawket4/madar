@@ -5,29 +5,53 @@ part of '../models.dart';
 @immutable
 class Supplier {
   const Supplier({
+    this.address,
+    this.bankDetails,
+    this.code,
     this.contactName,
     required this.createdAt,
     this.email,
     required this.id,
     required this.isActive,
+    this.leadDays,
     required this.name,
+    this.notes,
     required this.orgId,
+    this.paymentTermId,
     this.phone,
+    this.taxId,
     required this.updatedAt,
     this.explicitNulls = const {},
   });
 
   factory Supplier.fromJson(Map<String, Object?> json) => Supplier(
+    address: decStringN(json['address'], 'Supplier.address'),
+    bankDetails: decStringN(json['bank_details'], 'Supplier.bank_details'),
+    code: decStringN(json['code'], 'Supplier.code'),
     contactName: decStringN(json['contact_name'], 'Supplier.contact_name'),
     createdAt: decDateTime(json['created_at'], 'Supplier.created_at'),
     email: decStringN(json['email'], 'Supplier.email'),
     id: decString(json['id'], 'Supplier.id'),
     isActive: decBool(json['is_active'], 'Supplier.is_active'),
+    leadDays: decIntN(json['lead_days'], 'Supplier.lead_days'),
     name: decString(json['name'], 'Supplier.name'),
+    notes: decStringN(json['notes'], 'Supplier.notes'),
     orgId: decString(json['org_id'], 'Supplier.org_id'),
+    paymentTermId: decStringN(
+      json['payment_term_id'],
+      'Supplier.payment_term_id',
+    ),
     phone: decStringN(json['phone'], 'Supplier.phone'),
+    taxId: decStringN(json['tax_id'], 'Supplier.tax_id'),
     updatedAt: decDateTime(json['updated_at'], 'Supplier.updated_at'),
   );
+
+  final String? address;
+
+  final String? bankDetails;
+
+  /// The organisation's own code for the supplier; unique per org, ignoring case.
+  final String? code;
 
   final String? contactName;
 
@@ -39,11 +63,21 @@ class Supplier {
 
   final bool isActive;
 
+  /// Days from order to delivery, 0 to 365; the default due date of an order.
+  final int? leadDays;
+
   final String name;
+
+  final String? notes;
 
   final String orgId;
 
+  /// The supplier's default payment term (Suppliers and payables).
+  final String? paymentTermId;
+
   final String? phone;
+
+  final String? taxId;
 
   final DateTime updatedAt;
 
@@ -52,15 +86,26 @@ class Supplier {
   final Set<String> explicitNulls;
 
   Map<String, Object?> toJson() => <String, Object?>{
+    if (address != null || explicitNulls.contains('address'))
+      'address': address,
+    if (bankDetails != null || explicitNulls.contains('bank_details'))
+      'bank_details': bankDetails,
+    if (code != null || explicitNulls.contains('code')) 'code': code,
     if (contactName != null || explicitNulls.contains('contact_name'))
       'contact_name': contactName,
     'created_at': encDateTime(createdAt),
     if (email != null || explicitNulls.contains('email')) 'email': email,
     'id': id,
     'is_active': isActive,
+    if (leadDays != null || explicitNulls.contains('lead_days'))
+      'lead_days': leadDays,
     'name': name,
+    if (notes != null || explicitNulls.contains('notes')) 'notes': notes,
     'org_id': orgId,
+    if (paymentTermId != null || explicitNulls.contains('payment_term_id'))
+      'payment_term_id': paymentTermId,
     if (phone != null || explicitNulls.contains('phone')) 'phone': phone,
+    if (taxId != null || explicitNulls.contains('tax_id')) 'tax_id': taxId,
     'updated_at': encDateTime(updatedAt),
   };
 

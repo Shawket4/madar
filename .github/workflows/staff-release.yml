@@ -432,6 +432,13 @@ jobs:
         with:
           path: artifacts
 
+      # staff-v1.0.0-beta.1 is a pre-release; the "staff-" prefix is not a suffix.
+      - name: Pre-release?
+        id: meta
+        run: |
+          v="${GITHUB_REF_NAME#staff-v}"
+          if [[ "$v" == *-* ]]; then echo "pre=true" >> "$GITHUB_OUTPUT"; else echo "pre=false" >> "$GITHUB_OUTPUT"; fi
+
       - name: Compose release notes
         env:
           DIAWI_URL: ${{ needs.build-android.outputs.diawi_url }}
@@ -457,8 +464,12 @@ jobs:
         with:
           name: Dawam by Madar ${{ github.ref_name }}
           tag_name: ${{ github.ref_name }}
-          # staff-v1.0.0-beta.1 and friends: a test build, never "Latest".
-          prerelease: ${{ contains(github.ref_name, '-') }}
+          # Only a suffix (staff-v1.0.0-beta.1) makes a pre-release: the old
+          # contains(ref_name, '-') matched the "staff-" prefix, so every staff
+          # release was marked pre-release.
+          prerelease: ${{ steps.meta.outputs.pre == 'true' }}
+          # The repo's "Latest" release is the POS's; a staff one never takes it.
+          make_latest: "false"
           generate_release_notes: true
           body_path: notes.md
           files: |
@@ -485,14 +496,3 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: src/.github/scripts/attach-downloads.sh "$GITHUB_REF_NAME"
-      # The old SSH push, kept for one release cycle while the pull settles in.
-      # Allowed to fail: the box pulls the release anyway. Remove after that cycle.
-      - name: Publish to downloads.madar-pos.cloud (SSH fallback)
-        if: github.event_name != 'pull_request' && startsWith(github.ref, 'refs/tags/')
-        continue-on-error: true
-        timeout-minutes: 20
-        env:
-          DOWNLOADS_SSH_KEY: ${{ secrets.DOWNLOADS_SSH_KEY }}
-          DOWNLOADS_HOST: ${{ secrets.DOWNLOADS_HOST }}
-          DOWNLOADS_KNOWN_HOSTS: ${{ secrets.DOWNLOADS_KNOWN_HOSTS }}
-        run: src/.github/scripts/downloads-upload.sh "$RUNNER_TEMP/dl" "dawam ${GITHUB_REF_NAME#staff-v}"
