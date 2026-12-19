@@ -126,6 +126,9 @@ class TicketLineView {
   /// A combo line (no reward is taken on it).
   final bool isCombo;
 
+  /// The line's own note (Release D, the handover sheet).
+  final String? note;
+
   const TicketLineView({
     required this.id,
     this.menuItemId,
@@ -138,6 +141,7 @@ class TicketLineView {
     required this.roundNumber,
     required this.roundFiredAt,
     required this.isCombo,
+    this.note,
   });
 
   @override
@@ -152,7 +156,8 @@ class TicketLineView {
       voided.hashCode ^
       roundNumber.hashCode ^
       roundFiredAt.hashCode ^
-      isCombo.hashCode;
+      isCombo.hashCode ^
+      note.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -169,7 +174,8 @@ class TicketLineView {
           voided == other.voided &&
           roundNumber == other.roundNumber &&
           roundFiredAt == other.roundFiredAt &&
-          isCombo == other.isCombo;
+          isCombo == other.isCombo &&
+          note == other.note;
 }
 
 /// An open ticket for the waiter list / detail screens.
