@@ -371,8 +371,8 @@ bool isVarianceFlagged({
 /// `None` when the live close would be accepted.
 ReconcileRefusal? reconcileRefusal({
   required List<ReconcileTotal> totals,
-  required int closingCashDeclared,
-  required int closingCashSystem,
+  required PlatformInt64 closingCashDeclared,
+  required PlatformInt64 closingCashSystem,
   String? cashNote,
   required List<ReconcileInput> inputs,
 }) => DashboardBridge.instance.api.crateApiRulesReconcileRefusal(
@@ -921,7 +921,7 @@ class RecipeCost {
 class ReconcileInput {
   final String method;
   final String status;
-  final int? declaredAmount;
+  final PlatformInt64? declaredAmount;
   final String? note;
 
   const ReconcileInput({
