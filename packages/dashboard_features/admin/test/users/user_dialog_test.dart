@@ -328,7 +328,7 @@ void main() {
     expect(field('user-till-close'), findsOneWidget);
     expect(inSurface(h.t('tillClose.followBranchPlain')), findsOneWidget);
     expect(inSurface(h.t('tillClose.versionNote')), findsOneWidget);
-    expect(field('user-till-close-hint'), findsNothing);
+    expect(inSurface(h.t('tillClose.hintFollowsBranches')), findsOneWidget);
     // Untouched: the key is absent.
     await h.tapKey(const ValueKey('user-submit'));
     await h.expectToast('User updated');
@@ -361,7 +361,7 @@ void main() {
     );
     expect(field('user-till-close-hint'), findsOneWidget);
     await h.tap(inSurface(h.t('tillClose.followBranchPlain')));
-    expect(field('user-till-close-hint'), findsNothing);
+    expect(inSurface(h.t('tillClose.hintFollowsBranches')), findsOneWidget);
     await h.tapKey(const ValueKey('user-submit'));
     await h.expectToast('User updated');
     final body = lastBody(h.server, itemRoute, method: 'PATCH');
@@ -369,9 +369,19 @@ void main() {
     expect(body['till_close_report'], isNull);
   });
 
-  testWidgets('Release D till report: not offered to a manager, nor on New '
-      'User', (tester) async {
+  testWidgets('Release D till report: offered to a manager (she can close '
+      'a till too)', (tester) async {
     await pumpUsers(tester, path: '$usersPath?edit=${uid('karim')}');
+    expect(field('user-till-close'), findsOneWidget);
+  });
+
+  testWidgets('Release D till report: not offered to kitchen, nor on New '
+      'User', (tester) async {
+    final h = await pumpUsers(tester, path: '$usersPath?edit=${uid('mariam')}');
+    expect(field('user-till-close'), findsOneWidget);
+    await _role(h, 'Kitchen');
+    expect(field('user-till-close'), findsNothing);
+    await pumpUsers(tester, path: '$usersPath?edit=new');
     expect(field('user-till-close'), findsNothing);
   });
 

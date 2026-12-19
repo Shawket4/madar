@@ -45,6 +45,15 @@ const String _tillFollow = 'follow';
 /// wire values; anything else (a server that predates it) is "not set".
 String? _tillRule(Object? v) => v == 'show' || v == 'hide' ? v as String : null;
 
+/// Who can close a till, so whose "till report after close" applies: a
+/// manager or owner force-closing a till uses their own setting. Not
+/// kitchen (no till) and not super admin.
+bool _closesTills(UserRole r) =>
+    r == UserRole.teller ||
+    r == UserRole.waiter ||
+    r == UserRole.branchManager ||
+    r == UserRole.orgAdmin;
+
 /// The PATCH body with `till_close_report` beside the generated fields:
 /// sent only when the person changed it ([send]); then a value is their own
 /// rule and null follows the branch. Written here (not through
@@ -239,7 +248,7 @@ class _UserDialogState extends ConsumerState<UserDialog> {
             ),
             tillRule: _tillOwn,
             // Only a rule the person changed: absent keeps the stored one.
-            send: _till && _tillOwn != _tillSaved,
+            send: _closesTills(_role) && _tillOwn != _tillSaved,
           ),
         );
       } else {
@@ -447,7 +456,7 @@ class _UserDialogState extends ConsumerState<UserDialog> {
         : null;
     // What the till shows after this person closes it: their own rule, or the
     // branch's. Only for someone who works a till, on an existing account.
-    final tillReport = _editing && _till
+    final tillReport = _editing && _closesTills(_role)
         ? Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: Space.sm,
@@ -467,21 +476,22 @@ class _UserDialogState extends ConsumerState<UserDialog> {
                 onChanged: (v) =>
                     setState(() => _tillOwn = v == _tillFollow ? null : v),
               ),
-              if (_tillOwn != null)
-                Text(
-                  t(
-                    'tillClose.hintOwn',
-                    args: {
-                      'sentence': t(
-                        _tillOwn == 'hide'
-                            ? 'tillClose.sentenceHide'
-                            : 'tillClose.sentenceShow',
+              Text(
+                _tillOwn == null
+                    ? t('tillClose.hintFollowsBranches')
+                    : t(
+                        'tillClose.hintOwn',
+                        args: {
+                          'sentence': t(
+                            _tillOwn == 'hide'
+                                ? 'tillClose.sentenceHide'
+                                : 'tillClose.sentenceShow',
+                          ),
+                        },
                       ),
-                    },
-                  ),
-                  key: const ValueKey('user-till-close-hint'),
-                  style: DashType.small.copyWith(color: c.textSecondary),
-                ),
+                key: const ValueKey('user-till-close-hint'),
+                style: DashType.small.copyWith(color: c.textSecondary),
+              ),
               Text(
                 t('tillClose.versionNote'),
                 style: DashType.small.copyWith(color: c.textSecondary),
