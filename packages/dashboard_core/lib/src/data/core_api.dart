@@ -40,9 +40,13 @@ class CoreApi {
   /// `GET /orgs`.
   Future<List<Org>> listOrgs() => api.orgs.listOrgs();
 
-  /// `GET /branches?org_id=&include_warehouses=true`: selling branches AND
-  /// warehouses (the server leaves warehouses out unless asked); pages that
-  /// want selling branches only filter with `isSelling`.
-  Future<List<Branch>> listBranches(String orgId) =>
-      api.branches.listBranches(orgId: orgId, includeWarehouses: true);
+  /// `GET /branches?org_id=&include_warehouses=true&include_factories=true`:
+  /// selling branches, warehouses AND factories (the server leaves both out
+  /// unless asked, so older dashboards never see them); pages that want
+  /// selling branches only filter with `isSelling`.
+  Future<List<Branch>> listBranches(String orgId) => api.branches.listBranches(
+    orgId: orgId,
+    includeWarehouses: true,
+    includeFactories: true,
+  );
 }

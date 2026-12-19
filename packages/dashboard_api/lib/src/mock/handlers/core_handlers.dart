@@ -223,14 +223,22 @@ void registerCoreMocks(MockServer server, MockDb db) {
     }
     req.requireSameOrg(orgId);
     // `kind` picks one kind; omitted: selling branches only, plus the
-    // warehouses with `include_warehouses=true` (branches/handlers.rs).
-    final kind =
-        req.q('kind') ??
-        (req.qBool('include_warehouses') ?? false ? null : 'branch');
+    // warehouses with `include_warehouses=true` and the factories with
+    // `include_factories=true` (branches/handlers.rs).
+    final kind = req.q('kind');
+    final withWarehouses = req.qBool('include_warehouses') ?? false;
+    final withFactories = req.qBool('include_factories') ?? false;
+    bool kindShown(Object? k) => switch (k) {
+      'warehouse' => withWarehouses,
+      'factory' => withFactories,
+      _ => true,
+    };
     return MockResponse.ok([
       for (final b in db['branches'].query(
         filters: {'org_id': orgId, 'kind': ?kind},
-        where: (b) => req.persona.seesBranch(b['id']! as String),
+        where: (b) =>
+            req.persona.seesBranch(b['id']! as String) &&
+            (kind != null || kindShown(b['kind'])),
         sort: 'name',
       ))
         withServePick(db, b),
