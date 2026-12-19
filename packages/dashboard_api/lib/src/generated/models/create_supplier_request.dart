@@ -5,53 +5,100 @@ part of '../models.dart';
 @immutable
 class CreateSupplierRequest {
   const CreateSupplierRequest({
+    this.address,
+    this.bankDetails,
     this.clientRef,
+    this.code,
     this.contactName,
     this.email,
+    this.leadDays,
     required this.name,
+    this.notes,
+    this.paymentTermId,
     this.phone,
+    this.taxId,
     this.explicitNulls = const {},
   });
 
   factory CreateSupplierRequest.fromJson(Map<String, Object?> json) =>
       CreateSupplierRequest(
+        address: decStringN(json['address'], 'CreateSupplierRequest.address'),
+        bankDetails: decStringN(
+          json['bank_details'],
+          'CreateSupplierRequest.bank_details',
+        ),
         clientRef: decStringN(
           json['client_ref'],
           'CreateSupplierRequest.client_ref',
         ),
+        code: decStringN(json['code'], 'CreateSupplierRequest.code'),
         contactName: decStringN(
           json['contact_name'],
           'CreateSupplierRequest.contact_name',
         ),
         email: decStringN(json['email'], 'CreateSupplierRequest.email'),
+        leadDays: decIntN(json['lead_days'], 'CreateSupplierRequest.lead_days'),
         name: decString(json['name'], 'CreateSupplierRequest.name'),
+        notes: decStringN(json['notes'], 'CreateSupplierRequest.notes'),
+        paymentTermId: decStringN(
+          json['payment_term_id'],
+          'CreateSupplierRequest.payment_term_id',
+        ),
         phone: decStringN(json['phone'], 'CreateSupplierRequest.phone'),
+        taxId: decStringN(json['tax_id'], 'CreateSupplierRequest.tax_id'),
       );
+
+  final String? address;
+
+  final String? bankDetails;
 
   /// Client-minted idempotency key (sweep T4): the same save sent again
   /// with it is answered with the first answer, never recorded twice.
   final String? clientRef;
 
+  /// The organisation's own code; unique per org, ignoring case. Blank = none.
+  final String? code;
+
   final String? contactName;
 
   final String? email;
 
+  /// 0 to 365.
+  final int? leadDays;
+
   final String name;
 
+  final String? notes;
+
+  final String? paymentTermId;
+
   final String? phone;
+
+  final String? taxId;
 
   /// Wire names of optional fields to send as an explicit `null` when unset
   /// (a PATCH that clears a value). Unset optional fields are omitted.
   final Set<String> explicitNulls;
 
   Map<String, Object?> toJson() => <String, Object?>{
+    if (address != null || explicitNulls.contains('address'))
+      'address': address,
+    if (bankDetails != null || explicitNulls.contains('bank_details'))
+      'bank_details': bankDetails,
     if (clientRef != null || explicitNulls.contains('client_ref'))
       'client_ref': clientRef,
+    if (code != null || explicitNulls.contains('code')) 'code': code,
     if (contactName != null || explicitNulls.contains('contact_name'))
       'contact_name': contactName,
     if (email != null || explicitNulls.contains('email')) 'email': email,
+    if (leadDays != null || explicitNulls.contains('lead_days'))
+      'lead_days': leadDays,
     'name': name,
+    if (notes != null || explicitNulls.contains('notes')) 'notes': notes,
+    if (paymentTermId != null || explicitNulls.contains('payment_term_id'))
+      'payment_term_id': paymentTermId,
     if (phone != null || explicitNulls.contains('phone')) 'phone': phone,
+    if (taxId != null || explicitNulls.contains('tax_id')) 'tax_id': taxId,
   };
 
   @override

@@ -5,44 +5,136 @@ part of '../models.dart';
 @immutable
 class PurchaseOrder {
   const PurchaseOrder({
+    this.alternativeGroupId,
+    this.approvedAt,
+    this.approvedBy,
+    this.approvedByName,
     required this.branchId,
     this.branchName,
+    this.cancelNote,
+    this.closedShort,
+    this.closedShortAt,
+    this.closedShortBy,
+    this.closedShortByName,
+    this.closedShortReason,
     required this.createdAt,
     required this.createdBy,
+    this.createdByName,
     this.expectedAt,
     required this.id,
+    this.isLate,
     this.note,
     required this.orgId,
+    this.paymentTermId,
     this.receivedAt,
     this.receivedBy,
     this.reference,
+    this.rejectNote,
+    this.rejectedAt,
+    this.rejectedBy,
+    this.rejectedByName,
+    this.sentAt,
+    this.sentBy,
+    this.sentByName,
     required this.status,
+    this.submittedAt,
+    this.submittedBy,
+    this.submittedByName,
     this.supplierId,
     this.supplierName,
+    this.supplierRef,
+    this.total,
     required this.updatedAt,
     this.explicitNulls = const {},
   });
 
   factory PurchaseOrder.fromJson(Map<String, Object?> json) => PurchaseOrder(
+    alternativeGroupId: decStringN(
+      json['alternative_group_id'],
+      'PurchaseOrder.alternative_group_id',
+    ),
+    approvedAt: decDateTimeN(json['approved_at'], 'PurchaseOrder.approved_at'),
+    approvedBy: decStringN(json['approved_by'], 'PurchaseOrder.approved_by'),
+    approvedByName: decStringN(
+      json['approved_by_name'],
+      'PurchaseOrder.approved_by_name',
+    ),
     branchId: decString(json['branch_id'], 'PurchaseOrder.branch_id'),
     branchName: decStringN(json['branch_name'], 'PurchaseOrder.branch_name'),
+    cancelNote: decStringN(json['cancel_note'], 'PurchaseOrder.cancel_note'),
+    closedShort: decBoolN(json['closed_short'], 'PurchaseOrder.closed_short'),
+    closedShortAt: decDateTimeN(
+      json['closed_short_at'],
+      'PurchaseOrder.closed_short_at',
+    ),
+    closedShortBy: decStringN(
+      json['closed_short_by'],
+      'PurchaseOrder.closed_short_by',
+    ),
+    closedShortByName: decStringN(
+      json['closed_short_by_name'],
+      'PurchaseOrder.closed_short_by_name',
+    ),
+    closedShortReason: decStringN(
+      json['closed_short_reason'],
+      'PurchaseOrder.closed_short_reason',
+    ),
     createdAt: decDateTime(json['created_at'], 'PurchaseOrder.created_at'),
     createdBy: decString(json['created_by'], 'PurchaseOrder.created_by'),
+    createdByName: decStringN(
+      json['created_by_name'],
+      'PurchaseOrder.created_by_name',
+    ),
     expectedAt: decDateTimeN(json['expected_at'], 'PurchaseOrder.expected_at'),
     id: decString(json['id'], 'PurchaseOrder.id'),
+    isLate: decBoolN(json['is_late'], 'PurchaseOrder.is_late'),
     note: decStringN(json['note'], 'PurchaseOrder.note'),
     orgId: decString(json['org_id'], 'PurchaseOrder.org_id'),
+    paymentTermId: decStringN(
+      json['payment_term_id'],
+      'PurchaseOrder.payment_term_id',
+    ),
     receivedAt: decDateTimeN(json['received_at'], 'PurchaseOrder.received_at'),
     receivedBy: decStringN(json['received_by'], 'PurchaseOrder.received_by'),
     reference: decStringN(json['reference'], 'PurchaseOrder.reference'),
+    rejectNote: decStringN(json['reject_note'], 'PurchaseOrder.reject_note'),
+    rejectedAt: decDateTimeN(json['rejected_at'], 'PurchaseOrder.rejected_at'),
+    rejectedBy: decStringN(json['rejected_by'], 'PurchaseOrder.rejected_by'),
+    rejectedByName: decStringN(
+      json['rejected_by_name'],
+      'PurchaseOrder.rejected_by_name',
+    ),
+    sentAt: decDateTimeN(json['sent_at'], 'PurchaseOrder.sent_at'),
+    sentBy: decStringN(json['sent_by'], 'PurchaseOrder.sent_by'),
+    sentByName: decStringN(json['sent_by_name'], 'PurchaseOrder.sent_by_name'),
     status: decString(json['status'], 'PurchaseOrder.status'),
+    submittedAt: decDateTimeN(
+      json['submitted_at'],
+      'PurchaseOrder.submitted_at',
+    ),
+    submittedBy: decStringN(json['submitted_by'], 'PurchaseOrder.submitted_by'),
+    submittedByName: decStringN(
+      json['submitted_by_name'],
+      'PurchaseOrder.submitted_by_name',
+    ),
     supplierId: decStringN(json['supplier_id'], 'PurchaseOrder.supplier_id'),
     supplierName: decStringN(
       json['supplier_name'],
       'PurchaseOrder.supplier_name',
     ),
+    supplierRef: decStringN(json['supplier_ref'], 'PurchaseOrder.supplier_ref'),
+    total: decIntN(json['total'], 'PurchaseOrder.total'),
     updatedAt: decDateTime(json['updated_at'], 'PurchaseOrder.updated_at'),
   );
+
+  /// Quotes for the same need share this id.
+  final String? alternativeGroupId;
+
+  final DateTime? approvedAt;
+
+  final String? approvedBy;
+
+  final String? approvedByName;
 
   final String branchId;
 
@@ -50,17 +142,36 @@ class PurchaseOrder {
   /// can show which branch each PO belongs to; other endpoints leave it null.
   final String? branchName;
 
+  final String? cancelNote;
+
+  final bool? closedShort;
+
+  final DateTime? closedShortAt;
+
+  final String? closedShortBy;
+
+  final String? closedShortByName;
+
+  final String? closedShortReason;
+
   final DateTime createdAt;
 
   final String createdBy;
+
+  final String? createdByName;
 
   final DateTime? expectedAt;
 
   final String id;
 
+  /// Past its expected date and still waiting for goods (ordered or partly received).
+  final bool? isLate;
+
   final String? note;
 
   final String orgId;
+
+  final String? paymentTermId;
 
   final DateTime? receivedAt;
 
@@ -68,11 +179,38 @@ class PurchaseOrder {
 
   final String? reference;
 
+  /// Why an approver sent the order back.
+  final String? rejectNote;
+
+  final DateTime? rejectedAt;
+
+  final String? rejectedBy;
+
+  final String? rejectedByName;
+
+  final DateTime? sentAt;
+
+  final String? sentBy;
+
+  final String? sentByName;
+
   final String status;
+
+  final DateTime? submittedAt;
+
+  final String? submittedBy;
+
+  final String? submittedByName;
 
   final String? supplierId;
 
   final String? supplierName;
+
+  /// The supplier's own reference for the order.
+  final String? supplierRef;
+
+  /// Piastres: the sum of the lines' `line_cost`.
+  final int? total;
 
   final DateTime updatedAt;
 
@@ -81,27 +219,77 @@ class PurchaseOrder {
   final Set<String> explicitNulls;
 
   Map<String, Object?> toJson() => <String, Object?>{
+    if (alternativeGroupId != null ||
+        explicitNulls.contains('alternative_group_id'))
+      'alternative_group_id': alternativeGroupId,
+    if (approvedAt != null || explicitNulls.contains('approved_at'))
+      'approved_at': encDateTimeN(approvedAt),
+    if (approvedBy != null || explicitNulls.contains('approved_by'))
+      'approved_by': approvedBy,
+    if (approvedByName != null || explicitNulls.contains('approved_by_name'))
+      'approved_by_name': approvedByName,
     'branch_id': branchId,
     if (branchName != null || explicitNulls.contains('branch_name'))
       'branch_name': branchName,
+    if (cancelNote != null || explicitNulls.contains('cancel_note'))
+      'cancel_note': cancelNote,
+    if (closedShort != null || explicitNulls.contains('closed_short'))
+      'closed_short': closedShort,
+    if (closedShortAt != null || explicitNulls.contains('closed_short_at'))
+      'closed_short_at': encDateTimeN(closedShortAt),
+    if (closedShortBy != null || explicitNulls.contains('closed_short_by'))
+      'closed_short_by': closedShortBy,
+    if (closedShortByName != null ||
+        explicitNulls.contains('closed_short_by_name'))
+      'closed_short_by_name': closedShortByName,
+    if (closedShortReason != null ||
+        explicitNulls.contains('closed_short_reason'))
+      'closed_short_reason': closedShortReason,
     'created_at': encDateTime(createdAt),
     'created_by': createdBy,
+    if (createdByName != null || explicitNulls.contains('created_by_name'))
+      'created_by_name': createdByName,
     if (expectedAt != null || explicitNulls.contains('expected_at'))
       'expected_at': encDateTimeN(expectedAt),
     'id': id,
+    if (isLate != null || explicitNulls.contains('is_late')) 'is_late': isLate,
     if (note != null || explicitNulls.contains('note')) 'note': note,
     'org_id': orgId,
+    if (paymentTermId != null || explicitNulls.contains('payment_term_id'))
+      'payment_term_id': paymentTermId,
     if (receivedAt != null || explicitNulls.contains('received_at'))
       'received_at': encDateTimeN(receivedAt),
     if (receivedBy != null || explicitNulls.contains('received_by'))
       'received_by': receivedBy,
     if (reference != null || explicitNulls.contains('reference'))
       'reference': reference,
+    if (rejectNote != null || explicitNulls.contains('reject_note'))
+      'reject_note': rejectNote,
+    if (rejectedAt != null || explicitNulls.contains('rejected_at'))
+      'rejected_at': encDateTimeN(rejectedAt),
+    if (rejectedBy != null || explicitNulls.contains('rejected_by'))
+      'rejected_by': rejectedBy,
+    if (rejectedByName != null || explicitNulls.contains('rejected_by_name'))
+      'rejected_by_name': rejectedByName,
+    if (sentAt != null || explicitNulls.contains('sent_at'))
+      'sent_at': encDateTimeN(sentAt),
+    if (sentBy != null || explicitNulls.contains('sent_by')) 'sent_by': sentBy,
+    if (sentByName != null || explicitNulls.contains('sent_by_name'))
+      'sent_by_name': sentByName,
     'status': status,
+    if (submittedAt != null || explicitNulls.contains('submitted_at'))
+      'submitted_at': encDateTimeN(submittedAt),
+    if (submittedBy != null || explicitNulls.contains('submitted_by'))
+      'submitted_by': submittedBy,
+    if (submittedByName != null || explicitNulls.contains('submitted_by_name'))
+      'submitted_by_name': submittedByName,
     if (supplierId != null || explicitNulls.contains('supplier_id'))
       'supplier_id': supplierId,
     if (supplierName != null || explicitNulls.contains('supplier_name'))
       'supplier_name': supplierName,
+    if (supplierRef != null || explicitNulls.contains('supplier_ref'))
+      'supplier_ref': supplierRef,
+    if (total != null || explicitNulls.contains('total')) 'total': total,
     'updated_at': encDateTime(updatedAt),
   };
 

@@ -11,6 +11,8 @@ class GoodsReceiptLine {
     required this.orgIngredientId,
     this.purchaseOrderLineId,
     required this.quantity,
+    required this.returnedQty,
+    this.returnsLineId,
     this.unitCost,
     this.unitCostExact,
     this.explicitNulls = const {},
@@ -33,6 +35,14 @@ class GoodsReceiptLine {
           'GoodsReceiptLine.purchase_order_line_id',
         ),
         quantity: decDouble(json['quantity'], 'GoodsReceiptLine.quantity'),
+        returnedQty: decDouble(
+          json['returned_qty'],
+          'GoodsReceiptLine.returned_qty',
+        ),
+        returnsLineId: decStringN(
+          json['returns_line_id'],
+          'GoodsReceiptLine.returns_line_id',
+        ),
         unitCost: decIntN(json['unit_cost'], 'GoodsReceiptLine.unit_cost'),
         unitCostExact: decDoubleN(
           json['unit_cost_exact'],
@@ -54,6 +64,13 @@ class GoodsReceiptLine {
   /// Base stock units received (+) or returned (−).
   final double quantity;
 
+  /// A delivery line: base stock units already returned against it, so the
+  /// return dialog can cap what is left (D2). 0 for a return line.
+  final double returnedQty;
+
+  /// A return line: the receipt line it sends back (D2).
+  final String? returnsLineId;
+
   /// Piastres per base stock unit (actual), rounded to whole piastres.
   final int? unitCost;
 
@@ -74,6 +91,9 @@ class GoodsReceiptLine {
         explicitNulls.contains('purchase_order_line_id'))
       'purchase_order_line_id': purchaseOrderLineId,
     'quantity': quantity,
+    'returned_qty': returnedQty,
+    if (returnsLineId != null || explicitNulls.contains('returns_line_id'))
+      'returns_line_id': returnsLineId,
     if (unitCost != null || explicitNulls.contains('unit_cost'))
       'unit_cost': unitCost,
     if (unitCostExact != null || explicitNulls.contains('unit_cost_exact'))

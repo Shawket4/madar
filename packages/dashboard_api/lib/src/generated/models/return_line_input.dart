@@ -7,6 +7,7 @@ class ReturnLineInput {
   const ReturnLineInput({
     required this.orgIngredientId,
     required this.quantity,
+    this.receiptLineId,
     this.unitCost,
     this.explicitNulls = const {},
   });
@@ -18,6 +19,10 @@ class ReturnLineInput {
           'ReturnLineInput.org_ingredient_id',
         ),
         quantity: decDouble(json['quantity'], 'ReturnLineInput.quantity'),
+        receiptLineId: decStringN(
+          json['receipt_line_id'],
+          'ReturnLineInput.receipt_line_id',
+        ),
         unitCost: decIntN(json['unit_cost'], 'ReturnLineInput.unit_cost'),
       );
 
@@ -25,6 +30,10 @@ class ReturnLineInput {
 
   /// Base stock units to return (must be ≤ on hand).
   final double quantity;
+
+  /// The delivery line being returned (D2, needs Suppliers and payables).
+  /// Caps the quantity at what it still holds and costs it at its own cost.
+  final String? receiptLineId;
 
   /// Piastres per base stock unit; defaults to the branch's actual cost.
   final int? unitCost;
@@ -36,6 +45,8 @@ class ReturnLineInput {
   Map<String, Object?> toJson() => <String, Object?>{
     'org_ingredient_id': orgIngredientId,
     'quantity': quantity,
+    if (receiptLineId != null || explicitNulls.contains('receipt_line_id'))
+      'receipt_line_id': receiptLineId,
     if (unitCost != null || explicitNulls.contains('unit_cost'))
       'unit_cost': unitCost,
   };

@@ -7,16 +7,29 @@ part of '../models.dart';
 @immutable
 class UpdateSupplierRequest {
   const UpdateSupplierRequest({
+    this.address,
+    this.bankDetails,
+    this.code,
     this.contactName,
     this.email,
     this.isActive,
+    this.leadDays,
     this.name,
+    this.notes,
+    this.paymentTermId,
     this.phone,
+    this.taxId,
     this.explicitNulls = const {},
   });
 
   factory UpdateSupplierRequest.fromJson(Map<String, Object?> json) =>
       UpdateSupplierRequest(
+        address: decStringN(json['address'], 'UpdateSupplierRequest.address'),
+        bankDetails: decStringN(
+          json['bank_details'],
+          'UpdateSupplierRequest.bank_details',
+        ),
+        code: decStringN(json['code'], 'UpdateSupplierRequest.code'),
         contactName: decStringN(
           json['contact_name'],
           'UpdateSupplierRequest.contact_name',
@@ -26,9 +39,22 @@ class UpdateSupplierRequest {
           json['is_active'],
           'UpdateSupplierRequest.is_active',
         ),
+        leadDays: decIntN(json['lead_days'], 'UpdateSupplierRequest.lead_days'),
         name: decStringN(json['name'], 'UpdateSupplierRequest.name'),
+        notes: decStringN(json['notes'], 'UpdateSupplierRequest.notes'),
+        paymentTermId: decStringN(
+          json['payment_term_id'],
+          'UpdateSupplierRequest.payment_term_id',
+        ),
         phone: decStringN(json['phone'], 'UpdateSupplierRequest.phone'),
+        taxId: decStringN(json['tax_id'], 'UpdateSupplierRequest.tax_id'),
       );
+
+  final String? address;
+
+  final String? bankDetails;
+
+  final String? code;
 
   final String? contactName;
 
@@ -36,22 +62,41 @@ class UpdateSupplierRequest {
 
   final bool? isActive;
 
+  final int? leadDays;
+
   final String? name;
 
+  final String? notes;
+
+  final String? paymentTermId;
+
   final String? phone;
+
+  final String? taxId;
 
   /// Wire names of optional fields to send as an explicit `null` when unset
   /// (a PATCH that clears a value). Unset optional fields are omitted.
   final Set<String> explicitNulls;
 
   Map<String, Object?> toJson() => <String, Object?>{
+    if (address != null || explicitNulls.contains('address'))
+      'address': address,
+    if (bankDetails != null || explicitNulls.contains('bank_details'))
+      'bank_details': bankDetails,
+    if (code != null || explicitNulls.contains('code')) 'code': code,
     if (contactName != null || explicitNulls.contains('contact_name'))
       'contact_name': contactName,
     if (email != null || explicitNulls.contains('email')) 'email': email,
     if (isActive != null || explicitNulls.contains('is_active'))
       'is_active': isActive,
+    if (leadDays != null || explicitNulls.contains('lead_days'))
+      'lead_days': leadDays,
     if (name != null || explicitNulls.contains('name')) 'name': name,
+    if (notes != null || explicitNulls.contains('notes')) 'notes': notes,
+    if (paymentTermId != null || explicitNulls.contains('payment_term_id'))
+      'payment_term_id': paymentTermId,
     if (phone != null || explicitNulls.contains('phone')) 'phone': phone,
+    if (taxId != null || explicitNulls.contains('tax_id')) 'tax_id': taxId,
   };
 
   @override

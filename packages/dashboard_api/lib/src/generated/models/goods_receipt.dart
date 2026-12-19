@@ -6,15 +6,21 @@ part of '../models.dart';
 class GoodsReceipt {
   const GoodsReceipt({
     required this.branchId,
+    this.deliveryNoteRef,
+    this.forCredit,
     required this.id,
     required this.isReturn,
     required this.lines,
     this.note,
+    this.overNote,
+    this.poReference,
     this.purchaseOrderId,
+    this.reason,
     required this.receivedAt,
     required this.receivedBy,
     this.receivedByName,
     this.reference,
+    this.returnedFromReceivedAt,
     this.supplierId,
     this.supplierName,
     this.explicitNulls = const {},
@@ -22,6 +28,11 @@ class GoodsReceipt {
 
   factory GoodsReceipt.fromJson(Map<String, Object?> json) => GoodsReceipt(
     branchId: decString(json['branch_id'], 'GoodsReceipt.branch_id'),
+    deliveryNoteRef: decStringN(
+      json['delivery_note_ref'],
+      'GoodsReceipt.delivery_note_ref',
+    ),
+    forCredit: decBoolN(json['for_credit'], 'GoodsReceipt.for_credit'),
     id: decString(json['id'], 'GoodsReceipt.id'),
     isReturn: decBool(json['is_return'], 'GoodsReceipt.is_return'),
     lines: decList<GoodsReceiptLine>(
@@ -30,10 +41,13 @@ class GoodsReceipt {
       (e) => decObject(e, 'GoodsReceipt.lines[]', GoodsReceiptLine.fromJson),
     ),
     note: decStringN(json['note'], 'GoodsReceipt.note'),
+    overNote: decStringN(json['over_note'], 'GoodsReceipt.over_note'),
+    poReference: decStringN(json['po_reference'], 'GoodsReceipt.po_reference'),
     purchaseOrderId: decStringN(
       json['purchase_order_id'],
       'GoodsReceipt.purchase_order_id',
     ),
+    reason: decStringN(json['reason'], 'GoodsReceipt.reason'),
     receivedAt: decDateTime(json['received_at'], 'GoodsReceipt.received_at'),
     receivedBy: decString(json['received_by'], 'GoodsReceipt.received_by'),
     receivedByName: decStringN(
@@ -41,6 +55,10 @@ class GoodsReceipt {
       'GoodsReceipt.received_by_name',
     ),
     reference: decStringN(json['reference'], 'GoodsReceipt.reference'),
+    returnedFromReceivedAt: decDateTimeN(
+      json['returned_from_received_at'],
+      'GoodsReceipt.returned_from_received_at',
+    ),
     supplierId: decStringN(json['supplier_id'], 'GoodsReceipt.supplier_id'),
     supplierName: decStringN(
       json['supplier_name'],
@@ -49,6 +67,12 @@ class GoodsReceipt {
   );
 
   final String branchId;
+
+  /// The supplier's delivery note number (D2).
+  final String? deliveryNoteRef;
+
+  /// A return only: true = credit note due, false = replacement goods (D2).
+  final bool? forCredit;
 
   final String id;
 
@@ -59,7 +83,16 @@ class GoodsReceipt {
 
   final String? note;
 
+  /// A delivery above the ordered quantity: why it was accepted (D2).
+  final String? overNote;
+
+  /// The purchase order's own reference (D2).
+  final String? poReference;
+
   final String? purchaseOrderId;
+
+  /// A return only: why the goods went back (D2).
+  final String? reason;
 
   final DateTime receivedAt;
 
@@ -68,6 +101,10 @@ class GoodsReceipt {
   final String? receivedByName;
 
   final String? reference;
+
+  /// A return only: when the delivery it sends back was received (the
+  /// earliest, when it spans several) (D2).
+  final DateTime? returnedFromReceivedAt;
 
   final String? supplierId;
 
@@ -79,18 +116,30 @@ class GoodsReceipt {
 
   Map<String, Object?> toJson() => <String, Object?>{
     'branch_id': branchId,
+    if (deliveryNoteRef != null || explicitNulls.contains('delivery_note_ref'))
+      'delivery_note_ref': deliveryNoteRef,
+    if (forCredit != null || explicitNulls.contains('for_credit'))
+      'for_credit': forCredit,
     'id': id,
     'is_return': isReturn,
     'lines': lines.map((e) => e.toJson()).toList(),
     if (note != null || explicitNulls.contains('note')) 'note': note,
+    if (overNote != null || explicitNulls.contains('over_note'))
+      'over_note': overNote,
+    if (poReference != null || explicitNulls.contains('po_reference'))
+      'po_reference': poReference,
     if (purchaseOrderId != null || explicitNulls.contains('purchase_order_id'))
       'purchase_order_id': purchaseOrderId,
+    if (reason != null || explicitNulls.contains('reason')) 'reason': reason,
     'received_at': encDateTime(receivedAt),
     'received_by': receivedBy,
     if (receivedByName != null || explicitNulls.contains('received_by_name'))
       'received_by_name': receivedByName,
     if (reference != null || explicitNulls.contains('reference'))
       'reference': reference,
+    if (returnedFromReceivedAt != null ||
+        explicitNulls.contains('returned_from_received_at'))
+      'returned_from_received_at': encDateTimeN(returnedFromReceivedAt),
     if (supplierId != null || explicitNulls.contains('supplier_id'))
       'supplier_id': supplierId,
     if (supplierName != null || explicitNulls.contains('supplier_name'))
