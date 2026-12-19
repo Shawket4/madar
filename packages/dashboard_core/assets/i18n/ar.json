@@ -3365,6 +3365,7 @@
  "errors.codes.ACC_POSTER_BUSY": "الترحيل جارٍ بالفعل. حاول مرة أخرى بعد دقيقة.",
  "errors.codes.ACC_MAPPING_MISSING": "لا يوجد حساب مربوط لهذا البند.",
  "errors.codes.ACC_RULE_FAILED": "تعذّر ترحيل هذا المستند.",
+ "errors.codes.BRANCH_TAG_REQUIRED": "اختر أحد فروعك. يمكنك تسجيل مستندات الموردين ومدفوعاتهم للفروع التي تعمل بها فقط.",
  "errors.tooManyRequests": "طلبات كثيرة في الوقت الحالي. حاول مرة أخرى بعد لحظات.",
  "errors.contact": "تواصل مع مدار",
  "errors.contactMessage.field": "مرحباً مدار، أرغب في تغيير إعداد في متجري لا يمكن تغييره إلا من خلال مدار.",

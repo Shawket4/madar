@@ -107246,6 +107246,7 @@
           "BRANCH_NO_LOCATION",
           "BRANCH_OTHER_ORG",
           "BRANCH_STILL_SELLING",
+          "BRANCH_TAG_REQUIRED",
           "BULK_MENU_INVALID",
           "BULK_MENU_UNSUPPORTED_VERSION",
           "CANCEL_REASON_REQUIRED",
@@ -145022,6 +145023,10 @@
           "on_hand"
         ],
         "properties": {
+          "cost_missing": {
+            "type": "boolean",
+            "description": "Some location holding the item has no known cost: `value` counts only\nthe others (Release D: a made product is costed per location, so one\ncostless location no longer blanks the org's figure). Older servers omit it."
+          },
           "cost_per_unit": {
             "type": [
               "integer",
@@ -145050,7 +145055,7 @@
               "null"
             ],
             "format": "int64",
-            "description": "on_hand × cost_per_unit in piastres; `null` when cost unknown."
+            "description": "on_hand × cost_per_unit in piastres, summed over the locations whose\ncost is known; `null` when no location's cost is known."
           }
         }
       },

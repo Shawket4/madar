@@ -3302,6 +3302,7 @@
  "errors.codes.ACC_POSTER_BUSY": "Posting is already running. Try again in a minute.",
  "errors.codes.ACC_MAPPING_MISSING": "No account is mapped for this.",
  "errors.codes.ACC_RULE_FAILED": "This document could not be posted.",
+ "errors.codes.BRANCH_TAG_REQUIRED": "Pick one of your own branches. You can only record supplier documents and payments for the branches you work at.",
  "errors.tooManyRequests": "Too many requests just now. Try again in a moment.",
  "errors.contact": "Contact Madar",
  "errors.contactMessage.field": "Hello Madar, I would like to change a setting on my shop that only Madar can change.",

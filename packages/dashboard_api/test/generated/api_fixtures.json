@@ -768,6 +768,7 @@
   "branch_inventory_valuation": {
    "items": [
     {
+     "cost_missing": true,
      "cost_per_unit": 7,
      "ingredient_name": "text",
      "on_hand": 1.5,
@@ -15223,6 +15224,7 @@
   "org_inventory_valuation": {
    "items": [
     {
+     "cost_missing": true,
      "cost_per_unit": 7,
      "ingredient_name": "text",
      "on_hand": 1.5,
@@ -30691,6 +30693,7 @@
   "InventoryValuationReport": {
    "items": [
     {
+     "cost_missing": true,
      "cost_per_unit": 7,
      "ingredient_name": "text",
      "on_hand": 1.5,
@@ -42842,6 +42845,7 @@
   },
   "UserRole": "super_admin",
   "ValuationRow": {
+   "cost_missing": true,
    "cost_per_unit": 7,
    "ingredient_name": "text",
    "on_hand": 1.5,
