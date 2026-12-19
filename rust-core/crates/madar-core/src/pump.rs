@@ -491,9 +491,24 @@ impl MadarCore {
     /// Run `f` with the pump's own wakes held (manual scheduling): a test that
     /// fabricates history in the outbox (a row "queued earlier", then edited
     /// or marked refused) must not have it sent half-made. A waiting caller and
-    /// a person's action still run a pass, as under manual scheduling.
+    /// a person's action still run a pass, as under manual scheduling. For a
+    /// current-thread runtime (no pass runs beside `f`); on a multi-threaded
+    /// one use [`Self::hold_pump_settled`].
     pub(crate) fn hold_pump<T>(&self, f: impl FnOnce() -> T) -> T {
         let was = self.scheduler.manual.swap(true, SeqCst);
+        let out = f();
+        self.scheduler.manual.store(was, SeqCst);
+        out
+    }
+
+    /// [`Self::hold_pump`] for a test on a multi-threaded runtime: hold the
+    /// pump's own wakes, then wait out a pass that passed its gate just before
+    /// the hold (on another thread it could list a row `f` is still making,
+    /// and send it half-made: CI, `a_refusal_waits_for_its_own_person`), run
+    /// `f`, let go. The pass waited on is a drain with nothing new to send.
+    pub(crate) async fn hold_pump_settled<T>(&self, f: impl FnOnce() -> T) -> T {
+        let was = self.scheduler.manual.swap(true, SeqCst);
+        let _ = self.drain_outbox().await;
         let out = f();
         self.scheduler.manual.store(was, SeqCst);
         out

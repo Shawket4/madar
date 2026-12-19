@@ -12680,7 +12680,7 @@ mod tests {
         k.up.store(false, Ordering::SeqCst);
         // Made as if queued earlier: held from the outbox pump, which would
         // send it the moment it is written.
-        core.hold_pump(|| {
+        core.hold_pump_settled(|| {
             core.dawam_enqueue(
                 "dawam_check_out",
                 "/staff/me/check-out",
@@ -12689,7 +12689,8 @@ mod tests {
             )
             .unwrap();
             set(boot_ms(), 0);
-        });
+        })
+        .await;
         k.up.store(true, Ordering::SeqCst);
         core.dawam_sync().await.unwrap();
         let sent = stub.requests("/staff/me/check-out");
@@ -12717,14 +12718,15 @@ mod tests {
             .to_string();
         // Last night's queued clock-out, refused in the background (made
         // with the outbox pump held, or it is sent before it is refused).
-        core.hold_pump(|| {
+        core.hold_pump_settled(|| {
             let old = core
                 .dawam_enqueue("dawam_check_out", "/staff/me/check-out", json!({}), None)
                 .unwrap();
             core.store
                 .with_conn(|c| Ok(c.execute("UPDATE outbox SET status = 'dead', last_error = 'You were already clocked out.' WHERE id = ?1", [&old])?))
                 .unwrap();
-        });
+        })
+        .await;
 
         let fix = DawamFix {
             latitude: 30.0609,
@@ -13211,7 +13213,7 @@ mod tests {
         core.dawam_snapshot(true).await.unwrap();
         // Sara's history, made with the outbox pump held (it would send each
         // row the moment it is written).
-        core.hold_pump(|| {
+        core.hold_pump_settled(|| {
             // Sara's clock-out, refused in a background drain before she signed out.
             let refused = core
                 .dawam_enqueue("dawam_check_out", "/staff/me/check-out", json!({}), None)
@@ -13236,8 +13238,11 @@ mod tests {
                     )?)
                 })
                 .unwrap();
-        });
+        })
+        .await;
         core.logout(false).unwrap();
+        // Every request from here on is made after Sara signed out.
+        let at_logout = stub.seen.lock().unwrap().len();
 
         omar.store(true, Ordering::SeqCst);
         up.store(true, Ordering::SeqCst);
@@ -13252,9 +13257,31 @@ mod tests {
             2,
             "kept for Sara: her refusal, and the punch too old to send"
         );
+        // Whose identity a Dawam op goes out under (CI, 2026-12-19): never
+        // Omar's token, never once Sara is gone; and, made while held, not
+        // even as Sara.
+        let seen = stub.seen.lock().unwrap().clone();
+        let check_ins = |from: usize| {
+            seen[from..]
+                .iter()
+                .filter(|r| r.path.starts_with("/staff/me/check-in"))
+                .map(|r| r.header("authorization"))
+                .collect::<Vec<_>>()
+        };
         assert!(
-            stub.requests("/staff/me/check-in").is_empty(),
-            "never sent as Omar"
+            !check_ins(0).contains(&Some("Bearer t2".into())),
+            "never sent as Omar: {:?}",
+            check_ins(0)
+        );
+        assert!(
+            check_ins(at_logout).is_empty(),
+            "nor sent at all once Sara signed out: {:?}",
+            check_ins(at_logout)
+        );
+        assert!(
+            check_ins(0).is_empty(),
+            "made while held: not sent as Sara either: {:?}",
+            check_ins(0)
         );
 
         core.logout(false).unwrap();

@@ -360,18 +360,21 @@ async fn an_op_waiting_on_a_dependency_goes_as_soon_as_it_is_acked() {
     .await;
     let (core, clock) = online_till(&stub).await;
     // Hold the pump off while the pair is wired.
-    core.set_manual_scheduling(true);
-    let (_, first) = queue_create(&core, "Earlier");
-    let (_, later) = queue_create(&core, "Later");
-    core.store
-        .with_conn(|c| {
-            Ok(c.execute(
-                "UPDATE outbox SET depends_on_seq=?2 WHERE seq=?1",
-                [first, later],
-            )?)
+    let (first, later) = core
+        .hold_pump_settled(|| {
+            let (_, first) = queue_create(&core, "Earlier");
+            let (_, later) = queue_create(&core, "Later");
+            core.store
+                .with_conn(|c| {
+                    Ok(c.execute(
+                        "UPDATE outbox SET depends_on_seq=?2 WHERE seq=?1",
+                        [first, later],
+                    )?)
+                })
+                .unwrap();
+            (first, later)
         })
-        .unwrap();
-    core.set_manual_scheduling(false);
+        .await;
     core.wake_pump();
     eventually("the dependency is tried", || replays(&stub).len() == 1).await;
     eventually("its retry is set", || retry_of(&core, later).0 == 1).await;
@@ -654,23 +657,26 @@ async fn many_writers_at_once_send_every_op_exactly_once() {
 async fn the_pump_sleeps_when_nothing_is_due() {
     let stub = replay_stub(|_, r| took(r)).await;
     let (core, clock) = online_till(&stub).await;
-    core.set_manual_scheduling(true);
-    let (_, root) = queue_create(&core, "Root");
-    let (_, held) = queue_create(&core, "Held");
-    let (_, later) = queue_create(&core, "Later");
-    core.store.mark_dead(root, "refused").unwrap();
-    core.store
-        .with_conn(|c| {
-            Ok(c.execute(
-                "UPDATE outbox SET depends_on_seq=?2 WHERE seq=?1",
-                [held, root],
-            )?)
+    let (held, later) = core
+        .hold_pump_settled(|| {
+            let (_, root) = queue_create(&core, "Root");
+            let (_, held) = queue_create(&core, "Held");
+            let (_, later) = queue_create(&core, "Later");
+            core.store.mark_dead(root, "refused").unwrap();
+            core.store
+                .with_conn(|c| {
+                    Ok(c.execute(
+                        "UPDATE outbox SET depends_on_seq=?2 WHERE seq=?1",
+                        [held, root],
+                    )?)
+                })
+                .unwrap();
+            core.store
+                .mark_retry_no_count(later, clock.now_ms() + 3_600_000)
+                .unwrap();
+            (held, later)
         })
-        .unwrap();
-    core.store
-        .mark_retry_no_count(later, clock.now_ms() + 3_600_000)
-        .unwrap();
-    core.set_manual_scheduling(false);
+        .await;
     core.wake_pump();
     settle().await;
     let passes = core.pump_passes();
