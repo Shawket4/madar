@@ -65,6 +65,15 @@ void registerPurchasingMocks(MockServer server, MockDb db) {
   final lines = db[InvTables.poLines];
   final receipts = db[InvTables.receipts];
 
+  bool payablesOn(MockRow po) =>
+      ((db['orgs'].find(po['org_id']! as String)?['modules'] as List?) ??
+              const [])
+          .contains('payables');
+
+  int totalOf(MockRow po) => lines
+      .where((l) => l['purchase_order_id'] == po['id'])
+      .fold<int>(0, (s, l) => s + (l['line_cost']! as num).toInt());
+
   /// `require_org` for an org in the path.
   String org(MockRequest req) {
     final id = req.param('org_id');
@@ -266,8 +275,9 @@ void registerPurchasingMocks(MockServer server, MockDb db) {
     }
     // Payables on and the total over the org's line: a person who cannot
     // approve sends it up instead.
-    final line = (db['orgs'].find(po['org_id']! as String)?['po_approve_over']
-        as num?)?.toInt();
+    final line =
+        (db['orgs'].find(po['org_id']! as String)?['po_approve_over'] as num?)
+            ?.toInt();
     final up =
         payablesOn(po) &&
         line != null &&
@@ -586,15 +596,6 @@ void registerPurchasingMocks(MockServer server, MockDb db) {
   });
   // ── Release D2 (payables on): approval, send, close short, quotes ───────
 
-  bool payablesOn(MockRow po) =>
-      ((db['orgs'].find(po['org_id']! as String)?['modules'] as List?) ??
-              const [])
-          .contains('payables');
-
-  int totalOf(MockRow po) => lines
-      .where((l) => l['purchase_order_id'] == po['id'])
-      .fold<int>(0, (s, l) => s + (l['line_cost']! as num).toInt());
-
   MockRow stamp(MockRow po, Map<String, Object?> patch) {
     orders.update(po['id']! as String, patch);
     return po;
@@ -604,11 +605,19 @@ void registerPurchasingMocks(MockServer server, MockDb db) {
     req.requireCap('purchasing.orders.edit');
     final po = order(req);
     if (po['status'] != 'draft' && po['status'] != 'to_approve') {
-      req.conflict('Only a draft or an order waiting for approval can be edited.');
+      req.conflict(
+        'Only a draft or an order waiting for approval can be edited.',
+      );
     }
     final body = req.json;
     final patch = <String, Object?>{
-      for (final k in ['supplier_id', 'reference', 'supplier_ref', 'note', 'expected_at'])
+      for (final k in [
+        'supplier_id',
+        'reference',
+        'supplier_ref',
+        'note',
+        'expected_at',
+      ])
         if (body.containsKey(k)) k: body[k],
       // Saving sends a waiting order back to draft.
       'status': 'draft',
@@ -618,9 +627,8 @@ void registerPurchasingMocks(MockServer server, MockDb db) {
     orders.update(po['id']! as String, patch);
     final input = body['lines'];
     if (input is List) {
-      for (final l in lines
-          .where((l) => l['purchase_order_id'] == po['id'])
-          .toList()) {
+      for (final l
+          in lines.where((l) => l['purchase_order_id'] == po['id']).toList()) {
         lines.delete(l['id']! as String);
       }
       for (final raw in input) {
@@ -835,7 +843,9 @@ void registerPurchasingMocks(MockServer server, MockDb db) {
   /// A price line as the API reads it: the supplier's and the item's names
   /// and the item's stock unit joined on.
   MockRow priceLineView(MockRow l) {
-    final ing = db[InvTables.ingredients].find(l['org_ingredient_id']! as String);
+    final ing = db[InvTables.ingredients].find(
+      l['org_ingredient_id']! as String,
+    );
     return {
       ...l,
       'supplier_name': suppliers.find(l['supplier_id']! as String)?['name'],
@@ -868,7 +878,9 @@ void registerPurchasingMocks(MockServer server, MockDb db) {
       req.badRequest('price must be 0 or more', code: 'PRICE_LINE_INVALID');
     }
     final unit = (b['purchase_unit'] as String?)?.trim() ?? '';
-    final ing = db[InvTables.ingredients].find(b['org_ingredient_id']! as String);
+    final ing = db[InvTables.ingredients].find(
+      b['org_ingredient_id']! as String,
+    );
     final known = ing == null ? null : _basePer(ing, unit);
     final per = (b['units_per_purchase_unit'] as num?)?.toDouble() ?? known;
     if (unit.isEmpty || per == null || per <= 0) {
@@ -929,7 +941,7 @@ void registerPurchasingMocks(MockServer server, MockDb db) {
 
   server.on('GET', '/purchasing/branches/{branch_id}/returns', (req) {
     req.requireCap('purchasing.orders.read');
-    final ids = InvViews.branchIds(req, db, req.param('branch_id'));
+    final ids = InvScope.branchIds(req, db, req.param('branch_id'));
     final supplierId = req.query['supplier_id'];
     return MockResponse.ok([
       for (final r in receipts.query(sort: '-received_at'))
@@ -1012,9 +1024,9 @@ void registerPurchasingMocks(MockServer server, MockDb db) {
   server.on('GET', '/purchasing/orgs/{org_id}/payment-terms', (req) {
     req.requireCap('purchasing.orders.read');
     org(req);
-    return MockResponse.ok(db['payment_terms'].query(
-      filters: {'org_id': req.param('org_id')},
-    ));
+    return MockResponse.ok(
+      db['payment_terms'].query(filters: {'org_id': req.param('org_id')}),
+    );
   });
 }
 

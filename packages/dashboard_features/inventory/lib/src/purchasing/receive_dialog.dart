@@ -229,10 +229,7 @@ class _ReceiveDialogState extends ConsumerState<ReceiveDialog> {
     final overOk =
         !payables ||
         over.isEmpty ||
-        (payables &&
-            canApprove &&
-            _acceptOver &&
-            _overNote.trim().isNotEmpty);
+        (payables && canApprove && _acceptOver && _overNote.trim().isNotEmpty);
     final canReceive = po != null && _payload(po).isNotEmpty && overOk;
 
     return DashSurface(
@@ -351,7 +348,8 @@ class _ReceiveFooter extends ConsumerWidget {
     for (final l in po.lines) {
       ordered += l.quantityOrdered;
       final typed = parseInputNumber(receiving[l.id] ?? '');
-      received += l.quantityReceived + (typed.isFinite && typed > 0 ? typed : 0);
+      received +=
+          l.quantityReceived + (typed.isFinite && typed > 0 ? typed : 0);
     }
     final left = ordered - received > 0 ? ordered - received : 0.0;
     return Column(

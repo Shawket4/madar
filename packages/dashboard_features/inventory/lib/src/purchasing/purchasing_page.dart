@@ -63,7 +63,8 @@ class _PurchasingPageState extends ConsumerState<PurchasingPage>
   void restoreRemembered(DashMemo m) {
     _view = m.enumOr('view', PurchasingView.values, PurchasingView.orders);
     final status = m.string('status');
-    _status = status != null &&
+    _status =
+        status != null &&
             (poStatuses.contains(status) || status == 'to_approve')
         ? status
         : allPoStatuses;
@@ -247,7 +248,8 @@ class _PurchasingPageState extends ConsumerState<PurchasingPage>
             label: t('inventory.purchasing.newOrder'),
             icon: 'plus-circle',
             // Under All branches the dialog asks where it is delivered.
-            onPressed: () => showPurchaseOrderDialog(context, branchId: branchId),
+            onPressed: () =>
+                showPurchaseOrderDialog(context, branchId: branchId),
           )
         else if (view == PurchasingView.suppliers && canCreateSupplier)
           DashButton(

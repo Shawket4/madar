@@ -96,7 +96,9 @@ class _ReturnDialogState extends ConsumerState<ReturnDialog> {
   void _setQty(GoodsReceiptLine l, String v) {
     final n = parseInputNumber(v);
     final max = returnableQty(l);
-    setState(() => _qty[l.id] = n.isFinite && n > max ? jsNumberString(max) : v);
+    setState(
+      () => _qty[l.id] = n.isFinite && n > max ? jsNumberString(max) : v,
+    );
   }
 
   Future<void> _submit({
@@ -216,10 +218,8 @@ class _ReturnDialogState extends ConsumerState<ReturnDialog> {
     final canSubmit =
         poBranch != null && delivery != null && picked.isNotEmpty && !_busy;
 
-    Widget field(String label, Widget child) => DashFormField<String>(
-      label: label,
-      builder: (context, _) => child,
-    );
+    Widget field(String label, Widget child) =>
+        DashFormField<String>(label: label, builder: (context, _) => child);
 
     String orderLabel(PurchaseOrder o) => [
       poReference(id: o.id, reference: o.reference),
@@ -282,7 +282,8 @@ class _ReturnDialogState extends ConsumerState<ReturnDialog> {
                   _receiptId = id;
                   _qty.clear();
                 }),
-                placeholder: deliveries.isEmpty && !(receipts?.isLoading ?? true)
+                placeholder:
+                    deliveries.isEmpty && !(receipts?.isLoading ?? true)
                     ? t('inventory.purchasing.returnNoDeliveries')
                     : t('inventory.purchasing.returnDelivery'),
                 semanticLabel: t('inventory.purchasing.returnDelivery'),

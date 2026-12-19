@@ -16,7 +16,8 @@ import 'package:dashboard_api/dashboard_api.dart'
         PurchaseOrderFull,
         RejectPurchaseOrderRequest,
         SendChannel,
-        SendPurchaseOrderRequest;
+        SendPurchaseOrderRequest,
+        SubmitPurchaseOrderRequest;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
@@ -140,27 +141,31 @@ class PoActions {
   /// the approval line goes to `to_approve` for someone who cannot approve.
   /// [cancelAlternativesNote] is the note the other quotes are cancelled with.
   Future<bool> submit(String id, {String? cancelAlternativesNote}) => _run(
-    () => ref.read(apiProvider).purchasing.submitPurchaseOrder(
-      id: id,
-      body: ref.read(poPayablesProvider)
-          ? SubmitPurchaseOrderRequest(
-              cancelAlternativesNote: cancelAlternativesNote,
-              explicitNulls: {
-                if (cancelAlternativesNote == null) 'cancel_alternatives_note',
-              },
-            )
-          : null,
-    ),
+    () => ref
+        .read(apiProvider)
+        .purchasing
+        .submitPurchaseOrder(
+          id: id,
+          body: SubmitPurchaseOrderRequest(
+            cancelAlternativesNote: cancelAlternativesNote,
+            explicitNulls: {
+              if (cancelAlternativesNote == null) 'cancel_alternatives_note',
+            },
+          ),
+        ),
     (po) => po.status == 'to_approve'
         ? _t('inventory.purchasing.sentForApproval')
         : _t('inventory.purchasing.orderPlaced'),
   );
 
   Future<bool> approve(String id) => _run(
-    () => ref.read(apiProvider).purchasing.approvePurchaseOrder(
-      id: id,
-      body: const ApprovePurchaseOrderRequest(),
-    ),
+    () => ref
+        .read(apiProvider)
+        .purchasing
+        .approvePurchaseOrder(
+          id: id,
+          body: const ApprovePurchaseOrderRequest(),
+        ),
     (_) => _t('inventory.purchasing.approvedOrdered'),
   );
 
@@ -175,10 +180,13 @@ class PoActions {
     );
     if (note == null) return false;
     return _run(
-      () => ref.read(apiProvider).purchasing.rejectPurchaseOrder(
-        id: id,
-        body: RejectPurchaseOrderRequest(note: note),
-      ),
+      () => ref
+          .read(apiProvider)
+          .purchasing
+          .rejectPurchaseOrder(
+            id: id,
+            body: RejectPurchaseOrderRequest(note: note),
+          ),
       (_) => _t('inventory.purchasing.sentBack'),
     );
   }
@@ -187,7 +195,10 @@ class PoActions {
   Future<bool> closeShort(String id, String orderRef) async {
     final reason = await showPoNoteDialog(
       context,
-      title: _t('inventory.purchasing.closeShortTitle', args: {'ref': orderRef}),
+      title: _t(
+        'inventory.purchasing.closeShortTitle',
+        args: {'ref': orderRef},
+      ),
       hint: _t('inventory.purchasing.closeShortHint'),
       label: _t('inventory.purchasing.reason'),
       confirmLabel: _t('inventory.purchasing.closeShort'),
@@ -195,10 +206,13 @@ class PoActions {
     );
     if (reason == null) return false;
     return _run(
-      () => ref.read(apiProvider).purchasing.closePurchaseOrderShort(
-        id: id,
-        body: ClosePurchaseOrderShortRequest(reason: reason),
-      ),
+      () => ref
+          .read(apiProvider)
+          .purchasing
+          .closePurchaseOrderShort(
+            id: id,
+            body: ClosePurchaseOrderShortRequest(reason: reason),
+          ),
       (_) => _t('common.done'),
     );
   }
@@ -216,7 +230,13 @@ class PoActions {
       );
       if (!ok) return false;
       return _run(
-        () => ref.read(apiProvider).purchasing.cancelPurchaseOrder(id: id),
+        () => ref
+            .read(apiProvider)
+            .purchasing
+            .cancelPurchaseOrder(
+              id: id,
+              body: const CancelPurchaseOrderRequest(),
+            ),
         (_) => t('common.done'),
       );
     }
@@ -230,13 +250,16 @@ class PoActions {
     );
     if (note == null) return false;
     return _run(
-      () => ref.read(apiProvider).purchasing.cancelPurchaseOrder(
-        id: id,
-        body: CancelPurchaseOrderRequest(
-          note: note.isEmpty ? null : note,
-          explicitNulls: {if (note.isEmpty) 'note'},
-        ),
-      ),
+      () => ref
+          .read(apiProvider)
+          .purchasing
+          .cancelPurchaseOrder(
+            id: id,
+            body: CancelPurchaseOrderRequest(
+              note: note.isEmpty ? null : note,
+              explicitNulls: {if (note.isEmpty) 'note'},
+            ),
+          ),
       (_) => t('common.done'),
     );
   }
@@ -251,7 +274,9 @@ class PoActions {
     final isOrder = po.status != 'draft' && po.status != 'to_approve';
     final reference = poReference(id: po.id, reference: po.reference);
     final title = t(
-      isOrder ? 'inventory.purchasing.poTitle' : 'inventory.purchasing.rfqTitle',
+      isOrder
+          ? 'inventory.purchasing.poTitle'
+          : 'inventory.purchasing.rfqTitle',
     );
     final message = t(
       isOrder
@@ -276,10 +301,7 @@ class PoActions {
           blocks: [
             PrintBlockTable(
               columns: [
-                PrintColumn(
-                  header: t('inventory.catalog.name'),
-                  width: 30,
-                ),
+                PrintColumn(header: t('inventory.catalog.name'), width: 30),
                 PrintColumn(
                   header: t('inventory.purchasing.qtyOrdered'),
                   width: 14,
@@ -325,13 +347,19 @@ class PoActions {
       return false;
     }
     return _run(
-      () => ref.read(apiProvider).purchasing.sendPurchaseOrder(
-        id: po.id,
-        body: SendPurchaseOrderRequest(
-          channel: whatsapp ? SendChannel.whatsapp : SendChannel.pdf,
-        ),
+      () => ref
+          .read(apiProvider)
+          .purchasing
+          .sendPurchaseOrder(
+            id: po.id,
+            body: SendPurchaseOrderRequest(
+              channel: whatsapp ? SendChannel.whatsapp : SendChannel.pdf,
+            ),
+          ),
+      (_) => t(
+        'inventory.purchasing.sentAt',
+        args: {'when': f.fmtDate(DateTime.now())},
       ),
-      (_) => t('inventory.purchasing.sentAt', args: {'when': f.fmtDate(DateTime.now())}),
     );
   }
 }

@@ -112,8 +112,7 @@ class _PriceLineDialogState extends ConsumerState<PriceLineDialog> {
   bool _valid(OrgIngredient? ing) {
     if (_supplierId == null || ing == null) return false;
     if (_unitValue.isEmpty || !_priceExact.isFinite) return false;
-    if (needsUnitsPer(ing, _unitValue) &&
-        !(parseInputNumber(_unitsPer) > 0)) {
+    if (needsUnitsPer(ing, _unitValue) && !(parseInputNumber(_unitsPer) > 0)) {
       return false;
     }
     if (_minQty.trim().isNotEmpty) {
@@ -148,8 +147,7 @@ class _PriceLineDialogState extends ConsumerState<PriceLineDialog> {
           if (_from == null && s.validFrom != null) 'valid_from',
           if (_to == null && s.validTo != null) 'valid_to',
           if (lead == null && s.leadDays != null) 'lead_days',
-          if (_orNull(_code) == null && s.supplierCode != null)
-            'supplier_code',
+          if (_orNull(_code) == null && s.supplierCode != null) 'supplier_code',
         };
         final fromIso = _from == null ? null : dateOnlyIso(_from!);
         final toIso = _to == null ? null : dateOnlyIso(_to!);

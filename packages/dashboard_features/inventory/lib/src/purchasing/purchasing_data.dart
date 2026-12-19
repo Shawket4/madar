@@ -15,7 +15,8 @@ import 'package:dashboard_api/dashboard_api.dart'
         PurchaseOrderFull,
         ReorderSuggestion;
 import 'package:dashboard_core/dashboard_core.dart';
-import 'package:dashboard_kit/dashboard_kit.dart' show DashTone, dashParseNumber;
+import 'package:dashboard_kit/dashboard_kit.dart'
+    show DashTone, dashParseNumber;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../shared/inventory_labels.dart' show poStatusTone;
@@ -112,7 +113,8 @@ String piastresToEgpFixed(num piastres) => (piastres / 100).toStringAsFixed(2);
 /// price lists, returns, send, close short, delivery notes) shows only then;
 /// without it the page is today's.
 final poPayablesProvider = Provider<bool>(
-  (ref) => ref.watch(orgModulesProvider.select((m) => m.has(OrgModule.payables))),
+  (ref) =>
+      ref.watch(orgModulesProvider.select((m) => m.has(OrgModule.payables))),
 );
 
 /// May this person approve orders over the approval line.
@@ -128,9 +130,10 @@ final poAlternativesProvider = FutureProvider.autoDispose
     .family<List<PurchaseOrder>, String>((ref, id) {
       ref.webCache();
       ref.watch(realtimeEpochProvider('/purchasing/orders/$id/alternatives'));
-      return ref.watch(apiProvider).purchasing.listPurchaseOrderAlternatives(
-        id: id,
-      );
+      return ref
+          .watch(apiProvider)
+          .purchasing
+          .listPurchaseOrderAlternatives(id: id);
     });
 
 /// A whole number of days, "1 day" / "5 days" (`days_one`, `days_other`).

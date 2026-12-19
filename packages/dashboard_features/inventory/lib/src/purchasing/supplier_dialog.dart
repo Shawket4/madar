@@ -7,11 +7,7 @@ library;
 import 'dart:convert';
 
 import 'package:dashboard_api/dashboard_api.dart'
-    show
-        CreateSupplierRequest,
-        PaymentTerm,
-        Supplier,
-        UpdateSupplierRequest;
+    show CreateSupplierRequest, PaymentTerm, Supplier, UpdateSupplierRequest;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
@@ -117,12 +113,12 @@ class _SupplierDialogState extends ConsumerState<SupplierDialog> {
       // Edit, payables on: only a field the person emptied is cleared.
       if (payables && _editing) ...{
         if (_orNull(_code) == null && seed!.code != null) 'code',
-        if (_orNull(_taxId) == null && seed.taxId != null) 'tax_id',
-        if (_orNull(_address) == null && seed.address != null) 'address',
-        if (lead == null && seed.leadDays != null) 'lead_days',
-        if (_orNull(_bank) == null && seed.bankDetails != null) 'bank_details',
-        if (_orNull(_notes) == null && seed.notes != null) 'notes',
-        if (_termId == null && seed.paymentTermId != null) 'payment_term_id',
+        if (_orNull(_taxId) == null && seed!.taxId != null) 'tax_id',
+        if (_orNull(_address) == null && seed!.address != null) 'address',
+        if (lead == null && seed!.leadDays != null) 'lead_days',
+        if (_orNull(_bank) == null && seed!.bankDetails != null) 'bank_details',
+        if (_orNull(_notes) == null && seed!.notes != null) 'notes',
+        if (_termId == null && seed!.paymentTermId != null) 'payment_term_id',
       },
     };
     // Edit sends only what changed among the new fields.
@@ -146,7 +142,8 @@ class _SupplierDialogState extends ConsumerState<SupplierDialog> {
                 : null,
             bankDetails: payables ? chg(_bank, seed!.bankDetails) : null,
             notes: payables ? chg(_notes, seed!.notes) : null,
-            paymentTermId: payables && _termId != null && _termId != seed!.paymentTermId
+            paymentTermId:
+                payables && _termId != null && _termId != seed!.paymentTermId
                 ? _termId
                 : null,
             explicitNulls: nulls,

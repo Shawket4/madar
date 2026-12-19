@@ -213,8 +213,14 @@ void main() {
           ),
         ),
       );
-      expect(textHas(h.t('inventory.purchasing.outcomeCredit')), findsOneWidget);
-      expect(textHas(h.t('inventory.purchasing.outcomeReplacement')), findsOneWidget);
+      expect(
+        textHas(h.t('inventory.purchasing.outcomeCredit')),
+        findsOneWidget,
+      );
+      expect(
+        textHas(h.t('inventory.purchasing.outcomeReplacement')),
+        findsOneWidget,
+      );
       // The seeded return predates outcomes.
       expect(textHas('—'), findsWidgets);
       expect(textHas('near expiry'), findsWidgets);

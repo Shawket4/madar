@@ -22,9 +22,8 @@ import 'package:rust_bridge_dashboard/rules.dart' as rules;
 /// Whether the org has the payables module on (every D2 purchasing screen
 /// and field shows only then).
 final payablesOnProvider = Provider<bool>(
-  (ref) => ref.watch(
-    orgModulesProvider.select((m) => m.has(OrgModule.payables)),
-  ),
+  (ref) =>
+      ref.watch(orgModulesProvider.select((m) => m.has(OrgModule.payables))),
 );
 
 /// `GET /purchasing/orgs/{org}/price-lines?include_inactive=true`: every
@@ -64,9 +63,7 @@ final purchaseReturnsProvider = FutureProvider.autoDispose
 final paymentTermsProvider = FutureProvider.autoDispose
     .family<List<PaymentTerm>, String>((ref, orgId) {
       ref.webCache();
-      ref.watch(
-        realtimeEpochProvider('/purchasing/orgs/$orgId/payment-terms'),
-      );
+      ref.watch(realtimeEpochProvider('/purchasing/orgs/$orgId/payment-terms'));
       return ref.watch(apiProvider).payables.listPaymentTerms(orgId: orgId);
     });
 
@@ -161,11 +158,10 @@ int returnTotal(GoodsReceipt r) =>
 
 /// The deliveries a return can come from: real receipts, not earlier
 /// returns, newest first.
-List<GoodsReceipt> deliveriesOf(List<GoodsReceipt>? receipts) =>
-    [
-      for (final r in receipts ?? const <GoodsReceipt>[])
-        if (!r.isReturn) r,
-    ]..sort((a, b) => b.receivedAt.compareTo(a.receivedAt));
+List<GoodsReceipt> deliveriesOf(List<GoodsReceipt>? receipts) => [
+  for (final r in receipts ?? const <GoodsReceipt>[])
+    if (!r.isReturn) r,
+]..sort((a, b) => b.receivedAt.compareTo(a.receivedAt));
 
 /// The order statuses a return can be filed against.
 const List<String> returnablePoStatuses = ['received', 'partially_received'];

@@ -256,22 +256,35 @@ void main() {
         'partly received order cannot be cancelled', () async {
       final b = backend();
       final draft = PurIds.po('po-1040');
-      final placed = await b.api.purchasing.submitPurchaseOrder(id: draft);
+      final placed = await b.api.purchasing.submitPurchaseOrder(
+        id: draft,
+        body: const SubmitPurchaseOrderRequest(),
+      );
       expect(placed.status, 'ordered');
       await expectLater(
-        b.api.purchasing.submitPurchaseOrder(id: draft),
+        b.api.purchasing.submitPurchaseOrder(
+          id: draft,
+          body: const SubmitPurchaseOrderRequest(),
+        ),
         refused(409, 'Only a draft purchase order can be placed (submitted).'),
       );
-      final cancelled = await b.api.purchasing.cancelPurchaseOrder(id: draft);
+      final cancelled = await b.api.purchasing.cancelPurchaseOrder(
+        id: draft,
+        body: const CancelPurchaseOrderRequest(),
+      );
       expect(cancelled.status, 'cancelled');
       await expectLater(
-        b.api.purchasing.cancelPurchaseOrder(id: PurIds.po('po-1041')),
+        b.api.purchasing.cancelPurchaseOrder(
+          id: PurIds.po('po-1041'),
+          body: const CancelPurchaseOrderRequest(),
+        ),
         refused(409, 'Cannot cancel a purchase order that has already'),
       );
       await expectLater(
-        backend(
-          Persona.limited,
-        ).api.purchasing.submitPurchaseOrder(id: PurIds.po('po-1041')),
+        backend(Persona.limited).api.purchasing.submitPurchaseOrder(
+          id: PurIds.po('po-1041'),
+          body: const SubmitPurchaseOrderRequest(),
+        ),
         refused(403, '(purchasing.orders.edit)'),
       );
     });

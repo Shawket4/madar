@@ -27,7 +27,11 @@ String returnOutcomeLabel(Translator t, bool? forCredit) => switch (forCredit) {
 };
 
 class ReturnsTab extends ConsumerStatefulWidget {
-  const ReturnsTab({required this.branchId, this.allBranches = false, super.key});
+  const ReturnsTab({
+    required this.branchId,
+    this.allBranches = false,
+    super.key,
+  });
 
   /// A branch, or the all-branches sentinel.
   final String branchId;
@@ -41,7 +45,10 @@ class _ReturnsTabState extends ConsumerState<ReturnsTab> {
   bool _exporting = false;
 
   String _items(GoodsReceipt r) => r.lines
-      .map((l) => '${l.ingredientName} ${ref.read(formatProvider).fmtNumber(l.quantity.abs())}')
+      .map(
+        (l) =>
+            '${l.ingredientName} ${ref.read(formatProvider).fmtNumber(l.quantity.abs())}',
+      )
       .join(', ');
 
   String _place(List<Branch> places, GoodsReceipt r) {
