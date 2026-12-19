@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 pub struct TransferLocation {
     #[serde(rename = "id")]
     pub id: uuid::Uuid,
-    /// `branch` | `warehouse`
+    /// `branch` | `warehouse` | `factory` (a factory only with `include_factories`)
     #[serde(rename = "kind")]
     pub kind: String,
     #[serde(rename = "name")]

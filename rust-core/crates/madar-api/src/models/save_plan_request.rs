@@ -28,6 +28,14 @@ pub struct SavePlanRequest {
     pub kitchen_chit_print: Option<Option<models::KitchenChitPrint>>,
     #[serde(rename = "plan")]
     pub plan: Box<models::BranchPlan>,
+    /// What a till shows after a close here. Absent keeps the branch's rule; an explicit `null` returns it to the business rule. Top level for the same reason as `kitchen_chit_print`.
+    #[serde(
+        rename = "till_close_report",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub till_close_report: Option<Option<models::TillCloseReport>>,
 }
 
 impl SavePlanRequest {
@@ -41,6 +49,7 @@ impl SavePlanRequest {
             expected_version,
             kitchen_chit_print: None,
             plan: Box::new(plan),
+            till_close_report: None,
         }
     }
 }

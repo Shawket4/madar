@@ -16,7 +16,7 @@ Method | HTTP request | Description
 [**list_purchase_orders**](PurchasingApi.md#list_purchase_orders) | **GET** /purchasing/branches/{branch_id}/orders | 
 [**list_suppliers**](PurchasingApi.md#list_suppliers) | **GET** /purchasing/orgs/{org_id}/suppliers | 
 [**receive_purchase_order**](PurchasingApi.md#receive_purchase_order) | **POST** /purchasing/orders/{id}/receive | 
-[**reorder_suggestions**](PurchasingApi.md#reorder_suggestions) | **GET** /purchasing/branches/{branch_id}/reorder-suggestions | Ingredients at/below their reorder point (par_min, else reorder_threshold), with the quantity to reach the order-up-to level (par_max), grouped by the ingredient's default supplier — the basis for one-click \"create PO\".
+[**reorder_suggestions**](PurchasingApi.md#reorder_suggestions) | **GET** /purchasing/branches/{branch_id}/reorder-suggestions | Ingredients at/below their reorder point (`par_min`), with the quantity to reach the order-up-to level (`par_max`) after what is already on order or on the way, rounded up to whole packs, grouped by location and the ingredient's default supplier: the basis for one-click \"create PO\". The nil UUID means every location the caller may read.
 [**submit_purchase_order**](PurchasingApi.md#submit_purchase_order) | **POST** /purchasing/orders/{id}/submit | Place a draft PO with the supplier: `draft → ordered`. Makes \"ordered, awaiting goods\" a distinct, queryable state (outstanding-orders views) vs a draft still being built. Receiving is still allowed directly from draft for workflows that don't formally place orders first.
 [**update_supplier**](PurchasingApi.md#update_supplier) | **PATCH** /purchasing/suppliers/{id} | 
 
@@ -372,15 +372,16 @@ Name | Type | Description  | Required | Notes
 
 ## reorder_suggestions
 
-> Vec<models::ReorderSuggestion> reorder_suggestions(branch_id)
-Ingredients at/below their reorder point (par_min, else reorder_threshold), with the quantity to reach the order-up-to level (par_max), grouped by the ingredient's default supplier — the basis for one-click \"create PO\".
+> Vec<models::ReorderSuggestion> reorder_suggestions(branch_id, include_covered)
+Ingredients at/below their reorder point (`par_min`), with the quantity to reach the order-up-to level (`par_max`) after what is already on order or on the way, rounded up to whole packs, grouped by location and the ingredient's default supplier: the basis for one-click \"create PO\". The nil UUID means every location the caller may read.
 
 ### Parameters
 
 
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
-**branch_id** | **uuid::Uuid** | Branch ID | [required] |
+**branch_id** | **uuid::Uuid** | Location ID, or the all-zeros UUID for every location the caller may read | [required] |
+**include_covered** | Option<**bool**> | Also return the items that are low on the shelf but already covered by what is on order or on the way, as `suggested_qty: 0, covered: true`. Default false: only items that still need ordering. |  |
 
 ### Return type
 

@@ -10,6 +10,7 @@ Name | Type | Description | Notes
 **is_active** | Option<**bool**> |  | [optional]
 **kitchen_chit_print** | Option<[**models::KitchenChitPrint**](KitchenChitPrint.md)> | When kitchen chits print (see [`Org`]); absent keeps it. Same path and permission as `serve_pick`. | [optional]
 **logo_url** | Option<**String**> | `null` clears the logo; absent leaves it unchanged. To set a new logo, use `PUT /orgs/{id}/logo` (multipart) instead — JSON updates only accept the clear-to-null case here. | [optional]
+**max_factories** | Option<**i32**> | Factories this org may have. `null` = unlimited; absent = unchanged. Super admin only, like `max_warehouses`. | [optional]
 **max_warehouses** | Option<**i32**> | Warehouses this org may have. `null` = unlimited; absent = unchanged. | [optional]
 **modules** | Option<**Vec<String>**> | `pos`, `dawam`: at least one (PS-2, SA-5). Super admin only, like the rest of this endpoint. | [optional]
 **name** | Option<**String**> |  | [optional]
@@ -23,6 +24,7 @@ Name | Type | Description | Notes
 **social_links** | Option<**serde_json::Value**> | Where else to find the shop. Validated against a closed list of platforms and `https` only — these are printed onto a customer's wallet pass, and a card that renders whatever was typed can be made to say anything. See `orgs::social`. | [optional]
 **tax_inclusive** | Option<**bool**> |  | [optional]
 **tax_rate** | Option<**f64**> |  | [optional]
+**till_close_report** | Option<[**models::TillCloseReport**](TillCloseReport.md)> | What a till shows after a close (see [`Org`]); absent keeps it. Same path and permission as `serve_pick`. | [optional]
 **timezone** | Option<**String**> | IANA timezone name (e.g. `Africa/Cairo`). Validated against the PostgreSQL timezone database. Branches inherit this when their own timezone is unset. | [optional]
 
 [[Back to Model list]](../README.md#documentation-for-models) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to README]](../README.md)

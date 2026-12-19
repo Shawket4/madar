@@ -7,6 +7,7 @@ Method | HTTP request | Description
 [**accept_transfer**](InventoryApi.md#accept_transfer) | **POST** /inventory/transfers/{id}/accept | 
 [**archive_catalog_item**](InventoryApi.md#archive_catalog_item) | **POST** /inventory/orgs/{org_id}/catalog/{id}/archive | Archive an ingredient: it leaves pickers, reorder suggestions and (once no branch holds stock) stock-count sheets. Nothing else changes: recipes that use it keep deducting and costing it, every till keeps it in its mirror, history keeps showing it, no movement is posted and no balance moves.
 [**cancel_stock_transfer**](InventoryApi.md#cancel_stock_transfer) | **POST** /inventory/transfers/{id}/cancel | 
+[**close_transfer**](InventoryApi.md#close_transfer) | **POST** /inventory/transfers/{id}/close | 
 [**create_catalog_item**](InventoryApi.md#create_catalog_item) | **POST** /inventory/orgs/{org_id}/catalog | 
 [**create_ingredient_category**](InventoryApi.md#create_ingredient_category) | **POST** /inventory/orgs/{org_id}/categories | 
 [**create_transfer**](InventoryApi.md#create_transfer) | **POST** /inventory/transfers | 
@@ -18,15 +19,19 @@ Method | HTTP request | Description
 [**get_catalog_item_usage**](InventoryApi.md#get_catalog_item_usage) | **GET** /inventory/orgs/{org_id}/catalog/{id}/usage | 
 [**get_inventory_settings**](InventoryApi.md#get_inventory_settings) | **GET** /inventory/orgs/{org_id}/settings | 
 [**get_transfer**](InventoryApi.md#get_transfer) | **GET** /inventory/transfers/{id} | 
+[**in_transit**](InventoryApi.md#in_transit) | **GET** /inventory/orgs/{org_id}/in-transit | Stock that has left a location and not yet arrived, line by line, oldest dispatch first.
+[**internal_charges**](InventoryApi.md#internal_charges) | **GET** /inventory/orgs/{org_id}/internal-charges | What each location charged each other under cost-plus pricing, for what was received in the range.
 [**list_branch_stock**](InventoryApi.md#list_branch_stock) | **GET** /inventory/branches/{branch_id}/stock | 
 [**list_catalog**](InventoryApi.md#list_catalog) | **GET** /inventory/orgs/{org_id}/catalog | 
 [**list_ingredient_categories**](InventoryApi.md#list_ingredient_categories) | **GET** /inventory/orgs/{org_id}/categories | 
 [**list_movements**](InventoryApi.md#list_movements) | **GET** /inventory/branches/{branch_id}/movements | 
+[**list_transfer_difference_reviews**](InventoryApi.md#list_transfer_difference_reviews) | **GET** /inventory/orgs/{org_id}/transfer-difference-reviews | 
 [**list_transfers**](InventoryApi.md#list_transfers) | **GET** /inventory/branches/{branch_id}/transfers | 
 [**list_waste**](InventoryApi.md#list_waste) | **GET** /inventory/branches/{branch_id}/waste | 
 [**receive_transfer**](InventoryApi.md#receive_transfer) | **POST** /inventory/transfers/{id}/receive | 
 [**record_waste**](InventoryApi.md#record_waste) | **POST** /inventory/waste | POST /inventory/waste — record waste at a branch (ingredient or menu item).
 [**replenishment**](InventoryApi.md#replenishment) | **GET** /inventory/warehouses/{warehouse_id}/replenishment | 
+[**resolve_transfer_difference**](InventoryApi.md#resolve_transfer_difference) | **POST** /inventory/transfer-lines/{line_id}/resolve | 
 [**set_par_levels**](InventoryApi.md#set_par_levels) | **PUT** /inventory/branches/{branch_id}/stock/{org_ingredient_id}/par | 
 [**transfer_differences**](InventoryApi.md#transfer_differences) | **GET** /inventory/orgs/{org_id}/transfer-differences | 
 [**transfer_locations**](InventoryApi.md#transfer_locations) | **GET** /inventory/orgs/{org_id}/transfer-locations | Every live location of the org, for the other side of a transfer. Someone who works at one shop still sends to, and requests from, the rest; `GET /branches` lists only where the caller works.
@@ -100,6 +105,35 @@ Name | Type | Description  | Required | Notes
 ## cancel_stock_transfer
 
 > models::StockTransfer cancel_stock_transfer(id, close_transfer_request)
+
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**id** | **uuid::Uuid** | Transfer ID | [required] |
+**close_transfer_request** | [**CloseTransferRequest**](CloseTransferRequest.md) |  | [required] |
+
+### Return type
+
+[**models::StockTransfer**](StockTransfer.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: application/json
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
+## close_transfer
+
+> models::StockTransfer close_transfer(id, close_transfer_request)
 
 
 ### Parameters
@@ -331,7 +365,7 @@ Name | Type | Description  | Required | Notes
 
 ## dispatch_transfer
 
-> models::StockTransfer dispatch_transfer(id)
+> models::StockTransfer dispatch_transfer(id, dispatch_transfer_request)
 
 
 ### Parameters
@@ -340,6 +374,7 @@ Name | Type | Description  | Required | Notes
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **id** | **uuid::Uuid** | Transfer ID | [required] |
+**dispatch_transfer_request** | Option<[**DispatchTransferRequest**](DispatchTransferRequest.md)> | Optional: what is actually sent, per line |  |
 
 ### Return type
 
@@ -351,7 +386,7 @@ Name | Type | Description  | Required | Notes
 
 ### HTTP request headers
 
-- **Content-Type**: Not defined
+- **Content-Type**: application/json
 - **Accept**: application/json
 
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
@@ -429,6 +464,64 @@ Name | Type | Description  | Required | Notes
 ### Return type
 
 [**models::StockTransfer**](StockTransfer.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
+## in_transit
+
+> models::InTransitReport in_transit(org_id)
+Stock that has left a location and not yet arrived, line by line, oldest dispatch first.
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**org_id** | **uuid::Uuid** | Organization ID | [required] |
+
+### Return type
+
+[**models::InTransitReport**](InTransitReport.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
+## internal_charges
+
+> Vec<models::InternalChargeRow> internal_charges(org_id, from, to)
+What each location charged each other under cost-plus pricing, for what was received in the range.
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**org_id** | **uuid::Uuid** | Organization ID | [required] |
+**from** | Option<**String**> | Received on or after (inclusive). |  |
+**to** | Option<**String**> | Received before (exclusive). |  |
+
+### Return type
+
+[**Vec<models::InternalChargeRow>**](InternalChargeRow.md)
 
 ### Authorization
 
@@ -549,6 +642,37 @@ Name | Type | Description  | Required | Notes
 ### Return type
 
 [**Vec<models::StockMovement>**](StockMovement.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
+## list_transfer_difference_reviews
+
+> Vec<models::TransferDifference> list_transfer_difference_reviews(org_id, state, from, to)
+
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**org_id** | **uuid::Uuid** | Organization ID | [required] |
+**state** | Option<**String**> | `open` | `resolved` | `all` (default). |  |
+**from** | Option<**String**> | Closed on or after (inclusive). |  |
+**to** | Option<**String**> | Closed before (exclusive). |  |
+
+### Return type
+
+[**Vec<models::TransferDifference>**](TransferDifference.md)
 
 ### Authorization
 
@@ -710,6 +834,35 @@ Name | Type | Description  | Required | Notes
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
 
+## resolve_transfer_difference
+
+> models::TransferDifference resolve_transfer_difference(line_id, resolve_difference_request)
+
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**line_id** | **uuid::Uuid** | Transfer line ID | [required] |
+**resolve_difference_request** | [**ResolveDifferenceRequest**](ResolveDifferenceRequest.md) |  | [required] |
+
+### Return type
+
+[**models::TransferDifference**](TransferDifference.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: application/json
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
 ## set_par_levels
 
 > models::BranchStockRow set_par_levels(branch_id, org_ingredient_id, set_par_request)
@@ -772,7 +925,7 @@ Name | Type | Description  | Required | Notes
 
 ## transfer_locations
 
-> Vec<models::TransferLocation> transfer_locations(org_id)
+> Vec<models::TransferLocation> transfer_locations(org_id, include_factories)
 Every live location of the org, for the other side of a transfer. Someone who works at one shop still sends to, and requests from, the rest; `GET /branches` lists only where the caller works.
 
 ### Parameters
@@ -781,6 +934,7 @@ Every live location of the org, for the other side of a transfer. Someone who wo
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **org_id** | **uuid::Uuid** | Organization ID | [required] |
+**include_factories** | Option<**bool**> | List factories too (Release D). Absent = false: an older dashboard reads every kind but `warehouse` as a selling branch, so it never sees a factory. |  |
 
 ### Return type
 

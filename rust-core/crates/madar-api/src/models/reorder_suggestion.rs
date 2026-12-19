@@ -11,9 +11,17 @@
 use crate::models;
 use serde::{Deserialize, Serialize};
 
-/// ReorderSuggestion : Reorder suggestions grouped by the ingredient's default supplier so the dashboard can raise one draft PO per supplier.
+/// ReorderSuggestion : Reorder suggestions grouped by location and the ingredient's default supplier so the dashboard can raise one draft PO per place and supplier.
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ReorderSuggestion {
+    /// The location (branch, warehouse or factory) the lines are for.
+    #[serde(rename = "branch_id")]
+    pub branch_id: uuid::Uuid,
+    /// `branch`, `warehouse` or `factory` (a factory is its own kind and buys like a warehouse, RELEASE-D §5.1b).
+    #[serde(rename = "branch_kind")]
+    pub branch_kind: String,
+    #[serde(rename = "branch_name")]
+    pub branch_name: String,
     #[serde(rename = "lines")]
     pub lines: Vec<models::ReorderLine>,
     #[serde(
@@ -33,9 +41,17 @@ pub struct ReorderSuggestion {
 }
 
 impl ReorderSuggestion {
-    /// Reorder suggestions grouped by the ingredient's default supplier so the dashboard can raise one draft PO per supplier.
-    pub fn new(lines: Vec<models::ReorderLine>) -> ReorderSuggestion {
+    /// Reorder suggestions grouped by location and the ingredient's default supplier so the dashboard can raise one draft PO per place and supplier.
+    pub fn new(
+        branch_id: uuid::Uuid,
+        branch_kind: String,
+        branch_name: String,
+        lines: Vec<models::ReorderLine>,
+    ) -> ReorderSuggestion {
         ReorderSuggestion {
+            branch_id,
+            branch_kind,
+            branch_name,
             lines,
             supplier_id: None,
             supplier_name: None,

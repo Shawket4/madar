@@ -15,12 +15,81 @@ use serde::{Deserialize, Serialize};
 pub struct UpdateInventorySettingsRequest {
     #[serde(rename = "stocktake_variance_threshold_pct")]
     pub stocktake_variance_threshold_pct: f64,
+    /// Absent keeps it, `null` clears it, a number (> 0, piastres) sets it.
+    #[serde(
+        rename = "transfer_approve_over",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub transfer_approve_over: Option<Option<i64>>,
+    #[serde(
+        rename = "transfer_difference_review",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub transfer_difference_review: Option<Option<bool>>,
+    /// Sets each listed location's markup override (`markup_bp: null` clears it). Locations not listed keep theirs.
+    #[serde(
+        rename = "transfer_location_markups",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub transfer_location_markups: Option<Option<Vec<models::LocationMarkupInput>>>,
+    /// Basis points, 0..=50000.
+    #[serde(
+        rename = "transfer_markup_bp",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub transfer_markup_bp: Option<Option<i32>>,
+    /// Hours, 1..=720.
+    #[serde(
+        rename = "transfer_overdue_hours",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub transfer_overdue_hours: Option<Option<i32>>,
+    #[serde(
+        rename = "transfer_partial_receive",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub transfer_partial_receive: Option<Option<bool>>,
+    #[serde(
+        rename = "transfer_pricing",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub transfer_pricing: Option<Option<models::TransferPricing>>,
+    /// Absent = unchanged (every field below).
+    #[serde(
+        rename = "transfer_rule",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub transfer_rule: Option<Option<models::TransferRule>>,
 }
 
 impl UpdateInventorySettingsRequest {
     pub fn new(stocktake_variance_threshold_pct: f64) -> UpdateInventorySettingsRequest {
         UpdateInventorySettingsRequest {
             stocktake_variance_threshold_pct,
+            transfer_approve_over: None,
+            transfer_difference_review: None,
+            transfer_location_markups: None,
+            transfer_markup_bp: None,
+            transfer_overdue_hours: None,
+            transfer_partial_receive: None,
+            transfer_pricing: None,
+            transfer_rule: None,
         }
     }
 }
