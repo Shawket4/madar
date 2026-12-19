@@ -18,6 +18,7 @@ import 'counts/counts_page.dart';
 import 'ingredients/ingredients_page.dart';
 import 'inv_settings/inventory_settings_page.dart';
 import 'payables/payables_page.dart';
+import 'payables/payables_prefetch.dart';
 import 'payables/reports/purchasing_reports_page.dart';
 import 'purchasing/purchasing_data.dart';
 import 'purchasing/purchasing_page.dart';
@@ -128,6 +129,7 @@ const List<DashRoute> inventoryRoutes = [
       Cap.purchasingStatementsRead,
     ],
     module: OrgModule.payables,
+    prefetch: prefetchPayables,
   ),
   DashRoute(
     path: '/reports/purchasing',
@@ -136,6 +138,7 @@ const List<DashRoute> inventoryRoutes = [
     titleFallback: 'Purchasing',
     caps: [Cap.purchasingOrdersRead, Cap.purchasingBillsRead],
     module: OrgModule.payables,
+    prefetch: prefetchPurchasingReports,
   ),
 ];
 

@@ -32,6 +32,7 @@ import 'brand_appearance/settings_shell.dart';
 import 'combo_settings/combo_settings_data.dart' show comboSettingsProvider;
 import 'accounting_settings/accounting_settings_page.dart';
 import 'purchasing_settings/purchasing_settings_page.dart';
+import 'purchasing_settings/purchasing_settings_prefetch.dart';
 import 'combo_settings/combo_settings_page.dart';
 import 'delivery/delivery_data.dart';
 import 'delivery/delivery_settings_page.dart';
@@ -200,6 +201,7 @@ const List<DashRoute> setupRoutes = [
     titleKey: 'nav.settingsPurchasing',
     titleFallback: 'Purchasing',
     module: OrgModule.payables,
+    prefetch: prefetchPurchasingSettings,
   ),
   // Release D3: the books' start and lock dates, account mapping and the
   // documents not posted. The page is the accounting area's.
@@ -264,8 +266,7 @@ Widget _whoServing(BuildContext c, GoRouterState s) =>
 Widget _printing(BuildContext c, GoRouterState s) =>
     _shell(s, const PrintingPage());
 
-Widget _tills(BuildContext c, GoRouterState s) =>
-    _shell(s, const TillsPage());
+Widget _tills(BuildContext c, GoRouterState s) => _shell(s, const TillsPage());
 
 Widget _kitchenStations(BuildContext c, GoRouterState s) =>
     _shell(s, const KitchenStationsPage());
