@@ -5,7 +5,7 @@
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **deal_rule_id** | **uuid::Uuid** |  | 
-**discount** | **i32** |  | 
+**discount** | **i64** |  | 
 **lines** | [**Vec<models::DealLineInput>**](DealLineInput.md) |  | 
 **name** | **String** |  | 
 **name_translations** | **serde_json::Value** |  | 

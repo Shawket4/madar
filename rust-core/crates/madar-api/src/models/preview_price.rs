@@ -15,16 +15,16 @@ use serde::{Deserialize, Serialize};
 pub struct PreviewPrice {
     /// Unit price of the item/size, piastres.
     #[serde(rename = "base")]
-    pub base: i32,
+    pub base: i64,
     #[serde(rename = "options")]
     pub options: Vec<models::PreviewOptionPrice>,
     /// (base + options) × quantity, piastres.
     #[serde(rename = "total")]
-    pub total: i32,
+    pub total: i64,
 }
 
 impl PreviewPrice {
-    pub fn new(base: i32, options: Vec<models::PreviewOptionPrice>, total: i32) -> PreviewPrice {
+    pub fn new(base: i64, options: Vec<models::PreviewOptionPrice>, total: i64) -> PreviewPrice {
         PreviewPrice {
             base,
             options,

@@ -17,21 +17,21 @@ pub struct QuotedCombo {
     pub parts: Vec<models::QuotedComboPart>,
     /// P per combo unit.
     #[serde(rename = "price")]
-    pub price: i32,
+    pub price: i64,
     /// À la carte value of one combo minus `unit_total` (may be ≤ 0).
     #[serde(rename = "saving_unit")]
-    pub saving_unit: i32,
+    pub saving_unit: i64,
     /// One combo with its surcharges and add-ons.
     #[serde(rename = "unit_total")]
-    pub unit_total: i32,
+    pub unit_total: i64,
 }
 
 impl QuotedCombo {
     pub fn new(
         parts: Vec<models::QuotedComboPart>,
-        price: i32,
-        saving_unit: i32,
-        unit_total: i32,
+        price: i64,
+        saving_unit: i64,
+        unit_total: i64,
     ) -> QuotedCombo {
         QuotedCombo {
             parts,
