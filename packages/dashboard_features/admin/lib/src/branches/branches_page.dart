@@ -461,7 +461,7 @@ class _NameCell extends ConsumerWidget {
             borderRadius: BorderRadius.circular(Radii.xs),
           ),
           child: DashIcon(
-            branch.kind == BranchKind.factory
+            branch.kind == BranchKind.factory_
                 ? 'factory'
                 : warehouse
                 ? 'warehouse'

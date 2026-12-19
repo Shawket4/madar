@@ -10,7 +10,7 @@ library;
 import 'dart:async';
 
 import 'package:app_update/app_update.dart';
-import 'package:dashboard_api/dashboard_api.dart' show Org;
+import 'package:dashboard_api/dashboard_api.dart' show BranchKind, Org;
 import 'package:dashboard_core/src/format/format.dart' show initials;
 import 'package:dashboard_core/src/format/tz.dart';
 import 'package:dashboard_core/src/i18n/i18n_providers.dart';
@@ -411,8 +411,8 @@ class DashBranchPicker extends ConsumerWidget {
             DashOption(
               value: b.id,
               label: b.name,
-              icon: b.kind == BranchKind.factory ? 'factory' : 'warehouse',
-              group: b.kind == BranchKind.factory
+              icon: b.kind == BranchKind.factory_ ? 'factory' : 'warehouse',
+              group: b.kind == BranchKind.factory_
                   ? t('scope.factories', defaultValue: 'Factories')
                   : t('scope.warehouses', defaultValue: 'Warehouses'),
             ),

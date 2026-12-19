@@ -136,11 +136,11 @@ class _BranchDialogState extends ConsumerState<BranchDialog> {
   bool get _editing => widget.branch != null;
   /// A warehouse or a factory: stock only, no till settings.
   bool get _warehouse =>
-      _kind == BranchKind.warehouse || _kind == BranchKind.factory;
+      _kind == BranchKind.warehouse || _kind == BranchKind.factory_;
 
   bool get _factoryModule =>
       ref.read(orgModulesProvider).has(OrgModule.factory) ||
-      _kind == BranchKind.factory;
+      _kind == BranchKind.factory_;
 
   @override
   void initState() {
@@ -642,7 +642,7 @@ class _BranchDialogState extends ConsumerState<BranchDialog> {
                 // Offered only when the org has the factory module.
                 if (_factoryModule)
                   DashOption(
-                    value: BranchKind.factory,
+                    value: BranchKind.factory_,
                     label: t('branches.kindFactory', defaultValue: 'Factory'),
                     icon: 'factory',
                   ),

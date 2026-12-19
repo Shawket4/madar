@@ -763,7 +763,7 @@ void main() {
     test('only a branch sells: a factory is not selling either', () async {
       final r = withWarehouse();
       r.db['branches'].update(wh, {'kind': 'factory'});
-      final b = (await r.c.read(branchesProvider.future)).firstWhere(
+      final b = (await r.c.read(branchesProvider.future))!.firstWhere(
         (x) => x.id == wh,
       );
       expect(isSelling(b), isFalse);
