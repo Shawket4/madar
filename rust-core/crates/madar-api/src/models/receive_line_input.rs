@@ -13,6 +13,14 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ReceiveLineInput {
+    /// Accept more than the line still waits for. Needs a note, Suppliers and payables, and someone who may approve purchase orders.
+    #[serde(
+        rename = "accept_over",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub accept_over: Option<Option<bool>>,
     /// Optional ACTUAL invoice total (piastres) for what this delivery brought, when it differs from the ordered price. Preferred over `unit_cost`. Drives weighted-average cost + the ledger; omitted (with `unit_cost`) ⟹ the ordered line total, pro rata to the quantity received.
     #[serde(
         rename = "line_cost",
@@ -38,6 +46,7 @@ pub struct ReceiveLineInput {
 impl ReceiveLineInput {
     pub fn new(line_id: uuid::Uuid, quantity_received: f64) -> ReceiveLineInput {
         ReceiveLineInput {
+            accept_over: None,
             line_cost: None,
             line_id,
             quantity_received,

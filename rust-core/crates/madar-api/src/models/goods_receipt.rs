@@ -15,6 +15,22 @@ use serde::{Deserialize, Serialize};
 pub struct GoodsReceipt {
     #[serde(rename = "branch_id")]
     pub branch_id: uuid::Uuid,
+    /// The supplier's delivery note number (D2).
+    #[serde(
+        rename = "delivery_note_ref",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub delivery_note_ref: Option<Option<String>>,
+    /// A return only: true = credit note due, false = replacement goods (D2).
+    #[serde(
+        rename = "for_credit",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub for_credit: Option<Option<bool>>,
     #[serde(rename = "id")]
     pub id: uuid::Uuid,
     /// true ⟹ a return to supplier (negative stock effect).
@@ -29,6 +45,22 @@ pub struct GoodsReceipt {
         skip_serializing_if = "Option::is_none"
     )]
     pub note: Option<Option<String>>,
+    /// A delivery above the ordered quantity: why it was accepted (D2).
+    #[serde(
+        rename = "over_note",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub over_note: Option<Option<String>>,
+    /// The purchase order's own reference (D2).
+    #[serde(
+        rename = "po_reference",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub po_reference: Option<Option<String>>,
     #[serde(
         rename = "purchase_order_id",
         default,
@@ -36,6 +68,14 @@ pub struct GoodsReceipt {
         skip_serializing_if = "Option::is_none"
     )]
     pub purchase_order_id: Option<Option<uuid::Uuid>>,
+    /// A return only: why the goods went back (D2).
+    #[serde(
+        rename = "reason",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub reason: Option<Option<String>>,
     #[serde(rename = "received_at")]
     pub received_at: String,
     #[serde(rename = "received_by")]
@@ -54,6 +94,14 @@ pub struct GoodsReceipt {
         skip_serializing_if = "Option::is_none"
     )]
     pub reference: Option<Option<String>>,
+    /// A return only: when the delivery it sends back was received (the earliest, when it spans several) (D2).
+    #[serde(
+        rename = "returned_from_received_at",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub returned_from_received_at: Option<Option<String>>,
     #[serde(
         rename = "supplier_id",
         default,
@@ -81,15 +129,21 @@ impl GoodsReceipt {
     ) -> GoodsReceipt {
         GoodsReceipt {
             branch_id,
+            delivery_note_ref: None,
+            for_credit: None,
             id,
             is_return,
             lines,
             note: None,
+            over_note: None,
+            po_reference: None,
             purchase_order_id: None,
+            reason: None,
             received_at,
             received_by,
             received_by_name: None,
             reference: None,
+            returned_from_received_at: None,
             supplier_id: None,
             supplier_name: None,
         }

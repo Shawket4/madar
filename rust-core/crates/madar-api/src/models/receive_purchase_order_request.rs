@@ -21,15 +21,33 @@ pub struct ReceivePurchaseOrderRequest {
         skip_serializing_if = "Option::is_none"
     )]
     pub client_ref: Option<Option<uuid::Uuid>>,
+    /// The supplier's delivery note number.
+    #[serde(
+        rename = "delivery_note_ref",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub delivery_note_ref: Option<Option<String>>,
     #[serde(rename = "lines")]
     pub lines: Vec<models::ReceiveLineInput>,
+    /// Why an over-delivery is accepted (required with `accept_over`).
+    #[serde(
+        rename = "over_note",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub over_note: Option<Option<String>>,
 }
 
 impl ReceivePurchaseOrderRequest {
     pub fn new(lines: Vec<models::ReceiveLineInput>) -> ReceivePurchaseOrderRequest {
         ReceivePurchaseOrderRequest {
             client_ref: None,
+            delivery_note_ref: None,
             lines,
+            over_note: None,
         }
     }
 }

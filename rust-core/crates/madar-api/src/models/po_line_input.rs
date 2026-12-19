@@ -23,6 +23,22 @@ pub struct PoLineInput {
     pub line_cost: Option<Option<i64>>,
     #[serde(rename = "org_ingredient_id")]
     pub org_ingredient_id: uuid::Uuid,
+    /// The price-list line the price came from. Needs Suppliers and payables.
+    #[serde(
+        rename = "price_line_id",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub price_line_id: Option<Option<uuid::Uuid>>,
+    /// `auto` (follows the price list) or `typed` (default). Needs Suppliers and payables.
+    #[serde(
+        rename = "price_source",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub price_source: Option<Option<models::LinePriceSource>>,
     #[serde(rename = "purchase_unit")]
     pub purchase_unit: String,
     #[serde(rename = "quantity_ordered")]
@@ -54,6 +70,8 @@ impl PoLineInput {
         PoLineInput {
             line_cost: None,
             org_ingredient_id,
+            price_line_id: None,
+            price_source: None,
             purchase_unit,
             quantity_ordered,
             unit_cost: None,
