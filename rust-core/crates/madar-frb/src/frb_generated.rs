@@ -24353,6 +24353,7 @@ const _: fn() = || {
         let _: i32 = TicketLineView.round_number;
         let _: String = TicketLineView.round_fired_at;
         let _: bool = TicketLineView.is_combo;
+        let _: Option<String> = TicketLineView.note;
     }
     {
         let TicketView = None::<crate::api::tickets::TicketView>.unwrap();
@@ -31377,6 +31378,7 @@ impl SseDecode for crate::api::tickets::TicketLineView {
         let mut var_roundNumber = <i32>::sse_decode(deserializer);
         let mut var_roundFiredAt = <String>::sse_decode(deserializer);
         let mut var_isCombo = <bool>::sse_decode(deserializer);
+        let mut var_note = <Option<String>>::sse_decode(deserializer);
         return crate::api::tickets::TicketLineView {
             id: var_id,
             menu_item_id: var_menuItemId,
@@ -31389,6 +31391,7 @@ impl SseDecode for crate::api::tickets::TicketLineView {
             round_number: var_roundNumber,
             round_fired_at: var_roundFiredAt,
             is_combo: var_isCombo,
+            note: var_note,
         };
     }
 }
@@ -39403,6 +39406,7 @@ impl flutter_rust_bridge::IntoDart for FrbWrapper<crate::api::tickets::TicketLin
             self.0.round_number.into_into_dart().into_dart(),
             self.0.round_fired_at.into_into_dart().into_dart(),
             self.0.is_combo.into_into_dart().into_dart(),
+            self.0.note.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -44563,6 +44567,7 @@ impl SseEncode for crate::api::tickets::TicketLineView {
         <i32>::sse_encode(self.round_number, serializer);
         <String>::sse_encode(self.round_fired_at, serializer);
         <bool>::sse_encode(self.is_combo, serializer);
+        <Option<String>>::sse_encode(self.note, serializer);
     }
 }
 
