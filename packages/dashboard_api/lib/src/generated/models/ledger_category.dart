@@ -15,18 +15,18 @@ final class LedgerCategory {
     return LedgerCategory._(value);
   }
 
-  static const bILL = LedgerCategory._('BILL');
-  static const dEBITNOTE = LedgerCategory._('DEBIT_NOTE');
-  static const oPENING = LedgerCategory._('OPENING');
-  static const pAYMENT = LedgerCategory._('PAYMENT');
-  static const pAYMENTREVERSAL = LedgerCategory._('PAYMENT_REVERSAL');
+  static const aPBILL = LedgerCategory._('AP_BILL');
+  static const aPDEBITNOTE = LedgerCategory._('AP_DEBIT_NOTE');
+  static const aPOPENING = LedgerCategory._('AP_OPENING');
+  static const aPPAYMENT = LedgerCategory._('AP_PAYMENT');
+  static const aPPAYMENTREVERSAL = LedgerCategory._('AP_PAYMENT_REVERSAL');
 
   static const List<LedgerCategory> values = [
-    bILL,
-    dEBITNOTE,
-    oPENING,
-    pAYMENT,
-    pAYMENTREVERSAL,
+    aPBILL,
+    aPDEBITNOTE,
+    aPOPENING,
+    aPPAYMENT,
+    aPPAYMENTREVERSAL,
   ];
 
   final String value;
