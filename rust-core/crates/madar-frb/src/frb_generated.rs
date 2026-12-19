@@ -23225,6 +23225,14 @@ const _: fn() = || {
         let _: Option<i32> = FloorTableStateView.covers;
     }
     {
+        let FlowLineView = None::<crate::api::order_flow::FlowLineView>.unwrap();
+        let _: i64 = FlowLineView.qty;
+        let _: String = FlowLineView.name;
+        let _: Option<String> = FlowLineView.size_label;
+        let _: Vec<String> = FlowLineView.details;
+        let _: Option<String> = FlowLineView.note;
+    }
+    {
         let FlowReceiptQr = None::<crate::api::order_flow::FlowReceiptQr>.unwrap();
         let _: String = FlowReceiptQr.caption;
         let _: String = FlowReceiptQr.url;
@@ -23265,6 +23273,8 @@ const _: fn() = || {
         let _: bool = FlowUnitView.needs_serve_pick;
         let _: Option<String> = FlowUnitView.charger_name;
         let _: Option<String> = FlowUnitView.items;
+        let _: Vec<crate::api::order_flow::FlowLineView> = FlowUnitView.lines;
+        let _: Option<String> = FlowUnitView.order_note;
     }
     {
         let FreshnessView = None::<crate::api::sync::FreshnessView>.unwrap();
@@ -26425,6 +26435,24 @@ impl SseDecode for crate::api::floor::FloorTableStateView {
     }
 }
 
+impl SseDecode for crate::api::order_flow::FlowLineView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_qty = <i64>::sse_decode(deserializer);
+        let mut var_name = <String>::sse_decode(deserializer);
+        let mut var_sizeLabel = <Option<String>>::sse_decode(deserializer);
+        let mut var_details = <Vec<String>>::sse_decode(deserializer);
+        let mut var_note = <Option<String>>::sse_decode(deserializer);
+        return crate::api::order_flow::FlowLineView {
+            qty: var_qty,
+            name: var_name,
+            size_label: var_sizeLabel,
+            details: var_details,
+            note: var_note,
+        };
+    }
+}
+
 impl SseDecode for crate::api::order_flow::FlowReceiptQr {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -26484,6 +26512,8 @@ impl SseDecode for crate::api::order_flow::FlowUnitView {
         let mut var_needsServePick = <bool>::sse_decode(deserializer);
         let mut var_chargerName = <Option<String>>::sse_decode(deserializer);
         let mut var_items = <Option<String>>::sse_decode(deserializer);
+        let mut var_lines = <Vec<crate::api::order_flow::FlowLineView>>::sse_decode(deserializer);
+        let mut var_orderNote = <Option<String>>::sse_decode(deserializer);
         return crate::api::order_flow::FlowUnitView {
             id: var_id,
             kind: var_kind,
@@ -26511,6 +26541,8 @@ impl SseDecode for crate::api::order_flow::FlowUnitView {
             needs_serve_pick: var_needsServePick,
             charger_name: var_chargerName,
             items: var_items,
+            lines: var_lines,
+            order_note: var_orderNote,
         };
     }
 }
@@ -27570,6 +27602,20 @@ impl SseDecode for Vec<crate::api::floor::FloorTableStateView> {
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
             ans_.push(<crate::api::floor::FloorTableStateView>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::order_flow::FlowLineView> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::order_flow::FlowLineView>::sse_decode(
                 deserializer,
             ));
         }
@@ -35988,6 +36034,30 @@ impl flutter_rust_bridge::IntoIntoDart<FrbWrapper<crate::api::floor::FloorTableS
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for FrbWrapper<crate::api::order_flow::FlowLineView> {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.0.qty.into_into_dart().into_dart(),
+            self.0.name.into_into_dart().into_dart(),
+            self.0.size_label.into_into_dart().into_dart(),
+            self.0.details.into_into_dart().into_dart(),
+            self.0.note.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for FrbWrapper<crate::api::order_flow::FlowLineView>
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<FrbWrapper<crate::api::order_flow::FlowLineView>>
+    for crate::api::order_flow::FlowLineView
+{
+    fn into_into_dart(self) -> FrbWrapper<crate::api::order_flow::FlowLineView> {
+        self.into()
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for FrbWrapper<crate::api::order_flow::FlowReceiptQr> {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -36062,6 +36132,8 @@ impl flutter_rust_bridge::IntoDart for FrbWrapper<crate::api::order_flow::FlowUn
             self.0.needs_serve_pick.into_into_dart().into_dart(),
             self.0.charger_name.into_into_dart().into_dart(),
             self.0.items.into_into_dart().into_dart(),
+            self.0.lines.into_into_dart().into_dart(),
+            self.0.order_note.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -41133,6 +41205,17 @@ impl SseEncode for crate::api::floor::FloorTableStateView {
     }
 }
 
+impl SseEncode for crate::api::order_flow::FlowLineView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i64>::sse_encode(self.qty, serializer);
+        <String>::sse_encode(self.name, serializer);
+        <Option<String>>::sse_encode(self.size_label, serializer);
+        <Vec<String>>::sse_encode(self.details, serializer);
+        <Option<String>>::sse_encode(self.note, serializer);
+    }
+}
+
 impl SseEncode for crate::api::order_flow::FlowReceiptQr {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -41181,6 +41264,8 @@ impl SseEncode for crate::api::order_flow::FlowUnitView {
         <bool>::sse_encode(self.needs_serve_pick, serializer);
         <Option<String>>::sse_encode(self.charger_name, serializer);
         <Option<String>>::sse_encode(self.items, serializer);
+        <Vec<crate::api::order_flow::FlowLineView>>::sse_encode(self.lines, serializer);
+        <Option<String>>::sse_encode(self.order_note, serializer);
     }
 }
 
@@ -41907,6 +41992,16 @@ impl SseEncode for Vec<crate::api::floor::FloorTableStateView> {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <crate::api::floor::FloorTableStateView>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::order_flow::FlowLineView> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::order_flow::FlowLineView>::sse_encode(item, serializer);
         }
     }
 }

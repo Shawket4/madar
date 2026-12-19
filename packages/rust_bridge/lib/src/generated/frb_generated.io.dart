@@ -498,6 +498,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   FloorTableStateView dco_decode_floor_table_state_view(dynamic raw);
 
   @protected
+  FlowLineView dco_decode_flow_line_view(dynamic raw);
+
+  @protected
   FlowReceiptQr dco_decode_flow_receipt_qr(dynamic raw);
 
   @protected
@@ -718,6 +721,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   List<FloorTableStateView> dco_decode_list_floor_table_state_view(dynamic raw);
+
+  @protected
+  List<FlowLineView> dco_decode_list_flow_line_view(dynamic raw);
 
   @protected
   List<FlowUnitView> dco_decode_list_flow_unit_view(dynamic raw);
@@ -2059,6 +2065,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  FlowLineView sse_decode_flow_line_view(SseDeserializer deserializer);
+
+  @protected
   FlowReceiptQr sse_decode_flow_receipt_qr(SseDeserializer deserializer);
 
   @protected
@@ -2357,6 +2366,11 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   List<FloorTableStateView> sse_decode_list_floor_table_state_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<FlowLineView> sse_decode_list_flow_line_view(
     SseDeserializer deserializer,
   );
 
@@ -4131,6 +4145,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  void sse_encode_flow_line_view(FlowLineView self, SseSerializer serializer);
+
+  @protected
   void sse_encode_flow_receipt_qr(FlowReceiptQr self, SseSerializer serializer);
 
   @protected
@@ -4502,6 +4519,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   @protected
   void sse_encode_list_floor_table_state_view(
     List<FloorTableStateView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_flow_line_view(
+    List<FlowLineView> self,
     SseSerializer serializer,
   );
 

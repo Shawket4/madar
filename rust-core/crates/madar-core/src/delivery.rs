@@ -194,7 +194,7 @@ fn cart_lines(cart: &serde_json::Value) -> Vec<crate::tickets::TicketLineView> {
         .unwrap_or_default()
 }
 
-fn project_line(l: &serde_json::Value) -> crate::tickets::TicketLineView {
+pub(crate) fn project_line(l: &serde_json::Value) -> crate::tickets::TicketLineView {
     let str_of = |k: &str| {
         l.get(k)
             .and_then(|v| v.as_str())
