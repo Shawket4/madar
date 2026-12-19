@@ -3611,6 +3611,7 @@ pub(crate) fn queued_ticket_view(
                 round_number: 1,
                 round_fired_at: event_at.to_string(),
                 is_combo: it.combo.as_ref().is_some_and(Option::is_some),
+                note: checkout::note_text(it.notes.clone().flatten().as_deref()),
             }
         })
         .collect();
