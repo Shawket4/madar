@@ -1,0 +1,29 @@
+/// The spreadsheet export the journal and the ledger share: `exportFile`
+/// with the web's toasts.
+library;
+
+import 'package:dashboard_core/dashboard_core.dart';
+import 'package:dashboard_kit/dashboard_kit.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+/// `exportFile(config)` with the web's toasts: nothing to export → "Nothing
+/// to export"; else "Gathering data…" that turns into "Exported N rows" or
+/// "Export failed".
+Future<void> accountingExportExcel(
+  BuildContext context,
+  WidgetRef ref,
+  ExcelConfig config,
+) async {
+  final t = ref.read(tProvider);
+  if (config.sheets.every((s) => s.size == 0)) {
+    DashToast.error(context, const ExportNothing().message(t));
+    return;
+  }
+  final toast = DashToast.loading(context, t('excel.generating'));
+  final outcome = await ref.read(exporterProvider).exportFile(config);
+  toast.update(
+    outcome is ExportDone ? DashToastKind.success : DashToastKind.error,
+    outcome.message(t),
+  );
+}
