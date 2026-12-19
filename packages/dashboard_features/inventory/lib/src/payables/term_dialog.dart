@@ -276,13 +276,9 @@ class _TermDialogState extends ConsumerState<TermDialog> {
                         ),
                     ],
                   ),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: Space.sm,
-                    children: [
-                      Expanded(
-                        flex: 2,
-                        child: DashSelectField<DueMode>(
+                  LayoutBuilder(
+                    builder: (context, box) {
+                      final mode = DashSelectField<DueMode>(
                           key: ValueKey('term-line-$i-mode'),
                           label: t('payables.terms.dueMode'),
                           options: [
@@ -295,10 +291,8 @@ class _TermDialogState extends ConsumerState<TermDialog> {
                           ],
                           value: l.mode,
                           onChanged: (v) => setState(() => l.mode = v),
-                        ),
-                      ),
-                      Expanded(
-                        child: l.mode == DueMode.dayOfNextMonth
+                        );
+                      final day = l.mode == DueMode.dayOfNextMonth
                             ? DashTextField(
                                 key: ValueKey('term-line-$i-day'),
                                 label: t('payables.terms.dayOfMonth'),
@@ -317,9 +311,25 @@ class _TermDialogState extends ConsumerState<TermDialog> {
                                 textDirection: TextDirection.ltr,
                                 keyboardType: TextInputType.number,
                                 onChanged: (v) => setState(() => l.days = v),
-                              ),
-                      ),
-                    ],
+                              );
+                      // Side by side only where both have room; the mode
+                      // picker never runs under the days field.
+                      if (box.maxWidth < 440) {
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          spacing: Space.sm,
+                          children: [mode, day],
+                        );
+                      }
+                      return Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: Space.sm,
+                        children: [
+                          Expanded(flex: 2, child: mode),
+                          SizedBox(width: 140, child: day),
+                        ],
+                      );
+                    },
                   ),
                 ],
               ),

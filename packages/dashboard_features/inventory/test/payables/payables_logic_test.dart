@@ -5,6 +5,8 @@
 import 'package:dashboard_api/dashboard_api.dart'
     show BillControl, MatchWarningPriceOff, PaymentMethod, PriceAgainst;
 import 'package:dashboard_core/dashboard_core.dart';
+import 'package:dashboard_inventory/src/payables/doc_form.dart'
+    show defaultBranchTag;
 import 'package:dashboard_inventory/src/payables/payables_logic.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -31,6 +33,20 @@ Translator _en() => Translator(
 );
 
 void main() {
+  test('branch tag default: scope branch, else first for a branch caller', () {
+    expect(
+      defaultBranchTag(orgWide: false, scopeBranchId: 'b2', branchIds: ['b1', 'b2']),
+      'b2',
+    );
+    expect(
+      defaultBranchTag(orgWide: false, scopeBranchId: null, branchIds: ['b1', 'b2']),
+      'b1',
+    );
+    expect(
+      defaultBranchTag(orgWide: true, scopeBranchId: null, branchIds: ['b1']),
+      isNull,
+    );
+  });
   _editorTests();
   const f = DashFormat();
 

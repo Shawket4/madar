@@ -47,6 +47,22 @@ class _DebitNoteDialogState extends ConsumerState<DebitNoteDialog> {
   String? _date;
   final List<DocLineDraft> _lines = [DocLineDraft()];
   bool _busy = false;
+  String? _refusal;
+  bool _branchPicked = false;
+
+  String? _branchId;
+
+  /// The branch tag in force: the person's pick, else the default for them.
+  String? _effBranch() {
+    if (_branchPicked) return _branchId;
+    return defaultBranchTag(
+      orgWide: isOrgWide(ref.read(authzProvider)),
+      scopeBranchId: ref.read(currentScopeProvider).branchId,
+      branchIds: [
+        for (final b in ref.read(activeBranchesProvider) ?? const []) b.id,
+      ],
+    );
+  }
 
   bool get _valid =>
       _supplierId != null &&
@@ -89,7 +105,7 @@ class _DebitNoteDialogState extends ConsumerState<DebitNoteDialog> {
         body: CreateSupplierDoc(
           kind: DocKind.debitNote,
           supplierId: _supplierId!,
-          branchId: widget.against?.branchId,
+          branchId: widget.against != null ? widget.against!.branchId : _effBranch(),
           appliesToDocId: _billId,
           docDate: date,
           lines: lines,
@@ -104,7 +120,10 @@ class _DebitNoteDialogState extends ConsumerState<DebitNoteDialog> {
       Navigator.of(context).pop(true);
     } on Object catch (e) {
       if (!mounted) return;
-      setState(() => _busy = false);
+      setState(() {
+        _busy = false;
+        _refusal = errorMessage(e, t);
+      });
       DashToast.error(context, errorMessage(e, t));
     }
   }
@@ -202,6 +221,21 @@ class _DebitNoteDialogState extends ConsumerState<DebitNoteDialog> {
               ),
             ],
           ),
+          if (!fixed)
+            DashSelectField<String?>(
+              key: const ValueKey('dn-branch'),
+              label: t('payables.field.branch'),
+              options: branchTagOptions(
+                t,
+                ref.watch(activeBranchesProvider) ?? const [],
+                orgWide: isOrgWide(ref.watch(authzProvider)),
+              ),
+              value: _effBranch(),
+              onChanged: (v) => setState(() {
+                _branchId = v;
+                _branchPicked = true;
+              }),
+            ),
           DocLinesEditor(
             lines: _lines,
             items: catalog.value ?? const [],
@@ -215,6 +249,7 @@ class _DebitNoteDialogState extends ConsumerState<DebitNoteDialog> {
             value: _note,
             onChanged: (v) => setState(() => _note = v),
           ),
+          DialogRefusal(_refusal),
           Container(
             padding: const EdgeInsets.symmetric(
               horizontal: Space.lg,
