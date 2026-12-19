@@ -264,7 +264,20 @@ void registerPurchasingMocks(MockServer server, MockDb db) {
     if (po['status'] != 'draft') {
       req.conflict('Only a draft purchase order can be placed (submitted).');
     }
-    orders.update(po['id']! as String, {'status': 'ordered'});
+    // Payables on and the total over the org's line: a person who cannot
+    // approve sends it up instead.
+    final line = (db['orgs'].find(po['org_id']! as String)?['po_approve_over']
+        as num?)?.toInt();
+    final up =
+        payablesOn(po) &&
+        line != null &&
+        totalOf(po) > line &&
+        !req.persona.can('purchasing.orders.approve');
+    orders.update(po['id']! as String, {
+      'status': up ? 'to_approve' : 'ordered',
+      'submitted_at': db.nowIso,
+      'submitted_by': req.persona.userId,
+    });
     return MockResponse.ok(InvViews.purchaseOrder(db, po));
   });
 
@@ -278,7 +291,10 @@ void registerPurchasingMocks(MockServer server, MockDb db) {
         'Reverse the received goods (return to supplier / stock adjustment) first.',
       );
     }
-    orders.update(po['id']! as String, {'status': 'cancelled'});
+    orders.update(po['id']! as String, {
+      'status': 'cancelled',
+      if (req.json['note'] != null) 'cancel_note': req.json['note'],
+    });
     return MockResponse.ok(InvViews.purchaseOrder(db, po));
   });
 
@@ -314,7 +330,10 @@ void registerPurchasingMocks(MockServer server, MockDb db) {
       }
       final ordered = (line['quantity_ordered']! as num).toDouble();
       final already = (line['quantity_received']! as num).toDouble();
-      if (already + qty > ordered + 1e-6) {
+      final acceptOver =
+          r['accept_over'] == true &&
+          ((req.json['over_note'] as String?)?.trim().isNotEmpty ?? false);
+      if (!acceptOver && already + qty > ordered + 1e-6) {
         final left = ordered - already;
         req.badRequest(
           'Cannot receive ${_rustNumber(qty)} — only '
@@ -435,6 +454,7 @@ void registerPurchasingMocks(MockServer server, MockDb db) {
         'supplier_name': po['supplier_name'],
         'reference': po['reference'],
         'note': null,
+        'delivery_note_ref': req.json['delivery_note_ref'],
         'is_return': false,
         'received_at': now,
         'received_by': req.persona.userId,
@@ -564,6 +584,157 @@ void registerPurchasingMocks(MockServer server, MockDb db) {
     }
     return MockResponse.ok(groups);
   });
+  // ── Release D2 (payables on): approval, send, close short, quotes ───────
+
+  bool payablesOn(MockRow po) =>
+      ((db['orgs'].find(po['org_id']! as String)?['modules'] as List?) ??
+              const [])
+          .contains('payables');
+
+  int totalOf(MockRow po) => lines
+      .where((l) => l['purchase_order_id'] == po['id'])
+      .fold<int>(0, (s, l) => s + (l['line_cost']! as num).toInt());
+
+  MockRow stamp(MockRow po, Map<String, Object?> patch) {
+    orders.update(po['id']! as String, patch);
+    return po;
+  }
+
+  server.on('PATCH', '/purchasing/orders/{id}', (req) {
+    req.requireCap('purchasing.orders.edit');
+    final po = order(req);
+    if (po['status'] != 'draft' && po['status'] != 'to_approve') {
+      req.conflict('Only a draft or an order waiting for approval can be edited.');
+    }
+    final body = req.json;
+    final patch = <String, Object?>{
+      for (final k in ['supplier_id', 'reference', 'supplier_ref', 'note', 'expected_at'])
+        if (body.containsKey(k)) k: body[k],
+      // Saving sends a waiting order back to draft.
+      'status': 'draft',
+      'submitted_at': null,
+      'submitted_by': null,
+    };
+    orders.update(po['id']! as String, patch);
+    final input = body['lines'];
+    if (input is List) {
+      for (final l in lines
+          .where((l) => l['purchase_order_id'] == po['id'])
+          .toList()) {
+        lines.delete(l['id']! as String);
+      }
+      for (final raw in input) {
+        final l = (raw as Map).cast<String, Object?>();
+        final ing = db[InvTables.ingredients].find(
+          l['org_ingredient_id']! as String,
+        );
+        final qty = (l['quantity_ordered']! as num).toDouble();
+        final cost = (l['line_cost'] as num?)?.toInt() ?? 0;
+        lines.insert({
+          'purchase_order_id': po['id'],
+          'org_ingredient_id': l['org_ingredient_id'],
+          'ingredient_name': ing?['name'],
+          'unit': ing?['unit'],
+          'purchase_unit': l['purchase_unit'],
+          'units_per_purchase_unit': 1.0,
+          'quantity_ordered': qty,
+          'quantity_received': 0.0,
+          'unit_cost': qty > 0 ? (cost / qty).round() : 0,
+          'unit_cost_exact': qty > 0 ? cost / qty : 0.0,
+          'line_cost': cost,
+          'price_source': l['price_source'] ?? 'typed',
+          'price_line_id': l['price_line_id'],
+        }, timestamps: false);
+      }
+    }
+    return MockResponse.ok(InvViews.purchaseOrderFull(db, po));
+  });
+
+  server.on('POST', '/purchasing/orders/{id}/approve', (req) {
+    req.requireCap('purchasing.orders.approve');
+    final po = order(req);
+    if (po['status'] != 'to_approve') {
+      req.conflict('This order is not waiting for approval.');
+    }
+    stamp(po, {
+      'status': 'ordered',
+      'approved_at': db.nowIso,
+      'approved_by': req.persona.userId,
+    });
+    return MockResponse.ok(InvViews.purchaseOrderFull(db, po));
+  });
+
+  server.on('POST', '/purchasing/orders/{id}/reject', (req) {
+    req.requireCap('purchasing.orders.approve');
+    final po = order(req);
+    final note = (req.json['note'] as String?)?.trim() ?? '';
+    if (note.isEmpty) req.badRequest('A note is required');
+    if (po['status'] != 'to_approve') {
+      req.conflict('This order is not waiting for approval.');
+    }
+    stamp(po, {
+      'status': 'draft',
+      'rejected_at': db.nowIso,
+      'rejected_by': req.persona.userId,
+      'reject_note': note,
+    });
+    return MockResponse.ok(InvViews.purchaseOrderFull(db, po));
+  });
+
+  server.on('POST', '/purchasing/orders/{id}/send', (req) {
+    req.requireCap('purchasing.orders.edit');
+    final po = order(req);
+    if (po['status'] == 'received' || po['status'] == 'cancelled') {
+      req.conflict('A received or cancelled order cannot be sent.');
+    }
+    stamp(po, {'sent_at': db.nowIso, 'sent_by': req.persona.userId});
+    return MockResponse.ok(InvViews.purchaseOrderFull(db, po));
+  });
+
+  server.on('POST', '/purchasing/orders/{id}/close-short', (req) {
+    req.requireCap('purchasing.orders.edit');
+    final po = order(req);
+    final reason = (req.json['reason'] as String?)?.trim() ?? '';
+    if (reason.isEmpty) req.badRequest('A reason is required');
+    if (po['status'] != 'partially_received') {
+      req.conflict('Only a partly received order can be closed short.');
+    }
+    stamp(po, {
+      'status': 'received',
+      'closed_short': true,
+      'closed_short_reason': reason,
+      'closed_short_at': db.nowIso,
+      'closed_short_by': req.persona.userId,
+    });
+    return MockResponse.ok(InvViews.purchaseOrderFull(db, po));
+  });
+
+  server.on('GET', '/purchasing/orders/{id}/alternatives', (req) {
+    req.requireCap('purchasing.orders.read');
+    final po = order(req);
+    final g = po['alternative_group_id'];
+    return MockResponse.ok([
+      for (final o in orders.where(
+        (o) => g != null ? o['alternative_group_id'] == g : o['id'] == po['id'],
+      ))
+        InvViews.purchaseOrder(db, o),
+    ]);
+  });
+
+  /// A price list is not seeded: the quote is "none" unless a test stores
+  /// `price_quotes` rows (`org_ingredient_id`, `price_exact`, ...).
+  server.on('GET', '/purchasing/orgs/{org_id}/price', (req) {
+    req.requireCap('purchasing.prices.read');
+    org(req);
+    final quotes = db.hasTable('price_quotes')
+        ? db['price_quotes'].where(
+            (q) => q['org_ingredient_id'] == req.query['org_ingredient_id'],
+          )
+        : const <MockRow>[];
+    if (quotes.isEmpty) return MockResponse.ok({'source': 'none'});
+    return MockResponse.ok({'source': 'price_list', ...quotes.first});
+  });
+
   // The last price paid per ingredient (`list_last_prices`): per ingredient
   // the asked supplier's lines first, then received (at the delivery's
   // invoiced price) before ordered before cancelled, then the newest; else

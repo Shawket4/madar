@@ -335,6 +335,15 @@ abstract final class InvViews {
 
   /// A `PurchaseOrder` with its supplier and branch names fresh.
   static MockRow purchaseOrder(MockDb db, MockRow po) => {
+    // Release D2 fields a plain order carries.
+    'closed_short': false,
+    'total': db[InvTables.poLines]
+        .where((l) => l['purchase_order_id'] == po['id'])
+        .fold<int>(0, (s, l) => s + (l['line_cost']! as num).toInt()),
+    'is_late':
+        (po['status'] == 'ordered' || po['status'] == 'partially_received') &&
+        po['expected_at'] != null &&
+        DateTime.parse(po['expected_at']! as String).isBefore(db.clock.now),
     ...po,
     'branch_name':
         InvScope.branchName(db, po['branch_id']! as String) ??
@@ -346,6 +355,12 @@ abstract final class InvViews {
   /// `PurchaseOrderFull`: the order and its lines.
   static MockRow purchaseOrderFull(MockDb db, MockRow po) => {
     ...purchaseOrder(db, po),
+    'approval_line': ((db['orgs'].find(po['org_id']! as String)?['modules']
+                as List?)
+            ?.contains('payables') ??
+        false)
+        ? db['orgs'].find(po['org_id']! as String)?['po_approve_over']
+        : null,
     'lines': db[InvTables.poLines].where(
       (l) => l['purchase_order_id'] == po['id'],
     ),
