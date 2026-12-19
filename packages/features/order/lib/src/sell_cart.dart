@@ -2428,9 +2428,12 @@ Future<void> editCartNote(
 }
 
 /// Print the WHOLE cart to the kitchen right now (short press): every line's
-/// chit, one after another, plus the cart-level kitchen note. An EXTRA copy
-/// for the kitchen — checkout/fire printing is unchanged, nothing is marked
-/// sent. On success, clears the cart-level note and every line's own note.
+/// chit, one after another, plus the cart-level kitchen note, and put it on
+/// the kitchen screens where the branch has them (from madar #21). What went
+/// is marked sent, so the automatic chits after the receipt leave it out and
+/// no line reaches the kitchen twice; a line added or changed afterwards
+/// still prints. On success, clears the cart-level note and every line's own
+/// note.
 Future<void> _printWholeCartToKitchen(
   BuildContext context,
   WidgetRef ref, {
@@ -2439,6 +2442,13 @@ Future<void> _printWholeCartToKitchen(
   String? ticketRef,
 }) async {
   final bridge = ref.read(bridgeProvider);
+  // The kitchen screen gets it too when the branch has one, printer or not.
+  var onScreen = false;
+  try {
+    onScreen = await bridge.kitchenSendCart(tableId: tableId);
+  } on Object {
+    onScreen = false;
+  }
   PrintState result;
   try {
     final chit = await buildCartKitchenChit(
@@ -2450,6 +2460,7 @@ Future<void> _printWholeCartToKitchen(
     );
     result = await printCartKitchenChit(ref.read(printerServiceProvider), chit);
     if (result == PrintState.printed) {
+      await bridge.cartMarkKitchenSent(tableId: tableId);
       await bridge.cartClearAllKitchenNotes(tableId: tableId);
       ref.invalidate(_cartKitchenNoteProvider);
       await ref.read(cartProvider(tableId).notifier).load();
@@ -2458,6 +2469,17 @@ Future<void> _printWholeCartToKitchen(
     result = PrintState.failed;
   }
   if (!context.mounted) return;
+  // On the kitchen screen with no printer here: that is a send, not a failure.
+  if (onScreen && result == PrintState.noPrinter) {
+    ref
+        .read(appToastProvider.notifier)
+        .show(
+          bridge.tr(key: 'printing.chit_on_screen'),
+          tone: ChipTone.success,
+          icon: 'printer',
+        );
+    return;
+  }
   sayChitPrint(ref.read(appToastProvider.notifier), bridge, result);
 }
 

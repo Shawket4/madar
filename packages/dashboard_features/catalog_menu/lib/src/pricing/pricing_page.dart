@@ -332,9 +332,12 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
         description: t('menu.pricing.pickBranchHint'),
       );
     } else {
-      // Both tabs' reads fire on mount, whichever tab shows (as the web's).
+      // The items read fires on mount, whichever tab shows; the flat add-on
+      // page only while it is the view (the web's `enabled: on && !byChoice`).
       ref.watch(menuCatalogProvider(_itemsKey(org)));
-      ref.watch(pricingAddonCatalogProvider(_addonsKey(org)));
+      if (_view == _PricingView.all) {
+        ref.watch(pricingAddonCatalogProvider(_addonsKey(org)));
+      }
       _addonOverrides(branchId);
       body = Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

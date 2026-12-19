@@ -2454,6 +2454,26 @@ impl MadarCore {
             // Idempotent on the line: a re-bump, or a bump of a line that is
             // gone, is a 204 on replay. The server has no 409 for a bump, so one
             // is a refusal like any other. 204 No Content — handled below.
+            // "Send to kitchen" on a counter cart (from madar #21): the server
+            // updates the cart's one ticket, so a re-sent op is harmless.
+            // Its time is re-based as a sale's is (correct-at-sync).
+            "send_cart_to_kitchen" => {
+                let mut request: serde_json::Value = match serde_json::from_str(&item.payload) {
+                    Ok(r) => r,
+                    Err(e) => return Err(SendOutcome::Dead(format!("payload: {e}"))),
+                };
+                if let Some(at) = request
+                    .get("sent_at")
+                    .and_then(|v| v.as_str())
+                    .and_then(|t| time_compat::rebase_text(t, delta))
+                {
+                    request["sent_at"] = serde_json::Value::String(at);
+                }
+                (
+                    serde_json::json!({ "op": "send_cart_to_kitchen", "teller_id": teller_id, "request": request }),
+                    Idem::Yes(&[]),
+                )
+            }
             "bump_kitchen" | "unbump_kitchen" => {
                 let cmd: kds::BumpCommand = match serde_json::from_str(&item.payload) {
                     Ok(c) => c,
@@ -4619,6 +4639,8 @@ fn projected_ticket_of(item: &store::OutboxItem) -> Option<String> {
         "open_ticket" => payload.pointer("/request/round_idempotency_key"),
         "ticket_add_round" => payload.get("round_id"),
         "create_order" => payload.pointer("/request/idempotency_key"),
+        // A cart sent ahead: its key names the ticket its sale takes over.
+        "send_cart_to_kitchen" => payload.get("cart_key"),
         _ => None,
     }?;
     kds::derive_kitchen_ticket_id(key.as_str()?)
@@ -13121,6 +13143,86 @@ impl MadarCore {
             .collect())
     }
 
+    /// The counter cart's "Send to kitchen" (from madar #21): puts the cart on
+    /// the kitchen screens before it is charged, where the branch has them
+    /// (`kds` / `both` and a registered screen: the server's rule for a
+    /// counter sale, review S3). Over the LAN at once, and to the server
+    /// through the queue (`send_cart_to_kitchen`), which reaches a screen on
+    /// another network and pushes a closed one. The ticket is keyed by the
+    /// cart's kitchen key, which the sale takes as its own: sending again
+    /// updates the ticket, and charging takes it over instead of adding a
+    /// second. `false` when nothing went (no kitchen screen here, a table's
+    /// cart, an empty cart, nothing a station takes).
+    ///
+    /// shortcut: counter carts only; a table's cart reaches the screen by its
+    /// fire, whose round key is its own. Upgrade if tables need an early send.
+    pub async fn kitchen_send_cart(&self, table_id: Option<String>) -> Result<bool, CoreError> {
+        if table_id.is_some() {
+            return Ok(false);
+        }
+        let branch = self.session_branch_id()?;
+        if !self.branch_has_kitchen_screen(&branch) {
+            return Ok(false);
+        }
+        let routing = self.projection_routing();
+        if !matches!(routing.mode.as_deref(), Some("kds") | Some("both")) {
+            return Ok(false);
+        }
+        let lines = cart::lines(&self.store, None)?;
+        if lines.is_empty() {
+            return Ok(false);
+        }
+        let key = cart::kitchen_key_or_new(&self.store, None)?.to_string();
+        let now = self.corrected_now().rfc3339();
+        let Some(mut t) = kds::build_fire_projection(&key, &lines, None, 1, now.clone(), &routing)
+        else {
+            return Ok(false);
+        };
+        t.source_type = "order".into();
+        let Some(request) = kds::cart_send_request(&branch, &key, &lines, None, &now) else {
+            return Ok(false);
+        };
+        // Each send is its own op; the server updates the cart's ticket.
+        let (user_id, clock_offset_ms) = self.outbox_meta();
+        let op_id = uuid::Uuid::new_v4().to_string();
+        self.store.enqueue(&store::NewOutboxOp {
+            id: op_id.clone(),
+            op_type: "send_cart_to_kitchen".into(),
+            idempotency_key: op_id,
+            payload: request.to_string(),
+            event_at: now,
+            depends_on_seq: None,
+            user_id,
+            clock_offset_ms,
+            till_id: None,
+            ..Default::default()
+        })?;
+        // What went: the automatic chits after the receipt leave these out.
+        cart::mark_kitchen_sent(&self.store, None)?;
+        self.watch_projection(&t.id);
+        // The board's copy only: the op stays this till's to send.
+        self.lan_publish("kitchen", "kitchen.fired", serde_json::to_string(&t)?, None)
+            .await;
+        self.send_in_background(Vec::new());
+        Ok(true)
+    }
+
+    /// The whole-cart kitchen chit printed (the paper half of "Send to
+    /// kitchen"): what it carried is sent, so the automatic chits after the
+    /// receipt leave it out (Release B; no line reaches the kitchen twice).
+    pub fn cart_mark_kitchen_sent(&self, table_id: Option<String>) -> Result<(), CoreError> {
+        cart::mark_kitchen_sent(&self.store, table_id.as_deref())
+    }
+
+    /// The cart's lines the kitchen has not had yet ([`cart::lines_unsent_to_kitchen`]):
+    /// what the automatic chits after a counter sale's receipt print.
+    pub fn cart_lines_unsent_to_kitchen(
+        &self,
+        table_id: Option<String>,
+    ) -> Result<Vec<cart::CartLineView>, CoreError> {
+        cart::lines_unsent_to_kitchen(&self.store, table_id.as_deref())
+    }
+
     /// Bump a kitchen line (mark it done at its station). OUTBOX-FIRST (Phase E §2):
     /// the bump is written to the durable replay queue, then drained immediately —
     /// online-direct when connected, queued through a network blip otherwise. A
@@ -18624,6 +18726,13 @@ mod lifecycle_tests {
             ),
             ("bump_kitchen", ser(&kds::BumpCommand { item_id: u(21) })),
             ("unbump_kitchen", ser(&kds::BumpCommand { item_id: u(21) })),
+            (
+                "send_cart_to_kitchen",
+                json(serde_json::json!({
+                    "branch_id": branch, "cart_key": u(22), "kitchen_ref": null, "sent_at": at,
+                    "lines": [{ "menu_item_id": u(23), "name": "Latte", "qty": 1, "size_label": null, "modifiers": [], "notes": null }]
+                })),
+            ),
             (
                 "swap_tables",
                 ser(&held::SwapCommand {

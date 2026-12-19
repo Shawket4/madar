@@ -3,7 +3,8 @@ import 'package:feature_checkout/src/receipt_printing.dart';
 import 'package:rust_bridge/rust_bridge.dart';
 
 /// What a counter sale's kitchen chits are built from, read BEFORE Charge
-/// clears the cart: the line views and the two cart-level notes.
+/// clears the cart: the line views the kitchen has not had yet and the two
+/// cart-level notes.
 class AutoChitCapture {
   const AutoChitCapture({
     required this.lines,
@@ -31,7 +32,10 @@ Future<AutoChitCapture?> captureAutoChitCart(
 }) async {
   try {
     if (bridge.kitchenChitOverride() == 'never') return null;
-    final lines = await bridge.cartLines(tableId: tableId);
+    // Only what the kitchen has not had: a cart already sent to the kitchen
+    // ("Send to kitchen", printed or on the screen) does not print the same
+    // chits again after the receipt; a line added or changed since does.
+    final lines = await bridge.cartLinesUnsentToKitchen(tableId: tableId);
     if (lines.isEmpty) return null;
     return AutoChitCapture(
       lines: lines,
