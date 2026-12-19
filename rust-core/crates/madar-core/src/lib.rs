@@ -10018,6 +10018,8 @@ impl MadarCore {
             branches_api::ListBranchesParams {
                 org_id,
                 include_warehouses: None,
+                // A till lists selling branches only: never a factory (Release D §5.1b).
+                include_factories: None,
                 kind: None,
             },
         ))
