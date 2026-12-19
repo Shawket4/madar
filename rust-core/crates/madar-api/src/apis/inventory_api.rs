@@ -40,6 +40,14 @@ pub struct CancelStockTransferParams {
     pub close_transfer_request: models::CloseTransferRequest,
 }
 
+/// struct for passing parameters to the method [`close_transfer`]
+#[derive(Clone, Debug)]
+pub struct CloseTransferParams {
+    /// Transfer ID
+    pub id: String,
+    pub close_transfer_request: models::CloseTransferRequest,
+}
+
 /// struct for passing parameters to the method [`create_catalog_item`]
 #[derive(Clone, Debug)]
 pub struct CreateCatalogItemParams {
@@ -103,6 +111,8 @@ pub struct DeleteIngredientCategoryParams {
 pub struct DispatchTransferParams {
     /// Transfer ID
     pub id: String,
+    /// Optional: what is actually sent, per line
+    pub dispatch_transfer_request: Option<models::DispatchTransferRequest>,
 }
 
 /// struct for passing parameters to the method [`get_catalog_item_usage`]
@@ -126,6 +136,24 @@ pub struct GetInventorySettingsParams {
 pub struct GetTransferParams {
     /// Transfer ID
     pub id: String,
+}
+
+/// struct for passing parameters to the method [`in_transit`]
+#[derive(Clone, Debug)]
+pub struct InTransitParams {
+    /// Organization ID
+    pub org_id: String,
+}
+
+/// struct for passing parameters to the method [`internal_charges`]
+#[derive(Clone, Debug)]
+pub struct InternalChargesParams {
+    /// Organization ID
+    pub org_id: String,
+    /// Received on or after (inclusive).
+    pub from: Option<String>,
+    /// Received before (exclusive).
+    pub to: Option<String>,
 }
 
 /// struct for passing parameters to the method [`list_branch_stock`]
@@ -164,6 +192,19 @@ pub struct ListMovementsParams {
     pub to: Option<String>,
     pub page: Option<i64>,
     pub per_page: Option<i64>,
+}
+
+/// struct for passing parameters to the method [`list_transfer_difference_reviews`]
+#[derive(Clone, Debug)]
+pub struct ListTransferDifferenceReviewsParams {
+    /// Organization ID
+    pub org_id: String,
+    /// `open` | `resolved` | `all` (default).
+    pub state: Option<String>,
+    /// Closed on or after (inclusive).
+    pub from: Option<String>,
+    /// Closed before (exclusive).
+    pub to: Option<String>,
 }
 
 /// struct for passing parameters to the method [`list_transfers`]
@@ -211,6 +252,14 @@ pub struct ReplenishmentParams {
     pub branch_id: String,
 }
 
+/// struct for passing parameters to the method [`resolve_transfer_difference`]
+#[derive(Clone, Debug)]
+pub struct ResolveTransferDifferenceParams {
+    /// Transfer line ID
+    pub line_id: String,
+    pub resolve_difference_request: models::ResolveDifferenceRequest,
+}
+
 /// struct for passing parameters to the method [`set_par_levels`]
 #[derive(Clone, Debug)]
 pub struct SetParLevelsParams {
@@ -237,6 +286,8 @@ pub struct TransferDifferencesParams {
 pub struct TransferLocationsParams {
     /// Organization ID
     pub org_id: String,
+    /// List factories too (Release D). Absent = false: an older dashboard reads every kind but `warehouse` as a selling branch, so it never sees a factory.
+    pub include_factories: Option<bool>,
 }
 
 /// struct for passing parameters to the method [`unarchive_catalog_item`]
@@ -314,6 +365,19 @@ pub enum ArchiveCatalogItemError {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum CancelStockTransferError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`close_transfer`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum CloseTransferError {
     Status400(models::ErrorBody),
     Status401(models::ErrorBody),
     Status403(models::ErrorBody),
@@ -466,6 +530,32 @@ pub enum GetTransferError {
     UnknownValue(serde_json::Value),
 }
 
+/// struct for typed errors of method [`in_transit`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum InTransitError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`internal_charges`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum InternalChargesError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
 /// struct for typed errors of method [`list_branch_stock`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -509,6 +599,19 @@ pub enum ListIngredientCategoriesError {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum ListMovementsError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`list_transfer_difference_reviews`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum ListTransferDifferenceReviewsError {
     Status400(models::ErrorBody),
     Status401(models::ErrorBody),
     Status403(models::ErrorBody),
@@ -574,6 +677,19 @@ pub enum RecordWasteError {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum ReplenishmentError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`resolve_transfer_difference`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum ResolveTransferDifferenceError {
     Status400(models::ErrorBody),
     Status401(models::ErrorBody),
     Status403(models::ErrorBody),
@@ -830,6 +946,56 @@ pub async fn cancel_stock_transfer(
     } else {
         let content = resp.text().await?;
         let entity: Option<CancelStockTransferError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn close_transfer(
+    configuration: &configuration::Configuration,
+    params: CloseTransferParams,
+) -> Result<models::StockTransfer, Error<CloseTransferError>> {
+    let uri_str = format!(
+        "{}/inventory/transfers/{id}/close",
+        configuration.base_path,
+        id = crate::apis::urlencode(params.id)
+    );
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::POST, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+    req_builder = req_builder.json(&params.close_transfer_request);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::StockTransfer`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::StockTransfer`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<CloseTransferError> = serde_json::from_str(&content).ok();
         Err(Error::ResponseError(ResponseContent {
             status,
             content,
@@ -1184,6 +1350,7 @@ pub async fn dispatch_transfer(
     if let Some(ref token) = configuration.bearer_access_token {
         req_builder = req_builder.bearer_auth(token.to_owned());
     };
+    req_builder = req_builder.json(&params.dispatch_transfer_request);
 
     let req = req_builder.build()?;
     let resp = configuration.client.execute(req).await?;
@@ -1348,6 +1515,106 @@ pub async fn get_transfer(
     } else {
         let content = resp.text().await?;
         let entity: Option<GetTransferError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn in_transit(
+    configuration: &configuration::Configuration,
+    params: InTransitParams,
+) -> Result<models::InTransitReport, Error<InTransitError>> {
+    let uri_str = format!(
+        "{}/inventory/orgs/{org_id}/in-transit",
+        configuration.base_path,
+        org_id = crate::apis::urlencode(params.org_id)
+    );
+    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::InTransitReport`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::InTransitReport`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<InTransitError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn internal_charges(
+    configuration: &configuration::Configuration,
+    params: InternalChargesParams,
+) -> Result<Vec<models::InternalChargeRow>, Error<InternalChargesError>> {
+    let uri_str = format!(
+        "{}/inventory/orgs/{org_id}/internal-charges",
+        configuration.base_path,
+        org_id = crate::apis::urlencode(params.org_id)
+    );
+    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
+
+    if let Some(ref param_value) = params.from {
+        req_builder = req_builder.query(&[("from", &param_value.to_string())]);
+    }
+    if let Some(ref param_value) = params.to {
+        req_builder = req_builder.query(&[("to", &param_value.to_string())]);
+    }
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::InternalChargeRow&gt;`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `Vec&lt;models::InternalChargeRow&gt;`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<InternalChargesError> = serde_json::from_str(&content).ok();
         Err(Error::ResponseError(ResponseContent {
             status,
             content,
@@ -1560,6 +1827,63 @@ pub async fn list_movements(
     } else {
         let content = resp.text().await?;
         let entity: Option<ListMovementsError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn list_transfer_difference_reviews(
+    configuration: &configuration::Configuration,
+    params: ListTransferDifferenceReviewsParams,
+) -> Result<Vec<models::TransferDifference>, Error<ListTransferDifferenceReviewsError>> {
+    let uri_str = format!(
+        "{}/inventory/orgs/{org_id}/transfer-difference-reviews",
+        configuration.base_path,
+        org_id = crate::apis::urlencode(params.org_id)
+    );
+    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
+
+    if let Some(ref param_value) = params.state {
+        req_builder = req_builder.query(&[("state", &param_value.to_string())]);
+    }
+    if let Some(ref param_value) = params.from {
+        req_builder = req_builder.query(&[("from", &param_value.to_string())]);
+    }
+    if let Some(ref param_value) = params.to {
+        req_builder = req_builder.query(&[("to", &param_value.to_string())]);
+    }
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::TransferDifference&gt;`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `Vec&lt;models::TransferDifference&gt;`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<ListTransferDifferenceReviewsError> =
+            serde_json::from_str(&content).ok();
         Err(Error::ResponseError(ResponseContent {
             status,
             content,
@@ -1824,6 +2148,56 @@ pub async fn replenishment(
     }
 }
 
+pub async fn resolve_transfer_difference(
+    configuration: &configuration::Configuration,
+    params: ResolveTransferDifferenceParams,
+) -> Result<models::TransferDifference, Error<ResolveTransferDifferenceError>> {
+    let uri_str = format!(
+        "{}/inventory/transfer-lines/{line_id}/resolve",
+        configuration.base_path,
+        line_id = crate::apis::urlencode(params.line_id)
+    );
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::POST, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+    req_builder = req_builder.json(&params.resolve_difference_request);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::TransferDifference`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::TransferDifference`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<ResolveTransferDifferenceError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
 pub async fn set_par_levels(
     configuration: &configuration::Configuration,
     params: SetParLevelsParams,
@@ -1937,6 +2311,9 @@ pub async fn transfer_locations(
     );
     let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
 
+    if let Some(ref param_value) = params.include_factories {
+        req_builder = req_builder.query(&[("include_factories", &param_value.to_string())]);
+    }
     if let Some(ref user_agent) = configuration.user_agent {
         req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
     }

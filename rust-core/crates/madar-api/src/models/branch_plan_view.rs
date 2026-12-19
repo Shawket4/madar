@@ -39,6 +39,9 @@ pub struct BranchPlanView {
     /// The business rule, to label \"Follow the business: ...\".
     #[serde(rename = "org_kitchen_chit_print")]
     pub org_kitchen_chit_print: models::KitchenChitPrint,
+    /// The business rule, to label \"Follow the business: ...\".
+    #[serde(rename = "org_till_close_report")]
+    pub org_till_close_report: models::TillCloseReport,
     #[serde(rename = "plan")]
     pub plan: Box<models::BranchPlan>,
     /// The branch's kitchen routing mode as stored now.
@@ -47,6 +50,17 @@ pub struct BranchPlanView {
     /// False until the plan is first saved. Until then it is assembled from the branch's existing stations, printers and registered devices.
     #[serde(rename = "saved")]
     pub saved: bool,
+    /// This branch's own rule for what a till shows after a close (`show` | `hide`); null follows the business.
+    #[serde(
+        rename = "till_close_report",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub till_close_report: Option<Option<models::TillCloseReport>>,
+    /// What this branch's tills use: the override, else the business rule.
+    #[serde(rename = "till_close_report_effective")]
+    pub till_close_report_effective: models::TillCloseReport,
     /// Bumped by every save; send it back as `expected_version`.
     #[serde(rename = "version")]
     pub version: i32,
@@ -61,9 +75,11 @@ impl BranchPlanView {
         kitchen_chit_print_effective: models::KitchenChitPrint,
         open_items: Vec<models::SectionCount>,
         org_kitchen_chit_print: models::KitchenChitPrint,
+        org_till_close_report: models::TillCloseReport,
         plan: models::BranchPlan,
         routing_mode: String,
         saved: bool,
+        till_close_report_effective: models::TillCloseReport,
         version: i32,
     ) -> BranchPlanView {
         BranchPlanView {
@@ -75,9 +91,12 @@ impl BranchPlanView {
             kitchen_chit_print_effective,
             open_items,
             org_kitchen_chit_print,
+            org_till_close_report,
             plan: Box::new(plan),
             routing_mode,
             saved,
+            till_close_report: None,
+            till_close_report_effective,
             version,
         }
     }

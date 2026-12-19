@@ -35,6 +35,8 @@ class Branch {
     this.standardFloat,
     this.taxInclusive,
     this.taxRate,
+    this.tillCloseReport,
+    this.tillCloseReportEffective,
     required this.timezone,
     this.timezoneOwn,
     required this.updatedAt,
@@ -111,6 +113,16 @@ class Branch {
     standardFloat: decIntN(json['standard_float'], 'Branch.standard_float'),
     taxInclusive: decBoolN(json['tax_inclusive'], 'Branch.tax_inclusive'),
     taxRate: decDoubleN(json['tax_rate'], 'Branch.tax_rate'),
+    tillCloseReport: decEnumN(
+      json['till_close_report'],
+      'Branch.till_close_report',
+      TillCloseReport.fromJson,
+    ),
+    tillCloseReportEffective: decEnumN(
+      json['till_close_report_effective'],
+      'Branch.till_close_report_effective',
+      TillCloseReport.fromJson,
+    ),
     timezone: decString(json['timezone'], 'Branch.timezone'),
     timezoneOwn: decStringN(json['timezone_own'], 'Branch.timezone_own'),
     updatedAt: decDateTime(json['updated_at'], 'Branch.updated_at'),
@@ -132,7 +144,8 @@ class Branch {
 
   final bool isActive;
 
-  /// `branch` sells; `warehouse` only holds stock (WAREHOUSE_DESIGN.md).
+  /// `branch` sells; `warehouse` only holds stock (WAREHOUSE_DESIGN.md); `factory`
+  /// holds stock and makes goods. Neither sells.
   final BranchKind kind;
 
   /// WGS-84 latitude for geofenced branch resolution.
@@ -212,6 +225,12 @@ class Branch {
   /// no tax says so with an explicit `0`.
   final double? taxRate;
 
+  final TillCloseReport? tillCloseReport;
+
+  /// The rule that applies here: the branch's own, else the
+  /// organisation's. Additive.
+  final TillCloseReport? tillCloseReportEffective;
+
   /// Effective IANA timezone name for this branch, resolved as
   /// `branch.timezone → org.timezone → Africa/Cairo`. Always present;
   /// clients should format all of this branch's timestamps in this zone.
@@ -290,6 +309,11 @@ class Branch {
       'tax_inclusive': taxInclusive,
     if (taxRate != null || explicitNulls.contains('tax_rate'))
       'tax_rate': taxRate,
+    if (tillCloseReport != null || explicitNulls.contains('till_close_report'))
+      'till_close_report': tillCloseReport?.toJson(),
+    if (tillCloseReportEffective != null ||
+        explicitNulls.contains('till_close_report_effective'))
+      'till_close_report_effective': tillCloseReportEffective?.toJson(),
     'timezone': timezone,
     if (timezoneOwn != null || explicitNulls.contains('timezone_own'))
       'timezone_own': timezoneOwn,

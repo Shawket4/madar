@@ -8,6 +8,8 @@ import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:dashboard_inventory/src/transfers/dispatch_dialog.dart';
+
 import 'support.dart';
 
 /// The step buttons the drawer offers, in order.
@@ -286,15 +288,9 @@ void main() {
     final h = await pumpTransfers(tester, server: s.server, db: s.db);
     await openRow(h, 'TR-7');
     await h.tap(inDrawer(byKey('transfer-step-dispatch')));
-    expect(find.text('Send TR-7?'), findsOneWidget);
-    expect(
-      find.text(
-        "The stock leaves Maadi now and is in transit until it's received.",
-      ),
-      findsOneWidget,
-    );
+    expect(find.byType(DispatchDialog), findsOneWidget);
     final lists = h.server.callsTo(listRoute).length;
-    await h.tap(find.text('Send now').last);
+    await h.tap(find.byKey(const ValueKey('dispatch-submit')));
     expect(
       h.server.callsTo(stepRoute('dispatch')).single.path,
       '/inventory/transfers/${doc(s.db, 't7')['id']}/dispatch',
@@ -318,7 +314,7 @@ void main() {
     final h = await pumpTransfers(tester, server: s.server, db: s.db);
     await openRow(h, 'TR-7');
     await h.tap(inDrawer(byKey('transfer-step-dispatch')));
-    await h.tap(find.text('Send now').last);
+    await h.tap(find.byKey(const ValueKey('dispatch-submit')));
     await h.expectToast(
       h.refusalWords(
         MockResponse.conflict(
@@ -337,7 +333,7 @@ void main() {
     await h.tap(inPage(find.text('Draft')));
     await openRow(h, 'TR-7');
     await h.tap(inDrawer(byKey('transfer-step-dispatch')));
-    await h.tap(find.text('Send now').last);
+    await h.tap(find.byKey(const ValueKey('dispatch-submit')));
     await h.expectToast('Transfer sent');
     expect(drawer, findsOneWidget);
     expect(inDrawer(find.text('TR-7')), findsOneWidget);
@@ -593,7 +589,7 @@ void main() {
     final boom = MockResponse.error(500, 'Database unavailable');
     s.server.fail('POST', stepRoute('dispatch'), boom);
     final lists = h.server.callsTo(listRoute).length;
-    await h.tap(find.text('Send now').last);
+    await h.tap(find.byKey(const ValueKey('dispatch-submit')));
     await h.expectToast(h.refusalWords(boom));
     expect(h.server.callsTo(listRoute), hasLength(lists));
     expect(_step(tester, 'dispatch').loading, isFalse);
@@ -605,7 +601,7 @@ void main() {
     await openRow(h, 'TR-7');
     final gate = s.server.hold('POST', stepRoute('dispatch'));
     await h.tap(inDrawer(byKey('transfer-step-dispatch')));
-    await h.tap(find.text('Send now').last);
+    await h.tap(find.byKey(const ValueKey('dispatch-submit')));
     expect(_step(tester, 'cancel').onPressed, isNull);
     expect(_step(tester, 'edit').onPressed, isNull);
     expect(_step(tester, 'dispatch').loading, isTrue);

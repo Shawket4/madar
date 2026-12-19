@@ -42,7 +42,7 @@ pub struct Branch {
     pub id: uuid::Uuid,
     #[serde(rename = "is_active")]
     pub is_active: bool,
-    /// `branch` sells; `warehouse` only holds stock (WAREHOUSE_DESIGN.md).
+    /// `branch` sells; `warehouse` only holds stock (WAREHOUSE_DESIGN.md); `factory` holds stock and makes goods. Neither sells.
     #[serde(rename = "kind")]
     pub kind: models::BranchKind,
     /// WGS-84 latitude for geofenced branch resolution.
@@ -194,6 +194,20 @@ pub struct Branch {
         skip_serializing_if = "Option::is_none"
     )]
     pub tax_rate: Option<Option<f64>>,
+    /// This branch's own rule for what the till shows after a close. `null` inherits the organisation's (`Org::till_close_report`). Additive.
+    #[serde(
+        rename = "till_close_report",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub till_close_report: Option<Option<models::TillCloseReport>>,
+    /// The rule that applies here: the branch's own, else the organisation's. Additive.
+    #[serde(
+        rename = "till_close_report_effective",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub till_close_report_effective: Option<models::TillCloseReport>,
     /// Effective IANA timezone name for this branch, resolved as `branch.timezone → org.timezone → Africa/Cairo`. Always present; clients should format all of this branch's timestamps in this zone.
     #[serde(rename = "timezone")]
     pub timezone: String,
@@ -252,6 +266,8 @@ impl Branch {
             standard_float: None,
             tax_inclusive: None,
             tax_rate: None,
+            till_close_report: None,
+            till_close_report_effective: None,
             timezone,
             timezone_own: None,
             updated_at,

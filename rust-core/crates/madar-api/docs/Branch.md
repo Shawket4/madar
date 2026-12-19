@@ -10,7 +10,7 @@ Name | Type | Description | Notes
 **geo_radius_meters** | Option<**i32**> | Radius in meters within which this branch is considered a match. Defaults to 200. | [optional]
 **id** | **uuid::Uuid** |  | 
 **is_active** | **bool** |  | 
-**kind** | [**models::BranchKind**](BranchKind.md) | `branch` sells; `warehouse` only holds stock (WAREHOUSE_DESIGN.md). | 
+**kind** | [**models::BranchKind**](BranchKind.md) | `branch` sells; `warehouse` only holds stock (WAREHOUSE_DESIGN.md); `factory` holds stock and makes goods. Neither sells. | 
 **latitude** | Option<**f64**> | WGS-84 latitude for geofenced branch resolution. | [optional]
 **longitude** | Option<**f64**> | WGS-84 longitude for geofenced branch resolution. | [optional]
 **name** | **String** |  | 
@@ -34,6 +34,8 @@ Name | Type | Description | Notes
 **standard_float** | Option<**u64**> | The drawer's standard opening float in minor units; drives the till report's `standard_float` / `suggested_safe_drop`. `null` = none set. | [optional]
 **tax_inclusive** | Option<**bool**> |  | [optional]
 **tax_rate** | Option<**f64**> | Tax policy OVERRIDES. `null` means inherit the organisation's setting — which is not the same as `0`. An org that changes its rate still moves every branch that never asked to differ; a branch that genuinely charges no tax says so with an explicit `0`. | [optional]
+**till_close_report** | Option<[**models::TillCloseReport**](TillCloseReport.md)> | This branch's own rule for what the till shows after a close. `null` inherits the organisation's (`Org::till_close_report`). Additive. | [optional]
+**till_close_report_effective** | Option<[**models::TillCloseReport**](TillCloseReport.md)> | The rule that applies here: the branch's own, else the organisation's. Additive. | [optional]
 **timezone** | **String** | Effective IANA timezone name for this branch, resolved as `branch.timezone → org.timezone → Africa/Cairo`. Always present; clients should format all of this branch's timestamps in this zone. | 
 **timezone_own** | Option<**String**> | The branch's OWN zone: `null` when it follows the organisation's (then `timezone` is the org's). `timezone` alone cannot say which, so an editor that sent it back pinned the org's zone on an inheriting branch (sweep FDASH-U7). Added in the 2026-12 release: older servers omit it. | [optional]
 **updated_at** | **String** |  | 

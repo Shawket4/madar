@@ -35,7 +35,6 @@
     "TILL_BOUND_TO_OTHER_DEVICE": "a till opening from a device bound to another",
     "TILL_ENTITY_REMOVED": "an old till's legacy shift routes",
     "TOO_MANY_HASHES": "the till's asset cache top-up",
-    "MODULE_OFF": "a till-only route; the till words it (madar-core)",
     "NO_TILL_SESSION": "a till-only route; the till words it (madar-core)",
     "TILL_ONLY": "a till-only route; the till words it (madar-core)",
     "ACCOUNT_NOT_ACTIVE": "the staff (Dawam) app's sign-in and presence; that app words it",

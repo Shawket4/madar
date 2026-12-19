@@ -2,47 +2,141 @@
 // ignore_for_file: type=lint
 part of '../models.dart';
 
-/// One ingredient to reorder, with the quantity needed to reach its order-up-to
-/// level (par_max, else the reorder point).
+/// One ingredient to reorder at one location, netted against what is already
+/// on order or on the way and rounded up to whole packs.
 @immutable
 class ReorderLine {
   const ReorderLine({
+    required this.branchId,
+    required this.branchName,
+    required this.covered,
+    required this.inTransit,
     required this.ingredientName,
     required this.onHand,
+    required this.onOrder,
+    required this.onOrderDraft,
+    required this.openOrders,
     required this.orgIngredientId,
+    this.packSize,
+    this.packUnit,
+    this.parMax,
+    required this.parMin,
+    this.suggestedPacks,
     required this.suggestedQty,
     required this.unit,
+    this.explicitNulls = const {},
   });
 
   factory ReorderLine.fromJson(Map<String, Object?> json) => ReorderLine(
+    branchId: decString(json['branch_id'], 'ReorderLine.branch_id'),
+    branchName: decString(json['branch_name'], 'ReorderLine.branch_name'),
+    covered: decBool(json['covered'], 'ReorderLine.covered'),
+    inTransit: decDouble(json['in_transit'], 'ReorderLine.in_transit'),
     ingredientName: decString(
       json['ingredient_name'],
       'ReorderLine.ingredient_name',
     ),
     onHand: decDouble(json['on_hand'], 'ReorderLine.on_hand'),
+    onOrder: decDouble(json['on_order'], 'ReorderLine.on_order'),
+    onOrderDraft: decDouble(
+      json['on_order_draft'],
+      'ReorderLine.on_order_draft',
+    ),
+    openOrders: decList<OpenOrder>(
+      json['open_orders'],
+      'ReorderLine.open_orders',
+      (e) => decObject(e, 'ReorderLine.open_orders[]', OpenOrder.fromJson),
+    ),
     orgIngredientId: decString(
       json['org_ingredient_id'],
       'ReorderLine.org_ingredient_id',
+    ),
+    packSize: decDoubleN(json['pack_size'], 'ReorderLine.pack_size'),
+    packUnit: decStringN(json['pack_unit'], 'ReorderLine.pack_unit'),
+    parMax: decDoubleN(json['par_max'], 'ReorderLine.par_max'),
+    parMin: decDouble(json['par_min'], 'ReorderLine.par_min'),
+    suggestedPacks: decDoubleN(
+      json['suggested_packs'],
+      'ReorderLine.suggested_packs',
     ),
     suggestedQty: decDouble(json['suggested_qty'], 'ReorderLine.suggested_qty'),
     unit: decString(json['unit'], 'ReorderLine.unit'),
   );
 
+  /// The location this line is for (the same as its group's `branch_id`),
+  /// so a flat list or an export needs no group lookup.
+  final String branchId;
+
+  final String branchName;
+
+  /// Low on the shelf, but what is on order or on the way already covers it
+  /// (`suggested_qty` is 0). Only returned with `include_covered=true`.
+  final bool covered;
+
+  /// Base units on the way here in dispatched transfers.
+  final double inTransit;
+
   final String ingredientName;
 
   final double onHand;
 
+  /// Base units on open purchase orders at this location (drafts and
+  /// to-approve orders included).
+  final double onOrder;
+
+  /// The part of `on_order` that sits in DRAFT orders, shown apart.
+  final double onOrderDraft;
+
+  /// The open purchase orders behind `on_order`.
+  final List<OpenOrder> openOrders;
+
   final String orgIngredientId;
 
-  /// Quantity (in base units) to bring stock up to the order-up-to level.
+  /// Base units per pack; set together with `pack_unit`.
+  final double? packSize;
+
+  /// The named pack the item is bought in (for example "case"), if any.
+  final String? packUnit;
+
+  /// The order-up-to level; `null` when only a reorder point is set.
+  final double? parMax;
+
+  /// The reorder point (`par_min`) the item is at or below.
+  final double parMin;
+
+  /// `suggested_qty / pack_size` when the item has a pack.
+  final double? suggestedPacks;
+
+  /// Quantity (in base units) still to order: the shortfall to the
+  /// order-up-to level after on-order and on-the-way, rounded up to whole
+  /// packs. 0 when the line is `covered`.
   final double suggestedQty;
 
   final String unit;
 
+  /// Wire names of optional fields to send as an explicit `null` when unset
+  /// (a PATCH that clears a value). Unset optional fields are omitted.
+  final Set<String> explicitNulls;
+
   Map<String, Object?> toJson() => <String, Object?>{
+    'branch_id': branchId,
+    'branch_name': branchName,
+    'covered': covered,
+    'in_transit': inTransit,
     'ingredient_name': ingredientName,
     'on_hand': onHand,
+    'on_order': onOrder,
+    'on_order_draft': onOrderDraft,
+    'open_orders': openOrders.map((e) => e.toJson()).toList(),
     'org_ingredient_id': orgIngredientId,
+    if (packSize != null || explicitNulls.contains('pack_size'))
+      'pack_size': packSize,
+    if (packUnit != null || explicitNulls.contains('pack_unit'))
+      'pack_unit': packUnit,
+    if (parMax != null || explicitNulls.contains('par_max')) 'par_max': parMax,
+    'par_min': parMin,
+    if (suggestedPacks != null || explicitNulls.contains('suggested_packs'))
+      'suggested_packs': suggestedPacks,
     'suggested_qty': suggestedQty,
     'unit': unit,
   };

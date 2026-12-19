@@ -34,9 +34,33 @@ pub struct StockTransferLine {
         skip_serializing_if = "Option::is_none"
     )]
     pub qty_received: Option<Option<f64>>,
+    /// What was first asked for, once the source has changed `qty_sent`.
+    #[serde(
+        rename = "qty_requested",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub qty_requested: Option<Option<f64>>,
     /// Asked for while `requested`, planned while `draft`, sent from dispatch on.
     #[serde(rename = "qty_sent")]
     pub qty_sent: f64,
+    /// The source's stock, filled only while `requested` / `draft`.
+    #[serde(
+        rename = "source_on_hand",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub source_on_hand: Option<Option<f64>>,
+    /// Piastres per unit between locations (`cost_plus`), frozen at dispatch.
+    #[serde(
+        rename = "transfer_price",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub transfer_price: Option<Option<f64>>,
     #[serde(rename = "unit")]
     pub unit: String,
     /// Frozen at dispatch from the source's cost; `None` before dispatch or unknown.
@@ -63,7 +87,10 @@ impl StockTransferLine {
             note: None,
             org_ingredient_id,
             qty_received: None,
+            qty_requested: None,
             qty_sent,
+            source_on_hand: None,
+            transfer_price: None,
             unit,
             unit_cost: None,
         }
