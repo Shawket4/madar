@@ -5923,6 +5923,7 @@
  "access.alwaysOn": "Always on",
  "access.advanced": "Advanced",
  "access.searchPlaceholder": "Search permissions",
+ "access.searchClear": "Clear search",
  "access.searchCount_one": "{{count}} permission",
  "access.searchCount_other": "{{count}} permissions",
  "access.searchEmpty": "No permission matches “{{query}}”",
