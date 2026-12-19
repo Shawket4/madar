@@ -393,7 +393,14 @@ void main() {
       'the others', (tester) async {
     final h = await _open(tester, AdminSeed.qahwaOrg);
     expect(find.byKey(const ValueKey('org-module-accounting')), findsOneWidget);
-    expect(find.text('Accounting'), findsOneWidget);
+    // The sidebar has an Accounting group too: look inside the box.
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('org-module-accounting')),
+        matching: find.text('Accounting'),
+      ),
+      findsOneWidget,
+    );
     await h.tapKey(const ValueKey('org-module-accounting'));
     await _save(h);
     expect(_patch(h)['modules'], contains('accounting'));
