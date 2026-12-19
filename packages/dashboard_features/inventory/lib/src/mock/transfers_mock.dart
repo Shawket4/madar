@@ -922,9 +922,14 @@ void registerTransfersMocks(MockServer server, MockDb db) {
     final org = req.param('org_id');
     req.requireSameOrg(org);
     req.requireCap('inventory.transfers.create');
+    // As the server: factories only with include_factories=true.
+    final withFactories = req.q('include_factories') == 'true';
     final rows =
         db['branches'].where(
-          (b) => b['org_id'] == org && b['is_active'] != false,
+          (b) =>
+              b['org_id'] == org &&
+              b['is_active'] != false &&
+              (withFactories || _kind(b) != 'factory'),
         )..sort((a, b) {
           final k = _kind(a).compareTo(_kind(b));
           return k != 0
