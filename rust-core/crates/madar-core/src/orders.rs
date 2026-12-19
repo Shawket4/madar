@@ -654,11 +654,11 @@ pub(crate) fn order_to_receipt_with(
             // that pick's own row. The receipt prints the NORMAL price and
             // then the comp as one line discount, so the size part goes back
             // on. Both fields are absent from an older server: then 0 / none.
-            let staff_comp = it.staff_comp_minor.unwrap_or(0).max(0) as i64;
+            let staff_comp = it.staff_comp_minor.unwrap_or(0).max(0);
             let staff_on_picks: i64 = it
                 .addons
                 .iter()
-                .map(|a| a.staff_comp_minor.unwrap_or(0).max(0) as i64)
+                .map(|a| a.staff_comp_minor.unwrap_or(0).max(0))
                 .sum();
             let staff_on_size = (staff_comp - staff_on_picks).max(0);
             ReceiptLineView {

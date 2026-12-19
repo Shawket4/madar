@@ -1384,8 +1384,8 @@ pub(crate) fn wire_line_total(it: &models::OrderItemInput) -> i64 {
                         })
                         .sum();
                     // `surcharge` is per combo unit already; add-ons are per pick unit.
-                    i64::from(p.share.flatten().unwrap_or(0))
-                        + i64::from(p.surcharge.flatten().unwrap_or(0))
+                    p.share.flatten().unwrap_or(0)
+                        + p.surcharge.flatten().unwrap_or(0)
                         + pq * addons
                 })
                 .sum();

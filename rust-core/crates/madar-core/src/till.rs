@@ -498,13 +498,13 @@ pub(crate) fn report_view(
         printed_at: report.printed_at.rfc3339_own(),
         is_open: shift.status == models::TillStatus::Open,
         opening_cash_was_edited: shift.opening_cash_was_edited,
-        opening_cash_original_minor: shift.opening_cash_original.flatten().map(|v| v as i64),
+        opening_cash_original_minor: shift.opening_cash_original.flatten(),
         opening_cash_edit_reason: shift
             .opening_cash_edit_reason
             .clone()
             .flatten()
             .filter(|s| !s.is_empty()),
-        closing_cash_declared_minor: shift.closing_cash_declared.flatten().map(|v| v as i64),
+        closing_cash_declared_minor: shift.closing_cash_declared.flatten(),
         expected_cash_minor: report.expected_cash + queued_cash,
         opening_cash_minor: shift.opening_cash,
         total_payments_minor: report.total_payments,
@@ -565,10 +565,7 @@ pub(crate) fn report_view(
         old_bills_count: report.old_bills_at_close.flatten().map(i64::from),
         open_bills_count: report.open_bills_at_close.flatten().map(i64::from),
         held_orders_left_open: report.held_orders_left_open.flatten().map(i64::from),
-        held_orders_left_open_total_minor: report
-            .held_orders_left_open_total
-            .flatten()
-            .map(i64::from),
+        held_orders_left_open_total_minor: report.held_orders_left_open_total.flatten(),
         opened_while_another_open: shift.opened_while_another_open,
         verification: shift.verification.to_string(),
         spot_views: report
