@@ -336,11 +336,28 @@ jobs:
           path: madar
           fetch-depth: 0
 
+      # The goldens to decode come from MadarRust's branch of the SAME name when
+      # it exists (a release branch is cut in both repos and lists the new field
+      # release in both), else from main.
+      - name: Pick the MadarRust ref (same branch name, else main)
+        id: mr_ref
+        shell: bash
+        env:
+          TOKEN: ${{ secrets.MADAR_SHARED_TOKEN || github.token }}
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: |
+          if git ls-remote --exit-code --heads "https://x-access-token:${TOKEN}@github.com/Shawket4/MadarRust" "$BRANCH" > /dev/null 2>&1; then
+            echo "ref=$BRANCH" >> "$GITHUB_OUTPUT"
+          else
+            echo "ref=main" >> "$GITHUB_OUTPUT"
+          fi
+
       # MadarRust is private: the shared token reads it (the default token
       # sees only this repo); with the secret empty, the default as before.
       - uses: actions/checkout@v7
         with:
           repository: Shawket4/MadarRust
+          ref: ${{ steps.mr_ref.outputs.ref }}
           path: MadarRust
           sparse-checkout: tests/fixtures
           token: ${{ secrets.MADAR_SHARED_TOKEN || github.token }}
