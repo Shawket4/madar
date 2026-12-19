@@ -190,7 +190,7 @@ class CompleteDialog extends ConsumerWidget {
         t.f(
           'factory.complete.posted',
           '{{ref}} posted',
-          args: {'ref': out.order.reference},
+          args: {'ref': ltr(out.order.reference)},
         ),
       );
       if (out.warnings.isEmpty) {
@@ -225,7 +225,7 @@ class CompleteDialog extends ConsumerWidget {
         title: t.f(
           'factory.complete.posted',
           '{{ref}} posted',
-          args: {'ref': done.order.reference},
+          args: {'ref': ltr(done.order.reference)},
         ),
         body: Column(
           key: const ValueKey('complete-warnings'),
@@ -279,7 +279,7 @@ class CompleteDialog extends ConsumerWidget {
       title: t.f(
         'factory.complete.title',
         'Complete {{ref}}',
-        args: {'ref': order.reference},
+        args: {'ref': ltr(order.reference)},
       ),
       description: t.f(
         'factory.complete.intro',
