@@ -57,13 +57,18 @@ String tillCloseSentence(Translator t, String rule) => t(
 String tillCloseOutcome(Translator t, String rule) =>
     t(rule == tillCloseHide ? 'tillClose.outcomeHide' : 'tillClose.outcomeShow');
 
-/// The web's `prefetchRoute('/settings/tills')`: the org, for whoever may
-/// read the org's settings.
+/// The web's `prefetchRoute('/settings/tills')`: the org, its branches and
+/// its people, for whoever may read the org's settings.
 void prefetchTills(DashPrefetcher warm, Scope s) {
-  if (s.orgId == null) return;
+  final orgId = s.orgId;
+  if (orgId == null) return;
   final authz = warm.read(authzProvider);
   if (!authz.ready || !authz.can(Cap.orgSettingsRead)) return;
+  // Everything the pane reads on open: the org's rule, its branches and the
+  // people with their own rule (the web's `/settings/tills` warms the same).
   warm(currentOrgProvider);
+  warm(branchesProvider);
+  warm(tillUsersProvider(orgId));
 }
 
 /// The PATCH body: `till_close_report` alone.

@@ -202,7 +202,7 @@ class _Loaded extends ConsumerWidget {
     final voidOpen =
         status == 'done' &&
         voidUntil != null &&
-        voidUntil.isAfter(DateTime.now());
+        voidUntil.isAfter(ref.watch(clockProvider)());
     final batches = o.bomOutputQty <= 0 ? 0 : o.plannedQty / o.bomOutputQty;
 
     final summary = t.f(
