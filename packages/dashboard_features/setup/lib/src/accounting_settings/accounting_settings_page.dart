@@ -19,7 +19,7 @@ import 'package:dashboard_api/dashboard_api.dart'
         MappingRow,
         PostNowRequest,
         PutAccountMapping,
-        PutAccountMappingRowsItem,
+        PutMappingRow,
         Role,
         UnpostedDocument,
         UpdateAccountingSettings;
@@ -39,7 +39,10 @@ final accountingSettingsProvider = FutureProvider.autoDispose
     .family<AccountingSettings, String>((ref, orgId) {
       ref.webCache();
       ref.watch(realtimeEpochProvider('/accounting/orgs/$orgId/settings'));
-      return ref.watch(apiProvider).accounting.getAccountingSettings(orgId: orgId);
+      return ref
+          .watch(apiProvider)
+          .accounting
+          .getAccountingSettings(orgId: orgId);
     });
 
 /// `GET /accounting/orgs/{org_id}/mapping` (getAccountMapping).
@@ -82,10 +85,11 @@ final booksEditsProvider =
     );
 
 /// Mapping values changed since the server's, by [mappingKey]; `''` = default.
-final mappingEditsProvider = NotifierProvider.autoDispose<
-  SettingsCell<Map<String, String>>,
-  Map<String, String>
->(() => SettingsCell(() => const {}));
+final mappingEditsProvider =
+    NotifierProvider.autoDispose<
+      SettingsCell<Map<String, String>>,
+      Map<String, String>
+    >(() => SettingsCell(() => const {}));
 
 /// The mapping row a "not posted" reason pointed at (scrolled into view).
 final mappingFocusProvider =
@@ -248,7 +252,8 @@ class _BooksCard extends ConsumerWidget {
       );
     } on Object catch (e) {
       cell.update(
-        (s) => (mapping: s.mapping, poster: false, posted: null, unposted: null),
+        (s) =>
+            (mapping: s.mapping, poster: false, posted: null, unposted: null),
       );
       // ACC_POSTER_BUSY and the rest come worded.
       if (context.mounted) DashToast.error(context, errorMessage(e, t));
@@ -295,7 +300,8 @@ class _BooksCard extends ConsumerWidget {
               value: dashParseYmd(edits.start),
               today: dashParseYmd(today),
               enabled: canEdit,
-              onChanged: (d) => cell.update((e) => e.copyWith(start: dashYmd(d))),
+              onChanged: (d) =>
+                  cell.update((e) => e.copyWith(start: dashYmd(d))),
             ),
             if (canEdit)
               Align(
@@ -354,7 +360,10 @@ class _BooksCard extends ConsumerWidget {
             value: edits.fiscalMonth ?? s.fiscalYearStartMonth,
             options: [
               for (var m = 1; m <= 12; m++)
-                DashOption<int>(value: m, label: t('accounting.settings.month.$m')),
+                DashOption<int>(
+                  value: m,
+                  label: t('accounting.settings.month.$m'),
+                ),
             ],
             onChanged: (v) => cell.update((e) => e.copyWith(fiscalMonth: v)),
           ),
@@ -409,7 +418,10 @@ class _BooksCard extends ConsumerWidget {
               ),
               if (s.lastError != null && s.lastError!.isNotEmpty)
                 Text(
-                  t('accounting.settings.lastError', args: {'error': s.lastError}),
+                  t(
+                    'accounting.settings.lastError',
+                    args: {'error': s.lastError},
+                  ),
                   key: const ValueKey('as-last-error'),
                   style: DashType.body.copyWith(color: c.danger),
                 ),
@@ -465,13 +477,18 @@ class _MappingCard extends ConsumerWidget {
     final changed = changedMappings<MappingRow>(
       rows,
       roleOf: (r) => r.role.value,
-      refOf: (r) => r.ref,
+      refOf: (r) => r.ref ?? '',
       accountIdOf: (r) => r.accountId,
       edits: edits,
     );
     if (changed.isEmpty) return;
     busy.update(
-      (s) => (mapping: true, poster: s.poster, posted: s.posted, unposted: s.unposted),
+      (s) => (
+        mapping: true,
+        poster: s.poster,
+        posted: s.posted,
+        unposted: s.unposted,
+      ),
     );
     try {
       await api.putAccountMapping(
@@ -479,9 +496,9 @@ class _MappingCard extends ConsumerWidget {
         body: PutAccountMapping(
           rows: [
             for (final c in changed)
-              PutAccountMappingRowsItem(
+              PutMappingRow(
                 role: Role.fromJson(c.role),
-                ref: c.ref,
+                ref: c.ref.isEmpty ? null : c.ref,
                 accountId: c.accountId,
                 explicitNulls: {if (c.accountId == null) 'account_id'},
               ),
@@ -520,8 +537,8 @@ class _MappingCard extends ConsumerWidget {
     final Widget body;
     if (rows == null || accounts == null) {
       final err = rowsAsync.hasError ? rowsAsync.error : accountsAsync.error;
-      body = (rowsAsync.hasError || accountsAsync.hasError) &&
-              !rowsAsync.isLoading
+      body =
+          (rowsAsync.hasError || accountsAsync.hasError) && !rowsAsync.isLoading
           ? DashErrorState(
               key: const ValueKey('am-failed'),
               framed: false,
@@ -531,12 +548,15 @@ class _MappingCard extends ConsumerWidget {
                 ref.invalidate(accountingMappingAccountsProvider(orgId));
               },
             )
-          : const DashSkeleton(key: ValueKey('am-loading'), height: Space.xxl * 4);
+          : const DashSkeleton(
+              key: ValueKey('am-loading'),
+              height: Space.xxl * 4,
+            );
     } else {
       final changed = changedMappings<MappingRow>(
         rows,
         roleOf: (r) => r.role.value,
-        refOf: (r) => r.ref,
+        refOf: (r) => r.ref ?? '',
         accountIdOf: (r) => r.accountId,
         edits: edits,
       );
@@ -559,7 +579,9 @@ class _MappingCard extends ConsumerWidget {
                 ),
                 for (final r in g.rows)
                   _MappingRowTile(
-                    key: ValueKey('am-row-${mappingKey(r.role.value, r.ref)}'),
+                    key: ValueKey(
+                      'am-row-${mappingKey(r.role.value, r.ref ?? '')}',
+                    ),
                     row: r,
                     accounts: accounts,
                     canEdit: canEdit,
@@ -621,7 +643,7 @@ class _MappingRowTile extends ConsumerWidget {
     final t = ref.watch(tProvider);
     final c = context.madarColors;
     final role = row.role.value;
-    final key = mappingKey(role, row.ref);
+    final key = mappingKey(role, row.ref ?? '');
     final edits = ref.watch(mappingEditsProvider);
     final focused = ref.watch(mappingFocusProvider) == key;
     ref.listen<String?>(mappingFocusProvider, (prev, next) {
@@ -655,12 +677,12 @@ class _MappingRowTile extends ConsumerWidget {
     final def = byId(row.defaultAccountId);
     final ref0 = refDisplay(
       role: role,
-      ref: row.ref,
+      ref: row.ref ?? '',
       refLabel: row.refLabel,
       exists: t.exists,
       t: (k, {args}) => t(k, args: args),
     );
-    final needsOne = row.required && value.isEmpty && def == null;
+    final needsOne = row.required_ && value.isEmpty && def == null;
     return Container(
       padding: const EdgeInsets.all(Space.md),
       decoration: BoxDecoration(
@@ -683,7 +705,7 @@ class _MappingRowTile extends ConsumerWidget {
                   style: DashType.bodyMedium.copyWith(color: c.textPrimary),
                 ),
               ),
-              if (row.required)
+              if (row.required_)
                 DashBadge(
                   t(
                     needsOne
@@ -715,8 +737,11 @@ class _MappingRowTile extends ConsumerWidget {
               for (final a in allowed)
                 DashOption<String>(
                   value: a.id,
-                  label: _accountLabel(a) +
-                      (a.isActive ? '' : ' (${t('accounting.accounts.archivedBadge')})'),
+                  label:
+                      _accountLabel(a) +
+                      (a.isActive
+                          ? ''
+                          : ' (${t('accounting.accounts.archivedBadge')})'),
                 ),
             ],
             onChanged: (v) => ref
@@ -755,7 +780,12 @@ class _UnpostedCard extends ConsumerWidget {
     final bus = ref.read(realtimeBusProvider);
     final cell = ref.read(_busyProvider.notifier);
     cell.update(
-      (s) => (mapping: s.mapping, poster: true, posted: s.posted, unposted: s.unposted),
+      (s) => (
+        mapping: s.mapping,
+        poster: true,
+        posted: s.posted,
+        unposted: s.unposted,
+      ),
     );
     try {
       final r = await api.runAccountingPoster(
@@ -809,7 +839,7 @@ class _UnpostedCard extends ConsumerWidget {
 
     String refLabelOf(String role, String ref) {
       for (final r in rowsMap ?? const <MappingRow>[]) {
-        if (r.role.value == role && r.ref == ref) {
+        if (r.role.value == role && (r.ref ?? '') == ref) {
           return refDisplay(
             role: role,
             ref: ref,
@@ -831,7 +861,10 @@ class _UnpostedCard extends ConsumerWidget {
               message: errorMessage(async.error, t),
               onRetry: () => ref.invalidate(accountingUnpostedProvider(orgId)),
             )
-          : const DashSkeleton(key: ValueKey('au-loading'), height: Space.xxl * 3);
+          : const DashSkeleton(
+              key: ValueKey('au-loading'),
+              height: Space.xxl * 3,
+            );
     } else if (rows.isEmpty) {
       body = Text(
         t('accounting.unposted.none'),
@@ -867,11 +900,8 @@ class _UnpostedCard extends ConsumerWidget {
                 label: t('accounting.unposted.postAll'),
                 variant: DashButtonVariant.outline,
                 loading: busy.poster,
-                onPressed: () => _post(
-                  context,
-                  ref,
-                  [for (final d in rows) d.sourceId],
-                ),
+                onPressed: () =>
+                    _post(context, ref, [for (final d in rows) d.sourceId]),
               ),
             ),
         ],
@@ -946,10 +976,7 @@ class _UnpostedRow extends ConsumerWidget {
             ],
           ),
           Text(
-            [
-              if (doc.branchName != null) doc.branchName!,
-              if (day != null) day!,
-            ].join(' · '),
+            [?doc.branchName, ?day].join(' · '),
             style: DashType.small.copyWith(color: c.textMuted),
           ),
           Text(

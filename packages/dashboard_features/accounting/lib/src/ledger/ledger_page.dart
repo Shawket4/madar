@@ -7,6 +7,7 @@ library;
 import 'package:dashboard_api/dashboard_api.dart'
     show GeneralLedger, GeneralLedgerLine, LedgerExportRow;
 import 'package:dashboard_core/dashboard_core.dart';
+import 'package:dashboard_core/shell.dart' show publicBrandProvider;
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
@@ -29,7 +30,10 @@ final ledgerExportingProvider = cellProvider<bool>(false);
 class LedgerRow {
   const LedgerRow.opening(this.balance) : line = null, closing = false;
   const LedgerRow.closing(this.balance) : line = null, closing = true;
-  LedgerRow.line(GeneralLedgerLine l) : line = l, balance = l.balance, closing = false;
+  LedgerRow.line(GeneralLedgerLine l)
+    : line = l,
+      balance = l.balance,
+      closing = false;
 
   final GeneralLedgerLine? line;
   final int balance;
@@ -65,7 +69,11 @@ class LedgerPage extends ConsumerWidget {
     );
   }
 
-  Future<void> _export(BuildContext context, WidgetRef ref, String orgId) async {
+  Future<void> _export(
+    BuildContext context,
+    WidgetRef ref,
+    String orgId,
+  ) async {
     final t = ref.read(tProvider);
     final range = ledgerRange(
       ref.read(ledgerFromProvider),
@@ -105,8 +113,11 @@ class LedgerPage extends ConsumerWidget {
 }
 
 /// The period the filters show: this month to today unless picked.
-({String from, String to}) ledgerRange(String? from, String? to, DateTime today) =>
-    (from: from ?? monthStart(today), to: to ?? ymd(today));
+({String from, String to}) ledgerRange(
+  String? from,
+  String? to,
+  DateTime today,
+) => (from: from ?? monthStart(today), to: to ?? ymd(today));
 
 /// The workbook of the ledger's rows, worded by [t].
 ExcelConfig ledgerExcel(
@@ -137,17 +148,72 @@ ExcelConfig ledgerExcel(
         subtitle: '$from – $to',
         rows: rows,
         columns: [
-          col(t.a('accounting.common.code', 'Code'), (r) => r.accountCode, ExcelColumnType.text, 10),
-          col(t.a('accounting.common.account', 'Account'), (r) => r.accountName, ExcelColumnType.text, 30),
-          col(t.a('accounting.common.date', 'Date'), (r) => r.date, ExcelColumnType.date, 14),
-          col(t.a('accounting.common.reference', 'Reference'), (r) => r.entryRef ?? '', ExcelColumnType.text, 14),
-          col(t.a('accounting.common.source', 'Source'), (r) => r.sourceRef ?? '', ExcelColumnType.text, 20),
-          col(t.a('accounting.journal.col.label', 'Label'), (r) => r.label ?? '', ExcelColumnType.text, 24),
-          col(t.a('accounting.common.branch', 'Branch'), (r) => r.branchName ?? '', ExcelColumnType.text, 20),
-          col(t.a('accounting.common.supplier', 'Supplier'), (r) => r.supplierName ?? '', ExcelColumnType.text, 20),
-          col(t.a('accounting.common.debit', 'Debit'), (r) => r.debit, ExcelColumnType.money, 16),
-          col(t.a('accounting.common.credit', 'Credit'), (r) => r.credit, ExcelColumnType.money, 16),
-          col(t.a('accounting.common.balance', 'Balance'), (r) => r.balance, ExcelColumnType.money, 16),
+          col(
+            t.a('accounting.common.code', 'Code'),
+            (r) => r.accountCode,
+            ExcelColumnType.text,
+            10,
+          ),
+          col(
+            t.a('accounting.common.account', 'Account'),
+            (r) => r.accountName,
+            ExcelColumnType.text,
+            30,
+          ),
+          col(
+            t.a('accounting.common.date', 'Date'),
+            (r) => r.date,
+            ExcelColumnType.date,
+            14,
+          ),
+          col(
+            t.a('accounting.common.reference', 'Reference'),
+            (r) => r.entryRef ?? '',
+            ExcelColumnType.text,
+            14,
+          ),
+          col(
+            t.a('accounting.common.source', 'Source'),
+            (r) => r.sourceRef ?? '',
+            ExcelColumnType.text,
+            20,
+          ),
+          col(
+            t.a('accounting.journal.col.label', 'Label'),
+            (r) => r.label ?? '',
+            ExcelColumnType.text,
+            24,
+          ),
+          col(
+            t.a('accounting.common.branch', 'Branch'),
+            (r) => r.branchName ?? '',
+            ExcelColumnType.text,
+            20,
+          ),
+          col(
+            t.a('accounting.common.supplier', 'Supplier'),
+            (r) => r.supplierName ?? '',
+            ExcelColumnType.text,
+            20,
+          ),
+          col(
+            t.a('accounting.common.debit', 'Debit'),
+            (r) => r.debit,
+            ExcelColumnType.money,
+            16,
+          ),
+          col(
+            t.a('accounting.common.credit', 'Credit'),
+            (r) => r.credit,
+            ExcelColumnType.money,
+            16,
+          ),
+          col(
+            t.a('accounting.common.balance', 'Balance'),
+            (r) => r.balance,
+            ExcelColumnType.money,
+            16,
+          ),
         ],
       ),
     ],
@@ -155,7 +221,11 @@ ExcelConfig ledgerExcel(
 }
 
 class LedgerBody extends ConsumerWidget {
-  const LedgerBody({required this.orgId, required this.postedThrough, super.key});
+  const LedgerBody({
+    required this.orgId,
+    required this.postedThrough,
+    super.key,
+  });
 
   final String orgId;
   final String? postedThrough;
@@ -226,7 +296,10 @@ class LedgerBody extends ConsumerWidget {
       body = DashEmptyState(
         key: const ValueKey('ledger-pick'),
         icon: 'book-text',
-        title: t.a('accounting.ledger.pick', 'Pick an account to see its ledger.'),
+        title: t.a(
+          'accounting.ledger.pick',
+          'Pick an account to see its ledger.',
+        ),
       );
     } else {
       final key = (
@@ -352,7 +425,8 @@ class _LedgerTable extends StatelessWidget {
               id: 'balance',
               label: t.a('accounting.common.balance', 'Balance'),
               text: (r) => '${r.balance}',
-              cell: (context, r) => bold(MoneyFigure(r.balance, bold: r.line == null)),
+              cell: (context, r) =>
+                  bold(MoneyFigure(r.balance, bold: r.line == null)),
               numeric: true,
               searchable: false,
               minWidth: 130,
@@ -365,7 +439,10 @@ class _LedgerTable extends StatelessWidget {
           rowTappable: (r) => r.line != null,
           onRowTap: (r) => showEntrySheet(context, entryId: r.line!.entryId),
           empty: DashEmptyState(
-            title: t.a('accounting.ledger.empty', 'No movements in this period.'),
+            title: t.a(
+              'accounting.ledger.empty',
+              'No movements in this period.',
+            ),
           ),
         ),
         DashCard(

@@ -8,6 +8,7 @@ import 'package:dashboard_api/dashboard_api.dart'
     show
         BalanceSheet,
         BsRow,
+        PlBranchAmount,
         PlSection,
         ProfitLoss,
         TrialBalance,
@@ -60,7 +61,11 @@ class StatementsPage extends ConsumerWidget {
             onChanged: (v) => ref.read(statementTabProvider.notifier).set(v),
           ),
           actions: const <Widget>[],
-          body: StatementBody(orgId: orgId, tab: tab, fallbackThrough: settings.postedThrough),
+          body: StatementBody(
+            orgId: orgId,
+            tab: tab,
+            fallbackThrough: settings.postedThrough,
+          ),
         );
       },
     );
@@ -120,8 +125,12 @@ class StatementBody extends ConsumerWidget {
             fromLabel: t.a('common.from', 'From'),
             toLabel: t.a('common.to', 'To'),
             onChanged: (a, b) {
-              if (a != null) ref.read(statementFromProvider.notifier).set(ymd(a));
-              if (b != null) ref.read(statementToProvider.notifier).set(ymd(b));
+              if (a != null) {
+                ref.read(statementFromProvider.notifier).set(ymd(a));
+              }
+              if (b != null) {
+                ref.read(statementToProvider.notifier).set(ymd(b));
+              }
             },
           ),
         if (branches.length > 1)
@@ -146,9 +155,13 @@ class StatementBody extends ConsumerWidget {
         if (tab == 'pl') ...[
           DashCheckChip(
             key: const ValueKey('pl-compare'),
-            label: t.a('accounting.statements.compare', 'Compare with the previous period'),
+            label: t.a(
+              'accounting.statements.compare',
+              'Compare with the previous period',
+            ),
             value: compare,
-            onChanged: (v) => ref.read(statementCompareProvider.notifier).set(v),
+            onChanged: (v) =>
+                ref.read(statementCompareProvider.notifier).set(v),
           ),
           if (branchId == null && branches.length > 1)
             DashCheckChip(
@@ -179,7 +192,7 @@ class StatementBody extends ConsumerWidget {
             )),
           ),
           retry: () => ref.invalidate(profitLossProvider),
-          build: (r) => _Statement(
+          builder: (r) => _Statement(
             through: r.postedThrough ?? fallbackThrough,
             child: ProfitLossTable(report: r),
           ),
@@ -187,10 +200,14 @@ class StatementBody extends ConsumerWidget {
       case 'bs':
         statement = _Read<BalanceSheet>(
           read: ref.watch(
-            balanceSheetProvider((orgId: orgId, asOf: asOf, branchId: branchId)),
+            balanceSheetProvider((
+              orgId: orgId,
+              asOf: asOf,
+              branchId: branchId,
+            )),
           ),
           retry: () => ref.invalidate(balanceSheetProvider),
-          build: (r) => _Statement(
+          builder: (r) => _Statement(
             through: r.postedThrough ?? fallbackThrough,
             child: BalanceSheetTable(report: r),
           ),
@@ -198,10 +215,15 @@ class StatementBody extends ConsumerWidget {
       case 'vat':
         statement = _Read<VatSummary>(
           read: ref.watch(
-            vatSummaryProvider((orgId: orgId, from: from, to: to, branchId: branchId)),
+            vatSummaryProvider((
+              orgId: orgId,
+              from: from,
+              to: to,
+              branchId: branchId,
+            )),
           ),
           retry: () => ref.invalidate(vatSummaryProvider),
-          build: (r) => _Statement(
+          builder: (r) => _Statement(
             through: fallbackThrough,
             child: VatTable(report: r),
           ),
@@ -209,10 +231,15 @@ class StatementBody extends ConsumerWidget {
       default:
         statement = _Read<TrialBalance>(
           read: ref.watch(
-            trialBalanceProvider((orgId: orgId, from: from, to: to, branchId: branchId)),
+            trialBalanceProvider((
+              orgId: orgId,
+              from: from,
+              to: to,
+              branchId: branchId,
+            )),
           ),
           retry: () => ref.invalidate(trialBalanceProvider),
-          build: (r) => _Statement(
+          builder: (r) => _Statement(
             through: r.postedThrough ?? fallbackThrough,
             child: TrialBalanceTable(report: r),
           ),
@@ -229,16 +256,16 @@ class StatementBody extends ConsumerWidget {
 /// A read as a statement shows it: skeleton, failure with Retry, or the
 /// statement.
 class _Read<T> extends ConsumerWidget {
-  const _Read({required this.read, required this.retry, required this.build});
+  const _Read({required this.read, required this.retry, required this.builder});
 
   final AsyncValue<T> read;
   final VoidCallback retry;
-  final Widget Function(T report) build;
+  final Widget Function(T report) builder;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final v = read.value;
-    if (v != null) return build(v);
+    if (v != null) return builder(v);
     if (read.hasError && !read.isLoading) {
       return DashErrorState(
         message: errorMessage(read.error, ref.watch(tProvider)),
@@ -263,8 +290,11 @@ class _Statement extends StatelessWidget {
   );
 }
 
-FigCell _money(DashFormat f, int v, {bool dashZero = false}) =>
-    FigCell(dashZero && v == 0 ? '—' : f.fmtMoney(v), negative: v < 0, muted: dashZero && v == 0);
+FigCell _money(DashFormat f, int v, {bool dashZero = false}) => FigCell(
+  dashZero && v == 0 ? '—' : f.fmtMoney(v),
+  negative: v < 0,
+  muted: dashZero && v == 0,
+);
 
 // ── Trial balance ──────────────────────────────────────────────────────────
 
@@ -300,18 +330,15 @@ class TrialBalanceTable extends ConsumerWidget {
           ],
           rows: [
             for (final r in report.rows)
-              FigRow(
-                [
-                  FigCell('${r.code} · ${r.name}'),
-                  _money(f, r.openingDebit, dashZero: true),
-                  _money(f, r.openingCredit, dashZero: true),
-                  _money(f, r.periodDebit, dashZero: true),
-                  _money(f, r.periodCredit, dashZero: true),
-                  _money(f, r.closingDebit, dashZero: true),
-                  _money(f, r.closingCredit, dashZero: true),
-                ],
-                rowKey: ValueKey('tb-row-${r.code}'),
-              ),
+              FigRow([
+                FigCell('${r.code} · ${r.name}'),
+                _money(f, r.openingDebit, dashZero: true),
+                _money(f, r.openingCredit, dashZero: true),
+                _money(f, r.periodDebit, dashZero: true),
+                _money(f, r.periodCredit, dashZero: true),
+                _money(f, r.closingDebit, dashZero: true),
+                _money(f, r.closingCredit, dashZero: true),
+              ], rowKey: ValueKey('tb-row-${r.code}')),
             FigRow(
               [
                 FigCell(h('accounting.common.total', 'Total')),
@@ -337,7 +364,10 @@ class TrialBalanceTable extends ConsumerWidget {
                 )
               : StatusPill(
                   key: const ValueKey('tb-unbalanced'),
-                  h('accounting.statements.tbUnbalanced', 'Debits and credits differ'),
+                  h(
+                    'accounting.statements.tbUnbalanced',
+                    'Debits and credits differ',
+                  ),
                   DashTone.danger,
                 ),
         ),
@@ -357,16 +387,14 @@ const List<String> plOrder = [
   'other_expenses',
 ];
 
-String plSectionWords(Translator t, String key) => t.a(
-  'accounting.statements.pl.$key',
-  switch (key) {
-    'revenue' => 'Revenue',
-    'cost_of_sales' => 'Cost of sales',
-    'operating_expenses' => 'Operating expenses',
-    'other_income' => 'Other income',
-    _ => 'Other expenses',
-  },
-);
+String plSectionWords(Translator t, String key) =>
+    t.a('accounting.statements.pl.$key', switch (key) {
+      'revenue' => 'Revenue',
+      'cost_of_sales' => 'Cost of sales',
+      'operating_expenses' => 'Operating expenses',
+      'other_income' => 'Other income',
+      _ => 'Other expenses',
+    });
 
 class ProfitLossTable extends ConsumerWidget {
   const ProfitLossTable({required this.report, super.key});
@@ -389,8 +417,12 @@ class ProfitLossTable extends ConsumerWidget {
     }) => [
       _money(f, amount),
       if (comparing) ...[
-        compareAmount == null ? const FigCell('—', muted: true) : _money(f, compareAmount),
-        compareAmount == null ? const FigCell('—', muted: true) : _money(f, amount - compareAmount),
+        compareAmount == null
+            ? const FigCell('—', muted: true)
+            : _money(f, compareAmount),
+        compareAmount == null
+            ? const FigCell('—', muted: true)
+            : _money(f, amount - compareAmount),
       ],
       if (splitting)
         for (final b in branches)
@@ -401,7 +433,7 @@ class ProfitLossTable extends ConsumerWidget {
 
     PlSection? find(String key) {
       for (final s in r.sections) {
-        if (s.key == key) return s;
+        if (s.key.value == key) return s;
       }
       return null;
     }
@@ -409,7 +441,7 @@ class ProfitLossTable extends ConsumerWidget {
     Map<String, int> branchTotals(PlSection s) {
       final m = <String, int>{};
       for (final row in s.rows) {
-        for (final b in row.byBranch ?? const []) {
+        for (final b in row.byBranch ?? const <PlBranchAmount>[]) {
           m[b.branchId] = (m[b.branchId] ?? 0) + b.amount;
         }
       }
@@ -417,7 +449,7 @@ class ProfitLossTable extends ConsumerWidget {
     }
 
     final sectionTotals = <String, Map<String, int>>{
-      for (final s in r.sections) s.key: branchTotals(s),
+      for (final s in r.sections) s.key.value: branchTotals(s),
     };
     // ACC-Q: per-branch profit lines are worked out here from the section
     // totals (income positive, costs positive); the server sends them
@@ -434,12 +466,20 @@ class ProfitLossTable extends ConsumerWidget {
       return m;
     }
 
-    FigRow profit(String key, String english, int amount, int? compareAmount, Map<String, int> per) =>
-        FigRow(
-          [FigCell(t.a('accounting.statements.pl.$key', english)), ...figures(amount, compareAmount, perBranch: per)],
-          style: FigStyle.total,
-          rowKey: ValueKey('pl-$key'),
-        );
+    FigRow profit(
+      String key,
+      String english,
+      int amount,
+      int? compareAmount,
+      Map<String, int> per,
+    ) => FigRow(
+      [
+        FigCell(t.a('accounting.statements.pl.$key', english)),
+        ...figures(amount, compareAmount, perBranch: per),
+      ],
+      style: FigStyle.total,
+      rowKey: ValueKey('pl-$key'),
+    );
 
     List<FigRow> section(String key) {
       final s = find(key);
@@ -447,26 +487,23 @@ class ProfitLossTable extends ConsumerWidget {
       return [
         FigRow([FigCell(plSectionWords(t, key))], style: FigStyle.heading),
         for (final row in s.rows)
-          FigRow(
-            [
-              FigCell(row.name),
-              ...figures(
-                row.amount,
-                row.compareAmount,
-                perBranch: {
-                  for (final b in row.byBranch ?? const []) b.branchId: b.amount,
-                },
-              ),
-            ],
-            indent: true,
+          FigRow([
+            FigCell(row.name),
+            ...figures(
+              row.amount,
+              row.compareAmount,
+              perBranch: {
+                for (final b in row.byBranch ?? const <PlBranchAmount>[])
+                  b.branchId: b.amount,
+              },
+            ),
+          ], indent: true),
+        FigRow([
+          FigCell(
+            '${t.a('accounting.common.total', 'Total')} · ${plSectionWords(t, key)}',
           ),
-        FigRow(
-          [
-            FigCell('${t.a('accounting.common.total', 'Total')} · ${plSectionWords(t, key)}'),
-            ...figures(s.total, s.compareTotal, perBranch: sectionTotals[key]),
-          ],
-          style: FigStyle.subtotal,
-        ),
+          ...figures(s.total, s.compareTotal, perBranch: sectionTotals[key]),
+        ], style: FigStyle.subtotal),
       ];
     }
 
@@ -477,11 +514,16 @@ class ProfitLossTable extends ConsumerWidget {
         t.a('accounting.statements.previousPeriod', 'Previous period'),
         t.a('accounting.statements.change', 'Change'),
       ],
-      if (splitting) for (final b in branches) b.branchName,
+      if (splitting)
+        for (final b in branches) b.branchName,
     ];
 
     final gross = combine([('revenue', 1), ('cost_of_sales', -1)]);
-    final operating = combine([('revenue', 1), ('cost_of_sales', -1), ('operating_expenses', -1)]);
+    final operating = combine([
+      ('revenue', 1),
+      ('cost_of_sales', -1),
+      ('operating_expenses', -1),
+    ]);
     final net = combine([
       ('revenue', 1),
       ('cost_of_sales', -1),
@@ -491,15 +533,36 @@ class ProfitLossTable extends ConsumerWidget {
     ]);
 
     return FigureTable(
-      minWidth: 560 + (comparing ? 240 : 0) + (splitting ? 140.0 * branches.length : 0),
+      minWidth:
+          560 +
+          (comparing ? 240 : 0) +
+          (splitting ? 140.0 * branches.length : 0),
       headers: headers,
       rows: [
         ...section('revenue'),
-        profit('netSales', 'Net sales', r.netSales, r.compareNetSales, sectionTotals['revenue'] ?? const {}),
+        profit(
+          'netSales',
+          'Net sales',
+          r.netSales,
+          r.compareNetSales,
+          sectionTotals['revenue'] ?? const {},
+        ),
         ...section('cost_of_sales'),
-        profit('grossProfit', 'Gross profit', r.grossProfit, r.compareGrossProfit, gross),
+        profit(
+          'grossProfit',
+          'Gross profit',
+          r.grossProfit,
+          r.compareGrossProfit,
+          gross,
+        ),
         ...section('operating_expenses'),
-        profit('operatingProfit', 'Operating profit', r.operatingProfit, r.compareOperatingProfit, operating),
+        profit(
+          'operatingProfit',
+          'Operating profit',
+          r.operatingProfit,
+          r.compareOperatingProfit,
+          operating,
+        ),
         ...section('other_income'),
         ...section('other_expenses'),
         profit('netProfit', 'Net profit', r.netProfit, r.compareNetProfit, net),
@@ -520,10 +583,10 @@ class BalanceSheetTable extends ConsumerWidget {
     final t = ref.watch(tProvider);
     final f = ref.watch(formatProvider);
     final r = report;
-    FigRow row(BsRow x) => FigRow(
-      [FigCell(x.code == null ? x.name : '${x.code} · ${x.name}'), _money(f, x.amount)],
-      indent: true,
-    );
+    FigRow row(BsRow x) => FigRow([
+      FigCell(x.code == null ? x.name : '${x.code} · ${x.name}'),
+      _money(f, x.amount),
+    ], indent: true);
     FigRow head(String k, String en) =>
         FigRow([FigCell(t.a(k, en))], style: FigStyle.heading);
     FigRow total(String k, String en, int v, Key key) => FigRow(
@@ -533,7 +596,10 @@ class BalanceSheetTable extends ConsumerWidget {
     );
     // The server lists the two earnings lines inside `equity` without an
     // account; they are shown once, from their own figures, in our words.
-    final equity = [for (final x in r.equity) if (x.accountId != null) x];
+    final equity = [
+      for (final x in r.equity)
+        if (x.accountId != null) x,
+    ];
     final balanced = r.balanced && r.totalAssets == r.totalLiabilitiesAndEquity;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -548,15 +614,30 @@ class BalanceSheetTable extends ConsumerWidget {
           rows: [
             head('accounting.statements.bs.assets', 'Assets'),
             for (final x in r.assets) row(x),
-            total('accounting.statements.bs.totalAssets', 'Total assets', r.totalAssets, const ValueKey('bs-total-assets')),
+            total(
+              'accounting.statements.bs.totalAssets',
+              'Total assets',
+              r.totalAssets,
+              const ValueKey('bs-total-assets'),
+            ),
             head('accounting.statements.bs.liabilities', 'Liabilities'),
             for (final x in r.liabilities) row(x),
-            total('accounting.statements.bs.totalLiabilities', 'Total liabilities', r.totalLiabilities, const ValueKey('bs-total-liabilities')),
+            total(
+              'accounting.statements.bs.totalLiabilities',
+              'Total liabilities',
+              r.totalLiabilities,
+              const ValueKey('bs-total-liabilities'),
+            ),
             head('accounting.statements.bs.equity', 'Equity'),
             for (final x in equity) row(x),
             FigRow(
               [
-                FigCell(t.a('accounting.statements.bs.currentYearEarnings', 'Current year earnings')),
+                FigCell(
+                  t.a(
+                    'accounting.statements.bs.currentYearEarnings',
+                    'Current year earnings',
+                  ),
+                ),
                 _money(f, r.currentYearEarnings),
               ],
               indent: true,
@@ -564,14 +645,29 @@ class BalanceSheetTable extends ConsumerWidget {
             ),
             FigRow(
               [
-                FigCell(t.a('accounting.statements.bs.priorYearsEarnings', 'Prior years earnings')),
+                FigCell(
+                  t.a(
+                    'accounting.statements.bs.priorYearsEarnings',
+                    'Prior years earnings',
+                  ),
+                ),
                 _money(f, r.priorYearsEarnings),
               ],
               indent: true,
               rowKey: const ValueKey('bs-prior-earnings'),
             ),
-            total('accounting.statements.bs.totalEquity', 'Total equity', r.totalEquity, const ValueKey('bs-total-equity')),
-            total('accounting.statements.bs.totalLiabilitiesEquity', 'Total liabilities and equity', r.totalLiabilitiesAndEquity, const ValueKey('bs-total-le')),
+            total(
+              'accounting.statements.bs.totalEquity',
+              'Total equity',
+              r.totalEquity,
+              const ValueKey('bs-total-equity'),
+            ),
+            total(
+              'accounting.statements.bs.totalLiabilitiesEquity',
+              'Total liabilities and equity',
+              r.totalLiabilitiesAndEquity,
+              const ValueKey('bs-total-le'),
+            ),
           ],
         ),
         Align(
@@ -579,12 +675,18 @@ class BalanceSheetTable extends ConsumerWidget {
           child: balanced
               ? StatusPill(
                   key: const ValueKey('bs-balanced'),
-                  t.a('accounting.statements.bs.balanced', 'Assets equal liabilities plus equity'),
+                  t.a(
+                    'accounting.statements.bs.balanced',
+                    'Assets equal liabilities plus equity',
+                  ),
                   DashTone.success,
                 )
               : StatusPill(
                   key: const ValueKey('bs-unbalanced'),
-                  t.a('accounting.statements.bs.unbalanced', 'The balance sheet does not balance'),
+                  t.a(
+                    'accounting.statements.bs.unbalanced',
+                    'The balance sheet does not balance',
+                  ),
                   DashTone.danger,
                 ),
         ),

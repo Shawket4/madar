@@ -58,7 +58,8 @@ class AccountingPage extends ConsumerWidget {
         body: async.hasError && !async.isLoading
             ? DashErrorState(
                 message: errorMessage(async.error, t),
-                onRetry: () => ref.invalidate(accountingSettingsProvider(orgId)),
+                onRetry: () =>
+                    ref.invalidate(accountingSettingsProvider(orgId)),
                 retrying: async.isLoading,
               )
             : const _PageSkeleton(),
@@ -272,12 +273,7 @@ class FigureTable extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.madarColors;
-    Widget cell(
-      int i,
-      FigCell cell,
-      FigStyle style, {
-      bool indent = false,
-    }) {
+    Widget cell(int i, FigCell cell, FigStyle style, {bool indent = false}) {
       final bold = style == FigStyle.subtotal || style == FigStyle.total;
       final color = cell.negative
           ? c.danger
@@ -294,13 +290,16 @@ class FigureTable extends StatelessWidget {
               cell.text,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: (style == FigStyle.heading
-                      ? DashType.sectionTitle
-                      : DashType.body)
-                  .copyWith(
-                    color: style == FigStyle.heading ? c.textPrimary : color,
-                    fontWeight: bold ? FontWeight.w600 : null,
-                  ),
+              style:
+                  (style == FigStyle.heading
+                          ? DashType.sectionTitle
+                          : DashType.body)
+                      .copyWith(
+                        color: style == FigStyle.heading
+                            ? c.textPrimary
+                            : color,
+                        fontWeight: bold ? FontWeight.w600 : null,
+                      ),
             ),
           ),
         );
@@ -335,9 +334,7 @@ class FigureTable extends StatelessWidget {
       );
       return KeyedSubtree(
         key: r.rowKey,
-        child: r.onTap == null
-            ? body
-            : InkWell(onTap: r.onTap, child: body),
+        child: r.onTap == null ? body : InkWell(onTap: r.onTap, child: body),
       );
     }
 

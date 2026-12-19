@@ -70,10 +70,7 @@ const List<({String key, List<String> roles})> mappingFamilies = [
     ],
   ),
   (key: 'purchasing', roles: ['vat_input', 'grni', 'ap', 'expense']),
-  (
-    key: 'equity',
-    roles: ['opening_balance', 'retained_earnings', 'rounding'],
-  ),
+  (key: 'equity', roles: ['opening_balance', 'retained_earnings', 'rounding']),
 ];
 
 /// The family key of [role] (`other` when none lists it).
@@ -282,12 +279,8 @@ class BooksEdits {
   );
 
   /// The lock date picked (so no longer cleared).
-  BooksEdits withLock(String ymd) => BooksEdits(
-    start: start,
-    lock: ymd,
-    fiscalMonth: fiscalMonth,
-    busy: busy,
-  );
+  BooksEdits withLock(String ymd) =>
+      BooksEdits(start: start, lock: ymd, fiscalMonth: fiscalMonth, busy: busy);
 
   /// The lock date cleared (send `null`).
   BooksEdits withLockCleared() => BooksEdits(
@@ -326,4 +319,5 @@ bool hasBooksChange(BooksChange c) =>
     c.start != null || c.lock != null || c.clearLock || c.fiscalMonth != null;
 
 /// The start date picked and in the right shape (the first save).
-bool validYmd(String? s) => s != null && RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(s);
+bool validYmd(String? s) =>
+    s != null && RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(s);

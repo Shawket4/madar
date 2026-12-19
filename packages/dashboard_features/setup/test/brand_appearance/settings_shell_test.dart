@@ -230,10 +230,15 @@ void main() {
         persona: Persona.manager,
       );
       final authz = h.container.read(authzProvider);
+      // The mock org runs `pos` only, so a pane of another module (Purchasing
+      // is `payables`) stays hidden whatever the caps say.
+      const orgModules = ['pos'];
       final expected = [
         for (final g in settingsNav)
           for (final i in g.items)
-            if (!i.superAdminOnly && (i.caps == null || i.caps!.any(authz.can)))
+            if (!i.superAdminOnly &&
+                (i.module == null || orgModules.contains(i.module)) &&
+                (i.caps == null || i.caps!.any(authz.can)))
               h.t(i.labelKey),
       ];
       expect([for (final (l, _) in _entries(tester)) l], expected);
