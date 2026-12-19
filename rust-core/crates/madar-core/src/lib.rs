@@ -3524,15 +3524,18 @@ fn map_refund_reason(reason: &str) -> madar_api::models::RefundReason {
     }
 }
 
-/// Narrow a minor-unit cash amount to the i32 the wire expects, REJECTING a value
-/// that doesn't fit rather than silently wrapping it to a negative (a corrupt
-/// amount that would mis-reconcile the drawer). Amounts this large are never real
-/// cash, so a validation error is the right surface.
-fn cash_i32(v: i64, field: &str) -> Result<i32, CoreError> {
-    i32::try_from(v).map_err(|_| CoreError::Validation {
-        field: field.into(),
-        detail: "amount is out of range".into(),
-    })
+/// Range-check a minor-unit cash amount for the (now 64-bit) wire, REJECTING a
+/// value outside the 32-bit range an older till reads, rather than silently
+/// wrapping it to a negative (a corrupt amount that would mis-reconcile the
+/// drawer). Amounts this large are never real cash, so a validation error is
+/// the right surface. The figure stays wide.
+fn cash_i32(v: i64, field: &str) -> Result<i64, CoreError> {
+    i32::try_from(v)
+        .map(i64::from)
+        .map_err(|_| CoreError::Validation {
+            field: field.into(),
+            detail: "amount is out of range".into(),
+        })
 }
 
 /// kv key for a legacy fill of the branch's loyalty programme (`branch_reads`:
@@ -10508,7 +10511,7 @@ impl MadarCore {
         // kept with the cart, or refused before anything is committed.
         if let Some(kind) = prepared.command.request.discount_kind.clone().flatten() {
             let r = &prepared.command.request;
-            let amount = r.discount_amount.flatten().map(i64::from);
+            let amount = r.discount_amount.flatten();
             let bps = r.discount_percent_bps.flatten().map(i64::from);
             if let Some(req) = discounts::discount_request(&kind, amount, bps) {
                 let kept = cart::discount_approval(&self.store, table_id.as_deref())?;
@@ -11781,7 +11784,7 @@ impl MadarCore {
         );
 
         let mut request = madar_api::models::CreateRefundRequest::new(
-            checkout::wire_i32(amount_minor, "amount")?,
+            checkout::wire_money(amount_minor, "amount")?,
             method,
             order_uuid,
             map_refund_reason(&reason),
@@ -11826,7 +11829,7 @@ impl MadarCore {
                         detail: "the sale's line has no server id".into(),
                     })?;
                 inputs.push(madar_api::models::RefundLineInput::new(
-                    checkout::wire_i32(amount, "lines")?,
+                    checkout::wire_money(amount, "lines")?,
                     item,
                     *q,
                 ));
@@ -12701,11 +12704,11 @@ impl MadarCore {
             }))));
         }
         request.amount_tendered = amount_tendered_minor
-            .map(|v| checkout::wire_i32(v, "amount_tendered").map(Some))
+            .map(|v| checkout::wire_money(v, "amount_tendered").map(Some))
             .transpose()?;
         request.tip_amount = tip_minor
             .filter(|v| *v > 0)
-            .map(|v| checkout::wire_i32(v, "tip_amount").map(Some))
+            .map(|v| checkout::wire_money(v, "tip_amount").map(Some))
             .transpose()?;
         request.tip_payment_method = tip_method.map(Some);
         request.discount_id = discount_id
@@ -12741,7 +12744,7 @@ impl MadarCore {
             request.discount_percent_bps = view.percent_bps.map(|b| Some(b as i32));
             // The figure the drawer really takes off. This is also what a
             // replayed bill keeps if its preset is switched off meanwhile.
-            request.discount_amount = Some(Some(checkout::wire_i32(
+            request.discount_amount = Some(Some(checkout::wire_money(
                 view.amount_minor,
                 "discount_amount",
             )?));
@@ -12779,7 +12782,7 @@ impl MadarCore {
         // longer exists is dropped rather than sent as a name nothing matches,
         // which would 400 the whole settle over one stale button.
         if !splits.is_empty() {
-            // A leg past i32 refuses the sale (`wire_i32`), as the whole-sale
+            // A leg past i32 refuses the sale (`wire_money`), as the whole-sale
             // figures do; it used to wrap into a different amount.
             let legs: Vec<madar_api::models::PaymentSplitInput> = splits
                 .iter()
@@ -12788,13 +12791,15 @@ impl MadarCore {
                         .ok()
                         .flatten()?
                         .name;
-                    Some(checkout::wire_i32(s.amount_minor, "splits").map(|amount| {
-                        madar_api::models::PaymentSplitInput {
-                            amount,
-                            method: name,
-                            reference: None,
-                        }
-                    }))
+                    Some(
+                        checkout::wire_money(s.amount_minor, "splits").map(|amount| {
+                            madar_api::models::PaymentSplitInput {
+                                amount,
+                                method: name,
+                                reference: None,
+                            }
+                        }),
+                    )
                 })
                 .collect::<Result<Vec<_>, CoreError>>()?;
             if !legs.is_empty() {
@@ -12861,7 +12866,7 @@ impl MadarCore {
         // drawer took and flagged, instead of at the server's figure in silence
         // (or a dead-lettered split). An older server ignores it with rewards.
         if let Some(b) = priced_bill.as_ref() {
-            request.total_amount = Some(Some(checkout::wire_i32(b.total_minor, "total_amount")?));
+            request.total_amount = Some(Some(checkout::wire_money(b.total_minor, "total_amount")?));
         }
         // The legs must cover the bill the drawer collects, exactly — the
         // server refuses anything else, after the table has left the board.
@@ -12869,7 +12874,7 @@ impl MadarCore {
             request.payment_splits.clone().flatten(),
             priced_bill.as_ref(),
         ) {
-            let sum: i64 = legs.iter().map(|l| l.amount as i64).sum();
+            let sum: i64 = legs.iter().map(|l| l.amount).sum();
             if sum != b.total_minor {
                 return Err(CoreError::Validation {
                     field: "splits".into(),
@@ -12950,7 +12955,7 @@ impl MadarCore {
                 madar_money::Minor::new(settle_bill.total_minor),
                 madar_money::Minor::new(cash_tip),
             );
-            request.change_given = Some(Some(checkout::wire_i32(change.get(), "change_given")?));
+            request.change_given = Some(Some(checkout::wire_money(change.get(), "change_given")?));
         }
         let (settle_user, _) = self.outbox_meta();
         let teller_name = self
@@ -12964,7 +12969,7 @@ impl MadarCore {
             .flatten()
             .unwrap_or_default()
             .iter()
-            .map(|l| (l.method.clone(), l.amount as i64))
+            .map(|l| (l.method.clone(), l.amount))
             .collect();
         let mut settle_row = ledger::local::settle_json(
             &ticket_id,
@@ -12980,7 +12985,7 @@ impl MadarCore {
             &settle_legs,
             &settle_bill,
             waive_service.then_some(settle_user.as_deref().unwrap_or("")),
-            request.tip_amount.flatten().unwrap_or(0) as i64,
+            request.tip_amount.flatten().unwrap_or(0),
             request.tip_payment_method.clone().flatten().as_deref(),
             &paid_at.rfc3339(),
             &methods,
@@ -13000,9 +13005,7 @@ impl MadarCore {
                         service_charge: madar_money::Minor::new(settle_bill.service_charge_minor),
                         delivery_fee: madar_money::Minor::ZERO,
                         total: madar_money::Minor::new(settle_bill.total_minor),
-                        tip: madar_money::Minor::from_i32(
-                            request.tip_amount.flatten().unwrap_or(0),
-                        ),
+                        tip: madar_money::Minor::new(request.tip_amount.flatten().unwrap_or(0)),
                     },
                 ),
             );

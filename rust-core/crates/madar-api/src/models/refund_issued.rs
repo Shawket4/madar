@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct RefundIssued {
     #[serde(rename = "amount")]
-    pub amount: i32,
+    pub amount: i64,
     #[serde(rename = "branch_id")]
     pub branch_id: uuid::Uuid,
     #[serde(
@@ -57,13 +57,13 @@ pub struct RefundIssued {
         rename = "service_charge_amount",
         skip_serializing_if = "Option::is_none"
     )]
-    pub service_charge_amount: Option<i32>,
+    pub service_charge_amount: Option<i64>,
     /// DEPRECATED: same value as `till_id`.
     #[serde(rename = "shift_id")]
     pub shift_id: uuid::Uuid,
     /// How much of `amount` was tax, taken back pro rata of the order's own tax (filled by the database, cumulatively across the order's refunds, so a full refund takes back exactly the order's tax). Additive.
     #[serde(rename = "tax_amount", skip_serializing_if = "Option::is_none")]
-    pub tax_amount: Option<i32>,
+    pub tax_amount: Option<i64>,
     /// The shift the refund was ISSUED in — the drawer the money left. Not necessarily the till the order was sold in.
     #[serde(rename = "till_id")]
     pub till_id: uuid::Uuid,
@@ -87,7 +87,7 @@ pub struct RefundIssued {
 impl RefundIssued {
     /// What `POST /refunds` returns: the refund, plus where the order now stands so the till can print \"fully refunded\" without a second request.
     pub fn new(
-        amount: i32,
+        amount: i64,
         branch_id: uuid::Uuid,
         created_at: String,
         id: uuid::Uuid,

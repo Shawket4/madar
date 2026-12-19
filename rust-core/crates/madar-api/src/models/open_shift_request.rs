@@ -36,7 +36,7 @@ pub struct OpenShiftRequest {
     )]
     pub opened_at: Option<Option<String>>,
     #[serde(rename = "opening_cash")]
-    pub opening_cash: i32,
+    pub opening_cash: i64,
     #[serde(
         rename = "opening_cash_edited",
         default,
@@ -55,7 +55,7 @@ pub struct OpenShiftRequest {
 
 impl OpenShiftRequest {
     /// Request of the legacy open (`till_id` is the removed entity and ignored).
-    pub fn new(opening_cash: i32) -> OpenShiftRequest {
+    pub fn new(opening_cash: i64) -> OpenShiftRequest {
         OpenShiftRequest {
             edit_reason: None,
             id: None,

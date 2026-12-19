@@ -41,7 +41,7 @@ pub struct BranchDeliverySettings {
     #[serde(rename = "in_mall_enabled")]
     pub in_mall_enabled: bool,
     #[serde(rename = "in_mall_fee")]
-    pub in_mall_fee: i32,
+    pub in_mall_fee: i64,
     #[serde(
         rename = "in_mall_open_time",
         default,
@@ -106,7 +106,7 @@ pub struct BranchDeliverySettings {
     #[serde(rename = "pickup_enabled")]
     pub pickup_enabled: bool,
     #[serde(rename = "pickup_fee")]
-    pub pickup_fee: i32,
+    pub pickup_fee: i64,
     #[serde(
         rename = "pickup_open_time",
         default,
@@ -136,7 +136,7 @@ pub struct BranchDeliverySettings {
     pub umbrella_enabled: bool,
     /// Flat per-branch fees (piastres). Pickup defaults to free.
     #[serde(rename = "umbrella_fee")]
-    pub umbrella_fee: i32,
+    pub umbrella_fee: i64,
     #[serde(
         rename = "umbrella_open_time",
         default,
@@ -152,18 +152,18 @@ impl BranchDeliverySettings {
     pub fn new(
         branch_id: uuid::Uuid,
         in_mall_enabled: bool,
-        in_mall_fee: i32,
+        in_mall_fee: i64,
         in_mall_override: String,
         in_mall_require_location: bool,
         otp_required: bool,
         outside_enabled: bool,
         outside_override: String,
         pickup_enabled: bool,
-        pickup_fee: i32,
+        pickup_fee: i64,
         pickup_override: String,
         prep_time_minutes: i32,
         umbrella_enabled: bool,
-        umbrella_fee: i32,
+        umbrella_fee: i64,
         umbrella_override: String,
     ) -> BranchDeliverySettings {
         BranchDeliverySettings {

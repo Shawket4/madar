@@ -55,7 +55,7 @@ pub struct RecipeCardSize {
     pub margin_pct: Option<Option<f64>>,
     /// The org's price, in piastres.
     #[serde(rename = "price")]
-    pub price: i32,
+    pub price: i64,
     #[serde(rename = "size_id")]
     pub size_id: uuid::Uuid,
 }
@@ -66,7 +66,7 @@ impl RecipeCardSize {
         cost_incomplete: bool,
         is_active: bool,
         label: String,
-        price: i32,
+        price: i64,
         size_id: uuid::Uuid,
     ) -> RecipeCardSize {
         RecipeCardSize {

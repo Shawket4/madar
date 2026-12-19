@@ -22,27 +22,27 @@ pub struct QuotedLine {
     pub combo: Option<Option<Box<models::QuotedCombo>>>,
     /// What the applied deals took off this line.
     #[serde(rename = "deal_minor")]
-    pub deal_minor: i32,
+    pub deal_minor: i64,
     /// Index into the request's `items[]`.
     #[serde(rename = "index")]
     pub index: i32,
     /// The whole line with its add-ons, before deals.
     #[serde(rename = "line_total")]
-    pub line_total: i32,
+    pub line_total: i64,
     #[serde(rename = "quantity")]
     pub quantity: i32,
     /// The size price per unit (a combo: 0; see `combo`).
     #[serde(rename = "unit_price")]
-    pub unit_price: i32,
+    pub unit_price: i64,
 }
 
 impl QuotedLine {
     pub fn new(
-        deal_minor: i32,
+        deal_minor: i64,
         index: i32,
-        line_total: i32,
+        line_total: i64,
         quantity: i32,
-        unit_price: i32,
+        unit_price: i64,
     ) -> QuotedLine {
         QuotedLine {
             combo: None,

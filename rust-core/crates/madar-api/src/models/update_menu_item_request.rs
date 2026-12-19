@@ -19,7 +19,7 @@ pub struct UpdateMenuItemRequest {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub base_price: Option<Option<i32>>,
+    pub base_price: Option<Option<i64>>,
     #[serde(
         rename = "category_id",
         default,

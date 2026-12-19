@@ -58,7 +58,7 @@ pub struct OrderItemOptional {
     )]
     pub org_ingredient_id: Option<Option<uuid::Uuid>>,
     #[serde(rename = "price")]
-    pub price: i32,
+    pub price: i64,
     #[serde(
         rename = "quantity_deducted",
         default,
@@ -74,7 +74,7 @@ impl OrderItemOptional {
         id: uuid::Uuid,
         name_translations: serde_json::Value,
         order_item_id: uuid::Uuid,
-        price: i32,
+        price: i64,
     ) -> OrderItemOptional {
         OrderItemOptional {
             cost: None,

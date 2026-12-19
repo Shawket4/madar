@@ -147,7 +147,7 @@ pub struct TillReportResponse {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub held_orders_left_open_total: Option<Option<i32>>,
+    pub held_orders_left_open_total: Option<Option<i64>>,
     #[serde(
         rename = "old_bills_at_close",
         default,

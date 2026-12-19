@@ -4,7 +4,7 @@
 
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
-**base_price** | Option<**i32**> |  | [optional]
+**base_price** | Option<**i64**> |  | [optional]
 **category_id** | Option<**uuid::Uuid**> |  | [optional]
 **description** | Option<**String**> |  | [optional]
 **description_translations** | Option<**serde_json::Value**> |  | [optional]

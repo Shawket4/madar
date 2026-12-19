@@ -226,6 +226,7 @@ Class | Method | HTTP request | Description
 *KitchenApi* | [**list_stations**](docs/KitchenApi.md#list_stations) | **GET** /kitchen/stations | 
 *KitchenApi* | [**put_category_route**](docs/KitchenApi.md#put_category_route) | **PUT** /kitchen/routes/category | 
 *KitchenApi* | [**put_item_route**](docs/KitchenApi.md#put_item_route) | **PUT** /kitchen/routes/item | 
+*KitchenApi* | [**send_cart**](docs/KitchenApi.md#send_cart) | **POST** /kitchen/cart-sends | \"Send to kitchen\" on a counter cart: puts it on the branch's kitchen screens now, and pushes a screen that is not watching. Sending the same cart again updates its ticket; the sale takes it over. Needs `orders.create` at the branch.
 *KitchenApi* | [**set_routing_mode**](docs/KitchenApi.md#set_routing_mode) | **PUT** /kitchen/routing-mode | 
 *KitchenApi* | [**unbump**](docs/KitchenApi.md#unbump) | **POST** /kitchen/items/{item_id}/unbump | 
 *KitchenApi* | [**update_station**](docs/KitchenApi.md#update_station) | **PATCH** /kitchen/stations/{id} | 
@@ -908,8 +909,10 @@ Class | Method | HTTP request | Description
  - [CardPreferences](docs/CardPreferences.md)
  - [CardPreviewRequest](docs/CardPreviewRequest.md)
  - [CardView](docs/CardView.md)
+ - [CartKitchenLine](docs/CartKitchenLine.md)
  - [CartLineInput](docs/CartLineInput.md)
  - [CartQuote](docs/CartQuote.md)
+ - [CartSent](docs/CartSent.md)
  - [CashMovement](docs/CashMovement.md)
  - [CashMovementKind](docs/CashMovementKind.md)
  - [CashMovementRequest](docs/CashMovementRequest.md)
@@ -1629,6 +1632,7 @@ Class | Method | HTTP request | Description
  - [ScopeInfo](docs/ScopeInfo.md)
  - [SeatBookingRequest](docs/SeatBookingRequest.md)
  - [SectionCount](docs/SectionCount.md)
+ - [SendCartRequest](docs/SendCartRequest.md)
  - [ServeBasisLine](docs/ServeBasisLine.md)
  - [ServePick](docs/ServePick.md)
  - [ServeShare](docs/ServeShare.md)

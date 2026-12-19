@@ -32,7 +32,7 @@ pub struct ChannelAddonOverride {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub price_override: Option<Option<i32>>,
+    pub price_override: Option<Option<i64>>,
 }
 
 impl ChannelAddonOverride {

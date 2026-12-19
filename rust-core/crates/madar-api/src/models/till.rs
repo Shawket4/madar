@@ -29,7 +29,7 @@ pub struct Till {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub cash_discrepancy: Option<Option<i32>>,
+    pub cash_discrepancy: Option<Option<i64>>,
     #[serde(
         rename = "closed_at",
         default,
@@ -50,14 +50,14 @@ pub struct Till {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub closing_cash_declared: Option<Option<i32>>,
+    pub closing_cash_declared: Option<Option<i64>>,
     #[serde(
         rename = "closing_cash_system",
         default,
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub closing_cash_system: Option<Option<i32>>,
+    pub closing_cash_system: Option<Option<i64>>,
     #[serde(
         rename = "device_code",
         default,
@@ -123,7 +123,7 @@ pub struct Till {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub held_orders_left_open_total: Option<Option<i32>>,
+    pub held_orders_left_open_total: Option<Option<i64>>,
     #[serde(rename = "id")]
     pub id: uuid::Uuid,
     #[serde(
@@ -152,7 +152,7 @@ pub struct Till {
     #[serde(rename = "opened_while_another_open")]
     pub opened_while_another_open: bool,
     #[serde(rename = "opening_cash")]
-    pub opening_cash: i32,
+    pub opening_cash: i64,
     #[serde(
         rename = "opening_cash_edit_reason",
         default,
@@ -166,7 +166,7 @@ pub struct Till {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub opening_cash_original: Option<Option<i32>>,
+    pub opening_cash_original: Option<Option<i64>>,
     #[serde(rename = "opening_cash_was_edited")]
     pub opening_cash_was_edited: bool,
     #[serde(
@@ -210,7 +210,7 @@ impl Till {
         id: uuid::Uuid,
         opened_at: String,
         opened_while_another_open: bool,
-        opening_cash: i32,
+        opening_cash: i64,
         opening_cash_was_edited: bool,
         status: models::TillStatus,
         teller_id: uuid::Uuid,

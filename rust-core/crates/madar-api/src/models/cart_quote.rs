@@ -15,26 +15,26 @@ use serde::{Deserialize, Serialize};
 pub struct CartQuote {
     /// Σ deals' discount.
     #[serde(rename = "deal_discount")]
-    pub deal_discount: i32,
+    pub deal_discount: i64,
     #[serde(rename = "deals")]
     pub deals: Vec<models::QuotedDeal>,
     /// Σ line_total, before deals.
     #[serde(rename = "items_total")]
-    pub items_total: i32,
+    pub items_total: i64,
     #[serde(rename = "lines")]
     pub lines: Vec<models::QuotedLine>,
     /// `items_total − deal_discount` (before the channel discount, tax and fees).
     #[serde(rename = "total_after_deals")]
-    pub total_after_deals: i32,
+    pub total_after_deals: i64,
 }
 
 impl CartQuote {
     pub fn new(
-        deal_discount: i32,
+        deal_discount: i64,
         deals: Vec<models::QuotedDeal>,
-        items_total: i32,
+        items_total: i64,
         lines: Vec<models::QuotedLine>,
-        total_after_deals: i32,
+        total_after_deals: i64,
     ) -> CartQuote {
         CartQuote {
             deal_discount,

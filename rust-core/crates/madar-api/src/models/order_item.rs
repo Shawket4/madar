@@ -23,7 +23,7 @@ pub struct OrderItem {
     pub combo_line_id: Option<Option<uuid::Uuid>>,
     /// A part: its share of the combo price, whole line.
     #[serde(rename = "combo_share", skip_serializing_if = "Option::is_none")]
-    pub combo_share: Option<i32>,
+    pub combo_share: Option<i64>,
     /// A part: the slot it filled (soft: the slot may be gone since).
     #[serde(
         rename = "combo_slot_id",
@@ -48,7 +48,7 @@ pub struct OrderItem {
     pub combo_slot_name_translations: Option<serde_json::Value>,
     /// A part: its choice and size surcharges, whole line.
     #[serde(rename = "combo_surcharge", skip_serializing_if = "Option::is_none")]
-    pub combo_surcharge: Option<i32>,
+    pub combo_surcharge: Option<i64>,
     /// A header: P per combo unit, as charged.
     #[serde(
         rename = "combo_unit_price",
@@ -56,13 +56,13 @@ pub struct OrderItem {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub combo_unit_price: Option<Option<i32>>,
+    pub combo_unit_price: Option<Option<i64>>,
     /// True when any cost component could not be resolved.
     #[serde(rename = "cost_missing")]
     pub cost_missing: bool,
     /// A plain line: what an applied deal took off it, already out of `line_total` (print it as a line discount, never subtract it again).
     #[serde(rename = "deal_minor", skip_serializing_if = "Option::is_none")]
-    pub deal_minor: Option<i32>,
+    pub deal_minor: Option<i64>,
     #[serde(
         rename = "deductions_snapshot",
         deserialize_with = "Option::deserialize"
@@ -87,7 +87,7 @@ pub struct OrderItem {
     #[serde(rename = "line_kind", skip_serializing_if = "Option::is_none")]
     pub line_kind: Option<String>,
     #[serde(rename = "line_total")]
-    pub line_total: i32,
+    pub line_total: i64,
     #[serde(
         rename = "menu_item_id",
         default,
@@ -110,7 +110,7 @@ pub struct OrderItem {
     pub quantity: i32,
     /// Minor units the reward took off this line (0 for a paid line).
     #[serde(rename = "reward_covered", skip_serializing_if = "Option::is_none")]
-    pub reward_covered: Option<i32>,
+    pub reward_covered: Option<i64>,
     /// The stamp track (2–4) whose reward covered it; absent for track 1.
     #[serde(
         rename = "reward_track",
@@ -131,7 +131,7 @@ pub struct OrderItem {
     pub size_label: Option<Option<String>>,
     /// A staff drink: what the branch's pool comped on this line, in minor units, size part and required-choice part together. ALREADY taken off `line_total` (the size part) and the add-ons' `line_total` (their part): print it as a line discount, never subtract it again. 0 on a paid line.
     #[serde(rename = "staff_comp_minor", skip_serializing_if = "Option::is_none")]
-    pub staff_comp_minor: Option<i32>,
+    pub staff_comp_minor: Option<i64>,
     /// The `staff_drinks` row this line is (`GET /staff-pool/drinks`).
     #[serde(
         rename = "staff_drink_id",
@@ -149,7 +149,7 @@ pub struct OrderItem {
     )]
     pub unit_cost: Option<Option<i64>>,
     #[serde(rename = "unit_price")]
-    pub unit_price: i32,
+    pub unit_price: i64,
 }
 
 impl OrderItem {
@@ -158,11 +158,11 @@ impl OrderItem {
         deductions_snapshot: Option<serde_json::Value>,
         id: uuid::Uuid,
         item_name: String,
-        line_total: i32,
+        line_total: i64,
         name_translations: serde_json::Value,
         order_id: uuid::Uuid,
         quantity: i32,
-        unit_price: i32,
+        unit_price: i64,
     ) -> OrderItem {
         OrderItem {
             combo_line_id: None,

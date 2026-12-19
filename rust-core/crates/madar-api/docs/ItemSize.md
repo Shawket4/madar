@@ -8,7 +8,7 @@ Name | Type | Description | Notes
 **is_active** | **bool** |  | 
 **label** | **String** |  | 
 **menu_item_id** | **uuid::Uuid** |  | 
-**price_override** | **i32** |  | 
+**price_override** | **i64** |  | 
 
 [[Back to Model list]](../README.md#documentation-for-models) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to README]](../README.md)
 

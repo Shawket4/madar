@@ -23,7 +23,7 @@ pub struct DealApplicationInput {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub discount: Option<Option<i32>>,
+    pub discount: Option<Option<i64>>,
     #[serde(rename = "lines")]
     pub lines: Vec<models::DealLineInput>,
     #[serde(rename = "times")]

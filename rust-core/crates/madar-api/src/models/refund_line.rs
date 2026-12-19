@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct RefundLine {
     #[serde(rename = "amount")]
-    pub amount: i32,
+    pub amount: i64,
     #[serde(rename = "id")]
     pub id: uuid::Uuid,
     /// `order_items.item_name`, so a receipt reprint names the dish without a second lookup.
@@ -31,7 +31,7 @@ pub struct RefundLine {
 
 impl RefundLine {
     pub fn new(
-        amount: i32,
+        amount: i64,
         id: uuid::Uuid,
         item_name: String,
         order_item_id: uuid::Uuid,

@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct MenuItemWithCosts {
     #[serde(rename = "base_price")]
-    pub base_price: i32,
+    pub base_price: i64,
     #[serde(
         rename = "category_id",
         default,
@@ -85,7 +85,7 @@ pub struct MenuItemWithCosts {
 impl MenuItemWithCosts {
     /// A menu item with its per-SKU recipe-cost rollup embedded, so the catalog list needs no separate `/costing/menu-items` round trip. `sku_costs` is one row per sellable size (or a single `one_size` row); empty when the item is inactive or has no recipe.
     pub fn new(
-        base_price: i32,
+        base_price: i64,
         created_at: String,
         description_translations: serde_json::Value,
         id: uuid::Uuid,

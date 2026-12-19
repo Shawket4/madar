@@ -22,7 +22,7 @@ pub struct DeliveryModifierOption {
     pub option_id: uuid::Uuid,
     /// Channel-effective surcharge (piastres): branch_channel → branch → channel → catalog default. Unavailable options are excluded entirely.
     #[serde(rename = "price")]
-    pub price: i32,
+    pub price: i64,
 }
 
 impl DeliveryModifierOption {
@@ -31,7 +31,7 @@ impl DeliveryModifierOption {
         name: String,
         name_translations: serde_json::Value,
         option_id: uuid::Uuid,
-        price: i32,
+        price: i64,
     ) -> DeliveryModifierOption {
         DeliveryModifierOption {
             name,

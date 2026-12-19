@@ -29,7 +29,7 @@ pub struct SyncOption {
     pub name_translations: Option<serde_json::Value>,
     /// Effective price in piastres (branch_channel → branch → channel → catalog default).
     #[serde(rename = "price")]
-    pub price: i32,
+    pub price: i64,
     #[serde(rename = "recipe")]
     pub recipe: Vec<models::SyncRecipeLine>,
     /// The org_ingredient picking this option takes out of the drink. Additive.
@@ -56,7 +56,7 @@ impl SyncOption {
         id: uuid::Uuid,
         is_available: bool,
         name: String,
-        price: i32,
+        price: i64,
         recipe: Vec<models::SyncRecipeLine>,
     ) -> SyncOption {
         SyncOption {

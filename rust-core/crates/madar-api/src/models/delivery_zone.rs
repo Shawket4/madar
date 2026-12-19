@@ -16,7 +16,7 @@ pub struct DeliveryZone {
     #[serde(rename = "branch_id")]
     pub branch_id: uuid::Uuid,
     #[serde(rename = "fee")]
-    pub fee: i32,
+    pub fee: i64,
     #[serde(rename = "id")]
     pub id: uuid::Uuid,
     #[serde(rename = "is_active")]
@@ -32,7 +32,7 @@ pub struct DeliveryZone {
 impl DeliveryZone {
     pub fn new(
         branch_id: uuid::Uuid,
-        fee: i32,
+        fee: i64,
         id: uuid::Uuid,
         is_active: bool,
         max_road_distance_meters: i32,

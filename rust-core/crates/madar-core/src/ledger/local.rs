@@ -67,7 +67,7 @@ pub(crate) fn order_json(
     methods: &[Method],
 ) -> Value {
     let r = &cmd.request;
-    let total = flat(&r.total_amount).unwrap_or(0) as i64;
+    let total = flat(&r.total_amount).unwrap_or(0);
     let legs: Vec<Value> = match flat(&r.payment_splits) {
         Some(splits) => splits
             .iter()
@@ -75,7 +75,7 @@ pub(crate) fn order_json(
             .collect(),
         None => vec![json!({ "method": r.payment_method, "amount": total, "is_cash": is_cash_of(methods, &r.payment_method) })],
     };
-    let tip = flat(&r.tip_amount).unwrap_or(0) as i64;
+    let tip = flat(&r.tip_amount).unwrap_or(0);
     let tip_method = flat(&r.tip_payment_method);
     let tip_is_cash =
         (tip > 0).then(|| is_cash_of(methods, tip_method.as_deref().unwrap_or(&r.payment_method)));

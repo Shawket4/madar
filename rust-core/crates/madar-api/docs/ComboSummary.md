@@ -13,7 +13,7 @@ Name | Type | Description | Notes
 **margin_default** | Option<**String**> |  | [optional]
 **name** | **String** |  | 
 **name_translations** | **serde_json::Value** |  | 
-**price** | **i32** |  | 
+**price** | **i64** |  | 
 **slot_count** | **i64** |  | 
 **warning_count** | **i64** |  | 
 **window_count** | **i64** |  | 

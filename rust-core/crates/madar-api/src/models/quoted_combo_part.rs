@@ -16,14 +16,14 @@ use serde::{Deserialize, Serialize};
 pub struct QuotedComboPart {
     /// Its add-ons and optional fields, whole line.
     #[serde(rename = "addons_total")]
-    pub addons_total: i32,
+    pub addons_total: i64,
     #[serde(rename = "combo_share")]
-    pub combo_share: i32,
+    pub combo_share: i64,
     #[serde(rename = "combo_surcharge")]
-    pub combo_surcharge: i32,
+    pub combo_surcharge: i64,
     /// `combo_share + combo_surcharge`.
     #[serde(rename = "line_total")]
-    pub line_total: i32,
+    pub line_total: i64,
     #[serde(rename = "menu_item_id")]
     pub menu_item_id: uuid::Uuid,
     #[serde(rename = "quantity")]
@@ -34,21 +34,21 @@ pub struct QuotedComboPart {
     pub slot_id: uuid::Uuid,
     /// The item's normal price at this size.
     #[serde(rename = "unit_price")]
-    pub unit_price: i32,
+    pub unit_price: i64,
 }
 
 impl QuotedComboPart {
     /// One part of a quoted combo line.
     pub fn new(
-        addons_total: i32,
-        combo_share: i32,
-        combo_surcharge: i32,
-        line_total: i32,
+        addons_total: i64,
+        combo_share: i64,
+        combo_surcharge: i64,
+        line_total: i64,
         menu_item_id: uuid::Uuid,
         quantity: i32,
         size_label: String,
         slot_id: uuid::Uuid,
-        unit_price: i32,
+        unit_price: i64,
     ) -> QuotedComboPart {
         QuotedComboPart {
             addons_total,

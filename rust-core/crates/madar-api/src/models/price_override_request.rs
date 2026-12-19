@@ -41,7 +41,7 @@ pub struct PriceOverrideRequest {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub price: Option<Option<i32>>,
+    pub price: Option<Option<i64>>,
     /// 'branch' | 'channel' | 'branch_channel'.
     #[serde(rename = "scope")]
     pub scope: String,

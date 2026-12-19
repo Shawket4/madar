@@ -20,7 +20,7 @@ pub struct ReconciliationInput {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub declared_amount: Option<Option<i32>>,
+    pub declared_amount: Option<Option<i64>>,
     #[serde(rename = "method")]
     pub method: String,
     #[serde(

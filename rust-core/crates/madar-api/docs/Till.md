@@ -6,11 +6,11 @@ Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **branch_id** | **uuid::Uuid** |  | 
 **branch_name** | Option<**String**> | Branch label (populated by reads; may be null on some write responses). | [optional]
-**cash_discrepancy** | Option<**i32**> |  | [optional]
+**cash_discrepancy** | Option<**i64**> |  | [optional]
 **closed_at** | Option<**String**> |  | [optional]
 **closed_by** | Option<**uuid::Uuid**> |  | [optional]
-**closing_cash_declared** | Option<**i32**> |  | [optional]
-**closing_cash_system** | Option<**i32**> |  | [optional]
+**closing_cash_declared** | Option<**i64**> |  | [optional]
+**closing_cash_system** | Option<**i64**> |  | [optional]
 **device_code** | Option<**String**> |  | [optional]
 **device_id** | Option<**uuid::Uuid**> |  | [optional]
 **device_label** | Option<**String**> |  | [optional]
@@ -20,16 +20,16 @@ Name | Type | Description | Notes
 **force_closed_at** | Option<**String**> |  | [optional]
 **force_closed_by** | Option<**uuid::Uuid**> |  | [optional]
 **held_orders_left_open** | Option<**i32**> | Held (parked) orders the closing teller was warned about and left open for the next till, and their total in minor units. `null` when the close did not say (older clients, forced closes). Additive. | [optional]
-**held_orders_left_open_total** | Option<**i32**> |  | [optional]
+**held_orders_left_open_total** | Option<**i64**> |  | [optional]
 **id** | **uuid::Uuid** |  | 
 **notes** | Option<**String**> |  | [optional]
 **old_bills_at_close** | Option<**i32**> |  | [optional]
 **open_bills_at_close** | Option<**i32**> |  | [optional]
 **opened_at** | **String** |  | 
 **opened_while_another_open** | **bool** |  | 
-**opening_cash** | **i32** |  | 
+**opening_cash** | **i64** |  | 
 **opening_cash_edit_reason** | Option<**String**> |  | [optional]
-**opening_cash_original** | Option<**i32**> |  | [optional]
+**opening_cash_original** | Option<**i64**> |  | [optional]
 **opening_cash_was_edited** | **bool** |  | 
 **other_till_id** | Option<**uuid::Uuid**> |  | [optional]
 **reconciliation_status** | Option<**String**> | `clean` | `disagreed` | `unreviewed` | null (open, or closed before reconciliation existed) | [optional]

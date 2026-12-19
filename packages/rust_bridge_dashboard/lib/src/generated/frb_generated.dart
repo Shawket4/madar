@@ -514,8 +514,8 @@ abstract class DashboardBridgeApi extends BaseApi {
 
   ReconcileRefusal? crateApiRulesReconcileRefusal({
     required List<ReconcileTotal> totals,
-    required int closingCashDeclared,
-    required int closingCashSystem,
+    required PlatformInt64 closingCashDeclared,
+    required PlatformInt64 closingCashSystem,
     String? cashNote,
     required List<ReconcileInput> inputs,
   });
@@ -3426,8 +3426,8 @@ class DashboardBridgeApiImpl extends DashboardBridgeApiImplPlatform
   @override
   ReconcileRefusal? crateApiRulesReconcileRefusal({
     required List<ReconcileTotal> totals,
-    required int closingCashDeclared,
-    required int closingCashSystem,
+    required PlatformInt64 closingCashDeclared,
+    required PlatformInt64 closingCashSystem,
     String? cashNote,
     required List<ReconcileInput> inputs,
   }) {
@@ -3436,8 +3436,8 @@ class DashboardBridgeApiImpl extends DashboardBridgeApiImplPlatform
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_list_reconcile_total(totals, serializer);
-          sse_encode_i_32(closingCashDeclared, serializer);
-          sse_encode_i_32(closingCashSystem, serializer);
+          sse_encode_i_64(closingCashDeclared, serializer);
+          sse_encode_i_64(closingCashSystem, serializer);
           sse_encode_opt_String(cashNote, serializer);
           sse_encode_list_reconcile_input(inputs, serializer);
           return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 90)!;
@@ -4919,7 +4919,7 @@ class DashboardBridgeApiImpl extends DashboardBridgeApiImplPlatform
     return ReconcileInput(
       method: dco_decode_String(arr[0]),
       status: dco_decode_String(arr[1]),
-      declaredAmount: dco_decode_opt_box_autoadd_i_32(arr[2]),
+      declaredAmount: dco_decode_opt_box_autoadd_i_64(arr[2]),
       note: dco_decode_opt_String(arr[3]),
     );
   }
@@ -6328,7 +6328,7 @@ class DashboardBridgeApiImpl extends DashboardBridgeApiImplPlatform
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_method = sse_decode_String(deserializer);
     var var_status = sse_decode_String(deserializer);
-    var var_declaredAmount = sse_decode_opt_box_autoadd_i_32(deserializer);
+    var var_declaredAmount = sse_decode_opt_box_autoadd_i_64(deserializer);
     var var_note = sse_decode_opt_String(deserializer);
     return ReconcileInput(
       method: var_method,
@@ -7655,7 +7655,7 @@ class DashboardBridgeApiImpl extends DashboardBridgeApiImplPlatform
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.method, serializer);
     sse_encode_String(self.status, serializer);
-    sse_encode_opt_box_autoadd_i_32(self.declaredAmount, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.declaredAmount, serializer);
     sse_encode_opt_String(self.note, serializer);
   }
 

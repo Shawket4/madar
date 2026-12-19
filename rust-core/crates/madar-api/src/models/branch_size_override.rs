@@ -15,13 +15,13 @@ use serde::{Deserialize, Serialize};
 pub struct BranchSizeOverride {
     /// Branch price for this size in piastres.
     #[serde(rename = "price_override")]
-    pub price_override: i32,
+    pub price_override: i64,
     #[serde(rename = "size_label")]
     pub size_label: String,
 }
 
 impl BranchSizeOverride {
-    pub fn new(price_override: i32, size_label: String) -> BranchSizeOverride {
+    pub fn new(price_override: i64, size_label: String) -> BranchSizeOverride {
         BranchSizeOverride {
             price_override,
             size_label,

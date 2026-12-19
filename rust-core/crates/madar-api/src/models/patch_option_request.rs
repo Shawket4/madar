@@ -42,7 +42,7 @@ pub struct PatchOptionRequest {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub price: Option<Option<i32>>,
+    pub price: Option<Option<i64>>,
     /// Absent = keep; `null` = take nothing out; an ingredient id = take it out.
     #[serde(
         rename = "removes_ingredient_id",

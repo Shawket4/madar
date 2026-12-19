@@ -28,7 +28,7 @@ pub struct PastOrder {
     pub timezone: String,
     /// In piastres, like every other figure on the wire.
     #[serde(rename = "total")]
-    pub total: i32,
+    pub total: i64,
 }
 
 impl PastOrder {
@@ -39,7 +39,7 @@ impl PastOrder {
         items: Vec<String>,
         placed_at: String,
         timezone: String,
-        total: i32,
+        total: i64,
     ) -> PastOrder {
         PastOrder {
             branch_name,

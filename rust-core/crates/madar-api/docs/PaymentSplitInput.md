@@ -4,7 +4,7 @@
 
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
-**amount** | **i32** |  | 
+**amount** | **i64** |  | 
 **method** | **String** |  | 
 **reference** | Option<**String**> |  | [optional]
 

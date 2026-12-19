@@ -29,7 +29,7 @@ pub struct OrderRefunds {
     #[serde(rename = "refunds")]
     pub refunds: Vec<models::RefundFull>,
     #[serde(rename = "total_amount")]
-    pub total_amount: i32,
+    pub total_amount: i64,
 }
 
 impl OrderRefunds {
@@ -41,7 +41,7 @@ impl OrderRefunds {
         order_status: String,
         refundable_remaining: i64,
         refunds: Vec<models::RefundFull>,
-        total_amount: i32,
+        total_amount: i64,
     ) -> OrderRefunds {
         OrderRefunds {
             refund_count,

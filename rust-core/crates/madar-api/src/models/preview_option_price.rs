@@ -19,7 +19,7 @@ pub struct PreviewOptionPrice {
     pub option_id: uuid::Uuid,
     /// Piastres added to one unit (swap = difference over the default).
     #[serde(rename = "price_delta")]
-    pub price_delta: i32,
+    pub price_delta: i64,
     /// `swap over <default>` | `adds` | `none`.
     #[serde(rename = "reason")]
     pub reason: String,
@@ -29,7 +29,7 @@ impl PreviewOptionPrice {
     pub fn new(
         name: String,
         option_id: uuid::Uuid,
-        price_delta: i32,
+        price_delta: i64,
         reason: String,
     ) -> PreviewOptionPrice {
         PreviewOptionPrice {

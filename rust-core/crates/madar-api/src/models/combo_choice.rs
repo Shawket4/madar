@@ -47,7 +47,7 @@ pub struct ComboChoice {
     #[serde(rename = "sort")]
     pub sort: i32,
     #[serde(rename = "surcharge")]
-    pub surcharge: i32,
+    pub surcharge: i64,
 }
 
 impl ComboChoice {
@@ -56,7 +56,7 @@ impl ComboChoice {
         id: uuid::Uuid,
         size_surcharges: Vec<models::SizeSurcharge>,
         sort: i32,
-        surcharge: i32,
+        surcharge: i64,
     ) -> ComboChoice {
         ComboChoice {
             category_id: None,

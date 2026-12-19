@@ -21,7 +21,7 @@ pub struct TillPreFill {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub last_close_declared: Option<Option<i32>>,
+    pub last_close_declared: Option<Option<i64>>,
     /// EVERY open till of the person at THIS branch, newest first (whatever the device). Normally zero or one; two or more only after an offline open was replayed while another was open — the newer is flagged (`opened_while_another_open`) and both stay open, so both are listed.
     #[serde(rename = "open_at_branch", skip_serializing_if = "Option::is_none")]
     pub open_at_branch: Option<Vec<models::TillBrief>>,
@@ -37,7 +37,7 @@ pub struct TillPreFill {
     )]
     pub open_till: Option<Option<Box<models::Till>>>,
     #[serde(rename = "suggested_opening_cash")]
-    pub suggested_opening_cash: i32,
+    pub suggested_opening_cash: i64,
 }
 
 impl TillPreFill {
@@ -45,7 +45,7 @@ impl TillPreFill {
         has_open_till: bool,
         open_bills_notice: models::OpenBillsNotice,
         open_elsewhere: Vec<models::TillBrief>,
-        suggested_opening_cash: i32,
+        suggested_opening_cash: i64,
     ) -> TillPreFill {
         TillPreFill {
             has_open_till,

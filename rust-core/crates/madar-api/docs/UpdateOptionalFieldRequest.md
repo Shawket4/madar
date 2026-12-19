@@ -10,7 +10,7 @@ Name | Type | Description | Notes
 **name** | Option<**String**> |  | [optional]
 **name_translations** | Option<**serde_json::Value**> |  | [optional]
 **org_ingredient_id** | Option<**uuid::Uuid**> |  | [optional]
-**price** | Option<**i32**> |  | [optional]
+**price** | Option<**i64**> |  | [optional]
 **quantity_used** | Option<**f64**> |  | [optional]
 **size_label** | Option<**String**> |  | [optional]
 

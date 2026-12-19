@@ -11,7 +11,7 @@ Name | Type | Description | Notes
 **is_active** | **bool** |  | 
 **label** | **String** | `one_size` for a single-price item. | 
 **margin_pct** | Option<**f64**> | `(price − cost) / price` as a fraction, on the same terms. | [optional]
-**price** | **i32** | The org's price, in piastres. | 
+**price** | **i64** | The org's price, in piastres. | 
 **size_id** | **uuid::Uuid** |  | 
 
 [[Back to Model list]](../README.md#documentation-for-models) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to README]](../README.md)

@@ -110,7 +110,7 @@ pub struct DeliveryOrder {
     )]
     pub delivered_at: Option<Option<String>>,
     #[serde(rename = "delivery_fee")]
-    pub delivery_fee: i32,
+    pub delivery_fee: i64,
     #[serde(
         rename = "delivery_notes",
         default,
@@ -133,7 +133,7 @@ pub struct DeliveryOrder {
     )]
     pub delivery_zone_id: Option<Option<uuid::Uuid>>,
     #[serde(rename = "discount_amount", skip_serializing_if = "Option::is_none")]
-    pub discount_amount: Option<i32>,
+    pub discount_amount: Option<i64>,
     /// Frozen channel discount on the item subtotal. `discount_amount` is 0 when none.
     #[serde(
         rename = "discount_id",
@@ -263,7 +263,7 @@ pub struct DeliveryOrder {
         rename = "service_charge_amount",
         skip_serializing_if = "Option::is_none"
     )]
-    pub service_charge_amount: Option<i32>,
+    pub service_charge_amount: Option<i64>,
     #[serde(
         rename = "service_charge_rate_applied",
         skip_serializing_if = "Option::is_none"
@@ -272,10 +272,10 @@ pub struct DeliveryOrder {
     #[serde(rename = "status")]
     pub status: String,
     #[serde(rename = "subtotal")]
-    pub subtotal: i32,
+    pub subtotal: i64,
     /// The tax as priced at intake, under the policy frozen beside it. Inside `total` when `tax_inclusive`, added to it otherwise. Finalize does not re-price: a rate the shop changes between the quote and the door does not move a bill the customer already agreed.
     #[serde(rename = "tax_amount", skip_serializing_if = "Option::is_none")]
-    pub tax_amount: Option<i32>,
+    pub tax_amount: Option<i64>,
     /// Copy of the ONE inclusivity flag (org, branch override) as it stood at intake — not a setting of its own.
     #[serde(rename = "tax_inclusive", skip_serializing_if = "Option::is_none")]
     pub tax_inclusive: Option<bool>,
@@ -284,7 +284,7 @@ pub struct DeliveryOrder {
     pub tax_rate_applied: Option<f64>,
     /// The quote: `subtotal - discount_amount + delivery_fee`, plus `tax_amount` when the tax is exclusive. Replayed verbatim at finalize.
     #[serde(rename = "total")]
-    pub total: i32,
+    pub total: i64,
     #[serde(
         rename = "unit_number",
         default,
@@ -304,14 +304,14 @@ impl DeliveryOrder {
         created_at: String,
         customer_name: String,
         customer_phone: String,
-        delivery_fee: i32,
+        delivery_fee: i64,
         extra_prep_minutes: i32,
         id: uuid::Uuid,
         org_id: uuid::Uuid,
         otp_verified: bool,
         status: String,
-        subtotal: i32,
-        total: i32,
+        subtotal: i64,
+        total: i64,
         updated_at: String,
     ) -> DeliveryOrder {
         DeliveryOrder {

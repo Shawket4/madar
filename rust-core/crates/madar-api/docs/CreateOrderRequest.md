@@ -4,16 +4,16 @@
 
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
-**amount_tendered** | Option<**i32**> |  | [optional]
+**amount_tendered** | Option<**i64**> |  | [optional]
 **branch_id** | **uuid::Uuid** |  | 
-**change_given** | Option<**i32**> |  | [optional]
+**change_given** | Option<**i64**> |  | [optional]
 **created_at** | Option<**String**> |  | [optional]
 **customer_id** | Option<**uuid::Uuid**> | A manual customer (phase 6), attached when the actor holds `customers.attach`. A merged id resolves; an unknown one is ignored — a sale is never refused over its customer. | [optional]
 **customer_name** | Option<**String**> |  | [optional]
 **deals** | Option<[**Vec<models::DealApplicationInput>**](DealApplicationInput.md)> | Deals the teller applied (combos module, C8). Each names order lines by index and the units it takes. Needs `orders.deals.apply`. Additive. | [optional]
 **device_code** | Option<**String**> | The device's code; with `device_id` + `order_number` the number is stored verbatim. | [optional]
 **device_id** | Option<**uuid::Uuid**> | The device ringing the order (else `X-Madar-Device`). | [optional]
-**discount_amount** | Option<**i32**> |  | [optional]
+**discount_amount** | Option<**i64**> |  | [optional]
 **discount_applied_by** | Option<**uuid::Uuid**> | Who put the discount on the sale (the signed-in till person). Read on replay only; live, it is the caller. Additive. | [optional]
 **discount_approval_id** | Option<**uuid::Uuid**> | The manager approval (`approval.id` on the replay envelope) that let the discount past the person's cap. Additive. | [optional]
 **discount_id** | Option<**uuid::Uuid**> |  | [optional]
@@ -37,12 +37,12 @@ Name | Type | Description | Notes
 **service_mode** | Option<**String**> | Where the drink is going: `\"takeaway\"` (default) or `\"dine_in\"`. NOT `order_type`: that is derived from whether a waiter's ticket was settled and decides the service charge. This says only whether the customer is drinking in — so a counter shop with no floor can say it — and its only effect is that packaging (cups, lids, straws) is not deducted from stock. Absent ⇒ takeaway, which is what every client before this did. | [optional]
 **sold_by** | Option<**uuid::Uuid**> | Who was picked as serving at checkout, on a branch that asks (`branches.serve_pick`: at Charge). Attribution only: `teller_id` stays the signed-in person. Recorded when it names someone who can ring sales at the branch (on replay: someone of the org); anything else is recorded as nobody with a warning, never refused. Additive; older tills omit it. | [optional]
 **started_by** | Option<**uuid::Uuid**> | The person who started this sale's cart, when the till says it was not the person ringing it (a held order resumed after a teller switch). Recorded when it names someone of the same org; anything else is dropped with a warning, never refused. Additive; older tills omit it. | [optional]
-**subtotal** | Option<**i32**> |  | [optional]
-**tax_amount** | Option<**i32**> |  | [optional]
+**subtotal** | Option<**i64**> |  | [optional]
+**tax_amount** | Option<**i64**> |  | [optional]
 **till_id** | **uuid::Uuid** |  | 
-**tip_amount** | Option<**i32**> |  | [optional]
+**tip_amount** | Option<**i64**> |  | [optional]
 **tip_payment_method** | Option<**String**> |  | [optional]
-**total_amount** | Option<**i32**> |  | [optional]
+**total_amount** | Option<**i64**> |  | [optional]
 **verification** | Option<**String**> | `server` | `lan` | `unverified` — the till's verification as the device knew it. | [optional]
 
 [[Back to Model list]](../README.md#documentation-for-models) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to README]](../README.md)

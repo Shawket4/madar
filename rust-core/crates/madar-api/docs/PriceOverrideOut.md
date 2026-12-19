@@ -8,7 +8,7 @@ Name | Type | Description | Notes
 **channel** | Option<**String**> |  | [optional]
 **id** | **uuid::Uuid** |  | 
 **is_available** | Option<**bool**> |  | [optional]
-**price** | Option<**i32**> |  | [optional]
+**price** | Option<**i64**> |  | [optional]
 **scope** | **String** |  | 
 **target_id** | **uuid::Uuid** |  | 
 **target_type** | **String** |  | 

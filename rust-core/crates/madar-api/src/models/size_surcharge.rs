@@ -17,12 +17,12 @@ pub struct SizeSurcharge {
     #[serde(rename = "size_label")]
     pub size_label: String,
     #[serde(rename = "surcharge")]
-    pub surcharge: i32,
+    pub surcharge: i64,
 }
 
 impl SizeSurcharge {
     /// C9: an owner-set surcharge for picking this size instead of the included one. Without a row, a bigger size costs its usual price difference.
-    pub fn new(size_label: String, surcharge: i32) -> SizeSurcharge {
+    pub fn new(size_label: String, surcharge: i64) -> SizeSurcharge {
         SizeSurcharge {
             size_label,
             surcharge,

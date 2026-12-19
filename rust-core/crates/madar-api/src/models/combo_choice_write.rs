@@ -50,7 +50,7 @@ pub struct ComboChoiceWrite {
     pub sort: Option<i32>,
     /// Per pick unit, piastres (C9 \"per-choice surcharge\").
     #[serde(rename = "surcharge", skip_serializing_if = "Option::is_none")]
-    pub surcharge: Option<i32>,
+    pub surcharge: Option<i64>,
 }
 
 impl ComboChoiceWrite {

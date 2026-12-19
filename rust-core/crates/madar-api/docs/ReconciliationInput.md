@@ -4,7 +4,7 @@
 
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
-**declared_amount** | Option<**i32**> |  | [optional]
+**declared_amount** | Option<**i64**> |  | [optional]
 **method** | **String** |  | 
 **note** | Option<**String**> |  | [optional]
 **status** | **String** | `checked` | `disagreed` | 

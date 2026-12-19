@@ -4,7 +4,7 @@
 
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
-**line_total** | **i32** |  | 
+**line_total** | **i64** |  | 
 **name** | **String** |  | 
 **quantity** | **i32** |  | 
 **voided** | **bool** | Taken off the bill after it was ordered — struck through rather than hidden, so a customer who watches a plate go back sees it go. | 

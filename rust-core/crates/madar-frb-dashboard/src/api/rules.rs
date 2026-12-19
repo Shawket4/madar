@@ -656,7 +656,7 @@ pub struct ReconcileTotal {
 pub struct ReconcileInput {
     pub method: String,
     pub status: String,
-    pub declared_amount: Option<i32>,
+    pub declared_amount: Option<i64>,
     pub note: Option<String>,
 }
 
@@ -672,8 +672,8 @@ pub struct ReconcileRefusal {
 #[frb(sync)]
 pub fn reconcile_refusal(
     totals: Vec<ReconcileTotal>,
-    closing_cash_declared: i32,
-    closing_cash_system: i32,
+    closing_cash_declared: i64,
+    closing_cash_system: i64,
     cash_note: Option<String>,
     inputs: Vec<ReconcileInput>,
 ) -> Option<ReconcileRefusal> {

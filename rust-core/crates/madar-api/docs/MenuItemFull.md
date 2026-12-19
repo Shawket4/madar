@@ -4,7 +4,7 @@
 
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
-**base_price** | **i32** |  | 
+**base_price** | **i64** |  | 
 **category_id** | Option<**uuid::Uuid**> |  | [optional]
 **created_at** | **String** |  | 
 **default_milk_addon_id** | Option<**String**> |  | [optional]

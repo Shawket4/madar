@@ -438,7 +438,7 @@ impl MadarCore {
             teller_id: sp.user_id.clone(),
             teller_name: sp.name.clone(),
             status: "open".into(),
-            opening_cash: opening_cash as i64,
+            opening_cash,
             opening_cash_was_edited: reason.is_some(),
             opening_cash_edit_reason: reason.clone(),
             opened_at: opened_at.rfc3339_own(),
@@ -601,7 +601,7 @@ impl MadarCore {
             .filter(|t| t.status == "open")
             .map(|t| till::LocalBill {
                 opened_at: t.opened_at.rfc3339_own(),
-                amount_minor: t.subtotal as i64,
+                amount_minor: t.subtotal,
             })
             .collect();
         let seated = self
@@ -842,7 +842,9 @@ impl MadarCore {
         let (held_left, held_left_total) = self.leave_queue_for_next_till();
         let request = models::CloseTillRequest {
             held_orders_left_open: Some(i32::try_from(held_left).ok()),
-            held_orders_left_open_total: Some(i32::try_from(held_left_total).ok()),
+            held_orders_left_open_total: Some(
+                checkout::wire_money(held_left_total, "held_orders_left_open_total").ok(),
+            ),
             closing_cash_declared: cash_i32(closing_cash_minor, "closing_cash")?,
             cash_note: cash_note.clone().map(Some),
             closed_at: Some(Some(crate::time_compat::serde_text(closed_at))),

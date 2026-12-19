@@ -15,14 +15,14 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ServeTipInput {
     #[serde(rename = "amount")]
-    pub amount: i32,
+    pub amount: i64,
     #[serde(rename = "person")]
     pub person: uuid::Uuid,
 }
 
 impl ServeTipInput {
     /// One person's part of the tip, in minor units.
-    pub fn new(amount: i32, person: uuid::Uuid) -> ServeTipInput {
+    pub fn new(amount: i64, person: uuid::Uuid) -> ServeTipInput {
         ServeTipInput { amount, person }
     }
 }

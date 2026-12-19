@@ -34,7 +34,7 @@ pub struct LegacyTill {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub standard_float: Option<Option<i32>>,
+    pub standard_float: Option<Option<i64>>,
     #[serde(rename = "updated_at")]
     pub updated_at: String,
 }

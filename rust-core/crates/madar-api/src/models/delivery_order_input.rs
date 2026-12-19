@@ -109,7 +109,7 @@ pub struct DeliveryOrderInput {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub quoted_fee: Option<Option<i32>>,
+    pub quoted_fee: Option<Option<i64>>,
     /// Keep the address on the customer's profile. Defaults to yes for an ordinary order and to NO for a one-time order for someone else.
     #[serde(
         rename = "save_address",

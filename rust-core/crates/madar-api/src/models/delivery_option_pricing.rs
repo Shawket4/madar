@@ -20,7 +20,7 @@ pub struct DeliveryOptionPricing {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub channel_price: Option<Option<i32>>,
+    pub channel_price: Option<Option<i64>>,
     #[serde(rename = "view")]
     pub view: serde_json::Value,
 }

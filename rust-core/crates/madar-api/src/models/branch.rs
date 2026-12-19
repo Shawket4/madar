@@ -178,7 +178,7 @@ pub struct Branch {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub standard_float: Option<Option<u32>>,
+    pub standard_float: Option<Option<u64>>,
     #[serde(
         rename = "tax_inclusive",
         default,
