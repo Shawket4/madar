@@ -264,7 +264,7 @@ async fn enqueue_and_pull_outcomes_notify_subscribers() {
 
 // ── Phase 2: shifts/tills, orders and cash on the ledger read path ──────────
 
-fn seed_methods(core: &crate::MadarCore) {
+pub(crate) fn seed_methods(core: &crate::MadarCore) {
     core.store
         .kv_put(
             menu::K_PAYMENT_METHODS,
@@ -274,7 +274,7 @@ fn seed_methods(core: &crate::MadarCore) {
         .unwrap();
 }
 
-async fn ring(
+pub(crate) async fn ring(
     core: &crate::MadarCore,
     price: i64,
     method_id: &str,
@@ -309,7 +309,7 @@ async fn ring(
     .unwrap()
 }
 
-const CASH: &str = "00000000-0000-0000-0000-0000000000e1";
+pub(crate) const CASH: &str = "00000000-0000-0000-0000-0000000000e1";
 const CARD: &str = "00000000-0000-0000-0000-0000000000e2";
 
 /// A whole offline till: sell cash and card, pay out, void the cash sale, refund

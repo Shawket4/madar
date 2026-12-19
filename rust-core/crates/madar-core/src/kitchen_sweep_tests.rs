@@ -859,14 +859,19 @@ fn withdrawn(core: &MadarCore) -> Vec<String> {
 }
 
 /// Drain until the op is no longer pending (dead or acked), with the retry
-/// budget all but spent so one more failure is the last.
+/// budget all but spent so one more failure is the last: the count, and the
+/// time it has been failing at the server (`K_DEAD_AFTER_MS`).
 async fn drain_to_the_end(core: &Arc<MadarCore>, id: &str, spend_budget: bool) {
     if spend_budget {
         core.store
             .with_conn(|c| {
                 Ok(c.execute(
-                    "UPDATE outbox SET attempts = ?1, next_attempt_at = 0 WHERE id = ?2",
-                    rusqlite::params![crate::K_MAX_RETRIES - 1, id],
+                    "UPDATE outbox SET attempts = ?1, next_attempt_at = 0, failing_since = ?3 WHERE id = ?2",
+                    rusqlite::params![
+                        crate::K_MAX_RETRIES - 1,
+                        id,
+                        now_ms() - crate::K_DEAD_AFTER_MS - 1_000
+                    ],
                 )?)
             })
             .unwrap();
