@@ -13,6 +13,20 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct CreateSupplierRequest {
+    #[serde(
+        rename = "address",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub address: Option<Option<String>>,
+    #[serde(
+        rename = "bank_details",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub bank_details: Option<Option<String>>,
     /// Client-minted idempotency key (sweep T4): the same save sent again with it is answered with the first answer, never recorded twice.
     #[serde(
         rename = "client_ref",
@@ -21,6 +35,14 @@ pub struct CreateSupplierRequest {
         skip_serializing_if = "Option::is_none"
     )]
     pub client_ref: Option<Option<uuid::Uuid>>,
+    /// The organisation's own code; unique per org, ignoring case. Blank = none.
+    #[serde(
+        rename = "code",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub code: Option<Option<String>>,
     #[serde(
         rename = "contact_name",
         default,
@@ -35,8 +57,30 @@ pub struct CreateSupplierRequest {
         skip_serializing_if = "Option::is_none"
     )]
     pub email: Option<Option<String>>,
+    /// 0 to 365.
+    #[serde(
+        rename = "lead_days",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub lead_days: Option<Option<i32>>,
     #[serde(rename = "name")]
     pub name: String,
+    #[serde(
+        rename = "notes",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub notes: Option<Option<String>>,
+    #[serde(
+        rename = "payment_term_id",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub payment_term_id: Option<Option<uuid::Uuid>>,
     #[serde(
         rename = "phone",
         default,
@@ -44,16 +88,30 @@ pub struct CreateSupplierRequest {
         skip_serializing_if = "Option::is_none"
     )]
     pub phone: Option<Option<String>>,
+    #[serde(
+        rename = "tax_id",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub tax_id: Option<Option<String>>,
 }
 
 impl CreateSupplierRequest {
     pub fn new(name: String) -> CreateSupplierRequest {
         CreateSupplierRequest {
+            address: None,
+            bank_details: None,
             client_ref: None,
+            code: None,
             contact_name: None,
             email: None,
+            lead_days: None,
             name,
+            notes: None,
+            payment_term_id: None,
             phone: None,
+            tax_id: None,
         }
     }
 }

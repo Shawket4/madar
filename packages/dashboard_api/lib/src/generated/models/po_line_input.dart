@@ -7,6 +7,8 @@ class POLineInput {
   const POLineInput({
     this.lineCost,
     required this.orgIngredientId,
+    this.priceLineId,
+    this.priceSource,
     required this.purchaseUnit,
     required this.quantityOrdered,
     this.unitCost,
@@ -19,6 +21,12 @@ class POLineInput {
     orgIngredientId: decString(
       json['org_ingredient_id'],
       'POLineInput.org_ingredient_id',
+    ),
+    priceLineId: decStringN(json['price_line_id'], 'POLineInput.price_line_id'),
+    priceSource: decEnumN(
+      json['price_source'],
+      'POLineInput.price_source',
+      LinePriceSource.fromJson,
     ),
     purchaseUnit: decString(json['purchase_unit'], 'POLineInput.purchase_unit'),
     quantityOrdered: decDouble(
@@ -38,6 +46,11 @@ class POLineInput {
   final int? lineCost;
 
   final String orgIngredientId;
+
+  /// The price-list line the price came from. Needs Suppliers and payables.
+  final String? priceLineId;
+
+  final LinePriceSource? priceSource;
 
   final String purchaseUnit;
 
@@ -59,6 +72,10 @@ class POLineInput {
     if (lineCost != null || explicitNulls.contains('line_cost'))
       'line_cost': lineCost,
     'org_ingredient_id': orgIngredientId,
+    if (priceLineId != null || explicitNulls.contains('price_line_id'))
+      'price_line_id': priceLineId,
+    if (priceSource != null || explicitNulls.contains('price_source'))
+      'price_source': priceSource?.toJson(),
     'purchase_unit': purchaseUnit,
     'quantity_ordered': quantityOrdered,
     if (unitCost != null || explicitNulls.contains('unit_cost'))

@@ -24,6 +24,14 @@ pub struct TransferDifference {
     /// When the transfer was closed.
     #[serde(rename = "closed_at")]
     pub closed_at: String,
+    /// Who closed the transfer (the early close, else the final receive).
+    #[serde(
+        rename = "closed_by_name",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub closed_by_name: Option<Option<String>>,
     #[serde(rename = "destination_branch_id")]
     pub destination_branch_id: uuid::Uuid,
     #[serde(rename = "destination_branch_name")]
@@ -131,6 +139,7 @@ impl TransferDifference {
         TransferDifference {
             charged_to: None,
             closed_at,
+            closed_by_name: None,
             destination_branch_id,
             destination_branch_name,
             difference,

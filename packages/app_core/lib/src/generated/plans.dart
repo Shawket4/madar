@@ -5,7 +5,7 @@
 /// answer; this table is for screens that render before a session exists.
 abstract final class PlanFeature {
   static const int specVersion = 1;
-  static const String specHash = 'c4b03ce323e34eb9';
+  static const String specHash = '4c7e35cf18d5df27';
   static const String basira = 'basira';
   static const String bookings = 'bookings';
   static const String branding = 'branding';

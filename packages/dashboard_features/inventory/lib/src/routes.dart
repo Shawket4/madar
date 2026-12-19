@@ -221,6 +221,9 @@ void _prefetchTransfers(DashPrefetcher warm, Scope s) {
   final orgId = s.orgId;
   if (orgId != null) {
     warm(branchesProvider);
+    // The org's transfer switches (Release D): the tab bar, dialogs and
+    // drawer read them on open.
+    warm(inventorySettingsProvider(orgId));
     // Only with the cap, as the page asks (INV-TRF-041).
     if (warm.read(authzProvider).can(Cap.inventoryTransfersCreate)) {
       warm(transferLocationsProvider(orgId));

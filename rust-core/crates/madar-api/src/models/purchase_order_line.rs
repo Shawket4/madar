@@ -22,6 +22,22 @@ pub struct PurchaseOrderLine {
     pub line_cost: i64,
     #[serde(rename = "org_ingredient_id")]
     pub org_ingredient_id: uuid::Uuid,
+    /// The price-list line the price came from.
+    #[serde(
+        rename = "price_line_id",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub price_line_id: Option<Option<uuid::Uuid>>,
+    /// `auto` follows the price list, `typed` is the person's own price.
+    #[serde(
+        rename = "price_source",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub price_source: Option<Option<String>>,
     #[serde(rename = "purchase_order_id")]
     pub purchase_order_id: uuid::Uuid,
     #[serde(rename = "purchase_unit")]
@@ -30,6 +46,15 @@ pub struct PurchaseOrderLine {
     pub quantity_ordered: f64,
     #[serde(rename = "quantity_received")]
     pub quantity_received: f64,
+    /// Purchase units sent back to the supplier from this line.
+    #[serde(rename = "quantity_returned", skip_serializing_if = "Option::is_none")]
+    pub quantity_returned: Option<f64>,
+    /// Purchase units a return for replacement still owes (the order stays open for them).
+    #[serde(
+        rename = "quantity_to_replace",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub quantity_to_replace: Option<f64>,
     /// Ingredient's base stock unit.
     #[serde(rename = "unit")]
     pub unit: String,
@@ -63,10 +88,14 @@ impl PurchaseOrderLine {
             ingredient_name,
             line_cost,
             org_ingredient_id,
+            price_line_id: None,
+            price_source: None,
             purchase_order_id,
             purchase_unit,
             quantity_ordered,
             quantity_received,
+            quantity_returned: None,
+            quantity_to_replace: None,
             unit,
             unit_cost,
             unit_cost_exact,

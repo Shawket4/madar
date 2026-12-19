@@ -335,6 +335,15 @@ abstract final class InvViews {
 
   /// A `PurchaseOrder` with its supplier and branch names fresh.
   static MockRow purchaseOrder(MockDb db, MockRow po) => {
+    // Release D2 fields a plain order carries.
+    'closed_short': false,
+    'total': db[InvTables.poLines]
+        .where((l) => l['purchase_order_id'] == po['id'])
+        .fold<int>(0, (s, l) => s + (l['line_cost']! as num).toInt()),
+    'is_late':
+        (po['status'] == 'ordered' || po['status'] == 'partially_received') &&
+        po['expected_at'] != null &&
+        DateTime.parse(po['expected_at']! as String).isBefore(db.clock.now),
     ...po,
     'branch_name':
         InvScope.branchName(db, po['branch_id']! as String) ??
@@ -344,12 +353,21 @@ abstract final class InvViews {
   };
 
   /// `PurchaseOrderFull`: the order and its lines.
-  static MockRow purchaseOrderFull(MockDb db, MockRow po) => {
-    ...purchaseOrder(db, po),
-    'lines': db[InvTables.poLines].where(
-      (l) => l['purchase_order_id'] == po['id'],
-    ),
-  };
+  static MockRow purchaseOrderFull(MockDb db, MockRow po) {
+    final org = db['orgs'].find(po['org_id']! as String);
+    final payables = ((org?['modules'] as List?) ?? const []).contains(
+      'payables',
+    );
+    return {
+      ...purchaseOrder(db, po),
+      'approval_line': (payables && org != null)
+          ? org['po_approve_over']
+          : null,
+      'lines': db[InvTables.poLines].where(
+        (l) => l['purchase_order_id'] == po['id'],
+      ),
+    };
+  }
 
   /// Orders matching [where], `status`, `expected_before` (inclusive).
   static List<MockRow> purchaseOrders(

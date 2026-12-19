@@ -236,15 +236,23 @@ class _TransferDialogState extends ConsumerState<TransferDialog> {
         }
         // Working at both ends: record the arrival too.
         if (quick && tr.status.value == 'dispatched') {
+          final lines = [
+            for (final l in tr.lines)
+              ReceiveTransferLine(lineId: l.id, qtyReceived: l.qtySent),
+          ];
+          // One key per receipt: a retry after a lost answer is the same one.
+          final receipt = {
+            'receive': tr.id,
+            'lines': [for (final l in lines) l.toJson()],
+          };
           tr = await api.receiveTransfer(
             id: tr.id,
             body: ReceiveTransferRequest(
-              lines: [
-                for (final l in tr.lines)
-                  ReceiveTransferLine(lineId: l.id, qtyReceived: l.qtySent),
-              ],
+              lines: lines,
+              clientRef: _attempts.keyFor(receipt),
             ),
           );
+          _attempts.settle(receipt);
           _remember(tr);
         }
       }

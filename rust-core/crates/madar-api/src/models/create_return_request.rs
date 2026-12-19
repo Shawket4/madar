@@ -21,6 +21,14 @@ pub struct CreateReturnRequest {
         skip_serializing_if = "Option::is_none"
     )]
     pub client_ref: Option<Option<uuid::Uuid>>,
+    /// D2: true = the supplier owes a credit (a debit note is drafted), false = a replacement is owed. Default true when lines name receipt lines.
+    #[serde(
+        rename = "for_credit",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub for_credit: Option<Option<bool>>,
     #[serde(rename = "lines")]
     pub lines: Vec<models::ReturnLineInput>,
     #[serde(
@@ -37,6 +45,14 @@ pub struct CreateReturnRequest {
         skip_serializing_if = "Option::is_none"
     )]
     pub purchase_order_id: Option<Option<uuid::Uuid>>,
+    /// D2: why the goods went back.
+    #[serde(
+        rename = "reason",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub reason: Option<Option<String>>,
     #[serde(
         rename = "reference",
         default,
@@ -57,9 +73,11 @@ impl CreateReturnRequest {
     pub fn new(lines: Vec<models::ReturnLineInput>) -> CreateReturnRequest {
         CreateReturnRequest {
             client_ref: None,
+            for_credit: None,
             lines,
             note: None,
             purchase_order_id: None,
+            reason: None,
             reference: None,
             supplier_id: None,
         }

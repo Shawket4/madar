@@ -65,6 +65,13 @@ class _ReceiveDialogState extends ConsumerState<ReceiveDialog> {
   _Tab _tab = _Tab.receive;
   bool _busy = false;
 
+  /// The supplier's delivery note number (payables on).
+  String _deliveryNote = '';
+
+  /// An approver accepts what arrived beyond the order, with a note.
+  bool _acceptOver = false;
+  String _overNote = '';
+
   /// Delivery history was asked for afresh by its tab's intent and has not
   /// been opened since.
   bool _historyAsked = false;
@@ -105,6 +112,14 @@ class _ReceiveDialogState extends ConsumerState<ReceiveDialog> {
   bool _pastReceiving(PurchaseOrderFull? po) =>
       po?.status == 'received' || po?.status == 'cancelled';
 
+  /// Lines typed above what is still open (an over-delivery).
+  List<PurchaseOrderLine> _overLines(PurchaseOrderFull po) => [
+    for (final l in po.lines)
+      if (parseInputNumber(_receiving[l.id] ?? '') case final qty
+          when qty.isFinite && qty > l.quantityOrdered - l.quantityReceived)
+        l,
+  ];
+
   List<ReceiveLineInput> _payload(PurchaseOrderFull po) => [
     for (final l in po.lines)
       if (parseInputNumber(_receiving[l.id] ?? '') case final qty
@@ -117,6 +132,10 @@ class _ReceiveDialogState extends ConsumerState<ReceiveDialog> {
             lineId: l.id,
             quantityReceived: qty,
             lineCost: cost,
+            acceptOver:
+                _acceptOver && qty > l.quantityOrdered - l.quantityReceived
+                ? true
+                : null,
             explicitNulls: {if (cost == null) 'line_cost', 'unit_cost'},
           );
         }(),
@@ -125,6 +144,13 @@ class _ReceiveDialogState extends ConsumerState<ReceiveDialog> {
   Future<void> _submit(PurchaseOrderFull po) async {
     final lines = _payload(po);
     if (lines.isEmpty) return;
+    final payables = ref.read(poPayablesProvider);
+    final note = payables && _deliveryNote.trim().isNotEmpty
+        ? _deliveryNote.trim()
+        : null;
+    final over = payables && _acceptOver && _overNote.trim().isNotEmpty
+        ? _overNote.trim()
+        : null;
     final t = ref.read(tProvider);
     // Captured now: the lists refresh even if the dialog closes mid-save.
     final bus = ref.read(realtimeBusProvider);
@@ -132,6 +158,8 @@ class _ReceiveDialogState extends ConsumerState<ReceiveDialog> {
     final act = {
       'order': widget.purchaseOrderId,
       'lines': [for (final l in lines) l.toJson()],
+      'note': _deliveryNote,
+      'over': _overNote,
     };
     try {
       await ref
@@ -141,6 +169,8 @@ class _ReceiveDialogState extends ConsumerState<ReceiveDialog> {
             id: widget.purchaseOrderId,
             body: ReceivePurchaseOrderRequest(
               lines: lines,
+              deliveryNoteRef: note,
+              overNote: over,
               clientRef: _keys.keyFor(act),
             ),
           );
@@ -192,7 +222,15 @@ class _ReceiveDialogState extends ConsumerState<ReceiveDialog> {
     final title =
         '${t('inventory.purchasing.receiveTitle')}'
         '${supplier != null && supplier.isNotEmpty ? ' · $supplier' : ''}';
-    final canReceive = po != null && _payload(po).isNotEmpty;
+    final payables = ref.watch(poPayablesProvider);
+    final canApprove = ref.watch(poCanApproveProvider);
+    final over = po == null ? const <PurchaseOrderLine>[] : _overLines(po);
+    // An over-delivery goes in only when an approver accepts it, with why.
+    final overOk =
+        !payables ||
+        over.isEmpty ||
+        (payables && canApprove && _acceptOver && _overNote.trim().isNotEmpty);
+    final canReceive = po != null && _payload(po).isNotEmpty && overOk;
 
     return DashSurface(
       title: title,
@@ -221,6 +259,17 @@ class _ReceiveDialogState extends ConsumerState<ReceiveDialog> {
               onIntent: _tabIntent,
             ),
           ),
+          if (_tab == _Tab.receive && payables && !past)
+            DashFormField<String>(
+              label: t('inventory.purchasing.deliveryNote'),
+              optionalText: '(${t('common.optional')})',
+              builder: (context, _) => DashTextInput(
+                key: const ValueKey('receive-delivery-note'),
+                value: _deliveryNote,
+                semanticLabel: t('inventory.purchasing.deliveryNote'),
+                onChanged: (v) => setState(() => _deliveryNote = v),
+              ),
+            ),
           if (_tab == _Tab.receive)
             _ReceiveLines(
               async: async,
@@ -234,6 +283,17 @@ class _ReceiveDialogState extends ConsumerState<ReceiveDialog> {
             )
           else
             _History(purchaseOrderId: widget.purchaseOrderId),
+          if (_tab == _Tab.receive && payables && !past && po != null)
+            _ReceiveFooter(
+              po: po,
+              receiving: _receiving,
+              over: over,
+              canApprove: canApprove,
+              acceptOver: _acceptOver,
+              overNote: _overNote,
+              onAcceptOver: (v) => setState(() => _acceptOver = v),
+              onOverNote: (v) => setState(() => _overNote = v),
+            ),
         ],
       ),
       actions: [
@@ -249,6 +309,93 @@ class _ReceiveDialogState extends ConsumerState<ReceiveDialog> {
             loading: _busy,
             onPressed: canReceive ? () => _submit(po) : null,
           ),
+      ],
+    );
+  }
+}
+
+/// Under the Receive lines (payables on): "6 of 10 arrived · 4 stay on
+/// backorder", and for an over-delivery the approver's "Accept the extra"
+/// with its note (anyone else is told an approver must).
+class _ReceiveFooter extends ConsumerWidget {
+  const _ReceiveFooter({
+    required this.po,
+    required this.receiving,
+    required this.over,
+    required this.canApprove,
+    required this.acceptOver,
+    required this.overNote,
+    required this.onAcceptOver,
+    required this.onOverNote,
+  });
+
+  final PurchaseOrderFull po;
+  final Map<String, String> receiving;
+  final List<PurchaseOrderLine> over;
+  final bool canApprove;
+  final bool acceptOver;
+  final String overNote;
+  final ValueChanged<bool> onAcceptOver;
+  final ValueChanged<String> onOverNote;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = ref.watch(tProvider);
+    final f = ref.watch(formatProvider);
+    final c = context.madarColors;
+    var ordered = 0.0;
+    var received = 0.0;
+    for (final l in po.lines) {
+      ordered += l.quantityOrdered;
+      final typed = parseInputNumber(receiving[l.id] ?? '');
+      received +=
+          l.quantityReceived + (typed.isFinite && typed > 0 ? typed : 0);
+    }
+    final left = ordered - received > 0 ? ordered - received : 0.0;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      spacing: Space.sm,
+      children: [
+        Text(
+          t(
+            'inventory.purchasing.arrivedOf',
+            args: {
+              'received': f.fmtNumber(received),
+              'ordered': f.fmtNumber(ordered),
+              'left': f.fmtNumber(left),
+            },
+          ),
+          key: const ValueKey('receive-arrived-of'),
+          style: DashType.body.copyWith(color: c.textSecondary),
+        ),
+        if (over.isNotEmpty && !canApprove)
+          Text(
+            t('inventory.purchasing.acceptOverHint'),
+            key: const ValueKey('receive-over-hint'),
+            style: DashType.body.copyWith(
+              color: DashTone.warning.foreground(c),
+            ),
+          ),
+        if (over.isNotEmpty && canApprove) ...[
+          DashSwitchField(
+            key: const ValueKey('receive-accept-over'),
+            value: acceptOver,
+            onChanged: onAcceptOver,
+            label: t('inventory.purchasing.acceptOver'),
+            description: t('inventory.purchasing.acceptOverHint'),
+          ),
+          if (acceptOver)
+            DashFormField<String>(
+              label: t('inventory.purchasing.overNote'),
+              builder: (context, _) => DashTextInput(
+                key: const ValueKey('receive-over-note'),
+                value: overNote,
+                semanticLabel: t('inventory.purchasing.overNote'),
+                onChanged: onOverNote,
+              ),
+            ),
+        ],
       ],
     );
   }

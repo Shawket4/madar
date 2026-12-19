@@ -1,0 +1,194 @@
+// Release D2 on Purchasing (payables on): approval, send back, the price
+// list's price against a typed total, editing an order, a delivery note on
+// receipt. With payables off the page is today's.
+import 'package:dashboard_api/mock.dart';
+import 'package:dashboard_core/testing.dart';
+import 'package:dashboard_inventory/src/area_seed.dart';
+import 'package:dashboard_kit/dashboard_kit.dart';
+import 'package:flutter/widgets.dart' show EditableText;
+import 'package:flutter_test/flutter_test.dart';
+
+import 'support.dart';
+
+final String _po1042 = PurIds.po('po-1042'); // Zamalek, ordered
+final String _po1040 = PurIds.po('po-1040'); // New Cairo, draft
+
+Finder get _options => find.byType(DashOptionList<String>);
+
+Future<void> _choose(
+  DashHarness h,
+  String key,
+  String label, {
+  String? search,
+}) async {
+  await h.tap(byKey(key));
+  if (search != null) await h.enterText(_options, search);
+  await h.tap(
+    find
+        .descendant(of: _options, matching: find.text(label))
+        .hitTestable()
+        .last,
+  );
+}
+
+/// The org has payables.
+({MockServer server, MockDb db}) _payablesServer() {
+  final s = purchasingServer();
+  final mods = [
+    for (final m in (s.db['orgs'].get(SeedIds.sabahOrg)['modules'] as List))
+      m as String,
+  ];
+  s.db['orgs'].update(SeedIds.sabahOrg, {
+    'modules': [...mods, 'payables'],
+  });
+  return s;
+}
+
+void main() {
+  group('payables off is today\'s page', () {
+    testWidgets('no Price lists / Returns tabs, no Total column, no To '
+        'approve filter', (tester) async {
+      final h = await pumpPurchasing(tester);
+      expect(
+        find.descendant(of: tabStrip, matching: find.text('Price lists')),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: tabStrip, matching: find.text('Returns')),
+        findsNothing,
+      );
+      expect(inOrders(find.text('ORDER TOTAL')), findsNothing);
+      await h.tap(inPage(byKey('po-status-filter')));
+      expect(find.text('To approve'), findsNothing);
+    });
+  });
+
+  group('approval', () {
+    testWidgets('the tabs and the Total column appear; an order waiting is '
+        'in "Waiting for you"; Approve places it', (tester) async {
+      final s = _payablesServer();
+      s.db[InvTables.purchaseOrders].update(_po1040, {'status': 'to_approve'});
+      final h = await pumpPurchasing(tester, server: s.server, db: s.db);
+      for (final tab in ['Price lists', 'Returns']) {
+        expect(
+          find.descendant(of: tabStrip, matching: find.text(tab)),
+          findsOneWidget,
+          reason: tab,
+        );
+      }
+      expect(inOrders(find.text('ORDER TOTAL')), findsOneWidget);
+      expect(byKey('po-waiting'), findsOneWidget);
+      expect(find.text('Waiting for you'), findsOneWidget);
+
+      await h.tap(byKey('po-waiting-approve-$_po1040'));
+      final post = h.server
+          .callsTo('/purchasing/orders/{id}/approve', method: 'POST')
+          .single;
+      expect(post.path, '/purchasing/orders/$_po1040/approve');
+      expect(s.db[InvTables.purchaseOrders].get(_po1040)['status'], 'ordered');
+      await h.flushTimers();
+    });
+
+    testWidgets('Send back needs a note and returns the order to draft', (
+      tester,
+    ) async {
+      final s = _payablesServer();
+      s.db[InvTables.purchaseOrders].update(_po1040, {'status': 'to_approve'});
+      final h = await pumpPurchasing(tester, server: s.server, db: s.db);
+      await h.tap(byKey('po-waiting-reject-$_po1040'));
+      expect(button(tester, 'po-note-confirm').onPressed, isNull);
+      await h.enterText(
+        find.descendant(
+          of: byKey('po-note'),
+          matching: find.byType(EditableText),
+        ),
+        'Cheaper flour, please',
+      );
+      expect(button(tester, 'po-note-confirm').onPressed, isNotNull);
+      await h.tap(byKey('po-note-confirm'));
+      final post = h.server
+          .callsTo('/purchasing/orders/{id}/reject', method: 'POST')
+          .single;
+      expect(post.body, {'note': 'Cheaper flour, please'});
+      expect(s.db[InvTables.purchaseOrders].get(_po1040)['status'], 'draft');
+      await h.flushTimers();
+    });
+  });
+
+  group('price lists in New purchase order', () {
+    testWidgets('a list price fills the total (auto); typing a total makes '
+        'it typed and it is never overwritten', (tester) async {
+      final s = _payablesServer();
+      s.db['price_quotes'].insert({
+        'org_ingredient_id': PurIds.ingredient('full-cream'),
+        'price_exact': 5000.0,
+        'price_line_id': mockUuid('price-line-1'),
+        'min_qty': 0.0,
+        'supplier_name': 'Delta Dairy',
+      });
+      final h = await pumpPurchasing(
+        tester,
+        path: purchasingAt(SeedIds.zamalek),
+        server: s.server,
+        db: s.db,
+      );
+      await h.tap(byKey('purchasing-new-order'));
+      await _choose(
+        h,
+        'po-line-ingredient-0',
+        'Full Cream Milk',
+        search: 'Full Cream Milk',
+      );
+      await _choose(h, 'po-line-unit-0', 'L');
+      await h.enterText(byKey('po-line-qty-0'), '10');
+      expect(inputText(tester, 'po-line-total-0'), '500.00');
+      expect(find.textContaining('Price list'), findsWidgets);
+
+      await h.enterText(byKey('po-line-total-0'), '480');
+      expect(find.text('Typed by hand'), findsOneWidget);
+      await h.enterText(byKey('po-line-qty-0'), '12');
+      expect(inputText(tester, 'po-line-total-0'), '480');
+
+      await h.tap(byKey('po-submit'));
+      final post = h.server.callsTo(PurT.orders, method: 'POST').single;
+      final line = (post.body! as Map)['lines'].single as Map;
+      expect(line['price_source'], 'typed');
+      expect(line['line_cost'], 48000);
+      await h.flushTimers();
+    });
+  });
+
+  group('editing an order', () {
+    testWidgets('Edit order on a draft opens the dialog on it; Save changes '
+        'sends a PATCH', (tester) async {
+      final s = _payablesServer();
+      final h = await pumpPurchasing(tester, server: s.server, db: s.db);
+      await orderMenu(h, _po1040, 'Edit order');
+      expect(poDialog, findsOneWidget);
+      expect(inPo(find.text('Edit order')), findsWidgets);
+      await h.enterText(byKey('po-reference'), 'PO-EDITED');
+      await h.tap(byKey('po-submit'));
+      final patch = h.server
+          .callsTo('/purchasing/orders/{id}', method: 'PATCH')
+          .single;
+      expect(patch.path, '/purchasing/orders/$_po1040');
+      expect((patch.body! as Map)['reference'], 'PO-EDITED');
+      await h.flushTimers();
+    });
+  });
+
+  group('receiving with payables on', () {
+    testWidgets('a delivery note is sent with the receipt', (tester) async {
+      final s = _payablesServer();
+      final h = await pumpPurchasing(tester, server: s.server, db: s.db);
+      await h.tap(inPage(byKey('po-receive-$_po1042')));
+      expect(receiveDialog, findsOneWidget);
+      expect(byKey('receive-arrived-of'), findsOneWidget);
+      await h.enterText(byKey('receive-delivery-note'), 'DN-77');
+      await h.tap(byKey('receive-submit'));
+      final post = h.server.callsTo(PurT.receive, method: 'POST').single;
+      expect((post.body! as Map)['delivery_note_ref'], 'DN-77');
+      await h.flushTimers();
+    });
+  });
+}

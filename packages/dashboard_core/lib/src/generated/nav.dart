@@ -228,6 +228,15 @@ const List<NavGroup> dashNav = <NavGroup>[
         module: 'pos',
       ),
       NavLeaf(
+        to: '/reports/purchasing',
+        labelKey: 'nav.reportsPurchasing',
+        fallback: 'Purchasing',
+        icon: 'cart',
+        lucide: 'shopping-cart',
+        caps: <String>['purchasing.orders.read', 'purchasing.bills.read'],
+        module: 'payables',
+      ),
+      NavLeaf(
         to: '/reports/legal',
         labelKey: 'nav.reportsLegal',
         fallback: 'Legal',
@@ -349,6 +358,19 @@ const List<NavGroup> dashNav = <NavGroup>[
               'purchasing.suppliers.read',
             ],
             module: 'pos',
+          ),
+          NavLeaf(
+            to: '/inventory/payables',
+            labelKey: 'nav.invPayables',
+            fallback: 'Payables',
+            icon: 'banknote',
+            lucide: 'hand-coins',
+            caps: <String>[
+              'purchasing.bills.read',
+              'purchasing.payments.read',
+              'purchasing.statements.read',
+            ],
+            module: 'payables',
           ),
           NavLeaf(
             to: '/inventory/waste',
@@ -841,6 +863,23 @@ const List<SettingsNavGroup> settingsNav = <SettingsNavGroup>[
     ],
   ),
   SettingsNavGroup(
+    labelKey: 'settings.groupStock',
+    fallback: 'Stock and suppliers',
+    items: <SettingsNavLeaf>[
+      SettingsNavLeaf(
+        to: '/settings/purchasing',
+        labelKey: 'nav.settingsPurchasing',
+        fallback: 'Purchasing',
+        descKey: 'nav.settingsPurchasingDesc',
+        desc: 'Order approval and supplier bill rules.',
+        icon: 'cart',
+        lucide: 'shopping-cart',
+        caps: <String>['org.settings.edit', 'purchasing.orders.read'],
+        module: 'payables',
+      ),
+    ],
+  ),
+  SettingsNavGroup(
     labelKey: 'settings.groupSystem',
     fallback: 'System',
     items: <SettingsNavLeaf>[
@@ -876,6 +915,9 @@ const List<(String, String)> extraModuleRoutes = <(String, String)>[
   ('/insights', 'pos'),
   ('/inventory', 'pos'),
   ('/factory', 'factory'),
+  ('/inventory/payables', 'payables'),
+  ('/reports/purchasing', 'payables'),
+  ('/settings/purchasing', 'payables'),
   ('/menu', 'pos'),
   ('/delivery', 'pos'),
   ('/kitchen', 'pos'),

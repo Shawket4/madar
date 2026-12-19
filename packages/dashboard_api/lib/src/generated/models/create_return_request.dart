@@ -6,9 +6,11 @@ part of '../models.dart';
 class CreateReturnRequest {
   const CreateReturnRequest({
     this.clientRef,
+    this.forCredit,
     required this.lines,
     this.note,
     this.purchaseOrderId,
+    this.reason,
     this.reference,
     this.supplierId,
     this.explicitNulls = const {},
@@ -18,6 +20,7 @@ class CreateReturnRequest {
     Map<String, Object?> json,
   ) => CreateReturnRequest(
     clientRef: decStringN(json['client_ref'], 'CreateReturnRequest.client_ref'),
+    forCredit: decBoolN(json['for_credit'], 'CreateReturnRequest.for_credit'),
     lines: decList<ReturnLineInput>(
       json['lines'],
       'CreateReturnRequest.lines',
@@ -29,6 +32,7 @@ class CreateReturnRequest {
       json['purchase_order_id'],
       'CreateReturnRequest.purchase_order_id',
     ),
+    reason: decStringN(json['reason'], 'CreateReturnRequest.reason'),
     reference: decStringN(json['reference'], 'CreateReturnRequest.reference'),
     supplierId: decStringN(
       json['supplier_id'],
@@ -40,11 +44,18 @@ class CreateReturnRequest {
   /// with it is answered with the first answer, never recorded twice.
   final String? clientRef;
 
+  /// D2: true = the supplier owes a credit (a debit note is drafted), false
+  /// = a replacement is owed. Default true when lines name receipt lines.
+  final bool? forCredit;
+
   final List<ReturnLineInput> lines;
 
   final String? note;
 
   final String? purchaseOrderId;
+
+  /// D2: why the goods went back.
+  final String? reason;
 
   final String? reference;
 
@@ -57,10 +68,13 @@ class CreateReturnRequest {
   Map<String, Object?> toJson() => <String, Object?>{
     if (clientRef != null || explicitNulls.contains('client_ref'))
       'client_ref': clientRef,
+    if (forCredit != null || explicitNulls.contains('for_credit'))
+      'for_credit': forCredit,
     'lines': lines.map((e) => e.toJson()).toList(),
     if (note != null || explicitNulls.contains('note')) 'note': note,
     if (purchaseOrderId != null || explicitNulls.contains('purchase_order_id'))
       'purchase_order_id': purchaseOrderId,
+    if (reason != null || explicitNulls.contains('reason')) 'reason': reason,
     if (reference != null || explicitNulls.contains('reference'))
       'reference': reference,
     if (supplierId != null || explicitNulls.contains('supplier_id'))
