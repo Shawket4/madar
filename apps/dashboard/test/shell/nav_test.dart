@@ -22,6 +22,17 @@ Set<String> visibleLeaves(DashHarness h) {
 
 final Set<String> allLeaves = {for (final l in navLeaves()) l.to};
 
+/// Leaves of a module the shop has not switched on (Release D's factory,
+/// payables, accounting, … are opt-in per org): the module gate hides them,
+/// whatever the caps say.
+Set<String> moduleOff(DashHarness h) {
+  final mods = h.container.read(orgModulesProvider);
+  return {
+    for (final l in navLeaves())
+      if (l.module != null && !mods.has(l.module!)) l.to,
+  };
+}
+
 void main() {
   group('navActive (useIsActive)', () {
     test('ADM-APP-036: home only on home', () {
@@ -45,7 +56,10 @@ void main() {
     testWidgets('ADM-APP-031 ADM-APP-032: owner: everything but '
         'platform-only and a finished set-up', (tester) async {
       final h = await pumpShell(tester);
-      expect(visibleLeaves(h), allLeaves.difference({'/orgs', '/staff/setup'}));
+      expect(
+        visibleLeaves(h),
+        allLeaves.difference({'/orgs', '/staff/setup', ...moduleOff(h)}),
+      );
       expect(navText('Organizations'), findsNothing);
       expect(navText('Orders'), findsOneWidget);
     });
@@ -90,11 +104,16 @@ void main() {
         'platform-only', (tester) async {
       final h = await pumpShell(tester, persona: Persona.manager);
       final v = visibleLeaves(h);
+      final off = moduleOff(h);
       expect(v, containsAll(['/', '/orders', '/floor', '/tills']));
       expect(v, isNot(contains('/orgs')));
       for (final l in navLeaves()) {
         final caps = l.caps;
         if (caps != null && !l.setup && !l.superAdminOnly) {
+          if (off.contains(l.to)) {
+            expect(v.contains(l.to), isFalse, reason: '${l.to}: module off');
+            continue;
+          }
           expect(v.contains(l.to), caps.any(Persona.manager.can), reason: l.to);
         }
       }
