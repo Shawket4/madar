@@ -1,0 +1,149 @@
+/// Release D, transfers v2: the rules the dashboard mirrors in Dart (no FRB
+/// change; the server is the judge, the UI only decides what to offer) and
+/// the small pure helpers the screens share: the step table with the side
+/// swap, the status pill, the Requests grouping, ages and open quantities.
+///
+/// Pure Dart: nothing here reads a provider, the core or a widget, so every
+/// function is unit-tested directly (`test/transfers/transfers_rules_test`).
+library;
+
+import 'package:dashboard_api/dashboard_api.dart'
+    show StockTransfer, StockTransferLine;
+
+/// One cell of the step table: who acts, with which capability, and the
+/// status it leads to.
+typedef TransferStepCell = ({String side, String cap, String next});
+
+/// The step table of madar-inventory (`transfer::step`): today's table, as
+/// the core answers it. The default argument of [stepFor] is the core.
+typedef BaseStep = TransferStepCell? Function(String status, String action);
+
+const String capCreate = 'inventory.transfers.create';
+const String capEdit = 'inventory.transfers.edit';
+const String capApprove = 'inventory.transfers.approve';
+
+/// The four actions of a `requested` transfer that swap sides with the side
+/// that started it.
+const Set<String> _swapped = {'edit', 'cancel', 'accept', 'decline'};
+
+/// `madar_inventory::step_for`: [initiated] is the side that started the
+/// transfer ('source' or 'destination'). In `requested`, edit and cancel
+/// belong to the side that started it, accept and decline to the other
+/// side; every other cell is [base]'s. With `initiated == 'destination'`
+/// the answer is [base]'s for every cell (today's behaviour).
+/// New cells: `(dispatched, close)` at the destination (`.edit`) and
+/// `(received, resolve)` at the source (`.approve`).
+TransferStepCell? stepFor(
+  String initiated,
+  String status,
+  String action,
+  BaseStep base,
+) {
+  if (action == 'close') {
+    return status == 'dispatched'
+        ? (side: 'destination', cap: capEdit, next: 'received')
+        : null;
+  }
+  if (action == 'resolve') {
+    return status == 'received'
+        ? (side: 'source', cap: capApprove, next: 'received')
+        : null;
+  }
+  final cell = base(status, action);
+  if (cell == null) return null;
+  if (status == 'requested' &&
+      initiated == 'source' &&
+      _swapped.contains(action)) {
+    return (
+      side: cell.side == 'source' ? 'destination' : 'source',
+      cap: cell.cap,
+      next: cell.next,
+    );
+  }
+  return cell;
+}
+
+/// The side that started [t] ('source' | 'destination'); an old server's
+/// answer without it is a request from the destination.
+String initiatedSide(StockTransfer t) =>
+    // The generated field is a `Side`; guessed non-null with a default.
+    t.initiatedBy?.value ?? 'destination';
+
+/// A proposal: an offer from the sender, waiting for the receiver.
+bool isProposal(StockTransfer t) =>
+    t.status.value == 'requested' && initiatedSide(t) == 'source';
+
+/// The location that must answer a `requested` transfer: the side that did
+/// NOT start it.
+String acceptingBranchId(StockTransfer t) => initiatedSide(t) == 'source'
+    ? t.destinationBranchId
+    : t.sourceBranchId;
+
+/// The location that started [t].
+String startingBranchId(StockTransfer t) => initiatedSide(t) == 'source'
+    ? t.sourceBranchId
+    : t.destinationBranchId;
+
+/// `lines_fixed(rule, status)`: under `request_accept` a draft's lines are
+/// fixed (its note is all that can change).
+bool linesFixed(String rule, String status) =>
+    rule == 'request_accept' && status == 'draft';
+
+/// Accepting needs the approver right instead of `.create` when the server
+/// says so (`approval_needed`).
+String acceptCap(StockTransfer t) =>
+    t.approvalNeeded == true ? capApprove : capCreate;
+
+/// The pill's key under `inventory.transfers.status.`: Proposed for an
+/// offer, Accepted for an accepted draft, else the status itself.
+String pillKey(StockTransfer t) {
+  final s = t.status.value;
+  if (s == 'requested' && initiatedSide(t) == 'source') return 'proposed';
+  if (s == 'draft' && t.accepted != null) return 'accepted';
+  return s;
+}
+
+/// A transfer in transit that has had a receipt: "Part received".
+bool isPartReceived(StockTransfer t) =>
+    t.status.value == 'dispatched' && (t.receipts ?? const []).isNotEmpty;
+
+/// The Requests tab's two groups: rows waiting for a place [mine] works at
+/// (the accepting side) and rows waiting for the other side.
+({List<StockTransfer> waiting, List<StockTransfer> other}) groupRequests(
+  List<StockTransfer> rows,
+  Set<String> mine,
+) {
+  final waiting = <StockTransfer>[], other = <StockTransfer>[];
+  for (final t in rows) {
+    if (t.status.value != 'requested') continue;
+    (mine.contains(acceptingBranchId(t)) ? waiting : other).add(t);
+  }
+  return (waiting: waiting, other: other);
+}
+
+/// "40 m", "1 h 0 m", "26 h 30 m".
+String ageText(int minutes) {
+  final m = minutes < 0 ? 0 : minutes;
+  return m < 60 ? '$m m' : '${m ~/ 60} h ${m % 60} m';
+}
+
+int _milli(num q) => (q * 1000).round();
+
+/// What is still on the way on a line: sent minus received so far, never
+/// below zero, in whole thousandths.
+double openQty(StockTransferLine l) {
+  final open = _milli(l.qtySent) - _milli(l.qtyReceived ?? 0);
+  return open <= 0 ? 0 : open / 1000;
+}
+
+/// What a line was asked for: the frozen request, else what it carries.
+double askedQty(StockTransferLine l) => l.qtyRequested ?? l.qtySent;
+
+/// "Quantities fixed at 12 and 48" list: the asked quantities, joined.
+List<double> fixedQuantities(StockTransfer t) => [
+  for (final l in t.lines) askedQty(l),
+];
+
+/// A signed quantity: "−1", "+2" (a true minus sign, as the visuals).
+String signedQty(num q, String Function(num) fmt) =>
+    q < 0 ? '−${fmt(-q)}' : (q > 0 ? '+${fmt(q)}' : fmt(q));
