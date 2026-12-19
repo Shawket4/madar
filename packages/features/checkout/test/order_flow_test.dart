@@ -195,7 +195,6 @@ FlowUnitView _rich() => _unit(
   number: '6FF-52',
   customer: 'marco nagy',
   items: '1× Sash Classic (Iced), 2× Sash Classic (Double), 1× Karak Tea',
-  needsServePick: false,
   orderNote: 'Call the name at the window',
   lines: [
     const FlowLineView(
@@ -272,7 +271,7 @@ Future<void> _shootSheet(
   // Each piece of the order is on the sheet (the long list scrolls inside it).
   expect(find.byKey(const ValueKey('flow-unit-items')), findsOneWidget);
   expect(find.byKey(const ValueKey('flow-unit-line-0')), findsOneWidget);
-  expect(find.text('1×'), findsWidgets);
+  expect(find.textContaining('1×'), findsWidgets);
   expect(find.textContaining('Sash Classic (Iced)'), findsOneWidget);
   expect(find.textContaining('Sugar: Medium'), findsOneWidget);
   expect(find.textContaining('Extra shot ×2'), findsOneWidget);
@@ -326,7 +325,7 @@ void main() {
   testWidgets('a unit without lines keeps the one-line items text', (
     tester,
   ) async {
-    final bridge = _Fake(units: const []);
+    final bridge = _Fake();
     await tester.pumpWidget(
       ProviderScope(
         overrides: [bridgeProvider.overrideWithValue(bridge)],

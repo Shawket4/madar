@@ -627,7 +627,9 @@ class _FlowLineRow extends StatelessWidget {
             borderRadius: BorderRadius.circular(Radii.xs),
           ),
           child: Text(
-            '${line.qty}×',
+            // Left to right in Arabic too: "2×", as the summary and the
+            // receipt write it.
+            MadarFormat.ltr('${line.qty}×'),
             style: MadarType.bodySm.copyWith(
               fontWeight: FontWeight.w700,
               color: colors.accent,
@@ -684,7 +686,7 @@ class _FlowNoteRow extends StatelessWidget {
         ),
         Expanded(
           child: Text(
-            label == null ? text : '$label: $text',
+            label == null ? text : '$label: ${MadarFormat.isolate(text)}',
             style: MadarType.label.copyWith(
               fontWeight: FontWeight.w500,
               color: colors.textSecondary,
