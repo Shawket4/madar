@@ -9,7 +9,13 @@
 library;
 
 import 'package:dashboard_api/dashboard_api.dart'
-    show EntryKind, EntryStatus, JournalEntry, JournalLine, ReverseJournalEntry;
+    show
+        EntryKind,
+        EntryStatus,
+        JournalEntry,
+        JournalLine,
+        PostJournalEntry,
+        ReverseJournalEntry;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
@@ -69,17 +75,19 @@ class EntrySheet extends ConsumerWidget {
       _act(
         context,
         ref,
-        // ACC-Q: the request body is `{}`; the generated client may take no
-        // body at all.
         () => ref
             .read(apiProvider)
             .accounting
-            .postJournalEntry(id: e.id, body: const <String, Object?>{}),
+            .postJournalEntry(id: e.id, body: const PostJournalEntry()),
         'accounting.entry.posted',
         'Entry posted.',
       );
 
-  Future<void> _delete(BuildContext context, WidgetRef ref, JournalEntry e) async {
+  Future<void> _delete(
+    BuildContext context,
+    WidgetRef ref,
+    JournalEntry e,
+  ) async {
     final t = ref.read(tProvider);
     final ok = await showDashConfirm(
       context,
@@ -102,11 +110,12 @@ class EntrySheet extends ConsumerWidget {
     );
   }
 
-  Future<void> _reverse(BuildContext context, WidgetRef ref, JournalEntry e) async {
-    final answer = await showReverseDialog(
-      context,
-      entryRef: e.ref ?? e.id,
-    );
+  Future<void> _reverse(
+    BuildContext context,
+    WidgetRef ref,
+    JournalEntry e,
+  ) async {
+    final answer = await showReverseDialog(context, entryRef: e.ref ?? e.id);
     if (answer == null || !context.mounted) return;
     await _act(
       context,
@@ -123,7 +132,11 @@ class EntrySheet extends ConsumerWidget {
     );
   }
 
-  Future<void> _edit(BuildContext context, WidgetRef ref, JournalEntry e) async {
+  Future<void> _edit(
+    BuildContext context,
+    WidgetRef ref,
+    JournalEntry e,
+  ) async {
     final saved = await showManualEntryDialog(context, entry: e);
     if (saved != null) invalidateAccounting(ref);
   }
@@ -159,8 +172,10 @@ class EntrySheet extends ConsumerWidget {
     final fromDocument = isFromDocument(e.sourceType);
     final isDraft = e.status == EntryStatus.draft;
     final isPosted = e.status == EntryStatus.posted;
-    final canEdit = isDraft && !fromDocument && authz.can(Cap.accountingEntriesCreate);
-    final canPost = isDraft && !fromDocument && authz.can(Cap.accountingEntriesPost);
+    final canEdit =
+        isDraft && !fromDocument && authz.can(Cap.accountingEntriesCreate);
+    final canPost =
+        isDraft && !fromDocument && authz.can(Cap.accountingEntriesPost);
     final canReverse =
         isPosted &&
         isHandWritten(e.kind) &&
@@ -178,10 +193,7 @@ class EntrySheet extends ConsumerWidget {
           t.a('accounting.entry.eventDate', 'Business date'),
           Text(f.fmtDate(e.eventDate)),
         ),
-      (
-        t.a('accounting.common.source', 'Source'),
-        Text(entrySourceText(t, e)),
-      ),
+      (t.a('accounting.common.source', 'Source'), Text(entrySourceText(t, e))),
       if (e.branchName != null)
         (t.a('accounting.common.branch', 'Branch'), Text(e.branchName!)),
       if (e.createdByName != null)
@@ -393,9 +405,21 @@ class _LinesTable extends ConsumerWidget {
           ),
           child: Row(
             children: [
-              Expanded(flex: 4, child: head(t.a('accounting.common.account', 'Account'))),
-              Expanded(flex: 2, child: head(t.a('accounting.common.debit', 'Debit'), end: true)),
-              Expanded(flex: 2, child: head(t.a('accounting.common.credit', 'Credit'), end: true)),
+              Expanded(
+                flex: 4,
+                child: head(t.a('accounting.common.account', 'Account')),
+              ),
+              Expanded(
+                flex: 2,
+                child: head(t.a('accounting.common.debit', 'Debit'), end: true),
+              ),
+              Expanded(
+                flex: 2,
+                child: head(
+                  t.a('accounting.common.credit', 'Credit'),
+                  end: true,
+                ),
+              ),
             ],
           ),
         ),

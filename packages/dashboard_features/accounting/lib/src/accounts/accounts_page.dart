@@ -99,8 +99,7 @@ class AccountsList extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: Space.lg,
       children: [
-        for (final g in groups)
-          _TypeGroup(type: g.type, accounts: g.items),
+        for (final g in groups) _TypeGroup(type: g.type, accounts: g.items),
       ],
     );
   }
@@ -170,7 +169,11 @@ class AccountRow extends ConsumerWidget {
       if (!context.mounted) return;
       DashToast.success(
         context,
-        t(active ? 'accounting.accounts.archivedToast' : 'accounting.accounts.restoredToast'),
+        t(
+          active
+              ? 'accounting.accounts.archivedToast'
+              : 'accounting.accounts.restoredToast',
+        ),
       );
     } on Object catch (e) {
       if (context.mounted) DashToast.error(context, errorMessage(e, t));
@@ -249,10 +252,7 @@ class AccountRow extends ConsumerWidget {
                     color: a.isActive ? c.textPrimary : c.textMuted,
                   ),
                 ),
-                Text(
-                  other,
-                  style: DashType.small.copyWith(color: c.textMuted),
-                ),
+                Text(other, style: DashType.small.copyWith(color: c.textMuted)),
                 Wrap(
                   spacing: Space.xs,
                   runSpacing: Space.xs,
@@ -267,7 +267,10 @@ class AccountRow extends ConsumerWidget {
                         tone: DashTone.warning,
                       ),
                     if (a.used)
-                      DashBadge(t('accounting.accounts.used'), tone: DashTone.info),
+                      DashBadge(
+                        t('accounting.accounts.used'),
+                        tone: DashTone.info,
+                      ),
                     if (a.mappedRoles.isNotEmpty)
                       DashBadge(
                         t(

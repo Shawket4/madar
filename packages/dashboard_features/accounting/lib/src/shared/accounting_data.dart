@@ -128,7 +128,9 @@ final trialBalanceProvider = FutureProvider.autoDispose
     .family<TrialBalance, PeriodKey>((ref, k) {
       ref.webCache();
       ref.watch(
-        realtimeEpochProvider('/accounting/orgs/${k.orgId}/reports/trial-balance'),
+        realtimeEpochProvider(
+          '/accounting/orgs/${k.orgId}/reports/trial-balance',
+        ),
       );
       return ref
           .watch(apiProvider)
@@ -158,7 +160,9 @@ final profitLossProvider = FutureProvider.autoDispose
     .family<ProfitLoss, ProfitLossKey>((ref, k) {
       ref.webCache();
       ref.watch(
-        realtimeEpochProvider('/accounting/orgs/${k.orgId}/reports/profit-loss'),
+        realtimeEpochProvider(
+          '/accounting/orgs/${k.orgId}/reports/profit-loss',
+        ),
       );
       return ref
           .watch(apiProvider)
@@ -182,7 +186,9 @@ final balanceSheetProvider = FutureProvider.autoDispose
     .family<BalanceSheet, BalanceKey>((ref, k) {
       ref.webCache();
       ref.watch(
-        realtimeEpochProvider('/accounting/orgs/${k.orgId}/reports/balance-sheet'),
+        realtimeEpochProvider(
+          '/accounting/orgs/${k.orgId}/reports/balance-sheet',
+        ),
       );
       return ref
           .watch(apiProvider)

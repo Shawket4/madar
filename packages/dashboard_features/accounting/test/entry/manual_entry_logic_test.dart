@@ -37,7 +37,10 @@ void main() {
     expect(isBalanced([line(0, dr: 500), line(1, cr: 500)]), isTrue);
     expect(isBalanced([line(0, dr: 500), line(1, cr: 400)]), isFalse);
     expect(isBalanced([line(0, dr: 500)]), isFalse);
-    expect(isBalanced([line(0, dr: 500), line(1, acc: null, cr: 500)]), isFalse);
+    expect(
+      isBalanced([line(0, dr: 500), line(1, acc: null, cr: 500)]),
+      isFalse,
+    );
   });
 
   test('blank lines are dropped, a half-typed line blocks', () {
@@ -57,10 +60,7 @@ void main() {
 
   test('Post is off without the post capability, even when balanced', () {
     final ls = [line(0, dr: 500), line(1, cr: 500)];
-    expect(
-      canPost(lines: ls, hasDate: true, hasPostCap: false),
-      isFalse,
-    );
+    expect(canPost(lines: ls, hasDate: true, hasPostCap: false), isFalse);
     expect(canPost(lines: ls, hasDate: true, hasPostCap: true), isTrue);
   });
 

@@ -46,9 +46,11 @@ String addDays(String s, int n) {
 int daysInclusive(String a, String b) {
   final x = parseYmd(a);
   final y = parseYmd(b);
-  return DateTime.utc(y.year, y.month, y.day)
-          .difference(DateTime.utc(x.year, x.month, x.day))
-          .inDays +
+  return DateTime.utc(
+        y.year,
+        y.month,
+        y.day,
+      ).difference(DateTime.utc(x.year, x.month, x.day)).inDays +
       1;
 }
 

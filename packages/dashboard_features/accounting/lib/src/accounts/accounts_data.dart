@@ -22,6 +22,7 @@ final accountsListProvider = FutureProvider.autoDispose
     });
 
 /// Whether the chart shows archived accounts too.
-final showArchivedProvider = NotifierProvider.autoDispose<ValueCell<bool>, bool>(
-  () => ValueCell(() => false),
-);
+final showArchivedProvider =
+    NotifierProvider.autoDispose<ValueCell<bool>, bool>(
+      () => ValueCell(() => false),
+    );

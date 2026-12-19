@@ -37,7 +37,7 @@ void main() {
     final h = await pumpAccounting(tester, overrides: rentOnly);
     expect(find.text('October rent'), findsWidgets);
     expect(h.server.callsTo('/accounting/orgs/{org_id}/entries'), isNotEmpty);
-    await h.tap(find.text('October rent').first);
+    await h.tap(find.text('JE-16').first);
     final debit = textIn(tester, byKey('entry-total-debit'));
     final credit = textIn(tester, byKey('entry-total-credit'));
     expect(debit.split('|').last, credit.split('|').last);
@@ -54,7 +54,7 @@ void main() {
       db: s.db,
       overrides: rentOnly,
     );
-    await h.tap(find.text('October rent').first);
+    await h.tap(find.text('JE-16').first);
     expect(byKey('entry-reverse'), findsNothing);
     expect(byKey('entry-balanced'), findsOneWidget);
   });
@@ -80,8 +80,12 @@ void main() {
       tester,
       path: '/accounting/statements',
       overrides: [
-        statementFromProvider.overrideWith(() => Cell<String?>(() => '2026-10-04')),
-        statementToProvider.overrideWith(() => Cell<String?>(() => '2026-10-04')),
+        statementFromProvider.overrideWith(
+          () => Cell<String?>(() => '2026-10-04'),
+        ),
+        statementToProvider.overrideWith(
+          () => Cell<String?>(() => '2026-10-04'),
+        ),
       ],
     );
     await h.tap(find.text('Profit and loss'));

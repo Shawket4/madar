@@ -53,9 +53,14 @@ class AccountPicker extends ConsumerWidget {
     return DashSelectField<String>(
       key: const ValueKey('account-picker'),
       label: label,
-      placeholder: placeholder ?? t.a('accounting.common.pickAccount', 'Pick an account'),
+      placeholder:
+          placeholder ??
+          t.a('accounting.common.pickAccount', 'Pick an account'),
       searchable: true,
-      searchPlaceholder: t.a('accounting.common.searchAccounts', 'Search accounts'),
+      searchPlaceholder: t.a(
+        'accounting.common.searchAccounts',
+        'Search accounts',
+      ),
       errorText: errorText,
       enabled: enabled,
       options: [
