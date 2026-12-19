@@ -515,13 +515,13 @@ void setTransferSwitches(
     'org_id': org,
     'stocktake_variance_threshold_pct':
         was?['stocktake_variance_threshold_pct'] ?? 10.0,
-    if (rule != null) 'transfer_rule': rule,
+    'transfer_rule': ?rule,
     if (approveOver != #keep) 'transfer_approve_over': approveOver,
-    if (partial != null) 'transfer_partial_receive': partial,
-    if (review != null) 'transfer_difference_review': review,
-    if (pricing != null) 'transfer_pricing': pricing,
-    if (markupBp != null) 'transfer_markup_bp': markupBp,
-    if (overdueHours != null) 'transfer_overdue_hours': overdueHours,
+    'transfer_partial_receive': ?partial,
+    'transfer_difference_review': ?review,
+    'transfer_pricing': ?pricing,
+    'transfer_markup_bp': ?markupBp,
+    'transfer_overdue_hours': ?overdueHours,
   });
 }
 
@@ -785,6 +785,11 @@ void seedTransfersV2(MockDb db) {
   );
   _openDifferences(db, t12);
 }
+
+double _onHand(MockDb db, String branchId, String ingId) =>
+    (InvViews.stockRecord(db, branchId, ingId)?['on_hand'] as num?)
+        ?.toDouble() ??
+    0;
 
 void registerTransfersMocks(MockServer server, MockDb db) {
   _seed(db);

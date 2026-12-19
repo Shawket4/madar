@@ -17,7 +17,6 @@ import '../shared/archive.dart';
 import '../shared/inventory_labels.dart';
 import '../shared/inventory_lib.dart' show jsNumberString;
 import '../shared/number_input.dart';
-import 'transfers_rules.dart';
 
 /// Opens the dialog on [tr]; what to send (a null body = a plain dispatch,
 /// today's call), or null when it was cancelled. The drawer makes the call,
@@ -193,7 +192,7 @@ class _DispatchDialogState extends ConsumerState<DispatchDialog> {
                                         ),
                                         'onHand': qtyWithUnit(
                                           f,
-                                          r.l.sourceOnHand,
+                                          r.l.sourceOnHand ?? 0,
                                           r.l.unit,
                                         ),
                                       },

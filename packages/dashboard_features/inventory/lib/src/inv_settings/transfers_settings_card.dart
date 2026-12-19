@@ -23,7 +23,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../shared/inventory_data.dart';
 import '../shared/inventory_lib.dart' show jsNumberString;
-import '../transfers/transfers_data.dart' show transferSwitches;
+import '../transfers/transfers_data.dart'
+    show TransferSwitches, transferSwitches;
 import '../transfers/transfers_rules.dart' show kindGroup, kindRank;
 
 /// Piastres as the pounds text a manager types ("500").

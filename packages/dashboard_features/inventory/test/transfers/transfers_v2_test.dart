@@ -5,7 +5,6 @@
 // integration), values by what the server was sent.
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/testing.dart';
-import 'package:dashboard_inventory/src/area_seed.dart';
 import 'package:dashboard_inventory/src/mock/transfers_mock.dart';
 import 'package:dashboard_inventory/src/transfers/dispatch_dialog.dart';
 import 'package:dashboard_inventory/src/transfers/settle_dialog.dart';
@@ -18,7 +17,6 @@ import 'support.dart';
 const _inTransitRoute = '/inventory/orgs/{org_id}/in-transit';
 const _reviewsRoute = '/inventory/orgs/{org_id}/transfer-difference-reviews';
 const _chargesRoute = '/inventory/orgs/{org_id}/internal-charges';
-const _resolveRoute = '/inventory/transfer-lines/{line_id}/resolve';
 
 ({MockServer server, MockDb db}) _v2({
   String? rule,
