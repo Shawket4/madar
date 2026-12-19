@@ -54,6 +54,7 @@
     {
      "charged_to": "source",
      "closed_at": "2026-10-08T07:00:00.000Z",
+     "closed_by_name": "text",
      "destination_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "destination_branch_name": "text",
      "difference": 1.5,
@@ -1333,6 +1334,7 @@
     {
      "charged_to": "source",
      "closed_at": "2026-10-08T07:00:00.000Z",
+     "closed_by_name": "text",
      "destination_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "destination_branch_name": "text",
      "difference": 1.5,
@@ -1858,6 +1860,7 @@
     {
      "charged_to": "source",
      "closed_at": "2026-10-08T07:00:00.000Z",
+     "closed_by_name": "text",
      "destination_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "destination_branch_name": "text",
      "difference": 1.5,
@@ -4064,6 +4067,7 @@
     {
      "charged_to": "source",
      "closed_at": "2026-10-08T07:00:00.000Z",
+     "closed_by_name": "text",
      "destination_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "destination_branch_name": "text",
      "difference": 1.5,
@@ -4576,6 +4580,7 @@
     {
      "charged_to": "source",
      "closed_at": "2026-10-08T07:00:00.000Z",
+     "closed_by_name": "text",
      "destination_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "destination_branch_name": "text",
      "difference": 1.5,
@@ -4981,6 +4986,7 @@
     {
      "charged_to": "source",
      "closed_at": "2026-10-08T07:00:00.000Z",
+     "closed_by_name": "text",
      "destination_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "destination_branch_name": "text",
      "difference": 1.5,
@@ -8637,6 +8643,7 @@
     {
      "charged_to": "source",
      "closed_at": "2026-10-08T07:00:00.000Z",
+     "closed_by_name": "text",
      "destination_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "destination_branch_name": "text",
      "difference": 1.5,
@@ -11363,6 +11370,7 @@
    {
     "charged_to": "source",
     "closed_at": "2026-10-08T07:00:00.000Z",
+    "closed_by_name": "text",
     "destination_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "destination_branch_name": "text",
     "difference": 1.5,
@@ -16551,6 +16559,7 @@
     {
      "charged_to": "source",
      "closed_at": "2026-10-08T07:00:00.000Z",
+     "closed_by_name": "text",
      "destination_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "destination_branch_name": "text",
      "difference": 1.5,
@@ -17053,6 +17062,7 @@
   "resolve_transfer_difference": {
    "charged_to": "source",
    "closed_at": "2026-10-08T07:00:00.000Z",
+   "closed_by_name": "text",
    "destination_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "destination_branch_name": "text",
    "difference": 1.5,
@@ -19312,6 +19322,7 @@
     {
      "charged_to": "source",
      "closed_at": "2026-10-08T07:00:00.000Z",
+     "closed_by_name": "text",
      "destination_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "destination_branch_name": "text",
      "difference": 1.5,
@@ -36162,6 +36173,7 @@
     {
      "charged_to": "source",
      "closed_at": "2026-10-08T07:00:00.000Z",
+     "closed_by_name": "text",
      "destination_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "destination_branch_name": "text",
      "difference": 1.5,
@@ -37508,6 +37520,7 @@
   "TransferDifference": {
    "charged_to": "source",
    "closed_at": "2026-10-08T07:00:00.000Z",
+   "closed_by_name": "text",
    "destination_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "destination_branch_name": "text",
    "difference": 1.5,

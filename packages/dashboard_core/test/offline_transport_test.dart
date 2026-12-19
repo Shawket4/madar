@@ -285,7 +285,11 @@ void main() {
           'pdf|search|count|resolve)(_|\$)',
         );
         // POSTs whose name says read but that change something.
-        const writesAnyway = <String>{};
+        const writesAnyway = <String>{
+          // Settles a transfer difference: moves stock at the source or
+          // makes a follow-up transfer (Release D transfers).
+          'resolve_transfer_difference',
+        };
         final posts = [
           for (final op in apiOperations)
             if (op.method == 'POST') op,

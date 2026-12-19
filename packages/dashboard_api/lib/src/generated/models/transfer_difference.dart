@@ -9,6 +9,7 @@ class TransferDifference {
   const TransferDifference({
     this.chargedTo,
     required this.closedAt,
+    this.closedByName,
     required this.destinationBranchId,
     required this.destinationBranchName,
     required this.difference,
@@ -43,6 +44,10 @@ class TransferDifference {
       ChargedTo.fromJson,
     ),
     closedAt: decDateTime(json['closed_at'], 'TransferDifference.closed_at'),
+    closedByName: decStringN(
+      json['closed_by_name'],
+      'TransferDifference.closed_by_name',
+    ),
     destinationBranchId: decString(
       json['destination_branch_id'],
       'TransferDifference.destination_branch_id',
@@ -114,6 +119,9 @@ class TransferDifference {
   /// When the transfer was closed.
   final DateTime closedAt;
 
+  /// Who closed the transfer (the early close, else the final receive).
+  final String? closedByName;
+
   final String destinationBranchId;
 
   final String destinationBranchName;
@@ -169,6 +177,8 @@ class TransferDifference {
     if (chargedTo != null || explicitNulls.contains('charged_to'))
       'charged_to': chargedTo?.toJson(),
     'closed_at': encDateTime(closedAt),
+    if (closedByName != null || explicitNulls.contains('closed_by_name'))
+      'closed_by_name': closedByName,
     'destination_branch_id': destinationBranchId,
     'destination_branch_name': destinationBranchName,
     'difference': difference,

@@ -208,6 +208,7 @@ const List<String> readPostTemplates = [
   '/menu-items/{id}/preview',
   '/metrics/query',
   '/orders/preview-recipe',
+  '/production/orders/{id}/preview',
   '/public/branches/{id}/cart-quote',
   '/public/tables/{id}/cart-quote',
   '/sync/pull',

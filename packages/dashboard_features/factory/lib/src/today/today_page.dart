@@ -263,7 +263,7 @@ class _Shortages extends ConsumerWidget {
                   ? t.f(
                       'factory.today.forOrder',
                       'For {{ref}}',
-                      args: {'ref': g.title},
+                      args: {'ref': ltr(g.title)},
                     )
                   : t.f(
                       'factory.today.batchFor',

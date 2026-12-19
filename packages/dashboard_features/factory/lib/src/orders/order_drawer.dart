@@ -334,7 +334,7 @@ class _Loaded extends ConsumerWidget {
                 title: t.f(
                   'factory.order.cancelConfirm',
                   'Cancel {{ref}}? Nothing has been posted, so no stock changes.',
-                  args: {'ref': o.reference},
+                  args: {'ref': ltr(o.reference)},
                 ),
                 confirmLabel: t.f('factory.order.cancelOrder', 'Cancel order'),
                 destructive: true,
@@ -683,12 +683,12 @@ class _Posting extends ConsumerWidget {
                         ? t.f(
                             'factory.stock.madeByLine',
                             'Made by {{ref}}',
-                            args: {'ref': o.reference},
+                            args: {'ref': ltr(o.reference)},
                           )
                         : t.f(
                             'factory.stock.usedBy',
                             'Used by {{ref}}',
-                            args: {'ref': o.reference},
+                            args: {'ref': ltr(o.reference)},
                           ),
                   ),
                   FigureText(_signedQty(f, r.change, r.unit)),

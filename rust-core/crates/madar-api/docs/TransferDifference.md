@@ -6,6 +6,7 @@ Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **charged_to** | Option<[**models::ChargedTo**](ChargedTo.md)> |  | [optional]
 **closed_at** | **String** | When the transfer was closed. | 
+**closed_by_name** | Option<**String**> | Who closed the transfer (the early close, else the final receive). | [optional]
 **destination_branch_id** | **uuid::Uuid** |  | 
 **destination_branch_name** | **String** |  | 
 **difference** | **f64** | received − sent; negative = short. | 
