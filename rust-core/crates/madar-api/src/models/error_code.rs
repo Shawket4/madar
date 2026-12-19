@@ -23,6 +23,50 @@ pub enum ErrorCode {
     AccountNotActive,
     #[serde(rename = "ACCOUNT_REMOVED")]
     AccountRemoved,
+    #[serde(rename = "ACC_ACCOUNT_ARCHIVED")]
+    AccAccountArchived,
+    #[serde(rename = "ACC_ACCOUNT_MAPPED")]
+    AccAccountMapped,
+    #[serde(rename = "ACC_ACCOUNT_USED")]
+    AccAccountUsed,
+    #[serde(rename = "ACC_ALREADY_REVERSED")]
+    AccAlreadyReversed,
+    #[serde(rename = "ACC_BEFORE_START")]
+    AccBeforeStart,
+    #[serde(rename = "ACC_CODE_TAKEN")]
+    AccCodeTaken,
+    #[serde(rename = "ACC_DATE_LOCKED")]
+    AccDateLocked,
+    #[serde(rename = "ACC_ENTRY_AUTOMATIC")]
+    AccEntryAutomatic,
+    #[serde(rename = "ACC_ENTRY_EMPTY")]
+    AccEntryEmpty,
+    #[serde(rename = "ACC_ENTRY_NOT_DRAFT")]
+    AccEntryNotDraft,
+    #[serde(rename = "ACC_LINE_BOTH_SIDES")]
+    AccLineBothSides,
+    #[serde(rename = "ACC_LINE_EMPTY")]
+    AccLineEmpty,
+    #[serde(rename = "ACC_LOCK_HAS_UNPOSTED")]
+    AccLockHasUnposted,
+    #[serde(rename = "ACC_LOCK_IN_FUTURE")]
+    AccLockInFuture,
+    #[serde(rename = "ACC_MAPPING_MISSING")]
+    AccMappingMissing,
+    #[serde(rename = "ACC_MAPPING_TYPE")]
+    AccMappingType,
+    #[serde(rename = "ACC_NOT_SET_UP")]
+    AccNotSetUp,
+    #[serde(rename = "ACC_POSTER_BUSY")]
+    AccPosterBusy,
+    #[serde(rename = "ACC_RULE_FAILED")]
+    AccRuleFailed,
+    #[serde(rename = "ACC_START_HAS_ENTRIES")]
+    AccStartHasEntries,
+    #[serde(rename = "ACC_SUBTYPE_MISMATCH")]
+    AccSubtypeMismatch,
+    #[serde(rename = "ACC_UNBALANCED")]
+    AccUnbalanced,
     #[serde(rename = "ACTIVATION_CODE_INVALID")]
     ActivationCodeInvalid,
     #[serde(rename = "ACTIVATION_CODE_USED")]
@@ -870,6 +914,28 @@ impl std::fmt::Display for ErrorCode {
             Self::AccountInactive => write!(f, "ACCOUNT_INACTIVE"),
             Self::AccountNotActive => write!(f, "ACCOUNT_NOT_ACTIVE"),
             Self::AccountRemoved => write!(f, "ACCOUNT_REMOVED"),
+            Self::AccAccountArchived => write!(f, "ACC_ACCOUNT_ARCHIVED"),
+            Self::AccAccountMapped => write!(f, "ACC_ACCOUNT_MAPPED"),
+            Self::AccAccountUsed => write!(f, "ACC_ACCOUNT_USED"),
+            Self::AccAlreadyReversed => write!(f, "ACC_ALREADY_REVERSED"),
+            Self::AccBeforeStart => write!(f, "ACC_BEFORE_START"),
+            Self::AccCodeTaken => write!(f, "ACC_CODE_TAKEN"),
+            Self::AccDateLocked => write!(f, "ACC_DATE_LOCKED"),
+            Self::AccEntryAutomatic => write!(f, "ACC_ENTRY_AUTOMATIC"),
+            Self::AccEntryEmpty => write!(f, "ACC_ENTRY_EMPTY"),
+            Self::AccEntryNotDraft => write!(f, "ACC_ENTRY_NOT_DRAFT"),
+            Self::AccLineBothSides => write!(f, "ACC_LINE_BOTH_SIDES"),
+            Self::AccLineEmpty => write!(f, "ACC_LINE_EMPTY"),
+            Self::AccLockHasUnposted => write!(f, "ACC_LOCK_HAS_UNPOSTED"),
+            Self::AccLockInFuture => write!(f, "ACC_LOCK_IN_FUTURE"),
+            Self::AccMappingMissing => write!(f, "ACC_MAPPING_MISSING"),
+            Self::AccMappingType => write!(f, "ACC_MAPPING_TYPE"),
+            Self::AccNotSetUp => write!(f, "ACC_NOT_SET_UP"),
+            Self::AccPosterBusy => write!(f, "ACC_POSTER_BUSY"),
+            Self::AccRuleFailed => write!(f, "ACC_RULE_FAILED"),
+            Self::AccStartHasEntries => write!(f, "ACC_START_HAS_ENTRIES"),
+            Self::AccSubtypeMismatch => write!(f, "ACC_SUBTYPE_MISMATCH"),
+            Self::AccUnbalanced => write!(f, "ACC_UNBALANCED"),
             Self::ActivationCodeInvalid => write!(f, "ACTIVATION_CODE_INVALID"),
             Self::ActivationCodeUsed => write!(f, "ACTIVATION_CODE_USED"),
             Self::AddonOnPaid => write!(f, "ADDON_ON_PAID"),

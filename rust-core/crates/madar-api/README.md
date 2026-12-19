@@ -27,6 +27,30 @@ All URIs are relative to *http://localhost:8080*
 
 Class | Method | HTTP request | Description
 ------------ | ------------- | ------------- | -------------
+*AccountingApi* | [**create_account**](docs/AccountingApi.md#create_account) | **POST** /accounting/orgs/{org_id}/accounts | 
+*AccountingApi* | [**create_journal_entry**](docs/AccountingApi.md#create_journal_entry) | **POST** /accounting/orgs/{org_id}/entries | 
+*AccountingApi* | [**delete_account**](docs/AccountingApi.md#delete_account) | **DELETE** /accounting/accounts/{id} | 
+*AccountingApi* | [**delete_journal_entry**](docs/AccountingApi.md#delete_journal_entry) | **DELETE** /accounting/entries/{id} | 
+*AccountingApi* | [**export_general_ledger**](docs/AccountingApi.md#export_general_ledger) | **GET** /accounting/orgs/{org_id}/export/general-ledger | Every account's ledger lines from `from` to `to` (one account with `account_id`), flat, ordered by account code, date, entry number and position, with the running balance per account starting from its opening balance (profit and loss accounts from the fiscal year start). No row cap. With a `branch_id`, org-level lines are excluded.
+*AccountingApi* | [**export_journal**](docs/AccountingApi.md#export_journal) | **GET** /accounting/orgs/{org_id}/export/journal | Every line of every posted or reversed entry from `from` to `to`, flat, ordered by date, entry number and line position. No row cap. With a `branch_id`, org-level lines are excluded.
+*AccountingApi* | [**get_account_mapping**](docs/AccountingApi.md#get_account_mapping) | **GET** /accounting/orgs/{org_id}/mapping | 
+*AccountingApi* | [**get_accounting_settings**](docs/AccountingApi.md#get_accounting_settings) | **GET** /accounting/orgs/{org_id}/settings | 
+*AccountingApi* | [**get_journal_entry**](docs/AccountingApi.md#get_journal_entry) | **GET** /accounting/entries/{id} | 
+*AccountingApi* | [**list_accounts**](docs/AccountingApi.md#list_accounts) | **GET** /accounting/orgs/{org_id}/accounts | 
+*AccountingApi* | [**list_journal_entries**](docs/AccountingApi.md#list_journal_entries) | **GET** /accounting/orgs/{org_id}/entries | 
+*AccountingApi* | [**list_unposted_documents**](docs/AccountingApi.md#list_unposted_documents) | **GET** /accounting/orgs/{org_id}/unposted | 
+*AccountingApi* | [**post_journal_entry**](docs/AccountingApi.md#post_journal_entry) | **POST** /accounting/entries/{id}/post | 
+*AccountingApi* | [**put_account_mapping**](docs/AccountingApi.md#put_account_mapping) | **PUT** /accounting/orgs/{org_id}/mapping | 
+*AccountingApi* | [**put_accounting_settings**](docs/AccountingApi.md#put_accounting_settings) | **PUT** /accounting/orgs/{org_id}/settings | 
+*AccountingApi* | [**report_balance_sheet**](docs/AccountingApi.md#report_balance_sheet) | **GET** /accounting/orgs/{org_id}/reports/balance-sheet | Balance sheet as of a day: assets, liabilities and equity from the beginning to `as_of`; **current-year earnings** = profit and loss from the fiscal year start of `as_of` to `as_of`; **prior years' earnings** = profit and loss before that fiscal year start (no closing entry exists, so it is shown here instead of in retained earnings). `balanced` = assets = liabilities + equity. With a `branch_id`, org-level lines are excluded (so a single branch rarely balances: AP and VAT sit at org level).
+*AccountingApi* | [**report_general_ledger**](docs/AccountingApi.md#report_general_ledger) | **GET** /accounting/orgs/{org_id}/reports/general-ledger | One account's ledger from `from` to `to`: the opening balance (profit and loss accounts from the fiscal year start), every line in date and entry number order with a running balance signed by the account's normal side, the period totals and the closing balance. 404 when the account is not this org's. `branch_id` and `supplier_id` narrow the lines (and the opening); with `branch_id`, org-level lines are excluded.
+*AccountingApi* | [**report_profit_loss**](docs/AccountingApi.md#report_profit_loss) | **GET** /accounting/orgs/{org_id}/reports/profit-loss | Profit and loss for `from..=to`, optionally against a comparison range (`compare_from` and `compare_to` together) and split by branch.
+*AccountingApi* | [**report_trial_balance**](docs/AccountingApi.md#report_trial_balance) | **GET** /accounting/orgs/{org_id}/reports/trial-balance | Trial balance of the accounts with any figure from `from` to `to`.
+*AccountingApi* | [**report_vat_summary**](docs/AccountingApi.md#report_vat_summary) | **GET** /accounting/orgs/{org_id}/reports/vat | VAT by month: output VAT (credits less debits of `vat_output` accounts) and input VAT (debits less credits of `vat_input` accounts), and what is due (output less input), with totals. With a `branch_id`, org-level lines (central bills' input VAT) are excluded.
+*AccountingApi* | [**reverse_journal_entry**](docs/AccountingApi.md#reverse_journal_entry) | **POST** /accounting/entries/{id}/reverse | 
+*AccountingApi* | [**run_accounting_poster**](docs/AccountingApi.md#run_accounting_poster) | **POST** /accounting/orgs/{org_id}/post-now | 
+*AccountingApi* | [**update_account**](docs/AccountingApi.md#update_account) | **PATCH** /accounting/accounts/{id} | 
+*AccountingApi* | [**update_journal_entry**](docs/AccountingApi.md#update_journal_entry) | **PATCH** /accounting/entries/{id} | 
 *AdminApi* | [**get_session**](docs/AdminApi.md#get_session) | **GET** /admin/sessions/{id} | One session.
 *AdminApi* | [**list_sessions**](docs/AdminApi.md#list_sessions) | **GET** /admin/sessions | List sessions, newest first.
 *AdminApi* | [**revoke_org_sessions**](docs/AdminApi.md#revoke_org_sessions) | **POST** /admin/orgs/{id}/revoke-sessions | Sign out a whole org, or only its sessions of some kinds.
@@ -863,6 +887,10 @@ Class | Method | HTTP request | Description
 
  - [AcceptTransferRequest](docs/AcceptTransferRequest.md)
  - [AcceptingInput](docs/AcceptingInput.md)
+ - [Account](docs/Account.md)
+ - [AccountMapping](docs/AccountMapping.md)
+ - [AccountType](docs/AccountType.md)
+ - [AccountingSettings](docs/AccountingSettings.md)
  - [ActivateDeviceRequest](docs/ActivateDeviceRequest.md)
  - [ActivateDeviceResponse](docs/ActivateDeviceResponse.md)
  - [ActivationCode](docs/ActivationCode.md)
@@ -931,6 +959,7 @@ Class | Method | HTTP request | Description
  - [AvailabilityResponse](docs/AvailabilityResponse.md)
  - [AwardRequest](docs/AwardRequest.md)
  - [AwardResult](docs/AwardResult.md)
+ - [BalanceSheet](docs/BalanceSheet.md)
  - [BillControl](docs/BillControl.md)
  - [BillFromOrders](docs/BillFromOrders.md)
  - [BilledNotReceived](docs/BilledNotReceived.md)
@@ -970,6 +999,7 @@ Class | Method | HTTP request | Description
  - [Broadcast](docs/Broadcast.md)
  - [BroadcastInput](docs/BroadcastInput.md)
  - [BroadcastsPage](docs/BroadcastsPage.md)
+ - [BsRow](docs/BsRow.md)
  - [BulkArchived](docs/BulkArchived.md)
  - [BulkCategory](docs/BulkCategory.md)
  - [BulkFamily](docs/BulkFamily.md)
@@ -1098,6 +1128,7 @@ Class | Method | HTTP request | Description
  - [CoverableShift](docs/CoverableShift.md)
  - [CoverageNeed](docs/CoverageNeed.md)
  - [CoverageView](docs/CoverageView.md)
+ - [CreateAccount](docs/CreateAccount.md)
  - [CreateActivationCodeRequest](docs/CreateActivationCodeRequest.md)
  - [CreateAddonItemRequest](docs/CreateAddonItemRequest.md)
  - [CreateAddonSlotRequest](docs/CreateAddonSlotRequest.md)
@@ -1121,6 +1152,7 @@ Class | Method | HTTP request | Description
  - [CreateFloorTransferRequest](docs/CreateFloorTransferRequest.md)
  - [CreateGroupRequest](docs/CreateGroupRequest.md)
  - [CreateIngredientCategoryRequest](docs/CreateIngredientCategoryRequest.md)
+ - [CreateJournalEntry](docs/CreateJournalEntry.md)
  - [CreateMarketingLinkRequest](docs/CreateMarketingLinkRequest.md)
  - [CreateMenuItemRequest](docs/CreateMenuItemRequest.md)
  - [CreateOpenTicketRequest](docs/CreateOpenTicketRequest.md)
@@ -1246,6 +1278,8 @@ Class | Method | HTTP request | Description
  - [ElsewhereShift](docs/ElsewhereShift.md)
  - [Employee](docs/Employee.md)
  - [EmptyStyle](docs/EmptyStyle.md)
+ - [EntryKind](docs/EntryKind.md)
+ - [EntryStatus](docs/EntryStatus.md)
  - [ErrorBody](docs/ErrorBody.md)
  - [ErrorCode](docs/ErrorCode.md)
  - [ExpenseAdvance](docs/ExpenseAdvance.md)
@@ -1286,6 +1320,8 @@ Class | Method | HTTP request | Description
  - [FlowUnitSteps](docs/FlowUnitSteps.md)
  - [ForceCloseRequest](docs/ForceCloseRequest.md)
  - [FulfillTransferRequest](docs/FulfillTransferRequest.md)
+ - [GeneralLedger](docs/GeneralLedger.md)
+ - [GeneralLedgerLine](docs/GeneralLedgerLine.md)
  - [GoodsReceipt](docs/GoodsReceipt.md)
  - [GoodsReceiptLine](docs/GoodsReceiptLine.md)
  - [GoogleFields](docs/GoogleFields.md)
@@ -1329,6 +1365,11 @@ Class | Method | HTTP request | Description
  - [JoinInfo](docs/JoinInfo.md)
  - [JoinInput](docs/JoinInput.md)
  - [JoinResult](docs/JoinResult.md)
+ - [JournalEntry](docs/JournalEntry.md)
+ - [JournalEntryPage](docs/JournalEntryPage.md)
+ - [JournalExportRow](docs/JournalExportRow.md)
+ - [JournalLine](docs/JournalLine.md)
+ - [JournalLineInput](docs/JournalLineInput.md)
  - [KitchenChitPrint](docs/KitchenChitPrint.md)
  - [KitchenComboTag](docs/KitchenComboTag.md)
  - [KitchenLine](docs/KitchenLine.md)
@@ -1346,6 +1387,7 @@ Class | Method | HTTP request | Description
  - [LeaveBalance](docs/LeaveBalance.md)
  - [LedgerCategory](docs/LedgerCategory.md)
  - [LedgerEntry](docs/LedgerEntry.md)
+ - [LedgerExportRow](docs/LedgerExportRow.md)
  - [LedgerKind](docs/LedgerKind.md)
  - [LedgerRow](docs/LedgerRow.md)
  - [LedgerTotals](docs/LedgerTotals.md)
@@ -1380,6 +1422,7 @@ Class | Method | HTTP request | Description
  - [LoyaltySettings](docs/LoyaltySettings.md)
  - [MadeTodayRow](docs/MadeTodayRow.md)
  - [ManualRecordRequest](docs/ManualRecordRequest.md)
+ - [MappingRow](docs/MappingRow.md)
  - [MarginLedgerReport](docs/MarginLedgerReport.md)
  - [MarginLedgerRow](docs/MarginLedgerRow.md)
  - [MarginTargets](docs/MarginTargets.md)
@@ -1551,6 +1594,11 @@ Class | Method | HTTP request | Description
  - [PinSuggestion](docs/PinSuggestion.md)
  - [PingRequest](docs/PingRequest.md)
  - [PingResult](docs/PingResult.md)
+ - [PlBranch](docs/PlBranch.md)
+ - [PlBranchAmount](docs/PlBranchAmount.md)
+ - [PlRow](docs/PlRow.md)
+ - [PlSection](docs/PlSection.md)
+ - [PlSectionKey](docs/PlSectionKey.md)
  - [Place](docs/Place.md)
  - [PlanBranch](docs/PlanBranch.md)
  - [PlanCategory](docs/PlanCategory.md)
@@ -1574,8 +1622,10 @@ Class | Method | HTTP request | Description
  - [PosMetricsReport](docs/PosMetricsReport.md)
  - [PosMetricsTender](docs/PosMetricsTender.md)
  - [PostDocRequest](docs/PostDocRequest.md)
+ - [PostNowRequest](docs/PostNowRequest.md)
  - [PostOpenShift](docs/PostOpenShift.md)
  - [PostPaymentRequest](docs/PostPaymentRequest.md)
+ - [PosterRunResult](docs/PosterRunResult.md)
  - [PpvRow](docs/PpvRow.md)
  - [PreferenceChange](docs/PreferenceChange.md)
  - [Preferences](docs/Preferences.md)
@@ -1630,6 +1680,7 @@ Class | Method | HTTP request | Description
  - [ProductionVarianceRow](docs/ProductionVarianceRow.md)
  - [ProductionWarning](docs/ProductionWarning.md)
  - [ProductionWarningCode](docs/ProductionWarningCode.md)
+ - [ProfitLoss](docs/ProfitLoss.md)
  - [ProvisionBranch](docs/ProvisionBranch.md)
  - [ProvisionOrgRequest](docs/ProvisionOrgRequest.md)
  - [ProvisionOwner](docs/ProvisionOwner.md)
@@ -1670,6 +1721,7 @@ Class | Method | HTTP request | Description
  - [PurchaseReportRow](docs/PurchaseReportRow.md)
  - [PurchasingSettings](docs/PurchasingSettings.md)
  - [PushToken](docs/PushToken.md)
+ - [PutAccountMapping](docs/PutAccountMapping.md)
  - [PutAllocations](docs/PutAllocations.md)
  - [PutAllowedAddonsRequest](docs/PutAllowedAddonsRequest.md)
  - [PutAttendanceSettingsRequest](docs/PutAttendanceSettingsRequest.md)
@@ -1680,6 +1732,7 @@ Class | Method | HTTP request | Description
  - [PutEarningItems](docs/PutEarningItems.md)
  - [PutEmployeeRequest](docs/PutEmployeeRequest.md)
  - [PutItemOptionsRequest](docs/PutItemOptionsRequest.md)
+ - [PutMappingRow](docs/PutMappingRow.md)
  - [PutModifierGroupsRequest](docs/PutModifierGroupsRequest.md)
  - [PutOverrideRequest](docs/PutOverrideRequest.md)
  - [PutRecipeBaseLinesRequest](docs/PutRecipeBaseLinesRequest.md)
@@ -1775,6 +1828,7 @@ Class | Method | HTTP request | Description
  - [ResultBlock](docs/ResultBlock.md)
  - [ReturnLineInput](docs/ReturnLineInput.md)
  - [ReverseDocResult](docs/ReverseDocResult.md)
+ - [ReverseJournalEntry](docs/ReverseJournalEntry.md)
  - [ReverseRequest](docs/ReverseRequest.md)
  - [ReviewAdvance](docs/ReviewAdvance.md)
  - [ReviewedOut](docs/ReviewedOut.md)
@@ -1785,6 +1839,7 @@ Class | Method | HTTP request | Description
  - [RewardItem](docs/RewardItem.md)
  - [RewardItemInput](docs/RewardItemInput.md)
  - [RewardsStats](docs/RewardsStats.md)
+ - [Role](docs/Role.md)
  - [RolePermission](docs/RolePermission.md)
  - [RoleView](docs/RoleView.md)
  - [RosterPerson](docs/RosterPerson.md)
@@ -1866,6 +1921,7 @@ Class | Method | HTTP request | Description
  - [SlotAvailability](docs/SlotAvailability.md)
  - [SnapshotCursor](docs/SnapshotCursor.md)
  - [Sort](docs/Sort.md)
+ - [SourceType](docs/SourceType.md)
  - [SpotViewApproval](docs/SpotViewApproval.md)
  - [SpotViewRequest](docs/SpotViewRequest.md)
  - [StaffContext](docs/StaffContext.md)
@@ -1908,6 +1964,7 @@ Class | Method | HTTP request | Description
  - [StoredTurn](docs/StoredTurn.md)
  - [StudioAggregate](docs/StudioAggregate.md)
  - [SubmitPurchaseOrderRequest](docs/SubmitPurchaseOrderRequest.md)
+ - [Subtype](docs/Subtype.md)
  - [Suggestion](docs/Suggestion.md)
  - [Supplier](docs/Supplier.md)
  - [SupplierBalanceRow](docs/SupplierBalanceRow.md)
@@ -1992,10 +2049,16 @@ Class | Method | HTTP request | Description
  - [TransferView](docs/TransferView.md)
  - [TransfersSyncResponse](docs/TransfersSyncResponse.md)
  - [Transform](docs/Transform.md)
+ - [TrialBalance](docs/TrialBalance.md)
+ - [TrialBalanceRow](docs/TrialBalanceRow.md)
+ - [TrialBalanceTotals](docs/TrialBalanceTotals.md)
  - [TypeChecksum](docs/TypeChecksum.md)
+ - [UnpostedDocument](docs/UnpostedDocument.md)
  - [UnregisterPushDevice](docs/UnregisterPushDevice.md)
  - [UnsettledPeriod](docs/UnsettledPeriod.md)
  - [Untouched](docs/Untouched.md)
+ - [UpdateAccount](docs/UpdateAccount.md)
+ - [UpdateAccountingSettings](docs/UpdateAccountingSettings.md)
  - [UpdateAddonItemRequest](docs/UpdateAddonItemRequest.md)
  - [UpdateAddonSlotRequest](docs/UpdateAddonSlotRequest.md)
  - [UpdateBomRequest](docs/UpdateBomRequest.md)
@@ -2010,6 +2073,7 @@ Class | Method | HTTP request | Description
  - [UpdateFloorTableRequest](docs/UpdateFloorTableRequest.md)
  - [UpdateIngredientCategoryRequest](docs/UpdateIngredientCategoryRequest.md)
  - [UpdateInventorySettingsRequest](docs/UpdateInventorySettingsRequest.md)
+ - [UpdateJournalEntry](docs/UpdateJournalEntry.md)
  - [UpdateMenuItemRequest](docs/UpdateMenuItemRequest.md)
  - [UpdateOptionalFieldRequest](docs/UpdateOptionalFieldRequest.md)
  - [UpdateOrgRequest](docs/UpdateOrgRequest.md)
@@ -2051,6 +2115,8 @@ Class | Method | HTTP request | Description
  - [VarianceRow](docs/VarianceRow.md)
  - [VariantRef](docs/VariantRef.md)
  - [VariantSet](docs/VariantSet.md)
+ - [VatMonth](docs/VatMonth.md)
+ - [VatSummary](docs/VatSummary.md)
  - [Viz](docs/Viz.md)
  - [VoidOpenTicketRequest](docs/VoidOpenTicketRequest.md)
  - [VoidOrderRequest](docs/VoidOrderRequest.md)

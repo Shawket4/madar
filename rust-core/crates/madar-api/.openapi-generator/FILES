@@ -5,6 +5,11 @@ Cargo.toml
 README.md
 docs/AcceptTransferRequest.md
 docs/AcceptingInput.md
+docs/Account.md
+docs/AccountMapping.md
+docs/AccountType.md
+docs/AccountingApi.md
+docs/AccountingSettings.md
 docs/ActivateDeviceRequest.md
 docs/ActivateDeviceResponse.md
 docs/ActivationCode.md
@@ -78,6 +83,7 @@ docs/AvailabilityOut.md
 docs/AvailabilityResponse.md
 docs/AwardRequest.md
 docs/AwardResult.md
+docs/BalanceSheet.md
 docs/BillControl.md
 docs/BillFromOrders.md
 docs/BilledNotReceived.md
@@ -121,6 +127,7 @@ docs/BranchesApi.md
 docs/Broadcast.md
 docs/BroadcastInput.md
 docs/BroadcastsPage.md
+docs/BsRow.md
 docs/BulkArchived.md
 docs/BulkCategory.md
 docs/BulkFamily.md
@@ -250,6 +257,7 @@ docs/CounterStampRequest.md
 docs/CoverableShift.md
 docs/CoverageNeed.md
 docs/CoverageView.md
+docs/CreateAccount.md
 docs/CreateActivationCodeRequest.md
 docs/CreateAddonItemRequest.md
 docs/CreateAddonSlotRequest.md
@@ -273,6 +281,7 @@ docs/CreateFloorTableRequest.md
 docs/CreateFloorTransferRequest.md
 docs/CreateGroupRequest.md
 docs/CreateIngredientCategoryRequest.md
+docs/CreateJournalEntry.md
 docs/CreateMarketingLinkRequest.md
 docs/CreateMenuItemRequest.md
 docs/CreateOpenTicketRequest.md
@@ -404,6 +413,8 @@ docs/ElementKindOneOf4.md
 docs/ElsewhereShift.md
 docs/Employee.md
 docs/EmptyStyle.md
+docs/EntryKind.md
+docs/EntryStatus.md
 docs/ErrorBody.md
 docs/ErrorCode.md
 docs/ExpenseAdvance.md
@@ -447,6 +458,8 @@ docs/FlowUnit.md
 docs/FlowUnitSteps.md
 docs/ForceCloseRequest.md
 docs/FulfillTransferRequest.md
+docs/GeneralLedger.md
+docs/GeneralLedgerLine.md
 docs/GoodsReceipt.md
 docs/GoodsReceiptLine.md
 docs/GoogleFields.md
@@ -493,6 +506,11 @@ docs/ItemSize.md
 docs/JoinInfo.md
 docs/JoinInput.md
 docs/JoinResult.md
+docs/JournalEntry.md
+docs/JournalEntryPage.md
+docs/JournalExportRow.md
+docs/JournalLine.md
+docs/JournalLineInput.md
 docs/KitchenApi.md
 docs/KitchenChitPrint.md
 docs/KitchenComboTag.md
@@ -511,6 +529,7 @@ docs/LateTier.md
 docs/LeaveBalance.md
 docs/LedgerCategory.md
 docs/LedgerEntry.md
+docs/LedgerExportRow.md
 docs/LedgerKind.md
 docs/LedgerRow.md
 docs/LedgerTotals.md
@@ -547,6 +566,7 @@ docs/LoyaltyRedemptionInput.md
 docs/LoyaltySettings.md
 docs/MadeTodayRow.md
 docs/ManualRecordRequest.md
+docs/MappingRow.md
 docs/MarginLedgerReport.md
 docs/MarginLedgerRow.md
 docs/MarginTargets.md
@@ -729,6 +749,11 @@ docs/PickRule.md
 docs/PinSuggestion.md
 docs/PingRequest.md
 docs/PingResult.md
+docs/PlBranch.md
+docs/PlBranchAmount.md
+docs/PlRow.md
+docs/PlSection.md
+docs/PlSectionKey.md
 docs/Place.md
 docs/PlanBranch.md
 docs/PlanCategory.md
@@ -752,8 +777,10 @@ docs/PosMetricsItem.md
 docs/PosMetricsReport.md
 docs/PosMetricsTender.md
 docs/PostDocRequest.md
+docs/PostNowRequest.md
 docs/PostOpenShift.md
 docs/PostPaymentRequest.md
+docs/PosterRunResult.md
 docs/PpvRow.md
 docs/PreferenceChange.md
 docs/Preferences.md
@@ -809,6 +836,7 @@ docs/ProductionStamp.md
 docs/ProductionVarianceRow.md
 docs/ProductionWarning.md
 docs/ProductionWarningCode.md
+docs/ProfitLoss.md
 docs/ProvisionBranch.md
 docs/ProvisionOrgRequest.md
 docs/ProvisionOwner.md
@@ -852,6 +880,7 @@ docs/PurchasingApi.md
 docs/PurchasingSettings.md
 docs/PushApi.md
 docs/PushToken.md
+docs/PutAccountMapping.md
 docs/PutAllocations.md
 docs/PutAllowedAddonsRequest.md
 docs/PutAttendanceSettingsRequest.md
@@ -862,6 +891,7 @@ docs/PutDayRequest.md
 docs/PutEarningItems.md
 docs/PutEmployeeRequest.md
 docs/PutItemOptionsRequest.md
+docs/PutMappingRow.md
 docs/PutModifierGroupsRequest.md
 docs/PutOverrideRequest.md
 docs/PutRecipeBaseLinesRequest.md
@@ -963,6 +993,7 @@ docs/ResolvedShift.md
 docs/ResultBlock.md
 docs/ReturnLineInput.md
 docs/ReverseDocResult.md
+docs/ReverseJournalEntry.md
 docs/ReverseRequest.md
 docs/ReviewAdvance.md
 docs/ReviewedOut.md
@@ -973,6 +1004,7 @@ docs/RewardCatalogue.md
 docs/RewardItem.md
 docs/RewardItemInput.md
 docs/RewardsStats.md
+docs/Role.md
 docs/RolePermission.md
 docs/RoleView.md
 docs/RosterPerson.md
@@ -1056,6 +1088,7 @@ docs/SkuCost.md
 docs/SlotAvailability.md
 docs/SnapshotCursor.md
 docs/Sort.md
+docs/SourceType.md
 docs/SpotViewApproval.md
 docs/SpotViewRequest.md
 docs/StaffApi.md
@@ -1102,6 +1135,7 @@ docs/Store.md
 docs/StoredTurn.md
 docs/StudioAggregate.md
 docs/SubmitPurchaseOrderRequest.md
+docs/Subtype.md
 docs/Suggestion.md
 docs/Supplier.md
 docs/SupplierBalanceRow.md
@@ -1188,10 +1222,16 @@ docs/TransferStatus.md
 docs/TransferView.md
 docs/TransfersSyncResponse.md
 docs/Transform.md
+docs/TrialBalance.md
+docs/TrialBalanceRow.md
+docs/TrialBalanceTotals.md
 docs/TypeChecksum.md
+docs/UnpostedDocument.md
 docs/UnregisterPushDevice.md
 docs/UnsettledPeriod.md
 docs/Untouched.md
+docs/UpdateAccount.md
+docs/UpdateAccountingSettings.md
 docs/UpdateAddonItemRequest.md
 docs/UpdateAddonSlotRequest.md
 docs/UpdateBomRequest.md
@@ -1206,6 +1246,7 @@ docs/UpdateDiscountRequest.md
 docs/UpdateFloorTableRequest.md
 docs/UpdateIngredientCategoryRequest.md
 docs/UpdateInventorySettingsRequest.md
+docs/UpdateJournalEntry.md
 docs/UpdateMenuItemRequest.md
 docs/UpdateOptionalFieldRequest.md
 docs/UpdateOrgRequest.md
@@ -1249,6 +1290,8 @@ docs/VarianceReportRow.md
 docs/VarianceRow.md
 docs/VariantRef.md
 docs/VariantSet.md
+docs/VatMonth.md
+docs/VatSummary.md
 docs/Viz.md
 docs/VoidOpenTicketRequest.md
 docs/VoidOrderRequest.md
@@ -1277,6 +1320,7 @@ docs/WorkShiftBrief.md
 docs/YieldReportRow.md
 docs/ZoneInput.md
 git_push.sh
+src/apis/accounting_api.rs
 src/apis/admin_api.rs
 src/apis/ai_api.rs
 src/apis/assets_api.rs
@@ -1339,6 +1383,10 @@ src/apis/whatsapp_api.rs
 src/lib.rs
 src/models/accept_transfer_request.rs
 src/models/accepting_input.rs
+src/models/account.rs
+src/models/account_mapping.rs
+src/models/account_type.rs
+src/models/accounting_settings.rs
 src/models/activate_device_request.rs
 src/models/activate_device_response.rs
 src/models/activation_code.rs
@@ -1407,6 +1455,7 @@ src/models/availability_out.rs
 src/models/availability_response.rs
 src/models/award_request.rs
 src/models/award_result.rs
+src/models/balance_sheet.rs
 src/models/bill_control.rs
 src/models/bill_from_orders.rs
 src/models/billed_not_received.rs
@@ -1446,6 +1495,7 @@ src/models/branch_target.rs
 src/models/broadcast.rs
 src/models/broadcast_input.rs
 src/models/broadcasts_page.rs
+src/models/bs_row.rs
 src/models/bulk_archived.rs
 src/models/bulk_category.rs
 src/models/bulk_family.rs
@@ -1574,6 +1624,7 @@ src/models/counter_stamp_request.rs
 src/models/coverable_shift.rs
 src/models/coverage_need.rs
 src/models/coverage_view.rs
+src/models/create_account.rs
 src/models/create_activation_code_request.rs
 src/models/create_addon_item_request.rs
 src/models/create_addon_slot_request.rs
@@ -1597,6 +1648,7 @@ src/models/create_floor_table_request.rs
 src/models/create_floor_transfer_request.rs
 src/models/create_group_request.rs
 src/models/create_ingredient_category_request.rs
+src/models/create_journal_entry.rs
 src/models/create_marketing_link_request.rs
 src/models/create_menu_item_request.rs
 src/models/create_open_ticket_request.rs
@@ -1722,6 +1774,8 @@ src/models/element_kind_one_of_4.rs
 src/models/elsewhere_shift.rs
 src/models/employee.rs
 src/models/empty_style.rs
+src/models/entry_kind.rs
+src/models/entry_status.rs
 src/models/error_body.rs
 src/models/error_code.rs
 src/models/expense_advance.rs
@@ -1762,6 +1816,8 @@ src/models/flow_unit.rs
 src/models/flow_unit_steps.rs
 src/models/force_close_request.rs
 src/models/fulfill_transfer_request.rs
+src/models/general_ledger.rs
+src/models/general_ledger_line.rs
 src/models/goods_receipt.rs
 src/models/goods_receipt_line.rs
 src/models/google_fields.rs
@@ -1805,6 +1861,11 @@ src/models/item_size.rs
 src/models/join_info.rs
 src/models/join_input.rs
 src/models/join_result.rs
+src/models/journal_entry.rs
+src/models/journal_entry_page.rs
+src/models/journal_export_row.rs
+src/models/journal_line.rs
+src/models/journal_line_input.rs
 src/models/kitchen_chit_print.rs
 src/models/kitchen_combo_tag.rs
 src/models/kitchen_line.rs
@@ -1822,6 +1883,7 @@ src/models/late_tier.rs
 src/models/leave_balance.rs
 src/models/ledger_category.rs
 src/models/ledger_entry.rs
+src/models/ledger_export_row.rs
 src/models/ledger_kind.rs
 src/models/ledger_row.rs
 src/models/ledger_totals.rs
@@ -1856,6 +1918,7 @@ src/models/loyalty_redemption_input.rs
 src/models/loyalty_settings.rs
 src/models/made_today_row.rs
 src/models/manual_record_request.rs
+src/models/mapping_row.rs
 src/models/margin_ledger_report.rs
 src/models/margin_ledger_row.rs
 src/models/margin_targets.rs
@@ -2028,6 +2091,11 @@ src/models/pick_rule.rs
 src/models/pin_suggestion.rs
 src/models/ping_request.rs
 src/models/ping_result.rs
+src/models/pl_branch.rs
+src/models/pl_branch_amount.rs
+src/models/pl_row.rs
+src/models/pl_section.rs
+src/models/pl_section_key.rs
 src/models/place.rs
 src/models/plan_branch.rs
 src/models/plan_category.rs
@@ -2051,8 +2119,10 @@ src/models/pos_metrics_item.rs
 src/models/pos_metrics_report.rs
 src/models/pos_metrics_tender.rs
 src/models/post_doc_request.rs
+src/models/post_now_request.rs
 src/models/post_open_shift.rs
 src/models/post_payment_request.rs
+src/models/poster_run_result.rs
 src/models/ppv_row.rs
 src/models/preference_change.rs
 src/models/preferences.rs
@@ -2107,6 +2177,7 @@ src/models/production_stamp.rs
 src/models/production_variance_row.rs
 src/models/production_warning.rs
 src/models/production_warning_code.rs
+src/models/profit_loss.rs
 src/models/provision_branch.rs
 src/models/provision_org_request.rs
 src/models/provision_owner.rs
@@ -2147,6 +2218,7 @@ src/models/purchase_order_line.rs
 src/models/purchase_report_row.rs
 src/models/purchasing_settings.rs
 src/models/push_token.rs
+src/models/put_account_mapping.rs
 src/models/put_allocations.rs
 src/models/put_allowed_addons_request.rs
 src/models/put_attendance_settings_request.rs
@@ -2157,6 +2229,7 @@ src/models/put_day_request.rs
 src/models/put_earning_items.rs
 src/models/put_employee_request.rs
 src/models/put_item_options_request.rs
+src/models/put_mapping_row.rs
 src/models/put_modifier_groups_request.rs
 src/models/put_override_request.rs
 src/models/put_recipe_base_lines_request.rs
@@ -2252,6 +2325,7 @@ src/models/resolved_shift.rs
 src/models/result_block.rs
 src/models/return_line_input.rs
 src/models/reverse_doc_result.rs
+src/models/reverse_journal_entry.rs
 src/models/reverse_request.rs
 src/models/review_advance.rs
 src/models/reviewed_out.rs
@@ -2262,6 +2336,7 @@ src/models/reward_catalogue.rs
 src/models/reward_item.rs
 src/models/reward_item_input.rs
 src/models/rewards_stats.rs
+src/models/role.rs
 src/models/role_permission.rs
 src/models/role_view.rs
 src/models/roster_person.rs
@@ -2343,6 +2418,7 @@ src/models/sku_cost.rs
 src/models/slot_availability.rs
 src/models/snapshot_cursor.rs
 src/models/sort.rs
+src/models/source_type.rs
 src/models/spot_view_approval.rs
 src/models/spot_view_request.rs
 src/models/staff_context.rs
@@ -2385,6 +2461,7 @@ src/models/store.rs
 src/models/stored_turn.rs
 src/models/studio_aggregate.rs
 src/models/submit_purchase_order_request.rs
+src/models/subtype.rs
 src/models/suggestion.rs
 src/models/supplier.rs
 src/models/supplier_balance_row.rs
@@ -2469,10 +2546,16 @@ src/models/transfer_status.rs
 src/models/transfer_view.rs
 src/models/transfers_sync_response.rs
 src/models/transform.rs
+src/models/trial_balance.rs
+src/models/trial_balance_row.rs
+src/models/trial_balance_totals.rs
 src/models/type_checksum.rs
+src/models/unposted_document.rs
 src/models/unregister_push_device.rs
 src/models/unsettled_period.rs
 src/models/untouched.rs
+src/models/update_account.rs
+src/models/update_accounting_settings.rs
 src/models/update_addon_item_request.rs
 src/models/update_addon_slot_request.rs
 src/models/update_bom_request.rs
@@ -2487,6 +2570,7 @@ src/models/update_discount_request.rs
 src/models/update_floor_table_request.rs
 src/models/update_ingredient_category_request.rs
 src/models/update_inventory_settings_request.rs
+src/models/update_journal_entry.rs
 src/models/update_menu_item_request.rs
 src/models/update_optional_field_request.rs
 src/models/update_org_request.rs
@@ -2528,6 +2612,8 @@ src/models/variance_report_row.rs
 src/models/variance_row.rs
 src/models/variant_ref.rs
 src/models/variant_set.rs
+src/models/vat_month.rs
+src/models/vat_summary.rs
 src/models/viz.rs
 src/models/void_open_ticket_request.rs
 src/models/void_order_request.rs
