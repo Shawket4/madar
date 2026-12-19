@@ -105,7 +105,9 @@ class _DebitNoteDialogState extends ConsumerState<DebitNoteDialog> {
         body: CreateSupplierDoc(
           kind: DocKind.debitNote,
           supplierId: _supplierId!,
-          branchId: widget.against != null ? widget.against!.branchId : _effBranch(),
+          branchId: widget.against != null
+              ? widget.against!.branchId
+              : _effBranch(),
           appliesToDocId: _billId,
           docDate: date,
           lines: lines,

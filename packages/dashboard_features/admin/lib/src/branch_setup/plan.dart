@@ -262,8 +262,7 @@ class BuilderPlan {
     orgKitchenChitPrint:
         _chitRule(j['org_kitchen_chit_print']) ?? kitchenChitAuto,
     tillCloseReport: _tillRule(j['till_close_report']),
-    orgTillCloseReport:
-        _tillRule(j['org_till_close_report']) ?? tillCloseShow,
+    orgTillCloseReport: _tillRule(j['org_till_close_report']) ?? tillCloseShow,
   );
 
   static const BuilderPlan empty = BuilderPlan();

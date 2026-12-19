@@ -134,6 +134,7 @@ class _BranchDialogState extends ConsumerState<BranchDialog> {
   bool _gone = false;
 
   bool get _editing => widget.branch != null;
+
   /// A warehouse or a factory: stock only, no till settings.
   bool get _warehouse =>
       _kind == BranchKind.warehouse || _kind == BranchKind.factory_;

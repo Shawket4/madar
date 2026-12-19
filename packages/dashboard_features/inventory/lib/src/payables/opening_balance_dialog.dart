@@ -45,7 +45,6 @@ class _OpeningBalanceDialogState extends ConsumerState<OpeningBalanceDialog> {
   String? _refusal;
   bool _branchPicked = false;
 
-
   /// The branch tag in force: the person's pick, else the default for them.
   String? _effBranch() {
     if (_branchPicked) return _branchId;
@@ -155,7 +154,11 @@ class _OpeningBalanceDialogState extends ConsumerState<OpeningBalanceDialog> {
                 child: DashSelectField<String?>(
                   key: const ValueKey('ob-branch'),
                   label: t('payables.field.branch'),
-                  options: branchTagOptions(t, branches, orgWide: isOrgWide(ref.watch(authzProvider))),
+                  options: branchTagOptions(
+                    t,
+                    branches,
+                    orgWide: isOrgWide(ref.watch(authzProvider)),
+                  ),
                   value: _effBranch(),
                   onChanged: (v) => setState(() {
                     _branchId = v;

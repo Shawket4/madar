@@ -154,7 +154,11 @@ final productionOrdersProvider = FutureProvider.autoDispose
       return ref
           .watch(apiProvider)
           .production
-          .listProductionOrders(branchId: k.branchId, limit: k.limit, offset: 0);
+          .listProductionOrders(
+            branchId: k.branchId,
+            limit: k.limit,
+            offset: 0,
+          );
     });
 
 /// `GET /production/orders/{id}` (getProductionOrder): inputs included, live
@@ -300,7 +304,10 @@ final factoryTodayProvider = FutureProvider.autoDispose
     .family<FactoryToday, String>((ref, branchId) {
       ref.webCache();
       ref.watch(realtimeEpochProvider('/production/branches/$branchId/today'));
-      return ref.watch(apiProvider).production.getFactoryToday(branchId: branchId);
+      return ref
+          .watch(apiProvider)
+          .production
+          .getFactoryToday(branchId: branchId);
     });
 
 /// `GET /production/branches/{branch_id}/plan` (getProductionPlan): a list

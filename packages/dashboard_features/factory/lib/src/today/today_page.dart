@@ -314,7 +314,10 @@ class _Requests extends ConsumerWidget {
       children: [
         DashStatCard(
           key: const ValueKey('today-requests'),
-          label: t.f('factory.today.requestsWaiting', 'Requests waiting for you'),
+          label: t.f(
+            'factory.today.requestsWaiting',
+            'Requests waiting for you',
+          ),
           value: data.requestsWaiting,
           to: '/inventory/transfers',
           icon: 'arrow-left-right',

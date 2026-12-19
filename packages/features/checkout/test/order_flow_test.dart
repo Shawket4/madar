@@ -281,10 +281,7 @@ Future<void> _shootSheet(
   await tester.drag(scroll, const Offset(0, -2000));
   await tester.pump();
   expect(find.byKey(const ValueKey('flow-unit-order-note')), findsOneWidget);
-  expect(
-    find.textContaining('Call the name at the window'),
-    findsOneWidget,
-  );
+  expect(find.textContaining('Call the name at the window'), findsOneWidget);
   expect(
     find.textContaining(coreWord('flow.order_note', arabic: arabic)),
     findsOneWidget,

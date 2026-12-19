@@ -29,9 +29,10 @@ const List<String> reportTabs = [
   'output',
 ];
 
-final reportTabProvider = NotifierProvider.autoDispose<FormCell<String>, String>(
-  () => FormCell(() => 'yield'),
-);
+final reportTabProvider =
+    NotifierProvider.autoDispose<FormCell<String>, String>(
+      () => FormCell(() => 'yield'),
+    );
 
 class ReportsPage extends ConsumerWidget {
   const ReportsPage({super.key});
@@ -142,13 +143,42 @@ class ReportBody extends ConsumerWidget {
           () => ref.invalidate(varianceReportProvider(key)),
           (r) => '${r.outputItemId}|${r.orgIngredientId}',
           [
-            text<VarianceReportRow>('product', cols('product', 'Product'), (r) => r.outputName, title: true),
-            text<VarianceReportRow>('ingredient', cols('ingredient', 'Ingredient'), (r) => r.name),
-            fig<VarianceReportRow>('orders', cols('orders', 'Orders'), (r) => f.fmtNumber(r.orders)),
-            fig<VarianceReportRow>('expected', cols('expected', 'Expected'), (r) => q(r.expected, r.unit)),
-            fig<VarianceReportRow>('actual', cols('actual', 'Used'), (r) => q(r.actual, r.unit)),
-            fig<VarianceReportRow>('variance', cols('variance', 'Difference'), (r) => q(r.variance, r.unit)),
-            fig<VarianceReportRow>('value', cols('varianceValue', 'Difference value'), (r) => f.fmtMoney(r.varianceValue)),
+            text<VarianceReportRow>(
+              'product',
+              cols('product', 'Product'),
+              (r) => r.outputName,
+              title: true,
+            ),
+            text<VarianceReportRow>(
+              'ingredient',
+              cols('ingredient', 'Ingredient'),
+              (r) => r.name,
+            ),
+            fig<VarianceReportRow>(
+              'orders',
+              cols('orders', 'Orders'),
+              (r) => f.fmtNumber(r.orders),
+            ),
+            fig<VarianceReportRow>(
+              'expected',
+              cols('expected', 'Expected'),
+              (r) => q(r.expected, r.unit),
+            ),
+            fig<VarianceReportRow>(
+              'actual',
+              cols('actual', 'Used'),
+              (r) => q(r.actual, r.unit),
+            ),
+            fig<VarianceReportRow>(
+              'variance',
+              cols('variance', 'Difference'),
+              (r) => q(r.variance, r.unit),
+            ),
+            fig<VarianceReportRow>(
+              'value',
+              cols('varianceValue', 'Difference value'),
+              (r) => f.fmtMoney(r.varianceValue),
+            ),
           ],
         );
       case 'costTrend':
@@ -157,11 +187,34 @@ class ReportBody extends ConsumerWidget {
           () => ref.invalidate(costTrendReportProvider(key)),
           (r) => r.orderId,
           [
-            text<CostTrendReportRow>('ref', cols('ref', 'Ref'), (r) => r.reference),
-            text<CostTrendReportRow>('product', cols('product', 'Product'), (r) => r.name, title: true),
-            text<CostTrendReportRow>('completed', cols('completed', 'Completed'), (r) => dayLabel(f, r.completedOn)),
-            fig<CostTrendReportRow>('good', cols('good', 'Good'), (r) => q(r.goodQty, r.unit)),
-            fig<CostTrendReportRow>('unitCost', cols('unitCost', 'Unit cost'), (r) => r.costMissing || r.unitCost == null ? t.f('factory.reports.costMissing', 'no cost') : f.fmtMoney(r.unitCost)),
+            text<CostTrendReportRow>(
+              'ref',
+              cols('ref', 'Ref'),
+              (r) => r.reference,
+            ),
+            text<CostTrendReportRow>(
+              'product',
+              cols('product', 'Product'),
+              (r) => r.name,
+              title: true,
+            ),
+            text<CostTrendReportRow>(
+              'completed',
+              cols('completed', 'Completed'),
+              (r) => dayLabel(f, r.completedOn),
+            ),
+            fig<CostTrendReportRow>(
+              'good',
+              cols('good', 'Good'),
+              (r) => q(r.goodQty, r.unit),
+            ),
+            fig<CostTrendReportRow>(
+              'unitCost',
+              cols('unitCost', 'Unit cost'),
+              (r) => r.costMissing || r.unitCost == null
+                  ? t.f('factory.reports.costMissing', 'no cost')
+                  : f.fmtMoney(r.unitCost),
+            ),
           ],
         );
       case 'consumption':
@@ -170,9 +223,22 @@ class ReportBody extends ConsumerWidget {
           () => ref.invalidate(consumptionReportProvider(key)),
           (r) => r.orgIngredientId,
           [
-            text<ConsumptionReportRow>('ingredient', cols('ingredient', 'Ingredient'), (r) => r.name, title: true),
-            fig<ConsumptionReportRow>('qty', cols('qty', 'Quantity'), (r) => q(r.qty, r.unit)),
-            fig<ConsumptionReportRow>('value', cols('value', 'Value'), (r) => cost(null, r.value)),
+            text<ConsumptionReportRow>(
+              'ingredient',
+              cols('ingredient', 'Ingredient'),
+              (r) => r.name,
+              title: true,
+            ),
+            fig<ConsumptionReportRow>(
+              'qty',
+              cols('qty', 'Quantity'),
+              (r) => q(r.qty, r.unit),
+            ),
+            fig<ConsumptionReportRow>(
+              'value',
+              cols('value', 'Value'),
+              (r) => cost(null, r.value),
+            ),
           ],
         );
       case 'output':
@@ -181,10 +247,27 @@ class ReportBody extends ConsumerWidget {
           () => ref.invalidate(outputReportProvider(key)),
           (r) => '${r.day}|${r.outputItemId}',
           [
-            text<OutputReportRow>('day', cols('day', 'Day'), (r) => dayLabel(f, r.day)),
-            text<OutputReportRow>('product', cols('product', 'Product'), (r) => r.name, title: true),
-            fig<OutputReportRow>('good', cols('good', 'Good'), (r) => q(r.goodQty, r.unit)),
-            fig<OutputReportRow>('value', cols('value', 'Value'), (r) => cost(null, r.value)),
+            text<OutputReportRow>(
+              'day',
+              cols('day', 'Day'),
+              (r) => dayLabel(f, r.day),
+            ),
+            text<OutputReportRow>(
+              'product',
+              cols('product', 'Product'),
+              (r) => r.name,
+              title: true,
+            ),
+            fig<OutputReportRow>(
+              'good',
+              cols('good', 'Good'),
+              (r) => q(r.goodQty, r.unit),
+            ),
+            fig<OutputReportRow>(
+              'value',
+              cols('value', 'Value'),
+              (r) => cost(null, r.value),
+            ),
           ],
         );
       default:
@@ -193,15 +276,52 @@ class ReportBody extends ConsumerWidget {
           () => ref.invalidate(yieldReportProvider(key)),
           (r) => r.outputItemId,
           [
-            text<YieldReportRow>('product', cols('product', 'Product'), (r) => r.name, title: true),
-            fig<YieldReportRow>('orders', cols('orders', 'Orders'), (r) => f.fmtNumber(r.orders)),
-            fig<YieldReportRow>('planned', cols('planned', 'Planned'), (r) => q(r.planned, r.unit)),
-            fig<YieldReportRow>('good', cols('good', 'Good'), (r) => q(r.good, r.unit)),
-            fig<YieldReportRow>('scrap', cols('scrap', 'Rejected'), (r) => q(r.scrap, r.unit)),
-            fig<YieldReportRow>('yield', cols('yield', 'Yield'), (r) => f.fmtPercent(r.yieldRatio)),
-            fig<YieldReportRow>('scrapRate', cols('scrapRate', 'Scrap rate'), (r) => f.fmtPercent(r.scrapRate)),
-            fig<YieldReportRow>('total', cols('totalCost', 'Total cost'), (r) => cost(null, r.totalCost)),
-            fig<YieldReportRow>('avg', cols('avgUnitCost', 'Average unit cost'), (r) => f.fmtMoney(r.avgUnitCost)),
+            text<YieldReportRow>(
+              'product',
+              cols('product', 'Product'),
+              (r) => r.name,
+              title: true,
+            ),
+            fig<YieldReportRow>(
+              'orders',
+              cols('orders', 'Orders'),
+              (r) => f.fmtNumber(r.orders),
+            ),
+            fig<YieldReportRow>(
+              'planned',
+              cols('planned', 'Planned'),
+              (r) => q(r.planned, r.unit),
+            ),
+            fig<YieldReportRow>(
+              'good',
+              cols('good', 'Good'),
+              (r) => q(r.good, r.unit),
+            ),
+            fig<YieldReportRow>(
+              'scrap',
+              cols('scrap', 'Rejected'),
+              (r) => q(r.scrap, r.unit),
+            ),
+            fig<YieldReportRow>(
+              'yield',
+              cols('yield', 'Yield'),
+              (r) => f.fmtPercent(r.yieldRatio),
+            ),
+            fig<YieldReportRow>(
+              'scrapRate',
+              cols('scrapRate', 'Scrap rate'),
+              (r) => f.fmtPercent(r.scrapRate),
+            ),
+            fig<YieldReportRow>(
+              'total',
+              cols('totalCost', 'Total cost'),
+              (r) => cost(null, r.totalCost),
+            ),
+            fig<YieldReportRow>(
+              'avg',
+              cols('avgUnitCost', 'Average unit cost'),
+              (r) => f.fmtMoney(r.avgUnitCost),
+            ),
           ],
         );
     }

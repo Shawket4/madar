@@ -18,7 +18,10 @@ void main() {
     expect(find.text('PR-13'), findsOneWidget);
     expect(byKey('orders-group-dueToday'), findsOneWidget);
     expect(byKey('orders-group-earlier'), findsOneWidget);
-    expect(h.server.callsTo('/production/branches/{branch_id}/orders'), isNotEmpty);
+    expect(
+      h.server.callsTo('/production/branches/{branch_id}/orders'),
+      isNotEmpty,
+    );
   });
 
   testWidgets('the Done tab shows only done orders', (tester) async {

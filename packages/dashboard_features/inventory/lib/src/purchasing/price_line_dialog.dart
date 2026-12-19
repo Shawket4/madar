@@ -315,10 +315,7 @@ class _PriceLineDialogState extends ConsumerState<PriceLineDialog> {
                     key: const ValueKey('price-unit'),
                     options: [
                       for (final u in shownUnits)
-                        DashOption(
-                          value: u,
-                          label: poUnitWord(t, u),
-                        ),
+                        DashOption(value: u, label: poUnitWord(t, u)),
                       DashOption(
                         value: otherUnitValue,
                         label: t('inventory.purchasing.otherUnit'),

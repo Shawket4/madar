@@ -279,39 +279,39 @@ class _TermDialogState extends ConsumerState<TermDialog> {
                   LayoutBuilder(
                     builder: (context, box) {
                       final mode = DashSelectField<DueMode>(
-                          key: ValueKey('term-line-$i-mode'),
-                          label: t('payables.terms.dueMode'),
-                          options: [
-                            for (final m in DueMode.values)
-                              if (m.isKnown)
-                                DashOption(
-                                  value: m,
-                                  label: t('payables.terms.mode.${m.value}'),
-                                ),
-                          ],
-                          value: l.mode,
-                          onChanged: (v) => setState(() => l.mode = v),
-                        );
+                        key: ValueKey('term-line-$i-mode'),
+                        label: t('payables.terms.dueMode'),
+                        options: [
+                          for (final m in DueMode.values)
+                            if (m.isKnown)
+                              DashOption(
+                                value: m,
+                                label: t('payables.terms.mode.${m.value}'),
+                              ),
+                        ],
+                        value: l.mode,
+                        onChanged: (v) => setState(() => l.mode = v),
+                      );
                       final day = l.mode == DueMode.dayOfNextMonth
-                            ? DashTextField(
-                                key: ValueKey('term-line-$i-day'),
-                                label: t('payables.terms.dayOfMonth'),
-                                value: l.dayOfMonth,
-                                mono: true,
-                                textDirection: TextDirection.ltr,
-                                keyboardType: TextInputType.number,
-                                onChanged: (v) =>
-                                    setState(() => l.dayOfMonth = v),
-                              )
-                            : DashTextField(
-                                key: ValueKey('term-line-$i-days'),
-                                label: t('payables.terms.days'),
-                                value: l.days,
-                                mono: true,
-                                textDirection: TextDirection.ltr,
-                                keyboardType: TextInputType.number,
-                                onChanged: (v) => setState(() => l.days = v),
-                              );
+                          ? DashTextField(
+                              key: ValueKey('term-line-$i-day'),
+                              label: t('payables.terms.dayOfMonth'),
+                              value: l.dayOfMonth,
+                              mono: true,
+                              textDirection: TextDirection.ltr,
+                              keyboardType: TextInputType.number,
+                              onChanged: (v) =>
+                                  setState(() => l.dayOfMonth = v),
+                            )
+                          : DashTextField(
+                              key: ValueKey('term-line-$i-days'),
+                              label: t('payables.terms.days'),
+                              value: l.days,
+                              mono: true,
+                              textDirection: TextDirection.ltr,
+                              keyboardType: TextInputType.number,
+                              onChanged: (v) => setState(() => l.days = v),
+                            );
                       // Side by side only where both have room; the mode
                       // picker never runs under the days field.
                       if (box.maxWidth < 440) {

@@ -153,7 +153,10 @@ void main() {
         );
 
     test('a missing mapping names the role and ref and points at the row', () {
-      final r = reason('ACC_MAPPING_MISSING', {'role': 'till_cash', 'ref': 'b1'});
+      final r = reason('ACC_MAPPING_MISSING', {
+        'role': 'till_cash',
+        'ref': 'b1',
+      });
       expect(r.text, 'No account is mapped for Cash in tills · Zamalek.');
       expect(r.targetKey, mappingKey('till_cash', 'b1'));
     });
@@ -165,7 +168,10 @@ void main() {
     });
 
     test('an archived account points at the row too', () {
-      final r = reason('ACC_ACCOUNT_ARCHIVED', {'role': 'tender', 'ref': 'card'});
+      final r = reason('ACC_ACCOUNT_ARCHIVED', {
+        'role': 'tender',
+        'ref': 'card',
+      });
       expect(r.text, 'Archived: Payment method · card.');
       expect(r.targetKey, 'tender|card');
     });
@@ -195,9 +201,7 @@ void main() {
     });
 
     test('only what differs is sent', () {
-      final c = change(
-        const BooksEdits(start: '2026-01-01', fiscalMonth: 7),
-      );
+      final c = change(const BooksEdits(start: '2026-01-01', fiscalMonth: 7));
       expect(c.start, isNull);
       expect(c.fiscalMonth, 7);
       expect(hasBooksChange(c), isTrue);

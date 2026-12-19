@@ -35,11 +35,19 @@ Translator _en() => Translator(
 void main() {
   test('branch tag default: scope branch, else first for a branch caller', () {
     expect(
-      defaultBranchTag(orgWide: false, scopeBranchId: 'b2', branchIds: ['b1', 'b2']),
+      defaultBranchTag(
+        orgWide: false,
+        scopeBranchId: 'b2',
+        branchIds: ['b1', 'b2'],
+      ),
       'b2',
     );
     expect(
-      defaultBranchTag(orgWide: false, scopeBranchId: null, branchIds: ['b1', 'b2']),
+      defaultBranchTag(
+        orgWide: false,
+        scopeBranchId: null,
+        branchIds: ['b1', 'b2'],
+      ),
       'b1',
     );
     expect(

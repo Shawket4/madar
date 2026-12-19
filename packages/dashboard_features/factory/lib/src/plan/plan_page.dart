@@ -47,7 +47,9 @@ class PlanPage extends ConsumerWidget {
               DashButton(
                 key: const ValueKey('plan-create'),
                 label: t.f('factory.plan.createDrafts', 'Create draft orders'),
-                onPressed: sel.isEmpty ? null : () => _create(context, ref, place),
+                onPressed: sel.isEmpty
+                    ? null
+                    : () => _create(context, ref, place),
               ),
           ],
           body: PlanBody(place: place, selectable: canCreate),
@@ -67,7 +69,8 @@ class PlanPage extends ConsumerWidget {
     final bus = ref.read(realtimeBusProvider);
     final today = ref.read(formatProvider).businessDate();
     final sel = ref.read(planSelectionProvider(place.branchId));
-    final rows = ref.read(productionPlanProvider(place.branchId)).value ?? const [];
+    final rows =
+        ref.read(productionPlanProvider(place.branchId)).value ?? const [];
     var made = 0;
     try {
       for (final r in rows) {
@@ -134,8 +137,7 @@ class PlanBody extends ConsumerWidget {
           rowKey: (r) => r.outputItemId,
           loading: q.awaitingFirst,
           errorMessage: q.failedFirst ? errorMessage(q.error, t) : null,
-          onRetry: () =>
-              ref.invalidate(productionPlanProvider(place.branchId)),
+          onRetry: () => ref.invalidate(productionPlanProvider(place.branchId)),
           retrying: q.isLoading,
           hideViewOptions: true,
           selectable: selectable,
@@ -158,7 +160,12 @@ class PlanBody extends ConsumerWidget {
               phone: DashPhoneRole.title,
               minWidth: Space.xxl * 3,
             ),
-            _num(t.f('factory.plan.cols.onHand', 'On hand'), 'on', (r) => r.onHand, f),
+            _num(
+              t.f('factory.plan.cols.onHand', 'On hand'),
+              'on',
+              (r) => r.onHand,
+              f,
+            ),
             DashColumn<ProductionPlanRow>(
               id: 'par',
               label: t.f('factory.plan.cols.par', 'Stock level'),
@@ -171,9 +178,24 @@ class PlanBody extends ConsumerWidget {
               numeric: true,
               minWidth: Space.xxl * 2 + Space.lg,
             ),
-            _num(t.f('factory.plan.cols.requests', 'Requested'), 'req', (r) => r.openRequests, f),
-            _num(t.f('factory.plan.cols.planned', 'Planned'), 'plan', (r) => r.planned, f),
-            _num(t.f('factory.plan.cols.need', 'Need'), 'need', (r) => r.need, f),
+            _num(
+              t.f('factory.plan.cols.requests', 'Requested'),
+              'req',
+              (r) => r.openRequests,
+              f,
+            ),
+            _num(
+              t.f('factory.plan.cols.planned', 'Planned'),
+              'plan',
+              (r) => r.planned,
+              f,
+            ),
+            _num(
+              t.f('factory.plan.cols.need', 'Need'),
+              'need',
+              (r) => r.need,
+              f,
+            ),
             DashColumn<ProductionPlanRow>(
               id: 'batches',
               label: t.f('factory.plan.cols.batches', 'Batches'),

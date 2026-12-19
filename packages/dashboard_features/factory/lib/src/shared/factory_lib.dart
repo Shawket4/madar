@@ -125,17 +125,15 @@ DashTone statusTone(String status) => switch (status) {
 };
 
 /// `factory.status.<s>`, an unknown status raw.
-String statusLabel(Translator t, String status) => t.f(
-  'factory.status.$status',
-  switch (status) {
-    'draft' => 'Draft',
-    'in_progress' => 'In progress',
-    'done' => 'Done',
-    'cancelled' => 'Cancelled',
-    'voided' => 'Voided',
-    _ => status,
-  },
-);
+String statusLabel(Translator t, String status) =>
+    t.f('factory.status.$status', switch (status) {
+      'draft' => 'Draft',
+      'in_progress' => 'In progress',
+      'done' => 'Done',
+      'cancelled' => 'Cancelled',
+      'voided' => 'Voided',
+      _ => status,
+    });
 
 /// The open statuses (an order that can still change).
 bool isOpen(String status) => status == 'draft' || status == 'in_progress';
@@ -145,7 +143,12 @@ const List<String> orderTabs = ['draft', 'in_progress', 'done', 'all'];
 
 /// What a tab shows: its own status, or everything for `all`.
 List<ProductionOrder> ordersForTab(List<ProductionOrder> rows, String tab) =>
-    tab == 'all' ? rows : [for (final o in rows) if (o.status.value == tab) o];
+    tab == 'all'
+    ? rows
+    : [
+        for (final o in rows)
+          if (o.status.value == tab) o,
+      ];
 
 /// The groups of the list: today's, the earlier ones, and the rest (a later
 /// due date). An open order with no due date is due today.

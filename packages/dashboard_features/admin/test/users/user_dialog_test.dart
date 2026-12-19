@@ -332,9 +332,11 @@ void main() {
     await h.tapKey(const ValueKey('user-submit'));
     await h.expectToast('User updated');
     expect(
-      lastBody(h.server, itemRoute, method: 'PATCH').containsKey(
-        'till_close_report',
-      ),
+      lastBody(
+        h.server,
+        itemRoute,
+        method: 'PATCH',
+      ).containsKey('till_close_report'),
       isFalse,
     );
     // A save closes the dialog: open it again, then Hide.

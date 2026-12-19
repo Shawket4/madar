@@ -147,6 +147,5 @@ DashTone poTone(String status) =>
     status == 'to_approve' ? DashTone.warning : poStatusTone(status);
 
 /// A unit's name: the translated stock unit, or a pack's own name ("sack").
-String poUnitWord(Translator t, String unit) => inventoryUnits.contains(unit)
-    ? t('units.$unit', defaultValue: unit)
-    : unit;
+String poUnitWord(Translator t, String unit) =>
+    inventoryUnits.contains(unit) ? t('units.$unit', defaultValue: unit) : unit;

@@ -83,13 +83,15 @@ class SellDialog extends ConsumerWidget {
     final menu = ref.read(apiProvider).menu;
     final keys = ref.read(factoryAttemptKeysProvider);
     final act = {'sell': product.id, 'name': s.name, 'cat': s.categoryId};
-    cell.update((x) => (
-      name: x.name,
-      categoryId: x.categoryId,
-      price: x.price,
-      perSale: x.perSale,
-      busy: true,
-    ));
+    cell.update(
+      (x) => (
+        name: x.name,
+        categoryId: x.categoryId,
+        price: x.price,
+        perSale: x.perSale,
+        busy: true,
+      ),
+    );
     try {
       final item = await menu.createMenuItem(
         body: CreateMenuItemRequest(
@@ -104,7 +106,9 @@ class SellDialog extends ConsumerWidget {
       final studio = await menu.putSizes(
         id: item.id,
         body: PutSizesRequest(
-          sizes: [SizeInput(label: 'Regular', price: price, sort: 0, isActive: true)],
+          sizes: [
+            SizeInput(label: 'Regular', price: price, sort: 0, isActive: true),
+          ],
         ),
       );
       for (final size in studio.sizes) {
@@ -132,13 +136,15 @@ class SellDialog extends ConsumerWidget {
       );
       Navigator.of(context).pop(true);
     } on Object catch (e) {
-      cell.update((x) => (
-        name: x.name,
-        categoryId: x.categoryId,
-        price: x.price,
-        perSale: x.perSale,
-        busy: false,
-      ));
+      cell.update(
+        (x) => (
+          name: x.name,
+          categoryId: x.categoryId,
+          price: x.price,
+          perSale: x.perSale,
+          busy: false,
+        ),
+      );
       if (context.mounted) DashToast.error(context, errorMessage(e, t));
     }
   }
@@ -148,7 +154,8 @@ class SellDialog extends ConsumerWidget {
     final t = ref.watch(tProvider);
     final s = ref.watch(sellFormProvider(product));
     final cell = ref.read(sellFormProvider(product).notifier);
-    final cats = ref.watch(factoryMenuCategoriesProvider(orgId)).value ?? const [];
+    final cats =
+        ref.watch(factoryMenuCategoriesProvider(orgId)).value ?? const [];
     final price = sellPrice(s.price);
     final perSale = parseQty(s.perSale);
     final valid =
@@ -220,7 +227,10 @@ class SellDialog extends ConsumerWidget {
                   builder: (context, _) => FactoryNumberInput(
                     key: const ValueKey('sell-per-sale'),
                     value: s.perSale,
-                    semanticLabel: t.f('factory.sell.perSale', 'Takes per sale'),
+                    semanticLabel: t.f(
+                      'factory.sell.perSale',
+                      'Takes per sale',
+                    ),
                     onChanged: (v) => cell.set(with_(per: v)),
                   ),
                 ),
