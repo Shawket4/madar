@@ -485,7 +485,28 @@ class FlowUnitSheet extends ConsumerWidget {
               ),
             ],
           ),
-          if (items.isNotEmpty) ...[
+          if (u.lines.isNotEmpty) ...[
+            const MadarHairline(),
+            MadarSectionHeader(text: bridge.tr(key: 'queue.col_items')),
+            Column(
+              key: const ValueKey('flow-unit-items'),
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: Space.md,
+              children: [
+                for (final (i, line) in u.lines.indexed)
+                  _FlowLineRow(
+                    key: ValueKey('flow-unit-line-$i'),
+                    line: line,
+                  ),
+              ],
+            ),
+            if ((u.orderNote ?? '').trim().isNotEmpty)
+              _FlowNoteRow(
+                key: const ValueKey('flow-unit-order-note'),
+                label: bridge.tr(key: 'flow.order_note'),
+                text: u.orderNote!.trim(),
+              ),
+          ] else if (items.isNotEmpty) ...[
             const MadarHairline(),
             MadarSectionHeader(text: bridge.tr(key: 'queue.col_items')),
             Text(
@@ -574,6 +595,103 @@ class FlowCloseAllButton extends ConsumerWidget {
               )
             : bridge.orderFlowCloseAll(trackToken: token),
       ),
+    );
+  }
+}
+
+/// One line of the handover sheet: `qty×` and the name with its size, then
+/// everything that makes it that drink (options, add-ons, the dose) on a
+/// secondary line, then the line's own note. Looks like the incoming order's
+/// lines so a cook and a teller read the same page.
+class _FlowLineRow extends StatelessWidget {
+  const _FlowLineRow({required this.line, super.key});
+
+  final FlowLineView line;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.madarColors;
+    final size = (line.sizeLabel ?? '').trim();
+    final note = (line.note ?? '').trim();
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: Space.sm,
+      children: [
+        Container(
+          padding: const EdgeInsetsDirectional.symmetric(
+            horizontal: Space.sm,
+            vertical: 3,
+          ),
+          decoration: BoxDecoration(
+            color: colors.accentBg,
+            borderRadius: BorderRadius.circular(Radii.xs),
+          ),
+          child: Text(
+            '${line.qty}×',
+            style: MadarType.bodySm.copyWith(
+              fontWeight: FontWeight.w700,
+              color: colors.accent,
+            ),
+          ),
+        ),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: Space.xs / 2,
+            children: [
+              Text(
+                size.isEmpty ? line.name : '${line.name} ($size)',
+                style: MadarType.body.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: colors.textPrimary,
+                ),
+              ),
+              if (line.details.isNotEmpty)
+                Text(
+                  line.details.join(' · '),
+                  style: MadarType.label.copyWith(
+                    fontWeight: FontWeight.w500,
+                    color: colors.textSecondary,
+                  ),
+                ),
+              if (note.isNotEmpty) _FlowNoteRow(text: note),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// A note with its glyph; [label] names the order's own note.
+class _FlowNoteRow extends StatelessWidget {
+  const _FlowNoteRow({required this.text, this.label, super.key});
+
+  final String text;
+  final String? label;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.madarColors;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: Space.xs,
+      children: [
+        MadarGlyphIcon(
+          MadarGlyph.note,
+          size: IconSize.sm,
+          color: colors.textMuted,
+        ),
+        Expanded(
+          child: Text(
+            label == null ? text : '$label: $text',
+            style: MadarType.label.copyWith(
+              fontWeight: FontWeight.w500,
+              color: colors.textSecondary,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
