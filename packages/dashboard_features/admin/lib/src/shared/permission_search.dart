@@ -34,11 +34,9 @@ String normalizeSearchText(String s) {
 }
 
 /// The words of a query, normalised (none when it is blank).
-List<String> searchWords(String query) =>
-    normalizeSearchText(query)
-        .split(RegExp(r'\s+'))
-        .where((w) => w.isNotEmpty)
-        .toList();
+List<String> searchWords(String query) => normalizeSearchText(
+  query,
+).split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
 
 /// Whether every word of [words] (from [searchWords]) is in [haystacks].
 bool matchesAllWords(List<String> words, Iterable<String?> haystacks) {
