@@ -22,7 +22,7 @@
 library;
 
 import 'package:dashboard_api/dashboard_api.dart'
-    show UpdateOrgRequest, UserPublic;
+    show BranchKind, UpdateOrgRequest, UserPublic;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
@@ -319,7 +319,12 @@ class _Summary extends ConsumerWidget {
     final t = ref.watch(tProvider);
     final c = context.madarColors;
     final branches = [
-      ...?ref.watch(branchesProvider).value?.where(isSelling),
+      // Selling branches only: a warehouse or a factory (Release D, its own
+      // kind) has no till.
+      ...?ref
+          .watch(branchesProvider)
+          .value
+          ?.where((b) => b.kind == BranchKind.branch),
     ];
     final people = orgId == null ? null : ref.watch(tillUsersProvider(orgId!));
     // People with their own setting; a failed read (no `staff.users.read`)
