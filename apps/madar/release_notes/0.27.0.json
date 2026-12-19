@@ -1,0 +1,8 @@
+{
+  "notes": {
+    "en": "Send to kitchen before payment: with a kitchen screen, the cashier can send a counter order to the kitchen before charging it, and at Charge only the lines not sent yet print. The Kitchen button on the Done card reprints every kitchen line, headed as a reprint. Money now travels as larger numbers under the hood (nothing changes on screen).",
+    "ar": "إرسال للمطبخ قبل الدفع: لو فيه شاشة مطبخ، الكاشير يقدر يبعت الطلب للمطبخ قبل ما يحاسب، وعند الحساب بتتطبع بس الأصناف اللي لسه ما اتبعتتش. وزرار «المطبخ» في كارت «تم» بيعيد طباعة كل أصناف المطبخ ومكتوب عليها «إعادة طباعة». وأرقام الفلوس بقت بتتنقل بأرقام أكبر من جوه (مفيش أي تغيير على الشاشة)."
+  },
+  "min_supported_version": null,
+  "mandatory": false
+}
