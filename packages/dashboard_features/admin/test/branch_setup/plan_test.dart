@@ -495,8 +495,9 @@ void tillCloseReportTests() {
       expect(old.tillCloseReport, isNull);
       expect(old.orgTillCloseReport, 'show');
       expect(
-        BuilderPlan.fromJson(const {'till_close_report': 'maybe'})
-            .tillCloseReport,
+        BuilderPlan.fromJson(const {
+          'till_close_report': 'maybe',
+        }).tillCloseReport,
         isNull,
       );
     });
@@ -505,10 +506,7 @@ void tillCloseReportTests() {
       const base = BuilderPlan();
       final own = base.copyWith(tillCloseReport: () => 'hide');
       expect(samePlan(base, own), isFalse);
-      expect(
-        samePlan(base, own.copyWith(tillCloseReport: () => null)),
-        isTrue,
-      );
+      expect(samePlan(base, own.copyWith(tillCloseReport: () => null)), isTrue);
       expect(own.toJson().containsKey('till_close_report'), isFalse);
       expect(toWire(own).toJson().containsKey('till_close_report'), isFalse);
     });

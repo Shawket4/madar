@@ -54,8 +54,12 @@ void main() {
       expect(find.textContaining('40', findRichText: true), findsWidgets);
 
       // 12.4 netted, rounded up to 13.
-      await h.tap(byKey('today-create-po-${SeedIds.zamalek}-'
-          '${InvIds.ingredient('sugar')}'));
+      await h.tap(
+        byKey(
+          'today-create-po-${SeedIds.zamalek}-'
+          '${InvIds.ingredient('sugar')}',
+        ),
+      );
       var dialog = tester.widget<PurchaseOrderDialog>(
         find.byType(PurchaseOrderDialog),
       );
@@ -63,8 +67,12 @@ void main() {
       await h.tap(find.text('Cancel').hitTestable());
 
       // Covered: the suggestion is 0, so no line is prefilled.
-      await h.tap(byKey('today-create-po-${SeedIds.zamalek}-'
-          '${InvIds.ingredient('hibiscus')}'));
+      await h.tap(
+        byKey(
+          'today-create-po-${SeedIds.zamalek}-'
+          '${InvIds.ingredient('hibiscus')}',
+        ),
+      );
       dialog = tester.widget<PurchaseOrderDialog>(
         find.byType(PurchaseOrderDialog),
       );

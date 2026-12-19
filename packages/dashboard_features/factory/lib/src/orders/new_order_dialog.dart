@@ -58,9 +58,11 @@ class NewOrderForm {
 
 /// The form of one opening, per factory.
 final newOrderFormProvider = NotifierProvider.autoDispose
-    .family<FormCell<NewOrderForm>, NewOrderForm, ({String branchId, String? product, String today})>(
-      (k) => FormCell(() => NewOrderForm(productId: k.product, due: k.today)),
-    );
+    .family<
+      FormCell<NewOrderForm>,
+      NewOrderForm,
+      ({String branchId, String? product, String today})
+    >((k) => FormCell(() => NewOrderForm(productId: k.product, due: k.today)));
 
 /// Opens the dialog; the created order's id once it was made.
 Future<String?> showNewOrderDialog(
@@ -122,7 +124,11 @@ class NewOrderDialog extends ConsumerWidget {
       if (!context.mounted) return;
       DashToast.success(
         context,
-        t.f('factory.orders.created', '{{ref}} created', args: {'ref': ltr(order.reference)}),
+        t.f(
+          'factory.orders.created',
+          '{{ref}} created',
+          args: {'ref': ltr(order.reference)},
+        ),
       );
       Navigator.of(context).pop(order.id);
     } on Object catch (e) {
@@ -244,7 +250,8 @@ class NewOrderDialog extends ConsumerWidget {
                   today: dashParseYmd(today),
                   onChanged: (d) =>
                       cell.update((s) => s.copyWith(due: dashYmd(d))),
-                  onCleared: () => cell.update((s) => s.copyWith(clearDue: true)),
+                  onCleared: () =>
+                      cell.update((s) => s.copyWith(clearDue: true)),
                 ),
               ),
             ],
@@ -283,7 +290,9 @@ class NewOrderDialog extends ConsumerWidget {
           key: const ValueKey('order-submit'),
           label: t.f('factory.create.submit', 'Create order'),
           loading: form.busy,
-          onPressed: valid ? () => _submit(context, ref, cell, form, qty) : null,
+          onPressed: valid
+              ? () => _submit(context, ref, cell, form, qty)
+              : null,
         ),
       ],
     );

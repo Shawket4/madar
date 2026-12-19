@@ -63,9 +63,7 @@ class MiniTable extends StatelessWidget {
         for (final r in rows)
           TableRow(
             decoration: BoxDecoration(border: Border(bottom: border)),
-            children: [
-              for (final (i, col) in columns.indexed) cell(col, r[i]),
-            ],
+            children: [for (final (i, col) in columns.indexed) cell(col, r[i])],
           ),
       ],
     );

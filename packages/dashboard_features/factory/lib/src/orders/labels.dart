@@ -25,8 +25,7 @@ Future<void> Function(Uint8List pdf, String name) printLabelsPdf =
 
 /// The number of copies a done order starts at: the good quantity rounded up
 /// (at least one, at most 500, as the server).
-int defaultCopies(ProductionOrder o) =>
-    ((o.goodQty ?? 1).ceil()).clamp(1, 500);
+int defaultCopies(ProductionOrder o) => ((o.goodQty ?? 1).ceil()).clamp(1, 500);
 
 /// `GET /production/orders/{id}/labels` (getProductionLabels): the PDF's bytes.
 Future<Uint8List> fetchLabels(

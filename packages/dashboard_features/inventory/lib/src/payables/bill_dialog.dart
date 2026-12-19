@@ -79,7 +79,6 @@ class _BillDialogState extends ConsumerState<BillDialog> {
     if (_lines.isEmpty) _lines.add(DocLineDraft());
   }
 
-
   /// The branch tag in force: the person's pick, else the default for them.
   String? _effBranch() {
     if (_branchPicked) return _branchId;
@@ -244,7 +243,11 @@ class _BillDialogState extends ConsumerState<BillDialog> {
                 child: DashSelectField<String?>(
                   key: const ValueKey('bill-branch'),
                   label: t('payables.field.branch'),
-                  options: branchTagOptions(t, branches, orgWide: isOrgWide(ref.watch(authzProvider))),
+                  options: branchTagOptions(
+                    t,
+                    branches,
+                    orgWide: isOrgWide(ref.watch(authzProvider)),
+                  ),
                   value: _effBranch(),
                   onChanged: (v) => setState(() {
                     _branchId = v;

@@ -150,8 +150,7 @@ class _OrgDialogState extends ConsumerState<OrgDialog> {
     final invalidate = orgsInvalidator(ref);
     // Only a change is sent: empty lifts the limit (an explicit null).
     final factories = _maxFactories.trim();
-    final sendFactories =
-        _platform && factories != _maxFactoriesText(_org);
+    final sendFactories = _platform && factories != _maxFactoriesText(_org);
     try {
       await ref
           .read(apiProvider)

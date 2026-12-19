@@ -54,8 +54,9 @@ String tillCloseSentence(Translator t, String rule) => t(
 );
 
 /// What the till shows after closing, for the summary's last column.
-String tillCloseOutcome(Translator t, String rule) =>
-    t(rule == tillCloseHide ? 'tillClose.outcomeHide' : 'tillClose.outcomeShow');
+String tillCloseOutcome(Translator t, String rule) => t(
+  rule == tillCloseHide ? 'tillClose.outcomeHide' : 'tillClose.outcomeShow',
+);
 
 /// The web's `prefetchRoute('/settings/tills')`: the org, its branches and
 /// its people, for whoever may read the org's settings.
@@ -210,10 +211,7 @@ class _TillsFormState extends ConsumerState<TillsForm> {
       spacing: Space.lg,
       children: [
         if (!canEdit)
-          SetupNote(
-            t('tillClose.readOnly'),
-            key: const ValueKey('tills-ro'),
-          ),
+          SetupNote(t('tillClose.readOnly'), key: const ValueKey('tills-ro')),
         DashCard(
           key: const ValueKey('tills-card'),
           padding: EdgeInsets.all(wide ? Space.card : Space.lg),
@@ -298,10 +296,7 @@ class _Row extends StatelessWidget {
               style: DashType.bodyMedium.copyWith(color: c.textPrimary),
             ),
           ),
-          Text(
-            outcome,
-            style: DashType.small.copyWith(color: c.textSecondary),
-          ),
+          Text(outcome, style: DashType.small.copyWith(color: c.textSecondary)),
         ],
       ),
     );

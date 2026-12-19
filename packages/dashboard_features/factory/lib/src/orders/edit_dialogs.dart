@@ -4,10 +4,7 @@ library;
 
 import 'package:collection/collection.dart';
 import 'package:dashboard_api/dashboard_api.dart'
-    show
-        ProductionInputEdit,
-        ProductionOrder,
-        UpdateProductionOrderRequest;
+    show ProductionInputEdit, ProductionOrder, UpdateProductionOrderRequest;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
@@ -23,9 +20,8 @@ typedef EditForm = ({String qty, String? due, String note, bool busy});
 
 final editFormProvider = NotifierProvider.autoDispose
     .family<FormCell<EditForm>, EditForm, ProductionOrderStart>(
-      (k) => FormCell(
-        () => (qty: k.qty, due: k.due, note: k.note, busy: false),
-      ),
+      (k) =>
+          FormCell(() => (qty: k.qty, due: k.due, note: k.note, busy: false)),
     );
 
 /// What the draft edit starts from, as a value key.
@@ -36,12 +32,8 @@ typedef ProductionOrderStart = ({
   String note,
 });
 
-ProductionOrderStart editStart(ProductionOrder o) => (
-  id: o.id,
-  qty: '${o.plannedQty}',
-  due: o.dueDate,
-  note: o.note ?? '',
-);
+ProductionOrderStart editStart(ProductionOrder o) =>
+    (id: o.id, qty: '${o.plannedQty}', due: o.dueDate, note: o.note ?? '');
 
 Future<bool?> showEditOrderDialog(
   BuildContext context, {
@@ -218,7 +210,9 @@ class AddInputDialog extends ConsumerWidget {
       await api.updateProductionOrder(
         id: order.id,
         body: UpdateProductionOrderRequest(
-          inputs: [ProductionInputEdit(orgIngredientId: itemId, actualQty: qty)],
+          inputs: [
+            ProductionInputEdit(orgIngredientId: itemId, actualQty: qty),
+          ],
         ),
       );
       bus.invalidate(factoryPathFamilies);

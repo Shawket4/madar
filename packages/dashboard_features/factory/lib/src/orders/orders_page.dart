@@ -18,9 +18,10 @@ import 'new_order_dialog.dart';
 import 'order_drawer.dart';
 
 /// The tab shown (not remembered across visits).
-final ordersTabProvider = NotifierProvider.autoDispose<FormCell<String>, String>(
-  () => FormCell(() => 'all'),
-);
+final ordersTabProvider =
+    NotifierProvider.autoDispose<FormCell<String>, String>(
+      () => FormCell(() => 'all'),
+    );
 
 class OrdersPage extends ConsumerWidget {
   const OrdersPage({super.key});
@@ -94,15 +95,12 @@ class OrderTabs extends ConsumerWidget {
         for (final s in orderTabs)
           DashTab<String>(
             value: s,
-            label: t.f(
-              'factory.orders.tabs.$s',
-              switch (s) {
-                'draft' => 'Draft',
-                'in_progress' => 'In progress',
-                'done' => 'Done',
-                _ => 'All',
-              },
-            ),
+            label: t.f('factory.orders.tabs.$s', switch (s) {
+              'draft' => 'Draft',
+              'in_progress' => 'In progress',
+              'done' => 'Done',
+              _ => 'All',
+            }),
             // The web shows a count on the working tab only.
             count: s == 'in_progress' && (counts?[s] ?? 0) > 0
                 ? counts![s]

@@ -56,10 +56,7 @@ class VoidDialog extends ConsumerWidget {
       );
       bus.invalidate(factoryPathFamilies);
       if (!context.mounted) return;
-      DashToast.success(
-        context,
-        t.f('factory.status.voided', 'Voided'),
-      );
+      DashToast.success(context, t.f('factory.status.voided', 'Voided'));
       Navigator.of(context).pop(out);
     } on Object catch (e) {
       cell.update((s) => (note: s.note, busy: false));
@@ -88,9 +85,7 @@ class VoidDialog extends ConsumerWidget {
             t.f(
               'factory.void.body',
               'This posts the exact opposite of the completion: the {{qty}} made leave the factory stock and the ingredients come back. It can be done within 24 hours while the output is still in stock.',
-              args: {
-                'qty': qtyWithUnit(f, order.goodQty ?? 0, order.unit),
-              },
+              args: {'qty': qtyWithUnit(f, order.goodQty ?? 0, order.unit)},
             ),
           ),
           DashFormField<String>(

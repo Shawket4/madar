@@ -985,7 +985,10 @@ class _UnpostedRow extends ConsumerWidget {
             style: DashType.body.copyWith(color: c.textPrimary),
           ),
           Text(
-            t('accounting.unposted.attemptsTried', args: {'count': doc.attempts}),
+            t(
+              'accounting.unposted.attemptsTried',
+              args: {'count': doc.attempts},
+            ),
             style: DashType.small.copyWith(color: c.textMuted),
           ),
           if (canEdit || reason.targetKey != null)

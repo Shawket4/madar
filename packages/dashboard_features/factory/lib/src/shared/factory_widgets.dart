@@ -15,11 +15,7 @@ import 'factory_data.dart';
 import 'factory_lib.dart';
 
 /// What a page puts in the frame once the factory is known.
-typedef FactoryView = ({
-  Widget body,
-  List<Widget> actions,
-  Widget? tabs,
-});
+typedef FactoryView = ({Widget body, List<Widget> actions, Widget? tabs});
 
 /// The frame of a factory page: its title, then, by where the scope stands,
 /// the "pick an organization" page, a loading or failed read, the "no factory

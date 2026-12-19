@@ -69,13 +69,8 @@ class EditLine {
   /// Piastres per base unit at the factory, null = unknown.
   final double? unitCost;
 
-  EditLine withQty(String q) => EditLine(
-    id: id,
-    name: name,
-    unit: unit,
-    qty: q,
-    unitCost: unitCost,
-  );
+  EditLine withQty(String q) =>
+      EditLine(id: id, name: name, unit: unit, qty: q, unitCost: unitCost);
 
   /// The line's cost for one batch, null when the cost or quantity is not
   /// known.
@@ -139,7 +134,8 @@ class ProductEdit {
   bool get valid {
     final q = parseQty(outQty);
     if (q == null || q <= 0 || lines.isEmpty) return false;
-    if (extra.trim().isNotEmpty && egpTextToPiastres(extra) == null) return false;
+    if (extra.trim().isNotEmpty && egpTextToPiastres(extra) == null)
+      return false;
     if (shelf.trim().isNotEmpty) {
       final s = parseQty(shelf);
       if (s == null || s < 1 || s > 3650) return false;
@@ -177,7 +173,12 @@ class ProductEditor extends Notifier<ProductEdit> {
               .read(productionBomProvider((id: bomId, branchId: key.branchId)))
               .value;
     if (bom == null) {
-      return ProductEdit(outQty: '1', extra: '', shelf: key.shelf, lines: const []);
+      return ProductEdit(
+        outQty: '1',
+        extra: '',
+        shelf: key.shelf,
+        lines: const [],
+      );
     }
     return ProductEdit(
       outQty: '${bom.outputQty}',
@@ -198,8 +199,7 @@ class ProductEditor extends Notifier<ProductEdit> {
     );
   }
 
-  void set(ProductEdit Function(ProductEdit s) change) =>
-      state = change(state);
+  void set(ProductEdit Function(ProductEdit s) change) => state = change(state);
 }
 
 final productEditorProvider = NotifierProvider.autoDispose
@@ -374,7 +374,10 @@ class _EditorBody extends ConsumerWidget {
       await ref
           .read(apiProvider)
           .production
-          .updateProductionBom(id: v.id, body: UpdateBomRequest(isActive: true));
+          .updateProductionBom(
+            id: v.id,
+            body: UpdateBomRequest(isActive: true),
+          );
       bus.invalidate(factoryPathFamilies);
     } on Object catch (e) {
       if (context.mounted) DashToast.error(context, errorMessage(e, t));
@@ -662,7 +665,10 @@ class _EditorBody extends ConsumerWidget {
                 trailing: !v.isActive && canEdit
                     ? DashButton(
                         key: ValueKey('make-active-${v.version}'),
-                        label: t.f('factory.products.makeActive', 'Make active'),
+                        label: t.f(
+                          'factory.products.makeActive',
+                          'Make active',
+                        ),
                         variant: DashButtonVariant.link,
                         size: DashButtonSize.compact,
                         onPressed: () => _makeActive(context, ref, v),
@@ -683,7 +689,10 @@ class _EditorBody extends ConsumerWidget {
         if (canEdit && shown != null)
           DashButton(
             key: const ValueKey('recipe-stop'),
-            label: t.f('factory.products.stopProducing', 'Stop making this product'),
+            label: t.f(
+              'factory.products.stopProducing',
+              'Stop making this product',
+            ),
             variant: DashButtonVariant.outline,
             onPressed: () => _stop(context, ref),
           ),
@@ -692,11 +701,8 @@ class _EditorBody extends ConsumerWidget {
             key: const ValueKey('recipe-sell'),
             label: t.f('factory.products.sell', 'Sell this product'),
             variant: DashButtonVariant.outline,
-            onPressed: () => showSellDialog(
-              context,
-              orgId: place.orgId,
-              product: product,
-            ),
+            onPressed: () =>
+                showSellDialog(context, orgId: place.orgId, product: product),
           ),
         if (canEdit)
           DashButton(

@@ -494,10 +494,7 @@ class FlowUnitSheet extends ConsumerWidget {
               spacing: Space.md,
               children: [
                 for (final (i, line) in u.lines.indexed)
-                  _FlowLineRow(
-                    key: ValueKey('flow-unit-line-$i'),
-                    line: line,
-                  ),
+                  _FlowLineRow(key: ValueKey('flow-unit-line-$i'), line: line),
               ],
             ),
             if ((u.orderNote ?? '').trim().isNotEmpty)

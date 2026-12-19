@@ -54,9 +54,8 @@ final newProductFormProvider = NotifierProvider.autoDispose
     );
 
 /// Whether the dialog has what it needs.
-bool newProductValid(NewProductForm s) => s.create
-    ? s.name.trim().isNotEmpty
-    : s.itemId != null;
+bool newProductValid(NewProductForm s) =>
+    s.create ? s.name.trim().isNotEmpty : s.itemId != null;
 
 Future<ProductSeed?> showNewProductDialog(
   BuildContext context, {
@@ -81,25 +80,24 @@ class NewProductDialog extends ConsumerWidget {
     final t = ref.read(tProvider);
     if (!s.create) {
       final i = catalog.firstWhere((x) => x.id == s.itemId);
-      Navigator.of(context).pop((
-        id: i.id,
-        name: i.name,
-        unit: i.unit,
-        shelfLifeDays: null,
-      ));
+      Navigator.of(
+        context,
+      ).pop((id: i.id, name: i.name, unit: i.unit, shelfLifeDays: null));
       return;
     }
     final keys = ref.read(factoryAttemptKeysProvider);
     final bus = ref.read(realtimeBusProvider);
     final act = {'new-product': s.name.trim(), 'unit': s.unit};
-    cell.update((x) => (
-      create: x.create,
-      itemId: x.itemId,
-      name: x.name,
-      unit: x.unit,
-      categoryId: x.categoryId,
-      busy: true,
-    ));
+    cell.update(
+      (x) => (
+        create: x.create,
+        itemId: x.itemId,
+        name: x.name,
+        unit: x.unit,
+        categoryId: x.categoryId,
+        busy: true,
+      ),
+    );
     try {
       final made = await ref
           .read(apiProvider)
@@ -124,14 +122,16 @@ class NewProductDialog extends ConsumerWidget {
         ));
       }
     } on Object catch (e) {
-      cell.update((x) => (
-        create: x.create,
-        itemId: x.itemId,
-        name: x.name,
-        unit: x.unit,
-        categoryId: x.categoryId,
-        busy: false,
-      ));
+      cell.update(
+        (x) => (
+          create: x.create,
+          itemId: x.itemId,
+          name: x.name,
+          unit: x.unit,
+          categoryId: x.categoryId,
+          busy: false,
+        ),
+      );
       if (context.mounted) DashToast.error(context, errorMessage(e, t));
     }
   }
@@ -142,10 +142,13 @@ class NewProductDialog extends ConsumerWidget {
     final s = ref.watch(newProductFormProvider(orgId));
     final cell = ref.read(newProductFormProvider(orgId).notifier);
     final catalog = [
-      for (final i in ref.watch(factoryCatalogProvider(orgId)).value ?? const <OrgIngredient>[])
+      for (final i
+          in ref.watch(factoryCatalogProvider(orgId)).value ??
+              const <OrgIngredient>[])
         if (i.isActive && i.archivedAt == null) i,
     ];
-    final cats = ref.watch(factoryIngredientCategoriesProvider(orgId)).value ?? const [];
+    final cats =
+        ref.watch(factoryIngredientCategoriesProvider(orgId)).value ?? const [];
     NewProductForm copy({
       bool? create,
       String? item,

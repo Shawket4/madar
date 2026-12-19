@@ -62,8 +62,7 @@ class ProductsPage extends ConsumerWidget {
                   'Move a recipe to the factory',
                 ),
                 variant: DashButtonVariant.outline,
-                onIntent: () =>
-                    ref.warm(factoryMenuItemsProvider(place.orgId)),
+                onIntent: () => ref.warm(factoryMenuItemsProvider(place.orgId)),
                 onPressed: () => showMoveDialog(context, place: place),
               ),
             if (canEdit)
@@ -152,9 +151,8 @@ class ProductsTable extends ConsumerWidget {
           id: 'extra',
           label: t.f('factory.products.cols.extraCost', 'Extra cost per batch'),
           searchable: false,
-          cell: (context, p) => FigureText(
-            f.fmtMoney(p.activeBom?.extraCostPerBatch),
-          ),
+          cell: (context, p) =>
+              FigureText(f.fmtMoney(p.activeBom?.extraCostPerBatch)),
           numeric: true,
           minWidth: Space.xxl * 3,
         ),

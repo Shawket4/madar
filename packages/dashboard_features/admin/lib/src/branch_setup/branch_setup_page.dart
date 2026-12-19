@@ -319,9 +319,7 @@ class _BranchBuilderState extends ConsumerState<BranchBuilder> {
 
   void _loadVersion(PlanVersionView v, BranchPlanView view) {
     // An earlier version never held the chit rule: it stays as it is now.
-    final earlier = fromWire(
-      v.plan,
-    ).copyWith(
+    final earlier = fromWire(v.plan).copyWith(
       kitchenChitPrint: () => _plan.kitchenChitPrint,
       tillCloseReport: () => _plan.tillCloseReport,
     );

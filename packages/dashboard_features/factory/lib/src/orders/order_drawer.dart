@@ -105,18 +105,13 @@ class OrderDrawer extends ConsumerWidget {
     final typed = ref.read(usedEditsProvider(o.id));
     final api = ref.read(apiProvider).production;
     final t = ref.read(tProvider);
-    await _step(
-      context,
-      ref,
-      () async {
-        await api.updateProductionOrder(
-          id: o.id,
-          body: UpdateProductionOrderRequest(inputs: usedEdits(o, typed)),
-        );
-        ref.read(usedEditsProvider(o.id).notifier).set(const {});
-      },
-      t.f('factory.order.usedSaved', 'Saved'),
-    );
+    await _step(context, ref, () async {
+      await api.updateProductionOrder(
+        id: o.id,
+        body: UpdateProductionOrderRequest(inputs: usedEdits(o, typed)),
+      );
+      ref.read(usedEditsProvider(o.id).notifier).set(const {});
+    }, t.f('factory.order.usedSaved', 'Saved'));
   }
 
   Future<void> _complete(
@@ -162,12 +157,7 @@ class OrderDrawer extends ConsumerWidget {
             : const DashSkeleton(width: Space.xxl * 6),
       );
     }
-    return _Loaded(
-      order: o,
-      place: place,
-      today: today,
-      drawer: this,
-    );
+    return _Loaded(order: o, place: place, today: today, drawer: this);
   }
 }
 
@@ -368,7 +358,10 @@ class _Loaded extends ConsumerWidget {
             onPressed: () => drawer._step(
               context,
               ref,
-              () => ref.read(apiProvider).production.startProductionOrder(id: o.id),
+              () => ref
+                  .read(apiProvider)
+                  .production
+                  .startProductionOrder(id: o.id),
               t.f('factory.status.in_progress', 'In progress'),
             ),
           ),
@@ -575,11 +568,7 @@ class _Timeline extends ConsumerWidget {
           o.cancelled,
         ),
       if (o.voided != null)
-        (
-          t.f('factory.order.timeline.voided', 'Voided'),
-          o.voidNote,
-          o.voided,
-        ),
+        (t.f('factory.order.timeline.voided', 'Voided'), o.voidNote, o.voided),
     ];
     return Column(
       key: const ValueKey('order-timeline'),
@@ -667,10 +656,7 @@ class _Posting extends ConsumerWidget {
                 t.f('factory.stock.itemAt', 'Item at the factory'),
                 flex: 2,
               ),
-              MiniColumn(
-                t.f('factory.stock.change', 'Change'),
-                numeric: true,
-              ),
+              MiniColumn(t.f('factory.stock.change', 'Change'), numeric: true),
               MiniColumn(t.f('factory.stock.value', 'Value'), numeric: true),
             ],
             rows: [

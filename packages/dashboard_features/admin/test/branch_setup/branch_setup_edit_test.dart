@@ -289,7 +289,10 @@ void main() {
       ),
     );
     expect(follow, findsOneWidget);
-    expect(inInspector(find.text(h.t('tillClose.versionNote'))), findsOneWidget);
+    expect(
+      inInspector(find.text(h.t('tillClose.versionNote'))),
+      findsOneWidget,
+    );
     expect(planOf(tester).tillCloseReport, isNull);
     // An unrelated change: the till rule is not sent.
     await h.tap(inInspector(find.text(h.t('printing.auto'))));
@@ -298,7 +301,10 @@ void main() {
     await h.expectToast('Branch plan saved');
     var puts = m.server.callsTo(BranchPlanRoutes.plan, method: 'PUT');
     expect(puts, hasLength(1));
-    expect((puts.single.body! as Map).containsKey('till_close_report'), isFalse);
+    expect(
+      (puts.single.body! as Map).containsKey('till_close_report'),
+      isFalse,
+    );
     // Hide.
     await h.tap(inInspector(find.text(h.t('tillClose.hide'))));
     expect(planOf(tester).tillCloseReport, 'hide');

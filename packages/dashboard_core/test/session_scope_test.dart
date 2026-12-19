@@ -765,9 +765,9 @@ void main() {
       addTearDown(r.dispose);
       r.db['branches'].update(wh, {'kind': 'factory'});
       await r.ready();
-      final b = (await r.c.read(branchesProvider.future))!.firstWhere(
-        (x) => x.id == wh,
-      );
+      final b = (await r.c.read(
+        branchesProvider.future,
+      ))!.firstWhere((x) => x.id == wh);
       expect(isSelling(b), isFalse);
     });
 

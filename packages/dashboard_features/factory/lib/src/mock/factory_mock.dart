@@ -48,7 +48,15 @@ class _Item {
 }
 
 class _Bom {
-  _Bom(this.id, this.item, this.version, this.out, this.extra, this.lines, {this.active = true});
+  _Bom(
+    this.id,
+    this.item,
+    this.version,
+    this.out,
+    this.extra,
+    this.lines, {
+    this.active = true,
+  });
 
   final String id;
   final String item;
@@ -96,8 +104,10 @@ class _Store {
         _Item(FactoryIds.eggs, 'Eggs', 'pcs', 300, 300),
         _Item(FactoryIds.butter, 'Butter', 'kg', 25000, 0.8),
         _Item(FactoryIds.cocoa, 'Cocoa', 'kg', 40000, 10),
-        _Item(FactoryIds.chocolate, 'Chocolate cake', 'pcs', null, 0, shelf: 3)..producible = true,
-        _Item(FactoryIds.carrot, 'Carrot cake', 'pcs', null, 2, shelf: 3)..producible = true,
+        _Item(FactoryIds.chocolate, 'Chocolate cake', 'pcs', null, 0, shelf: 3)
+          ..producible = true,
+        _Item(FactoryIds.carrot, 'Carrot cake', 'pcs', null, 2, shelf: 3)
+          ..producible = true,
       ])
         i.id: i,
     };
@@ -123,7 +133,13 @@ class _Store {
       ]),
     ];
     final carrotBom = boms.last;
-    final p13 = _Order(FactoryIds.pr13, 13, carrotBom, 12, _ymd(now.subtract(const Duration(days: 1))));
+    final p13 = _Order(
+      FactoryIds.pr13,
+      13,
+      carrotBom,
+      12,
+      _ymd(now.subtract(const Duration(days: 1))),
+    );
     _fill(p13, 12);
     p13
       ..status = 'done'
@@ -262,11 +278,7 @@ class _Store {
       'ingredients_cost': ing,
       'batch_cost': ing == null ? null : ing + b.extra,
       'cost_missing': ing == null,
-      'created': {
-        'at': db.nowIso,
-        'by': 'mock',
-        'by_name': 'Omar Said',
-      },
+      'created': {'at': db.nowIso, 'by': 'mock', 'by_name': 'Omar Said'},
     };
   }
 
@@ -313,13 +325,17 @@ class _Store {
       } else {
         ing += value;
       }
-      final short = milli(actual) > milli(it.onHand) ? fromMilli(milli(actual) - milli(it.onHand)) : 0.0;
+      final short = milli(actual) > milli(it.onHand)
+          ? fromMilli(milli(actual) - milli(it.onHand))
+          : 0.0;
       lines.add({
         'id': mockUuid('fac:in:${o.id}:${e.key}'),
         'org_ingredient_id': e.key,
         'name': it.name,
         'unit': it.unit,
-        'bom_qty': fromBom ? o.bom.lines.firstWhere((l) => l.$1 == e.key).$2 : null,
+        'bom_qty': fromBom
+            ? o.bom.lines.firstWhere((l) => l.$1 == e.key).$2
+            : null,
         'expected_qty': expected,
         'actual_qty': actual,
         'from_bom': fromBom,
@@ -332,7 +348,9 @@ class _Store {
     }
     final planned = o.status == 'done' || o.status == 'voided'
         ? o.total
-        : (unknown ? null : ing.round() + scaleExtra(o.bom.extra, o.planned, o.bom.out));
+        : (unknown
+              ? null
+              : ing.round() + scaleExtra(o.bom.extra, o.planned, o.bom.out));
     final done = o.completedAt != null;
     return {
       'id': o.id,
@@ -372,11 +390,10 @@ class _Store {
       'voided': o.voidedAt == null ? null : _stampAt(o.voidedAt!),
       'void_note': o.voidNote,
       if (o.status == 'done' && done)
-        'void_until': DateTime.parse(o.completedAt!)
-            .add(const Duration(hours: 24))
-            .toIso8601String(),
-      if (done)
-        'made_on': o.completedAt!.substring(0, 10),
+        'void_until': DateTime.parse(
+          o.completedAt!,
+        ).add(const Duration(hours: 24)).toIso8601String(),
+      if (done) 'made_on': o.completedAt!.substring(0, 10),
       if (done && item.shelf != null)
         'expires_on': _ymd(
           DateTime.parse(o.completedAt!).add(Duration(days: item.shelf!)),
@@ -398,12 +415,25 @@ class _Store {
     return o;
   }
 
-  _Order create(MockRequest req, String item, double qty, String? due, String? note) {
+  _Order create(
+    MockRequest req,
+    String item,
+    double qty,
+    String? due,
+    String? note,
+  ) {
     final bom = boms.where((b) => b.item == item && b.active).firstOrNull;
     if (bom == null) {
-      req.conflict('This product has no active recipe.', code: 'PRODUCTION_NO_ACTIVE_BOM');
+      req.conflict(
+        'This product has no active recipe.',
+        code: 'PRODUCTION_NO_ACTIVE_BOM',
+      );
     }
-    if (qty <= 0) req.badRequest('Quantity must be greater than 0', code: 'PRODUCTION_BAD_QTY');
+    if (qty <= 0)
+      req.badRequest(
+        'Quantity must be greater than 0',
+        code: 'PRODUCTION_BAD_QTY',
+      );
     final o = _Order(newId(), _nextNumber++, bom, qty, due)
       ..note = note
       ..createdAt = db.nowIso;
@@ -433,7 +463,8 @@ class _Store {
     final good = (body['good_qty']! as num).toDouble();
     final scrap = (body['scrap_qty'] as num?)?.toDouble() ?? 0;
     final typed = {
-      for (final e in (body['inputs'] as List? ?? const []).cast<Map<String, Object?>>())
+      for (final e
+          in (body['inputs'] as List? ?? const []).cast<Map<String, Object?>>())
         e['org_ingredient_id']! as String: (e['actual_qty']! as num).toDouble(),
     };
     final rows = <Map<String, Object?>>[];
@@ -448,20 +479,41 @@ class _Store {
           : scaleQty(bomQty, good + scrap, o.bom.out);
       final actual = typed[e.key] ?? e.value.$2;
       final variance = differenceOf(expected, actual);
-      final short = milli(actual) > milli(it.onHand) ? fromMilli(milli(actual) - milli(it.onHand)) : 0.0;
+      final short = milli(actual) > milli(it.onHand)
+          ? fromMilli(milli(actual) - milli(it.onHand))
+          : 0.0;
       if (it.cost == null) {
         missing = true;
-        warnings.add({'code': 'COST_MISSING', 'org_ingredient_id': e.key, 'name': it.name});
+        warnings.add({
+          'code': 'COST_MISSING',
+          'org_ingredient_id': e.key,
+          'name': it.name,
+        });
       } else {
         sum += actual * it.cost!;
       }
       if (short > 0) {
-        warnings.add({'code': 'INPUT_SHORT', 'org_ingredient_id': e.key, 'name': it.name, 'qty': short});
+        warnings.add({
+          'code': 'INPUT_SHORT',
+          'org_ingredient_id': e.key,
+          'name': it.name,
+          'qty': short,
+        });
       }
       if (variance > 0) {
-        warnings.add({'code': 'OVERUSE', 'org_ingredient_id': e.key, 'name': it.name, 'qty': variance});
+        warnings.add({
+          'code': 'OVERUSE',
+          'org_ingredient_id': e.key,
+          'name': it.name,
+          'qty': variance,
+        });
       } else if (variance < 0) {
-        warnings.add({'code': 'UNDERUSE', 'org_ingredient_id': e.key, 'name': it.name, 'qty': -variance});
+        warnings.add({
+          'code': 'UNDERUSE',
+          'org_ingredient_id': e.key,
+          'name': it.name,
+          'qty': -variance,
+        });
       }
       rows.add({
         'org_ingredient_id': e.key,
@@ -470,7 +522,9 @@ class _Store {
         'expected_qty': expected,
         'actual_qty': actual,
         'variance': variance,
-        'variance_value': it.cost == null ? null : (variance * it.cost!).round(),
+        'variance_value': it.cost == null
+            ? null
+            : (variance * it.cost!).round(),
         'on_hand': it.onHand,
         'short': short,
         'unit_cost': it.cost,
@@ -489,12 +543,16 @@ class _Store {
       'total_cost': total,
       'unit_cost': total == null || good == 0 ? null : total / good,
       'cost_missing': missing,
-      'planned_unit_cost': plannedTotal == null ? null : plannedTotal / o.planned,
+      'planned_unit_cost': plannedTotal == null
+          ? null
+          : plannedTotal / o.planned,
       'yield_ratio': good / o.planned,
       'scrap_rate': good + scrap == 0 ? 0.0 : scrap / (good + scrap),
       'inputs': rows,
       'warnings': warnings,
-      'shortfall_qty': (o.planned - good - scrap) > 0 ? o.planned - good - scrap : 0.0,
+      'shortfall_qty': (o.planned - good - scrap) > 0
+          ? o.planned - good - scrap
+          : 0.0,
     };
   }
 
@@ -524,7 +582,9 @@ void registerFactoryRoutes(MockServer server, MockDb db) {
           'branch_id': id,
           'name': 'Factory',
           'kind': 'factory',
-          'open_orders': s.orders.where((o) => o.status == 'draft' || o.status == 'in_progress').length,
+          'open_orders': s.orders
+              .where((o) => o.status == 'draft' || o.status == 'in_progress')
+              .length,
         },
     ]);
   });
@@ -543,11 +603,17 @@ void registerFactoryRoutes(MockServer server, MockDb db) {
     if (item == null) req.notFound('Item not found');
     final b = req.json;
     if (b['is_producible'] == false &&
-        s.orders.any((o) => o.bom.item == item.id && (o.status == 'draft' || o.status == 'in_progress'))) {
+        s.orders.any(
+          (o) =>
+              o.bom.item == item.id &&
+              (o.status == 'draft' || o.status == 'in_progress'),
+        )) {
       req.conflict('Open orders', code: 'PRODUCTION_OPEN_ORDERS');
     }
-    if (b.containsKey('is_producible')) item.producible = b['is_producible']! as bool;
-    if (b.containsKey('shelf_life_days')) item.shelf = (b['shelf_life_days'] as num?)?.toInt();
+    if (b.containsKey('is_producible'))
+      item.producible = b['is_producible']! as bool;
+    if (b.containsKey('shelf_life_days'))
+      item.shelf = (b['shelf_life_days'] as num?)?.toInt();
     return MockResponse.ok(s.productJson(item));
   });
 
@@ -569,8 +635,10 @@ void registerFactoryRoutes(MockServer server, MockDb db) {
   });
 
   _Bom make(MockRequest req, String item, Map<String, Object?> b, int version) {
-    final lines = (b['lines'] as List? ?? const []).cast<Map<String, Object?>>();
-    if (lines.isEmpty) req.badRequest('A recipe needs ingredients', code: 'BOM_EMPTY');
+    final lines = (b['lines'] as List? ?? const [])
+        .cast<Map<String, Object?>>();
+    if (lines.isEmpty)
+      req.badRequest('A recipe needs ingredients', code: 'BOM_EMPTY');
     if (lines.any((l) => l['org_ingredient_id'] == item)) {
       req.badRequest('A product cannot use itself', code: 'BOM_SELF');
     }
@@ -582,7 +650,10 @@ void registerFactoryRoutes(MockServer server, MockDb db) {
       (b['extra_cost_per_batch'] as num?)?.toInt() ?? 0,
       [
         for (final l in lines)
-          (l['org_ingredient_id']! as String, (l['quantity']! as num).toDouble()),
+          (
+            l['org_ingredient_id']! as String,
+            (l['quantity']! as num).toDouble(),
+          ),
       ],
     );
   }
@@ -598,7 +669,8 @@ void registerFactoryRoutes(MockServer server, MockDb db) {
     final bom = make(req, item.id, b, 1);
     s.boms.add(bom);
     item.producible = true;
-    if (b.containsKey('shelf_life_days')) item.shelf = (b['shelf_life_days'] as num?)?.toInt();
+    if (b.containsKey('shelf_life_days'))
+      item.shelf = (b['shelf_life_days'] as num?)?.toInt();
     return MockResponse.created(s.bomJson(bom));
   });
 
@@ -607,7 +679,8 @@ void registerFactoryRoutes(MockServer server, MockDb db) {
     final from = s.boms.where((x) => x.id == req.param('id')).firstOrNull;
     if (from == null) req.notFound('Recipe not found');
     final all = s.boms.where((x) => x.item == from.item);
-    final version = all.map((x) => x.version).reduce((a, b) => a > b ? a : b) + 1;
+    final version =
+        all.map((x) => x.version).reduce((a, b) => a > b ? a : b) + 1;
     final bom = make(req, from.item, req.json, version);
     for (final x in all) {
       x.active = false;
@@ -633,7 +706,10 @@ void registerFactoryRoutes(MockServer server, MockDb db) {
     final status = req.q('status');
     final limit = req.qInt('limit') ?? 100;
     return MockResponse.ok([
-      for (final o in s.orders.where((o) => status == null || o.status == status).take(limit))
+      for (final o
+          in s.orders
+              .where((o) => status == null || o.status == status)
+              .take(limit))
         s.orderJson(o, inputs: false),
     ]);
   });
@@ -681,7 +757,8 @@ void registerFactoryRoutes(MockServer server, MockDb db) {
   server.on('POST', '$orders/start', (req) {
     gate(req, 'production.orders.edit');
     final o = s.order(req);
-    if (o.status != 'draft') req.conflict('Wrong status', code: 'PRODUCTION_WRONG_STATUS');
+    if (o.status != 'draft')
+      req.conflict('Wrong status', code: 'PRODUCTION_WRONG_STATUS');
     o
       ..status = 'in_progress'
       ..startedAt = db.nowIso;
@@ -691,18 +768,21 @@ void registerFactoryRoutes(MockServer server, MockDb db) {
   server.on('POST', '$orders/preview', (req) {
     gate(req, 'production.orders.read');
     final o = s.order(req);
-    if (o.status != 'in_progress') req.conflict('Wrong status', code: 'PRODUCTION_WRONG_STATUS');
+    if (o.status != 'in_progress')
+      req.conflict('Wrong status', code: 'PRODUCTION_WRONG_STATUS');
     return MockResponse.ok(s.preview(o, req.json));
   });
 
   server.on('POST', '$orders/complete', (req) {
     gate(req, 'production.orders.complete');
     final o = s.order(req);
-    if (o.status != 'in_progress') req.conflict('Wrong status', code: 'PRODUCTION_WRONG_STATUS');
+    if (o.status != 'in_progress')
+      req.conflict('Wrong status', code: 'PRODUCTION_WRONG_STATUS');
     final b = req.json;
     final good = (b['good_qty']! as num).toDouble();
     final scrap = (b['scrap_qty'] as num?)?.toDouble() ?? 0;
-    if (good <= 0) req.badRequest('No good output', code: 'PRODUCTION_ZERO_OUTPUT');
+    if (good <= 0)
+      req.badRequest('No good output', code: 'PRODUCTION_ZERO_OUTPUT');
     final pv = s.preview(o, b);
     if (b['inputs'] != null) s.applyInputs(o, b['inputs']! as List);
     final cost = s._costOf(o);
@@ -726,8 +806,13 @@ void registerFactoryRoutes(MockServer server, MockDb db) {
     out.onHand = fromMilli(milli(out.onHand) + milli(good));
     _Order? shortfall;
     if (b['plan_shortfall'] == true && (pv['shortfall_qty']! as num) > 0) {
-      shortfall = s.create(req, o.bom.item, (pv['shortfall_qty']! as num).toDouble(), s.today, null)
-        ..shortfallOf = o.id;
+      shortfall = s.create(
+        req,
+        o.bom.item,
+        (pv['shortfall_qty']! as num).toDouble(),
+        s.today,
+        null,
+      )..shortfallOf = o.id;
     }
     return MockResponse.ok({
       'order': s.orderJson(o),
@@ -754,9 +839,11 @@ void registerFactoryRoutes(MockServer server, MockDb db) {
   server.on('POST', '$orders/void', (req) {
     gate(req, 'production.orders.void');
     final o = s.order(req);
-    if (o.status != 'done') req.conflict('Wrong status', code: 'PRODUCTION_WRONG_STATUS');
+    if (o.status != 'done')
+      req.conflict('Wrong status', code: 'PRODUCTION_WRONG_STATUS');
     final note = (req.json['note'] as String?)?.trim() ?? '';
-    if (note.isEmpty) req.badRequest('A note is required', code: 'PRODUCTION_NOTE_REQUIRED');
+    if (note.isEmpty)
+      req.badRequest('A note is required', code: 'PRODUCTION_NOTE_REQUIRED');
     final until = DateTime.parse(o.completedAt!).add(const Duration(hours: 24));
     if (!until.isAfter(db.clock.now)) {
       req.conflict('Too late', code: 'PRODUCTION_VOID_WINDOW');
@@ -780,11 +867,18 @@ void registerFactoryRoutes(MockServer server, MockDb db) {
   server.on('GET', '$orders/labels', (req) {
     gate(req, 'production.orders.read');
     final o = s.order(req);
-    if (o.status != 'done') req.conflict('Not done', code: 'PRODUCTION_WRONG_STATUS');
-    return MockResponse.bytes(
-      const [0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x34],
-      contentType: 'application/pdf',
-    );
+    if (o.status != 'done')
+      req.conflict('Not done', code: 'PRODUCTION_WRONG_STATUS');
+    return MockResponse.bytes(const [
+      0x25,
+      0x50,
+      0x44,
+      0x46,
+      0x2d,
+      0x31,
+      0x2e,
+      0x34,
+    ], contentType: 'application/pdf');
   });
 
   server.on('GET', '/production/branches/{branch_id}/today', (req) {
@@ -792,7 +886,9 @@ void registerFactoryRoutes(MockServer server, MockDb db) {
     if (!s.factories.contains(req.param('branch_id'))) {
       req.conflict('Not a factory', code: 'PRODUCTION_NOT_A_FACTORY');
     }
-    final open = s.orders.where((o) => o.status == 'draft' || o.status == 'in_progress');
+    final open = s.orders.where(
+      (o) => o.status == 'draft' || o.status == 'in_progress',
+    );
     final due = [
       for (final o in open)
         if (o.due == null || o.due!.compareTo(s.today) <= 0) o,
@@ -867,7 +963,11 @@ void registerFactoryRoutes(MockServer server, MockDb db) {
           () {
             final bom = s.activeBom(i.id);
             final planned = s.orders
-                .where((o) => o.bom.item == i.id && (o.status == 'draft' || o.status == 'in_progress'))
+                .where(
+                  (o) =>
+                      o.bom.item == i.id &&
+                      (o.status == 'draft' || o.status == 'in_progress'),
+                )
                 .fold<double>(0, (a, o) => a + o.planned);
             final need = 20 - i.onHand - planned;
             final batches = need <= 0 ? 0 : (need / bom.out).ceil();

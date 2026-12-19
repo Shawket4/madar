@@ -162,12 +162,15 @@ class MoveDialog extends ConsumerWidget {
     final c = context.madarColors;
     final s = ref.watch(moveFormProvider(place.orgId));
     final cell = ref.read(moveFormProvider(place.orgId).notifier);
-    final items = ref.watch(factoryMenuItemsProvider(place.orgId)).value ?? const [];
+    final items =
+        ref.watch(factoryMenuItemsProvider(place.orgId)).value ?? const [];
     final item = s.itemId == null
         ? null
         : ref.watch(factoryMenuItemProvider(s.itemId!)).value;
     final products = [
-      for (final i in ref.watch(factoryCatalogProvider(place.orgId)).value ?? const <OrgIngredient>[])
+      for (final i
+          in ref.watch(factoryCatalogProvider(place.orgId)).value ??
+              const <OrgIngredient>[])
         if (i.isActive && i.archivedAt == null) i,
     ];
     final product = products.firstWhereOrNull((p) => p.id == s.productId);
