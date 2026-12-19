@@ -506,6 +506,15 @@ impl MadarBridge {
         self.inner.close_preflight()
     }
 
+    /// What the till shows once it is closed (Release D, A1): `"show"` (the Z
+    /// report sheet, as always) or `"hide"` ("Till closed" and the teller's
+    /// own count only). The signed-in person's own rule, else the branch's,
+    /// else show; the person who closes decides. Local; no network.
+    #[frb(sync)]
+    pub fn till_close_report(&self) -> String {
+        self.inner.till_close_report()
+    }
+
     pub async fn force_close_till(
         &self,
         till_id: String,
