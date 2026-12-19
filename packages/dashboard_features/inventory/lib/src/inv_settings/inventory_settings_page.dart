@@ -24,6 +24,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../shared/inventory_data.dart';
 import '../shared/inventory_lib.dart';
 import '../shared/no_org.dart';
+import 'transfers_settings_card.dart';
 
 /// INV-SET-003 `GET /inventory/orgs/{org_id}/settings` (getInventorySettings).
 final inventorySettingsProvider = FutureProvider.autoDispose
@@ -281,6 +282,8 @@ class _InventorySettingsPageState extends ConsumerState<InventorySettingsPage> {
               ),
             ],
           ),
+          if (settings.value case final loaded?)
+            TransfersSettingsCard(orgId: orgId, server: loaded),
           _card(
             key: const ValueKey('inv-settings-categories'),
             header: DashSectionHeader(
