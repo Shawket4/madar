@@ -354,7 +354,8 @@ class TodayLowStockSection extends ConsumerWidget {
               id: 'onOrder',
               label: t('inventory.today.onOrder'),
               numeric: true,
-              text: (r) => qtyWithUnit(f, r.onOrder, r.unit),
+              // Optional on the wire (`#[serde(default)]`): an older server omits it.
+              text: (r) => qtyWithUnit(f, r.onOrder ?? 0, r.unit),
             ),
             DashColumn<LowStockRow>(
               id: 'suggested',
