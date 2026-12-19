@@ -23,7 +23,8 @@ import 'package:dashboard_api/dashboard_api.dart'
         SupplierDocFull,
         SupplierDocPage,
         SupplierPaymentPage,
-        SupplierStatement;
+        SupplierStatement,
+        Till;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -248,3 +249,12 @@ final paymentTermsProvider = FutureProvider.autoDispose
 
 /// The page size of the documents and payments tables.
 const int payablesPageSize = 50;
+
+/// `GET /tills/branches/{branch_id}/open`: the tills a cash payment can come
+/// from at a branch.
+final payablesOpenTillsProvider = FutureProvider.autoDispose
+    .family<List<Till>, String>((ref, branchId) {
+      ref.webCache();
+      ref.watch(realtimeEpochProvider('/tills/branches/$branchId/open'));
+      return ref.watch(apiProvider).tills.listOpenTills(branchId: branchId);
+    });
