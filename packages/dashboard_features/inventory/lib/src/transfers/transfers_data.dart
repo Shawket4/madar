@@ -132,7 +132,12 @@ final transferLocationsProvider = FutureProvider.autoDispose
       ref.watch(
         realtimeEpochProvider('/inventory/orgs/$orgId/transfer-locations'),
       );
-      return ref.watch(apiProvider).inventory.transferLocations(orgId: orgId);
+      // Factories only on request: an older dashboard would read one as a
+      // selling branch (main decision C).
+      return ref
+          .watch(apiProvider)
+          .inventory
+          .transferLocations(orgId: orgId, includeFactories: true);
     });
 
 /// `GET /inventory/orgs/{org_id}/transfer-differences` (transferDifferences).
