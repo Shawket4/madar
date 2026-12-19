@@ -26,10 +26,10 @@ const _words = {
   'payables.match.lineTotal': 'Line total',
   'payables.match.priceAboveOrder':
       'Price {{pct}} above the order. Your tolerance is {{tol}}. '
-          'Price difference: {{amount}}.',
+      'Price difference: {{amount}}.',
   'payables.match.qtyOk':
       'Quantity matches. {{ordered}} ordered, {{received}} received, '
-          '{{billed}} billed.',
+      '{{billed}} billed.',
   'payables.match.numberUnused':
       'Invoice {{number}} not used before for {{supplier}}.',
   'payables.match.advisory': 'Warnings never block.',
@@ -98,7 +98,13 @@ void main() {
         ),
       ),
     );
-    for (final w in ['Ordered', 'Received', 'Billed', 'Quantity', 'Line total']) {
+    for (final w in [
+      'Ordered',
+      'Received',
+      'Billed',
+      'Quantity',
+      'Line total',
+    ]) {
       expect(find.text(w), findsOneWidget, reason: w);
     }
     expect(find.text('Price per sack'), findsOneWidget);

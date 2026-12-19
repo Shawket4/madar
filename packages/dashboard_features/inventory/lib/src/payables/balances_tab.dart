@@ -6,6 +6,7 @@ library;
 import 'package:dashboard_api/dashboard_api.dart' show SupplierBalanceRow;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
+import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -60,10 +61,8 @@ class _BalancesTabState extends ConsumerState<BalancesTab> {
               id: 'supplier',
               label: t('payables.col.supplier'),
               text: (r) => r.supplierName,
-              cell: (context, r) => TwoLineCell(
-                r.supplierName,
-                '${r.openBills}',
-              ),
+              cell: (context, r) =>
+                  TwoLineCell(r.supplierName, '${r.openBills}'),
               phone: DashPhoneRole.title,
               minWidth: 200,
             ),

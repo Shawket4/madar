@@ -95,12 +95,14 @@ final supplierDocProvider = FutureProvider.autoDispose
     });
 
 /// `GET /purchasing/docs/{id}/match`: the three-way match of a bill.
-final docMatchProvider = FutureProvider.autoDispose
-    .family<DocMatch, String>((ref, id) {
-      ref.webCache();
-      ref.watch(realtimeEpochProvider('/purchasing/docs/$id/match'));
-      return ref.watch(apiProvider).payables.getDocMatch(id: id);
-    });
+final docMatchProvider = FutureProvider.autoDispose.family<DocMatch, String>((
+  ref,
+  id,
+) {
+  ref.webCache();
+  ref.watch(realtimeEpochProvider('/purchasing/docs/$id/match'));
+  return ref.watch(apiProvider).payables.getDocMatch(id: id);
+});
 
 // ── Payments ───────────────────────────────────────────────────────────────
 
@@ -153,7 +155,9 @@ final supplierStatementProvider = FutureProvider.autoDispose
     .family<SupplierStatement, StatementKey>((ref, k) {
       ref.webCache();
       ref.watch(
-        realtimeEpochProvider('/purchasing/suppliers/${k.supplierId}/statement'),
+        realtimeEpochProvider(
+          '/purchasing/suppliers/${k.supplierId}/statement',
+        ),
       );
       return ref
           .watch(apiProvider)
@@ -241,9 +245,7 @@ final payablesDueProvider = FutureProvider.autoDispose
 final paymentTermsProvider = FutureProvider.autoDispose
     .family<List<PaymentTerm>, String>((ref, orgId) {
       ref.webCache();
-      ref.watch(
-        realtimeEpochProvider('/purchasing/orgs/$orgId/payment-terms'),
-      );
+      ref.watch(realtimeEpochProvider('/purchasing/orgs/$orgId/payment-terms'));
       return ref.watch(apiProvider).payables.listPaymentTerms(orgId: orgId);
     });
 

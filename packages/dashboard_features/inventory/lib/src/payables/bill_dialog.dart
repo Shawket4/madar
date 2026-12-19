@@ -80,7 +80,9 @@ class _BillDialogState extends ConsumerState<BillDialog> {
 
   bool get _valid =>
       _supplierId != null &&
-      _lines.every((l) => l.valid || (l.subtotal == null && l.description.isEmpty)) &&
+      _lines.every(
+        (l) => l.valid || (l.subtotal == null && l.description.isEmpty),
+      ) &&
       _lines.any((l) => l.valid);
 
   Future<void> _save() async {
@@ -123,7 +125,14 @@ class _BillDialogState extends ConsumerState<BillDialog> {
           'term': _termId,
           'lines': [
             for (final l in _lines)
-              [l.itemId, l.category, l.description, l.qty, l.subtotal, l.vatPercent],
+              [
+                l.itemId,
+                l.category,
+                l.description,
+                l.qty,
+                l.subtotal,
+                l.vatPercent,
+              ],
           ],
         };
         await api.createSupplierDoc(
@@ -232,8 +241,7 @@ class _BillDialogState extends ConsumerState<BillDialog> {
                       value: null,
                       label: t('payables.field.noTerm'),
                     ),
-                    for (final term
-                        in terms.value ?? const [])
+                    for (final term in terms.value ?? const [])
                       if (term.isActive || term.id == _termId)
                         DashOption<String?>(value: term.id, label: term.name),
                   ],

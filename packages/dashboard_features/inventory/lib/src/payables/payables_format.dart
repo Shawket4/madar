@@ -190,11 +190,7 @@ class MoneyCell extends StatelessWidget {
 
 /// "PO-230 · Factory", "7 orders · Branch A – Zamalek", or just where it was
 /// delivered.
-String docSubLine(
-  Translator t,
-  List<PoRef> orders,
-  List<String> deliveredTo,
-) {
+String docSubLine(Translator t, List<PoRef> orders, List<String> deliveredTo) {
   final first = orders.length == 1
       ? poReference(id: orders.single.id, reference: orders.single.reference)
       : orders.length > 1

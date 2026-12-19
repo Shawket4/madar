@@ -28,7 +28,10 @@ String statementDocText(Translator t, StatementLine l) {
     for (final po in l.purchaseOrders)
       poReference(id: po.id, reference: po.reference),
     if (l.supplierNumber != null)
-      t('payables.statement.supplierInvoice', args: {'number': l.supplierNumber}),
+      t(
+        'payables.statement.supplierInvoice',
+        args: {'number': l.supplierNumber},
+      ),
     if (l.returnRef != null)
       t('payables.statement.fromReturn', args: {'ref': l.returnRef}),
     if (l.reversesRef != null)
@@ -108,8 +111,18 @@ ExcelConfig statementExcel(
             ExcelColumnType.text,
             24,
           ),
-          col(t('payables.col.debit'), (l) => l.debit, ExcelColumnType.money, 16),
-          col(t('payables.col.credit'), (l) => l.credit, ExcelColumnType.money, 16),
+          col(
+            t('payables.col.debit'),
+            (l) => l.debit,
+            ExcelColumnType.money,
+            16,
+          ),
+          col(
+            t('payables.col.credit'),
+            (l) => l.credit,
+            ExcelColumnType.money,
+            16,
+          ),
           col(
             t('payables.col.balance'),
             (l) => l.balance,
@@ -210,7 +223,6 @@ class _StatementTabState extends ConsumerState<StatementTab> {
   Widget build(BuildContext context) {
     final t = ref.watch(tProvider);
     final f = ref.watch(formatProvider);
-    final c = context.madarColors;
     final today = context.dashFormats.today();
     final from = _from ?? ymd(DateTime(today.year, today.month, 1));
     final to = _to ?? ymd(today);
@@ -220,7 +232,9 @@ class _StatementTabState extends ConsumerState<StatementTab> {
     final key = sid == null
         ? null
         : (supplierId: sid, from: from, to: to, branchId: _branchId);
-    final async = key == null ? null : ref.watch(supplierStatementProvider(key));
+    final async = key == null
+        ? null
+        : ref.watch(supplierStatementProvider(key));
     final s = async?.value;
 
     final filters = Wrap(
@@ -351,23 +365,28 @@ class _StatementBody extends StatelessWidget {
       totalCredit: s.totalCredit,
       closingBalance: s.closingBalance,
     );
-    Widget cell(String text, {bool end = false, bool strong = false, bool mono = true}) =>
-        Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: Space.sm,
-            vertical: Space.sm,
-          ),
-          child: Text(
-            text,
-            textAlign: end ? TextAlign.end : TextAlign.start,
-            style: (strong
+    Widget cell(
+      String text, {
+      bool end = false,
+      bool strong = false,
+      bool mono = true,
+    }) => Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: Space.sm,
+        vertical: Space.sm,
+      ),
+      child: Text(
+        text,
+        textAlign: end ? TextAlign.end : TextAlign.start,
+        style:
+            (strong
                     ? DashType.monoMedium
                     : mono
                     ? DashType.mono
                     : DashType.body)
                 .copyWith(color: c.textPrimary),
-          ),
-        );
+      ),
+    );
     Widget head(String text, {bool end = false, String? hint}) => Padding(
       padding: const EdgeInsets.all(Space.sm),
       child: Column(
@@ -389,9 +408,21 @@ class _StatementBody extends StatelessWidget {
           head(t('payables.col.date')),
           head(t('payables.col.document')),
           head(t('payables.col.deliveredTo')),
-          head(t('payables.col.debit'), end: true, hint: t('payables.col.debitHint')),
-          head(t('payables.col.credit'), end: true, hint: t('payables.col.creditHint')),
-          head(t('payables.col.balance'), end: true, hint: t('payables.col.balanceHint')),
+          head(
+            t('payables.col.debit'),
+            end: true,
+            hint: t('payables.col.debitHint'),
+          ),
+          head(
+            t('payables.col.credit'),
+            end: true,
+            hint: t('payables.col.creditHint'),
+          ),
+          head(
+            t('payables.col.balance'),
+            end: true,
+            hint: t('payables.col.balanceHint'),
+          ),
         ],
       ),
       TableRow(
@@ -410,7 +441,10 @@ class _StatementBody extends StatelessWidget {
           children: [
             cell(f.fmtDate(l.date)),
             cell(statementDocText(t, l), mono: false),
-            cell(l.deliveredTo.isEmpty ? '—' : l.deliveredTo.join(', '), mono: false),
+            cell(
+              l.deliveredTo.isEmpty ? '—' : l.deliveredTo.join(', '),
+              mono: false,
+            ),
             cell(l.debit == 0 ? '' : money(l.debit), end: true),
             cell(l.credit == 0 ? '' : money(l.credit), end: true),
             cell(money(l.balance), end: true),

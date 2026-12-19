@@ -61,7 +61,10 @@ class _BillSheetState extends ConsumerState<BillSheet> {
     if (due == null) return '—';
     final date = f.fmtDate(due);
     if (d.kind != DocKind.bill) return date;
-    final days = t('payables.daysCount', args: {'count': daysBetween(d.docDate, due)});
+    final days = t(
+      'payables.daysCount',
+      args: {'count': daysBetween(d.docDate, due)},
+    );
     return '$date $days';
   }
 
@@ -200,7 +203,8 @@ class _BillSheetState extends ConsumerState<BillSheet> {
     final isDraft = d.status == DocStatus.draft;
     final isPosted = d.status == DocStatus.posted;
     // Only a bill with order lines has anything to match.
-    final hasMatch = isBill && d.lines.any((l) => l.purchaseOrderLineId != null);
+    final hasMatch =
+        isBill && d.lines.any((l) => l.purchaseOrderLineId != null);
     final match = hasMatch ? ref.watch(docMatchProvider(d.id)).value : null;
     final mode = match == null
         ? PostMode.post
@@ -236,15 +240,14 @@ class _BillSheetState extends ConsumerState<BillSheet> {
       description: [
         d.supplierName,
         if (d.supplierNumber != null)
-          t('payables.statement.supplierInvoice', args: {
-            'number': d.supplierNumber,
-          }),
+          t(
+            'payables.statement.supplierInvoice',
+            args: {'number': d.supplierNumber},
+          ),
         if (d.purchaseOrders.isNotEmpty)
           t(
             'payables.fromOrders',
-            args: {
-              'refs': docSubLine(t, d.purchaseOrders, const []),
-            },
+            args: {'refs': docSubLine(t, d.purchaseOrders, const [])},
           ),
         if (d.reversesRef != null)
           t('payables.statement.reversalOf', args: {'ref': d.reversesRef}),
@@ -265,11 +268,7 @@ class _BillSheetState extends ConsumerState<BillSheet> {
             variant: DashButtonVariant.outline,
             onPressed: _busy
                 ? null
-                : () => showBillDialog(
-                    context,
-                    orgId: d.orgId,
-                    doc: d,
-                  ),
+                : () => showBillDialog(context, orgId: d.orgId, doc: d),
           ),
         if (isPosted && isBill && canCreate)
           DashButton(
@@ -278,11 +277,8 @@ class _BillSheetState extends ConsumerState<BillSheet> {
             variant: DashButtonVariant.outline,
             onPressed: _busy
                 ? null
-                : () => showDebitNoteDialog(
-                    context,
-                    orgId: d.orgId,
-                    against: d,
-                  ),
+                : () =>
+                      showDebitNoteDialog(context, orgId: d.orgId, against: d),
           ),
         if (isPosted &&
             canPost &&
@@ -356,8 +352,7 @@ class _BillSheetState extends ConsumerState<BillSheet> {
           _LinesSection(doc: d, f: f, t: t),
           if (d.installments.isNotEmpty)
             _InstallmentsSection(doc: d, f: f, t: t),
-          if (d.allocations.isNotEmpty)
-            _AllocationsSection(doc: d, f: f, t: t),
+          if (d.allocations.isNotEmpty) _AllocationsSection(doc: d, f: f, t: t),
           DashCard(
             padding: const EdgeInsets.symmetric(
               horizontal: Space.lg,
@@ -739,7 +734,8 @@ class _LinesSection extends StatelessWidget {
                         'payables.category.${l.expenseCategory}',
                         defaultValue: l.expenseCategory!,
                       )),
-            sub: '${fmtQty(f, l.quantity)}'
+            sub:
+                '${fmtQty(f, l.quantity)}'
                 '${l.purchaseUnit == null ? '' : ' ${l.purchaseUnit}'}'
                 '${l.vat != 0 ? ' · ${t('payables.field.vat')} ${f.fmtMoney(l.vat)}' : ''}',
             right: f.fmtMoney(l.lineTotal),
@@ -772,7 +768,8 @@ class _InstallmentsSection extends StatelessWidget {
         for (final i in doc.installments) ...[
           _KeyValueRow(
             left: t('payables.bill.installmentN', args: {'seq': i.seq}),
-            sub: '${f.fmtDate(i.dueDate)} · '
+            sub:
+                '${f.fmtDate(i.dueDate)} · '
                 '${t('payables.col.open')} ${f.fmtMoney(i.residual)}',
             right: f.fmtMoney(i.amount),
           ),

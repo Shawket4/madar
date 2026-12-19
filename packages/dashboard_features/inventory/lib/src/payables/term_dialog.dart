@@ -75,7 +75,9 @@ class TermLineDraft {
     final percent = asRest || kind == TermLineKind.percent;
     return PaymentTermLineInput(
       kind: percent ? TermLineKind.percent : TermLineKind.fixed,
-      percentBp: percent ? (asRest ? 10000 : percentTextToBp(this.percent)) : null,
+      percentBp: percent
+          ? (asRest ? 10000 : percentTextToBp(this.percent))
+          : null,
       amount: percent ? null : amount,
       dueMode: mode,
       days: mode == DueMode.dayOfNextMonth ? 0 : daysValue,
@@ -232,7 +234,8 @@ class _TermDialogState extends ConsumerState<TermDialog> {
                           child: l.kind == TermLineKind.percent
                               ? DashTextField(
                                   key: ValueKey('term-line-$i-percent'),
-                                  label: '${t('payables.terms.kind.percent')} %',
+                                  label:
+                                      '${t('payables.terms.kind.percent')} %',
                                   value: l.percent,
                                   mono: true,
                                   textDirection: TextDirection.ltr,
@@ -240,14 +243,16 @@ class _TermDialogState extends ConsumerState<TermDialog> {
                                       const TextInputType.numberWithOptions(
                                         decimal: true,
                                       ),
-                                  onChanged: (v) => setState(() => l.percent = v),
+                                  onChanged: (v) =>
+                                      setState(() => l.percent = v),
                                 )
                               : DashMoneyField(
                                   key: ValueKey('term-line-$i-amount'),
                                   label: t('payables.field.amount'),
                                   value: l.amount,
                                   allowEmpty: true,
-                                  onChanged: (v) => setState(() => l.amount = v),
+                                  onChanged: (v) =>
+                                      setState(() => l.amount = v),
                                 ),
                         ),
                       ] else

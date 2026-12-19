@@ -63,7 +63,8 @@ String fmtUnitPrice(DashFormat f, num piastres) =>
 String _two(int v) => v.toString().padLeft(2, '0');
 
 /// A calendar day as `YYYY-MM-DD`.
-String ymd(DateTime d) => '${d.year.toString().padLeft(4, '0')}-'
+String ymd(DateTime d) =>
+    '${d.year.toString().padLeft(4, '0')}-'
     '${_two(d.month)}-${_two(d.day)}';
 
 /// `YYYY-MM-DD` as a calendar day (local midnight, as the kit's pickers).
@@ -77,9 +78,11 @@ DateTime parseYmd(String s) {
 int daysBetween(String a, String b) {
   final x = a.split('-').map(int.parse).toList();
   final y = b.split('-').map(int.parse).toList();
-  return DateTime.utc(y[0], y[1], y[2])
-      .difference(DateTime.utc(x[0], x[1], x[2]))
-      .inDays;
+  return DateTime.utc(
+    y[0],
+    y[1],
+    y[2],
+  ).difference(DateTime.utc(x[0], x[1], x[2])).inDays;
 }
 
 /// [s] moved by [days] (calendar days).
@@ -289,10 +292,8 @@ List<MatchSentence> lineSentences(
 /// one), or an approver this person is not.
 enum PostMode { post, approve, blocked }
 
-PostMode postMode({
-  required bool blocksPosting,
-  required bool canApprove,
-}) => !blocksPosting
+PostMode postMode({required bool blocksPosting, required bool canApprove}) =>
+    !blocksPosting
     ? PostMode.post
     : canApprove
     ? PostMode.approve

@@ -39,76 +39,94 @@ final purchasesReportProvider = FutureProvider.autoDispose
     .family<List<PurchaseReportRow>, ReportKey>((ref, k) {
       ref.webCache();
       ref.watch(realtimeEpochProvider('/purchasing/orgs/${k.orgId}/reports'));
-      return ref.watch(apiProvider).payables.reportPurchases(
-        orgId: k.orgId,
-        from: k.from,
-        to: k.to,
-        branchId: k.branchId,
-        supplierId: k.supplierId,
-      );
+      return ref
+          .watch(apiProvider)
+          .payables
+          .reportPurchases(
+            orgId: k.orgId,
+            from: k.from,
+            to: k.to,
+            branchId: k.branchId,
+            supplierId: k.supplierId,
+          );
     });
 
 final openPosReportProvider = FutureProvider.autoDispose
     .family<List<OpenPoRow>, ReportKey>((ref, k) {
       ref.webCache();
       ref.watch(realtimeEpochProvider('/purchasing/orgs/${k.orgId}/reports'));
-      return ref.watch(apiProvider).payables.reportOpenPos(
-        orgId: k.orgId,
-        branchId: k.branchId,
-        supplierId: k.supplierId,
-      );
+      return ref
+          .watch(apiProvider)
+          .payables
+          .reportOpenPos(
+            orgId: k.orgId,
+            branchId: k.branchId,
+            supplierId: k.supplierId,
+          );
     });
 
 final performanceReportProvider = FutureProvider.autoDispose
     .family<List<SupplierPerformanceRow>, ReportKey>((ref, k) {
       ref.webCache();
       ref.watch(realtimeEpochProvider('/purchasing/orgs/${k.orgId}/reports'));
-      return ref.watch(apiProvider).payables.reportSupplierPerformance(
-        orgId: k.orgId,
-        from: k.from,
-        to: k.to,
-        branchId: k.branchId,
-        supplierId: k.supplierId,
-      );
+      return ref
+          .watch(apiProvider)
+          .payables
+          .reportSupplierPerformance(
+            orgId: k.orgId,
+            from: k.from,
+            to: k.to,
+            branchId: k.branchId,
+            supplierId: k.supplierId,
+          );
     });
 
 final ppvReportProvider = FutureProvider.autoDispose
     .family<List<PpvRow>, ReportKey>((ref, k) {
       ref.webCache();
       ref.watch(realtimeEpochProvider('/purchasing/orgs/${k.orgId}/reports'));
-      return ref.watch(apiProvider).payables.reportPpv(
-        orgId: k.orgId,
-        from: k.from,
-        to: k.to,
-        branchId: k.branchId,
-        supplierId: k.supplierId,
-      );
+      return ref
+          .watch(apiProvider)
+          .payables
+          .reportPpv(
+            orgId: k.orgId,
+            from: k.from,
+            to: k.to,
+            branchId: k.branchId,
+            supplierId: k.supplierId,
+          );
     });
 
 final matchExceptionsProvider = FutureProvider.autoDispose
     .family<MatchExceptions, ReportKey>((ref, k) {
       ref.webCache();
       ref.watch(realtimeEpochProvider('/purchasing/orgs/${k.orgId}/reports'));
-      return ref.watch(apiProvider).payables.reportMatchExceptions(
-        orgId: k.orgId,
-        from: k.from,
-        to: k.to,
-        branchId: k.branchId,
-        supplierId: k.supplierId,
-      );
+      return ref
+          .watch(apiProvider)
+          .payables
+          .reportMatchExceptions(
+            orgId: k.orgId,
+            from: k.from,
+            to: k.to,
+            branchId: k.branchId,
+            supplierId: k.supplierId,
+          );
     });
 
 final inputVatReportProvider = FutureProvider.autoDispose
     .family<List<InputVatRow>, ReportKey>((ref, k) {
       ref.webCache();
       ref.watch(realtimeEpochProvider('/purchasing/orgs/${k.orgId}/reports'));
-      return ref.watch(apiProvider).payables.reportInputVat(
-        orgId: k.orgId,
-        from: k.from,
-        to: k.to,
-        branchId: k.branchId,
-        supplierId: k.supplierId,
-      );
+      return ref
+          .watch(apiProvider)
+          .payables
+          .reportInputVat(
+            orgId: k.orgId,
+            from: k.from,
+            to: k.to,
+            branchId: k.branchId,
+            supplierId: k.supplierId,
+          );
     });
 
 enum PurchasingReport {
@@ -165,11 +183,10 @@ class _PurchasingReportsPageState extends ConsumerState<PurchasingReportsPage>
     final t = ref.read(tProvider);
     setState(() => _exporting = true);
     try {
-      final rows = await ref.read(apiProvider).payables.getPayablesLedger(
-        orgId: orgId,
-        from: from,
-        to: to,
-      );
+      final rows = await ref
+          .read(apiProvider)
+          .payables
+          .getPayablesLedger(orgId: orgId, from: from, to: to);
       if (!mounted) return;
       ExcelColumn<LedgerRow> col(
         String h,
@@ -189,17 +206,67 @@ class _PurchasingReportsPageState extends ConsumerState<PurchasingReportsPage>
               subtitle: '$from – $to',
               rows: rows,
               columns: [
-                col(t('payables.col.date'), (r) => r.date, ExcelColumnType.date, 14),
-                col(t('payables.col.supplier'), (r) => r.supplierName, ExcelColumnType.text, 26),
+                col(
+                  t('payables.col.date'),
+                  (r) => r.date,
+                  ExcelColumnType.date,
+                  14,
+                ),
+                col(
+                  t('payables.col.supplier'),
+                  (r) => r.supplierName,
+                  ExcelColumnType.text,
+                  26,
+                ),
                 col('', (r) => r.supplierTaxId ?? '', ExcelColumnType.text, 18),
-                col(t('payables.col.document'), (r) => ledgerKindLabel(t, r.kind), ExcelColumnType.text, 18),
-                col(t('payables.col.ref'), (r) => r.ref, ExcelColumnType.text, 12),
-                col(t('payables.col.invoice'), (r) => r.supplierNumber ?? '', ExcelColumnType.text, 14),
-                col(t('payables.col.place'), (r) => r.branchName ?? '', ExcelColumnType.text, 18),
-                col(t('payables.field.subtotal'), (r) => r.subtotal, ExcelColumnType.money, 16),
-                col(t('payables.field.vat'), (r) => r.vat, ExcelColumnType.money, 14),
-                col(t('payables.col.debit'), (r) => r.debit, ExcelColumnType.money, 16),
-                col(t('payables.col.credit'), (r) => r.credit, ExcelColumnType.money, 16),
+                col(
+                  t('payables.col.document'),
+                  (r) => ledgerKindLabel(t, r.kind),
+                  ExcelColumnType.text,
+                  18,
+                ),
+                col(
+                  t('payables.col.ref'),
+                  (r) => r.ref,
+                  ExcelColumnType.text,
+                  12,
+                ),
+                col(
+                  t('payables.col.invoice'),
+                  (r) => r.supplierNumber ?? '',
+                  ExcelColumnType.text,
+                  14,
+                ),
+                col(
+                  t('payables.col.place'),
+                  (r) => r.branchName ?? '',
+                  ExcelColumnType.text,
+                  18,
+                ),
+                col(
+                  t('payables.field.subtotal'),
+                  (r) => r.subtotal,
+                  ExcelColumnType.money,
+                  16,
+                ),
+                col(
+                  t('payables.field.vat'),
+                  (r) => r.vat,
+                  ExcelColumnType.money,
+                  14,
+                ),
+                col(
+                  t('payables.col.debit'),
+                  (r) => r.debit,
+                  ExcelColumnType.money,
+                  16,
+                ),
+                col(
+                  t('payables.col.credit'),
+                  (r) => r.credit,
+                  ExcelColumnType.money,
+                  16,
+                ),
               ],
             ),
           ],
@@ -288,7 +355,11 @@ class _PurchasingReportsPageState extends ConsumerState<PurchasingReportsPage>
             PurchasingReport.openPos => _OpenPos(rk: key, f: f, t: t),
             PurchasingReport.performance => _Performance(rk: key, f: f, t: t),
             PurchasingReport.ppv => _Ppv(rk: key, f: f, t: t),
-            PurchasingReport.matchExceptions => _Exceptions(rk: key, f: f, t: t),
+            PurchasingReport.matchExceptions => _Exceptions(
+              rk: key,
+              f: f,
+              t: t,
+            ),
             PurchasingReport.inputVat => _InputVat(rk: key, f: f, t: t),
           },
         ],
@@ -297,18 +368,27 @@ class _PurchasingReportsPageState extends ConsumerState<PurchasingReportsPage>
   }
 }
 
-DashColumn<R> _text<R>(String id, String label, String Function(R r) v, {double w = 140}) =>
-    DashColumn<R>(id: id, label: label, text: v, minWidth: w);
+DashColumn<R> _text<R>(
+  String id,
+  String label,
+  String Function(R r) v, {
+  double w = 140,
+}) => DashColumn<R>(id: id, label: label, text: v, minWidth: w);
 
-DashColumn<R> _num<R>(String id, String label, String Function(R r) v, num Function(R r) sort, {double w = 120}) =>
-    DashColumn<R>(
-      id: id,
-      label: label,
-      text: v,
-      sortValue: sort,
-      numeric: true,
-      minWidth: w,
-    );
+DashColumn<R> _num<R>(
+  String id,
+  String label,
+  String Function(R r) v,
+  num Function(R r) sort, {
+  double w = 120,
+}) => DashColumn<R>(
+  id: id,
+  label: label,
+  text: v,
+  sortValue: sort,
+  numeric: true,
+  minWidth: w,
+);
 
 class _BySupplier extends ConsumerWidget {
   const _BySupplier({required this.rk, required this.f, required this.t});
@@ -326,27 +406,53 @@ class _BySupplier extends ConsumerWidget {
       children: [
         Text(
           t('payables.reports.netOfReturns'),
-          style: DashType.small.copyWith(color: context.madarColors.textSecondary),
+          style: DashType.small.copyWith(
+            color: context.madarColors.textSecondary,
+          ),
         ),
         DashDataTable<PurchaseReportRow>(
           key: const ValueKey('report-by-supplier'),
           columns: [
             _text('month', t('payables.col.month'), (r) => r.month, w: 100),
-            _text('supplier', t('payables.col.supplier'), (r) => r.supplierName ?? '—'),
+            _text(
+              'supplier',
+              t('payables.col.supplier'),
+              (r) => r.supplierName ?? '—',
+            ),
             _text('branch', t('payables.col.place'), (r) => r.branchName),
             _text('item', t('payables.col.item'), (r) => r.itemName, w: 180),
-            _num('received', t('payables.reports.received'), (r) => '${fmtQty(f, r.qtyReceived)} ${r.unit}', (r) => r.qtyReceived),
-            _num('returned', t('payables.reports.returned'), (r) => '${fmtQty(f, r.qtyReturned)} ${r.unit}', (r) => r.qtyReturned),
-            _num('net', t('payables.reports.net'), (r) => f.fmtMoney(r.valueNet), (r) => r.valueNet, w: 140),
+            _num(
+              'received',
+              t('payables.reports.received'),
+              (r) => '${fmtQty(f, r.qtyReceived)} ${r.unit}',
+              (r) => r.qtyReceived,
+            ),
+            _num(
+              'returned',
+              t('payables.reports.returned'),
+              (r) => '${fmtQty(f, r.qtyReturned)} ${r.unit}',
+              (r) => r.qtyReturned,
+            ),
+            _num(
+              'net',
+              t('payables.reports.net'),
+              (r) => f.fmtMoney(r.valueNet),
+              (r) => r.valueNet,
+              w: 140,
+            ),
           ],
           rows: async.value ?? const [],
-          rowKey: (r) => '${r.month}|${r.supplierId}|${r.branchId}|${r.orgIngredientId}',
+          rowKey: (r) =>
+              '${r.month}|${r.supplierId}|${r.branchId}|${r.orgIngredientId}',
           loading: async.awaitingFirst,
           errorMessage: async.errorText(t),
           onRetry: () => ref.invalidate(purchasesReportProvider(rk)),
           retrying: async.isLoading,
           searchPlaceholder: t('common.search'),
-          empty: DashEmptyState(icon: 'receipt', title: t('payables.empty.rows')),
+          empty: DashEmptyState(
+            icon: 'receipt',
+            title: t('payables.empty.rows'),
+          ),
         ),
       ],
     );
@@ -366,8 +472,17 @@ class _OpenPos extends ConsumerWidget {
     return DashDataTable<OpenPoRow>(
       key: const ValueKey('report-open-pos'),
       columns: [
-        _text('ref', t('payables.col.ref'), (r) => poReference(id: r.purchaseOrderId, reference: r.reference), w: 110),
-        _text('supplier', t('payables.col.supplier'), (r) => r.supplierName ?? '—'),
+        _text(
+          'ref',
+          t('payables.col.ref'),
+          (r) => poReference(id: r.purchaseOrderId, reference: r.reference),
+          w: 110,
+        ),
+        _text(
+          'supplier',
+          t('payables.col.supplier'),
+          (r) => r.supplierName ?? '—',
+        ),
         _text('branch', t('payables.col.place'), (r) => r.branchName),
         _text('item', t('payables.col.item'), (r) => r.itemName, w: 180),
         DashColumn<OpenPoRow>(
@@ -375,13 +490,36 @@ class _OpenPos extends ConsumerWidget {
           label: t('payables.reports.expected'),
           text: (r) => r.expectedAt == null
               ? '—'
-              : '${f.fmtDate(r.expectedAt)}${r.late ? ' · ${t('payables.reports.late')}' : ''}',
+              : '${f.fmtDate(r.expectedAt)}${r.late_ ? ' · ${t('payables.reports.late_')}' : ''}',
           minWidth: 150,
         ),
-        _num('ordered', t('payables.match.ordered'), (r) => fmtQty(f, r.ordered), (r) => r.ordered, w: 100),
-        _num('received', t('payables.reports.received'), (r) => fmtQty(f, r.received), (r) => r.received, w: 100),
-        _num('remaining', t('payables.reports.remaining'), (r) => '${fmtQty(f, r.remaining)} ${r.purchaseUnit}', (r) => r.remaining),
-        _num('value', t('payables.reports.remainingValue'), (r) => f.fmtMoney(r.remainingValue), (r) => r.remainingValue, w: 140),
+        _num(
+          'ordered',
+          t('payables.match.ordered'),
+          (r) => fmtQty(f, r.ordered),
+          (r) => r.ordered,
+          w: 100,
+        ),
+        _num(
+          'received',
+          t('payables.reports.received'),
+          (r) => fmtQty(f, r.received),
+          (r) => r.received,
+          w: 100,
+        ),
+        _num(
+          'remaining',
+          t('payables.reports.remaining'),
+          (r) => '${fmtQty(f, r.remaining)} ${r.purchaseUnit}',
+          (r) => r.remaining,
+        ),
+        _num(
+          'value',
+          t('payables.reports.remainingValue'),
+          (r) => f.fmtMoney(r.remainingValue),
+          (r) => r.remainingValue,
+          w: 140,
+        ),
       ],
       rows: async.value ?? const [],
       rowKey: (r) => r.purchaseOrderLineId,
@@ -409,14 +547,40 @@ class _Performance extends ConsumerWidget {
     return DashDataTable<SupplierPerformanceRow>(
       key: const ValueKey('report-performance'),
       columns: [
-        _text('supplier', t('payables.col.supplier'), (r) => r.supplierName, w: 200),
-        _num('orders', t('payables.reports.orders'), (r) => '${r.orders}', (r) => r.orders, w: 100),
-        _num('on_time', t('payables.reports.onTimeRate'), (r) => bp(r.onTimeBp), (r) => r.onTimeBp ?? -1),
-        _num('fill', t('payables.reports.fillRate'), (r) => bp(r.fillBp), (r) => r.fillBp ?? -1),
+        _text(
+          'supplier',
+          t('payables.col.supplier'),
+          (r) => r.supplierName,
+          w: 200,
+        ),
+        _num(
+          'orders',
+          t('payables.reports.orders'),
+          (r) => '${r.orders}',
+          (r) => r.orders,
+          w: 100,
+        ),
+        _num(
+          'on_time',
+          t('payables.reports.onTimeRate'),
+          (r) => bp(r.onTimeBp),
+          (r) => r.onTimeBp ?? -1,
+        ),
+        _num(
+          'fill',
+          t('payables.reports.fillRate'),
+          (r) => bp(r.fillBp),
+          (r) => r.fillBp ?? -1,
+        ),
         _num(
           'lead',
           t('payables.reports.avgLeadDays'),
-          (r) => r.avgLeadDays == null ? '—' : f.fmtNumber(r.avgLeadDays, const NumberOptions(maximumFractionDigits: 1)),
+          (r) => r.avgLeadDays == null
+              ? '—'
+              : f.fmtNumber(
+                  r.avgLeadDays,
+                  const NumberOptions(maximumFractionDigits: 1),
+                ),
           (r) => r.avgLeadDays ?? -1,
           w: 160,
         ),
@@ -448,11 +612,39 @@ class _Ppv extends ConsumerWidget {
         _text('ref', t('payables.col.ref'), (r) => r.ref, w: 100),
         _text('supplier', t('payables.col.supplier'), (r) => r.supplierName),
         _text('item', t('payables.col.item'), (r) => r.itemName, w: 180),
-        _num('qty', t('payables.field.quantity'), (r) => '${fmtQty(f, r.quantity)} ${r.purchaseUnit}', (r) => r.quantity),
-        _num('po', t('payables.match.ordered'), (r) => fmtUnitPrice(f, r.poUnitPrice), (r) => r.poUnitPrice),
-        _num('rcpt', t('payables.match.received'), (r) => r.receiptUnitPrice == null ? '—' : fmtUnitPrice(f, r.receiptUnitPrice!), (r) => r.receiptUnitPrice ?? 0),
-        _num('bill', t('payables.match.billed'), (r) => fmtUnitPrice(f, r.billUnitPrice), (r) => r.billUnitPrice),
-        _num('var', t('payables.reports.variance'), (r) => f.fmtMoney(r.variance, signed: true), (r) => r.variance, w: 140),
+        _num(
+          'qty',
+          t('payables.field.quantity'),
+          (r) => '${fmtQty(f, r.quantity)} ${r.purchaseUnit}',
+          (r) => r.quantity,
+        ),
+        _num(
+          'po',
+          t('payables.match.ordered'),
+          (r) => fmtUnitPrice(f, r.poUnitPrice),
+          (r) => r.poUnitPrice,
+        ),
+        _num(
+          'rcpt',
+          t('payables.match.received'),
+          (r) => r.receiptUnitPrice == null
+              ? '—'
+              : fmtUnitPrice(f, r.receiptUnitPrice!),
+          (r) => r.receiptUnitPrice ?? 0,
+        ),
+        _num(
+          'bill',
+          t('payables.match.billed'),
+          (r) => fmtUnitPrice(f, r.billUnitPrice),
+          (r) => r.billUnitPrice,
+        ),
+        _num(
+          'var',
+          t('payables.reports.variance'),
+          (r) => f.fmtMoney(r.variance, signed: true),
+          (r) => r.variance,
+          w: 140,
+        ),
       ],
       rows: async.value ?? const [],
       rowKey: (r) => '${r.docId}|${r.purchaseOrderLineId}',
@@ -490,9 +682,15 @@ class _Exceptions extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: Space.xs,
       children: [
-        Text(title, style: DashType.sectionTitle.copyWith(color: c.textPrimary)),
+        Text(
+          title,
+          style: DashType.sectionTitle.copyWith(color: c.textPrimary),
+        ),
         if (rows.isEmpty)
-          Text(t('payables.empty.rows'), style: DashType.body.copyWith(color: c.textSecondary))
+          Text(
+            t('payables.empty.rows'),
+            style: DashType.body.copyWith(color: c.textSecondary),
+          )
         else
           ...rows,
       ],
@@ -501,7 +699,9 @@ class _Exceptions extends ConsumerWidget {
       padding: const EdgeInsets.symmetric(vertical: Space.xs),
       child: Row(
         children: [
-          Expanded(child: Text(a, style: DashType.body.copyWith(color: c.textPrimary))),
+          Expanded(
+            child: Text(a, style: DashType.body.copyWith(color: c.textPrimary)),
+          ),
           Text(b, style: DashType.mono.copyWith(color: c.textPrimary)),
         ],
       ),
@@ -548,11 +748,39 @@ class _InputVat extends ConsumerWidget {
       key: const ValueKey('report-input-vat'),
       columns: [
         _text('month', t('payables.col.month'), (r) => r.month, w: 110),
-        _text('branch', t('payables.col.place'), (r) => r.branchName ?? t('payables.central')),
-        _num('bills', t('payables.reports.bills'), (r) => '${r.bills}', (r) => r.bills, w: 90),
-        _num('subtotal', t('payables.field.subtotal'), (r) => f.fmtMoney(r.subtotal), (r) => r.subtotal, w: 140),
-        _num('vat', t('payables.field.vat'), (r) => f.fmtMoney(r.vat), (r) => r.vat, w: 130),
-        _num('total', t('payables.col.total'), (r) => f.fmtMoney(r.total), (r) => r.total, w: 140),
+        _text(
+          'branch',
+          t('payables.col.place'),
+          (r) => r.branchName ?? t('payables.central'),
+        ),
+        _num(
+          'bills',
+          t('payables.reports.bills'),
+          (r) => '${r.bills}',
+          (r) => r.bills,
+          w: 90,
+        ),
+        _num(
+          'subtotal',
+          t('payables.field.subtotal'),
+          (r) => f.fmtMoney(r.subtotal),
+          (r) => r.subtotal,
+          w: 140,
+        ),
+        _num(
+          'vat',
+          t('payables.field.vat'),
+          (r) => f.fmtMoney(r.vat),
+          (r) => r.vat,
+          w: 130,
+        ),
+        _num(
+          'total',
+          t('payables.col.total'),
+          (r) => f.fmtMoney(r.total),
+          (r) => r.total,
+          w: 140,
+        ),
       ],
       rows: async.value ?? const [],
       rowKey: (r) => '${r.month}|${r.branchId}',

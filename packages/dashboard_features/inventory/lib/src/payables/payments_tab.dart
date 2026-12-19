@@ -13,6 +13,7 @@ import 'package:dashboard_api/dashboard_api.dart'
         SupplierPayment;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
+import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -53,10 +54,7 @@ class _PaymentsTabState extends ConsumerState<PaymentsTab> {
     _page = 0;
   });
 
-  Future<void> _step(
-    Future<Object?> Function() call,
-    String doneKey,
-  ) async {
+  Future<void> _step(Future<Object?> Function() call, String doneKey) async {
     final t = ref.read(tProvider);
     final bus = ref.read(realtimeBusProvider);
     try {
@@ -166,7 +164,9 @@ class _PaymentsTabState extends ConsumerState<PaymentsTab> {
                 : t(
                     'payables.pay.setAgainstRef',
                     args: {
-                      'refs': {for (final a in p.allocations) a.toRef}.join(', '),
+                      'refs': {
+                        for (final a in p.allocations) a.toRef,
+                      }.join(', '),
                     },
                   ),
           ),
@@ -222,7 +222,10 @@ class _PaymentsTabState extends ConsumerState<PaymentsTab> {
       onPageChanged: (i) => setState(() => _page = i),
       onPageIntent: (i) =>
           ref.warm(supplierPaymentsProvider(_key(branchId, size, i))),
-      empty: DashEmptyState(icon: 'banknote', title: t('payables.empty.payments')),
+      empty: DashEmptyState(
+        icon: 'banknote',
+        title: t('payables.empty.payments'),
+      ),
       rowActions: !canPost && !canCreate
           ? null
           : (context, p) {
