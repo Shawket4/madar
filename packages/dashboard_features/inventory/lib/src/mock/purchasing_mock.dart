@@ -497,7 +497,7 @@ void registerPurchasingMocks(MockServer server, MockDb db) {
     // The nil UUID = every place the caller may read (Release D).
     final asked = req.param('branch_id');
     final places = asked == '00000000-0000-0000-0000-000000000000'
-        ? InvViews.branches(req, db, req.orgId!)
+        ? InvScope.branches(req, db, req.orgId!)
         : [branch(req, asked)];
     final includeCovered = req.query['include_covered'] == 'true';
     final groups = <MockRow>[];

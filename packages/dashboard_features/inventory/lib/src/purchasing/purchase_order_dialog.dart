@@ -855,11 +855,11 @@ class _LineBox extends ConsumerWidget {
         ? const <String>[]
         : rules.unitsOf(base: ing.unit);
     // The item's pack (a Reorder draft is ordered in packs) is a unit too.
-    final units = [
+    final units = <String>{
       ...baseUnits,
       for (final u in [ing?.packUnit, line.purchaseUnit])
         if (u != null && u.isNotEmpty && !baseUnits.contains(u)) u,
-    ].toSet().toList();
+    }.toList();
     final unitCost = unitCostFromTotal(
       linePiastres,
       parseInputNumber(line.qty),

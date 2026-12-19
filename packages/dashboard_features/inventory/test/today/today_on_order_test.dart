@@ -2,7 +2,6 @@
 // order, and "Create PO" prefills the netted suggestion (nothing when open
 // orders or transfers on the way cover it).
 import 'package:dashboard_api/mock.dart';
-import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_inventory/src/area_seed.dart';
 import 'package:dashboard_inventory/src/purchasing/purchase_order_dialog.dart';
 import 'package:flutter_test/flutter_test.dart';
