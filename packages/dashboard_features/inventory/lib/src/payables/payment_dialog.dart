@@ -340,6 +340,16 @@ class _PaymentDialogState extends ConsumerState<PaymentDialog> {
                 }
               }),
             ),
+          // A branch-scoped person cannot list central bills; posting still
+          // sets the money against the oldest due bills of all.
+          if (sid != null &&
+              _edits.isEmpty &&
+              !isOrgWide(ref.watch(authzProvider)))
+            Text(
+              t('payables.pay.hiddenCentral'),
+              key: const ValueKey('pay-hidden-central'),
+              style: DashType.small.copyWith(color: c.textSecondary),
+            ),
           DialogRefusal(_refusal),
           if (!posts)
             Text(
