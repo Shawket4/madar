@@ -175,6 +175,8 @@ pub mod tap;
 pub mod teller_pick;
 #[cfg(test)]
 mod testkit;
+#[cfg(test)]
+mod till_close_report_tests;
 /// Waiter open tickets — fire-now-pay-later dine-in tickets via the outbox.
 pub mod tickets;
 /// Shift lifecycle — open/current via the outbox (PLAN §7.4).
@@ -9184,6 +9186,40 @@ impl MadarCore {
             &self.current_locale(),
             self.corrected_now(),
         )
+    }
+
+    /// What the till shows after a close: `"show"` (the Z report, as always) or
+    /// `"hide"` (only "Till closed" and the teller's own count). The person who
+    /// closes decides: the signed-in person's own `teller` row value, else the
+    /// branch's effective rule, else `"show"`. So a manager force-closing someone
+    /// else's till gets the manager's rule. Any other value counts as absent, and
+    /// it never errors (no session reads as `"show"`; an old backend sends no key).
+    pub fn till_close_report(&self) -> String {
+        const SHOW: &str = "show";
+        let known = |v: Option<&serde_json::Value>| {
+            v.and_then(|x| x.as_str())
+                .filter(|s| matches!(*s, "show" | "hide"))
+                .map(str::to_string)
+        };
+        let (user, branch) = {
+            let g = self.session.read().unwrap_or_else(|e| e.into_inner());
+            match g.as_ref() {
+                Some(s) => (s.snapshot.user_id.clone(), s.snapshot.branch_id.clone()),
+                None => return SHOW.into(),
+            }
+        };
+        let Some(branch) = branch else {
+            return SHOW.into();
+        };
+        let own = sync_pull::rows_of_type(&self.store, &branch, "teller")
+            .into_iter()
+            .find(|v| v.get("id").and_then(|x| x.as_str()) == Some(user.as_str()))
+            .and_then(|row| known(row.get("till_close_report")));
+        own.or_else(|| {
+            sync_pull::branch_setting(&self.store, &branch, branch_reads::F_TILL_CLOSE_REPORT.0)
+                .and_then(|v| known(Some(&v)))
+        })
+        .unwrap_or_else(|| SHOW.into())
     }
 
     /// THE money string in the current language (`EGP 1,234.50` / `<LRI>1,234.50<PDI> ج.م`,
