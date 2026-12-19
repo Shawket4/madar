@@ -623,4 +623,17 @@ void main() {
     expect(find.byKey(const ValueKey('access-roles-save')), findsNothing);
     await h.flushTimers();
   });
+
+  testWidgets('the person sheet shows the permission search field', (
+    tester,
+  ) async {
+    await _open(tester);
+    expect(
+      find.descendant(
+        of: _sheet,
+        matching: find.byKey(const ValueKey('permission-search')),
+      ),
+      findsOneWidget,
+    );
+  });
 }

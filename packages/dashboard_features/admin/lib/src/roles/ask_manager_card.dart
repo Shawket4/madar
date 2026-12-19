@@ -12,7 +12,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../shared/capability_catalog.dart' show approvalCapabilities;
+import '../shared/capability_groups.dart' show PermissionSearchField;
 import '../shared/org_errors.dart' show orgErrorWords;
+import '../shared/permission_search.dart';
 import 'roles_data.dart';
 
 class AskManagerCard extends ConsumerStatefulWidget {
@@ -25,6 +27,7 @@ class AskManagerCard extends ConsumerStatefulWidget {
 class _AskManagerCardState extends ConsumerState<AskManagerCard> {
   /// The capability whose change is in flight.
   String? _busy;
+  String _query = '';
 
   Future<void> _change(String capability, bool ask) async {
     if (_busy == capability) return;
@@ -58,8 +61,13 @@ class _AskManagerCardState extends ConsumerState<AskManagerCard> {
 
   @override
   Widget build(BuildContext context) {
-    final caps = approvalCapabilities();
-    if (caps.isEmpty) return const SizedBox.shrink();
+    final all = approvalCapabilities();
+    if (all.isEmpty) return const SizedBox.shrink();
+    final words = searchWords(_query);
+    final caps = [
+      for (final cap in all)
+        if (capabilityMatchesQuery(cap, words)) cap,
+    ];
     final t = ref.watch(tProvider);
     final lang = ref.watch(localeProvider);
     final c = context.madarColors;
@@ -94,8 +102,43 @@ class _AskManagerCardState extends ConsumerState<AskManagerCard> {
       body = Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (final (i, cap) in caps.indexed) ...[
-            if (i > 0) const MadarHairline(light: true),
+          Padding(
+            padding: const EdgeInsets.all(Space.lg),
+            child: PermissionSearchField(
+              value: _query,
+              onChanged: (v) => setState(() => _query = v),
+            ),
+          ),
+          if (caps.isEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                Space.lg,
+                0,
+                Space.lg,
+                Space.lg,
+              ),
+              child: Text(
+                t('access.searchEmpty', args: {'query': _query}),
+                key: const ValueKey('permission-search-empty'),
+                style: DashType.body.copyWith(color: c.textSecondary),
+              ),
+            )
+          else if (words.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                Space.lg,
+                0,
+                Space.lg,
+                Space.sm,
+              ),
+              child: Text(
+                t('access.searchCount', count: caps.length),
+                key: const ValueKey('permission-search-count'),
+                style: DashType.small.copyWith(color: c.textSecondary),
+              ),
+            ),
+          for (final cap in caps) ...[
+            const MadarHairline(light: true),
             Padding(
               padding: const EdgeInsets.symmetric(
                 horizontal: Space.lg,
