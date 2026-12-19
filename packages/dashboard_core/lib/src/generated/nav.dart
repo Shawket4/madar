@@ -464,6 +464,57 @@ const List<NavGroup> dashNav = <NavGroup>[
     ],
   ),
   NavGroup(
+    labelKey: 'nav.accounting',
+    fallback: 'Accounting',
+    entries: <NavEntry>[
+      NavParent(
+        labelKey: 'nav.accounting',
+        fallback: 'Accounting',
+        icon: 'building.columns',
+        lucide: 'landmark',
+        basePath: '/accounting',
+        children: <NavLeaf>[
+          NavLeaf(
+            to: '/accounting/journal',
+            labelKey: 'nav.accJournal',
+            fallback: 'Journal',
+            icon: 'note.text',
+            lucide: 'book-open',
+            caps: <String>['accounting.read'],
+            module: 'accounting',
+          ),
+          NavLeaf(
+            to: '/accounting/ledger',
+            labelKey: 'nav.accLedger',
+            fallback: 'General ledger',
+            icon: 'doc.text',
+            lucide: 'book-text',
+            caps: <String>['accounting.reports.read'],
+            module: 'accounting',
+          ),
+          NavLeaf(
+            to: '/accounting/statements',
+            labelKey: 'nav.accStatements',
+            fallback: 'Financial statements',
+            icon: 'building.columns',
+            lucide: 'scale',
+            caps: <String>['accounting.reports.read'],
+            module: 'accounting',
+          ),
+          NavLeaf(
+            to: '/accounting/accounts',
+            labelKey: 'nav.accAccounts',
+            fallback: 'Chart of accounts',
+            icon: 'list.bullet.rectangle',
+            lucide: 'list-tree',
+            caps: <String>['accounting.read'],
+            module: 'accounting',
+          ),
+        ],
+      ),
+    ],
+  ),
+  NavGroup(
     labelKey: 'nav.setup',
     fallback: 'Setup',
     entries: <NavEntry>[
@@ -880,6 +931,23 @@ const List<SettingsNavGroup> settingsNav = <SettingsNavGroup>[
     ],
   ),
   SettingsNavGroup(
+    labelKey: 'settings.groupAccounting',
+    fallback: 'Accounting',
+    items: <SettingsNavLeaf>[
+      SettingsNavLeaf(
+        to: '/settings/accounting',
+        labelKey: 'nav.settingsAccounting',
+        fallback: 'Accounting',
+        descKey: 'nav.settingsAccountingDesc',
+        desc: 'Start and lock dates, account mapping and documents not posted.',
+        icon: 'building.columns',
+        lucide: 'landmark',
+        caps: <String>['accounting.settings.edit'],
+        module: 'accounting',
+      ),
+    ],
+  ),
+  SettingsNavGroup(
     labelKey: 'settings.groupSystem',
     fallback: 'System',
     items: <SettingsNavLeaf>[
@@ -918,6 +986,8 @@ const List<(String, String)> extraModuleRoutes = <(String, String)>[
   ('/inventory/payables', 'payables'),
   ('/reports/purchasing', 'payables'),
   ('/settings/purchasing', 'payables'),
+  ('/accounting', 'accounting'),
+  ('/settings/accounting', 'accounting'),
   ('/menu', 'pos'),
   ('/delivery', 'pos'),
   ('/kitchen', 'pos'),
@@ -950,6 +1020,11 @@ const List<LegacyRedirect> legacyRedirects = <LegacyRedirect>[
     from: '/access',
     to: '/access/users',
     source: '_app/access/index.tsx',
+  ),
+  LegacyRedirect(
+    from: '/accounting',
+    to: '/accounting/journal',
+    source: '_app/accounting/index.tsx',
   ),
   LegacyRedirect(
     from: '/analytics',

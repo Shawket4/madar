@@ -2608,6 +2608,24 @@
    "no_card": 7,
    "opted_out": 7
   },
+  "create_account": {
+   "balance": 7,
+   "code": "text",
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "is_active": true,
+   "mapped_roles": [
+    "text"
+   ],
+   "name": "text",
+   "name_ar": "text",
+   "name_en": "text",
+   "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "parent_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "subtype": "cash",
+   "template_key": "text",
+   "type": "asset",
+   "used": true
+  },
   "create_adjustment": {
    "amount_piastres": 7,
    "created_at": "2026-10-08T07:00:00.000Z",
@@ -3366,6 +3384,51 @@
    "slug": "text",
    "sort_order": 7,
    "updated_at": "2026-10-08T07:00:00.000Z"
+  },
+  "create_journal_entry": {
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "branch_name": "text",
+   "created_at": "2026-10-08T07:00:00.000Z",
+   "created_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "created_by_name": "text",
+   "date": "2026-10-08",
+   "event_date": "2026-10-08",
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "kind": "original",
+   "lines": [
+    {
+     "account_code": "text",
+     "account_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "account_name": "text",
+     "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "branch_name": "text",
+     "credit": 7,
+     "debit": 7,
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "label": "text",
+     "position": 7,
+     "role": "tender",
+     "supplier_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "supplier_name": "text"
+    }
+   ],
+   "memo": "text",
+   "number": 7,
+   "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "posted_at": "2026-10-08T07:00:00.000Z",
+   "posted_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "posted_by_name": "text",
+   "ref": "text",
+   "reversed_by_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "reversed_by_ref": "text",
+   "reverses_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "reverses_ref": "text",
+   "source_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "source_ref": "text",
+   "source_type": "pos_day",
+   "source_version": 7,
+   "status": "draft",
+   "total": 7
   },
   "create_loyalty_broadcast": {
    "apple": 7,
@@ -5791,6 +5854,38 @@
     }
    ]
   },
+  "export_general_ledger": [
+   {
+    "account_code": "text",
+    "account_name": "text",
+    "balance": 7,
+    "branch_name": "text",
+    "credit": 7,
+    "date": "2026-10-08",
+    "debit": 7,
+    "entry_ref": "text",
+    "label": "text",
+    "source_ref": "text",
+    "supplier_name": "text"
+   }
+  ],
+  "export_journal": [
+   {
+    "account_code": "text",
+    "account_name": "text",
+    "branch_name": "text",
+    "credit": 7,
+    "date": "2026-10-08",
+    "debit": 7,
+    "entry_ref": "text",
+    "kind": "original",
+    "label": "text",
+    "memo": "text",
+    "source_ref": "text",
+    "source_type": "pos_day",
+    "supplier_name": "text"
+   }
+  ],
   "export_orders": {
    "data": [
     {
@@ -6194,6 +6289,32 @@
     "worked_days": 1.5
    }
   ],
+  "get_account_mapping": {
+   "rows": [
+    {
+     "account_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "allowed": [],
+     "default_account_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "ref": "text",
+     "ref_label": "text",
+     "required": true,
+     "role": "tender"
+    }
+   ]
+  },
+  "get_accounting_settings": {
+   "entries_count": 7,
+   "fiscal_year_start_month": 7,
+   "last_error": "text",
+   "last_run_at": "2026-10-08T07:00:00.000Z",
+   "lock_date": "2026-10-08",
+   "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "posted_through": "2026-10-08",
+   "set_up": true,
+   "start_date": "2026-10-08",
+   "template": "text",
+   "unposted_count": 7
+  },
   "get_attendance_settings": {
    "absence_deduction_days": 1.5,
    "advance_cap_percent": 1.5,
@@ -7186,6 +7307,51 @@
     ]
    },
    "status": "text"
+  },
+  "get_journal_entry": {
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "branch_name": "text",
+   "created_at": "2026-10-08T07:00:00.000Z",
+   "created_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "created_by_name": "text",
+   "date": "2026-10-08",
+   "event_date": "2026-10-08",
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "kind": "original",
+   "lines": [
+    {
+     "account_code": "text",
+     "account_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "account_name": "text",
+     "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "branch_name": "text",
+     "credit": 7,
+     "debit": 7,
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "label": "text",
+     "position": 7,
+     "role": "tender",
+     "supplier_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "supplier_name": "text"
+    }
+   ],
+   "memo": "text",
+   "number": 7,
+   "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "posted_at": "2026-10-08T07:00:00.000Z",
+   "posted_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "posted_by_name": "text",
+   "ref": "text",
+   "reversed_by_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "reversed_by_ref": "text",
+   "reverses_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "reverses_ref": "text",
+   "source_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "source_ref": "text",
+   "source_type": "pos_day",
+   "source_version": 7,
+   "status": "draft",
+   "total": 7
   },
   "get_links_page": {
    "branches": [
@@ -9897,6 +10063,26 @@
     "user_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
    }
   ],
+  "list_accounts": [
+   {
+    "balance": 7,
+    "code": "text",
+    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "is_active": true,
+    "mapped_roles": [
+     "text"
+    ],
+    "name": "text",
+    "name_ar": "text",
+    "name_en": "text",
+    "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "parent_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "subtype": "cash",
+    "template_key": "text",
+    "type": "asset",
+    "used": true
+   }
+  ],
   "list_addon_catalog": {
    "data": [
     {
@@ -11147,6 +11333,40 @@
     "updated_at": "2026-10-08T07:00:00.000Z"
    }
   ],
+  "list_journal_entries": {
+   "items": [
+    {
+     "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "branch_name": "text",
+     "created_at": "2026-10-08T07:00:00.000Z",
+     "created_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "created_by_name": "text",
+     "date": "2026-10-08",
+     "event_date": "2026-10-08",
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "kind": "original",
+     "lines": [],
+     "memo": "text",
+     "number": 7,
+     "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "posted_at": "2026-10-08T07:00:00.000Z",
+     "posted_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "posted_by_name": "text",
+     "ref": "text",
+     "reversed_by_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "reversed_by_ref": "text",
+     "reverses_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "reverses_ref": "text",
+     "source_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "source_ref": "text",
+     "source_type": "pos_day",
+     "source_version": 7,
+     "status": "draft",
+     "total": 7
+    }
+   ],
+   "total": 7
+  },
   "list_loyalty_broadcasts": {
    "items": [
     {
@@ -12770,6 +12990,23 @@
     "source_kind": "branch",
     "status": "requested",
     "value": 7
+   }
+  ],
+  "list_unposted_documents": [
+   {
+    "attempts": 7,
+    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "branch_name": "text",
+    "business_date": "2026-10-08",
+    "first_seen_at": "2026-10-08T07:00:00.000Z",
+    "last_checked_at": "2026-10-08T07:00:00.000Z",
+    "reason_code": "text",
+    "reason_vars": {
+     "a": 1
+    },
+    "source_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "source_ref": "text",
+    "source_type": "pos_day"
    }
   ],
   "list_user_branches": [
@@ -15314,6 +15551,51 @@
    ],
    "inside": true
   },
+  "post_journal_entry": {
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "branch_name": "text",
+   "created_at": "2026-10-08T07:00:00.000Z",
+   "created_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "created_by_name": "text",
+   "date": "2026-10-08",
+   "event_date": "2026-10-08",
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "kind": "original",
+   "lines": [
+    {
+     "account_code": "text",
+     "account_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "account_name": "text",
+     "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "branch_name": "text",
+     "credit": 7,
+     "debit": 7,
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "label": "text",
+     "position": 7,
+     "role": "tender",
+     "supplier_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "supplier_name": "text"
+    }
+   ],
+   "memo": "text",
+   "number": 7,
+   "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "posted_at": "2026-10-08T07:00:00.000Z",
+   "posted_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "posted_by_name": "text",
+   "ref": "text",
+   "reversed_by_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "reversed_by_ref": "text",
+   "reverses_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "reverses_ref": "text",
+   "source_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "source_ref": "text",
+   "source_type": "pos_day",
+   "source_version": 7,
+   "status": "draft",
+   "total": 7
+  },
   "post_open_shift": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "claimed_at": "2026-10-08T07:00:00.000Z",
@@ -16530,6 +16812,32 @@
    "work_shift_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "work_shift_name": "text",
    "worked_minutes": 7
+  },
+  "put_account_mapping": {
+   "rows": [
+    {
+     "account_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "allowed": [],
+     "default_account_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "ref": "text",
+     "ref_label": "text",
+     "required": true,
+     "role": "tender"
+    }
+   ]
+  },
+  "put_accounting_settings": {
+   "entries_count": 7,
+   "fiscal_year_start_month": 7,
+   "last_error": "text",
+   "last_run_at": "2026-10-08T07:00:00.000Z",
+   "lock_date": "2026-10-08",
+   "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "posted_through": "2026-10-08",
+   "set_up": true,
+   "start_date": "2026-10-08",
+   "template": "text",
+   "unposted_count": 7
   },
   "put_active_till": {
    "addons": [
@@ -18604,6 +18912,85 @@
     "warehouse_on_hand": 1.5
    }
   ],
+  "report_balance_sheet": {
+   "as_of": "2026-10-08",
+   "assets": [
+    {
+     "account_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "amount": 7,
+     "code": "text",
+     "name": "text"
+    }
+   ],
+   "balanced": true,
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "current_year_earnings": 7,
+   "equity": [
+    {
+     "account_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "amount": 7,
+     "code": "text",
+     "name": "text"
+    }
+   ],
+   "liabilities": [
+    {
+     "account_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "amount": 7,
+     "code": "text",
+     "name": "text"
+    }
+   ],
+   "posted_through": "2026-10-08",
+   "prior_years_earnings": 7,
+   "total_assets": 7,
+   "total_equity": 7,
+   "total_liabilities": 7,
+   "total_liabilities_and_equity": 7
+  },
+  "report_general_ledger": {
+   "account": {
+    "balance": 7,
+    "code": "text",
+    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "is_active": true,
+    "mapped_roles": [
+     "text"
+    ],
+    "name": "text",
+    "name_ar": "text",
+    "name_en": "text",
+    "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "parent_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "subtype": "cash",
+    "template_key": "text",
+    "type": "asset",
+    "used": true
+   },
+   "closing_balance": 7,
+   "from": "2026-10-08",
+   "lines": [
+    {
+     "balance": 7,
+     "branch_name": "text",
+     "credit": 7,
+     "date": "2026-10-08",
+     "debit": 7,
+     "entry_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "entry_ref": "text",
+     "kind": "original",
+     "label": "text",
+     "memo": "text",
+     "source_ref": "text",
+     "source_type": "pos_day",
+     "supplier_name": "text"
+    }
+   ],
+   "opening_balance": 7,
+   "to": "2026-10-08",
+   "total_credit": 7,
+   "total_debit": 7
+  },
   "report_input_vat": [
    {
     "bills": 7,
@@ -18688,6 +19075,36 @@
     "variance": 7
    }
   ],
+  "report_profit_loss": {
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "branches": [
+    {
+     "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "branch_name": "text"
+    }
+   ],
+   "compare_from": "2026-10-08",
+   "compare_gross_profit": 7,
+   "compare_net_profit": 7,
+   "compare_net_sales": 7,
+   "compare_operating_profit": 7,
+   "compare_to": "2026-10-08",
+   "from": "2026-10-08",
+   "gross_profit": 7,
+   "net_profit": 7,
+   "net_sales": 7,
+   "operating_profit": 7,
+   "posted_through": "2026-10-08",
+   "sections": [
+    {
+     "compare_total": 7,
+     "key": "revenue",
+     "rows": [],
+     "total": 7
+    }
+   ],
+   "to": "2026-10-08"
+  },
   "report_purchases": [
    {
     "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -18719,6 +19136,51 @@
     "supplier_name": "text"
    }
   ],
+  "report_trial_balance": {
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "from": "2026-10-08",
+   "posted_through": "2026-10-08",
+   "rows": [
+    {
+     "account_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "closing_credit": 7,
+     "closing_debit": 7,
+     "code": "text",
+     "name": "text",
+     "opening_credit": 7,
+     "opening_debit": 7,
+     "period_credit": 7,
+     "period_debit": 7,
+     "subtype": "cash",
+     "type": "asset"
+    }
+   ],
+   "to": "2026-10-08",
+   "totals": {
+    "closing_credit": 7,
+    "closing_debit": 7,
+    "opening_credit": 7,
+    "opening_debit": 7,
+    "period_credit": 7,
+    "period_debit": 7
+   }
+  },
+  "report_vat_summary": {
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "from": "2026-10-08",
+   "input_vat": 7,
+   "months": [
+    {
+     "input_vat": 7,
+     "month": "text",
+     "net_due": 7,
+     "output_vat": 7
+    }
+   ],
+   "net_due": 7,
+   "output_vat": 7,
+   "to": "2026-10-08"
+  },
   "repricing": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "skus_considered": 7,
@@ -18847,6 +19309,51 @@
    "unit": "text",
    "unit_cost": 1.5,
    "value": 7
+  },
+  "reverse_journal_entry": {
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "branch_name": "text",
+   "created_at": "2026-10-08T07:00:00.000Z",
+   "created_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "created_by_name": "text",
+   "date": "2026-10-08",
+   "event_date": "2026-10-08",
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "kind": "original",
+   "lines": [
+    {
+     "account_code": "text",
+     "account_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "account_name": "text",
+     "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "branch_name": "text",
+     "credit": 7,
+     "debit": 7,
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "label": "text",
+     "position": 7,
+     "role": "tender",
+     "supplier_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "supplier_name": "text"
+    }
+   ],
+   "memo": "text",
+   "number": 7,
+   "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "posted_at": "2026-10-08T07:00:00.000Z",
+   "posted_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "posted_by_name": "text",
+   "ref": "text",
+   "reversed_by_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "reversed_by_ref": "text",
+   "reverses_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "reverses_ref": "text",
+   "source_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "source_ref": "text",
+   "source_type": "pos_day",
+   "source_version": 7,
+   "status": "draft",
+   "total": 7
   },
   "reverse_supplier_doc": {
    "counter": {
@@ -19229,6 +19736,12 @@
    "revoked_at": "2026-10-08T07:00:00.000Z",
    "secret": "text",
    "username": "text"
+  },
+  "run_accounting_poster": {
+   "entries_posted": 7,
+   "through": "2026-10-08",
+   "took_ms": 7,
+   "unposted": 7
   },
   "run_metrics_query": {
    "results": {
@@ -20723,6 +21236,24 @@
    "waive_reason": "text",
    "waived_at": "2026-10-08T07:00:00.000Z"
   },
+  "update_account": {
+   "balance": 7,
+   "code": "text",
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "is_active": true,
+   "mapped_roles": [
+    "text"
+   ],
+   "name": "text",
+   "name_ar": "text",
+   "name_en": "text",
+   "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "parent_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "subtype": "cash",
+   "template_key": "text",
+   "type": "asset",
+   "used": true
+  },
   "update_booking": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "cancel_reason": "text",
@@ -21120,6 +21651,51 @@
    "transfer_partial_receive": true,
    "transfer_pricing": "cost",
    "transfer_rule": "open"
+  },
+  "update_journal_entry": {
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "branch_name": "text",
+   "created_at": "2026-10-08T07:00:00.000Z",
+   "created_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "created_by_name": "text",
+   "date": "2026-10-08",
+   "event_date": "2026-10-08",
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "kind": "original",
+   "lines": [
+    {
+     "account_code": "text",
+     "account_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "account_name": "text",
+     "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "branch_name": "text",
+     "credit": 7,
+     "debit": 7,
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "label": "text",
+     "position": 7,
+     "role": "tender",
+     "supplier_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "supplier_name": "text"
+    }
+   ],
+   "memo": "text",
+   "number": 7,
+   "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "posted_at": "2026-10-08T07:00:00.000Z",
+   "posted_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "posted_by_name": "text",
+   "ref": "text",
+   "reversed_by_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "reversed_by_ref": "text",
+   "reverses_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "reverses_ref": "text",
+   "source_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "source_ref": "text",
+   "source_type": "pos_day",
+   "source_version": 7,
+   "status": "draft",
+   "total": 7
   },
   "update_loyalty_tap_stand": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -22464,6 +23040,51 @@
    "channel": "text",
    "mode": "text"
   },
+  "Account": {
+   "balance": 7,
+   "code": "text",
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "is_active": true,
+   "mapped_roles": [
+    "text"
+   ],
+   "name": "text",
+   "name_ar": "text",
+   "name_en": "text",
+   "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "parent_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "subtype": "cash",
+   "template_key": "text",
+   "type": "asset",
+   "used": true
+  },
+  "AccountMapping": {
+   "rows": [
+    {
+     "account_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "allowed": [],
+     "default_account_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "ref": "text",
+     "ref_label": "text",
+     "required": true,
+     "role": "tender"
+    }
+   ]
+  },
+  "AccountType": "asset",
+  "AccountingSettings": {
+   "entries_count": 7,
+   "fiscal_year_start_month": 7,
+   "last_error": "text",
+   "last_run_at": "2026-10-08T07:00:00.000Z",
+   "lock_date": "2026-10-08",
+   "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "posted_through": "2026-10-08",
+   "set_up": true,
+   "start_date": "2026-10-08",
+   "template": "text",
+   "unposted_count": 7
+  },
   "ActivateDeviceRequest": {
    "app_version": "text",
    "code": "text",
@@ -23452,6 +24073,42 @@
     }
    ]
   },
+  "BalanceSheet": {
+   "as_of": "2026-10-08",
+   "assets": [
+    {
+     "account_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "amount": 7,
+     "code": "text",
+     "name": "text"
+    }
+   ],
+   "balanced": true,
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "current_year_earnings": 7,
+   "equity": [
+    {
+     "account_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "amount": 7,
+     "code": "text",
+     "name": "text"
+    }
+   ],
+   "liabilities": [
+    {
+     "account_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "amount": 7,
+     "code": "text",
+     "name": "text"
+    }
+   ],
+   "posted_through": "2026-10-08",
+   "prior_years_earnings": 7,
+   "total_assets": 7,
+   "total_equity": 7,
+   "total_liabilities": 7,
+   "total_liabilities_and_equity": 7
+  },
   "BillControl": "received",
   "BillFromOrders": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -24140,6 +24797,12 @@
    },
    "sent_last_24h": 7,
    "total": 7
+  },
+  "BsRow": {
+   "account_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "amount": 7,
+   "code": "text",
+   "name": "text"
   },
   "BulkArchived": {
    "categories": 7,
@@ -26338,6 +27001,13 @@
    "orders_per_staff": 7,
    "source": "text"
   },
+  "CreateAccount": {
+   "code": "text",
+   "name_ar": "text",
+   "name_en": "text",
+   "parent_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "subtype": "cash"
+  },
   "CreateActivationCodeRequest": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "kind": "pos",
@@ -26661,6 +27331,23 @@
    "name": "text",
    "slug": "text",
    "sort_order": 7
+  },
+  "CreateJournalEntry": {
+   "client_ref": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "date": "2026-10-08",
+   "kind": "original",
+   "lines": [
+    {
+     "account_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "credit": 7,
+     "debit": 7,
+     "label": "text",
+     "supplier_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+    }
+   ],
+   "memo": "text",
+   "post": true
   },
   "CreateMarketingLinkRequest": {
    "custom_slug": "text",
@@ -28698,6 +29385,8 @@
    "user_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
   },
   "EmptyStyle": "outline",
+  "EntryKind": "original",
+  "EntryStatus": "draft",
   "ErrorBody": {
    "code": "text",
    "error": "text",
@@ -29521,6 +30210,64 @@
   "FulfillTransferRequest": {
    "table_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
   },
+  "GeneralLedger": {
+   "account": {
+    "balance": 7,
+    "code": "text",
+    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "is_active": true,
+    "mapped_roles": [
+     "text"
+    ],
+    "name": "text",
+    "name_ar": "text",
+    "name_en": "text",
+    "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "parent_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "subtype": "cash",
+    "template_key": "text",
+    "type": "asset",
+    "used": true
+   },
+   "closing_balance": 7,
+   "from": "2026-10-08",
+   "lines": [
+    {
+     "balance": 7,
+     "branch_name": "text",
+     "credit": 7,
+     "date": "2026-10-08",
+     "debit": 7,
+     "entry_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "entry_ref": "text",
+     "kind": "original",
+     "label": "text",
+     "memo": "text",
+     "source_ref": "text",
+     "source_type": "pos_day",
+     "supplier_name": "text"
+    }
+   ],
+   "opening_balance": 7,
+   "to": "2026-10-08",
+   "total_credit": 7,
+   "total_debit": 7
+  },
+  "GeneralLedgerLine": {
+   "balance": 7,
+   "branch_name": "text",
+   "credit": 7,
+   "date": "2026-10-08",
+   "debit": 7,
+   "entry_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "entry_ref": "text",
+   "kind": "original",
+   "label": "text",
+   "memo": "text",
+   "source_ref": "text",
+   "source_type": "pos_day",
+   "supplier_name": "text"
+  },
   "GoodsReceipt": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "delivery_note_ref": "text",
@@ -30211,6 +30958,123 @@
    ],
    "verify_required": true
   },
+  "JournalEntry": {
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "branch_name": "text",
+   "created_at": "2026-10-08T07:00:00.000Z",
+   "created_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "created_by_name": "text",
+   "date": "2026-10-08",
+   "event_date": "2026-10-08",
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "kind": "original",
+   "lines": [
+    {
+     "account_code": "text",
+     "account_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "account_name": "text",
+     "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "branch_name": "text",
+     "credit": 7,
+     "debit": 7,
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "label": "text",
+     "position": 7,
+     "role": "tender",
+     "supplier_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "supplier_name": "text"
+    }
+   ],
+   "memo": "text",
+   "number": 7,
+   "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "posted_at": "2026-10-08T07:00:00.000Z",
+   "posted_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "posted_by_name": "text",
+   "ref": "text",
+   "reversed_by_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "reversed_by_ref": "text",
+   "reverses_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "reverses_ref": "text",
+   "source_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "source_ref": "text",
+   "source_type": "pos_day",
+   "source_version": 7,
+   "status": "draft",
+   "total": 7
+  },
+  "JournalEntryPage": {
+   "items": [
+    {
+     "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "branch_name": "text",
+     "created_at": "2026-10-08T07:00:00.000Z",
+     "created_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "created_by_name": "text",
+     "date": "2026-10-08",
+     "event_date": "2026-10-08",
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "kind": "original",
+     "lines": [],
+     "memo": "text",
+     "number": 7,
+     "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "posted_at": "2026-10-08T07:00:00.000Z",
+     "posted_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "posted_by_name": "text",
+     "ref": "text",
+     "reversed_by_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "reversed_by_ref": "text",
+     "reverses_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "reverses_ref": "text",
+     "source_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "source_ref": "text",
+     "source_type": "pos_day",
+     "source_version": 7,
+     "status": "draft",
+     "total": 7
+    }
+   ],
+   "total": 7
+  },
+  "JournalExportRow": {
+   "account_code": "text",
+   "account_name": "text",
+   "branch_name": "text",
+   "credit": 7,
+   "date": "2026-10-08",
+   "debit": 7,
+   "entry_ref": "text",
+   "kind": "original",
+   "label": "text",
+   "memo": "text",
+   "source_ref": "text",
+   "source_type": "pos_day",
+   "supplier_name": "text"
+  },
+  "JournalLine": {
+   "account_code": "text",
+   "account_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "account_name": "text",
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "branch_name": "text",
+   "credit": 7,
+   "debit": 7,
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "label": "text",
+   "position": 7,
+   "role": "tender",
+   "supplier_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "supplier_name": "text"
+  },
+  "JournalLineInput": {
+   "account_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "credit": 7,
+   "debit": 7,
+   "label": "text",
+   "supplier_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+  },
   "KitchenChitPrint": "auto_after_receipt",
   "KitchenComboTag": {
    "line_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -30363,6 +31227,19 @@
    "reward_name": "text",
    "source": "text",
    "track": 7
+  },
+  "LedgerExportRow": {
+   "account_code": "text",
+   "account_name": "text",
+   "balance": 7,
+   "branch_name": "text",
+   "credit": 7,
+   "date": "2026-10-08",
+   "debit": 7,
+   "entry_ref": "text",
+   "label": "text",
+   "source_ref": "text",
+   "supplier_name": "text"
   },
   "LedgerKind": "bill",
   "LedgerRow": {
@@ -30741,6 +31618,17 @@
    "reason": "text",
    "status": "text",
    "work_shift_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+  },
+  "MappingRow": {
+   "account_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "allowed": [
+    "cash"
+   ],
+   "default_account_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "ref": "text",
+   "ref_label": "text",
+   "required": true,
+   "role": "tender"
   },
   "MarginLedgerReport": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -34281,6 +35169,45 @@
    ],
    "inside": true
   },
+  "PlBranch": {
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "branch_name": "text"
+  },
+  "PlBranchAmount": {
+   "amount": 7,
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "branch_name": "text"
+  },
+  "PlRow": {
+   "account_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "amount": 7,
+   "by_branch": [
+    {
+     "amount": 7,
+     "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "branch_name": "text"
+    }
+   ],
+   "code": "text",
+   "compare_amount": 7,
+   "name": "text"
+  },
+  "PlSection": {
+   "compare_total": 7,
+   "key": "revenue",
+   "rows": [
+    {
+     "account_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "amount": 7,
+     "by_branch": [],
+     "code": "text",
+     "compare_amount": 7,
+     "name": "text"
+    }
+   ],
+   "total": 7
+  },
+  "PlSectionKey": "revenue",
   "Place": {
    "label": "text",
    "lat": 1.5,
@@ -34531,6 +35458,12 @@
   "PostDocRequest": {
    "approve": true
   },
+  "PostJournalEntry": {},
+  "PostNowRequest": {
+   "source_ids": [
+    "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+   ]
+  },
   "PostOpenShift": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "on_date": "2026-10-08",
@@ -34540,6 +35473,12 @@
    "method": "till_cash",
    "paid_on": "2026-10-08",
    "reference": "text"
+  },
+  "PosterRunResult": {
+   "entries_posted": 7,
+   "through": "2026-10-08",
+   "took_ms": 7,
+   "unposted": 7
   },
   "PpvRow": {
    "bill_unit_price": 1.5,
@@ -35332,6 +36271,36 @@
    "qty": 1.5
   },
   "ProductionWarningCode": "INPUT_SHORT",
+  "ProfitLoss": {
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "branches": [
+    {
+     "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "branch_name": "text"
+    }
+   ],
+   "compare_from": "2026-10-08",
+   "compare_gross_profit": 7,
+   "compare_net_profit": 7,
+   "compare_net_sales": 7,
+   "compare_operating_profit": 7,
+   "compare_to": "2026-10-08",
+   "from": "2026-10-08",
+   "gross_profit": 7,
+   "net_profit": 7,
+   "net_sales": 7,
+   "operating_profit": 7,
+   "posted_through": "2026-10-08",
+   "sections": [
+    {
+     "compare_total": 7,
+     "key": "revenue",
+     "rows": [],
+     "total": 7
+    }
+   ],
+   "to": "2026-10-08"
+  },
   "ProvisionBranch": {
    "address": "text",
    "name": "text",
@@ -36100,6 +37069,15 @@
    "locale": "text",
    "token": "text"
   },
+  "PutAccountMapping": {
+   "rows": [
+    {
+     "account_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "ref": "text",
+     "role": "tender"
+    }
+   ]
+  },
   "PutAllocations": {
    "allocations": [
     {
@@ -36270,6 +37248,11 @@
      "recipe": []
     }
    ]
+  },
+  "PutMappingRow": {
+   "account_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "ref": "text",
+   "role": "tender"
   },
   "PutModifierGroupsRequest": {
    "groups": [
@@ -37615,6 +38598,10 @@
     "vat": 7
    }
   },
+  "ReverseJournalEntry": {
+   "date": "2026-10-08",
+   "reason": "text"
+  },
   "ReverseRequest": {
    "date": "2026-10-08",
    "reason": "text"
@@ -37701,6 +38688,7 @@
    "stamp_unit": "text",
    "to": "2026-10-08"
   },
+  "Role": "tender",
   "RolePermission": {
    "action": "text",
    "granted": true,
@@ -38875,6 +39863,7 @@
    "dir": "asc",
    "measure": "text"
   },
+  "SourceType": "pos_day",
   "SpotViewApproval": {
    "approver_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "capability": "text",
@@ -39599,6 +40588,7 @@
   "SubmitPurchaseOrderRequest": {
    "cancel_alternatives_note": "text"
   },
+  "Subtype": "cash",
   "Suggestion": {
    "by_default": true,
    "confidence": 7,
@@ -41173,9 +42163,74 @@
     "n": 7
    }
   },
+  "TrialBalance": {
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "from": "2026-10-08",
+   "posted_through": "2026-10-08",
+   "rows": [
+    {
+     "account_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "closing_credit": 7,
+     "closing_debit": 7,
+     "code": "text",
+     "name": "text",
+     "opening_credit": 7,
+     "opening_debit": 7,
+     "period_credit": 7,
+     "period_debit": 7,
+     "subtype": "cash",
+     "type": "asset"
+    }
+   ],
+   "to": "2026-10-08",
+   "totals": {
+    "closing_credit": 7,
+    "closing_debit": 7,
+    "opening_credit": 7,
+    "opening_debit": 7,
+    "period_credit": 7,
+    "period_debit": 7
+   }
+  },
+  "TrialBalanceRow": {
+   "account_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "closing_credit": 7,
+   "closing_debit": 7,
+   "code": "text",
+   "name": "text",
+   "opening_credit": 7,
+   "opening_debit": 7,
+   "period_credit": 7,
+   "period_debit": 7,
+   "subtype": "cash",
+   "type": "asset"
+  },
+  "TrialBalanceTotals": {
+   "closing_credit": 7,
+   "closing_debit": 7,
+   "opening_credit": 7,
+   "opening_debit": 7,
+   "period_credit": 7,
+   "period_debit": 7
+  },
   "TypeChecksum": {
    "checksum": "text",
    "count": 7
+  },
+  "UnpostedDocument": {
+   "attempts": 7,
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "branch_name": "text",
+   "business_date": "2026-10-08",
+   "first_seen_at": "2026-10-08T07:00:00.000Z",
+   "last_checked_at": "2026-10-08T07:00:00.000Z",
+   "reason_code": "text",
+   "reason_vars": {
+    "a": 1
+   },
+   "source_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "source_ref": "text",
+   "source_type": "pos_day"
   },
   "UnregisterPushDevice": {
    "app": "text",
@@ -41191,6 +42246,19 @@
    "status": "text"
   },
   "Untouched": "sell_start",
+  "UpdateAccount": {
+   "code": "text",
+   "is_active": true,
+   "name_ar": "text",
+   "name_en": "text",
+   "parent_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "subtype": "cash"
+  },
+  "UpdateAccountingSettings": {
+   "fiscal_year_start_month": 7,
+   "lock_date": "2026-10-08",
+   "start_date": "2026-10-08"
+  },
   "UpdateAddonItemRequest": {
    "addon_type": "text",
    "default_price": 7,
@@ -41340,6 +42408,20 @@
    "transfer_partial_receive": true,
    "transfer_pricing": "cost",
    "transfer_rule": "open"
+  },
+  "UpdateJournalEntry": {
+   "date": "2026-10-08",
+   "lines": [
+    {
+     "account_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "credit": 7,
+     "debit": 7,
+     "label": "text",
+     "supplier_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+    }
+   ],
+   "memo": "text"
   },
   "UpdateMenuItemRequest": {
    "base_price": 7,
@@ -41862,6 +42944,28 @@
     "url": "text",
     "width": 7
    }
+  },
+  "VatMonth": {
+   "input_vat": 7,
+   "month": "text",
+   "net_due": 7,
+   "output_vat": 7
+  },
+  "VatSummary": {
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "from": "2026-10-08",
+   "input_vat": 7,
+   "months": [
+    {
+     "input_vat": 7,
+     "month": "text",
+     "net_due": 7,
+     "output_vat": 7
+    }
+   ],
+   "net_due": 7,
+   "output_vat": 7,
+   "to": "2026-10-08"
   },
   "Viz": "auto",
   "VoidOpenTicketRequest": {

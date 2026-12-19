@@ -58,6 +58,2810 @@
         }
       }
     },
+    "/accounting/accounts/{id}": {
+      "delete": {
+        "tags": [
+          "accounting"
+        ],
+        "operationId": "delete_account",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Account ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Account deleted"
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "accounting"
+        ],
+        "operationId": "update_account",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Account ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAccount"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Updated account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Account"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
+    "/accounting/entries/{id}": {
+      "get": {
+        "tags": [
+          "accounting"
+        ],
+        "operationId": "get_journal_entry",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Journal entry ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The entry with its lines",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JournalEntry"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "accounting"
+        ],
+        "operationId": "delete_journal_entry",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Journal entry ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Draft deleted"
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "accounting"
+        ],
+        "operationId": "update_journal_entry",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Journal entry ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateJournalEntry"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Updated draft",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JournalEntry"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
+    "/accounting/entries/{id}/post": {
+      "post": {
+        "tags": [
+          "accounting"
+        ],
+        "operationId": "post_journal_entry",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Journal entry ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PostJournalEntry"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The posted entry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JournalEntry"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
+    "/accounting/entries/{id}/reverse": {
+      "post": {
+        "tags": [
+          "accounting"
+        ],
+        "operationId": "reverse_journal_entry",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Journal entry ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReverseJournalEntry"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The new reversal entry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JournalEntry"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
+    "/accounting/orgs/{org_id}/accounts": {
+      "get": {
+        "tags": [
+          "accounting"
+        ],
+        "operationId": "list_accounts",
+        "parameters": [
+          {
+            "name": "org_id",
+            "in": "path",
+            "description": "Organization ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "include_archived",
+            "in": "query",
+            "description": "Also list archived accounts (default false).",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The chart of accounts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Account"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "accounting"
+        ],
+        "operationId": "create_account",
+        "parameters": [
+          {
+            "name": "org_id",
+            "in": "path",
+            "description": "Organization ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAccount"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Account created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Account"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
+    "/accounting/orgs/{org_id}/entries": {
+      "get": {
+        "tags": [
+          "accounting"
+        ],
+        "operationId": "list_journal_entries",
+        "parameters": [
+          {
+            "name": "org_id",
+            "in": "path",
+            "description": "Organization ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Entries dated on or after this day.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Entries dated on or before this day.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "source_type",
+            "in": "query",
+            "description": "Only this source type.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/SourceType"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "description": "Only this kind.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/EntryKind"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Only this status.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/EntryStatus"
+            }
+          },
+          {
+            "name": "account_id",
+            "in": "query",
+            "description": "Only entries with a line on this account.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "branch_id",
+            "in": "query",
+            "description": "Only this location.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Search the reference, memo and source reference.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Page size (default 50, max 500).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "Rows to skip.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of journal entries (lines empty)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JournalEntryPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "accounting"
+        ],
+        "operationId": "create_journal_entry",
+        "parameters": [
+          {
+            "name": "org_id",
+            "in": "path",
+            "description": "Organization ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateJournalEntry"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Entry created (a replayed `client_ref` answers 200 with the entry)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JournalEntry"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
+    "/accounting/orgs/{org_id}/export/general-ledger": {
+      "get": {
+        "tags": [
+          "accounting"
+        ],
+        "summary": "Every account's ledger lines from `from` to `to` (one account with\n`account_id`), flat, ordered by account code, date, entry number and\nposition, with the running balance per account starting from its opening\nbalance (profit and loss accounts from the fiscal year start). No row cap.\nWith a `branch_id`, org-level lines are excluded.",
+        "operationId": "export_general_ledger",
+        "parameters": [
+          {
+            "name": "org_id",
+            "in": "path",
+            "description": "Organization ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "First day.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Last day.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "branch_id",
+            "in": "query",
+            "description": "Only this location.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "account_id",
+            "in": "query",
+            "description": "Only this account (general-ledger export).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "General ledger rows",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LedgerExportRow"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
+    "/accounting/orgs/{org_id}/export/journal": {
+      "get": {
+        "tags": [
+          "accounting"
+        ],
+        "summary": "Every line of every posted or reversed entry from `from` to `to`, flat,\nordered by date, entry number and line position. No row cap. With a\n`branch_id`, org-level lines are excluded.",
+        "operationId": "export_journal",
+        "parameters": [
+          {
+            "name": "org_id",
+            "in": "path",
+            "description": "Organization ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "First day.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Last day.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "branch_id",
+            "in": "query",
+            "description": "Only this location.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "account_id",
+            "in": "query",
+            "description": "Only this account (general-ledger export).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Journal rows",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/JournalExportRow"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
+    "/accounting/orgs/{org_id}/mapping": {
+      "get": {
+        "tags": [
+          "accounting"
+        ],
+        "operationId": "get_account_mapping",
+        "parameters": [
+          {
+            "name": "org_id",
+            "in": "path",
+            "description": "Organization ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The account mapping",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountMapping"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "accounting"
+        ],
+        "operationId": "put_account_mapping",
+        "parameters": [
+          {
+            "name": "org_id",
+            "in": "path",
+            "description": "Organization ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PutAccountMapping"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The updated mapping",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountMapping"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
+    "/accounting/orgs/{org_id}/post-now": {
+      "post": {
+        "tags": [
+          "accounting"
+        ],
+        "operationId": "run_accounting_poster",
+        "parameters": [
+          {
+            "name": "org_id",
+            "in": "path",
+            "description": "Organization ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PostNowRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "What the run did",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PosterRunResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
+    "/accounting/orgs/{org_id}/reports/balance-sheet": {
+      "get": {
+        "tags": [
+          "accounting"
+        ],
+        "summary": "Balance sheet as of a day: assets, liabilities and equity from the\nbeginning to `as_of`; **current-year earnings** = profit and loss from the\nfiscal year start of `as_of` to `as_of`; **prior years' earnings** = profit\nand loss before that fiscal year start (no closing entry exists, so it is\nshown here instead of in retained earnings). `balanced` = assets =\nliabilities + equity. With a `branch_id`, org-level lines are excluded\n(so a single branch rarely balances: AP and VAT sit at org level).",
+        "operationId": "report_balance_sheet",
+        "parameters": [
+          {
+            "name": "org_id",
+            "in": "path",
+            "description": "Organization ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "as_of",
+            "in": "query",
+            "description": "The day the balance sheet is as of.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "branch_id",
+            "in": "query",
+            "description": "Only this location.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Balance sheet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BalanceSheet"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
+    "/accounting/orgs/{org_id}/reports/general-ledger": {
+      "get": {
+        "tags": [
+          "accounting"
+        ],
+        "summary": "One account's ledger from `from` to `to`: the opening balance (profit and\nloss accounts from the fiscal year start), every line in date and entry\nnumber order with a running balance signed by the account's normal side,\nthe period totals and the closing balance. 404 when the account is not\nthis org's. `branch_id` and `supplier_id` narrow the lines (and the\nopening); with `branch_id`, org-level lines are excluded.",
+        "operationId": "report_general_ledger",
+        "parameters": [
+          {
+            "name": "org_id",
+            "in": "path",
+            "description": "Organization ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "account_id",
+            "in": "query",
+            "description": "The account.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "First day.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Last day.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "branch_id",
+            "in": "query",
+            "description": "Only this location.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "supplier_id",
+            "in": "query",
+            "description": "Only this supplier.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "General ledger",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GeneralLedger"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
+    "/accounting/orgs/{org_id}/reports/profit-loss": {
+      "get": {
+        "tags": [
+          "accounting"
+        ],
+        "summary": "Profit and loss for `from..=to`, optionally against a comparison range\n(`compare_from` and `compare_to` together) and split by branch.",
+        "description": "Sections: revenue (sales less discounts and refunds), cost of sales,\noperating expenses, other income, other expenses. With `by_branch=true`\nevery row carries its per-branch amounts and `branches` lists them; lines\nwith no branch (org-level) appear under the nil-UUID branch \"Unassigned\",\nso the split always sums to the consolidated figure. With a `branch_id`,\norg-level lines are excluded.",
+        "operationId": "report_profit_loss",
+        "parameters": [
+          {
+            "name": "org_id",
+            "in": "path",
+            "description": "Organization ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "First day.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Last day.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "branch_id",
+            "in": "query",
+            "description": "Only this location.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "compare_from",
+            "in": "query",
+            "description": "First day of the comparison period.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "compare_to",
+            "in": "query",
+            "description": "Last day of the comparison period.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "by_branch",
+            "in": "query",
+            "description": "Split every row by location.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Profit and loss",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfitLoss"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
+    "/accounting/orgs/{org_id}/reports/trial-balance": {
+      "get": {
+        "tags": [
+          "accounting"
+        ],
+        "summary": "Trial balance of the accounts with any figure from `from` to `to`.",
+        "description": "Opening = everything before `from` (income and expense accounts only from\nthe fiscal year start of `from`); period = `from..=to`; closing = opening +\nperiod. Prior years' income and expense (before the fiscal year start, never\nclosed by an entry) open in Retained earnings, so the opening balances.\nOpening and closing are shown on the account's net side (debit\ncolumn when the net is a debit, credit column when it is a credit); the\nperiod columns are the raw period debit and credit. With a `branch_id`,\norg-level lines (no branch) are excluded.",
+        "operationId": "report_trial_balance",
+        "parameters": [
+          {
+            "name": "org_id",
+            "in": "path",
+            "description": "Organization ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "First day.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Last day.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "branch_id",
+            "in": "query",
+            "description": "Only this location.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Trial balance",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrialBalance"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
+    "/accounting/orgs/{org_id}/reports/vat": {
+      "get": {
+        "tags": [
+          "accounting"
+        ],
+        "summary": "VAT by month: output VAT (credits less debits of `vat_output` accounts)\nand input VAT (debits less credits of `vat_input` accounts), and what is\ndue (output less input), with totals. With a `branch_id`, org-level lines\n(central bills' input VAT) are excluded.",
+        "operationId": "report_vat_summary",
+        "parameters": [
+          {
+            "name": "org_id",
+            "in": "path",
+            "description": "Organization ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "First day.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Last day.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "branch_id",
+            "in": "query",
+            "description": "Only this location.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "VAT summary",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VatSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
+    "/accounting/orgs/{org_id}/settings": {
+      "get": {
+        "tags": [
+          "accounting"
+        ],
+        "operationId": "get_accounting_settings",
+        "parameters": [
+          {
+            "name": "org_id",
+            "in": "path",
+            "description": "Organization ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Accounting settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountingSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "accounting"
+        ],
+        "operationId": "put_accounting_settings",
+        "parameters": [
+          {
+            "name": "org_id",
+            "in": "path",
+            "description": "Organization ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAccountingSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Updated settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountingSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
+    "/accounting/orgs/{org_id}/unposted": {
+      "get": {
+        "tags": [
+          "accounting"
+        ],
+        "operationId": "list_unposted_documents",
+        "parameters": [
+          {
+            "name": "org_id",
+            "in": "path",
+            "description": "Organization ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "branch_id",
+            "in": "query",
+            "description": "Only this location.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "source_type",
+            "in": "query",
+            "description": "Only this source type.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/SourceType"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Documents the poster could not post",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UnpostedDocument"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
     "/addon-items": {
       "get": {
         "tags": [
@@ -86296,6 +89100,203 @@
           }
         }
       },
+      "Account": {
+        "type": "object",
+        "description": "One account of the chart.",
+        "required": [
+          "id",
+          "org_id",
+          "code",
+          "name_en",
+          "name_ar",
+          "name",
+          "type",
+          "subtype",
+          "is_active",
+          "used",
+          "mapped_roles",
+          "balance"
+        ],
+        "properties": {
+          "balance": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The all-time balance, signed by the account's normal side."
+          },
+          "code": {
+            "type": "string",
+            "description": "The account code (`1110`), unique per org."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The account."
+          },
+          "is_active": {
+            "type": "boolean",
+            "description": "False once archived."
+          },
+          "mapped_roles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The mapping roles that point at this account."
+          },
+          "name": {
+            "type": "string",
+            "description": "The name in the caller's language (`Accept-Language: ar` gives `name_ar`)."
+          },
+          "name_ar": {
+            "type": "string",
+            "description": "Arabic name."
+          },
+          "name_en": {
+            "type": "string",
+            "description": "English name."
+          },
+          "org_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The organisation."
+          },
+          "parent_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The parent account (display grouping only)."
+          },
+          "subtype": {
+            "$ref": "#/components/schemas/Subtype",
+            "description": "The subtype."
+          },
+          "template_key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The template key of a seeded account."
+          },
+          "type": {
+            "$ref": "#/components/schemas/AccountType",
+            "description": "The type, which follows the subtype."
+          },
+          "used": {
+            "type": "boolean",
+            "description": "True when any journal line uses the account."
+          }
+        }
+      },
+      "AccountMapping": {
+        "type": "object",
+        "description": "`GET /accounting/orgs/{org_id}/mapping`: every role crossed with every ref\nthe org has today.",
+        "required": [
+          "rows"
+        ],
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MappingRow"
+            },
+            "description": "The rows."
+          }
+        }
+      },
+      "AccountType": {
+        "type": "string",
+        "description": "The five account types. The normal side follows the type (asset and\nexpense: debit; liability, equity and income: credit).",
+        "enum": [
+          "asset",
+          "liability",
+          "equity",
+          "income",
+          "expense"
+        ]
+      },
+      "AccountingSettings": {
+        "type": "object",
+        "description": "`GET /accounting/orgs/{org_id}/settings`: the books' state. The first call\nseeds the chart of accounts.",
+        "required": [
+          "org_id",
+          "set_up",
+          "fiscal_year_start_month",
+          "template",
+          "unposted_count",
+          "entries_count"
+        ],
+        "properties": {
+          "entries_count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many posted or reversed entries exist."
+          },
+          "fiscal_year_start_month": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The month (1 to 12) the fiscal year starts in."
+          },
+          "last_error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The poster's last error, if its last run failed."
+          },
+          "last_run_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the poster last ran for this org."
+          },
+          "lock_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The lock date: no entry may be dated on or before it."
+          },
+          "org_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The organisation."
+          },
+          "posted_through": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The last day every automatic stream is fully posted through."
+          },
+          "set_up": {
+            "type": "boolean",
+            "description": "True once a start date is set (the poster only works for set-up orgs)."
+          },
+          "start_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The accounting start date: nothing before it is posted."
+          },
+          "template": {
+            "type": "string",
+            "description": "The chart template the books were seeded from (`eg_fnb_v1`)."
+          },
+          "unposted_count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many documents are on the not-posted list."
+          }
+        }
+      },
       "ActivateDeviceRequest": {
         "type": "object",
         "required": [
@@ -89268,6 +92269,101 @@
           }
         }
       },
+      "BalanceSheet": {
+        "type": "object",
+        "description": "`GET .../reports/balance-sheet`.",
+        "required": [
+          "as_of",
+          "assets",
+          "total_assets",
+          "liabilities",
+          "total_liabilities",
+          "equity",
+          "current_year_earnings",
+          "prior_years_earnings",
+          "total_equity",
+          "total_liabilities_and_equity",
+          "balanced"
+        ],
+        "properties": {
+          "as_of": {
+            "type": "string",
+            "format": "date",
+            "description": "The day it is as of."
+          },
+          "assets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BsRow"
+            },
+            "description": "Asset rows."
+          },
+          "balanced": {
+            "type": "boolean",
+            "description": "Assets = liabilities + equity (always true unless a bug)."
+          },
+          "branch_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The location filter."
+          },
+          "current_year_earnings": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Profit of the current fiscal year to `as_of`."
+          },
+          "equity": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BsRow"
+            },
+            "description": "Equity rows, ending with the two earnings lines."
+          },
+          "liabilities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BsRow"
+            },
+            "description": "Liability rows."
+          },
+          "posted_through": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The day the books are posted through."
+          },
+          "prior_years_earnings": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Profit before the fiscal year (never closed to retained earnings)."
+          },
+          "total_assets": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Σ assets."
+          },
+          "total_equity": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Σ equity including both earnings lines."
+          },
+          "total_liabilities": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Σ liabilities."
+          },
+          "total_liabilities_and_equity": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Liabilities plus equity."
+          }
+        }
+      },
       "BillControl": {
         "type": "string",
         "description": "What a bill is matched against: what was received (net of returns) or what was ordered.",
@@ -91494,6 +94590,40 @@
           "total": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "BsRow": {
+        "type": "object",
+        "description": "One row of the balance sheet.",
+        "required": [
+          "name",
+          "amount"
+        ],
+        "properties": {
+          "account_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The account (absent on the two earnings lines)."
+          },
+          "amount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The amount, signed by the account's normal side."
+          },
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its code."
+          },
+          "name": {
+            "type": "string",
+            "description": "Its name."
           }
         }
       },
@@ -96307,6 +99437,42 @@
           }
         }
       },
+      "CreateAccount": {
+        "type": "object",
+        "description": "`POST /accounting/orgs/{org_id}/accounts`. The type follows the subtype.",
+        "required": [
+          "code",
+          "name_en",
+          "name_ar",
+          "subtype"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "The account code (1 to 16 of letters, digits, dot, dash)."
+          },
+          "name_ar": {
+            "type": "string",
+            "description": "Arabic name."
+          },
+          "name_en": {
+            "type": "string",
+            "description": "English name."
+          },
+          "parent_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The parent account."
+          },
+          "subtype": {
+            "$ref": "#/components/schemas/Subtype",
+            "description": "The subtype."
+          }
+        }
+      },
       "CreateActivationCodeRequest": {
         "type": "object",
         "required": [
@@ -97455,6 +100621,61 @@
               "null"
             ],
             "format": "int32"
+          }
+        }
+      },
+      "CreateJournalEntry": {
+        "type": "object",
+        "description": "`POST /accounting/orgs/{org_id}/entries`: a manual entry.",
+        "required": [
+          "date",
+          "lines"
+        ],
+        "properties": {
+          "client_ref": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "A client reference that makes a retried create harmless."
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "description": "The accounting date."
+          },
+          "kind": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EntryKind",
+                "description": "`manual` (default) or `opening`."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JournalLineInput"
+            },
+            "description": "The lines."
+          },
+          "memo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The memo."
+          },
+          "post": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Post it now (needs `accounting.entries.post`); otherwise it stays a draft."
           }
         }
       },
@@ -103867,6 +107088,26 @@
           "faint"
         ]
       },
+      "EntryKind": {
+        "type": "string",
+        "description": "What kind of entry a delta is.",
+        "enum": [
+          "original",
+          "adjustment",
+          "reversal",
+          "manual",
+          "opening"
+        ]
+      },
+      "EntryStatus": {
+        "type": "string",
+        "description": "Where a manual or automatic entry is in its life.",
+        "enum": [
+          "draft",
+          "posted",
+          "reversed"
+        ]
+      },
       "ErrorBody": {
         "type": "object",
         "description": "Wire shape of every error JSON. Keep in lockstep with\n`AppError::error_response` below.",
@@ -103934,6 +107175,28 @@
           "ACCOUNT_INACTIVE",
           "ACCOUNT_NOT_ACTIVE",
           "ACCOUNT_REMOVED",
+          "ACC_ACCOUNT_ARCHIVED",
+          "ACC_ACCOUNT_MAPPED",
+          "ACC_ACCOUNT_USED",
+          "ACC_ALREADY_REVERSED",
+          "ACC_BEFORE_START",
+          "ACC_CODE_TAKEN",
+          "ACC_DATE_LOCKED",
+          "ACC_ENTRY_AUTOMATIC",
+          "ACC_ENTRY_EMPTY",
+          "ACC_ENTRY_NOT_DRAFT",
+          "ACC_LINE_BOTH_SIDES",
+          "ACC_LINE_EMPTY",
+          "ACC_LOCK_HAS_UNPOSTED",
+          "ACC_LOCK_IN_FUTURE",
+          "ACC_MAPPING_MISSING",
+          "ACC_MAPPING_TYPE",
+          "ACC_NOT_SET_UP",
+          "ACC_POSTER_BUSY",
+          "ACC_RULE_FAILED",
+          "ACC_START_HAS_ENTRIES",
+          "ACC_SUBTYPE_MISMATCH",
+          "ACC_UNBALANCED",
           "ACTIVATION_CODE_INVALID",
           "ACTIVATION_CODE_USED",
           "ADDON_ON_PAID",
@@ -105890,6 +109153,159 @@
             "type": "string",
             "format": "uuid",
             "description": "The table the party actually moves to (must satisfy the wish)."
+          }
+        }
+      },
+      "GeneralLedger": {
+        "type": "object",
+        "description": "`GET .../reports/general-ledger`.",
+        "required": [
+          "account",
+          "from",
+          "to",
+          "opening_balance",
+          "lines",
+          "total_debit",
+          "total_credit",
+          "closing_balance"
+        ],
+        "properties": {
+          "account": {
+            "$ref": "#/components/schemas/Account",
+            "description": "The account."
+          },
+          "closing_balance": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The balance after the last line."
+          },
+          "from": {
+            "type": "string",
+            "format": "date",
+            "description": "First day."
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GeneralLedgerLine"
+            },
+            "description": "The lines in date order."
+          },
+          "opening_balance": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The balance before `from`."
+          },
+          "to": {
+            "type": "string",
+            "format": "date",
+            "description": "Last day."
+          },
+          "total_credit": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Σ credit of the lines."
+          },
+          "total_debit": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Σ debit of the lines."
+          }
+        }
+      },
+      "GeneralLedgerLine": {
+        "type": "object",
+        "description": "One line of an account's ledger.",
+        "required": [
+          "entry_id",
+          "date",
+          "kind",
+          "debit",
+          "credit",
+          "balance"
+        ],
+        "properties": {
+          "balance": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The running balance, signed by the account's normal side."
+          },
+          "branch_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The location's name."
+          },
+          "credit": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The credit amount."
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "description": "The date."
+          },
+          "debit": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The debit amount."
+          },
+          "entry_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The entry."
+          },
+          "entry_ref": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its reference (`JE-12`)."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/EntryKind",
+            "description": "The entry's kind."
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The line note."
+          },
+          "memo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The entry's memo."
+          },
+          "source_ref": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The source's display reference."
+          },
+          "source_type": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SourceType",
+                "description": "The entry's source type."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "supplier_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The supplier's name."
           }
         }
       },
@@ -107943,6 +111359,474 @@
           }
         }
       },
+      "JournalEntry": {
+        "type": "object",
+        "description": "A journal entry.",
+        "required": [
+          "id",
+          "org_id",
+          "date",
+          "kind",
+          "status",
+          "total",
+          "lines",
+          "created_at"
+        ],
+        "properties": {
+          "branch_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The location of a day-stream entry."
+          },
+          "branch_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The location's name."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it was created."
+          },
+          "created_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Who created it (absent for the poster)."
+          },
+          "created_by_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "That person's name."
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "description": "The accounting date."
+          },
+          "event_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "When the event happened, if the entry was moved past the lock date."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The entry."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/EntryKind",
+            "description": "What kind of entry."
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JournalLine"
+            },
+            "description": "The lines (empty in lists)."
+          },
+          "memo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The memo."
+          },
+          "number": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The number, minted at posting (absent on a draft)."
+          },
+          "org_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The organisation."
+          },
+          "posted_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When it was posted."
+          },
+          "posted_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Who posted it."
+          },
+          "posted_by_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "That person's name."
+          },
+          "ref": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The reference (`JE-12`), absent on a draft."
+          },
+          "reversed_by_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The entry that reversed this one."
+          },
+          "reversed_by_ref": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "That entry's reference."
+          },
+          "reverses_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The entry this one reverses."
+          },
+          "reverses_ref": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "That entry's reference."
+          },
+          "source_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The source document or day stream."
+          },
+          "source_ref": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The source's display reference (`BL-124`, `Branch A · 2026-12-19`)."
+          },
+          "source_type": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SourceType",
+                "description": "The source type of an automatic entry."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "source_version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Which posting of the source this is (1, 2, ...)."
+          },
+          "status": {
+            "$ref": "#/components/schemas/EntryStatus",
+            "description": "Where it is in its life."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The sum of the debits."
+          }
+        }
+      },
+      "JournalEntryPage": {
+        "type": "object",
+        "description": "A page of journal entries.",
+        "required": [
+          "items",
+          "total"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JournalEntry"
+            },
+            "description": "The entries (without lines)."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many entries match in all."
+          }
+        }
+      },
+      "JournalExportRow": {
+        "type": "object",
+        "description": "One line of the journal export.",
+        "required": [
+          "date",
+          "kind",
+          "account_code",
+          "account_name",
+          "debit",
+          "credit"
+        ],
+        "properties": {
+          "account_code": {
+            "type": "string",
+            "description": "The account's code."
+          },
+          "account_name": {
+            "type": "string",
+            "description": "The account's name."
+          },
+          "branch_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The location's name."
+          },
+          "credit": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The credit amount."
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "description": "The date."
+          },
+          "debit": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The debit amount."
+          },
+          "entry_ref": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The entry's reference."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/EntryKind",
+            "description": "The entry's kind."
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The line note."
+          },
+          "memo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The entry's memo."
+          },
+          "source_ref": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The source's display reference."
+          },
+          "source_type": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SourceType",
+                "description": "The entry's source type."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "supplier_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The supplier's name."
+          }
+        }
+      },
+      "JournalLine": {
+        "type": "object",
+        "description": "One line of a journal entry.",
+        "required": [
+          "id",
+          "position",
+          "account_id",
+          "account_code",
+          "account_name",
+          "debit",
+          "credit"
+        ],
+        "properties": {
+          "account_code": {
+            "type": "string",
+            "description": "The account's code."
+          },
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The account."
+          },
+          "account_name": {
+            "type": "string",
+            "description": "The account's name in the caller's language."
+          },
+          "branch_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The location the line belongs to."
+          },
+          "branch_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The location's name."
+          },
+          "credit": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The credit amount (0 on a debit line)."
+          },
+          "debit": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The debit amount (0 on a credit line)."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The line."
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A line note."
+          },
+          "position": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Its order in the entry."
+          },
+          "role": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Role",
+                "description": "The mapping role that produced the line (absent on manual lines)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "supplier_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The supplier the line belongs to."
+          },
+          "supplier_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The supplier's name."
+          }
+        }
+      },
+      "JournalLineInput": {
+        "type": "object",
+        "description": "One line of a manual entry: exactly one of `debit` / `credit` above 0.",
+        "required": [
+          "account_id"
+        ],
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The account."
+          },
+          "branch_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The location."
+          },
+          "credit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The credit amount."
+          },
+          "debit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The debit amount."
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A line note."
+          },
+          "supplier_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The supplier."
+          }
+        }
+      },
       "KitchenChitPrint": {
         "type": "string",
         "description": "When a till prints kitchen chits (owner, 2026-12-18). The organisation sets\nit (`organizations.kitchen_chit_print`); a branch may override it\n(`branches.kitchen_chit_print`, NULL follows). Resolved in SQL as\n`COALESCE(b.kitchen_chit_print, o.kitchen_chit_print)`.",
@@ -108624,6 +112508,83 @@
             ],
             "format": "int32",
             "description": "The stamp track this row moved (2–4); absent for track 1."
+          }
+        }
+      },
+      "LedgerExportRow": {
+        "type": "object",
+        "description": "One line of the general-ledger export.",
+        "required": [
+          "account_code",
+          "account_name",
+          "date",
+          "debit",
+          "credit",
+          "balance"
+        ],
+        "properties": {
+          "account_code": {
+            "type": "string",
+            "description": "The account's code."
+          },
+          "account_name": {
+            "type": "string",
+            "description": "The account's name."
+          },
+          "balance": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The running balance, signed by the account's normal side."
+          },
+          "branch_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The location's name."
+          },
+          "credit": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The credit amount."
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "description": "The date."
+          },
+          "debit": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The debit amount."
+          },
+          "entry_ref": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The entry's reference."
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The line note."
+          },
+          "source_ref": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The source's display reference."
+          },
+          "supplier_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The supplier's name."
           }
         }
       },
@@ -110155,6 +114116,57 @@
               "null"
             ],
             "format": "uuid"
+          }
+        }
+      },
+      "MappingRow": {
+        "type": "object",
+        "description": "One row of the account mapping: a role (and what narrows it) and its account.",
+        "required": [
+          "role",
+          "ref_label",
+          "allowed",
+          "required"
+        ],
+        "properties": {
+          "account_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The mapped account, if any."
+          },
+          "allowed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Subtype"
+            },
+            "description": "The subtypes an account may have to be mapped here."
+          },
+          "default_account_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The template's default account for this row."
+          },
+          "ref": {
+            "type": "string",
+            "description": "What narrows the role: a payment method name, a branch id, a payout type,\na supplier payment method, an expense category; empty is the org default."
+          },
+          "ref_label": {
+            "type": "string",
+            "description": "A label for `ref` (method label, branch name, or the words key of a type)."
+          },
+          "required": {
+            "type": "boolean",
+            "description": "True when posting cannot work without this row."
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role",
+            "description": "The role."
           }
         }
       },
@@ -118407,6 +122419,144 @@
           }
         }
       },
+      "PlBranch": {
+        "type": "object",
+        "description": "A location in the profit-and-loss split.",
+        "required": [
+          "branch_id",
+          "branch_name"
+        ],
+        "properties": {
+          "branch_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The location."
+          },
+          "branch_name": {
+            "type": "string",
+            "description": "Its name."
+          }
+        }
+      },
+      "PlBranchAmount": {
+        "type": "object",
+        "description": "A row's amount at one location.",
+        "required": [
+          "branch_id",
+          "branch_name",
+          "amount"
+        ],
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The amount."
+          },
+          "branch_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The location."
+          },
+          "branch_name": {
+            "type": "string",
+            "description": "Its name."
+          }
+        }
+      },
+      "PlRow": {
+        "type": "object",
+        "description": "One account row of a profit-and-loss section.",
+        "required": [
+          "account_id",
+          "code",
+          "name",
+          "amount"
+        ],
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The account."
+          },
+          "amount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The amount (expenses positive, contra-sales negative)."
+          },
+          "by_branch": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PlBranchAmount"
+            },
+            "description": "The split by location, when asked for."
+          },
+          "code": {
+            "type": "string",
+            "description": "Its code."
+          },
+          "compare_amount": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The same row in the comparison period."
+          },
+          "name": {
+            "type": "string",
+            "description": "Its name in the caller's language."
+          }
+        }
+      },
+      "PlSection": {
+        "type": "object",
+        "description": "One section of the profit and loss.",
+        "required": [
+          "key",
+          "rows",
+          "total"
+        ],
+        "properties": {
+          "compare_total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The comparison period's total."
+          },
+          "key": {
+            "$ref": "#/components/schemas/PlSectionKey",
+            "description": "Which section."
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlRow"
+            },
+            "description": "Its rows."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The section's total."
+          }
+        }
+      },
+      "PlSectionKey": {
+        "type": "string",
+        "description": "A profit-and-loss section.",
+        "enum": [
+          "revenue",
+          "cost_of_sales",
+          "operating_expenses",
+          "other_income",
+          "other_expenses"
+        ]
+      },
       "Place": {
         "type": "object",
         "description": "One match: what the customer reads and where the pin goes.",
@@ -119271,6 +123421,27 @@
           }
         }
       },
+      "PostJournalEntry": {
+        "type": "object",
+        "description": "The body of `POST /accounting/entries/{id}/post`: nothing, kept as an object\nso the contract's `{}` is a typed request."
+      },
+      "PostNowRequest": {
+        "type": "object",
+        "description": "`POST /accounting/orgs/{org_id}/post-now`.",
+        "properties": {
+          "source_ids": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Only these sources; empty or absent is the whole org."
+          }
+        }
+      },
       "PostOpenShift": {
         "type": "object",
         "required": [
@@ -119319,6 +123490,40 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "PosterRunResult": {
+        "type": "object",
+        "description": "What a poster run did.",
+        "required": [
+          "entries_posted",
+          "unposted",
+          "took_ms"
+        ],
+        "properties": {
+          "entries_posted": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many entries it posted."
+          },
+          "through": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The day the books are posted through."
+          },
+          "took_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How long it took, in milliseconds."
+          },
+          "unposted": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many documents remain unposted."
           }
         }
       },
@@ -121486,6 +125691,132 @@
           "UNDERUSE"
         ]
       },
+      "ProfitLoss": {
+        "type": "object",
+        "description": "`GET .../reports/profit-loss`.",
+        "required": [
+          "from",
+          "to",
+          "sections",
+          "net_sales",
+          "gross_profit",
+          "operating_profit",
+          "net_profit"
+        ],
+        "properties": {
+          "branch_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The location filter."
+          },
+          "branches": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PlBranch"
+            },
+            "description": "The locations of the split, when asked for."
+          },
+          "compare_from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "First day of the comparison period."
+          },
+          "compare_gross_profit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Comparison gross profit."
+          },
+          "compare_net_profit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Comparison net profit."
+          },
+          "compare_net_sales": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Comparison net sales."
+          },
+          "compare_operating_profit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Comparison operating profit."
+          },
+          "compare_to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Last day of the comparison period."
+          },
+          "from": {
+            "type": "string",
+            "format": "date",
+            "description": "First day."
+          },
+          "gross_profit": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Net sales less cost of sales."
+          },
+          "net_profit": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Operating profit plus other income less other expenses."
+          },
+          "net_sales": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Revenue total."
+          },
+          "operating_profit": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Gross profit less operating expenses."
+          },
+          "posted_through": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The day the books are posted through."
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlSection"
+            },
+            "description": "The five sections in order."
+          },
+          "to": {
+            "type": "string",
+            "format": "date",
+            "description": "Last day."
+          }
+        }
+      },
       "ProvisionBranch": {
         "type": "object",
         "required": [
@@ -123397,6 +127728,22 @@
           }
         }
       },
+      "PutAccountMapping": {
+        "type": "object",
+        "description": "`PUT /accounting/orgs/{org_id}/mapping`.",
+        "required": [
+          "rows"
+        ],
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PutMappingRow"
+            },
+            "description": "The rows to set or remove."
+          }
+        }
+      },
       "PutAllocations": {
         "type": "object",
         "description": "`PUT .../allocations`: replaces the active set.",
@@ -123876,6 +128223,31 @@
             "items": {
               "$ref": "#/components/schemas/ItemOptionInput"
             }
+          }
+        }
+      },
+      "PutMappingRow": {
+        "type": "object",
+        "description": "One row of a mapping change.",
+        "required": [
+          "role"
+        ],
+        "properties": {
+          "account_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The account to map; `null` removes the row (it falls back to the default)."
+          },
+          "ref": {
+            "type": "string",
+            "description": "What narrows the role (see [`MappingRow::ref_`])."
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role",
+            "description": "The role."
           }
         }
       },
@@ -127485,6 +131857,27 @@
           }
         }
       },
+      "ReverseJournalEntry": {
+        "type": "object",
+        "description": "`POST /accounting/entries/{id}/reverse`.",
+        "required": [
+          "reason"
+        ],
+        "properties": {
+          "date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The reversal's date (default today in the branch's zone)."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why (not blank)."
+          }
+        }
+      },
       "ReverseRequest": {
         "type": "object",
         "description": "Reverse a posted document or payment. `reason` is required and not blank; `date` defaults to today.",
@@ -127787,6 +132180,45 @@
             "format": "date"
           }
         }
+      },
+      "Role": {
+        "type": "string",
+        "description": "The mapping roles: what a rule's line is for. The org's mapping points a\n`(role, ref)` at an account (section D of the contract).",
+        "enum": [
+          "tender",
+          "till_cash",
+          "safe_cash",
+          "inventory",
+          "goods_in_transit",
+          "vat_output",
+          "vat_input",
+          "sales",
+          "service_charge",
+          "delivery_fees",
+          "discounts",
+          "refunds",
+          "tips_payable",
+          "cogs",
+          "waste",
+          "staff_meals",
+          "stock_count_diff",
+          "stock_valuation_diff",
+          "transfer_differences",
+          "ppv",
+          "production_variance",
+          "production_overhead",
+          "grni",
+          "ap",
+          "pay_method",
+          "payout",
+          "pay_in",
+          "employee_advances",
+          "expense",
+          "cash_over_short",
+          "opening_balance",
+          "retained_earnings",
+          "rounding"
+        ]
       },
       "RolePermission": {
         "type": "object",
@@ -130774,6 +135206,25 @@
         },
         "additionalProperties": false
       },
+      "SourceType": {
+        "type": "string",
+        "description": "The source types the poster knows (contract table B).",
+        "enum": [
+          "pos_day",
+          "stock_day",
+          "purchase",
+          "purchase_return",
+          "stocktake",
+          "transfer",
+          "production_order",
+          "supplier_doc",
+          "supplier_payment",
+          "till_cash_day",
+          "till_close",
+          "stock_valuation",
+          "manual"
+        ]
+      },
       "SpotViewApproval": {
         "type": "object",
         "description": "A one-time unlock minted on the till: someone holding\n`till.cash_spot_check` typed their PIN.",
@@ -133195,6 +137646,34 @@
             "description": "Why the group's other draft alternatives are cancelled on confirming."
           }
         }
+      },
+      "Subtype": {
+        "type": "string",
+        "description": "What an account is for, inside its type. Drives the statements' sections\nand which mapping role may point at it.",
+        "enum": [
+          "cash",
+          "bank",
+          "clearing",
+          "receivable",
+          "inventory",
+          "vat_input",
+          "current_asset",
+          "fixed_asset",
+          "payable",
+          "grni",
+          "vat_output",
+          "current_liability",
+          "long_term_liability",
+          "equity",
+          "retained_earnings",
+          "opening_balance",
+          "sales",
+          "contra_sales",
+          "other_income",
+          "cost_of_sales",
+          "operating_expense",
+          "other_expense"
+        ]
       },
       "Suggestion": {
         "type": "object",
@@ -137652,6 +142131,169 @@
         },
         "additionalProperties": false
       },
+      "TrialBalance": {
+        "type": "object",
+        "description": "`GET .../reports/trial-balance`.",
+        "required": [
+          "from",
+          "to",
+          "rows",
+          "totals"
+        ],
+        "properties": {
+          "branch_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The location filter."
+          },
+          "from": {
+            "type": "string",
+            "format": "date",
+            "description": "First day."
+          },
+          "posted_through": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The day the books are posted through."
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrialBalanceRow"
+            },
+            "description": "One row per account with activity or a balance."
+          },
+          "to": {
+            "type": "string",
+            "format": "date",
+            "description": "Last day."
+          },
+          "totals": {
+            "$ref": "#/components/schemas/TrialBalanceTotals",
+            "description": "The column totals."
+          }
+        }
+      },
+      "TrialBalanceRow": {
+        "type": "object",
+        "description": "One row of the trial balance.",
+        "required": [
+          "account_id",
+          "code",
+          "name",
+          "type",
+          "subtype",
+          "opening_debit",
+          "opening_credit",
+          "period_debit",
+          "period_credit",
+          "closing_debit",
+          "closing_credit"
+        ],
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The account."
+          },
+          "closing_credit": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Credit balance at `to`."
+          },
+          "closing_debit": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Debit balance at `to`."
+          },
+          "code": {
+            "type": "string",
+            "description": "Its code."
+          },
+          "name": {
+            "type": "string",
+            "description": "Its name in the caller's language."
+          },
+          "opening_credit": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Credit balance carried in at `from`."
+          },
+          "opening_debit": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Debit balance carried in at `from`."
+          },
+          "period_credit": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Credits in the period."
+          },
+          "period_debit": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Debits in the period."
+          },
+          "subtype": {
+            "$ref": "#/components/schemas/Subtype",
+            "description": "Its subtype."
+          },
+          "type": {
+            "$ref": "#/components/schemas/AccountType",
+            "description": "Its type."
+          }
+        }
+      },
+      "TrialBalanceTotals": {
+        "type": "object",
+        "description": "The trial balance's column totals.",
+        "required": [
+          "opening_debit",
+          "opening_credit",
+          "period_debit",
+          "period_credit",
+          "closing_debit",
+          "closing_credit"
+        ],
+        "properties": {
+          "closing_credit": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Σ closing credit."
+          },
+          "closing_debit": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Σ closing debit."
+          },
+          "opening_credit": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Σ opening credit."
+          },
+          "opening_debit": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Σ opening debit."
+          },
+          "period_credit": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Σ period credit."
+          },
+          "period_debit": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Σ period debit."
+          }
+        }
+      },
       "TypeChecksum": {
         "type": "object",
         "required": [
@@ -137665,6 +142307,81 @@
           "count": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "UnpostedDocument": {
+        "type": "object",
+        "description": "A document the poster could not post, and why.",
+        "required": [
+          "source_type",
+          "source_id",
+          "source_ref",
+          "reason_code",
+          "reason_vars",
+          "first_seen_at",
+          "last_checked_at",
+          "attempts"
+        ],
+        "properties": {
+          "attempts": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many times it tried."
+          },
+          "branch_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The location."
+          },
+          "branch_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The location's name."
+          },
+          "business_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The business date."
+          },
+          "first_seen_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the poster first saw it."
+          },
+          "last_checked_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it last tried."
+          },
+          "reason_code": {
+            "type": "string",
+            "description": "`ACC_MAPPING_MISSING`, `ACC_ACCOUNT_ARCHIVED` or `ACC_RULE_FAILED`."
+          },
+          "reason_vars": {
+            "type": "object",
+            "description": "The reason's variables (`{role, ref}`...)."
+          },
+          "source_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The source document or day stream."
+          },
+          "source_ref": {
+            "type": "string",
+            "description": "Its display reference."
+          },
+          "source_type": {
+            "$ref": "#/components/schemas/SourceType",
+            "description": "The source type."
           }
         }
       },
@@ -137736,6 +142453,89 @@
           "sell_start",
           "sell_none"
         ]
+      },
+      "UpdateAccount": {
+        "type": "object",
+        "description": "`PATCH /accounting/accounts/{id}`. Every field optional; an absent field is\nunchanged and `parent_id: null` clears the parent.",
+        "properties": {
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The new code."
+          },
+          "is_active": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Archive (false) or restore (true) the account."
+          },
+          "name_ar": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The new Arabic name."
+          },
+          "name_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The new English name."
+          },
+          "parent_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The new parent; `null` clears it."
+          },
+          "subtype": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Subtype",
+                "description": "The new subtype (refused when it changes the type of a used account)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "UpdateAccountingSettings": {
+        "type": "object",
+        "description": "`PUT /accounting/orgs/{org_id}/settings`. Every field optional; an absent\nfield is unchanged and `lock_date: null` clears the lock.",
+        "properties": {
+          "fiscal_year_start_month": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The month (1 to 12) the fiscal year starts in."
+          },
+          "lock_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The lock date; `null` clears it."
+          },
+          "start_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The accounting start date (refused once entries exist)."
+          }
+        }
       },
       "UpdateAddonItemRequest": {
         "type": "object",
@@ -138525,6 +143325,37 @@
                 "type": "null"
               }
             ]
+          }
+        }
+      },
+      "UpdateJournalEntry": {
+        "type": "object",
+        "description": "`PATCH /accounting/entries/{id}`: a draft only; `lines` replace the old ones.",
+        "properties": {
+          "date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The new date."
+          },
+          "lines": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/JournalLineInput"
+            },
+            "description": "The new lines (replace the old ones)."
+          },
+          "memo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The new memo."
           }
         }
       },
@@ -140501,6 +145332,91 @@
           }
         }
       },
+      "VatMonth": {
+        "type": "object",
+        "description": "One month of the VAT summary.",
+        "required": [
+          "month",
+          "output_vat",
+          "input_vat",
+          "net_due"
+        ],
+        "properties": {
+          "input_vat": {
+            "type": "integer",
+            "format": "int64",
+            "description": "VAT paid on purchases."
+          },
+          "month": {
+            "type": "string",
+            "description": "The month (`2026-12`)."
+          },
+          "net_due": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Output less input."
+          },
+          "output_vat": {
+            "type": "integer",
+            "format": "int64",
+            "description": "VAT charged on sales."
+          }
+        }
+      },
+      "VatSummary": {
+        "type": "object",
+        "description": "`GET .../reports/vat`.",
+        "required": [
+          "from",
+          "to",
+          "months",
+          "output_vat",
+          "input_vat",
+          "net_due"
+        ],
+        "properties": {
+          "branch_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The location filter."
+          },
+          "from": {
+            "type": "string",
+            "format": "date",
+            "description": "First day."
+          },
+          "input_vat": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Σ input VAT."
+          },
+          "months": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VatMonth"
+            },
+            "description": "One row per month."
+          },
+          "net_due": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Output less input."
+          },
+          "output_vat": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Σ output VAT."
+          },
+          "to": {
+            "type": "string",
+            "format": "date",
+            "description": "Last day."
+          }
+        }
+      },
       "Viz": {
         "type": "string",
         "description": "How a result is best visualized. A hint: the client may always override, and\n[`Viz::Auto`] asks the backend to choose from the [`Grain`].",
@@ -141581,6 +146497,10 @@
     {
       "name": "payables",
       "description": "Suppliers and payables (module `payables`): payment terms, supplier bills and debit notes with the 3-way match, payments and allocations, the payment schedule, statements, aging and purchasing reports."
+    },
+    {
+      "name": "accounting",
+      "description": "Accounting (module `accounting`): the chart of accounts and its mapping, the journal (automatic entries from the poster, manual entries), the not-posted list, the ledger and the financial statements."
     },
     {
       "name": "customers",

@@ -19,6 +19,28 @@ final class ErrorCode {
   static const aCCOUNTINACTIVE = ErrorCode._('ACCOUNT_INACTIVE');
   static const aCCOUNTNOTACTIVE = ErrorCode._('ACCOUNT_NOT_ACTIVE');
   static const aCCOUNTREMOVED = ErrorCode._('ACCOUNT_REMOVED');
+  static const aCCACCOUNTARCHIVED = ErrorCode._('ACC_ACCOUNT_ARCHIVED');
+  static const aCCACCOUNTMAPPED = ErrorCode._('ACC_ACCOUNT_MAPPED');
+  static const aCCACCOUNTUSED = ErrorCode._('ACC_ACCOUNT_USED');
+  static const aCCALREADYREVERSED = ErrorCode._('ACC_ALREADY_REVERSED');
+  static const aCCBEFORESTART = ErrorCode._('ACC_BEFORE_START');
+  static const aCCCODETAKEN = ErrorCode._('ACC_CODE_TAKEN');
+  static const aCCDATELOCKED = ErrorCode._('ACC_DATE_LOCKED');
+  static const aCCENTRYAUTOMATIC = ErrorCode._('ACC_ENTRY_AUTOMATIC');
+  static const aCCENTRYEMPTY = ErrorCode._('ACC_ENTRY_EMPTY');
+  static const aCCENTRYNOTDRAFT = ErrorCode._('ACC_ENTRY_NOT_DRAFT');
+  static const aCCLINEBOTHSIDES = ErrorCode._('ACC_LINE_BOTH_SIDES');
+  static const aCCLINEEMPTY = ErrorCode._('ACC_LINE_EMPTY');
+  static const aCCLOCKHASUNPOSTED = ErrorCode._('ACC_LOCK_HAS_UNPOSTED');
+  static const aCCLOCKINFUTURE = ErrorCode._('ACC_LOCK_IN_FUTURE');
+  static const aCCMAPPINGMISSING = ErrorCode._('ACC_MAPPING_MISSING');
+  static const aCCMAPPINGTYPE = ErrorCode._('ACC_MAPPING_TYPE');
+  static const aCCNOTSETUP = ErrorCode._('ACC_NOT_SET_UP');
+  static const aCCPOSTERBUSY = ErrorCode._('ACC_POSTER_BUSY');
+  static const aCCRULEFAILED = ErrorCode._('ACC_RULE_FAILED');
+  static const aCCSTARTHASENTRIES = ErrorCode._('ACC_START_HAS_ENTRIES');
+  static const aCCSUBTYPEMISMATCH = ErrorCode._('ACC_SUBTYPE_MISMATCH');
+  static const aCCUNBALANCED = ErrorCode._('ACC_UNBALANCED');
   static const aCTIVATIONCODEINVALID = ErrorCode._('ACTIVATION_CODE_INVALID');
   static const aCTIVATIONCODEUSED = ErrorCode._('ACTIVATION_CODE_USED');
   static const aDDONONPAID = ErrorCode._('ADDON_ON_PAID');
@@ -512,6 +534,28 @@ final class ErrorCode {
     aCCOUNTINACTIVE,
     aCCOUNTNOTACTIVE,
     aCCOUNTREMOVED,
+    aCCACCOUNTARCHIVED,
+    aCCACCOUNTMAPPED,
+    aCCACCOUNTUSED,
+    aCCALREADYREVERSED,
+    aCCBEFORESTART,
+    aCCCODETAKEN,
+    aCCDATELOCKED,
+    aCCENTRYAUTOMATIC,
+    aCCENTRYEMPTY,
+    aCCENTRYNOTDRAFT,
+    aCCLINEBOTHSIDES,
+    aCCLINEEMPTY,
+    aCCLOCKHASUNPOSTED,
+    aCCLOCKINFUTURE,
+    aCCMAPPINGMISSING,
+    aCCMAPPINGTYPE,
+    aCCNOTSETUP,
+    aCCPOSTERBUSY,
+    aCCRULEFAILED,
+    aCCSTARTHASENTRIES,
+    aCCSUBTYPEMISMATCH,
+    aCCUNBALANCED,
     aCTIVATIONCODEINVALID,
     aCTIVATIONCODEUSED,
     aDDONONPAID,
