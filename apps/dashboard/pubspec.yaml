@@ -30,6 +30,7 @@ dependencies:
   dashboard_reports: ^0.1.0
   dashboard_inventory: ^0.1.0
   dashboard_factory: ^0.1.0
+  dashboard_accounting: ^0.1.0
   dashboard_team: ^0.1.0
   dashboard_setup: ^0.1.0
   dashboard_admin: ^0.1.0
