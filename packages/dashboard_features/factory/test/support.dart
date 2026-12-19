@@ -1,0 +1,32 @@
+// Shared set-up: the real app shell with the factory area on the seeded mock
+// server, opened as the owner on the Factory's pages.
+import 'package:dashboard_api/mock.dart';
+import 'package:dashboard_core/testing.dart';
+import 'package:dashboard_factory/dashboard_factory.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+Future<DashHarness> pumpFactory(
+  WidgetTester tester, {
+  String path = '/factory/orders',
+  Persona? persona = Persona.owner,
+  MockServer? server,
+  MockDb? db,
+}) => DashHarness.pump(
+  tester,
+  areas: const [factoryArea],
+  path: path,
+  persona: persona,
+  server: server,
+  db: db,
+);
+
+/// A seeded server with the core's and the factory's handlers.
+({MockServer server, MockDb db}) factoryServer({
+  Persona persona = Persona.owner,
+}) {
+  final db = MockDb.seeded();
+  final server = MockServer(persona: persona, clock: db.clock);
+  registerCoreMocks(server, db);
+  registerFactoryMocks(server, db);
+  return (server: server, db: db);
+}

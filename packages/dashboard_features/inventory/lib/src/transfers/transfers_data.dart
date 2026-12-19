@@ -12,7 +12,10 @@ import 'package:dashboard_kit/dashboard_kit.dart' show DashTone;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rust_bridge_dashboard/rules.dart' as rules;
 
+import '../inv_settings/inventory_settings_page.dart'
+    show inventorySettingsProvider;
 import '../shared/inventory_labels.dart';
+import 'transfers_rules.dart';
 
 /// The list's key: the location it reads (or the all-branches id), the
 /// direction and the status it sends (null = omitted).
@@ -37,7 +40,20 @@ typedef DifferencesKey = ({String orgId, String from, String to});
 /// The replenishment read's key: the warehouse and the branch to fill.
 typedef ReplenishKey = ({String warehouseId, String branchId});
 
-/// The status tabs (INV-TRF-005): `all`, the five statuses, `differences`.
+/// The tabs the bar shows, in order (Release D): Requests, Being prepared,
+/// In transit, Differences, Received, All; Internal charges joins under
+/// `cost_plus` ([visibleTransferTabs]).
+const List<String> transferBarTabs = [
+  'requested',
+  'draft',
+  'dispatched',
+  'differences',
+  'received',
+  'all',
+];
+
+/// Every value the remembered tab may hold (old links keep parsing:
+/// `cancelled` is reached from All but stays valid).
 const List<String> transferTabs = [
   'all',
   'requested',
@@ -46,6 +62,13 @@ const List<String> transferTabs = [
   'received',
   'cancelled',
   'differences',
+  'charges',
+];
+
+/// The tab bar for [sw].
+List<String> visibleTransferTabs(TransferSwitches sw) => [
+  ...transferBarTabs,
+  if (sw.costPlus) 'charges',
 ];
 
 /// The direction segments (INV-TRF-006; null = "Both ways").
@@ -109,7 +132,12 @@ final transferLocationsProvider = FutureProvider.autoDispose
       ref.watch(
         realtimeEpochProvider('/inventory/orgs/$orgId/transfer-locations'),
       );
-      return ref.watch(apiProvider).inventory.transferLocations(orgId: orgId);
+      // Factories only on request: an older dashboard would read one as a
+      // selling branch (main decision C).
+      return ref
+          .watch(apiProvider)
+          .inventory
+          .transferLocations(orgId: orgId, includeFactories: true);
     });
 
 /// `GET /inventory/orgs/{org_id}/transfer-differences` (transferDifferences).
@@ -172,23 +200,37 @@ Future<List<StockTransfer>> fetchAllTransfers(
 // ── Steps ──────────────────────────────────────────────────────────────────
 
 /// The steps a transfer may take; each name is the step table's action word.
-enum TransferAction { edit, accept, decline, dispatch, receive, cancel }
+/// `close` ends a part-received transfer; `resolve` settles a difference
+/// (a difference's step, not a transfer's: [transferActions] never lists it).
+enum TransferAction { edit, accept, decline, dispatch, receive, cancel, close }
 
 /// The steps open to someone working at [mine] who holds the step's
 /// capability AT the acting side (`can(cap, at)`), where the server checks.
-/// The table is madar-inventory's (`transfer::step`) through the core.
+/// The table is madar-inventory's (`transfer::step`) through the core, with
+/// the side swap for a proposal ([stepFor]); accept needs the approver right
+/// when the server says so, and `close` exists only with [partialReceive].
 Set<TransferAction> transferActions(
   StockTransfer t,
   Set<String> mine,
-  bool Function(String cap, String at) can,
-) => {
+  bool Function(String cap, String at) can, {
+  bool partialReceive = false,
+}) => {
   for (final a in TransferAction.values)
-    if (rules.transferStep(status: t.status.value, action: a.name)
-        case final step?)
-      if (step.side == 'source' ? t.sourceBranchId : t.destinationBranchId
-          case final at when mine.contains(at) && can(step.cap, at))
-        a,
+    if (a != TransferAction.close || partialReceive)
+      if (stepFor(initiatedSide(t), t.status.value, a.name, _coreStep)
+          case final step?)
+        if (step.side == 'source' ? t.sourceBranchId : t.destinationBranchId
+            case final at
+            when mine.contains(at) &&
+                can(a == TransferAction.accept ? acceptCap(t) : step.cap, at))
+          a,
 };
+
+TransferStepCell? _coreStep(String status, String action) =>
+    switch (rules.transferStep(status: status, action: action)) {
+      final s? => (side: s.side, cap: s.cap, next: s.next),
+      _ => null,
+    };
 
 /// A quantity in whole thousandths, as the server compares them
 /// (`madar_inventory::milli` through the core).
@@ -196,7 +238,7 @@ int milli(num q) => rules.milli(q: q.toDouble());
 
 /// `TRANSFER_TONES` (an unknown status is neutral).
 DashTone transferTone(String status) => switch (status) {
-  'requested' => DashTone.info,
+  'requested' || 'proposed' => DashTone.info,
   'dispatched' => DashTone.accent,
   'received' => DashTone.success,
   'cancelled' => DashTone.danger,
@@ -208,6 +250,21 @@ String transferStatusLabel(Translator t, String status) =>
     transferStatuses.contains(status)
     ? t('inventory.transfers.status.$status')
     : status;
+
+/// The pill's words for [tr]: Proposed, Accepted or the status's own.
+String transferPillLabel(Translator t, StockTransfer tr) =>
+    switch (pillKey(tr)) {
+      final k when k == 'proposed' || k == 'accepted' => t(
+        'inventory.transfers.status.$k',
+      ),
+      final k => transferStatusLabel(t, k),
+    };
+
+/// The pill's tone for [tr].
+DashTone transferPillTone(StockTransfer tr) => switch (pillKey(tr)) {
+  'accepted' => DashTone.accent,
+  final k => transferTone(k),
+};
 
 /// The Items cell (INV-TRF-008): one line `<name> · <qty> <unit>`, several
 /// the names joined.
@@ -229,3 +286,102 @@ double transitValue(StockTransfer tr) {
   }
   return sum;
 }
+
+// ── Release D: switches and reads ──────────────────────────────────────────
+
+/// The org's transfer switches (`GET .../settings`); the defaults are
+/// today's behaviour, so a screen reading them before the answer lands acts
+/// as it did.
+class TransferSwitches {
+  const TransferSwitches({
+    this.rule = 'open',
+    this.approveOver,
+    this.partialReceive = false,
+    this.differenceReview = false,
+    this.pricing = 'cost',
+    this.markupBp = 0,
+    this.overdueHours = 24,
+  });
+
+  final String rule;
+  final int? approveOver;
+  final bool partialReceive;
+  final bool differenceReview;
+  final String pricing;
+  final int markupBp;
+  final int overdueHours;
+
+  bool get requestAccept => rule == 'request_accept';
+  bool get costPlus => pricing == 'cost_plus';
+}
+
+/// The switches read from the settings answer (null = defaults). The
+/// generated names are guessed from the contract (`transfer_rule` ...).
+TransferSwitches transferSwitches(OrgInventorySettings? s) => s == null
+    ? const TransferSwitches()
+    : TransferSwitches(
+        rule: s.transferRule?.value ?? 'open',
+        approveOver: s.transferApproveOver,
+        partialReceive: s.transferPartialReceive == true,
+        differenceReview: s.transferDifferenceReview == true,
+        pricing: s.transferPricing?.value ?? 'cost',
+        markupBp: s.transferMarkupBp ?? 0,
+        overdueHours: s.transferOverdueHours ?? 24,
+      );
+
+/// The org's switches, from the cached settings read.
+final transferSwitchesProvider = Provider.autoDispose
+    .family<TransferSwitches, String>(
+      (ref, orgId) =>
+          transferSwitches(ref.watch(inventorySettingsProvider(orgId)).value),
+    );
+
+/// The org's switches for the signed-in org (defaults without one).
+TransferSwitches watchSwitches(WidgetRef ref) {
+  final orgId = ref.watch(orgIdProvider);
+  return orgId == null
+      ? const TransferSwitches()
+      : ref.watch(transferSwitchesProvider(orgId));
+}
+
+/// `GET /inventory/orgs/{org_id}/in-transit` (inTransit).
+final inTransitProvider = FutureProvider.autoDispose
+    .family<InTransitReport, String>((ref, orgId) {
+      ref.webCache();
+      ref.watch(realtimeEpochProvider('/inventory/orgs/$orgId/in-transit'));
+      return ref.watch(apiProvider).inventory.inTransit(orgId: orgId);
+    });
+
+/// The difference reviews' key: the org and the state (`open`, `resolved`,
+/// null = all).
+typedef ReviewsKey = ({String orgId, String? state});
+
+/// `GET /inventory/orgs/{org_id}/transfer-difference-reviews`
+/// (listTransferDifferenceReviews).
+final differenceReviewsProvider = FutureProvider.autoDispose
+    .family<List<TransferDifference>, ReviewsKey>((ref, k) {
+      ref.webCache();
+      ref.watch(
+        realtimeEpochProvider(
+          '/inventory/orgs/${k.orgId}/transfer-difference-reviews',
+        ),
+      );
+      return ref
+          .watch(apiProvider)
+          .inventory
+          .listTransferDifferenceReviews(orgId: k.orgId, state: k.state);
+    });
+
+/// `GET /inventory/orgs/{org_id}/internal-charges` (internalCharges): the
+/// scope's period.
+final internalChargesProvider = FutureProvider.autoDispose
+    .family<List<InternalChargeRow>, DifferencesKey>((ref, k) {
+      ref.webCache();
+      ref.watch(
+        realtimeEpochProvider('/inventory/orgs/${k.orgId}/internal-charges'),
+      );
+      return ref
+          .watch(apiProvider)
+          .inventory
+          .internalCharges(orgId: k.orgId, from: k.from, to: k.to);
+    });

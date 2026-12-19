@@ -202,13 +202,8 @@ class _PurchasingPageState extends ConsumerState<PurchasingPage>
     );
     final orders = ref.watch(purchaseOrdersProvider(ordersKey));
 
-    // Reorder is per branch: with All branches its tab is off and the page
-    // shows the orders instead (the web would show a false "No items to
-    // reorder"; see the divergence log). The choice is kept, so picking a
-    // branch again returns to it.
-    final view = _view == PurchasingView.reorder && allBranches
-        ? PurchasingView.orders
-        : _view;
+    // Reorder works under All branches too (the nil UUID, a Place column).
+    final view = _view;
 
     final exportable = view == PurchasingView.orders
         ? orders.value ?? const <PurchaseOrder>[]
@@ -242,9 +237,8 @@ class _PurchasingPageState extends ConsumerState<PurchasingPage>
             key: const ValueKey('purchasing-new-order'),
             label: t('inventory.purchasing.newOrder'),
             icon: 'plus-circle',
-            onPressed: branchId == null
-                ? null
-                : () => showPurchaseOrderDialog(context, branchId: branchId),
+            // Under All branches the dialog asks where it is delivered.
+            onPressed: () => showPurchaseOrderDialog(context, branchId: branchId),
           )
         else if (view == PurchasingView.suppliers && canCreateSupplier)
           DashButton(
@@ -271,15 +265,14 @@ class _PurchasingPageState extends ConsumerState<PurchasingPage>
             value: PurchasingView.reorder,
             label: t('inventory.purchasing.reorder'),
             icon: 'trending-down',
-            enabled: !allBranches,
           ),
         ],
         value: view,
         onChanged: (v) => setState(() => _view = v),
         // Orders and Suppliers are read already; Reorder only once opened.
         onIntent: (v) {
-          if (v == PurchasingView.reorder && branchId != null) {
-            ref.warm(reorderSuggestionsProvider(branchId));
+          if (v == PurchasingView.reorder) {
+            ref.warm(reorderSuggestionsProvider(scopeBranchId));
           }
         },
       ),
@@ -291,7 +284,7 @@ class _PurchasingPageState extends ConsumerState<PurchasingPage>
           onStatus: (s) => setState(() => _status = s),
         ),
         PurchasingView.suppliers => SuppliersTab(orgId: orgId),
-        PurchasingView.reorder => ReorderTab(branchId: branchId!),
+        PurchasingView.reorder => ReorderTab(branchId: scopeBranchId, allBranches: allBranches),
       },
     );
   }

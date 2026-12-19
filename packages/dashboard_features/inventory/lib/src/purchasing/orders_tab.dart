@@ -237,7 +237,7 @@ class _PurchaseOrdersTabState extends ConsumerState<PurchaseOrdersTab> {
       if (all)
         DashColumn(
           id: 'branch_name',
-          label: t('inventory.purchasing.branch'),
+          label: t('inventory.purchasing.deliversTo'),
           text: (po) => po.branchName ?? '—',
           minWidth: Space.xxl * 3,
           searchable: false,
@@ -359,7 +359,7 @@ class _PurchaseOrdersTabState extends ConsumerState<PurchaseOrdersTab> {
                 entries: [
                   if (all)
                     (
-                      t('inventory.purchasing.branch'),
+                      t('inventory.purchasing.deliversTo'),
                       Text(po.branchName ?? '—'),
                     ),
                   (

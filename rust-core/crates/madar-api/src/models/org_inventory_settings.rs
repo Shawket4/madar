@@ -16,12 +16,61 @@ pub struct OrgInventorySettings {
     /// Stock-count variance tolerance (percent). A row counted short of book stock by at least this percent is flagged and needs a reason. A row counted above book stock is flagged only at double the book or more.
     #[serde(rename = "stocktake_variance_threshold_pct")]
     pub stocktake_variance_threshold_pct: f64,
+    /// A transfer worth at least this (piastres) needs the approve capability to be accepted. `null` = no limit.
+    #[serde(
+        rename = "transfer_approve_over",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub transfer_approve_over: Option<Option<i64>>,
+    /// Short or over lines wait for a settle.
+    #[serde(
+        rename = "transfer_difference_review",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub transfer_difference_review: Option<bool>,
+    /// Every live location with its own markup (`null` follows the organisation), ordered kind then name.
+    #[serde(
+        rename = "transfer_location_markups",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub transfer_location_markups: Option<Vec<models::LocationMarkup>>,
+    /// The organisation's markup, basis points (0..=50000).
+    #[serde(rename = "transfer_markup_bp", skip_serializing_if = "Option::is_none")]
+    pub transfer_markup_bp: Option<i32>,
+    /// Hours in transit before a transfer counts as late (1..=720).
+    #[serde(
+        rename = "transfer_overdue_hours",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub transfer_overdue_hours: Option<i32>,
+    /// A transfer may be received in several parts.
+    #[serde(
+        rename = "transfer_partial_receive",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub transfer_partial_receive: Option<bool>,
+    /// `cost` or `cost_plus`.
+    #[serde(rename = "transfer_pricing", skip_serializing_if = "Option::is_none")]
+    pub transfer_pricing: Option<models::TransferPricing>,
+    /// Who may start a transfer: `open` (today) or `request_accept`.
+    #[serde(rename = "transfer_rule", skip_serializing_if = "Option::is_none")]
+    pub transfer_rule: Option<models::TransferRule>,
 }
 
 impl OrgInventorySettings {
     pub fn new(stocktake_variance_threshold_pct: f64) -> OrgInventorySettings {
         OrgInventorySettings {
             stocktake_variance_threshold_pct,
+            transfer_approve_over: None,
+            transfer_difference_review: None,
+            transfer_location_markups: None,
+            transfer_markup_bp: None,
+            transfer_overdue_hours: None,
+            transfer_partial_receive: None,
+            transfer_pricing: None,
+            transfer_rule: None,
         }
     }
 }

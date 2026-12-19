@@ -73,6 +73,16 @@ pub enum ErrorCode {
     BadSnapshotCursor,
     #[serde(rename = "BATCH_TOO_LARGE")]
     BatchTooLarge,
+    #[serde(rename = "BOM_CYCLE")]
+    BomCycle,
+    #[serde(rename = "BOM_EMPTY")]
+    BomEmpty,
+    #[serde(rename = "BOM_EXISTS")]
+    BomExists,
+    #[serde(rename = "BOM_SELF")]
+    BomSelf,
+    #[serde(rename = "BOM_TOO_DEEP")]
+    BomTooDeep,
     #[serde(rename = "BOOKING_LIMIT")]
     BookingLimit,
     #[serde(rename = "BOOKING_NOT_ACTIVE")]
@@ -231,8 +241,14 @@ pub enum ErrorCode {
     DiagQuota,
     #[serde(rename = "DIAG_TOO_LARGE")]
     DiagTooLarge,
+    #[serde(rename = "DIFFERENCE_RESOLVED")]
+    DifferenceResolved,
     #[serde(rename = "DIRECTION_INVALID")]
     DirectionInvalid,
+    #[serde(rename = "DISPATCH_LESS_NEEDS_NOTE")]
+    DispatchLessNeedsNote,
+    #[serde(rename = "DISPATCH_MORE_THAN_ACCEPTED")]
+    DispatchMoreThanAccepted,
     #[serde(rename = "DOSE_GROUP_NOT_ON_ITEM")]
     DoseGroupNotOnItem,
     #[serde(rename = "DOSE_GROUP_SWAPS")]
@@ -271,6 +287,10 @@ pub enum ErrorCode {
     ExpenseViaInvalid,
     #[serde(rename = "EXPORT_RATE_LIMITED")]
     ExportRateLimited,
+    #[serde(rename = "FACTORY_CANNOT_SELL")]
+    FactoryCannotSell,
+    #[serde(rename = "FACTORY_LIMIT")]
+    FactoryLimit,
     #[serde(rename = "FLAG_ACTION_UNKNOWN")]
     FlagActionUnknown,
     #[serde(rename = "FLAG_COVER_CONFIRM_OR_REJECT")]
@@ -491,6 +511,8 @@ pub enum ErrorCode {
     PagingRequiresFull,
     #[serde(rename = "PAID_BY_PAYSLIPS")]
     PaidByPayslips,
+    #[serde(rename = "PARTIAL_RECEIPTS_OFF")]
+    PartialReceiptsOff,
     #[serde(rename = "PASSWORD_TOO_SHORT")]
     PasswordTooShort,
     #[serde(rename = "PAYMENT_METHOD_UNAVAILABLE")]
@@ -545,6 +567,24 @@ pub enum ErrorCode {
     PreferencesInvalid,
     #[serde(rename = "PRIVACY_NOT_ACCEPTED")]
     PrivacyNotAccepted,
+    #[serde(rename = "PRODUCTION_BAD_QTY")]
+    ProductionBadQty,
+    #[serde(rename = "PRODUCTION_NOTE_REQUIRED")]
+    ProductionNoteRequired,
+    #[serde(rename = "PRODUCTION_NOT_A_FACTORY")]
+    ProductionNotAFactory,
+    #[serde(rename = "PRODUCTION_NO_ACTIVE_BOM")]
+    ProductionNoActiveBom,
+    #[serde(rename = "PRODUCTION_OPEN_ORDERS")]
+    ProductionOpenOrders,
+    #[serde(rename = "PRODUCTION_OUTPUT_GONE")]
+    ProductionOutputGone,
+    #[serde(rename = "PRODUCTION_VOID_WINDOW")]
+    ProductionVoidWindow,
+    #[serde(rename = "PRODUCTION_WRONG_STATUS")]
+    ProductionWrongStatus,
+    #[serde(rename = "PRODUCTION_ZERO_OUTPUT")]
+    ProductionZeroOutput,
     #[serde(rename = "PUNCH_DIRECTION_CHANGED")]
     PunchDirectionChanged,
     #[serde(rename = "PUNCH_IN_FUTURE")]
@@ -587,6 +627,8 @@ pub enum ErrorCode {
     RequestKindUnknown,
     #[serde(rename = "REQUEST_NOT_FOUND")]
     RequestNotFound,
+    #[serde(rename = "RESOLUTION_DOESNT_FIT")]
+    ResolutionDoesntFit,
     #[serde(rename = "RETURN_ORDER_NOT_HERE")]
     ReturnOrderNotHere,
     #[serde(rename = "REWARD_IN_COMBO")]
@@ -729,6 +771,10 @@ pub enum ErrorCode {
     TransferFulfilled,
     #[serde(rename = "TRANSFER_INSUFFICIENT_STOCK")]
     TransferInsufficientStock,
+    #[serde(rename = "TRANSFER_LINES_FIXED")]
+    TransferLinesFixed,
+    #[serde(rename = "TRANSFER_NEEDS_ACCEPTANCE")]
+    TransferNeedsAcceptance,
     #[serde(rename = "TRANSFER_STEP_NOT_OPEN")]
     TransferStepNotOpen,
     #[serde(rename = "TRY_AGAIN")]
@@ -803,6 +849,11 @@ impl std::fmt::Display for ErrorCode {
             Self::AssignmentNotFound => write!(f, "ASSIGNMENT_NOT_FOUND"),
             Self::BadSnapshotCursor => write!(f, "BAD_SNAPSHOT_CURSOR"),
             Self::BatchTooLarge => write!(f, "BATCH_TOO_LARGE"),
+            Self::BomCycle => write!(f, "BOM_CYCLE"),
+            Self::BomEmpty => write!(f, "BOM_EMPTY"),
+            Self::BomExists => write!(f, "BOM_EXISTS"),
+            Self::BomSelf => write!(f, "BOM_SELF"),
+            Self::BomTooDeep => write!(f, "BOM_TOO_DEEP"),
             Self::BookingLimit => write!(f, "BOOKING_LIMIT"),
             Self::BookingNotActive => write!(f, "BOOKING_NOT_ACTIVE"),
             Self::BookingNotChangeable => write!(f, "BOOKING_NOT_CHANGEABLE"),
@@ -884,7 +935,10 @@ impl std::fmt::Display for ErrorCode {
             Self::DiagOffset => write!(f, "DIAG_OFFSET"),
             Self::DiagQuota => write!(f, "DIAG_QUOTA"),
             Self::DiagTooLarge => write!(f, "DIAG_TOO_LARGE"),
+            Self::DifferenceResolved => write!(f, "DIFFERENCE_RESOLVED"),
             Self::DirectionInvalid => write!(f, "DIRECTION_INVALID"),
+            Self::DispatchLessNeedsNote => write!(f, "DISPATCH_LESS_NEEDS_NOTE"),
+            Self::DispatchMoreThanAccepted => write!(f, "DISPATCH_MORE_THAN_ACCEPTED"),
             Self::DoseGroupNotOnItem => write!(f, "DOSE_GROUP_NOT_ON_ITEM"),
             Self::DoseGroupSwaps => write!(f, "DOSE_GROUP_SWAPS"),
             Self::DoseRuleInvalid => write!(f, "DOSE_RULE_INVALID"),
@@ -904,6 +958,8 @@ impl std::fmt::Display for ErrorCode {
             Self::ExcuseTimesRequired => write!(f, "EXCUSE_TIMES_REQUIRED"),
             Self::ExpenseViaInvalid => write!(f, "EXPENSE_VIA_INVALID"),
             Self::ExportRateLimited => write!(f, "EXPORT_RATE_LIMITED"),
+            Self::FactoryCannotSell => write!(f, "FACTORY_CANNOT_SELL"),
+            Self::FactoryLimit => write!(f, "FACTORY_LIMIT"),
             Self::FlagActionUnknown => write!(f, "FLAG_ACTION_UNKNOWN"),
             Self::FlagCoverConfirmOrReject => write!(f, "FLAG_COVER_CONFIRM_OR_REJECT"),
             Self::FlagHandled => write!(f, "FLAG_HANDLED"),
@@ -1014,6 +1070,7 @@ impl std::fmt::Display for ErrorCode {
             Self::OwnSwap => write!(f, "OWN_SWAP"),
             Self::PagingRequiresFull => write!(f, "PAGING_REQUIRES_FULL"),
             Self::PaidByPayslips => write!(f, "PAID_BY_PAYSLIPS"),
+            Self::PartialReceiptsOff => write!(f, "PARTIAL_RECEIPTS_OFF"),
             Self::PasswordTooShort => write!(f, "PASSWORD_TOO_SHORT"),
             Self::PaymentMethodUnavailable => write!(f, "PAYMENT_METHOD_UNAVAILABLE"),
             Self::PayrollNotApproved => write!(f, "PAYROLL_NOT_APPROVED"),
@@ -1041,6 +1098,15 @@ impl std::fmt::Display for ErrorCode {
             Self::PlanNotFree => write!(f, "PLAN_NOT_FREE"),
             Self::PreferencesInvalid => write!(f, "PREFERENCES_INVALID"),
             Self::PrivacyNotAccepted => write!(f, "PRIVACY_NOT_ACCEPTED"),
+            Self::ProductionBadQty => write!(f, "PRODUCTION_BAD_QTY"),
+            Self::ProductionNoteRequired => write!(f, "PRODUCTION_NOTE_REQUIRED"),
+            Self::ProductionNotAFactory => write!(f, "PRODUCTION_NOT_A_FACTORY"),
+            Self::ProductionNoActiveBom => write!(f, "PRODUCTION_NO_ACTIVE_BOM"),
+            Self::ProductionOpenOrders => write!(f, "PRODUCTION_OPEN_ORDERS"),
+            Self::ProductionOutputGone => write!(f, "PRODUCTION_OUTPUT_GONE"),
+            Self::ProductionVoidWindow => write!(f, "PRODUCTION_VOID_WINDOW"),
+            Self::ProductionWrongStatus => write!(f, "PRODUCTION_WRONG_STATUS"),
+            Self::ProductionZeroOutput => write!(f, "PRODUCTION_ZERO_OUTPUT"),
             Self::PunchDirectionChanged => write!(f, "PUNCH_DIRECTION_CHANGED"),
             Self::PunchInFuture => write!(f, "PUNCH_IN_FUTURE"),
             Self::PunchTooOld => write!(f, "PUNCH_TOO_OLD"),
@@ -1062,6 +1128,7 @@ impl std::fmt::Display for ErrorCode {
             Self::RequestAlreadyDecided => write!(f, "REQUEST_ALREADY_DECIDED"),
             Self::RequestKindUnknown => write!(f, "REQUEST_KIND_UNKNOWN"),
             Self::RequestNotFound => write!(f, "REQUEST_NOT_FOUND"),
+            Self::ResolutionDoesntFit => write!(f, "RESOLUTION_DOESNT_FIT"),
             Self::ReturnOrderNotHere => write!(f, "RETURN_ORDER_NOT_HERE"),
             Self::RewardInCombo => write!(f, "REWARD_IN_COMBO"),
             Self::RulesNotSet => write!(f, "RULES_NOT_SET"),
@@ -1133,6 +1200,8 @@ impl std::fmt::Display for ErrorCode {
             Self::TransferExists => write!(f, "TRANSFER_EXISTS"),
             Self::TransferFulfilled => write!(f, "TRANSFER_FULFILLED"),
             Self::TransferInsufficientStock => write!(f, "TRANSFER_INSUFFICIENT_STOCK"),
+            Self::TransferLinesFixed => write!(f, "TRANSFER_LINES_FIXED"),
+            Self::TransferNeedsAcceptance => write!(f, "TRANSFER_NEEDS_ACCEPTANCE"),
             Self::TransferStepNotOpen => write!(f, "TRANSFER_STEP_NOT_OPEN"),
             Self::TryAgain => write!(f, "TRY_AGAIN"),
             Self::TypesRequireFull => write!(f, "TYPES_REQUIRE_FULL"),

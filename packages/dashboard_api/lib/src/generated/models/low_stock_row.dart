@@ -7,8 +7,11 @@ class LowStockRow {
   const LowStockRow({
     required this.branchId,
     required this.branchName,
+    this.inTransit,
     required this.ingredientName,
     required this.onHand,
+    this.onOrder,
+    this.onOrderDraft,
     required this.orgIngredientId,
     this.parMax,
     required this.parMin,
@@ -22,11 +25,17 @@ class LowStockRow {
   factory LowStockRow.fromJson(Map<String, Object?> json) => LowStockRow(
     branchId: decString(json['branch_id'], 'LowStockRow.branch_id'),
     branchName: decString(json['branch_name'], 'LowStockRow.branch_name'),
+    inTransit: decDoubleN(json['in_transit'], 'LowStockRow.in_transit'),
     ingredientName: decString(
       json['ingredient_name'],
       'LowStockRow.ingredient_name',
     ),
     onHand: decDouble(json['on_hand'], 'LowStockRow.on_hand'),
+    onOrder: decDoubleN(json['on_order'], 'LowStockRow.on_order'),
+    onOrderDraft: decDoubleN(
+      json['on_order_draft'],
+      'LowStockRow.on_order_draft',
+    ),
     orgIngredientId: decString(
       json['org_ingredient_id'],
       'LowStockRow.org_ingredient_id',
@@ -46,9 +55,18 @@ class LowStockRow {
 
   final String branchName;
 
+  /// Base units on the way here in dispatched transfers.
+  final double? inTransit;
+
   final String ingredientName;
 
   final double onHand;
+
+  /// Base units on open purchase orders at this branch (drafts included).
+  final double? onOrder;
+
+  /// The part of `on_order` that sits in DRAFT orders.
+  final double? onOrderDraft;
 
   final String orgIngredientId;
 
@@ -58,7 +76,9 @@ class LowStockRow {
   /// Reorder point the item is at or below.
   final double parMin;
 
-  /// Quantity to bring stock back to par_max (or par_min when no max is set).
+  /// Quantity still to order to bring stock back to par_max (or par_min when
+  /// no max is set): netted against `on_order` and `in_transit`, rounded up
+  /// to whole packs. 0 when what is coming already covers it.
   final double suggestedQty;
 
   /// Default supplier for this ingredient (for one-click "create PO"); may be null.
@@ -75,8 +95,14 @@ class LowStockRow {
   Map<String, Object?> toJson() => <String, Object?>{
     'branch_id': branchId,
     'branch_name': branchName,
+    if (inTransit != null || explicitNulls.contains('in_transit'))
+      'in_transit': inTransit,
     'ingredient_name': ingredientName,
     'on_hand': onHand,
+    if (onOrder != null || explicitNulls.contains('on_order'))
+      'on_order': onOrder,
+    if (onOrderDraft != null || explicitNulls.contains('on_order_draft'))
+      'on_order_draft': onOrderDraft,
     'org_ingredient_id': orgIngredientId,
     if (parMax != null || explicitNulls.contains('par_max')) 'par_max': parMax,
     'par_min': parMin,

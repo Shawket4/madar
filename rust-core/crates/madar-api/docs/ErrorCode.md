@@ -33,6 +33,11 @@
 | AssignmentNotFound | ASSIGNMENT_NOT_FOUND |
 | BadSnapshotCursor | BAD_SNAPSHOT_CURSOR |
 | BatchTooLarge | BATCH_TOO_LARGE |
+| BomCycle | BOM_CYCLE |
+| BomEmpty | BOM_EMPTY |
+| BomExists | BOM_EXISTS |
+| BomSelf | BOM_SELF |
+| BomTooDeep | BOM_TOO_DEEP |
 | BookingLimit | BOOKING_LIMIT |
 | BookingNotActive | BOOKING_NOT_ACTIVE |
 | BookingNotChangeable | BOOKING_NOT_CHANGEABLE |
@@ -112,7 +117,10 @@
 | DiagOffset | DIAG_OFFSET |
 | DiagQuota | DIAG_QUOTA |
 | DiagTooLarge | DIAG_TOO_LARGE |
+| DifferenceResolved | DIFFERENCE_RESOLVED |
 | DirectionInvalid | DIRECTION_INVALID |
+| DispatchLessNeedsNote | DISPATCH_LESS_NEEDS_NOTE |
+| DispatchMoreThanAccepted | DISPATCH_MORE_THAN_ACCEPTED |
 | DoseGroupNotOnItem | DOSE_GROUP_NOT_ON_ITEM |
 | DoseGroupSwaps | DOSE_GROUP_SWAPS |
 | DoseRuleInvalid | DOSE_RULE_INVALID |
@@ -132,6 +140,8 @@
 | ExcuseTimesRequired | EXCUSE_TIMES_REQUIRED |
 | ExpenseViaInvalid | EXPENSE_VIA_INVALID |
 | ExportRateLimited | EXPORT_RATE_LIMITED |
+| FactoryCannotSell | FACTORY_CANNOT_SELL |
+| FactoryLimit | FACTORY_LIMIT |
 | FlagActionUnknown | FLAG_ACTION_UNKNOWN |
 | FlagCoverConfirmOrReject | FLAG_COVER_CONFIRM_OR_REJECT |
 | FlagHandled | FLAG_HANDLED |
@@ -242,6 +252,7 @@
 | OwnSwap | OWN_SWAP |
 | PagingRequiresFull | PAGING_REQUIRES_FULL |
 | PaidByPayslips | PAID_BY_PAYSLIPS |
+| PartialReceiptsOff | PARTIAL_RECEIPTS_OFF |
 | PasswordTooShort | PASSWORD_TOO_SHORT |
 | PaymentMethodUnavailable | PAYMENT_METHOD_UNAVAILABLE |
 | PayrollNotApproved | PAYROLL_NOT_APPROVED |
@@ -269,6 +280,15 @@
 | PlanNotFree | PLAN_NOT_FREE |
 | PreferencesInvalid | PREFERENCES_INVALID |
 | PrivacyNotAccepted | PRIVACY_NOT_ACCEPTED |
+| ProductionBadQty | PRODUCTION_BAD_QTY |
+| ProductionNoteRequired | PRODUCTION_NOTE_REQUIRED |
+| ProductionNotAFactory | PRODUCTION_NOT_A_FACTORY |
+| ProductionNoActiveBom | PRODUCTION_NO_ACTIVE_BOM |
+| ProductionOpenOrders | PRODUCTION_OPEN_ORDERS |
+| ProductionOutputGone | PRODUCTION_OUTPUT_GONE |
+| ProductionVoidWindow | PRODUCTION_VOID_WINDOW |
+| ProductionWrongStatus | PRODUCTION_WRONG_STATUS |
+| ProductionZeroOutput | PRODUCTION_ZERO_OUTPUT |
 | PunchDirectionChanged | PUNCH_DIRECTION_CHANGED |
 | PunchInFuture | PUNCH_IN_FUTURE |
 | PunchTooOld | PUNCH_TOO_OLD |
@@ -290,6 +310,7 @@
 | RequestAlreadyDecided | REQUEST_ALREADY_DECIDED |
 | RequestKindUnknown | REQUEST_KIND_UNKNOWN |
 | RequestNotFound | REQUEST_NOT_FOUND |
+| ResolutionDoesntFit | RESOLUTION_DOESNT_FIT |
 | ReturnOrderNotHere | RETURN_ORDER_NOT_HERE |
 | RewardInCombo | REWARD_IN_COMBO |
 | RulesNotSet | RULES_NOT_SET |
@@ -361,6 +382,8 @@
 | TransferExists | TRANSFER_EXISTS |
 | TransferFulfilled | TRANSFER_FULFILLED |
 | TransferInsufficientStock | TRANSFER_INSUFFICIENT_STOCK |
+| TransferLinesFixed | TRANSFER_LINES_FIXED |
+| TransferNeedsAcceptance | TRANSFER_NEEDS_ACCEPTANCE |
 | TransferStepNotOpen | TRANSFER_STEP_NOT_OPEN |
 | TryAgain | TRY_AGAIN |
 | TypesRequireFull | TYPES_REQUIRE_FULL |

@@ -411,8 +411,10 @@ class DashBranchPicker extends ConsumerWidget {
             DashOption(
               value: b.id,
               label: b.name,
-              icon: 'warehouse',
-              group: t('scope.warehouses', defaultValue: 'Warehouses'),
+              icon: b.kind == BranchKind.factory ? 'factory' : 'warehouse',
+              group: b.kind == BranchKind.factory
+                  ? t('scope.factories', defaultValue: 'Factories')
+                  : t('scope.warehouses', defaultValue: 'Warehouses'),
             ),
       ],
       value: branchId ?? _allBranches,
