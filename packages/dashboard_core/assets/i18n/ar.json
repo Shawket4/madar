@@ -9840,6 +9840,7 @@
  "payables.pay.overAmount": "مجموع المسدّد على الفواتير أكبر من مبلغ الدفعة.",
  "payables.pay.noOpenTill": "لا توجد وردية مفتوحة هنا",
  "payables.pay.noOpenBills": "لا توجد فواتير مفتوحة لهذا المورد. يبقى المبلغ كله على الحساب.",
+ "payables.pay.hiddenCentral": "تُحتسب أيضًا الفواتير التي لا تظهر لك هنا (المركزية): عند ترحيل الدفعة تُسدَّد على أقدم الفواتير استحقاقًا بينها جميعًا.",
  "payables.schedule.overdue": "متأخرة",
  "payables.schedule.thisWeek": "هذا الأسبوع",
  "payables.schedule.nextWeek": "الأسبوع القادم",

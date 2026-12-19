@@ -9408,6 +9408,7 @@
  "payables.pay.overAmount": "The lines set against bills add up to more than the payment.",
  "payables.pay.noOpenTill": "No till is open here",
  "payables.pay.noOpenBills": "This supplier has no open bills. The whole amount stays on account.",
+ "payables.pay.hiddenCentral": "Bills you can't see here (central ones) count too: when the payment is posted it is set against the oldest due bills of all.",
  "payables.schedule.overdue": "Overdue",
  "payables.schedule.thisWeek": "This week",
  "payables.schedule.nextWeek": "Next week",
