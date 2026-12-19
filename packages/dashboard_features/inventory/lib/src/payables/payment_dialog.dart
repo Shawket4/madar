@@ -16,7 +16,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../shared/inventory_data.dart';
-import 'doc_form.dart' show DialogRefusal, branchTagOptions, defaultBranchTag, isOrgWide;
+import 'doc_form.dart'
+    show DialogRefusal, branchTagOptions, defaultBranchTag, isOrgWide;
 import 'payables_data.dart';
 import 'payables_format.dart';
 import 'payables_logic.dart';
@@ -120,11 +121,20 @@ class _PaymentDialogState extends ConsumerState<PaymentDialog> {
           paidOn: date,
           reference: _reference.trim().isEmpty ? null : _reference.trim(),
           post: posts,
-          autoAllocate: false,
-          allocations: [
-            for (final a in payload)
-              AllocationInput(installmentId: a.installmentId, amount: a.amount),
-          ],
+          // Untouched preview = the intent "oldest due first": the server
+          // applies it when the payment posts, over every open bill of the
+          // supplier (central ones too, which a branch manager cannot list).
+          // Edited = this exact list.
+          autoAllocate: _edits.isEmpty,
+          allocations: _edits.isEmpty
+              ? null
+              : [
+                  for (final a in payload)
+                    AllocationInput(
+                      installmentId: a.installmentId,
+                      amount: a.amount,
+                    ),
+                ],
           clientRef: _keys.keyFor(act),
         ),
       );
@@ -242,27 +252,27 @@ class _PaymentDialogState extends ConsumerState<PaymentDialog> {
             ],
           ),
           Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: Space.md,
-              children: [
-                Expanded(
-                  child: DashSelectField<String?>(
-                    key: const ValueKey('pay-branch'),
-                    label: t('payables.field.branch'),
-                    options: branchTagOptions(
-                      t,
-                      branches,
-                      orgWide: isOrgWide(ref.watch(authzProvider)),
-                    ),
-                    value: _effBranch(),
-                    onChanged: (v) => setState(() {
-                      _branchId = v;
-                      _branchPicked = true;
-                      _tillId = null;
-                    }),
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: Space.md,
+            children: [
+              Expanded(
+                child: DashSelectField<String?>(
+                  key: const ValueKey('pay-branch'),
+                  label: t('payables.field.branch'),
+                  options: branchTagOptions(
+                    t,
+                    branches,
+                    orgWide: isOrgWide(ref.watch(authzProvider)),
                   ),
+                  value: _effBranch(),
+                  onChanged: (v) => setState(() {
+                    _branchId = v;
+                    _branchPicked = true;
+                    _tillId = null;
+                  }),
                 ),
-                if (_method == PaymentMethod.tillCash)
+              ),
+              if (_method == PaymentMethod.tillCash)
                 Expanded(
                   child: DashSelectField<String>(
                     key: const ValueKey('pay-till'),
@@ -284,8 +294,8 @@ class _PaymentDialogState extends ConsumerState<PaymentDialog> {
                     onChanged: (v) => setState(() => _tillId = v),
                   ),
                 ),
-              ],
-            ),
+            ],
+          ),
           if (_method == PaymentMethod.tillCash)
             Text(
               t('payables.pay.tillPostsNow'),
