@@ -167,7 +167,7 @@ class AccountDialog extends ConsumerWidget {
             onChanged: (v) => cell.update((s) => s.copyWith(subtype: v)),
           ),
           Text(
-            t('accounting.accounts.typeFollows'),
+            t('accounting.accounts.typeFollowsKind'),
             style: DashType.small.copyWith(color: c.textMuted),
           ),
         ],
