@@ -20,6 +20,7 @@ import 'package:dashboard_kit/dashboard_kit.dart'
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../shared/inventory_labels.dart' show poStatusTone;
+import '../shared/inventory_lib.dart' show inventoryUnits;
 
 /// `listPurchaseOrders(scopeBranchId, {status})`: a branch, or the
 /// all-branches sentinel; [status] null = every status.
@@ -144,3 +145,8 @@ String poDays(Translator t, int n) => n == 1
 /// A status pill's tone: `to_approve` waits (warning); the rest as before.
 DashTone poTone(String status) =>
     status == 'to_approve' ? DashTone.warning : poStatusTone(status);
+
+/// A unit's name: the translated stock unit, or a pack's own name ("sack").
+String poUnitWord(Translator t, String unit) => inventoryUnits.contains(unit)
+    ? t('units.$unit', defaultValue: unit)
+    : unit;

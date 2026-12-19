@@ -27,7 +27,7 @@ import '../shared/archive.dart';
 import '../shared/inventory_data.dart';
 import '../shared/inventory_lib.dart' show jsNumberString;
 import 'purchasing_d2_data.dart';
-import 'purchasing_data.dart' show parseInputNumber;
+import 'purchasing_data.dart' show parseInputNumber, poUnitWord;
 import 'purchasing_widgets.dart';
 
 /// The unit picker's value for "a unit the item does not list".
@@ -242,7 +242,7 @@ class _PriceLineDialogState extends ConsumerState<PriceLineDialog> {
     final today = DateTime(now.year, now.month, now.day);
     final unitWord = _unitValue.isEmpty
         ? t('inventory.purchasing.purchaseUnit')
-        : t('units.$_unitValue', defaultValue: _unitValue);
+        : poUnitWord(t, _unitValue);
 
     Widget field(String label, Widget child, {String? optional}) =>
         DashFormField<String>(
@@ -317,7 +317,7 @@ class _PriceLineDialogState extends ConsumerState<PriceLineDialog> {
                       for (final u in shownUnits)
                         DashOption(
                           value: u,
-                          label: t('units.$u', defaultValue: u),
+                          label: poUnitWord(t, u),
                         ),
                       DashOption(
                         value: otherUnitValue,

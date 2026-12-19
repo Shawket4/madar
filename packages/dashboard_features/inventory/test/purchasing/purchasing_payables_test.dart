@@ -87,6 +87,7 @@ void main() {
           .single;
       expect(post.path, '/purchasing/orders/$_po1040/approve');
       expect(s.db[InvTables.purchaseOrders].get(_po1040)['status'], 'ordered');
+      await h.flushTimers();
     });
 
     testWidgets('Send back needs a note and returns the order to draft', (
@@ -111,6 +112,7 @@ void main() {
           .single;
       expect(post.body, {'note': 'Cheaper flour, please'});
       expect(s.db[InvTables.purchaseOrders].get(_po1040)['status'], 'draft');
+      await h.flushTimers();
     });
   });
 
@@ -153,6 +155,7 @@ void main() {
       final line = (post.body! as Map)['lines'].single as Map;
       expect(line['price_source'], 'typed');
       expect(line['line_cost'], 48000);
+      await h.flushTimers();
     });
   });
 
@@ -171,6 +174,7 @@ void main() {
           .single;
       expect(patch.path, '/purchasing/orders/$_po1040');
       expect((patch.body! as Map)['reference'], 'PO-EDITED');
+      await h.flushTimers();
     });
   });
 
@@ -185,6 +189,7 @@ void main() {
       await h.tap(byKey('receive-submit'));
       final post = h.server.callsTo(PurT.receive, method: 'POST').single;
       expect((post.body! as Map)['delivery_note_ref'], 'DN-77');
+      await h.flushTimers();
     });
   });
 }

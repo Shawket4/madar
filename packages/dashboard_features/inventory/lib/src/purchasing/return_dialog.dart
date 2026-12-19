@@ -170,7 +170,7 @@ class _ReturnDialogState extends ConsumerState<ReturnDialog> {
     String unitOf(String ingredientId) {
       for (final i in catalog) {
         if (i.id == ingredientId) {
-          return t('units.${i.unit}', defaultValue: i.unit);
+          return poUnitWord(t, i.unit);
         }
       }
       return '';
