@@ -86,6 +86,7 @@ class _Order {
 
 class _Store {
   _Store(this.db) {
+    _seedOrgAndFactory();
     final now = db.clock.now;
     String ago(Duration d) => now.subtract(d).toIso8601String();
     items = {
@@ -129,8 +130,9 @@ class _Store {
       ..good = 11
       ..scrap = 1
       ..createdAt = ago(const Duration(days: 1, hours: 4))
-      ..startedAt = ago(const Duration(days: 1, hours: 3))
-      ..completedAt = ago(const Duration(days: 1, hours: 1));
+      ..startedAt = ago(const Duration(hours: 22))
+      // Within the 24-hour void window, so the done drawer offers Void.
+      ..completedAt = ago(const Duration(hours: 20));
     final p14 = _Order(FactoryIds.pr14, 14, boms[1], 20, _ymd(now))
       ..createdAt = ago(const Duration(hours: 2));
     _fill(p14, 20);
@@ -141,6 +143,40 @@ class _Store {
       ..extra = scaleExtra(carrotBom.extra, 12, 12)
       ..total = cost.$1 + scaleExtra(carrotBom.extra, 12, 12)
       ..unitCost = (cost.$1 + scaleExtra(carrotBom.extra, 12, 12)) / 11;
+  }
+
+  /// The seeded org runs the factory module, and its Factory is a location
+  /// of kind factory (copied from one of its branches), so the module gate,
+  /// the branch list and the scope bar see what the real server would.
+  void _seedOrgAndFactory() {
+    final org = db['orgs'].find(FactoryIds.org);
+    if (org != null) {
+      final modules = [
+        for (final m in (org['modules'] as List? ?? const [])) m as String,
+      ];
+      if (!modules.contains('factory')) {
+        db['orgs'].update(FactoryIds.org, {
+          'modules': [...modules, 'factory'],
+        });
+      }
+    }
+    if (db['branches'].find(FactoryIds.factory) == null) {
+      final template = db['branches'].firstWhere(
+        (b) => b['org_id'] == FactoryIds.org,
+      );
+      if (template != null) {
+        db['branches'].insert({
+          ...template,
+          'id': FactoryIds.factory,
+          'name': 'Factory',
+          'kind': 'factory',
+          'code': 'FAC',
+          'printer_ip': null,
+          'printer_port': null,
+          'printer_brand': null,
+        });
+      }
+    }
   }
 
   final MockDb db;

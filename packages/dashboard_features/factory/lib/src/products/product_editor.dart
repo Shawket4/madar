@@ -317,13 +317,13 @@ class _EditorBody extends ConsumerWidget {
       if (shown == null) {
         await api.createProductionBom(
           orgId: place.orgId,
-          body: CreateProductionBomBody.of(
-            product.id,
-            parseQty(s.outQty)!,
-            s.extraPiastres,
-            s.shelfDays,
-            lines,
-            keys.keyFor(act),
+          body: CreateBomRequest(
+            outputItemId: product.id,
+            outputQty: parseQty(s.outQty)!,
+            extraCostPerBatch: s.extraPiastres,
+            shelfLifeDays: s.shelfDays,
+            lines: lines,
+            clientRef: keys.keyFor(act),
           ),
         );
       } else {
@@ -710,24 +710,4 @@ class _EditorBody extends ConsumerWidget {
       ],
     );
   }
-}
-
-/// The first recipe's request (kept apart so a test can build it).
-abstract final class CreateProductionBomBody {
-  static CreateBomRequest of(
-    String productId,
-    double outputQty,
-    int extra,
-    int? shelfDays,
-    List<BomLineInput> lines,
-    String clientRef,
-  ) => CreateBomRequest(
-    outputItemId: productId,
-    outputQty: outputQty,
-    extraCostPerBatch: extra,
-    shelfLifeDays: shelfDays,
-    lines: lines,
-    clientRef: clientRef,
-    explicitNulls: shelfDays == null ? const {} : const {},
-  );
 }
