@@ -376,7 +376,13 @@ void main() {
       'sent with the others', (tester) async {
     final h = await _open(tester, AdminSeed.qahwaOrg);
     expect(find.byKey(const ValueKey('org-module-payables')), findsOneWidget);
-    expect(find.text('Suppliers and payables'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('org-module-payables')),
+        matching: find.text('Suppliers and payables'),
+      ),
+      findsOneWidget,
+    );
     await h.tapKey(const ValueKey('org-module-payables'));
     await _save(h);
     expect(_patch(h)['modules'], contains('payables'));
