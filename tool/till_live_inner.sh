@@ -46,7 +46,19 @@ BRANCH="$(q "
    ORDER BY b.created_at LIMIT 1")"
 [[ -n "$BRANCH" ]] || { echo "the seed database has no branch that can sell" >&2; exit 1; }
 echo "==> branch $BRANCH"
+# offline_replay's fixture copies the org and PIN hash of a seeded 'RTeller' (PIN 1234).
+q "INSERT INTO users (org_id, name, role, pin_hash)
+   SELECT b.org_id, 'RTeller', 'teller'::public.user_role, crypt('1234', gen_salt('bf', 4))
+     FROM branches b WHERE b.id = '$BRANCH'
+      AND NOT EXISTS (SELECT 1 FROM users WHERE name = 'RTeller' AND role = 'teller')" >/dev/null
 cd "$ROOT/rust-core"
 export MADAR_OB_BASE="http://127.0.0.1:$PORT" MADAR_OB_DB="$DB" MADAR_OB_BRANCH="$BRANCH"
-cargo test -p madar-core --features backend-tests --test outbox_pump_backend -- --ignored --nocapture --test-threads=1
+# offline_replay reads its own names for the same backend and database.
+export MADAR_IT_BASE="$MADAR_OB_BASE" MADAR_IT_DB="$MADAR_OB_DB"
+RC=0
+for t in ${TESTS:-outbox_pump_backend}; do
+  echo "==> $t"
+  cargo test -p madar-core --features backend-tests --test "$t" -- ${FILTER:-} --ignored --nocapture --test-threads=1 || RC=1
+done
+[[ $RC -eq 0 ]] || exit 1
 echo "==> all passed"

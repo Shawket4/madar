@@ -6,6 +6,7 @@
 #
 # Uses a throwaway database on whichever local TEST Postgres is free (never :5432/:5433),
 # via /home/apex/work/sweep/pg-any.sh; creates its own database, drops it after.
+# TESTS="network_budget offline_replay" picks other backend test targets (default outbox_pump_backend).
 # Never builds MadarRust. Needs CARGO_TARGET_DIR etc. in the environment (see the brief).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
