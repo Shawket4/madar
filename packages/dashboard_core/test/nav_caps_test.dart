@@ -95,7 +95,9 @@ void main() {
       expect(first.label('ar'), 'إنشاء المؤسسات (المنصة)');
       expect(capabilityGroups.map((g) => g.key), contains('hr'));
       expect(roleKindLabels['org_admin']!.en, 'Owner');
-      expect(OrgModule.all, ['pos', 'dawam']);
+      // pos and dawam first; Release D adds factory (and later modules).
+      expect(OrgModule.all.take(2), ['pos', 'dawam']);
+      expect(OrgModule.all, contains(OrgModule.factory));
       for (final c in capabilityRegistry) {
         expect(capabilityTiers, contains(c.tier));
         expect(capabilityRisks, contains(c.risk));
@@ -346,7 +348,8 @@ void main() {
     });
 
     test('an unknown module list hides nothing', () {
-      expect(_shown(null).length, _shown(['pos', 'dawam']).length);
+      // Against every module there is (Release D adds factory and more).
+      expect(_shown(null).length, _shown(OrgModule.all).length);
     });
 
     test('route module: staff pages Dawam, selling POS, shared none', () {

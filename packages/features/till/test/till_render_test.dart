@@ -1662,7 +1662,14 @@ void main() {
     expect(find.text(_en['till.closed_blind_title']!), findsOneWidget);
     expect(find.text(_en['till.closed_blind_counted']!), findsOneWidget);
     expect(find.text(_en['till.closed_blind_note']!), findsOneWidget);
-    expect(find.textContaining('2,380.00'), findsOneWidget);
+    // The count the teller typed, in the sheet (the form behind it shows it too).
+    expect(
+      find.descendant(
+        of: find.byType(TillClosedSheet),
+        matching: find.textContaining('2,380.00'),
+      ),
+      findsOneWidget,
+    );
     // No Z report, no Print, and none of the words that give the figures away.
     expect(find.text(_en['till.closed_report_title']!), findsNothing);
     expect(find.text(_en['till.print_report']!), findsNothing);
@@ -1674,7 +1681,16 @@ void main() {
       'till.drawer_over',
     ]) {
       final word = _en[key];
-      if (word != null) expect(find.textContaining(word), findsNothing);
+      // In the sheet: the count form behind it is the teller's own screen.
+      if (word != null) {
+        expect(
+          find.descendant(
+            of: find.byType(TillClosedSheet),
+            matching: find.textContaining(word),
+          ),
+          findsNothing,
+        );
+      }
     }
   });
 
