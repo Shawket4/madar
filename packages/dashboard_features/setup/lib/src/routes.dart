@@ -209,6 +209,7 @@ const List<DashRoute> setupRoutes = [
     titleKey: 'nav.settingsAccounting',
     titleFallback: 'Accounting',
     module: OrgModule.accounting,
+    prefetch: _prefetchAccountingSettings,
   ),
 ];
 
@@ -264,8 +265,7 @@ Widget _whoServing(BuildContext c, GoRouterState s) =>
 Widget _printing(BuildContext c, GoRouterState s) =>
     _shell(s, const PrintingPage());
 
-Widget _tills(BuildContext c, GoRouterState s) =>
-    _shell(s, const TillsPage());
+Widget _tills(BuildContext c, GoRouterState s) => _shell(s, const TillsPage());
 
 Widget _kitchenStations(BuildContext c, GoRouterState s) =>
     _shell(s, const KitchenStationsPage());
@@ -340,6 +340,16 @@ void _prefetchDelivery(DashPrefetcher warm, Scope s) {
 /// rules are read only when its dialog opens.
 void _prefetchBookings(DashPrefetcher warm, Scope s) {
   if (s.orgId != null) warm(branchesProvider);
+}
+
+/// The books' settings (the page's first read).
+void _prefetchAccountingSettings(DashPrefetcher warm, Scope s) {
+  final orgId = s.orgId;
+  if (orgId == null) return;
+  warm(accountingSettingsProvider(orgId));
+  warm(accountingMappingProvider(orgId));
+  warm(accountingMappingAccountsProvider(orgId));
+  warm(accountingUnpostedProvider(orgId));
 }
 
 /// The branch's zone rings.

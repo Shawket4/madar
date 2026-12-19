@@ -27,13 +27,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../accounts/accounts_data.dart';
 import '../shared/account_picker.dart';
+import '../shared/accounting_data.dart' show accountingAttemptKeysProvider;
 import 'entry_data.dart';
 import 'manual_entry_logic.dart';
 
 /// What the dialog holds.
 class ManualEntryState {
   const ManualEntryState({
-    required this.clientRef,
     required this.lines,
     required this.nextKey,
     this.date,
@@ -44,8 +44,6 @@ class ManualEntryState {
     this.error,
   });
 
-  /// One per opening: Save or Post again after a lost answer is the same act.
-  final String clientRef;
   final String? date;
   final String kind;
   final String memo;
@@ -68,7 +66,6 @@ class ManualEntryState {
     String? error,
     bool clearError = false,
   }) => ManualEntryState(
-    clientRef: clientRef,
     date: date ?? this.date,
     kind: kind ?? this.kind,
     memo: memo ?? this.memo,
@@ -96,14 +93,12 @@ class ManualEntryCell extends Notifier<ManualEntryState> {
     final e = _key.entry;
     if (e == null) {
       return ManualEntryState(
-        clientRef: _key.openId,
         date: ref.read(formatProvider).businessDate(),
         lines: [const EntryLine(key: 0), const EntryLine(key: 1)],
         nextKey: 2,
       );
     }
     return ManualEntryState(
-      clientRef: _key.openId,
       date: e.date,
       kind: e.kind.value == 'opening' ? 'opening' : 'manual',
       memo: e.memo ?? '',
@@ -174,6 +169,19 @@ class ManualEntryCell extends Notifier<ManualEntryState> {
       final JournalEntry out;
       final id = s.savedId;
       if (id == null) {
+        final keys = ref.read(accountingAttemptKeysProvider);
+        final act = {
+          'org': orgId,
+          'date': s.date,
+          'kind': s.kind,
+          'memo': memo,
+          'post': post,
+          'lines': [
+            for (final l in inputs)
+              '${l.accountId}|${l.debit}|${l.credit}|${l.branchId}|'
+                  '${l.supplierId}|${l.label}',
+          ],
+        };
         out = await api.createJournalEntry(
           orgId: orgId,
           body: CreateJournalEntry(
@@ -182,9 +190,10 @@ class ManualEntryCell extends Notifier<ManualEntryState> {
             kind: EntryKind.fromJson(s.kind),
             lines: inputs,
             post: post,
-            clientRef: s.clientRef,
+            clientRef: keys.keyFor(act),
           ),
         );
+        keys.settle(act);
       } else {
         final saved = await api.updateJournalEntry(
           id: id,
