@@ -3,18 +3,27 @@ import 'package:feature_checkout/src/receipt_printing.dart';
 import 'package:rust_bridge/rust_bridge.dart';
 
 /// What a counter sale's kitchen chits are built from, read BEFORE Charge
-/// clears the cart: the line views the kitchen has not had yet and the two
-/// cart-level notes.
+/// clears the cart: the sale's line views, the ones the kitchen has not had
+/// yet, and the two cart-level notes.
 class AutoChitCapture {
   const AutoChitCapture({
     required this.lines,
     required this.dineIn,
+    List<CartLineView>? unsent,
     this.orderNote,
     this.kitchenNote,
     this.tableLabel,
-  });
+  }) : _unsent = unsent;
 
+  /// Every line of the sale: what the Done card's Kitchen reprint prints.
   final List<CartLineView> lines;
+
+  /// The lines "Send to kitchen" did not already send (or sent with another
+  /// quantity): what prints by itself after the receipt. All of [lines]
+  /// when none were sent.
+  List<CartLineView> get unsentLines => _unsent ?? lines;
+  final List<CartLineView>? _unsent;
+
   final bool dineIn;
   final String? orderNote;
   final String? kitchenNote;
@@ -32,13 +41,14 @@ Future<AutoChitCapture?> captureAutoChitCart(
 }) async {
   try {
     if (bridge.kitchenChitOverride() == 'never') return null;
-    // Only what the kitchen has not had: a cart already sent to the kitchen
-    // ("Send to kitchen", printed or on the screen) does not print the same
-    // chits again after the receipt; a line added or changed since does.
-    final lines = await bridge.cartLinesUnsentToKitchen(tableId: tableId);
+    final lines = await bridge.cartLines(tableId: tableId);
     if (lines.isEmpty) return null;
     return AutoChitCapture(
       lines: lines,
+      // A cart already sent to the kitchen ("Send to kitchen", printed or on
+      // the screen) does not print the same chits again after the receipt; a
+      // line added or changed since does.
+      unsent: await bridge.cartLinesUnsentToKitchen(tableId: tableId),
       dineIn: dineIn,
       orderNote: await bridge.cartNote(tableId: tableId),
       kitchenNote: await bridge.cartKitchenNote(tableId: tableId),
@@ -53,14 +63,20 @@ Future<AutoChitCapture?> captureAutoChitCart(
 
 /// Ask the core for the sale's chits (empty when the rule is off for this
 /// till, or the branch routes nothing to paper). Never throws.
+///
+/// By default the lines the kitchen has not had yet, as they print by
+/// themselves after the receipt. [reprint]: every line of the sale, headed as
+/// a reprint, for the Done card's Kitchen button (a deliberate tap for a lost
+/// or smudged chit), also when "Send to kitchen" had already sent them all.
 Future<List<CartLineChit>> buildAutoKitchenChits(
   MadarBridge bridge,
   AutoChitCapture capture, {
   String? soldBy,
+  bool reprint = false,
 }) async {
   try {
     return await bridge.autoKitchenChits(
-      lines: capture.lines,
+      lines: reprint ? capture.lines : capture.unsentLines,
       tableLabel: capture.tableLabel,
       dineIn: capture.dineIn,
       orderNote: capture.orderNote,
@@ -68,6 +84,7 @@ Future<List<CartLineChit>> buildAutoKitchenChits(
       width: kReceiptChars,
       tillBrand: printerBrandOf(bridge.deviceConfig().printerBrand),
       soldBy: soldBy,
+      reprint: reprint,
     );
     // Any failure: printing never gates the sale.
     // ignore: avoid_catches_without_on_clauses
@@ -123,9 +140,11 @@ Future<int> printKitchenChits(
 }
 
 /// The whole after-sale act: wait for the receipt job (whatever it ends as;
-/// at once when there is none), then build and print the chits. Resolves with
-/// the chits that were built (the Done card's Kitchen reprint resends them);
-/// empty when there were none. Never throws.
+/// at once when there is none), then build and print the chits of the lines
+/// the kitchen has not had yet. Resolves with what the Done card's Kitchen
+/// reprint sends: EVERY kitchen line of the sale, headed as a reprint (also
+/// when "Send to kitchen" had sent them all, so nothing printed by itself);
+/// empty when the rule is off or nothing is kitchen-bound. Never throws.
 Future<List<CartLineChit>> runAutoKitchenChits({
   required MadarBridge bridge,
   required PrinterService printer,
@@ -146,15 +165,21 @@ Future<List<CartLineChit>> runAutoKitchenChits({
       }
     }
     final chits = await buildAutoKitchenChits(bridge, capture, soldBy: soldBy);
-    if (chits.isEmpty) return const [];
-    await printKitchenChits(
+    if (chits.isNotEmpty) {
+      await printKitchenChits(
+        bridge,
+        printer,
+        chits,
+        onFailure: onFailure,
+        timeout: timeout,
+      );
+    }
+    return await buildAutoKitchenChits(
       bridge,
-      printer,
-      chits,
-      onFailure: onFailure,
-      timeout: timeout,
+      capture,
+      soldBy: soldBy,
+      reprint: true,
     );
-    return chits;
     // Any failure: printing never gates the sale.
     // ignore: avoid_catches_without_on_clauses
   } catch (_) {

@@ -5964,6 +5964,7 @@ impl MadarCore {
             width,
             till_brand,
             with_recipe,
+            false,
             teller,
             order_note,
             cart_kitchen_note,
@@ -5985,6 +5986,7 @@ impl MadarCore {
         width: u32,
         till_brand: receipt::PrinterBrand,
         with_recipe: bool,
+        reprint: bool,
         teller: Option<String>,
         order_note: Option<String>,
         cart_kitchen_note: Option<String>,
@@ -6008,6 +6010,10 @@ impl MadarCore {
             &loc,
         );
         let mut labels = self.kitchen_chit_labels();
+        // A chit sent again by hand says so, so the kitchen never cooks it twice.
+        if reprint {
+            labels.heading = i18n::tr(&loc, "kitchen.chit_heading_reprint");
+        }
         if with_recipe {
             labels.heading = i18n::tr(&loc, "kitchen.recipe_heading");
             let items = menu::menu_items(&self.store, &loc).unwrap_or_default();
@@ -6104,6 +6110,8 @@ impl MadarCore {
     /// for the chits once the sale has landed. Local only, changes nothing.
     ///
     /// `sold_by`: the person picked as serving; the chit names them.
+    /// `reprint`: the Done card's Kitchen reprint (a tap for a lost or smudged
+    /// chit): the same chits under a heading that says they are a reprint.
     #[allow(
         clippy::too_many_arguments,
         reason = "mirrored 1:1 by the generated host bindings"
@@ -6119,6 +6127,7 @@ impl MadarCore {
         width: u32,
         till_brand: receipt::PrinterBrand,
         sold_by: Option<String>,
+        reprint: bool,
     ) -> Result<Vec<receipt::CartLineChit>, CoreError> {
         let rule = self
             .branch_field::<String>(branch_reads::F_CHIT_PRINT)
@@ -6174,6 +6183,7 @@ impl MadarCore {
                 width,
                 till_brand,
                 false,
+                reprint,
                 teller.clone(),
                 order_note.clone(),
                 kitchen_note.clone(),

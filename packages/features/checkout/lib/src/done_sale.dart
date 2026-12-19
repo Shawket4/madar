@@ -220,8 +220,8 @@ mixin _DoneSale<W extends ConsumerStatefulWidget> on ConsumerState<W> {
     if (mounted) setState(() => _print = result);
   }
 
-  /// Send the sale's kitchen chits again, each to its own printer; a chit
-  /// that fails says so on its own toast.
+  /// Send every kitchen chit of the sale again, headed as a reprint, each to
+  /// its own printer; a chit that fails says so on its own toast.
   Future<void> _reprintKitchen() async {
     if (_kitchenChits.isEmpty || _kitchenPrinting) return;
     setState(() => _kitchenPrinting = true);
