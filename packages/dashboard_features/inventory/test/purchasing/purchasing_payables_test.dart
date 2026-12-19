@@ -2,10 +2,10 @@
 // list's price against a typed total, editing an order, a delivery note on
 // receipt. With payables off the page is today's.
 import 'package:dashboard_api/mock.dart';
-import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_inventory/src/area_seed.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
+import 'package:flutter/widgets.dart' show EditableText;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support.dart';
@@ -85,10 +85,8 @@ void main() {
           .callsTo('/purchasing/orders/{id}/approve', method: 'POST')
           .single;
       expect(post.path, '/purchasing/orders/$_po1040/approve');
-      expect(
-        s.db[InvTables.purchaseOrders].get(_po1040)['status'],
-        'ordered',
-      );
+      expect(s.db[InvTables.purchaseOrders].get(_po1040)['status'], 'ordered');
+      await h.flushTimers();
     });
 
     testWidgets('Send back needs a note and returns the order to draft', (
@@ -113,6 +111,7 @@ void main() {
           .single;
       expect(post.body, {'note': 'Cheaper flour, please'});
       expect(s.db[InvTables.purchaseOrders].get(_po1040)['status'], 'draft');
+      await h.flushTimers();
     });
   });
 
@@ -155,6 +154,7 @@ void main() {
       final line = (post.body! as Map)['lines'].single as Map;
       expect(line['price_source'], 'typed');
       expect(line['line_cost'], 48000);
+      await h.flushTimers();
     });
   });
 
@@ -173,6 +173,7 @@ void main() {
           .single;
       expect(patch.path, '/purchasing/orders/$_po1040');
       expect((patch.body! as Map)['reference'], 'PO-EDITED');
+      await h.flushTimers();
     });
   });
 
@@ -185,10 +186,9 @@ void main() {
       expect(byKey('receive-arrived-of'), findsOneWidget);
       await h.enterText(byKey('receive-delivery-note'), 'DN-77');
       await h.tap(byKey('receive-submit'));
-      final post = h.server
-          .callsTo(PurT.receive, method: 'POST')
-          .single;
+      final post = h.server.callsTo(PurT.receive, method: 'POST').single;
       expect((post.body! as Map)['delivery_note_ref'], 'DN-77');
+      await h.flushTimers();
     });
   });
 }

@@ -85,17 +85,37 @@ class _PriceListsTabState extends ConsumerState<PriceListsTab> {
           title: t('inventory.purchasing.priceLists'),
           rows: rows,
           columns: [
-            col(t('inventory.purchasing.supplier'), (l) => l.supplierName ?? '—', width: 24),
-            col(t('inventory.purchasing.item'), (l) => l.ingredientName ?? '—', width: 24),
-            col(t('inventory.purchasing.supplierItemCode'), (l) => l.supplierCode ?? ''),
+            col(
+              t('inventory.purchasing.supplier'),
+              (l) => l.supplierName ?? '—',
+              width: 24,
+            ),
+            col(
+              t('inventory.purchasing.item'),
+              (l) => l.ingredientName ?? '—',
+              width: 24,
+            ),
+            col(
+              t('inventory.purchasing.supplierItemCode'),
+              (l) => l.supplierCode ?? '',
+            ),
             col(t('inventory.purchasing.purchaseUnit'), (l) => l.purchaseUnit),
             col(t('common.from'), (l) => f.fmtNumber(l.minQty)),
-            col(t('inventory.purchasing.price'), (l) => f.fmtMoney(l.priceExact, maxFractionDigits: 8)),
-            col(t('inventory.purchasing.lead'), (l) => l.leadDays?.toString() ?? ''),
+            col(
+              t('inventory.purchasing.price'),
+              (l) => f.fmtMoney(l.priceExact, maxFractionDigits: 8),
+            ),
+            col(
+              t('inventory.purchasing.lead'),
+              (l) => l.leadDays?.toString() ?? '',
+            ),
             col(t('inventory.purchasing.priority'), (l) => '${l.priority}'),
             col(t('inventory.purchasing.validFrom'), (l) => l.validFrom ?? ''),
             col(t('inventory.purchasing.validTo'), (l) => l.validTo ?? ''),
-            col(t('common.status'), (l) => l.isActive ? t('common.active') : t('common.inactive')),
+            col(
+              t('common.status'),
+              (l) => l.isActive ? t('common.active') : t('common.inactive'),
+            ),
           ],
         ),
       ],
@@ -133,224 +153,226 @@ class _PriceListsTabState extends ConsumerState<PriceListsTab> {
     };
 
     return DashDataTable<SupplierPriceLine>(
-            key: const ValueKey('price-table'),
-            columns: [
-              DashColumn(
-                id: 'supplier_name',
-                label: t('inventory.purchasing.supplier'),
-                text: (l) => l.supplierName ?? '',
-                cell: (context, l) => MadarClippedText(
-                  l.supplierName ?? '—',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textDirection: l.supplierName == null
-                      ? null
-                      : dashTextDirectionOf(l.supplierName!),
-                  style: DashType.bodyMedium.copyWith(color: c.textPrimary),
-                ),
-                phone: DashPhoneRole.title,
-                minWidth: Space.xxl * 4,
-              ),
-              DashColumn(
-                id: 'ingredient_name',
-                label: t('inventory.purchasing.item'),
-                text: (l) => l.ingredientName ?? '',
-                cell: (context, l) => Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    MadarClippedText(
-                      l.ingredientName ?? '—',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textDirection: l.ingredientName == null
-                          ? null
-                          : dashTextDirectionOf(l.ingredientName!),
-                    ),
-                    if (l.supplierCode != null && l.supplierCode!.isNotEmpty)
-                      Text(
-                        l.supplierCode!,
-                        textDirection: TextDirection.ltr,
-                        style: DashType.small.copyWith(color: c.textSecondary),
-                      ),
-                  ],
-                ),
-                minWidth: Space.xxl * 4,
-              ),
-              DashColumn(
-                id: 'purchase_unit',
-                label: t('inventory.purchasing.purchaseUnit'),
-                text: (l) => t('units.${l.purchaseUnit}', defaultValue: l.purchaseUnit),
-                minWidth: Space.xxl * 2,
-                searchable: false,
-              ),
-              DashColumn(
-                id: 'min_qty',
-                label: t('common.from'),
-                text: (l) => f.fmtNumber(l.minQty == 0 ? 1 : l.minQty),
-                numeric: true,
-                minWidth: Space.xxl * 2,
-                searchable: false,
-              ),
-              DashColumn(
-                id: 'price_exact',
-                label: t('inventory.purchasing.price'),
-                text: (l) => f.fmtMoney(l.priceExact, maxFractionDigits: 8),
-                numeric: true,
-                minWidth: Space.xxl * 3 + Space.lg,
-                searchable: false,
-              ),
-              DashColumn(
-                id: 'lead_days',
-                label: t('inventory.purchasing.lead'),
-                text: (l) => l.leadDays == null
-                    ? '—'
-                    : t(
-                        'inventory.purchasing.leadDaysValue',
-                        args: {'count': l.leadDays},
-                      ),
-                numeric: true,
-                minWidth: Space.xxl * 2,
-                searchable: false,
-              ),
-              DashColumn(
-                id: 'priority',
-                label: t('inventory.purchasing.priority'),
-                text: (l) => '${l.priority}',
-                numeric: true,
-                minWidth: Space.xxl * 2,
-                searchable: false,
-              ),
-              DashColumn(
-                id: 'valid',
-                label: '${t('inventory.purchasing.validFrom')} – ${t('inventory.purchasing.validTo')}',
-                text: (l) => (l.validFrom == null && l.validTo == null)
-                    ? '—'
-                    : '${l.validFrom ?? '…'} – ${l.validTo ?? '…'}',
-                numeric: true,
-                minWidth: Space.xxl * 5,
-                searchable: false,
-              ),
-              DashColumn(
-                id: 'is_active',
-                label: t('common.status'),
-                text: (l) => l.isActive ? t('common.active') : t('common.inactive'),
-                cell: (context, l) => l.isActive
-                    ? const SizedBox.shrink()
-                    : DashStatusPill(
-                        label: t('common.inactive'),
-                        icon: 'minus-circle',
-                      ),
-                searchable: false,
-                minWidth: Space.xxl * 3,
-              ),
-            ],
-            rows: rows,
-            rowKey: (l) => l.id,
-            loading: async.awaitingFirst,
-            errorMessage: async.errorText(t),
-            onRetry: () => ref.invalidate(priceLinesProvider(widget.orgId)),
-            retrying: async.isLoading,
-            searchPlaceholder: t('common.search'),
-            empty: DashEmptyState(
-              icon: 'tag',
-              title: t('inventory.purchasing.noPriceLines'),
-            ),
-            rowActions: !canEdit
+      key: const ValueKey('price-table'),
+      columns: [
+        DashColumn(
+          id: 'supplier_name',
+          label: t('inventory.purchasing.supplier'),
+          text: (l) => l.supplierName ?? '',
+          cell: (context, l) => MadarClippedText(
+            l.supplierName ?? '—',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textDirection: l.supplierName == null
                 ? null
-                : (context, l) => DashMenu(
-                    key: ValueKey('price-menu-${l.id}'),
-                    items: [
-                      DashMenuItem(
-                        label: t('common.edit'),
-                        onSelected: () => _afterMenu(
-                          () => showPriceLineDialog(
-                            context,
-                            orgId: widget.orgId,
-                            line: l,
-                          ),
-                        ),
-                      ),
-                      DashMenuItem(
-                        label: t('common.delete'),
-                        destructive: true,
-                        onSelected: () => _afterMenu(() => _delete(l)),
-                      ),
-                    ],
-                    builder: (context, ctl) => DashIconButton(
-                      icon: 'more-horizontal',
-                      semanticLabel: t('common.moreActions'),
-                      onPressed: ctl.toggle,
-                    ),
-                  ),
-            toolbar: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              spacing: Space.xs,
-              children: [
+                : dashTextDirectionOf(l.supplierName!),
+            style: DashType.bodyMedium.copyWith(color: c.textPrimary),
+          ),
+          phone: DashPhoneRole.title,
+          minWidth: Space.xxl * 4,
+        ),
+        DashColumn(
+          id: 'ingredient_name',
+          label: t('inventory.purchasing.item'),
+          text: (l) => l.ingredientName ?? '',
+          cell: (context, l) => Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              MadarClippedText(
+                l.ingredientName ?? '—',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textDirection: l.ingredientName == null
+                    ? null
+                    : dashTextDirectionOf(l.ingredientName!),
+              ),
+              if (l.supplierCode != null && l.supplierCode!.isNotEmpty)
                 Text(
-                  t('inventory.purchasing.priorityHint'),
-                  key: const ValueKey('price-priority-hint'),
+                  l.supplierCode!,
+                  textDirection: TextDirection.ltr,
                   style: DashType.small.copyWith(color: c.textSecondary),
                 ),
-                Wrap(
-              spacing: Space.sm,
-              runSpacing: Space.sm,
-              children: [
-                DashSelect<String>(
-                  key: const ValueKey('price-filter-supplier'),
-                  options: [
-                    DashOption(
-                      value: allPriceFilter,
-                      label: t('inventory.purchasing.allSuppliers'),
+            ],
+          ),
+          minWidth: Space.xxl * 4,
+        ),
+        DashColumn(
+          id: 'purchase_unit',
+          label: t('inventory.purchasing.purchaseUnit'),
+          text: (l) =>
+              t('units.${l.purchaseUnit}', defaultValue: l.purchaseUnit),
+          minWidth: Space.xxl * 2,
+          searchable: false,
+        ),
+        DashColumn(
+          id: 'min_qty',
+          label: t('common.from'),
+          text: (l) => f.fmtNumber(l.minQty == 0 ? 1 : l.minQty),
+          numeric: true,
+          minWidth: Space.xxl * 2,
+          searchable: false,
+        ),
+        DashColumn(
+          id: 'price_exact',
+          label: t('inventory.purchasing.price'),
+          text: (l) => f.fmtMoney(l.priceExact, maxFractionDigits: 8),
+          numeric: true,
+          minWidth: Space.xxl * 3 + Space.lg,
+          searchable: false,
+        ),
+        DashColumn(
+          id: 'lead_days',
+          label: t('inventory.purchasing.lead'),
+          text: (l) => l.leadDays == null
+              ? '—'
+              : t(
+                  'inventory.purchasing.leadDaysValue',
+                  args: {'count': l.leadDays},
+                ),
+          numeric: true,
+          minWidth: Space.xxl * 2,
+          searchable: false,
+        ),
+        DashColumn(
+          id: 'priority',
+          label: t('inventory.purchasing.priority'),
+          text: (l) => '${l.priority}',
+          numeric: true,
+          minWidth: Space.xxl * 2,
+          searchable: false,
+        ),
+        DashColumn(
+          id: 'valid',
+          label:
+              '${t('inventory.purchasing.validFrom')} – ${t('inventory.purchasing.validTo')}',
+          text: (l) => (l.validFrom == null && l.validTo == null)
+              ? '—'
+              : '${l.validFrom ?? '…'} – ${l.validTo ?? '…'}',
+          numeric: true,
+          minWidth: Space.xxl * 5,
+          searchable: false,
+        ),
+        DashColumn(
+          id: 'is_active',
+          label: t('common.status'),
+          text: (l) => l.isActive ? t('common.active') : t('common.inactive'),
+          cell: (context, l) => l.isActive
+              ? const SizedBox.shrink()
+              : DashStatusPill(
+                  label: t('common.inactive'),
+                  icon: 'minus-circle',
+                ),
+          searchable: false,
+          minWidth: Space.xxl * 3,
+        ),
+      ],
+      rows: rows,
+      rowKey: (l) => l.id,
+      loading: async.awaitingFirst,
+      errorMessage: async.errorText(t),
+      onRetry: () => ref.invalidate(priceLinesProvider(widget.orgId)),
+      retrying: async.isLoading,
+      searchPlaceholder: t('common.search'),
+      empty: DashEmptyState(
+        icon: 'tag',
+        title: t('inventory.purchasing.noPriceLines'),
+      ),
+      rowActions: !canEdit
+          ? null
+          : (context, l) => DashMenu(
+              key: ValueKey('price-menu-${l.id}'),
+              items: [
+                DashMenuItem(
+                  label: t('common.edit'),
+                  onSelected: () => _afterMenu(
+                    () => showPriceLineDialog(
+                      context,
+                      orgId: widget.orgId,
+                      line: l,
                     ),
-                    for (final s in suppliers)
-                      DashOption(value: s.id, label: s.name),
-                  ],
-                  value: _supplier,
-                  onChanged: (v) => setState(() => _supplier = v),
-                  semanticLabel: t('inventory.purchasing.supplier'),
-                  expand: false,
-                  width: Space.xxl * 5,
-                ),
-                DashSelect<String>(
-                  key: const ValueKey('price-filter-item'),
-                  options: [
-                    DashOption(
-                      value: allPriceFilter,
-                      label: t('inventory.purchasing.allItems'),
-                    ),
-                    for (final e in items.entries)
-                      DashOption(value: e.key, label: e.value),
-                  ],
-                  value: _item,
-                  onChanged: (v) => setState(() => _item = v),
-                  semanticLabel: t('inventory.purchasing.item'),
-                  searchable: true,
-                  searchPlaceholder: t('common.search'),
-                  emptyText: t('common.noResults'),
-                  expand: false,
-                  width: Space.xxl * 5,
-                ),
-                DashExportButton(
-                  key: const ValueKey('price-export'),
-                  loading: _exporting,
-                  enabled: rows.isNotEmpty,
-                  rowCount: rows.length,
-                  onExport: (_) => _export(rows),
-                ),
-                if (canEdit)
-                  DashButton(
-                    key: const ValueKey('price-new'),
-                    label: t('inventory.purchasing.newPriceLine'),
-                    icon: 'plus-circle',
-                    onPressed: () =>
-                        showPriceLineDialog(context, orgId: widget.orgId),
                   ),
+                ),
+                DashMenuItem(
+                  label: t('common.delete'),
+                  destructive: true,
+                  onSelected: () => _afterMenu(() => _delete(l)),
+                ),
               ],
+              builder: (context, ctl) => DashIconButton(
+                icon: 'more-horizontal',
+                semanticLabel: t('common.moreActions'),
+                onPressed: ctl.toggle,
+              ),
             ),
-              ],
-            ),
+      toolbar: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        spacing: Space.xs,
+        children: [
+          Text(
+            t('inventory.purchasing.priorityHint'),
+            key: const ValueKey('price-priority-hint'),
+            style: DashType.small.copyWith(color: c.textSecondary),
+          ),
+          Wrap(
+            spacing: Space.sm,
+            runSpacing: Space.sm,
+            children: [
+              DashSelect<String>(
+                key: const ValueKey('price-filter-supplier'),
+                options: [
+                  DashOption(
+                    value: allPriceFilter,
+                    label: t('inventory.purchasing.allSuppliers'),
+                  ),
+                  for (final s in suppliers)
+                    DashOption(value: s.id, label: s.name),
+                ],
+                value: _supplier,
+                onChanged: (v) => setState(() => _supplier = v),
+                semanticLabel: t('inventory.purchasing.supplier'),
+                expand: false,
+                width: Space.xxl * 5,
+              ),
+              DashSelect<String>(
+                key: const ValueKey('price-filter-item'),
+                options: [
+                  DashOption(
+                    value: allPriceFilter,
+                    label: t('inventory.purchasing.allItems'),
+                  ),
+                  for (final e in items.entries)
+                    DashOption(value: e.key, label: e.value),
+                ],
+                value: _item,
+                onChanged: (v) => setState(() => _item = v),
+                semanticLabel: t('inventory.purchasing.item'),
+                searchable: true,
+                searchPlaceholder: t('common.search'),
+                emptyText: t('common.noResults'),
+                expand: false,
+                width: Space.xxl * 5,
+              ),
+              DashExportButton(
+                key: const ValueKey('price-export'),
+                loading: _exporting,
+                enabled: rows.isNotEmpty,
+                rowCount: rows.length,
+                onExport: (_) => _export(rows),
+              ),
+              if (canEdit)
+                DashButton(
+                  key: const ValueKey('price-new'),
+                  label: t('inventory.purchasing.newPriceLine'),
+                  icon: 'plus-circle',
+                  onPressed: () =>
+                      showPriceLineDialog(context, orgId: widget.orgId),
+                ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

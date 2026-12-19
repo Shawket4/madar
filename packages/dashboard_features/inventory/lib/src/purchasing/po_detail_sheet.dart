@@ -90,9 +90,7 @@ class _Loaded extends ConsumerWidget {
 
     // ── details ──
     final expected = po.expectedAt;
-    final leadDays = expected == null
-        ? null
-        : expected.difference(po.createdAt).inDays;
+    final leadDays = expected?.difference(po.createdAt).inDays;
     final details = LabelValueGrid(
       entries: [
         (
@@ -105,10 +103,7 @@ class _Loaded extends ConsumerWidget {
             ].join(' · '),
           ),
         ),
-        (
-          t('inventory.purchasing.deliversTo'),
-          Text(po.branchName ?? '—'),
-        ),
+        (t('inventory.purchasing.deliversTo'), Text(po.branchName ?? '—')),
         (
           t('inventory.purchasing.expectedAt'),
           Row(
@@ -128,7 +123,7 @@ class _Loaded extends ConsumerWidget {
                               },
                             ),
                     ),
-              if (po.isLate)
+              if (po.isLate ?? false)
                 DashStatusPill(
                   key: const ValueKey('po-sheet-late'),
                   label: t('inventory.purchasing.late'),
@@ -207,9 +202,7 @@ class _Loaded extends ConsumerWidget {
                       l.ingredientName,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: DashType.bodyMedium.copyWith(
-                        color: c.textPrimary,
-                      ),
+                      style: DashType.bodyMedium.copyWith(color: c.textPrimary),
                     ),
                     end: false,
                   ),
@@ -223,11 +216,13 @@ class _Loaded extends ConsumerWidget {
                   cell(
                     figure(
                       f.fmtNumber(
-                        po.closedShort
+                        (po.closedShort ?? false)
                             ? 0
-                            : (l.quantityOrdered - l.quantityReceived)
-                                      .clamp(0, double.infinity) +
-                                  l.quantityToReplace,
+                            : (l.quantityOrdered - l.quantityReceived).clamp(
+                                    0,
+                                    double.infinity,
+                                  ) +
+                                  (l.quantityToReplace ?? 0),
                       ),
                     ),
                     width: fig,
@@ -317,13 +312,22 @@ class _Loaded extends ConsumerWidget {
         ? t(key, args: {'name': ''}).replaceAll(RegExp(r'\s*·\s*$'), '')
         : t(key, args: {'name': name});
     final events = <(DateTime, String)>[
-      (po.createdAt, ev('inventory.purchasing.timeline.created', po.createdByName)),
+      (
+        po.createdAt,
+        ev('inventory.purchasing.timeline.created', po.createdByName),
+      ),
       if (po.sentAt != null)
         (po.sentAt!, ev('inventory.purchasing.timeline.sent', po.sentByName)),
       if (po.submittedAt != null)
-        (po.submittedAt!, ev('inventory.purchasing.timeline.submitted', po.submittedByName)),
+        (
+          po.submittedAt!,
+          ev('inventory.purchasing.timeline.submitted', po.submittedByName),
+        ),
       if (po.approvedAt != null)
-        (po.approvedAt!, ev('inventory.purchasing.timeline.approved', po.approvedByName)),
+        (
+          po.approvedAt!,
+          ev('inventory.purchasing.timeline.approved', po.approvedByName),
+        ),
       if (po.rejectedAt != null)
         (
           po.rejectedAt!,
@@ -343,7 +347,7 @@ class _Loaded extends ConsumerWidget {
                 '${t('inventory.purchasing.deliveryNote')} ${r.deliveryNoteRef}',
             ].join(' · '),
           ),
-      if (po.closedShort && po.closedShortAt != null)
+      if ((po.closedShort ?? false) && po.closedShortAt != null)
         (
           po.closedShortAt!,
           [
@@ -394,7 +398,10 @@ class _Loaded extends ConsumerWidget {
       mainAxisSize: MainAxisSize.min,
       spacing: Space.sm,
       children: [
-        Text(title, style: DashType.sectionTitle.copyWith(color: c.textPrimary)),
+        Text(
+          title,
+          style: DashType.sectionTitle.copyWith(color: c.textPrimary),
+        ),
         child,
       ],
     );
@@ -423,7 +430,7 @@ class _Loaded extends ConsumerWidget {
           details,
           ?approval,
           lines,
-          if (po.closedShort)
+          if (po.closedShort ?? false)
             Text(
               t(
                 'inventory.purchasing.closedShort',
@@ -534,8 +541,7 @@ class _Loaded extends ConsumerWidget {
             key: const ValueKey('po-sheet-receive'),
             label: t('inventory.purchasing.receive'),
             variant: DashButtonVariant.outline,
-            onPressed: () =>
-                showReceiveDialog(context, purchaseOrderId: po.id),
+            onPressed: () => showReceiveDialog(context, purchaseOrderId: po.id),
           ),
       ],
     );
@@ -565,7 +571,7 @@ class _Alternatives extends ConsumerWidget {
     ];
     final cheapest = live.isEmpty
         ? null
-        : live.map((o) => o.total).reduce((a, b) => a < b ? a : b);
+        : live.map((o) => o.total ?? 0).reduce((a, b) => a < b ? a : b);
     return Column(
       key: const ValueKey('po-sheet-alternatives'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -600,12 +606,12 @@ class _Alternatives extends ConsumerWidget {
                     style: DashType.mono.copyWith(color: c.textSecondary),
                   ),
                 Text(
-                  dashFigure(f.fmtMoney(o.total)),
+                  dashFigure(f.fmtMoney(o.total ?? 0)),
                   textDirection: TextDirection.ltr,
                   style: DashType.mono.copyWith(color: c.textPrimary),
                 ),
                 if (cheapest != null &&
-                    o.total == cheapest &&
+                    (o.total ?? 0) == cheapest &&
                     live.contains(o))
                   DashStatusPill(
                     label: t('inventory.purchasing.cheapest'),

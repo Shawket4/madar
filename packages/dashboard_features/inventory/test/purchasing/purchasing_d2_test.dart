@@ -12,7 +12,6 @@ import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_inventory/dashboard_inventory.dart';
 import 'package:dashboard_inventory/src/area_seed.dart';
 import 'package:dashboard_inventory/src/purchasing/price_line_dialog.dart';
-import 'package:dashboard_inventory/src/purchasing/purchasing_d2_data.dart';
 import 'package:dashboard_inventory/src/purchasing/return_dialog.dart';
 import 'package:dashboard_inventory/src/purchasing/returns_tab.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
@@ -27,22 +26,36 @@ const _returns = '/purchasing/branches/{branch_id}/returns';
 Future<DashHarness> pumpD2(
   WidgetTester tester, {
   bool payables = true,
-  MockDb? db,
-}) => DashHarness.pump(
-  tester,
-  areas: const [inventoryArea],
-  path: purchasingPath,
-  persona: Persona.owner,
-  db: db,
-  overrides: [
-    orgModulesProvider.overrideWithValue(
-      OrgModulesState(
-        modules: [...OrgModule.all, if (payables) OrgModule.payables],
-        known: true,
+  void Function(MockDb db)? seed,
+}) {
+  // Rows of the test's own go in once the area's seed is in (the harness
+  // only takes a `db` with a server of its own).
+  final seeded = MockDb.seeded();
+  final server = MockServer(persona: Persona.owner, clock: seeded.clock);
+  registerCoreMocks(server, seeded);
+  registerInventoryMocks(server, seeded);
+  seed?.call(seeded);
+  return DashHarness.pump(
+    tester,
+    areas: const [inventoryArea],
+    path: purchasingPath,
+    persona: Persona.owner,
+    server: server,
+    db: seeded,
+    overrides: [
+      orgModulesProvider.overrideWithValue(
+        OrgModulesState(
+          modules: [
+            for (final m in OrgModule.all)
+              if (m != OrgModule.payables) m,
+            if (payables) OrgModule.payables,
+          ],
+          known: true,
+        ),
       ),
-    ),
-  ],
-);
+    ],
+  );
+}
 
 /// Opens [open] with the page's own context.
 Future<void> openFromPage(
@@ -55,8 +68,15 @@ Future<void> openFromPage(
 
 Finder get _options => find.byType(DashOptionList<String>);
 
-Future<void> choose(DashHarness h, String key, String label) async {
+Future<void> choose(
+  DashHarness h,
+  String key,
+  String label, {
+  bool search = false,
+}) async {
   await h.tap(byKey(key));
+  // Long lists build lazily: narrow to the one wanted.
+  if (search) await h.enterText(_options, label);
   await h.tap(
     find
         .descendant(of: _options, matching: find.text(label))
@@ -76,7 +96,7 @@ void main() {
         (c) => showPriceLineDialog(c, orgId: SeedIds.sabahOrg),
       );
       await choose(h, 'price-supplier', 'Delta Dairy');
-      await choose(h, 'price-item', 'Skimmed Milk');
+      await choose(h, 'price-item', 'Skimmed Milk', search: true);
       await h.enterText(byKey('price-price'), '1,500.00'.replaceAll(',', ''));
       expect(button(tester, 'price-save').onPressed, isNotNull);
       await h.tap(byKey('price-save'));
@@ -87,6 +107,7 @@ void main() {
       expect(body['client_ref'], isNotNull);
       // A unit the item knows: the server derives the factor.
       expect(body.containsKey('units_per_purchase_unit'), isFalse);
+      await h.flushTimers();
     });
 
     testWidgets('a price keeps its decimals (up to 8) and never rounds', (
@@ -98,10 +119,11 @@ void main() {
         (c) => showPriceLineDialog(c, orgId: SeedIds.sabahOrg),
       );
       await choose(h, 'price-supplier', 'Delta Dairy');
-      await choose(h, 'price-item', 'Skimmed Milk');
+      await choose(h, 'price-item', 'Skimmed Milk', search: true);
       await h.enterText(byKey('price-price'), '0.045679');
       await h.tap(byKey('price-save'));
       expect(lastBody(h, _priceLines, 'POST')['price_exact'], 4.5679);
+      await h.flushTimers();
     });
 
     testWidgets('an unknown unit asks for the units per purchase unit', (
@@ -113,7 +135,7 @@ void main() {
         (c) => showPriceLineDialog(c, orgId: SeedIds.sabahOrg),
       );
       await choose(h, 'price-supplier', 'Delta Dairy');
-      await choose(h, 'price-item', 'Skimmed Milk');
+      await choose(h, 'price-item', 'Skimmed Milk', search: true);
       expect(byKey('price-units-per'), findsNothing);
       await choose(h, 'price-unit', h.t('inventory.purchasing.otherUnit'));
       await h.enterText(byKey('price-other-unit'), 'crate');
@@ -125,6 +147,7 @@ void main() {
       final body = lastBody(h, _priceLines, 'POST');
       expect(body['purchase_unit'], 'crate');
       expect(body['units_per_purchase_unit'], 12000);
+      await h.flushTimers();
     });
   });
 
@@ -133,14 +156,21 @@ void main() {
 
     testWidgets('caps each line at received minus returned and posts the '
         'receipt line and the outcome', (tester) async {
-      final db = MockDb.seeded();
       // 40 of the 1,000 lids already went back against this line.
-      for (final r in db[InvTables.receipts].rows) {
-        for (final l in (r['lines'] as List).cast<MockRow>()) {
-          if (l['id'] == lidLine) l['returned_qty'] = 40.0;
+      void seed(MockDb db) {
+        for (final r in db[InvTables.receipts].where(
+          (r) => r['purchase_order_id'] == PurIds.po('po-1039'),
+        )) {
+          db[InvTables.receipts].update(r['id']! as String, {
+            'lines': [
+              for (final l in (r['lines']! as List).cast<MockRow>())
+                {...l, if (l['id'] == lidLine) 'returned_qty': 40.0},
+            ],
+          });
         }
       }
-      final h = await pumpD2(tester, db: db);
+
+      final h = await pumpD2(tester, seed: seed);
       await openFromPage(
         h,
         (c) => showReturnDialog(c, poId: PurIds.po('po-1039')),
@@ -161,6 +191,7 @@ void main() {
       expect(line['receipt_line_id'], lidLine);
       expect(line['quantity'], 10);
       expect(line['org_ingredient_id'], PurIds.ingredient('cup-lid'));
+      await h.flushTimers();
     });
 
     testWidgets('credit is the default outcome', (tester) async {
@@ -172,36 +203,39 @@ void main() {
       await h.enterText(byKey('return-qty-$lidLine'), '5');
       await h.tap(byKey('return-submit'));
       expect(lastBody(h, _returns, 'POST')['for_credit'], true);
+      await h.flushTimers();
     });
   });
 
   group('returns tab', () {
     testWidgets('says Credit, Replacement or a dash', (tester) async {
-      final db = MockDb.seeded();
-      for (final credit in [true, false]) {
-        db[InvTables.receipts].insert({
-          'branch_id': SeedIds.zamalek,
-          'purchase_order_id': PurIds.po('po-1039'),
-          'supplier_id': PurIds.supplier('packright'),
-          'supplier_name': 'Packright',
-          'is_return': true,
-          'reference': credit ? 'RT-C' : 'RT-R',
-          'for_credit': credit,
-          'reason': 'near expiry',
-          'received_by': SeedIds.user('karim'),
-          'received_at': '2026-10-05T09:00:00Z',
-          'lines': [
-            {
-              'id': 'l-$credit',
-              'org_ingredient_id': PurIds.ingredient('cup-lid'),
-              'ingredient_name': 'Cup Lid',
-              'quantity': -10,
-              'line_cost': -600,
-            },
-          ],
-        }, timestamps: false);
+      void seed(MockDb db) {
+        for (final credit in [true, false]) {
+          db[InvTables.receipts].insert({
+            'branch_id': SeedIds.zamalek,
+            'purchase_order_id': PurIds.po('po-1039'),
+            'supplier_id': PurIds.supplier('packright'),
+            'supplier_name': 'Packright',
+            'is_return': true,
+            'reference': credit ? 'RT-C' : 'RT-R',
+            'for_credit': credit,
+            'reason': 'near expiry',
+            'received_by': SeedIds.user('karim'),
+            'received_at': '2026-10-05T09:00:00Z',
+            'lines': [
+              {
+                'id': 'l-$credit',
+                'org_ingredient_id': PurIds.ingredient('cup-lid'),
+                'ingredient_name': 'Cup Lid',
+                'quantity': -10,
+                'line_cost': -600,
+              },
+            ],
+          }, timestamps: false);
+        }
       }
-      final h = await pumpD2(tester, db: db);
+
+      final h = await pumpD2(tester, seed: seed);
       await openFromPage(
         h,
         (c) => showDashDialog<bool>(
@@ -213,8 +247,14 @@ void main() {
           ),
         ),
       );
-      expect(textHas(h.t('inventory.purchasing.outcomeCredit')), findsOneWidget);
-      expect(textHas(h.t('inventory.purchasing.outcomeReplacement')), findsOneWidget);
+      expect(
+        textHas(h.t('inventory.purchasing.outcomeCredit')),
+        findsOneWidget,
+      );
+      expect(
+        textHas(h.t('inventory.purchasing.outcomeReplacement')),
+        findsOneWidget,
+      );
       // The seeded return predates outcomes.
       expect(textHas('—'), findsWidgets);
       expect(textHas('near expiry'), findsWidgets);
@@ -247,6 +287,7 @@ void main() {
       final body = lastBody(h, PurT.suppliers, 'POST');
       expect(body.containsKey('code'), isFalse);
       expect(body.containsKey('payment_term_id'), isFalse);
+      await h.flushTimers();
     });
 
     testWidgets('shows and sends them with payables on', (tester) async {
@@ -261,6 +302,7 @@ void main() {
       expect(body['code'], 'CM-1');
       expect(body['tax_id'], '123-456');
       expect(body['lead_days'], 3);
+      await h.flushTimers();
     });
   });
 }

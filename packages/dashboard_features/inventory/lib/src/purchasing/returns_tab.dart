@@ -16,7 +16,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../shared/inventory_data.dart';
 import '../shared/inventory_export.dart';
 import 'purchasing_d2_data.dart';
-import 'purchasing_data.dart';
 import 'return_dialog.dart';
 
 /// The outcome's words: credit, replacement, or "—" when unknown.
@@ -27,7 +26,11 @@ String returnOutcomeLabel(Translator t, bool? forCredit) => switch (forCredit) {
 };
 
 class ReturnsTab extends ConsumerStatefulWidget {
-  const ReturnsTab({required this.branchId, this.allBranches = false, super.key});
+  const ReturnsTab({
+    required this.branchId,
+    this.allBranches = false,
+    super.key,
+  });
 
   /// A branch, or the all-branches sentinel.
   final String branchId;
@@ -41,7 +44,10 @@ class _ReturnsTabState extends ConsumerState<ReturnsTab> {
   bool _exporting = false;
 
   String _items(GoodsReceipt r) => r.lines
-      .map((l) => '${l.ingredientName} ${ref.read(formatProvider).fmtNumber(l.quantity.abs())}')
+      .map(
+        (l) =>
+            '${l.ingredientName} ${ref.read(formatProvider).fmtNumber(l.quantity.abs())}',
+      )
       .join(', ');
 
   String _place(List<Branch> places, GoodsReceipt r) {
