@@ -376,6 +376,26 @@ void main() {
     await h.flushTimers();
   });
 
+  testWidgets('Release D: a super admin sets the factory limit; untouched '
+      'sends nothing, empty sends null', (tester) async {
+    final h = await _open(tester, AdminSeed.qahwaOrg);
+    expect(_field('maxFactories'), findsOneWidget);
+    await _type(h, 'name', 'Qahwa');
+    await _save(h);
+    expect(_patch(h).containsKey('max_factories'), isFalse);
+    await h.flushTimers();
+  });
+
+  testWidgets('Release D: typing a factory limit sends it as a number', (
+    tester,
+  ) async {
+    final h = await _open(tester, AdminSeed.qahwaOrg);
+    await _type(h, 'maxFactories', '3');
+    await _save(h);
+    expect(_patch(h)['max_factories'], 3);
+    await h.flushTimers();
+  });
+
   testWidgets('ADM-ORG-053 anyone else: no Modules box, modules never sent '
       '(and the server refuses the save)', (tester) async {
     final s = orgsServer(persona: Persona.owner);
