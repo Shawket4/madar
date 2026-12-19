@@ -58,6 +58,9 @@ const List<String> _ownerPanes = [
   'Payment methods',
   'Staff drinks',
   "Who's serving",
+  // Release C (kitchen auto-print) and Release D (till report after close).
+  'Printing',
+  'Tills',
   'Stations',
   'Order routing',
   'Integrations',
