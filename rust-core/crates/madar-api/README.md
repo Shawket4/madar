@@ -469,6 +469,42 @@ Class | Method | HTTP request | Description
 *OrgsApi* | [**update_org**](docs/OrgsApi.md#update_org) | **PATCH** /orgs/{id} | Super admin only, except a body carrying nothing but `social_links` and/or `logo_url: null`: the org's own people with `org.settings.edit` may save that for their own org.
 *OrgsApi* | [**upload_org_card_image**](docs/OrgsApi.md#upload_org_card_image) | **PUT** /orgs/{id}/card-image | The photograph across the loyalty card — Apple's strip, Google's hero image.
 *OrgsApi* | [**upload_org_logo**](docs/OrgsApi.md#upload_org_logo) | **PUT** /orgs/{id}/logo | 
+*PayablesApi* | [**bill_from_orders**](docs/PayablesApi.md#bill_from_orders) | **POST** /purchasing/orgs/{org_id}/docs/from-orders | 
+*PayablesApi* | [**cancel_supplier_doc**](docs/PayablesApi.md#cancel_supplier_doc) | **POST** /purchasing/docs/{id}/cancel | 
+*PayablesApi* | [**cancel_supplier_payment**](docs/PayablesApi.md#cancel_supplier_payment) | **POST** /purchasing/payments/{id}/cancel | 
+*PayablesApi* | [**create_payment_term**](docs/PayablesApi.md#create_payment_term) | **POST** /purchasing/orgs/{org_id}/payment-terms | 
+*PayablesApi* | [**create_supplier_doc**](docs/PayablesApi.md#create_supplier_doc) | **POST** /purchasing/orgs/{org_id}/docs | 
+*PayablesApi* | [**create_supplier_payment**](docs/PayablesApi.md#create_supplier_payment) | **POST** /purchasing/orgs/{org_id}/payments | 
+*PayablesApi* | [**delete_payment_term**](docs/PayablesApi.md#delete_payment_term) | **DELETE** /purchasing/payment-terms/{id} | 
+*PayablesApi* | [**get_doc_match**](docs/PayablesApi.md#get_doc_match) | **GET** /purchasing/docs/{id}/match | 
+*PayablesApi* | [**get_payables_aging**](docs/PayablesApi.md#get_payables_aging) | **GET** /purchasing/orgs/{org_id}/aging | 
+*PayablesApi* | [**get_payables_due**](docs/PayablesApi.md#get_payables_due) | **GET** /purchasing/orgs/{org_id}/due | 
+*PayablesApi* | [**get_payables_ledger**](docs/PayablesApi.md#get_payables_ledger) | **GET** /purchasing/orgs/{org_id}/ledger | 
+*PayablesApi* | [**get_purchasing_settings**](docs/PayablesApi.md#get_purchasing_settings) | **GET** /purchasing/orgs/{org_id}/settings | 
+*PayablesApi* | [**get_supplier_doc**](docs/PayablesApi.md#get_supplier_doc) | **GET** /purchasing/docs/{id} | 
+*PayablesApi* | [**get_supplier_payment**](docs/PayablesApi.md#get_supplier_payment) | **GET** /purchasing/payments/{id} | 
+*PayablesApi* | [**get_supplier_statement**](docs/PayablesApi.md#get_supplier_statement) | **GET** /purchasing/suppliers/{id}/statement | 
+*PayablesApi* | [**hold_supplier_doc**](docs/PayablesApi.md#hold_supplier_doc) | **POST** /purchasing/docs/{id}/hold | 
+*PayablesApi* | [**list_payment_terms**](docs/PayablesApi.md#list_payment_terms) | **GET** /purchasing/orgs/{org_id}/payment-terms | 
+*PayablesApi* | [**list_supplier_balances**](docs/PayablesApi.md#list_supplier_balances) | **GET** /purchasing/orgs/{org_id}/supplier-balances | 
+*PayablesApi* | [**list_supplier_docs**](docs/PayablesApi.md#list_supplier_docs) | **GET** /purchasing/orgs/{org_id}/docs | 
+*PayablesApi* | [**list_supplier_payments**](docs/PayablesApi.md#list_supplier_payments) | **GET** /purchasing/orgs/{org_id}/payments | 
+*PayablesApi* | [**post_supplier_doc**](docs/PayablesApi.md#post_supplier_doc) | **POST** /purchasing/docs/{id}/post | 
+*PayablesApi* | [**post_supplier_payment**](docs/PayablesApi.md#post_supplier_payment) | **POST** /purchasing/payments/{id}/post | 
+*PayablesApi* | [**put_doc_allocations**](docs/PayablesApi.md#put_doc_allocations) | **PUT** /purchasing/docs/{id}/allocations | 
+*PayablesApi* | [**put_payment_allocations**](docs/PayablesApi.md#put_payment_allocations) | **PUT** /purchasing/payments/{id}/allocations | 
+*PayablesApi* | [**put_purchasing_settings**](docs/PayablesApi.md#put_purchasing_settings) | **PUT** /purchasing/orgs/{org_id}/settings | 
+*PayablesApi* | [**report_input_vat**](docs/PayablesApi.md#report_input_vat) | **GET** /purchasing/orgs/{org_id}/reports/input-vat | 
+*PayablesApi* | [**report_match_exceptions**](docs/PayablesApi.md#report_match_exceptions) | **GET** /purchasing/orgs/{org_id}/reports/match-exceptions | 
+*PayablesApi* | [**report_open_pos**](docs/PayablesApi.md#report_open_pos) | **GET** /purchasing/orgs/{org_id}/reports/open-pos | 
+*PayablesApi* | [**report_ppv**](docs/PayablesApi.md#report_ppv) | **GET** /purchasing/orgs/{org_id}/reports/ppv | 
+*PayablesApi* | [**report_purchases**](docs/PayablesApi.md#report_purchases) | **GET** /purchasing/orgs/{org_id}/reports/by-supplier | 
+*PayablesApi* | [**report_supplier_performance**](docs/PayablesApi.md#report_supplier_performance) | **GET** /purchasing/orgs/{org_id}/reports/performance | 
+*PayablesApi* | [**reverse_supplier_doc**](docs/PayablesApi.md#reverse_supplier_doc) | **POST** /purchasing/docs/{id}/reverse | 
+*PayablesApi* | [**reverse_supplier_payment**](docs/PayablesApi.md#reverse_supplier_payment) | **POST** /purchasing/payments/{id}/reverse | 
+*PayablesApi* | [**schedule_supplier_payments**](docs/PayablesApi.md#schedule_supplier_payments) | **POST** /purchasing/orgs/{org_id}/payments/schedule | 
+*PayablesApi* | [**update_payment_term**](docs/PayablesApi.md#update_payment_term) | **PATCH** /purchasing/payment-terms/{id} | 
+*PayablesApi* | [**update_supplier_doc**](docs/PayablesApi.md#update_supplier_doc) | **PATCH** /purchasing/docs/{id} | 
 *PaymentMethodsApi* | [**activate_payment_method**](docs/PaymentMethodsApi.md#activate_payment_method) | **POST** /payment-methods/{id}/activate | 
 *PaymentMethodsApi* | [**create_payment_method**](docs/PaymentMethodsApi.md#create_payment_method) | **POST** /payment-methods | 
 *PaymentMethodsApi* | [**deactivate_payment_method**](docs/PaymentMethodsApi.md#deactivate_payment_method) | **POST** /payment-methods/{id}/deactivate | 
@@ -515,20 +551,32 @@ Class | Method | HTTP request | Description
 *PublicApi* | [**mcp**](docs/PublicApi.md#mcp) | **POST** /mcp | One JSON-RPC message in, one answer out (a notification gets 202 and no body).
 *PublicApi* | [**mcp_server_card**](docs/PublicApi.md#mcp_server_card) | **GET** /.well-known/mcp/server-card.json | The MCP server card: how to reach this server and what it offers, built from the same tool list `tools/list` answers with, so the two cannot disagree. The marketing site's /.well-known/mcp/server-card.json redirects here.
 *PublicApi* | [**public_openapi**](docs/PublicApi.md#public_openapi) | **GET** /openapi.json | The public part of this API as OpenAPI 3.1.
+*PurchasingApi* | [**approve_purchase_order**](docs/PurchasingApi.md#approve_purchase_order) | **POST** /purchasing/orders/{id}/approve | Approve an order that waits for approval: `to_approve → ordered`. The order's competing quotes are cancelled.
 *PurchasingApi* | [**cancel_purchase_order**](docs/PurchasingApi.md#cancel_purchase_order) | **POST** /purchasing/orders/{id}/cancel | 
+*PurchasingApi* | [**close_purchase_order_short**](docs/PurchasingApi.md#close_purchase_order_short) | **POST** /purchasing/orders/{id}/close-short | Close a part-received order without the rest: `partially_received → received`, with the reason. What is missing stays recorded as not received.
+*PurchasingApi* | [**create_price_line**](docs/PurchasingApi.md#create_price_line) | **POST** /purchasing/orgs/{org_id}/price-lines | 
 *PurchasingApi* | [**create_purchase_order**](docs/PurchasingApi.md#create_purchase_order) | **POST** /purchasing/branches/{branch_id}/orders | 
 *PurchasingApi* | [**create_return**](docs/PurchasingApi.md#create_return) | **POST** /purchasing/branches/{branch_id}/returns | Return stock to a supplier: decrements branch stock and posts a 'purchase_return' movement per line, recorded as a goods receipt with is_return = true. Returns remove stock at its current cost (WAC unchanged).
 *PurchasingApi* | [**create_supplier**](docs/PurchasingApi.md#create_supplier) | **POST** /purchasing/orgs/{org_id}/suppliers | 
+*PurchasingApi* | [**delete_price_line**](docs/PurchasingApi.md#delete_price_line) | **DELETE** /purchasing/price-lines/{id} | 
 *PurchasingApi* | [**delete_supplier**](docs/PurchasingApi.md#delete_supplier) | **DELETE** /purchasing/suppliers/{id} | 
 *PurchasingApi* | [**get_purchase_order**](docs/PurchasingApi.md#get_purchase_order) | **GET** /purchasing/orders/{id} | 
+*PurchasingApi* | [**get_purchase_price**](docs/PurchasingApi.md#get_purchase_price) | **GET** /purchasing/orgs/{org_id}/price | What an order line should cost: the supplier price list, else the item's last price, else nothing. `qty` is in `purchase_unit`; the list is asked in stock units (`qty × the unit's factor`), so a minimum set in sacks is met by the same amount asked in kilos.
 *PurchasingApi* | [**list_org_purchase_orders**](docs/PurchasingApi.md#list_org_purchase_orders) | **GET** /purchasing/orgs/{org_id}/orders | 
 *PurchasingApi* | [**list_po_receipts**](docs/PurchasingApi.md#list_po_receipts) | **GET** /purchasing/orders/{id}/receipts | Per-delivery goods-receipt records for a purchase order (multi-shipment audit trail, each with the actual received quantity + cost per line).
+*PurchasingApi* | [**list_price_lines**](docs/PurchasingApi.md#list_price_lines) | **GET** /purchasing/orgs/{org_id}/price-lines | 
 *PurchasingApi* | [**list_purchase_last_prices**](docs/PurchasingApi.md#list_purchase_last_prices) | **GET** /purchasing/orgs/{org_id}/last-prices | The last price paid per ingredient, to prefill a new purchase order line.
+*PurchasingApi* | [**list_purchase_order_alternatives**](docs/PurchasingApi.md#list_purchase_order_alternatives) | **GET** /purchasing/orders/{id}/alternatives | The order and the competing quotes of the same need (one group), each with its total, so they can be compared side by side.
 *PurchasingApi* | [**list_purchase_orders**](docs/PurchasingApi.md#list_purchase_orders) | **GET** /purchasing/branches/{branch_id}/orders | 
+*PurchasingApi* | [**list_purchase_returns**](docs/PurchasingApi.md#list_purchase_returns) | **GET** /purchasing/branches/{branch_id}/returns | Supplier returns of a branch (the nil UUID: every branch the caller may read), newest first, optionally one supplier and a time window.
 *PurchasingApi* | [**list_suppliers**](docs/PurchasingApi.md#list_suppliers) | **GET** /purchasing/orgs/{org_id}/suppliers | 
 *PurchasingApi* | [**receive_purchase_order**](docs/PurchasingApi.md#receive_purchase_order) | **POST** /purchasing/orders/{id}/receive | 
+*PurchasingApi* | [**reject_purchase_order**](docs/PurchasingApi.md#reject_purchase_order) | **POST** /purchasing/orders/{id}/reject | Send an order that waits for approval back to its author with a note: `to_approve → draft`.
 *PurchasingApi* | [**reorder_suggestions**](docs/PurchasingApi.md#reorder_suggestions) | **GET** /purchasing/branches/{branch_id}/reorder-suggestions | Ingredients at/below their reorder point (`par_min`), with the quantity to reach the order-up-to level (`par_max`) after what is already on order or on the way, rounded up to whole packs, grouped by location and the ingredient's default supplier: the basis for one-click \"create PO\". The nil UUID means every location the caller may read.
+*PurchasingApi* | [**send_purchase_order**](docs/PurchasingApi.md#send_purchase_order) | **POST** /purchasing/orders/{id}/send | Record that the order (or the quote request, while it is a draft) was sent to the supplier. The status does not change.
 *PurchasingApi* | [**submit_purchase_order**](docs/PurchasingApi.md#submit_purchase_order) | **POST** /purchasing/orders/{id}/submit | Place a draft PO with the supplier: `draft → ordered`. Makes \"ordered, awaiting goods\" a distinct, queryable state (outstanding-orders views) vs a draft still being built. Receiving is still allowed directly from draft for workflows that don't formally place orders first.
+*PurchasingApi* | [**update_price_line**](docs/PurchasingApi.md#update_price_line) | **PATCH** /purchasing/price-lines/{id} | 
+*PurchasingApi* | [**update_purchase_order**](docs/PurchasingApi.md#update_purchase_order) | **PATCH** /purchasing/orders/{id} | Edit a draft, or an order waiting for approval (which goes back to draft: submit it again). A field left out is unchanged, a nullable one sent as `null` is cleared; `lines`, when sent, replaces every line.
 *PurchasingApi* | [**update_supplier**](docs/PurchasingApi.md#update_supplier) | **PATCH** /purchasing/suppliers/{id} | 
 *PushApi* | [**delete_push_token**](docs/PushApi.md#delete_push_token) | **DELETE** /push/token | 
 *PushApi* | [**set_push_token**](docs/PushApi.md#set_push_token) | **PUT** /push/token | 
@@ -833,12 +881,18 @@ Class | Method | HTTP request | Description
  - [Adjustment](docs/Adjustment.md)
  - [AdvancesReport](docs/AdvancesReport.md)
  - [AgeState](docs/AgeState.md)
+ - [AgingReport](docs/AgingReport.md)
+ - [AgingRow](docs/AgingRow.md)
+ - [AgingTotals](docs/AgingTotals.md)
  - [AiChatKind](docs/AiChatKind.md)
  - [AiChatKindOneOf](docs/AiChatKindOneOf.md)
  - [AiChatKindOneOf1](docs/AiChatKindOneOf1.md)
  - [AiChatKindOneOf2](docs/AiChatKindOneOf2.md)
  - [AiChatRequest](docs/AiChatRequest.md)
  - [AiChatResponse](docs/AiChatResponse.md)
+ - [AllocationInput](docs/AllocationInput.md)
+ - [AllocationSource](docs/AllocationSource.md)
+ - [AllocationView](docs/AllocationView.md)
  - [AllowList](docs/AllowList.md)
  - [AmountRule](docs/AmountRule.md)
  - [AnalyticsOrder](docs/AnalyticsOrder.md)
@@ -846,6 +900,7 @@ Class | Method | HTTP request | Description
  - [AnalyticsResponse](docs/AnalyticsResponse.md)
  - [AppleFields](docs/AppleFields.md)
  - [ApplyPackagingRulesResult](docs/ApplyPackagingRulesResult.md)
+ - [ApprovePurchaseOrderRequest](docs/ApprovePurchaseOrderRequest.md)
  - [ApproverRequest](docs/ApproverRequest.md)
  - [ApproverResponse](docs/ApproverResponse.md)
  - [ArchiveFilter](docs/ArchiveFilter.md)
@@ -876,6 +931,9 @@ Class | Method | HTTP request | Description
  - [AvailabilityResponse](docs/AvailabilityResponse.md)
  - [AwardRequest](docs/AwardRequest.md)
  - [AwardResult](docs/AwardResult.md)
+ - [BillControl](docs/BillControl.md)
+ - [BillFromOrders](docs/BillFromOrders.md)
+ - [BilledNotReceived](docs/BilledNotReceived.md)
  - [BirthdayGiftView](docs/BirthdayGiftView.md)
  - [BirthdayPreview](docs/BirthdayPreview.md)
  - [BoardInfo](docs/BoardInfo.md)
@@ -937,6 +995,7 @@ Class | Method | HTTP request | Description
  - [CancelBookingRequest](docs/CancelBookingRequest.md)
  - [CancelInput](docs/CancelInput.md)
  - [CancelProductionRequest](docs/CancelProductionRequest.md)
+ - [CancelPurchaseOrderRequest](docs/CancelPurchaseOrderRequest.md)
  - [CapabilityAccess](docs/CapabilityAccess.md)
  - [CardBrand](docs/CardBrand.md)
  - [CardDesign](docs/CardDesign.md)
@@ -990,6 +1049,7 @@ Class | Method | HTTP request | Description
  - [ClaimDecision](docs/ClaimDecision.md)
  - [ClearTableRequest](docs/ClearTableRequest.md)
  - [ClientSeen](docs/ClientSeen.md)
+ - [ClosePurchaseOrderShortRequest](docs/ClosePurchaseOrderShortRequest.md)
  - [CloseShiftResponse](docs/CloseShiftResponse.md)
  - [CloseTillMethod](docs/CloseTillMethod.md)
  - [CloseTillPreview](docs/CloseTillPreview.md)
@@ -1070,6 +1130,7 @@ Class | Method | HTTP request | Description
  - [CreatePackagingRuleRequest](docs/CreatePackagingRuleRequest.md)
  - [CreatePaymentMethodRequest](docs/CreatePaymentMethodRequest.md)
  - [CreatePeriodRequest](docs/CreatePeriodRequest.md)
+ - [CreatePriceLineRequest](docs/CreatePriceLineRequest.md)
  - [CreateProductionOrderRequest](docs/CreateProductionOrderRequest.md)
  - [CreatePurchaseOrderRequest](docs/CreatePurchaseOrderRequest.md)
  - [CreateRecipeBaseRequest](docs/CreateRecipeBaseRequest.md)
@@ -1080,6 +1141,8 @@ Class | Method | HTTP request | Description
  - [CreateStaffRequest](docs/CreateStaffRequest.md)
  - [CreateStationRequest](docs/CreateStationRequest.md)
  - [CreateStocktakeRequest](docs/CreateStocktakeRequest.md)
+ - [CreateSupplierDoc](docs/CreateSupplierDoc.md)
+ - [CreateSupplierPayment](docs/CreateSupplierPayment.md)
  - [CreateSupplierRequest](docs/CreateSupplierRequest.md)
  - [CreateTableRequest](docs/CreateTableRequest.md)
  - [CreateTransferRequest](docs/CreateTransferRequest.md)
@@ -1156,10 +1219,21 @@ Class | Method | HTTP request | Description
  - [DiscountAuditEntry](docs/DiscountAuditEntry.md)
  - [DispatchTransferLine](docs/DispatchTransferLine.md)
  - [DispatchTransferRequest](docs/DispatchTransferRequest.md)
+ - [DocInstallment](docs/DocInstallment.md)
+ - [DocKind](docs/DocKind.md)
+ - [DocLineInput](docs/DocLineInput.md)
+ - [DocMatch](docs/DocMatch.md)
+ - [DocMatchLine](docs/DocMatchLine.md)
+ - [DocStatus](docs/DocStatus.md)
  - [DosePreset](docs/DosePreset.md)
  - [DoseStop](docs/DoseStop.md)
  - [DoseStopsInput](docs/DoseStopsInput.md)
  - [DrinkRecipe](docs/DrinkRecipe.md)
+ - [DueGroup](docs/DueGroup.md)
+ - [DueGroupView](docs/DueGroupView.md)
+ - [DueLine](docs/DueLine.md)
+ - [DueMode](docs/DueMode.md)
+ - [DueSchedule](docs/DueSchedule.md)
  - [EarningItem](docs/EarningItem.md)
  - [EarningItemList](docs/EarningItemList.md)
  - [Element](docs/Element.md)
@@ -1229,6 +1303,7 @@ Class | Method | HTTP request | Description
  - [GroupUsageItem](docs/GroupUsageItem.md)
  - [GuestSavedLocation](docs/GuestSavedLocation.md)
  - [HistoryTurn](docs/HistoryTurn.md)
+ - [HoldRequest](docs/HoldRequest.md)
  - [HoldTableRequest](docs/HoldTableRequest.md)
  - [HolidayDecision](docs/HolidayDecision.md)
  - [HolidayView](docs/HolidayView.md)
@@ -1239,6 +1314,7 @@ Class | Method | HTTP request | Description
  - [IngredientCategory](docs/IngredientCategory.md)
  - [IngredientUsage](docs/IngredientUsage.md)
  - [IngredientUsageRef](docs/IngredientUsageRef.md)
+ - [InputVatRow](docs/InputVatRow.md)
  - [InternalChargeRow](docs/InternalChargeRow.md)
  - [InventoryValuationReport](docs/InventoryValuationReport.md)
  - [ItemCountInput](docs/ItemCountInput.md)
@@ -1268,7 +1344,10 @@ Class | Method | HTTP request | Description
  - [LateDeductionKind](docs/LateDeductionKind.md)
  - [LateTier](docs/LateTier.md)
  - [LeaveBalance](docs/LeaveBalance.md)
+ - [LedgerCategory](docs/LedgerCategory.md)
  - [LedgerEntry](docs/LedgerEntry.md)
+ - [LedgerKind](docs/LedgerKind.md)
+ - [LedgerRow](docs/LedgerRow.md)
  - [LedgerTotals](docs/LedgerTotals.md)
  - [LedgerWindow](docs/LedgerWindow.md)
  - [LegacyTill](docs/LegacyTill.md)
@@ -1277,6 +1356,7 @@ Class | Method | HTTP request | Description
  - [LiabilityTrendPoint](docs/LiabilityTrendPoint.md)
  - [Limits](docs/Limits.md)
  - [LimitsView](docs/LimitsView.md)
+ - [LinePriceSource](docs/LinePriceSource.md)
  - [LinkableUser](docs/LinkableUser.md)
  - [LinksItemKind](docs/LinksItemKind.md)
  - [LinksModuleStatus](docs/LinksModuleStatus.md)
@@ -1306,6 +1386,11 @@ Class | Method | HTTP request | Description
  - [MarginWatch](docs/MarginWatch.md)
  - [MarkPaid](docs/MarkPaid.md)
  - [MarketingLink](docs/MarketingLink.md)
+ - [MatchExceptions](docs/MatchExceptions.md)
+ - [MatchWarning](docs/MatchWarning.md)
+ - [MatchWarningOneOf](docs/MatchWarningOneOf.md)
+ - [MatchWarningOneOf1](docs/MatchWarningOneOf1.md)
+ - [MatchWarningOneOf2](docs/MatchWarningOneOf2.md)
  - [MaterialCostTrendRow](docs/MaterialCostTrendRow.md)
  - [MeResponse](docs/MeResponse.md)
  - [MealLink](docs/MealLink.md)
@@ -1365,6 +1450,7 @@ Class | Method | HTTP request | Description
  - [OpenBillsNotice](docs/OpenBillsNotice.md)
  - [OpenCover](docs/OpenCover.md)
  - [OpenOrder](docs/OpenOrder.md)
+ - [OpenPoRow](docs/OpenPoRow.md)
  - [OpenRequest](docs/OpenRequest.md)
  - [OpenShift](docs/OpenShift.md)
  - [OpenShiftRequest](docs/OpenShiftRequest.md)
@@ -1428,10 +1514,17 @@ Class | Method | HTTP request | Description
  - [Pattern](docs/Pattern.md)
  - [PauseInput](docs/PauseInput.md)
  - [PayEstimate](docs/PayEstimate.md)
+ - [PayState](docs/PayState.md)
  - [PaymentLeg](docs/PaymentLeg.md)
+ - [PaymentMethod](docs/PaymentMethod.md)
  - [PaymentMethodAvailability](docs/PaymentMethodAvailability.md)
  - [PaymentSplitInput](docs/PaymentSplitInput.md)
+ - [PaymentStatus](docs/PaymentStatus.md)
  - [PaymentSummaryRow](docs/PaymentSummaryRow.md)
+ - [PaymentTerm](docs/PaymentTerm.md)
+ - [PaymentTermInput](docs/PaymentTermInput.md)
+ - [PaymentTermLine](docs/PaymentTermLine.md)
+ - [PaymentTermLineInput](docs/PaymentTermLineInput.md)
  - [PayoutBranchTotal](docs/PayoutBranchTotal.md)
  - [PayoutItemTotal](docs/PayoutItemTotal.md)
  - [PayoutRow](docs/PayoutRow.md)
@@ -1471,14 +1564,19 @@ Class | Method | HTTP request | Description
  - [PlanVersionView](docs/PlanVersionView.md)
  - [PoLeadTimeReport](docs/PoLeadTimeReport.md)
  - [PoLeadTimeRow](docs/PoLeadTimeRow.md)
+ - [PoLineEdit](docs/PoLineEdit.md)
  - [PoLineInput](docs/PoLineInput.md)
+ - [PoRef](docs/PoRef.md)
  - [PointsLiability](docs/PointsLiability.md)
  - [PolicyEntry](docs/PolicyEntry.md)
  - [PosMetricsHour](docs/PosMetricsHour.md)
  - [PosMetricsItem](docs/PosMetricsItem.md)
  - [PosMetricsReport](docs/PosMetricsReport.md)
  - [PosMetricsTender](docs/PosMetricsTender.md)
+ - [PostDocRequest](docs/PostDocRequest.md)
  - [PostOpenShift](docs/PostOpenShift.md)
+ - [PostPaymentRequest](docs/PostPaymentRequest.md)
+ - [PpvRow](docs/PpvRow.md)
  - [PreferenceChange](docs/PreferenceChange.md)
  - [Preferences](docs/Preferences.md)
  - [PrepTimeInput](docs/PrepTimeInput.md)
@@ -1499,8 +1597,11 @@ Class | Method | HTTP request | Description
  - [PreviewRow](docs/PreviewRow.md)
  - [PreviewSheet](docs/PreviewSheet.md)
  - [PreviewSheets](docs/PreviewSheets.md)
+ - [PriceAgainst](docs/PriceAgainst.md)
  - [PriceOverrideOut](docs/PriceOverrideOut.md)
  - [PriceOverrideRequest](docs/PriceOverrideRequest.md)
+ - [PriceQuote](docs/PriceQuote.md)
+ - [PriceSource](docs/PriceSource.md)
  - [PrintAlign](docs/PrintAlign.md)
  - [PrintBlock](docs/PrintBlock.md)
  - [PrintBlockOneOf](docs/PrintBlockOneOf.md)
@@ -1566,7 +1667,10 @@ Class | Method | HTTP request | Description
  - [PurchaseOrder](docs/PurchaseOrder.md)
  - [PurchaseOrderFull](docs/PurchaseOrderFull.md)
  - [PurchaseOrderLine](docs/PurchaseOrderLine.md)
+ - [PurchaseReportRow](docs/PurchaseReportRow.md)
+ - [PurchasingSettings](docs/PurchasingSettings.md)
  - [PushToken](docs/PushToken.md)
+ - [PutAllocations](docs/PutAllocations.md)
  - [PutAllowedAddonsRequest](docs/PutAllowedAddonsRequest.md)
  - [PutAttendanceSettingsRequest](docs/PutAttendanceSettingsRequest.md)
  - [PutCardDesign](docs/PutCardDesign.md)
@@ -1604,6 +1708,7 @@ Class | Method | HTTP request | Description
  - [ReceivePurchaseOrderRequest](docs/ReceivePurchaseOrderRequest.md)
  - [ReceiveTransferLine](docs/ReceiveTransferLine.md)
  - [ReceiveTransferRequest](docs/ReceiveTransferRequest.md)
+ - [ReceivedNotBilled](docs/ReceivedNotBilled.md)
  - [RecipeBaseLineInput](docs/RecipeBaseLineInput.md)
  - [RecipeBaseLineOut](docs/RecipeBaseLineOut.md)
  - [RecipeBaseOut](docs/RecipeBaseOut.md)
@@ -1641,6 +1746,7 @@ Class | Method | HTTP request | Description
  - [RegisterRelease](docs/RegisterRelease.md)
  - [RegisteredRelease](docs/RegisteredRelease.md)
  - [RegistryInfo](docs/RegistryInfo.md)
+ - [RejectPurchaseOrderRequest](docs/RejectPurchaseOrderRequest.md)
  - [ReleaseTableRequest](docs/ReleaseTableRequest.md)
  - [RenameConversationRequest](docs/RenameConversationRequest.md)
  - [RenameRoleRequest](docs/RenameRoleRequest.md)
@@ -1668,6 +1774,8 @@ Class | Method | HTTP request | Description
  - [ResolvedShift](docs/ResolvedShift.md)
  - [ResultBlock](docs/ResultBlock.md)
  - [ReturnLineInput](docs/ReturnLineInput.md)
+ - [ReverseDocResult](docs/ReverseDocResult.md)
+ - [ReverseRequest](docs/ReverseRequest.md)
  - [ReviewAdvance](docs/ReviewAdvance.md)
  - [ReviewedOut](docs/ReviewedOut.md)
  - [RevokeOrgRequest](docs/RevokeOrgRequest.md)
@@ -1700,12 +1808,16 @@ Class | Method | HTTP request | Description
  - [SavePlanRequest](docs/SavePlanRequest.md)
  - [ScanResult](docs/ScanResult.md)
  - [ScheduleAssignment](docs/ScheduleAssignment.md)
+ - [ScheduleItem](docs/ScheduleItem.md)
  - [ScheduleOverride](docs/ScheduleOverride.md)
+ - [SchedulePayments](docs/SchedulePayments.md)
  - [ScheduledDay](docs/ScheduledDay.md)
  - [ScopeInfo](docs/ScopeInfo.md)
  - [SeatBookingRequest](docs/SeatBookingRequest.md)
  - [SectionCount](docs/SectionCount.md)
  - [SendCartRequest](docs/SendCartRequest.md)
+ - [SendChannel](docs/SendChannel.md)
+ - [SendPurchaseOrderRequest](docs/SendPurchaseOrderRequest.md)
  - [ServeBasisLine](docs/ServeBasisLine.md)
  - [ServePick](docs/ServePick.md)
  - [ServeShare](docs/ServeShare.md)
@@ -1774,6 +1886,7 @@ Class | Method | HTTP request | Description
  - [StampShape](docs/StampShape.md)
  - [StampStyle](docs/StampStyle.md)
  - [StartUpload](docs/StartUpload.md)
+ - [StatementLine](docs/StatementLine.md)
  - [StationRoutes](docs/StationRoutes.md)
  - [StatsDay](docs/StatsDay.md)
  - [StatsTrack](docs/StatsTrack.md)
@@ -1794,9 +1907,21 @@ Class | Method | HTTP request | Description
  - [Store](docs/Store.md)
  - [StoredTurn](docs/StoredTurn.md)
  - [StudioAggregate](docs/StudioAggregate.md)
+ - [SubmitPurchaseOrderRequest](docs/SubmitPurchaseOrderRequest.md)
  - [Suggestion](docs/Suggestion.md)
  - [Supplier](docs/Supplier.md)
+ - [SupplierBalanceRow](docs/SupplierBalanceRow.md)
+ - [SupplierBalances](docs/SupplierBalances.md)
+ - [SupplierDoc](docs/SupplierDoc.md)
+ - [SupplierDocFull](docs/SupplierDocFull.md)
+ - [SupplierDocLine](docs/SupplierDocLine.md)
+ - [SupplierDocPage](docs/SupplierDocPage.md)
+ - [SupplierPayment](docs/SupplierPayment.md)
+ - [SupplierPaymentPage](docs/SupplierPaymentPage.md)
+ - [SupplierPerformanceRow](docs/SupplierPerformanceRow.md)
+ - [SupplierPriceLine](docs/SupplierPriceLine.md)
  - [SupplierSpendRow](docs/SupplierSpendRow.md)
+ - [SupplierStatement](docs/SupplierStatement.md)
  - [Swap](docs/Swap.md)
  - [SwapTablesRequest](docs/SwapTablesRequest.md)
  - [SyncIngredient](docs/SyncIngredient.md)
@@ -1825,6 +1950,7 @@ Class | Method | HTTP request | Description
  - [TellerStats](docs/TellerStats.md)
  - [TemplateKey](docs/TemplateKey.md)
  - [TemplateOffer](docs/TemplateOffer.md)
+ - [TermLineKind](docs/TermLineKind.md)
  - [TextAlign](docs/TextAlign.md)
  - [TextSize](docs/TextSize.md)
  - [TicketBill](docs/TicketBill.md)
@@ -1888,10 +2014,14 @@ Class | Method | HTTP request | Description
  - [UpdateOptionalFieldRequest](docs/UpdateOptionalFieldRequest.md)
  - [UpdateOrgRequest](docs/UpdateOrgRequest.md)
  - [UpdatePaymentMethodRequest](docs/UpdatePaymentMethodRequest.md)
+ - [UpdatePriceLineRequest](docs/UpdatePriceLineRequest.md)
  - [UpdateProductionItemRequest](docs/UpdateProductionItemRequest.md)
  - [UpdateProductionOrderRequest](docs/UpdateProductionOrderRequest.md)
+ - [UpdatePurchaseOrderRequest](docs/UpdatePurchaseOrderRequest.md)
+ - [UpdatePurchasingSettings](docs/UpdatePurchasingSettings.md)
  - [UpdateSectionRequest](docs/UpdateSectionRequest.md)
  - [UpdateStationRequest](docs/UpdateStationRequest.md)
+ - [UpdateSupplierDoc](docs/UpdateSupplierDoc.md)
  - [UpdateSupplierRequest](docs/UpdateSupplierRequest.md)
  - [UpdateTransferRequest](docs/UpdateTransferRequest.md)
  - [UpdateUserRequest](docs/UpdateUserRequest.md)
@@ -1934,6 +2064,7 @@ Class | Method | HTTP request | Description
  - [WalletProvider](docs/WalletProvider.md)
  - [WalletStatus](docs/WalletStatus.md)
  - [WalletStep](docs/WalletStep.md)
+ - [WarnedBill](docs/WarnedBill.md)
  - [WasteLine](docs/WasteLine.md)
  - [WasteRecorded](docs/WasteRecorded.md)
  - [WasteReportRow](docs/WasteReportRow.md)

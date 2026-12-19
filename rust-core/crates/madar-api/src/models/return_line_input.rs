@@ -18,6 +18,14 @@ pub struct ReturnLineInput {
     /// Base stock units to return (must be ≤ on hand).
     #[serde(rename = "quantity")]
     pub quantity: f64,
+    /// The delivery line being returned (D2, needs Suppliers and payables). Caps the quantity at what it still holds and costs it at its own cost.
+    #[serde(
+        rename = "receipt_line_id",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub receipt_line_id: Option<Option<uuid::Uuid>>,
     /// Piastres per base stock unit; defaults to the branch's actual cost.
     #[serde(
         rename = "unit_cost",
@@ -33,6 +41,7 @@ impl ReturnLineInput {
         ReturnLineInput {
             org_ingredient_id,
             quantity,
+            receipt_line_id: None,
             unit_cost: None,
         }
     }

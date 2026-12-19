@@ -14,6 +14,28 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Supplier {
     #[serde(
+        rename = "address",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub address: Option<Option<String>>,
+    #[serde(
+        rename = "bank_details",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub bank_details: Option<Option<String>>,
+    /// The organisation's own code for the supplier; unique per org, ignoring case.
+    #[serde(
+        rename = "code",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub code: Option<Option<String>>,
+    #[serde(
         rename = "contact_name",
         default,
         with = "::serde_with::rust::double_option",
@@ -33,10 +55,33 @@ pub struct Supplier {
     pub id: uuid::Uuid,
     #[serde(rename = "is_active")]
     pub is_active: bool,
+    /// Days from order to delivery, 0 to 365; the default due date of an order.
+    #[serde(
+        rename = "lead_days",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub lead_days: Option<Option<i32>>,
     #[serde(rename = "name")]
     pub name: String,
+    #[serde(
+        rename = "notes",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub notes: Option<Option<String>>,
     #[serde(rename = "org_id")]
     pub org_id: uuid::Uuid,
+    /// The supplier's default payment term (Suppliers and payables).
+    #[serde(
+        rename = "payment_term_id",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub payment_term_id: Option<Option<uuid::Uuid>>,
     #[serde(
         rename = "phone",
         default,
@@ -44,6 +89,13 @@ pub struct Supplier {
         skip_serializing_if = "Option::is_none"
     )]
     pub phone: Option<Option<String>>,
+    #[serde(
+        rename = "tax_id",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub tax_id: Option<Option<String>>,
     #[serde(rename = "updated_at")]
     pub updated_at: String,
 }
@@ -58,14 +110,21 @@ impl Supplier {
         updated_at: String,
     ) -> Supplier {
         Supplier {
+            address: None,
+            bank_details: None,
+            code: None,
             contact_name: None,
             created_at,
             email: None,
             id,
             is_active,
+            lead_days: None,
             name,
+            notes: None,
             org_id,
+            payment_term_id: None,
             phone: None,
+            tax_id: None,
             updated_at,
         }
     }

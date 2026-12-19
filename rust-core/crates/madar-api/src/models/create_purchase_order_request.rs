@@ -13,6 +13,14 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct CreatePurchaseOrderRequest {
+    /// Another order this one is a competing quote for: both join one group, and confirming one cancels the other drafts. Needs Suppliers and payables.
+    #[serde(
+        rename = "alternative_of",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub alternative_of: Option<Option<uuid::Uuid>>,
     /// Client-minted idempotency key (sweep T4): the same save sent again with it is answered with the first answer, never recorded twice.
     #[serde(
         rename = "client_ref",
@@ -37,6 +45,14 @@ pub struct CreatePurchaseOrderRequest {
         skip_serializing_if = "Option::is_none"
     )]
     pub note: Option<Option<String>>,
+    /// Needs Suppliers and payables.
+    #[serde(
+        rename = "payment_term_id",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub payment_term_id: Option<Option<uuid::Uuid>>,
     #[serde(
         rename = "reference",
         default,
@@ -51,17 +67,28 @@ pub struct CreatePurchaseOrderRequest {
         skip_serializing_if = "Option::is_none"
     )]
     pub supplier_id: Option<Option<uuid::Uuid>>,
+    /// The supplier's own reference. Needs Suppliers and payables.
+    #[serde(
+        rename = "supplier_ref",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub supplier_ref: Option<Option<String>>,
 }
 
 impl CreatePurchaseOrderRequest {
     pub fn new(lines: Vec<models::PoLineInput>) -> CreatePurchaseOrderRequest {
         CreatePurchaseOrderRequest {
+            alternative_of: None,
             client_ref: None,
             expected_at: None,
             lines,
             note: None,
+            payment_term_id: None,
             reference: None,
             supplier_id: None,
+            supplier_ref: None,
         }
     }
 }
