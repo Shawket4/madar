@@ -16,7 +16,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../shared/inventory_data.dart';
 import '../shared/inventory_export.dart';
 import 'purchasing_d2_data.dart';
-import 'purchasing_data.dart';
 import 'return_dialog.dart';
 
 /// The outcome's words: credit, replacement, or "—" when unknown.

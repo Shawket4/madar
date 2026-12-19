@@ -2,7 +2,6 @@
 // list's price against a typed total, editing an order, a delivery note on
 // receipt. With payables off the page is today's.
 import 'package:dashboard_api/mock.dart';
-import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_inventory/src/area_seed.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
