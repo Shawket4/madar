@@ -59,6 +59,9 @@ class _TransfersPageState extends ConsumerState<TransfersPage>
   int _limit = transfersWindow;
   String? _limitFor;
 
+  /// Rows waiting for you, from the last list that held the requests.
+  int _waiting = 0;
+
   /// The rows on screen while the window widens (`keepWhilePaging`).
   List<StockTransfer>? _shown;
   String? _shownFor;
@@ -297,13 +300,12 @@ class _TransfersPageState extends ConsumerState<TransfersPage>
         ? ref.watch(internalChargesProvider(dkey))
         : null;
     // The badges: rows waiting for you, open differences.
-    final waitingList = ref.watch(
-      transfersProvider(scope.transfersKey(status: 'requested')),
-    );
-    final waitingCount = groupRequests(
-      waitingList.value ?? const [],
-      mine,
-    ).waiting.length;
+    // Counted from the list when it holds the requests (Requests, All); the
+    // other tabs keep the last count (no extra read for a badge).
+    if (list?.value != null && (tab == 'requested' || tab == 'all')) {
+      _waiting = groupRequests(list!.value!, mine).waiting.length;
+    }
+    final waitingCount = _waiting;
     final openDiffs = reviewOn
         ? (ref
                   .watch(differenceReviewsProvider((orgId: orgId!, state: 'open')))

@@ -14,17 +14,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../shared/archive.dart';
-import '../shared/inventory_data.dart';
 import '../shared/inventory_labels.dart';
 import '../shared/inventory_lib.dart' show jsNumberString;
 import '../shared/number_input.dart';
 import 'transfers_rules.dart';
 
-/// Opens the dialog on [tr]; the sent transfer, or null.
-Future<StockTransfer?> showDispatchDialog(
+/// Opens the dialog on [tr]; what to send (a null body = a plain dispatch,
+/// today's call), or null when it was cancelled. The drawer makes the call,
+/// so its buttons stay off while it runs.
+Future<({DispatchTransferRequest? body})?> showDispatchDialog(
   BuildContext context,
   StockTransfer tr,
-) => showDashDialog<StockTransfer>(
+) => showDashDialog<({DispatchTransferRequest? body})>(
   context,
   builder: (_) => DispatchDialog(transfer: tr),
 );
@@ -66,7 +67,6 @@ class _DispatchDialogState extends ConsumerState<DispatchDialog> {
   final Map<String, String> _notes = {};
   DateTime? _day;
   String _time = '';
-  bool _busy = false;
 
   /// The expected arrival as an instant in the org's zone, or null.
   DateTime? _expected(String zone) {
@@ -76,42 +76,28 @@ class _DispatchDialogState extends ConsumerState<DispatchDialog> {
     return wallClock(zone, day.year, day.month - 1, day.day, hm.$1, hm.$2);
   }
 
-  Future<void> _submit(bool changed) async {
-    final t = ref.read(tProvider);
-    final api = ref.read(apiProvider).inventory;
-    final bus = ref.read(realtimeBusProvider);
+  /// Pops the call the drawer makes: the body, or none for a plain send.
+  void _submit(bool changed) {
     final tr = widget.transfer;
     final expected = _expected(ref.read(formatProvider).timezone);
-    setState(() => _busy = true);
-    try {
-      final body = !changed && expected == null
-          ? null
-          : DispatchTransferRequest(
-              lines: changed
-                  ? [
-                      for (final l in tr.lines)
-                        DispatchTransferLine(
-                          lineId: l.id,
-                          qty: dashParseNumber(_qty[l.id] ?? '')!,
-                          note: (_notes[l.id] ?? '').trim().isEmpty
-                              ? null
-                              : _notes[l.id]!.trim(),
-                        ),
-                    ]
-                  : null,
-              expectedAt: expected,
-            );
-      final next = await api.dispatchTransfer(id: tr.id, body: body);
-      bus.invalidate(inventoryPathFamilies);
-      if (!mounted) return;
-      DashToast.success(context, t('inventory.transfers.dispatchedToast'));
-      Navigator.of(context).pop(next);
-    } on Object catch (e) {
-      if (isStaleRefusal(e)) bus.invalidate(inventoryPathFamilies);
-      if (!mounted) return;
-      setState(() => _busy = false);
-      DashToast.error(context, errorMessage(e, t));
-    }
+    final body = !changed && expected == null
+        ? null
+        : DispatchTransferRequest(
+            lines: changed
+                ? [
+                    for (final l in tr.lines)
+                      DispatchTransferLine(
+                        lineId: l.id,
+                        qty: dashParseNumber(_qty[l.id] ?? '')!,
+                        note: (_notes[l.id] ?? '').trim().isEmpty
+                            ? null
+                            : _notes[l.id]!.trim(),
+                      ),
+                  ]
+                : null,
+            expectedAt: expected,
+          );
+    Navigator.of(context).pop((body: body));
   }
 
   @override
@@ -145,8 +131,8 @@ class _DispatchDialogState extends ConsumerState<DispatchDialog> {
       key: const ValueKey('transfer-dispatch'),
       title: t('inventory.transfers.sendTitle', args: {'ref': tr.reference}),
       description: t(
-        'inventory.transfers.dispatchConsequence',
-        args: {'from': tr.sourceBranchName},
+        'inventory.transfers.dispatchConsequenceTo',
+        args: {'from': tr.sourceBranchName, 'to': tr.destinationBranchName},
       ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -308,7 +294,6 @@ class _DispatchDialogState extends ConsumerState<DispatchDialog> {
         DashButton(
           key: const ValueKey('dispatch-submit'),
           label: t('inventory.transfers.sendNow'),
-          loading: _busy,
           onPressed: valid ? () => _submit(changed) : null,
         ),
       ],

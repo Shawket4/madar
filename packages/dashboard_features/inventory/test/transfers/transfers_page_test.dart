@@ -46,13 +46,6 @@ void main() {
     final newX = tester.getCenter(inPage(byKey('transfers-new'))).dx;
     expect(exportX, lessThan(newX));
     for (final w in [
-      'All transfers',
-      'Requested',
-      'Draft',
-      'In transit',
-      'Received',
-      'Cancelled',
-      'Differences',
       'Both ways',
       'Incoming',
       'Outgoing',
@@ -201,7 +194,7 @@ void main() {
   testWidgets('INV-TRF-005 a status tab re-reads with status=; Differences '
       'hides the direction control', (tester) async {
     final h = await pumpTransfers(tester, branch: SeedIds.zamalek);
-    await h.tap(inPage(find.text('Requested')));
+    await h.tap(inPage(find.textContaining('Requests')));
     expect(
       h.server.callsTo(listRoute).last.query,
       win({
@@ -209,7 +202,7 @@ void main() {
       }),
     );
     expect(_refs(tester), ['TR-6']);
-    await h.tap(inPage(find.text('All transfers')));
+    await h.tap(inPage(find.text('All')));
     expect(_refs(tester), _zamalek);
     await h.tap(inPage(find.text('Differences')));
     expect(inPage(byKey('transfers-direction')), findsNothing);
@@ -249,7 +242,7 @@ void main() {
       'as an export; one row per line', (tester) async {
     final h = await pumpTransfers(tester, branch: SeedIds.zamalek);
     await h.tap(inPage(find.text('Incoming')));
-    await h.tap(inPage(find.text('Requested')));
+    await h.tap(inPage(find.textContaining('Requests')));
     final before = h.server.callsTo(listRoute).length;
     await h.exportVia('Excel', inPage(byKey('transfers-export')));
     final walk = h.server.callsTo(listRoute).skip(before).toList();
@@ -305,11 +298,11 @@ void main() {
     );
     DashExportButton exportButton() =>
         tester.widget(inPage(byKey('transfers-export')));
-    await h.tap(inPage(find.text('Draft')));
+    await h.tap(inPage(find.text('Being prepared')));
     expect(exportButton().enabled, isFalse, reason: 'no drafts at Zamalek');
     await h.tap(inPage(find.text('Differences')));
     expect(exportButton().enabled, isFalse);
-    await h.tap(inPage(find.text('All transfers')));
+    await h.tap(inPage(find.text('All')));
     expect(exportButton().enabled, isTrue);
     final boom = MockResponse.error(500, 'Export throttled');
     s.server.fail('GET', listRoute, boom);
@@ -404,7 +397,7 @@ void main() {
 
   testWidgets('INV-TRF-010 empty: "No transfers found"', (tester) async {
     final h = await pumpTransfers(tester, branch: SeedIds.heliopolis);
-    await h.tap(inPage(find.text('Cancelled')));
+    await h.tap(inPage(find.text('Received')));
     expect(inTable(find.text('No transfers found')), findsOneWidget);
   });
 

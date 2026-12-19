@@ -105,8 +105,14 @@ class _TransferDrawerState extends ConsumerState<TransferDrawer> {
   /// INV-TRF-019 (Release D): the Send dialog (accepted quantities, less
   /// with a note, an expected arrival), then dispatch.
   Future<void> _dispatch(StockTransfer tr) async {
-    final next = await showDispatchDialog(context, tr);
-    _show(next);
+    final send = await showDispatchDialog(context, tr);
+    if (send == null || !mounted) return;
+    final t = ref.read(tProvider);
+    final api = ref.read(apiProvider).inventory;
+    await _act(
+      () => api.dispatchTransfer(id: tr.id, body: send.body),
+      t('inventory.transfers.dispatchedToast'),
+    );
   }
 
   /// Accept as asked, without the quantity dialog (under request and
@@ -312,9 +318,10 @@ class _TransferDrawerState extends ConsumerState<TransferDrawer> {
                   t(
                     'inventory.transfers.quantitiesFixed',
                     args: {
-                      'list': fixedQuantities(
-                        tr,
-                      ).map(f.fmtNumber).join(', '),
+                      'list': joinAnd(
+                        fixedQuantities(tr).map(f.fmtNumber).toList(),
+                        t('inventory.transfers.and'),
+                      ),
                     },
                   ),
                   key: const ValueKey('transfer-fixed'),

@@ -177,3 +177,8 @@ String kindGroup(String kind) => switch (kind) {
 
 /// A stock location that does not sell: anything but a branch.
 bool isStockLocation(String kind) => kind != 'branch';
+
+/// "12", "12 and 48", "12, 48 and 6": [and] is the localized word.
+String joinAnd(List<String> items, String and) => items.length < 2
+    ? items.join()
+    : '${items.sublist(0, items.length - 1).join(', ')} $and ${items.last}';
