@@ -32,6 +32,7 @@ FlowUnitView _unit(String id, String number, {String? items}) => FlowUnitView(
   queued: false,
   needsServePick: false,
   items: items,
+  lines: const [],
 );
 
 class _Fake implements MadarBridge {

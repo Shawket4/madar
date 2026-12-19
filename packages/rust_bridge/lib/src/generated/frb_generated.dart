@@ -20383,6 +20383,21 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   }
 
   @protected
+  FlowLineView dco_decode_flow_line_view(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    return FlowLineView(
+      qty: dco_decode_i_64(arr[0]),
+      name: dco_decode_String(arr[1]),
+      sizeLabel: dco_decode_opt_String(arr[2]),
+      details: dco_decode_list_String(arr[3]),
+      note: dco_decode_opt_String(arr[4]),
+    );
+  }
+
+  @protected
   FlowReceiptQr dco_decode_flow_receipt_qr(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -20413,8 +20428,8 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   FlowUnitView dco_decode_flow_unit_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 26)
-      throw Exception('unexpected arr length: expect 26 but see ${arr.length}');
+    if (arr.length != 28)
+      throw Exception('unexpected arr length: expect 28 but see ${arr.length}');
     return FlowUnitView(
       id: dco_decode_String(arr[0]),
       kind: dco_decode_String(arr[1]),
@@ -20442,6 +20457,8 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
       needsServePick: dco_decode_bool(arr[23]),
       chargerName: dco_decode_opt_String(arr[24]),
       items: dco_decode_opt_String(arr[25]),
+      lines: dco_decode_list_flow_line_view(arr[26]),
+      orderNote: dco_decode_opt_String(arr[27]),
     );
   }
 
@@ -21108,6 +21125,12 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     return (raw as List<dynamic>)
         .map(dco_decode_floor_table_state_view)
         .toList();
+  }
+
+  @protected
+  List<FlowLineView> dco_decode_list_flow_line_view(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_flow_line_view).toList();
   }
 
   @protected
@@ -26160,6 +26183,23 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   }
 
   @protected
+  FlowLineView sse_decode_flow_line_view(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_qty = sse_decode_i_64(deserializer);
+    var var_name = sse_decode_String(deserializer);
+    var var_sizeLabel = sse_decode_opt_String(deserializer);
+    var var_details = sse_decode_list_String(deserializer);
+    var var_note = sse_decode_opt_String(deserializer);
+    return FlowLineView(
+      qty: var_qty,
+      name: var_name,
+      sizeLabel: var_sizeLabel,
+      details: var_details,
+      note: var_note,
+    );
+  }
+
+  @protected
   FlowReceiptQr sse_decode_flow_receipt_qr(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_caption = sse_decode_String(deserializer);
@@ -26212,6 +26252,8 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     var var_needsServePick = sse_decode_bool(deserializer);
     var var_chargerName = sse_decode_opt_String(deserializer);
     var var_items = sse_decode_opt_String(deserializer);
+    var var_lines = sse_decode_list_flow_line_view(deserializer);
+    var var_orderNote = sse_decode_opt_String(deserializer);
     return FlowUnitView(
       id: var_id,
       kind: var_kind,
@@ -26239,6 +26281,8 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
       needsServePick: var_needsServePick,
       chargerName: var_chargerName,
       items: var_items,
+      lines: var_lines,
+      orderNote: var_orderNote,
     );
   }
 
@@ -27292,6 +27336,20 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     var ans_ = <FloorTableStateView>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_floor_table_state_view(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<FlowLineView> sse_decode_list_flow_line_view(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <FlowLineView>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_flow_line_view(deserializer));
     }
     return ans_;
   }
@@ -33193,6 +33251,16 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   }
 
   @protected
+  void sse_encode_flow_line_view(FlowLineView self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_64(self.qty, serializer);
+    sse_encode_String(self.name, serializer);
+    sse_encode_opt_String(self.sizeLabel, serializer);
+    sse_encode_list_String(self.details, serializer);
+    sse_encode_opt_String(self.note, serializer);
+  }
+
+  @protected
   void sse_encode_flow_receipt_qr(
     FlowReceiptQr self,
     SseSerializer serializer,
@@ -33241,6 +33309,8 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     sse_encode_bool(self.needsServePick, serializer);
     sse_encode_opt_String(self.chargerName, serializer);
     sse_encode_opt_String(self.items, serializer);
+    sse_encode_list_flow_line_view(self.lines, serializer);
+    sse_encode_opt_String(self.orderNote, serializer);
   }
 
   @protected
@@ -34075,6 +34145,18 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_floor_table_state_view(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_flow_line_view(
+    List<FlowLineView> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_flow_line_view(item, serializer);
     }
   }
 

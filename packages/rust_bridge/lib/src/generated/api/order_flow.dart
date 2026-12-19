@@ -7,6 +7,46 @@ import '../frb_generated.dart';
 import 'orders.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+/// One line of an order on the handover sheet.
+class FlowLineView {
+  final PlatformInt64 qty;
+  final String name;
+
+  /// Only a real size.
+  final String? sizeLabel;
+
+  /// Options, add-ons, swaps and the dose, worded as the receipt words them.
+  final List<String> details;
+  final String? note;
+
+  const FlowLineView({
+    required this.qty,
+    required this.name,
+    this.sizeLabel,
+    required this.details,
+    this.note,
+  });
+
+  @override
+  int get hashCode =>
+      qty.hashCode ^
+      name.hashCode ^
+      sizeLabel.hashCode ^
+      details.hashCode ^
+      note.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is FlowLineView &&
+          runtimeType == other.runtimeType &&
+          qty == other.qty &&
+          name == other.name &&
+          sizeLabel == other.sizeLabel &&
+          details == other.details &&
+          note == other.note;
+}
+
 /// The tracking QR a receipt carries.
 class FlowReceiptQr {
   /// "Track your order", in the till's language.
@@ -133,6 +173,13 @@ class FlowUnitView {
   /// list (`include_recent`) is given it.
   final String? items;
 
+  /// The same lines one by one, with their options, add-ons, dose and note
+  /// (the handover sheet's rows). Filled where `items` is; empty otherwise.
+  final List<FlowLineView> lines;
+
+  /// The order's own note.
+  final String? orderNote;
+
   const FlowUnitView({
     required this.id,
     required this.kind,
@@ -160,6 +207,8 @@ class FlowUnitView {
     required this.needsServePick,
     this.chargerName,
     this.items,
+    required this.lines,
+    this.orderNote,
   });
 
   @override
@@ -189,7 +238,9 @@ class FlowUnitView {
       queued.hashCode ^
       needsServePick.hashCode ^
       chargerName.hashCode ^
-      items.hashCode;
+      items.hashCode ^
+      lines.hashCode ^
+      orderNote.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -221,7 +272,9 @@ class FlowUnitView {
           queued == other.queued &&
           needsServePick == other.needsServePick &&
           chargerName == other.chargerName &&
-          items == other.items;
+          items == other.items &&
+          lines == other.lines &&
+          orderNote == other.orderNote;
 }
 
 /// What the handover sheet answered, on a branch that asks "Who's serving?"
