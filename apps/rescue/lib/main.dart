@@ -9,6 +9,11 @@
 // installed over the app, never after an uninstall: uninstalling deletes the
 // very data this is here to rescue.
 //
+// On Linux there is no sandbox to inherit: the POS keeps its store in
+// $XDG_DATA_HOME/com.madar.cashier (~/.local/share/...), which any program of
+// the same user may read, so this build reads it there and copies it to
+// ~/Downloads/MadarDump.
+//
 // It deliberately does NOT open the database. Opening it with any version of the
 // core would run schema migrations against the only copy of those sales. It
 // copies bytes and nothing else — including the -wal and -shm sidecars, because
@@ -49,8 +54,21 @@ class _DumpScreenState extends State<DumpScreen> {
 
   void _say(String line) => setState(() => _log.add(line));
 
-  /// Where the POS keeps its store. Same package id, so the same directory.
-  Future<Directory> _storeDir() async => getApplicationSupportDirectory();
+  /// Where the POS keeps its store. Android: same package id, so the same
+  /// directory. Linux: the POS's own folder under the user's data home, by its
+  /// application id (or by its executable's name, path_provider's older
+  /// choice, when only that folder exists).
+  Future<Directory> _storeDir() async {
+    if (!Platform.isLinux) return getApplicationSupportDirectory();
+    final env = Platform.environment;
+    final xdg = env['XDG_DATA_HOME'] ?? '';
+    final home = xdg.startsWith('/') ? xdg : '${env['HOME']}/.local/share';
+    for (final name in ['com.madar.cashier', 'madar']) {
+      final dir = Directory('$home/$name');
+      if (File('${dir.path}/madar.db').existsSync()) return dir;
+    }
+    return Directory('$home/com.madar.cashier');
+  }
 
   /// Candidate destinations, best first.
   ///
@@ -60,6 +78,13 @@ class _DumpScreenState extends State<DumpScreen> {
   /// works and is still outside the sandbox.
   Future<List<Directory>> _destinations() async {
     final out = <Directory>[];
+    if (Platform.isLinux) {
+      // A folder a person finds at once, to copy onto a USB stick.
+      final downloads = await getDownloadsDirectory();
+      if (downloads != null) out.add(Directory('${downloads.path}/MadarDump'));
+      out.add(Directory('${Platform.environment['HOME']}/MadarDump'));
+      return out;
+    }
     for (final p in ['/storage/emulated/0/MadarDump', '/sdcard/MadarDump']) {
       out.add(Directory(p));
     }
@@ -76,13 +101,16 @@ class _DumpScreenState extends State<DumpScreen> {
     });
 
     try {
-      // Ask for storage access. Refusal is not fatal — the fallback destination
-      // needs no permission at all.
-      if (await Permission.storage.isDenied) {
-        await Permission.storage.request();
-      }
-      if (await Permission.manageExternalStorage.isDenied) {
-        await Permission.manageExternalStorage.request();
+      // Ask for storage access (Android only: a Linux desktop has no such
+      // permission). Refusal is not fatal — the fallback destination needs no
+      // permission at all.
+      if (Platform.isAndroid) {
+        if (await Permission.storage.isDenied) {
+          await Permission.storage.request();
+        }
+        if (await Permission.manageExternalStorage.isDenied) {
+          await Permission.manageExternalStorage.request();
+        }
       }
 
       final src = await _storeDir();
@@ -106,8 +134,12 @@ class _DumpScreenState extends State<DumpScreen> {
         _say('NO DATABASE HERE — nothing to copy.');
         _say('Expected on a phone without the POS installed.');
         // List what IS there, so a wrong path is diagnosable rather than fatal.
-        for (final e in src.listSync()) {
-          _say('  • ${e.path.split('/').last}');
+        if (src.existsSync()) {
+          for (final e in src.listSync()) {
+            _say('  • ${e.path.split('/').last}');
+          }
+        } else {
+          _say('  (the folder does not exist)');
         }
         // Still prove where this Android version lets us write. That is the
         // whole point of a dry run on a different handset: on the real tablet a
@@ -167,8 +199,12 @@ class _DumpScreenState extends State<DumpScreen> {
         _say(ok ? 'COPIED TO:' : 'COPIED WITH PROBLEMS — TO:');
         _say(wrote.path);
         _say('');
-        _say('Fetch all three files over FTP.');
-        _say('Do NOT uninstall the app until they are on the MacBook.');
+        if (Platform.isLinux) {
+          _say('Copy all three files to a USB stick and send them.');
+        } else {
+          _say('Fetch all three files over FTP.');
+          _say('Do NOT uninstall the app until they are on the MacBook.');
+        }
         setState(() => _done = ok);
       }
     } catch (e) {
@@ -198,15 +234,23 @@ class _DumpScreenState extends State<DumpScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text(
-              'This copies the POS database to shared storage so it can be '
-              'fetched over FTP. It does not open or change the database.',
-              style: TextStyle(fontSize: 15),
+            Text(
+              Platform.isLinux
+                  ? 'This copies the POS database to Downloads/MadarDump so it '
+                        'can be taken off this computer. It does not open or '
+                        'change the database.'
+                  : 'This copies the POS database to shared storage so it can '
+                        'be fetched over FTP. It does not open or change the '
+                        'database.',
+              style: const TextStyle(fontSize: 15),
             ),
             const SizedBox(height: 8),
-            const Text(
-              'Do not uninstall the app. Uninstalling deletes the sales.',
-              style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+            Text(
+              Platform.isLinux
+                  ? 'Close Madar Cashier first: a copy taken while it runs '
+                        'can miss the newest sales.'
+                  : 'Do not uninstall the app. Uninstalling deletes the sales.',
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 16),
             FilledButton(

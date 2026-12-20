@@ -67,6 +67,12 @@ class PlatformFileGateway implements FileGateway {
     String? mimeType,
     String? text,
   }) async {
+    // Linux has no share sheet for files (share_plus only mails text there):
+    // the file goes through the save dialog, so it can still be sent on.
+    if (Platform.isLinux) {
+      await saveBytes(bytes, filename: filename, mimeType: mimeType);
+      return;
+    }
     await SharePlus.instance.share(
       ShareParams(
         text: text,

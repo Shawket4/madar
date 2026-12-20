@@ -93,12 +93,18 @@ class ConnectivityService with WidgetsBindingObserver {
   void start() {
     connection.registerChecker(check);
     WidgetsBinding.instance.addObserver(this);
-    _sub = _connectivity.onConnectivityChanged.listen((_) {
-      onNetworkSignal?.call();
-      // Whether the OS reports a network or none, confirm with a real probe —
-      // "connected" can still be a captive portal or an unreachable server.
-      unawaited(_probe(force: true));
-    });
+    _sub = _connectivity.onConnectivityChanged.listen(
+      (_) {
+        onNetworkSignal?.call();
+        // Whether the OS reports a network or none, confirm with a real probe
+        // — "connected" can still be a captive portal or an unreachable server.
+        unawaited(_probe(force: true));
+      },
+      // No OS signal at all (a Linux box without NetworkManager, which
+      // connectivity_plus reads there): the probes below and the offline
+      // re-check still run. Never an uncaught error.
+      onError: (Object _) {},
+    );
     unawaited(_probe(force: true));
   }
 

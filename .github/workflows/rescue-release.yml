@@ -1,0 +1,50 @@
+name: Rescue release (Linux)
+
+# Madar Rescue for Linux: the one-screen tool that copies a stranded till's
+# queued sales (madar.db + -wal + -shm) off the machine (apps/rescue/README.md).
+#
+# The Android build is made by hand: it must carry the POS's id and the
+# production signing key, and is sideloaded onto one tablet. The Linux one
+# needs neither (it reads the POS's folder in the user's data home), so CI
+# builds it: tag `rescue-vX.Y.Z` after bumping apps/rescue/pubspec.yaml, or
+# run this by hand. It is a GitHub release only, never on
+# downloads.madar-pos.cloud, like the Android build: a support tool, carried to
+# the one till that needs it.
+
+on:
+  push:
+    tags:
+      - "rescue-v*.*.*"
+  workflow_dispatch:
+
+jobs:
+  build-linux:
+    name: Linux AppImage
+    uses: ./.github/workflows/linux-appimage.yml
+    with:
+      app: rescue
+    secrets: inherit
+
+  release:
+    name: Create GitHub Release
+    if: ${{ startsWith(github.ref, 'refs/tags/') }}
+    needs: [build-linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: linux-appimage-rescue
+          path: artifacts
+      - uses: softprops/action-gh-release@v3
+        with:
+          name: Madar Rescue ${{ github.ref_name }}
+          tag_name: ${{ github.ref_name }}
+          # The repo's "Latest" release is the POS's.
+          make_latest: "false"
+          body: |
+            **Madar Rescue for Linux.** Copies the till's database (`madar.db`, `madar.db-wal`, `madar.db-shm`) to `~/Downloads/MadarDump` without opening it. Close Madar Cashier first, run this, then copy the three files to a USB stick.
+
+            One AppImage for Ubuntu 20.04+, Debian 11+, Fedora 36+, Arch and Mint: make it executable (`chmod +x`) and open it.
+          files: artifacts/*.AppImage

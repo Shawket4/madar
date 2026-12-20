@@ -429,11 +429,12 @@ class _Store {
         code: 'PRODUCTION_NO_ACTIVE_BOM',
       );
     }
-    if (qty <= 0)
+    if (qty <= 0) {
       req.badRequest(
         'Quantity must be greater than 0',
         code: 'PRODUCTION_BAD_QTY',
       );
+    }
     final o = _Order(newId(), _nextNumber++, bom, qty, due)
       ..note = note
       ..createdAt = db.nowIso;
@@ -610,10 +611,12 @@ void registerFactoryRoutes(MockServer server, MockDb db) {
         )) {
       req.conflict('Open orders', code: 'PRODUCTION_OPEN_ORDERS');
     }
-    if (b.containsKey('is_producible'))
+    if (b.containsKey('is_producible')) {
       item.producible = b['is_producible']! as bool;
-    if (b.containsKey('shelf_life_days'))
+    }
+    if (b.containsKey('shelf_life_days')) {
       item.shelf = (b['shelf_life_days'] as num?)?.toInt();
+    }
     return MockResponse.ok(s.productJson(item));
   });
 
@@ -637,8 +640,9 @@ void registerFactoryRoutes(MockServer server, MockDb db) {
   _Bom make(MockRequest req, String item, Map<String, Object?> b, int version) {
     final lines = (b['lines'] as List? ?? const [])
         .cast<Map<String, Object?>>();
-    if (lines.isEmpty)
+    if (lines.isEmpty) {
       req.badRequest('A recipe needs ingredients', code: 'BOM_EMPTY');
+    }
     if (lines.any((l) => l['org_ingredient_id'] == item)) {
       req.badRequest('A product cannot use itself', code: 'BOM_SELF');
     }
@@ -669,8 +673,9 @@ void registerFactoryRoutes(MockServer server, MockDb db) {
     final bom = make(req, item.id, b, 1);
     s.boms.add(bom);
     item.producible = true;
-    if (b.containsKey('shelf_life_days'))
+    if (b.containsKey('shelf_life_days')) {
       item.shelf = (b['shelf_life_days'] as num?)?.toInt();
+    }
     return MockResponse.created(s.bomJson(bom));
   });
 
@@ -757,8 +762,9 @@ void registerFactoryRoutes(MockServer server, MockDb db) {
   server.on('POST', '$orders/start', (req) {
     gate(req, 'production.orders.edit');
     final o = s.order(req);
-    if (o.status != 'draft')
+    if (o.status != 'draft') {
       req.conflict('Wrong status', code: 'PRODUCTION_WRONG_STATUS');
+    }
     o
       ..status = 'in_progress'
       ..startedAt = db.nowIso;
@@ -768,21 +774,24 @@ void registerFactoryRoutes(MockServer server, MockDb db) {
   server.on('POST', '$orders/preview', (req) {
     gate(req, 'production.orders.read');
     final o = s.order(req);
-    if (o.status != 'in_progress')
+    if (o.status != 'in_progress') {
       req.conflict('Wrong status', code: 'PRODUCTION_WRONG_STATUS');
+    }
     return MockResponse.ok(s.preview(o, req.json));
   });
 
   server.on('POST', '$orders/complete', (req) {
     gate(req, 'production.orders.complete');
     final o = s.order(req);
-    if (o.status != 'in_progress')
+    if (o.status != 'in_progress') {
       req.conflict('Wrong status', code: 'PRODUCTION_WRONG_STATUS');
+    }
     final b = req.json;
     final good = (b['good_qty']! as num).toDouble();
     final scrap = (b['scrap_qty'] as num?)?.toDouble() ?? 0;
-    if (good <= 0)
+    if (good <= 0) {
       req.badRequest('No good output', code: 'PRODUCTION_ZERO_OUTPUT');
+    }
     final pv = s.preview(o, b);
     if (b['inputs'] != null) s.applyInputs(o, b['inputs']! as List);
     final cost = s._costOf(o);
@@ -839,11 +848,13 @@ void registerFactoryRoutes(MockServer server, MockDb db) {
   server.on('POST', '$orders/void', (req) {
     gate(req, 'production.orders.void');
     final o = s.order(req);
-    if (o.status != 'done')
+    if (o.status != 'done') {
       req.conflict('Wrong status', code: 'PRODUCTION_WRONG_STATUS');
+    }
     final note = (req.json['note'] as String?)?.trim() ?? '';
-    if (note.isEmpty)
+    if (note.isEmpty) {
       req.badRequest('A note is required', code: 'PRODUCTION_NOTE_REQUIRED');
+    }
     final until = DateTime.parse(o.completedAt!).add(const Duration(hours: 24));
     if (!until.isAfter(db.clock.now)) {
       req.conflict('Too late', code: 'PRODUCTION_VOID_WINDOW');
@@ -867,8 +878,9 @@ void registerFactoryRoutes(MockServer server, MockDb db) {
   server.on('GET', '$orders/labels', (req) {
     gate(req, 'production.orders.read');
     final o = s.order(req);
-    if (o.status != 'done')
+    if (o.status != 'done') {
       req.conflict('Not done', code: 'PRODUCTION_WRONG_STATUS');
+    }
     return MockResponse.bytes(const [
       0x25,
       0x50,

@@ -208,9 +208,14 @@ Widget twoLines(BuildContext context, String main, String? under) {
     mainAxisSize: MainAxisSize.min,
     spacing: DashMetrics.hair,
     children: [
-      Text(main, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis),
+      MadarClippedText(
+        main,
+        maxLines: 1,
+        softWrap: false,
+        overflow: TextOverflow.ellipsis,
+      ),
       if (under != null)
-        Text(
+        MadarClippedText(
           under,
           maxLines: 1,
           softWrap: false,

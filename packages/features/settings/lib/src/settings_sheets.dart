@@ -262,7 +262,11 @@ class _PrinterSheetState extends ConsumerState<_PrinterSheet> {
     final config = ref.watch(settingsProvider.select((s) => s.config));
     final brand = ref.watch(settingsProvider.select((s) => s.brand));
     final printState = ref.watch(settingsProvider.select((s) => s.printState));
-    final bluetooth = (config.printerTransport ?? 'lan') == 'bluetooth';
+    // Linux has no Bluetooth printing: only the network printer is offered,
+    // and a Bluetooth binding made elsewhere shows as the network one.
+    final canBluetooth = ref.read(printerServiceProvider).bluetoothSupported;
+    final bluetooth =
+        canBluetooth && (config.printerTransport ?? 'lan') == 'bluetooth';
     final status = switch (printState) {
       PrintState.idle => null,
       PrintState.printing => (t('receipt.printing'), colors.textSecondary),
@@ -273,19 +277,20 @@ class _PrinterSheetState extends ConsumerState<_PrinterSheet> {
     return _SheetFrame(
       title: t('settings.printer'),
       children: [
-        _Choice<String>(
-          label: t('settings.printer_transport'),
-          items: [
-            MadarSegmentItem(
-              'lan',
-              t('settings.printer_lan'),
-              glyph: MadarGlyph.wifi,
-            ),
-            MadarSegmentItem('bluetooth', t('settings.printer_bluetooth')),
-          ],
-          value: bluetooth ? 'bluetooth' : 'lan',
-          onChanged: (kind) => unawaited(notifier.setTransport(kind)),
-        ),
+        if (canBluetooth)
+          _Choice<String>(
+            label: t('settings.printer_transport'),
+            items: [
+              MadarSegmentItem(
+                'lan',
+                t('settings.printer_lan'),
+                glyph: MadarGlyph.wifi,
+              ),
+              MadarSegmentItem('bluetooth', t('settings.printer_bluetooth')),
+            ],
+            value: bluetooth ? 'bluetooth' : 'lan',
+            onChanged: (kind) => unawaited(notifier.setTransport(kind)),
+          ),
         if (bluetooth)
           _BluetoothPicker(config: config)
         else
