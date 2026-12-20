@@ -20,6 +20,7 @@ final class UserRole {
   static const teller = UserRole._('teller');
   static const waiter = UserRole._('waiter');
   static const kitchen = UserRole._('kitchen');
+  static const production = UserRole._('production');
 
   static const List<UserRole> values = [
     superAdmin,
@@ -28,6 +29,7 @@ final class UserRole {
     teller,
     waiter,
     kitchen,
+    production,
   ];
 
   final String value;
