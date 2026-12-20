@@ -40,8 +40,10 @@ const CHECK = argv.includes("--check");
  * when its page lands.
  *   /settings/plan  Settings > Plan (web 2026-10-13, Free plan); owner call 2026-10-19.
  *   /rewards        Rewards by Madar (web 656ef339, 2026-10-23): not ported yet.
+ *   /production     Production by Madar (the web adds an external /production leaf to its Factory group, 2026-12-20):
+ *                   a separate web app; the Flutter factory pages carry the link themselves (nav.productionOpen).
  */
-const WEB_ONLY = ["/settings/plan", "/rewards"];
+const WEB_ONLY = ["/settings/plan", "/rewards", "/production"];
 const webOnly = (p) => WEB_ONLY.some((w) => p === w || p.startsWith(`${w}/`));
 
 /**

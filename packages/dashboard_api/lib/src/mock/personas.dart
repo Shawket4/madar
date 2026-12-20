@@ -19,6 +19,31 @@ const List<String> limitedCapabilities = [
   'till.read',
 ];
 
+/// What the Production role holds (C2: `p` in capabilities.toml, 19 keys):
+/// the factory's orders, products and BOMs, its stock, transfers, purchase
+/// orders and supplier bills; never void, approve, post or sell.
+const List<String> productionCapabilities = [
+  'branches.read',
+  'inventory.items.create',
+  'inventory.read',
+  'inventory.transfers.create',
+  'inventory.transfers.read',
+  'inventory.transfers.edit',
+  'purchasing.suppliers.read',
+  'purchasing.orders.create',
+  'purchasing.orders.read',
+  'purchasing.orders.edit',
+  'purchasing.prices.read',
+  'purchasing.bills.read',
+  'purchasing.bills.create',
+  'production.orders.read',
+  'production.orders.create',
+  'production.orders.edit',
+  'production.orders.complete',
+  'production.boms.read',
+  'production.boms.edit',
+];
+
 enum Persona {
   /// Nour El-Sayed: Sabah Coffee's owner (org admin), every capability, both
   /// modules, every branch.
@@ -43,7 +68,11 @@ enum Persona {
 
   /// Ziad Amr: a Maadi cashier with [limitedCapabilities] but no
   /// `orders.read`, for the refusals that grant gates.
-  noOrders;
+  noOrders,
+
+  /// Rasha Farouk: Sabah's factory baker. Only role kind Production (the
+  /// factory module, Production by Madar), assigned at the Factory location.
+  production;
 
   String get userId => switch (this) {
     owner => SeedIds.owner,
@@ -53,6 +82,7 @@ enum Persona {
     dawamOnly => SeedIds.dawamOwner,
     voider => SeedIds.user('youssef'),
     noOrders => SeedIds.user('ziad'),
+    production => SeedIds.user('rasha'),
   };
 
   String get displayName => switch (this) {
@@ -63,6 +93,7 @@ enum Persona {
     dawamOnly => 'Yasmin Ghali',
     voider => 'Youssef Samir',
     noOrders => 'Ziad Amr',
+    production => 'Rasha Farouk',
   };
 
   /// The sign-in email (every persona's password is [password]).
@@ -74,6 +105,7 @@ enum Persona {
     dawamOnly => 'yasmin@nakhla.test',
     voider => 'youssef@sabah.test',
     noOrders => 'ziad@sabah.test',
+    production => 'rasha@sabah.test',
   };
 
   /// Test-only password of every persona.
@@ -85,6 +117,7 @@ enum Persona {
     manager => 'branch_manager',
     limited || voider || noOrders => 'teller',
     platform => 'super_admin',
+    production => 'production',
   };
 
   /// The role kinds `/authz/me` reports.
@@ -92,6 +125,7 @@ enum Persona {
     owner || dawamOnly || platform => const ['org_admin'],
     manager => const ['branch_manager'],
     limited || voider || noOrders => const ['teller'],
+    production => const ['production'],
   };
 
   bool get isPlatform => this == platform;
@@ -100,7 +134,12 @@ enum Persona {
 
   /// The persona's org (null for the platform admin, who picks one).
   String? get orgId => switch (this) {
-    owner || manager || limited || voider || noOrders => SeedIds.sabahOrg,
+    owner ||
+    manager ||
+    limited ||
+    voider ||
+    noOrders ||
+    production => SeedIds.sabahOrg,
     dawamOnly => SeedIds.nakhlaOrg,
     platform => null,
   };
@@ -111,6 +150,7 @@ enum Persona {
     manager => [SeedIds.zamalek],
     limited || noOrders => [SeedIds.maadi],
     voider => [SeedIds.zamalek],
+    production => [SeedIds.factory],
     owner || dawamOnly || platform => null,
   };
 
@@ -118,8 +158,11 @@ enum Persona {
   String? get homeBranchId => branchIds?.first;
 
   /// The org's switched-on modules.
-  List<String> get modules =>
-      this == dawamOnly ? const ['dawam'] : const ['pos', 'dawam'];
+  List<String> get modules => switch (this) {
+    dawamOnly => const ['dawam'],
+    production => const ['pos', 'dawam', 'factory'],
+    _ => const ['pos', 'dawam'],
+  };
 
   /// Effective capability keys.
   Set<String> get capabilities =>
@@ -173,5 +216,6 @@ enum Persona {
       for (final c in limitedCapabilities)
         if (c != 'orders.read') c,
     ],
+    production => productionCapabilities,
   };
 }

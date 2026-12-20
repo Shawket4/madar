@@ -9,6 +9,8 @@ library;
 
 import 'package:dashboard_api/dashboard_api.dart'
     show
+        Branch,
+        BranchKind,
         CapabilityAccess,
         RoleView,
         UserAccess,
@@ -75,7 +77,12 @@ const List<UserRole> allUserRoles = [
   UserRole.teller,
   UserRole.waiter,
   UserRole.kitchen,
+  UserRole.production,
 ];
+
+/// A Production person (C3, C6): email + password like a manager, never a
+/// PIN, never a till; they work in Production by Madar.
+bool isProductionRole(UserRole role) => role == UserRole.production;
 
 /// A till role (`POS_ROLES`): the PIN is what they need; email and password
 /// are optional.
@@ -86,19 +93,38 @@ bool isTillRole(UserRole role) =>
 
 /// The Role select's options by the viewer's role (ADM-USR-022): a super
 /// admin every role, a branch manager the till roles, anyone else all but
-/// Super Admin.
-List<UserRole> roleOptionsFor(String? viewerRole) => switch (viewerRole) {
-  'super_admin' => allUserRoles,
-  'branch_manager' => const [
-    UserRole.teller,
-    UserRole.waiter,
-    UserRole.kitchen,
-  ],
-  _ => [
-    for (final r in allUserRoles)
-      if (r != UserRole.superAdmin) r,
-  ],
-};
+/// Super Admin. Production is offered only when the org runs the factory
+/// module ([factory], C6).
+List<UserRole> roleOptionsFor(String? viewerRole, {bool factory = false}) {
+  final all = switch (viewerRole) {
+    'super_admin' => allUserRoles,
+    'branch_manager' => const [
+      UserRole.teller,
+      UserRole.waiter,
+      UserRole.kitchen,
+      UserRole.production,
+    ],
+    _ => [
+      for (final r in allUserRoles)
+        if (r != UserRole.superAdmin) r,
+    ],
+  };
+  return [
+    for (final r in all)
+      if (r != UserRole.production || factory) r,
+  ];
+}
+
+/// The locations a person given a role of [roleKind] starts with: a
+/// Production role starts at the org's factory locations (C6; "All
+/// branches" stays one tick away); any other kind starts with none.
+List<String> defaultBranchIdsFor(String roleKind, List<Branch> branches) =>
+    roleKind == RoleKind.production
+    ? [
+        for (final b in branches)
+          if (b.kind == BranchKind.factory_) b.id,
+      ]
+    : const [];
 
 /// How high a role stands (`RANK`, the server's `may_give_kind`): the till
 /// roles share the bottom rung.
@@ -153,7 +179,9 @@ const int passwordMinLength = 8;
 /// Whether the Assign branches row action shows for [user] (ADM-USR-013):
 /// by the row's role only.
 bool assignableRole(UserRole role) =>
-    role == UserRole.branchManager || isTillRole(role);
+    role == UserRole.branchManager ||
+    isTillRole(role) ||
+    isProductionRole(role);
 
 /// How many accounts hold [role] (the stat cards, ADM-USR-006).
 int roleCount(List<UserPublic> users, UserRole role) =>

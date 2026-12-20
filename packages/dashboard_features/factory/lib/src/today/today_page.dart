@@ -6,6 +6,7 @@ library;
 import 'package:dashboard_api/dashboard_api.dart'
     show FactoryToday, FinishedGoodRow, ShortageRow;
 import 'package:dashboard_core/dashboard_core.dart';
+import 'package:dashboard_core/shell.dart' show linkOpenerProvider;
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
@@ -52,6 +53,15 @@ class TodayPage extends ConsumerWidget {
         return (
           tabs: null,
           actions: [
+            // Production by Madar is the factory team's own web app (C7).
+            DashButton(
+              key: const ValueKey('today-production-open'),
+              label: t.f('nav.productionOpen', 'Production by Madar'),
+              icon: 'external-link',
+              variant: DashButtonVariant.outline,
+              onPressed: () =>
+                  ref.read(linkOpenerProvider)(Uri.parse(productionAppUrl)),
+            ),
             if (canCreate)
               DashButton(
                 key: const ValueKey('today-make'),
