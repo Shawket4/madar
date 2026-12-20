@@ -22,6 +22,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../branches/branches_data.dart' show adminBranchesProvider;
 import '../orgs/orgs_providers.dart' show orgsListProvider;
 import '../shared/org_errors.dart' show orgErrorWords;
 import 'users_data.dart';
@@ -154,6 +155,9 @@ class _UserDialogState extends ConsumerState<UserDialog> {
 
   bool get _till => isTillRole(_role);
 
+  /// A Production person signs in with email and password and has no PIN.
+  bool get _production => isProductionRole(_role);
+
   // ── validation (the web's zod schema) ──────────────────────────────────
 
   // Trimmed before the check: a name of only spaces is no name (the server
@@ -209,6 +213,19 @@ class _UserDialogState extends ConsumerState<UserDialog> {
     }
   }
 
+  /// A new Production person starts at the org's factory locations (C6); if
+  /// they cannot be read the account is made without and Branch Access sets
+  /// them.
+  Future<List<String>?> _factoryBranchIds(String orgId) async {
+    try {
+      final branches = await ref.read(adminBranchesProvider(orgId).future);
+      final ids = defaultBranchIdsFor(RoleKind.production, branches);
+      return ids.isEmpty ? null : ids;
+    } on Object {
+      return null;
+    }
+  }
+
   Future<void> _submit() async {
     if (_busy) return;
     if (!(_form.currentState?.validate() ?? false)) return;
@@ -220,7 +237,7 @@ class _UserDialogState extends ConsumerState<UserDialog> {
     final bus = ref.read(realtimeBusProvider);
     final email = _email.isEmpty ? null : _email;
     final phone = _phone.isEmpty ? null : _phone;
-    final pin = _pin.isEmpty ? null : _pin;
+    final pin = _pin.isEmpty || _production ? null : _pin;
     final password = _password.isEmpty ? null : _password;
     final self = _self;
     // A new password ends their dashboard sessions; their till sessions only
@@ -264,6 +281,7 @@ class _UserDialogState extends ConsumerState<UserDialog> {
           'pin': pin,
           'password': password,
         };
+        final branchIds = _production ? await _factoryBranchIds(orgId) : null;
         await api.createUser(
           body: CreateUserRequest(
             name: _name,
@@ -273,6 +291,7 @@ class _UserDialogState extends ConsumerState<UserDialog> {
             phone: phone,
             pin: pin,
             password: password,
+            branchIds: branchIds,
             clientRef: _keys.keyFor(act),
             explicitNulls: const {'email', 'phone'},
           ),
@@ -313,8 +332,18 @@ class _UserDialogState extends ConsumerState<UserDialog> {
         ? ref.watch(orgsListProvider).value ?? const <Org>[]
         : const <Org>[];
     final self = _self;
+    // Production is offered with the factory module: the picked org's for a
+    // platform admin creating, else the signed-in org's.
+    final factory = pickOrg
+        ? orgs.any(
+            (o) => o.id == _orgId && o.modules.contains(OrgModule.factory),
+          )
+        : ref.watch(orgModulesProvider.select((m) => m.has(OrgModule.factory)));
     final roles = roleChoices(
-      roleOptionsFor(platform ? 'super_admin' : session?.user.role),
+      roleOptionsFor(
+        platform ? 'super_admin' : session?.user.role,
+        factory: factory,
+      ),
       _user?.role,
     );
     final wide =
@@ -529,7 +558,7 @@ class _UserDialogState extends ConsumerState<UserDialog> {
             name,
             // Role first: it decides which credential the rest asks for.
             if (pickOrg) ...[pair(role, org), phone] else pair(role, phone),
-            pin,
+            if (!_production) pin,
             pair(email, password),
             ?endTill,
             hint,

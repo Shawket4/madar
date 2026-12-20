@@ -328,6 +328,9 @@ class _UsersPageState extends ConsumerState<UsersPage> {
 /// `t('roles.<role>', role)`: the role's words, the raw value when unknown.
 String roleLabel(UserRole role, Translator t) {
   final raw = role.toJson();
+  if (role == UserRole.production) {
+    return t('roles.production', defaultValue: 'Production');
+  }
   return t.exists('roles.$raw') ? t('roles.$raw') : raw;
 }
 

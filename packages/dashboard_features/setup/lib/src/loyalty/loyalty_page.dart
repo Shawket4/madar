@@ -12,6 +12,8 @@ library;
 
 import 'package:dashboard_api/dashboard_api.dart' show Branch, QrResponse;
 import 'package:dashboard_core/dashboard_core.dart';
+import 'package:dashboard_core/shell.dart'
+    show firstPartyLinkProvider, linkOpenerProvider, rewardsOrigin;
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
@@ -109,6 +111,16 @@ class _LoyaltyPageState extends ConsumerState<LoyaltyPage>
     final canListMembers = ref.watch(
       loyaltyAccessProvider.select((a) => a.canListMembers),
     );
+    // Rewards by Madar is its own web app (the web's REWARDS_LEAVES caps).
+    final canOpenRewards = ref.watch(
+      authzProvider.select(
+        (a) => a.canAny(const [
+          Cap.loyaltyMembersList,
+          Cap.loyaltyRead,
+          Cap.loyaltyUse,
+        ]),
+      ),
+    );
     final branches = ref.watch(branchesProvider).value ?? const <Branch>[];
     // Looked up among ACTIVE branches (SET-LOY-081).
     final branchName = branches
@@ -138,10 +150,38 @@ class _LoyaltyPageState extends ConsumerState<LoyaltyPage>
       title: t('nav.loyalty'),
       subtitle: t('loyalty.subtitle'),
       width: DashPageWidth.reading,
+      actions: [
+        if (canOpenRewards)
+          DashButton(
+            key: const ValueKey('loyalty-open-rewards'),
+            label: t(
+              'loyalty.openRewards',
+              defaultValue: 'Open Rewards by Madar',
+            ),
+            icon: 'external-link',
+            variant: DashButtonVariant.outline,
+            onPressed: () => ref.read(linkOpenerProvider)(
+              ref.read(firstPartyLinkProvider)(rewardsOrigin),
+            ),
+          ),
+      ],
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: Space.lg,
         children: [
+          if (canOpenRewards)
+            Text(
+              t(
+                'loyalty.openRewardsHint',
+                defaultValue:
+                    'The card designer and messages to members are in '
+                    'Rewards by Madar.',
+              ),
+              key: const ValueKey('loyalty-open-rewards-hint'),
+              style: DashType.small.copyWith(
+                color: context.madarColors.textSecondary,
+              ),
+            ),
           SignUpCode(orgId: orgId, branchId: branchId, branchName: branchName),
           // Beside the sign-up code, as on the web's Programme page: the
           // branch's tap stands, for who may set them up (nothing otherwise).

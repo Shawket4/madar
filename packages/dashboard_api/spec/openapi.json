@@ -107490,6 +107490,7 @@
           "PREFERENCES_INVALID",
           "PRICE_LINE_INVALID",
           "PRIVACY_NOT_ACCEPTED",
+          "PRODUCTION_APP_ONLY",
           "PRODUCTION_BAD_QTY",
           "PRODUCTION_NOTE_REQUIRED",
           "PRODUCTION_NOT_A_FACTORY",
@@ -145011,7 +145012,8 @@
           "branch_manager",
           "teller",
           "waiter",
-          "kitchen"
+          "kitchen",
+          "production"
         ]
       },
       "ValuationRow": {

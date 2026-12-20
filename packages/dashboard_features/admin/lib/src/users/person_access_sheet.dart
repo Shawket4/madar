@@ -488,7 +488,12 @@ class _AssignmentsState extends ConsumerState<_AssignmentsEditor> {
                 allLabel: t('access.allBranches'),
                 onRole: (on) => setState(() {
                   if (on) {
-                    _draft[r.id] = (all: false, branches: const []);
+                    // Production works at the factories until told otherwise;
+                    // "All branches" stays one tick away (C6).
+                    _draft[r.id] = (
+                      all: false,
+                      branches: defaultBranchIdsFor(r.kind, widget.branches),
+                    );
                   } else {
                     _draft.remove(r.id);
                   }
