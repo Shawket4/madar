@@ -323,6 +323,7 @@
 | PreferencesInvalid | PREFERENCES_INVALID |
 | PriceLineInvalid | PRICE_LINE_INVALID |
 | PrivacyNotAccepted | PRIVACY_NOT_ACCEPTED |
+| ProductionAppOnly | PRODUCTION_APP_ONLY |
 | ProductionBadQty | PRODUCTION_BAD_QTY |
 | ProductionNoteRequired | PRODUCTION_NOTE_REQUIRED |
 | ProductionNotAFactory | PRODUCTION_NOT_A_FACTORY |

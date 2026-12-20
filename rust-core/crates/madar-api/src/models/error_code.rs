@@ -653,6 +653,8 @@ pub enum ErrorCode {
     PriceLineInvalid,
     #[serde(rename = "PRIVACY_NOT_ACCEPTED")]
     PrivacyNotAccepted,
+    #[serde(rename = "PRODUCTION_APP_ONLY")]
+    ProductionAppOnly,
     #[serde(rename = "PRODUCTION_BAD_QTY")]
     ProductionBadQty,
     #[serde(rename = "PRODUCTION_NOTE_REQUIRED")]
@@ -1233,6 +1235,7 @@ impl std::fmt::Display for ErrorCode {
             Self::PreferencesInvalid => write!(f, "PREFERENCES_INVALID"),
             Self::PriceLineInvalid => write!(f, "PRICE_LINE_INVALID"),
             Self::PrivacyNotAccepted => write!(f, "PRIVACY_NOT_ACCEPTED"),
+            Self::ProductionAppOnly => write!(f, "PRODUCTION_APP_ONLY"),
             Self::ProductionBadQty => write!(f, "PRODUCTION_BAD_QTY"),
             Self::ProductionNoteRequired => write!(f, "PRODUCTION_NOTE_REQUIRED"),
             Self::ProductionNotAFactory => write!(f, "PRODUCTION_NOT_A_FACTORY"),
