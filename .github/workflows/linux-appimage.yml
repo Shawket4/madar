@@ -3,7 +3,8 @@ name: Linux AppImage
 # One AppImage per Flutter app (POS, dashboard, rescue) that runs on every
 # mainstream x86-64 distro: built in an ubuntu:20.04 container (glibc 2.31) so
 # it runs on Ubuntu 20.04+, Debian 11+, Fedora 36+, Arch and Mint, then
-# started in fresh containers of those distros before anything is published.
+# started in fresh containers of those distros before anything is published
+# (Ubuntu 20.04/22.04/24.04, Debian 11/12, Fedora 36/latest, Arch).
 #
 # - Called by the release workflows (deploy.yml, dashboard-release.yml,
 #   rescue-release.yml) with one app. A failure here never blocks the other
@@ -188,6 +189,7 @@ jobs:
         app: ${{ fromJSON(inputs.app && format('["{0}"]', inputs.app) || '["pos","dashboard","rescue"]') }}
         image:
           - ubuntu:20.04
+          - ubuntu:22.04
           - ubuntu:24.04
           - debian:11
           - debian:12
@@ -199,18 +201,23 @@ jobs:
         with:
           name: linux-appimage-${{ matrix.app }}
           path: app
-      # What any desktop already has (X, GL, fonts, a session bus), nothing of
-      # the app's own: those come from inside the AppImage.
+      # What any desktop already has, and what the AppImage excludelist leaves
+      # to the host on purpose: X, the GL/EGL/GLES driver stack (Mesa), fonts
+      # with fontconfig/freetype/harfbuzz, a session bus. Nothing of the app's
+      # own: those come from inside the AppImage. (xvfb-run, imagemagick: the
+      # check's tools.)
       - name: A desktop's basics
         run: |
           if command -v apt-get >/dev/null; then
             export DEBIAN_FRONTEND=noninteractive
-            apt-get update
-            apt-get install -y --no-install-recommends xvfb xauth dbus dbus-x11 libgl1 libegl1 libgl1-mesa-dri fontconfig fonts-dejavu-core imagemagick procps
+            pkgs="xvfb xauth dbus dbus-x11 libgl1 libegl1 libgles2 libgl1-mesa-dri libharfbuzz0b fontconfig fonts-dejavu-core imagemagick procps"
+            # A Debian mirror can serve an index ahead of its pool: retry.
+            for i in 1 2 3; do apt-get update && apt-get install -y --no-install-recommends $pkgs && break; sleep 20; done
+            dpkg -s xvfb imagemagick >/dev/null
           elif command -v dnf >/dev/null; then
-            dnf install -y xorg-x11-server-Xvfb xorg-x11-xauth dbus-daemon dbus-tools mesa-dri-drivers mesa-libEGL mesa-libGL fontconfig dejavu-sans-fonts ImageMagick procps-ng which
+            dnf install -y xorg-x11-server-Xvfb xorg-x11-xauth util-linux dbus-daemon dbus-tools mesa-dri-drivers mesa-libEGL mesa-libGL libglvnd-gles harfbuzz fontconfig dejavu-sans-fonts ImageMagick procps-ng which
           elif command -v pacman >/dev/null; then
-            pacman -Syu --noconfirm xorg-server-xvfb xorg-xauth dbus mesa fontconfig ttf-dejavu imagemagick procps-ng which
+            pacman -Syu --noconfirm xorg-server-xvfb xorg-xauth dbus mesa harfbuzz fontconfig ttf-dejavu imagemagick procps-ng which
           fi
       - name: --version
         run: |
@@ -235,9 +242,10 @@ jobs:
           if grep -E "error while loading shared libraries|symbol lookup error|undefined symbol" app.log; then
             echo "::error::a library did not load on ${{ matrix.image }}"; exit 1
           fi
-          lit=$(convert shot.png -colorspace Gray -format "%[fx:mean]" info:)
-          echo "screen brightness: $lit"
-          awk -v l="$lit" 'BEGIN { exit !(l > 0.2) }' || { echo "::error::nothing drawn on ${{ matrix.image }}"; exit 1; }
+          # Something drawn, light theme or dark: the screen is not one flat colour.
+          spread=$(convert shot.png -colorspace Gray -format "%[fx:standard_deviation]" info:)
+          echo "screen contrast: $spread"
+          awk -v l="$spread" 'BEGIN { exit !(l > 0.05) }' || { echo "::error::nothing drawn on ${{ matrix.image }}"; exit 1; }
       - name: Name the screenshot
         if: always()
         id: shot
