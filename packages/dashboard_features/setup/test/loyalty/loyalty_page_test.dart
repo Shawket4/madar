@@ -17,6 +17,7 @@ Finder _tab(String label) =>
     find.descendant(of: _tabs(), matching: find.text(label));
 
 void main() {
+  rewardsLinkTests();
   testWidgets('SET-LOY-001 the pane header: "Loyalty" and its description', (
     tester,
   ) async {
@@ -246,5 +247,30 @@ void main() {
     expect(q1(h.server.callsTo(LoyaltyRoutes.settings).last), {
       'branch_id': SeedIds.zamalek,
     });
+  });
+}
+
+void rewardsLinkTests() {
+  testWidgets('the Rewards by Madar link shows for an owner and opens the '
+      'rewards origin, with its hint', (tester) async {
+    final h = await pumpLoyalty(tester);
+    expect(find.byKey(const ValueKey('loyalty-open-rewards-hint')), findsOneWidget);
+    await h.tapKey(const ValueKey('loyalty-open-rewards'));
+    expect(h.openedLinks.map((u) => u.toString()), [
+      'https://rewards.madar-pos.cloud/',
+    ]);
+  });
+
+  testWidgets('a platform admin carries the picked org along', (tester) async {
+    final h = await pumpLoyalty(tester, persona: Persona.platform);
+    await h.tapKey(const ValueKey('loyalty-open-rewards'));
+    expect(h.openedLinks.single.queryParameters, {'org': SeedIds.sabahOrg});
+  });
+
+  testWidgets('without the loyalty capabilities there is no link', (
+    tester,
+  ) async {
+    await pumpLoyalty(tester, persona: Persona.noOrders);
+    expect(find.byKey(const ValueKey('loyalty-open-rewards')), findsNothing);
   });
 }

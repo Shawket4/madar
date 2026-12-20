@@ -3,11 +3,10 @@
 /// (the separate web app for the factory team), with Sign out beside it.
 library;
 
-import 'package:dashboard_core/src/authz/authz.dart' show productionAppUrl;
 import 'package:dashboard_core/src/i18n/i18n_providers.dart';
 import 'package:dashboard_core/src/session/session.dart';
 import 'package:dashboard_core/src/shell/shell_prefs.dart'
-    show linkOpenerProvider;
+    show firstPartyLinkProvider, linkOpenerProvider, productionOrigin;
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
@@ -49,8 +48,9 @@ class ProductionOnlyPage extends ConsumerWidget {
                       defaultValue: 'Open Production by Madar',
                     ),
                     icon: 'external-link',
-                    onPressed: () =>
-                        ref.read(linkOpenerProvider)(Uri.parse(productionAppUrl)),
+                    onPressed: () => ref.read(linkOpenerProvider)(
+                      ref.read(firstPartyLinkProvider)(productionOrigin),
+                    ),
                   ),
                   DashButton(
                     label: t(

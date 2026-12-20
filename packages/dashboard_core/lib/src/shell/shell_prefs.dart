@@ -4,6 +4,10 @@
 library;
 
 import 'package:dashboard_core/src/gateways/preferences.dart';
+import 'package:dashboard_core/src/scope/scope.dart'
+    show selectedOrgProvider;
+import 'package:dashboard_core/src/session/session.dart'
+    show currentSessionProvider;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -100,6 +104,51 @@ const String dashboardOrigin = String.fromEnvironment(
   'MADAR_DASHBOARD_URL',
   defaultValue: 'https://madar-pos.cloud',
 );
+
+/// Production by Madar, the factory team's own web app (C7). Staging
+/// overrides it with `--dart-define=MADAR_PRODUCTION_URL=…`.
+const String productionOrigin = String.fromEnvironment(
+  'MADAR_PRODUCTION_URL',
+  defaultValue: 'https://production.madar-pos.cloud',
+);
+
+/// Rewards by Madar, the loyalty app. Staging overrides it with
+/// `--dart-define=MADAR_REWARDS_URL=…`.
+const String rewardsOrigin = String.fromEnvironment(
+  'MADAR_REWARDS_URL',
+  defaultValue: 'https://rewards.madar-pos.cloud',
+);
+
+/// A link to one of Madar's own web apps (the web's `rewardsHref` /
+/// `productionHref`): [origin] + [path]; a platform admin's chosen org
+/// ([platformOrgId], null for everyone else) rides along as `?org=<id>`.
+Uri firstPartyAppUri(
+  String origin, {
+  String path = '/',
+  String? platformOrgId,
+}) {
+  final base = Uri.parse(origin);
+  final joined = path.startsWith('/') ? path : '/$path';
+  return base.replace(
+    path: joined,
+    queryParameters: platformOrgId == null || platformOrgId.isEmpty
+        ? null
+        : {'org': platformOrgId},
+  );
+}
+
+/// [firstPartyAppUri] for the signed-in person: only a platform admin's
+/// picked org is carried.
+final firstPartyLinkProvider = Provider<Uri Function(String, {String path})>((
+  ref,
+) {
+  final platform = ref.watch(
+    currentSessionProvider.select((s) => s?.isPlatform ?? false),
+  );
+  final org = platform ? ref.watch(selectedOrgProvider)?.id : null;
+  return (origin, {path = '/'}) =>
+      firstPartyAppUri(origin, path: path, platformOrgId: org);
+});
 
 /// "No account? Sign up free" opens this. No prices in the app.
 final Uri dashboardSignupUri = Uri.parse('$dashboardOrigin/signup');

@@ -44,8 +44,42 @@ void main() {
       expect(isProductionOnly(Authz.platformAdmin()), isFalse);
     });
 
-    test('the link is the production host', () {
-      expect(productionAppUrl, 'https://production.madar-pos.cloud');
+  });
+
+  group('firstPartyAppUri (pure)', () {
+    test('no org: the origin and path, no query', () {
+      expect(
+        firstPartyAppUri(productionOrigin).toString(),
+        'https://production.madar-pos.cloud/',
+      );
+      expect(
+        firstPartyAppUri(rewardsOrigin).toString(),
+        'https://rewards.madar-pos.cloud/',
+      );
+    });
+
+    test('a platform admin with an org gets ?org=', () {
+      expect(
+        firstPartyAppUri(rewardsOrigin, platformOrgId: 'o1').toString(),
+        'https://rewards.madar-pos.cloud/?org=o1',
+      );
+    });
+
+    test('a person with no picked org never gets ?org=', () {
+      expect(firstPartyAppUri(rewardsOrigin, platformOrgId: null).hasQuery, isFalse);
+      expect(firstPartyAppUri(rewardsOrigin, platformOrgId: '').hasQuery, isFalse);
+    });
+
+    test('the path joins with or without a leading slash', () {
+      expect(
+        firstPartyAppUri(productionOrigin, path: 'orders').toString(),
+        'https://production.madar-pos.cloud/orders',
+      );
+      expect(
+        firstPartyAppUri(productionOrigin, path: '/orders', platformOrgId: 'o')
+            .toString(),
+        'https://production.madar-pos.cloud/orders?org=o',
+      );
     });
   });
 
@@ -83,7 +117,7 @@ void main() {
       expect(find.byType(DashSidebar), findsNothing);
       await h.tapText('Open Production by Madar');
       expect(h.openedLinks.map((u) => u.toString()), [
-        'https://production.madar-pos.cloud',
+        'https://production.madar-pos.cloud/',
       ]);
     });
 

@@ -15,7 +15,7 @@ void main() {
     expect(find.text('Production by Madar'), findsWidgets);
     await h.tap(link);
     expect(h.openedLinks.map((u) => u.toString()), [
-      'https://production.madar-pos.cloud',
+      'https://production.madar-pos.cloud/',
     ]);
   });
 }
