@@ -30,7 +30,7 @@ void main() {
     await a.finish();
   });
 
-  testWidgets('a cash order, from offer to the cash handed in', (t) async {
+  testWidgets('a cash order, from offer to the cash taken in', (t) async {
     final a = Walk(t);
     await a.start();
     final heldBefore = a.backend.snapshot.cashHeld;
@@ -68,8 +68,8 @@ void main() {
     // Two branches hold cash; handing in one leaves the other.
     await a.tap('tab.cash');
     expect(a.backend.snapshot.cashByBranch, hasLength(2));
-    await a.tapOn(a.say('cash.hand_in').first);
-    await a.tap('cash.hand_in_yes');
+    a.backend.settle('b1');
+    await a.frames();
     expect(a.backend.snapshot.cashByBranch.single.branch.id, 'b2');
 
     // Afterwards the customer's details are gone from the app.
@@ -108,7 +108,7 @@ void main() {
     final a = Walk(t);
     await a.start();
     await a.goOnline();
-    await t.pump(MockRiderBackend.offerLasts);
+    await t.pump(MockRiderBackend.offers);
     await a.frames();
     expect(a.say('offer.title'), findsNothing);
     expect(a.say('orders.waiting'), findsOneWidget);
@@ -188,6 +188,27 @@ void main() {
     expect('${a.links[2]}', 'tel:01000000011');
     // This test phone cannot call, and the app says so.
     expect(a.say('error.link'), findsOneWidget);
+    await a.finish();
+  });
+
+  testWidgets('an order taken by phone: an address and a call, no map', (
+    t,
+  ) async {
+    final a = Walk(t, map: true);
+    await a.start();
+    await a.goOnline();
+    await a.tap('offer.decline');
+    await t.pump(MockRiderBackend.nextOfferAfter);
+    await a.frames();
+    await a.tap('offer.accept');
+    await a.backend.pickUpNow(t, '1043');
+    await a.frames();
+    await a.openOrder('1043');
+    expect(find.byKey(Walk.mapKey), findsNothing);
+    expect(find.textContaining('5 Murad St'), findsOneWidget);
+    expect(a.say('order.no_place'), findsOneWidget);
+    await a.tapOn(a.say('order.call').first);
+    expect('${a.links.single}', 'tel:01000000012');
     await a.finish();
   });
 

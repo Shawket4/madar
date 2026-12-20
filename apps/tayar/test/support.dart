@@ -115,6 +115,7 @@ class Walk {
                   child: SizedBox.expand(),
                 );
               }),
+            demoProvider.overrideWithValue(true),
             whereaboutsProvider.overrideWithValue(rider ?? FakeRider()),
             if (roads != null) roadsProvider.overrideWithValue(roads!),
             localeProvider.overrideWith(() => LocaleNotifier(lang)),

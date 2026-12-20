@@ -71,6 +71,7 @@ const _ticket = TicketView(
 );
 
 const _online = DeliveryOrderView(
+  byPhone: false,
   id: 'd-118',
   orderRef: '#D-118',
   channel: 'outside',

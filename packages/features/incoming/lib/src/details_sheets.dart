@@ -1,6 +1,7 @@
 import 'package:app_core/app_core.dart';
 import 'package:design_system/design_system.dart';
 import 'package:feature_checkout/feature_checkout.dart' show LinkedCustomerRow;
+import 'package:feature_incoming/src/rider_block.dart';
 import 'package:feature_incoming/src/widgets.dart' show ticketTone;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -178,6 +179,7 @@ class DeliveryDetailsSheet extends ConsumerWidget {
               tone: deliveryStatusTone(o.status),
             ),
             StatusChip(label: tr('delivery.${o.channel}'), icon: 'bag.fill'),
+            if (o.byPhone) StatusChip(label: tr('phone_order.badge')),
           ],
         ),
         // Customer hero — leading tile + name/phone, the total as the hero
@@ -221,6 +223,8 @@ class DeliveryDetailsSheet extends ConsumerWidget {
               ],
             ),
           ),
+        // Who carries it, once it is accepted.
+        RiderBlock(order: o),
         // Customer delivery instructions — warning-tinted, can't be missed.
         if (o.deliveryNotes case final note? when note.isNotEmpty)
           DeliveryNoteInset(note: note),

@@ -27,7 +27,11 @@ class SettingsSheet extends ConsumerWidget {
     final go = await showMadarConfirm(
       context,
       title: context.tr('settings.sign_out_title'),
-      body: context.tr('settings.sign_out_body'),
+      body: context.tr(
+        ref.read(demoProvider)
+            ? 'settings.sign_out_demo'
+            : 'settings.sign_out_body',
+      ),
       confirmLabel: context.tr('settings.sign_out'),
       cancelLabel: context.tr('settings.stay'),
     );
@@ -59,7 +63,7 @@ class SettingsSheet extends ConsumerWidget {
                     children: [
                       Text(me.name.on(context), style: MadarType.h3),
                       Text(
-                        MadarFormat.ltr(me.phone),
+                        MadarFormat.ltr(localPhone(me.phone)),
                         style: MadarType.num.copyWith(color: c.textSecondary),
                       ),
                     ],
@@ -100,7 +104,8 @@ class SettingsSheet extends ConsumerWidget {
               dark: context.tr('settings.dark'),
               system: context.tr('settings.system'),
             ),
-            Text(context.tr('app.demo'), style: label),
+            if (ref.watch(demoProvider))
+              Text(context.tr('app.demo'), style: label),
             MadarButton(
               label: context.tr('settings.sign_out'),
               glyph: MadarGlyph.signOut,

@@ -145,7 +145,8 @@ class _FormState extends ConsumerState<_Form> {
               ref.read(signInProvider.notifier).changeNumber();
             },
           ),
-        Text(context.tr('sign_in.demo'), style: muted),
+        if (ref.watch(demoProvider))
+          Text(context.tr('sign_in.demo'), style: muted),
         MadarLanguagePicker(
           value: ref.watch(localeProvider),
           onChanged: ref.read(localeProvider.notifier).set,

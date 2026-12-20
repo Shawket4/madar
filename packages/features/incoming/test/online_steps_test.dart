@@ -39,6 +39,7 @@ DeliveryOrderView _order(
   String id = 'd-1',
   String channel = 'outside',
 }) => DeliveryOrderView(
+  byPhone: false,
   id: id,
   orderRef: '#${id.toUpperCase()}',
   channel: channel,
@@ -91,6 +92,9 @@ const _till = TillView(
 /// and, like the core's fold, lands in [rows] as it is answered.
 class _Fake implements MadarBridge {
   _Fake(this.rows, {this.arabic = false});
+
+  @override
+  Future<List<RideView>> deliveryRides() async => const [];
 
   List<DeliveryOrderView> rows;
   final bool arabic;

@@ -248,6 +248,7 @@ const _scan = LoyaltyScanView(
 );
 
 const _online = DeliveryOrderView(
+  byPhone: false,
   id: 'd-118',
   orderRef: '#D-118',
   channel: 'outside',

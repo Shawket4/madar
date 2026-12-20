@@ -50,6 +50,9 @@ const List<String> _ownerPanes = [
   'Appearance',
   'Brand',
   'Delivery',
+  // Tayar (2026-12-20): the zones had a page and no entry before.
+  'Delivery zones',
+  'Riders',
   'Bookings',
   'Loyalty',
   // One pane for the links page, the menu and every code (2026-11-06).
@@ -280,9 +283,9 @@ void main() {
 
     testWidgets('SET-SHL-007 a path with no entry: nothing active, the picker '
         'shows "Settings"', (tester) async {
-      final h = await pumpBrand(tester, path: '/settings/delivery-zones');
+      final h = await pumpBrand(tester, path: '/settings/whatsapp');
       expect(_active(tester), isNull);
-      await h.go('/settings/delivery-zones');
+      await h.go('/settings/whatsapp');
       tester.view.physicalSize = const Size(390, 844) * DashSize.pixelRatio;
       await h.settle();
       final select = tester.widget<DashSelect<String>>(_picker());

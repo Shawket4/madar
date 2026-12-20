@@ -12,6 +12,9 @@ final backendProvider = Provider<RiderBackend>(
   (_) => throw UnimplementedError('override backendProvider at boot'),
 );
 
+/// This build runs on invented orders.
+final demoProvider = Provider<bool>((_) => false);
+
 /// What the screens draw, following the server.
 class RiderNotifier extends Notifier<RiderSnapshot> {
   @override

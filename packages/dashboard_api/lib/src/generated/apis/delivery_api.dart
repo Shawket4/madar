@@ -36,6 +36,76 @@ class DeliveryApi {
     );
   }
 
+  /// Save an order taken by phone. Send an `Idempotency-Key`: the same key
+  /// answers with the order it already made.
+  ///
+  /// `POST /delivery-orders` (create_phone_order)
+  Future<DeliveryOrder> createPhoneOrder({
+    String? idempotencyKey,
+    required PhoneOrderInput body,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'POST',
+        path: '/delivery-orders',
+        body: body.toJson(),
+        headers: {
+          if (idempotencyKey != null)
+            'Idempotency-Key': queryValue(idempotencyKey),
+        },
+      ),
+    );
+    return decodeResponse(
+      response,
+      'create_phone_order',
+      (json) => decObject(json, 'create_phone_order', DeliveryOrder.fromJson),
+    );
+  }
+
+  /// Price a phone order without saving it.
+  ///
+  /// `POST /delivery-orders/quote` (quote_phone_order)
+  Future<PhoneOrderQuote> quotePhoneOrder({
+    required PhoneOrderQuoteInput body,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'POST',
+        path: '/delivery-orders/quote',
+        body: body.toJson(),
+      ),
+    );
+    return decodeResponse(
+      response,
+      'quote_phone_order',
+      (json) => decObject(json, 'quote_phone_order', PhoneOrderQuote.fromJson),
+    );
+  }
+
+  /// The zones a till may pick for a phone order, nearest first.
+  ///
+  /// `GET /delivery-orders/zones` (phone_order_zones)
+  Future<List<DeliveryZone>> phoneOrderZones({required String branchId}) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'GET',
+        path: '/delivery-orders/zones',
+        query: {
+          'branch_id': [queryValue(branchId)],
+        },
+      ),
+    );
+    return decodeResponse(
+      response,
+      'phone_order_zones',
+      (json) => decList<DeliveryZone>(
+        json,
+        'phone_order_zones',
+        (e) => decObject(e, 'phone_order_zones[]', DeliveryZone.fromJson),
+      ),
+    );
+  }
+
   /// `GET /delivery-orders/{id}` (get_delivery_order)
   Future<DeliveryOrder> getDeliveryOrder({required String id}) async {
     final response = await _transport.send(

@@ -309,6 +309,7 @@ DeliveryOrderView _online({
 }) {
   final subtotal = lines.fold<int>(0, (s, l) => s + l.lineTotalMinor);
   return DeliveryOrderView(
+    byPhone: false,
     id: id,
     orderRef: ref,
     channel: channel,

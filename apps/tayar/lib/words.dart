@@ -112,9 +112,15 @@ const Map<String, (String, String)> words = {
   ),
   'order.items': ('In the bag', 'محتويات الطلب'),
   'order.items_total': ('Items', 'المنتجات'),
+  'order.customer': ('Customer', 'العميل'),
+  'order.no_place': (
+    'No location on the map. Call the customer for the way.',
+    'مفيش موقع على الخريطة. اتصل بالعميل واسأله عن الطريق.',
+  ),
+  'order.pay': ('You earn', 'نصيبك'),
   'order.fee': ('Delivery fee', 'رسوم التوصيل'),
   'order.total': ('Total', 'الإجمالي'),
-  'order.from_till': ('Ordered at the shop', 'طلب من المحل'),
+  'order.from_phone': ('Ordered by phone', 'طلب بالتليفون'),
   'order.from_online': ('Ordered online', 'طلب أونلاين'),
   'order.km': ('{km} km', '{km} كم'),
 
@@ -148,10 +154,6 @@ const Map<String, (String, String)> words = {
   'act.returned': ('I returned it to the branch', 'رجعته للفرع'),
   'done.delivered': ('Order {ref} delivered', 'طلب {ref} اتسلم'),
   'done.returned': ('Order {ref} returned', 'طلب {ref} رجع الفرع'),
-  'done.handed_in': (
-    '{amount} handed in to {branch}',
-    'اتسلم {amount} لفرع {branch}',
-  ),
 
   'fail.title': ('What happened?', 'إيه اللي حصل؟'),
   'fail.help': ('The order goes back to the branch.', 'الطلب هيرجع الفرع.'),
@@ -161,29 +163,26 @@ const Map<String, (String, String)> words = {
   'fail.other': ('Something else', 'سبب تاني'),
 
   'cash.held': ('Cash you are carrying', 'النقدية اللي معاك'),
-  'cash.held_help': ('Hand it in at each branch.', 'سلّمها لكل فرع.'),
+  'cash.held_help': (
+    'Hand it in at each branch. It leaves here once the cashier takes it in.',
+    'سلّمها لكل فرع. هتختفي من هنا لما الكاشير يستلمها.',
+  ),
   'cash.none': ('No cash to hand in', 'مفيش نقدية للتسليم'),
   'cash.none_help': (
     'Cash you collect shows here until you hand it in.',
     'اللي تحصّله هيظهر هنا لحد ما تسلّمه.',
   ),
-  'cash.hand_in': ('Hand in', 'تسليم'),
-  'cash.hand_in_title': (
-    'Hand in {amount} to {branch}?',
-    'تسلّم {amount} لفرع {branch}؟',
-  ),
-  'cash.hand_in_body': (
-    'Confirm after the cashier has counted it.',
-    'أكد بعد ما الكاشير يعدّها.',
-  ),
-  'cash.hand_in_yes': ('I handed it in', 'سلّمتها'),
   'cash.orders': ('Orders: {count}', 'الطلبات: {count}'),
   'today.title': ('Today', 'النهارده'),
   'today.deliveries': ('Deliveries', 'التوصيلات'),
-  'today.fees': ('Delivery fees', 'رسوم التوصيل'),
+  'today.pay': ('You earned', 'كسبت'),
 
   'history.today': ('Today', 'النهارده'),
   'history.yesterday': ('Yesterday', 'امبارح'),
+  'history.hidden': (
+    'The shop does not show past orders',
+    'المحل مش بيعرض الطلبات القديمة',
+  ),
   'history.none': ('Nothing delivered yet', 'مفيش توصيلات لسه'),
   'history.none_help': (
     'Orders you finish show here.',
@@ -199,6 +198,10 @@ const Map<String, (String, String)> words = {
   'settings.sign_out': ('Sign out', 'تسجيل الخروج'),
   'settings.sign_out_title': ('Sign out?', 'تسجيل الخروج؟'),
   'settings.sign_out_body': (
+    'You go offline, and no orders reach you until you sign in again.',
+    'هتبقى غير متاح، ومفيش طلبات هتوصلك لحد ما تدخل تاني.',
+  ),
+  'settings.sign_out_demo': (
     'In this demo, your orders and cash start over.',
     'في النسخة التجريبية، الطلبات والنقدية هتبدأ من الأول.',
   ),
@@ -212,7 +215,30 @@ const Map<String, (String, String)> words = {
     'Enter an 11-digit mobile number starting with 01.',
     'اكتب رقم موبايل من 11 رقم يبدأ بـ 01.',
   ),
-  'error.badCode': ('Enter the 6-digit code.', 'اكتب الكود من 6 أرقام.'),
+  'error.badCode': (
+    'This code is not right. Enter the 6 digits we sent.',
+    'الكود مش صح. اكتب الـ 6 أرقام اللي بعتناهم.',
+  ),
+  'error.notRegistered': (
+    'This number is not registered as a rider. Ask the shop to add you.',
+    'الرقم ده مش متسجل كطيار. اطلب من المحل يضيفك.',
+  ),
+  'error.codeWait': (
+    'A code was just sent. Wait a minute, then ask again.',
+    'لسه باعتين كود. استنى دقيقة واطلب تاني.',
+  ),
+  'error.codeExpired': (
+    'This code has expired. Ask for a new one.',
+    'الكود انتهى. اطلب كود جديد.',
+  ),
+  'error.signedOut': (
+    'You were signed out. Sign in again with your number.',
+    'اتسجل خروجك. ادخل تاني برقمك.',
+  ),
+  'error.noConnection': (
+    'No connection to Madar. Trying again.',
+    'مفيش اتصال بمدار. بنحاول تاني.',
+  ),
   'error.offerGone': (
     'This order is no longer available.',
     'الطلب ده مبقاش متاح.',

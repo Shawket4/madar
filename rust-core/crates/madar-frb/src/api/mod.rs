@@ -20,6 +20,7 @@ pub mod plan;
 pub mod printing;
 pub mod push;
 pub mod realtime;
+pub mod riders;
 pub mod routes;
 pub mod staff_pool;
 pub mod sync;

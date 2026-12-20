@@ -12,6 +12,9 @@ import 'package:rust_bridge/rust_bridge.dart';
 class _Fake implements MadarBridge {
   _Fake(this.plan);
 
+  @override
+  Future<List<RideView>> deliveryRides() async => const [];
+
   final EntitlementsView plan;
   final List<Symbol> calls = [];
 
@@ -122,6 +125,9 @@ void main() {
 }
 
 class _Unanswering implements MadarBridge {
+  @override
+  Future<List<RideView>> deliveryRides() async => const [];
+
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

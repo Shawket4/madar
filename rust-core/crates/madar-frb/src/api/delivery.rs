@@ -55,6 +55,8 @@ pub struct _DeliveryOrderView {
     pub customer_id: Option<String>,
     /// "Ordered by X for Y": the snapshot contact is not the customer's own.
     pub contact_override: bool,
+    /// Written down at the till from a phone call, not placed online.
+    pub by_phone: bool,
 }
 
 /// The branch's delivery configuration + the POS-owned accepting overrides.

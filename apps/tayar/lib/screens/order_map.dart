@@ -12,19 +12,17 @@ import 'package:tayar/way.dart';
 import 'package:tayar/widgets.dart';
 import 'package:tayar/words.dart';
 
-bool _toCustomer(RiderOrder o) => o.stage == RideStage.pickedUp;
+LatLng _point(Place p) => LatLng(p.lat, p.lng);
 
 List<MapStop> _stops(RiderOrder o) => [
-  (
-    icon: 'storefront',
-    at: LatLng(o.branch.lat, o.branch.lng),
-    heading: !_toCustomer(o),
-  ),
-  (icon: 'house', at: LatLng(o.drop.lat, o.drop.lng), heading: _toCustomer(o)),
+  if (o.branch.at case final at?)
+    (icon: 'storefront', at: _point(at), heading: !o.toCustomer),
+  if (o.drop.at case final at?)
+    (icon: 'house', at: _point(at), heading: o.toCustomer),
 ];
 
-/// The two stops at a glance; a tap opens the map whole. Nothing without a
-/// Google Maps key.
+/// The stops at a glance; a tap opens the map whole. Nothing without a Google
+/// Maps key, or when the next stop has no place on the map.
 class OrderMapCard extends ConsumerWidget {
   const OrderMapCard(this.order, {super.key});
 
@@ -33,7 +31,7 @@ class OrderMapCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final map = ref.watch(mapViewProvider);
-    if (map == null) return const SizedBox.shrink();
+    if (map == null || order.heading == null) return const SizedBox.shrink();
     return Semantics(
       button: true,
       label: context.tr('map.open'),
@@ -68,46 +66,46 @@ class OrderMapCard extends ConsumerWidget {
     );
   }
 
-  void _open(BuildContext context) => unawaited(
-    context.push<void>(_mapOf(order, toCustomer: _toCustomer(order))),
-  );
+  void _open(BuildContext context) =>
+      unawaited(context.push<void>('/order/${order.id}/map'));
 }
 
-String _mapOf(RiderOrder o, {required bool toCustomer}) =>
-    '/order/${o.id}/map/${toCustomer ? 'customer' : 'branch'}';
-
-Uri _link(RiderOrder o, {required bool toCustomer}) => toCustomer
-    ? directionsLink(o.drop.lat, o.drop.lng)
-    : directionsLink(o.branch.lat, o.branch.lng);
+Uri _link(Place p) => directionsLink(p.lat, p.lng);
 
 extension Directions on WidgetRef {
-  /// The way on Tayar's own map; Google Maps when this build has none.
+  /// The way to the next stop on Tayar's own map; the other stop, and a build
+  /// with no map, open Google Maps.
   Future<void> directions(
     BuildContext context,
     RiderOrder order, {
     required bool toCustomer,
   }) async {
-    if (read(mapViewProvider) == null) {
-      return open(context, _link(order, toCustomer: toCustomer));
+    final at = toCustomer ? order.drop.at : order.branch.at;
+    if (at == null) return;
+    if (read(mapViewProvider) == null || toCustomer != order.toCustomer) {
+      return open(context, _link(at));
     }
-    await context.push<void>(_mapOf(order, toCustomer: toCustomer));
+    await context.push<void>('/order/${order.id}/map');
   }
 }
 
-/// The map whole: the road to one stop, and the rider moving along it.
+/// The map whole: the road to the next stop, and the rider moving along it.
 class OrderMapScreen extends ConsumerWidget {
-  const OrderMapScreen(this.id, {required this.toCustomer, super.key});
+  const OrderMapScreen(this.id, {super.key});
 
   final String id;
-  final bool toCustomer;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final order = ref.watch(riderProvider.select((s) => s.order(id)));
     final map = ref.watch(mapViewProvider);
     void back() => context.canPop() ? context.pop() : context.go('/order/$id');
+    final place = order?.heading;
     // A ride that is over keeps no customer on the map.
-    if (order == null || !order.stage.isActive || map == null) {
+    if (order == null ||
+        !order.stage.isActive ||
+        map == null ||
+        place == null) {
       return MadarPageScaffold(
         title: context.tr('order.directions'),
         onBack: back,
@@ -121,16 +119,20 @@ class OrderMapScreen extends ConsumerWidget {
     }
     final b = order.branch;
     final d = order.drop;
+    final toCustomer = order.toCustomer;
     final stop = (
       icon: toCustomer ? 'house' : 'storefront',
-      at: toCustomer ? LatLng(d.lat, d.lng) : LatLng(b.lat, b.lng),
+      at: _point(place),
       heading: true,
     );
-    final way = ref.watch(wayProvider(stop.at));
+    final trip = (ride: id, to: stop.at);
+    final way = ref.watch(wayProvider(trip));
     final following = ref.watch(followProvider);
     return MadarPageScaffold(
-      title: toCustomer ? d.customer.on(context) : b.org.name.on(context),
-      subtitle: (toCustomer ? d.address : b.address).on(context),
+      title: toCustomer
+          ? d.customer?.on(context) ?? context.tr('order.drop')
+          : b.org.name.on(context),
+      subtitle: (toCustomer ? d.address : b.address)?.on(context),
       onBack: back,
       width: MadarContentWidth.form,
       bodyInset: false,
@@ -184,15 +186,13 @@ class OrderMapScreen extends ConsumerWidget {
                   else if (way.problem != null)
                     MadarButton(
                       label: context.tr('nav.retry'),
-                      onTap: ref.read(wayProvider(stop.at).notifier).retry,
+                      onTap: ref.read(wayProvider(trip).notifier).retry,
                     ),
                   MadarButton(
                     label: context.tr('nav.google_maps'),
                     icon: 'navigation',
                     variant: MadarButtonVariant.secondary,
-                    onTap: () => unawaited(
-                      ref.open(context, _link(order, toCustomer: toCustomer)),
-                    ),
+                    onTap: () => unawaited(ref.open(context, _link(place))),
                   ),
                 ],
               ],

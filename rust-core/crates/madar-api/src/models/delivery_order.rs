@@ -269,6 +269,9 @@ pub struct DeliveryOrder {
         skip_serializing_if = "Option::is_none"
     )]
     pub service_charge_rate_applied: Option<f64>,
+    /// How it came in: `online` (the customer placed it) or `phone` (a till wrote it down; it then has no map point). Additive.
+    #[serde(rename = "source", skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
     #[serde(rename = "status")]
     pub status: String,
     #[serde(rename = "subtotal")]
@@ -361,6 +364,7 @@ impl DeliveryOrder {
             road_distance_meters: None,
             service_charge_amount: None,
             service_charge_rate_applied: None,
+            source: None,
             status,
             subtotal,
             tax_amount: None,

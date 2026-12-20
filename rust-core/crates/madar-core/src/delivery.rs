@@ -78,6 +78,9 @@ pub struct DeliveryOrderView {
     /// "Ordered by X for Y": the snapshot contact is not the customer's own.
     #[serde(default)]
     pub contact_override: bool,
+    /// Written down at the till from a phone call, not placed online.
+    #[serde(default)]
+    pub by_phone: bool,
 }
 
 /// The branch's delivery configuration + the POS-owned accepting overrides.
@@ -156,6 +159,7 @@ pub(crate) fn order_view(
         is_terminal: matches!(o.status.as_str(), "delivered" | "cancelled" | "rejected"),
         customer_id: o.customer_id.flatten().map(|u| u.to_string()),
         contact_override: o.contact_override.unwrap_or(false),
+        by_phone: o.source.as_deref() == Some("phone"),
     }
 }
 

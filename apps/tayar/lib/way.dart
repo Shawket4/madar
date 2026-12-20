@@ -43,11 +43,12 @@ final openPhoneSettingsProvider = Provider<Future<bool> Function()>(
 );
 
 /// The road between two points; null when there is none to give.
-typedef Roads = Future<Road?> Function(LatLng from, LatLng to);
+/// `ride` is whose road it is: the server only answers for the rider's own.
+typedef Roads = Future<Road?> Function(String ride, LatLng from, LatLng to);
 
 final roadsProvider = Provider<Roads>(
   (_) =>
-      (_, _) async => null,
+      (_, _, _) async => null,
 );
 
 /// On screen with every road: OSRM and OpenStreetMap both ask for it.
@@ -168,14 +169,18 @@ class Way {
   final bool arrived;
 }
 
+typedef Trip = ({String ride, LatLng to});
+
 /// One ride to one point, live while its screen is open.
-final wayProvider = NotifierProvider.autoDispose
-    .family<WayNotifier, Way, LatLng>(WayNotifier.new);
+final wayProvider = NotifierProvider.autoDispose.family<WayNotifier, Way, Trip>(
+  WayNotifier.new,
+);
 
 class WayNotifier extends Notifier<Way> {
-  WayNotifier(this.to);
+  WayNotifier(this.trip);
 
-  final LatLng to;
+  final Trip trip;
+  LatLng get to => trip.to;
 
   static const firstFix = Duration(seconds: 20);
 
@@ -268,7 +273,7 @@ class WayNotifier extends Notifier<Way> {
     if (_asking || (asked != null && now.difference(asked) < askAgain)) return;
     _asking = true;
     _asked = now;
-    final road = await ref.read(roadsProvider)(fix.at, to);
+    final road = await ref.read(roadsProvider)(trip.ride, fix.at, to);
     _asking = false;
     if (!ref.mounted) return;
     if (road == null) {
@@ -324,9 +329,9 @@ class PhoneWhereabouts implements Whereabouts {
   }
 }
 
-/// Where roads are asked for. Until Madar's backend asks in the app's place it
-/// is OSRM's public demo server: light testing on invented orders only, at most
-/// one question a second, and it logs what it is asked. Another server:
+/// Where the DEMO asks for roads: OSRM's public demo server, for light testing
+/// on invented orders only, at most one question a second; it logs what it is
+/// asked. Real rides ask Madar, never this. Another server:
 /// `--dart-define=TAYAR_OSRM=http://localhost:5000`.
 const _osrm = String.fromEnvironment(
   'TAYAR_OSRM',
@@ -334,7 +339,7 @@ const _osrm = String.fromEnvironment(
 );
 
 /// OSRM's road by car, without traffic. Null for any refusal.
-Future<Road?> osrmRoad(LatLng from, LatLng to) async {
+Future<Road?> osrmRoad(String _, LatLng from, LatLng to) async {
   String point(LatLng p) =>
       '${p.longitude.toStringAsFixed(6)},${p.latitude.toStringAsFixed(6)}';
   final http = HttpClient()
@@ -367,10 +372,13 @@ Road? roadFrom(String body) {
       ...,
     ],
   }) {
-    final points = unpackLine(line);
-    if (points.length > 1) {
-      return Road(points, Duration(seconds: seconds.round()));
-    }
+    return roadOf(line, seconds.round());
   }
   return null;
+}
+
+/// A packed line as a road; null when it has no length.
+Road? roadOf(String line, int seconds) {
+  final points = unpackLine(line);
+  return points.length > 1 ? Road(points, Duration(seconds: seconds)) : null;
 }

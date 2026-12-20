@@ -5,7 +5,7 @@
 /// answer; this table is for screens that render before a session exists.
 abstract final class PlanFeature {
   static const int specVersion = 1;
-  static const String specHash = '0089a3ac93bb5bf9';
+  static const String specHash = 'b43f8fc454d59f83';
   static const String basira = 'basira';
   static const String bookings = 'bookings';
   static const String branding = 'branding';
@@ -41,7 +41,9 @@ class PlanEntitlements {
 
 abstract final class Plans {
   static const PlanEntitlements free = PlanEntitlements(
-    features: {'floor'},
+    features: {
+      'floor',
+    },
     branches: 1,
     posDevicesPerBranch: 1,
     kdsDevices: 0,

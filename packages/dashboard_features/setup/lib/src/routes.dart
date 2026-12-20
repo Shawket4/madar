@@ -1,5 +1,6 @@
 /// The setup area's pages (`/settings`, `/settings/brand`,
 /// `/settings/links-qr`, `/settings/delivery`, `/settings/delivery-zones`,
+/// `/settings/riders`,
 /// `/settings/bookings`, `/settings/loyalty`, `/settings/combos`,
 /// `/settings/payment-methods`, `/settings/staff-pool`,
 /// `/settings/who-serving`, `/settings/printing`, `/settings/tills`, `/settings/kitchen-stations`, `/settings/kitchen-routing`,
@@ -54,6 +55,7 @@ import 'printing/printing_page.dart';
 import 'qr/qr_output.dart' show qrOutputProvider;
 import 'qr/qr_output_panel.dart' show qrLinksHasAddress, qrSampleKey;
 import 'qr/qr_providers.dart' show qrCodeProvider, qrTablesProvider;
+import 'riders/riders_page.dart';
 import 'serve_pick/who_serving_page.dart';
 import 'till_close/tills_page.dart';
 import 'staff_pool/staff_pool_settings_page.dart';
@@ -97,6 +99,14 @@ const List<DashRoute> setupRoutes = [
     titleFallback: 'Zone rings',
     module: OrgModule.pos,
     prefetch: _prefetchDeliveryZones,
+  ),
+  DashRoute(
+    path: RidersPage.path,
+    builder: _riders,
+    titleKey: 'riders.title',
+    titleFallback: 'Riders',
+    module: OrgModule.pos,
+    prefetch: prefetchRiders,
   ),
   DashRoute(
     path: '/settings/bookings',
@@ -239,6 +249,9 @@ Widget _delivery(BuildContext c, GoRouterState s) =>
 
 Widget _deliveryZones(BuildContext c, GoRouterState s) =>
     _shell(s, const DeliveryZonesPage());
+
+Widget _riders(BuildContext c, GoRouterState s) =>
+    _shell(s, const RidersPage());
 
 Widget _bookings(BuildContext c, GoRouterState s) =>
     _shell(s, const BookingSettingsPage());

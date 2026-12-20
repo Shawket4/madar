@@ -25,6 +25,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'plan.dart';
 import 'printing.dart';
 import 'realtime.dart';
+import 'riders.dart';
 import 'routes.dart';
 import 'staff_pool.dart';
 import 'sync.dart';
@@ -181,6 +182,9 @@ abstract class MadarBridge implements RustOpaqueInterface {
   });
 
   Future<List<PaymentMethodView>> availablePaymentMethods();
+
+  /// The riders who deliver for this branch: online first.
+  Future<List<RiderView>> availableRiders();
 
   /// API base URL the core will talk to (from `.env`).
   String baseUrl();
@@ -787,6 +791,9 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// A single delivery order by id.
   Future<DeliveryOrderView> deliveryOrderDetail({required String id});
 
+  /// The latest ride of every order on the branch's line.
+  Future<List<RideView>> deliveryRides();
+
   /// Set a channel's accepting override. `channel` = "in_mall"/"outside",
   /// `mode` = "auto"/"open"/"closed". 409 if opening a dashboard-disabled channel.
   Future<DeliverySettingsView> deliverySetAccepting({
@@ -1366,6 +1373,24 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// second while one is shown (a tap's time runs out by itself).
   List<TapView> pendingTaps();
 
+  /// Save this cart as a phone order; the cart empties once the server has it.
+  Future<DeliveryOrderView> phoneOrderCreate({
+    String? tableId,
+    required PhoneOrderDraft draft,
+  });
+
+  /// A key for one phone order form (see `PhoneOrderDraft.key`).
+  String phoneOrderKey();
+
+  /// Price this cart as a phone order to `zone_id`.
+  Future<PhoneQuoteView> phoneOrderQuote({
+    String? tableId,
+    required String zoneId,
+  });
+
+  /// The branch's delivery zones, nearest first.
+  Future<List<PhoneZoneView>> phoneOrderZones();
+
   /// Seconds before this tablet may try a PIN again (the server's growing
   /// delay, persisted across restarts); 0 when it may now.
   int pinWaitSeconds();
@@ -1659,6 +1684,15 @@ abstract class MadarBridge implements RustOpaqueInterface {
     required List<RewardLineInput> lines,
     required List<RewardPick> picks,
   });
+
+  /// Offer an order to a rider; they have two minutes to answer.
+  Future<RideView> riderAssign({
+    required String orderId,
+    required String riderId,
+  });
+
+  /// Take an order back from its rider.
+  Future<void> riderTakeBack({required String orderId});
 
   /// Whether a settled sale's tax was included, from its own figures.
   bool saleTaxInclusive({

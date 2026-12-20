@@ -12,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:rust_bridge/rust_bridge.dart';
 
 DeliveryOrderView _order(String id, String status) => DeliveryOrderView(
+  byPhone: false,
   id: id,
   orderRef: '#$id',
   channel: 'in_mall',
@@ -44,6 +45,9 @@ TicketView _ticket(String id, String status, String at) => TicketView(
 );
 
 class _Recorder implements MadarBridge {
+  @override
+  Future<List<RideView>> deliveryRides() async => const [];
+
   final calls = <String>[];
   List<DeliveryOrderView> orders = [_order('d1', 'received')];
   Object? listFailure;

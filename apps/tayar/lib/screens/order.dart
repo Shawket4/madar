@@ -96,7 +96,7 @@ class _Pickup extends ConsumerWidget {
         order.stage == RideStage.returning ? 'order.return_to' : 'order.pickup',
       ),
       title: '${b.org.name.on(context)} · ${b.name.on(context)}',
-      address: b.address.on(context),
+      address: b.address?.on(context),
       extra: [
         if (order.stage == RideStage.accepted &&
             !order.shopReady &&
@@ -116,18 +116,20 @@ class _Pickup extends ConsumerWidget {
       ],
       actions: order.stage.isActive
           ? [
-              _LinkButton(
-                label: context.tr('order.directions'),
-                icon: 'navigation',
-                onTap: () => unawaited(
-                  ref.directions(context, order, toCustomer: false),
+              if (b.at != null)
+                _LinkButton(
+                  label: context.tr('order.directions'),
+                  icon: 'navigation',
+                  onTap: () => unawaited(
+                    ref.directions(context, order, toCustomer: false),
+                  ),
                 ),
-              ),
-              _LinkButton(
-                label: context.tr('order.call'),
-                icon: 'phone',
-                onTap: () => unawaited(ref.open(context, callLink(b.phone))),
-              ),
+              if (b.phone case final phone?)
+                _LinkButton(
+                  label: context.tr('order.call'),
+                  icon: 'phone',
+                  onTap: () => unawaited(ref.open(context, callLink(phone))),
+                ),
             ]
           : const [],
     );
@@ -145,16 +147,21 @@ class _Drop extends ConsumerWidget {
     final d = order.drop;
     // The customer's name, phone and door belong to the ride: once it is
     // over the rider keeps only the neighbourhood.
-    final over = order.stage.isDone;
+    final over = !order.stage.isActive;
+    final area = d.area?.on(context);
+    final phone = over ? null : d.phone;
     return _StopCard(
       icon: 'mappin.and.ellipse',
       heading: context.tr('order.drop'),
-      title: over ? d.area.on(context) : d.customer.on(context),
-      address: over ? null : '${d.address.on(context)}\n${d.area.on(context)}',
+      title:
+          (over ? null : d.customer?.on(context)) ??
+          area ??
+          context.tr('order.customer'),
+      address: over ? null : [?d.address?.on(context), ?area].join('\n'),
       extra: [
-        if (!over)
+        if (phone != null)
           Text(
-            MadarFormat.ltr(d.phone),
+            MadarFormat.ltr(localPhone(phone)),
             style: MadarType.numLg.copyWith(color: c.textPrimary),
           ),
         if (!over && d.notes != null)
@@ -163,26 +170,34 @@ class _Drop extends ConsumerWidget {
             tone: ChipTone.info,
             icon: 'exclamationmark.bubble',
           ),
+        // Written down from a call: nobody picked a point on the map.
+        if (phone != null && d.at == null)
+          NoticeBanner(
+            text: context.tr('order.no_place'),
+            tone: ChipTone.warning,
+            icon: 'mappin.and.ellipse',
+          ),
       ],
-      actions: over
+      actions: phone == null
           ? const []
           : [
-              _LinkButton(
-                label: context.tr('order.directions'),
-                icon: 'navigation',
-                onTap: () =>
-                    unawaited(ref.directions(context, order, toCustomer: true)),
-              ),
+              if (d.at != null)
+                _LinkButton(
+                  label: context.tr('order.directions'),
+                  icon: 'navigation',
+                  onTap: () => unawaited(
+                    ref.directions(context, order, toCustomer: true),
+                  ),
+                ),
               _LinkButton(
                 label: context.tr('order.call'),
                 icon: 'phone',
-                onTap: () => unawaited(ref.open(context, callLink(d.phone))),
+                onTap: () => unawaited(ref.open(context, callLink(phone))),
               ),
               _LinkButton(
                 label: context.tr('order.whatsapp'),
                 icon: 'message-circle',
-                onTap: () =>
-                    unawaited(ref.open(context, whatsAppLink(d.phone))),
+                onTap: () => unawaited(ref.open(context, whatsAppLink(phone))),
               ),
             ],
     );
@@ -317,6 +332,12 @@ class _Bag extends StatelessWidget {
             ),
           ],
         ),
+        if (order.pay case final pay?)
+          MadarSummaryLine(
+            label: context.tr('order.pay'),
+            minor: pay,
+            currency: currency,
+          ),
         if (!order.stage.isDone) CollectLine(order: order),
       ],
     );
@@ -353,7 +374,8 @@ class _NextStep extends ConsumerWidget {
         'amount': money(context, order.toCollect),
       }),
       body: context.tr('act.deliver_body', {
-        'name': order.drop.customer.on(context),
+        'name':
+            order.drop.customer?.on(context) ?? context.tr('order.customer'),
       }),
       confirmLabel: context.tr(
         order.toCollect > 0 ? 'act.collected' : 'act.deliver',

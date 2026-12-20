@@ -34,6 +34,7 @@ import 'package:feature_order/src/disposes_controller.dart';
 import 'package:feature_order/src/floor_list.dart';
 import 'package:feature_order/src/held_orders_strip.dart' show HeldChipStyle;
 import 'package:feature_order/src/order_providers.dart';
+import 'package:feature_order/src/phone_order_sheet.dart';
 import 'package:feature_order/src/sell_open_till.dart';
 import 'package:feature_order/src/staff_drink_sheet.dart';
 import 'package:feature_order/src/tap_queue.dart';
@@ -1726,6 +1727,9 @@ class _RowKitchenSheet extends ConsumerWidget {
   }
 }
 
+/// What Park and Charge need between them, at the normal text size.
+const double _chargeRowWidth = 300;
+
 /// Round · Bill so far · Fire, or Charge · total.
 class _CartFooter extends ConsumerWidget {
   const _CartFooter({
@@ -2010,41 +2014,89 @@ class _CartFooter extends ConsumerWidget {
                         ),
                       ],
                     ),
-                  Row(
-                    spacing: Space.sm,
-                    children: [
-                      // Park, right beside Charge at EVERY width — not a tap
-                      // buried in the ⋯ menu (the owner's "parking reads as a
-                      // dead end"). The pause glyph is parking's own: the bag
-                      // is Pickup.
-                      if (canPark)
-                        MadarGlyphTile(
-                          key: const ValueKey('cart-park'),
-                          glyph: MadarGlyph.pause,
-                          size: MadarButtonSize.bar,
-                          caption: orderWord(bridge, 'sell.park'),
-                          semanticLabel: parkWord,
-                          tooltip: parkWord,
-                          onTap: onHold,
-                        ),
-                      Expanded(
-                        child: MadarKeyHint(
-                          keys: 'Enter',
-                          child: MadarMoneyBar(
-                            key: const ValueKey('cart-charge'),
-                            label: cta.label,
-                            amountMinor: cta.amountMinor,
-                            currency: currency,
-                            size: MadarButtonSize.bar,
-                            enabled: cta.enabled,
-                            // The notice above says it, with its action.
-                            reason: cta.needsTill ? null : cta.reason,
-                            loading: isBusy,
-                            onTap: onTerminal,
+                  LayoutBuilder(
+                    builder: (context, box) {
+                      // The same cart, for a customer on the phone: it goes to
+                      // the delivery queue instead of Charge. Beside Park where
+                      // the Charge figure keeps its room at this text size,
+                      // else on a line of its own.
+                      final phone = canPark && mayTakePhoneOrders(ref);
+                      final phoneBeside =
+                          phone &&
+                          box.maxWidth >=
+                              MediaQuery.textScalerOf(
+                                    context,
+                                  ).scale(_chargeRowWidth) +
+                                  Metrics.barHeight;
+                      void takePhoneOrder() =>
+                          unawaited(showPhoneOrder(context, ref, tableId));
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        mainAxisSize: MainAxisSize.min,
+                        spacing: Space.sm,
+                        children: [
+                          if (phone && !phoneBeside)
+                            MadarButton(
+                              key: const ValueKey('cart-phone-order'),
+                              label: orderWord(bridge, 'phone_order.title'),
+                              glyph: MadarGlyph.phone,
+                              variant: MadarButtonVariant.ghost,
+                              onTap: takePhoneOrder,
+                            ),
+                          Row(
+                            spacing: Space.sm,
+                            children: [
+                              // Park, right beside Charge at EVERY width — not a tap
+                              // buried in the ⋯ menu (the owner's "parking reads as a
+                              // dead end"). The pause glyph is parking's own: the bag
+                              // is Pickup.
+                              if (canPark)
+                                MadarGlyphTile(
+                                  key: const ValueKey('cart-park'),
+                                  glyph: MadarGlyph.pause,
+                                  size: MadarButtonSize.bar,
+                                  caption: orderWord(bridge, 'sell.park'),
+                                  semanticLabel: parkWord,
+                                  tooltip: parkWord,
+                                  onTap: onHold,
+                                ),
+                              if (phoneBeside)
+                                MadarGlyphTile(
+                                  key: const ValueKey('cart-phone-order'),
+                                  glyph: MadarGlyph.phone,
+                                  size: MadarButtonSize.bar,
+                                  semanticLabel: orderWord(
+                                    bridge,
+                                    'phone_order.title',
+                                  ),
+                                  tooltip: orderWord(
+                                    bridge,
+                                    'phone_order.title',
+                                  ),
+                                  onTap: takePhoneOrder,
+                                ),
+                              Expanded(
+                                child: MadarKeyHint(
+                                  keys: 'Enter',
+                                  child: MadarMoneyBar(
+                                    key: const ValueKey('cart-charge'),
+                                    label: cta.label,
+                                    amountMinor: cta.amountMinor,
+                                    currency: currency,
+                                    size: MadarButtonSize.bar,
+                                    enabled: cta.enabled,
+                                    // The notice above says it, with its action.
+                                    reason: cta.needsTill ? null : cta.reason,
+                                    loading: isBusy,
+                                    onTap: onTerminal,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
-                        ),
-                      ),
-                    ],
+                        ],
+                      );
+                    },
                   ),
                 ],
                 // When this order was started — the held chips show its number,

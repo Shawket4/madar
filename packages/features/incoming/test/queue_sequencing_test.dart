@@ -14,6 +14,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:rust_bridge/rust_bridge.dart';
 
 DeliveryOrderView _order(String status) => DeliveryOrderView(
+  byPhone: false,
   id: 'd-1',
   orderRef: '#D-1',
   channel: 'outside',
@@ -35,6 +36,9 @@ DeliveryOrderView _order(String status) => DeliveryOrderView(
 );
 
 class _Fake implements MadarBridge {
+  @override
+  Future<List<RideView>> deliveryRides() async => const [];
+
   final List<Completer<List<DeliveryOrderView>>> reads = [];
   bool failReads = false;
 

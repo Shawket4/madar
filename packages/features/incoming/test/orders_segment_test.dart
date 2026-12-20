@@ -37,6 +37,9 @@ FlowUnitView _unit(String id, String number, {String? items}) => FlowUnitView(
 
 class _Fake implements MadarBridge {
   @override
+  Future<List<RideView>> deliveryRides() async => const [];
+
+  @override
   dynamic noSuchMethod(Invocation invocation) {
     final name = invocation.memberName;
     if (name == #tr) {

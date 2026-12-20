@@ -38,11 +38,8 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (_, state) => OrderScreen(state.pathParameters['id']!),
         routes: [
           GoRoute(
-            path: 'map/:to',
-            builder: (_, state) => OrderMapScreen(
-              state.pathParameters['id']!,
-              toCustomer: state.pathParameters['to'] == 'customer',
-            ),
+            path: 'map',
+            builder: (_, state) => OrderMapScreen(state.pathParameters['id']!),
           ),
         ],
       ),

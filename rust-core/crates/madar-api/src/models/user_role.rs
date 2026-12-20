@@ -26,6 +26,8 @@ pub enum UserRole {
     Waiter,
     #[serde(rename = "kitchen")]
     Kitchen,
+    #[serde(rename = "production")]
+    Production,
 }
 
 impl std::fmt::Display for UserRole {
@@ -37,6 +39,7 @@ impl std::fmt::Display for UserRole {
             Self::Teller => write!(f, "teller"),
             Self::Waiter => write!(f, "waiter"),
             Self::Kitchen => write!(f, "kitchen"),
+            Self::Production => write!(f, "production"),
         }
     }
 }

@@ -20,6 +20,9 @@ class Org {
   final Words2 name;
 }
 
+/// A point on the map.
+typedef Place = ({double lat, double lng});
+
 /// Where the rider picks the order up.
 @immutable
 class Branch {
@@ -27,42 +30,45 @@ class Branch {
     required this.id,
     required this.org,
     required this.name,
-    required this.address,
-    required this.phone,
-    required this.lat,
-    required this.lng,
+    this.address,
+    this.phone,
+    this.at,
   });
 
   final String id;
   final Org org;
   final Words2 name;
-  final Words2 address;
-  final String phone;
-  final double lat;
-  final double lng;
+  final Words2? address;
+  final String? phone;
+
+  /// Null when the shop never set it on the map.
+  final Place? at;
 }
 
 /// Where the rider takes it, and who is waiting.
 @immutable
 class DropOff {
   const DropOff({
-    required this.customer,
-    required this.phone,
-    required this.area,
-    required this.address,
-    required this.lat,
-    required this.lng,
+    this.customer,
+    this.phone,
+    this.area,
+    this.address,
+    this.at,
     this.notes,
   });
 
-  final Words2 customer;
-  final String phone;
+  /// Who, their number and their door: null on an offer, and again once the
+  /// ride is over. The server does not send them then.
+  final Words2? customer;
+  final String? phone;
+  final Words2? address;
 
-  /// The neighbourhood: all a rider sees before accepting.
-  final Words2 area;
-  final Words2 address;
-  final double lat;
-  final double lng;
+  /// The delivery zone: all a rider sees before accepting.
+  final Words2? area;
+
+  /// Null for an order taken by phone: the rider has the written address, and
+  /// calls for the way.
+  final Place? at;
   final Words2? notes;
 }
 
@@ -75,7 +81,7 @@ class OrderLine {
 }
 
 /// How the order came to the shop.
-enum OrderSource { till, online }
+enum OrderSource { phone, online }
 
 /// What is owed at the door.
 enum Payment { cash, card, paid }
@@ -118,8 +124,9 @@ class RiderOrder {
     required this.subtotal,
     required this.fee,
     required this.payment,
-    required this.distanceMeters,
     required this.stage,
+    this.distanceMeters,
+    this.pay,
     this.shopReady = false,
     this.readyAt,
     this.offerEndsAt,
@@ -139,8 +146,16 @@ class RiderOrder {
   final int subtotal;
   final int fee;
   final Payment payment;
-  final int distanceMeters;
+  final int? distanceMeters;
+
+  /// What this delivery earns the rider; null when the shop set no rule.
+  final int? pay;
   final RideStage stage;
+
+  /// Where the rider is heading now: the customer once it is picked up, the
+  /// branch before that and when bringing it back.
+  bool get toCustomer => stage == RideStage.pickedUp;
+  Place? get heading => toCustomer ? drop.at : branch.at;
 
   /// The shop has accepted every order a rider sees; this says it is packed.
   final bool shopReady;
@@ -184,6 +199,7 @@ class RiderOrder {
     fee: fee,
     payment: payment,
     distanceMeters: distanceMeters,
+    pay: pay,
     stage: stage ?? this.stage,
     shopReady: shopReady ?? this.shopReady,
     readyAt: readyAt,
@@ -212,10 +228,22 @@ class Rider {
 /// Everything the screens draw, at one moment.
 @immutable
 class RiderSnapshot {
-  const RiderSnapshot({this.me, this.online = false, this.orders = const []});
+  const RiderSnapshot({
+    this.me,
+    this.online = false,
+    this.orders = const [],
+    this.showsHistory = true,
+    this.connected = true,
+  });
 
   final Rider? me;
   final bool online;
+
+  /// The shop lets this rider see their past orders.
+  final bool showsHistory;
+
+  /// False while the server cannot be reached: what is shown may be old.
+  final bool connected;
   final List<RiderOrder> orders;
 
   RiderOrder? order(String id) {
@@ -274,12 +302,17 @@ class RiderSnapshot {
       if (o.stage == RideStage.delivered && sameDay(o.doneAt!, day)) o,
   ];
 
-  RiderSnapshot copyWith({bool? online, List<RiderOrder>? orders}) =>
-      RiderSnapshot(
-        me: me,
-        online: online ?? this.online,
-        orders: orders ?? this.orders,
-      );
+  RiderSnapshot copyWith({
+    bool? online,
+    List<RiderOrder>? orders,
+    bool? connected,
+  }) => RiderSnapshot(
+    me: me,
+    online: online ?? this.online,
+    orders: orders ?? this.orders,
+    showsHistory: showsHistory,
+    connected: connected ?? this.connected,
+  );
 }
 
 bool sameDay(DateTime a, DateTime b) =>

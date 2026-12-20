@@ -67,6 +67,8 @@ mod dawam_fixture;
 pub mod deals;
 /// Delivery-order management (teller side) — list/advance/cancel/finalize.
 pub mod delivery;
+/// Phone orders and delivery riders (Tayar) on the till.
+pub mod riders;
 /// Device binding (branch / till / station / printer / reconfigure) — persisted in
 /// the CORE store so the hosts hold no device state (THE ONE RULE).
 pub mod device;

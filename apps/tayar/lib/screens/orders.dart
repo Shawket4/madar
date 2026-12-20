@@ -4,7 +4,6 @@ import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:tayar/data/mock_backend.dart';
 import 'package:tayar/data/models.dart';
 import 'package:tayar/state/providers.dart';
 import 'package:tayar/widgets.dart';
@@ -20,6 +19,11 @@ class OrdersTab extends ConsumerWidget {
     final active = rider.active;
     return TayarPage(
       children: [
+        if (!rider.connected)
+          NoticeBanner(
+            text: context.tr('error.noConnection'),
+            icon: 'wifi.slash',
+          ),
         for (final o in rider.offers) OfferCard(o, key: ValueKey(o.id)),
         _Availability(online: rider.online),
         if (active.isNotEmpty) ...[
@@ -114,21 +118,23 @@ class OfferCard extends ConsumerWidget {
             Expanded(
               child: Text(context.tr('offer.title'), style: MadarType.h3),
             ),
-            Text(
-              distance(context, order.distanceMeters),
-              style: MadarType.body.copyWith(color: c.textSecondary),
-            ),
+            if (order.distanceMeters case final meters?)
+              Text(
+                distance(context, meters),
+                style: MadarType.body.copyWith(color: c.textSecondary),
+              ),
           ],
         ),
         _Countdown(order),
         RouteStops(order: order),
         const MadarHairline(light: true),
         CollectLine(order: order),
-        MadarSummaryLine(
-          label: context.tr('order.fee'),
-          minor: order.fee,
-          currency: currency,
-        ),
+        if (order.pay case final pay?)
+          MadarSummaryLine(
+            label: context.tr('order.pay'),
+            minor: pay,
+            currency: currency,
+          ),
         Row(
           spacing: Space.md,
           children: [
@@ -178,7 +184,8 @@ class _Countdown extends ConsumerWidget {
       spacing: Space.xs,
       children: [
         LinearProgressIndicator(
-          value: (seconds / MockRiderBackend.offerLasts.inSeconds).clamp(0, 1),
+          value: (seconds / ref.read(backendProvider).offerLasts.inSeconds)
+              .clamp(0, 1),
           minHeight: 6,
           borderRadius: BorderRadius.circular(Radii.pill),
           color: low ? c.danger : c.accent,

@@ -24,6 +24,8 @@ import 'package:feature_checkout/feature_checkout.dart';
 import 'package:feature_incoming/src/details_sheets.dart';
 import 'package:feature_incoming/src/incoming_provider.dart';
 import 'package:feature_incoming/src/queue_strings.dart';
+import 'package:feature_incoming/src/rider_block.dart';
+import 'package:feature_incoming/src/rides_provider.dart';
 import 'package:feature_incoming/src/widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -49,8 +51,10 @@ class _OnlineSegmentState extends ConsumerState<OnlineSegment> {
     );
   }
 
-  void _reload() =>
-      unawaited(ref.read(incomingProvider.notifier).loadDeliveryOrders());
+  void _reload() {
+    unawaited(ref.read(incomingProvider.notifier).loadDeliveryOrders());
+    unawaited(ref.read(ridesProvider.notifier).load());
+  }
 
   // ── sheet launchers ────────────────────────────────────────────────────────
 
@@ -150,6 +154,7 @@ class _OnlineSegmentState extends ConsumerState<OnlineSegment> {
     final currency = ref.watch(
       shellProvider.select((s) => s.session?.currencyCode ?? ''),
     );
+    final rides = ref.watch(ridesProvider.select((s) => s.rides));
     final layout = context.madarLayout;
     String t(String key) => bridge.tr(key: key);
 
@@ -176,7 +181,7 @@ class _OnlineSegmentState extends ConsumerState<OnlineSegment> {
     }
 
     Widget primaryFor(DeliveryOrderView o) => MadarButton(
-      label: onlinePrimaryLabel(bridge, o),
+      label: onlinePrimaryLabel(bridge, o, ride: rides[o.id]),
       size: MadarButtonSize.compact,
       variant: o.status == 'received'
           ? MadarButtonVariant.primary
@@ -218,6 +223,8 @@ class _OnlineSegmentState extends ConsumerState<OnlineSegment> {
               label: t('queue.col_channel'),
               text: (o) => [
                 t('delivery.${o.channel}'),
+                if (o.byPhone) t('phone_order.badge'),
+                ?rideLabel(bridge, rides[o.id]),
                 if (o.paymentHint case final h? when h.isNotEmpty) h,
                 ?onlineReadyLabel(bridge, o),
               ].join(' · '),
@@ -343,9 +350,17 @@ String? onlineReadyLabel(MadarBridge bridge, DeliveryOrderView o) {
 }
 
 /// The primary's word for an order's next step: Accept, the step's own
-/// word, or Charge where the order is finalised (see [onlineStepTarget]).
-String onlinePrimaryLabel(MadarBridge bridge, DeliveryOrderView o) {
+/// word, or Charge where the order is finalised (see [onlineStepTarget]). Once
+/// its rider has delivered it, the money they carry is what is left to take.
+String onlinePrimaryLabel(
+  MadarBridge bridge,
+  DeliveryOrderView o, {
+  RideView? ride,
+}) {
   if (o.status == 'received') return bridge.trOr(QueueKeys.accept);
+  if (ride?.status == 'delivered' && onlineChargesNext(o)) {
+    return bridge.tr(key: 'rider.receive_cash');
+  }
   final target = onlineStepTarget(o);
   return target == null
       ? bridge.trOr(QueueKeys.chargeOnline)
@@ -389,6 +404,7 @@ class _OnlinePaneFooterState extends ConsumerState<_OnlinePaneFooter> {
       shellProvider.select((s) => s.session?.currencyCode ?? ''),
     );
     final isNew = o.status == 'received';
+    final ride = ref.watch(ridesProvider.select((s) => s.rides[o.id]));
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -423,7 +439,7 @@ class _OnlinePaneFooterState extends ConsumerState<_OnlinePaneFooter> {
         ],
         if (onlineChargesNext(o))
           MadarMoneyBar(
-            label: bridge.trOr(QueueKeys.chargeOnline),
+            label: onlinePrimaryLabel(bridge, o, ride: ride),
             amountMinor: o.totalMinor,
             currency: currency,
             loading: busy,

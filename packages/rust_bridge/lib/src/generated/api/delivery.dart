@@ -90,6 +90,9 @@ class DeliveryOrderView {
   /// "Ordered by X for Y": the snapshot contact is not the customer's own.
   final bool contactOverride;
 
+  /// Written down at the till from a phone call, not placed online.
+  final bool byPhone;
+
   const DeliveryOrderView({
     required this.id,
     this.orderRef,
@@ -117,6 +120,7 @@ class DeliveryOrderView {
     required this.isTerminal,
     this.customerId,
     required this.contactOverride,
+    required this.byPhone,
   });
 
   @override
@@ -146,7 +150,8 @@ class DeliveryOrderView {
       promisedReadyAt.hashCode ^
       isTerminal.hashCode ^
       customerId.hashCode ^
-      contactOverride.hashCode;
+      contactOverride.hashCode ^
+      byPhone.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -178,7 +183,8 @@ class DeliveryOrderView {
           promisedReadyAt == other.promisedReadyAt &&
           isTerminal == other.isTerminal &&
           customerId == other.customerId &&
-          contactOverride == other.contactOverride;
+          contactOverride == other.contactOverride &&
+          byPhone == other.byPhone;
 }
 
 /// The branch's delivery configuration + the POS-owned accepting overrides.

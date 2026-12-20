@@ -18,7 +18,7 @@ class MockRiderBackend implements RiderBackend {
   static const latency = Duration(milliseconds: 350);
   static const firstOfferAfter = Duration(seconds: 4);
   static const nextOfferAfter = Duration(seconds: 25);
-  static const offerLasts = Duration(seconds: 45);
+  static const offers = Duration(seconds: 45);
   static const shopTakes = Duration(seconds: 40);
   static const maxActive = 3;
 
@@ -41,6 +41,9 @@ class MockRiderBackend implements RiderBackend {
 
   @override
   DateTime now() => _clock();
+
+  @override
+  Duration get offerLasts => offers;
 
   void _emit(RiderSnapshot next) {
     _now = next;
@@ -103,12 +106,13 @@ class MockRiderBackend implements RiderBackend {
       fee: t.fee,
       payment: t.payment,
       distanceMeters: t.distanceMeters,
+      pay: t.pay,
       stage: RideStage.offered,
       readyAt: now().add(shopTakes),
-      offerEndsAt: now().add(offerLasts),
+      offerEndsAt: now().add(offers),
     );
     _emit(_now.copyWith(orders: [..._now.orders, order]));
-    _after(offerLasts, () {
+    _after(offers, () {
       if (_now.order(ref)?.stage == RideStage.offered) {
         _drop(ref);
         _schedule(nextOfferAfter);
@@ -229,9 +233,8 @@ class MockRiderBackend implements RiderBackend {
     _schedule(nextOfferAfter);
   }
 
-  @override
-  Future<void> handIn(String branchId) async {
-    await _answer();
+  /// The cashier took this branch's cash in.
+  void settle(String branchId) {
     _emit(
       _now.copyWith(
         orders: [

@@ -149,6 +149,7 @@ void main() {
         '/delivery': 'online',
         '/settings/delivery': 'online',
         '/settings/delivery-zones': 'online',
+        '/settings/riders': 'online',
         '/bookings': 'bookings',
         '/settings/bookings': 'bookings',
         '/floor': 'floor',

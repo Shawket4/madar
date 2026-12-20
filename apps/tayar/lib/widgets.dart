@@ -6,7 +6,7 @@ import 'package:tayar/data/models.dart';
 import 'package:tayar/state/providers.dart';
 import 'package:tayar/words.dart';
 
-/// Every shop in the demo sells in Egyptian pounds.
+/// Every shop on Madar sells in Egyptian pounds.
 const currency = 'EGP';
 
 String money(BuildContext context, int minor) =>
@@ -126,7 +126,7 @@ class RouteStops extends StatelessWidget {
         _Stop(
           icon: 'storefront',
           title: '${b.org.name.on(context)} · ${b.name.on(context)}',
-          detail: b.address.on(context),
+          detail: b.address?.on(context),
         ),
         Padding(
           padding: const EdgeInsetsDirectional.only(start: 17),
@@ -137,8 +137,8 @@ class RouteStops extends StatelessWidget {
         ),
         _Stop(
           icon: 'mappin.and.ellipse',
-          title: d.area.on(context),
-          detail: full ? d.address.on(context) : null,
+          title: d.area?.on(context) ?? context.tr('order.customer'),
+          detail: full ? d.address?.on(context) : null,
         ),
       ],
     );
@@ -268,11 +268,17 @@ extension RiderActionsX on WidgetRef {
   }
 }
 
-Uri callLink(String phone) => Uri(scheme: 'tel', path: phone);
+/// The server keeps numbers with the country code; a rider dials `01…`.
+String localPhone(String phone) =>
+    phone.replaceFirst(RegExp(r'^\+?20(?=1\d{9}$)'), '0');
+
+Uri callLink(String phone) => Uri(scheme: 'tel', path: localPhone(phone));
 
 /// WhatsApp wants the country code and no leading zero (Egypt: 20).
-Uri whatsAppLink(String phone) =>
-    Uri.https('wa.me', '/20${phone.replaceFirst(RegExp('^0'), '')}');
+Uri whatsAppLink(String phone) => Uri.https(
+  'wa.me',
+  '/20${localPhone(phone).replaceFirst(RegExp('^0'), '')}',
+);
 
 /// Google Maps, from where the rider is to the point. `navigate` starts the
 /// turn-by-turn at once; without the Maps app the same link opens the browser.

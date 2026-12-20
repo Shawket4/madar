@@ -51,6 +51,7 @@ class DeliveryOrder {
     this.roadDistanceMeters,
     this.serviceChargeAmount,
     this.serviceChargeRateApplied,
+    this.source,
     required this.status,
     required this.subtotal,
     this.taxAmount,
@@ -181,6 +182,7 @@ class DeliveryOrder {
       json['service_charge_rate_applied'],
       'DeliveryOrder.service_charge_rate_applied',
     ),
+    source: decStringN(json['source'], 'DeliveryOrder.source'),
     status: decString(json['status'], 'DeliveryOrder.status'),
     subtotal: decInt(json['subtotal'], 'DeliveryOrder.subtotal'),
     taxAmount: decIntN(json['tax_amount'], 'DeliveryOrder.tax_amount'),
@@ -315,6 +317,10 @@ class DeliveryOrder {
 
   final double? serviceChargeRateApplied;
 
+  /// How it came in: `online` (the customer placed it) or `phone` (a till
+  /// wrote it down; it then has no map point). Additive.
+  final String? source;
+
   final String status;
 
   final int subtotal;
@@ -431,6 +437,7 @@ class DeliveryOrder {
     if (serviceChargeRateApplied != null ||
         explicitNulls.contains('service_charge_rate_applied'))
       'service_charge_rate_applied': serviceChargeRateApplied,
+    if (source != null || explicitNulls.contains('source')) 'source': source,
     'status': status,
     'subtotal': subtotal,
     if (taxAmount != null || explicitNulls.contains('tax_amount'))

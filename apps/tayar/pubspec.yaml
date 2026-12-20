@@ -1,5 +1,5 @@
 name: tayar
-description: "Tayar by Madar: the delivery rider's app. Runs on mock data for now (docs: the brain's TAYAR_PLAN_2026-12-18)."
+description: "Tayar by Madar: the delivery rider's app. Orders come from Madar's backend (/rider/*)."
 publish_to: 'none'
 version: 0.1.0+1
 resolution: workspace
@@ -14,6 +14,8 @@ dependencies:
   flutter_localizations:
     sdk: flutter
   flutter_riverpod: ^3.3.2
+  # The token that keeps the phone signed in.
+  flutter_secure_storage: ^11.2.0
   geolocator: ^14.0.3
   go_router: ^18.0.1
   google_maps_flutter: ^2.20.1

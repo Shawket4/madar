@@ -16,12 +16,13 @@ class HistoryTab extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final done = ref.watch(riderProvider.select((s) => s.done));
+    final shown = ref.watch(riderProvider.select((s) => s.showsHistory));
     final now = ref.read(backendProvider).now();
     if (done.isEmpty) {
       return EmptyState(
         icon: 'bicycle',
-        title: context.tr('history.none'),
-        message: context.tr('history.none_help'),
+        title: context.tr(shown ? 'history.none' : 'history.hidden'),
+        message: shown ? context.tr('history.none_help') : null,
       );
     }
     final days = <List<RiderOrder>>[];
@@ -73,9 +74,10 @@ class _Row extends StatelessWidget {
     final at = order.doneAt!;
     return MadarListRow.bill(
       title: order.branch.org.name.on(context),
-      meta:
-          '${order.drop.area.on(context)} · '
-          '${MadarFormat.clock(at.hour, at.minute, locale: context.lang)}',
+      meta: [
+        ?order.drop.area?.on(context),
+        MadarFormat.clock(at.hour, at.minute, locale: context.lang),
+      ].join(' · '),
       minor: order.stage == RideStage.delivered ? order.total : null,
       currency: currency,
       status: stageStatus(context, order),

@@ -168,6 +168,8 @@ pub mod recipes_api;
 pub mod refunds_api;
 pub mod reports_api;
 pub mod reservations_api;
+pub mod rider_app_api;
+pub mod riders_api;
 pub mod shifts_api;
 pub mod signup_api;
 pub mod staff_api;

@@ -73,6 +73,7 @@ DeliveryOrderView _order({
 }) {
   final subtotal = lines.fold<int>(0, (s, l) => s + l.lineTotalMinor);
   return DeliveryOrderView(
+    byPhone: false,
     id: id,
     orderRef: ref,
     channel: channel,
@@ -394,6 +395,9 @@ class _FakeBridge implements MadarBridge {
     this.kitchen = const [],
     this.flowOn = false,
   });
+
+  @override
+  Future<List<RideView>> deliveryRides() async => const [];
 
   final bool arabic;
   List<DeliveryOrderView> orders;

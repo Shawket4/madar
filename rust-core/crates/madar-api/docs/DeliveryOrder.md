@@ -50,6 +50,7 @@ Name | Type | Description | Notes
 **road_distance_meters** | Option<**i32**> |  | [optional]
 **service_charge_amount** | Option<**i64**> | Always 0: the service charge is dine-in only. Present so the till can render the same breakdown for every kind of sale. | [optional]
 **service_charge_rate_applied** | Option<**f64**> |  | [optional]
+**source** | Option<**String**> | How it came in: `online` (the customer placed it) or `phone` (a till wrote it down; it then has no map point). Additive. | [optional]
 **status** | **String** |  | 
 **subtotal** | **i64** |  | 
 **tax_amount** | Option<**i64**> | The tax as priced at intake, under the policy frozen beside it. Inside `total` when `tax_inclusive`, added to it otherwise. Finalize does not re-price: a rate the shop changes between the quote and the door does not move a bill the customer already agreed. | [optional]

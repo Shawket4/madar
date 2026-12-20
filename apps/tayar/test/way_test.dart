@@ -59,7 +59,7 @@ void main() {
         t,
         rider,
         lang: lang,
-        roads: (_, _) async {
+        roads: (_, _, _) async {
           asked++;
           return _road;
         },
@@ -100,7 +100,7 @@ void main() {
     final a = await toDirections(
       t,
       rider,
-      roads: (from, _) async {
+      roads: (_, from, _) async {
         asked.add(from);
         return asked.length == 1
             ? _road
@@ -127,7 +127,7 @@ void main() {
     final a = await toDirections(
       t,
       rider,
-      roads: (_, _) async => ++asked == 1 ? _road : next.future,
+      roads: (_, _, _) async => ++asked == 1 ? _road : next.future,
     );
     rider.at(30.0561, 31.2205);
     await a.frames();

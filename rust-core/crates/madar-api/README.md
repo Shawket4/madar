@@ -131,6 +131,7 @@ Class | Method | HTTP request | Description
 *CustomersApi* | [**merge_customer**](docs/CustomersApi.md#merge_customer) | **POST** /customers/{id}/merge | 
 *CustomersApi* | [**update_customer**](docs/CustomersApi.md#update_customer) | **PATCH** /customers/{id} | 
 *DeliveryApi* | [**cancel_delivery_order**](docs/DeliveryApi.md#cancel_delivery_order) | **POST** /delivery-orders/{id}/cancel | 
+*DeliveryApi* | [**create_phone_order**](docs/DeliveryApi.md#create_phone_order) | **POST** /delivery-orders | Save an order taken by phone. Send an `Idempotency-Key`: the same key answers with the order it already made.
 *DeliveryApi* | [**create_zone**](docs/DeliveryApi.md#create_zone) | **POST** /delivery/zones | 
 *DeliveryApi* | [**delete_channel_addon_override**](docs/DeliveryApi.md#delete_channel_addon_override) | **DELETE** /delivery/channel-addon-overrides | 
 *DeliveryApi* | [**delete_channel_override**](docs/DeliveryApi.md#delete_channel_override) | **DELETE** /delivery/channel-overrides | 
@@ -142,8 +143,10 @@ Class | Method | HTTP request | Description
 *DeliveryApi* | [**list_channel_overrides**](docs/DeliveryApi.md#list_channel_overrides) | **GET** /delivery/channel-overrides | 
 *DeliveryApi* | [**list_delivery_orders**](docs/DeliveryApi.md#list_delivery_orders) | **GET** /delivery-orders | 
 *DeliveryApi* | [**list_zones**](docs/DeliveryApi.md#list_zones) | **GET** /delivery/zones | 
+*DeliveryApi* | [**phone_order_zones**](docs/DeliveryApi.md#phone_order_zones) | **GET** /delivery-orders/zones | The zones a till may pick for a phone order, nearest first.
 *DeliveryApi* | [**public_branch_cart_quote**](docs/DeliveryApi.md#public_branch_cart_quote) | **POST** /public/branches/{id}/cart-quote | Price an online (storefront) cart at a branch, deals applied.
 *DeliveryApi* | [**put_branch_settings**](docs/DeliveryApi.md#put_branch_settings) | **PUT** /delivery/settings | 
+*DeliveryApi* | [**quote_phone_order**](docs/DeliveryApi.md#quote_phone_order) | **POST** /delivery-orders/quote | Price a phone order without saving it.
 *DeliveryApi* | [**set_accepting**](docs/DeliveryApi.md#set_accepting) | **POST** /delivery/accepting | 
 *DeliveryApi* | [**set_prep_time**](docs/DeliveryApi.md#set_prep_time) | **POST** /delivery-orders/{id}/prep-time | 
 *DeliveryApi* | [**set_status**](docs/DeliveryApi.md#set_status) | **POST** /delivery-orders/{id}/status | 
@@ -691,6 +694,29 @@ Class | Method | HTTP request | Description
 *ReservationsApi* | [**save_layout**](docs/ReservationsApi.md#save_layout) | **PUT** /floor/layout | 
 *ReservationsApi* | [**update_floor_table**](docs/ReservationsApi.md#update_floor_table) | **PATCH** /floor/tables/{id} | 
 *ReservationsApi* | [**update_section**](docs/ReservationsApi.md#update_section) | **PATCH** /floor/sections/{id} | 
+*RiderAppApi* | [**rider_accept**](docs/RiderAppApi.md#rider_accept) | **POST** /rider/assignments/{id}/accept | Take an offered order.
+*RiderAppApi* | [**rider_decline**](docs/RiderAppApi.md#rider_decline) | **POST** /rider/assignments/{id}/decline | Turn an offer down, or hand an order back before picking it up.
+*RiderAppApi* | [**rider_deliver**](docs/RiderAppApi.md#rider_deliver) | **POST** /rider/assignments/{id}/deliver | The customer has it. The sale is booked when the till takes the money in.
+*RiderAppApi* | [**rider_fail**](docs/RiderAppApi.md#rider_fail) | **POST** /rider/assignments/{id}/fail | The customer could not be reached, or would not take it.
+*RiderAppApi* | [**rider_pickup**](docs/RiderAppApi.md#rider_pickup) | **POST** /rider/assignments/{id}/pickup | The order left the branch with the rider.
+*RiderAppApi* | [**rider_refresh**](docs/RiderAppApi.md#rider_refresh) | **POST** /rider/refresh | A new hour on the same phone.
+*RiderAppApi* | [**rider_request_code**](docs/RiderAppApi.md#rider_request_code) | **POST** /rider/code | Send a sign-in code by WhatsApp.
+*RiderAppApi* | [**rider_return**](docs/RiderAppApi.md#rider_return) | **POST** /rider/assignments/{id}/return | The branch has the undelivered food back.
+*RiderAppApi* | [**rider_road**](docs/RiderAppApi.md#rider_road) | **POST** /rider/assignments/{id}/road | The road from the rider to the next stop of their own ride: the branch until pickup (and when bringing food back), then the customer. The server picks the stop, so this is never a free routing service.
+*RiderAppApi* | [**rider_set_online**](docs/RiderAppApi.md#rider_set_online) | **PUT** /rider/online | 
+*RiderAppApi* | [**rider_sign_in**](docs/RiderAppApi.md#rider_sign_in) | **POST** /rider/sign-in | Trade the code for a session on this phone; any other phone is signed out.
+*RiderAppApi* | [**rider_sign_out**](docs/RiderAppApi.md#rider_sign_out) | **POST** /rider/sign-out | Sign this phone out and go off shift.
+*RiderAppApi* | [**rider_state**](docs/RiderAppApi.md#rider_state) | **GET** /rider/state | Everything the app draws.
+*RidersApi* | [**assign_rider**](docs/RidersApi.md#assign_rider) | **POST** /delivery-orders/{id}/assign | Offer an order to a rider. They have two minutes to answer.
+*RidersApi* | [**create_rider**](docs/RidersApi.md#create_rider) | **POST** /riders | Link a rider by phone. Someone who already rides for another business keeps their own sign-in, and nothing of that business is shown here.
+*RidersApi* | [**get_rider_rules**](docs/RidersApi.md#get_rider_rules) | **GET** /riders/rules | What the business and its branches say about pay and past orders.
+*RidersApi* | [**list_available_riders**](docs/RidersApi.md#list_available_riders) | **GET** /riders/available | The riders linked to a branch: online first, then the least loaded.
+*RidersApi* | [**list_delivery_assignments**](docs/RidersApi.md#list_delivery_assignments) | **GET** /riders/assignments | Who has each order still on the branch's line.
+*RidersApi* | [**list_riders**](docs/RidersApi.md#list_riders) | **GET** /riders | The business's riders.
+*RidersApi* | [**put_rider_rules**](docs/RidersApi.md#put_rider_rules) | **PUT** /riders/rules | Set one level's rules, whole: a setting left out defers to the level above. Orders already offered keep the pay they were offered with.
+*RidersApi* | [**rider_report**](docs/RidersApi.md#rider_report) | **GET** /riders/report | How each rider did over a period, what they earned, and the cash they hold.
+*RidersApi* | [**unassign_rider**](docs/RidersApi.md#unassign_rider) | **POST** /delivery-orders/{id}/unassign | Take an order back from its rider, before the customer has it.
+*RidersApi* | [**update_rider**](docs/RidersApi.md#update_rider) | **PUT** /riders/{id} | Rename a rider, move them between branches, or stop offering them orders. Orders already in their hands are theirs to finish.
 *ShiftsApi* | [**close_shift**](docs/ShiftsApi.md#close_shift) | **POST** /shifts/{shift_id}/close | 
 *ShiftsApi* | [**force_close_shift**](docs/ShiftsApi.md#force_close_shift) | **POST** /shifts/{shift_id}/force-close | 
 *ShiftsApi* | [**get_current_shift**](docs/ShiftsApi.md#get_current_shift) | **GET** /shifts/branches/{branch_id}/current | 
@@ -940,7 +966,10 @@ Class | Method | HTTP request | Description
  - [AssetJobView](docs/AssetJobView.md)
  - [AssetRef](docs/AssetRef.md)
  - [AssignBranchRequest](docs/AssignBranchRequest.md)
+ - [AssignInput](docs/AssignInput.md)
+ - [Assignment](docs/Assignment.md)
  - [AssignmentInput](docs/AssignmentInput.md)
+ - [AssignmentStatus](docs/AssignmentStatus.md)
  - [AssignmentView](docs/AssignmentView.md)
  - [AttendanceFlag](docs/AttendanceFlag.md)
  - [AttendanceRecord](docs/AttendanceRecord.md)
@@ -957,6 +986,7 @@ Class | Method | HTTP request | Description
  - [AuthzPublicKey](docs/AuthzPublicKey.md)
  - [AvailabilityOut](docs/AvailabilityOut.md)
  - [AvailabilityResponse](docs/AvailabilityResponse.md)
+ - [AvailableRider](docs/AvailableRider.md)
  - [AwardRequest](docs/AwardRequest.md)
  - [AwardResult](docs/AwardResult.md)
  - [BalanceSheet](docs/BalanceSheet.md)
@@ -986,6 +1016,7 @@ Class | Method | HTTP request | Description
  - [BranchPerson](docs/BranchPerson.md)
  - [BranchPlan](docs/BranchPlan.md)
  - [BranchPlanView](docs/BranchPlanView.md)
+ - [BranchRiderRules](docs/BranchRiderRules.md)
  - [BranchRules](docs/BranchRules.md)
  - [BranchSalesReport](docs/BranchSalesReport.md)
  - [BranchSetting](docs/BranchSetting.md)
@@ -1086,6 +1117,9 @@ Class | Method | HTTP request | Description
  - [CloseTillRequest](docs/CloseTillRequest.md)
  - [CloseTillResponse](docs/CloseTillResponse.md)
  - [CloseTransferRequest](docs/CloseTransferRequest.md)
+ - [CodeRequest](docs/CodeRequest.md)
+ - [CodeSent](docs/CodeSent.md)
+ - [CodeVerify](docs/CodeVerify.md)
  - [Colours](docs/Colours.md)
  - [Column](docs/Column.md)
  - [ColumnKind](docs/ColumnKind.md)
@@ -1288,6 +1322,8 @@ Class | Method | HTTP request | Description
  - [Explanation](docs/Explanation.md)
  - [ExportResponse](docs/ExportResponse.md)
  - [FactoryToday](docs/FactoryToday.md)
+ - [FailInput](docs/FailInput.md)
+ - [FailReason](docs/FailReason.md)
  - [FairnessAudit](docs/FairnessAudit.md)
  - [FairnessRow](docs/FairnessRow.md)
  - [FairnessView](docs/FairnessView.md)
@@ -1489,6 +1525,7 @@ Class | Method | HTTP request | Description
  - [OfflineTellerCredential](docs/OfflineTellerCredential.md)
  - [OnboardingStatus](docs/OnboardingStatus.md)
  - [OnboardingStep](docs/OnboardingStep.md)
+ - [OnlineInput](docs/OnlineInput.md)
  - [OnlineTaxPolicy](docs/OnlineTaxPolicy.md)
  - [OpenBillsNotice](docs/OpenBillsNotice.md)
  - [OpenCover](docs/OpenCover.md)
@@ -1557,6 +1594,8 @@ Class | Method | HTTP request | Description
  - [Pattern](docs/Pattern.md)
  - [PauseInput](docs/PauseInput.md)
  - [PayEstimate](docs/PayEstimate.md)
+ - [PayKind](docs/PayKind.md)
+ - [PayRule](docs/PayRule.md)
  - [PayState](docs/PayState.md)
  - [PaymentLeg](docs/PaymentLeg.md)
  - [PaymentMethod](docs/PaymentMethod.md)
@@ -1590,6 +1629,9 @@ Class | Method | HTTP request | Description
  - [PeriodStatusRequest](docs/PeriodStatusRequest.md)
  - [Permission](docs/Permission.md)
  - [PermissionMatrix](docs/PermissionMatrix.md)
+ - [PhoneOrderInput](docs/PhoneOrderInput.md)
+ - [PhoneOrderQuote](docs/PhoneOrderQuote.md)
+ - [PhoneOrderQuoteInput](docs/PhoneOrderQuoteInput.md)
  - [PickRule](docs/PickRule.md)
  - [PinSuggestion](docs/PinSuggestion.md)
  - [PingRequest](docs/PingRequest.md)
@@ -1839,6 +1881,22 @@ Class | Method | HTTP request | Description
  - [RewardItem](docs/RewardItem.md)
  - [RewardItemInput](docs/RewardItemInput.md)
  - [RewardsStats](docs/RewardsStats.md)
+ - [RiderBranch](docs/RiderBranch.md)
+ - [RiderCreate](docs/RiderCreate.md)
+ - [RiderCustomer](docs/RiderCustomer.md)
+ - [RiderLine](docs/RiderLine.md)
+ - [RiderOrder](docs/RiderOrder.md)
+ - [RiderPosition](docs/RiderPosition.md)
+ - [RiderRefresh](docs/RiderRefresh.md)
+ - [RiderReportRow](docs/RiderReportRow.md)
+ - [RiderRoad](docs/RiderRoad.md)
+ - [RiderRow](docs/RiderRow.md)
+ - [RiderRules](docs/RiderRules.md)
+ - [RiderRulesInput](docs/RiderRulesInput.md)
+ - [RiderRulesView](docs/RiderRulesView.md)
+ - [RiderSession](docs/RiderSession.md)
+ - [RiderState](docs/RiderState.md)
+ - [RiderUpdate](docs/RiderUpdate.md)
  - [Role](docs/Role.md)
  - [RolePermission](docs/RolePermission.md)
  - [RoleView](docs/RoleView.md)

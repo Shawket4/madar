@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -57,28 +55,32 @@ class CashTab extends ConsumerWidget {
               key: ValueKey(h.branch.id),
             ),
         ],
-        MadarSectionHeader(text: context.tr('today.title')),
-        MadarCard(
-          child: Column(
-            children: [
-              MadarSummaryLine(
-                label: context.tr('today.deliveries'),
-                value: MadarFormat.ltr('${today.length}'),
-              ),
-              MadarSummaryLine(
-                label: context.tr('today.fees'),
-                minor: today.fold<int>(0, (sum, o) => sum + o.fee),
-                currency: currency,
-              ),
-            ],
+        // Counted from past orders, so it goes where they go.
+        if (rider.showsHistory) ...[
+          MadarSectionHeader(text: context.tr('today.title')),
+          MadarCard(
+            child: Column(
+              children: [
+                MadarSummaryLine(
+                  label: context.tr('today.deliveries'),
+                  value: MadarFormat.ltr('${today.length}'),
+                ),
+                if (today.any((o) => o.pay != null))
+                  MadarSummaryLine(
+                    label: context.tr('today.pay'),
+                    minor: today.fold<int>(0, (sum, o) => sum + (o.pay ?? 0)),
+                    currency: currency,
+                  ),
+              ],
+            ),
           ),
-        ),
+        ],
       ],
     );
   }
 }
 
-class _BranchCash extends ConsumerWidget {
+class _BranchCash extends StatelessWidget {
   const _BranchCash({
     required this.branch,
     required this.amount,
@@ -90,30 +92,8 @@ class _BranchCash extends ConsumerWidget {
   final int amount;
   final int count;
 
-  Future<void> _handIn(BuildContext context, WidgetRef ref) async {
-    final args = {
-      'amount': money(context, amount),
-      'branch': branch.name.on(context),
-    };
-    final ok = context.tr('done.handed_in', args);
-    final go = await confirmStep(
-      context,
-      title: context.tr('cash.hand_in_title', args),
-      body: context.tr('cash.hand_in_body'),
-      confirmLabel: context.tr('cash.hand_in_yes'),
-      cancelLabel: context.tr('act.not_yet'),
-    );
-    if (!go || !context.mounted) return;
-    await ref.act(
-      context,
-      'handIn.${branch.id}',
-      (b) => b.handIn(branch.id),
-      ok: ok,
-    );
-  }
-
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final c = context.madarColors;
     return MadarCard.column(
       children: [
@@ -140,16 +120,6 @@ class _BranchCash extends ConsumerWidget {
             ),
             MoneyText(amount, currency: currency, color: c.textPrimary),
           ],
-        ),
-        Semantics(
-          container: true,
-          child: MadarButton(
-            label: context.tr('cash.hand_in'),
-            size: MadarButtonSize.compact,
-            variant: MadarButtonVariant.secondary,
-            loading: ref.watch(actionsProvider).contains('handIn.${branch.id}'),
-            onTap: () => unawaited(_handIn(context, ref)),
-          ),
         ),
       ],
     );

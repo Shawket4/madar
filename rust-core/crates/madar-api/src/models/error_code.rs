@@ -269,6 +269,10 @@ pub enum ErrorCode {
     DeliveryFeeChanged,
     #[serde(rename = "DELIVERY_PAST_PREPARING")]
     DeliveryPastPreparing,
+    #[serde(rename = "DELIVERY_TOTAL_CHANGED")]
+    DeliveryTotalChanged,
+    #[serde(rename = "DELIVERY_ZONE_NOT_FOUND")]
+    DeliveryZoneNotFound,
     #[serde(rename = "DEVICE_CODE_TAKEN")]
     DeviceCodeTaken,
     #[serde(rename = "DEVICE_CREDENTIAL_REQUIRED")]
@@ -653,6 +657,8 @@ pub enum ErrorCode {
     PriceLineInvalid,
     #[serde(rename = "PRIVACY_NOT_ACCEPTED")]
     PrivacyNotAccepted,
+    #[serde(rename = "PRODUCTION_APP_ONLY")]
+    ProductionAppOnly,
     #[serde(rename = "PRODUCTION_BAD_QTY")]
     ProductionBadQty,
     #[serde(rename = "PRODUCTION_NOTE_REQUIRED")]
@@ -723,6 +729,38 @@ pub enum ErrorCode {
     ReturnOverReceived,
     #[serde(rename = "REWARD_IN_COMBO")]
     RewardInCombo,
+    #[serde(rename = "RIDER_ALREADY_ASSIGNED")]
+    RiderAlreadyAssigned,
+    #[serde(rename = "RIDER_DELIVERED")]
+    RiderDelivered,
+    #[serde(rename = "RIDER_EXISTS")]
+    RiderExists,
+    #[serde(rename = "RIDER_NEEDS_A_BRANCH")]
+    RiderNeedsABranch,
+    #[serde(rename = "RIDER_NOT_FOR_PICKUP")]
+    RiderNotForPickup,
+    #[serde(rename = "RIDER_NOT_HERE")]
+    RiderNotHere,
+    #[serde(rename = "RIDER_NOT_REGISTERED")]
+    RiderNotRegistered,
+    #[serde(rename = "RIDER_NO_LOCATION")]
+    RiderNoLocation,
+    #[serde(rename = "RIDER_OFFER_GONE")]
+    RiderOfferGone,
+    #[serde(rename = "RIDER_OFFLINE")]
+    RiderOffline,
+    #[serde(rename = "RIDER_ORDER_NOT_READY")]
+    RiderOrderNotReady,
+    #[serde(rename = "RIDER_OUTSIDE_YOUR_BRANCHES")]
+    RiderOutsideYourBranches,
+    #[serde(rename = "RIDER_PAY_OUT_OF_RANGE")]
+    RiderPayOutOfRange,
+    #[serde(rename = "RIDER_ROAD_UNAVAILABLE")]
+    RiderRoadUnavailable,
+    #[serde(rename = "RIDER_SIGNED_OUT")]
+    RiderSignedOut,
+    #[serde(rename = "RIDER_WRONG_STEP")]
+    RiderWrongStep,
     #[serde(rename = "RULES_NOT_SET")]
     RulesNotSet,
     #[serde(rename = "RULE_LINE_NOT_DELETED")]
@@ -1041,6 +1079,8 @@ impl std::fmt::Display for ErrorCode {
             Self::DeductionIsAnAmount => write!(f, "DEDUCTION_IS_AN_AMOUNT"),
             Self::DeliveryFeeChanged => write!(f, "DELIVERY_FEE_CHANGED"),
             Self::DeliveryPastPreparing => write!(f, "DELIVERY_PAST_PREPARING"),
+            Self::DeliveryTotalChanged => write!(f, "DELIVERY_TOTAL_CHANGED"),
+            Self::DeliveryZoneNotFound => write!(f, "DELIVERY_ZONE_NOT_FOUND"),
             Self::DeviceCodeTaken => write!(f, "DEVICE_CODE_TAKEN"),
             Self::DeviceCredentialRequired => write!(f, "DEVICE_CREDENTIAL_REQUIRED"),
             Self::DeviceHasCredential => write!(f, "DEVICE_HAS_CREDENTIAL"),
@@ -1233,6 +1273,7 @@ impl std::fmt::Display for ErrorCode {
             Self::PreferencesInvalid => write!(f, "PREFERENCES_INVALID"),
             Self::PriceLineInvalid => write!(f, "PRICE_LINE_INVALID"),
             Self::PrivacyNotAccepted => write!(f, "PRIVACY_NOT_ACCEPTED"),
+            Self::ProductionAppOnly => write!(f, "PRODUCTION_APP_ONLY"),
             Self::ProductionBadQty => write!(f, "PRODUCTION_BAD_QTY"),
             Self::ProductionNoteRequired => write!(f, "PRODUCTION_NOTE_REQUIRED"),
             Self::ProductionNotAFactory => write!(f, "PRODUCTION_NOT_A_FACTORY"),
@@ -1268,6 +1309,22 @@ impl std::fmt::Display for ErrorCode {
             Self::ReturnOrderNotHere => write!(f, "RETURN_ORDER_NOT_HERE"),
             Self::ReturnOverReceived => write!(f, "RETURN_OVER_RECEIVED"),
             Self::RewardInCombo => write!(f, "REWARD_IN_COMBO"),
+            Self::RiderAlreadyAssigned => write!(f, "RIDER_ALREADY_ASSIGNED"),
+            Self::RiderDelivered => write!(f, "RIDER_DELIVERED"),
+            Self::RiderExists => write!(f, "RIDER_EXISTS"),
+            Self::RiderNeedsABranch => write!(f, "RIDER_NEEDS_A_BRANCH"),
+            Self::RiderNotForPickup => write!(f, "RIDER_NOT_FOR_PICKUP"),
+            Self::RiderNotHere => write!(f, "RIDER_NOT_HERE"),
+            Self::RiderNotRegistered => write!(f, "RIDER_NOT_REGISTERED"),
+            Self::RiderNoLocation => write!(f, "RIDER_NO_LOCATION"),
+            Self::RiderOfferGone => write!(f, "RIDER_OFFER_GONE"),
+            Self::RiderOffline => write!(f, "RIDER_OFFLINE"),
+            Self::RiderOrderNotReady => write!(f, "RIDER_ORDER_NOT_READY"),
+            Self::RiderOutsideYourBranches => write!(f, "RIDER_OUTSIDE_YOUR_BRANCHES"),
+            Self::RiderPayOutOfRange => write!(f, "RIDER_PAY_OUT_OF_RANGE"),
+            Self::RiderRoadUnavailable => write!(f, "RIDER_ROAD_UNAVAILABLE"),
+            Self::RiderSignedOut => write!(f, "RIDER_SIGNED_OUT"),
+            Self::RiderWrongStep => write!(f, "RIDER_WRONG_STEP"),
             Self::RulesNotSet => write!(f, "RULES_NOT_SET"),
             Self::RuleLineNotDeleted => write!(f, "RULE_LINE_NOT_DELETED"),
             Self::RuleLineOrphaned => write!(f, "RULE_LINE_ORPHANED"),
