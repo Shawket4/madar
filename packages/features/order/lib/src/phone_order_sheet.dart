@@ -98,10 +98,7 @@ class PhoneOrderNotifier extends Notifier<PhoneOrderState> {
   Future<void> pickZone(String id) async {
     state = state._with(zoneId: id, quote: () => null, error: () => null);
     try {
-      final quote = await _bridge.phoneOrderQuote(
-        tableId: tableId,
-        zoneId: id,
-      );
+      final quote = await _bridge.phoneOrderQuote(tableId: tableId, zoneId: id);
       // Another zone was tapped meanwhile: its own answer is coming.
       if (!ref.mounted || state.zoneId != id) return;
       state = state._with(quote: () => quote);
@@ -208,12 +205,7 @@ class _PhoneOrderSheetState extends ConsumerState<PhoneOrderSheet> {
     for (final c in [_name, _phone, _address, _landmark, _notes]) {
       c.dispose();
     }
-    for (final f in [
-      _phoneFocus,
-      _addressFocus,
-      _landmarkFocus,
-      _notesFocus,
-    ]) {
+    for (final f in [_phoneFocus, _addressFocus, _landmarkFocus, _notesFocus]) {
       f.dispose();
     }
     super.dispose();
@@ -417,10 +409,7 @@ class _Figure extends StatelessWidget {
             style: MadarType.bodySm.copyWith(color: colors.textSecondary),
           ),
         ),
-        Text(
-          value,
-          style: MadarType.num.copyWith(color: colors.textPrimary),
-        ),
+        Text(value, style: MadarType.num.copyWith(color: colors.textPrimary)),
       ],
     );
   }

@@ -68,8 +68,7 @@ class RidesNotifier extends Notifier<RidesState> {
     );
   }
 
-  void clearError() =>
-      state = RidesState(rides: state.rides, busy: state.busy);
+  void clearError() => state = RidesState(rides: state.rides, busy: state.busy);
 
   /// Offer [orderId] to a rider. True when it was sent.
   Future<bool> assign(String orderId, String riderId) => _act(

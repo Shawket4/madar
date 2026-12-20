@@ -23,9 +23,7 @@ abstract final class RidersSeed {
   static String id(String key) => mockUuid('rider:$key');
 
   /// `(key, name, phone, branches, active, online, rules)`.
-  static final List<
-    (String, String, String, List<String>, bool, bool, MockRow)
-  >
+  static final List<(String, String, String, List<String>, bool, bool, MockRow)>
   riders = [
     (
       'karim',

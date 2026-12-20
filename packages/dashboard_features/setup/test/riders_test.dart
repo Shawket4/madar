@@ -36,10 +36,7 @@ void main() {
     expect(RulesDraft.of(d.toRules()), d);
     expect(d.withAmount(100.5).valid, isFalse);
     expect(d.withAmount(null).valid, isFalse);
-    expect(
-      d.withPay(PayChoice.fixed).withAmount(10001).valid,
-      isFalse,
-    );
+    expect(d.withPay(PayChoice.fixed).withAmount(10001).valid, isFalse);
   });
 
   testWidgets('lists the riders, and only a branch\'s own under it', (

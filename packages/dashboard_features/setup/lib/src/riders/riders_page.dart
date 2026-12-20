@@ -126,10 +126,9 @@ final _rulesDraftProvider = NotifierProvider.autoDispose
       (_) => RidersCell(() => null),
     );
 
-final _rulesBusyProvider =
-    NotifierProvider.autoDispose<RidersCell<bool>, bool>(
-      () => RidersCell(() => false),
-    );
+final _rulesBusyProvider = NotifierProvider.autoDispose<RidersCell<bool>, bool>(
+  () => RidersCell(() => false),
+);
 
 class _RulesCard extends ConsumerWidget {
   const _RulesCard({required this.branchId, required this.saved, super.key});

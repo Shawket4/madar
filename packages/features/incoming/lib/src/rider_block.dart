@@ -97,9 +97,8 @@ class RiderBlock extends ConsumerWidget {
               label: bridge.tr(key: 'rider.take_back'),
               variant: MadarButtonVariant.ghost,
               loading: busy,
-              onTap: () => unawaited(
-                ref.read(ridesProvider.notifier).takeBack(o.id),
-              ),
+              onTap: () =>
+                  unawaited(ref.read(ridesProvider.notifier).takeBack(o.id)),
             ),
         ],
       ),
