@@ -23,7 +23,7 @@ dev_dependencies:
   freezed: ^4.0.1
 
 # FFI plugin: no Dart platform code — Cargokit builds madar-frb-dashboard per
-# platform (android/build.gradle, ios+macos podspecs, windows/CMakeLists.txt).
+# platform (android/build.gradle, ios+macos podspecs, windows/ and linux/CMakeLists.txt).
 flutter:
   plugin:
     platforms:
@@ -34,4 +34,6 @@ flutter:
       macos:
         ffiPlugin: true
       windows:
+        ffiPlugin: true
+      linux:
         ffiPlugin: true

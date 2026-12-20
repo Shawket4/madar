@@ -27,6 +27,17 @@ function(apply_cargokit target manifest_dir lib_name any_symbol_name)
     endif()
     set(CARGOKIT_TEMP_DIR "${CMAKE_CURRENT_BINARY_DIR}/cargokit_build")
 
+    # PATCHED (madar): an absolute manifest_dir is used as given. Linux needs
+    # it: the plugin folder is reached through flutter's ephemeral symlink, the
+    # OS walks `..` from the symlink's target while cargo normalizes
+    # --manifest-path textually, so no relative path suits both
+    # (packages/rust_bridge*/linux/CMakeLists.txt).
+    if (IS_ABSOLUTE "${manifest_dir}")
+        set(CARGOKIT_MANIFEST_DIR "${manifest_dir}")
+    else()
+        set(CARGOKIT_MANIFEST_DIR "${CMAKE_CURRENT_SOURCE_DIR}/${manifest_dir}")
+    endif()
+
     if (FLUTTER_TARGET_PLATFORM)
         set(CARGOKIT_TARGET_PLATFORM "${FLUTTER_TARGET_PLATFORM}")
     else()
@@ -36,7 +47,7 @@ function(apply_cargokit target manifest_dir lib_name any_symbol_name)
     set(CARGOKIT_ENV
         "CARGOKIT_CMAKE=${CMAKE_COMMAND}"
         "CARGOKIT_CONFIGURATION=$<CONFIG>"
-        "CARGOKIT_MANIFEST_DIR=${CMAKE_CURRENT_SOURCE_DIR}/${manifest_dir}"
+        "CARGOKIT_MANIFEST_DIR=${CARGOKIT_MANIFEST_DIR}"
         "CARGOKIT_TARGET_TEMP_DIR=${CARGOKIT_TEMP_DIR}"
         "CARGOKIT_OUTPUT_DIR=${CARGOKIT_OUTPUT_DIR}"
         "CARGOKIT_TARGET_PLATFORM=${CARGOKIT_TARGET_PLATFORM}"

@@ -1,0 +1,252 @@
+name: Linux AppImage
+
+# One AppImage per Flutter app (POS, dashboard, rescue) that runs on every
+# mainstream x86-64 distro: built in an ubuntu:20.04 container (glibc 2.31) so
+# it runs on Ubuntu 20.04+, Debian 11+, Fedora 36+, Arch and Mint, then
+# started in fresh containers of those distros before anything is published.
+#
+# - Called by the release workflows (deploy.yml, dashboard-release.yml,
+#   rescue-release.yml) with one app. A failure here never blocks the other
+#   platforms: the callers publish the AppImage only when this whole workflow
+#   (build AND every distro check) succeeded.
+# - On a pull request that touches the Linux build, all three apps are built
+#   and checked, nothing is published.
+# Packaging: tool/linux/build-appimage.sh; tools pinned in
+# tool/linux/fetch-appimage-tools.sh; the runbook is the brain's
+# "Build the Linux AppImage".
+
+on:
+  workflow_call:
+    inputs:
+      app:
+        description: "pos | dashboard | rescue"
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      app:
+        description: "pos | dashboard | rescue (empty: all three)"
+        type: string
+        required: false
+        default: ""
+  pull_request:
+    paths:
+      - "apps/madar/linux/**"
+      - "apps/dashboard/linux/**"
+      - "apps/rescue/linux/**"
+      - "packages/rust_bridge/linux/**"
+      - "packages/rust_bridge_dashboard/linux/**"
+      - "packages/rust_bridge*/cargokit/cmake/**"
+      - "tool/linux/**"
+      - ".github/workflows/linux-appimage.yml"
+
+# A new push to a pull request cancels its older check; a release run never
+# shares a group with anything.
+concurrency:
+  group: linux-appimage-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}-${{ inputs.app || 'all' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: Build ${{ matrix.app }} (ubuntu 20.04)
+    runs-on: ubuntu-latest
+    container: ubuntu:20.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        app: ${{ fromJSON(inputs.app && format('["{0}"]', inputs.app) || '["pos","dashboard","rescue"]') }}
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      APPIMAGE_TOOLS: /opt/appimage-tools
+      # The tool AppImages run extracted: no FUSE in a container.
+      APPIMAGE_EXTRACT_AND_RUN: "1"
+    steps:
+      # Build tools and every -dev package a plugin links against:
+      # GTK (flutter), GStreamer (audioplayers), libcurl + zlib (sentry-native),
+      # a JDK (package:jni builds on Linux though nothing loads it), and the
+      # GStreamer plugins the POS bundles for its chime.
+      - name: System packages
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            ca-certificates curl git unzip xz-utils zip file jq openssl \
+            build-essential clang cmake ninja-build pkg-config patchelf desktop-file-utils \
+            libgtk-3-dev liblzma-dev \
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-pulseaudio gstreamer1.0-alsa \
+            libcurl4-openssl-dev zlib1g-dev \
+            openjdk-11-jdk-headless
+          echo "JAVA_HOME=/usr/lib/jvm/java-11-openjdk-amd64" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@v7
+
+      - name: Which app
+        id: app
+        run: |
+          case "${{ matrix.app }}" in
+            pos) dir=apps/madar ;;
+            dashboard) dir=apps/dashboard ;;
+            rescue) dir=apps/rescue ;;
+            *) echo "::error::unknown app ${{ matrix.app }}"; exit 1 ;;
+          esac
+          version="$(sed -n 's/^version: *\([^+ ]*\).*/\1/p' "$dir/pubspec.yaml")"
+          echo "dir=$dir" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          # The FRB apps build the Rust core; rescue has none.
+          if [ "${{ matrix.app }}" = rescue ]; then echo "rust=false" >> "$GITHUB_OUTPUT"; else echo "rust=true" >> "$GITHUB_OUTPUT"; fi
+
+      # madar-shared is fetched by tag; with MADAR_SHARED_TOKEN set cargo uses
+      # it, as the other release jobs do.
+      - name: Authenticate to madar-shared
+        if: steps.app.outputs.rust == 'true'
+        env:
+          MADAR_SHARED_TOKEN: ${{ secrets.MADAR_SHARED_TOKEN }}
+        run: |
+          if [ -n "$MADAR_SHARED_TOKEN" ]; then
+            base=https://github.com/Shawket4/madar-shared
+            git config --global url."https://x-access-token:${MADAR_SHARED_TOKEN}@github.com/Shawket4/madar-shared".insteadOf "$base"
+            {
+              echo CARGO_NET_GIT_FETCH_WITH_CLI=true
+              echo GIT_CONFIG_COUNT=1
+              echo "GIT_CONFIG_KEY_0=url.https://x-access-token:${MADAR_SHARED_TOKEN}@github.com/Shawket4/madar-shared.insteadOf"
+              echo "GIT_CONFIG_VALUE_0=$base"
+            } >> "$GITHUB_ENV"
+          fi
+
+      # Cargokit builds with `rustup run stable`, as on Windows.
+      - name: Rust
+        if: steps.app.outputs.rust == 'true'
+        run: |
+          curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
+      - name: Cache cargo
+        if: steps.app.outputs.rust == 'true'
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust-core
+          key: linux-${{ matrix.app }}
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.47.2"
+          channel: stable
+          cache: true
+
+      - name: Pub get
+        working-directory: ${{ steps.app.outputs.dir }}
+        run: |
+          git config --global --add safe.directory '*'
+          flutter pub get
+
+      # The POS carries this build's diagnostics secret, as on Windows
+      # (.github/scripts/diag-secret.sh). Not on pull requests.
+      - name: Diagnostics secret
+        if: matrix.app == 'pos' && github.event_name != 'pull_request'
+        env:
+          DIAG_CI_TOKEN: ${{ secrets.DIAG_CI_TOKEN }}
+        run: .github/scripts/diag-secret.sh linux ${{ github.run_number }}
+
+      - name: Build ${{ matrix.app }}
+        working-directory: ${{ steps.app.outputs.dir }}
+        run: flutter build linux --release --build-number=${{ github.run_number }} --dart-define=MADAR_DIAG_SECRET=${{ env.MADAR_DIAG_SECRET }}
+
+      - name: AppImage tools (pinned)
+        run: tool/linux/fetch-appimage-tools.sh "$APPIMAGE_TOOLS"
+
+      - name: Package the AppImage
+        run: tool/linux/build-appimage.sh ${{ matrix.app }} ${{ steps.app.outputs.version }} out
+
+      - name: Runs here (--version)
+        run: |
+          f=$(ls out/*.AppImage)
+          "$f" --appimage-extract-and-run --version | tee version.txt
+          grep -q "${{ steps.app.outputs.version }}" version.txt
+          ls -l out/
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux-appimage-${{ matrix.app }}
+          path: out/*.AppImage
+          if-no-files-found: error
+
+  # Each AppImage in fresh containers of the distros it promises: it must
+  # answer --version (every library resolves), then start under a virtual
+  # display with software GL and draw its first frame (the window only shows
+  # after Flutter's first frame, so a lit screen is the proof).
+  distros:
+    name: ${{ matrix.app }} on ${{ matrix.image }}
+    needs: build
+    runs-on: ubuntu-latest
+    container: ${{ matrix.image }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        app: ${{ fromJSON(inputs.app && format('["{0}"]', inputs.app) || '["pos","dashboard","rescue"]') }}
+        image:
+          - ubuntu:20.04
+          - ubuntu:24.04
+          - debian:11
+          - debian:12
+          - fedora:36
+          - fedora:latest
+          - archlinux:latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: linux-appimage-${{ matrix.app }}
+          path: app
+      # What any desktop already has (X, GL, fonts, a session bus), nothing of
+      # the app's own: those come from inside the AppImage.
+      - name: A desktop's basics
+        run: |
+          if command -v apt-get >/dev/null; then
+            export DEBIAN_FRONTEND=noninteractive
+            apt-get update
+            apt-get install -y --no-install-recommends xvfb xauth dbus dbus-x11 libgl1 libegl1 libgl1-mesa-dri fontconfig fonts-dejavu-core imagemagick procps
+          elif command -v dnf >/dev/null; then
+            dnf install -y xorg-x11-server-Xvfb xorg-x11-xauth dbus-daemon dbus-tools mesa-dri-drivers mesa-libEGL mesa-libGL fontconfig dejavu-sans-fonts ImageMagick procps-ng which
+          elif command -v pacman >/dev/null; then
+            pacman -Syu --noconfirm xorg-server-xvfb xorg-xauth dbus mesa fontconfig ttf-dejavu imagemagick procps-ng which
+          fi
+      - name: --version
+        run: |
+          f=$(ls app/*.AppImage)
+          chmod +x "$f"
+          "$f" --appimage-extract-and-run --version
+      - name: Starts and draws (software GL)
+        run: |
+          f=$(ls app/*.AppImage)
+          export HOME=$(mktemp -d) LIBGL_ALWAYS_SOFTWARE=1
+          # dbus-run-session: the app is unique on the session bus.
+          xvfb-run -a -s "-screen 0 1280x800x24" dbus-run-session -- sh -c "
+            '$f' --appimage-extract-and-run > app.log 2>&1 &
+            pid=\$!
+            sleep 40
+            import -window root shot.png
+            if kill -0 \$pid 2>/dev/null; then echo ALIVE > status; else echo DIED > status; fi
+            kill \$pid 2>/dev/null || true
+          "
+          cat app.log | tail -40
+          test "$(cat status)" = ALIVE || { echo "::error::${{ matrix.app }} exited on ${{ matrix.image }}"; exit 1; }
+          if grep -E "error while loading shared libraries|symbol lookup error|undefined symbol" app.log; then
+            echo "::error::a library did not load on ${{ matrix.image }}"; exit 1
+          fi
+          lit=$(convert shot.png -colorspace Gray -format "%[fx:mean]" info:)
+          echo "screen brightness: $lit"
+          awk -v l="$lit" 'BEGIN { exit !(l > 0.2) }' || { echo "::error::nothing drawn on ${{ matrix.image }}"; exit 1; }
+      - name: Name the screenshot
+        if: always()
+        id: shot
+        run: echo "name=$(echo '${{ matrix.app }}-${{ matrix.image }}' | tr ':/' '--')" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: linux-shot-${{ steps.shot.outputs.name }}
+          path: |
+            shot.png
+            app.log
+          if-no-files-found: ignore

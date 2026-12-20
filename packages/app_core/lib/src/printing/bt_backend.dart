@@ -1,12 +1,14 @@
 /// The platform Bluetooth-printer backend behind `BluetoothPrinterTransport` and
 /// `PrinterService`.
 ///
-/// Two implementations, chosen once per platform:
+/// Three implementations, chosen once per platform:
 ///   • Android → a native RFCOMM channel (`android/.../BtPrinter.kt`). It connects
 ///     with the secure → insecure → reflection fallback that cheap portable heads
 ///     (the P300 class) need — the `print_bluetooth_thermal` plugin opens only a
 ///     secure socket, which is why printing failed in-app but worked in RawBT —
 ///     and filters the paired list to printers by Class-of-Device.
+///   • Linux → none: `print_bluetooth_thermal` has no Linux build, so a Linux
+///     till prints over the network only ([bluetoothPrintingSupported]).
 ///   • Everything else → the `print_bluetooth_thermal` plugin (iOS BLE), with a
 ///     name-heuristic printer filter since no Class-of-Device is available there.
 ///
@@ -50,9 +52,15 @@ abstract interface class BtPrinterBackend {
 /// The process-wide backend for this platform.
 BtPrinterBackend btPrinterBackend() => _backend;
 
+/// Whether this platform prints to Bluetooth printers at all. Not on Linux:
+/// Settings offers only the network printer there.
+bool get bluetoothPrintingSupported => !Platform.isLinux;
+
 final BtPrinterBackend _backend = Platform.isAndroid
     ? _AndroidBtBackend()
-    : _PluginBtBackend();
+    : bluetoothPrintingSupported
+    ? _PluginBtBackend()
+    : const _NoBtBackend();
 
 /// Name substrings that mark a paired device as a printer when its Bluetooth
 /// Class-of-Device isn't available (the plugin path) — mirrors the native
@@ -118,6 +126,35 @@ class _AndroidBtBackend implements BtPrinterBackend {
 
   @override
   Future<void> disconnect() async => await _ch.invokeMethod<void>('disconnect');
+}
+
+/// No Bluetooth printing (Linux): nothing paired, nothing connects, a write
+/// fails, so a till bound to a Bluetooth printer elsewhere reports a failed
+/// print instead of throwing.
+class _NoBtBackend implements BtPrinterBackend {
+  const _NoBtBackend();
+
+  @override
+  Future<bool> isEnabled() async => false;
+
+  @override
+  Future<List<BtDevice>> listPairedPrinters() async => const [];
+
+  @override
+  Future<bool> isConnected() async => false;
+
+  @override
+  Future<bool> connect(String address) async => false;
+
+  @override
+  Future<bool> write(
+    Uint8List bytes, {
+    required int chunkSize,
+    required int throttleMs,
+  }) async => false;
+
+  @override
+  Future<void> disconnect() async {}
 }
 
 /// `print_bluetooth_thermal` backend (non-Android — iOS BLE). Only its

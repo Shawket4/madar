@@ -404,6 +404,17 @@ jobs:
           rm -f "$RUNNER_TEMP/cert.p12" "$RUNNER_TEMP/AuthKey.p8"
           security delete-keychain "$RUNNER_TEMP/sign.keychain-db" 2>/dev/null || true
 
+  # ── Linux AppImage ─────────────────────────────────────────────────────────
+  # One AppImage for every mainstream x86-64 distro (linux-appimage.yml). Like
+  # iOS it never blocks the release: attached only when the whole workflow
+  # (build and every distro start) passed.
+  build-linux:
+    name: Linux AppImage
+    uses: ./.github/workflows/linux-appimage.yml
+    with:
+      app: dashboard
+    secrets: inherit
+
   build-windows:
     name: Build Windows (Authenticode, or unsigned)
     runs-on: windows-2025
@@ -564,13 +575,13 @@ jobs:
           -NewZip artifacts/dashboard-windows/MadarDashboard-Windows.zip -OtaDir ota
           -Folder "${{ needs.ota-sign.outputs.folder }}" -Name "${{ needs.ota-sign.outputs.name }}"
 
-  # iOS never blocks the release (as the POS's): it waits for build-ios only to
-  # take its unsigned .ipa when there is one, and a failed iOS job still fails
-  # the run, visibly. Android, macOS and Windows must succeed.
+  # iOS and Linux never block the release (as the POS's): it waits for them only
+  # to take their files when there are some, and a failed iOS or Linux job still
+  # fails the run, visibly. Android, macOS and Windows must succeed.
   release:
     name: Create GitHub Release
     if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/') && needs.build-android.result == 'success' && needs.build-macos.result == 'success' && needs.build-windows.result == 'success' }}
-    needs: [build-android, build-ios, build-macos, build-windows, ota-sign, ota-gate]
+    needs: [build-android, build-ios, build-macos, build-windows, build-linux, ota-sign, ota-gate]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -578,6 +589,15 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           path: artifacts
+      # The Linux AppImage goes out only when it built AND started on every
+      # distro (linux-appimage.yml); its distro screenshots never do.
+      - name: Keep the Linux AppImage only when every distro check passed
+        run: |
+          rm -rf artifacts/linux-shot-*
+          if [ "${{ needs.build-linux.result }}" != success ]; then
+            echo "::warning::Linux AppImage not published (linux-appimage: ${{ needs.build-linux.result }})."
+            rm -rf artifacts/linux-appimage-*
+          fi
       # The signed update is not a release file: kept apart from artifacts/.
       - name: Set the signed update aside
         run: |

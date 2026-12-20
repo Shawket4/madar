@@ -447,6 +447,19 @@ jobs:
           name: windows-build
           path: MadarPOS-Windows.zip
 
+  # ── Linux AppImage ─────────────────────────────────────────────────────────
+  # One AppImage for every mainstream x86-64 distro, built on Ubuntu 20.04 and
+  # started on Ubuntu, Debian, Fedora and Arch before it is published
+  # (linux-appimage.yml). Like iOS it never blocks the release: the release
+  # job attaches it only when that whole workflow passed.
+  build-linux:
+    name: Linux AppImage
+    if: github.event_name != 'workflow_dispatch' || inputs.windows_release_tag == ''
+    uses: ./.github/workflows/linux-appimage.yml
+    with:
+      app: pos
+    secrets: inherit
+
   # ── iOS → TestFlight ───────────────────────────────────────────────────────
   # Signed in CI with an App Store Connect API key and Xcode's automatic
   # (cloud-managed) signing, so no certificate or profile lives in a secret.
@@ -751,7 +764,7 @@ jobs:
   release:
     name: Create GitHub Release
     if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/') && needs.build-android.result == 'success' && needs.build-macos.result == 'success' && needs.build-windows.result == 'success' }}
-    needs: [build-android, build-macos, build-windows, ota-sign, ota-gate]
+    needs: [build-android, build-macos, build-windows, build-linux, ota-sign, ota-gate]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -760,6 +773,15 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           path: artifacts
+      # The Linux AppImage goes out only when it built AND started on every
+      # distro (linux-appimage.yml); its distro screenshots never do.
+      - name: Keep the Linux AppImage only when every distro check passed
+        run: |
+          rm -rf artifacts/linux-shot-*
+          if [ "${{ needs.build-linux.result }}" != success ]; then
+            echo "::warning::Linux AppImage not published (linux-appimage: ${{ needs.build-linux.result }})."
+            rm -rf artifacts/linux-appimage-*
+          fi
       # The signed update is not a release file: kept apart from artifacts/.
       - name: Set the signed update aside
         run: |
@@ -785,6 +807,12 @@ jobs:
             echo ""
             echo "Download **MadarPOS-Windows.zip** below and unzip it somewhere permanent — the .exe needs the DLLs and \`data/\` folder beside it. Unsigned, so SmartScreen warns once: More info → Run anyway."
             echo ""
+            if ls artifacts/linux-appimage-pos/*.AppImage >/dev/null 2>&1; then
+              echo "## 🐧 Linux"
+              echo ""
+              echo "Download **Madar-POS-*-linux-x86_64.AppImage** below: one file for Ubuntu 20.04+, Debian 11+, Fedora 36+, Arch and Mint. Make it executable (\`chmod +x\`, or Properties → Allow executing) and open it."
+              echo ""
+            fi
             echo "## 🏪 Google Play"
             echo ""
             echo "**app-release.aab** below is the Play upload (release-signed, versionCode ${{ github.run_number }}) — upload it from the Play Console."
@@ -803,6 +831,7 @@ jobs:
             artifacts/android-aab/app-release.aab
             artifacts/macos-build/MadarPOS-macOS.zip
             artifacts/windows-build/MadarPOS-Windows.zip
+            artifacts/linux-appimage-pos/*.AppImage
 
       # Mirror every build to https://downloads.madar-pos.cloud, the Windows
       # update's signature with it when the gate let it through. The box PULLS

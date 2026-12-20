@@ -44,12 +44,16 @@ class PrinterService {
 
   final MadarBridge _bridge;
 
+  /// Whether Settings may offer a Bluetooth printer here (not on Linux).
+  bool get bluetoothSupported => bluetoothPrintingSupported;
+
   /// The transport the device is configured to print through, or `null` when
   /// nothing is bound (→ the existing "no printer" UX). Reads the LIVE config
   /// each call, so a Settings change takes effect on the next print.
   PrinterTransport? activeTransport() {
     final config = _bridge.deviceConfig();
-    final bluetooth = (config.printerTransport ?? 'lan') == 'bluetooth';
+    final bluetooth =
+        bluetoothSupported && (config.printerTransport ?? 'lan') == 'bluetooth';
     if (bluetooth) {
       final address = config.printerBtAddress?.trim() ?? '';
       if (address.isEmpty) return null;
