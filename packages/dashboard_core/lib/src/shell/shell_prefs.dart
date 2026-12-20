@@ -4,8 +4,7 @@
 library;
 
 import 'package:dashboard_core/src/gateways/preferences.dart';
-import 'package:dashboard_core/src/scope/scope.dart'
-    show selectedOrgProvider;
+import 'package:dashboard_core/src/scope/scope.dart' show selectedOrgProvider;
 import 'package:dashboard_core/src/session/session.dart'
     show currentSessionProvider;
 import 'package:flutter/material.dart';

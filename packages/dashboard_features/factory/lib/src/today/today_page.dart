@@ -6,10 +6,8 @@ library;
 import 'package:dashboard_api/dashboard_api.dart'
     show FactoryToday, FinishedGoodRow, ShortageRow;
 import 'package:dashboard_core/dashboard_core.dart';
-import 'package:dashboard_core/shell.dart' show
-    firstPartyLinkProvider,
-    linkOpenerProvider,
-    productionOrigin;
+import 'package:dashboard_core/shell.dart'
+    show firstPartyLinkProvider, linkOpenerProvider, productionOrigin;
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';

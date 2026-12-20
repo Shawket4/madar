@@ -254,7 +254,10 @@ void rewardsLinkTests() {
   testWidgets('the Rewards by Madar link shows for an owner and opens the '
       'rewards origin, with its hint', (tester) async {
     final h = await pumpLoyalty(tester);
-    expect(find.byKey(const ValueKey('loyalty-open-rewards-hint')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('loyalty-open-rewards-hint')),
+      findsOneWidget,
+    );
     await h.tapKey(const ValueKey('loyalty-open-rewards'));
     expect(h.openedLinks.map((u) => u.toString()), [
       'https://rewards.madar-pos.cloud/',

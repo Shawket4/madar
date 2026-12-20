@@ -166,10 +166,7 @@ class _RouterRefresh extends ChangeNotifier {
   _RouterRefresh(Ref ref) {
     ref
       ..listen(sessionProvider, (_, _) => _soon())
-      ..listen(
-        authzProvider.select(isProductionOnly),
-        (_, _) => _soon(),
-      )
+      ..listen(authzProvider.select(isProductionOnly), (_, _) => _soon())
       ..listen(
         orgModulesProvider.select((m) => (m.known, m.modules.join(','))),
         (_, _) => _soon(),

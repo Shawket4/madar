@@ -31,19 +31,27 @@ void main() {
   group('isProductionOnly (pure)', () {
     test('only production kinds, no owner, no platform', () {
       expect(isProductionOnly(_authz()), isTrue);
-      expect(isProductionOnly(_authz(kinds: ['production', 'production'])), isTrue);
+      expect(
+        isProductionOnly(_authz(kinds: ['production', 'production'])),
+        isTrue,
+      );
     });
 
-    test('any other kind, an owner, a platform admin or nothing known is not', () {
-      expect(isProductionOnly(_authz(kinds: ['production', 'teller'])), isFalse);
-      expect(isProductionOnly(_authz(kinds: ['teller'])), isFalse);
-      expect(isProductionOnly(_authz(kinds: [])), isFalse);
-      expect(isProductionOnly(_authz(owner: true)), isFalse);
-      expect(isProductionOnly(_authz(platform: true)), isFalse);
-      expect(isProductionOnly(Authz.none), isFalse);
-      expect(isProductionOnly(Authz.platformAdmin()), isFalse);
-    });
-
+    test(
+      'any other kind, an owner, a platform admin or nothing known is not',
+      () {
+        expect(
+          isProductionOnly(_authz(kinds: ['production', 'teller'])),
+          isFalse,
+        );
+        expect(isProductionOnly(_authz(kinds: ['teller'])), isFalse);
+        expect(isProductionOnly(_authz(kinds: [])), isFalse);
+        expect(isProductionOnly(_authz(owner: true)), isFalse);
+        expect(isProductionOnly(_authz(platform: true)), isFalse);
+        expect(isProductionOnly(Authz.none), isFalse);
+        expect(isProductionOnly(Authz.platformAdmin()), isFalse);
+      },
+    );
   });
 
   group('firstPartyAppUri (pure)', () {
@@ -66,8 +74,14 @@ void main() {
     });
 
     test('a person with no picked org never gets ?org=', () {
-      expect(firstPartyAppUri(rewardsOrigin, platformOrgId: null).hasQuery, isFalse);
-      expect(firstPartyAppUri(rewardsOrigin, platformOrgId: '').hasQuery, isFalse);
+      expect(
+        firstPartyAppUri(rewardsOrigin, platformOrgId: null).hasQuery,
+        isFalse,
+      );
+      expect(
+        firstPartyAppUri(rewardsOrigin, platformOrgId: '').hasQuery,
+        isFalse,
+      );
     });
 
     test('the path joins with or without a leading slash', () {
@@ -76,8 +90,11 @@ void main() {
         'https://production.madar-pos.cloud/orders',
       );
       expect(
-        firstPartyAppUri(productionOrigin, path: '/orders', platformOrgId: 'o')
-            .toString(),
+        firstPartyAppUri(
+          productionOrigin,
+          path: '/orders',
+          platformOrgId: 'o',
+        ).toString(),
         'https://production.madar-pos.cloud/orders?org=o',
       );
     });
@@ -90,12 +107,21 @@ void main() {
       productionOnly: only,
     );
 
-    test('every page goes to the production-only page, once there it stays', () {
-      for (final p in ['/', '/orders', '/factory/today', '/access/users', '/login']) {
-        expect(r(p), '/production-only', reason: p);
-      }
-      expect(r('/production-only'), isNull);
-    });
+    test(
+      'every page goes to the production-only page, once there it stays',
+      () {
+        for (final p in [
+          '/',
+          '/orders',
+          '/factory/today',
+          '/access/users',
+          '/login',
+        ]) {
+          expect(r(p), '/production-only', reason: p);
+        }
+        expect(r('/production-only'), isNull);
+      },
+    );
 
     test('anyone else cannot sit on that page', () {
       expect(r('/production-only', only: false), '/');
