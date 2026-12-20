@@ -202,22 +202,24 @@ jobs:
           name: linux-appimage-${{ matrix.app }}
           path: app
       # What any desktop already has, and what the AppImage excludelist leaves
-      # to the host on purpose: X, the GL/EGL/GLES driver stack (Mesa), fonts
-      # with fontconfig/freetype/harfbuzz, a session bus. Nothing of the app's
-      # own: those come from inside the AppImage. (xvfb-run, imagemagick: the
-      # check's tools.)
+      # to the host on purpose (glibc, X/xcb, the GL/EGL/GLES driver stack,
+      # fontconfig/freetype/harfbuzz/fribidi, ALSA's libasound, a session bus):
+      # every GNOME, Cinnamon, XFCE, MATE or Plasma desktop has GTK 3 installed,
+      # which brings these, so GTK 3's runtime stands in for "a desktop". The
+      # app's own libraries, GTK included, come from inside the AppImage.
+      # (xvfb-run and imagemagick are the check's tools.)
       - name: A desktop's basics
         run: |
           if command -v apt-get >/dev/null; then
             export DEBIAN_FRONTEND=noninteractive
-            pkgs="xvfb xauth dbus dbus-x11 libgl1 libegl1 libgles2 libgl1-mesa-dri libharfbuzz0b fontconfig fonts-dejavu-core imagemagick procps"
+            pkgs="libgtk-3-bin libgles2 libegl1 libgl1-mesa-dri libasound2-plugins fonts-dejavu-core dbus dbus-x11 xvfb xauth imagemagick procps"
             # A Debian mirror can serve an index ahead of its pool: retry.
             for i in 1 2 3; do apt-get update && apt-get install -y --no-install-recommends $pkgs && break; sleep 20; done
-            dpkg -s xvfb imagemagick >/dev/null
+            dpkg -s xvfb imagemagick libgtk-3-bin >/dev/null
           elif command -v dnf >/dev/null; then
-            dnf install -y xorg-x11-server-Xvfb xorg-x11-xauth util-linux dbus-daemon dbus-tools mesa-dri-drivers mesa-libEGL mesa-libGL libglvnd-gles harfbuzz fontconfig dejavu-sans-fonts ImageMagick procps-ng which
+            dnf install -y gtk3 libglvnd-gles mesa-dri-drivers mesa-libEGL alsa-lib dejavu-sans-fonts dbus-daemon dbus-tools xorg-x11-server-Xvfb xorg-x11-xauth util-linux ImageMagick procps-ng which
           elif command -v pacman >/dev/null; then
-            pacman -Syu --noconfirm xorg-server-xvfb xorg-xauth dbus mesa harfbuzz fontconfig ttf-dejavu imagemagick procps-ng which
+            pacman -Syu --noconfirm gtk3 mesa alsa-lib ttf-dejavu dbus xorg-server-xvfb xorg-xauth imagemagick procps-ng which
           fi
       - name: --version
         run: |
