@@ -5462,6 +5462,8 @@
  "bookings.blackoutsHint": "لا فترات أونلاين في هذه الأيام. يمكن للمضيف الحجز يدويًا.",
  "bookings.errPhoneRequired": "أدخل رقم هاتف الضيف",
  "loyalty.subtitle": "نقاط أو أختام، والمكافآت التي تشتريها، والكود الذي يسجّل العملاء.",
+ "loyalty.openRewards": "فتح مكافآت من مدار",
+ "loyalty.openRewardsHint": "مصمم البطاقة والرسائل إلى الأعضاء في «مكافآت من مدار».",
  "loyalty.tabProgram": "البرنامج",
  "loyalty.tabRewards": "المكافآت",
  "loyalty.tabMembers": "الأعضاء",

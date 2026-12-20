@@ -5364,6 +5364,8 @@
  "bookings.blackoutsHint": "No online slots on these days. Hosts can still book by hand.",
  "bookings.errPhoneRequired": "Enter the guest's phone number",
  "loyalty.subtitle": "Points or stamps, the rewards they buy, and the code that signs people up.",
+ "loyalty.openRewards": "Open Rewards by Madar",
+ "loyalty.openRewardsHint": "The card designer and messages to members are in Rewards by Madar.",
  "loyalty.tabProgram": "Program",
  "loyalty.tabRewards": "Rewards",
  "loyalty.tabMembers": "Members",
