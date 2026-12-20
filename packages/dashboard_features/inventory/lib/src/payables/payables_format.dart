@@ -122,7 +122,7 @@ class RefCell extends StatelessWidget {
   final String value;
 
   @override
-  Widget build(BuildContext context) => Text(
+  Widget build(BuildContext context) => MadarClippedText(
     value,
     maxLines: 1,
     overflow: TextOverflow.ellipsis,
