@@ -406,8 +406,7 @@ jobs:
 
   # ── Linux AppImage ─────────────────────────────────────────────────────────
   # One AppImage for every mainstream x86-64 distro (linux-appimage.yml). Like
-  # iOS it never blocks the release: attached only when the whole workflow
-  # (build and every distro start) passed.
+  # iOS it never blocks the release: attached only when that workflow passed.
   build-linux:
     name: Linux AppImage
     uses: ./.github/workflows/linux-appimage.yml
@@ -589,11 +588,9 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           path: artifacts
-      # The Linux AppImage goes out only when it built AND started on every
-      # distro (linux-appimage.yml); its distro screenshots never do.
-      - name: Keep the Linux AppImage only when every distro check passed
+      # The Linux AppImage goes out only when linux-appimage.yml passed.
+      - name: Keep the Linux AppImage only when its build passed
         run: |
-          rm -rf artifacts/linux-shot-*
           if [ "${{ needs.build-linux.result }}" != success ]; then
             echo "::warning::Linux AppImage not published (linux-appimage: ${{ needs.build-linux.result }})."
             rm -rf artifacts/linux-appimage-*

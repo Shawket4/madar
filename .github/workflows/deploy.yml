@@ -448,10 +448,9 @@ jobs:
           path: MadarPOS-Windows.zip
 
   # ── Linux AppImage ─────────────────────────────────────────────────────────
-  # One AppImage for every mainstream x86-64 distro, built on Ubuntu 20.04 and
-  # started on Ubuntu, Debian, Fedora and Arch before it is published
+  # One AppImage for every mainstream x86-64 distro, built on Ubuntu 20.04
   # (linux-appimage.yml). Like iOS it never blocks the release: the release
-  # job attaches it only when that whole workflow passed.
+  # job attaches it only when that workflow passed.
   build-linux:
     name: Linux AppImage
     if: github.event_name != 'workflow_dispatch' || inputs.windows_release_tag == ''
@@ -773,11 +772,9 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           path: artifacts
-      # The Linux AppImage goes out only when it built AND started on every
-      # distro (linux-appimage.yml); its distro screenshots never do.
-      - name: Keep the Linux AppImage only when every distro check passed
+      # The Linux AppImage goes out only when linux-appimage.yml passed.
+      - name: Keep the Linux AppImage only when its build passed
         run: |
-          rm -rf artifacts/linux-shot-*
           if [ "${{ needs.build-linux.result }}" != success ]; then
             echo "::warning::Linux AppImage not published (linux-appimage: ${{ needs.build-linux.result }})."
             rm -rf artifacts/linux-appimage-*
