@@ -728,7 +728,10 @@ pub(crate) fn capabilities(app_version: Option<&str>, upgrade_capable: bool) -> 
     if upgrade_capable {
         caps.push(UPGRADE_CAPABILITY);
     }
-    if app_version.map(str::trim).is_some_and(|v| v.starts_with("dashboard/")) {
+    if app_version
+        .map(str::trim)
+        .is_some_and(|v| v.starts_with("dashboard/"))
+    {
         caps.push(ROLE_KIND_PRODUCTION_CAPABILITY);
     }
     (!caps.is_empty()).then(|| caps.join(","))
@@ -1443,15 +1446,28 @@ mod tests {
     #[test]
     fn capabilities_header_names_only_what_the_build_understands() {
         // Only the dashboard declares the Production kind.
-        assert_eq!(capabilities(Some("dashboard/0.23.0"), false).as_deref(), Some("role-kind-production"));
+        assert_eq!(
+            capabilities(Some("dashboard/0.23.0"), false).as_deref(),
+            Some("role-kind-production")
+        );
         assert_eq!(
             capabilities(Some("dashboard/0.23.0"), true).as_deref(),
             Some("upgrade-required,role-kind-production")
         );
         // A till (bare or `pos/`), the kitchen and the staff app never do.
-        for v in [None, Some("0.27.0"), Some("pos/0.27.0"), Some("kds/0.1.6"), Some("staff/0.4.0")] {
+        for v in [
+            None,
+            Some("0.27.0"),
+            Some("pos/0.27.0"),
+            Some("kds/0.1.6"),
+            Some("staff/0.4.0"),
+        ] {
             assert_eq!(capabilities(v, false), None, "{v:?}");
-            assert_eq!(capabilities(v, true).as_deref(), Some("upgrade-required"), "{v:?}");
+            assert_eq!(
+                capabilities(v, true).as_deref(),
+                Some("upgrade-required"),
+                "{v:?}"
+            );
         }
     }
 
