@@ -500,14 +500,14 @@ class _EntryCell extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
+        MadarClippedText(
           title,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: DashType.bodyMedium.copyWith(color: c.textPrimary),
         ),
         if (sub.isNotEmpty)
-          Text(
+          MadarClippedText(
             sub,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
