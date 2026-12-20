@@ -11,8 +11,8 @@ class SignInScreen extends StatelessWidget {
   const SignInScreen({super.key});
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: context.madarColors.bg,
+  Widget build(BuildContext context) => MadarPageScaffold(
+    safeTop: false,
     body: MadarBrandSplit(
       brand: MadarBrandPanel(
         headline: context.tr('app'),
