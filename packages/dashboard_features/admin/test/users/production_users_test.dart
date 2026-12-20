@@ -110,6 +110,7 @@ void main() {
     expect(body['pin'], isNull);
     expect(body['email'], 'rasha@sabah.test');
     expect(body['branch_ids'], [_factoryId]);
+    await h.expectToast('User created');
   });
 
   testWidgets('the Users list labels a Production person', (tester) async {
@@ -144,19 +145,23 @@ void main() {
       of: find.byKey(const ValueKey('access-roles')),
       matching: find.text(text),
     );
+    // The role just ticked is the last row: its boxes are the last of each.
     bool ticked(String label) => tester
         .widget<DashCheckChip>(
-          find.ancestor(
-            of: inRoles(label),
-            matching: find.byType(DashCheckChip),
-          ),
+          find
+              .ancestor(
+                of: inRoles(label).last,
+                matching: find.byType(DashCheckChip),
+              )
+              .first,
         )
         .value;
     await h.tap(inRoles('Production'));
     expect(ticked('Factory'), isTrue);
     expect(ticked('Zamalek'), isFalse);
     expect(ticked('All branches'), isFalse);
-    await h.tap(inRoles('All branches'));
-    expect(inRoles('Factory'), findsNothing);
+    final factoryBoxes = inRoles('Factory').evaluate().length;
+    await h.tap(inRoles('All branches').last);
+    expect(inRoles('Factory').evaluate().length, factoryBoxes - 1);
   });
 }
