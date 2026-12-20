@@ -286,7 +286,7 @@ class FigureTable extends StatelessWidget {
               start: indent ? Space.lg : 0,
               end: Space.sm,
             ),
-            child: Text(
+            child: MadarClippedText(
               cell.text,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
@@ -353,7 +353,7 @@ class FigureTable extends StatelessWidget {
                 alignment: i == 0
                     ? AlignmentDirectional.centerStart
                     : AlignmentDirectional.centerEnd,
-                child: Text(
+                child: MadarClippedText(
                   h,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,

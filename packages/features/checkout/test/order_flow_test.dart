@@ -292,11 +292,13 @@ Future<void> _shootSheet(
   final boundary =
       tester.renderObject(find.byKey(const ValueKey('shot')))
           as RenderRepaintBoundary;
+  // Screenshots only when asked for (MADAR_SHOTS_DIR): CI has no such folder.
+  final shots = Platform.environment['MADAR_SHOTS_DIR'];
+  if (shots == null || shots.isEmpty) return;
   await tester.runAsync(() async {
     final image = await boundary.toImage(pixelRatio: 2);
     final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-    final dir = Directory('/home/apex/work/shots/release-d')
-      ..createSync(recursive: true);
+    final dir = Directory(shots)..createSync(recursive: true);
     File(
       '${dir.path}/handover-$name.png',
     ).writeAsBytesSync(bytes!.buffer.asUint8List());

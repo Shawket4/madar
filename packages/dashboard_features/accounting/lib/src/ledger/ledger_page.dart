@@ -386,7 +386,7 @@ class _LedgerTable extends StatelessWidget {
               id: 'what',
               label: t.a('accounting.journal.col.entry', 'Entry'),
               text: (r) => r.line?.memo ?? '',
-              cell: (context, r) => Text(
+              cell: (context, r) => MadarClippedText(
                 [
                   if (r.line?.label != null) r.line!.label!,
                   if (r.line?.memo != null) r.line!.memo!,
