@@ -93,6 +93,21 @@ class Authz {
   Set<String> get held => Set.unmodifiable(_held);
 }
 
+/// The address of Production by Madar, the separate web app for the factory
+/// team (C7); the dashboard only links to it.
+const String productionAppUrl = 'https://production.madar-pos.cloud';
+
+/// A person whose ONLY role kind is Production (C8): not an owner, not a
+/// platform admin, at least one kind and every one `production`. Such a
+/// person has no page in this dashboard; they are sent to Production by
+/// Madar. Needs the answer to `/authz/me` sent with the capability header
+/// (the core does that); with nothing known yet it is false.
+bool isProductionOnly(Authz a) =>
+    !a.owner &&
+    !a.platform &&
+    a.roleKinds.isNotEmpty &&
+    a.roleKinds.every((k) => k == RoleKind.production);
+
 /// What a role kind held by default, for a backend that predates
 /// `/authz/me` (`defaultsFor`).
 MyAuthz? defaultsFor(String? role, [String userId = '']) {

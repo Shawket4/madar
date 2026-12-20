@@ -24,6 +24,9 @@ abstract final class SeedIds {
     zamalek,
   ];
 
+  /// The Factory location (kind factory) the factory area's mock seeds.
+  static final String factory = mockUuid('fac:branch:factory');
+
   static final String dokki = mockUuid('branch:nakhla-dokki');
   static final String nasrCity = mockUuid('branch:nakhla-nasr-city');
 

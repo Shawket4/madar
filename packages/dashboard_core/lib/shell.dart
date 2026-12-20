@@ -17,6 +17,7 @@ export 'src/shell/leave_guard.dart';
 export 'src/shell/offline_banner.dart';
 export 'src/shell/pages.dart';
 export 'src/shell/prefetch.dart';
+export 'src/shell/production_only.dart';
 export 'src/shell/router.dart';
 export 'src/shell/session_guard.dart';
 export 'src/shell/shell_nav.dart';
