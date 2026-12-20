@@ -87,7 +87,7 @@ const Map<String, (String, String)> words = {
   'nav.starting': ('Finding where you are', 'بنحدد مكانك'),
   'nav.min': ('{n} min', '{n} د'),
   'nav.arrive_at': ('Arrive {time}', 'الوصول {time}'),
-  'nav.straight': ('Straight line, not the road', 'خط مستقيم، مش الطريق'),
+  'nav.finding': ('Finding the road', 'بندور على الطريق'),
   'nav.recentre': ('Follow me', 'تابع مكاني'),
   'nav.arrived': ('You have arrived', 'وصلت'),
   'nav.back_to_order': ('Back to the order', 'رجوع للطلب'),

@@ -23,30 +23,15 @@ typedef MapView =
 /// screen shows one (the iOS SDK crashes when a map is made without a key).
 final mapViewProvider = Provider<MapView?>((_) => null);
 
-/// What Google's web services want with each question, when the phone's side
-/// says a key was built in.
-Future<Map<String, String>?> loadMapKey() async {
+/// Whether a Google Maps key was built in.
+Future<bool> hasMapKey() async {
   try {
-    return await const MethodChannel(
-      'tayar/maps',
-    ).invokeMapMethod<String, String>('key');
+    return await const MethodChannel('tayar/maps').invokeMethod<bool>('map') ??
+        false;
   } on PlatformException {
-    return null;
+    return false;
   } on MissingPluginException {
-    return null;
-  }
-}
-
-/// The free route service's key, when the build has one.
-Future<String?> loadRoutesKey() async {
-  try {
-    return await const MethodChannel(
-      'tayar/maps',
-    ).invokeMethod<String>('routes');
-  } on PlatformException {
-    return null;
-  } on MissingPluginException {
-    return null;
+    return false;
   }
 }
 
@@ -119,7 +104,6 @@ class _StopsMapState extends ConsumerState<_StopsMap> {
             ratio: ratio,
           ));
     final line = widget.way?.line ?? const <LatLng>[];
-    final road = widget.way?.onRoad ?? false;
     return LayoutBuilder(
       builder: (_, box) {
         _size = box.biggest;
@@ -142,28 +126,24 @@ class _StopsMapState extends ConsumerState<_StopsMap> {
           polylines: {
             if (line.length > 1) ...[
               // A paper edge keeps the line clear of the streets under it.
-              if (road)
-                Polyline(
-                  polylineId: const PolylineId('edge'),
-                  points: line,
-                  color: c.surface,
-                  width: _px(9),
-                  jointType: JointType.round,
-                  startCap: Cap.roundCap,
-                  endCap: Cap.roundCap,
-                ),
+              Polyline(
+                polylineId: const PolylineId('edge'),
+                points: line,
+                color: c.surface,
+                width: _px(9),
+                jointType: JointType.round,
+                startCap: Cap.roundCap,
+                endCap: Cap.roundCap,
+              ),
               Polyline(
                 polylineId: const PolylineId('way'),
                 points: line,
                 color: c.accent,
-                width: _px(road ? 5 : 3),
+                width: _px(5),
                 zIndex: 1,
                 jointType: JointType.round,
                 startCap: Cap.roundCap,
                 endCap: Cap.roundCap,
-                patterns: road
-                    ? const []
-                    : [PatternItem.dash(14), PatternItem.gap(10)],
               ),
             ],
           },

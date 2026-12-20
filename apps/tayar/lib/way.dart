@@ -50,8 +50,8 @@ final roadsProvider = Provider<Roads>(
       (_, _) async => null,
 );
 
-/// Who to thank for the road, when the service asks for its name on screen.
-final roadsCreditProvider = Provider<String?>((_) => null);
+/// On screen with every road: OSRM and OpenStreetMap both ask for it.
+const roadCredit = 'OSRM · © OpenStreetMap · openstreetmap.org/fixthemap';
 
 /// A road as the service drew it, with the time it takes end to end.
 class Road {
@@ -118,7 +118,7 @@ LatLng _nearest(LatLng p, LatLng a, LatLng b) {
   );
 }
 
-/// Google's packed line (the Encoded Polyline Algorithm).
+/// OSRM's packed line (Google's Encoded Polyline Algorithm).
 List<LatLng> unpackLine(String packed) {
   final points = <LatLng>[];
   var i = 0;
@@ -144,7 +144,7 @@ List<LatLng> unpackLine(String packed) {
   return points;
 }
 
-typedef WayLeft = ({double meters, Duration? time});
+typedef WayLeft = ({double meters, Duration time});
 
 /// The rider, the line ahead of them, and what is left of it.
 class Way {
@@ -153,17 +153,18 @@ class Way {
     this.rider,
     this.line = const [],
     this.left,
-    this.onRoad = false,
     this.arrived = false,
   });
 
   final WayProblem? problem;
   final Fix? rider;
-  final List<LatLng> line;
-  final WayLeft? left;
 
-  /// False while [line] is only straight to the stop.
-  final bool onRoad;
+  /// The road ahead. Always a real road: empty until the first one comes, and
+  /// the old one while another is being found.
+  final List<LatLng> line;
+
+  /// Null until a road comes, and once one was refused.
+  final WayLeft? left;
   final bool arrived;
 }
 
@@ -178,8 +179,8 @@ class WayNotifier extends Notifier<Way> {
 
   static const firstFix = Duration(seconds: 20);
 
-  /// Questions are counted or billed, so they are kept apart.
-  static const askAgain = Duration(seconds: 20);
+  /// The server is shared, so questions are kept apart.
+  static const askAgain = Duration(seconds: 5);
 
   /// Closer than this the rider is drawn on the road itself.
   static const _onRoad = 40.0;
@@ -242,8 +243,8 @@ class WayNotifier extends Notifier<Way> {
       if (!arrived) unawaited(_ask(fix));
       state = Way(
         rider: fix,
-        line: [fix.at, to],
-        left: (meters: direct, time: null),
+        line: state.line,
+        left: state.left,
         arrived: arrived,
       );
       return;
@@ -252,12 +253,11 @@ class WayNotifier extends Notifier<Way> {
     final meters = _length(road.ahead);
     state = Way(
       rider: near ? (at: road.at, bearing: road.bearing) : fix,
-      line: [if (!near) fix.at, ...road.ahead],
+      line: road.ahead,
       left: (
         meters: meters,
         time: _road!.time * (meters / math.max(_road!.meters, 1)),
       ),
-      onRoad: true,
       arrived: arrived,
     );
   }
@@ -270,7 +270,11 @@ class WayNotifier extends Notifier<Way> {
     _asked = now;
     final road = await ref.read(roadsProvider)(fix.at, to);
     _asking = false;
-    if (!ref.mounted || road == null) return;
+    if (!ref.mounted) return;
+    if (road == null) {
+      state = Way(rider: state.rider, line: state.line, arrived: state.arrived);
+      return;
+    }
     _road = road;
     if (state.rider case final rider?) _moved(rider);
   }
@@ -320,87 +324,32 @@ class PhoneWhereabouts implements Whereabouts {
   }
 }
 
-/// openrouteservice by HeiGIT: free, 2,000 roads a day, no card. Only for
-/// invented orders: its terms forbid sending personal data, and a real
-/// customer's door is that.
-class FreeRoads {
-  FreeRoads(this.key);
+/// Where roads are asked for. Until Madar's backend asks in the app's place it
+/// is OSRM's public demo server: light testing on invented orders only, at most
+/// one question a second, and it logs what it is asked. Another server:
+/// `--dart-define=TAYAR_OSRM=http://localhost:5000`.
+const _osrm = String.fromEnvironment(
+  'TAYAR_OSRM',
+  defaultValue: 'https://router.project-osrm.org',
+);
 
-  final String key;
-
-  static const credit =
-      '© openrouteservice by HeiGIT | Data from OpenStreetMap';
-
-  static final _url = Uri.https(
-    'api.heigit.org',
-    '/openrouteservice/v2/directions/driving-car',
-  );
-
-  Future<Road?> call(LatLng from, LatLng to) => _ask(
-    _url,
-    {'Authorization': key},
-    {
-      'coordinates': [
-        for (final p in [from, to]) [p.longitude, p.latitude],
-      ],
-      'instructions': false,
-    },
-    freeRoadFrom,
-  );
-}
-
-/// Google's Routes API, asked with the app's own key. [headers] carry the key
-/// and the app's identity, which a key locked to this app needs.
-class GoogleRoads {
-  GoogleRoads(this.headers);
-
-  final Map<String, String> headers;
-
-  static final _url = Uri.https(
-    'routes.googleapis.com',
-    '/directions/v2:computeRoutes',
-  );
-
-  Future<Road?> call(LatLng from, LatLng to) {
-    Map<String, Object> point(LatLng p) => {
-      'location': {
-        'latLng': {'latitude': p.latitude, 'longitude': p.longitude},
-      },
-    };
-    // Plain driving without traffic is the cheapest kind of request.
-    return _ask(
-      _url,
-      {
-        ...headers,
-        'X-Goog-FieldMask': 'routes.duration,routes.polyline.encodedPolyline',
-      },
-      {
-        'origin': point(from),
-        'destination': point(to),
-        'travelMode': 'DRIVE',
-        'routingPreference': 'TRAFFIC_UNAWARE',
-      },
-      roadFrom,
-    );
-  }
-}
-
-/// Null for any refusal: the straight line stands in.
-Future<Road?> _ask(
-  Uri url,
-  Map<String, String> headers,
-  Map<String, Object> question,
-  Road? Function(String body) read,
-) async {
-  final http = HttpClient()..connectionTimeout = const Duration(seconds: 10);
+/// OSRM's road by car, without traffic. Null for any refusal.
+Future<Road?> osrmRoad(LatLng from, LatLng to) async {
+  String point(LatLng p) =>
+      '${p.longitude.toStringAsFixed(6)},${p.latitude.toStringAsFixed(6)}';
+  final http = HttpClient()
+    ..connectionTimeout = const Duration(seconds: 10)
+    // The demo server turns away apps that do not name themselves.
+    ..userAgent = 'rider-app/0.1';
   try {
-    final request = await http.postUrl(url);
-    headers.forEach(request.headers.set);
-    request.headers.contentType = ContentType.json;
-    request.write(jsonEncode(question));
+    final request = await http.getUrl(
+      Uri.parse(
+        '$_osrm/route/v1/driving/${point(from)};${point(to)}?overview=full',
+      ),
+    );
     final reply = await request.close().timeout(const Duration(seconds: 15));
     final body = await utf8.decodeStream(reply);
-    if (reply.statusCode == HttpStatus.ok) return read(body);
+    if (reply.statusCode == HttpStatus.ok) return roadFrom(body);
     debugPrint('roads: no road (${reply.statusCode})');
   } on Exception catch (e) {
     debugPrint('roads: no road (${e.runtimeType})');
@@ -410,36 +359,18 @@ Future<Road?> _ask(
   return null;
 }
 
-/// The first road in openrouteservice's reply, if it holds one.
-Road? freeRoadFrom(String body) => switch (jsonDecode(body)) {
-  {
+/// The first road in OSRM's reply, if it holds one.
+Road? roadFrom(String body) {
+  if (jsonDecode(body) case {
     'routes': [
-      {'summary': {'duration': final num time}, 'geometry': final String line},
+      {'duration': final num seconds, 'geometry': final String line},
       ...,
     ],
-  } =>
-    _road(line, time),
-  _ => null,
-};
-
-/// The first road in the Routes API's reply, if it holds one.
-Road? roadFrom(String body) => switch (jsonDecode(body)) {
-  {
-    'routes': [
-      {
-        'duration': final String time,
-        'polyline': {'encodedPolyline': final String line},
-      },
-      ...,
-    ],
-  } =>
-    _road(line, num.tryParse(time.replaceAll('s', ''))),
-  _ => null,
-};
-
-Road? _road(String line, num? seconds) {
-  final points = unpackLine(line);
-  return points.length < 2 || seconds == null
-      ? null
-      : Road(points, Duration(seconds: seconds.round()));
+  }) {
+    final points = unpackLine(line);
+    if (points.length > 1) {
+      return Road(points, Duration(seconds: seconds.round()));
+    }
+  }
+  return null;
 }

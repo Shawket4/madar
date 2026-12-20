@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart' show LatLng;
 import 'package:tayar/way.dart';
@@ -29,7 +31,7 @@ void main() {
     return a;
   }
 
-  test('Google’s packed line opens to its points', () {
+  test('the packed line opens to its points', () {
     // The example in Google's own description of the format.
     final points = unpackLine(r'_p~iF~ps|U_ulLnnqC_mqNvxq`@');
     expect(points, const [
@@ -41,17 +43,12 @@ void main() {
 
   test('a reply gives its road; an empty one gives none', () {
     final road = roadFrom(
-      r'{"routes":[{"duration":"421s","polyline":{"encodedPolyline":"_p~iF~ps|U_ulLnnqC"}}]}',
+      r'{"code":"Ok","routes":[{"geometry":"_p~iF~ps|U_ulLnnqC","duration":421.4,"distance":9.5}]}',
     )!;
     expect(road.time, const Duration(seconds: 421));
     expect(road.points, hasLength(2));
+    expect(roadFrom('{"code":"NoRoute","routes":[]}'), isNull);
     expect(roadFrom('{}'), isNull);
-    final free = freeRoadFrom(
-      r'{"routes":[{"summary":{"distance":9.5,"duration":421.4},"geometry":"_p~iF~ps|U_ulLnnqC"}]}',
-    )!;
-    expect(free.time, road.time);
-    expect(free.points, road.points);
-    expect(freeRoadFrom('{"error":"Access denied"}'), isNull);
   });
 
   for (final lang in ['en', 'ar']) {
@@ -72,10 +69,9 @@ void main() {
 
       rider.at(30.0561, 31.2205);
       await a.frames();
-      expect(a.way!.onRoad, isTrue);
       expect(a.way!.line, _road.points);
       expect(find.textContaining('4'), findsWidgets);
-      expect(find.text(FreeRoads.credit), findsOneWidget);
+      expect(find.text(roadCredit), findsOneWidget);
       await a.shot('way-1-$lang-start');
 
       // Ten metres off the middle of the street is still on it.
@@ -119,20 +115,48 @@ void main() {
       await a.frames(2);
     }
     expect(asked, hasLength(2));
-    expect(a.way!.onRoad, isTrue);
+    expect(a.way!.line, hasLength(2));
+    expect(a.way!.left, isNotNull);
     await a.finish();
   });
 
-  testWidgets('without a road the line is straight, and says so', (t) async {
+  testWidgets('the old road stays until the new one comes', (t) async {
+    final rider = FakeRider();
+    final next = Completer<Road?>();
+    var asked = 0;
+    final a = await toDirections(
+      t,
+      rider,
+      roads: (_, _) async => ++asked == 1 ? _road : next.future,
+    );
+    rider.at(30.0561, 31.2205);
+    await a.frames();
+    final old = a.way!;
+    await t.pump(WayNotifier.askAgain);
+    rider.at(30.0580, 31.2230);
+    await a.frames();
+    expect(asked, 2);
+    expect(a.way!.rider!.at, const LatLng(30.0580, 31.2230));
+    expect(a.way!.line, old.line);
+    expect(a.way!.left, old.left);
+
+    // None came: still the old road, but its minutes no longer hold.
+    next.complete(null);
+    await a.frames();
+    expect(a.way!.line, old.line);
+    expect(a.say('nav.finding'), findsOneWidget);
+    await a.finish();
+  });
+
+  testWidgets('without a road there is no line, and it says so', (t) async {
     final rider = FakeRider();
     final a = await toDirections(t, rider, lang: 'ar');
     rider.at(30.0561, 31.2205);
     await a.frames();
-    expect(a.way!.onRoad, isFalse);
-    expect(a.way!.line, hasLength(2));
-    expect(a.say('nav.straight'), findsOneWidget);
-    expect(find.text(FreeRoads.credit), findsNothing);
-    await a.shot('way-3-straight');
+    expect(a.way!.line, isEmpty);
+    expect(a.say('nav.finding'), findsOneWidget);
+    expect(find.text(roadCredit), findsNothing);
+    await a.shot('way-3-no-road');
     await a.finish();
   });
 

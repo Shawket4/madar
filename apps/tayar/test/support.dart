@@ -117,7 +117,6 @@ class Walk {
               }),
             whereaboutsProvider.overrideWithValue(rider ?? FakeRider()),
             if (roads != null) roadsProvider.overrideWithValue(roads!),
-            roadsCreditProvider.overrideWithValue(FreeRoads.credit),
             localeProvider.overrideWith(() => LocaleNotifier(lang)),
             themeProvider.overrideWith(() => ThemeNotifier(theme)),
             linkOpenerProvider.overrideWithValue((uri) async {

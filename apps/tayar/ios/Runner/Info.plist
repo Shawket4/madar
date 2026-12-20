@@ -18,8 +18,6 @@
 	<string>Tayar uses your location to show you on the way to the branch and the customer. طيار بيستخدم موقعك عشان يوريك الطريق للفرع وللعميل.</string>
 	<key>MapsApiKey</key>
 	<string>$(TAYAR_MAPS_KEY_IOS)</string>
-	<key>RoutesApiKey</key>
-	<string>$(TAYAR_ROUTES_KEY)</string>
 	<key>CFBundleLocalizations</key>
 	<array>
 		<string>ar</string>

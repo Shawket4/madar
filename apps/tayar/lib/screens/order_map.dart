@@ -213,9 +213,6 @@ class _Left extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final left = way.left;
-    final credit = way.onRoad ? ref.watch(roadsCreditProvider) : null;
-    final km = left == null ? '' : distance(context, left.meters.round());
-    final time = left?.time;
     String? more;
     final String say;
     if (way.problem case final problem?) {
@@ -223,18 +220,16 @@ class _Left extends ConsumerWidget {
     } else if (way.arrived) {
       say = context.tr('nav.arrived');
     } else if (left == null) {
-      say = context.tr('nav.starting');
-    } else if (time == null) {
-      say = km;
-      more = context.tr('nav.straight');
+      say = context.tr(way.rider == null ? 'nav.starting' : 'nav.finding');
     } else {
+      final (:meters, :time) = left;
       final at = ref.read(backendProvider).now().add(time);
       final clock = MadarFormat.clock(at.hour, at.minute, locale: context.lang);
       say = context.tr('nav.min', {
         'n': MadarFormat.ltr('${(time.inSeconds / 60).ceil().clamp(1, 999)}'),
       });
       more =
-          '$km · '
+          '${distance(context, meters.round())} · '
           '${context.tr('nav.arrive_at', {'time': MadarFormat.isolate(clock)})}';
     }
     return Semantics(
@@ -250,11 +245,11 @@ class _Left extends ConsumerWidget {
                 color: context.madarColors.textSecondary,
               ),
             ),
-          if (credit != null)
+          if (way.line.isNotEmpty)
             Padding(
               padding: const EdgeInsetsDirectional.only(top: Space.xs),
               child: Text(
-                credit,
+                roadCredit,
                 textDirection: TextDirection.ltr,
                 style: MadarType.labelSm.copyWith(
                   color: context.madarColors.textMuted,

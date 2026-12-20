@@ -37,8 +37,6 @@ android {
         versionName = flutter.versionName
         manifestPlaceholders["mapsApiKey"] =
             mapsKeys.getProperty("TAYAR_MAPS_KEY_ANDROID", "").trim()
-        manifestPlaceholders["routesApiKey"] =
-            mapsKeys.getProperty("TAYAR_ROUTES_KEY", "").trim()
     }
 
     buildTypes {

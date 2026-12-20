@@ -32,23 +32,25 @@ voice; "Open Google Maps" under the map hands over to Google's app for that.
 
 1. `cp maps.example.xcconfig maps.xcconfig` and put the keys in. The file is
    git-ignored; this repository is public, so a key is never committed.
-2. In Google Cloud, enable the **Maps SDK** for each platform and the
-   **Routes API**, and allow both on the key. Lock each key to `com.madar.tayar`
-   (and, on Android, the signing certificate).
+2. In Google Cloud, enable the **Maps SDK** for each platform and allow it on
+   the key. Lock each key to `com.madar.tayar` (and, on Android, the signing
+   certificate).
 
-3. `TAYAR_ROUTES_KEY` is a free openrouteservice key (account.heigit.org, no
-   card, 2,000 roads a day). With it the road comes from there and not from
-   Google. **For the mock data only:** its terms forbid sending personal data,
-   so it must go before real orders come in. Its credit line has to stay.
+Without a key there is no map, and Directions opens Google Maps instead.
 
-Without a key there is no map, and Directions opens Google Maps instead. When
-Google gives no road (no signal, Routes API off) the line is dashed and
-straight, and the screen says so.
+The road comes from **OSRM**, which needs no key. For now the app asks OSRM's
+public demo server. That is for light testing **on the mock data only**: one
+question a second, no guarantees, it logs the points it is sent, and its credit
+line has to stay. Before real orders the app must ask Madar's backend, which
+already has an OSRM server of its own. To try another server:
 
-One road is asked for when the map opens, and another only when the rider goes
-more than 70 m off it, at most every 20 s. From Google they are the
-cheapest kind ("Compute Routes Essentials": driving, no traffic). Once there is a backend, it should ask
-Google in the app's place, so the key leaves the phone.
+    flutter run --dart-define=TAYAR_OSRM=http://localhost:5000
+
+OSRM plans for cars and knows nothing of live traffic. One road is asked for
+when the map opens, and another when the rider goes more than 70 m off it, at
+most every 5 s. No straight line is ever drawn: the old road stays until the new
+one comes. With no road at all (no signal, server down) there is no line, and
+the screen says it is still finding one.
 
 ### Keys for the rest of the team
 
@@ -60,7 +62,6 @@ teammate cannot copy a key from there. Each person needs their own
 |---|---|
 | `TAYAR_MAPS_KEY_IOS` | From the owner, through a password manager |
 | `TAYAR_MAPS_KEY_ANDROID` | The same, after the owner adds that person's SHA-1 to the key |
-| `TAYAR_ROUTES_KEY` | Their own free key: one account per person is allowed |
 
 The SHA-1 of a computer's debug builds (each computer has its own):
 
@@ -74,11 +75,6 @@ does yet:
       env:
         IOS: ${{ secrets.TAYAR_MAPS_KEY_IOS }}
         ANDROID: ${{ secrets.TAYAR_MAPS_KEY_ANDROID }}
-        ROUTES: ${{ secrets.TAYAR_ROUTES_KEY }}
       run: |
-        printf 'TAYAR_MAPS_KEY_IOS = %s\nTAYAR_MAPS_KEY_ANDROID = %s\nTAYAR_ROUTES_KEY = %s\n' \
-          "$IOS" "$ANDROID" "$ROUTES" > maps.xcconfig
-
-A built app carries its keys inside, and anyone can download what a public
-repository's workflow uploads. So never upload a Tayar build as an artifact or a
-release while `TAYAR_ROUTES_KEY` is in it: that key cannot be locked to the app.
+        printf 'TAYAR_MAPS_KEY_IOS = %s\nTAYAR_MAPS_KEY_ANDROID = %s\n' \
+          "$IOS" "$ANDROID" > maps.xcconfig

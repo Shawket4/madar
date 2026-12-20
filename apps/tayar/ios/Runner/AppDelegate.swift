@@ -25,18 +25,8 @@ import UIKit
       binaryMessenger: engineBridge.applicationRegistrar.messenger()
     ).setMethodCallHandler { call, result in
       switch call.method {
-      case "key":
-        // A key locked to this app wants its bundle id beside it.
-        result(
-          Self.mapsKey.isEmpty
-            ? nil
-            : [
-              "X-Goog-Api-Key": Self.mapsKey,
-              "X-Ios-Bundle-Identifier": Bundle.main.bundleIdentifier ?? "",
-            ])
-      case "routes":
-        let key = Bundle.main.object(forInfoDictionaryKey: "RoutesApiKey") as? String ?? ""
-        result(key.isEmpty ? nil : key)
+      case "map":
+        result(!Self.mapsKey.isEmpty)
       case "awake":
         UIApplication.shared.isIdleTimerDisabled = call.arguments as? Bool ?? false
         result(nil)

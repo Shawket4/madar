@@ -23,22 +23,14 @@ Future<void> main() async {
     onSignedIn: ({required signedIn}) =>
         unawaited(prefs.setBool(_signedInKey, signedIn)),
   );
-  final mapKey = await loadMapKey();
-  final routesKey = await loadRoutesKey();
+  final hasMap = await hasMapKey();
   runApp(
     ProviderScope(
       overrides: [
         backendProvider.overrideWithValue(backend),
-        if (mapKey != null) ...[
+        if (hasMap) ...[
           mapViewProvider.overrideWithValue(googleMap),
-          // The free service while Google's is not open to this project.
-          roadsProvider.overrideWithValue(
-            routesKey == null
-                ? GoogleRoads(mapKey).call
-                : FreeRoads(routesKey).call,
-          ),
-          if (routesKey != null)
-            roadsCreditProvider.overrideWithValue(FreeRoads.credit),
+          roadsProvider.overrideWithValue(osrmRoad),
         ],
         localeProvider.overrideWith(
           () => LocaleNotifier(prefs.getString(_localeKey) ?? 'ar'),
