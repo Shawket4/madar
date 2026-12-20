@@ -1,7 +1,8 @@
 name: Kitchen release
 
 # Madar Kitchen (apps/kitchen, React Native on the Rust core), bundle id and
-# package cloud.madar.kitchen, on both platforms it ships: Android and iOS.
+# package cloud.madar.kitchen, on the platforms it ships: Android, iOS, and
+# Linux (the same screens in a Tauri window, apps/kitchen/src-tauri).
 # Runs on its own tag, like the POS (v*) and the dashboard (dash-v*), or by
 # hand from the Actions tab:
 #   bump "version" in apps/kitchen/app.json + package.json, commit
@@ -9,8 +10,11 @@ name: Kitchen release
 #   iOS     → signed and uploaded to TestFlight (same path as the POS and Dawam:
 #             cloud signing with the App Store Connect key; the export IS the upload)
 #   Android → a signed app bundle (.aab, for Play) and APK (to sideload a tablet)
-#   Release → a GitHub Release with the .aab and .apk. Like the POS's, it does
-#             not wait on iOS, so an Apple signing failure doesn't hold Android back.
+#   Linux   → one AppImage (Tauri), built on Ubuntu 22.04: WebKitGTK 4.1 sets the
+#             floor at Ubuntu 22.04+ / Debian 12+ / Fedora / Mint 21+ / Arch
+#   Release → a GitHub Release with the .aab and .apk, and the AppImage when the
+#             Linux job made it. Like the POS's, it does not wait on iOS, and a
+#             Linux failure never holds Android back either.
 # A tag whose version isn't app.json's fails before anything builds. A suffix
 # (kitchen-v1.0.0-beta.1) publishes a pre-release, and a kitchen release never
 # becomes the repo's "Latest" (that is the POS's).
@@ -385,10 +389,108 @@ jobs:
         run: |
           rm -f "$RUNNER_TEMP/AuthKey.p8" apps/kitchen/GoogleService-Info.plist 2>/dev/null || true
 
+  # ── Linux AppImage (Tauri) ───────────────────────────────────────────────
+  # The kitchen screens (react-native-web, `expo export -p web`) in a Tauri 2
+  # window, madar-core linked natively (apps/kitchen/src-tauri calls
+  # madar_kitchen_ffi::KitchenCore directly). Ubuntu 22.04 is the floor because
+  # Tauri 2 needs WebKitGTK 4.1. Never blocks the release: the release job
+  # attaches the AppImage only when this job made it.
+  build-linux:
+    name: Build Linux (AppImage)
+    needs: version
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - name: System packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev librsvg2-dev patchelf file desktop-file-utils \
+            libgstreamer1.0-dev gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
+            gstreamer1.0-pulseaudio gstreamer1.0-alsa
+
+      - uses: actions/checkout@v7
+
+      # Same as the Android job: a no-op while the secret is empty.
+      - name: Authenticate to private madar-shared
+        env:
+          MADAR_SHARED_TOKEN: ${{ secrets.MADAR_SHARED_TOKEN }}
+        run: |
+          if [ -n "$MADAR_SHARED_TOKEN" ]; then
+            base=https://github.com/Shawket4/madar-shared
+            git config --global url."https://x-access-token:${MADAR_SHARED_TOKEN}@github.com/Shawket4/madar-shared".insteadOf "$base"
+            echo CARGO_NET_GIT_FETCH_WITH_CLI=true >> "$GITHUB_ENV"
+          fi
+
+      # src-tauri sits outside rust-core, where rust-toolchain.toml does not
+      # apply: pin the core's toolchain for every later step.
+      - name: Setup Rust (from rust-toolchain.toml)
+        working-directory: rust-core
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          echo "RUSTUP_TOOLCHAIN=$(rustup show active-toolchain | cut -d' ' -f1)" >> "$GITHUB_ENV"
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/kitchen/src-tauri
+          key: kitchen-linux
+
+      - name: Setup Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/kitchen/package-lock.json
+
+      - name: Install
+        working-directory: apps/kitchen
+        run: npm ci --no-audit --no-fund
+
+      # WebKitGTK plays the new-order chime through GStreamer, so the AppImage
+      # carries it (bundleMediaFramework): only base + good + the Pulse/ALSA
+      # sinks, never whatever else the runner image has installed.
+      - name: GStreamer plugins to carry
+        run: |
+          mkdir -p "$RUNNER_TEMP/gst"
+          for p in libgstreamer1.0-0 gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-pulseaudio gstreamer1.0-alsa; do
+            dpkg -L "$p" | grep -E '/gstreamer-1\.0/libgst[^/]*\.so$' || true
+          done | sort -u | xargs cp -t "$RUNNER_TEMP/gst/"
+          echo "GSTREAMER_PLUGINS_DIR=$RUNNER_TEMP/gst" >> "$GITHUB_ENV"
+
+      # The kitchen tells the server it is `kds/<version>` (madar-kitchen-ffi).
+      - name: Build the AppImage
+        working-directory: apps/kitchen
+        env:
+          MADAR_APP_VERSION: ${{ needs.version.outputs.version }}
+          NO_STRIP: "true"
+        run: npm run desktop:build
+
+      # `--version` answers before any window, so it runs without a display.
+      - name: Name it, and check it starts
+        env:
+          V: ${{ needs.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          cp apps/kitchen/src-tauri/target/release/bundle/appimage/*.AppImage "out/MadarKitchen-$V-linux-x86_64.AppImage"
+          chmod +x out/*.AppImage
+          out/*.AppImage --appimage-extract-and-run --version | tee version.txt
+          grep -q "$V" version.txt
+          ls -l out/
+
+      - name: Upload
+        uses: actions/upload-artifact@v7
+        with:
+          name: kitchen-linux
+          path: out/*.AppImage
+          if-no-files-found: error
+
   release:
     name: Create GitHub Release
-    if: github.ref_type == 'tag'
-    needs: [version, build-android]
+    # Waits for Linux, but only Android decides: a failed AppImage is left out.
+    if: ${{ !cancelled() && github.ref_type == 'tag' && needs.version.result == 'success' && needs.build-android.result == 'success' }}
+    needs: [version, build-android, build-linux]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -411,6 +513,11 @@ jobs:
             echo
             echo "- **Android:** \`MadarKitchen-${{ needs.version.outputs.version }}.aab\` for Play Console, \`.apk\` to sideload a kitchen tablet."
             echo "- **iOS:** uploaded to TestFlight by this run's iOS job (see its status)."
+            if ls artifacts/kitchen-linux/*.AppImage >/dev/null 2>&1; then
+              echo "- **Linux:** \`MadarKitchen-${{ needs.version.outputs.version }}-linux-x86_64.AppImage\`, one file for Ubuntu 22.04+ / Debian 12+ / Fedora / Mint 21+ / Arch. Make it executable and open it; \`--fullscreen\` (or \`--kiosk\`) for a dedicated kitchen display."
+            else
+              echo "- **Linux:** not in this release (the Linux job failed; see its log)."
+            fi
           } > notes.md
 
       - uses: softprops/action-gh-release@v3

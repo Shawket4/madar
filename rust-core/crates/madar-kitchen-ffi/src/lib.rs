@@ -590,6 +590,37 @@ impl KitchenCore {
     }
 }
 
+// ── For hosts that link this crate directly ────────────────────────────────
+// Plain Rust, not exported through uniffi (the phone bindings are unchanged).
+// The Linux desktop kitchen (apps/kitchen/src-tauri) reaches KitchenCore over
+// Tauri's async IPC, so the screens' synchronous calls are answered from a
+// snapshot it keeps; this is what that snapshot needs beyond `state()`.
+impl KitchenCore {
+    /// The words `reset_device` would refuse with right now, or `None` when it
+    /// would go through: the same check (`reconfigure_readiness`) and the same
+    /// wording (`human`) as the refusal itself.
+    pub fn reset_refusal(&self) -> Option<String> {
+        let ready = self.core.reconfigure_readiness();
+        if ready.allowed {
+            return None;
+        }
+        let detail = ready
+            .blockers
+            .iter()
+            .map(|b| b.label.as_str())
+            .collect::<Vec<_>>()
+            .join("; ");
+        let KitchenError::Failed { message, .. } = human(
+            &self.core,
+            &CoreError::Validation {
+                field: "reconfigure".into(),
+                detail,
+            },
+        );
+        Some(message)
+    }
+}
+
 #[derive(uniffi::Record)]
 pub struct LanStatus {
     pub running: bool,

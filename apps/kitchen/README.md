@@ -39,6 +39,30 @@ EXPO_PUBLIC_MADAR_API=http://localhost:8082 EXPO_PUBLIC_MADAR_ENV=dev \
 
 Use a Metro port other than 8082, which is the local backend's.
 
+**Linux desktop (Tauri, one AppImage):** the same screens in a Tauri window,
+madar-core linked natively (`src-tauri/`, each command one line of delegation
+to `madar_kitchen_ffi::KitchenCore`). Web-only files carry it, so the phone
+bundles never see it (Metro picks `*.web.ts` for web only):
+`src/data/backend.web.ts` (Tauri in a desktop window, the mock in a plain
+browser), `src/data/tauri-backend.ts`, and `src/lib/{chime,push,lan-bonjour,prefs-file}.web.ts`
+(no Firebase and no native Bonjour on a desktop: the live stream, the LAN and
+the core's own mDNS/beacon deliver, as on the POS's desktop builds).
+
+```sh
+# needs libwebkit2gtk-4.1-dev (Ubuntu 22.04+); MADAR_API is compile-time
+MADAR_API=http://127.0.0.1:8098 MADAR_ENV=dev npm run desktop:build   # → src-tauri/target/release/bundle/appimage/
+./Madar\ Kitchen_*.AppImage --fullscreen      # or --kiosk: a dedicated kitchen display; default is a normal window
+```
+
+CI builds it on Ubuntu 22.04 (`kitchen-release.yml`, job `build-linux`, on a
+`kitchen-v*` tag; it never blocks Android). WebKitGTK 4.1 sets the floor at
+Ubuntu 22.04+ / Debian 12+ / Fedora / Mint 21+ / Arch (owner, 2026-12-20).
+Locally, point `GSTREAMER_PLUGINS_DIR` at a folder of only the base + good
+GStreamer plugins (the CI job's "GStreamer plugins to carry" step shows how): a
+folder that does not exist fails the bundle with just "failed to run linuxdeploy".
+`WEBKIT_DISABLE_DMABUF_RENDERER=1` is set unless the environment sets it (blank
+windows on some GPU drivers); `--version` answers without a display.
+
 **A local kitchen to test against:** with MadarRust running on `:8082`,
 `python3 scripts/dev-kitchen-demo.py` gives the local demo org three
 sections, a menu routed to them, a kitchen cook, and fires four rounds;

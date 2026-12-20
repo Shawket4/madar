@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "The kitchen window: events from the core (the commands are the app's own).",
+  "windows": ["main"],
+  "permissions": ["core:event:default"]
+}
