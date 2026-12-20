@@ -42,6 +42,7 @@ while IFS= read -r f; do
     *.ipa) s=ios-unsigned.ipa ;;
     *macOS*.zip) s=macos.zip ;;
     *Windows*.zip) s=windows.zip ;;
+    *.AppImage) s=linux-x86_64.AppImage ;;
     *) echo "::warning::not published to downloads (no name rule): $b"; continue ;;
   esac
   n="$BASE-$V-$s"
