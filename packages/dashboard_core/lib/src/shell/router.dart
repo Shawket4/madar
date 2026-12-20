@@ -6,6 +6,7 @@ library;
 
 import 'dart:async';
 
+import 'package:dashboard_core/src/authz/authz.dart' show isProductionOnly;
 import 'package:dashboard_core/src/authz/authz_providers.dart';
 import 'package:dashboard_core/src/memory/list_memory.dart';
 import 'package:dashboard_core/src/routes/nav.dart';
@@ -15,6 +16,7 @@ import 'package:dashboard_core/src/session/session.dart';
 import 'package:dashboard_core/src/shell/frame.dart';
 import 'package:dashboard_core/src/shell/leave_guard.dart';
 import 'package:dashboard_core/src/shell/pages.dart';
+import 'package:dashboard_core/src/shell/production_only.dart';
 import 'package:dashboard_core/src/shell/sign_in.dart';
 import 'package:dashboard_kit/dashboard_kit.dart' show DashMotion;
 import 'package:flutter/widgets.dart';
@@ -41,6 +43,10 @@ final dashRouterProvider = Provider<GoRouter>((ref) {
 /// The sign-in page's path.
 const String signInPath = '/login';
 
+/// Where a person whose only role is Production lands: a page that sends
+/// them to Production by Madar (C8). Outside the frame, like sign-in.
+const String productionOnlyPath = '/production-only';
+
 /// Whether the session is known yet.
 enum SessionStatus { loading, signedOut, signedIn }
 
@@ -53,18 +59,22 @@ enum SessionStatus { loading, signedOut, signedIn }
 /// 3. Nothing is decided while the session is still being restored.
 /// 4. Signed out, every other page goes to `/login?redirect=<where>` (a
 ///    bare `/login` after the person signed out themselves).
-/// 5. A Dawam-only org's home is its team (`/staff/team`).
+/// 5. A person whose only role is Production ([productionOnly]) is sent to
+///    [productionOnlyPath] from every page; nothing else is reachable.
+/// 6. A Dawam-only org's home is its team (`/staff/team`).
 String? dashRedirect({
   required Uri uri,
   required SessionStatus session,
   SignOutReason? signedOutBecause,
   OrgModulesState modules = const OrgModulesState(),
+  bool productionOnly = false,
 }) {
   final legacy = resolveLegacyRedirect(uri);
   if (legacy != null) return legacy.toString();
   final path = normalizePath(uri.path);
   if (path == signInPath) {
     if (session != SessionStatus.signedIn) return null;
+    if (productionOnly) return productionOnlyPath;
     return safeReturnPath(uri.queryParameters['redirect']) ?? '/';
   }
   if (session == SessionStatus.loading) return null;
@@ -77,6 +87,10 @@ String? dashRedirect({
       queryParameters: {'redirect': uri.toString()},
     ).toString();
   }
+  if (productionOnly) {
+    return path == productionOnlyPath ? null : productionOnlyPath;
+  }
+  if (path == productionOnlyPath) return '/';
   if (path == '/' &&
       modules.known &&
       !modules.has('pos') &&
@@ -152,6 +166,7 @@ class _RouterRefresh extends ChangeNotifier {
   _RouterRefresh(Ref ref) {
     ref
       ..listen(sessionProvider, (_, _) => _soon())
+      ..listen(authzProvider.select(isProductionOnly), (_, _) => _soon())
       ..listen(
         orgModulesProvider.select((m) => (m.known, m.modules.join(','))),
         (_, _) => _soon(),
@@ -230,6 +245,7 @@ GoRouter buildDashRouter(
       session: status(),
       signedOutBecause: ref.read(sessionProvider.notifier).lastSignOutReason,
       modules: ref.read(orgModulesProvider),
+      productionOnly: ref.read(authzProvider.select(isProductionOnly)),
     ),
     errorPageBuilder: (context, state) => _fadePage(
       context,
@@ -241,6 +257,11 @@ GoRouter buildDashRouter(
         path: signInPath,
         pageBuilder: (context, state) =>
             _fadePage(context, state, const DashSignInPage()),
+      ),
+      GoRoute(
+        path: productionOnlyPath,
+        pageBuilder: (context, state) =>
+            _fadePage(context, state, const ProductionOnlyPage()),
       ),
       if (framed.isNotEmpty)
         ShellRoute(

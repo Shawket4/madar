@@ -714,6 +714,28 @@ impl ApiClient {
 /// refuses only a build that sends it).
 pub(crate) const CAPABILITIES_HEADER: &str = "X-Madar-Capabilities";
 pub(crate) const UPGRADE_CAPABILITY: &str = "upgrade-required";
+/// Declared only by the dashboard build: it can show a person whose only role
+/// is Production a page that sends them to Production by Madar. A till,
+/// kitchen or staff build never sends it (MadarRust `ROLE_KIND_PRODUCTION`).
+pub(crate) const ROLE_KIND_PRODUCTION_CAPABILITY: &str = "role-kind-production";
+
+/// The `X-Madar-Capabilities` value for a build: `role-kind-production` when
+/// the host app version names the dashboard (`dashboard/<semver>`), and
+/// `upgrade-required` when the build can take an OTA update; comma-joined,
+/// `None` when neither applies.
+pub(crate) fn capabilities(app_version: Option<&str>, upgrade_capable: bool) -> Option<String> {
+    let mut caps: Vec<&str> = Vec::new();
+    if upgrade_capable {
+        caps.push(UPGRADE_CAPABILITY);
+    }
+    if app_version
+        .map(str::trim)
+        .is_some_and(|v| v.starts_with("dashboard/"))
+    {
+        caps.push(ROLE_KIND_PRODUCTION_CAPABILITY);
+    }
+    (!caps.is_empty()).then(|| caps.join(","))
+}
 
 /// The request + streaming clients, both carrying the install's identity headers.
 fn build_clients(
@@ -754,11 +776,11 @@ fn build_clients_with(
     upgrade_capable: bool,
 ) -> CoreResult<(reqwest::Client, reqwest::Client)> {
     let mut headers = reqwest::header::HeaderMap::new();
-    if upgrade_capable {
-        headers.insert(
-            CAPABILITIES_HEADER,
-            reqwest::header::HeaderValue::from_static(UPGRADE_CAPABILITY),
-        );
+    if let Some(Ok(v)) = capabilities(app_version, upgrade_capable)
+        .as_deref()
+        .map(reqwest::header::HeaderValue::from_str)
+    {
+        headers.insert(CAPABILITIES_HEADER, v);
     }
     if let Some(Ok(v)) = device_id.map(reqwest::header::HeaderValue::from_str) {
         headers.insert("X-Madar-Device", v);
@@ -1419,6 +1441,34 @@ mod tests {
         }
         // A host that names its app is that app, not a POS.
         assert!(client_header(Some("dashboard/0.8.2")).starts_with("dashboard/0.8.2 ("));
+    }
+
+    #[test]
+    fn capabilities_header_names_only_what_the_build_understands() {
+        // Only the dashboard declares the Production kind.
+        assert_eq!(
+            capabilities(Some("dashboard/0.23.0"), false).as_deref(),
+            Some("role-kind-production")
+        );
+        assert_eq!(
+            capabilities(Some("dashboard/0.23.0"), true).as_deref(),
+            Some("upgrade-required,role-kind-production")
+        );
+        // A till (bare or `pos/`), the kitchen and the staff app never do.
+        for v in [
+            None,
+            Some("0.27.0"),
+            Some("pos/0.27.0"),
+            Some("kds/0.1.6"),
+            Some("staff/0.4.0"),
+        ] {
+            assert_eq!(capabilities(v, false), None, "{v:?}");
+            assert_eq!(
+                capabilities(v, true).as_deref(),
+                Some("upgrade-required"),
+                "{v:?}"
+            );
+        }
     }
 
     #[test]

@@ -49,10 +49,23 @@ const List<String> creatableKinds = [
   RoleKind.kitchen,
 ];
 
+/// The kinds a new role may work like in an org: the factory module also
+/// offers Production (C1, C6); an org without it never sees the kind.
+List<String> creatableKindsFor({required bool factory}) => [
+  ...creatableKinds,
+  if (factory) RoleKind.production,
+];
+
 /// A role kind in words (`ROLE_KIND_LABELS`); an unknown kind reads raw.
+/// Production reads from the generated labels, else «الإنتاج» / "Production".
 String kindLabel(String kind, String lang) {
   final l = roleKindLabels[kind];
-  return l == null ? kind : bilingual(l.en, l.ar, lang);
+  if (l == null) {
+    return kind == RoleKind.production
+        ? bilingual('Production', 'الإنتاج', lang)
+        : kind;
+  }
+  return bilingual(l.en, l.ar, lang);
 }
 
 /// A role's name in the active language.

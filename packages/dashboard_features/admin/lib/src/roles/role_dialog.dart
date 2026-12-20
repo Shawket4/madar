@@ -106,6 +106,9 @@ class _RoleDialogState extends ConsumerState<RoleDialog> {
     final t = ref.watch(tProvider);
     final lang = ref.watch(localeProvider);
     final roles = ref.watch(accessRolesProvider).value ?? const <RoleView>[];
+    final factory = ref.watch(
+      orgModulesProvider.select((m) => m.has(OrgModule.factory)),
+    );
     // A rename re-seeds from a background refresh until it is typed into.
     final fresh = roles.firstWhereOrNull((r) => r.id == widget.role?.id);
     if (fresh != null && !_edited) {
@@ -149,9 +152,17 @@ class _RoleDialogState extends ConsumerState<RoleDialog> {
               DashSelectField<String>(
                 key: const ValueKey('role-kind'),
                 label: t('access.kind'),
+                description: _kind == RoleKind.production
+                    ? t(
+                        'access.productionHint',
+                        defaultValue:
+                            'Works at the factory locations and uses '
+                            'Production by Madar.',
+                      )
+                    : null,
                 value: _kind,
                 options: [
-                  for (final k in creatableKinds)
+                  for (final k in creatableKindsFor(factory: factory))
                     DashOption(value: k, label: kindLabel(k, lang)),
                 ],
                 onChanged: (v) => setState(() {
