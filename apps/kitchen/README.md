@@ -57,6 +57,9 @@ MADAR_API=http://127.0.0.1:8098 MADAR_ENV=dev npm run desktop:build   # → src-
 CI builds it on Ubuntu 22.04 (`kitchen-release.yml`, job `build-linux`, on a
 `kitchen-v*` tag; it never blocks Android). WebKitGTK 4.1 sets the floor at
 Ubuntu 22.04+ / Debian 12+ / Fedora / Mint 21+ / Arch (owner, 2026-12-20).
+Locally, point `GSTREAMER_PLUGINS_DIR` at a folder of only the base + good
+GStreamer plugins (the CI job's "GStreamer plugins to carry" step shows how): a
+folder that does not exist fails the bundle with just "failed to run linuxdeploy".
 `WEBKIT_DISABLE_DMABUF_RENDERER=1` is set unless the environment sets it (blank
 windows on some GPU drivers); `--version` answers without a display.
 
