@@ -1,7 +1,8 @@
 name: Kitchen release
 
 # Madar Kitchen (apps/kitchen, React Native on the Rust core), bundle id and
-# package cloud.madar.kitchen, on both platforms it ships: Android and iOS.
+# package cloud.madar.kitchen, on the platforms it ships: Android, iOS, and
+# Linux (the same screens in a Tauri window; build-linux below).
 # Runs on its own tag, like the POS (v*) and the dashboard (dash-v*), or by
 # hand from the Actions tab:
 #   bump "version" in apps/kitchen/app.json + package.json, commit
@@ -385,10 +386,22 @@ jobs:
         run: |
           rm -f "$RUNNER_TEMP/AuthKey.p8" apps/kitchen/GoogleService-Info.plist 2>/dev/null || true
 
+  # ── Linux AppImage (Tauri) ───────────────────────────────────────────────
+  # The same screens in a Tauri window, madar-core linked natively, one AppImage
+  # for Ubuntu 22.04+ / Debian 12+ (linux-appimage.yml builds it and starts it
+  # on each distro). Like iOS it never blocks the release: attached only when
+  # that whole workflow passed.
+  build-linux:
+    name: Linux AppImage
+    uses: ./.github/workflows/linux-appimage.yml
+    with:
+      app: kitchen
+    secrets: inherit
+
   release:
     name: Create GitHub Release
-    if: github.ref_type == 'tag'
-    needs: [version, build-android]
+    if: ${{ !cancelled() && github.ref_type == 'tag' && needs.version.result == 'success' && needs.build-android.result == 'success' }}
+    needs: [version, build-android, build-linux]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -396,6 +409,15 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           path: artifacts
+      # The Linux AppImage goes out only when it built AND started on every
+      # distro (linux-appimage.yml); its distro screenshots never do.
+      - name: Keep the Linux AppImage only when every distro check passed
+        run: |
+          rm -rf artifacts/linux-shot-*
+          if [ "${{ needs.build-linux.result }}" != success ]; then
+            echo "::warning::Linux AppImage not published (linux-appimage: ${{ needs.build-linux.result }})."
+            rm -rf artifacts/linux-appimage-*
+          fi
 
       # kitchen-v1.0.0-beta.1 is a pre-release; the "kitchen-" prefix is not a suffix.
       - name: Pre-release?
@@ -411,6 +433,9 @@ jobs:
             echo
             echo "- **Android:** \`MadarKitchen-${{ needs.version.outputs.version }}.aab\` for Play Console, \`.apk\` to sideload a kitchen tablet."
             echo "- **iOS:** uploaded to TestFlight by this run's iOS job (see its status)."
+            if ls artifacts/linux-appimage-kitchen/*.AppImage >/dev/null 2>&1; then
+              echo "- **Linux:** \`Madar-Kitchen-${{ needs.version.outputs.version }}-linux-x86_64.AppImage\`, one file for Ubuntu 22.04+ / Debian 12+, Fedora 36+, Arch, Mint 21+. Make it executable and open it; \`--fullscreen\` for a dedicated kitchen display."
+            fi
           } > notes.md
 
       - uses: softprops/action-gh-release@v3

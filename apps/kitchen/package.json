@@ -8,6 +8,7 @@
     "@expo/metro-runtime": "~57.0.16",
     "@react-native-firebase/app": "^26.4.0",
     "@react-native-firebase/messaging": "^26.4.0",
+    "@tauri-apps/api": "2.13.0",
     "@ubjs/core": "^0.31.0-6",
     "expo": "~57.0.34",
     "expo-asset": "~57.0.22",
@@ -32,6 +33,7 @@
     "zustand": "^5.0.15"
   },
   "devDependencies": {
+    "@tauri-apps/cli": "2.13.0",
     "@types/node": "^26.6.4",
     "@types/react": "~19.2.2",
     "typescript": "~6.0.3"
@@ -45,7 +47,10 @@
     "test": "node --experimental-strip-types --no-warnings --test 'src/**/*.test.ts'",
     "core:ios": "cd modules/madar-kitchen-core && ../../node_modules/.bin/ubrn build ios --config ubrn.config.yaml --and-generate",
     "core:android": "cd modules/madar-kitchen-core && ../../node_modules/.bin/ubrn build android --config ubrn.config.yaml --and-generate",
-    "start:mock": "EXPO_PUBLIC_MOCK=1 expo start"
+    "start:mock": "EXPO_PUBLIC_MOCK=1 expo start",
+    "desktop:web": "expo export --platform web --output-dir dist-desktop",
+    "desktop:dev": "tauri dev",
+    "desktop:build": "tauri build --bundles appimage"
   },
   "private": true,
   "overrides": {

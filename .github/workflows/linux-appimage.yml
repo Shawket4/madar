@@ -1,16 +1,19 @@
 name: Linux AppImage
 
-# One AppImage per Flutter app (POS, dashboard, rescue) that runs on every
-# mainstream x86-64 distro: built in an ubuntu:20.04 container (glibc 2.31) so
-# it runs on Ubuntu 20.04+, Debian 11+, Fedora 36+, Arch and Mint, then
-# started in fresh containers of those distros before anything is published.
+# One AppImage per desktop app that runs on every mainstream x86-64 distro,
+# started in fresh containers of those distros before anything is published:
+# - the Flutter apps (POS, dashboard, rescue) build in an ubuntu:20.04
+#   container (glibc 2.31): Ubuntu 20.04+, Debian 11+, Fedora 36+, Arch, Mint;
+# - the kitchen (Tauri: WebKitGTK 4.1, which Ubuntu 20.04 lacks) builds on
+#   Ubuntu 22.04 (glibc 2.35): Ubuntu 22.04+, Debian 12+, Fedora 36+, Arch,
+#   Mint 21+ (owner, 2026-12-20).
 #
 # - Called by the release workflows (deploy.yml, dashboard-release.yml,
-#   rescue-release.yml) with one app. A failure here never blocks the other
+#   rescue-release.yml, kitchen-release.yml) with one app. A failure here never blocks the other
 #   platforms: the callers publish the AppImage only when this whole workflow
 #   (build AND every distro check) succeeded.
-# - On a pull request that touches the Linux build, all three apps are built
-#   and checked, nothing is published.
+# - On a pull request that touches the Linux build, every app is built and
+#   checked, nothing is published.
 # Packaging: tool/linux/build-appimage.sh; tools pinned in
 # tool/linux/fetch-appimage-tools.sh; the runbook is the brain's
 # "Build the Linux AppImage".
@@ -19,13 +22,13 @@ on:
   workflow_call:
     inputs:
       app:
-        description: "pos | dashboard | rescue"
+        description: "pos | dashboard | rescue | kitchen"
         type: string
         required: true
   workflow_dispatch:
     inputs:
       app:
-        description: "pos | dashboard | rescue (empty: all three)"
+        description: "pos | dashboard | rescue | kitchen (empty: all four)"
         type: string
         required: false
         default: ""
@@ -37,6 +40,9 @@ on:
       - "packages/rust_bridge/linux/**"
       - "packages/rust_bridge_dashboard/linux/**"
       - "packages/rust_bridge*/cargokit/cmake/**"
+      - "apps/kitchen/src-tauri/**"
+      - "apps/kitchen/src/**/*.web.ts"
+      - "apps/kitchen/src/data/tauri-backend.ts"
       - "tool/linux/**"
       - ".github/workflows/linux-appimage.yml"
 
@@ -49,13 +55,15 @@ concurrency:
 jobs:
   build:
     name: Build ${{ matrix.app }} (ubuntu 20.04)
+    if: inputs.app != 'kitchen'
     runs-on: ubuntu-latest
     container: ubuntu:20.04
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        app: ${{ fromJSON(inputs.app && format('["{0}"]', inputs.app) || '["pos","dashboard","rescue"]') }}
+        # (A kitchen-only call skips this job; the matrix must still be valid.)
+        app: ${{ fromJSON(inputs.app == 'kitchen' && '["pos"]' || (inputs.app && format('["{0}"]', inputs.app) || '["pos","dashboard","rescue"]')) }}
     env:
       DEBIAN_FRONTEND: noninteractive
       APPIMAGE_TOOLS: /opt/appimage-tools
@@ -172,28 +180,123 @@ jobs:
           path: out/*.AppImage
           if-no-files-found: error
 
+  # Madar Kitchen: the screens (react-native-web) in a Tauri window, madar-core
+  # linked natively (apps/kitchen/src-tauri). Tauri's bundler makes the
+  # AppImage with WebKitGTK and the GStreamer it plays the chime through.
+  build-kitchen:
+    name: Build kitchen (ubuntu 22.04)
+    if: inputs.app == 'kitchen' || !inputs.app
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - name: System packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev librsvg2-dev patchelf file desktop-file-utils \
+            libgstreamer1.0-dev gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-pulseaudio gstreamer1.0-alsa
+
+      - uses: actions/checkout@v7
+
+      - name: Version
+        id: v
+        run: echo "version=$(jq -r .version apps/kitchen/package.json)" >> "$GITHUB_OUTPUT"
+
+      - name: Authenticate to madar-shared
+        env:
+          MADAR_SHARED_TOKEN: ${{ secrets.MADAR_SHARED_TOKEN }}
+        run: |
+          if [ -n "$MADAR_SHARED_TOKEN" ]; then
+            base=https://github.com/Shawket4/madar-shared
+            git config --global url."https://x-access-token:${MADAR_SHARED_TOKEN}@github.com/Shawket4/madar-shared".insteadOf "$base"
+            echo CARGO_NET_GIT_FETCH_WITH_CLI=true >> "$GITHUB_ENV"
+          fi
+
+      - name: Rust
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/kitchen/src-tauri
+          key: linux-kitchen
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/kitchen/package-lock.json
+
+      - name: npm ci
+        working-directory: apps/kitchen
+        run: npm ci
+
+      # WebKitGTK plays the chime through GStreamer, so the AppImage carries it
+      # (bundleMediaFramework): only base + good + the Pulse/ALSA sinks, never
+      # whatever else the runner image has installed.
+      - name: GStreamer plugins to carry
+        run: |
+          mkdir -p "$RUNNER_TEMP/gst"
+          for p in libgstreamer1.0-0 gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-pulseaudio gstreamer1.0-alsa; do
+            dpkg -L "$p" | grep -E '/gstreamer-1\.0/libgst[^/]*\.so$' || true
+          done | sort -u | xargs cp -t "$RUNNER_TEMP/gst/"
+          ls "$RUNNER_TEMP/gst" | wc -l
+          echo "GSTREAMER_PLUGINS_DIR=$RUNNER_TEMP/gst" >> "$GITHUB_ENV"
+
+      # The kitchen tells the server it is `kds/<version>` (madar-kitchen-ffi).
+      - name: Build the AppImage
+        working-directory: apps/kitchen
+        env:
+          MADAR_APP_VERSION: ${{ steps.v.outputs.version }}
+          NO_STRIP: "true"
+        run: npm run desktop:build
+
+      - name: Name it
+        run: |
+          mkdir -p out
+          src=$(ls apps/kitchen/src-tauri/target/release/bundle/appimage/*.AppImage)
+          cp "$src" "out/Madar-Kitchen-${{ steps.v.outputs.version }}-linux-x86_64.AppImage"
+          chmod +x out/*.AppImage
+          out/*.AppImage --appimage-extract-and-run --version | tee version.txt
+          grep -q "${{ steps.v.outputs.version }}" version.txt
+          ls -l out/
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux-appimage-kitchen
+          path: out/*.AppImage
+          if-no-files-found: error
+
   # Each AppImage in fresh containers of the distros it promises: it must
   # answer --version (every library resolves), then start under a virtual
   # display with software GL and draw its first frame (the window only shows
   # after Flutter's first frame, so a lit screen is the proof).
   distros:
     name: ${{ matrix.app }} on ${{ matrix.image }}
-    needs: build
+    needs: [build, build-kitchen]
+    if: ${{ !cancelled() && needs.build.result != 'failure' && needs.build-kitchen.result != 'failure' }}
     runs-on: ubuntu-latest
     container: ${{ matrix.image }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        app: ${{ fromJSON(inputs.app && format('["{0}"]', inputs.app) || '["pos","dashboard","rescue"]') }}
+        app: ${{ fromJSON(inputs.app && format('["{0}"]', inputs.app) || '["pos","dashboard","rescue","kitchen"]') }}
         image:
           - ubuntu:20.04
+          - ubuntu:22.04
           - ubuntu:24.04
           - debian:11
           - debian:12
           - fedora:36
           - fedora:latest
           - archlinux:latest
+        # The kitchen needs glibc 2.35 / WebKitGTK 4.1: Ubuntu 22.04, Debian 12 on.
+        exclude:
+          - app: kitchen
+            image: ubuntu:20.04
+          - app: kitchen
+            image: debian:11
     steps:
       - uses: actions/download-artifact@v8
         with:
@@ -235,9 +338,10 @@ jobs:
           if grep -E "error while loading shared libraries|symbol lookup error|undefined symbol" app.log; then
             echo "::error::a library did not load on ${{ matrix.image }}"; exit 1
           fi
-          lit=$(convert shot.png -colorspace Gray -format "%[fx:mean]" info:)
-          echo "screen brightness: $lit"
-          awk -v l="$lit" 'BEGIN { exit !(l > 0.2) }' || { echo "::error::nothing drawn on ${{ matrix.image }}"; exit 1; }
+          # Something drawn, light theme or dark: the screen is not one flat colour.
+          spread=$(convert shot.png -colorspace Gray -format "%[fx:standard_deviation]" info:)
+          echo "screen contrast: $spread"
+          awk -v l="$spread" 'BEGIN { exit !(l > 0.05) }' || { echo "::error::nothing drawn on ${{ matrix.image }}"; exit 1; }
       - name: Name the screenshot
         if: always()
         id: shot

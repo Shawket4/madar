@@ -1,0 +1,35 @@
+# Madar Kitchen on the Linux desktop: the kitchen screens (react-native-web,
+# built by `expo export -p web`) in a Tauri window, and madar-core linked
+# natively through madar-kitchen-ffi, the same Rust surface the phones reach
+# through uniffi. Its own workspace: the rust-core workspace stays free of
+# WebKitGTK. Cargo.lock started as a copy of rust-core's, so madar-core's
+# dependencies resolve to the same versions.
+[package]
+name = "madar-kitchen-desktop"
+version = "0.1.6"
+description = "Madar Kitchen, Linux desktop"
+edition = "2021"
+publish = false
+license = "UNLICENSED"
+
+[lib]
+name = "madar_kitchen_desktop"
+crate-type = ["rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+madar_kitchen_ffi = { path = "../../../rust-core/crates/madar-kitchen-ffi" }
+tauri = { version = "2", features = [] }
+tauri-plugin-single-instance = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[features]
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]
+
+[profile.release]
+# A smaller binary; the AppImage carries WebKitGTK anyway.
+strip = "debuginfo"
