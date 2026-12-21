@@ -4005,14 +4005,14 @@ impl MadarCore {
         Ok(())
     }
 
-    /// Pick the printer transport — `"bluetooth"` (Classic SPP) or anything else
-    /// (defaults to `"lan"`, raw-TCP). Only the active transport's binding is used
+    /// Pick the printer transport — `"bluetooth"` (Classic SPP), `"usb"` or
+    /// anything else (defaults to `"lan"`, raw-TCP). Only the active transport's binding is used
     /// at print time; the other's address is kept so switching back is lossless.
     pub fn set_device_printer_transport(&self, kind: String) -> Result<(), CoreError> {
-        let kind = if kind == "bluetooth" {
-            "bluetooth"
-        } else {
-            "lan"
+        let kind = match kind.as_str() {
+            "bluetooth" => "bluetooth",
+            "usb" => "usb",
+            _ => "lan",
         };
         device::update(&self.store, |c| {
             c.printer_transport = Some(kind.to_string());
@@ -4031,6 +4031,31 @@ impl MadarCore {
         device::update(&self.store, |c| {
             c.printer_bt_address = address.filter(|s| !s.is_empty());
             c.printer_bt_name = name.filter(|s| !s.is_empty());
+        })?;
+        Ok(())
+    }
+
+    /// Bind the USB printer (a `madar_usbprint::PrinterId` string + cached
+    /// display name). Empty or `None` clears. The core stores it; the host
+    /// opens the device.
+    pub fn set_device_printer_usb(
+        &self,
+        id: Option<String>,
+        name: Option<String>,
+    ) -> Result<(), CoreError> {
+        device::update(&self.store, |c| {
+            c.printer_usb_id = id.filter(|s| !s.is_empty());
+            c.printer_usb_name = name.filter(|s| !s.is_empty());
+        })?;
+        Ok(())
+    }
+
+    /// The serial speed of a USB-serial printer. Only the usual thermal-head
+    /// speeds are kept; anything else (or `None`) clears it to the default.
+    pub fn set_device_printer_usb_baud(&self, baud: Option<u32>) -> Result<(), CoreError> {
+        device::update(&self.store, |c| {
+            c.printer_usb_baud =
+                baud.filter(|b| matches!(b, 9600 | 19200 | 38400 | 57600 | 115200));
         })?;
         Ok(())
     }

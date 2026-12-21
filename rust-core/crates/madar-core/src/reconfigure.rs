@@ -98,6 +98,9 @@ fn printer_only(c: &DeviceConfig) -> DeviceConfig {
         printer_transport: c.printer_transport.clone(),
         printer_bt_address: c.printer_bt_address.clone(),
         printer_bt_name: c.printer_bt_name.clone(),
+        printer_usb_id: c.printer_usb_id.clone(),
+        printer_usb_name: c.printer_usb_name.clone(),
+        printer_usb_baud: c.printer_usb_baud,
         printer_paper_dots: c.printer_paper_dots,
         scan_camera: c.scan_camera.clone(),
         hide_receipt_stub: c.hide_receipt_stub,
@@ -963,6 +966,13 @@ mod tests {
         core.set_device_printer(Some("10.0.0.9".into()), Some(9100), Some("star".into()))
             .unwrap();
         core.set_device_printer_paper(Some(384)).unwrap();
+        core.set_device_printer_transport("usb".into()).unwrap();
+        core.set_device_printer_usb(
+            Some("usb1;linux;printer;04b8;0e15;;/dev/usb/lp0".into()),
+            Some("TM-T20".into()),
+        )
+        .unwrap();
+        core.set_device_printer_usb_baud(Some(19200)).unwrap();
         core.set_device_scan_camera(Some("front".into())).unwrap();
         core.set_device_receipt_stub(false).unwrap();
         core.set_device_receipt_get_madar(false).unwrap();
@@ -1037,6 +1047,11 @@ mod tests {
         assert_eq!(cfg.printer_host.as_deref(), Some("10.0.0.9"));
         assert_eq!(cfg.printer_brand.as_deref(), Some("star"));
         assert_eq!(cfg.printer_paper_dots, Some(384));
+        // The USB binding is hardware too: a reconfigure keeps it.
+        assert_eq!(cfg.printer_transport.as_deref(), Some("usb"));
+        assert_eq!(cfg.printer_usb_name.as_deref(), Some("TM-T20"));
+        assert_eq!(cfg.printer_usb_baud, Some(19200));
+        assert!(cfg.printer_usb_id.unwrap().starts_with("usb1;"));
         // The scanner's camera is the device's hardware too: it stays.
         assert_eq!(cfg.scan_camera.as_deref(), Some("front"));
         // So is the receipt's "Powered by madar" stub setting.
@@ -1232,5 +1247,44 @@ mod tests {
         } else {
             assert_eq!(core.store.pending_count().unwrap(), 0);
         }
+    }
+
+    #[test]
+    fn the_usb_setters_validate_and_round_trip() {
+        let core = core_at("");
+        for (given, want) in [
+            ("usb", "usb"),
+            ("bluetooth", "bluetooth"),
+            ("lan", "lan"),
+            ("serial", "lan"),
+            ("", "lan"),
+        ] {
+            core.set_device_printer_transport(given.into()).unwrap();
+            assert_eq!(core.device_config().printer_transport.as_deref(), Some(want));
+        }
+        for b in [9600, 19200, 38400, 57600, 115200] {
+            core.set_device_printer_usb_baud(Some(b)).unwrap();
+            assert_eq!(core.device_config().printer_usb_baud, Some(b));
+        }
+        for b in [0, 1200, 9601, 230400] {
+            core.set_device_printer_usb_baud(Some(19200)).unwrap();
+            core.set_device_printer_usb_baud(Some(b)).unwrap();
+            assert_eq!(core.device_config().printer_usb_baud, None, "{b}");
+        }
+        core.set_device_printer_usb_baud(None).unwrap();
+        assert_eq!(core.device_config().printer_usb_baud, None);
+
+        core.set_device_printer_usb(Some("id".into()), Some("Name".into()))
+            .unwrap();
+        let v = core.device_config();
+        assert_eq!(v.printer_usb_id.as_deref(), Some("id"));
+        assert_eq!(v.printer_usb_name.as_deref(), Some("Name"));
+        core.set_device_printer_usb(Some(String::new()), Some(String::new()))
+            .unwrap();
+        let v = core.device_config();
+        assert!(v.printer_usb_id.is_none() && v.printer_usb_name.is_none());
+        core.set_device_printer_usb(Some("id".into()), None).unwrap();
+        core.set_device_printer_usb(None, None).unwrap();
+        assert!(core.device_config().printer_usb_id.is_none());
     }
 }

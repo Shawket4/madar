@@ -23,6 +23,9 @@ const BT_PAPER_DOTS: u32 = 384;
 /// Default raster width for a LAN printer — a 72 mm desktop head (Epson/Star),
 /// 576 dots. Matches `render::PRINT_WIDTH`, the historical hardcoded value.
 const LAN_PAPER_DOTS: u32 = 576;
+/// Default raster width for a USB printer: a desktop 80 mm head, 576 dots,
+/// same as LAN. A 58 mm USB head pins 384 with the paper toggle.
+const USB_PAPER_DOTS: u32 = 576;
 
 /// The persisted device binding. All-`Option` because a fresh install has none of
 /// it; the device-setup flow fills branch (+ till for a POS, or station for a KDS).
@@ -42,8 +45,9 @@ pub(crate) struct DeviceConfig {
     /// The two are not byte-compatible; the host maps this to the render brand.
     pub printer_brand: Option<String>,
     /// Which transport carries the rendered receipt bytes — `"lan"` (raw-TCP
-    /// JetDirect, the default when `None`) or `"bluetooth"` (Classic SPP to a
-    /// paired device). Picks the active binding; the two coexist so switching
+    /// JetDirect, the default when `None`), `"bluetooth"` (Classic SPP to a
+    /// paired device) or `"usb"` (a USB printer, serial bridge or Windows
+    /// queue). Picks the active binding; the three coexist so switching
     /// back doesn't lose the other's address.
     #[serde(default)]
     pub printer_transport: Option<String>,
@@ -55,8 +59,20 @@ pub(crate) struct DeviceConfig {
     /// Cached Bluetooth printer display name (so Settings shows it offline).
     #[serde(default)]
     pub printer_bt_name: Option<String>,
+    /// The chosen USB printer, a `madar_usbprint::PrinterId` string. The CORE
+    /// never opens the device — the host transport does — but the binding
+    /// lives here beside the others for one source of truth. Local only.
+    #[serde(default)]
+    pub printer_usb_id: Option<String>,
+    /// Cached USB printer display name (so Settings shows it while unplugged).
+    #[serde(default)]
+    pub printer_usb_name: Option<String>,
+    /// Serial speed for a USB-serial printer; `None` = the crate default
+    /// (9600). Other USB kinds ignore it.
+    #[serde(default)]
+    pub printer_usb_baud: Option<u32>,
     /// Raster width in dots for the rendered receipt bitmap. `None` = resolve from
-    /// the active transport (Bluetooth → 384 / 58 mm, LAN → 576 / 72 mm); an
+    /// the active transport (Bluetooth → 384 / 58 mm, LAN and USB → 576 / 72-80 mm); an
     /// explicit value (the Settings paper-size toggle) always wins. Lets a 58 mm
     /// portable and an 80 mm desktop head coexist with no re-render path.
     #[serde(default)]
@@ -104,6 +120,7 @@ impl DeviceConfig {
         self.printer_paper_dots
             .unwrap_or(match self.printer_transport.as_deref() {
                 Some("bluetooth") => BT_PAPER_DOTS,
+                Some("usb") => USB_PAPER_DOTS,
                 _ => LAN_PAPER_DOTS,
             })
     }
@@ -112,7 +129,11 @@ impl DeviceConfig {
     /// Bluetooth portables (the P300 class) don't — so the raster feeds extra
     /// paper instead of emitting a `GS V` cut the head would choke on or ignore.
     pub fn printer_has_cutter(&self) -> bool {
-        self.printer_transport.as_deref() != Some("bluetooth")
+        match self.printer_transport.as_deref() {
+            Some("bluetooth") => false,
+            Some("usb") => true,
+            _ => true,
+        }
     }
 
     /// What the receipt footer prints: `(stub, get_madar)`. On a plan that
@@ -167,6 +188,10 @@ pub struct DeviceConfigView {
     pub printer_transport: Option<String>,
     pub printer_bt_address: Option<String>,
     pub printer_bt_name: Option<String>,
+    /// The chosen USB printer's id string (see `DeviceConfig`), local only.
+    pub printer_usb_id: Option<String>,
+    pub printer_usb_name: Option<String>,
+    pub printer_usb_baud: Option<u32>,
     pub printer_paper_dots: Option<u32>,
     pub reconfiguring: bool,
     pub lan_hub: Option<String>,
@@ -204,6 +229,9 @@ impl DeviceConfigView {
             printer_transport: c.printer_transport,
             printer_bt_address: c.printer_bt_address,
             printer_bt_name: c.printer_bt_name,
+            printer_usb_id: c.printer_usb_id,
+            printer_usb_name: c.printer_usb_name,
+            printer_usb_baud: c.printer_usb_baud,
             printer_paper_dots: c.printer_paper_dots,
             reconfiguring: c.reconfiguring,
             lan_hub: c.lan_hub,
@@ -278,5 +306,108 @@ mod tests {
 
         update(&s, |c| c.reconfiguring = false).unwrap();
         assert!(load(&s).configured());
+    }
+
+    fn with_transport(t: Option<&str>) -> DeviceConfig {
+        DeviceConfig {
+            printer_transport: t.map(String::from),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn usb_defaults_to_80mm_with_a_cutter() {
+        let c = with_transport(Some("usb"));
+        assert_eq!(c.paper_dots(), 576);
+        assert!(c.printer_has_cutter());
+        let pinned = DeviceConfig {
+            printer_paper_dots: Some(384),
+            ..c
+        };
+        assert_eq!(pinned.paper_dots(), 384, "an explicit paper pin wins");
+        assert!(pinned.printer_has_cutter());
+    }
+
+    #[test]
+    fn lan_and_bluetooth_paper_and_cutter_are_unchanged() {
+        for t in [None, Some("lan")] {
+            let c = with_transport(t);
+            assert_eq!((c.paper_dots(), c.printer_has_cutter()), (576, true));
+        }
+        let bt = with_transport(Some("bluetooth"));
+        assert_eq!((bt.paper_dots(), bt.printer_has_cutter()), (384, false));
+    }
+
+    #[test]
+    fn old_blobs_without_usb_fields_load() {
+        let s = store();
+        // A blob saved by a build that never had the USB (or even BT) fields.
+        s.kv_put(
+            KEY,
+            r#"{"branch_id":"b1","printer_host":"10.0.0.9","printer_port":9100}"#,
+        )
+        .unwrap();
+        let c = load(&s);
+        assert_eq!(c.branch_id.as_deref(), Some("b1"));
+        assert_eq!(c.printer_host.as_deref(), Some("10.0.0.9"));
+        assert!(c.printer_usb_id.is_none() && c.printer_usb_name.is_none());
+        assert!(c.printer_usb_baud.is_none());
+        // And a blob with a Bluetooth binding but no USB fields.
+        s.kv_put(
+            KEY,
+            r#"{"printer_transport":"bluetooth","printer_bt_address":"AA:BB"}"#,
+        )
+        .unwrap();
+        let c = load(&s);
+        assert_eq!(c.printer_bt_address.as_deref(), Some("AA:BB"));
+        assert!(c.printer_usb_id.is_none());
+    }
+
+    #[test]
+    fn the_usb_binding_round_trips_into_the_view() {
+        let s = store();
+        update(&s, |c| {
+            c.printer_transport = Some("usb".into());
+            c.printer_usb_id = Some("usb1;linux;printer;04b8;0e15;;/dev/usb/lp0".into());
+            c.printer_usb_name = Some("EPSON TM-T20".into());
+            c.printer_usb_baud = Some(19200);
+        })
+        .unwrap();
+        let v = DeviceConfigView::from(load(&s));
+        assert_eq!(v.printer_transport.as_deref(), Some("usb"));
+        assert_eq!(v.printer_usb_name.as_deref(), Some("EPSON TM-T20"));
+        assert_eq!(v.printer_usb_baud, Some(19200));
+        assert!(v.printer_usb_id.unwrap().starts_with("usb1;"));
+    }
+
+    /// A USB till's receipt bytes are the LAN till's, byte for byte, for the
+    /// same bitmap and paper; Bluetooth differs only by its own two inputs
+    /// (384 dots, no cut). The bytes depend on nothing else the transport sets.
+    #[test]
+    fn usb_receipt_bytes_equal_lan_and_bt_is_unchanged() {
+        use crate::receipt::{raster_for, Bitmap, PrinterBrand};
+        let bmp = |width: u32| {
+            let row_bytes = (width / 8) as usize;
+            Bitmap {
+                width,
+                rows: 6,
+                bytes: (0..row_bytes * 6).map(|i| (i * 7 % 251) as u8).collect(),
+            }
+        };
+        let bytes = |c: &DeviceConfig, brand| {
+            raster_for(brand, &bmp(c.paper_dots()), c.printer_has_cutter())
+        };
+        for brand in [PrinterBrand::Epson, PrinterBrand::Star] {
+            let lan = bytes(&with_transport(Some("lan")), brand);
+            assert_eq!(bytes(&with_transport(Some("usb")), brand), lan);
+            assert_eq!(bytes(&with_transport(None), brand), lan);
+        }
+        // LAN's inputs, pinned: 576 dots with the GS V cut at the end.
+        let lan = bytes(&with_transport(Some("lan")), PrinterBrand::Epson);
+        assert_eq!(&lan[lan.len() - 4..], &[0x1D, b'V', 0x41, 0x05]);
+        // Bluetooth: 384 dots, feeds instead of cutting.
+        let bt = bytes(&with_transport(Some("bluetooth")), PrinterBrand::Epson);
+        assert_ne!(&bt[bt.len() - 4..], &[0x1D, b'V', 0x41, 0x05]);
+        assert_eq!(bt, raster_for(PrinterBrand::Epson, &bmp(384), false));
     }
 }
