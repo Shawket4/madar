@@ -201,7 +201,7 @@ void main() {
     expect(find.text('POS-80'), findsOneWidget);
     expect(find.text('settings.printer_usb_kind_printer'), findsOneWidget);
     // Not a serial printer: no baud choice.
-    expect(find.text('settings.printer_usb_baud'), findsNothing);
+    expect(find.text('SETTINGS.PRINTER_USB_BAUD'), findsNothing);
     await tester.tap(find.text('POS-80'));
     await tester.pumpAndSettle();
     expect(bridge.usbBound, [(_receiptPrinter.id, 'POS-80')]);
@@ -219,7 +219,7 @@ void main() {
       ),
       printers: const [_serialPrinter],
     );
-    expect(find.text('settings.printer_usb_baud'), findsOneWidget);
+    expect(find.text('SETTINGS.PRINTER_USB_BAUD'), findsOneWidget);
     expect(find.text('9600'), findsOneWidget);
     expect(find.text('115200'), findsOneWidget);
   });
@@ -233,11 +233,12 @@ void main() {
     tester,
   ) async {
     const needs = UsbPrinterInfo(
-      id: 'usb1;linux;printer;0fe6;811e;;',
+      id: 'usb1;linux;printer;0fe6;811e;;/dev/usb/lp0',
       name: 'POS-80',
       kind: 'printer',
       vendorId: 0x0fe6,
       productId: 0x811e,
+      path: '/dev/usb/lp0',
       needsPermission: true,
     );
     await _open(
@@ -250,6 +251,31 @@ void main() {
     expect(find.text(r'sudo usermod -aG lp,dialout $USER'), findsOneWidget);
     expect(find.text('settings.printer_usb_linux_udev'), findsOneWidget);
     expect(find.text(_kRule), findsOneWidget);
+  });
+
+  testWidgets('a printer written straight over USB gets only the udev rule', (
+    tester,
+  ) async {
+    // /dev/bus/usb belongs to no group: the lp/dialout command cannot open it.
+    const needs = UsbPrinterInfo(
+      id: 'usb1;linux;vendor;0fe6;811e;;usb:1-2',
+      name: 'POS-80',
+      kind: 'vendor',
+      vendorId: 0x0fe6,
+      productId: 0x811e,
+      path: 'usb:1-2',
+      needsPermission: true,
+    );
+    await _open(
+      tester,
+      config: _cfg(transport: 'usb', usbId: needs.id, usbName: needs.name),
+      linux: true,
+      printers: const [needs],
+    );
+    expect(find.text('settings.printer_usb_linux_rule'), findsOneWidget);
+    expect(find.text(_kRule), findsOneWidget);
+    expect(find.text('settings.printer_usb_linux_fix'), findsNothing);
+    expect(find.text(r'sudo usermod -aG lp,dialout $USER'), findsNothing);
   });
 
   testWidgets('no Linux help when the printer is usable', (tester) async {
