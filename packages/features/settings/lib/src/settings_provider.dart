@@ -11,6 +11,9 @@ import 'package:feature_checkout/feature_checkout.dart'
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rust_bridge/rust_bridge.dart';
 
+/// The serial USB printer's default speed.
+const int kDefaultUsbBaud = 9600;
+
 /// Default JetDirect (raw-TCP) printer port — the natives' `parsePrinter`
 /// fallback.
 const int _jetDirectPort = 9100;
@@ -51,6 +54,9 @@ class SettingsState {
     this.printState = PrintState.idle,
     this.pairedDevices = const [],
     this.scanningBt = false,
+    this.usbPrinters = const [],
+    this.scanningUsb = false,
+    this.usbFailure,
     this.floorAuthored = true,
     this.error,
     this.writeError,
@@ -78,6 +84,16 @@ class SettingsState {
   /// True while listing paired Bluetooth devices.
   final bool scanningBt;
 
+  /// USB printers the OS shows (populated by a scan while on USB).
+  final List<UsbPrinterInfo> usbPrinters;
+
+  /// True while listing USB printers.
+  final bool scanningUsb;
+
+  /// The reason the last USB print or permission request failed
+  /// (`unplugged|permission|busy|timeout|unsupported|io`), or null.
+  final String? usbFailure;
+
   /// The branch has a floor layout mirrored. An empty mirror is the floor's
   /// feature gate, so a shop that expected a Floor tab and has none finds
   /// the reason under Diagnostics. Optimistically true until loaded.
@@ -101,6 +117,9 @@ class SettingsState {
     PrintState? printState,
     List<BtDevice>? pairedDevices,
     bool? scanningBt,
+    List<UsbPrinterInfo>? usbPrinters,
+    bool? scanningUsb,
+    Object? usbFailure = _keep,
     bool? floorAuthored,
     UiText? error,
     Object? writeError = _keep,
@@ -112,6 +131,11 @@ class SettingsState {
       printState: printState ?? this.printState,
       pairedDevices: pairedDevices ?? this.pairedDevices,
       scanningBt: scanningBt ?? this.scanningBt,
+      usbPrinters: usbPrinters ?? this.usbPrinters,
+      scanningUsb: scanningUsb ?? this.scanningUsb,
+      usbFailure: identical(usbFailure, _keep)
+          ? this.usbFailure
+          : usbFailure as String?,
       floorAuthored: floorAuthored ?? this.floorAuthored,
       error: error ?? this.error,
       writeError: identical(writeError, _keep)
@@ -218,8 +242,9 @@ class SettingsNotifier extends Notifier<SettingsState> {
   /// device scan so the picker is ready.
   Future<void> setTransport(String kind) async {
     await _write(() => _bridge.setDevicePrinterTransport(kind: kind));
-    state = state.copyWith(config: _bridge.deviceConfig());
+    state = state.copyWith(config: _bridge.deviceConfig(), usbFailure: null);
     if (kind == 'bluetooth') await loadPairedDevices();
+    if (kind == 'usb') await loadUsbPrinters();
   }
 
   /// Pin the receipt paper width in dots — 384 (58 mm) or 576 (80 mm) — and
@@ -278,6 +303,55 @@ class SettingsNotifier extends Notifier<SettingsState> {
     state = state.copyWith(config: _bridge.deviceConfig());
   }
 
+  /// List the USB printers into [SettingsState.usbPrinters]. Best-effort:
+  /// empty when the OS refuses.
+  Future<void> loadUsbPrinters() async {
+    state = state.copyWith(scanningUsb: true);
+    final printers = await _quiet(
+      () => ref.read(printerServiceProvider).listUsbPrinters(),
+    );
+    state = state.copyWith(
+      usbPrinters: printers ?? const <UsbPrinterInfo>[],
+      scanningUsb: false,
+    );
+  }
+
+  /// Bind the chosen USB printer. On Android a printer that still needs the
+  /// user's permission is asked first; a refusal leaves the printer unbound
+  /// and sets [SettingsState.usbFailure] to `permission`. A serial printer
+  /// keeps its baud, defaulting to 9600.
+  Future<void> selectUsbPrinter(UsbPrinterInfo printer) async {
+    if (printer.needsPermission &&
+        ref.read(printerServiceProvider).asksUsbPermission) {
+      final granted = await _quiet(
+        () => ref.read(printerServiceProvider).requestUsbPermission(printer.id),
+      );
+      if (granted != true) {
+        state = state.copyWith(usbFailure: 'permission');
+        return;
+      }
+    }
+    state = state.copyWith(usbFailure: null);
+    final bound = await _write(
+      () => _bridge.setDevicePrinterUsb(id: printer.id, name: printer.name),
+    );
+    if (bound &&
+        printer.isSerial &&
+        _bridge.deviceConfig().printerUsbBaud == null) {
+      await _write(
+        () => _bridge.setDevicePrinterUsbBaud(baud: kDefaultUsbBaud),
+      );
+    }
+    state = state.copyWith(config: _bridge.deviceConfig());
+    await loadUsbPrinters();
+  }
+
+  /// The serial printer's speed.
+  Future<void> setUsbBaud(int baud) async {
+    await _write(() => _bridge.setDevicePrinterUsbBaud(baud: baud));
+    state = state.copyWith(config: _bridge.deviceConfig());
+  }
+
   /// Persist a manual LAN hub address; empty clears it. The core registers
   /// it live if the relay is already running.
   Future<void> setLanHub(String value) async {
@@ -296,7 +370,7 @@ class SettingsNotifier extends Notifier<SettingsState> {
       state = state.copyWith(printState: PrintState.noPrinter);
       return;
     }
-    state = state.copyWith(printState: PrintState.printing);
+    state = state.copyWith(printState: PrintState.printing, usbFailure: null);
     final config = _bridge.deviceConfig();
     final session = ref.read(shellProvider).session;
     try {
@@ -311,7 +385,12 @@ class SettingsNotifier extends Notifier<SettingsState> {
         brand: _brandOf(config.printerBrand),
       );
       await tx.send(bytes);
-      state = state.copyWith(printState: PrintState.printed);
+      state = state.copyWith(printState: PrintState.printed, usbFailure: null);
+    } on PrinterTransportException catch (e) {
+      state = state.copyWith(
+        printState: PrintState.failed,
+        usbFailure: e.reason,
+      );
     } on Exception {
       state = state.copyWith(printState: PrintState.failed);
     }

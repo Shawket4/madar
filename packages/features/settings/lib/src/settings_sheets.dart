@@ -12,6 +12,7 @@ import 'package:feature_auth/feature_auth.dart' show showReconfigureSheet;
 import 'package:feature_checkout/feature_checkout.dart' show PrintState;
 import 'package:feature_settings/src/labels.dart';
 import 'package:feature_settings/src/settings_provider.dart';
+import 'package:flutter/material.dart' show SelectableText;
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -242,9 +243,16 @@ class _PrinterSheetState extends ConsumerState<_PrinterSheet> {
   @override
   void initState() {
     super.initState();
-    _host = TextEditingController(
-      text: printerAddressOf(ref.read(bridgeProvider).deviceConfig()),
-    );
+    final config = ref.read(bridgeProvider).deviceConfig();
+    _host = TextEditingController(text: printerAddressOf(config));
+    // Opening on USB: list the printers so the picker is ready.
+    if (ref.read(printerServiceProvider).usbSupported &&
+        config.printerTransport == 'usb') {
+      Future.microtask(() {
+        if (mounted)
+          unawaited(ref.read(settingsProvider.notifier).loadUsbPrinters());
+      });
+    }
   }
 
   @override
@@ -264,9 +272,18 @@ class _PrinterSheetState extends ConsumerState<_PrinterSheet> {
     final printState = ref.watch(settingsProvider.select((s) => s.printState));
     // Linux has no Bluetooth printing: only the network printer is offered,
     // and a Bluetooth binding made elsewhere shows as the network one.
-    final canBluetooth = ref.read(printerServiceProvider).bluetoothSupported;
+    final service = ref.read(printerServiceProvider);
+    final canBluetooth = service.bluetoothSupported;
+    final canUsb = service.usbSupported;
+    final usb = canUsb && config.printerTransport == 'usb';
     final bluetooth =
-        canBluetooth && (config.printerTransport ?? 'lan') == 'bluetooth';
+        !usb &&
+        canBluetooth &&
+        (config.printerTransport ?? 'lan') == 'bluetooth';
+    final usbFailure = ref.watch(settingsProvider.select((s) => s.usbFailure));
+    final failureKey = printState == PrintState.failed
+        ? usbFailureKey(usbFailure)
+        : null;
     final status = switch (printState) {
       PrintState.idle => null,
       PrintState.printing => (t('receipt.printing'), colors.textSecondary),
@@ -277,7 +294,7 @@ class _PrinterSheetState extends ConsumerState<_PrinterSheet> {
     return _SheetFrame(
       title: t('settings.printer'),
       children: [
-        if (canBluetooth)
+        if (canBluetooth || canUsb)
           _Choice<String>(
             label: t('settings.printer_transport'),
             items: [
@@ -286,12 +303,22 @@ class _PrinterSheetState extends ConsumerState<_PrinterSheet> {
                 t('settings.printer_lan'),
                 glyph: MadarGlyph.wifi,
               ),
-              MadarSegmentItem('bluetooth', t('settings.printer_bluetooth')),
+              if (canBluetooth)
+                MadarSegmentItem('bluetooth', t('settings.printer_bluetooth')),
+              if (canUsb) MadarSegmentItem('usb', t('settings.printer_usb')),
             ],
-            value: bluetooth ? 'bluetooth' : 'lan',
+            value: usb
+                ? 'usb'
+                : bluetooth
+                ? 'bluetooth'
+                : 'lan',
             onChanged: (kind) => unawaited(notifier.setTransport(kind)),
           ),
-        if (bluetooth)
+        if (service.usbNotOnThisDevice)
+          _Caption(t('settings.printer_usb_not_on_ipad')),
+        if (usb)
+          _UsbPicker(config: config, usbFailure: usbFailure)
+        else if (bluetooth)
           _BluetoothPicker(config: config)
         else
           MadarField(
@@ -359,6 +386,11 @@ class _PrinterSheetState extends ConsumerState<_PrinterSheet> {
         ),
         if (status != null)
           Text(status.$1, style: MadarType.bodySm.copyWith(color: status.$2)),
+        if (failureKey != null && usb)
+          Text(
+            t(failureKey),
+            style: MadarType.bodySm.copyWith(color: colors.danger),
+          ),
       ],
     );
   }
@@ -453,6 +485,126 @@ class _BluetoothPicker extends ConsumerWidget {
             value: config.printerBtName ?? selected,
           ),
       ],
+    );
+  }
+}
+
+/// USB printer picker: lists what the OS shows, binds the chosen one (asking
+/// Android's permission first), the baud for a serial printer, and on Linux
+/// the commands that grant device access.
+class _UsbPicker extends ConsumerWidget {
+  const _UsbPicker({required this.config, required this.usbFailure});
+
+  final DeviceConfigView config;
+  final String? usbFailure;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final bridge = ref.bridge;
+    String t(String key) => bridge.tr(key: key);
+    final notifier = ref.read(settingsProvider.notifier);
+    final service = ref.read(printerServiceProvider);
+    final printers = ref.watch(settingsProvider.select((s) => s.usbPrinters));
+    final scanning = ref.watch(settingsProvider.select((s) => s.scanningUsb));
+    final selected = config.printerUsbId;
+    final bound = printers.where((p) => p.id == selected).firstOrNull;
+    // The printer an "Allow access" tap retries: the bound one, else the
+    // first listed one still waiting on the user's permission.
+    final retry = bound ?? printers.where((p) => p.needsPermission).firstOrNull;
+    final needsGrant = bound?.needsPermission ?? false;
+    final linuxHelp =
+        service.usbNeedsLinuxHelp && (needsGrant || usbFailure == 'permission');
+    String kindWord(UsbPrinterInfo p) => switch (p.kind) {
+      'serial' => t('settings.printer_usb_kind_serial'),
+      'queue' => t('settings.printer_usb_kind_queue'),
+      _ => t('settings.printer_usb_kind_printer'),
+    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: Space.md,
+      children: [
+        MadarButton(
+          label: t('settings.printer_usb_scan'),
+          glyph: MadarGlyph.refresh,
+          variant: MadarButtonVariant.secondary,
+          size: MadarButtonSize.compact,
+          loading: scanning,
+          onTap: () => unawaited(notifier.loadUsbPrinters()),
+        ),
+        if (printers.isEmpty && !scanning && selected == null)
+          _Caption(t('settings.printer_usb_none')),
+        if (printers.isNotEmpty)
+          MadarCard(
+            flush: true,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final (index, printer) in printers.indexed) ...[
+                  if (index > 0) const MadarHairline.row(),
+                  MadarListRow.pick(
+                    title: printer.name,
+                    meta: kindWord(printer),
+                    selected: printer.id == selected,
+                    onTap: () => unawaited(notifier.selectUsbPrinter(printer)),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        // A bound printer missing from the (unscanned / stale) list: still
+        // name what is bound.
+        if (selected != null && bound == null)
+          MadarSummaryLine(
+            label: t('settings.printer_usb'),
+            value: config.printerUsbName ?? selected,
+          ),
+        if (usbFailure == 'permission' && !linuxHelp) ...[
+          _Caption(t('settings.printer_usb_needs_permission')),
+          if (service.asksUsbPermission && retry != null)
+            MadarButton(
+              label: t('settings.printer_usb_allow'),
+              variant: MadarButtonVariant.secondary,
+              size: MadarButtonSize.compact,
+              onTap: () => unawaited(notifier.selectUsbPrinter(retry)),
+            ),
+        ],
+        if (bound != null && bound.isSerial)
+          _Choice<int>(
+            label: t('settings.printer_usb_baud'),
+            items: [
+              for (final baud in const [9600, 19200, 38400, 115200])
+                MadarSegmentItem(baud, '$baud'),
+            ],
+            value: config.printerUsbBaud ?? kDefaultUsbBaud,
+            onChanged: (baud) => unawaited(notifier.setUsbBaud(baud)),
+          ),
+        if (linuxHelp) ...[
+          _Caption(t('settings.printer_usb_linux_fix')),
+          const _Command(kLinuxUsbGroupCommand),
+          _Caption(t('settings.printer_usb_linux_udev')),
+          _Command(
+            linuxUsbUdevCommand(
+              vendorId: bound?.vendorId,
+              productId: bound?.productId,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// A shell command the user copies: selectable, monospaced.
+class _Command extends StatelessWidget {
+  const _Command(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return SelectableText(
+      text,
+      style: MadarType.num.copyWith(color: context.madarColors.textPrimary),
     );
   }
 }
