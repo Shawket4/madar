@@ -465,6 +465,14 @@ jobs:
         working-directory: rust-core
         run: cargo test -p madar-core --locked
 
+      # The USB printer backend's Windows half (usbprint.sys, COM ports, the
+      # spooler) only compiles here; the Linux job covers the rest.
+      - name: USB printer crate (tests + clippy)
+        working-directory: rust-core
+        run: |
+          cargo test -p madar-usbprint --locked
+          cargo clippy -p madar-usbprint --all-targets --locked -- -D warnings
+
       - name: Host tests
         working-directory: packages/rust_bridge
         run: flutter test

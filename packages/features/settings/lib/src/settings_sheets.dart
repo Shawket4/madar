@@ -249,8 +249,9 @@ class _PrinterSheetState extends ConsumerState<_PrinterSheet> {
     if (ref.read(printerServiceProvider).usbSupported &&
         config.printerTransport == 'usb') {
       Future.microtask(() {
-        if (mounted)
+        if (mounted) {
           unawaited(ref.read(settingsProvider.notifier).loadUsbPrinters());
+        }
       });
     }
   }
@@ -578,10 +579,21 @@ class _UsbPicker extends ConsumerWidget {
             value: config.printerUsbBaud ?? kDefaultUsbBaud,
             onChanged: (baud) => unawaited(notifier.setUsbBaud(baud)),
           ),
-        if (linuxHelp) ...[
+        // A device node (/dev/usb/lp*, a tty) opens to the lp / dialout
+        // groups; a printer written straight over USB (/dev/bus/usb, no
+        // group owns it) opens only through the device rule.
+        if (linuxHelp && (bound?.path ?? '/dev/').startsWith('/dev/')) ...[
           _Caption(t('settings.printer_usb_linux_fix')),
           const _Command(kLinuxUsbGroupCommand),
           _Caption(t('settings.printer_usb_linux_udev')),
+          _Command(
+            linuxUsbUdevCommand(
+              vendorId: bound?.vendorId,
+              productId: bound?.productId,
+            ),
+          ),
+        ] else if (linuxHelp) ...[
+          _Caption(t('settings.printer_usb_linux_rule')),
           _Command(
             linuxUsbUdevCommand(
               vendorId: bound?.vendorId,
