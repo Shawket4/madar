@@ -29,4 +29,5 @@ pub mod till;
 pub mod till_review;
 pub mod types;
 pub mod updates;
+pub mod usb_printer;
 pub mod waste;

@@ -44,6 +44,9 @@ pub struct _DeviceConfigView {
     pub printer_transport: Option<String>,
     pub printer_bt_address: Option<String>,
     pub printer_bt_name: Option<String>,
+    pub printer_usb_id: Option<String>,
+    pub printer_usb_name: Option<String>,
+    pub printer_usb_baud: Option<u32>,
     pub printer_paper_dots: Option<u32>,
     pub reconfiguring: bool,
     pub lan_hub: Option<String>,
@@ -135,8 +138,8 @@ impl MadarBridge {
             .map_err(MadarError::from)
     }
 
-    /// Pick the printer transport — `"bluetooth"` (Classic SPP) or `"lan"`
-    /// (raw-TCP, the default). Only the active transport's binding is used at
+    /// Pick the printer transport — `"bluetooth"` (Classic SPP), `"usb"` or
+    /// `"lan"` (raw-TCP, the default; anything unknown reads as `"lan"`). Only the active transport's binding is used at
     /// print time; the other is retained so switching back is lossless.
     pub fn set_device_printer_transport(&self, kind: String) -> Result<(), MadarError> {
         self.inner
@@ -154,6 +157,27 @@ impl MadarBridge {
     ) -> Result<(), MadarError> {
         self.inner
             .set_device_printer_bt(address, name)
+            .map_err(MadarError::from)
+    }
+
+    /// Bind the USB printer (`id` is a USB printer id string from
+    /// `usb_printers` + cached display `name`). `None`/empty id clears it. The
+    /// core stores the binding; the host opens the device.
+    pub fn set_device_printer_usb(
+        &self,
+        id: Option<String>,
+        name: Option<String>,
+    ) -> Result<(), MadarError> {
+        self.inner
+            .set_device_printer_usb(id, name)
+            .map_err(MadarError::from)
+    }
+
+    /// The serial speed of a USB-serial printer: 9600, 19200, 38400, 57600 or
+    /// 115200. Anything else (or `None`) clears it to the default (9600).
+    pub fn set_device_printer_usb_baud(&self, baud: Option<u32>) -> Result<(), MadarError> {
+        self.inner
+            .set_device_printer_usb_baud(baud)
             .map_err(MadarError::from)
     }
 
