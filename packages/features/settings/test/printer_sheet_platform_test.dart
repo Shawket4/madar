@@ -17,6 +17,8 @@ class _Bridge implements MadarBridge {
   dynamic noSuchMethod(Invocation invocation) {
     final can = fakeCanInvocation(invocation, () => null);
     if (can != null) return can;
+    final usb = fakeUsbInvocation(invocation);
+    if (usb != null) return usb;
     final name = invocation.memberName;
     if (name == #tr) return invocation.namedArguments[#key];
     if (name == #appRoute) return AppRoute.login;

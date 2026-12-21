@@ -34,11 +34,51 @@ class BtDevice {
   final String address;
 }
 
+/// A USB printer offered in Settings. Features see only this: never the
+/// bridge's view type or the Android channel's maps.
+class UsbPrinterInfo {
+  const UsbPrinterInfo({
+    required this.id,
+    required this.name,
+    required this.kind,
+    this.vendorId,
+    this.productId,
+    this.path = '',
+    this.needsPermission = false,
+  });
+
+  /// The stable printer id (`usb1;...`) we persist and print by.
+  final String id;
+
+  /// Human label.
+  final String name;
+
+  /// `printer` | `vendor` | `serial` | `queue`.
+  final String kind;
+
+  final int? vendorId;
+  final int? productId;
+
+  /// The OS path / device name (diagnostics only).
+  final String path;
+
+  /// True when the OS will not let Madar use it yet (Android grant, Linux
+  /// device permissions).
+  final bool needsPermission;
+
+  /// A serial-bridge printer: the baud choice applies.
+  bool get isSerial => kind == 'serial';
+}
+
 /// A print-transport failure, carrying a short human reason for logs/toasts.
 class PrinterTransportException implements Exception {
-  const PrinterTransportException(this.message);
+  const PrinterTransportException(this.message, {this.reason});
 
   final String message;
+
+  /// USB only: `unplugged|permission|busy|timeout|unsupported|io`. Null for
+  /// the TCP and Bluetooth failures.
+  final String? reason;
 
   @override
   String toString() => 'PrinterTransportException: $message';

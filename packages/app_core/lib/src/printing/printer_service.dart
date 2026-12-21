@@ -12,6 +12,8 @@ import 'package:app_core/src/printing/bluetooth_printer_transport.dart';
 import 'package:app_core/src/printing/bt_backend.dart';
 import 'package:app_core/src/printing/printer_transport.dart';
 import 'package:app_core/src/printing/tcp_printer_transport.dart';
+import 'package:app_core/src/printing/usb_backend.dart';
+import 'package:app_core/src/printing/usb_printer_transport.dart';
 import 'package:app_core/src/providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -47,11 +49,42 @@ class PrinterService {
   /// Whether Settings may offer a Bluetooth printer here (not on Linux).
   bool get bluetoothSupported => bluetoothPrintingSupported;
 
+  /// Whether Settings may offer a USB printer here (not on iOS).
+  bool get usbSupported => usbPrintingSupported;
+
+  /// True on iPhone/iPad, where Settings explains USB is unavailable.
+  bool get usbNotOnThisDevice => Platform.isIOS;
+
+  /// True on Linux, where a USB printer may need device permissions that
+  /// Settings explains how to grant.
+  bool get usbNeedsLinuxHelp => Platform.isLinux;
+
+  /// Whether the OS asks the user to allow each USB printer (Android).
+  bool get asksUsbPermission => Platform.isAndroid;
+
+  /// The USB printers the OS shows now, for the Settings picker.
+  Future<List<UsbPrinterInfo>> listUsbPrinters() =>
+      usbPrinterBackend(_bridge).list();
+
+  /// Ask the user to allow access to the USB printer [id] (Android); true
+  /// where granted or where the OS has no prompt.
+  Future<bool> requestUsbPermission(String id) =>
+      usbPrinterBackend(_bridge).requestPermission(id);
+
   /// The transport the device is configured to print through, or `null` when
   /// nothing is bound (→ the existing "no printer" UX). Reads the LIVE config
   /// each call, so a Settings change takes effect on the next print.
   PrinterTransport? activeTransport() {
     final config = _bridge.deviceConfig();
+    if (usbSupported && config.printerTransport == 'usb') {
+      final id = config.printerUsbId?.trim() ?? '';
+      if (id.isEmpty) return null;
+      return UsbPrinterTransport(
+        usbPrinterBackend(_bridge),
+        id: id,
+        baud: config.printerUsbBaud,
+      );
+    }
     final bluetooth =
         bluetoothSupported && (config.printerTransport ?? 'lan') == 'bluetooth';
     if (bluetooth) {

@@ -343,6 +343,8 @@ class _FakeBridge implements MadarBridge {
     }
     final can = fakeCanInvocation(invocation, () => currentSession()?.role);
     if (can != null) return can;
+    final usb = fakeUsbInvocation(invocation);
+    if (usb != null) return usb;
     final name = invocation.memberName;
     if (name == #tr) {
       final key = invocation.namedArguments[#key] as String? ?? '';
