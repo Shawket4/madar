@@ -12,10 +12,13 @@ use windows_sys::Win32::Devices::Communication::{
 };
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::{
     SetupDiDestroyDeviceInfoList, SetupDiEnumDeviceInterfaces, SetupDiGetClassDevsW,
-    SetupDiGetDeviceInstanceIdW, SetupDiGetDeviceInterfaceDetailW,
+    SetupDiGetDeviceInstanceIdW, SetupDiGetDeviceInterfaceDetailW, SetupDiGetDevicePropertyW,
     SetupDiGetDeviceRegistryPropertyW, SetupDiOpenDevRegKey, DICS_FLAG_GLOBAL,
     DIGCF_DEVICEINTERFACE, DIGCF_PRESENT, DIREG_DEV, HDEVINFO, SPDRP_DEVICEDESC,
     SP_DEVICE_INTERFACE_DATA, SP_DEVICE_INTERFACE_DETAIL_DATA_W, SP_DEVINFO_DATA,
+};
+use windows_sys::Win32::Devices::Properties::{
+    DEVPKEY_Device_BusReportedDeviceDesc, DEVPROPTYPE, DEVPROP_TYPE_STRING,
 };
 use windows_sys::Win32::Foundation::{
     CloseHandle, GetLastError, ERROR_IO_PENDING, GENERIC_READ, GENERIC_WRITE, HANDLE,
@@ -195,6 +198,31 @@ fn registry_string(set: &DevInfo, info: &SP_DEVINFO_DATA, property: u32) -> Opti
     Some(from_wide(&units)).filter(|s| !s.trim().is_empty())
 }
 
+/// The product string the printer itself reports over USB ("XP-80", "TM-T20II"),
+/// the best name for a usbprint device, whose own description is the generic
+/// "USB Printing Support".
+fn bus_reported_name(set: &DevInfo, info: &SP_DEVINFO_DATA) -> Option<String> {
+    let mut buf = vec![0u16; 256];
+    let mut kind: DEVPROPTYPE = 0;
+    // SAFETY: `buf` is writable for its byte length; `info` belongs to `set`;
+    // the key is a static constant.
+    let ok = unsafe {
+        SetupDiGetDevicePropertyW(
+            set.0,
+            info,
+            &DEVPKEY_Device_BusReportedDeviceDesc,
+            &mut kind,
+            buf.as_mut_ptr() as *mut u8,
+            (buf.len() * 2) as u32,
+            null_mut(),
+            0,
+        )
+    };
+    (ok != 0 && kind == DEVPROP_TYPE_STRING)
+        .then(|| from_wide(&buf))
+        .filter(|s| !s.trim().is_empty())
+}
+
 fn instance_id(set: &DevInfo, info: &SP_DEVINFO_DATA) -> Option<String> {
     let mut buf = vec![0u16; 512];
     // SAFETY: `buf` is writable for 512 UTF-16 units.
@@ -230,6 +258,7 @@ fn list_usbprint(out: &mut Vec<UsbPrinter>) {
             continue;
         };
         let name = registry_string(&set, &f.info, SPDRP_FRIENDLY)
+            .or_else(|| bus_reported_name(&set, &f.info))
             .or_else(|| registry_string(&set, &f.info, SPDRP_DEVICEDESC))
             .filter(|n| !n.eq_ignore_ascii_case(GENERIC_NAME))
             .unwrap_or_else(|| model::display_name(None, None, Some(ids.vid), Some(ids.pid)));
