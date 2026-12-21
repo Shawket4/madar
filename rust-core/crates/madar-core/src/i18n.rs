@@ -4908,7 +4908,7 @@ fn ar(key: &str) -> Option<&'static str> {
         "settings.printer_bt_permission" => "إذن البلوتوث مطلوب لعرض الطابعات.",
         "settings.printer_bt_connected" => "متصلة",
         "settings.printer_bt_disconnected" => "غير متصلة",
-        "settings.printer_usb" => "USB",
+        "settings.printer_usb" => "منفذ USB",
         "settings.printer_usb_scan" => "تحديث طابعات USB",
         "settings.printer_usb_none" => "لم يتم العثور على طابعة USB. وصّل كابل الطابعة وشغّلها ثم حدّث القائمة.",
         "settings.printer_usb_allow" => "السماح بالوصول",
