@@ -16,7 +16,7 @@ class _Bridge implements MadarBridge {
     reconfiguring: false,
     configured: true,
   );
-  final sent = <({String host, int port, Uint8List bytes})>[];
+  final sent = <({String host, int port, List<int> bytes})>[];
 
   @override
   DeviceConfigView deviceConfig() => config;
@@ -25,7 +25,7 @@ class _Bridge implements MadarBridge {
   Future<void> sendToPrinter({
     required String host,
     required int port,
-    required Uint8List bytes,
+    required List<int> bytes,
   }) async {
     sent.add((host: host, port: port, bytes: bytes));
   }
@@ -51,6 +51,9 @@ class _Backend implements usb.UsbPrinterBackend {
     final h = hang;
     if (h != null) await h.future;
     final f = fail;
+    // A backend may throw anything, not only an Exception: that is the case
+    // under test.
+    // ignore: only_throw_errors
     if (f != null) throw f;
   }
 }

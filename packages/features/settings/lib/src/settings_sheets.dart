@@ -248,11 +248,13 @@ class _PrinterSheetState extends ConsumerState<_PrinterSheet> {
     // Opening on USB: list the printers so the picker is ready.
     if (ref.read(printerServiceProvider).usbSupported &&
         config.printerTransport == 'usb') {
-      Future.microtask(() {
-        if (mounted) {
-          unawaited(ref.read(settingsProvider.notifier).loadUsbPrinters());
-        }
-      });
+      unawaited(
+        Future.microtask(() {
+          if (mounted) {
+            unawaited(ref.read(settingsProvider.notifier).loadUsbPrinters());
+          }
+        }),
+      );
     }
   }
 

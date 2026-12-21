@@ -81,14 +81,17 @@ class _Bridge implements MadarBridge {
 }
 
 class _Service extends PrinterService {
+  // PrinterService's own field is private (`_bridge`), so a super parameter
+  // could not share its name.
+  // ignore: use_super_parameters
   _Service(
-    super.bridge, {
+    MadarBridge bridge, {
     this.usb = true,
     this.bluetooth = false,
     this.ipad = false,
     this.linux = false,
     this.printers = const [],
-  });
+  }) : super(bridge);
 
   final bool usb;
   final bool bluetooth;

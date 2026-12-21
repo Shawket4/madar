@@ -37,6 +37,8 @@ bool? _supportedOverride;
 /// Test hook: pretend this platform does (true) or does not (false) print to
 /// USB; null restores the real answer.
 @visibleForTesting
+// A setter takes its value positionally by definition.
+// ignore: avoid_positional_boolean_parameters
 set usbPrintingSupportedOverride(bool? value) => _supportedOverride = value;
 
 /// Whether this platform prints to USB printers at all (never iOS).
