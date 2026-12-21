@@ -42,7 +42,18 @@ fi
 
 body="$(printf '{"app":"pos","platform":"%s","version":"%s","build":%d,"secret_sha256":"%s"}' \
   "$platform" "$version" "$build" "$hash")"
-status="$(curl -sS -o /dev/null -w '%{http_code}' --retry 3 --retry-all-errors \
+# --retry-all-errors is curl 7.71+; the Linux AppImage builds in ubuntu:20.04
+# (curl 7.68), which refuses the option and failed the whole step.
+retry_all=""
+curl_version="$(curl --version | head -n1 | cut -d' ' -f2)"
+curl_major="${curl_version%%.*}"
+curl_minor="${curl_version#*.}"
+curl_minor="${curl_minor%%.*}"
+if [ "$curl_major" -gt 7 ] || { [ "$curl_major" -eq 7 ] && [ "$curl_minor" -ge 71 ]; }; then
+  retry_all="--retry-all-errors"
+fi
+# shellcheck disable=SC2086 # $retry_all is one flag or nothing
+status="$(curl -sS -o /dev/null -w '%{http_code}' --retry 3 $retry_all \
   -X POST "$api/internal/diag/releases" \
   -H "Authorization: Bearer $DIAG_CI_TOKEN" \
   -H 'Content-Type: application/json' \
