@@ -1,0 +1,38 @@
+# USB receipt printers on the desktop tills (Windows, Linux, macOS): list the
+# printers on a USB cable and write the core's finished ESC/POS bytes to one.
+# A dumb pipe like the TCP and Bluetooth transports: it never builds a ticket.
+# Android prints over OTG through its own Kotlin channel (UsbPrinter.kt) and
+# iOS has no generic USB host, so on those targets `list` is empty and `send`
+# says Unsupported. madar-frb (the POS bridge) is the only consumer.
+[package]
+name = "madar-usbprint"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+thiserror = "2"
+
+# Linux + macOS: direct USB through nusb (pure Rust: usbfs on Linux, IOKit on
+# macOS; no libusb C build, nothing for the AppImage's glibc floor), and the
+# raw file paths (/dev/usb/lp*, ttys) through libc.
+[target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
+libc = "0.2"
+nusb = "0.2.9"
+
+# Windows: the inbox usbprint.sys interface, COM ports and the spooler, all
+# through Win32 (no vendor driver needed).
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Devices_Communication",
+    "Win32_Devices_DeviceAndDriverInstallation",
+    "Win32_Graphics_Printing",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_IO",
+    "Win32_System_Registry",
+    "Win32_System_Threading",
+] }
+
