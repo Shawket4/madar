@@ -136,12 +136,16 @@ fn unescape(s: &str) -> String {
     s.replace("%3B", ";").replace("%25", "%")
 }
 
-/// One printer on a USB cable now: how to find it again, and what Settings
-/// calls it.
+/// One printer on a USB cable now: how to find it again, what Settings
+/// calls it, and whether this user may write to it yet.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UsbPrinter {
     pub id: PrinterId,
     pub name: String,
+    /// The OS will refuse a write now (Linux: the node is not writable by
+    /// this user, so Settings shows the `lp` / `dialout` fix before a test
+    /// print fails). `false` when unknown.
+    pub needs_permission: bool,
 }
 
 /// One endpoint of an interface, as the descriptors give it.
@@ -417,7 +421,7 @@ mod tests {
     }
 
     fn printer(id: PrinterId) -> UsbPrinter {
-        UsbPrinter { name: "p".into(), id }
+        UsbPrinter { name: "p".into(), id, needs_permission: false }
     }
 
     fn bulk_out(address: u8) -> EndpointInfo {
