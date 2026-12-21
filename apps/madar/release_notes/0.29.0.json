@@ -1,0 +1,8 @@
+{
+  "notes": {
+    "en": "USB receipt printers: connect a printer with its USB cable and choose USB in Settings › Printer. It works on Android tablets (through an OTG adapter), Windows, Linux and Mac, with printer-class, vendor and USB-serial printers such as the Xprinter XP-80T, and it finds the printer again after you unplug it. On Android, allow Madar to use the printer when asked. iPad can't print to USB printers; use a network or Bluetooth printer there. Network and Bluetooth printing work as before. The till also comes for Linux now, as one AppImage file, plus small fixes.",
+    "ar": "طابعات الإيصالات بالـUSB: وصّل الطابعة بكابل الـUSB واختار USB من الإعدادات › الطابعة. بتشتغل على تابلت أندرويد (بوصلة OTG) وويندوز ولينكس والماك، مع طابعات الـUSB العادية وطابعات المصنّع وطابعات الـUSB التسلسلي زي Xprinter XP-80T، وبتلاقي الطابعة تاني لو فصلتها ورجعت وصّلتها. على أندرويد، اسمح لمدار يستخدم الطابعة لما يسألك. الآيباد مش بيطبع على طابعات USB، استخدم هناك طابعة شبكة أو بلوتوث. الطباعة على الشبكة والبلوتوث زي ما هي. والكاشير بقى متاح على لينكس كمان، في ملف AppImage واحد، مع شوية إصلاحات صغيرة."
+  },
+  "min_supported_version": null,
+  "mandatory": false
+}
