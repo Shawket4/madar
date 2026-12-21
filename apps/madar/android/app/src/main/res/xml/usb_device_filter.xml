@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- USB devices that open Madar when plugged in (and keep the permission with
+     "Always"): the printer class, USB-serial bridges, receipt-printer vendors.
+     vendor-id values are decimal. -->
+<resources>
+    <!-- USB printer class -->
+    <usb-device class="7"/>
+    <!-- Serial bridges: WCH CH340 (0x1a86), Silicon Labs CP210x (0x10c4), FTDI (0x0403), Prolific PL2303 (0x067b) -->
+    <usb-device vendor-id="6790"/>
+    <usb-device vendor-id="4292"/>
+    <usb-device vendor-id="1027"/>
+    <usb-device vendor-id="1659"/>
+    <!-- 0x0416 Winbond (Xprinter clones) -->
+    <usb-device vendor-id="1046"/>
+    <!-- 0x0483 STMicro (Xprinter) -->
+    <usb-device vendor-id="1155"/>
+    <!-- 0x1fc9 NXP (Xprinter) -->
+    <usb-device vendor-id="8137"/>
+    <!-- 0x0fe6 ICS (cheap POS heads) -->
+    <usb-device vendor-id="4070"/>
+    <!-- 0x28e9 GD32 -->
+    <usb-device vendor-id="10473"/>
+    <!-- 0x6868 -->
+    <usb-device vendor-id="26728"/>
+    <!-- 0x154f SNBC -->
+    <usb-device vendor-id="5455"/>
+    <!-- 0x04b8 Epson -->
+    <usb-device vendor-id="1208"/>
+    <!-- 0x0519 Star -->
+    <usb-device vendor-id="1305"/>
+    <!-- 0x1504 Bixolon -->
+    <usb-device vendor-id="5380"/>
+    <!-- 0x0dd4 Custom -->
+    <usb-device vendor-id="3540"/>
+    <!-- 0x20d1 Rongta -->
+    <usb-device vendor-id="8401"/>
+    <!-- 0x0525 Netchip (Gprinter) -->
+    <usb-device vendor-id="1317"/>
+</resources>
