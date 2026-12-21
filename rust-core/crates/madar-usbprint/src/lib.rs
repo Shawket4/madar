@@ -32,6 +32,8 @@ mod serial_unix;
 mod usbdev;
 #[cfg(windows)]
 mod windows;
+#[cfg_attr(not(windows), allow(dead_code))]
+mod winparse;
 
 #[cfg(target_os = "linux")]
 use linux as platform;
