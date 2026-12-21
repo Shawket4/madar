@@ -244,6 +244,21 @@ Object? fakeConnectionInvocation(Invocation invocation) =>
       _ => null,
     };
 
+/// `noSuchMethod` helper: the USB printer bridge calls as a fake with no USB
+/// printer answers them (none listed, a send that succeeds, the writes
+/// accepted), or null when the invocation is something else. A bridge method
+/// a fake does not answer returns null, which breaks the caller.
+Object? fakeUsbInvocation(Invocation invocation) =>
+    switch (invocation.memberName) {
+      #usbPrinters => Future<List<UsbPrinterView>>.value(const []),
+      #usbPrinterSend => Future<UsbSendResult>.value(
+        const UsbSendResult(ok: true),
+      ),
+      #setDevicePrinterUsb => Future<void>.value(),
+      #setDevicePrinterUsbBaud => Future<void>.value(),
+      _ => null,
+    };
+
 /// The core's sync view as a fake answers `syncStatus`: online, nothing
 /// waiting, data fresh, unless a test says otherwise.
 SyncStatusView fakeSyncStatus({

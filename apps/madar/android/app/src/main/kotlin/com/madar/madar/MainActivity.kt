@@ -15,6 +15,8 @@ import kotlin.math.sqrt
 
 class MainActivity : FlutterActivity() {
     private val btPrinter = BtPrinter()
+    // Lazy: it needs the Context, which a field initializer does not have yet.
+    private val usbPrinter by lazy { UsbPrinter(applicationContext) }
 
     // Orientation-on-launch, no flash: `OrientationController` (Dart,
     // app_core/src/orientation.dart) only gets to call
@@ -157,6 +159,10 @@ class MainActivity : FlutterActivity() {
         // paired-device listing (see BtPrinter for why the plugin wasn't enough).
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, BtPrinter.CHANNEL)
             .setMethodCallHandler { call, result -> btPrinter.handle(call, result) }
+        // Native USB (OTG) printer bridge: raw bulk or USB-serial, with the
+        // system permission dialog (see UsbPrinter).
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, UsbPrinter.CHANNEL)
+            .setMethodCallHandler { call, result -> usbPrinter.handle(call, result) }
         diagnostics = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, DIAGNOSTICS_CHANNEL)
             .apply {
                 setMethodCallHandler { call, result ->

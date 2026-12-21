@@ -38,6 +38,7 @@ on:
       - "packages/rust_bridge_dashboard/linux/**"
       - "packages/rust_bridge*/cargokit/cmake/**"
       - "tool/linux/**"
+      - ".github/scripts/diag-secret.sh"
       - ".github/workflows/linux-appimage.yml"
 
 # A new push to a pull request cancels its older check; a release run never

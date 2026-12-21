@@ -47,6 +47,9 @@ class DeviceConfigView {
   final String? printerTransport;
   final String? printerBtAddress;
   final String? printerBtName;
+  final String? printerUsbId;
+  final String? printerUsbName;
+  final int? printerUsbBaud;
   final int? printerPaperDots;
   final bool reconfiguring;
   final String? lanHub;
@@ -69,6 +72,9 @@ class DeviceConfigView {
     this.printerTransport,
     this.printerBtAddress,
     this.printerBtName,
+    this.printerUsbId,
+    this.printerUsbName,
+    this.printerUsbBaud,
     this.printerPaperDots,
     required this.reconfiguring,
     this.lanHub,
@@ -90,6 +96,9 @@ class DeviceConfigView {
       printerTransport.hashCode ^
       printerBtAddress.hashCode ^
       printerBtName.hashCode ^
+      printerUsbId.hashCode ^
+      printerUsbName.hashCode ^
+      printerUsbBaud.hashCode ^
       printerPaperDots.hashCode ^
       reconfiguring.hashCode ^
       lanHub.hashCode ^
@@ -113,6 +122,9 @@ class DeviceConfigView {
           printerTransport == other.printerTransport &&
           printerBtAddress == other.printerBtAddress &&
           printerBtName == other.printerBtName &&
+          printerUsbId == other.printerUsbId &&
+          printerUsbName == other.printerUsbName &&
+          printerUsbBaud == other.printerUsbBaud &&
           printerPaperDots == other.printerPaperDots &&
           reconfiguring == other.reconfiguring &&
           lanHub == other.lanHub &&

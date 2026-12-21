@@ -109,4 +109,7 @@ flutter {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+    // USB-serial bridges (CH340, CP210x, FTDI, PL2303, CDC) for USB receipt
+    // printers: MIT licence, pinned. Served by JitPack (see ../build.gradle.kts).
+    implementation("com.github.mik3y:usb-serial-for-android:3.9.0")
 }

@@ -33,6 +33,7 @@ import 'api/till.dart';
 import 'api/till_review.dart';
 import 'api/types.dart';
 import 'api/updates.dart';
+import 'api/usb_printer.dart';
 import 'api/waste.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -968,6 +969,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   List<TransferQueueView> dco_decode_list_transfer_queue_view(dynamic raw);
 
   @protected
+  List<UsbPrinterView> dco_decode_list_usb_printer_view(dynamic raw);
+
+  @protected
   List<WasteIngredientView> dco_decode_list_waste_ingredient_view(dynamic raw);
 
   @protected
@@ -1488,6 +1492,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   UpdateStatusView dco_decode_update_status_view(dynamic raw);
+
+  @protected
+  UsbPrinterView dco_decode_usb_printer_view(dynamic raw);
+
+  @protected
+  UsbSendResult dco_decode_usb_send_result(dynamic raw);
 
   @protected
   BigInt dco_decode_usize(dynamic raw);
@@ -2739,6 +2749,11 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  List<UsbPrinterView> sse_decode_list_usb_printer_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<WasteIngredientView> sse_decode_list_waste_ingredient_view(
     SseDeserializer deserializer,
   );
@@ -3383,6 +3398,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   UpdateStatusView sse_decode_update_status_view(SseDeserializer deserializer);
+
+  @protected
+  UsbPrinterView sse_decode_usb_printer_view(SseDeserializer deserializer);
+
+  @protected
+  UsbSendResult sse_decode_usb_send_result(SseDeserializer deserializer);
 
   @protected
   BigInt sse_decode_usize(SseDeserializer deserializer);
@@ -4988,6 +5009,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  void sse_encode_list_usb_printer_view(
+    List<UsbPrinterView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_waste_ingredient_view(
     List<WasteIngredientView> self,
     SseSerializer serializer,
@@ -5859,6 +5886,15 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
     UpdateStatusView self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_usb_printer_view(
+    UsbPrinterView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_usb_send_result(UsbSendResult self, SseSerializer serializer);
 
   @protected
   void sse_encode_usize(BigInt self, SseSerializer serializer);
