@@ -40,7 +40,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 270428812;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -535703503;
 
 // Section: executor
 
@@ -17976,6 +17976,114 @@ fn wire__crate__api__bridge__MadarBridge_set_device_printer_transport_impl(
         },
     )
 }
+fn wire__crate__api__bridge__MadarBridge_set_device_printer_usb_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "MadarBridge_set_device_printer_usb",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<MadarBridge>,
+            >>::sse_decode(&mut deserializer);
+            let api_id = <Option<String>>::sse_decode(&mut deserializer);
+            let api_name = <Option<String>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, crate::api::error::MadarError>((move || {
+                    let mut api_that_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, false,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
+                    }
+                    let api_that_guard = api_that_guard.unwrap();
+                    let output_ok = crate::api::bridge::MadarBridge::set_device_printer_usb(
+                        &*api_that_guard,
+                        api_id,
+                        api_name,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__bridge__MadarBridge_set_device_printer_usb_baud_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "MadarBridge_set_device_printer_usb_baud",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<MadarBridge>,
+            >>::sse_decode(&mut deserializer);
+            let api_baud = <Option<u32>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, crate::api::error::MadarError>((move || {
+                    let mut api_that_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, false,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
+                    }
+                    let api_that_guard = api_that_guard.unwrap();
+                    let output_ok = crate::api::bridge::MadarBridge::set_device_printer_usb_baud(
+                        &*api_that_guard,
+                        api_baud,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
 fn wire__crate__api__bridge__MadarBridge_set_device_receipt_get_madar_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -21577,6 +21685,115 @@ fn wire__crate__api__bridge__MadarBridge_update_status_impl(
         },
     )
 }
+fn wire__crate__api__bridge__MadarBridge_usb_printer_send_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "MadarBridge_usb_printer_send",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<MadarBridge>,
+            >>::sse_decode(&mut deserializer);
+            let api_id = <String>::sse_decode(&mut deserializer);
+            let api_bytes = <Vec<u8>>::sse_decode(&mut deserializer);
+            let api_baud = <Option<u32>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, ()>((move || {
+                    let mut api_that_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, false,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
+                    }
+                    let api_that_guard = api_that_guard.unwrap();
+                    let output_ok =
+                        Ok::<_, ()>(crate::api::bridge::MadarBridge::usb_printer_send(
+                            &*api_that_guard,
+                            api_id,
+                            api_bytes,
+                            api_baud,
+                        ))?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__bridge__MadarBridge_usb_printers_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "MadarBridge_usb_printers",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<MadarBridge>,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, ()>((move || {
+                    let mut api_that_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, false,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
+                    }
+                    let api_that_guard = api_that_guard.unwrap();
+                    let output_ok = Ok::<_, ()>(crate::api::bridge::MadarBridge::usb_printers(
+                        &*api_that_guard,
+                    ))?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
 fn wire__crate__api__bridge__MadarBridge_validate_item_selections_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -23112,6 +23329,9 @@ const _: fn() = || {
         let _: Option<String> = DeviceConfigView.printer_transport;
         let _: Option<String> = DeviceConfigView.printer_bt_address;
         let _: Option<String> = DeviceConfigView.printer_bt_name;
+        let _: Option<String> = DeviceConfigView.printer_usb_id;
+        let _: Option<String> = DeviceConfigView.printer_usb_name;
+        let _: Option<u32> = DeviceConfigView.printer_usb_baud;
         let _: Option<u32> = DeviceConfigView.printer_paper_dots;
         let _: bool = DeviceConfigView.reconfiguring;
         let _: Option<String> = DeviceConfigView.lan_hub;
@@ -26108,6 +26328,9 @@ impl SseDecode for crate::api::device::DeviceConfigView {
         let mut var_printerTransport = <Option<String>>::sse_decode(deserializer);
         let mut var_printerBtAddress = <Option<String>>::sse_decode(deserializer);
         let mut var_printerBtName = <Option<String>>::sse_decode(deserializer);
+        let mut var_printerUsbId = <Option<String>>::sse_decode(deserializer);
+        let mut var_printerUsbName = <Option<String>>::sse_decode(deserializer);
+        let mut var_printerUsbBaud = <Option<u32>>::sse_decode(deserializer);
         let mut var_printerPaperDots = <Option<u32>>::sse_decode(deserializer);
         let mut var_reconfiguring = <bool>::sse_decode(deserializer);
         let mut var_lanHub = <Option<String>>::sse_decode(deserializer);
@@ -26126,6 +26349,9 @@ impl SseDecode for crate::api::device::DeviceConfigView {
             printer_transport: var_printerTransport,
             printer_bt_address: var_printerBtAddress,
             printer_bt_name: var_printerBtName,
+            printer_usb_id: var_printerUsbId,
+            printer_usb_name: var_printerUsbName,
+            printer_usb_baud: var_printerUsbBaud,
             printer_paper_dots: var_printerPaperDots,
             reconfiguring: var_reconfiguring,
             lan_hub: var_lanHub,
@@ -28657,6 +28883,20 @@ impl SseDecode for Vec<crate::api::floor::TransferQueueView> {
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
             ans_.push(<crate::api::floor::TransferQueueView>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::usb_printer::UsbPrinterView> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::usb_printer::UsbPrinterView>::sse_decode(
                 deserializer,
             ));
         }
@@ -31883,6 +32123,42 @@ impl SseDecode for crate::api::updates::UpdateStatusView {
     }
 }
 
+impl SseDecode for crate::api::usb_printer::UsbPrinterView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_id = <String>::sse_decode(deserializer);
+        let mut var_name = <String>::sse_decode(deserializer);
+        let mut var_kind = <String>::sse_decode(deserializer);
+        let mut var_vendorId = <Option<u16>>::sse_decode(deserializer);
+        let mut var_productId = <Option<u16>>::sse_decode(deserializer);
+        let mut var_path = <String>::sse_decode(deserializer);
+        let mut var_needsPermission = <bool>::sse_decode(deserializer);
+        return crate::api::usb_printer::UsbPrinterView {
+            id: var_id,
+            name: var_name,
+            kind: var_kind,
+            vendor_id: var_vendorId,
+            product_id: var_productId,
+            path: var_path,
+            needs_permission: var_needsPermission,
+        };
+    }
+}
+
+impl SseDecode for crate::api::usb_printer::UsbSendResult {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_ok = <bool>::sse_decode(deserializer);
+        let mut var_reason = <Option<String>>::sse_decode(deserializer);
+        let mut var_detail = <Option<String>>::sse_decode(deserializer);
+        return crate::api::usb_printer::UsbSendResult {
+            ok: var_ok,
+            reason: var_reason,
+            detail: var_detail,
+        };
+    }
+}
+
 impl SseDecode for usize {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -33148,200 +33424,224 @@ fn pde_ffi_dispatcher_primary_impl(
             rust_vec_len,
             data_len,
         ),
-        327 => wire__crate__api__bridge__MadarBridge_set_device_receipt_get_madar_impl(
+        327 => wire__crate__api__bridge__MadarBridge_set_device_printer_usb_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        328 => wire__crate__api__bridge__MadarBridge_set_device_receipt_stub_impl(
+        328 => wire__crate__api__bridge__MadarBridge_set_device_printer_usb_baud_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        329 => wire__crate__api__bridge__MadarBridge_set_device_scan_camera_impl(
+        329 => wire__crate__api__bridge__MadarBridge_set_device_receipt_get_madar_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        330 => wire__crate__api__bridge__MadarBridge_set_device_station_impl(
+        330 => wire__crate__api__bridge__MadarBridge_set_device_receipt_stub_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        331 => wire__crate__api__bridge__MadarBridge_set_kitchen_chit_override_impl(
+        331 => wire__crate__api__bridge__MadarBridge_set_device_scan_camera_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        332 => wire__crate__api__bridge__MadarBridge_set_kitchen_routing_mode_impl(
+        332 => wire__crate__api__bridge__MadarBridge_set_device_station_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        334 => wire__crate__api__bridge__MadarBridge_set_push_token_impl(
+        333 => wire__crate__api__bridge__MadarBridge_set_kitchen_chit_override_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        336 => wire__crate__api__bridge__MadarBridge_settle_ticket_impl(
+        334 => wire__crate__api__bridge__MadarBridge_set_kitchen_routing_mode_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        337 => {
+        336 => wire__crate__api__bridge__MadarBridge_set_push_token_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        338 => wire__crate__api__bridge__MadarBridge_settle_ticket_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        339 => {
             wire__crate__api__bridge__MadarBridge_sign_in_impl(port, ptr, rust_vec_len, data_len)
         }
-        345 => wire__crate__api__bridge__MadarBridge_start_realtime_impl(
+        347 => wire__crate__api__bridge__MadarBridge_start_realtime_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        346 => wire__crate__api__bridge__MadarBridge_start_reconfigure_impl(
+        348 => wire__crate__api__bridge__MadarBridge_start_reconfigure_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        347 => wire__crate__api__bridge__MadarBridge_suggested_opening_cash_minor_impl(
+        349 => wire__crate__api__bridge__MadarBridge_suggested_opening_cash_minor_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        348 => wire__crate__api__bridge__MadarBridge_swap_floor_tables_impl(
+        350 => wire__crate__api__bridge__MadarBridge_swap_floor_tables_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        349 => wire__crate__api__bridge__MadarBridge_switch_to_draft_impl(
+        351 => wire__crate__api__bridge__MadarBridge_switch_to_draft_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        350 => {
+        352 => {
             wire__crate__api__bridge__MadarBridge_sync_full_impl(port, ptr, rust_vec_len, data_len)
         }
-        351 => {
+        353 => {
             wire__crate__api__bridge__MadarBridge_sync_now_impl(port, ptr, rust_vec_len, data_len)
         }
-        354 => wire__crate__api__bridge__MadarBridge_table_history_impl(
+        356 => wire__crate__api__bridge__MadarBridge_table_history_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        355 => wire__crate__api__bridge__MadarBridge_take_deal_notices_impl(
+        357 => wire__crate__api__bridge__MadarBridge_take_deal_notices_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        368 => {
+        370 => {
             wire__crate__api__bridge__MadarBridge_till_punch_impl(port, ptr, rust_vec_len, data_len)
         }
-        369 => wire__crate__api__bridge__MadarBridge_till_report_impl(
+        371 => wire__crate__api__bridge__MadarBridge_till_report_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        370 => wire__crate__api__bridge__MadarBridge_till_report_for_impl(
+        372 => wire__crate__api__bridge__MadarBridge_till_report_for_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        371 => wire__crate__api__bridge__MadarBridge_till_report_synced_impl(
+        373 => wire__crate__api__bridge__MadarBridge_till_report_synced_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        372 => {
+        374 => {
             wire__crate__api__bridge__MadarBridge_till_stats_impl(port, ptr, rust_vec_len, data_len)
         }
-        373 => wire__crate__api__bridge__MadarBridge_till_stats_checked_impl(
+        375 => wire__crate__api__bridge__MadarBridge_till_stats_checked_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        378 => wire__crate__api__bridge__MadarBridge_unlock_offline_impl(
+        380 => wire__crate__api__bridge__MadarBridge_unlock_offline_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        379 => wire__crate__api__bridge__MadarBridge_unmark_staff_drink_impl(
+        381 => wire__crate__api__bridge__MadarBridge_unmark_staff_drink_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        380 => wire__crate__api__bridge__MadarBridge_unseat_table_impl(
+        382 => wire__crate__api__bridge__MadarBridge_unseat_table_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        384 => wire__crate__api__bridge__MadarBridge_update_check_impl(
+        386 => wire__crate__api__bridge__MadarBridge_update_check_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        387 => wire__crate__api__bridge__MadarBridge_update_download_impl(
+        389 => wire__crate__api__bridge__MadarBridge_update_download_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        394 => wire__crate__api__bridge__MadarBridge_validate_item_selections_impl(
+        396 => wire__crate__api__bridge__MadarBridge_usb_printer_send_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        396 => {
+        397 => wire__crate__api__bridge__MadarBridge_usb_printers_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        398 => wire__crate__api__bridge__MadarBridge_validate_item_selections_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        400 => {
             wire__crate__api__bridge__MadarBridge_void_order_impl(port, ptr, rust_vec_len, data_len)
         }
-        397 => wire__crate__api__bridge__MadarBridge_void_order_approved_impl(
+        401 => wire__crate__api__bridge__MadarBridge_void_order_approved_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        398 => wire__crate__api__bridge__MadarBridge_void_ticket_impl(
+        402 => wire__crate__api__bridge__MadarBridge_void_ticket_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        399 => wire__crate__api__bridge__MadarBridge_void_ticket_line_impl(
+        403 => wire__crate__api__bridge__MadarBridge_void_ticket_line_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        403 => wire__crate__api__bridge__MadarBridge_watch_tables_impl(
+        407 => wire__crate__api__bridge__MadarBridge_watch_tables_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        409 => wire__crate__api__diag__diag_seal_impl(port, ptr, rust_vec_len, data_len),
-        410 => wire__crate__api__diag__diag_send_impl(port, ptr, rust_vec_len, data_len),
+        413 => wire__crate__api__diag__diag_seal_impl(port, ptr, rust_vec_len, data_len),
+        414 => wire__crate__api__diag__diag_send_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -33780,158 +34080,158 @@ fn pde_ffi_dispatcher_sync_impl(
         321 => {
             wire__crate__api__bridge__MadarBridge_set_device_code_impl(ptr, rust_vec_len, data_len)
         }
-        333 => wire__crate__api__bridge__MadarBridge_set_locale_impl(ptr, rust_vec_len, data_len),
-        335 => wire__crate__api__bridge__MadarBridge_set_ticket_customer_impl(
+        335 => wire__crate__api__bridge__MadarBridge_set_locale_impl(ptr, rust_vec_len, data_len),
+        337 => wire__crate__api__bridge__MadarBridge_set_ticket_customer_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        338 => wire__crate__api__bridge__MadarBridge_signed_out_notice_impl(
+        340 => wire__crate__api__bridge__MadarBridge_signed_out_notice_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        339 => {
+        341 => {
             wire__crate__api__bridge__MadarBridge_split_auto_fill_impl(ptr, rust_vec_len, data_len)
         }
-        340 => {
+        342 => {
             wire__crate__api__bridge__MadarBridge_split_rest_here_impl(ptr, rust_vec_len, data_len)
         }
-        341 => wire__crate__api__bridge__MadarBridge_staff_drink_access_impl(
+        343 => wire__crate__api__bridge__MadarBridge_staff_drink_access_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        342 => wire__crate__api__bridge__MadarBridge_staff_drinks_today_impl(
+        344 => wire__crate__api__bridge__MadarBridge_staff_drinks_today_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        343 => wire__crate__api__bridge__MadarBridge_staff_old_server_notice_impl(
+        345 => wire__crate__api__bridge__MadarBridge_staff_old_server_notice_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        344 => {
+        346 => {
             wire__crate__api__bridge__MadarBridge_staff_pool_today_impl(ptr, rust_vec_len, data_len)
         }
-        352 => wire__crate__api__bridge__MadarBridge_sync_on_till_open_status_impl(
+        354 => wire__crate__api__bridge__MadarBridge_sync_on_till_open_status_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        353 => wire__crate__api__bridge__MadarBridge_sync_status_impl(ptr, rust_vec_len, data_len),
-        356 => wire__crate__api__bridge__MadarBridge_take_pay_out_notices_impl(
+        355 => wire__crate__api__bridge__MadarBridge_sync_status_impl(ptr, rust_vec_len, data_len),
+        358 => wire__crate__api__bridge__MadarBridge_take_pay_out_notices_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        357 => wire__crate__api__bridge__MadarBridge_take_staff_drink_notices_impl(
+        359 => wire__crate__api__bridge__MadarBridge_take_staff_drink_notices_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        358 => wire__crate__api__bridge__MadarBridge_tap_blocks_selling_impl(
+        360 => wire__crate__api__bridge__MadarBridge_tap_blocks_selling_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        359 => wire__crate__api__bridge__MadarBridge_taps_on_impl(ptr, rust_vec_len, data_len),
-        360 => wire__crate__api__bridge__MadarBridge_teller_pick_impl(ptr, rust_vec_len, data_len),
-        361 => {
+        361 => wire__crate__api__bridge__MadarBridge_taps_on_impl(ptr, rust_vec_len, data_len),
+        362 => wire__crate__api__bridge__MadarBridge_teller_pick_impl(ptr, rust_vec_len, data_len),
+        363 => {
             wire__crate__api__bridge__MadarBridge_tender_summary_impl(ptr, rust_vec_len, data_len)
         }
-        362 => wire__crate__api__bridge__MadarBridge_ticket_reward_lines_impl(
+        364 => wire__crate__api__bridge__MadarBridge_ticket_reward_lines_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        363 => wire__crate__api__bridge__MadarBridge_till_cash_sales_minor_impl(
+        365 => wire__crate__api__bridge__MadarBridge_till_cash_sales_minor_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        364 => wire__crate__api__bridge__MadarBridge_till_close_report_impl(
+        366 => wire__crate__api__bridge__MadarBridge_till_close_report_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        365 => {
+        367 => {
             wire__crate__api__bridge__MadarBridge_till_dawam_on_impl(ptr, rust_vec_len, data_len)
         }
-        366 => wire__crate__api__bridge__MadarBridge_till_figures_visible_impl(
+        368 => wire__crate__api__bridge__MadarBridge_till_figures_visible_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        367 => wire__crate__api__bridge__MadarBridge_till_lock_impl(ptr, rust_vec_len, data_len),
-        374 => {
+        369 => wire__crate__api__bridge__MadarBridge_till_lock_impl(ptr, rust_vec_len, data_len),
+        376 => {
             wire__crate__api__bridge__MadarBridge_toggle_reward_impl(ptr, rust_vec_len, data_len)
         }
-        375 => wire__crate__api__bridge__MadarBridge_toggle_reward_on_track_impl(
+        377 => wire__crate__api__bridge__MadarBridge_toggle_reward_on_track_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        376 => wire__crate__api__bridge__MadarBridge_tr_impl(ptr, rust_vec_len, data_len),
-        377 => wire__crate__api__bridge__MadarBridge_tr_count_impl(ptr, rust_vec_len, data_len),
-        381 => wire__crate__api__bridge__MadarBridge_unsubscribe_realtime_impl(
+        378 => wire__crate__api__bridge__MadarBridge_tr_impl(ptr, rust_vec_len, data_len),
+        379 => wire__crate__api__bridge__MadarBridge_tr_count_impl(ptr, rust_vec_len, data_len),
+        383 => wire__crate__api__bridge__MadarBridge_unsubscribe_realtime_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        382 => wire__crate__api__bridge__MadarBridge_update_ack_result_impl(
+        384 => wire__crate__api__bridge__MadarBridge_update_ack_result_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        383 => wire__crate__api__bridge__MadarBridge_update_apply_impl(ptr, rust_vec_len, data_len),
-        385 => {
+        385 => wire__crate__api__bridge__MadarBridge_update_apply_impl(ptr, rust_vec_len, data_len),
+        387 => {
             wire__crate__api__bridge__MadarBridge_update_configure_impl(ptr, rust_vec_len, data_len)
         }
-        386 => {
+        388 => {
             wire__crate__api__bridge__MadarBridge_update_customer_impl(ptr, rust_vec_len, data_len)
         }
-        388 => wire__crate__api__bridge__MadarBridge_update_log_impl(ptr, rust_vec_len, data_len),
-        389 => wire__crate__api__bridge__MadarBridge_update_note_boot_ok_impl(
+        390 => wire__crate__api__bridge__MadarBridge_update_log_impl(ptr, rust_vec_len, data_len),
+        391 => wire__crate__api__bridge__MadarBridge_update_note_boot_ok_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        390 => wire__crate__api__bridge__MadarBridge_update_order_in_progress_impl(
+        392 => wire__crate__api__bridge__MadarBridge_update_order_in_progress_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        391 => wire__crate__api__bridge__MadarBridge_update_safe_to_restart_impl(
+        393 => wire__crate__api__bridge__MadarBridge_update_safe_to_restart_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        392 => {
+        394 => {
             wire__crate__api__bridge__MadarBridge_update_set_beta_impl(ptr, rust_vec_len, data_len)
         }
-        393 => {
+        395 => {
             wire__crate__api__bridge__MadarBridge_update_status_impl(ptr, rust_vec_len, data_len)
         }
-        395 => wire__crate__api__bridge__MadarBridge_version_impl(ptr, rust_vec_len, data_len),
-        400 => wire__crate__api__bridge__MadarBridge_waste_ingredients_impl(
+        399 => wire__crate__api__bridge__MadarBridge_version_impl(ptr, rust_vec_len, data_len),
+        404 => wire__crate__api__bridge__MadarBridge_waste_ingredients_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        401 => wire__crate__api__bridge__MadarBridge_waste_items_impl(ptr, rust_vec_len, data_len),
-        402 => {
+        405 => wire__crate__api__bridge__MadarBridge_waste_items_impl(ptr, rust_vec_len, data_len),
+        406 => {
             wire__crate__api__bridge__MadarBridge_waste_reasons_impl(ptr, rust_vec_len, data_len)
         }
-        404 => wire__crate__api__bridge__core_version_impl(ptr, rust_vec_len, data_len),
-        405 => wire__crate__api__diag__diag_available_impl(ptr, rust_vec_len, data_len),
-        406 => wire__crate__api__diag__diag_boot_begin_impl(ptr, rust_vec_len, data_len),
-        407 => wire__crate__api__diag__diag_boot_finished_impl(ptr, rust_vec_len, data_len),
-        408 => wire__crate__api__diag__diag_crash_loop_impl(ptr, rust_vec_len, data_len),
-        411 => wire__crate__api__diag__diag_tr_impl(ptr, rust_vec_len, data_len),
-        412 => wire__crate__api__bridge__ffi_surface_version_impl(ptr, rust_vec_len, data_len),
-        413 => wire__crate__api__bridge__greet_impl(ptr, rust_vec_len, data_len),
+        408 => wire__crate__api__bridge__core_version_impl(ptr, rust_vec_len, data_len),
+        409 => wire__crate__api__diag__diag_available_impl(ptr, rust_vec_len, data_len),
+        410 => wire__crate__api__diag__diag_boot_begin_impl(ptr, rust_vec_len, data_len),
+        411 => wire__crate__api__diag__diag_boot_finished_impl(ptr, rust_vec_len, data_len),
+        412 => wire__crate__api__diag__diag_crash_loop_impl(ptr, rust_vec_len, data_len),
+        415 => wire__crate__api__diag__diag_tr_impl(ptr, rust_vec_len, data_len),
+        416 => wire__crate__api__bridge__ffi_surface_version_impl(ptr, rust_vec_len, data_len),
+        417 => wire__crate__api__bridge__greet_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -35665,6 +35965,9 @@ impl flutter_rust_bridge::IntoDart for FrbWrapper<crate::api::device::DeviceConf
             self.0.printer_transport.into_into_dart().into_dart(),
             self.0.printer_bt_address.into_into_dart().into_dart(),
             self.0.printer_bt_name.into_into_dart().into_dart(),
+            self.0.printer_usb_id.into_into_dart().into_dart(),
+            self.0.printer_usb_name.into_into_dart().into_dart(),
+            self.0.printer_usb_baud.into_into_dart().into_dart(),
             self.0.printer_paper_dots.into_into_dart().into_dart(),
             self.0.reconfiguring.into_into_dart().into_dart(),
             self.0.lan_hub.into_into_dart().into_dart(),
@@ -39921,6 +40224,54 @@ impl flutter_rust_bridge::IntoIntoDart<FrbWrapper<crate::api::updates::UpdateSta
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::usb_printer::UsbPrinterView {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.id.into_into_dart().into_dart(),
+            self.name.into_into_dart().into_dart(),
+            self.kind.into_into_dart().into_dart(),
+            self.vendor_id.into_into_dart().into_dart(),
+            self.product_id.into_into_dart().into_dart(),
+            self.path.into_into_dart().into_dart(),
+            self.needs_permission.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::usb_printer::UsbPrinterView
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::usb_printer::UsbPrinterView>
+    for crate::api::usb_printer::UsbPrinterView
+{
+    fn into_into_dart(self) -> crate::api::usb_printer::UsbPrinterView {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::usb_printer::UsbSendResult {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.ok.into_into_dart().into_dart(),
+            self.reason.into_into_dart().into_dart(),
+            self.detail.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::usb_printer::UsbSendResult
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::usb_printer::UsbSendResult>
+    for crate::api::usb_printer::UsbSendResult
+{
+    fn into_into_dart(self) -> crate::api::usb_printer::UsbSendResult {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for FrbWrapper<crate::api::waste::WasteIngredientView> {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -41018,6 +41369,9 @@ impl SseEncode for crate::api::device::DeviceConfigView {
         <Option<String>>::sse_encode(self.printer_transport, serializer);
         <Option<String>>::sse_encode(self.printer_bt_address, serializer);
         <Option<String>>::sse_encode(self.printer_bt_name, serializer);
+        <Option<String>>::sse_encode(self.printer_usb_id, serializer);
+        <Option<String>>::sse_encode(self.printer_usb_name, serializer);
+        <Option<u32>>::sse_encode(self.printer_usb_baud, serializer);
         <Option<u32>>::sse_encode(self.printer_paper_dots, serializer);
         <bool>::sse_encode(self.reconfiguring, serializer);
         <Option<String>>::sse_encode(self.lan_hub, serializer);
@@ -42776,6 +43130,16 @@ impl SseEncode for Vec<crate::api::floor::TransferQueueView> {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <crate::api::floor::TransferQueueView>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::usb_printer::UsbPrinterView> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::usb_printer::UsbPrinterView>::sse_encode(item, serializer);
         }
     }
 }
@@ -44869,6 +45233,28 @@ impl SseEncode for crate::api::updates::UpdateStatusView {
         <Option<String>>::sse_encode(self.last_result_detail, serializer);
         <Option<String>>::sse_encode(self.last_checked_at, serializer);
         <bool>::sse_encode(self.beta, serializer);
+    }
+}
+
+impl SseEncode for crate::api::usb_printer::UsbPrinterView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.id, serializer);
+        <String>::sse_encode(self.name, serializer);
+        <String>::sse_encode(self.kind, serializer);
+        <Option<u16>>::sse_encode(self.vendor_id, serializer);
+        <Option<u16>>::sse_encode(self.product_id, serializer);
+        <String>::sse_encode(self.path, serializer);
+        <bool>::sse_encode(self.needs_permission, serializer);
+    }
+}
+
+impl SseEncode for crate::api::usb_printer::UsbSendResult {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.ok, serializer);
+        <Option<String>>::sse_encode(self.reason, serializer);
+        <Option<String>>::sse_encode(self.detail, serializer);
     }
 }
 

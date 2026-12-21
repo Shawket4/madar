@@ -34,6 +34,7 @@ import 'till.dart';
 import 'till_review.dart';
 import 'types.dart';
 import 'updates.dart';
+import 'usb_printer.dart';
 import 'waste.dart';
 
 /// FFI contract version this wrapper was written against (madar-core's
@@ -1806,10 +1807,19 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// transport default (Bluetooth → 384, LAN → 576).
   Future<void> setDevicePrinterPaper({int? dots});
 
-  /// Pick the printer transport — `"bluetooth"` (Classic SPP) or `"lan"`
-  /// (raw-TCP, the default). Only the active transport's binding is used at
+  /// Pick the printer transport — `"bluetooth"` (Classic SPP), `"usb"` or
+  /// `"lan"` (raw-TCP, the default; anything unknown reads as `"lan"`). Only the active transport's binding is used at
   /// print time; the other is retained so switching back is lossless.
   Future<void> setDevicePrinterTransport({required String kind});
+
+  /// Bind the USB printer (`id` is a USB printer id string from
+  /// `usb_printers` + cached display `name`). `None`/empty id clears it. The
+  /// core stores the binding; the host opens the device.
+  Future<void> setDevicePrinterUsb({String? id, String? name});
+
+  /// The serial speed of a USB-serial printer: 9600, 19200, 38400, 57600 or
+  /// 115200. Anything else (or `None`) clears it to the default (9600).
+  Future<void> setDevicePrinterUsbBaud({int? baud});
 
   /// Under the stub, print the tagline, QR and web address; on by default.
   /// The on-screen preview follows it too.
@@ -2147,6 +2157,18 @@ abstract class MadarBridge implements RustOpaqueInterface {
   UpdateStatusView updateSetBeta({required bool beta});
 
   UpdateStatusView updateStatus();
+
+  /// Write rendered receipt bytes to the USB printer saved as `id`.
+  /// `baud` is for a USB-serial printer only. Never throws: a failure is
+  /// an ordinary print failure the till reports, not a blocked sale.
+  Future<UsbSendResult> usbPrinterSend({
+    required String id,
+    required List<int> bytes,
+    int? baud,
+  });
+
+  /// The USB printers on this machine now (empty on Android and iOS).
+  Future<List<UsbPrinterView>> usbPrinters();
 
   /// Check a selection against the item's group constraints (min/max/required).
   /// Empty result = valid; each entry is one violated group for inline display.
