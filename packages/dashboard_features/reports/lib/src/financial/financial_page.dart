@@ -24,7 +24,7 @@ import 'fin_sales.dart';
 
 /// The route's page (`DashRoute.builder`).
 Widget financialPageBuilder(BuildContext context, GoRouterState state) =>
-    const FinancialReportPage();
+    FinancialReportPage(tab: state.uri.queryParameters['tab']);
 
 /// The web's `prefetchRoute('/reports/financial')`: the default tab's
 /// ledger (Snapshot basis) for the scope branch or the sentinel, with an
@@ -75,7 +75,11 @@ const Set<String> _inventoryTabs = {
 };
 
 class FinancialReportPage extends ConsumerStatefulWidget {
-  const FinancialReportPage({super.key});
+  const FinancialReportPage({this.tab, super.key});
+
+  /// The tab the address names (`?tab=profitability`); null (or one that
+  /// isn't there) leaves the last one used.
+  final String? tab;
 
   @override
   ConsumerState<FinancialReportPage> createState() =>
@@ -111,6 +115,24 @@ class _FinancialReportPageState extends ConsumerState<FinancialReportPage>
     _inv =
         m.enumOrNull('inv', InventoryScope.values) ??
         initialInventoryScope(ref.read(currentScopeProvider));
+  }
+
+  bool get _named => financialTabs.any((t) => t.id == widget.tab);
+
+  @override
+  void initState() {
+    super.initState();
+    if (!_named) return;
+    _picked = widget.tab!;
+    rememberNow();
+  }
+
+  @override
+  void didUpdateWidget(FinancialReportPage old) {
+    super.didUpdateWidget(old);
+    if (!_named || widget.tab == old.tab) return;
+    _picked = widget.tab!;
+    rememberNow();
   }
 
   @override

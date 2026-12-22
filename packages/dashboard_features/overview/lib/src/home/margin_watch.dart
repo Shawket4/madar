@@ -16,6 +16,9 @@ import 'package:go_router/go_router.dart';
 import 'home_parts.dart';
 import 'home_providers.dart';
 
+/// Where the menu-profitability report lives: a tab of Reports › Financial.
+const String _menuProfitability = '/reports/financial?tab=profitability';
+
 /// `signalReason`: a signal's plain-language reason from its kind and its
 /// evidence (money in piastres, percents 0–100).
 String signalReason(Translator t, DashFormat fmt, Signal signal) {
@@ -241,8 +244,8 @@ class HomeMarginWatchCard extends ConsumerWidget {
             child: HomeLink(
               label: t('insights.watch.viewAll'),
               arrow: true,
-              onTap: () => context.go('/reports/operations/profitability'),
-              to: '/reports/operations/profitability',
+              onTap: () => context.go(_menuProfitability),
+              to: _menuProfitability,
             ),
           ),
         ],

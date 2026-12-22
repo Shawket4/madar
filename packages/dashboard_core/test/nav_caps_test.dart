@@ -256,13 +256,13 @@ void main() {
       expect(moduleRoutes, wr);
     });
 
-    test('ADM-APP-091..115: the 27 legacy redirects, each with the query it '
+    test('ADM-APP-091..115: the 29 legacy redirects, each with the query it '
         'keeps and the values it sets', () {
       if (web == null) return markTestSkipped('web repo not on this machine');
       final wr = (web!['redirects']! as List).cast<Map<String, Object?>>();
-      // The web's 28 less Settings › Loyalty's (FLUTTER_KEEPS: it lands on
+      // The web's 30 less Settings › Loyalty's (FLUTTER_KEEPS: it lands on
       // Rewards, which this app has no page for yet).
-      expect(legacyRedirects, hasLength(27));
+      expect(legacyRedirects, hasLength(29));
       expect(legacyRedirects.map((r) => r.from), wr.map((r) => r['from']));
       expect(legacyRedirects.map((r) => r.to), wr.map((r) => r['to']));
       expect(
@@ -525,7 +525,7 @@ void main() {
       () {
         expect(
           resolveLegacyRedirect(Uri.parse('/analytics?x=1')),
-          Uri.parse('/reports/operations'),
+          Uri.parse('/reports/operations?tab=overview'),
         );
         expect(
           resolveLegacyRedirect(Uri.parse('/inventory/')),
@@ -560,6 +560,25 @@ void main() {
           resolveLegacyRedirect(Uri.parse('/qr')),
           Uri.parse('/settings/links-qr?section=codes'),
         );
+        // Old report addresses open their own tab.
+        for (final (from, to) in const [
+          ('/insights/profitability', '/reports/financial?tab=profitability'),
+          (
+            '/reports/operations/profitability',
+            '/reports/financial?tab=profitability',
+          ),
+          ('/insights/tables', '/reports/operations?tab=tables'),
+          ('/reports/operations/tables', '/reports/operations?tab=tables'),
+          ('/insights/sales', '/reports/operations?tab=overview'),
+          ('/reports/sales', '/reports/operations?tab=overview'),
+          ('/analytics', '/reports/operations?tab=overview'),
+        ]) {
+          expect(
+            resolveLegacyRedirect(Uri.parse(from)),
+            Uri.parse(to),
+            reason: from,
+          );
+        }
         expect(resolveLegacyRedirect(Uri.parse('/orders')), isNull);
         // A redirect never lands on another redirect.
         for (final r in legacyRedirects) {
@@ -569,20 +588,6 @@ void main() {
     );
   });
 
-  test('CUST-B8: the booking rules pane needs EVERY one of its allCaps', () {
-    final leaf = settingsNav
-        .expand((g) => g.items)
-        .singleWhere((i) => i.to == '/settings/bookings');
-    expect(leaf.allCaps, ['bookings.edit', 'delivery.settings.edit']);
-    bool shows(Set<String> held) => visibleSettings(
-      _holding(held.toList()),
-      const ['pos'],
-    ).expand((g) => g.items).any((i) => i.to == '/settings/bookings');
-    expect(shows({'bookings.edit'}), isFalse, reason: 'a teller or waiter');
-    expect(shows({'delivery.settings.edit'}), isFalse);
-    expect(shows({'bookings.edit', 'delivery.settings.edit'}), isTrue);
-  });
-}
   test('Delivery zones is listed right after Delivery, for whoever reads '
       'Delivery, on a plan with online orders', () {
     List<String> shown(Authz a, {Set<String>? features}) => [
@@ -604,3 +609,17 @@ void main() {
     );
   });
 
+  test('CUST-B8: the booking rules pane needs EVERY one of its allCaps', () {
+    final leaf = settingsNav
+        .expand((g) => g.items)
+        .singleWhere((i) => i.to == '/settings/bookings');
+    expect(leaf.allCaps, ['bookings.edit', 'delivery.settings.edit']);
+    bool shows(Set<String> held) => visibleSettings(
+      _holding(held.toList()),
+      const ['pos'],
+    ).expand((g) => g.items).any((i) => i.to == '/settings/bookings');
+    expect(shows({'bookings.edit'}), isFalse, reason: 'a teller or waiter');
+    expect(shows({'delivery.settings.edit'}), isFalse);
+    expect(shows({'bookings.edit', 'delivery.settings.edit'}), isTrue);
+  });
+}

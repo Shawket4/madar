@@ -15,16 +15,16 @@ import 'support.dart';
 
 // Each stand-in page reads one branch's open tills that the home never reads.
 String _tillsTarget() => SeedIds.zamalek;
-String _opsTarget() => SeedIds.newCairo;
+String _finTarget() => SeedIds.newCairo;
 
 void _warmTills(DashPrefetcher warm, Scope scope) =>
     warm(homeOpenTillsProvider(_tillsTarget()));
-void _warmOps(DashPrefetcher warm, Scope scope) =>
-    warm(homeOpenTillsProvider(_opsTarget()));
+void _warmFin(DashPrefetcher warm, Scope scope) =>
+    warm(homeOpenTillsProvider(_finTarget()));
 Widget _tillsPage(BuildContext context, GoRouterState state) =>
     _Reads(_tillsTarget());
-Widget _opsPage(BuildContext context, GoRouterState state) =>
-    _Reads(_opsTarget());
+Widget _finPage(BuildContext context, GoRouterState state) =>
+    _Reads(_finTarget());
 
 class _Reads extends ConsumerWidget {
   const _Reads(this.branchId);
@@ -43,9 +43,9 @@ const _targets = DashArea(
   routes: [
     DashRoute(path: '/tills', builder: _tillsPage, prefetch: _warmTills),
     DashRoute(
-      path: '/reports/operations',
-      builder: _opsPage,
-      prefetch: _warmOps,
+      path: '/reports/financial',
+      builder: _finPage,
+      prefetch: _warmFin,
     ),
   ],
 );
@@ -53,7 +53,7 @@ const _targets = DashArea(
 void main() {
   for (final (label, path, to, branch) in [
     ('View all', '/?branchId=${SeedIds.maadi}', '/tills', _tillsTarget),
-    ('Menu profitability', '/', '/reports/operations', _opsTarget),
+    ('Menu profitability', '/', '/reports/financial', _finTarget),
   ]) {
     testWidgets('OVW-HOME-048/092 resting on "$label" warms $to; the press '
         'opens it from the cache', (tester) async {
@@ -82,6 +82,9 @@ void main() {
 
       await h.tap(link);
       expect(h.location.path, to);
+      if (label == 'Menu profitability') {
+        expect(h.location.queryParameters['tab'], 'profitability');
+      }
       expect(find.byType(_Reads), findsOneWidget);
       expect(reads(), 1, reason: 'the page opened from the cache');
     });

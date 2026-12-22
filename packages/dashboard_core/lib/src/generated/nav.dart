@@ -1041,6 +1041,7 @@ const List<LegacyRedirect> legacyRedirects = <LegacyRedirect>[
     from: '/analytics',
     to: '/reports/operations',
     source: '_app/analytics.tsx',
+    set: <String, String>{'tab': 'overview'},
   ),
   LegacyRedirect(
     from: '/delivery/channels',
@@ -1074,18 +1075,21 @@ const List<LegacyRedirect> legacyRedirects = <LegacyRedirect>[
   ),
   LegacyRedirect(
     from: '/insights/profitability',
-    to: '/reports/operations',
+    to: '/reports/financial',
     source: '_app/insights/profitability.tsx',
+    set: <String, String>{'tab': 'profitability'},
   ),
   LegacyRedirect(
     from: '/insights/sales',
     to: '/reports/operations',
     source: '_app/insights/sales.tsx',
+    set: <String, String>{'tab': 'overview'},
   ),
   LegacyRedirect(
     from: '/insights/tables',
     to: '/reports/operations',
     source: '_app/insights/tables.tsx',
+    set: <String, String>{'tab': 'tables'},
   ),
   LegacyRedirect(
     from: '/inventory',
@@ -1142,18 +1146,21 @@ const List<LegacyRedirect> legacyRedirects = <LegacyRedirect>[
   ),
   LegacyRedirect(
     from: '/reports/operations/profitability',
-    to: '/reports/operations',
+    to: '/reports/financial',
     source: '_app/reports/operations/profitability.tsx',
+    set: <String, String>{'tab': 'profitability'},
   ),
   LegacyRedirect(
     from: '/reports/operations/tables',
     to: '/reports/operations',
     source: '_app/reports/operations/tables.tsx',
+    set: <String, String>{'tab': 'tables'},
   ),
   LegacyRedirect(
     from: '/reports/sales',
     to: '/reports/operations',
     source: '_app/reports/sales.tsx',
+    set: <String, String>{'tab': 'overview'},
   ),
   LegacyRedirect(
     from: '/settings/links',

@@ -678,7 +678,7 @@ void main() {
       expect(await tabTo(tester, profit, max: 40), isTrue);
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await h.settle();
-      expect(h.location.path, '/reports/operations');
+      expect(h.location.path, '/reports/financial');
     });
 
     testWidgets('OVW-HOME-111 Escape closes a figure\'s popover', (
