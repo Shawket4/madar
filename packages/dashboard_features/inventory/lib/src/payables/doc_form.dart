@@ -27,6 +27,9 @@ class DocLineDraft {
     this.qty = '1',
     this.subtotal,
     this.vatPercent = '0',
+    this.unit,
+    this.orderLineId,
+    this.receiptLineId,
   });
 
   /// A saved line, to edit it.
@@ -37,6 +40,9 @@ class DocLineDraft {
     qty: jsQty(l.quantity),
     subtotal: l.lineSubtotal,
     vatPercent: bpToPercentText(l.vatRateBp),
+    unit: l.purchaseUnit,
+    orderLineId: l.purchaseOrderLineId,
+    receiptLineId: l.goodsReceiptLineId,
   );
 
   String? itemId;
@@ -47,6 +53,22 @@ class DocLineDraft {
   /// Before VAT, piastres.
   int? subtotal;
   String vatPercent;
+
+  /// The unit a saved line was billed in, and the order line and delivery it
+  /// bills (a bill made from orders): sent back on every save, or the server
+  /// drops the link and stops checking the price.
+  String? unit;
+  String? orderLineId;
+  String? receiptLineId;
+
+  /// Puts [id] on the line. Another item is no longer the order's line.
+  void pickItem(String? id) {
+    if (id == itemId) return;
+    itemId = id;
+    unit = null;
+    orderLineId = null;
+    receiptLineId = null;
+  }
 
   double? get quantity {
     final n = dashParseNumber(qty);
@@ -66,6 +88,9 @@ class DocLineDraft {
     expenseCategory: itemId == null ? category : null,
     description: description.trim().isEmpty ? null : description.trim(),
     quantity: quantity,
+    purchaseUnit: unit,
+    purchaseOrderLineId: orderLineId,
+    goodsReceiptLineId: receiptLineId,
     lineSubtotal: subtotal,
     vatRateBp: vatBp,
   );
@@ -148,7 +173,7 @@ class DocLinesEditor extends StatelessWidget {
                         ],
                         value: l.itemId,
                         onChanged: (v) {
-                          l.itemId = v;
+                          l.pickItem(v);
                           onChanged();
                         },
                       ),
