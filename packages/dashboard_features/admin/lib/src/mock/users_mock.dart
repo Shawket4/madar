@@ -217,6 +217,16 @@ void registerUsersMocks(MockServer server, MockDb db) {
     requireCanCreate(req, role);
     final branchIds = body.branchIds ?? const <String>[];
     if (isManager(req)) {
+      // A till account with no branch named would work at every branch.
+      if (branchIds.isEmpty && _tillRoles.contains(role)) {
+        req.fail(
+          MockResponse.error(
+            400,
+            'Choose the branches this person works at.',
+            code: 'BRANCHES_REQUIRED',
+          ),
+        );
+      }
       final mine = branchesOfUser(req.persona.userId);
       for (final b in branchIds) {
         if (!mine.contains(b)) {

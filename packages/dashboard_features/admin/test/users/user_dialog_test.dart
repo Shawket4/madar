@@ -440,6 +440,7 @@ void main() {
   ) async {
     final h = await _new(tester);
     await _role(h, 'Branch Manager');
+    await h.tap(inSurface('Zamalek'));
     await _type(h, 'user-name', 'Nour Again');
     await _type(h, 'user-email', 'nour@sabah.test');
     await _type(h, 'user-password', 'Latte2026!');
@@ -575,6 +576,7 @@ void main() {
         'nothing is sent until it is', (tester) async {
       final h = await _new(tester);
       await _role(h, 'Branch Manager');
+      await h.tap(inSurface('Zamalek'));
       await _type(h, 'user-name', 'Sara Lotfy');
       await _type(h, 'user-email', 'sara@sabah.test');
       await _type(h, 'user-password', 'Short7!');
