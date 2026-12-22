@@ -33,8 +33,8 @@ typedef DraftPatch = void Function({String? price, bool? available});
 
 /// `PricingControl`: the price box (the effective price as a muted
 /// placeholder; an explicit price bold, with a × to remove it), the "Set
-/// here" / "↳ source" line and the availability switch. [touch] is the
-/// phone row's larger switch.
+/// here" / "↳ source" line and, with [ownSwitch] (an add-on; a size's item
+/// has it), the availability switch. [touch] is the phone row's larger switch.
 class PricingControl extends StatelessWidget {
   const PricingControl({
     required this.resolved,
@@ -43,6 +43,7 @@ class PricingControl extends StatelessWidget {
     required this.onClear,
     required this.currencyLabel,
     this.touch = false,
+    this.ownSwitch = true,
     super.key,
   });
 
@@ -54,6 +55,7 @@ class PricingControl extends StatelessWidget {
   /// `currencyLabel()`, for the price box's name.
   final String currencyLabel;
   final bool touch;
+  final bool ownSwitch;
 
   @override
   Widget build(BuildContext context) {
@@ -61,12 +63,9 @@ class PricingControl extends StatelessWidget {
     final c = context.madarColors;
     final dirty = isDirtyCell(draft, resolved);
     final explicit = draft.price.trim().isNotEmpty;
-    final hidden = !draft.available;
-    final inherited = !resolved.availExplicit && !dirty;
     final from = resolved.priceFromBranch
         ? t('menu.pricing.fromBranch')
         : t('menu.pricing.fromCatalog');
-    final box = touch ? PricingMetrics.toggleTouch : PricingMetrics.toggleSmall;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
@@ -121,54 +120,91 @@ class PricingControl extends StatelessWidget {
                       ),
                     ),
             ),
-            DashPressable(
-              key: const ValueKey('avail'),
-              onTap: () => onChange(available: !draft.available),
-              checked: draft.available,
-              semanticLabel: draft.available
-                  ? t('menu.pricing.available')
-                  : t('menu.pricing.hidden'),
-              tooltip: draft.available
-                  ? t('menu.pricing.markHidden')
-                  : t('menu.pricing.markAvailable'),
-              excludeChildSemantics: true,
-              pressScale: false,
-              builder: (context, s) => SizedBox.square(
-                dimension: DashMetrics.target,
-                child: Center(
-                  child: Container(
-                    width: box,
-                    height: box,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: hidden
-                          ? c.danger.withValues(alpha: 0.1)
-                          : s.highlighted
-                          ? c.muted
-                          : null,
-                      borderRadius: BorderRadius.circular(Radii.xs - 2),
-                      border: Border.all(
-                        color: hidden
-                            ? c.danger.withValues(alpha: 0.3)
-                            : Colors.transparent,
-                      ),
-                    ),
-                    child: DashIcon(
-                      draft.available ? 'eye' : 'eye-off',
-                      size: IconSize.xs,
-                      color: hidden
-                          ? c.danger
-                          : inherited
-                          ? c.textMuted
-                          : c.textPrimary,
-                    ),
-                  ),
-                ),
+            if (ownSwitch)
+              AvailabilitySwitch(
+                key: const ValueKey('avail'),
+                available: draft.available,
+                inherited: !resolved.availExplicit && !dirty,
+                onChanged: (v) => onChange(available: v),
+                touch: touch,
               ),
-            ),
           ],
         ),
       ],
+    );
+  }
+}
+
+/// The eye: on sale here, or hidden here.
+class AvailabilitySwitch extends StatelessWidget {
+  const AvailabilitySwitch({
+    required this.available,
+    required this.inherited,
+    required this.onChanged,
+    this.touch = false,
+    this.label,
+    super.key,
+  });
+
+  final bool available;
+
+  /// Follows a wider scope: drawn quietly.
+  final bool inherited;
+  final ValueChanged<bool> onChanged;
+  final bool touch;
+
+  /// What it is for ("Latte, Pickup"), where the row alone doesn't say.
+  final String? label;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.t;
+    final c = context.madarColors;
+    final state = available
+        ? t('menu.pricing.available')
+        : t('menu.pricing.hidden');
+    final box = touch ? PricingMetrics.toggleTouch : PricingMetrics.toggleSmall;
+    return DashPressable(
+      onTap: () => onChanged(!available),
+      checked: available,
+      semanticLabel: label == null ? state : '$label: $state',
+      tooltip: available
+          ? t('menu.pricing.markHidden')
+          : t('menu.pricing.markAvailable'),
+      excludeChildSemantics: true,
+      pressScale: false,
+      builder: (context, s) => SizedBox.square(
+        dimension: DashMetrics.target,
+        child: Center(
+          child: Container(
+            width: box,
+            height: box,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: !available
+                  ? c.danger.withValues(alpha: 0.1)
+                  : s.highlighted
+                  ? c.muted
+                  : null,
+              borderRadius: BorderRadius.circular(Radii.xs - 2),
+              border: Border.all(
+                color: !available
+                    ? c.danger.withValues(alpha: 0.3)
+                    : Colors.transparent,
+              ),
+            ),
+            child: DashIcon(
+              available ? 'eye' : 'eye-off',
+              size: IconSize.xs,
+              color: !available
+                  ? c.danger
+                  : inherited
+                  ? c.textMuted
+                  : c.textPrimary,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

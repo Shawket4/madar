@@ -97,6 +97,23 @@ Finder toggleOf(String targetId, String col) => find.descendant(
   matching: find.byKey(const ValueKey('avail')),
 );
 
+/// The availability switch of the item [name] (all its sizes) at [place]
+/// ("In-store", "Pickup").
+Finder itemSwitch(String name, String place) =>
+    inPage(find.bySemanticsLabel(RegExp('^$name, $place: ')));
+
+/// Whether that switch is on.
+bool itemShown(WidgetTester tester, String name, String place) {
+  final s = itemSwitch(name, place).evaluate().single.widget as Semantics;
+  return s.properties.checked!;
+}
+
+/// Taps it.
+Future<void> toggleItem(DashHarness h, String name, String place) async {
+  await reveal(h, itemSwitch(name, place));
+  await h.tap(itemSwitch(name, place));
+}
+
 /// The cell's "Remove override" ×.
 Finder clearOf(String targetId, String col) => find.descendant(
   of: cellOf(targetId, col),
@@ -130,12 +147,6 @@ Future<void> typePrice(
 ) async {
   await reveal(h, priceBox(targetId, col));
   await h.enterText(priceBox(targetId, col), text);
-}
-
-/// Taps a cell's availability switch.
-Future<void> toggle(DashHarness h, String targetId, String col) async {
-  await reveal(h, toggleOf(targetId, col));
-  await h.tap(toggleOf(targetId, col));
 }
 
 /// Seed ids.

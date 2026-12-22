@@ -8,11 +8,12 @@ const PricingCol inStore = (channel: null);
 const PricingCol outside = (channel: 'outside');
 
 PricingTarget target({
+  String type = 'menu_item_size',
   int catalog = 13000,
   RawOverride branch = emptyRaw,
   RawOverride outsideRow = emptyRaw,
 }) => PricingTarget(
-  targetType: 'menu_item_size',
+  targetType: type,
   targetId: 's1',
   catalogPrice: catalog,
   branch: branch,
@@ -171,17 +172,9 @@ void main() {
         outsideRow: (price: 15000, isAvailable: null),
       );
       final r = t.resolve(outside);
-      expect(clearedDraft(r), (price: '', available: false));
-      final cell = PendingCell(
-        key: pricingCellKey(outside, 's1'),
-        col: outside,
-        target: t,
-        draft: clearedDraft(r),
-        resolved: r,
-        label: 'Iced Latte',
-        cleared: true,
-      );
-      final p = planCell(cell, 'b1')!;
+      final draft = clearedDraft(t, r, pristineDraft(r));
+      expect(draft, (price: '', available: false));
+      final p = planCell(pending(t, outside, draft), 'b1')!;
       expect(p.put, isFalse);
       expect(p.body.toJson(), {
         'branch_id': 'b1',
@@ -192,6 +185,34 @@ void main() {
         'target_id': 's1',
         'target_type': 'menu_item_size',
       });
+    });
+
+    test('Remove override: an add-on\'s switch goes back too; a size stays '
+        'hidden with its item', () {
+      const own = (price: 15000, isAvailable: false);
+      final addOn = target(type: 'modifier_option', outsideRow: own);
+      final size = target(outsideRow: own);
+      CellPlan plan(PricingTarget t) {
+        final r = t.resolve(outside);
+        final draft = clearedDraft(t, r, pristineDraft(r));
+        return planCell(pending(t, outside, draft), 'b1')!;
+      }
+
+      expect(plan(addOn).put, isFalse);
+      expect(plan(size).put, isTrue);
+      expect(plan(size).body.price, isNull);
+      expect(plan(size).body.isAvailable, isFalse);
+    });
+
+    test('a channel the branch hides: a price alone writes no availability '
+        '(it follows the branch)', () {
+      final t = target(branch: (price: null, isAvailable: false));
+      final p = planCell(
+        pending(t, outside, (price: '150', available: false)),
+        'b1',
+      )!;
+      expect(p.body.price, 15000);
+      expect(p.body.isAvailable, isNull);
     });
 
     test('MENU-PRC-025 a negative or non-numeric price is refused', () {

@@ -54,14 +54,16 @@ const RawOverride emptyRaw = (price: null, isAvailable: null);
 /// One priceable target (a size or an add-on) with its overrides at the
 /// scoped branch (`RowTarget`).
 class PricingTarget {
-  const PricingTarget({
+  PricingTarget({
     required this.targetType,
     required this.targetId,
     required this.catalogPrice,
     int? inherited,
     required this.branch,
     required this.byChannel,
-  }) : inherited = inherited ?? catalogPrice;
+    bool? branchAvailable,
+  }) : inherited = inherited ?? catalogPrice,
+       branchAvailable = branchAvailable ?? branch.isAvailable ?? true;
 
   /// `menu_item_size` or `modifier_option`.
   final String targetType;
@@ -81,11 +83,21 @@ class PricingTarget {
   /// Channel → its `branch_channel` override.
   final Map<String, RawOverride> byChannel;
 
+  /// Whether it sells at the branch: for a size, whether the ITEM does (any
+  /// size off takes the item off, on the till and online); for an add-on,
+  /// itself.
+  final bool branchAvailable;
+
+  /// Whether it has its own availability switch: an add-on does, a size's
+  /// item has it.
+  bool get ownSwitch => targetType == 'modifier_option';
+
   ResolvedCell resolve(PricingCol col) => resolveCell(
     col,
     inherited,
     branch,
     col.channel == null ? emptyRaw : (byChannel[col.channel] ?? emptyRaw),
+    branchAvailable: branchAvailable,
   );
 }
 
@@ -145,8 +157,8 @@ class ResolvedCell {
   final bool hadOverride;
 
   /// What the cell would show with no row at this scope: the branch's for a
-  /// channel, available for In-store. Used to tell a person's "show here"
-  /// on a channel the branch hides apart from inheriting (MENU-PRC-029).
+  /// channel, available for In-store. What the switch is compared with, so
+  /// "show" on a channel the branch hides is written (MENU-PRC-029).
   final bool availInherited;
 }
 
@@ -157,8 +169,10 @@ ResolvedCell resolveCell(
   PricingCol col,
   int catalog,
   RawOverride branch,
-  RawOverride channel,
-) {
+  RawOverride channel, {
+  bool? branchAvailable,
+}) {
+  final branchSells = branchAvailable ?? branch.isAvailable ?? true;
   if (col.channel == null) {
     return ResolvedCell(
       effectivePrice: branch.price ?? catalog,
@@ -174,10 +188,10 @@ ResolvedCell resolveCell(
     effectivePrice: channel.price ?? branch.price ?? catalog,
     priceExplicit: channel.price != null,
     priceFromBranch: branch.price != null,
-    availEffective: channel.isAvailable ?? branch.isAvailable ?? true,
+    availEffective: channel.isAvailable ?? branchSells,
     availExplicit: channel.isAvailable != null,
     hadOverride: channel.price != null || channel.isAvailable != null,
-    availInherited: branch.isAvailable ?? true,
+    availInherited: branchSells,
   );
 }
 
@@ -198,12 +212,11 @@ bool isDirtyCell(DraftCell d, ResolvedCell r) {
   return d.price.trim() != base.price.trim() || d.available != base.available;
 }
 
-/// What "Remove override" shows while staged: a blank price and the
-/// availability the cell will inherit once its row is gone. The page marks
-/// the cell as cleared ([PendingCell.cleared]) so Save deletes the row, as
-/// the web's × does.
-DraftCell clearedDraft(ResolvedCell r) =>
-    (price: '', available: r.availInherited);
+/// What "Remove override" (the × on a price) stages: the price goes back to
+/// inherited, and an add-on's switch with it (a size's switch is its item's).
+/// Save then deletes the row, unless the size is still hidden there.
+DraftCell clearedDraft(PricingTarget t, ResolvedCell r, DraftCell now) =>
+    (price: '', available: t.ownSwitch ? r.availInherited : now.available);
 
 /// `fmtNumberPlaceholder`: the effective price in pounds, an integer or up to
 /// two decimals with trailing zeros dropped.
@@ -233,7 +246,6 @@ class PendingCell {
     required this.draft,
     required this.resolved,
     required this.label,
-    this.cleared = false,
   });
 
   final String key;
@@ -244,9 +256,6 @@ class PendingCell {
 
   /// The item or add-on name, for the invalid-price toast.
   final String label;
-
-  /// Staged by "Remove override" and not edited since: Save deletes the row.
-  final bool cleared;
 }
 
 /// `firstInvalid`: the label of the first cell with a bad price.
@@ -261,28 +270,22 @@ String? firstInvalidLabel(Iterable<PendingCell> cells) {
 /// or nothing.
 typedef CellPlan = ({bool put, PriceOverrideRequest body});
 
-/// `planCell`, with the null convention: a cleared cell DELETEs its row (or
-/// does nothing without one); otherwise a blank price is null, else
-/// piastres; hidden is `false`; available is null (inherit), except on a
-/// channel whose branch hides the target, where showing it here must be
-/// written as `true` (the web sends null and the edit is lost:
-/// MENU-PRC-029). PUT when a price or an availability is set; else DELETE
-/// when a row existed; else nothing.
+/// `planCell`, with the null convention: a blank price is null, else piastres;
+/// availability is null where it is what the cell inherits, else the value
+/// itself (hidden here, or shown here though the branch hides it). PUT when a
+/// price or an availability is set; else DELETE when a row existed; else
+/// nothing.
 CellPlan? planCell(PendingCell cell, String branchId) {
   final inStore = cell.col.channel == null;
-  final cleared = cell.cleared;
   final s = cell.draft.price.trim();
   int? price;
-  if (!cleared && s.isNotEmpty) {
+  if (s.isNotEmpty) {
     final egp = typedEgp(s);
     if (!egp.isFinite || egp < 0) return null;
     price = egpToPiastres(egp);
   }
-  final bool? available = cleared
-      ? null
-      : !cell.draft.available
-      ? false
-      : (cell.resolved.availInherited ? null : true);
+  final shown = cell.draft.available;
+  final available = shown == cell.resolved.availInherited ? null : shown;
   PriceOverrideRequest body(int? p, bool? a) => PriceOverrideRequest(
     scope: inStore ? 'branch' : 'branch_channel',
     branchId: branchId,
@@ -317,6 +320,7 @@ List<(SizeOut, PricingTarget)> sizeTargets(
       if (pricingChannels.contains(ch.channel))
         ch.channel: {for (final r in ch.sizes) r.sizeId: r},
   };
+  final sells = !sizes.any((s) => branchBySize[s.id]?.isAvailable == false);
   final priced = [
     for (final s in sizes)
       (label: s.label, price: s.price, isActive: s.isActive, branchPrice: null),
@@ -334,6 +338,7 @@ List<(SizeOut, PricingTarget)> sizeTargets(
             price: branchBySize[size.id]?.price,
             isAvailable: branchBySize[size.id]?.isAvailable,
           ),
+          branchAvailable: sells,
           byChannel: {
             for (final ch in pricingChannels)
               ch: (
@@ -458,9 +463,8 @@ List<ByChoiceGroup> filterByChoice(List<ByChoiceGroup> groups, String q) {
 List<PendingCell> collectPending(
   Iterable<PricingTarget> targets,
   String label,
-  Map<String, DraftCell> drafts, {
-  Set<String> cleared = const {},
-}) => [
+  Map<String, DraftCell> drafts,
+) => [
   for (final t in targets)
     for (final col in pricingCols)
       if (drafts[pricingCellKey(col, t.targetId)] case final d?)
@@ -472,6 +476,5 @@ List<PendingCell> collectPending(
             draft: d,
             resolved: t.resolve(col),
             label: label,
-            cleared: cleared.contains(pricingCellKey(col, t.targetId)),
           ),
 ];
