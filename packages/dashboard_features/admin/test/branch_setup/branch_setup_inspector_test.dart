@@ -271,6 +271,25 @@ void main() {
     expect(named('Counter 1').deviceId, AdminSeed.deviceId('zamalek', 'T1'));
   });
 
+  testWidgets('a waiter\'s place takes any till install, and a till\'s place '
+      'a waiter\'s: only a kitchen screen is another app', (tester) async {
+    final h = await pumpBuilder(tester, branchId: SeedIds.zamalek);
+    await unlock(h);
+    Set<String> offered() => {
+      for (final o
+          in tester
+              .widget<DashSelect<String>>(byKey('bb-device-select'))
+              .options)
+        o.label.split(' · ').first,
+    };
+    await h.tap(cardTitled('Terrace tablet'));
+    final waiter = offered();
+    expect(waiter, containsAll(['Counter 1', 'Counter 2', 'Terrace tablet']));
+    expect(waiter, isNot(contains('Kitchen screen')));
+    await h.tap(cardTitled('Counter 1'));
+    expect(offered(), waiter);
+  });
+
   testWidgets('ADM-BSU-054/055/057 empty lists: no receipt printer, no '
       'section, no matching install', (tester) async {
     final b = PlanBackend();

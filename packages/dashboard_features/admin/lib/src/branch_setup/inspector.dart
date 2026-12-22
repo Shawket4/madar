@@ -813,7 +813,7 @@ class _DeviceInspector extends ConsumerWidget {
     };
     final compatible = [
       for (final r in p.registered)
-        if (r.kind == installKindFor(d.kind)) r,
+        if (installFits(d.kind, r.kind)) r,
     ];
     final (:presence, :seen) = presenceOf(d.deviceId, {
       for (final r in p.registered) r.id: r,

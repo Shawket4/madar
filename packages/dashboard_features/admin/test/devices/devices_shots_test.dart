@@ -114,9 +114,6 @@ void main() {
       await h.tap(find.byKey(const ValueKey('issue-code')));
       expect(find.text(h.t('devices.activation.issueTitle')), findsOneWidget);
       await h.shot('devices/issue-dialog');
-      await h.tap(find.byKey(const ValueKey('code-kind')));
-      await h.shot('devices/issue-kind-open');
-      await h.tap(find.text(h.t('devices.kinds.waiter')).hitTestable().last);
       await h.tap(find.byKey(const ValueKey('issue-submit')));
       expect(find.byKey(const ValueKey('issued-code')), findsOneWidget);
       await h.shot('devices/issued-code');

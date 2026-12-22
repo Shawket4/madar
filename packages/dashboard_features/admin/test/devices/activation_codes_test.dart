@@ -1,6 +1,7 @@
 // `/devices`, the Activation codes section and the New code dialog, driven
 // through the real app shell (inventory rows ADM-DEV-014..019).
 import 'package:dashboard_admin/src/area_seed.dart';
+import 'package:dashboard_api/dashboard_api.dart' show DeviceKind;
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';
@@ -75,17 +76,13 @@ void main() {
         );
         expect(pill.tone, tone, reason: label);
       }
-      for (final header in [
-        'CODE',
-        'NAME',
-        'TYPE',
-        'STATUS',
-        'EXPIRES / USED',
-      ]) {
+      for (final header in ['CODE', 'NAME', 'STATUS', 'EXPIRES / USED']) {
         expect(inCodes(find.text(header)), findsOneWidget, reason: header);
       }
       expect(inCodes(find.text('Terrace tablet 2')), findsOneWidget);
-      expect(inCodes(find.text('Kitchen screen')), findsWidgets);
+      // No type: a code fits any Madar app, which says what the device is.
+      expect(inCodes(find.text('TYPE')), findsNothing);
+      expect(inCodes(find.text('Till')), findsNothing);
       final fmt = h.container.read(formatProvider);
       // used_at ?? revoked_at ?? expires_at.
       final codes = b(h);
@@ -248,29 +245,15 @@ void main() {
 
   group('New code', () {
     testWidgets('ADM-DEV-018 the dialog: hint, name (placeholder, max 120), '
-        'Type POS / Kitchen screen / Waiter (POS), Cancel / New code', (
-      tester,
-    ) async {
+        'no type (the app says what it is), Cancel / New code', (tester) async {
       final h = await pumpDevices(tester, query: _zamalek);
       await h.tap(find.byKey(const ValueKey('issue-code')));
       expect(top('New activation code'), findsOneWidget);
       expect(find.textContaining('Activate with a code'), findsOneWidget);
       expect(top('Tablet name (optional)'), findsOneWidget);
       expect(placeholder(), findsOneWidget);
-      final kind = find.byKey(const ValueKey('code-kind'));
-      expect(
-        find.descendant(of: kind, matching: find.text('POS')),
-        findsOneWidget,
-      );
-      await h.tap(kind);
-      for (final k in ['POS', 'Kitchen screen', 'Waiter']) {
-        expect(top(k), findsWidgets, reason: k);
-      }
-      await h.tap(top('Waiter'));
-      expect(
-        find.descendant(of: kind, matching: find.text('Waiter')),
-        findsOneWidget,
-      );
+      expect(find.byType(DashSelectField<DeviceKind>), findsNothing);
+      expect(top('Type'), findsNothing);
       await h.enterText(find.byKey(const ValueKey('code-label')), 'x' * 130);
       expect(
         tester
@@ -290,7 +273,7 @@ void main() {
       expect(h.server.callsTo(DevicesRoutes.codes, method: 'POST'), isEmpty);
     });
 
-    testWidgets('ADM-DEV-019 issue sends {branch_id, label, kind}; the '
+    testWidgets('ADM-DEV-019 issue sends {branch_id, label}; the '
         'dialog shows the code; the list refetched; Done closes', (
       tester,
     ) async {
@@ -300,15 +283,9 @@ void main() {
         find.byKey(const ValueKey('code-label')),
         '  Bar tablet ',
       );
-      await h.tap(find.byKey(const ValueKey('code-kind')));
-      await h.tap(top('Kitchen screen'));
       await h.tap(find.byKey(const ValueKey('issue-submit')));
       final call = h.server.callsTo(DevicesRoutes.codes, method: 'POST').single;
-      expect(call.body, {
-        'branch_id': SeedIds.zamalek,
-        'label': 'Bar tablet',
-        'kind': 'kds',
-      });
+      expect(call.body, {'branch_id': SeedIds.zamalek, 'label': 'Bar tablet'});
       final issued = b(h).rows.firstWhere((r) => r['label'] == 'Bar tablet');
       final code = issued['code']! as String;
       final grouped = '${code.substring(0, 4)} ${code.substring(4)}';
@@ -326,28 +303,15 @@ void main() {
       await h.tap(find.byKey(const ValueKey('issue-code')));
       expect(find.byKey(const ValueKey('issued-code')), findsNothing);
       expect(placeholder(), findsOneWidget);
-      expect(
-        find.descendant(
-          of: find.byKey(const ValueKey('code-kind')),
-          matching: find.text('POS'),
-        ),
-        findsOneWidget,
-      );
     });
 
-    testWidgets('ADM-DEV-019 a blank name is sent as null, the type POS', (
-      tester,
-    ) async {
+    testWidgets('ADM-DEV-019 a blank name is sent as null', (tester) async {
       final h = await pumpDevices(tester, query: _zamalek);
       await h.tap(find.byKey(const ValueKey('issue-code')));
       await h.enterText(find.byKey(const ValueKey('code-label')), '   ');
       await h.tap(find.byKey(const ValueKey('issue-submit')));
       final call = h.server.callsTo(DevicesRoutes.codes, method: 'POST').single;
-      expect(call.body, {
-        'branch_id': SeedIds.zamalek,
-        'label': null,
-        'kind': 'pos',
-      });
+      expect(call.body, {'branch_id': SeedIds.zamalek, 'label': null});
     });
 
     testWidgets('ADM-DEV-019 the button spins; a refusal toasts and keeps '

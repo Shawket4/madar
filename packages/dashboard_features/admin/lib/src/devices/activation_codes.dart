@@ -5,11 +5,7 @@
 library;
 
 import 'package:dashboard_api/dashboard_api.dart'
-    show
-        ActivationCode,
-        ActivationCodeState,
-        CreateActivationCodeRequest,
-        DeviceKind;
+    show ActivationCode, ActivationCodeState, CreateActivationCodeRequest;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
@@ -158,17 +154,6 @@ class ActivationCodesSection extends ConsumerWidget {
                       ),
               ),
               DashColumn<ActivationCode>(
-                id: 'kind',
-                label: t('devices.kind'),
-                text: (r) => deviceKindLabel(t, r.kind),
-                minWidth: 88,
-                cell: (context, r) => MadarClippedText(
-                  deviceKindLabel(t, r.kind),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              DashColumn<ActivationCode>(
                 id: 'state',
                 label: t('common.status'),
                 text: (r) => activationStateLabel(t, r.state),
@@ -207,8 +192,9 @@ Future<void> showIssueCodeDialog(BuildContext host, String branchId) =>
       builder: (_) => IssueCodeDialog(branchId: branchId, host: host),
     );
 
-/// The New activation code dialog: a name and a type, then the issued code
-/// itself, large, with Done.
+/// The New activation code dialog: a name, then the issued code itself, large,
+/// with Done. No type to pick: the app the code is typed in says what the
+/// device is.
 class IssueCodeDialog extends ConsumerStatefulWidget {
   const IssueCodeDialog({required this.branchId, this.host, super.key});
 
@@ -221,7 +207,6 @@ class IssueCodeDialog extends ConsumerStatefulWidget {
 
 class _IssueCodeDialogState extends ConsumerState<IssueCodeDialog> {
   String _label = '';
-  DeviceKind _kind = DeviceKind.pos;
   bool _busy = false;
   ActivationCode? _issued;
 
@@ -237,7 +222,6 @@ class _IssueCodeDialogState extends ConsumerState<IssueCodeDialog> {
         body: CreateActivationCodeRequest(
           branchId: widget.branchId,
           label: label.isEmpty ? null : label,
-          kind: _kind,
           explicitNulls: label.isEmpty ? const {'label'} : const {},
         ),
       );
@@ -308,16 +292,6 @@ class _IssueCodeDialogState extends ConsumerState<IssueCodeDialog> {
                   autofocus: true,
                   onChanged: (v) => setState(() => _label = v),
                   onSubmitted: (_) => _issue(),
-                ),
-                DashSelectField<DeviceKind>(
-                  key: const ValueKey('code-kind'),
-                  label: t('devices.kind'),
-                  value: _kind,
-                  options: [
-                    for (final k in DeviceKind.values)
-                      DashOption(value: k, label: deviceKindLabel(t, k)),
-                  ],
-                  onChanged: (k) => setState(() => _kind = k),
                 ),
               ],
             ),

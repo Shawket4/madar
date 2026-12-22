@@ -68,8 +68,10 @@ enum Presence { online, offline, unclaimed }
   return (presence: online ? Presence.online : Presence.offline, seen: seen);
 }
 
-/// The registered install kind a slot takes: a kitchen screen runs the KDS.
-String installKindFor(String kind) => kind == 'kitchen' ? 'kds' : kind;
+/// Whether a slot of [kind] takes the registered [install]: a kitchen screen
+/// runs Madar Kitchen, any other place the till app.
+bool installFits(String kind, String install) =>
+    (kind == 'kitchen') == (install == 'kds');
 
 final math.Random _random = math.Random.secure();
 
