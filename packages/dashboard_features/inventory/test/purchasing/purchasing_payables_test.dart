@@ -156,6 +156,90 @@ void main() {
       expect(line['line_cost'], 48000);
       await h.flushTimers();
     });
+
+    // The list's price is per the LIST's unit; the line may be counted in
+    // another one (the web's `quoteLineTotal`).
+    Future<DashHarness> quoted(
+      WidgetTester tester, {
+      required Map<String, Object?> quote,
+      required String unit,
+      required String qty,
+    }) async {
+      final s = _payablesServer();
+      s.db['price_quotes'].insert({
+        'org_ingredient_id': PurIds.ingredient('full-cream'),
+        'price_line_id': mockUuid('price-line-1'),
+        'min_qty': 0.0,
+        'supplier_name': 'Delta Dairy',
+        ...quote,
+      });
+      final h = await pumpPurchasing(
+        tester,
+        path: purchasingAt(SeedIds.zamalek),
+        server: s.server,
+        db: s.db,
+      );
+      await h.tap(byKey('purchasing-new-order'));
+      await _choose(
+        h,
+        'po-line-ingredient-0',
+        'Full Cream Milk',
+        search: 'Full Cream Milk',
+      );
+      await _choose(h, 'po-line-unit-0', unit);
+      await h.enterText(byKey('po-line-qty-0'), qty);
+      return h;
+    }
+
+    testWidgets('a price per crate is charged per crate, whatever unit the '
+        'line is counted in; "from" is in the list\'s unit', (tester) async {
+      // 500.00 a crate of 10,000 ml: 20 litres is two crates.
+      final h = await quoted(
+        tester,
+        quote: {
+          'purchase_unit': 'crate',
+          'units_per_purchase_unit': 10000.0,
+          'price_exact': 50000.0,
+          'price_per_stock_unit': 5.0,
+          'min_qty': 2.0,
+        },
+        unit: 'L',
+        qty: '20',
+      );
+      expect(inputText(tester, 'po-line-total-0'), '1000.00');
+      expect(find.textContaining('2 crate or more'), findsOneWidget);
+      await h.flushTimers();
+    });
+
+    testWidgets('a price per ml on a line counted in the item\'s pack goes '
+        'through the pack size', (tester) async {
+      final h = await quoted(
+        tester,
+        quote: {
+          'purchase_unit': 'ml',
+          'units_per_purchase_unit': 1.0,
+          'price_exact': 5.0,
+          'price_per_stock_unit': 5.0,
+        },
+        unit: 'carton',
+        qty: '2',
+      );
+      expect(inputText(tester, 'po-line-total-0'), '100.00');
+      await h.flushTimers();
+    });
+
+    testWidgets('a price that does not convert fills nothing: the line keeps '
+        'its own estimate', (tester) async {
+      final h = await quoted(
+        tester,
+        quote: {'purchase_unit': 'crate', 'price_exact': 50000.0},
+        unit: 'L',
+        qty: '20',
+      );
+      expect(inputText(tester, 'po-line-total-0'), isNot('10000.00'));
+      expect(find.text('Typed by hand'), findsOneWidget);
+      await h.flushTimers();
+    });
   });
 
   group('editing an order', () {
