@@ -1161,12 +1161,11 @@ class _BranchBuilderState extends ConsumerState<BranchBuilder> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   _MenuLabel(t('builder.frontOfHouse')),
-                  for (final k in const ['pos', 'waiter'])
-                    item(
-                      deviceIcon[k]!,
-                      deviceKindLabel(t, k),
-                      () => _addDevice(k, t),
-                    ),
+                  item(
+                    deviceIcon['pos']!,
+                    deviceKindLabel(t, 'pos'),
+                    () => _addDevice('pos', t),
+                  ),
                   item(
                     printerIcon['receipt']!,
                     printerRoleLabel(t, 'receipt'),

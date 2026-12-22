@@ -844,7 +844,7 @@ class _DeviceInspector extends ConsumerWidget {
         enabled: p.editable,
         onCommit: (name) => setDevice((y) => y.copyWith(name: name)),
       ),
-      if (d.kind == 'pos' || d.kind == 'waiter')
+      if (d.kind == 'pos')
         _Group(
           label: t('builder.receipts'),
           children: [
@@ -1269,7 +1269,7 @@ class _PrinterInspector extends ConsumerWidget {
           label: t('builder.printsFor'),
           children: [
             for (final d in plan.devices)
-              if (d.kind == 'pos' || d.kind == 'waiter')
+              if (d.kind == 'pos')
                 _CheckRow(
                   checked: d.receiptPrinterId == pr.id,
                   enabled: p.editable,

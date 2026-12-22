@@ -49,8 +49,6 @@ abstract final class DevicesRoutes {
 
 final RegExp _deviceCode = RegExp(r'^[A-Z0-9]{1,6}$');
 
-const Set<String> _kinds = {'pos', 'kds', 'waiter'};
-
 void registerDevicesMocks(MockServer server, MockDb db) {
   MockTable devices() => db[AdminTables.devices];
   MockTable codes() => db[AdminTables.activationCodes];
@@ -236,11 +234,9 @@ void registerDevicesMocks(MockServer server, MockDb db) {
       if (slot == null) req.notFound(BranchPlanRefusals.slotGone);
     }
     final kind = slot != null
-        ? (slot['kind'] == 'kitchen' ? 'kds' : '${slot['kind']}')
-        : body.kind?.value ?? 'pos';
-    if (!_kinds.contains(kind)) {
-      req.badRequest('kind must be pos, kds or waiter');
-    }
+        ? (slot['kind'] == 'kitchen' ? 'kds' : 'pos')
+        // A waiter's tablet is a till, as the server stores it.
+        : (body.kind == DeviceKind.kds ? 'kds' : 'pos');
     final l = body.label?.trim();
     final given = l == null || l.isEmpty ? (slot?['name'] as String?) : l;
     final label = given == null

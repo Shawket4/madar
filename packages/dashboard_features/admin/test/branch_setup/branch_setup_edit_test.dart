@@ -142,7 +142,7 @@ void main() {
     final zoomed = v.zoom;
     await h.tap(byKey('bb-lock'));
     await h.tap(byKey('bb-add'));
-    await h.tap(top('POS'));
+    await h.tap(top('Till'));
     expect(v.zoom, zoomed);
   });
 
@@ -453,8 +453,7 @@ void main() {
     await h.tap(byKey('bb-add'));
     for (final w in [
       'Front of house',
-      'POS',
-      'Waiter tablet',
+      'Till',
       'Receipt printer',
       'Kitchen',
       'Kitchen section',
@@ -463,6 +462,8 @@ void main() {
     ]) {
       expect(top(w), findsWidgets, reason: w);
     }
+    // There is no waiter's device: a tablet with the till app is a till.
+    expect(find.textContaining('Waiter tablet'), findsNothing);
   });
 
   testWidgets('ADM-BSU-026/088 the toolbar hint shows only from 1024 px', (
@@ -487,9 +488,9 @@ void main() {
       await h.tap(top(what).last);
     }
 
-    await add('POS');
+    await add('Till');
     final pos = planOf(tester).devices.last;
-    expect(pos.name, 'POS 2');
+    expect(pos.name, 'Till 2');
     expect(pos.receiptPrinterId, isNull);
     expect(pos.deviceId, isNull);
     expect(pos.x % 10, 0);
@@ -616,7 +617,7 @@ void main() {
     await h.tap(byKey('bb-setup-tillPrinter'));
     final plan = planOf(tester);
     expect(canvasOf(tester).editable, isTrue);
-    expect([for (final d in plan.devices) d.name], ['POS 1']);
+    expect([for (final d in plan.devices) d.name], ['Till 1']);
     expect(
       [for (final p in plan.printers) (p.name, p.connection)],
       [('Receipt printer', 'usb'), ('Kitchen printer', 'network')],

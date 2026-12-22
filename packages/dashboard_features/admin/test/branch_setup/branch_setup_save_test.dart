@@ -210,12 +210,12 @@ void main() {
     expect(review('Only positions on the canvas changed.'), findsOneWidget);
     await h.tap(byKey('bb-review-cancel'));
     await h.tap(byKey('bb-add'));
-    await h.tap(top('Waiter tablet').last);
+    await h.tap(top('Till').last);
     await h.tap(cardTitled('Bar'));
     await reach(h, ins('Bakery'));
     await h.tap(byKey('bb-save'));
     expect(review('Added'), findsOneWidget);
-    expect(review('Waiter tablet 1'), findsOneWidget);
+    expect(review('Till 2'), findsOneWidget);
     expect(review('Changed'), findsOneWidget);
     expect(review('Bar'), findsOneWidget);
   });

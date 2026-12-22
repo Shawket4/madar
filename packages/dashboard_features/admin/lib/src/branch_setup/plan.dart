@@ -15,8 +15,8 @@ import 'package:dashboard_api/dashboard_api.dart'
 
 typedef Nullable<T> = T? Function();
 
-/// A slot: a POS (`pos`), a waiter tablet (`waiter`) or a kitchen screen
-/// (`kitchen`).
+/// A slot: a till (`pos`) or a kitchen screen (`kitchen`). An older server may
+/// still call a till a waiter's tablet.
 class BuilderDevice {
   const BuilderDevice({
     required this.id,
@@ -30,7 +30,7 @@ class BuilderDevice {
 
   factory BuilderDevice.fromJson(Map<String, Object?> j) => BuilderDevice(
     id: j['id']! as String,
-    kind: j['kind']! as String,
+    kind: j['kind'] == 'kitchen' ? 'kitchen' : 'pos',
     name: j['name']! as String,
     receiptPrinterId: j['receipt_printer_id'] as String?,
     deviceId: j['device_id'] as String?,
@@ -42,7 +42,7 @@ class BuilderDevice {
   final String kind;
   final String name;
 
-  /// For a POS or waiter device: where its receipts print.
+  /// For a till: where its receipts print.
   final String? receiptPrinterId;
 
   /// The registered install that fills this slot.
@@ -636,7 +636,7 @@ List<PlanLink> linksOf(BuilderPlan plan) => [
   ],
 ];
 
-bool _front(String kind) => kind == 'pos' || kind == 'waiter';
+bool _front(String kind) => kind == 'pos';
 
 /// What a line dragged from [from] onto [to] would mean; null when the pair
 /// makes no sense.

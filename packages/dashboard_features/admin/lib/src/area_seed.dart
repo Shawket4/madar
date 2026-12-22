@@ -300,7 +300,7 @@ abstract final class AdminSeed {
     _device(
       'zamalek',
       'W1',
-      kind: DeviceKind.waiter,
+      kind: DeviceKind.pos,
       label: 'Floor tablet',
       platform: 'android',
       appVersion: '0.13.0',
@@ -310,7 +310,7 @@ abstract final class AdminSeed {
     _device(
       'zamalek',
       'W2',
-      kind: DeviceKind.waiter,
+      kind: DeviceKind.pos,
       label: 'Terrace tablet',
       platform: 'ios',
       appVersion: '0.12.4',
@@ -351,7 +351,7 @@ abstract final class AdminSeed {
     _code(
       'zamalek',
       '40721958',
-      kind: DeviceKind.waiter,
+      kind: DeviceKind.pos,
       label: 'Terrace tablet 2',
       state: ActivationCodeState.free,
       created: _ago(minutes: 35),

@@ -184,7 +184,7 @@ void main() {
       expect(c.code, matches(RegExp(r'^\d{8}$')));
       expect(c.state, ActivationCodeState.free);
       expect(c.label, 'Bar tablet');
-      expect(c.kind, DeviceKind.waiter);
+      expect(c.kind, DeviceKind.pos, reason: 'a waiter\'s tablet is a till');
       expect(c.expiresAt, b.db.clock.now.add(const Duration(hours: 24)));
       expect(b.server.calls.last.status, 201);
       final list = await b.api.devices.listCodes(branchId: zamalek);

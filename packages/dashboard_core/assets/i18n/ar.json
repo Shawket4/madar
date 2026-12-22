@@ -7584,7 +7584,6 @@
  "builder.kind.pos": "نقطة بيع",
  "builder.kind.receiptPrinter": "طابعة الإيصالات",
  "builder.kind.section": "قسم المطبخ",
- "builder.kind.waiter": "جهاز النادل",
  "builder.kitchenChits": "تذاكر المطبخ",
  "builder.kitchenSide": "المطبخ",
  "builder.lastSeen": "{{code}} · آخر ظهور {{when}}",

@@ -634,11 +634,9 @@ void registerBranchSetupMocks(MockServer server, MockDb db) {
         if (slot == null) req.notFound(BranchPlanRefusals.slotGone);
       }
       final kind = slot != null
-          ? (slot['kind'] == 'kitchen' ? 'kds' : slot['kind']! as String)
-          : body.kind?.value ?? 'pos';
-      if (!const {'pos', 'kds', 'waiter'}.contains(kind)) {
-        req.badRequest('kind must be pos, kds or waiter');
-      }
+          ? (slot['kind'] == 'kitchen' ? 'kds' : 'pos')
+          // A waiter's tablet is a till, as the server stores it.
+          : (body.kind == DeviceKind.kds ? 'kds' : 'pos');
       final l = body.label?.trim();
       final given = l == null || l.isEmpty ? (slot?['name'] as String?) : l;
       final label = given == null
@@ -932,7 +930,6 @@ BuilderPlan _assemble(MockDb db, String branchId, MockRow b) {
   for (final d in _registered(db, branchId)) {
     final kind = switch (d['kind']) {
       'kds' => 'kitchen',
-      'waiter' => 'waiter',
       _ => 'pos',
     };
     final double x, y;
@@ -1373,8 +1370,7 @@ List<String> serverCheck(BuilderPlan plan) {
     if (d.name.trim().isEmpty) add('Every device needs a name');
     final pid = d.receiptPrinterId;
     if (pid != null &&
-        !((d.kind == 'pos' || d.kind == 'waiter') &&
-            plan.printer(pid)?.role == 'receipt')) {
+        !(d.kind == 'pos' && plan.printer(pid)?.role == 'receipt')) {
       add(
         "'${d.name.trim()}' prints receipts on a piece that is not a receipt printer",
       );
