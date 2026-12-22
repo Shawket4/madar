@@ -771,6 +771,17 @@ const List<SettingsNavGroup> settingsNav = <SettingsNavGroup>[
         module: 'pos',
       ),
       SettingsNavLeaf(
+        to: '/settings/delivery-zones',
+        labelKey: 'delivery.zonesTitle',
+        fallback: 'Delivery zones',
+        descKey: 'settings.deliveryZonesDesc',
+        desc: 'How far each branch delivers and the fee for each distance.',
+        icon: 'mappin.and.ellipse',
+        lucide: 'map-pin',
+        caps: <String>['delivery.settings.read'],
+        module: 'pos',
+      ),
+      SettingsNavLeaf(
         to: '/settings/bookings',
         labelKey: 'nav.bookings',
         fallback: 'Bookings',

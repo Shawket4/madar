@@ -50,6 +50,8 @@ const List<String> _ownerPanes = [
   'Appearance',
   'Brand',
   'Delivery',
+  // Without a zone every outside address is out of range.
+  'Delivery zones',
   'Bookings',
   'Loyalty',
   // One pane for the links page, the menu and every code (2026-11-06).
@@ -280,9 +282,13 @@ void main() {
 
     testWidgets('SET-SHL-007 a path with no entry: nothing active, the picker '
         'shows "Settings"', (tester) async {
-      final h = await pumpBrand(tester, path: '/settings/delivery-zones');
+      // A manager on a pane they may not read (it isn't in their list).
+      final h = await pumpBrand(
+        tester,
+        persona: Persona.manager,
+        path: '/settings/integrations',
+      );
       expect(_active(tester), isNull);
-      await h.go('/settings/delivery-zones');
       tester.view.physicalSize = const Size(390, 844) * DashSize.pixelRatio;
       await h.settle();
       final select = tester.widget<DashSelect<String>>(_picker());

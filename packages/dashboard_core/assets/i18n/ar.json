@@ -3436,6 +3436,7 @@
  "settings.loyaltyDesc": "نقاط أو أختام، والمكافآت التي تشتريها، ومن انضم.",
  "settings.qrDesc": "الأكواد على الطاولات والكاشير والإيصالات.",
  "settings.paymentMethodsDesc": "ما يقبله الكاشير، وأيها نقدي.",
+ "settings.deliveryZonesDesc": "مدى توصيل كل فرع ورسوم كل مسافة.",
  "settings.stationsDesc": "الشاشات التي يمكن توجيه الطلب إليها.",
  "settings.routingDesc": "أي الأصناف تُطبع أو تظهر وأين.",
  "settings.integrationsDesc": "الخدمات التي يتواصل معها مدار نيابة عنك.",

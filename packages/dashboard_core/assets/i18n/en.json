@@ -3373,6 +3373,7 @@
  "settings.loyaltyDesc": "Points or stamps, the rewards they buy, and who has joined.",
  "settings.qrDesc": "The codes on your tables, counters and receipts.",
  "settings.paymentMethodsDesc": "What a till may accept, and which of them is cash.",
+ "settings.deliveryZonesDesc": "How far each branch delivers and the fee for each distance.",
  "settings.stationsDesc": "The screens a ticket can be routed to.",
  "settings.routingDesc": "Which items print or show where.",
  "settings.integrationsDesc": "Services Madar talks to on your behalf.",

@@ -583,3 +583,24 @@ void main() {
     expect(shows({'bookings.edit', 'delivery.settings.edit'}), isTrue);
   });
 }
+  test('Delivery zones is listed right after Delivery, for whoever reads '
+      'Delivery, on a plan with online orders', () {
+    List<String> shown(Authz a, {Set<String>? features}) => [
+      for (final g in visibleSettings(a, const ['pos'], features: features))
+        for (final i in g.items) i.to,
+    ];
+    final all = shown(_everyone);
+    expect(
+      all.indexOf('/settings/delivery-zones'),
+      all.indexOf('/settings/delivery') + 1,
+    );
+    expect(
+      shown(_holding(['delivery.settings.read'])),
+      contains('/settings/delivery-zones'),
+    );
+    expect(
+      shown(_everyone, features: const {}),
+      isNot(contains('/settings/delivery-zones')),
+    );
+  });
+
