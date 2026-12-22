@@ -33,9 +33,11 @@ void main() {
     ('/insights/sales', '/reports/operations', 'overview'),
     ('/analytics', '/reports/operations', 'overview'),
   ]) {
-    testWidgets('$from opens the $tab tab', (tester) async {
-      final h = await _pump(tester, from);
+    testWidgets('REP-ALL-006 $from opens the $tab tab, without the scope '
+        'params', (tester) async {
+      final h = await _pump(tester, '$from?preset=7d');
       expect(h.location.path, path);
+      expect(h.location.queryParameters, {'tab': tab});
       expect(_tab(h), tab);
       await h.flushTimers();
     });
