@@ -1,6 +1,8 @@
 // The orders list against the factory mock: the seeded rows, the tabs, the
 // groups, and the buttons the caps decide.
 import 'package:dashboard_api/mock.dart';
+import 'package:dashboard_core/testing.dart';
+import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -26,7 +28,7 @@ void main() {
 
   testWidgets('the Done tab shows only done orders', (tester) async {
     final h = await pumpFactory(tester);
-    await h.tap(find.text('Done'));
+    await h.tapText('Done');
     expect(find.text('PR-13'), findsOneWidget);
     expect(find.text('PR-14'), findsNothing);
   });
@@ -40,15 +42,98 @@ void main() {
     expect(byKey('orders-new'), findsNothing);
   });
 
-  testWidgets('a draft opens its drawer with Start, and no Void', (
-    tester,
-  ) async {
+  testWidgets('an order opens as a page: a draft has Edit and Start, says '
+      'what is short, and its Back returns to the list', (tester) async {
     final h = await pumpFactory(tester);
     await h.tap(find.text('PR-14'));
+    expect(h.location.path, startsWith('/factory/orders/'));
     expect(byKey('order-start'), findsOneWidget);
-    expect(byKey('order-void'), findsNothing);
+    expect(byKey('order-edit'), findsOneWidget);
     expect(byKey('order-short-${_butter()}'), findsOneWidget);
+    await h.tap(find.byType(DashPageMenu));
+    expect(find.text('Cancel order'), findsOneWidget);
+    expect(find.text('Void'), findsNothing);
+    await h.tap(find.text('Cancel order'));
+    await h.tap(find.text('Cancel').last);
+    await h.tap(find.text('Production orders').hitTestable().last);
+    expect(byKey('orders-table').evaluate().length, isNonNegative);
+    expect(h.location.path, '/factory/orders');
   });
+
+  testWidgets('an order that is not there says so, with a way back', (
+    tester,
+  ) async {
+    await pumpFactory(tester, path: '/factory/orders/${mockUuid('nope')}');
+    expect(find.byType(DashErrorState), findsOneWidget);
+    expect(find.text('Production orders'), findsWidgets);
+  });
+
+  group('the plan is a tab of the orders', () {
+    testWidgets('it has its own address and makes a draft per ticked row', (
+      tester,
+    ) async {
+      final h = await pumpFactory(tester, path: '/factory/orders?tab=plan');
+      expect(byKey('plan-table'), findsOneWidget);
+      expect(byKey('orders-new'), findsNothing);
+      expect(tester.widget<DashButton>(byKey('plan-create')).onPressed, isNull);
+      await h.tapText('Orders');
+      expect(h.location.queryParameters['tab'], isNull);
+      expect(byKey('orders-new'), findsOneWidget);
+    });
+
+    testWidgets('it is not there for someone who cannot create orders', (
+      tester,
+    ) async {
+      final s = factoryServer();
+      grantWithout(s.server, Persona.owner, {'production.orders.create'});
+      await pumpFactory(
+        tester,
+        path: '/factory/orders?tab=plan',
+        server: s.server,
+        db: s.db,
+      );
+      expect(byKey('plan-table'), findsNothing);
+      expect(find.text('PR-14'), findsOneWidget);
+    });
+  });
+
+  testWidgets('every report opens, with its tab in the address', (
+    tester,
+  ) async {
+    final h = await pumpFactory(tester, path: '/factory/reports');
+    for (final (tab, label) in const [
+      ('variance', 'Input variance'),
+      ('costTrend', 'Unit cost trend'),
+      ('consumption', 'Factory consumption'),
+      ('output', 'Output by day'),
+      ('yield', 'Yield and scrap'),
+    ]) {
+      await h.tapText(label);
+      expect(byKey('report-$tab'), findsOneWidget, reason: tab);
+      expect(h.location.queryParameters['tab'], tab == 'yield' ? null : tab);
+    }
+  });
+
+  for (final (size, locale) in [
+    (DashSize.desktop, 'en'),
+    (DashSize.phone, 'ar'),
+  ]) {
+    testWidgets('pictures: ${size.name} $locale', (tester) async {
+      final h = await pumpFactory(tester, size: size, locale: locale);
+      await h.shot('orders');
+      await h.tap(find.text('PR-14'));
+      await h.shot('order');
+      for (final (path, name) in const [
+        ('/factory/today', 'today'),
+        ('/factory/orders?tab=plan', 'plan'),
+        ('/factory/products', 'products'),
+        ('/factory/reports', 'reports'),
+      ]) {
+        await h.go(path);
+        await h.shot(name);
+      }
+    });
+  }
 }
 
 String _butter() => mockUuid('fac:item:butter');

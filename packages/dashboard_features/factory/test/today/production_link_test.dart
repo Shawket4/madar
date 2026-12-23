@@ -1,6 +1,6 @@
 // The factory's Today page links to Production by Madar (C7), for whoever
 // sees the factory pages.
-import 'package:flutter/widgets.dart';
+import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support.dart';
@@ -10,10 +10,8 @@ void main() {
     tester,
   ) async {
     final h = await pumpFactory(tester, path: '/factory/today');
-    final link = find.byKey(const ValueKey('today-production-open'));
-    expect(link, findsOneWidget);
-    expect(find.text('Production by Madar'), findsWidgets);
-    await h.tap(link);
+    await h.tap(find.byType(DashPageMenu));
+    await h.tap(find.text('Production by Madar').last);
     expect(h.openedLinks.map((u) => u.toString()), [
       'https://production.madar-pos.cloud/',
     ]);

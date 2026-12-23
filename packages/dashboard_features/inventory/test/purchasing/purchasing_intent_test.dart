@@ -129,25 +129,4 @@ void main() {
     expect(inPage(find.text('Create draft PO')), findsWidgets);
     expect(h.server.callsTo(PurT.reorder, method: 'GET'), hasLength(1));
   });
-
-  testWidgets('INV-PUR-048 (intent) the Delivery history tab asks for the '
-      'receipts afresh on intent; opening it asks nothing more', (
-    tester,
-  ) async {
-    final h = await pumpPurchasing(tester);
-    await orderMenu(h, _po1039, 'View order');
-    final tab = find.descendant(
-      of: byKey('receive-tabs'),
-      matching: find.text('Delivery history'),
-    );
-    expect(h.server.callsTo(PurT.receipts), isEmpty);
-    await restMouse(h, tester.getCenter(tab));
-    expect(
-      h.server.callsTo(PurT.receipts, method: 'GET').single.path,
-      '/purchasing/orders/$_po1039/receipts',
-    );
-    await h.tap(tab);
-    expect(byKey('receipt-${InvIds.receipt('r-1039-a')}'), findsOneWidget);
-    expect(h.server.callsTo(PurT.receipts, method: 'GET'), hasLength(1));
-  });
 }

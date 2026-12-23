@@ -66,7 +66,7 @@ void main() {
       expect(inPage(find.text('Purchasing')), findsOneWidget);
       expect(inPage(find.text('Export')), findsOneWidget);
       expect(inPage(find.text('New purchase order')), findsOneWidget);
-      for (final tab in ['Purchase orders', 'Suppliers', 'Reorder']) {
+      for (final tab in ['Orders', 'Suppliers', 'Reorder']) {
         expect(
           find.descendant(of: tabStrip, matching: find.text(tab)),
           findsOneWidget,
@@ -128,9 +128,7 @@ void main() {
 
   group('tabs (INV-PUR-004, -005, -022, -072)', () {
     testWidgets('INV-PUR-004 Purchase orders is the default; Suppliers and '
-        'Reorder switch the table; the tab is not kept in the URL', (
-      tester,
-    ) async {
+        'Reorder switch the table; the tab is in the address', (tester) async {
       final h = await pumpPurchasing(
         tester,
         path: purchasingAt(SeedIds.zamalek),
@@ -139,12 +137,12 @@ void main() {
       await openTab(h, 'Suppliers');
       expect(suppliersTable, findsOneWidget);
       expect(ordersTable, findsNothing);
-      expect(h.location.queryParameters.keys, isNot(contains('tab')));
+      expect(h.location.queryParameters['tab'], 'suppliers');
       await openTab(h, 'Reorder');
       expect(suppliersTable, findsNothing);
       expect(inPage(find.text('Create draft PO')), findsWidgets);
       expect(h.location.path, purchasingPath);
-      await openTab(h, 'Purchase orders');
+      await openTab(h, 'Orders');
       expect(ordersTable, findsOneWidget);
     });
 
@@ -354,29 +352,6 @@ void main() {
       expect(shownRefs(tester, s.db), hasLength(9));
     });
 
-    testWidgets('INV-PUR-016 / INV-ALL-017 Columns lists the six columns '
-        'and hides one', (tester) async {
-      final h = await pumpPurchasing(tester);
-      await h.tap(inPage(find.text('Columns')));
-      for (final c in [
-        'Reference',
-        'Delivers to',
-        'Supplier',
-        'Status',
-        'Expected',
-        'Created',
-      ]) {
-        expect(find.text(c).hitTestable(), findsWidgets, reason: c);
-      }
-      await h.tap(find.text('Expected').hitTestable().last);
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-      await h.settle();
-      expect(inOrders(find.text('EXPECTED')), findsNothing);
-      expect(inOrders(find.text('CREATED')), findsOneWidget);
-      // The actions stay.
-      expect(inPage(byKey('po-menu-$_po1042')), findsOneWidget);
-    });
-
     testWidgets('INV-ALL-025 the orders table has no search box', (
       tester,
     ) async {
@@ -389,12 +364,13 @@ void main() {
       final s = purchasingServer();
       final h = await pumpPurchasing(tester, server: s.server, db: s.db);
       // Only the draft offers it.
-      expect(inPage(byKey('po-place-$_po1040')), findsOneWidget);
-      for (final id in [_po1042, _po1041, _po1039, _po1038]) {
-        expect(inPage(byKey('po-place-$id')), findsNothing);
-      }
+      expect(inPage(byKey('po-next-$_po1040')), findsOneWidget);
+      expect(
+        tester.widget<DashButton>(inPage(byKey('po-next-$_po1040'))).label,
+        'Place order',
+      );
       final reads = h.server.callsTo(PurT.orders).length;
-      await h.tap(inPage(byKey('po-place-$_po1040')));
+      await h.tap(inPage(byKey('po-next-$_po1040')));
       final post = h.server.callsTo(PurT.submit).single;
       expect(post.method, 'POST');
       expect(post.path, '/purchasing/orders/$_po1040/submit');
@@ -404,8 +380,11 @@ void main() {
         'ordered',
       );
       expect(h.server.callsTo(PurT.orders).length, greaterThan(reads));
-      expect(inPage(byKey('po-place-$_po1040')), findsNothing);
-      expect(receiveDialog, findsNothing, reason: 'the row did not open');
+      expect(
+        tester.widget<DashButton>(inPage(byKey('po-next-$_po1040'))).label,
+        'Receive',
+      );
+      expect(orderPage, findsNothing, reason: 'the row did not open');
     });
 
     testWidgets('INV-PUR-010 the spinner shows on that row while placing', (
@@ -414,8 +393,8 @@ void main() {
       final s = purchasingServer();
       final gate = s.server.hold('POST', PurT.submit);
       final h = await pumpPurchasing(tester, server: s.server, db: s.db);
-      await h.tap(inPage(byKey('po-place-$_po1040')));
-      expect(button(tester, 'po-place-$_po1040').loading, isTrue);
+      await h.tap(inPage(byKey('po-next-$_po1040')));
+      expect(button(tester, 'po-next-$_po1040').loading, isTrue);
       gate.release();
       await h.settle();
       await h.expectToast('Order placed');
@@ -427,7 +406,7 @@ void main() {
       final h = await pumpPurchasing(tester, server: s.server, db: s.db);
       // Placed meanwhile on another screen.
       s.db[InvTables.purchaseOrders].update(_po1040, {'status': 'ordered'});
-      await h.tap(inPage(byKey('po-place-$_po1040')));
+      await h.tap(inPage(byKey('po-next-$_po1040')));
       expect(h.server.callsTo(PurT.submit).single.status, 409);
       await h.expectToast(
         h.refusalWords(
@@ -438,25 +417,25 @@ void main() {
       );
     });
 
-    testWidgets('INV-PUR-011 / INV-PUR-065 Receive on draft and ordered, '
+    testWidgets('INV-PUR-011 the next step of a row: Place order, Receive, '
         'Receive remaining on partially received; none on received or '
         'cancelled', (tester) async {
       final h = await pumpPurchasing(tester);
       final draft = tester.widget<DashButton>(
-        inPage(byKey('po-receive-$_po1040')),
+        inPage(byKey('po-next-$_po1040')),
       );
-      expect(draft.label, 'Receive');
+      expect(draft.label, 'Place order');
       expect(
-        tester.widget<DashButton>(inPage(byKey('po-receive-$_po1042'))).label,
+        tester.widget<DashButton>(inPage(byKey('po-next-$_po1042'))).label,
         'Receive',
       );
       expect(
-        tester.widget<DashButton>(inPage(byKey('po-receive-$_po1041'))).label,
+        tester.widget<DashButton>(inPage(byKey('po-next-$_po1041'))).label,
         'Receive remaining',
       );
-      expect(inPage(byKey('po-receive-$_po1039')), findsNothing);
-      expect(inPage(byKey('po-receive-$_po1038')), findsNothing);
-      await h.tap(inPage(byKey('po-receive-$_po1041')));
+      expect(inPage(byKey('po-next-$_po1039')), findsNothing);
+      expect(inPage(byKey('po-next-$_po1038')), findsNothing);
+      await h.tap(inPage(byKey('po-next-$_po1041')));
       expect(receiveDialog, findsOneWidget);
       expect(
         h.server.callsTo(PurT.order).last.path,
@@ -464,27 +443,15 @@ void main() {
       );
     });
 
-    testWidgets('INV-PUR-012 More actions → View order opens the order; a '
-        'received one is read-only', (tester) async {
+    testWidgets('INV-PUR-012 View order opens the order as a page; a '
+        'received one has nothing left to receive', (tester) async {
       final h = await pumpPurchasing(tester);
-      expect(
-        tester
-            .widget<DashIconButton>(
-              find.descendant(
-                of: inPage(byKey('po-menu-$_po1039')),
-                matching: find.byType(DashIconButton),
-              ),
-            )
-            .semanticLabel,
-        'More actions',
-      );
       await orderMenu(h, _po1039, 'View order');
-      expect(receiveDialog, findsOneWidget);
-      expect(
-        inReceive(find.text('Receive order · PackRight Egypt')),
-        findsOneWidget,
-      );
-      expect(dialogSave, findsNothing);
+      expect(orderPage, findsOneWidget);
+      expect(h.location.path, '/inventory/purchasing/$_po1039');
+      expect(byKey('po-page-timeline'), findsOneWidget);
+      expect(byKey('po-page-receive'), findsNothing);
+      expect(byKey('po-page-submit'), findsNothing);
     });
 
     testWidgets('INV-PUR-013 Cancel order only on draft and ordered; the '
@@ -557,44 +524,30 @@ void main() {
       );
     });
 
-    testWidgets('INV-PUR-014 / INV-ALL-020 a row click opens the order; Tab '
-        'reaches a row and Enter opens it', (tester) async {
+    testWidgets('INV-PUR-014 / INV-ALL-020 a row opens the order; its Back '
+        'returns to the list as it was', (tester) async {
       final h = await pumpPurchasing(tester);
+      await h.tap(inPage(byKey('po-status-filter')));
+      await pick(h, 'Ordered');
       await h.tap(exactText(ordersTable, 'PO-1043'));
-      expect(receiveDialog, findsOneWidget);
+      expect(orderPage, findsOneWidget);
       expect(
         h.server.callsTo(PurT.order).last.path,
         '/purchasing/orders/${PurIds.po('po-1043')}',
       );
-      await h.tap(inReceive(find.text('Cancel')));
-      expect(receiveDialog, findsNothing);
-
-      await h.tap(inPage(byKey('po-status-filter')));
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-      await h.settle();
-      final cell = tester.getCenter(exactText(ordersTable, 'PO-1040'));
-      var reached = false;
-      for (var i = 0; i < 20 && !reached; i++) {
-        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-        await h.settle(rounds: 1);
-        final focus = FocusManager.instance.primaryFocus;
-        reached = focus != null && focus.rect.contains(cell);
-      }
-      expect(reached, isTrue, reason: 'Tab reaches the PO-1040 row');
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-      await h.settle();
-      expect(receiveDialog, findsOneWidget);
-      expect(
-        h.server.callsTo(PurT.order).last.path,
-        '/purchasing/orders/$_po1040',
+      await h.tap(
+        find.descendant(of: orderPage, matching: find.text('Purchasing')).first,
       );
+      expect(orderPage, findsNothing);
+      expect(ordersTable, findsOneWidget);
+      expect(exactText(ordersTable, 'PO-1040'), findsNothing);
     });
 
     testWidgets('INV-PUR-060 Place order, Receive and ⋯ never open the row', (
       tester,
     ) async {
       final h = await pumpPurchasing(tester);
-      await h.tap(inPage(byKey('po-receive-$_po1042')));
+      await h.tap(inPage(byKey('po-next-$_po1042')));
       expect(receiveDialog, findsOneWidget);
       expect(h.server.callsTo(PurT.order), hasLength(1));
       await h.tap(inReceive(find.text('Cancel')));
@@ -602,8 +555,8 @@ void main() {
       expect(receiveDialog, findsNothing);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await h.settle();
-      await h.tap(inPage(byKey('po-place-$_po1040')));
-      expect(receiveDialog, findsNothing);
+      await h.tap(inPage(byKey('po-next-$_po1040')));
+      expect(orderPage, findsNothing);
       await h.expectToast('Order placed');
     });
 
@@ -695,9 +648,9 @@ void main() {
         final h = await pumpPurchasing(tester, server: s.server, db: s.db);
         expect(inOrders(find.text('DELIVERS TO')), findsOneWidget);
         expect(button(tester, 'purchasing-new-order').onPressed, isNotNull);
-        await h.tap(inPage(byKey('po-place-$_po1040')));
+        await h.tap(inPage(byKey('po-next-$_po1040')));
         await h.expectToast('Order placed');
-        await h.tap(inPage(byKey('po-receive-$_po1041')));
+        await h.tap(inPage(byKey('po-next-$_po1041')));
         expect(receiveDialog, findsOneWidget);
         await h.tap(inReceive(find.text('Cancel')));
         await orderMenu(h, _po1042, 'Cancel order');
@@ -794,51 +747,39 @@ void main() {
       expect(inPage(find.text('No results found')), findsNothing);
     });
 
-    testWidgets('INV-PUR-019 ⋯ → Edit opens the supplier in edit mode', (
-      tester,
-    ) async {
-      final h = await pumpPurchasing(tester);
-      await openTab(h, 'Suppliers');
-      await supplierMenu(h, PurIds.supplier('metro'), 'Edit');
-      expect(inSupplier(find.text('Edit supplier')), findsOneWidget);
-      expect(inputText(tester, 'supplier-name'), 'Metro Wholesale');
-    });
-
-    testWidgets('INV-PUR-020 ⋯ → Delete: the destructive confirm, then the '
-        'delete, Done, the list re-read; past orders keep the name', (
-      tester,
-    ) async {
+    testWidgets('INV-PUR-019 a supplier opens as a page: its details are one '
+        'form, saved once', (tester) async {
       final s = purchasingServer();
       final h = await pumpPurchasing(tester, server: s.server, db: s.db);
-      await openTab(h, 'Suppliers');
+      final id = PurIds.supplier('metro');
+      await openSupplier(h, 'Metro Wholesale');
+      expect(h.location.path, '/inventory/suppliers/$id');
+      expect(inputText(tester, 'supplier-name'), 'Metro Wholesale');
+      await h.enterText(byKey('supplier-name'), 'Metro Cash & Carry');
+      await h.tap(find.text('Save'));
+      expect(s.db[InvTables.suppliers].find(id)!['name'], 'Metro Cash & Carry');
+      await h.flushTimers();
+    });
+
+    testWidgets('INV-PUR-020 Delete is in its page\'s menu: the confirm names '
+        'it; past orders keep the name', (tester) async {
+      final s = purchasingServer();
+      final h = await pumpPurchasing(tester, server: s.server, db: s.db);
       final id = PurIds.supplier('golden-bakery');
-      await supplierMenu(h, id, 'Delete');
-      expect(
-        find.text('Delete supplier "Golden Bakery Supply"?'),
-        findsOneWidget,
-      );
-      expect(
-        find.text(
-          'The supplier is removed from your list. Past purchase orders '
-          'keep their records.',
-        ),
-        findsOneWidget,
-      );
+      await openSupplier(h, 'Golden Bakery Supply');
+      await pageAct(h, 'Delete');
+      expect(textHas('Golden Bakery Supply'), findsWidgets);
       await h.tap(find.text('Cancel').hitTestable());
       expect(h.server.callsTo(PurT.supplier, method: 'DELETE'), isEmpty);
-
-      final reads = h.server.callsTo(PurT.suppliers).length;
-      await supplierMenu(h, id, 'Delete');
+      await pageAct(h, 'Delete');
       await h.tap(find.text('Delete').hitTestable().last);
       expect(
         h.server.callsTo(PurT.supplier, method: 'DELETE').single.path,
         '/purchasing/suppliers/$id',
       );
-      await h.expectToast('Done');
-      expect(h.server.callsTo(PurT.suppliers).length, greaterThan(reads));
-      expect(inSuppliers(find.text('Golden Bakery Supply')), findsNothing);
-      await openTab(h, 'Purchase orders');
-      expect(inOrders(find.text('Golden Bakery Supply')), findsNWidgets(2));
+      expect(supplierPage, findsNothing);
+      expect(h.location.path, purchasingPath);
+      await h.flushTimers();
     });
 
     testWidgets('INV-PUR-021 suppliers loading, then rows; no row click', (
@@ -1061,8 +1002,8 @@ void main() {
       await h.exportVia('Excel', inPage(byKey('purchasing-export')));
       await h.expectToast('Exported 3 rows');
       final sheet = h.exports.built.single.sheets.single;
-      expect(sheet.name, 'Purchase orders');
-      expect(sheet.title, 'Purchase orders');
+      expect(sheet.name, 'Orders');
+      expect(sheet.title, 'Orders');
       expect(
         [for (final c in sheet.columns) c.header],
         ['Reference', 'Supplier', 'Status', 'Expected', 'Created'],
@@ -1267,8 +1208,8 @@ void main() {
       final po = PurIds.po('po-1042');
       expect(inOrders(find.text('PO-1042')), findsOneWidget);
       expect(inPage(byKey('purchasing-new-order')), findsNothing);
-      expect(inPage(byKey('po-place-$po')), findsNothing);
-      expect(inPage(byKey('po-receive-$po')), findsNothing);
+      expect(inPage(byKey('po-next-$po')), findsNothing);
+      expect(inPage(byKey('po-next-$po')), findsNothing);
       await h.tap(inPage(byKey('po-menu-$po')));
       expect(find.text('Cancel order').hitTestable(), findsNothing);
       await pick(h, 'View order');

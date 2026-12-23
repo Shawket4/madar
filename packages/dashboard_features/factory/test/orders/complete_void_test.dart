@@ -51,13 +51,15 @@ void main() {
     grantWithout(s.server, Persona.owner, {'production.orders.void'});
     final h = await pumpFactory(tester, server: s.server, db: s.db);
     await h.tap(find.text('PR-13'));
-    expect(byKey('order-void'), findsNothing);
+    expect(find.text('What was posted'), findsOneWidget);
+    expect(find.byType(DashPageMenu), findsNothing);
   });
 
   testWidgets('Void needs a note', (tester) async {
     final h = await pumpFactory(tester);
     await h.tap(find.text('PR-13'));
-    await h.tap(byKey('order-void'));
+    await h.tap(find.byType(DashPageMenu));
+    await h.tap(find.text('Void'));
     final confirm = tester.widget<DashButton>(dialogSave);
     expect(confirm.onPressed, isNull);
     await h.enterText(byKey('void-note'), 'wrong batch');

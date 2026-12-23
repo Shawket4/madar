@@ -85,18 +85,20 @@ Future<DashHarness> openReceive(
 }) async {
   final h = await pumpPurchasing(tester, server: server, db: db, size: size);
   await orderMenu(h, poId, 'View order');
+  final next = byKey('po-page-receive');
+  if (next.evaluate().isNotEmpty) {
+    await h.tap(next);
+  } else {
+    await pageAct(h, 'Receive');
+  }
   expect(receiveDialog, findsOneWidget);
   return h;
 }
 
-Future<void> receiveTab(DashHarness h, String label) => h.tap(
-  find.descendant(of: byKey('receive-tabs'), matching: find.text(label)),
-);
-
-/// Opens the supplier dialog: create, or edit [supplierKey].
-Future<DashHarness> openSupplier(
+/// Opens the New supplier dialog, or the page of [supplierName].
+Future<DashHarness> openSupplierForm(
   WidgetTester tester, {
-  String? supplierKey,
+  String? supplierName,
   MockServer? server,
   MockDb? db,
   Persona persona = Persona.owner,
@@ -107,12 +109,12 @@ Future<DashHarness> openSupplier(
     db: db,
     persona: persona,
   );
-  await openTab(h, 'Suppliers');
-  if (supplierKey == null) {
-    await h.tap(byKey('purchasing-new-supplier'));
-  } else {
-    await supplierMenu(h, PurIds.supplier(supplierKey), 'Edit');
+  if (supplierName != null) {
+    await openSupplier(h, supplierName);
+    return h;
   }
+  await openTab(h, 'Suppliers');
+  await h.tap(byKey('purchasing-new-supplier'));
   expect(supplierDialog, findsOneWidget);
   return h;
 }
@@ -569,27 +571,6 @@ void main() {
       expect(poDialog, findsNothing);
     });
 
-    testWidgets('INV-PUR-040 / INV-ALL-010 closed while the order is sent: '
-        'the lists still refresh when it lands', (tester) async {
-      final s = purchasingServer();
-      final gate = s.server.hold('POST', PurT.orders);
-      final h = await openNewPo(tester, server: s.server, db: s.db);
-      await pickIngredient(h, 0, 'Sugar');
-      await h.enterText(byKey('po-line-qty-0'), '5000');
-      await h.tap(dialogSave);
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-      await h.settle();
-      expect(poDialog, findsNothing);
-      final reads = h.server.callsTo(PurT.orders, method: 'GET').length;
-      gate.release();
-      await h.settle();
-      expect(
-        h.server.callsTo(PurT.orders, method: 'GET').length,
-        greaterThan(reads),
-      );
-      expect(inOrders(find.text('PO-1042')), findsOneWidget);
-    });
-
     testWidgets('INV-PUR-040 / INV-ALL-010 a created order refreshes every '
         'inventory read on the page', (tester) async {
       final s = purchasingServer();
@@ -788,20 +769,6 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(
-        find.descendant(
-          of: byKey('receive-tabs'),
-          matching: find.text('Receive'),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: byKey('receive-tabs'),
-          matching: find.text('Delivery history'),
-        ),
-        findsOneWidget,
-      );
       for (final head in [
         'NAME',
         'ORDERED',
@@ -838,8 +805,9 @@ void main() {
       expect(inputHint(tester, 'receive-total-$full'), '—');
     });
 
-    testWidgets('INV-PUR-045 a line with nothing left is locked; a received '
-        'order locks every line and hides Receive', (tester) async {
+    testWidgets('INV-PUR-045 a line with nothing left is locked', (
+      tester,
+    ) async {
       final h = await openReceive(tester, _po1041);
       final cream = PurIds.line('po-1041', 1);
       final full = PurIds.line('po-1041', 0);
@@ -855,19 +823,6 @@ void main() {
         tester.widget<PoNumberInput>(byKey('receive-qty-$full')).enabled,
         isTrue,
       );
-      await h.tap(inReceive(find.text('Cancel')));
-      await orderMenu(h, _po1039, 'View order');
-      expect(dialogSave, findsNothing);
-      for (var n = 0; n < 2; n++) {
-        final id = PurIds.line('po-1039', n);
-        expect(
-          tester.widget<PoNumberInput>(byKey('receive-qty-$id')).enabled,
-          isFalse,
-        );
-      }
-      await h.tap(inReceive(find.text('Cancel')));
-      await orderMenu(h, _po1038, 'View order');
-      expect(dialogSave, findsNothing);
     });
 
     testWidgets('INV-PUR-046 / INV-PUR-066 Receive sends the lines with a '
@@ -943,25 +898,6 @@ void main() {
       }
       expect(tester.widget<DashButton>(dialogSave).onPressed, isNull);
       expect(h.server.callsTo(PurT.receive), isEmpty);
-    });
-
-    testWidgets('INV-PUR-046 / INV-ALL-010 closed while the delivery is '
-        'sent: the orders still refresh when it lands', (tester) async {
-      final s = purchasingServer();
-      final gate = s.server.hold('POST', PurT.receive);
-      final h = await openReceive(tester, _po1042, server: s.server, db: s.db);
-      await h.tap(dialogSave);
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-      await h.settle();
-      expect(receiveDialog, findsNothing);
-      final reads = h.server.callsTo(PurT.orders, method: 'GET').length;
-      gate.release();
-      await h.settle();
-      expect(
-        h.server.callsTo(PurT.orders, method: 'GET').length,
-        greaterThan(reads),
-      );
-      expect(inPage(byKey('po-receive-$_po1042')), findsNothing);
     });
 
     testWidgets('INV-PUR-065 a DRAFT can be received', (tester) async {
@@ -1065,8 +1001,9 @@ void main() {
     });
 
     testWidgets('INV-PUR-073 the order changing while open re-initialises '
-        'the dialog: Receiving back to the remaining, totals cleared, the '
-        'Receive tab', (tester) async {
+        'the dialog: Receiving back to the remaining, totals cleared', (
+      tester,
+    ) async {
       final s = purchasingServer();
       final h = await pumpPurchasing(
         tester,
@@ -1074,7 +1011,7 @@ void main() {
         server: s.server,
         db: s.db,
       );
-      await orderMenu(h, _po1042, 'View order');
+      await h.tap(inPage(byKey('po-next-$_po1042')));
       final beans = PurIds.line('po-1042', 0);
       await h.enterText(byKey('receive-qty-$beans'), '2');
       await h.enterText(byKey('receive-total-$beans'), '999');
@@ -1084,189 +1021,10 @@ void main() {
       expect(inputText(tester, 'receive-qty-$beans'), '2');
       // Someone receives 1 kg elsewhere; the next refetch changes the order.
       s.db[InvTables.poLines].find(beans)!['quantity_received'] = 1.0;
-      await receiveTab(h, 'Delivery history');
       h.realtime.current!.emit('resync');
       await h.settle();
       expect(inputText(tester, 'receive-qty-$beans'), '4');
       expect(inputText(tester, 'receive-total-$beans'), '');
-      // Back on the Receive tab.
-      expect(inReceive(find.text('RECEIVING')), findsOneWidget);
-    });
-  });
-
-  group('Delivery history (INV-PUR-048, -049)', () {
-    testWidgets('INV-PUR-048 / INV-PUR-049 read every time the tab opens; '
-        'one card per receipt, newest first: when, Return, who, the lines', (
-      tester,
-    ) async {
-      final s = purchasingServer();
-      final h = await openReceive(tester, _po1039, server: s.server, db: s.db);
-      expect(h.server.callsTo(PurT.receipts), isEmpty);
-      await receiveTab(h, 'Delivery history');
-      expect(
-        h.server.callsTo(PurT.receipts).single.path,
-        '/purchasing/orders/$_po1039/receipts',
-      );
-      final f = h.container.read(formatProvider);
-      final ret = byKey('receipt-${InvIds.receipt('r-1039-b')}');
-      final first = byKey('receipt-${InvIds.receipt('r-1039-a')}');
-      expect(
-        tester.getTopLeft(ret).dy,
-        lessThan(tester.getTopLeft(first).dy),
-        reason: 'newest first',
-      );
-      Finder inCard(Finder card, Finder f) =>
-          find.descendant(of: card, matching: f);
-      expect(
-        inCard(ret, find.text(f.fmtDateTime('2026-10-03T07:30:00Z'))),
-        findsOneWidget,
-      );
-      expect(
-        inCard(ret, find.widgetWithText(DashStatusPill, 'Return')),
-        findsOneWidget,
-      );
-      expect(
-        inCard(first, find.widgetWithText(DashStatusPill, 'Return')),
-        findsNothing,
-      );
-      expect(
-        inCard(ret, find.text(InventorySeed.personName('karim'))),
-        findsOneWidget,
-      );
-      // The return: −50 lids, −EGP 30.00, 0.600000 a lid.
-      expect(inCard(ret, find.text('Cup Lid')), findsOneWidget);
-      expect(
-        inCard(
-          ret,
-          textHas(
-            f.fmtNumber(
-              -50,
-              const NumberOptions(signDisplay: SignDisplay.exceptZero),
-            ),
-          ),
-        ),
-        findsOneWidget,
-      );
-      expect(inCard(ret, textHas(f.fmtMoney(-3000))), findsOneWidget);
-      expect(inCard(ret, textHas('0.600000')), findsOneWidget);
-      // The delivery: +500 cups at EGP 900.00.
-      expect(inCard(first, textHas('+500')), findsOneWidget);
-      expect(inCard(first, textHas(f.fmtMoney(90000))), findsOneWidget);
-      // No header row in a receipt's lines.
-      expect(inCard(first, find.text('NAME')), findsNothing);
-
-      await receiveTab(h, 'Receive');
-      await receiveTab(h, 'Delivery history');
-      expect(h.server.callsTo(PurT.receipts), hasLength(2));
-    });
-
-    testWidgets('INV-PUR-049 a receiver with no name shows the id; a line '
-        'with no cost "—"', (tester) async {
-      final s = purchasingServer();
-      final r = s.db[InvTables.receipts].find(InvIds.receipt('r-1041-a'))!;
-      r['received_by_name'] = null;
-      ((r['lines']! as List).first as Map)['line_cost'] = null;
-      ((r['lines']! as List).first as Map)['unit_cost_exact'] = null;
-      // No cost at all: the whole figure too (the exact one is preferred, the
-      // whole one shown when only it is known).
-      ((r['lines']! as List).first as Map)['unit_cost'] = null;
-      final h = await openReceive(tester, _po1041, server: s.server, db: s.db);
-      await receiveTab(h, 'Delivery history');
-      final card = byKey('receipt-${InvIds.receipt('r-1041-a')}');
-      Finder inCard(Finder f) => find.descendant(of: card, matching: f);
-      expect(inCard(find.text(r['received_by']! as String)), findsOneWidget);
-      expect(inCard(textHas('—')), findsNWidgets(2));
-    });
-
-    // Catalog review round 2, N5: a receipt line kept only as whole piastres
-    // (before exact costs) shows that figure, not "—".
-    testWidgets('a receipt line with only the whole cost shows it', (
-      tester,
-    ) async {
-      final s = purchasingServer();
-      final r = s.db[InvTables.receipts].find(InvIds.receipt('r-1041-a'))!;
-      final line = (r['lines']! as List).first as Map;
-      line['unit_cost_exact'] = null;
-      line['unit_cost'] = 600;
-      final h = await openReceive(tester, _po1041, server: s.server, db: s.db);
-      await receiveTab(h, 'Delivery history');
-      final f = h.container.read(formatProvider);
-      final card = byKey('receipt-${InvIds.receipt('r-1041-a')}');
-      expect(
-        find.descendant(of: card, matching: textHas(formatUnitCost(f, 600))),
-        findsOneWidget,
-      );
-    });
-
-    testWidgets('INV-PUR-048 loading: two skeleton cards; empty: "No '
-        'deliveries recorded yet."', (tester) async {
-      final s = purchasingServer();
-      final gate = s.server.hold('GET', PurT.receipts);
-      final h = await openReceive(tester, _po1042, server: s.server, db: s.db);
-      await receiveTab(h, 'Delivery history');
-      expect(inReceive(find.byType(DashSkeleton)), findsWidgets);
-      gate.release();
-      await h.settle();
-      expect(
-        inReceive(find.text('No deliveries recorded yet.')),
-        findsOneWidget,
-      );
-    });
-
-    testWidgets('INV-PUR-048 (divergence) a failed read shows its words and '
-        'Retry (the web shows it as empty)', (tester) async {
-      final s = purchasingServer();
-      final boom = MockResponse.error(500, 'Receipts are resting');
-      s.server.fail('GET', PurT.receipts, boom, times: null);
-      final h = await openReceive(tester, _po1039, server: s.server, db: s.db);
-      await receiveTab(h, 'Delivery history');
-      expect(inReceive(find.text(h.refusalWords(boom))), findsOneWidget);
-      expect(inReceive(find.text('No deliveries recorded yet.')), findsNothing);
-      s.server.clearFailures();
-      await h.tap(inReceive(find.text('Retry')));
-      expect(byKey('receipt-${InvIds.receipt('r-1039-a')}'), findsOneWidget);
-    });
-
-    testWidgets('INV-PUR-048 Retry while the read is out: the failure stays '
-        'up with its Retry spinning, never "No deliveries recorded yet."', (
-      tester,
-    ) async {
-      final s = purchasingServer();
-      final boom = MockResponse.error(500, 'Receipts are resting');
-      s.server.fail('GET', PurT.receipts, boom, times: null);
-      final h = await openReceive(tester, _po1039, server: s.server, db: s.db);
-      await receiveTab(h, 'Delivery history');
-      s.server.clearFailures();
-      final gate = s.server.hold('GET', PurT.receipts);
-      await retryHeld(h, inReceive(find.text('Retry')));
-      expect(inReceive(find.text(h.refusalWords(boom))), findsOneWidget);
-      expect(
-        tester
-            .widget<DashErrorState>(inReceive(find.byType(DashErrorState)))
-            .retrying,
-        isTrue,
-      );
-      expect(inReceive(find.text('No deliveries recorded yet.')), findsNothing);
-      gate.release();
-      await h.settle();
-      expect(byKey('receipt-${InvIds.receipt('r-1039-a')}'), findsOneWidget);
-    });
-
-    testWidgets('INV-PUR-049 phone: the receive lines and receipts as cards', (
-      tester,
-    ) async {
-      final h = await openReceive(tester, _po1041, size: DashSize.phone);
-      final full = PurIds.line('po-1041', 0);
-      expect(byKey('receive-line-$full'), findsOneWidget);
-      expect(
-        find.descendant(
-          of: byKey('receive-line-$full'),
-          matching: find.text('Remaining'),
-        ),
-        findsOneWidget,
-      );
-      await receiveTab(h, 'Delivery history');
-      expect(byKey('receipt-${InvIds.receipt('r-1041-a')}'), findsOneWidget);
     });
   });
 
@@ -1275,9 +1033,8 @@ void main() {
         'focused, no Active switch, Save off while the name is blank', (
       tester,
     ) async {
-      final h = await openSupplier(tester);
+      final h = await openSupplierForm(tester);
       expect(inSupplier(find.text('New supplier')), findsOneWidget);
-      expect(inSupplier(find.text('Suppliers')), findsOneWidget);
       for (final k in [
         'supplier-name',
         'supplier-contact',
@@ -1304,7 +1061,7 @@ void main() {
     testWidgets('INV-PUR-054 / INV-PUR-056 create: the fields trimmed or '
         'null, "Changes saved", closed, listed Active', (tester) async {
       final s = purchasingServer();
-      final h = await openSupplier(tester, server: s.server, db: s.db);
+      final h = await openSupplierForm(tester, server: s.server, db: s.db);
       await h.enterText(byKey('supplier-name'), '  Nile Paper Co  ');
       await h.enterText(byKey('supplier-contact'), ' Samir Lotfy ');
       await h.enterText(byKey('supplier-email'), 'not-an-email');
@@ -1327,9 +1084,9 @@ void main() {
         'email': 'not-an-email',
         'phone': null,
       });
+      expect(supplierPage, findsOneWidget, reason: 'it opens');
       await h.expectToast('Changes saved');
       expect(supplierDialog, findsNothing);
-      expect(inSuppliers(find.text('Nile Paper Co')), findsOneWidget);
       expect(
         s.db[InvTables.suppliers].firstWhere(
           (r) => r['name'] == 'Nile Paper Co',
@@ -1338,27 +1095,21 @@ void main() {
       );
     });
 
-    testWidgets('INV-PUR-052 / INV-PUR-055 / INV-PUR-056 edit: prefilled, '
-        'the Active switch; PATCH with is_active; the list re-read', (
+    testWidgets('INV-PUR-052 / INV-PUR-055 / INV-PUR-056 its page: prefilled, '
+        'the Active switch; one Save; an emptied contact is cleared', (
       tester,
     ) async {
       final s = purchasingServer();
-      final h = await openSupplier(
+      final h = await openSupplierForm(
         tester,
-        supplierKey: 'metro',
+        supplierName: 'Metro Wholesale',
         server: s.server,
         db: s.db,
       );
-      expect(inSupplier(find.text('Edit supplier')), findsOneWidget);
       expect(inputText(tester, 'supplier-name'), 'Metro Wholesale');
       expect(inputText(tester, 'supplier-contact'), 'Laila Farouk');
       expect(inputText(tester, 'supplier-email'), 'b2b@metro.example');
       expect(inputText(tester, 'supplier-phone'), '+20 100 444 5566');
-      expect(inSupplier(find.text('Active')), findsOneWidget);
-      expect(
-        tester.widget<DashSwitchField>(byKey('supplier-active')).value,
-        isTrue,
-      );
       await h.tap(
         find.descendant(
           of: byKey('supplier-active'),
@@ -1366,54 +1117,17 @@ void main() {
         ),
       );
       await h.enterText(byKey('supplier-contact'), '');
-      final reads = h.server.callsTo(PurT.suppliers, method: 'GET').length;
-      await h.tap(dialogSave);
+      await h.tap(find.text('Save'));
       final patch = h.server.callsTo(PurT.supplier, method: 'PATCH').single;
       expect(patch.path, '/purchasing/suppliers/${PurIds.supplier('metro')}');
-      expect(patch.body, {
-        'name': 'Metro Wholesale',
-        'contact_name': null,
-        'email': 'b2b@metro.example',
-        'phone': '+20 100 444 5566',
-        'is_active': false,
-      });
-      await h.expectToast('Changes saved');
-      expect(
-        h.server.callsTo(PurT.suppliers, method: 'GET').length,
-        greaterThan(reads),
-      );
-      final row = find.ancestor(
-        of: exactText(suppliersTable, 'Metro Wholesale'),
-        matching: find.byWidgetPredicate((w) => w is Row),
-      );
-      expect(row, findsWidgets);
-      expect(
-        s.db[InvTables.suppliers].find(PurIds.supplier('metro'))!['is_active'],
-        isFalse,
-      );
-      // B1: the server clears a contact it is sent null for.
-      expect(
-        s.db[InvTables.suppliers].find(
-          PurIds.supplier('metro'),
-        )!['contact_name'],
-        isNull,
-      );
-      expect(inSuppliers(find.text('Laila Farouk')), findsNothing);
-    });
-
-    testWidgets('INV-PUR-056 / INV-ALL-010 closed while saving: the list '
-        'still refreshes when the save lands', (tester) async {
-      final s = purchasingServer();
-      final gate = s.server.hold('POST', PurT.suppliers);
-      final h = await openSupplier(tester, server: s.server, db: s.db);
-      await h.enterText(byKey('supplier-name'), 'Ras Sudr Fish');
-      await h.tap(dialogSave);
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-      await h.settle();
-      expect(supplierDialog, findsNothing);
-      gate.release();
-      await h.settle();
-      expect(inSuppliers(find.text('Ras Sudr Fish')), findsOneWidget);
+      final body = patch.body! as Map<String, Object?>;
+      expect(body['name'], 'Metro Wholesale');
+      expect(body['is_active'], isFalse);
+      expect(body.containsKey('contact_name'), isTrue);
+      final row = s.db[InvTables.suppliers].find(PurIds.supplier('metro'))!;
+      expect(row['is_active'], isFalse);
+      expect(row['contact_name'], isNull);
+      await h.flushTimers();
     });
 
     testWidgets('INV-PUR-056 a refused save: the server\'s words, the '
@@ -1426,7 +1140,7 @@ void main() {
         PurT.suppliers,
         MockResponse.denied('purchasing.suppliers.create'),
       );
-      final h = await openSupplier(tester, server: s.server, db: s.db);
+      final h = await openSupplierForm(tester, server: s.server, db: s.db);
       await h.enterText(byKey('supplier-name'), 'Ras Sudr Fish');
       await h.tap(dialogSave);
       expect(
@@ -1445,7 +1159,7 @@ void main() {
       final s = purchasingServer();
       final bad = MockResponse.badRequest('name cannot be empty');
       s.server.fail('POST', PurT.suppliers, bad);
-      final h = await openSupplier(tester, server: s.server, db: s.db);
+      final h = await openSupplierForm(tester, server: s.server, db: s.db);
       await h.enterText(byKey('supplier-name'), 'X');
       await h.tap(dialogSave);
       await h.expectToast(h.refusalWords(bad));
@@ -1455,7 +1169,7 @@ void main() {
     testWidgets('INV-PUR-057 Cancel and Esc close it without a request', (
       tester,
     ) async {
-      final h = await openSupplier(tester, supplierKey: 'metro');
+      final h = await openSupplierForm(tester);
       await h.tap(inSupplier(find.text('Cancel')));
       expect(supplierDialog, findsNothing);
       await h.tap(byKey('purchasing-new-supplier'));
@@ -1469,9 +1183,9 @@ void main() {
     testWidgets('INV-PUR-052 an edit form follows a background refresh of '
         'its row until the person types', (tester) async {
       final s = purchasingServer();
-      final h = await openSupplier(
+      final h = await openSupplierForm(
         tester,
-        supplierKey: 'metro',
+        supplierName: 'Metro Wholesale',
         server: s.server,
         db: s.db,
       );

@@ -5,7 +5,9 @@ import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_inventory/dashboard_inventory.dart';
 import 'package:dashboard_inventory/src/area_seed.dart';
 import 'package:dashboard_inventory/src/purchasing/purchase_order_dialog.dart';
+import 'package:dashboard_inventory/src/purchasing/order_page.dart';
 import 'package:dashboard_inventory/src/purchasing/purchasing_page.dart';
+import 'package:dashboard_inventory/src/purchasing/supplier_page.dart';
 import 'package:dashboard_inventory/src/purchasing/receive_dialog.dart';
 import 'package:dashboard_inventory/src/purchasing/supplier_dialog.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
@@ -95,7 +97,11 @@ Finder get receiveDialog => find.byType(ReceiveDialog);
 Finder get supplierDialog => find.byType(SupplierDialog);
 Finder get ordersTable => find.byKey(const ValueKey('po-table'));
 Finder get suppliersTable => find.byKey(const ValueKey('supplier-table'));
-Finder get tabStrip => find.byKey(const ValueKey('purchasing-tabs'));
+Finder get tabStrip => find.byWidgetPredicate((w) => w is DashPageTabs);
+
+/// An order's and a supplier's own page.
+Finder get orderPage => find.byType(OrderPage);
+Finder get supplierPage => find.byType(SupplierPage);
 
 Finder inPage(Finder f) => find.descendant(of: page, matching: f);
 Finder inOrders(Finder f) => find.descendant(of: ordersTable, matching: f);
@@ -124,10 +130,17 @@ Future<void> orderMenu(DashHarness h, String poId, String item) async {
   await pick(h, item);
 }
 
-/// Opens the ⋯ menu of the supplier [supplierId] and taps [item].
-Future<void> supplierMenu(DashHarness h, String supplierId, String item) async {
-  await h.tap(inPage(byKey('supplier-menu-$supplierId')));
-  await pick(h, item);
+/// Opens the page of the supplier called [name].
+Future<void> openSupplier(DashHarness h, String name) async {
+  await openTab(h, 'Suppliers');
+  await h.tap(inSuppliers(find.text(name)));
+  expect(supplierPage, findsOneWidget);
+}
+
+/// [act] of the open page's menu.
+Future<void> pageAct(DashHarness h, String act) async {
+  await h.tap(find.byType(DashPageMenu));
+  await pick(h, act);
 }
 
 /// The text inside the input keyed [key].

@@ -11,6 +11,8 @@ Future<DashHarness> pumpFactory(
   Persona? persona = Persona.owner,
   MockServer? server,
   MockDb? db,
+  DashSize size = DashSize.desktop,
+  String locale = 'en',
 }) => DashHarness.pump(
   tester,
   areas: const [factoryArea],
@@ -18,6 +20,8 @@ Future<DashHarness> pumpFactory(
   persona: persona,
   server: server,
   db: db,
+  size: size,
+  locale: locale,
 );
 
 /// A seeded server with the core's and the factory's handlers.
