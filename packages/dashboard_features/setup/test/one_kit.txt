@@ -1,0 +1,51 @@
+confirm | lib/src/delivery/delivery_zones_page.dart | PENDING
+confirm | lib/src/integrations/handoff_dialog.dart | PENDING
+confirm | lib/src/integrations/integrations_page.dart | PENDING
+confirm | lib/src/kitchen/kitchen_stations_page.dart | PENDING
+confirm | lib/src/loyalty/program_pane.dart | PENDING
+confirm | lib/src/loyalty/tap_card.dart | PENDING
+confirm | lib/src/staff_pool/staff_pool_settings_page.dart | PENDING
+confirm | lib/src/whatsapp/whatsapp_page.dart | PENDING
+dialog layout | lib/src/booking_settings/booking_rules_dialog.dart | PENDING
+dialog layout | lib/src/delivery/zone_dialog.dart | PENDING
+dialog layout | lib/src/integrations/credential_dialog.dart | PENDING
+dialog layout | lib/src/integrations/handoff_dialog.dart | PENDING
+dialog layout | lib/src/kitchen/station_dialog.dart | PENDING
+dialog layout | lib/src/loyalty/google_object_dialog.dart | PENDING
+dialog layout | lib/src/payment_methods/payment_method_dialog.dart | PENDING
+dialog layout | lib/src/qr/live_qr_dialog.dart | PENDING
+dialog layout | lib/src/shared/qr_preview_dialog.dart | PENDING
+dialog | lib/src/booking_settings/booking_rules_dialog.dart | PENDING
+dialog | lib/src/delivery/zone_dialog.dart | PENDING
+dialog | lib/src/integrations/credential_dialog.dart | PENDING
+dialog | lib/src/integrations/handoff_dialog.dart | PENDING
+dialog | lib/src/kitchen/station_dialog.dart | PENDING
+dialog | lib/src/loyalty/google_object_dialog.dart | PENDING
+dialog | lib/src/loyalty/member_sheet.dart | PENDING
+dialog | lib/src/payment_methods/payment_method_dialog.dart | PENDING
+dialog | lib/src/qr/live_qr_dialog.dart | PENDING
+dialog | lib/src/shared/qr_preview_dialog.dart | PENDING
+frame | lib/src/accounting_settings/accounting_settings_page.dart | PENDING
+frame | lib/src/booking_settings/booking_settings_page.dart | PENDING
+frame | lib/src/brand_appearance/appearance_page.dart | PENDING
+frame | lib/src/brand_appearance/brand_page.dart | PENDING
+frame | lib/src/brand_appearance/settings_shell.dart | PENDING
+frame | lib/src/combo_settings/combo_settings_page.dart | PENDING
+frame | lib/src/delivery/delivery_settings_page.dart | PENDING
+frame | lib/src/delivery/delivery_zones_page.dart | PENDING
+frame | lib/src/integrations/integrations_page.dart | PENDING
+frame | lib/src/kitchen/kitchen_routing_page.dart | PENDING
+frame | lib/src/kitchen/kitchen_stations_page.dart | PENDING
+frame | lib/src/links/links_page.dart | PENDING
+frame | lib/src/links_qr/links_qr_page.dart | PENDING
+frame | lib/src/loyalty/loyalty_page.dart | PENDING
+frame | lib/src/payment_methods/payment_methods_page.dart | PENDING
+frame | lib/src/printing/printing_page.dart | PENDING
+frame | lib/src/purchasing_settings/purchasing_settings_page.dart | PENDING
+frame | lib/src/serve_pick/who_serving_page.dart | PENDING
+frame | lib/src/shared/scope.dart | PENDING
+frame | lib/src/staff_pool/staff_pool_settings_page.dart | PENDING
+frame | lib/src/till_close/tills_page.dart | PENDING
+frame | lib/src/whatsapp/whatsapp_page.dart | PENDING
+search row | lib/src/loyalty/members_pane.dart | PENDING
+table | lib/src/combo_settings/combo_settings_page.dart | PENDING

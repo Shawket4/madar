@@ -159,6 +159,56 @@ void main() {
     }
   });
 
+  testWidgets('Arabic: a Latin address keeps its order, at the page edge', (
+    tester,
+  ) async {
+    await pumpDashApp(
+      tester,
+      const Scaffold(
+        body: DashListPage(
+          title: 'Zamalek',
+          description: '26 July St, Zamalek',
+          child: SizedBox(),
+        ),
+      ),
+      size: DashSize.phone,
+      lang: 'ar',
+    );
+    await tester.pumpAndSettle();
+    final line = tester.widget<Text>(find.text('26 July St, Zamalek'));
+    expect(line.textDirection, TextDirection.ltr);
+    expect(tester.getTopRight(find.text('26 July St, Zamalek')).dx, 390 - 16);
+  });
+
+  testWidgets('a list page: its state beside the title, refresh before the ⋮', (
+    tester,
+  ) async {
+    var reads = 0;
+    await pumpDashApp(
+      tester,
+      Scaffold(
+        body: DashListPage(
+          title: 'Payroll',
+          status: const DashStatusPill(label: 'Open'),
+          onRefresh: () => reads++,
+          more: [DashAct(label: 'History', run: () {})],
+          child: const SizedBox(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      tester.getCenter(find.text('Open')).dy,
+      closeTo(tester.getCenter(find.text('Payroll')).dy, 4),
+    );
+    await tester.tap(find.bySemanticsLabel('Refresh'));
+    expect(reads, 1);
+    expect(
+      tester.getCenter(find.bySemanticsLabel('Refresh')).dx,
+      lessThan(tester.getCenter(find.bySemanticsLabel('More actions')).dx),
+    );
+  });
+
   group('record page', () {
     testWidgets('loading and a failed load hide tabs, buttons and content; '
         'Back is named', (tester) async {

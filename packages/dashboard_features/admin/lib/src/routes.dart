@@ -1,50 +1,54 @@
-/// The admin area's pages (`/orgs`, `/branches`, `/devices`, `/access/users`,
-/// `/access/roles`, `/access/review`).
+/// The admin area's pages: Branches and a branch's own page, People (everyone,
+/// roles, review), a person's own page and Add person, and Organizations
+/// (Madar only). Old addresses are the shell's redirects.
 ///
-/// Page gates are the web's own, which are NOT its nav gates: none of these
-/// web routes has a route guard or a `<Restricted>` wrapper, so whoever
-/// reaches the URL sees the page frame and the server refuses what they may
-/// not read (Organizations ADM-ORG-004, Review ADM-REV-004, …); the nav's
-/// leaf rules (platform only, `branches.read`, …) live in the generated nav.
-/// The one page that gates itself, Roles & Permissions (ADM-ROL-001), does it
-/// inside the page so the Access tabs stay above the refusal. `/devices` is a
-/// POS page (the module gate also derives it from the path).
+/// No route guard: a page says for itself what a person may not see
+/// (`Restricted`), and its tabs gate themselves; the server refuses the rest.
 library;
 
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 
-import 'branch_setup/branch_setup_page.dart';
-import 'branch_setup/branch_setup_providers.dart' show branchPlanProvider;
+import 'branches/branch_page.dart';
+import 'branches/branch_tabs.dart';
+import 'branches/branches_data.dart' show branchTimezonesProvider;
 import 'branches/branches_page.dart';
+import 'delivery/delivery_data.dart';
 import 'devices/devices_data.dart';
-import 'devices/devices_page.dart';
+import 'kitchen/kitchen_data.dart';
 import 'orgs/orgs_page.dart';
 import 'orgs/orgs_providers.dart';
+import 'people/add_person_page.dart';
+import 'people/people_data.dart';
+import 'people/people_page.dart';
+import 'people/person_page.dart';
 import 'review/review_data.dart' show reviewFlagsProvider;
-import 'review/review_page.dart';
-import 'roles/roles_data.dart' show prefetchRoles;
-import 'roles/roles_page.dart';
-import 'users/users_data.dart' show prefetchUsers;
-import 'users/users_page.dart';
+import 'users/users_data.dart';
 
 Widget _orgs(BuildContext context, GoRouterState state) => const OrgsPage();
 
 Widget _branches(BuildContext context, GoRouterState state) =>
     const BranchesPage();
 
-Widget _branchSetup(BuildContext context, GoRouterState state) =>
-    const BranchSetupPage();
+/// Another branch is another page: its form, its lists.
+Widget _branch(BuildContext context, GoRouterState state) {
+  final id = state.pathParameters['branchId']!;
+  return BranchPage(key: ValueKey(id), branchId: id);
+}
 
-Widget _devices(BuildContext context, GoRouterState state) =>
-    const DevicesPage();
+Widget _people(BuildContext context, GoRouterState state) => const PeoplePage();
 
-Widget _users(BuildContext context, GoRouterState state) => const UsersPage();
+Widget _addPerson(BuildContext context, GoRouterState state) {
+  final user = state.uri.queryParameters['user'];
+  return AddPersonPage(key: ValueKey(user));
+}
 
-Widget _roles(BuildContext context, GoRouterState state) => const RolesPage();
-
-Widget _review(BuildContext context, GoRouterState state) => const ReviewPage();
+/// Another person is another page: nothing typed for one is saved on another.
+Widget _person(BuildContext context, GoRouterState state) {
+  final id = state.pathParameters['personId']!;
+  return PersonPage(key: ValueKey(id), personId: id);
+}
 
 const List<DashRoute> adminRoutes = [
   DashRoute(
@@ -64,54 +68,64 @@ const List<DashRoute> adminRoutes = [
     titleFallback: 'Branches',
     prefetch: _prefetchBranches,
   ),
-  // The branch builder (web `routes/_app/branch-setup.tsx`, ADM-BSU): no
-  // route guard; the nav shows it for `kitchen.stations.edit`. No
-  // `prefetchRoute` case on the web.
   DashRoute(
-    path: BranchSetupPage.path,
-    builder: _branchSetup,
-    titleKey: 'nav.branchSetup',
-    titleFallback: 'Branch setup',
-    module: OrgModule.pos,
-    prefetch: _prefetchBranchSetup,
+    path: BranchPage.path,
+    builder: _branch,
+    titleKey: 'nav.branches',
+    titleFallback: 'Branches',
+    prefetch: _prefetchBranch,
   ),
   DashRoute(
-    path: DevicesPage.path,
-    builder: _devices,
-    titleKey: 'nav.devices',
-    titleFallback: 'Devices',
-    module: OrgModule.pos,
-    // The page's view and the clients window live in the URL.
-    rememberQuery: ['view', 'days', 'all'],
-    prefetch: _prefetchDevices,
+    path: PeoplePage.path,
+    builder: _people,
+    titleKey: 'people.title',
+    titleFallback: 'People',
+    rememberQuery: ['role', 'dept', 'status', 'q'],
+    prefetch: _prefetchPeople,
+  ),
+  // Before the person's own page: "new" is nobody's id.
+  DashRoute(
+    path: AddPersonPage.path,
+    builder: _addPerson,
+    titleKey: 'people.add',
+    titleFallback: 'Add person',
+    prefetch: _prefetchPeopleLists,
   ),
   DashRoute(
-    path: UsersPage.path,
-    builder: _users,
-    titleKey: 'nav.users',
-    titleFallback: 'Users',
-    prefetch: prefetchUsers,
-  ),
-  DashRoute(
-    path: RolesPage.path,
-    builder: _roles,
-    titleKey: 'nav.rolesPermissions',
-    titleFallback: 'Roles & Permissions',
-    prefetch: prefetchRoles,
-  ),
-  DashRoute(
-    path: ReviewPage.path,
-    builder: _review,
-    titleKey: 'access.review.title',
-    titleFallback: 'Review',
-    prefetch: _prefetchReview,
+    path: PersonPage.path,
+    builder: _person,
+    titleKey: 'people.title',
+    titleFallback: 'People',
+    prefetch: _prefetchPeopleLists,
   ),
 ];
 
-/// No web `prefetchRoute` case: resting on the Access "Review" tab warms the
-/// open flags the page mounts with (ADM-REV-001 intent).
-void _prefetchReview(DashPrefetcher warm, Scope s) =>
-    warm(reviewFlagsProvider(false));
+/// The tab the address opens, as the page picks it.
+void _prefetchPeople(DashPrefetcher warm, Scope s) {
+  switch (peopleTabOf(warm.query['tab'], warm.read(peopleCanProvider))) {
+    case PeopleTab.everyone:
+      _prefetchPeopleLists(warm, s);
+    case PeopleTab.roles:
+      warm(accessRolesProvider);
+    case PeopleTab.review:
+      warm(reviewFlagsProvider(false));
+    case null:
+      break;
+  }
+}
+
+/// The two lists people are joined from, and the roles they are named by.
+void _prefetchPeopleLists(DashPrefetcher warm, Scope s) {
+  final can = warm.read(peopleCanProvider);
+  final orgId = s.orgId;
+  if (orgId == null) return;
+  if (can.accounts) warm(usersListProvider(orgId));
+  if (can.staff) {
+    warm(employeesProvider);
+    warm(departmentsProvider);
+  }
+  if (can.roles) warm(accessRolesProvider);
+}
 
 /// The web's `prefetchRoute('/orgs')`.
 void _prefetchOrgs(DashPrefetcher warm, Scope s) => warm(orgsListProvider);
@@ -122,31 +136,32 @@ void _prefetchBranches(DashPrefetcher warm, Scope s) {
   if (s.orgId != null) warm(branchesProvider);
 }
 
-/// The builder's plan for the picked branch (the page shows a picker with
-/// All branches). The versions are read only while History is open.
-void _prefetchBranchSetup(DashPrefetcher warm, Scope s) {
-  final b = s.branchId;
-  if (b != null) warm.notifier(branchPlanProvider(b));
-}
-
-/// The page's view from the URL: the client versions (org-wide or the
-/// branch's, the URL's window), else the branch's devices and, for whoever
-/// may issue them, its setup codes.
-void _prefetchDevices(DashPrefetcher warm, Scope s) {
-  final search = DevicesSearch.parse(warm.query);
-  final b = s.branchId;
-  if (search.effectiveView == DevicesView.clients) {
-    warm(
-      clientVersionsProvider((
-        branchId: b,
-        legacyOnly: search.legacyOnly,
-        days: search.effectiveDays,
-      )),
-    );
-  } else if (b != null) {
-    warm(devicesListProvider(b));
-    if (warm.read(authzProvider).can(Cap.branchesEdit)) {
-      warm(activationCodesProvider(b));
-    }
+/// A branch's page: the list it is found in, and the reads of the tab the
+/// address asks for.
+void _prefetchBranch(DashPrefetcher warm, Scope s) {
+  final orgId = s.orgId;
+  if (orgId == null) return;
+  warm(branchesProvider);
+  final id = warm.params['branchId'];
+  if (id == null) return;
+  switch (BranchTab.of(warm.query['tab'])) {
+    case BranchTab.devices:
+      warm(devicesListProvider(id));
+      if (warm.read(authzProvider).can(Cap.branchesEdit)) {
+        warm(activationCodesProvider(id));
+      }
+    case BranchTab.kitchen:
+      warm(kitchenStationsProvider(id));
+      warm(kitchenRoutesProvider(id));
+      warm(kitchenRoutingModeProvider(id));
+      warm(kitchenPlanProvider(id));
+      warm(kitchenCategoriesProvider(orgId));
+      warm(kitchenItemsProvider(orgId));
+    case BranchTab.delivery:
+      warm(deliverySettingsProvider(id));
+      warm(deliveryZonesProvider(id));
+      warm(deliveryDiscountsProvider(orgId));
+    case BranchTab.details || null:
+      warm(branchTimezonesProvider);
   }
 }

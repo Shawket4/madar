@@ -1,29 +1,30 @@
-/// `/branches` Branches (ADM-BRA-001..039): the org's branches and
-/// warehouses with stats, search, Excel export and the branch dialog
-/// (`?edit=<id>|new|new-warehouse`; the Dawam set-up links to
-/// `/branches?edit=new`). A platform admin with no shop
-/// picked sees "Select an organization" (ADM-BRA-002). Web:
-/// `features/branches/branches-page.tsx`.
-///
-/// Nothing on the page is gated in the client: New, Edit and Delete show to
-/// whoever reaches it, and the server refuses a write the person may not
-/// make (ADM-BRA-017).
+/// `/branches` (the web's `branches-page.tsx`): every branch, warehouse and
+/// factory. A row opens its own page. `?new=branch|warehouse|factory` opens
+/// the New dialog, `?versions=true` the App versions panel; `?tab=` is an old
+/// address about one branch with none picked yet: the branch opened next opens
+/// on it. A platform admin with no shop picked is asked for one.
 library;
 
-import 'package:collection/collection.dart';
 import 'package:dashboard_api/dashboard_api.dart' show Branch, BranchKind;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/shell.dart' show publicBrandProvider;
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
+import '../devices/client_versions.dart';
+import '../devices/devices_data.dart';
+import '../shared/export.dart';
 import '../shared/pick_org_state.dart';
-import '../shared/row_action.dart';
+import '../shared/query_overlay.dart';
 import '../shared/url_params.dart';
-import 'branch_dialog.dart';
+import 'branch_details.dart';
+import 'branch_kind.dart';
+import 'branch_tabs.dart';
 import 'branches_data.dart';
+import 'new_branch_dialog.dart';
 
 class BranchesPage extends ConsumerStatefulWidget {
   const BranchesPage({super.key});
@@ -34,135 +35,85 @@ class BranchesPage extends ConsumerStatefulWidget {
   ConsumerState<BranchesPage> createState() => _BranchesPageState();
 }
 
-class _BranchesPageState extends ConsumerState<BranchesPage> {
-  /// The editor is up (opened from `?edit`).
-  bool _dialogOpen = false;
+class _BranchesPageState extends ConsumerState<BranchesPage>
+    with DashRememberedState {
+  @override
+  String get memoryKey => 'branches';
+
+  @override
+  Map<String, Object?> get rememberedValues => {'q': _query};
+
+  @override
+  void restoreRemembered(DashMemo memo) => _query = memo.string('q') ?? '';
+
+  String _query = '';
   bool _exporting = false;
 
-  /// Opens the editor `?edit` names, once; closing it removes `?edit`.
-  void _syncDialog(String? editId, List<Branch>? branches) {
-    if (_dialogOpen || editId == null) return;
-    final Branch? editing;
-    final kind = editId == 'new-warehouse'
-        ? BranchKind.warehouse
-        : BranchKind.branch;
-    if (editId == 'new' || editId == 'new-warehouse') {
-      editing = null;
-    } else {
-      // A deep link to a branch waits for the list (and a branch that is
-      // not in it opens nothing, as on the web).
-      editing = branches?.firstWhereOrNull((b) => b.id == editId);
-      if (editing == null) return;
-    }
-    _dialogOpen = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      if (!mounted) return;
-      await showBranchDialog(context, branch: editing, kind: kind);
-      _dialogOpen = false;
-      if (mounted && context.queryParam('edit') != null) {
-        context.setQueryParams({'edit': null});
-      }
+  /// [id]'s page, on [tab] when an old address asked for one.
+  String _branch(String id, [String? tab]) => withQueryParams(
+    Uri.parse(scopedLocation('/branches/$id', context.pageUri)),
+    {'tab': tab},
+  ).toString();
+
+  Future<String?> _new(BuildContext context, String kind) async {
+    final id = await showNewBranchDialog(context, switch (kind) {
+      'warehouse' => BranchKind.warehouse,
+      'factory' => BranchKind.factory_,
+      _ => BranchKind.branch,
     });
+    return id == null || !mounted ? null : _branch(id);
   }
-
-  Future<void> _remove(Branch b) async {
-    final t = ref.read(tProvider);
-    final ok = await showDashConfirm(
-      context,
-      title: t('branches.deleteTitle', args: {'name': b.name}),
-      description: t('branches.deleteDescription'),
-      confirmLabel: t('common.delete'),
-      destructive: true,
-    );
-    if (!ok || !mounted) return;
-    final api = ref.read(apiProvider);
-    final bus = ref.read(realtimeBusProvider);
-    try {
-      await api.branches.deleteBranch(id: b.id);
-    } on Object catch (e) {
-      if (mounted) DashToast.error(context, branchErrorText(e, t));
-      return;
-    }
-    invalidateBranches(bus);
-    if (mounted) DashToast.success(context, t('branches.deletedToast'));
-  }
-
-  /// The dialog's own read (the timezone list), warmed on intent.
-  void _warmDialog() => ref.warm(branchTimezonesProvider);
 
   Future<void> _export(List<Branch> branches) async {
     final t = ref.read(tProvider);
-    final brand = ref.read(publicBrandProvider).value;
+    ExcelColumn<Branch> text(
+      String header,
+      String? Function(Branch) value,
+      double width,
+    ) => ExcelColumn(
+      header: header,
+      accessor: (b) => hasText(value(b)) ? value(b)! : '—',
+      type: ExcelColumnType.text,
+      width: width,
+    );
     setState(() => _exporting = true);
-    final toast = DashToast.loading(context, t('excel.generating'));
-    String dash(String? s) => hasText(s) ? s! : '—';
-    final outcome = await ref
-        .read(exporterProvider)
-        .exportFile(
-          ExcelConfig(
-            filename: 'Madar-Branches',
-            logoUrl: exportLogoUrl(brand),
-            sheets: [
-              ExcelSheet<Branch>(
-                name: t('branches.title'),
-                title: t('branches.title'),
-                rows: branches,
-                columns: [
-                  ExcelColumn(
-                    header: t('common.name'),
-                    accessor: (b) => b.name,
-                    type: ExcelColumnType.text,
-                    width: 28,
-                  ),
-                  ExcelColumn(
-                    header: t('branches.address'),
-                    accessor: (b) => dash(b.address),
-                    type: ExcelColumnType.text,
-                    width: 32,
-                  ),
-                  ExcelColumn(
-                    header: t('branches.phone'),
-                    accessor: (b) => dash(b.phone),
-                    type: ExcelColumnType.text,
-                    width: 18,
-                  ),
-                  ExcelColumn(
-                    header: t('branches.timezone'),
-                    accessor: (b) => b.timezone,
-                    type: ExcelColumnType.text,
-                    width: 18,
-                  ),
-                  ExcelColumn(
-                    header: t('branches.printer'),
-                    accessor: printerExportCell,
-                    type: ExcelColumnType.text,
-                    width: 26,
-                  ),
-                  ExcelColumn(
-                    header: t('common.status'),
-                    accessor: (b) =>
-                        t(b.isActive ? 'common.active' : 'common.inactive'),
-                    type: ExcelColumnType.text,
-                    width: 12,
-                  ),
-                ],
-              ),
-            ],
-          ),
-        );
-    toast.update(
-      outcome is ExportDone ? DashToastKind.success : DashToastKind.error,
-      outcome.message(t),
+    await exportSheets(
+      context,
+      ref,
+      filename: 'Madar-Branches',
+      sheets: [
+        ExcelSheet<Branch>(
+          name: t('branches.title'),
+          title: t('branches.title'),
+          rows: branches,
+          columns: [
+            text(t('common.name'), (b) => b.name, 28),
+            text(t('branches.address'), (b) => b.address, 32),
+            text(t('branches.phone'), (b) => b.phone, 18),
+            text(t('branches.timezone'), (b) => b.timezone, 18),
+            text(
+              t('common.status'),
+              (b) => t(b.isActive ? 'common.active' : 'common.inactive'),
+              12,
+            ),
+          ],
+        ),
+      ],
     );
     if (mounted) setState(() => _exporting = false);
   }
+
+  static int _rank(Branch b) => switch (b.kind) {
+    BranchKind.warehouse => 1,
+    BranchKind.factory_ => 2,
+    _ => 0,
+  };
 
   @override
   Widget build(BuildContext context) {
     final t = ref.watch(tProvider);
     final title = t('branches.title');
-    final orgId = ref.watch(orgIdProvider);
-    if (orgId == null) {
+    if (ref.watch(orgIdProvider) == null) {
       return PickOrgPage(
         title: title,
         icon: 'git-branch',
@@ -170,274 +121,163 @@ class _BranchesPageState extends ConsumerState<BranchesPage> {
         description: t('branches.pickOrgDescription'),
       );
     }
-    // The export's logo (the shop's own on the branding tier).
+    // The export's logo, in hand before the press.
     ref.watch(publicBrandProvider);
+    final authz = ref.watch(authzProvider);
+    final modules = ref.watch(orgModulesProvider);
+    final canEdit = authz.can(Cap.branchesEdit);
+    final seesDevices =
+        modules.has(OrgModule.pos) &&
+        authz.canAny(const [Cap.branchesEdit, Cap.tillOpen]);
     final list = ref.watch(branchesProvider);
-    final branches = list.value ?? const <Branch>[];
-    final loading = list.awaitingFirst;
-    final error = list.failedFirst ? list.error : null;
-    _syncDialog(context.queryParam('edit'), list.value);
-
-    final wide = MediaQuery.sizeOf(context).width >= DashBreakpoints.lg;
-    final stats = [
-      DashStatCard(
-        label: t('common.total'),
-        value: branches.length,
-        loading: loading,
-      ),
-      DashStatCard(
-        label: t('common.active'),
-        value: branches.where((b) => b.isActive).length,
-        loading: loading,
-      ),
-      DashStatCard(
-        label: t('branches.warehouses'),
-        value: branches.where((b) => b.kind == BranchKind.warehouse).length,
-        loading: loading,
-      ),
-      DashStatCard(
-        label: t('common.inactive'),
-        value: branches.where((b) => !b.isActive).length,
-        loading: loading,
-      ),
+    // Branches, then warehouses, then factories; each keeps the server's order.
+    final held = list.value ?? const <Branch>[];
+    final all = [
+      for (var r = 0; r < 3; r++)
+        for (final b in held)
+          if (_rank(b) == r) b,
+    ];
+    final needle = _query.trim().toLowerCase();
+    final shown = [
+      for (final b in all)
+        if (needle.isEmpty ||
+            [
+              b.name,
+              b.address,
+              b.phone,
+            ].any((s) => s?.toLowerCase().contains(needle) ?? false))
+          b,
     ];
 
-    return DashPageScaffold(
-      title: title,
-      subtitle: t('branches.subtitle'),
-      actions: [
-        DashExportButton(
-          onExport: (_) => _export(branches),
-          loading: _exporting,
-          enabled: branches.isNotEmpty,
-          rowCount: branches.length,
-        ),
-        DashButton(
-          key: const ValueKey('branches-new-warehouse'),
-          label: t('branches.newWarehouse'),
-          icon: 'warehouse',
-          variant: DashButtonVariant.outline,
-          onIntent: _warmDialog,
-          onPressed: () => context.setQueryParams({'edit': 'new-warehouse'}),
-        ),
-        DashButton(
-          key: const ValueKey('branches-new'),
-          label: t('common.new'),
-          icon: 'plus',
-          onIntent: _warmDialog,
-          onPressed: () => context.setQueryParams({'edit': 'new'}),
-        ),
-      ],
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: Space.xl,
-        children: [
-          _StatGrid(columns: wide ? 4 : 2, children: stats),
-          _BranchesTable(
-            branches: branches,
-            loading: loading,
-            errorText: error == null ? null : branchErrorText(error, t),
-            retrying: list.isLoading,
-            onRetry: () => ref.invalidate(branchesProvider),
-            onEdit: (b) => context.setQueryParams({'edit': b.id}),
-            onEditIntent: _warmDialog,
-            onDelete: _remove,
-          ),
-        ],
-      ),
+    final tab = context.queryParam('tab');
+    final closed = closedBranchTab(
+      tab,
+      modules,
+      ref.watch(planFeaturesProvider),
     );
-  }
-}
+    // Straight to the only branch, when there is one to ask about.
+    final only = tab == null || closed != null ? null : onlySellingBranch(held);
+    if (only != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (this.context.mounted) this.context.go(_branch(only, tab));
+      });
+    }
 
-/// The stats in a grid of equal cells (`grid-cols-2 lg:grid-cols-4 gap-3`).
-class _StatGrid extends StatelessWidget {
-  const _StatGrid({required this.columns, required this.children});
-
-  final int columns;
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    spacing: Space.md,
-    children: [
-      for (var i = 0; i < children.length; i += columns)
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: Space.md,
-          children: [
-            for (var j = i; j < i + columns; j++)
-              Expanded(
-                child: j < children.length
-                    ? children[j]
-                    : const SizedBox.shrink(),
-              ),
-          ],
-        ),
-    ],
-  );
-}
-
-/// The branches table (phone: one card per branch).
-class _BranchesTable extends ConsumerWidget {
-  const _BranchesTable({
-    required this.branches,
-    required this.loading,
-    required this.errorText,
-    required this.retrying,
-    required this.onRetry,
-    required this.onEdit,
-    required this.onEditIntent,
-    required this.onDelete,
-  });
-
-  final List<Branch> branches;
-  final bool loading;
-  final String? errorText;
-  final bool retrying;
-  final VoidCallback onRetry;
-  final ValueChanged<Branch> onEdit;
-  final VoidCallback onEditIntent;
-  final ValueChanged<Branch> onDelete;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final t = ref.watch(tProvider);
-    final c = context.madarColors;
-    // The shared table's search reads a column only when the first row
-    // has a value there (TanStack's global filter rule).
-    final first = branches.firstOrNull;
-    final muted = DashType.small.copyWith(color: c.textSecondary);
-    return DashDataTable<Branch>(
-      rows: branches,
-      rowKey: (b) => b.id,
-      loading: loading,
-      errorMessage: errorText,
-      retrying: retrying,
-      onRetry: onRetry,
-      onRowTap: onEdit,
-      onRowIntent: (_) => onEditIntent(),
-      rowSemanticLabel: (b) => b.name,
-      searchPlaceholder: t('common.search'),
-      empty: DashEmptyState(icon: 'git-branch', title: t('branches.empty')),
-      // Two targets and a hair of air: the tablet table fits without
-      // scrolling sideways (the kit does not pin row actions).
-      rowActionsWidth: DashMetrics.target * 2 + Space.xs,
-      rowActions: (context, b) => Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          DashIntent(
-            onIntent: onEditIntent,
-            child: AdminRowAction(
-              icon: 'pencil',
-              label: t('common.edit'),
-              onPressed: () => onEdit(b),
-            ),
+    final add = !canEdit
+        ? null
+        : DashButton(
+            key: const ValueKey('branches-new'),
+            label: t('branches.new'),
+            icon: 'plus',
+            onPressed: () => context.setQueryParams({'new': 'branch'}),
+          );
+    return DashPageScope(
+      branch: false,
+      dates: false,
+      child: QueryOverlay(
+        param: 'new',
+        enabled: canEdit,
+        open: _new,
+        child: QueryOverlay(
+          param: 'versions',
+          clears: const ['days', 'old'],
+          enabled: seesDevices,
+          open: (context, _) => showAppVersions(
+            context,
+            branchId: null,
+            search: VersionsSearch.parse(context.pageUri.queryParameters),
+            onChange: (s) => context.setQueryParams(s.toQuery()),
           ),
-          AdminRowAction(
-            icon: 'trash-2',
-            label: t('common.delete'),
-            destructive: true,
-            onPressed: () => onDelete(b),
-          ),
-        ],
-      ),
-      columns: [
-        DashColumn<Branch>(
-          id: 'name',
-          label: t('common.name'),
-          phone: DashPhoneRole.title,
-          flex: 3,
-          minWidth: 180,
-          text: (b) => b.name,
-          cell: (context, b) => _NameCell(branch: b),
-        ),
-        DashColumn<Branch>(
-          id: 'phone',
-          label: t('branches.phone'),
-          numeric: true,
-          align: DashAlign.start,
-          flex: 2,
-          minWidth: 150,
-          searchable: hasText(first?.phone),
-          text: (b) => b.phone ?? '',
-          cell: (context, b) => hasText(b.phone)
-              ? MadarClippedText(
-                  b.phone!,
-                  textDirection: TextDirection.ltr,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                )
-              : Text(
-                  '—',
-                  style: DashType.body.copyWith(color: c.textSecondary),
-                ),
-        ),
-        DashColumn<Branch>(
-          id: 'printer',
-          label: t('branches.printer'),
-          flex: 2,
-          minWidth: 180,
-          searchable: first?.printerBrand != null,
-          text: (b) => b.printerBrand?.toJson() ?? '',
-          cell: (context, b) {
-            final brand = b.printerBrand;
-            if (brand == null) {
-              return Text(t('branches.noPrinter'), style: muted);
-            }
-            return Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: Space.xs + DashMetrics.hair,
-              children: [
-                DashIcon('printer', size: IconSize.xs, color: c.textSecondary),
-                Flexible(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      MadarClippedText(
-                        printerBrandLabel(brand),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: DashType.smallStrong.copyWith(
-                          color: c.textPrimary,
-                        ),
+          child: closed != null
+              ? DashListPage(title: title, child: BranchTabClosed(closed))
+              : DashListPage(
+                  title: title,
+                  description: t('branches.subtitle'),
+                  exportButton: DashExportButton(
+                    onExport: (_) => _export(all),
+                    loading: _exporting,
+                    enabled: all.isNotEmpty,
+                    rowCount: all.length,
+                  ),
+                  primary: add,
+                  more: [
+                    if (seesDevices)
+                      DashAct(
+                        label: t('devices.clients.title'),
+                        icon: 'history',
+                        run: () => context.setQueryParams({'versions': 'true'}),
                       ),
-                      MadarClippedText(
-                        printerAddress(b),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textDirection: TextDirection.ltr,
-                        style: DashType.mono.copyWith(
-                          fontSize: DashType.small.fontSize,
-                          color: c.textSecondary,
-                        ),
-                      ),
-                    ],
+                  ],
+                  search: DashSearch(
+                    value: _query,
+                    debounce: null,
+                    placeholder: t('branches.search'),
+                    onChange: (v) => setState(() => _query = v),
+                  ),
+                  child: DashDataTable<Branch>(
+                    rows: shown,
+                    rowKey: (b) => b.id,
+                    loading: list.awaitingFirst,
+                    errorMessage: list.failedFirst
+                        ? branchErrorText(list.error, t)
+                        : null,
+                    retrying: list.isLoading,
+                    onRetry: () => ref.invalidate(branchesProvider),
+                    onRowTap: (b) => context.go(_branch(b.id, tab)),
+                    rowTo: (b) => _branch(b.id, tab),
+                    rowSemanticLabel: (b) => b.name,
+                    empty: needle.isEmpty
+                        ? DashEmptyState(
+                            icon: 'git-branch',
+                            title: t('branches.empty'),
+                            action: add,
+                          )
+                        : null,
+                    columns: _columns(context, t),
                   ),
                 ),
-              ],
-            );
-          },
         ),
-        DashColumn<Branch>(
-          id: 'status',
-          label: t('common.status'),
-          width: 104,
-          searchable: false,
-          text: (b) => t(b.isActive ? 'common.active' : 'common.inactive'),
-          cell: (context, b) => DashStatusPill(
-            label: t(b.isActive ? 'common.active' : 'common.inactive'),
-            tone: b.isActive ? DashTone.success : DashTone.neutral,
-          ),
-        ),
-      ],
+      ),
     );
   }
+
+  List<DashColumn<Branch>> _columns(BuildContext context, Translator t) => [
+    DashColumn(
+      id: 'name',
+      label: t('common.name'),
+      phone: DashPhoneRole.title,
+      flex: 3,
+      minWidth: 180,
+      text: (b) => b.name,
+      sortValue: (b) => b.name.toLowerCase(),
+      cell: (context, b) => _NameCell(branch: b),
+    ),
+    DashColumn(
+      id: 'phone',
+      label: t('branches.phone'),
+      numeric: true,
+      align: DashAlign.start,
+      flex: 2,
+      minWidth: 150,
+      text: (b) => hasText(b.phone) ? b.phone! : '—',
+    ),
+    DashColumn(
+      id: 'status',
+      label: t('common.status'),
+      flex: 2,
+      minWidth: 104,
+      text: (b) => t(b.isActive ? 'common.active' : 'common.inactive'),
+      sortValue: (b) => b.isActive ? 0 : 1,
+      cell: (context, b) => DashStatusPill(
+        label: t(b.isActive ? 'common.active' : 'common.inactive'),
+        tone: b.isActive ? DashTone.success : DashTone.neutral,
+      ),
+    ),
+  ];
 }
 
-/// The Name cell: a branch (or warehouse) tile, the name (a warehouse's with
-/// an info pill), the address under it with a pin.
+/// A tile for what it is, the name (with its kind, when it isn't a branch),
+/// the address under it.
 class _NameCell extends ConsumerWidget {
   const _NameCell({required this.branch});
 
@@ -446,40 +286,31 @@ class _NameCell extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.madarColors;
+    final t = ref.watch(tProvider);
+    final kind = branch.kind;
     final address = branch.address;
-    final warehouse = branch.kind != BranchKind.branch;
     return Row(
       mainAxisSize: MainAxisSize.min,
       spacing: Space.md,
       children: [
         Container(
-          width: Space.xxl,
-          height: Space.xxl,
+          width: Space.xxl + Space.xs,
+          height: Space.xxl + Space.xs,
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: c.muted,
-            borderRadius: BorderRadius.circular(Radii.xs),
+            borderRadius: BorderRadius.circular(Radii.sm),
           ),
-          child: DashIcon(
-            branch.kind == BranchKind.factory_
-                ? 'factory'
-                : warehouse
-                ? 'warehouse'
-                : 'git-branch',
-            size: IconSize.sm,
-            color: c.textSecondary,
-          ),
+          child: DashIcon(branchKindIcon(kind), color: c.textSecondary),
         ),
         Flexible(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              // The pill drops under the name when both don't fit, so a
-              // narrow column never hides the name behind it.
+              // The pill drops under the name when both don't fit.
               Wrap(
                 spacing: Space.sm,
-                runSpacing: Space.xs,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   MadarClippedText(
@@ -489,34 +320,21 @@ class _NameCell extends ConsumerWidget {
                     overflow: TextOverflow.ellipsis,
                     style: DashType.bodyStrong.copyWith(color: c.textPrimary),
                   ),
-                  if (warehouse)
+                  if (kind != BranchKind.branch)
                     DashStatusPill(
-                      label: ref.watch(tProvider)('branches.kindWarehouse'),
+                      label: branchKindLabel(t, kind),
                       tone: DashTone.info,
                       small: true,
                     ),
                 ],
               ),
               if (hasText(address))
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: Space.xs,
-                  children: [
-                    DashIcon(
-                      'map-pin',
-                      size: IconSize.xs,
-                      color: c.textSecondary,
-                    ),
-                    Flexible(
-                      child: MadarClippedText(
-                        address!,
-                        textDirection: dashTextDirectionOf(address),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: DashType.small.copyWith(color: c.textSecondary),
-                      ),
-                    ),
-                  ],
+                MadarClippedText(
+                  address!,
+                  textDirection: dashTextDirectionOf(address),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: DashType.small.copyWith(color: c.textSecondary),
                 ),
             ],
           ),

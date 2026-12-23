@@ -1,10 +1,8 @@
 // The owner's rule (2026-10-11): a filter carries through navigation. The
-// admin pages' filters come back after another page: Devices' URL-held view
-// (`DashRoute.rememberQuery`), a table's search (its page bucket) and
+// admin pages' filters come back after another page: a table's search and
 // Review's "Show reviewed" (`DashRememberedState`).
 import 'package:dashboard_admin/dashboard_admin.dart';
 import 'package:dashboard_admin/src/branches/branches_page.dart';
-import 'package:dashboard_admin/src/devices/devices_page.dart';
 import 'package:dashboard_admin/src/review/review_page.dart';
 import 'package:dashboard_admin/src/users/users_page.dart';
 import 'package:dashboard_core/testing.dart';
@@ -16,15 +14,6 @@ Future<DashHarness> _pump(WidgetTester tester, String path) =>
     DashHarness.pump(tester, areas: const [adminArea], path: path);
 
 void main() {
-  testWidgets('devices: ?view=clients comes back on a bare /devices', (
-    tester,
-  ) async {
-    final h = await _pump(tester, '${DevicesPage.path}?view=clients&all=true');
-    await h.go(UsersPage.path);
-    await h.go(DevicesPage.path);
-    expect(h.location.queryParameters, {'view': 'clients', 'all': 'true'});
-  });
-
   testWidgets('users: the table search comes back', (tester) async {
     final h = await _pump(tester, UsersPage.path);
     final search = find.descendant(

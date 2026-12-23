@@ -16,10 +16,8 @@
 /// - `GET /devices/activation-codes?branch_id=` (list_codes): branch access +
 ///   `branches.edit`; newest first; the state is computed from the stamps.
 /// - `POST /devices/activation-codes` (create_code, 201): the same gate; a
-///   fresh 8-digit code, free for 24 hours. With a `slot_id` (the branch
-///   builder) the slot must be in the branch's plan (404), it decides the
-///   kind (`kitchen` → `kds`) and lends its name when no label is given; the
-///   code keeps the slot and echoes it.
+///   fresh 8-digit code, free for 24 hours. A Rewards counter's code says so
+///   (`kind: rewards`).
 /// - `POST /devices/activation-codes/{id}/revoke` (revoke_code):
 ///   `branches.edit`; 404 for an unknown code; a used code is refused (409
 ///   `ACTIVATION_CODE_USED`).
@@ -35,7 +33,6 @@ import 'package:dashboard_api/dashboard_api.dart';
 import 'package:dashboard_api/mock.dart';
 
 import '../area_seed.dart';
-import 'branch_setup_mock.dart' show BranchPlanRefusals, BranchPlanTables;
 
 /// The routes, for tests.
 abstract final class DevicesRoutes {
@@ -102,6 +99,10 @@ void registerDevicesMocks(MockServer server, MockDb db) {
     return {...c, 'state': state};
   }
 
+  /// Rewards counters are listed only when asked for (`include_rewards`).
+  bool counters(MockRequest req, MockRow row) =>
+      row['kind'] != 'rewards' || (req.qBool('include_rewards') ?? false);
+
   // ── devices ──────────────────────────────────────────────────────────
 
   server.on('GET', DevicesRoutes.devices, (req) {
@@ -114,7 +115,7 @@ void registerDevicesMocks(MockServer server, MockDb db) {
     branchAccess(req, branchId);
     final rows = [
       for (final d in devices().rows)
-        if (d['branch_id'] == branchId) deviceOut(d),
+        if (d['branch_id'] == branchId && counters(req, d)) deviceOut(d),
     ];
     // ORDER BY d.retired_at NULLS FIRST, d.code
     rows.sort((a, b) {
@@ -212,7 +213,7 @@ void registerDevicesMocks(MockServer server, MockDb db) {
     codesGate(req, branchId);
     final rows = [
       for (final c in codes().rows)
-        if (c['branch_id'] == branchId) codeOut(c, req.now),
+        if (c['branch_id'] == branchId && counters(req, c)) codeOut(c, req.now),
     ];
     rows.sort(
       (a, b) => DateTime.parse(
@@ -225,23 +226,16 @@ void registerDevicesMocks(MockServer server, MockDb db) {
   server.on('POST', DevicesRoutes.codes, (req) {
     final body = req.bodyAs(CreateActivationCodeRequest.fromJson);
     codesGate(req, body.branchId);
-    final slotId = body.slotId;
-    MockRow? slot;
-    if (slotId != null) {
-      slot = db[BranchPlanTables.slots].firstWhere(
-        (s) => s['id'] == slotId && s['branch_id'] == body.branchId,
-      );
-      if (slot == null) req.notFound(BranchPlanRefusals.slotGone);
-    }
-    final kind = slot != null
-        ? (slot['kind'] == 'kitchen' ? 'kds' : 'pos')
-        // A waiter's tablet is a till, as the server stores it.
-        : (body.kind == DeviceKind.kds ? 'kds' : 'pos');
+    // A waiter's tablet is a till, as the server stores it.
+    final kind = switch (body.kind) {
+      DeviceKind.kds => 'kds',
+      DeviceKind.rewards => 'rewards',
+      _ => 'pos',
+    };
     final l = body.label?.trim();
-    final given = l == null || l.isEmpty ? (slot?['name'] as String?) : l;
-    final label = given == null
+    final label = l == null || l.isEmpty
         ? null
-        : String.fromCharCodes(given.runes.take(120));
+        : String.fromCharCodes(l.runes.take(120));
     final now = req.now;
     // Eight digits, unique among the codes still free (the partial unique
     // index), deterministic per run.
@@ -269,7 +263,6 @@ void registerDevicesMocks(MockServer server, MockDb db) {
       'used_at': null,
       'used_by_device': null,
       'revoked_at': null,
-      'slot_id': slotId,
     }, timestamps: false);
     return MockResponse.created(codeOut(row, now));
   });
