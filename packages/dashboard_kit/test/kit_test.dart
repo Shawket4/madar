@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_kit/testing.dart';
 import 'package:design_system/design_system.dart';
@@ -569,6 +571,22 @@ void main() {
       expect(find.text('New branch'), findsOneWidget);
     });
 
+    testWidgets('a slow save that ends and closes in one go does close', (
+      tester,
+    ) async {
+      final done = Completer<void>();
+      await open(tester, _SlowSave(done.future));
+      await tester.tap(find.text('Save'));
+      await tester.pump();
+      // Asked while it saves: refused, and not remembered.
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Slow'), findsOneWidget);
+      done.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Slow'), findsNothing);
+    });
+
     testWidgets('Enter in a one-line field saves once', (tester) async {
       var saves = 0;
       await open(
@@ -876,4 +894,32 @@ void main() {
     expect(find.text('What prints.'), findsOneWidget);
     expect(find.text('Foot'), findsOneWidget);
   });
+}
+
+/// A dialog whose save takes its time, then closes itself with `maybePop`.
+class _SlowSave extends StatefulWidget {
+  const _SlowSave(this.answer);
+  final Future<void> answer;
+
+  @override
+  State<_SlowSave> createState() => _SlowSaveState();
+}
+
+class _SlowSaveState extends State<_SlowSave> {
+  bool _busy = false;
+
+  Future<void> _save() async {
+    setState(() => _busy = true);
+    await widget.answer;
+    if (!mounted) return;
+    setState(() => _busy = false);
+    unawaited(Navigator.of(context).maybePop());
+  }
+
+  @override
+  Widget build(BuildContext context) => DashDialog(
+    title: 'Slow',
+    actions: DashDialogActions(onSave: _save, busy: _busy),
+    children: const [],
+  );
 }

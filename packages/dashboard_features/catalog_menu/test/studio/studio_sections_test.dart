@@ -691,10 +691,7 @@ void main() {
         findsWidgets,
       );
       expect(
-        find.descendant(
-          of: milk,
-          matching: find.text('One at most'),
-        ),
+        find.descendant(of: milk, matching: find.text('One at most')),
         findsOneWidget,
       );
       expect(
@@ -730,12 +727,7 @@ void main() {
       tester,
     ) async {
       final h = await pumpStudio(tester);
-      await h.tap(
-        find.descendant(
-          of: groupCard('milk'),
-          matching: takeOff(h),
-        ),
-      );
+      await h.tap(find.descendant(of: groupCard('milk'), matching: takeOff(h)));
       expect(groupCard('milk'), findsNothing);
       expect(saveBar, findsOneWidget);
     });
@@ -752,6 +744,34 @@ void main() {
       expect(saveBar, findsOneWidget);
       await h.tap(chip);
       expect(saveBar, findsNothing);
+    });
+
+    testWidgets('in Arabic a choice and its options read in Arabic', (
+      tester,
+    ) async {
+      final h = await pumpStudio(tester, locale: 'ar');
+      final milk = MenuSeedIds.group('milk');
+      final list = await h.container
+          .read(apiProvider)
+          .menu
+          .listGroups(orgId: SeedIds.sabahOrg);
+      final group = list.firstWhere((g) => g.id == milk);
+      String ar(Object? tr) => (tr! as Map)['ar'] as String;
+      final card = find.byKey(ValueKey('studio-group-$milk'));
+      expect(card, findsOneWidget);
+      Finder inCard(String text) =>
+          find.descendant(of: card, matching: find.text(text));
+      expect(inCard(ar(group.nameTranslations)), findsWidgets);
+      expect(inCard(group.name), findsNothing);
+      final named = [
+        for (final o in group.options)
+          if (o.isActive && o.nameTranslations != null) o,
+      ];
+      expect(named, isNotEmpty);
+      for (final o in named) {
+        expect(inCard(ar(o.nameTranslations)), findsWidgets, reason: o.name);
+        expect(inCard(o.name), findsNothing);
+      }
     });
 
     testWidgets('MENU-STUDIO-079 a group with no options says so', (
@@ -780,10 +800,7 @@ void main() {
         'sort': 9,
       }, timestamps: false);
       final h = await pumpStudio(tester, seeded: s);
-      expect(
-        studioText(h.t('menu.studio.choices.noOptions')),
-        findsOneWidget,
-      );
+      expect(studioText(h.t('menu.studio.choices.noOptions')), findsOneWidget);
     });
 
     testWidgets('MENU-STUDIO-080 each option\'s recipe and cost, read-only', (
@@ -925,9 +942,7 @@ void main() {
     });
 
     testWidgets('MENU-STUDIO-084 somebody who may not edit: no Edit, no New '
-        'choice, nothing to take off', (
-      tester,
-    ) async {
+        'choice, nothing to take off', (tester) async {
       final h = await pumpStudio(tester, persona: Persona.manager);
       expect(studioText(h.t('choices.edit')), findsNothing);
       expect(studioText(h.t('choices.new')), findsNothing);
@@ -938,11 +953,7 @@ void main() {
   group('MENU-STUDIO-085..089, 112 options', () {
     testWidgets('MENU-STUDIO-085 Arabic: the price label names the currency '
         'in Arabic', (tester) async {
-      final h = await pumpStudio(
-        tester,
-        locale: 'ar',
-        seeded: withOwnOption(),
-      );
+      final h = await pumpStudio(tester, locale: 'ar', seeded: withOwnOption());
       final label = '${h.t('common.price')} (ج.م)';
       expect(
         find.descendant(of: optionRow(0), matching: find.text(label)),
@@ -1161,7 +1172,6 @@ void main() {
         findsNothing,
       );
     });
-
   });
 
   testWidgets('StepPreview never moves with reduced motion', (tester) async {

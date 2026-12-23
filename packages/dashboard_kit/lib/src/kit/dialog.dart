@@ -132,6 +132,9 @@ class DashDialog extends StatelessWidget {
     return PopScope(
       // The save closes it with pop; a tap outside and Escape ask first.
       canPop: !busy,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _closeOnceDone(context);
+      },
       child: Focus(
         canRequestFocus: false,
         skipTraversal: true,
@@ -173,6 +176,18 @@ class DashDialog extends StatelessWidget {
       ),
     );
   }
+
+  /// A save that says it is done and closes in one go
+  /// (`setState(() => busy = false); Navigator.maybePop()`) asks before this
+  /// dialog is drawn again, while it still refuses: it closes with that frame.
+  /// One still busy then stays, as it must.
+  static void _closeOnceDone(BuildContext context) =>
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!context.mounted) return;
+        final busy = (context.widget as DashDialog).actions?.busy ?? false;
+        if (busy || !(ModalRoute.of(context)?.isCurrent ?? false)) return;
+        Navigator.of(context).maybePop();
+      });
 
   /// Enter in a one-line field is the main button (a form's submit).
   static KeyEventResult _enter(KeyEvent e, DashDialogActions? a) {

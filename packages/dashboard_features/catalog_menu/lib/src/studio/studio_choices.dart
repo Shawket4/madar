@@ -79,6 +79,19 @@ class StudioChoicesSection extends ConsumerWidget {
               const <GroupOut>[];
     final attachedIds = {for (final a in attached) a.groupId};
     final ruleOf = <String, GroupAmount>{for (final g in all) g.id: ?g.amount};
+    // In the reader's language. The item's own read has the choice's
+    // translations but not its options': those are the list's.
+    final listed = {for (final g in all) g.id: g};
+    final optionNames = {
+      for (final g in all)
+        for (final o in g.options)
+          o.id: translatedName(o.name, o.nameTranslations, t.lang),
+    };
+    String nameOf(AttachDraft a) => switch (listed[a.groupId]) {
+      final g? => choiceName(t, g),
+      null => translatedName(a.name, a.nameTranslations, t.lang),
+    };
+    String optionName(AttachOption o) => optionNames[o.id] ?? o.name;
     // Another item's own options set is not a reusable group.
     final pickable = [
       for (final g in all)
@@ -144,7 +157,7 @@ class StudioChoicesSection extends ConsumerWidget {
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       Text(
-                        a.name,
+                        nameOf(a),
                         style: DashType.bodyMedium.copyWith(
                           color: c.textPrimary,
                         ),
@@ -166,7 +179,7 @@ class StudioChoicesSection extends ConsumerWidget {
                     color: c.danger,
                     semanticLabel: t(
                       'menu.studio.choices.takeOff',
-                      args: {'name': a.name},
+                      args: {'name': nameOf(a)},
                     ),
                     onPressed: () => onChanged([
                       for (final (j, x) in attached.indexed)
@@ -191,7 +204,7 @@ class StudioChoicesSection extends ConsumerWidget {
                   PickRuleSelect(
                     label: t(
                       'menu.studio.choices.howManyOf',
-                      args: {'name': a.name},
+                      args: {'name': nameOf(a)},
                     ),
                     value: pickOf(
                       min: a.min,
@@ -226,7 +239,7 @@ class StudioChoicesSection extends ConsumerWidget {
                   for (final o in a.allOptions)
                     _OptionChip(
                       key: ValueKey('chip-${a.groupId}-${o.id}'),
-                      label: o.name,
+                      label: optionName(o),
                       price: o.price > 0
                           ? fmt.fmtMoney(o.price, signed: true)
                           : null,
@@ -248,7 +261,7 @@ class StudioChoicesSection extends ConsumerWidget {
                       crossAxisAlignment: WrapCrossAlignment.end,
                       children: [
                         Text(
-                          o.name,
+                          optionName(o),
                           style: DashType.smallMedium.copyWith(
                             color: c.textPrimary,
                           ),

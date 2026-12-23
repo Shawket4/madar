@@ -428,6 +428,7 @@ class AttachDraft {
     required this.min,
     required this.isRequired,
     required this.allOptions,
+    this.nameTranslations,
     this.legacyAddonType,
     this.max,
     this.includedOptionIds,
@@ -435,6 +436,7 @@ class AttachDraft {
 
   final String groupId;
   final String name;
+  final Object? nameTranslations;
   final String? legacyAddonType;
   final String selectionType;
   final int min;
@@ -455,6 +457,7 @@ class AttachDraft {
   }) => AttachDraft(
     groupId: groupId,
     name: name,
+    nameTranslations: nameTranslations,
     legacyAddonType: legacyAddonType,
     selectionType: selectionType,
     min: min ?? this.min,
@@ -507,6 +510,7 @@ AttachDraft toAttachDraft(ModifierGroupOut g) {
   return AttachDraft(
     groupId: g.groupId,
     name: g.name,
+    nameTranslations: g.nameTranslations,
     legacyAddonType: g.legacyAddonType,
     selectionType: g.selectionType,
     min: g.min,
@@ -522,6 +526,7 @@ AttachDraft toAttachDraft(ModifierGroupOut g) {
 AttachDraft attachFromGroup(GroupOut g) => AttachDraft(
   groupId: g.id,
   name: g.name,
+  nameTranslations: g.nameTranslations,
   legacyAddonType: g.legacyAddonType,
   selectionType: g.selectionType,
   min: g.minSelections,
