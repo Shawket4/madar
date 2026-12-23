@@ -90,7 +90,7 @@ List<DashRoute> pendingRoutes(List<DashArea> areas) {
   final leaves = navLeaves();
   return [
     for (final l in leaves)
-      if (!served.contains(l.to))
+      if (l.site == null && !served.contains(l.to))
         DashRoute(
           path: l.to,
           titleKey: l.labelKey,

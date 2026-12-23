@@ -32,14 +32,17 @@ Finder _item(String title) => inRail(find.text(title));
 /// The ⋯ button of the rail item titled [title].
 Finder _more(DashHarness h, String title) => find.descendant(
   of: find.ancestor(of: _item(title), matching: find.byType(Stack)).first,
-  matching: find.bySemanticsLabel(h.t('common.more')),
+  matching: find.byType(DashRowMenu),
 );
 
-/// The page header's title.
+/// The page header's words: "Ask Basira", and the open conversation under it.
 Finder _title(String s) => find.descendant(
   of: inPage(find.byType(DashPageHeader)),
   matching: find.text(s),
 );
+
+/// Nothing open: what the page is for, in the conversation's place.
+const String _subtitle = 'Ask about your business in plain language.';
 
 Map<String, Object?> _body(MockCall c) => (c.body! as Map).cast();
 
@@ -48,23 +51,22 @@ Future<void> _openConversation(DashHarness h, String title) =>
 
 void main() {
   group('rail and header', () {
-    testWidgets('REP-BAS-001 the Ask leaf under Basira opens the page', (
+    testWidgets('REP-BAS-001 Ask Basira, under Reports, opens the page', (
       tester,
     ) async {
       final h = await pumpBasira(tester);
       final sidebar = find.byType(DashSidebar);
-      expect(
-        find.descendant(of: sidebar, matching: find.text('Basira')),
-        findsOneWidget,
+      expect(_title('Ask Basira'), findsOneWidget);
+      await h.tap(
+        find.descendant(of: sidebar, matching: find.text('Ask Basira')),
       );
-      await h.tap(find.descendant(of: sidebar, matching: find.text('Ask')));
       expect(h.location.path, basiraPath);
       expect(basiraPage, findsOneWidget);
     });
 
     testWidgets(
-      'REP-BAS-001 without reports.read the leaf is hidden, the URL still '
-      'renders the page and the refusal is a toast',
+      'REP-BAS-001 without reports.read the row is hidden and the URL is '
+      'refused, asking nothing',
       (tester) async {
         final s = basiraServer(persona: Persona.limited);
         s.server.on(
@@ -82,8 +84,6 @@ void main() {
             'spec_version': 2,
           }),
         );
-        final denied = MockResponse.denied('reports.read');
-        s.server.fail('GET', listRoute, denied);
         final h = await pumpBasira(
           tester,
           persona: Persona.limited,
@@ -93,13 +93,13 @@ void main() {
         expect(
           find.descendant(
             of: find.byType(DashSidebar),
-            matching: find.text('Ask'),
+            matching: find.text('Ask Basira'),
           ),
           findsNothing,
         );
-        expect(basiraPage, findsOneWidget);
-        await h.expectToast(h.refusalWords(denied));
-        expect(inRail(find.text(h.t('basira.noChats'))), findsOneWidget);
+        expect(basiraPage, findsNothing);
+        expect(find.text('Not available on this account'), findsOneWidget);
+        expect(h.server.callsTo(listRoute), isEmpty);
       },
     );
 
@@ -133,14 +133,18 @@ void main() {
       }
     });
 
-    testWidgets('REP-BAS-003 a failed list is a toast with the server\'s '
-        'words and an empty list', (tester) async {
+    testWidgets('REP-BAS-003 a failed list says so with Retry, never "your '
+        'conversations will appear here"', (tester) async {
       final s = basiraServer();
       final boom = MockResponse.error(500, 'The AI store is unavailable');
-      s.server.fail('GET', listRoute, boom);
+      s.server.fail('GET', listRoute, boom, times: 1);
       final h = await pumpBasira(tester, server: s.server, db: s.db);
-      await h.expectToast(h.refusalWords(boom));
-      expect(inRail(find.text(h.t('basira.noChats'))), findsOneWidget);
+      final failed = inRail(find.text("Couldn't load your conversations"));
+      expect(failed, findsOneWidget);
+      expect(inRail(find.text(h.t('basira.noChats'))), findsNothing);
+      await h.tap(inRail(find.text(h.t('common.retry'))));
+      expect(failed, findsNothing);
+      expect(_item(_top), findsOneWidget);
     });
 
     testWidgets('REP-BAS-003 conversations are private to their author', (
@@ -154,26 +158,23 @@ void main() {
     testWidgets('REP-BAS-003 (refusal) a platform admin is refused: AI '
         'analytics needs an org-scoped account', (tester) async {
       final s = basiraServer(persona: Persona.platform);
-      final h = await pumpBasira(
+      await pumpBasira(
         tester,
         persona: Persona.platform,
         server: s.server,
         db: s.db,
       );
       expect(basiraPage, findsOneWidget);
-      await h.expectToast(
-        h.refusalWords(
-          MockResponse.forbidden(
-            'AI analytics requires an organization-scoped account',
-          ),
-        ),
+      expect(
+        inRail(find.text("Couldn't load your conversations")),
+        findsOneWidget,
       );
     });
 
-    testWidgets('REP-BAS-004 the title is Basira, then the open '
-        'conversation\'s title', (tester) async {
+    testWidgets('REP-BAS-004 the title is the page\'s; the open '
+        'conversation is named under it', (tester) async {
       final h = await pumpBasira(tester);
-      expect(_title('Basira'), findsOneWidget);
+      expect(_title(_subtitle), findsOneWidget);
       expect(
         pageText('Ask about your business in plain language.'),
         findsOneWidget,
@@ -325,39 +326,13 @@ void main() {
       expect(h.t('basira.turnCount', count: 2), 'سؤالان');
     });
 
-    testWidgets('REP-BAS-008 (divergence) at 1280 the ⋯ menu shows on hover, '
-        'at the end side; it offers Rename and Delete', (tester) async {
-      final h = await pumpBasira(tester);
-      Opacity opacity() => tester.widget<Opacity>(
-        find.ancestor(of: _more(h, _top), matching: find.byType(Opacity)).first,
-      );
-      expect(opacity().opacity, 0);
-      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
-      await mouse.addPointer(location: Offset.zero);
-      addTearDown(mouse.removePointer);
-      await mouse.moveTo(tester.getCenter(_item(_top)));
-      await tester.pump();
-      expect(opacity().opacity, 1);
-      // The end side: right of the title in English.
-      expect(
-        tester.getCenter(_more(h, _top)).dx,
-        greaterThan(tester.getCenter(_item(_top)).dx),
-      );
-      await h.tap(_more(h, _top));
-      expect(find.text('Rename'), findsOneWidget);
-      expect(find.text('Delete'), findsOneWidget);
-      await h.shot('basira/item-menu');
-    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
-
-    testWidgets('REP-BAS-008 below 1280 the ⋯ menu is always shown', (
-      tester,
-    ) async {
-      final h = await pumpBasira(tester, size: DashSize.tablet);
-      await h.tap(inPage(find.text('Conversations')));
-      final o = tester.widget<Opacity>(
-        find.ancestor(of: _more(h, _top), matching: find.byType(Opacity)).first,
-      );
-      expect(o.opacity, 1);
+    testWidgets('REP-BAS-008 the row menu has room of its own beside a long '
+        'title, in both directions', (tester) async {
+      for (final lang in ['en', 'ar']) {
+        final h = await pumpBasira(tester, locale: lang);
+        final menu = tester.getRect(_more(h, _waste));
+        expect(menu.overlaps(tester.getRect(_item(_waste))), isFalse);
+      }
     });
   });
 
@@ -480,22 +455,31 @@ void main() {
       expect(inTranscript(_own('Top 3 products')), findsNothing);
     });
 
-    testWidgets('REP-BAS-009 (corrected) a failed open toasts; the '
-        'conversation stays marked and the previous transcript stays', (
+    testWidgets('REP-BAS-009 a failed open says so where its answers would '
+        'be; the last one\'s answers never stay under its name', (
       tester,
     ) async {
       final s = basiraServer();
       final h = await pumpBasira(tester, server: s.server, db: s.db);
       await _openConversation(h, _top);
       final missing = MockResponse.notFound('Conversation not found');
-      s.server.fail('GET', convRoute, missing);
+      s.server.fail('GET', convRoute, missing, times: 1);
       await _openConversation(h, _compare);
-      await h.expectToast(h.refusalWords(missing));
       expect(_title(ownDirection(_compare)), findsOneWidget);
       expect(
         inTranscript(_own('And how are the branches doing this month?')),
+        findsNothing,
+      );
+      expect(
+        inTranscript(find.text("Couldn't open this conversation")),
         findsOneWidget,
       );
+      await h.tap(inTranscript(find.text(h.t('common.retry'))));
+      expect(
+        inTranscript(find.text("Couldn't open this conversation")),
+        findsNothing,
+      );
+      expect(inTranscript(_own(_compare)), findsWidgets);
     });
 
     testWidgets('REP-BAS-010 stored turns redraw their charts, dated; a '
@@ -526,7 +510,7 @@ void main() {
       await askByTyping(h, 'And yesterday?');
       await h.tap(inRail(find.text('New conversation')));
       expect(live.cancelled, isTrue);
-      expect(_title('Basira'), findsOneWidget);
+      expect(_title(_subtitle), findsOneWidget);
       expect(pageText(h.t('basira.welcomeTitle')), findsOneWidget);
       // The next question starts a new conversation.
       await askByTyping(h, 'Top 3 products');
@@ -621,7 +605,7 @@ void main() {
       final h = await pumpBasira(tester);
       await h.tap(_more(h, _compare));
       await h.tapText('Delete');
-      expect(find.text('Delete this conversation?'), findsOneWidget);
+      expect(find.text('Delete “$_compare”?'), findsOneWidget);
       expect(
         find.text(
           'The questions and answers are removed. Your data is not affected.',
@@ -650,7 +634,7 @@ void main() {
       expect(h.server.callsTo(convRoute, method: 'DELETE'), hasLength(1));
       expect(h.server.callsTo(listRoute), hasLength(lists + 1));
       expect(_item(_compare), findsNothing);
-      expect(_title('Basira'), findsOneWidget);
+      expect(_title(_subtitle), findsOneWidget);
       expect(pageText(h.t('basira.welcomeTitle')), findsOneWidget);
     });
 

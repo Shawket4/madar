@@ -13,6 +13,7 @@ import 'package:design_system/design_system.dart';
 import 'package:dashboard_overview/src/home/home_kpis.dart';
 import 'package:dashboard_overview/src/home/home_page.dart';
 import 'package:dashboard_overview/src/home/home_parts.dart';
+import 'package:dashboard_overview/src/home/margin_watch.dart';
 import 'package:dashboard_overview/src/setup/setup_card.dart';
 import 'package:dashboard_overview/src/mock/home_figures.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -77,8 +78,7 @@ void main() {
     ) async {
       final h = await pumpHome(tester);
       expect(h.location.path, '/');
-      expect(homeText('Welcome back, Nour El-Sayed'), findsOneWidget);
-      expect(find.text('Dashboard'), findsWidgets);
+      expect(homeText('Home'), findsOneWidget);
     });
 
     testWidgets('OVW-HOME-002 nothing until the modules are known', (
@@ -88,34 +88,37 @@ void main() {
       final gate = s.server.hold('GET', _modules);
       final h = await pumpHome(tester, server: s.server, db: s.db);
       expect(find.byType(HomePage), findsNothing);
-      expect(find.text('Welcome back, Nour El-Sayed'), findsNothing);
       gate.release();
       await h.settle();
       expect(find.byType(HomePage), findsOneWidget);
     });
 
-    testWidgets('OVW-HOME-002 a failed modules read leaves the home blank', (
-      tester,
-    ) async {
+    testWidgets('OVW-HOME-002 a failed modules read says so; Retry opens the '
+        'home', (tester) async {
       final s = homeServer();
-      s.server.fail(
-        'GET',
-        _modules,
-        MockResponse.error(500, 'boom'),
-        times: null,
-      );
+      s.server.fail('GET', _modules, MockResponse.error(500, 'boom'), times: 2);
       final h = await pumpHome(tester, server: s.server, db: s.db);
       expect(find.byType(HomePage), findsNothing);
-      expect(find.text('Retry'), findsNothing);
+      expect(
+        find.text("Couldn't check what this business has switched on"),
+        findsOneWidget,
+      );
       expect(h.location.path, '/');
+      for (var i = 0; i < 2 && find.text('Retry').evaluate().isNotEmpty; i++) {
+        await h.tapText('Retry');
+      }
+      expect(find.byType(HomePage), findsOneWidget);
     });
 
-    testWidgets('OVW-HOME-003 a Dawam-only org goes to its team', (
-      tester,
-    ) async {
+    testWidgets('OVW-HOME-003 someone without the sales to see starts on the '
+        'first page of their own sidebar', (tester) async {
       final h = await pumpHome(tester, persona: Persona.dawamOnly);
       h.allowUnmatched = true;
-      expect(h.location.path, '/staff/team');
+      expect(h.location.path, '/staff/attendance');
+      expect(find.byType(HomePage), findsNothing);
+      final noOrders = await pumpHome(tester, persona: Persona.noOrders);
+      noOrders.allowUnmatched = true;
+      expect(noOrders.location.path, isNot('/'));
       expect(find.byType(HomePage), findsNothing);
     });
 
@@ -124,12 +127,12 @@ void main() {
     ) async {
       final h = await pumpHome(tester, persona: Persona.platform);
       expect(find.byType(HomePage), findsOneWidget);
-      expect(kpi(tester, 'Revenue').value, 0);
-      expect(kpi(tester, 'Revenue').loading, isFalse);
+      expect(kpi(tester, 'Sales').value, 0);
+      expect(kpi(tester, 'Sales').loading, isFalse);
       expect(kpi(tester, 'Orders').value, 0);
       expect(
         homeText('Sales for this period will appear here.'),
-        findsNWidgets(3),
+        findsNWidgets(2),
       );
       expect(
         homeText('Margins appear here once items sell in this period'),
@@ -156,32 +159,23 @@ void main() {
       expect(h.server.callsTo(_onboarding), isEmpty);
     });
 
-    testWidgets('OVW-HOME-008 the sidebar\'s Overview › Dashboard is active', (
-      tester,
-    ) async {
+    testWidgets('OVW-HOME-008 the sidebar\'s Home is active', (tester) async {
       final h = await pumpHome(tester);
       h.allowUnmatched = true; // the tills page is another area's
       final sidebar = find.byType(DashSidebar);
       Finder row(String text) =>
           find.descendant(of: sidebar, matching: find.text(text));
-      expect(row('Overview'), findsOneWidget);
-      expect(row('Dashboard'), findsOneWidget);
-      expect(
-        tester.getSemantics(row('Dashboard')),
-        isSemantics(isSelected: true),
-      );
+      expect(row('Home'), findsOneWidget);
+      expect(tester.getSemantics(row('Home')), isSemantics(isSelected: true));
       await h.go('/tills');
-      expect(
-        tester.getSemantics(row('Dashboard')),
-        isSemantics(isSelected: false),
-      );
+      expect(tester.getSemantics(row('Home')), isSemantics(isSelected: false));
       // The logo leads home too.
       await h.tap(
         find.descendant(of: sidebar, matching: find.byType(ShellWordmark)),
       );
       expect(h.location.path, '/');
       await h.tap(row('Orders'));
-      await h.tap(row('Dashboard'));
+      await h.tap(row('Home'));
       expect(h.location.path, '/');
     });
 
@@ -214,7 +208,7 @@ void main() {
       final q = h.server.callsTo(_cmp).last.query;
       expect(q['from'], [f]);
       expect(q['to'], [t]);
-      expect(scopePart('Custom'), findsOneWidget);
+      expect(scopePart('10 Sep'), findsNothing);
     });
 
     testWidgets('OVW-HOME-012 custom without dates is the last 30 days', (
@@ -239,7 +233,7 @@ void main() {
       expect(h.server.callsTo(_watch).last.path, contains(SeedIds.maadi));
       expect(h.server.callsTo(_tills).last.path, contains(SeedIds.maadi));
       expect(homeText('Open tills'), findsOneWidget);
-      expect(kpi(tester, 'Revenue').value, totals(h, [SeedIds.maadi]).revenue);
+      expect(kpi(tester, 'Sales').value, totals(h, [SeedIds.maadi]).revenue);
       await h.tapText('Maadi');
       await pick(h, 'All branches');
       expect(homeText('Open tills'), findsNothing);
@@ -249,7 +243,7 @@ void main() {
         h.server.callsTo(_series).where((c) => c.path.contains(nilBranchId)),
         hasLength(1),
       );
-      expect(kpi(tester, 'Revenue').value, totals(h, _sabah).revenue);
+      expect(kpi(tester, 'Sales').value, totals(h, _sabah).revenue);
     });
 
     testWidgets('OVW-HOME-014 picking Today: hourly trend', (tester) async {
@@ -260,8 +254,14 @@ void main() {
       expect(q['granularity'], ['hourly']);
       expect(q['from'], ['2026-10-07T21:00:00.000Z']);
       expect(scopePart('Today'), findsOneWidget);
-      // Yesterday is hourly too; month to date daily.
-      await h.tapText('Today');
+      // Yesterday is hourly too; month to date daily. (The sidebar has a
+      // "Today" of its own.)
+      await h.tap(
+        find.descendant(
+          of: find.byType(DashPeriodPicker),
+          matching: find.text('Today'),
+        ),
+      );
       await pick(h, 'Yesterday');
       expect(h.server.callsTo(_series).last.query['granularity'], ['hourly']);
       await h.tapText('Yesterday');
@@ -280,33 +280,25 @@ void main() {
       final q = h.server.callsTo(_series).last.query;
       expect(q['granularity'], ['daily']);
       expect(q['from'], ['2026-09-10T21:00:00.000Z']);
-      expect(scopePart('Custom'), findsOneWidget);
+      expect(scopePart('10 Sep'), findsNothing);
     });
 
-    testWidgets('OVW-HOME-016 a branch manager: org-wide KPIs, own trend', (
+    testWidgets('OVW-HOME-016 a branch manager: their branch, no picker', (
       tester,
     ) async {
       final h = await pumpHome(tester, persona: Persona.manager);
       expect(find.text('All branches'), findsNothing); // no picker
-      expect(scopePart('All branches'), findsOneWidget);
-      expect(homeText('Open tills'), findsNothing);
-      expect(kpi(tester, 'Revenue').value, totals(h, _sabah).revenue);
-      expect(h.server.callsTo(_series).last.path, contains(nilBranchId));
+      expect(scopePart('Zamalek'), findsOneWidget);
+      expect(homeText('Open tills'), findsOneWidget);
+      expect(kpi(tester, 'Sales').value, totals(h, [SeedIds.zamalek]).revenue);
+      expect(homeText('Branches'), findsNothing);
+      expect(h.server.callsTo(_series).last.path, contains(SeedIds.zamalek));
       expect(find.byType(SetupHomeCard), findsNothing);
       expect(h.server.callsTo(_readiness), isEmpty);
     });
   });
 
   group('header', () {
-    testWidgets('OVW-HOME-018 the greeting; without a name, "Welcome back"', (
-      tester,
-    ) async {
-      final s = homeServer();
-      s.db['users'].update(SeedIds.owner, {'name': ''});
-      await pumpHome(tester, server: s.server, db: s.db);
-      expect(homeText('Welcome back'), findsOneWidget);
-    });
-
     testWidgets('OVW-HOME-019/020/021 branch, period and zone', (tester) async {
       final h = await pumpHome(tester);
       expect(scopePart('All branches'), findsOneWidget);
@@ -314,20 +306,6 @@ void main() {
       expect(scopePart('Cairo time'), findsOneWidget);
       await h.go('/?branchId=${SeedIds.heliopolis}');
       expect(scopePart('Heliopolis'), findsOneWidget);
-    });
-
-    testWidgets('OVW-HOME-019 "Branch" while the comparison failed', (
-      tester,
-    ) async {
-      final s = homeServer();
-      s.server.fail('GET', _cmp, MockResponse.error(500, 'boom'), times: null);
-      await pumpHome(
-        tester,
-        server: s.server,
-        db: s.db,
-        path: '/?branchId=${SeedIds.zamalek}',
-      );
-      expect(scopePart('Branch'), findsOneWidget);
     });
 
     testWidgets('OVW-HOME-021 another zone reads "<city> time"', (
@@ -506,25 +484,25 @@ void main() {
     ) async {
       final h = await pumpHome(tester);
       final t = totals(h, _sabah);
-      expect(kpi(tester, 'Revenue').value, t.revenue);
+      expect(kpi(tester, 'Sales').value, t.revenue);
       expect(kpi(tester, 'Orders').value, t.count);
       expect(kpi(tester, 'Voided').value, t.voided);
       expect(kpi(tester, 'Tips').value, t.tips);
-      expect(kpi(tester, 'Avg ticket').value, (t.revenue / t.count).round());
+      expect(kpi(tester, 'Average bill').value, (t.revenue / t.count).round());
       final labels = tester
           .widgetList<DashStatCard>(find.byType(DashStatCard))
           .take(5)
           .map((c) => c.label)
           .toList();
-      expect(labels, ['Revenue', 'Orders', 'Avg ticket', 'Voided', 'Tips']);
-      expect(kpi(tester, 'Revenue').icon, 'coins');
+      expect(labels, ['Sales', 'Orders', 'Average bill', 'Voided', 'Tips']);
+      expect(kpi(tester, 'Sales').icon, 'coins');
       expect(kpi(tester, 'Tips').icon, 'hand-coins');
     });
 
     testWidgets('OVW-HOME-032 a branch: its own sales', (tester) async {
       final h = await pumpHome(tester, path: '/?branchId=${SeedIds.newCairo}');
       final t = totals(h, [SeedIds.newCairo]);
-      expect(kpi(tester, 'Revenue').value, t.revenue);
+      expect(kpi(tester, 'Sales').value, t.revenue);
       expect(kpi(tester, 'Orders').value, t.count);
     });
 
@@ -535,7 +513,7 @@ void main() {
       }
       await pumpHome(tester, server: s.server, db: s.db);
       expect(homeText('Tips'), findsNothing);
-      expect(homeText('Avg ticket'), findsNWidgets(2));
+      expect(homeText('Average bill'), findsNWidgets(2));
     });
 
     testWidgets('OVW-HOME-037 Voided tints only when there are voids', (
@@ -543,7 +521,7 @@ void main() {
     ) async {
       await pumpHome(tester);
       expect(kpi(tester, 'Voided').tone, DashTone.warning);
-      expect(kpi(tester, 'Revenue').tone, DashTone.neutral);
+      expect(kpi(tester, 'Sales').tone, DashTone.neutral);
     });
 
     testWidgets('OVW-HOME-037 no voids: neutral', (tester) async {
@@ -562,11 +540,11 @@ void main() {
       final s = homeServer();
       final gate = s.server.hold('GET', _cmp);
       final h = await pumpHome(tester, server: s.server, db: s.db);
-      expect(kpi(tester, 'Revenue').loading, isTrue);
+      expect(kpi(tester, 'Sales').loading, isTrue);
       expect(kpi(tester, 'Orders').loading, isTrue);
       gate.release();
       await h.settle();
-      expect(kpi(tester, 'Revenue').loading, isFalse);
+      expect(kpi(tester, 'Sales').loading, isFalse);
     });
 
     testWidgets('OVW-HOME-039/040 a figure too wide shortens; tap shows it', (
@@ -585,36 +563,41 @@ void main() {
         db: s.db,
         size: DashSize.phone,
       );
-      final revenue = kpi(tester, 'Revenue').value!;
+      final revenue = kpi(tester, 'Sales').value!;
       final exact = h.container.read(formatProvider).fmtMoney(revenue);
       expect(homeText(exact), findsNothing);
       await h.tapLabel(
-        'Revenue: ${DashKitFormats(languageCode: 'en').money(revenue.toInt())}',
+        'Sales: ${DashKitFormats(languageCode: 'en').money(revenue.toInt())}',
       );
-      expect(find.text('REVENUE'), findsOneWidget);
+      expect(find.text('SALES'), findsOneWidget);
       await h.shot('home/kpi-popover');
     });
 
-    testWidgets('OVW-HOME-042 branch sales failing: the org-wide sums', (
-      tester,
-    ) async {
+    testWidgets('OVW-HOME-042 a picked branch that failed says so, never the '
+        'whole shop, never zeros; Retry asks it again', (tester) async {
       final s = homeServer();
-      s.server.fail(
-        'GET',
-        _sales,
-        MockResponse.error(500, 'boom'),
-        times: null,
-      );
+      s.server.fail('GET', _sales, MockResponse.error(500, 'boom'), times: 2);
       final h = await pumpHome(
         tester,
         server: s.server,
         db: s.db,
         path: '/?branchId=${SeedIds.maadi}',
       );
-      expect(kpi(tester, 'Revenue').value, totals(h, _sabah).revenue);
+      expect(homeText("Couldn't load the figures"), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(HomeKpiStrip),
+          matching: find.byType(DashStatCard),
+        ),
+        findsNothing,
+      );
+      for (var i = 0; i < 2 && homeText('Retry').evaluate().isNotEmpty; i++) {
+        await h.tap(homeText('Retry').first);
+      }
+      expect(kpi(tester, 'Sales').value, totals(h, [SeedIds.maadi]).revenue);
     });
 
-    testWidgets('OVW-HOME-043 refused reads: zeros, no refusal words', (
+    testWidgets('OVW-HOME-043 refused reads: said, never zeros', (
       tester,
     ) async {
       final s = homeServer();
@@ -625,9 +608,28 @@ void main() {
         times: null,
       );
       await pumpHome(tester, server: s.server, db: s.db);
-      expect(kpi(tester, 'Revenue').value, 0);
-      expect(kpi(tester, 'Orders').value, 0);
-      expect(homeHas("You don't have permission"), findsNothing);
+      expect(homeText("Couldn't load the figures"), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(HomeKpiStrip),
+          matching: find.byType(DashStatCard),
+        ),
+        findsNothing,
+      );
+    });
+
+    testWidgets('Free: no margins and no delivery, and neither is asked', (
+      tester,
+    ) async {
+      final h = await pumpHome(tester);
+      h.container.read(planFeaturesProvider.notifier).set(const {'floor'});
+      await h.settle();
+      expect(homeText('Delivery'), findsNothing);
+      expect(find.byType(HomeMarginWatchCard), findsNothing);
+      h.container.read(queryCacheProvider).clear();
+      final before = h.server.callsTo(_delivery).length;
+      await h.settle();
+      expect(h.server.callsTo(_delivery), hasLength(before));
     });
   });
 
@@ -756,14 +758,14 @@ void main() {
       },
     );
 
-    testWidgets('OVW-HOME-054 a refused read reads like none open', (
+    testWidgets('OVW-HOME-054 a failed read is not "No open till"', (
       tester,
     ) async {
       final s = homeServer();
       s.server.fail(
         'GET',
         _tills,
-        MockResponse.denied('till.read'),
+        MockResponse.error(500, 'boom'),
         times: null,
       );
       await pumpHome(
@@ -772,15 +774,9 @@ void main() {
         db: s.db,
         path: '/?branchId=${SeedIds.maadi}',
       );
-      expect(homeText('No open till'), findsOneWidget);
-      expect(
-        find.descendant(
-          of: find.byType(HomeOpenTillsCard),
-          matching: find.text('0'),
-        ),
-        findsOneWidget,
-      );
-      expect(homeText('Retry'), findsNothing);
+      expect(homeText('No open till'), findsNothing);
+      expect(homeText("Couldn't load the open tills"), findsOneWidget);
+      expect(homeText('Retry'), findsOneWidget);
     });
 
     testWidgets('OVW-HOME-051/052 verification and flag pills', (tester) async {

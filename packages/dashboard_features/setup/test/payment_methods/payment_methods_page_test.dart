@@ -8,7 +8,7 @@ import 'package:dashboard_core/shell.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_setup/src/payment_methods/payment_method_dialog.dart';
-import 'package:dashboard_setup/src/brand_appearance/settings_shell.dart';
+
 import 'package:dashboard_setup/src/payment_methods/payment_methods_page.dart';
 import 'package:dashboard_setup/src/payment_methods/pm_data.dart';
 import 'package:design_system/design_system.dart';
