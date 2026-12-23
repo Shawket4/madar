@@ -45,11 +45,17 @@ abstract final class QrRoutes {
 /// `?branchId=` for [branchId] (empty = All branches).
 String atBranch(String branchId) => '?branchId=$branchId';
 
+/// The page at [tab] (null = bare), under [query].
+String _at(String query, String? tab) => tab == null
+    ? '$qrPath$query'
+    : '$qrPath${query.isEmpty ? '?' : '$query&'}tab=$tab';
+
 /// Settings › Links & QR codes (+ [query]) as [persona]. A platform admin
 /// works inside Sabah Coffee unless [pickOrg] is false. [output] is the shop's
 /// remembered output on this device.
 Future<DashHarness> pumpQr(
   WidgetTester tester, {
+  String? tab = 'codes',
   String query = '',
   Persona? persona = Persona.owner,
   DashSize size = DashSize.desktop,
@@ -63,7 +69,7 @@ Future<DashHarness> pumpQr(
   final b = backend ?? setupMockServer(persona: persona ?? Persona.owner);
   return pumpSetup(
     tester,
-    path: '$qrPath$query',
+    path: _at(query, tab),
     persona: persona,
     size: size,
     locale: locale,

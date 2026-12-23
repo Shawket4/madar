@@ -403,6 +403,7 @@ class _BookingRulesFormState extends ConsumerState<BookingRulesForm> {
                     endLabel: t('inputs.end'),
                     groupLabel: bookingDayName(dow, arabic: arabic),
                     hideLabels: true,
+                    summary: false,
                     error: h['open'] == '' || h['close'] == '' ? error : null,
                     onChanged: (open, close) =>
                         _setHours(dow, (open: open, close: close)),

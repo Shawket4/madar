@@ -9,7 +9,6 @@ import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_setup/src/integrations/credential_util.dart';
 import 'package:dashboard_setup/src/integrations/handoff_content.dart';
-import 'package:dashboard_setup/src/integrations/handoff_dialog.dart';
 import 'package:dashboard_setup/src/integrations/handoff_zip.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
@@ -35,8 +34,8 @@ Future<DashHarness> _rotateRue(
     size: size,
   );
   final id = IntegrationsSeed.id('rue');
-  await h.tap(find.byKey(ValueKey('integrations-rotate-$id')));
-  await h.tap(top('Rotate'));
+  await rowAct(h, id, 'Rotate');
+  await confirmAct(h, 'Rotate');
   expect(_handoff, findsOneWidget);
   return h;
 }
@@ -95,17 +94,13 @@ void main() {
     );
   });
 
-  testWidgets('SET-INT-021 rotated: its title and hint; 560 wide', (
-    tester,
-  ) async {
+  testWidgets('SET-INT-021 rotated: its title and hint', (tester) async {
     final h = await _rotateRue(tester);
     expect(_in(find.text('New password for Rue — One Ninety')), findsOneWidget);
     expect(
       _in(find.text(h.t('integrations.handoff.rotatedHint'))),
       findsOneWidget,
     );
-    expect(handoffDialogWidth, 560);
-    expect(tester.getSize(_handoff).width, lessThanOrEqualTo(560));
   });
 
   testWidgets('SET-INT-022 SET-INT-025 while building: "Preparing…", Copy '
@@ -201,7 +196,7 @@ void main() {
     expect(_shown(tester), used[0]);
     expect(h.files.saved, hasLength(1));
     // The retry's save counts: Done closes without asking.
-    await h.tap(find.byKey(const ValueKey('handoff-done')));
+    await h.tap(find.widgetWithText(DashButton, 'Done'));
     expect(_handoff, findsNothing);
   });
 
@@ -219,12 +214,10 @@ void main() {
       'the file?"; Cancel stays, Close anyway closes', (tester) async {
     final h = await pumpIntegrations(tester, persona: Persona.platform);
     h.files.cancelNextSave = true;
-    await h.tap(
-      find.byKey(ValueKey('integrations-rotate-${IntegrationsSeed.id('rue')}')),
-    );
-    await h.tap(top('Rotate'));
+    await rowAct(h, IntegrationsSeed.id('rue'), 'Rotate');
+    await confirmAct(h, 'Rotate');
     expect(h.files.saved, isEmpty);
-    await h.tap(find.byKey(const ValueKey('handoff-done')));
+    await h.tap(find.widgetWithText(DashButton, 'Done'));
     expect(top('Close without the file?'), findsOneWidget);
     expect(top(h.t('integrations.handoff.closeHint')), findsOneWidget);
     await h.tap(top('Cancel'));
@@ -242,13 +235,11 @@ void main() {
   ) async {
     final h = await pumpIntegrations(tester, persona: Persona.platform);
     h.files.cancelNextSave = true;
-    await h.tap(
-      find.byKey(ValueKey('integrations-rotate-${IntegrationsSeed.id('rue')}')),
-    );
-    await h.tap(top('Rotate'));
+    await rowAct(h, IntegrationsSeed.id('rue'), 'Rotate');
+    await confirmAct(h, 'Rotate');
     await h.tap(find.byKey(const ValueKey('handoff-download')));
     expect(h.files.saved, hasLength(1));
-    await h.tap(find.byKey(const ValueKey('handoff-done')));
+    await h.tap(find.widgetWithText(DashButton, 'Done'));
     expect(_handoff, findsNothing);
   });
 

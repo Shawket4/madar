@@ -1,3 +1,7 @@
 {
-  "legal.retention": "الاحتفاظ بالبيانات"
+  "legal.retention": "الاحتفاظ بالبيانات",
+  "loyalty.member": "عضو",
+  "loyalty.ofTarget": "من {{n}} {{unit}}",
+  "loyalty.ordersToGo": "بقي {{n}} طلبات حتى مكافأتك التالية.",
+  "loyalty.unit.orders": "طلب"
 }

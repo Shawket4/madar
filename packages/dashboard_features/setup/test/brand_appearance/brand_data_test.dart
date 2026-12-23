@@ -4,7 +4,7 @@ import 'package:dashboard_api/dashboard_api.dart';
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart' show settingsNav;
 import 'package:dashboard_setup/src/brand_appearance/brand_data.dart';
-import 'package:dashboard_setup/src/brand_appearance/settings_shell.dart';
+import 'package:dashboard_core/shell.dart' show SettingsShell;
 import 'package:dashboard_setup/src/mock/brand_appearance_mock.dart';
 import 'package:flutter_test/flutter_test.dart';
 

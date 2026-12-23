@@ -11,9 +11,7 @@ import 'package:dashboard_api/mock.dart';
 import '../area_seed.dart';
 import 'booking_settings_mock.dart';
 import 'brand_appearance_mock.dart';
-import 'delivery_mock.dart';
 import 'integrations_mock.dart';
-import 'kitchen_mock.dart';
 import 'links_mock.dart';
 import 'loyalty_mock.dart';
 import 'loyalty_tap_mock.dart';
@@ -26,14 +24,12 @@ void registerSetupMocks(MockServer server, MockDb db) {
   SetupSeed.loadInto(db);
   registerBrandAppearanceMocks(server, db);
   registerLinksMocks(server, db);
-  registerDeliveryMocks(server, db);
   registerBookingSettingsMocks(server, db);
   registerLoyaltyMocks(server, db);
   registerRewardsOverviewMocks(server, db);
   registerLoyaltyTapMocks(server, db);
   registerQrMocks(server, db);
   registerPaymentMethodsMocks(server, db);
-  registerKitchenMocks(server, db);
   registerIntegrationsMocks(server, db);
   registerWhatsappMocks(server, db);
 }

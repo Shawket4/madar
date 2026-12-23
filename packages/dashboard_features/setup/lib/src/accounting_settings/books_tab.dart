@@ -140,6 +140,14 @@ class _BooksTabState extends ConsumerState<BooksTab> {
     ),
   );
 
+  /// A field with what it does right under it, as wide as the card.
+  Widget _noted(Widget field, String note) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    mainAxisSize: MainAxisSize.min,
+    spacing: Space.xs,
+    children: [field, RuleNote(note)],
+  );
+
   @override
   Widget build(BuildContext context) {
     final t = ref.watch(tProvider);
@@ -188,23 +196,25 @@ class _BooksTabState extends ConsumerState<BooksTab> {
           key: const ValueKey('as-books-card'),
           title: t('accounting.settings.tabBooks'),
           children: [
-            startField,
-            RuleNote(t('accounting.settings.startMoveHint')),
-            _box(
-              DashDateFormField(
-                key: const ValueKey('as-lock'),
-                label: t('accounting.settings.lockDate'),
-                value: dashParseYmd(b.lock),
-                today: today,
-                disableFuture: true,
-                onChanged: (d) =>
-                    _set((start: b.start, lock: dashYmd(d), month: b.month)),
-                onCleared: b.lock == null
-                    ? null
-                    : () => _set((start: b.start, lock: null, month: b.month)),
+            _noted(startField, t('accounting.settings.startMoveHint')),
+            _noted(
+              _box(
+                DashDateFormField(
+                  key: const ValueKey('as-lock'),
+                  label: t('accounting.settings.lockDate'),
+                  value: dashParseYmd(b.lock),
+                  today: today,
+                  disableFuture: true,
+                  onChanged: (d) =>
+                      _set((start: b.start, lock: dashYmd(d), month: b.month)),
+                  onCleared: b.lock == null
+                      ? null
+                      : () =>
+                            _set((start: b.start, lock: null, month: b.month)),
+                ),
               ),
+              t('accounting.settings.lockExplain'),
             ),
-            RuleNote(t('accounting.settings.lockExplain')),
             _box(
               DashSelectField<int>(
                 key: const ValueKey('as-fiscal'),

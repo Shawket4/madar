@@ -67,6 +67,26 @@ String credentialSlug(String raw) {
   return slug.length > 40 ? slug.substring(0, 40) : slug;
 }
 
+final RegExp _accented = RegExp(r'^[a-z]+-$');
+final RegExp _marks = RegExp('[\u0300-\u036f]');
+
+/// [raw] in small letters with its accents gone (`"Crédit"` → `"credit"`):
+/// `.normalize("NFKD").toLowerCase().replace(/[\u0300-\u036f]/g, "")`, as
+/// far as Latin letters and digits go.
+String plainLatin(String raw) {
+  final out = StringBuffer();
+  for (final rune in raw.toLowerCase().runes) {
+    final f = rune > 0x7f ? _nfkdFold[rune] : null;
+    if (f == null) {
+      out.writeCharCode(rune);
+    } else {
+      // `é` folds to `e-`: the dash is the accent.
+      out.write(_accented.hasMatch(f) ? f.substring(0, f.length - 1) : f);
+    }
+  }
+  return out.toString().replaceAll(_marks, '');
+}
+
 // ── username ──────────────────────────────────────────────────────────────
 
 /// Lowercase alphanumerics that are unambiguous in a username (32 symbols:

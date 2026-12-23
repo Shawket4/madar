@@ -11,6 +11,7 @@ import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../shared/rule_choice.dart';
 import '../shared/rules_read.dart';
 import '../shared/setup_note.dart';
 import 'counts_form.dart' show shortField;
@@ -87,6 +88,7 @@ class _PurchasingFormState extends ConsumerState<PurchasingForm> {
                 value: form.approveOver,
                 onChanged: (v) => set(form.copyWith(approveOver: () => v)),
                 allowEmpty: true,
+                emptyLabel: t('stockSettings.noLimit'),
                 enabled: canEdit,
               ),
             ),
@@ -95,8 +97,9 @@ class _PurchasingFormState extends ConsumerState<PurchasingForm> {
         DashFormSection(
           title: t('stockSettings.bills'),
           children: [
-            DashRadioGroup<BillControl>(
+            RuleChoice<BillControl>(
               key: const ValueKey('bill-control'),
+              label: t('payables.settings.billControl'),
               value: form.billControl,
               enabled: canEdit,
               onChanged: (v) => set(form.copyWith(billControl: v)),

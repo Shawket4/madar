@@ -18,6 +18,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../shared/rule_choice.dart';
 import '../shared/ruled_list.dart';
 import '../shared/setup_note.dart';
 import 'rules.dart';
@@ -313,7 +314,11 @@ class _Rules {
       title: t('printing.kitchenChits'),
       hint: t('printing.kitchenChitsHelp'),
       children: [
-        _choice<KitchenChitPrint>(rule, null, KitchenChitPrint.values),
+        _choice<KitchenChitPrint>(
+          rule,
+          t('printing.kitchenChits'),
+          KitchenChitPrint.values,
+        ),
         RuleNote(t('tillRules.chitsTill')),
         if (branchChitsKnown(branches))
           ?_exceptions<KitchenChitPrint>(
@@ -332,7 +337,11 @@ class _Rules {
       title: t('tillClose.title'),
       hint: t('tillClose.paneDesc'),
       children: [
-        _choice<TillCloseReport>(rule, null, TillCloseReport.values),
+        _choice<TillCloseReport>(
+          rule,
+          t('tillClose.title'),
+          TillCloseReport.values,
+        ),
         RuleNote(t('tillClose.versionNote')),
         ?_exceptions<TillCloseReport>(
           rule,
@@ -422,6 +431,7 @@ class _Rules {
         value: own[TillRule.openingFloat] as int?,
         onChanged: (v) => onBranch(b.id, TillRule.openingFloat, v),
         allowEmpty: true,
+        emptyLabel: t('tillRules.noFloat'),
         enabled: canEditBranches,
       );
       final old = DashNumberField(
@@ -465,7 +475,7 @@ class _Rules {
 
   Widget _choice<T extends Object>(
     TillRule rule,
-    String? label,
+    String label,
     List<T> values,
   ) {
     final value = rules[rule] as T?;
@@ -474,7 +484,7 @@ class _Rules {
       mainAxisSize: MainAxisSize.min,
       spacing: Space.xs,
       children: [
-        DashRadioGroup<T>(
+        RuleChoice<T>(
           key: ValueKey('choice-${rule.wire}'),
           label: label,
           value: value,

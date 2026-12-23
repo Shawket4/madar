@@ -12,7 +12,7 @@ void main() {
     final h = await pumpSetup(tester, path: '/settings/payment-methods');
     expect(h.location.path, '/settings/payment-methods');
     expect(find.text(h.t('nav.settings')), findsWidgets);
-    expect(find.text(h.t('settings.paymentMethodsHint')), findsOneWidget);
+    expect(find.text(h.t('settings.paymentMethodsDesc')), findsOneWidget);
     await h.shot('smoke');
   });
 }

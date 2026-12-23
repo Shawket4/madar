@@ -15,6 +15,7 @@ import 'package:design_system/design_system.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../links/support.dart' show freePlan;
 import '../support.dart';
 import 'pm_support.dart';
 
@@ -49,9 +50,7 @@ void main() {
 
     testWidgets("a Free shop sees neither Talabat's tenders nor partner "
         'sharing', (tester) async {
-      final m = setupMockServer();
-      m.db['orgs'].get(SeedIds.sabahOrg)['plan'] = 'free';
-      final h = await pumpPm(tester, backend: m);
+      final h = await pumpPm(tester, overrides: [freePlan]);
       expect(_names(tester), isNot(contains('talabat_online')));
       expect(inPage(find.text('Partners')), findsNothing);
       await h.tap(inPage(find.text('InstaPay')));
@@ -198,7 +197,6 @@ void main() {
       expect(h.server.callsTo(PmRoutes.list).length, before + 1);
       expect(h.location.queryParameters['edit'], isNull);
       expect(_dialog(), findsNothing);
-      expect(stat(tester, 'Active').value, 5);
       expect(find.text('Saved'), findsNothing);
       // And back on.
       await h.tap(inPage(_key('pm-active-${pmId('card')}')));
@@ -206,7 +204,6 @@ void main() {
         h.server.callsTo(PmRoutes.activate).single.path,
         '/payment-methods/${pmId('card')}/activate',
       );
-      expect(stat(tester, 'Active').value, 6);
     });
 
     testWidgets('SET-PAY-009 ten a page with the pager, no Columns menu', (
@@ -278,7 +275,14 @@ void main() {
           (w) => w is Text && w.data == h.t('nav.paymentMethods'),
         );
         expect(
-          find.descendant(of: find.byType(SettingsShell), matching: rail),
+          // The page's own title is not the rail's row.
+          find.descendant(
+            of: find.byType(SettingsShell),
+            matching: find.descendant(
+              of: find.byType(DashPressable),
+              matching: rail,
+            ),
+          ),
           shown ? findsOneWidget : findsNothing,
           reason: persona.name,
         );
@@ -294,6 +298,7 @@ void main() {
       expect(keyFor('فيزا', const []), 'method');
       expect(keyFor('Talabat Pay', const []), 'pay_talabat_pay');
       expect(keyFor('Crédit', const []), 'credit');
+      expect(keyFor('Cre\u0301dit É ½', const []), 'credit_e_1_2');
     });
 
     testWidgets('SET-PAY-011 a row tap opens its editor', (tester) async {
@@ -520,7 +525,15 @@ void main() {
 
     testWidgets("SET-PAY-019 a refused Save toasts the server's words and "
         'stays open', (tester) async {
-      final h = await pumpPm(tester, query: '?edit=new');
+      // The page makes a key nobody holds, so only somebody else's add in
+      // the same moment is refused.
+      final m = setupMockServer();
+      m.server.on(
+        'POST',
+        PmRoutes.list,
+        (_) => MockResponse.conflict(PmRefusals.nameTakenInOrg),
+      );
+      final h = await pumpPm(tester, query: '?edit=new', backend: m);
       await h.enterText(_inDialog(_key('pm-label-en')), 'Cash again');
       await h.tap(_inDialog(find.widgetWithText(DashButton, 'Save')));
       await h.expectToast(

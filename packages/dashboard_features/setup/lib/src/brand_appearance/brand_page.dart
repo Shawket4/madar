@@ -40,6 +40,9 @@ void prefetchBrand(DashPrefetcher warm, Scope s) {
 /// The loading cards (`h-40`).
 abstract final class BrandMetrics {
   static const double cardBar = 160;
+
+  /// The card's picture (`max-w-sm`).
+  static const double cardWidth = 384;
 }
 
 class BrandPage extends ConsumerWidget {
@@ -140,12 +143,18 @@ class BrandPage extends ConsumerWidget {
           title: t('settings.cardPreview'),
           hint: t('settings.brandDerived'),
           children: [
-            BrandCardFace(
-              brand: resolveCardBrand(org, programName: t('nav.loyalty')),
-              balance: 3,
-              target: 5,
-              toGo: 2,
-              memberName: t('settings.previewMember'),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: BrandMetrics.cardWidth),
+                child: BrandCardFace(
+                  brand: resolveCardBrand(org, programName: t('nav.loyalty')),
+                  balance: 3,
+                  target: 5,
+                  toGo: 2,
+                  memberName: t('settings.previewMember'),
+                ),
+              ),
             ),
           ],
         ),

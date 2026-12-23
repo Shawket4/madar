@@ -16,7 +16,8 @@ import 'package:collection/collection.dart';
 import 'package:dashboard_api/dashboard_api.dart'
     show LinksItemKind, LinksModuleStatus, LinksPageItem, LinksPageSettings;
 import 'package:dashboard_core/dashboard_core.dart';
-import 'package:dashboard_core/shell.dart' show linkOpenerProvider;
+import 'package:dashboard_core/shell.dart'
+    show linkOpenerProvider, StickyBeside;
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
@@ -27,7 +28,6 @@ import '../qr/live_qr_dialog.dart';
 import '../qr/qr_providers.dart' show QrCodeRef, QrKind;
 import '../shared/ruled_list.dart';
 import '../shared/social_links.dart';
-import '../shared/sticky_beside.dart';
 import 'links_data.dart';
 import 'links_preview.dart';
 import 'links_providers.dart';
@@ -355,7 +355,7 @@ class _LinksEditorState extends ConsumerState<LinksEditor> {
           _buttonsCard(t),
           DashFormSection(
             key: const ValueKey('links-socials'),
-            title: t('orgs.socialLinks'),
+            title: t('links.editor.socials'),
             hint: t('orgs.socialLinksHint'),
             children: [
               SocialLinksFields(
@@ -492,7 +492,6 @@ class _LinksEditorState extends ConsumerState<LinksEditor> {
   }
 
   Widget _aboutCard(Translator t) {
-    final c = context.madarColors;
     return DashFormSection(
       key: const ValueKey('links-about'),
       title: t('links.editor.about'),
@@ -618,21 +617,19 @@ class _LinksEditorState extends ConsumerState<LinksEditor> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        MadarClippedText(
+                        DashDataText(
                           title,
                           style: DashType.bodyMedium.copyWith(
                             color: c.textPrimary,
                           ),
                           maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
                         ),
-                        MadarClippedText(
+                        DashDataText(
                           linksRowSubtitle(it, status, t),
                           style: DashType.small.copyWith(
                             color: c.textSecondary,
                           ),
                           maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
                         ),
                       ],
                     ),

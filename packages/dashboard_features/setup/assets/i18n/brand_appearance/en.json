@@ -1,3 +1,7 @@
 {
-  "legal.retention": "Data retention"
+  "legal.retention": "Data retention",
+  "loyalty.member": "Member",
+  "loyalty.ofTarget": "of {{n}} {{unit}}",
+  "loyalty.ordersToGo": "{{n}} more orders to your next reward.",
+  "loyalty.unit.orders": "orders"
 }

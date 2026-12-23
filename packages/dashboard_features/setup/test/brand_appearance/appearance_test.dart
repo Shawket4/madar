@@ -123,10 +123,7 @@ void main() {
     expect(_inRow('app-account', find.text('NE')), findsOneWidget);
     expect(_inRow('app-account', find.text('Nour El-Sayed')), findsOneWidget);
     expect(_inRow('app-account', find.text('nour@sabah.test')), findsOneWidget);
-    expect(
-      _inRow('app-account', find.text('Organization Admin')),
-      findsOneWidget,
-    );
+    expect(_inRow('app-account', find.text('Owner')), findsOneWidget);
   });
 
   testWidgets('SET-APP-005 a platform admin\'s role reads Super Admin', (

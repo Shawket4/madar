@@ -26,7 +26,7 @@ import 'package:dashboard_core/dashboard_core.dart';
 import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../integrations/credential_util.dart' show credentialSlug;
+import '../integrations/credential_util.dart' show plainLatin;
 
 /// The query-key paths (the web's Orval keys start with the path).
 abstract final class PmPaths {
@@ -165,7 +165,9 @@ List<OrgPaymentMethod> offeredMethods(
 /// key starting `talabat_` would make it Talabat's own tender, so it never
 /// does.
 String keyFor(String name, Iterable<String> taken) {
-  final slug = credentialSlug(name).replaceAll('-', '_');
+  final slug = plainLatin(
+    name,
+  ).replaceAll(RegExp('[^a-z0-9]+'), '_').replaceAll(RegExp(r'^_+|_+$'), '');
   final words = slug.isEmpty ? 'method' : slug;
   final base = words.startsWith('talabat_') ? 'pay_$words' : words;
   var key = base;
