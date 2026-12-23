@@ -43,6 +43,8 @@ const Set<String> staleRefusalCodes = {
   'PAYSLIP_ALREADY_PAID',
   // A stock transfer moved on under this person (another side acted first).
   'TRANSFER_CHANGED', 'TRANSFER_STEP_NOT_OPEN',
+  // A pay-out somebody else fixed first, or whose till has closed since.
+  'CASH_ALREADY_CORRECTED', 'PAYOUT_TILL_CLOSED',
 };
 
 /// Whether [error] is a stale refusal (`isStaleRefusal`).
