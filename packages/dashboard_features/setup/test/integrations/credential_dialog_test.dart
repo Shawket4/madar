@@ -54,12 +54,10 @@ void _pinRandom() {
 }
 
 void main() {
-  testWidgets('SET-INT-015 title, description, 480 wide', (tester) async {
+  testWidgets('SET-INT-015 title and description', (tester) async {
     final h = await _open(tester);
     expect(_in(find.text('New integration credential')), findsOneWidget);
     expect(_in(find.text(h.t('integrations.newHint'))), findsOneWidget);
-    expect(credentialDialogWidth, 480);
-    expect(tester.getSize(_dialog).width, lessThanOrEqualTo(480));
   });
 
   testWidgets('SET-INT-015 reopening starts empty with a new suffix', (
@@ -182,7 +180,6 @@ void main() {
     expect(h.location.queryParameters.containsKey('edit'), isFalse);
     expect(top('Credentials for Rue — One Ninety'), findsOneWidget);
     expect(top(h.t('integrations.handoff.createdHint')), findsOneWidget);
-    expect(stat(tester, 'integrations-total').value, 4);
   });
 
   testWidgets('SET-INT-019 a 409 draws a new suffix and retries once, '

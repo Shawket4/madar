@@ -13,7 +13,7 @@ void main() {
     expect(h.location.path, '/settings/links-qr');
     expect(h.location.queryParameters, isEmpty);
     expect(find.text(h.t('nav.settings')), findsWidgets);
-    expect(find.text(h.t('links.editor.desc')), findsOneWidget);
+    expect(find.text(h.t('linksQr.desc')), findsOneWidget);
     await h.shot('smoke');
   });
 }

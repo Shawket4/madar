@@ -247,11 +247,9 @@ class _QrKindCardState extends ConsumerState<QrKindCard> {
 
   QrKind get _kind => widget.kind;
 
-  bool get _available => switch (_kind.scope) {
-    QrScope.shop => true,
-    QrScope.org => widget.branchId == null,
-    QrScope.branch => widget.branchId != null,
-  };
+  /// The business's codes don't care which branch the top bar names.
+  bool get _available =>
+      _kind.scope != QrScope.branch || widget.branchId != null;
 
   String get _scopeKey =>
       _kind.scope == QrScope.branch ? (widget.branchId ?? '') : widget.orgId;
@@ -330,13 +328,6 @@ class _QrKindCardState extends ConsumerState<QrKindCard> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: Space.md,
       children: [
-        if (!_available)
-          Text(
-            _kind.scope == QrScope.org
-                ? t('qr.needsAllBranches')
-                : t('qr.needsBranch'),
-            style: DashType.body.copyWith(color: c.textSecondary),
-          ),
         if (inMall) _placeForm(),
         Align(
           alignment: AlignmentDirectional.centerStart,

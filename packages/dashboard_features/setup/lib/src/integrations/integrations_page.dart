@@ -250,6 +250,7 @@ class _CredentialsTable extends ConsumerWidget {
           : (context, r) => isRevoked(r)
                 ? const SizedBox.shrink()
                 : DashRowMenu(
+                    key: ValueKey('integrations-menu-${r.id}'),
                     name: r.name,
                     acts: [
                       DashAct(

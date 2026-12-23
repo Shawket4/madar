@@ -11,8 +11,6 @@ import 'support.dart';
 
 final String _rue = IntegrationsSeed.id('rue');
 
-Finder _rotateRue() => find.byKey(ValueKey('integrations-rotate-$_rue'));
-Finder _revokeRue() => find.byKey(ValueKey('integrations-revoke-$_rue'));
 final Finder _handoff = find.byKey(const ValueKey('handoff-dialog'));
 
 /// Calls to [template] with [method].
@@ -26,8 +24,8 @@ void main() {
       IntegrationsRandom.source = () => null;
       addTearDown(IntegrationsRandom.reset);
       final h = await pumpIntegrations(tester, persona: Persona.platform);
-      await h.tap(_rotateRue());
-      expect(top('Rotate password?'), findsNothing);
+      await rowAct(h, _rue, 'Rotate');
+      expect(find.byType(DashConfirmDialog), findsNothing);
       expect(_calls(h, 'POST', IntegrationsRoutes.rotate), 0);
       await h.expectToast(h.t('integrations.handoff.noSecureRandom'));
     });
@@ -36,8 +34,13 @@ void main() {
       tester,
     ) async {
       final h = await pumpIntegrations(tester, persona: Persona.platform);
-      await h.tap(_rotateRue());
-      expect(top('Rotate password?'), findsOneWidget);
+      await rowAct(h, _rue, 'Rotate');
+      expect(
+        top(
+          h.t('integrations.rotateTitle', args: {'name': 'Rue — One Ninety'}),
+        ),
+        findsOneWidget,
+      );
       expect(
         top(
           'Rue — One Ninety will stop working immediately until the '
@@ -54,8 +57,8 @@ void main() {
         'handoff in "rotated" mode', (tester) async {
       final h = await pumpIntegrations(tester, persona: Persona.platform);
       final seen = watchInvalidations(h);
-      await h.tap(_rotateRue());
-      await h.tap(top('Rotate'));
+      await rowAct(h, _rue, 'Rotate');
+      await confirmAct(h, 'Rotate');
       final call = h.server.callsTo(IntegrationsRoutes.rotate).single;
       expect(call.path, '/integrations/credentials/$_rue/rotate');
       expect(seen, [
@@ -80,8 +83,8 @@ void main() {
         persona: Persona.platform,
         backend: m,
       );
-      await h.tap(_rotateRue());
-      await h.tap(top('Rotate'));
+      await rowAct(h, _rue, 'Rotate');
+      await confirmAct(h, 'Rotate');
       expect(_handoff, findsNothing);
       expect(listCalls(h), 1);
       await h.expectToast(h.refusalWords(boom));
@@ -93,13 +96,18 @@ void main() {
         'revoked"; the row turns Revoked', (tester) async {
       final h = await pumpIntegrations(tester, persona: Persona.platform);
       final seen = watchInvalidations(h);
-      await h.tap(_revokeRue());
-      expect(top('Revoke access?'), findsOneWidget);
+      await rowAct(h, _rue, 'Revoke');
+      expect(
+        top(
+          h.t('integrations.revokeTitle', args: {'name': 'Rue — One Ninety'}),
+        ),
+        findsOneWidget,
+      );
       expect(
         top(h.t('integrations.revokeHint', args: {'name': 'Rue — One Ninety'})),
         findsOneWidget,
       );
-      await h.tap(top('Revoke'));
+      await confirmAct(h, 'Revoke');
       expect(
         h.server.callsTo(IntegrationsRoutes.revoke).single.path,
         '/integrations/credentials/$_rue',
@@ -109,15 +117,14 @@ void main() {
       ]);
       expect(listCalls(h), 2);
       await h.expectToast('Access revoked');
-      expect(stat(tester, 'integrations-active').value, 1);
-      expect(stat(tester, 'integrations-revoked').value, 2);
-      expect(_rotateRue(), findsNothing);
-      expect(_revokeRue(), findsNothing);
+      // A revoked credential is an audit record: nothing left to do to it.
+      expect(menuOf(_rue), findsNothing);
+      expect(inTable(find.text('Revoked')), findsNWidgets(2));
     });
 
     testWidgets('SET-INT-013 Cancel keeps it', (tester) async {
       final h = await pumpIntegrations(tester, persona: Persona.platform);
-      await h.tap(_revokeRue());
+      await rowAct(h, _rue, 'Revoke');
       await h.tap(top('Cancel'));
       expect(_calls(h, 'DELETE', IntegrationsRoutes.revoke), 0);
     });
@@ -132,10 +139,10 @@ void main() {
         persona: Persona.platform,
         backend: m,
       );
-      await h.tap(_revokeRue());
-      await h.tap(top('Revoke'));
+      await rowAct(h, _rue, 'Revoke');
+      await confirmAct(h, 'Revoke');
       expect(listCalls(h), 1);
-      expect(stat(tester, 'integrations-active').value, 2);
+      expect(menuOf(_rue), findsOneWidget);
       await h.expectToast(h.refusalWords(denied));
     });
 
@@ -150,8 +157,8 @@ void main() {
         persona: Persona.platform,
         backend: m,
       );
-      await h.tap(_rotateRue());
-      await h.tap(top('Rotate'));
+      await rowAct(h, _rue, 'Rotate');
+      await confirmAct(h, 'Rotate');
       expect(_handoff, findsNothing);
       await h.expectToast(h.refusalWords(denied));
     });

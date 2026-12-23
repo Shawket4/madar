@@ -355,8 +355,8 @@ class _LinksEditorState extends ConsumerState<LinksEditor> {
           _buttonsCard(t),
           DashFormSection(
             key: const ValueKey('links-socials'),
-            title: t('orgs.socialLinks'),
-            hint: t('orgs.socialLinksHint'),
+            title: t('links.editor.socials'),
+            hint: t('links.editor.socialsHint'),
             children: [
               SocialLinksFields(
                 values: _social,

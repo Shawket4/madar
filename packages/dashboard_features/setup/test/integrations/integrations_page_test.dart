@@ -1,4 +1,4 @@
-// The Integrations pane: gates, header, stats, table, search, states
+// The Integrations pane: gates, header, table, search, states
 // (SET-INT-001..010, 029, 031).
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart';
@@ -15,7 +15,7 @@ void main() {
     testWidgets('SET-INT-001 without integrations.read: the lock, and the '
         'list is never asked', (tester) async {
       final h = await pumpIntegrations(tester, persona: Persona.manager);
-      final pane = find.byKey(const ValueKey('integrations-restricted'));
+      final pane = find.byType(Restricted);
       expect(
         find.descendant(of: pane, matching: find.text('Integrations')),
         findsOneWidget,
@@ -41,10 +41,7 @@ void main() {
       tester,
     ) async {
       final h = await pumpIntegrations(tester, persona: Persona.limited);
-      expect(
-        find.byKey(const ValueKey('integrations-restricted')),
-        findsOneWidget,
-      );
+      expect(find.byType(Restricted), findsOneWidget);
       expect(listCalls(h), 0);
     });
 
@@ -70,17 +67,11 @@ void main() {
       final m = integrationsServer();
       final gate = m.server.hold('GET', '/authz/me');
       final h = await pumpIntegrations(tester, backend: m);
-      expect(
-        find.byKey(const ValueKey('integrations-restricted')),
-        findsNothing,
-      );
+      expect(find.byType(Restricted), findsNothing);
       expect(listCalls(h), 0);
       gate.release();
       await h.settle();
-      expect(
-        find.byKey(const ValueKey('integrations-restricted')),
-        findsNothing,
-      );
+      expect(find.byType(Restricted), findsNothing);
       expect(
         inPage(find.byKey(const ValueKey('integrations-table'))),
         findsOneWidget,
@@ -116,26 +107,11 @@ void main() {
   });
 
   group('stats and table', () {
-    testWidgets('SET-INT-005 Total, Active, Revoked from the list', (
-      tester,
-    ) async {
-      final h = await pumpIntegrations(tester);
-      expect(stat(tester, 'integrations-total').label, 'Total');
-      expect(stat(tester, 'integrations-total').value, 3);
-      expect(stat(tester, 'integrations-active').label, 'Active');
-      expect(stat(tester, 'integrations-active').value, 2);
-      expect(stat(tester, 'integrations-revoked').label, 'Revoked');
-      expect(stat(tester, 'integrations-revoked').value, 1);
-      expect(listCalls(h), 1);
-    });
-
     testWidgets('SET-INT-005 SET-INT-008 loading: stat skeletons and the '
         'table skeleton, never "no integrations"', (tester) async {
       final m = integrationsServer();
       final gate = m.server.hold('GET', IntegrationsRoutes.list);
       final h = await pumpIntegrations(tester, backend: m);
-      expect(stat(tester, 'integrations-total').loading, isTrue);
-      expect(stat(tester, 'integrations-revoked').loading, isTrue);
       expect(
         tester
             .widget<DashDataTable<Object?>>(
@@ -147,7 +123,6 @@ void main() {
       expect(pageText('No integrations yet'), findsNothing);
       gate.release();
       await h.settle();
-      expect(stat(tester, 'integrations-total').loading, isFalse);
       expect(inTable(find.text('Rue — One Ninety')), findsOneWidget);
     });
 
@@ -175,11 +150,10 @@ void main() {
       expect(y('Rue — One Ninety'), lessThan(y('Cairo Analytics Co.')));
     });
 
-    testWidgets('SET-INT-007 search: the label and the branch, case-blind; '
-        'never the username', (tester) async {
+    testWidgets('SET-INT-007 search: the label, the username and the branch, '
+        'case-blind', (tester) async {
       final h = await pumpIntegrations(tester);
-      final search = inTable(find.byType(EditableText));
-      expect(inTable(find.text('Search')), findsOneWidget);
+      final search = inPage(find.byType(EditableText));
       await h.enterText(search, 'ZAMA');
       expect(inTable(find.text('Rue — One Ninety')), findsOneWidget);
       expect(inTable(find.text('Talabat Insights')), findsNothing);
@@ -187,24 +161,9 @@ void main() {
       expect(inTable(find.text('Talabat Insights')), findsOneWidget);
       expect(inTable(find.text('Rue — One Ninety')), findsNothing);
       await h.enterText(search, 'k7m2xq');
-      expect(inTable(find.text('Rue — One Ninety')), findsNothing);
-    });
-
-    testWidgets('SET-INT-007 Last used is not searched when the first row '
-        'was never used', (tester) async {
-      final h = await pumpIntegrations(tester);
-      await h.enterText(inTable(find.byType(EditableText)), '2026-10-08');
-      expect(inTable(find.text('Rue — One Ninety')), findsNothing);
-    });
-
-    testWidgets('SET-INT-007 Last used is searched by its raw timestamp when '
-        'the first row was used', (tester) async {
-      final m = integrationsServer();
-      m.db[IntegrationsSeed.table].delete(IntegrationsSeed.id('talabat'));
-      final h = await pumpIntegrations(tester, backend: m);
-      await h.enterText(inTable(find.byType(EditableText)), '2026-10-08t05');
       expect(inTable(find.text('Rue — One Ninety')), findsOneWidget);
-      expect(inTable(find.text('Cairo Analytics Co.')), findsNothing);
+      await h.enterText(search, 'nobody');
+      expect(pageText('No integrations yet'), findsNothing);
     });
 
     testWidgets('SET-INT-007 ten a page', (tester) async {
@@ -223,25 +182,22 @@ void main() {
       }
       DashHarness.pageSizeForTest = 10;
       await pumpIntegrations(tester, backend: m);
-      expect(stat(tester, 'integrations-total').value, 12);
       expect(inTable(find.text('Partner 0')), findsNothing);
     });
 
     testWidgets('SET-INT-008 a failed load: "Couldn\'t load this", the '
-        'words, Retry asks again; no stats meanwhile', (tester) async {
+        'words, Retry asks again', (tester) async {
       final m = integrationsServer();
       final boom = MockResponse.error(500, 'The database is restarting');
       m.server.fail('GET', IntegrationsRoutes.list, boom, times: null);
       final h = await pumpIntegrations(tester, backend: m);
       expect(inPage(find.text("Couldn't load this")), findsOneWidget);
       expect(inPage(find.text(h.refusalWords(boom))), findsOneWidget);
-      expect(find.byKey(const ValueKey('integrations-total')), findsNothing);
       expect(pageText('No integrations yet'), findsNothing);
       m.server.clearFailures();
       await h.tap(inPage(find.text('Retry')));
       expect(listCalls(h), 2);
       expect(inTable(find.text('Rue — One Ninety')), findsOneWidget);
-      expect(stat(tester, 'integrations-total').value, 3);
     });
 
     testWidgets('SET-INT-009 empty: the key and "No integrations yet"', (
@@ -252,7 +208,6 @@ void main() {
       final h = await pumpIntegrations(tester, backend: m);
       expect(pageText('No integrations yet'), findsOneWidget);
       expect(pageText(h.t('integrations.emptyHint')), findsOneWidget);
-      expect(stat(tester, 'integrations-total').value, 0);
     });
 
     testWidgets('SET-INT-010 a platform admin gets Rotate and Revoke on live '
@@ -260,24 +215,17 @@ void main() {
       await pumpIntegrations(tester, persona: Persona.platform);
       for (final key in ['rue', 'talabat']) {
         final id = IntegrationsSeed.id(key);
-        expect(find.byKey(ValueKey('integrations-rotate-$id')), findsOneWidget);
-        expect(find.byKey(ValueKey('integrations-revoke-$id')), findsOneWidget);
+        expect(menuOf(id), findsOneWidget);
       }
       final revoked = IntegrationsSeed.id('cairo-analytics');
-      expect(
-        find.byKey(ValueKey('integrations-rotate-$revoked')),
-        findsNothing,
-      );
-      expect(inTable(find.bySemanticsLabel('Rotate')), findsNWidgets(2));
-      expect(inTable(find.bySemanticsLabel('Revoke')), findsNWidgets(2));
+      expect(menuOf(revoked), findsNothing);
     });
 
     testWidgets('SET-INT-010 an org admin sees no actions at all', (
       tester,
     ) async {
       await pumpIntegrations(tester);
-      expect(inTable(find.bySemanticsLabel('Rotate')), findsNothing);
-      expect(inTable(find.bySemanticsLabel('Revoke')), findsNothing);
+      expect(find.byType(DashRowMenu), findsNothing);
       expect(
         tester
             .widget<DashDataTable<Object?>>(
@@ -290,26 +238,18 @@ void main() {
   });
 
   group('phone', () {
-    testWidgets('SET-INT-029 cards titled by the label and username; the '
-        'three stats stay in one row', (tester) async {
+    testWidgets('SET-INT-029 cards titled by the label and username', (
+      tester,
+    ) async {
       await pumpIntegrations(
         tester,
         persona: Persona.platform,
         size: DashSize.phone,
       );
-      final ys = {
-        for (final k in [
-          'integrations-total',
-          'integrations-active',
-          'integrations-revoked',
-        ])
-          tester.getTopLeft(find.byKey(ValueKey(k))).dy,
-      };
-      expect(ys, hasLength(1));
       expect(inTable(find.text('Rue — One Ninety')), findsOneWidget);
       expect(inTable(find.text('rue-one-ninety-k7m2xq')), findsOneWidget);
       expect(find.byType(IntegrationsPage), findsOneWidget);
-      expect(inTable(find.bySemanticsLabel('Rotate')), findsWidgets);
+      expect(find.byType(DashRowMenu), findsWidgets);
     });
   });
 }

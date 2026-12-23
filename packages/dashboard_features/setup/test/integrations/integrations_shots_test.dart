@@ -100,8 +100,8 @@ void main() {
 
     Future<DashHarness> rotate(WidgetTester tester) async {
       final h = await open(tester);
-      await h.tap(find.byKey(ValueKey('integrations-rotate-$_rue')));
-      await h.tap(top(h.t('integrations.rotate')));
+      await rowAct(h, _rue, h.t('integrations.rotate'));
+      await confirmAct(h, h.t('integrations.rotate'));
       return h;
     }
 
@@ -145,7 +145,7 @@ void main() {
 
     testWidgets('rotate confirm, $tag', (tester) async {
       final h = await open(tester);
-      await h.tap(find.byKey(ValueKey('integrations-rotate-$_rue')));
+      await rowAct(h, _rue, h.t('integrations.rotate'));
       await h.shot('$_shot/rotate-confirm');
     });
 
@@ -184,9 +184,9 @@ void main() {
     testWidgets('handoff close warning, $tag', (tester) async {
       final h = await open(tester);
       h.files.cancelNextSave = true;
-      await h.tap(find.byKey(ValueKey('integrations-rotate-$_rue')));
-      await h.tap(top(h.t('integrations.rotate')));
-      await h.tap(find.byKey(const ValueKey('handoff-done')));
+      await rowAct(h, _rue, h.t('integrations.rotate'));
+      await confirmAct(h, h.t('integrations.rotate'));
+      await h.tap(find.widgetWithText(DashButton, h.t('common.done')));
       await h.shot('$_shot/handoff-close');
     });
   }

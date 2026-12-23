@@ -83,7 +83,7 @@ void main() {
             .first,
       );
       await h.shot('new-link');
-      await h.tap(byKey('links-save'));
+      await h.tap(find.widgetWithText(DashButton, h.t('common.save')));
       await h.shot('fix-links-toast');
       await h.flushTimers();
     });

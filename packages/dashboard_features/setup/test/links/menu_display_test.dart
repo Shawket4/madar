@@ -10,6 +10,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support.dart';
+import '../support.dart' show saveButton;
 import 'support.dart';
 
 Future<void> _show(DashHarness h, Finder f) async {
@@ -34,11 +35,9 @@ Finder _keyStarting(String prefix) => find.byWidgetPredicate(
 );
 
 void main() {
-  testWidgets('paid: the editor as before, the section under it', (
-    tester,
-  ) async {
-    final h = await pumpLinks(tester);
-    expect(find.byType(LinksEditor), findsOneWidget);
+  testWidgets('its own tab, with its address', (tester) async {
+    final h = await pumpLinks(tester, tab: 'menu');
+    expect(find.byType(LinksEditor), findsNothing);
     final section = byKey('menu-display-section');
     await _show(h, section);
     expect(section, findsOneWidget);
@@ -57,9 +56,7 @@ void main() {
     // On: Open is offered, the off note is not.
     expect(byKey('menu-display-open'), findsOneWidget);
     expect(byKey('menu-display-off-note'), findsNothing);
-    expect(gets(h, LinksRoutes.page), 1);
     expect(gets(h, LinksRoutes.menuDisplay), 1);
-    expect(byKey('paid-lock-branding'), findsNothing);
   });
 
   testWidgets('a shop with no host of its own: the generic loyalty host', (
@@ -67,7 +64,7 @@ void main() {
   ) async {
     final m = setupMockServer();
     m.db['orgs'].update(SeedIds.sabahOrg, {'custom_branding': false});
-    final h = await pumpLinks(tester, backend: m);
+    final h = await pumpLinks(tester, tab: 'menu', backend: m);
     await _show(h, byKey('menu-display-url'));
     expect(
       inKey(
@@ -78,36 +75,17 @@ void main() {
     );
   });
 
-  testWidgets('Free: only the section is usable; the rest is locked and '
-      'never fetched', (tester) async {
+  testWidgets('Free: the links page is locked and never fetched; the menu is '
+      'usable', (tester) async {
     final h = await pumpLinks(tester, overrides: [freePlan]);
-    expect(byKey('links-free'), findsOneWidget);
-    expect(byKey('menu-display-section'), findsOneWidget);
     expect(byKey('paid-lock-branding'), findsOneWidget);
     expect(byKey('links-locked-sections'), findsOneWidget);
     expect(find.text(h.t('links.editor.lockedTitle')), findsOneWidget);
-    expect(
-      inKey('paid-lock-branding', find.text(h.t('plan.lock.badge'))),
-      findsOneWidget,
-    );
     expect(find.byType(LinksEditor), findsNothing);
-    // The locked headings are not inputs.
-    expect(
-      find.descendant(
-        of: byKey('links-locked-sections'),
-        matching: find.byType(EditableText),
-      ),
-      findsNothing,
-    );
     expect(gets(h, LinksRoutes.page), 0);
     expect(gets(h, LinksRoutes.public), 0);
-    // No links page code: the output panel's sample is the menu's.
-    expect(
-      h.server
-          .callsTo(LinksRoutes.qr)
-          .where((c) => c.query['target']?.single != 'menu_display'),
-      isEmpty,
-    );
+    await h.tap(find.text(h.t('linksQr.jump.menu')));
+    expect(byKey('menu-display-section'), findsOneWidget);
     expect(gets(h, LinksRoutes.menuDisplay), 1);
   });
 
@@ -115,7 +93,12 @@ void main() {
     tester,
   ) async {
     final m = setupMockServer();
-    final h = await pumpLinks(tester, backend: m, overrides: [freePlan]);
+    final h = await pumpLinks(
+      tester,
+      tab: 'menu',
+      backend: m,
+      overrides: [freePlan],
+    );
     final branches = m.db['branches']
         .query(
           filters: {'org_id': SeedIds.sabahOrg, 'is_active': true},
@@ -140,8 +123,7 @@ void main() {
     await h.enterText(_keyStarting('menu-display-title-ar-'), '');
     await h.tap(byKey('menu-display-branch'));
     await h.tap(find.text(last['name']! as String).last);
-    await _show(h, byKey('menu-display-save'));
-    await h.tap(byKey('menu-display-save'));
+    await h.tap(saveButton);
     await h.expectToast(h.t('menuDisplay.editor.saved'));
 
     final body = lastBody(h, 'PUT', LinksRoutes.menuDisplay);
@@ -160,7 +142,7 @@ void main() {
   });
 
   testWidgets('a title over 60 does not type past the limit', (tester) async {
-    final h = await pumpLinks(tester, overrides: [freePlan]);
+    final h = await pumpLinks(tester, tab: 'menu', overrides: [freePlan]);
     await h.enterText(_keyStarting('menu-display-title-en-'), 'x' * 70);
     expect(_text(tester, 'menu-display-title-en-1'), 'x' * 60);
   });
@@ -168,7 +150,7 @@ void main() {
   testWidgets('QR asks for the menu code; Copy copies the address', (
     tester,
   ) async {
-    final h = await pumpLinks(tester, overrides: [freePlan]);
+    final h = await pumpLinks(tester, tab: 'menu', overrides: [freePlan]);
     final clip = FakeClipboard(tester);
     await _show(h, byKey('menu-display-copy'));
     await h.tap(byKey('menu-display-copy'));
@@ -194,7 +176,12 @@ void main() {
       LinksRoutes.menuDisplay,
       MockResponse.error(500, 'Database is down'),
     );
-    final h = await pumpLinks(tester, backend: m, overrides: [freePlan]);
+    final h = await pumpLinks(
+      tester,
+      tab: 'menu',
+      backend: m,
+      overrides: [freePlan],
+    );
     expect(byKey('menu-display-error'), findsOneWidget);
     await h.tapText(h.t('common.retry'));
     expect(byKey('menu-display-section'), findsOneWidget);

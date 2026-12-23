@@ -120,7 +120,7 @@ class _QrTableCodesState extends ConsumerState<QrTableCodes> {
 
     final Widget content;
     if (q == null) {
-      content = quiet(t('qr.tables.pickBranch'));
+      content = DashPickBranch(compact: true, title: t('qr.tables.pickBranch'));
     } else if (q.awaitingFirst) {
       content = _Grid(
         key: const ValueKey('qr-tables-loading'),

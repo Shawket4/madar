@@ -50,71 +50,57 @@ void main() {
       });
     });
 
-    testWidgets('SET-BRD-002 loading: a short bar and two card skeletons, no '
-        'header; then the pane', (tester) async {
+    testWidgets('a failed read says so, with Retry: never an empty shop', (
+      tester,
+    ) async {
       final m = setupMockServer();
-      final gate = m.server.hold('GET', orgRoute);
+      m.server.fail('GET', orgRoute, MockResponse.error(500, 'boom'));
       final h = await pumpBrand(tester, backend: m);
-      expect(byKey('brand-loading'), findsOneWidget);
-      expect(
-        find.descendant(
-          of: byKey('brand-loading'),
-          matching: find.byType(DashSkeleton),
-        ),
-        findsNWidgets(3),
-      );
-      expect(inBrand(find.text('Brand')), findsNothing);
-      gate.release();
-      await h.settle();
-      expect(byKey('brand-loading'), findsNothing);
-      expect(inBrand(find.text('Brand')), findsOneWidget);
+      expect(byKey('brand-failed'), findsOneWidget);
+      expect(byKey('brand-logo'), findsNothing);
+      await h.tap(inBrand(find.text('Retry')));
+      expect(byKey('brand-logo'), findsOneWidget);
     });
 
-    testWidgets('SET-BRD-002 SET-SHL-020 no org in scope: nothing is asked and '
-        'the pane renders without the org', (tester) async {
-      final h = await pumpBrand(tester, persona: Persona.platform);
-      expect(h.server.callsTo(orgRoute, method: 'GET'), isEmpty);
-      expect(inBrand(find.text('Brand')), findsOneWidget);
-      expect(_inCard(find.text('Madar')), findsOneWidget);
-      expect(_links(), findsNothing);
-      // Nowhere to upload to.
-      expect(
-        tester.widget<DashImageUploader>(inBrand(byKey('brand-logo'))).enabled,
-        isFalse,
-      );
-    });
-
-    testWidgets('SET-BRD-003 a failed read is no error state: no notice, '
-        'empty uploaders, no address, no links, a Madar card', (tester) async {
-      final m = setupMockServer();
-      m.server.fail(
-        'GET',
-        orgRoute,
-        MockResponse.error(500, 'boom'),
-        times: null,
-      );
-      final h = await pumpBrand(tester, backend: m);
-      expect(inBrand(find.text('Retry')), findsNothing);
-      expect(inBrand(find.text(h.t('settings.brandTierOff'))), findsNothing);
-      expect(_choose('brand-logo'), findsOneWidget);
-      expect(_choose('brand-card-image'), findsOneWidget);
-      expect(byKey('brand-address'), findsNothing);
-      expect(_links(), findsNothing);
-      expect(_inCard(find.text('Madar')), findsOneWidget);
-      final face = tester.widget<BrandCardFace>(_card());
-      expect(face.brand.background, madarTeal);
-    });
-
-    testWidgets('SET-BRD-003 refusal: a manager without org.settings.read '
-        'gets the same quiet pane', (tester) async {
+    testWidgets("who can't read the business is told so, and nothing is "
+        'asked', (tester) async {
       final h = await pumpBrand(tester, persona: Persona.manager);
-      expect(
-        h.server.callsTo(orgRoute, method: 'GET').single.persona,
-        Persona.manager,
+      expect(find.byType(Restricted), findsOneWidget);
+      expect(byKey('brand-logo'), findsNothing);
+      expect(h.location.path, '/settings/brand');
+    });
+
+    testWidgets('its links and addresses moved: a link to them', (
+      tester,
+    ) async {
+      final h = await pumpBrand(tester);
+      await h.tap(byKey('brand-links-moved'));
+      expect(h.location.path, '/settings/links-qr');
+    });
+
+    testWidgets('Remove asks first, then clears the picture alone', (
+      tester,
+    ) async {
+      final logo = 'data:image/png;base64,${base64Of(samplePng)}';
+      final h = await pumpBrand(tester, backend: _sabah({'logo_url': logo}));
+      await h.tap(
+        inKey(
+          'brand-logo',
+          find.byWidgetPredicate(
+            (w) => w is DashIconButton && w.icon != 'upload',
+          ),
+        ),
       );
-      expect(inBrand(find.text('Brand')), findsOneWidget);
-      expect(_links(), findsNothing);
-      expect(_inCard(find.text('Madar')), findsOneWidget);
+      expect(find.text(h.t('settings.removeLogo')), findsOneWidget);
+      await h.tap(
+        find.descendant(
+          of: find.byType(DashConfirmDialog),
+          matching: find.text(h.t('common.remove')),
+        ),
+      );
+      expect(h.server.callsTo(orgRoute, method: 'PATCH').single.body, {
+        'logo_url': null,
+      });
     });
 
     testWidgets('SET-BRD-004 the tier notice when custom branding is off', (
@@ -181,26 +167,6 @@ void main() {
       expect(inKey('brand-logo', find.byType(Image)), findsOneWidget);
     });
 
-    testWidgets('SET-BRD-007 Replace: over the current logo, no Remove', (
-      tester,
-    ) async {
-      final logo = 'data:image/png;base64,${base64Of(samplePng)}';
-      final h = await pumpBrand(tester, backend: _sabah({'logo_url': logo}));
-      expect(_replace('brand-logo'), findsOneWidget);
-      expect(
-        inKey(
-          'brand-logo',
-          find.byWidgetPredicate((w) => w is DashIconButton && w.icon == 'x'),
-        ),
-        findsNothing,
-      );
-      queueImage(h, name: 'new.webp', mimeType: 'image/webp');
-      await h.tap(_replace('brand-logo'));
-      final put = h.server.callsTo(logoRoute, method: 'PUT').single;
-      expect(put.files.single.contentType, 'image/webp');
-      await h.expectToast('Logo updated');
-    });
-
     testWidgets('SET-BRD-008 not an image, or over 5 MB: refused in red under '
         'the box, nothing sent', (tester) async {
       final h = await pumpBrand(tester);
@@ -245,16 +211,6 @@ void main() {
       );
     });
 
-    testWidgets('SET-BRD-009 refusal: a manager\'s upload is refused in the '
-        'server\'s words', (tester) async {
-      final h = await pumpBrand(tester, persona: Persona.manager);
-      queueImage(h);
-      await h.tap(_choose('brand-logo'));
-      final refusal = h.refusalWords(MockResponse.denied('org.settings.edit'));
-      await h.expectToast(refusal);
-      expect(inKey('brand-logo', find.text(refusal)), findsOneWidget);
-    });
-
     testWidgets('SET-BRD-010 Card image: header, hint, upload, toast, the '
         'band on the card', (tester) async {
       final h = await pumpBrand(tester);
@@ -297,257 +253,6 @@ void main() {
       await h.tap(_replace('brand-logo'));
       await h.expectToast('Logo updated');
       expect(h.server.callsTo(logoRoute, method: 'PUT'), hasLength(2));
-    });
-  });
-
-  group('web address', () {
-    testWidgets('SET-BRD-011 the card on the branding tier with a slug', (
-      tester,
-    ) async {
-      final h = await pumpBrand(tester);
-      expect(byKey('brand-address'), findsOneWidget);
-      expect(
-        inKey('brand-address', find.text('Your web address')),
-        findsOneWidget,
-      );
-      expect(
-        inKey('brand-address', find.text(h.t('settings.address.hint'))),
-        findsOneWidget,
-      );
-    });
-
-    testWidgets('SET-BRD-011 no card off the tier, or without a slug', (
-      tester,
-    ) async {
-      await pumpBrand(tester, backend: _sabah({'custom_branding': false}));
-      expect(byKey('brand-address'), findsNothing);
-    });
-
-    testWidgets('SET-BRD-011 no card without a slug', (tester) async {
-      await pumpBrand(tester, backend: _sabah({'slug': null}));
-      expect(byKey('brand-address'), findsNothing);
-    });
-
-    testWidgets('SET-BRD-012 five addresses in order, trailing slashes kept, '
-        'each with its label and hint', (tester) async {
-      final h = await pumpBrand(tester);
-      const expected = {
-        'links': '$_sabahUrl/',
-        'menu': '$_sabahUrl/order/menu',
-        'order': '$_sabahUrl/order/',
-        'rewards': '$_sabahUrl/rewards',
-        'book': '$_sabahUrl/book/',
-      };
-      final rows = [
-        for (final k in expected.keys)
-          tester.getTopLeft(byKey('brand-address-$k')).dy,
-      ];
-      expect(rows, orderedEquals([...rows]..sort()));
-      for (final e in expected.entries) {
-        final row = 'brand-address-${e.key}';
-        expect(inKey(row, find.text(e.value)), findsOneWidget);
-        expect(
-          inKey(row, find.text(h.t('settings.address.${e.key}'))),
-          findsOneWidget,
-        );
-        expect(
-          inKey(row, find.text(h.t('settings.address.${e.key}Hint'))),
-          findsOneWidget,
-        );
-      }
-    });
-
-    testWidgets('SET-BRD-013 Copy: the address on the clipboard, a check for '
-        'two seconds', (tester) async {
-      final clip = FakeClipboard(tester);
-      final h = await pumpBrand(tester);
-      Finder icon(String name) => inKey(
-        'brand-copy-menu',
-        find.byWidgetPredicate((w) => w is DashIcon && w.name == name),
-      );
-      expect(icon('copy'), findsOneWidget);
-      await h.tap(byKey('brand-copy-menu'));
-      expect(clip.text, '$_sabahUrl/order/menu');
-      expect(icon('check'), findsOneWidget);
-      await tester.pump(const Duration(seconds: 2));
-      await h.settle();
-      expect(icon('copy'), findsOneWidget);
-    });
-
-    testWidgets('SET-BRD-013 a refused clipboard toasts "Copy failed"', (
-      tester,
-    ) async {
-      final clip = FakeClipboard(tester)..refuse = true;
-      final h = await pumpBrand(tester);
-      await h.tap(byKey('brand-copy-links'));
-      expect(clip.text, isNull);
-      await h.expectToast('Copy failed');
-    });
-
-    testWidgets('SET-BRD-014 Open: the address in the browser', (tester) async {
-      final h = await pumpBrand(tester);
-      await h.tap(byKey('brand-open-book'));
-      expect(h.openedLinks, [Uri.parse('$_sabahUrl/book/')]);
-    });
-  });
-
-  group('links', () {
-    testWidgets('SET-BRD-015 eight fields in order with their labels, sample '
-        'addresses and the saved values; two columns on a wide screen', (
-      tester,
-    ) async {
-      final h = await pumpBrand(tester);
-      expect(inBrand(find.text('Links')), findsOneWidget);
-      expect(inBrand(find.text(h.t('orgs.socialLinks'))), findsOneWidget);
-      final labels = [
-        for (final p in socialPlatforms) h.t('orgs.social.${p.key}'),
-      ];
-      final tops = [
-        for (final l in labels)
-          tester.getTopLeft(
-            find.descendant(of: _links(), matching: find.text(l)),
-          ),
-      ];
-      // Two a row: the second of each pair sits beside the first.
-      for (var i = 0; i < tops.length; i += 2) {
-        expect(tops[i].dy, tops[i + 1].dy);
-        expect(tops[i].dx, lessThan(tops[i + 1].dx));
-      }
-      expect(_text(tester, 0), 'https://instagram.com/sabahcoffee.eg');
-      expect(_text(tester, 1), 'https://facebook.com/sabahcoffee.eg');
-      expect(_text(tester, 2), '');
-      expect(_text(tester, 5), 'https://wa.me/201001112233');
-      final inputs = tester
-          .widgetList<DashTextInput>(
-            find.descendant(of: _links(), matching: find.byType(DashTextInput)),
-          )
-          .toList();
-      expect(
-        [for (final i in inputs) i.placeholder],
-        [for (final p in socialPlatforms) p.sample],
-      );
-      expect(inputs.every((i) => i.textDirection == TextDirection.ltr), isTrue);
-    });
-
-    testWidgets('SET-BRD-015 one column on a phone', (tester) async {
-      final h = await pumpBrand(tester, size: DashSize.phone);
-      final a = tester.getTopLeft(
-        find.descendant(
-          of: _links(),
-          matching: find.text(h.t('orgs.social.instagram')),
-        ),
-      );
-      final b = tester.getTopLeft(
-        find.descendant(
-          of: _links(),
-          matching: find.text(h.t('orgs.social.facebook')),
-        ),
-      );
-      expect(b.dy, greaterThan(a.dy));
-    });
-
-    testWidgets('SET-BRD-015 the form follows the saved links until edited', (
-      tester,
-    ) async {
-      final m = setupMockServer();
-      final h = await pumpBrand(tester, backend: m);
-      m.db['orgs'].update(SeedIds.sabahOrg, {
-        'social_links': {'tiktok': 'https://tiktok.com/@sabah'},
-      });
-      h.container.invalidate(orgBrandProvider(SeedIds.sabahOrg));
-      await h.settle();
-      expect(_text(tester, 0), '');
-      expect(_text(tester, 2), 'https://tiktok.com/@sabah');
-      await h.enterText(_field(7), 'https://sabah.coffee');
-      m.db['orgs'].update(SeedIds.sabahOrg, {'social_links': const {}});
-      h.container.invalidate(orgBrandProvider(SeedIds.sabahOrg));
-      await h.settle();
-      expect(
-        _text(tester, 2),
-        'https://tiktok.com/@sabah',
-        reason: 'an edited form is not overwritten',
-      );
-      expect(_text(tester, 7), 'https://sabah.coffee');
-    });
-
-    testWidgets('SET-BRD-016 http:// is refused under the field; nothing is '
-        'sent', (tester) async {
-      final h = await pumpBrand(tester);
-      await h.enterText(_field(7), 'http://sabah.coffee');
-      await h.tap(byKey('brand-links-save'));
-      expect(
-        inBrand(find.text('Use the full address, starting with https://')),
-        findsOneWidget,
-      );
-      expect(h.server.callsTo(orgRoute, method: 'PATCH'), isEmpty);
-    });
-
-    testWidgets('SET-BRD-017 the owner saves (B3): only filled platforms, "" '
-        'for an emptied one; toast; re-read', (tester) async {
-      final m = _sabah();
-      final h = await pumpBrand(tester, backend: m);
-      final reads = h.server.callsTo(orgRoute, method: 'GET').length;
-      await h.enterText(_field(1), '');
-      await h.enterText(_field(7), '  https://sabah.coffee ');
-      await h.tap(byKey('brand-links-save'));
-      expect(lastBody(h, 'PATCH', orgRoute), {
-        'social_links': {
-          'instagram': 'https://instagram.com/sabahcoffee.eg',
-          'facebook': '',
-          'whatsapp': 'https://wa.me/201001112233',
-          'website': 'https://sabah.coffee',
-        },
-      });
-      await h.expectToast('Links updated');
-      expect(h.server.callsTo(orgRoute, method: 'GET').length, reads + 1);
-      expect(m.db['orgs'].get(SeedIds.sabahOrg)['social_links'], {
-        'instagram': 'https://instagram.com/sabahcoffee.eg',
-        'whatsapp': 'https://wa.me/201001112233',
-        'website': 'https://sabah.coffee',
-      });
-      expect(_text(tester, 1), '');
-      expect(_text(tester, 7), 'https://sabah.coffee');
-    });
-
-    testWidgets('SET-BRD-017 Enter in a field saves (SET-SHL-018)', (
-      tester,
-    ) async {
-      final h = await pumpBrand(tester);
-      await h.enterText(_field(3), 'https://x.com/sabah');
-      await tester.testTextInput.receiveAction(TextInputAction.done);
-      await h.settle();
-      expect(
-        (lastBody(h, 'PATCH', orgRoute)['social_links']! as Map)['x'],
-        'https://x.com/sabah',
-      );
-      await h.expectToast('Links updated');
-    });
-
-    testWidgets('SET-BRD-017 a refusal is toasted in the server\'s words and '
-        'the form keeps the edit', (tester) async {
-      final m = _sabah();
-      final denied = MockResponse.denied('org.settings.edit');
-      m.server.fail('PATCH', orgRoute, denied);
-      final h = await pumpBrand(tester, backend: m);
-      await h.enterText(_field(4), 'https://youtube.com/@sabah');
-      await h.tap(byKey('brand-links-save'));
-      await h.expectToast(h.refusalWords(denied));
-      expect(_text(tester, 4), 'https://youtube.com/@sabah');
-      expect(
-        tester.widget<DashButton>(byKey('brand-links-save')).loading,
-        isFalse,
-      );
-    });
-
-    testWidgets('SET-BRD-017 a server 400 is toasted in its words', (
-      tester,
-    ) async {
-      final m = _sabah();
-      const words = 'The website link has to be a full https:// address';
-      m.server.fail('PATCH', orgRoute, MockResponse.badRequest(words));
-      final h = await pumpBrand(tester, backend: m);
-      await h.tap(byKey('brand-links-save'));
-      await h.expectToast(h.refusalWords(MockResponse.badRequest(words)));
     });
   });
 

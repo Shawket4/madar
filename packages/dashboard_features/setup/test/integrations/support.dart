@@ -63,9 +63,22 @@ Finder pageText(String text) => inPage(find.text(text));
 /// [text] where a tap would land (an open dialog over the pane).
 Finder top(String text) => find.text(text).hitTestable();
 
-/// The stat card with [key] (`integrations-total|active|revoked`).
-DashStatCard stat(WidgetTester tester, String key) =>
-    tester.widget(find.byKey(ValueKey(key)));
+/// The ⋮ of the credential [id].
+Finder menuOf(String id) => find.byKey(ValueKey('integrations-menu-$id'));
+
+/// Chooses [act] ("Rotate", "Revoke") in the credential [id]'s ⋮.
+Future<void> rowAct(DashHarness h, String id, String act) async {
+  await h.tap(menuOf(id));
+  await h.tap(top(act));
+}
+
+/// The confirmation's own button: its word is the row menu's too.
+Future<void> confirmAct(DashHarness h, String act) => h.tap(
+  find.descendant(
+    of: find.byType(DashConfirmDialog),
+    matching: find.widgetWithText(DashButton, act),
+  ),
+);
 
 /// [text] inside the credentials table.
 Finder inTable(Finder f) => find.descendant(

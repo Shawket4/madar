@@ -15,14 +15,6 @@ import 'qr_support.dart';
 DashButton _button(WidgetTester tester, Finder f) => tester.widget(f);
 
 void main() {
-  testWidgets('SET-QR-001 the codes section: "QR codes" and its line', (
-    tester,
-  ) async {
-    final h = await pumpQr(tester);
-    expect(inPage(find.text(h.t('linksQr.codes.title'))), findsWidgets);
-    expect(inPage(find.text(h.t('linksQr.codes.desc'))), findsOneWidget);
-  });
-
   testWidgets('SET-QR-002 SET-SHL-020 no org in scope: "Select an '
       'organization", nothing asked', (tester) async {
     final h = await pumpQr(tester, persona: Persona.platform, pickOrg: false);
@@ -154,10 +146,14 @@ void main() {
     );
   });
 
-  testWidgets('SET-QR-005 SET-QR-007 org cards need All branches; branch '
-      'cards (and the in-mall fields) need a branch', (tester) async {
+  testWidgets('SET-QR-005 SET-QR-007 the business\'s codes work in any '
+      'scope; branch cards (and the in-mall fields) need a branch', (
+    tester,
+  ) async {
     final h = await pumpQr(tester);
-    // All branches: org cards on, branch cards dimmed and disabled.
+    // All branches: org cards on, branch cards dimmed and disabled, with the
+    // branches to pick from.
+    expect(find.byKey(const ValueKey('qr-pick-branch')), findsOneWidget);
     expect(_button(tester, generateOf(QrKind.orgOrder)).onPressed, isNotNull);
     expect(_button(tester, generateOf(QrKind.orgLinks)).onPressed, isNotNull);
     for (final k in [
@@ -166,13 +162,6 @@ void main() {
       QrKind.branchOrderInMall,
     ]) {
       expect(_button(tester, generateOf(k)).onPressed, isNull, reason: k.name);
-      expect(
-        inKind(
-          k,
-          find.text('Select a branch in the scope bar to make this code.'),
-        ),
-        findsOneWidget,
-      );
     }
     expect(
       tester
@@ -189,23 +178,18 @@ void main() {
     expect(tester.widget<DashTextInput>(place).enabled, isFalse);
 
     await pickBranch(h, SeedIds.heliopolis);
-    for (final k in [QrKind.orgOrder, QrKind.orgBooking]) {
-      expect(_button(tester, generateOf(k)).onPressed, isNull, reason: k.name);
-      expect(
-        inKind(
-          k,
-          find.text('Switch the scope bar to All branches to make this code.'),
-        ),
-        findsOneWidget,
-      );
-    }
+    expect(find.byKey(const ValueKey('qr-pick-branch')), findsNothing);
     expect(
       _button(tester, generateOf(QrKind.branchOrder)).onPressed,
       isNotNull,
     );
     expect(tester.widget<DashTextInput>(place).enabled, isTrue);
-    // The shop's own codes work in any scope.
-    for (final k in [QrKind.orgLinks, QrKind.orgMenuDisplay]) {
+    for (final k in [
+      QrKind.orgLinks,
+      QrKind.orgMenuDisplay,
+      QrKind.orgOrder,
+      QrKind.orgBooking,
+    ]) {
       expect(
         _button(tester, generateOf(k)).onPressed,
         isNotNull,
@@ -623,8 +607,7 @@ void main() {
     final h = await pumpQr(tester);
     await h.tap(generateOf(QrKind.orgOrder));
     await pickBranch(h, SeedIds.zamalek);
-    // The org code goes with All branches; the shop's own codes stay.
-    expect(resultOf(QrKind.orgOrder), findsNothing);
+    expect(resultOf(QrKind.orgOrder), findsOneWidget);
     await h.tap(generateOf(QrKind.orgLinks));
     await h.tap(generateOf(QrKind.branchOrder));
     await h.tap(generateOf(QrKind.branchBooking)); // Zamalek: switched off

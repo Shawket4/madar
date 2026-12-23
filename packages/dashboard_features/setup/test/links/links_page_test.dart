@@ -16,6 +16,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support.dart';
+import '../support.dart' show saveButton;
 import 'support.dart';
 
 const _catering = 'links-item-';
@@ -37,8 +38,7 @@ Future<void> _type(DashHarness h, String key, String text) async {
 }
 
 Future<void> _save(DashHarness h) async {
-  await _show(h, byKey('links-save'));
-  await h.tap(byKey('links-save'));
+  await h.tap(saveButton);
 }
 
 /// Types into the [index]th social field (Instagram, Facebook, TikTok, X…).
@@ -52,17 +52,30 @@ List<Map<String, Object?>> _items(Map<String, Object?> body) =>
     (body['items']! as List).cast<Map<String, Object?>>();
 
 void main() {
-  testWidgets('SET-LNK-001 header, description and Save in the actions', (
+  testWidgets('Save shows once something changed; Discard puts it back', (
     tester,
   ) async {
     final h = await pumpLinks(tester);
-    expect(inLinks(find.text('Links page')), findsOneWidget);
-    expect(inLinks(find.text(h.t('links.editor.desc'))), findsOneWidget);
-    expect(inLinks(byKey('links-save')), findsOneWidget);
-    expect(
-      find.descendant(of: byKey('links-save'), matching: find.text('Save')),
-      findsOneWidget,
-    );
+    expect(saveButton, findsNothing);
+    await h.tap(inKey('links-cover', find.byType(DashSwitch)));
+    expect(saveButton, findsOneWidget);
+    await h.tap(find.widgetWithText(DashButton, 'Discard'));
+    expect(saveButton, findsNothing);
+    expect(h.server.callsTo(LinksRoutes.page, method: 'PUT'), isEmpty);
+  });
+
+  testWidgets("the shop's other pages are under its address, to copy or open", (
+    tester,
+  ) async {
+    final h = await pumpLinks(tester);
+    final clip = FakeClipboard(tester);
+    expect(byKey('address-links'), findsNothing);
+    for (final k in ['menu', 'order', 'rewards', 'book']) {
+      expect(inKey('links-address', byKey('address-$k')), findsOneWidget);
+    }
+    await h.tap(byKey('address-copy-order'));
+    expect(clip.text, 'https://sabah-coffee.madar-pos.cloud/order/');
+    await h.flushTimers();
   });
 
   testWidgets('SET-LNK-002 loading: the bars until the settings arrive', (
@@ -90,7 +103,10 @@ void main() {
         MockResponse.error(500, 'Database is down'),
       );
       final h = await pumpLinks(tester, backend: m);
-      expect(inLinks(find.text(h.t('common.loadFailed'))), findsOneWidget);
+      expect(
+        inLinks(find.text(h.t('links.editor.loadFailed'))),
+        findsOneWidget,
+      );
       expect(gets(h, LinksRoutes.page), 1);
       expect(gets(h, LinksRoutes.public), 0);
       await h.tap(inLinks(find.text('Retry')));
