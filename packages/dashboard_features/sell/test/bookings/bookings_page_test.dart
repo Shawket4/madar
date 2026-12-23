@@ -14,6 +14,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/sell_harness.dart';
 import 'support.dart';
 
 String _name(int customer) => MockSeed.instance.customers[customer].name;
@@ -612,7 +613,7 @@ void main() {
       expect(h.location.queryParameters.containsKey('booking'), isFalse);
       expect(h.location.queryParameters.containsKey('date'), isFalse);
       // The filter went to All.
-      await h.tap(inDialog(find.byKey(const ValueKey('booking-submit'))));
+      await h.tap(dialogButton('Save'));
       final patch = h.server.callsTo('/bookings/{id}', method: 'PATCH').single;
       expect(patch.path, '/bookings/${heliBooking(7)}');
       expect(

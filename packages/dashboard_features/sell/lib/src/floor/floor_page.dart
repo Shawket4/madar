@@ -60,10 +60,8 @@ class FloorPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final branchId = ref.watch(sellBranchIdProvider);
     if (branchId == null) {
-      return _frame(
-        ref.watch(tProvider),
-        child: const SellPickBranch(titleKey: 'floor.pickBranch'),
-      );
+      final t = ref.watch(tProvider);
+      return _frame(t, child: DashPickBranch(title: t('floor.pickBranch')));
     }
     // A branch switch starts the floor afresh (locked, All, nothing picked).
     return _FloorBody(key: ValueKey(branchId), branchId: branchId);

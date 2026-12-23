@@ -320,7 +320,7 @@ class _Overview extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: Space.lg,
       children: [
-        DashLedgerStrip(
+        DashFigures(
           items: [
             DashLedgerItem(
               key: 'orders',

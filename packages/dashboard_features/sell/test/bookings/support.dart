@@ -9,7 +9,6 @@ import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_sell/dashboard_sell.dart';
 import 'package:dashboard_sell/src/area_seed.dart';
 import 'package:dashboard_sell/src/bookings/booking_dialog.dart';
-import 'package:dashboard_sell/src/bookings/booking_settings_dialog.dart';
 import 'package:dashboard_sell/src/bookings/bookings_page.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -73,10 +72,6 @@ Finder pageText(String text) => inPage(find.text(text));
 /// [f] inside the booking dialog.
 Finder inDialog(Finder f) =>
     find.descendant(of: find.byType(BookingDialog), matching: f);
-
-/// [f] inside the settings dialog.
-Finder inSettings(Finder f) =>
-    find.descendant(of: find.byType(BookingSettingsDialog), matching: f);
 
 /// Text widgets containing [s] (rich text included) under [of].
 Finder textIn(Finder of, String s) => find.descendant(

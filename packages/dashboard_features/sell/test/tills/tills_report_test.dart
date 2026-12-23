@@ -218,7 +218,7 @@ void main() {
       fmt.fmtMoney(sum(paid, 'discount_amount')),
     );
     expect(line('till-summary', 'Tax'), fmt.fmtMoney(sum(paid, 'tax_amount')));
-    expect(line('till-summary', 'Order voided'), '${voided.length}');
+    expect(line('till-summary', h.t('orders.voided')), '${voided.length}');
     expect(line('till-payments', 'Tips'), fmt.fmtMoney(2500));
     expect(line('till-payments', 'of which cash'), fmt.fmtMoney(2500));
     expect(
@@ -406,21 +406,22 @@ void main() {
     expect(totals.first.returned, 0);
   });
 
-  testWidgets('SELL-TIL-053 a refused stock read: its own words', (
-    tester,
-  ) async {
-    // Hana (limited) may read tills but not stock.
-    await _report(
-      tester,
-      TillIds.maadiMorning,
-      branchId: SeedIds.maadi,
-      persona: Persona.limited,
-    );
-    expect(
-      _texts(tester, _section('deductions-error')),
-      "Couldn't load the stock used by this till.",
-    );
-  });
+  testWidgets(
+    'SELL-TIL-053 without the stock right the report has no such section '
+    'and asks nothing',
+    (tester) async {
+      // Hana (limited) may read tills but not stock.
+      final h = await _report(
+        tester,
+        TillIds.maadiMorning,
+        branchId: SeedIds.maadi,
+        persona: Persona.limited,
+      );
+      expect(_section('deductions-error'), findsNothing);
+      expect(_section('till-deductions'), findsNothing);
+      expect(h.server.callsTo('/reports/tills/{tillId}/deductions'), isEmpty);
+    },
+  );
 
   testWidgets('SELL-TIL-054/062 Cash movements: note (or the direction), who '
       '· when, signed money', (tester) async {
@@ -589,7 +590,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    for (final header in ['Name', 'Orders', 'Total', 'Tips']) {
+    for (final header in ['Teller', 'Orders', 'Total', 'Tips']) {
       expect(
         find.descendant(
           of: _section('till-by-person'),

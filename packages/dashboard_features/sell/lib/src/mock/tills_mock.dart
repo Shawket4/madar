@@ -67,6 +67,7 @@ import 'package:dashboard_api/dashboard_api.dart'
         TillVerification;
 import 'package:dashboard_api/mock.dart';
 
+import 'shared_mock.dart';
 import '../area_seed.dart' show SellTables;
 import 'orders_mock.dart' show OrderSeedIds, catalogItemName;
 
@@ -1122,6 +1123,7 @@ ShiftSummary _summary(MockDb db, MockRow till) {
 // ── The routes ───────────────────────────────────────────────────────────
 
 void registerTillsMocks(MockServer server, MockDb db) {
+  registerSellSharedMocks(server, db);
   loadTillsScenario(db);
   final tills = db[TillTables.tills];
 
@@ -1512,7 +1514,7 @@ void registerTillsMocks(MockServer server, MockDb db) {
         )
         .firstOrNull;
     if (m == null) req.notFound('Cash movement not found');
-    return m!;
+    return m;
   }
 
   server.on('POST', '/tills/{tillId}/cash-movements/{movementId}/fix', (req) {

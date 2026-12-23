@@ -324,7 +324,7 @@ void main() {
       final s = customersServer();
       grantOnly(s.server, ['loyalty.members.list', 'loyalty.members.delete']);
       final h = await pumpCustomers(tester, server: s.server, db: s.db);
-      await openSheet(h, nadaId);
+      await openCustomer(h, nadaId);
       await h.tap(sheetText('Remove from loyalty programme'));
       await h.tap(button('Remove from programme'));
       await h.expectToast('Removed from the loyalty programme', keep: true);

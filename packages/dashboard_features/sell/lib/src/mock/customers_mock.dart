@@ -30,6 +30,7 @@ import 'package:dashboard_api/dashboard_api.dart';
 import 'package:dashboard_api/mock.dart';
 import 'package:rust_bridge_dashboard/rules.dart' as rules;
 
+import 'shared_mock.dart';
 import '../area_seed.dart';
 import '../shared/phone.dart';
 
@@ -65,6 +66,7 @@ abstract final class CustomerTables {
 const int mockExportsPerMinute = 10;
 
 void registerCustomersMocks(MockServer server, MockDb db) {
+  registerSellSharedMocks(server, db);
   loadCustomersSeed(db);
   final h = _Handlers(db);
 

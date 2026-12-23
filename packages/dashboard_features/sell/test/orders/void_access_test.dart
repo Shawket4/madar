@@ -11,6 +11,7 @@ import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/sell_harness.dart';
 import 'orders_support.dart';
 
 const _overLimit =
@@ -112,7 +113,7 @@ void main() {
       expect(find.text('Void order'), findsOneWidget);
       expect(find.text(_overLimit), findsOneWidget);
       await h.tap(find.text('Void order'));
-      expect(find.byKey(const ValueKey('void-submit')), findsNothing);
+      expect(dialogButton('Void order'), findsNothing);
       await h.tap(find.text('Details'));
       final button = tester.widget<DashButton>(
         find.byKey(const ValueKey('order-sheet-void')),

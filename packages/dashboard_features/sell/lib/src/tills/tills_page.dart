@@ -290,11 +290,8 @@ class _TillsPageState extends ConsumerState<TillsPage> {
     final pre = current?.value;
 
     final myId = pre?.openTill?.id;
-    // Not offered while my till is still being asked for; a failed ask leaves
-    // it to the server.
-    final mayOpen = pre == null
-        ? current?.failedFirst ?? false
-        : !pre.hasOpenTill;
+    // Offered until my till is known; the server refuses a second one.
+    final mayOpen = !(pre?.hasOpenTill ?? false);
     List<DashAct> acts(Till s) {
       final open = s.status.value == 'open';
       final operates = open && s.id == myId && canOperate;
@@ -303,6 +300,7 @@ class _TillsPageState extends ConsumerState<TillsPage> {
           label: t('tills.viewReport'),
           icon: 'receipt-text',
           run: () => _openReport(s.id),
+          onIntent: () => warmTillReport(ref, s.id),
         ),
         if (operates) ...[
           DashAct(
@@ -314,6 +312,7 @@ class _TillsPageState extends ConsumerState<TillsPage> {
             label: t('tills.closeTill'),
             icon: 'lock',
             run: () => showCloseTillDialog(context, till: s),
+            onIntent: () => ref.warm(closePreviewProvider(s.id)),
           ),
         ],
         if (open && canForceClose)

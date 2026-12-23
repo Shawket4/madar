@@ -6,6 +6,7 @@ import 'package:dashboard_sell/src/orders/order_sheet.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/sell_harness.dart';
 import 'orders_support.dart';
 
 final String _offline = OrderSeedIds.showcase('offline');
@@ -15,7 +16,7 @@ Future<void> _openVoid(DashHarness h, String id) async {
   await h.tap(find.text('Void order').last);
 }
 
-Finder get _submit => find.byKey(const ValueKey('void-submit'));
+Finder get _submit => dialogButton('Void order');
 
 bool _enabled(WidgetTester tester) =>
     tester.widget<DashButton>(_submit).onPressed != null;

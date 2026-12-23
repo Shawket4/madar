@@ -365,7 +365,7 @@ void main() {
       final x = pickable(s.db, (c) => c['is_member'] != true);
       final y = pickable(s.db, (c) => c['is_member'] != true, not: x['id']);
       final h = await pumpCustomers(tester, server: s.server, db: s.db);
-      await openSheet(h, x['id']! as String);
+      await openCustomer(h, x['id']! as String);
       await h.tap(sheetText('Merge into…'));
       expect(find.byType(MergeDialog), findsOneWidget);
       expect(
@@ -455,7 +455,7 @@ void main() {
       final x = pickable(s.db, (c) => c['is_member'] != true);
       final y = pickable(s.db, (c) => c['is_member'] != true, not: x['id']);
       final h = await pumpCustomers(tester, server: s.server, db: s.db);
-      await openSheet(h, x['id']! as String);
+      await openCustomer(h, x['id']! as String);
       await h.tap(sheetText('Merge into…'));
       final merge = dialogButton('Merge');
       expect(tester.widget<DashButton>(merge).onPressed, isNull);
@@ -553,7 +553,7 @@ void main() {
       final x = pickable(s.db, (c) => c['is_member'] != true);
       final y = pickable(s.db, (c) => c['is_member'] != true, not: x['id']);
       final h = await pumpCustomers(tester, server: s.server, db: s.db);
-      await openSheet(h, x['id']! as String);
+      await openCustomer(h, x['id']! as String);
       await h.tap(sheetText('Merge into…'));
       await pick(h, y['name']! as String);
       h.server.fail(
@@ -593,7 +593,7 @@ void main() {
       final x = pickable(s.db, (c) => c['is_member'] != true);
       final y = pickable(s.db, (c) => c['is_member'] != true, not: x['id']);
       final h = await pumpCustomers(tester, server: s.server, db: s.db);
-      await openSheet(h, x['id']! as String);
+      await openCustomer(h, x['id']! as String);
       await h.tap(sheetText('Merge into…'));
       await pick(h, y['name']! as String);
       h.server.fail(

@@ -414,7 +414,7 @@ void main() {
       final s = customersServer();
       final id = _memberWithVoid(s.db);
       final h = await pumpCustomers(tester, server: s.server, db: s.db);
-      await openSheet(h, id);
+      await openCustomer(h, id);
       expect(sheetText('Earn reversed (void)'), findsWidgets);
       expect(sheetText('reversed'), findsWidgets);
       expect(inSheet(textHas('−1')), findsWidgets);
@@ -550,7 +550,7 @@ void main() {
       final s = customersServer();
       final (id, _) = _booker(s.db);
       final h = await pumpCustomers(tester, server: s.server, db: s.db);
-      await openSheet(h, id);
+      await openCustomer(h, id);
       final call = h.server.callsTo('/customers/{id}/bookings').single;
       expect(call.path, '/customers/$id/bookings');
       expect(q1(call), {'limit': '26', 'offset': '0'});
@@ -611,7 +611,7 @@ void main() {
       final (id, _) = _booker(s.db);
       final h = await pumpCustomers(tester, server: s.server, db: s.db);
       h.allowUnmatched = true; // the Bookings page's reads are its unit's
-      await openSheet(h, id);
+      await openCustomer(h, id);
       final newest =
           (s.db[SellTables.bookings].where((b) => b['customer_id'] == id)..sort(
                 (a, b) => (b['starts_at']! as String).compareTo(
@@ -652,7 +652,7 @@ void main() {
       final (id, _) = _booker(s.db);
       grantOnly(s.server, ['customers.view']);
       final h = await pumpCustomers(tester, server: s.server, db: s.db);
-      await openSheet(h, id);
+      await openCustomer(h, id);
       final fmt = h.container.read(formatProvider);
       final first = s.db[SellTables.bookings].rows.firstWhere(
         (b) => b['customer_id'] == id,
@@ -845,7 +845,7 @@ void main() {
       final s = customersServer();
       grantOnly(s.server, ['loyalty.members.list']);
       final h = await pumpCustomers(tester, server: s.server, db: s.db);
-      await openSheet(h, nadaId);
+      await openCustomer(h, nadaId);
       expect(sheetText('Nada Kamal'), findsOneWidget);
       expect(sheetText('Member'), findsWidgets);
       expect(sheetText('Loyalty'), findsOneWidget);
@@ -876,7 +876,7 @@ void main() {
         final missing = MockResponse.error(404, 'Member not found');
         s.server.fail('GET', '/loyalty/members/{id}', missing, times: null);
         final h = await pumpCustomers(tester, server: s.server, db: s.db);
-        await openSheet(h, nadaId);
+        await openCustomer(h, nadaId);
         expect(sheetText("Couldn't load this member"), findsOneWidget);
         expect(sheetText(h.refusalWords(missing)), findsOneWidget);
       },
@@ -886,7 +886,7 @@ void main() {
         'closes the customer sheet first', (tester) async {
       final h = await pumpCustomers(tester, persona: Persona.platform);
       h.allowUnmatched = true; // the order sheet's own extra reads
-      await openSheet(h, nadaId, readOnly: true);
+      await openCustomer(h, nadaId);
       expect(sheetText('Nada Kamal'), findsOneWidget);
       expect(sheetText('Details'), findsOneWidget);
       expect(sheetText('Loyalty'), findsOneWidget);

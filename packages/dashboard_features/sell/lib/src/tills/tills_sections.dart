@@ -30,7 +30,7 @@ class TillsFigures extends ConsumerWidget {
     final n = notice.value;
     final bills = n?.openBillsCount ?? 0;
     final old = n?.oldBillsCount ?? 0;
-    return DashLedgerStrip(
+    return DashFigures(
       key: const ValueKey('tills-kpis'),
       items: [
         DashLedgerItem(

@@ -189,7 +189,7 @@ void main() {
         size: size,
         locale: lang,
       );
-      await openSheet(h, id.key);
+      await openCustomer(h, id.key);
       await _scrollTo(h, _sheetScroll, 1);
       await h.shot('customers/sheet-bookings');
     });
@@ -308,7 +308,7 @@ void main() {
         size: size,
         locale: lang,
       );
-      await openSheet(h, nadaId);
+      await openCustomer(h, nadaId);
       await h.shot('customers/sheet-card-only');
       expect(s.db[CustomerTables.ledger].rows, isNotEmpty);
     });

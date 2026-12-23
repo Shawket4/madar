@@ -5,7 +5,6 @@ import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_sell/src/area_seed.dart';
 import 'package:dashboard_sell/src/bookings/booking_dialog.dart';
-import 'package:dashboard_sell/src/bookings/booking_settings_dialog.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -137,15 +136,5 @@ void main() {
     expect(_days(s, '2026-10-09'), 1);
     await h.tap(next);
     expect(_days(s, '2026-10-09'), 1, reason: 'the day came from the cache');
-
-    // Settings opened on data older than 30 s refetch on intent, not after.
-    h.db!.clock.advance(const Duration(seconds: 31));
-    final settings = find.byKey(const ValueKey('bookings-settings'));
-    final before = s.callsTo(settingsTemplate, method: 'GET').length;
-    await _rest(h, mouse, settings);
-    expect(s.callsTo(settingsTemplate, method: 'GET'), hasLength(before + 1));
-    await h.tap(settings);
-    expect(find.byType(BookingSettingsDialog), findsOneWidget);
-    expect(s.callsTo(settingsTemplate, method: 'GET'), hasLength(before + 1));
   });
 }

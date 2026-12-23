@@ -323,10 +323,7 @@ class _BookingsPageState extends ConsumerState<BookingsPage>
     final t = ref.watch(tProvider);
     final branchId = ref.watch(sellBranchIdProvider);
     if (branchId == null) {
-      return _frame(
-        t,
-        child: const SellPickBranch(titleKey: 'bookings.pickBranch'),
-      );
+      return _frame(t, child: DashPickBranch(title: t('bookings.pickBranch')));
     }
     ref.watch(publicBrandProvider);
     final fmt = ref.watch(formatProvider);
@@ -348,7 +345,7 @@ class _BookingsPageState extends ConsumerState<BookingsPage>
     // A day that didn't load has no figures, not zeros.
     final figures = listQ.failedFirst
         ? null
-        : DashLedgerStrip(
+        : DashFigures(
             key: const ValueKey('bookings-figures'),
             items: [
               DashLedgerItem(

@@ -13,6 +13,7 @@ import 'package:dashboard_sell/src/tills/open_till_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/sell_harness.dart';
 import '../orders/orders_support.dart' show dropCaps;
 import 'tills_support.dart';
 
@@ -182,32 +183,38 @@ void main() {
       await h.expectToast("You don't have permission to perform this action.");
     });
 
-    testWidgets('SELL-TIL-028 Delete: confirm "Delete till" → DELETE → toast, '
-        'the row is gone', (tester) async {
-      final h = await pumpTills(tester, branchId: SeedIds.newCairo);
-      final empty = TillIds.emptyTill;
-      await openRowMenu(h, empty);
-      await pickMenu(h, 'Delete');
-      final dialog = find.byType(DashConfirmDialog);
-      expect(
-        find.descendant(of: dialog, matching: find.text('Delete till')),
-        findsOneWidget,
-      );
-      final opened = h.container
-          .read(formatProvider)
-          .fmtDateTime(h.db!['tills'].get(empty)['opened_at']);
-      expect(
-        find.descendant(of: dialog, matching: find.text('Delete "$opened"?')),
-        findsOneWidget,
-      );
-      await confirm(h, 'Delete');
-      expect(
-        h.server.callsTo('/tills/{tillId}', method: 'DELETE').single.path,
-        '/tills/$empty',
-      );
-      await h.expectToast('Till deleted');
-      expect(find.byKey(ValueKey('till-badges-$empty')), findsNothing);
-    });
+    testWidgets(
+      'SELL-TIL-028 Delete: the question names whose → DELETE → toast, '
+      'the row is gone',
+      (tester) async {
+        final h = await pumpTills(tester, branchId: SeedIds.newCairo);
+        final empty = TillIds.emptyTill;
+        await openRowMenu(h, empty);
+        await pickMenu(h, 'Delete');
+        final dialog = find.byType(DashConfirmDialog);
+        expect(
+          find.descendant(
+            of: dialog,
+            matching: find.text('Delete the till of Ali Hassan?'),
+          ),
+          findsOneWidget,
+        );
+        final opened = h.container
+            .read(formatProvider)
+            .fmtDateTime(h.db!['tills'].get(empty)['opened_at']);
+        expect(
+          find.descendant(of: dialog, matching: find.text('Delete "$opened"?')),
+          findsOneWidget,
+        );
+        await confirm(h, 'Delete');
+        expect(
+          h.server.callsTo('/tills/{tillId}', method: 'DELETE').single.path,
+          '/tills/$empty',
+        );
+        await h.expectToast('Till deleted');
+        expect(find.byKey(ValueKey('till-badges-$empty')), findsNothing);
+      },
+    );
 
     testWidgets('SELL-TIL-028 Delete refused (a till with sales): the '
         'server sentence', (tester) async {
@@ -684,7 +691,12 @@ void main() {
         ),
         findsOneWidget,
       );
-      final select = tester.widget<DashSelectField<String>>(field);
+      final select = tester.widget<DashSelectField<String>>(
+        find.descendant(
+          of: field,
+          matching: find.byType(DashSelectField<String>),
+        ),
+      );
       expect(select.value, '');
       expect(select.options.first.label, 'Not named');
       expect([
@@ -783,7 +795,10 @@ void main() {
       await h.tap(inSurface(find.text('Cash out')));
       await h.tap(find.byKey(const ValueKey('payout-type:stock_purchase')));
       final select = tester.widget<DashSelectField<String>>(
-        find.byKey(const ValueKey('payout-item')),
+        find.descendant(
+          of: find.byKey(const ValueKey('payout-item')),
+          matching: find.byType(DashSelectField<String>),
+        ),
       );
       expect(
         [for (final o in select.options) o.label],
@@ -897,7 +912,7 @@ void main() {
         findsOneWidget,
       );
       // No count: the cash error, no request.
-      await h.tap(find.byKey(const ValueKey('close-till-submit')));
+      await h.tap(dialogButton(h.t('tills.closeTill')));
       expect(inSurface(find.text('Enter the counted cash.')), findsOneWidget);
       expect(
         h.server.callsTo('/tills/{tillId}/close', method: 'POST'),
@@ -948,7 +963,7 @@ void main() {
         find.byKey(const ValueKey('close-note')),
         ' Counted twice ',
       );
-      await h.tap(find.byKey(const ValueKey('close-till-submit')));
+      await h.tap(dialogButton(h.t('tills.closeTill')));
       expect(
         inSurface(find.text('Add the amount and a note for the difference.')),
         findsOneWidget,
@@ -961,7 +976,7 @@ void main() {
         find.byKey(ValueKey('reconcile-note-$method')),
         'One slip missing',
       );
-      await h.tap(find.byKey(const ValueKey('close-till-submit')));
+      await h.tap(dialogButton(h.t('tills.closeTill')));
       final post = h.server
           .callsTo('/tills/{tillId}/close', method: 'POST')
           .single;
@@ -999,7 +1014,7 @@ void main() {
       await openRowMenu(h, TillIds.helioMorning);
       await pickMenu(h, 'Close till');
       await h.enterText(find.byKey(const ValueKey('closing-cash')), '0');
-      await h.tap(find.byKey(const ValueKey('close-till-submit')));
+      await h.tap(dialogButton(h.t('tills.closeTill')));
       final body =
           h.server.callsTo('/tills/{tillId}/close', method: 'POST').single.body!
               as Map<String, Object?>;
@@ -1017,7 +1032,7 @@ void main() {
       await openRowMenu(h, TillIds.helioMorning);
       await pickMenu(h, 'Close till');
       await h.enterText(find.byKey(const ValueKey('closing-cash')), '1000');
-      await h.tap(find.byKey(const ValueKey('close-till-submit')));
+      await h.tap(dialogButton(h.t('tills.closeTill')));
       await h.expectToast('Till closed', keep: true);
       final warning = find.byType(LastTillWarningDialog);
       expect(warning, findsOneWidget);
@@ -1093,8 +1108,8 @@ void main() {
   });
 
   testWidgets('SELL-TIL-030 limited persona with an open till here: no Open '
-      'till; the bills notice is refused (no tickets.read), so its KPIs read '
-      'zero and no line shows', (tester) async {
+      'till; the bills notice is refused (no tickets.read), so no figure and no '
+      'line shows: not known is not zero', (tester) async {
     final h = await pumpTills(
       tester,
       persona: Persona.limited,
@@ -1103,7 +1118,7 @@ void main() {
     expect(inPage(find.text('Open till')), findsNothing);
     expect(h.server.callsTo(tillsNotice).single.status, 403);
     expect(find.byKey(const ValueKey('open-bills-notice')), findsNothing);
-    expect(find.byKey(const ValueKey('tills-kpis')), findsOneWidget);
+    expect(find.byKey(const ValueKey('tills-kpis')), findsNothing);
   });
 
   testWidgets('SELL-ALL-002 dawamOnly: the module gate, no tills read', (

@@ -737,7 +737,7 @@ void main() {
       final offline = OrderSeedIds.showcase('offline');
       await h.tap(find.byKey(ValueKey('order-actions-$offline')));
       await h.tap(find.text('Void order'));
-      expect(find.byKey(const ValueKey('void-submit')), findsOneWidget);
+      expect(dialogButton('Void order'), findsOneWidget);
       expect(
         find.byType(OrderSheet),
         findsNothing,

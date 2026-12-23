@@ -8,6 +8,7 @@ import 'package:dashboard_sell/src/tills/till_report_sheet.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/sell_harness.dart';
 import 'tills_support.dart';
 
 const _modes = [('en', false), ('ar', true)];
@@ -235,7 +236,7 @@ void main() {
       );
       await openRowMenu(h, TillIds.helioMorning);
       await pickMenu(h, h.t('tills.closeTill'));
-      await h.tap(find.byKey(const ValueKey('close-till-submit')));
+      await h.tap(dialogButton(h.t('tills.closeTill')));
       final rows = find.byWidgetPredicate(
         (w) =>
             w.key is ValueKey<String> &&
@@ -259,7 +260,7 @@ void main() {
           ),
         );
       }
-      await h.tap(find.byKey(const ValueKey('close-till-submit')));
+      await h.tap(dialogButton(h.t('tills.closeTill')));
       await h.shot('tills/last-till-warning');
       await h.flushTimers();
     });

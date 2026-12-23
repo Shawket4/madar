@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';
+import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_sell/dashboard_sell.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -41,4 +42,11 @@ Future<DashHarness> pumpSell(
   server: server,
   db: db,
   prefs: {if (branchId != null) ...branchPrefs(branchId), ...?prefs},
+);
+
+/// The button [label] of the dialog on top (its foot: Cancel, then the main
+/// one).
+Finder dialogButton(String label) => find.descendant(
+  of: find.byType(DashDialog).last,
+  matching: find.byWidgetPredicate((w) => w is DashButton && w.label == label),
 );

@@ -356,7 +356,7 @@ class _AllOrdersState extends ConsumerState<AllOrders>
       () => ordersDeliveryProvider(scope.deliveryRange),
     );
 
-    final kpis = DashLedgerStrip(
+    final kpis = DashFigures(
       items: [
         DashLedgerItem(
           key: 'revenue',

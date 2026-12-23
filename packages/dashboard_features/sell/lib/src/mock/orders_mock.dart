@@ -32,6 +32,7 @@ library;
 import 'package:dashboard_api/dashboard_api.dart';
 import 'package:dashboard_api/mock.dart';
 
+import 'shared_mock.dart';
 import '../area_seed.dart';
 import 'customers_mock.dart' show CustomerTables, mockExportsPerMinute;
 
@@ -90,6 +91,7 @@ abstract final class OrderSeedIds {
 }
 
 void registerOrdersMocks(MockServer server, MockDb db) {
+  registerSellSharedMocks(server, db);
   loadOrdersSeed(db);
   final h = _Handlers(db);
   server
