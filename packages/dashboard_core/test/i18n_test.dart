@@ -238,6 +238,17 @@ void main() {
       );
     });
 
+    test('an Arabic text short of a plural form stays Arabic', () {
+      for (final n in [2, 3, 11, 26, 100]) {
+        final said = strings.translate(
+          'ar',
+          'modeling.bases.deleteReach',
+          count: n,
+        );
+        expect(said, contains('حجم'), reason: '$n: $said');
+      }
+    });
+
     test('Arabic plurals of real keys answer in Arabic at every category', () {
       final s = _synced();
       final ar = _asset('ar');

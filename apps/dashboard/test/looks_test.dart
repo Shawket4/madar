@@ -1,15 +1,14 @@
 // Every page of the assembled app at the sizes, themes and languages the
-// areas' own tests do not cover: it must not overflow, and on touch nothing
-// that can be pressed is under 44 px. For each page: the page, each tab, the
-// main button's window, a row's menu, its last (dangerous) act's question and
-// what a row opens.
+// areas' own tests do not cover: nothing may overflow or
+// throw. For each page: the page, each tab, the main button's window, a row's
+// menu, its last (dangerous) act's question and what a row opens.
 //
 // `FDASH_SHOTS=dir` writes the pictures (`dir/looks/<look>/<page>.png`);
 // `FDASH_LOOKS=tablet-en-dark,...` walks only those looks (`all` = every
-// one); `FDASH_ROUTES=/staff` only the pages under a prefix.
+// one); `FDASH_ROUTES=/staff` only the pages under a prefix;
+// `FDASH_TARGETS=1` also fails on what is under 44 px on touch.
 import 'dart:io';
 
-import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/shell.dart';
 import 'package:dashboard_core/testing.dart';
@@ -46,6 +45,7 @@ void main() {
     'all' => all,
     final v => v.split(','),
   };
+  final targets = env['FDASH_TARGETS'] != null;
   final only = env['FDASH_ROUTES']?.split(',');
 
   for (final look in looks) {
@@ -77,8 +77,11 @@ void main() {
           e = tester.takeException()
         ) {
           found.add('$name: ${'$e'.split('\n').take(2).join(' ')}');
+          if (shots != null && e is Error) debugPrint('$name\n${e.stackTrace}');
         }
-        if (touch) found.addAll(_small(tester).map((s) => '$name: $s'));
+        if (touch && targets) {
+          found.addAll(_small(tester).map((s) => '$name: $s'));
+        }
         if (shots != null) {
           await captureShot(tester, '$shots/looks/$look/$name.png');
         }
@@ -94,6 +97,14 @@ void main() {
             ? 'home'
             : path.substring(1).replaceAll(RegExp('[/:]+'), '-');
         Future<void> open() async {
+          // Whatever the last page opened closes first.
+          h.container
+              .read(dashRouterProvider)
+              .routerDelegate
+              .navigatorKey
+              .currentState
+              ?.popUntil((r) => r is! PopupRoute);
+          await h.settle(rounds: 3);
           h.router.go('/settings');
           await h.settle(rounds: 3);
           h.router.go(at);

@@ -1753,7 +1753,7 @@ class _HeaderCell<T> extends StatelessWidget {
                 Flexible(
                   child: MadarClippedText(
                     label,
-                    maxLines: 1,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: DashType.tableHeader.copyWith(color: fg),
                   ),

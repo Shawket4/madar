@@ -449,21 +449,25 @@ class _Rules {
         suffix: t('tillRules.hours'),
         enabled: canEditBranches,
       );
-      final row = DashBreakpoints.isPhone(context)
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: Space.md,
-              children: [name, float, old],
-            )
-          : Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: Space.md,
-              children: [
-                Expanded(child: name),
-                SizedBox(width: _drawerFieldWidth, child: float),
-                SizedBox(width: _drawerFieldWidth, child: old),
-              ],
-            );
+      // Three across where the card has room for them; a settings pane beside
+      // its rail on a tablet does not.
+      final row = LayoutBuilder(
+        builder: (context, box) => box.maxWidth < _drawerFieldWidth * 3
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: Space.md,
+                children: [name, float, old],
+              )
+            : Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: Space.md,
+                children: [
+                  Expanded(child: name),
+                  SizedBox(width: _drawerFieldWidth, child: float),
+                  SizedBox(width: _drawerFieldWidth, child: old),
+                ],
+              ),
+      );
       return Semantics(
         container: true,
         explicitChildNodes: true,

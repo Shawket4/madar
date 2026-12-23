@@ -48,6 +48,15 @@ void main() {
     });
   }
 
+  testWidgets("a settings pane's buttons sit beside a long description", (
+    tester,
+  ) async {
+    final h = await pumpShell(tester, path: '/settings/attendance');
+    final title = tester.getRect(find.text(h.t('staff.rules')).last);
+    final refresh = tester.getRect(labelled(h.t('common.refresh')).last);
+    expect(refresh.top, lessThan(title.bottom + 1));
+  });
+
   testWidgets('no words left out: every whoKey is in both languages', (
     tester,
   ) async {
