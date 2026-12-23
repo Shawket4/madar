@@ -10,7 +10,6 @@ import 'package:design_system/design_system.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../shared/payment_words.dart';
 import '../customers/customers_list.dart' show runExcelExport;
 import 'export_data.dart';
 import 'orders_providers.dart';
@@ -170,6 +169,7 @@ class _OrdersExportSheetState extends ConsumerState<OrdersExportSheet> {
       from: m.from,
       to: m.to,
       now: ref.watch(clockProvider)(),
+      fmt: ref.watch(formatProvider),
     );
     final kit = context.dashStrings;
     final format = ref.watch(exportFormatProvider);
@@ -314,7 +314,7 @@ class _OrdersExportSheetState extends ConsumerState<OrdersExportSheet> {
                   child: _SummaryItem(
                     label: t('common.date'),
                     value: m.from != null && m.to != null
-                        ? '${MadarFormat.isolate(fmt.fmtDate(m.from))} → '
+                        ? '${MadarFormat.isolate(fmt.fmtDate(m.from))} ${fmt.arrow} '
                               '${MadarFormat.isolate(fmt.fmtDate(m.to))}'
                         : t('orders.allTime'),
                   ),
@@ -460,7 +460,8 @@ class _OrdersExportSheetState extends ConsumerState<OrdersExportSheet> {
                     dashExportFormatName(kit, format).$2,
                   ),
               loading: _busy,
-              onPressed: _grains.isEmpty || branchId == null
+              // All branches: the press says to pick one.
+              onPressed: _grains.isEmpty
                   ? null
                   : () => _export(branchName, defaultName),
             ),

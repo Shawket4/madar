@@ -29,7 +29,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../shared/payment_words.dart';
 import 'payout_fix_dialog.dart';
 import 'till_badges.dart';
 import 'tills_data.dart';

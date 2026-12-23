@@ -3,6 +3,8 @@
 /// is still being made at a branch right now. One page, two tabs, one title.
 library;
 
+import 'dart:math' as math;
+
 import 'package:dashboard_api/dashboard_api.dart'
     show Order, OrderFull, PaginatedOrders;
 import 'package:dashboard_core/dashboard_core.dart';
@@ -15,7 +17,6 @@ import 'package:go_router/go_router.dart';
 import '../order_flow/order_flow_providers.dart';
 import '../order_flow/orders_in_progress.dart';
 import '../shared/customer_link.dart';
-import '../shared/payment_words.dart';
 import 'export_data.dart';
 import 'export_sheet.dart';
 import 'order_lines.dart';
@@ -432,6 +433,7 @@ class _AllOrdersState extends ConsumerState<AllOrders>
         t,
         fmt,
         c,
+        rows: data?.data ?? const [],
         // A counter has no waiters: no column of dashes pushing the total
         // off the page.
         waited:
@@ -647,11 +649,38 @@ class _AllOrdersState extends ConsumerState<AllOrders>
   Widget _sized(bool phone, Widget child) =>
       SizedBox(width: phone ? double.infinity : Space.xxl * 6, child: child);
 
+  /// The room the page's longest number needs: its last digits are the only
+  /// ones that tell two orders of a day apart, so it is never cut.
+  double _refWidth(List<Order> rows) {
+    final longest = rows
+        .map(
+          (o) => orderDisplayRef(
+            orderRef: o.orderRef,
+            displayNumber: o.displayNumber,
+            orderNumber: o.orderNumber,
+          ),
+        )
+        .fold('', (a, b) => b.length > a.length ? b : a);
+    final painter = TextPainter(
+      text: TextSpan(
+        text: longest,
+        // The page's own letter spacing counts too.
+        style: DefaultTextStyle.of(context).style.merge(DashType.monoMedium),
+      ),
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    final width = painter.width.ceilToDouble() + Space.md * 2 + Space.sm;
+    painter.dispose();
+    return math.max(width, Space.xxl * 5 + Space.xs);
+  }
+
   List<DashColumn<Order>> _columns(
     Translator t,
     DashFormat fmt,
     MadarColors c, {
     required bool waited,
+    required List<Order> rows,
   }) {
     String payments(Order o) => o.paymentLegs.length <= 1
         ? orTranslated(t, 'payments.${o.paymentMethod}', o.paymentMethod)
@@ -695,7 +724,7 @@ class _AllOrdersState extends ConsumerState<AllOrders>
               ),
           ],
         ),
-        minWidth: Space.xxl * 5 + Space.xs,
+        minWidth: _refWidth(rows),
       ),
       DashColumn<Order>(
         id: 'date',
@@ -720,7 +749,7 @@ class _AllOrdersState extends ConsumerState<AllOrders>
             : CustomerLink(name: o.customerName!, customerId: o.customerId),
         // The floors fit every column at 1440 (the web's content-sized
         // table); a longer name is cut and reads whole on a hold.
-        minWidth: Space.xxl * 2.5,
+        minWidth: Space.xxl * 2.25,
         flex: 3,
       ),
       DashColumn<Order>(

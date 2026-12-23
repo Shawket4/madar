@@ -427,7 +427,7 @@ class HistoryTab extends ConsumerWidget {
               variant: DashListRowVariant.nav,
               title: p.name,
               meta:
-                  '${f.fmtDate(p.startDate)} → ${f.fmtDate(p.endDate)}'
+                  '${f.fmtDate(p.startDate)} ${f.arrow} ${f.fmtDate(p.endDate)}'
                   '${unsettled ? ' · ${t('dawam.notFullyPaid')}' : ''}',
               trailing: Wrap(
                 spacing: Space.sm,

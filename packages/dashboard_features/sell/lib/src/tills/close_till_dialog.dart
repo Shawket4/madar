@@ -18,7 +18,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rust_bridge_dashboard/rules.dart' as rules;
 
-import '../shared/payment_words.dart';
 import 'open_till_dialog.dart' show parseAmount;
 import 'tills_data.dart';
 import '../shared/error_text.dart';

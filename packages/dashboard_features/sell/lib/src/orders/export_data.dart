@@ -122,18 +122,19 @@ String _slugify(String s) => s
 String branchSlug(String branchName) =>
     branchName.isEmpty ? 'branch' : _slugify(branchName);
 
-/// `buildFilename`: `<preset>-<branch>-<from>_to_<to>` (the instants' first
-/// ten characters) or today's ISO date without a range.
+/// `<preset>-<branch>-<from>_to_<to>`, the days as the page shows them (the
+/// scope's zone, not the instants' UTC ones), or today without a range.
 String exportFilename({
   required String presetId,
   required String branchSlug,
   required String? from,
   required String? to,
   required DateTime now,
+  required DashFormat fmt,
 }) {
   final range = from != null && to != null
-      ? '${from.substring(0, 10)}_to_${to.substring(0, 10)}'
-      : isoString(now).substring(0, 10);
+      ? '${fmt.isoDay(from)}_to_${fmt.isoDay(to)}'
+      : fmt.isoDay(now);
   return '${_slugify(presetId)}-$branchSlug-$range';
 }
 
@@ -148,7 +149,7 @@ String exportMeta({
 }) {
   final parts = <String>['${t('orders.branch')}: $branchName'];
   if (f.from != null && f.to != null) {
-    parts.add('${fmt.fmtDate(f.from)} → ${fmt.fmtDate(f.to)}');
+    parts.add('${fmt.fmtDate(f.from)} ${fmt.arrow} ${fmt.fmtDate(f.to)}');
   } else {
     parts.add(t('orders.allTime'));
   }

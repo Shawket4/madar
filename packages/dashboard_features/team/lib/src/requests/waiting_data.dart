@@ -197,7 +197,7 @@ String describeWindow(StaffRequest r, Translator t, DashFormat f) {
       return t('staff.windowHalfDay', args: {'date': f.fmtDate(r.onDate)});
     default:
       return r.endDate != null && r.endDate != r.onDate
-          ? '${f.fmtDate(r.onDate)} → ${f.fmtDate(r.endDate)}'
+          ? '${f.fmtDate(r.onDate)} ${f.arrow} ${f.fmtDate(r.endDate)}'
           : f.fmtDate(r.onDate);
   }
 }

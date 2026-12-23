@@ -286,6 +286,15 @@ void main() {
     );
   });
 
+  testWidgets('Arabic: opened to closed points the way it reads', (
+    tester,
+  ) async {
+    await pumpTills(tester, locale: 'ar');
+    final text = textsOf(tester, tillsTable);
+    expect(text, contains(' ← '));
+    expect(text, isNot(contains(' → ')));
+  });
+
   testWidgets('SELL-TIL-014/016/017/021 columns: teller with opened → closed, '
       'device code + label, status pill, opening and discrepancy', (
     tester,

@@ -338,6 +338,10 @@ void main() {
       );
       expect(bars, findsNWidgets(4));
       expect(rowsOf(tester, bars), 4);
+      // Each channel by its name, never its code.
+      expect(homeText('Umbrella delivery'), findsOneWidget);
+      expect(homeText('umbrella'), findsNothing);
+      expect(homeText('pickup'), findsNothing);
       await resize(h, 700);
       expect(rowsOf(tester, bars), 2);
       await resize(h, 1440);

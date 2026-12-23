@@ -8,6 +8,7 @@ import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_sell/src/customers/customer_page.dart';
 import 'package:dashboard_sell/src/orders/order_sheet.dart';
 import 'package:dashboard_sell/src/orders/orders_page.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -1074,6 +1075,33 @@ void main() {
       reason: 'served from the cache',
     );
     expect(inTable(find.byType(DashSkeleton)), findsNothing);
+  });
+
+  testWidgets('an order number is never cut: its last digits tell it apart', (
+    tester,
+  ) async {
+    final s = ordersServer();
+    for (final (i, o) in s.db['orders'].rows.indexed) {
+      o['order_ref'] = 'MAADIB-261222-53099A-${i.toString().padLeft(3, '0')}';
+    }
+    for (final locale in ['en', 'ar']) {
+      await pumpOrders(tester, server: s.server, db: s.db, locale: locale);
+      final refs = find.textContaining('MAADIB-261222-53099A-');
+      expect(refs, findsWidgets);
+      for (final e in refs.evaluate()) {
+        final p =
+            find
+                    .descendant(
+                      of: find.byWidget(e.widget),
+                      matching: find.byType(RichText),
+                    )
+                    .evaluate()
+                    .first
+                    .renderObject!
+                as RenderParagraph;
+        expect(p.didExceedMaxLines, isFalse);
+      }
+    }
   });
 }
 

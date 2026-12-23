@@ -77,7 +77,7 @@ ExcelConfig payListsConfig({
     logoUrl: logoUrl,
     meta: period == null
         ? ''
-        : '${f.fmtDate(period.startDate)} → ${f.fmtDate(period.endDate)}',
+        : '${f.fmtDate(period.startDate)} ${f.arrow} ${f.fmtDate(period.endDate)}',
     sheets: [
       sheet(t('dawam.pay_bank'), t('dawam.bankList'), 'bank', t('dawam.iban')),
       sheet(

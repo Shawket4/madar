@@ -47,7 +47,7 @@ class _SalesOverviewTabState extends ConsumerState<SalesOverviewTab> {
 
   @override
   Widget build(BuildContext context) {
-    final t = ref.watch(tProvider);
+    final t = ref.watch(paymentTProvider);
     final f = ref.watch(formatProvider);
     final lang = ref.watch(localeProvider);
     final c = context.madarColors;

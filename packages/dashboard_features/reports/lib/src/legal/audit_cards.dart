@@ -301,8 +301,7 @@ String? amountChangeText(DashFormat f, DeductionOverrideEvent e) {
   final before = e.amountBeforePiastres;
   final after = e.amountAfterPiastres;
   if (before == null || after == null) return null;
-  final arrow = f.isArabic ? '←' : '→';
-  return '${f.fmtMoney(before)} $arrow ${f.fmtMoney(after)}';
+  return '${f.fmtMoney(before)} ${f.arrow} ${f.fmtMoney(after)}';
 }
 
 /// Every waive, undo and override, newest first, with who, when and why

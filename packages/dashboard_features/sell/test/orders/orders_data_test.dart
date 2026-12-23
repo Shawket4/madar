@@ -1,6 +1,7 @@
 // The Orders unit's pure rules against hand-computed answers (the web's
 // `reward-lines.test.ts`, `staff-drink-lines.test.ts`, `order-lines.ts`,
 // `discount-attribution.ts`, `export/build-filename.ts`, `columns.test.ts`).
+import 'package:dashboard_core/dashboard_core.dart' show DashFormat;
 import 'package:dashboard_api/dashboard_api.dart';
 import 'package:dashboard_sell/src/orders/export_data.dart';
 import 'package:dashboard_sell/src/orders/order_lines.dart';
@@ -209,16 +210,18 @@ void main() {
     expect(snap.costWith({'milk': 10}), 2.5);
   });
 
-  test('SELL-ORD-075 the default file name', () {
+  test('SELL-ORD-075 the default file name: the days the page shows', () {
+    const fmt = DashFormat(lang: 'en', timezone: 'Africa/Cairo');
     expect(
       exportFilename(
         presetId: 'accountant_daily',
         branchSlug: branchSlug('New Cairo'),
         from: '2026-10-07T21:00:00.000Z',
-        to: '2026-10-08T21:00:00.000Z',
+        to: '2026-10-09T20:59:59.999Z',
         now: DateTime.utc(2026, 10, 8, 7),
+        fmt: fmt,
       ),
-      'accountant-daily-new-cairo-2026-10-07_to_2026-10-08',
+      'accountant-daily-new-cairo-2026-10-08_to_2026-10-09',
     );
     expect(branchSlug(''), 'branch');
     expect(
@@ -228,6 +231,7 @@ void main() {
         from: null,
         to: null,
         now: DateTime.utc(2026, 10, 8, 7),
+        fmt: fmt,
       ),
       'custom-branch-2026-10-08',
     );

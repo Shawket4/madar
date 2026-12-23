@@ -344,15 +344,29 @@ Color homeChartColor(MadarColors c, int i) {
 }
 
 /// `PAYMENT_COLORS[method] ?? chartColor(i)`: cash green, card blue, wallet
-/// violet, mixed amber, the two Talabat oranges; any other method by its
-/// position.
-Color homePaymentColor(MadarColors c, String method, int index) =>
-    switch (method) {
-      'cash' => c.success,
-      'card' => c.info,
-      'digital_wallet' => Color.lerp(c.info, c.danger, 0.5)!,
-      'mixed' => c.warning,
-      'talabat_online' => Color.lerp(c.warning, c.danger, 0.45)!,
-      'talabat_cash' => Color.lerp(c.warning, c.danger, 0.2)!,
-      _ => homeChartColor(c, index),
-    };
+/// violet, mixed amber, the two Talabat oranges; null for a method of the
+/// shop's own.
+Color? _knownPaymentColor(MadarColors c, String method) => switch (method) {
+  'cash' => c.success,
+  'card' => c.info,
+  'digital_wallet' => Color.lerp(c.info, c.danger, 0.5)!,
+  'mixed' => c.warning,
+  'talabat_online' => Color.lerp(c.warning, c.danger, 0.45)!,
+  'talabat_cash' => Color.lerp(c.warning, c.danger, 0.2)!,
+  _ => null,
+};
+
+/// One colour per method, in order: a method of the shop's own takes the
+/// first chart colour no other slice has.
+List<Color> homePaymentColors(MadarColors c, List<String> methods) {
+  final known = [for (final m in methods) _knownPaymentColor(c, m)];
+  final free = [
+    for (final p in homeChartPalette(c))
+      if (!known.contains(p)) p,
+  ];
+  var next = 0;
+  return [
+    for (final k in known)
+      k ?? (free.isEmpty ? c.brand : free[next++ % free.length]),
+  ];
+}
