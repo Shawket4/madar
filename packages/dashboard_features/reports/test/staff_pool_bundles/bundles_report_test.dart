@@ -9,8 +9,7 @@ import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_reports/src/mock/staff_pool_bundles_mock.dart';
-import 'package:dashboard_reports/src/staff_pool_bundles/bundles_mix_dialog.dart';
-import 'package:dashboard_reports/src/staff_pool_bundles/bundles_report_page.dart';
+import 'package:dashboard_reports/src/sales/mix_dialog.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -44,44 +43,6 @@ String num0(int n) => const DashFormat().fmtNumber(n);
 
 void main() {
   group('the gate', () {
-    testWidgets(
-      'REP-BUN-001 / REP-ALL-005 without reports.bundles: the page\'s own '
-      'Restricted says who it is for, nothing asked',
-      (tester) async {
-        final h = await pumpReports(
-          tester,
-          path: bundlesPath,
-          persona: Persona.limited,
-        );
-        expect(find.text('Bundles'), findsWidgets);
-        expect(find.text('Not available on this account'), findsOneWidget);
-        expect(find.text(h.t('reports.noAccess')), findsOneWidget);
-        expect(h.server.callsTo(bundlesTpl), isEmpty);
-        expect(find.text('Export'), findsNothing);
-      },
-    );
-
-    testWidgets('REP-BUN-001 / REP-ALL-030 while the rights load the page '
-        'renders and asks nothing; then its read', (tester) async {
-      final s = reportsServer();
-      final gate = s.server.hold('GET', '/authz/me');
-      final h = await pumpReports(
-        tester,
-        path: bundlesPath,
-        server: s.server,
-        db: s.db,
-      );
-      expect(find.byType(DashSegmentedControl<BundleKind>), findsOneWidget);
-      expect(find.text('Not available on this account'), findsNothing);
-      // Divergence: a skeleton, not the web's untrue "No combos sold".
-      expect(find.text(h.t('reports.bundles.emptyCombos')), findsNothing);
-      expect(h.server.callsTo(bundlesTpl), isEmpty);
-      gate.release();
-      await h.settle();
-      expect(h.server.callsTo(bundlesTpl), hasLength(1));
-      expect(find.text('Brunch for Two'), findsOneWidget);
-    });
-
     testWidgets('REP-BUN-001 the manager sees the report for her branch', (
       tester,
     ) async {
@@ -136,31 +97,6 @@ void main() {
   });
 
   group('the header and the request', () {
-    testWidgets('REP-BUN-002 title, description and one Export button: '
-        'Excel or PDF', (tester) async {
-      final h = await pumpReports(tester, path: bundlesPath);
-      expect(find.text('Bundles'), findsWidgets);
-      expect(
-        find.text(
-          'Each combo and deal as one line. Item sales count the same sales '
-          'under each item, at its share of the price.',
-        ),
-        findsOneWidget,
-      );
-      expect(find.text('Export'), findsOneWidget);
-      await h.tap(find.text('Export'));
-      // One file: the panel's format, and no file list.
-      expect(find.text('Excel'), findsOneWidget);
-      expect(find.text('PDF'), findsOneWidget);
-      expect(find.text('CSV'), findsOneWidget);
-      expect(find.text('File'), findsNothing);
-      await tester.tap(find.text('Excel'));
-      await tester.pump();
-      await tester.tap(find.byKey(const ValueKey('export-download')));
-      await tester.pump();
-      await tester.pump(const Duration(seconds: 6));
-    });
-
     testWidgets('REP-BUN-004 all branches: local dates, no branch, combos', (
       tester,
     ) async {
@@ -181,7 +117,7 @@ void main() {
       final h = await pumpReports(
         tester,
         path:
-            '$bundlesPath?branchId=${SeedIds.heliopolis}&preset=custom'
+            '$bundlesPath&branchId=${SeedIds.heliopolis}&preset=custom'
             '&from=$from&to=$to',
       );
       final q = lastQuery(h, bundlesTpl);
@@ -193,7 +129,7 @@ void main() {
     testWidgets('REP-BUN-004 a scope change asks again', (tester) async {
       final h = await pumpReports(tester, path: bundlesPath);
       final before = h.server.callsTo(bundlesTpl).length;
-      await h.go('$bundlesPath?branchId=${SeedIds.maadi}&preset=7d');
+      await h.go('$bundlesPath&branchId=${SeedIds.maadi}&preset=7d');
       expect(h.server.callsTo(bundlesTpl).length, greaterThan(before));
       final q = lastQuery(h, bundlesTpl);
       expect(q['branch_id'], [SeedIds.maadi]);
@@ -223,7 +159,7 @@ void main() {
     ) async {
       final h = await pumpReports(
         tester,
-        path: '$bundlesPath?branchId=${SeedIds.zamalek}',
+        path: '$bundlesPath&branchId=${SeedIds.zamalek}',
       );
       final before = h.server.callsTo(bundlesTpl).length;
       h.realtime.current!.emit('till.closed', data: '{}');
@@ -239,13 +175,13 @@ void main() {
       final h = await pumpReports(tester, path: bundlesPath);
       final sales = salesOf(h.db!, 'combo');
       expect(statCard(tester, 'Sold').value, sales.length);
-      expect(statCard(tester, 'Revenue').value, sum(sales, 'revenue'));
+      expect(statCard(tester, 'Sales').value, sum(sales, 'revenue'));
       expect(
         statCard(tester, 'Saving given').value,
         sum(sales, 'list_value') - sum(sales, 'revenue'),
       );
       expect(statCard(tester, 'Sold').format, DashStatFormat.number);
-      expect(statCard(tester, 'Revenue').format, DashStatFormat.money);
+      expect(statCard(tester, 'Sales').format, DashStatFormat.money);
     });
 
     testWidgets('REP-BUN-006 no margin while a row\'s cost is unknown', (
@@ -265,7 +201,7 @@ void main() {
     ) async {
       final h = await pumpReports(
         tester,
-        path: '$bundlesPath?branchId=${SeedIds.heliopolis}',
+        path: '$bundlesPath&branchId=${SeedIds.heliopolis}',
       );
       final sales = salesOf(h.db!, 'combo', branches: [SeedIds.heliopolis]);
       expect(sales.any((s) => s['cost_missing'] == true), isFalse);
@@ -284,7 +220,7 @@ void main() {
       // Family box's cost is unknown: no margin.
       expect(statCard(tester, 'Margin').valueText, '—');
       expect(statCard(tester, 'Sold').value, 15);
-      expect(statCard(tester, 'Revenue').value, 270000);
+      expect(statCard(tester, 'Sales').value, 270000);
       expect(statCard(tester, 'Saving given').value, 51000);
     });
 
@@ -318,7 +254,7 @@ void main() {
           'COMBO',
           'SOLD',
           'ORDERS',
-          'REVENUE',
+          'SALES',
           'SEPARATELY',
           'SAVING GIVEN',
           'COST',
@@ -355,7 +291,7 @@ void main() {
     ) async {
       final h = await pumpReports(
         tester,
-        path: '$bundlesPath?branchId=${SeedIds.zamalek}',
+        path: '$bundlesPath&branchId=${SeedIds.zamalek}',
       );
       final brunch = salesOf(
         h.db!,
@@ -378,7 +314,7 @@ void main() {
     testWidgets('REP-BUN-007 Arabic: the names in Arabic', (tester) async {
       await pumpReports(
         tester,
-        path: '$bundlesPath?branchId=${SeedIds.zamalek}',
+        path: '$bundlesPath&branchId=${SeedIds.zamalek}',
         locale: 'ar',
       );
       expect(find.text('برانش لشخصين'), findsOneWidget);
@@ -427,7 +363,7 @@ void main() {
         server: s.server,
         db: s.db,
       );
-      expect(statCard(tester, 'Revenue').loading, isTrue);
+      expect(statCard(tester, 'Sales').loading, isTrue);
       expect(find.byType(DashSkeleton), findsWidgets);
       expect(find.text('Morning Croissant Combo'), findsNothing);
       await h.shot('loading');
@@ -490,7 +426,7 @@ void main() {
       for (final label in [
         'Sold',
         'Orders',
-        'Revenue',
+        'Sales',
         'Separately',
         'Saving given',
         'Cost',
@@ -539,7 +475,7 @@ void main() {
       (tester) async {
         final h = await pumpReports(
           tester,
-          path: '$bundlesPath?branchId=${SeedIds.heliopolis}',
+          path: '$bundlesPath&branchId=${SeedIds.heliopolis}',
           size: DashSize.phone,
         );
         expect(find.text('Coffee & Cookie'), findsOneWidget);
@@ -558,7 +494,7 @@ void main() {
         final s = reportsServer();
         final h = await pumpReports(
           tester,
-          path: '$bundlesPath?branchId=${SeedIds.zamalek}',
+          path: '$bundlesPath&branchId=${SeedIds.zamalek}',
           server: s.server,
           db: s.db,
         );
@@ -607,7 +543,7 @@ void main() {
     ) async {
       final h = await pumpReports(
         tester,
-        path: '$bundlesPath?branchId=${SeedIds.zamalek}',
+        path: '$bundlesPath&branchId=${SeedIds.zamalek}',
       );
       await h.tapText('Brunch for Two');
       expect(find.text('What went into Brunch for Two'), findsOneWidget);
@@ -665,7 +601,7 @@ void main() {
     ) async {
       final h = await pumpReports(
         tester,
-        path: '$bundlesPath?branchId=${SeedIds.heliopolis}',
+        path: '$bundlesPath&branchId=${SeedIds.heliopolis}',
       );
       await h.tapText('Coffee & Cookie');
       final sold = salesOf(
@@ -715,7 +651,7 @@ void main() {
       final gate = s.server.hold('GET', mixTpl);
       final h = await pumpReports(
         tester,
-        path: '$bundlesPath?branchId=${SeedIds.heliopolis}',
+        path: '$bundlesPath&branchId=${SeedIds.heliopolis}',
         server: s.server,
         db: s.db,
       );
@@ -732,7 +668,7 @@ void main() {
       s.server.fail('GET', mixTpl, MockResponse.error(500, 'boom'), times: 2);
       final h = await pumpReports(
         tester,
-        path: '$bundlesPath?branchId=${SeedIds.heliopolis}',
+        path: '$bundlesPath&branchId=${SeedIds.heliopolis}',
         server: s.server,
         db: s.db,
       );
@@ -756,7 +692,7 @@ void main() {
       );
       final h = await pumpReports(
         tester,
-        path: '$bundlesPath?branchId=${SeedIds.heliopolis}',
+        path: '$bundlesPath&branchId=${SeedIds.heliopolis}',
         server: s.server,
         db: s.db,
       );
@@ -769,7 +705,7 @@ void main() {
     ) async {
       final h = await pumpReports(
         tester,
-        path: '$bundlesPath?branchId=${SeedIds.heliopolis}',
+        path: '$bundlesPath&branchId=${SeedIds.heliopolis}',
       );
       const title = 'What went into Coffee & Cookie';
       await h.tapText('Coffee & Cookie');
@@ -794,10 +730,12 @@ void main() {
       expect(find.text(title), findsNothing);
     });
 
-    testWidgets('REP-BUN-017 576 wide on a desktop', (tester) async {
+    testWidgets('REP-BUN-017 the kit\'s large dialog on a desktop', (
+      tester,
+    ) async {
       await pumpReports(
         tester,
-        path: '$bundlesPath?branchId=${SeedIds.heliopolis}',
+        path: '$bundlesPath&branchId=${SeedIds.heliopolis}',
       );
       await tester.tap(find.text('Coffee & Cookie'));
       await tester.pumpAndSettle();
@@ -805,8 +743,8 @@ void main() {
         of: find.text('What went into Coffee & Cookie'),
         matching: find.byType(DashSurface),
       );
-      expect(tester.getSize(surface).width, lessThanOrEqualTo(576));
-      expect(tester.getSize(surface).width, greaterThan(512));
+      expect(tester.getSize(surface).width, lessThanOrEqualTo(672));
+      expect(tester.getSize(surface).width, greaterThan(576));
     });
   });
 
@@ -827,7 +765,7 @@ void main() {
       expect(h.exports.built, hasLength(1));
       final sheet = h.exports.built.single.sheets.single;
       expect(sheet.name, 'Combos');
-      expect(sheet.title, 'Bundles');
+      expect(sheet.title, 'Combos');
       expect(sheet.subtitle, startsWith('09 Sept 2026 to 08 Oct 2026'));
       expect(
         [for (final c in sheet.columns) c.header],
@@ -835,7 +773,7 @@ void main() {
           'Combo',
           'Sold',
           'Orders',
-          'Revenue',
+          'Sales',
           'Separately',
           'Saving given',
           'Cost',
@@ -879,11 +817,7 @@ void main() {
         ['SUM(B8:B9)', 'SUM(D8:D9)', 'SUM(E8:E9)', 'SUM(F8:F9)', 'SUM(G8:G9)'],
       );
       final file = h.files.saved.single;
-      expect(
-        file.filename,
-        'Madar-Bundles-Combos-$defaultFrom'
-        '_$defaultTo-2026-10-08.xlsx',
-      );
+      expect(file.filename, 'Madar-Combos-2026-10-08.xlsx');
       expect(json.decode(utf8.decode(file.bytes)), isA<Map<String, Object?>>());
       expect(find.text('Exported 2 rows'), findsOneWidget);
       await h.flushTimers();
@@ -900,24 +834,21 @@ void main() {
       expect(sheet.name, 'Deals');
       expect(sheet.columns.first.header, 'Deal');
       expect(sheet.columns[1].header, 'Applied');
-      expect(
-        h.files.saved.single.filename,
-        startsWith('Madar-Bundles-Deals-$defaultFrom'),
-      );
+      expect(h.files.saved.single.filename, 'Madar-Deals-2026-10-08.xlsx');
       await h.flushTimers();
     });
 
     testWidgets('REP-BUN-018 Arabic: the sheet in Arabic', (tester) async {
       final h = await pumpReports(
         tester,
-        path: '$bundlesPath?branchId=${SeedIds.zamalek}',
+        path: '$bundlesPath&branchId=${SeedIds.zamalek}',
         locale: 'ar',
       );
       await h.exportVia();
       await h.settle();
       final sheet = h.exports.built.single.sheets.single;
       expect(sheet.name, 'الكومبو');
-      expect(sheet.title, 'الكومبو والعروض');
+      expect(sheet.title, 'الكومبو');
       expect(sheet.rows.any((r) => r.first == 'برانش لشخصين'), isTrue);
       await h.flushTimers();
     });

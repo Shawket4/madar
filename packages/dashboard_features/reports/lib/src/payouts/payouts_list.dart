@@ -1,4 +1,4 @@
-/// The Pay-outs page's list (`payouts/rows`): every pay-out from the tills
+/// The Pay-outs tab's list (`payouts/rows`): every pay-out from the tills
 /// opened in the period, newest first, filtered by type, by who recorded it,
 /// by item and by words in the note.
 ///
@@ -7,12 +7,12 @@
 /// - A pay-out handed to an employee as a Dawam expense advance says so.
 /// - A pay-out with no type reads "Unspecified"; a stock purchase that names
 ///   no item "Not named".
-/// - The filters live on the page: the export applies them to every row it
+/// - The filters live in the address: the export applies them to every row it
 ///   walks, so the file is every pay-out matching them, even when the list
 ///   itself was refused for the range.
-/// - Columns as the web's: When, Branch (All branches only), Recorded by,
-///   Type, Item, Note, Amount.
 library;
+
+import 'dart:async';
 
 import 'package:dashboard_api/dashboard_api.dart' show PayoutRow;
 import 'package:dashboard_core/dashboard_core.dart';
@@ -21,16 +21,29 @@ import 'package:design_system/design_system.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../frame/frame.dart';
 import 'payouts_lib.dart';
-
-/// The key of one cell (`payout:<id>:<column id>`), for tests.
-ValueKey<String> payoutCellKey(String id, String column) =>
-    ValueKey('payout:$id:$column');
 
 /// The list's filters (null = every one).
 @immutable
 class PayoutFilters {
   const PayoutFilters({this.type, this.teller, this.item, this.query = ''});
+
+  /// The address's (`type`, `teller`, `item`, `q`).
+  PayoutFilters.of(ReportQuery q)
+    : this(
+        type: q['type'],
+        teller: q['teller'],
+        item: q['item'],
+        query: q['q'] ?? '',
+      );
+
+  Map<String, String?> get asQuery => {
+    'type': type,
+    'teller': teller,
+    'item': item,
+    'q': query,
+  };
 
   /// A type, or [payoutUnspecified].
   final String? type;
@@ -104,40 +117,138 @@ String payoutItemText(Translator t, PayoutRow r) =>
     r.payoutItemName ??
     (r.payoutType == payoutStockPurchase ? t('tills.payoutItemNone') : '—');
 
+/// The pay-outs' columns, for the table and the file.
+List<ReportColumn<PayoutRow>> payoutColumns(
+  Translator t,
+  DashFormat f, {
+  required bool showBranch,
+}) {
+  String yesNo(bool v) => v ? t('common.yes') : t('common.no');
+  return [
+    ReportColumn(
+      'day',
+      t('reports.payouts.col.businessDate'),
+      (r) => r.businessDate,
+      type: ExcelColumnType.date,
+      fileOnly: true,
+    ),
+    ReportColumn(
+      'when',
+      t('reports.payouts.col.when'),
+      (r) => r.createdAt,
+      type: ExcelColumnType.dateTime,
+      title: true,
+      minWidth: 152,
+    ),
+    // The file always says the branch; the table only over all of them.
+    ReportColumn(
+      'branch',
+      t.nBranch,
+      (r) => r.branchName,
+      fileOnly: !showBranch,
+      minWidth: 112,
+    ),
+    ReportColumn(
+      'teller',
+      t('reports.payouts.col.recordedBy'),
+      (r) => r.tellerName,
+      minWidth: 128,
+    ),
+    ReportColumn(
+      'type',
+      t('reports.payouts.col.type'),
+      (r) => payoutTypeLabel(t, r.payoutType),
+      minWidth: 152,
+      cell: (_, r) => _TypeCell(row: r),
+    ),
+    // The name; "Not named" for a stock purchase naming none; blank for a
+    // type that has no item.
+    ReportColumn(
+      'item',
+      t('reports.payouts.col.item'),
+      (r) => switch (payoutItemText(t, r)) {
+        '—' => null,
+        final name => name,
+      },
+      minWidth: 128,
+    ),
+    ReportColumn(
+      'note',
+      t('reports.payouts.col.note'),
+      (r) => r.note,
+      minWidth: 160,
+      flex: 2,
+    ),
+    ReportColumn(
+      'amount',
+      t('reports.payouts.col.amount'),
+      (r) => r.amount,
+      type: ExcelColumnType.money,
+      minWidth: 152,
+      cell: (_, r) => _Amount(row: r),
+    ),
+    ReportColumn(
+      'corrected',
+      t('reports.payouts.corrected'),
+      (r) => yesNo(r.corrected),
+      fileOnly: true,
+    ),
+    ReportColumn(
+      'advance',
+      t('reports.payouts.expenseAdvance'),
+      (r) => yesNo(r.expenseAdvance),
+      fileOnly: true,
+    ),
+  ];
+}
+
+/// Whether this row offers Fix: the server says so.
+bool canFixPayout(PayoutRow r) =>
+    r.canFixAmount == true || r.canFixLabels == true;
+
+PayoutToFix payoutToFix(PayoutRow r) => PayoutToFix(
+  id: r.id,
+  tillId: r.tillId,
+  branchId: r.branchId,
+  amount: r.amount.abs(),
+  type: r.payoutType,
+  itemId: r.payoutItemId,
+  itemName: r.payoutItemName,
+  note: r.note,
+  canFixAmount: r.canFixAmount == true,
+  canFixLabels: r.canFixLabels == true,
+  edited: r.edited == true,
+  tillOpen: r.tillOpen == true,
+);
+
+/// Every pay-out in the period, newest first, filtered by type, by who
+/// recorded it, by the item a stock purchase names, and by words in the note.
+/// A pay-out that was fixed or cancelled stays listed, struck through and
+/// marked, and is out of every total above. Fix shows on the rows this person
+/// may fix.
 class PayoutList extends ConsumerWidget {
   const PayoutList({
-    required this.rows,
+    required this.read,
     required this.filters,
     required this.onFilters,
     this.showBranch = true,
-    this.loading = false,
-    this.error,
-    this.onRetry,
-    this.retrying = false,
     super.key,
   });
 
   /// Every row of the period (the filters' options come from them).
-  final List<PayoutRow> rows;
+  final ReportRows<PayoutRow> read;
 
   /// The Branch column: on All branches only.
   final bool showBranch;
   final PayoutFilters filters;
   final ValueChanged<PayoutFilters> onFilters;
-  final bool loading;
-
-  /// The failure in words.
-  final String? error;
-
-  /// Null when retrying cannot help (a refused range).
-  final VoidCallback? onRetry;
-  final bool retrying;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(tProvider);
     final f = ref.watch(formatProvider);
-    final c = context.madarColors;
+    final fix = ref.watch(areaOpenersProvider.select((o) => o.payoutFix));
+    final rows = read.rows;
     final shown = filters.apply(rows);
     final tellers = payoutTellers(rows);
     final items = payoutItems(rows);
@@ -146,18 +257,6 @@ class PayoutList extends ConsumerWidget {
       null,
       for (final r in rows) r.payoutType,
     ]);
-
-    Widget plain(PayoutRow r, String id, String text, {bool muted = false}) =>
-        KeyedSubtree(
-          key: payoutCellKey(r.id, id),
-          child: MadarClippedText(
-            text,
-            maxLines: 1,
-            softWrap: false,
-            overflow: TextOverflow.ellipsis,
-            style: muted ? TextStyle(color: c.textSecondary) : null,
-          ),
-        );
 
     final toolbar = Wrap(
       spacing: Space.sm,
@@ -229,106 +328,66 @@ class PayoutList extends ConsumerWidget {
     return DashDataTable<PayoutRow>(
       key: const ValueKey('payouts-table'),
       framed: false,
-      toolbarPadding: const EdgeInsets.only(bottom: Space.md),
+      toolbarPadding: tableToolbarPadding(context),
       toolbar: toolbar,
-      columns: [
-        DashColumn<PayoutRow>(
-          id: 'when',
-          label: t('reports.payouts.col.when'),
-          minWidth: 152,
-          phone: DashPhoneRole.title,
-          text: (r) => f.fmtDateTime(r.createdAt),
-          sortValue: (r) => isoString(r.createdAt),
-          cell: (context, r) => plain(r, 'when', f.fmtDateTime(r.createdAt)),
-        ),
-        if (showBranch)
-          DashColumn<PayoutRow>(
-            id: 'branch',
-            label: t('reports.payouts.col.branch'),
-            minWidth: 112,
-            text: (r) => r.branchName,
-            cell: (context, r) => plain(r, 'branch', r.branchName),
-          ),
-        DashColumn<PayoutRow>(
-          id: 'teller',
-          label: t('reports.payouts.col.recordedBy'),
-          minWidth: 128,
-          text: (r) => r.tellerName,
-          cell: (context, r) => plain(r, 'teller', r.tellerName),
-        ),
-        DashColumn<PayoutRow>(
-          id: 'type',
-          label: t('reports.payouts.col.type'),
-          minWidth: 152,
-          text: (r) => payoutTypeLabel(t, r.payoutType),
-          cell: (context, r) => KeyedSubtree(
-            key: payoutCellKey(r.id, 'type'),
-            child: Wrap(
-              spacing: Space.sm,
-              runSpacing: Space.xs,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Text(
-                  payoutTypeLabel(t, r.payoutType),
-                  maxLines: 1,
-                  softWrap: false,
-                  style: TextStyle(
-                    color: r.payoutType == null
-                        ? c.textSecondary
-                        : c.textPrimary,
-                  ),
-                ),
-                if (r.expenseAdvance)
-                  DashBadge(t('reports.payouts.expenseAdvance'), outline: true),
-              ],
-            ),
-          ),
-        ),
-        DashColumn<PayoutRow>(
-          id: 'item',
-          label: t('reports.payouts.col.item'),
-          minWidth: 128,
-          text: (r) => payoutItemText(t, r),
-          cell: (context, r) => plain(
-            r,
-            'item',
-            payoutItemText(t, r),
-            muted: r.payoutItemName == null,
-          ),
-        ),
-        DashColumn<PayoutRow>(
-          id: 'note',
-          label: t('reports.payouts.col.note'),
-          minWidth: 160,
-          flex: 2,
-          text: (r) => r.note,
-          cell: (context, r) => plain(r, 'note', r.note.isEmpty ? '—' : r.note),
-        ),
-        DashColumn<PayoutRow>(
-          id: 'amount',
-          label: t('reports.payouts.col.amount'),
-          numeric: true,
-          minWidth: 152,
-          text: (r) => f.fmtMoney(r.amount),
-          sortValue: (r) => r.amount,
-          cell: (context, r) => KeyedSubtree(
-            key: payoutCellKey(r.id, 'amount'),
-            child: _Amount(row: r),
-          ),
-        ),
-      ],
+      columns: tableColumns(
+        f,
+        payoutColumns(t, f, showBranch: showBranch),
+        rowKey: (r) => r.id,
+      ),
       rows: shown,
       rowKey: (r) => r.id,
-      loading: loading,
-      errorMessage: error,
-      onRetry: onRetry,
-      retrying: retrying,
+      rowActionsWidth: DashMetrics.target * 2,
+      rowActions: fix == null || !rows.any(canFixPayout)
+          ? null
+          : (context, r) => canFixPayout(r)
+                ? DashButton(
+                    key: ValueKey('payout-fix-${r.id}'),
+                    label: t('tills.fix.open'),
+                    variant: DashButtonVariant.outline,
+                    size: DashButtonSize.compact,
+                    onPressed: () => unawaited(fix(context, payoutToFix(r))),
+                  )
+                : const SizedBox.shrink(),
+      loading: read.loading,
+      errorMessage: read.errorText(t),
+      onRetry: read.onRetry,
+      retrying: read.retrying,
       empty: DashEmptyState(
         framed: false,
         title: filters.any && rows.isNotEmpty
             ? t('reports.payouts.noMatch')
             : t('reports.payouts.empty'),
       ),
+    );
+  }
+}
+
+class _TypeCell extends ConsumerWidget {
+  const _TypeCell({required this.row});
+
+  final PayoutRow row;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = ref.watch(tProvider);
+    final c = context.madarColors;
+    return Wrap(
+      spacing: Space.sm,
+      runSpacing: Space.xs,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Text(
+          payoutTypeLabel(t, row.payoutType),
+          maxLines: 1,
+          softWrap: false,
+          style: TextStyle(
+            color: row.payoutType == null ? c.textSecondary : c.textPrimary,
+          ),
+        ),
+        if (row.expenseAdvance)
+          DashBadge(t('reports.payouts.expenseAdvance'), outline: true),
+      ],
     );
   }
 }
@@ -359,8 +418,12 @@ class _Amount extends ConsumerWidget {
           : null,
     );
     if (!row.corrected) return figure;
+    final cancelled = row.cancelled == true;
+    final word = cancelled
+        ? t('reports.payouts.cancelled')
+        : t('reports.payouts.corrected');
     return Semantics(
-      label: t('reports.payouts.correctedLabel', args: {'amount': money}),
+      label: '$word $money',
       excludeSemantics: true,
       child: Wrap(
         spacing: Space.sm,
@@ -368,7 +431,11 @@ class _Amount extends ConsumerWidget {
         alignment: WrapAlignment.end,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          DashBadge(t('reports.payouts.corrected'), outline: true),
+          DashStatusPill(
+            small: true,
+            label: word,
+            tone: cancelled ? DashTone.danger : DashTone.neutral,
+          ),
           figure,
         ],
       ),

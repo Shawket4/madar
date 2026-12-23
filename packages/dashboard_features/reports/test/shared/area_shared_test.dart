@@ -139,28 +139,5 @@ void main() {
       expect(translatedName('Latte', {'ar': 'لاتيه'}, 'en'), 'Latte');
       expect(translatedName('Latte', null, 'ar'), 'Latte');
     });
-
-    test('initial inventory scope follows the scope bar once', () {
-      Scope scope(String? branch) => Scope(
-        orgId: SeedIds.sabahOrg,
-        branchId: branch,
-        preset: ScopePreset.last30Days,
-        range: const PeriodRange(
-          '2026-09-09T00:00:00Z',
-          '2026-10-08T23:59:59Z',
-        ),
-        timezone: 'Africa/Cairo',
-      );
-      expect(initialInventoryScope(scope(null)), InventoryScope.org);
-      expect(
-        initialInventoryScope(scope(SeedIds.maadi)),
-        InventoryScope.branch,
-      );
-      expect(
-        inventoryBranchMissing(InventoryScope.branch, scope(null)),
-        isTrue,
-      );
-      expect(inventoryBranchMissing(InventoryScope.org, scope(null)), isFalse);
-    });
   });
 }

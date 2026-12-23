@@ -1,14 +1,12 @@
 // Shared set-up for the Legal tests: the real app shell with the reports
 // area, on the seeded mock server.
+import 'package:dashboard_reports/dashboard_reports.dart';
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_reports/src/legal/audit_cards.dart';
 import 'package:dashboard_reports/src/legal/audit_tab.dart';
-import 'package:dashboard_reports/src/legal/legal_page.dart';
-import 'package:dashboard_reports/src/legal/legal_words.dart';
-import 'package:dashboard_reports/src/mock/legal_mock.dart';
 import 'package:design_system/design_system.dart' show MadarClippedText;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -35,20 +33,7 @@ const List<String> legalSupplements = [
 /// route exactly as routes.dart declares it: no shell gate, the page's own
 /// `<Restricted>` answers) and its mocks, so these tests do not depend on
 /// the other units' files.
-const DashArea legalArea = DashArea(
-  key: 'reports',
-  routes: [
-    DashRoute(
-      path: legalPath,
-      builder: legalPageBuilder,
-      titleKey: 'reports.legal.title',
-      titleFallback: 'Legal',
-      tabs: legalTabs,
-    ),
-  ],
-  registerMocks: registerLegalMocks,
-  i18nSupplements: legalSupplements,
-);
+const DashArea legalArea = reportsArea;
 
 /// A seeded server with the core's and the Legal handlers, for a test that
 /// changes the data before the page opens.
@@ -58,7 +43,7 @@ const DashArea legalArea = DashArea(
   final db = MockDb.seeded();
   final server = MockServer(persona: persona, clock: db.clock);
   registerCoreMocks(server, db);
-  registerLegalMocks(server, db);
+  registerReportsMocks(server, db);
   return (server: server, db: db);
 }
 
@@ -93,7 +78,7 @@ List<MockCall> legalCalls(DashHarness h) => [
 ];
 
 /// The Legal tab strip.
-final Finder legalStrip = find.byType(DashTabStrip<LegalTab>);
+final Finder legalStrip = find.byType(DashPageTabs<Object?>);
 
 /// A tab's label inside the strip.
 Finder tabText(String label) =>
@@ -162,7 +147,7 @@ List<String> cardLabels(WidgetTester tester, String title) => [
 ];
 
 /// The audit tab's export button.
-Finder get auditExport => inAudit(find.byType(DashExportButton));
+Finder get auditExport => find.byKey(const ValueKey('report-export'));
 
 /// Whether the audit export can be pressed.
 bool auditExportEnabled(WidgetTester tester) =>

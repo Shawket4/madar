@@ -106,7 +106,7 @@ class PayoutTiles extends ConsumerWidget {
       args: {'count': f.fmtNumber(n)},
     );
     final total = r == null ? 0 : payoutTotal(r);
-    return DashLedgerStrip(
+    return DashFigures(
       key: const ValueKey('payouts-tiles'),
       items: [
         DashLedgerItem(
@@ -302,7 +302,6 @@ class PayoutSplitCard extends ConsumerWidget {
       child: DashDataTable<PayoutSplitRow>(
         key: ValueKey('payouts-split-table:${split.name}'),
         framed: false,
-        hideViewOptions: true,
         rows: rows,
         rowKey: (row) => row.key,
         loading: r == null,

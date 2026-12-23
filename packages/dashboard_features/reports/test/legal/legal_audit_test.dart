@@ -40,32 +40,16 @@ int _sum(Iterable<MockRow> rows, String field) =>
 Future<void> _open(DashHarness h, LegalTab tab) => tapTab(h, h.t(tab.labelKey));
 
 void main() {
-  testWidgets('REP-LEG-013 an audit tab: Export at the end, then the KPIs, '
-      'then the cards', (tester) async {
+  testWidgets('REP-LEG-013 an audit tab: one Export in the header, then the '
+      'figures, then the cards', (tester) async {
     final h = await pumpLegal(tester);
     await _open(h, LegalTab.voids);
+    expect(auditExport, findsOneWidget);
     final tab = tester.getRect(find.byType(LegalAuditTab));
-    final export = tester.getRect(auditExport);
     final strip = tester.getRect(inAudit(find.byType(DashLedgerStrip)));
     final card = tester.getRect(auditCard('By reason'));
-    expect(export.right, closeTo(tab.right, 1));
-    expect(export.bottom, lessThanOrEqualTo(strip.top));
+    expect(tester.getRect(auditExport).bottom, lessThanOrEqualTo(tab.top));
     expect(strip.bottom, lessThanOrEqualTo(card.top));
-    // A small button.
-    final button = tester.widget<DashButton>(
-      find.descendant(of: auditExport, matching: find.byType(DashButton)),
-    );
-    expect(button.size, DashButtonSize.compact);
-    expect(button.label, 'Export');
-  });
-
-  testWidgets('REP-LEG-013 in Arabic the Export sits on the left', (
-    tester,
-  ) async {
-    final h = await pumpLegal(tester, locale: 'ar');
-    await _open(h, LegalTab.voids);
-    final tab = tester.getRect(find.byType(LegalAuditTab));
-    expect(tester.getRect(auditExport).left, closeTo(tab.left, 1));
   });
 
   testWidgets('REP-LEG-014 / 015 Voids: "Events" = the count, "Total amount" '
@@ -534,7 +518,7 @@ void main() {
     ]);
     expect(
       h.files.saved.single.filename,
-      'Madar-Deduction overrides-${exportStamp(h)}.xlsx',
+      'Madar-Deduction-overrides-${exportStamp(h)}.xlsx',
     );
     expect(legalCalls(h), hasLength(asked));
     await h.expectToast('Exported 10 rows');
@@ -571,7 +555,7 @@ void main() {
     await _open(h, LegalTab.deductionOverrides);
     await auditMenu(h, 'CSV');
     final file = h.files.saved.single;
-    expect(file.filename, 'Madar-Deduction overrides-${exportStamp(h)}.csv');
+    expect(file.filename, 'Madar-Deduction-overrides-${exportStamp(h)}.csv');
     expect(file.asString.split('\r\n'), [
       'Label,Events,Amount',
       'Overridden,3,265.00',

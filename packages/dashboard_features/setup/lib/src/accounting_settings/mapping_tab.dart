@@ -135,6 +135,9 @@ class _MappingTabState extends ConsumerState<MappingTab> {
     final value = mappingValue(row.accountId, _edits[key]);
     // The server words the name in the caller's language.
     String label(Account a) => '${a.code} · ${a.name}';
+    // Inside an Arabic sentence it keeps its own order, code first.
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    String within(Account a) => rtl ? MadarFormat.isolate(label(a)) : label(a);
     final byId = {for (final a in accounts) a.id: a};
     final standard = byId[row.defaultAccountId];
     final roleName = t('accounting.roles.$role');
@@ -175,7 +178,7 @@ class _MappingTabState extends ConsumerState<MappingTab> {
           RuleNote(
             t(
               'accounting.mapping.defaultHint',
-              args: {'account': label(standard)},
+              args: {'account': within(standard)},
             ),
           ),
       ],
@@ -193,7 +196,7 @@ class _MappingTabState extends ConsumerState<MappingTab> {
               ? t('accounting.mapping.notSet')
               : t(
                   'accounting.mapping.useDefault',
-                  args: {'account': label(standard)},
+                  args: {'account': within(standard)},
                 ),
         ),
         for (final a in allowedAccounts<Account>(
