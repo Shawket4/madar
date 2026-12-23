@@ -663,9 +663,9 @@ void main() {
       expect(kpi(tester, 'Delivery fees').value, 0);
       expect(homeText('In-mall delivery'), findsOneWidget);
       expect(homeText('Outside delivery'), findsOneWidget);
-      // The other channels show their raw codes (the web's quirk).
-      expect(homeText('umbrella'), findsOneWidget);
-      expect(homeText('pickup'), findsOneWidget);
+      // The other channels by their names too (the web shows their codes).
+      expect(homeText('Umbrella delivery'), findsOneWidget);
+      expect(homeText('Pickup'), findsOneWidget);
       expect(homeText('100%'), findsOneWidget);
       expect(homeText('0%'), findsNWidgets(3));
       expect(find.bySemanticsLabel('Revenue share'), findsNWidgets(4));
