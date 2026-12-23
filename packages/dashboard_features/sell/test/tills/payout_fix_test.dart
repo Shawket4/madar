@@ -181,14 +181,14 @@ void main() {
       String? item = 'i1',
       String note = 'Milk',
       bool asks = true,
-    }) => payoutFixRequest(
+    }) => payoutChanges(
       p,
       amount: amount,
       type: type,
       itemId: item,
       note: note,
       asksItem: asks,
-    )?.toJson();
+    );
     expect(ask(), isNull);
     expect(ask(type: 'expense', item: null, asks: false), {
       'payout_type': 'expense',

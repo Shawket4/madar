@@ -2,6 +2,7 @@
 // reads, day navigation, the list and its actions, the timeline, export,
 // deep links, live refresh and refusals. The dialogs have their own files.
 import 'package:dashboard_api/mock.dart';
+import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_sell/src/area_seed.dart';

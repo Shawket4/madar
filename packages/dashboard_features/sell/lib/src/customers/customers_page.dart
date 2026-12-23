@@ -34,7 +34,11 @@ class CustomersPage extends StatelessWidget {
         ),
       ),
     );
-    if (access.canReadProgram) warm(loyaltySettingsProvider(null));
+    if (access.canReadProgram) {
+      warm(loyaltySettingsProvider(null));
+      // The word a balance is counted in ("5 items").
+      warm(loyaltyTracksProvider);
+    }
   }
 
   @override

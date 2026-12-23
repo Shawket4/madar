@@ -15,20 +15,14 @@ void main() {
     final h = await pumpSell(tester, '/nowhere', branchId: SeedIds.heliopolis);
     List<MockCall> open() => h.server.callsTo(tillsOpen, method: 'GET');
     expect(open(), isEmpty);
-    final row = find.descendant(
-      of: find.byType(DashSidebar),
-      matching: find.text(h.t('nav.tills')),
-    );
-    // The Sell group folds what does not fit; Tills is behind "N more" since
-    // the order flow's "In progress" joined the group.
-    if (row.evaluate().isEmpty) {
-      await h.tap(
-        find.descendant(
+    // Sell's, the first: Reports has a Tills too.
+    final row = find
+        .descendant(
           of: find.byType(DashSidebar),
-          matching: find.textContaining(RegExp(r'^\d+ more$')),
-        ),
-      );
-    }
+          matching: find.text(h.t('nav.tills')),
+        )
+        .first;
+    await unfoldSell(h);
     await tester.scrollUntilVisible(
       row,
       200,

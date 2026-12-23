@@ -605,7 +605,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    for (final header in ['Teller', 'Orders', 'Total', 'Tips']) {
+    for (final header in ['TELLER', 'ORDERS', 'TOTAL', 'TIPS']) {
       expect(
         find.descendant(
           of: _section('till-by-person'),

@@ -41,8 +41,9 @@ PayoutToFix payoutOf(CashMovementSummaryRow m, Till till) => PayoutToFix(
 /// Whether the row offers Fix: the server says so.
 bool canFixPayout(PayoutToFix p) => p.canFixAmount || p.canFixLabels;
 
-/// Only what changed goes to the server; null = nothing did.
-PayoutFixRequest? payoutFixRequest(
+/// Only what changed, by its name on the wire; null = nothing did. A null
+/// value clears.
+Map<String, Object?>? payoutChanges(
   PayoutToFix p, {
   required int? amount,
   required String? type,
@@ -50,46 +51,18 @@ PayoutFixRequest? payoutFixRequest(
   required String note,
   required bool asksItem,
 }) {
-  final nulls = <String>{};
-  int? newAmount;
-  PayoutType? newType;
-  String? newItem;
-  String? newNote;
-  if (p.canFixAmount && amount != null && amount != p.amount) {
-    newAmount = amount;
-  }
-  if (p.canFixLabels) {
-    if (type != p.type) {
-      if (type == null) {
-        nulls.add('payout_type');
-      } else {
-        newType = PayoutType.fromJson(type);
-      }
-    }
-    // Changing the type away from a stock purchase clears the item by itself.
-    if (asksItem && itemId != p.itemId) {
-      if (itemId == null) {
-        nulls.add('payout_item_id');
-      } else {
-        newItem = itemId;
-      }
-    }
-    if (note.trim() != p.note.trim()) newNote = note.trim();
-  }
-  if (nulls.isEmpty &&
-      newAmount == null &&
-      newType == null &&
-      newItem == null &&
-      newNote == null) {
-    return null;
-  }
-  return PayoutFixRequest(
-    amount: newAmount,
-    payoutType: newType,
-    payoutItemId: newItem,
-    note: newNote,
-    explicitNulls: nulls,
-  );
+  final out = <String, Object?>{
+    if (p.canFixAmount && amount != null && amount != p.amount)
+      'amount': amount,
+    if (p.canFixLabels) ...{
+      if (type != p.type) 'payout_type': type,
+      // Changing the type away from a stock purchase clears the item by
+      // itself.
+      if (asksItem && itemId != p.itemId) 'payout_item_id': itemId,
+      if (note.trim() != p.note.trim()) 'note': note.trim(),
+    },
+  };
+  return out.isEmpty ? null : out;
 }
 
 /// Opens the dialog; the lists it changes refresh by themselves. Also
@@ -127,11 +100,12 @@ class _PayoutFixDialogState extends ConsumerState<PayoutFixDialog> {
   /// never came is the same fix.
   final _keys = AttemptKeys();
 
-  Future<void> _send(PayoutFixRequest body, String done) async {
+  Future<void> _send(Map<String, Object?> changes, String done) async {
     if (_busy) return;
     final t = ref.read(tProvider);
     final refresh = tillsInvalidator(ref);
-    final act = {'id': _p.id, ...body.toJson()};
+    final act = {'id': _p.id, ...changes};
+    final type = changes['payout_type'] as String?;
     setState(() => _busy = true);
     try {
       await ref
@@ -141,13 +115,16 @@ class _PayoutFixDialogState extends ConsumerState<PayoutFixDialog> {
             tillId: _p.tillId,
             movementId: _p.id,
             body: PayoutFixRequest(
-              amount: body.amount,
-              payoutType: body.payoutType,
-              payoutItemId: body.payoutItemId,
-              note: body.note,
-              cancelReason: body.cancelReason,
+              amount: changes['amount'] as int?,
+              payoutType: type == null ? null : PayoutType.fromJson(type),
+              payoutItemId: changes['payout_item_id'] as String?,
+              note: changes['note'] as String?,
+              cancelReason: changes['cancel_reason'] as String?,
               clientRef: _keys.keyFor(act),
-              explicitNulls: body.explicitNulls,
+              explicitNulls: {
+                for (final e in changes.entries)
+                  if (e.value == null) e.key,
+              },
             ),
           );
       _keys.settle(act);
@@ -191,10 +168,7 @@ class _PayoutFixDialogState extends ConsumerState<PayoutFixDialog> {
         busy: _busy,
         onSave: reason.isEmpty
             ? null
-            : () => _send(
-                PayoutFixRequest(cancelReason: reason),
-                t('tills.fix.cancelled'),
-              ),
+            : () => _send({'cancel_reason': reason}, t('tills.fix.cancelled')),
       ),
       children: [
         DashTextAreaField(
@@ -211,7 +185,7 @@ class _PayoutFixDialogState extends ConsumerState<PayoutFixDialog> {
     final t = ref.watch(tProvider);
     final c = context.madarColors;
     final asksItem = watchAsksPayoutItem(ref, _type);
-    final data = payoutFixRequest(
+    final data = payoutChanges(
       _p,
       amount: _amount,
       type: _type,
@@ -219,7 +193,7 @@ class _PayoutFixDialogState extends ConsumerState<PayoutFixDialog> {
       note: _note,
       asksItem: asksItem,
     );
-    final valid = data != null && (_amount ?? 0) > 0 && data.note != '';
+    final valid = data != null && (_amount ?? 0) > 0 && data['note'] != '';
     final itemId = _p.itemId;
     final itemName = _p.itemName;
     return DashDialog(
@@ -338,7 +312,7 @@ class _PayoutHistory extends ConsumerWidget {
                       style: DashType.body.copyWith(color: c.textPrimary),
                     )
                   else
-                    for (final (label, from, to) in payoutChanges(t, fmt, e))
+                    for (final (label, from, to) in editLines(t, fmt, e))
                       _Change(label: label, from: from, to: to),
                 ],
               ),
@@ -365,7 +339,7 @@ class _PayoutHistory extends ConsumerWidget {
 }
 
 /// What one fix changed: label, before, after.
-List<(String, String, String)> payoutChanges(
+List<(String, String, String)> editLines(
   Translator t,
   DashFormat fmt,
   PayoutEdit e,

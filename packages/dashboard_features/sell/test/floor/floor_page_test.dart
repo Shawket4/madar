@@ -9,7 +9,13 @@ import 'dart:convert';
 import 'package:dashboard_api/dashboard_api.dart' hide Column;
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart'
-    show DashAsyncState, orgIdProvider, transportProvider, webRetry;
+    show
+        Cap,
+        Restricted,
+        DashAsyncState,
+        orgIdProvider,
+        transportProvider,
+        webRetry;
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_sell/src/area_seed.dart';

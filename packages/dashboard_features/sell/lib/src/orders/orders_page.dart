@@ -63,6 +63,10 @@ class OrdersPage extends ConsumerWidget {
         ),
       );
       warm(ordersDeliveryProvider(s.deliveryRange));
+      // The payment filter's methods, in the shop's own words.
+      if (warm.read(authzStateProvider).can(Cap.paymentMethodsRead)) {
+        warm(shopPaymentMethodsProvider);
+      }
     }
     final order = nonEmpty(q['order']);
     if (order != null) {

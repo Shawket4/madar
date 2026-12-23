@@ -955,7 +955,7 @@ void main() {
   testWidgets('SELL-ALL-001 the Sell group, its five leaves, by capability', (
     tester,
   ) async {
-    final h = await pumpOrders(tester);
+    await unfoldSell(await pumpOrders(tester));
     Finder side(String text) => find.descendant(
       of: find.byType(DashSidebar),
       matching: find.text(text),
@@ -963,7 +963,8 @@ void main() {
     expect(side('Sell'), findsOneWidget);
     final ys = [
       for (final w in ['Orders', 'Floor', 'Bookings', 'Tills', 'Customers'])
-        tester.getTopLeft(side(w)).dy,
+        // Reports has a Tills too, further down.
+        tester.getTopLeft(side(w).first).dy,
     ];
     expect(ys, [...ys]..sort());
   });
@@ -982,7 +983,7 @@ void main() {
     );
     expect(side('Orders'), findsOneWidget);
     expect(side('Tills'), findsOneWidget);
-    if (side('Customers').evaluate().isEmpty) await h.tap(side('1 more'));
+    await unfoldSell(h);
     expect(side('Customers'), findsOneWidget);
     expect(side('Floor'), findsNothing);
     expect(side('Bookings'), findsNothing);
