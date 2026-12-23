@@ -40,7 +40,7 @@ const _rules = [
   ),
   _Rule(
     'dialog',
-    r'\b(showDashDialog|showDashSheet|showDialog|showGeneralDialog|showModalBottomSheet|DashSheet\.show|AlertDialog)\b',
+    r'\b(showDashDialog|showDashSheet|showDashWindow|showDialog|showGeneralDialog|showModalBottomSheet|DashSheet\.show|AlertDialog)\b',
     'DashDialog.show with a DashDialog',
   ),
   _Rule(
@@ -154,4 +154,27 @@ void main() {
       );
     });
   }
+
+  // No list to be excused by: Flutter's own windows close their own way, the
+  // kit's all drop away alike (`foundation/window_motion.dart`).
+  test("no window but the kit's, in the areas and the shell", () {
+    final raw = RegExp(
+      r'\b(showDialog|showGeneralDialog|showModalBottomSheet)\b\s*[<(]',
+    );
+    final root = _features().parent;
+    expect(
+      [
+        for (final dir in [...areas, Directory('${root.path}/dashboard_core')])
+          for (final f
+              in Directory('${dir.path}/lib')
+                  .listSync(recursive: true)
+                  .whereType<File>()
+                  .where((f) => f.path.endsWith('.dart')))
+            if (raw.hasMatch(_code(f.readAsStringSync())))
+              f.path.substring(root.path.length + 1),
+      ],
+      isEmpty,
+      reason: 'showDashWindow, or DashDialog.show',
+    );
+  });
 }

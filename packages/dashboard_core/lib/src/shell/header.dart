@@ -729,16 +729,11 @@ class _UserMenuBody extends ConsumerWidget {
 /// The updates section (version, Check for updates, the beta switch) in a
 /// dialog: the dashboard keeps its preferences in this menu.
 Future<void> _showUpdates(BuildContext context, UpdateController updates) =>
-    showDialog<void>(
-      context: context,
-      builder: (context) => Dialog(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 480),
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(Space.lg),
-            child: UpdateSettingsSection(controller: updates),
-          ),
-        ),
+    DashDialog.show<void>(
+      context,
+      builder: (_) => DashDialog(
+        title: updates.t('update.title'),
+        children: [UpdateSettingsSection(controller: updates, titled: false)],
       ),
     );
 

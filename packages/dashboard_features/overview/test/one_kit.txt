@@ -1,2 +1,0 @@
-dialog layout | lib/src/setup/tablet_sheet.dart | PENDING
-dialog | lib/src/setup/tablet_sheet.dart | PENDING

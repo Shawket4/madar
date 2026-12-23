@@ -300,15 +300,12 @@ Future<void> showBasiraRail(
   BuildContext context, {
   required WidgetBuilder builder,
 }) {
-  final c = context.madarColors;
-  return showGeneralDialog<void>(
-    context: context,
-    useRootNavigator: true,
-    barrierDismissible: true,
+  return showDashWindow<void>(
+    context,
+    motion: DashWindowMotion.panel(context, atEnd: false),
     barrierLabel: context.dashStrings.close,
-    barrierColor: c.scrim,
-    transitionDuration: DashMotion.of(context, DashMotion.slow),
-    pageBuilder: (ctx, a, b) {
+    barrierColor: context.madarColors.scrim,
+    builder: (ctx) {
       final screen = MediaQuery.sizeOf(ctx).width;
       return Align(
         alignment: AlignmentDirectional.centerStart,
@@ -327,16 +324,6 @@ Future<void> showBasiraRail(
             child: SafeArea(child: _RailSheet(builder: builder)),
           ),
         ),
-      );
-    },
-    transitionBuilder: (ctx, anim, _, child) {
-      final rtl = Directionality.of(ctx) == TextDirection.rtl;
-      return SlideTransition(
-        position: Tween(
-          begin: Offset(rtl ? 1 : -1, 0),
-          end: Offset.zero,
-        ).animate(CurvedAnimation(parent: anim, curve: DashMotion.ease)),
-        child: child,
       );
     },
   );
