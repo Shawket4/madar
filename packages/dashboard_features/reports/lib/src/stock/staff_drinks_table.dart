@@ -28,214 +28,178 @@ String staffDrinkItemText(StaffDrink d) {
   return d.quantity > 1 ? '$label × ${d.quantity}' : label;
 }
 
-class StaffDrinksTable extends ConsumerWidget {
-  const StaffDrinksTable({
-    required this.drinks,
-    this.loading = false,
-    this.error,
-    this.onRetry,
-    this.retrying = false,
-    this.showDate = false,
-    this.onOpenOrder,
-    super.key,
-  });
-
-  final List<StaffDrink> drinks;
-  final bool loading;
-
-  /// A failed load (its words are shown with Retry).
-  final Object? error;
-  final VoidCallback? onRetry;
-
-  /// A manual Retry is running: the error stays, its Retry spins.
-  final bool retrying;
-
-  /// More than one business day is on screen, so each row says which.
-  final bool showDate;
-
-  /// Opens the sale a drink was rung on; without it no row offers the link.
-  final ValueChanged<String>? onOpenOrder;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final t = ref.watch(tProvider);
-    final f = ref.watch(formatProvider);
-    final c = context.madarColors;
-    final unpricedHint = t('staffPool.unpricedHint');
-    final anyUnpriced = drinks.any(
-      (d) => staffDrinkMoney(d) is StaffDrinkUnpriced,
-    );
-
-    String time(StaffDrink d) {
-      final at = f.fmtTime(d.recordedAt.toIso8601String());
-      // The business day, not the clock date: a drink poured at 1am belongs
-      // to the day the branch is still working through.
-      return showDate ? '${fmtBusinessDate(f, d.businessDate)} · $at' : at;
-    }
-
-    final columns = <DashColumn<StaffDrink>>[
-      DashColumn<StaffDrink>(
-        id: 'time',
-        label: t('staffPool.colTime'),
-        numeric: true,
-        align: DashAlign.start,
-        // "08 Oct 2026 · 09:45 AM" whole on a desktop row.
-        minWidth: showDate ? 208 : 104,
-        text: time,
-        // Never cut: on a phone card it wraps instead.
-        cell: (context, d) => Text(dashFigure(time(d))),
-      ),
-      DashColumn<StaffDrink>(
-        id: 'item',
-        label: t('staffPool.colItem'),
-        phone: DashPhoneRole.title,
-        flex: 2,
-        // "Americano · Regular" whole on a desktop row.
-        minWidth: 176,
-        text: staffDrinkItemText,
-        cell: (context, d) {
-          final text = Text(staffDrinkItemText(d));
-          final orderId = d.orderId;
-          // A record-only drink has no sale behind it: nothing to open.
-          if (onOpenOrder == null || orderId == null) return text;
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              text,
-              _OrderLink(
-                label: t('staffPool.viewOrder'),
-                onTap: () => onOpenOrder!(orderId),
-                onIntent: () => warmStaffDrinkOrder(ref, orderId),
-              ),
-            ],
-          );
-        },
-      ),
-      DashColumn<StaffDrink>(
-        id: 'note',
-        label: t('staffPool.colNote'),
-        flex: 3,
-        // Gives the Item column its 48: the note wraps, the item does not.
-        minWidth: 176,
-        text: (d) => d.note,
-        cell: (context, d) {
-          final money = staffDrinkMoney(d);
-          // `dir="auto"`: the first strong character decides.
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            spacing: Space.xs,
-            children: [
+/// The columns, said once for the table and the file. [onOpenOrder] and
+/// [showDate] (more than one business day on screen) are the table's.
+List<ReportColumn<StaffDrink>> staffDrinkColumns(
+  Translator t,
+  DashFormat f, {
+  bool showDate = false,
+  ValueChanged<String>? onOpenOrder,
+  ValueChanged<String>? onOrderIntent,
+}) {
+  final unpricedHint = t('staffPool.unpricedHint');
+  final over = t('staffPool.colOver');
+  // The size is part of the item's identity here: a large and a single are
+  // different costs out of the same pool.
+  String item(StaffDrink d) => switch (d.sizeLabel) {
+    final size? when size.isNotEmpty => '${d.itemName} · $size',
+    _ => d.itemName,
+  };
+  int? priced(StaffDrink d, int Function(StaffDrinkPriced m) of) =>
+      switch (staffDrinkMoney(d)) {
+        final StaffDrinkPriced m => of(m),
+        StaffDrinkUnpriced() => null,
+      };
+  return [
+    // The business day, not the clock date: a drink poured at 1am belongs to
+    // the day the branch is still working through.
+    ReportColumn(
+      'time',
+      t('staffPool.colTime'),
+      (d) => d.recordedAt,
+      type: ExcelColumnType.dateTime,
+      minWidth: showDate ? 208 : 104,
+      text: (d) {
+        final at = f.fmtTime(d.recordedAt.toIso8601String());
+        return showDate ? '${fmtBusinessDate(f, d.businessDate)} · $at' : at;
+      },
+    ),
+    ReportColumn(
+      'day',
+      t('reports.tills.businessDate'),
+      (d) => d.businessDate,
+      type: ExcelColumnType.date,
+      fileOnly: true,
+    ),
+    ReportColumn(
+      'item',
+      t.nItem,
+      item,
+      title: true,
+      minWidth: 176,
+      text: staffDrinkItemText,
+      cell: (context, d) {
+        final text = Text(staffDrinkItemText(d));
+        final orderId = d.orderId;
+        // A record-only drink has no sale behind it: nothing to open.
+        if (onOpenOrder == null || orderId == null) return text;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            text,
+            _OrderLink(
+              label: t('staffPool.viewOrder'),
+              onTap: () => onOpenOrder(orderId),
+              onIntent: () => onOrderIntent?.call(orderId),
+            ),
+          ],
+        );
+      },
+    ),
+    ReportColumn(
+      'quantity',
+      t('staffPool.sumDrinks'),
+      (d) => d.quantity,
+      type: ExcelColumnType.integer,
+      total: true,
+      fileOnly: true,
+    ),
+    ReportColumn(
+      'note',
+      t('staffPool.colNote'),
+      (d) => d.note,
+      width: 40,
+      flex: 3,
+      minWidth: 176,
+      cell: (context, d) {
+        final money = staffDrinkMoney(d);
+        final c = context.madarColors;
+        // The first strong character decides the note's direction.
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          spacing: Space.xs,
+          children: [
+            Text(
+              d.note,
+              textDirection: dashTextDirectionOf(d.note),
+              style: DashType.body.copyWith(color: c.textPrimary),
+            ),
+            if (money is StaffDrinkPriced && money.tillSaid != null)
               Text(
-                d.note,
-                textDirection: dashTextDirectionOf(d.note),
-                style: DashType.body.copyWith(color: c.textPrimary),
+                t(
+                  'staffPool.compMismatch',
+                  args: {
+                    'reported': f.fmtMoney(money.tillSaid),
+                    'server': f.fmtMoney(money.comp),
+                  },
+                ),
+                key: const Key('comp-mismatch'),
+                style: DashType.small.copyWith(
+                  color: DashTone.warning.foreground(c),
+                ),
               ),
-              if (money is StaffDrinkPriced && money.tillSaid != null)
-                Text(
-                  t(
-                    'staffPool.compMismatch',
-                    args: {
-                      'reported': f.fmtMoney(money.tillSaid),
-                      'server': f.fmtMoney(money.comp),
-                    },
-                  ),
-                  key: const Key('comp-mismatch'),
-                  style: DashType.small.copyWith(
-                    color: DashTone.warning.foreground(c),
-                  ),
-                ),
-            ],
-          );
-        },
-      ),
-      DashColumn<StaffDrink>(
-        id: 'comp',
-        label: t('staffPool.colComp'),
-        numeric: true,
-        // Room for the "Till differs" pill.
-        minWidth: 120,
-        text: (d) => switch (staffDrinkMoney(d)) {
-          StaffDrinkPriced(:final comp) => f.fmtMoney(comp),
-          StaffDrinkUnpriced() => '—',
-        },
-        cell: (context, d) => switch (staffDrinkMoney(d)) {
-          StaffDrinkUnpriced() => _Unpriced(hint: unpricedHint),
-          final StaffDrinkPriced m => Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            mainAxisSize: MainAxisSize.min,
-            spacing: Space.xs,
-            children: [
-              Text(dashFigure(f.fmtMoney(m.comp))),
-              if (m.tillSaid != null)
-                DashStatusPill(
-                  label: t('staffPool.compMismatchBadge'),
-                  tone: DashTone.warning,
-                  small: true,
-                ),
-            ],
-          ),
-        },
-      ),
-      DashColumn<StaffDrink>(
-        id: 'extras',
-        label: t('staffPool.colExtras'),
-        numeric: true,
-        minWidth: 136,
-        text: (d) => switch (staffDrinkMoney(d)) {
-          StaffDrinkPriced(:final extras) => f.fmtMoney(extras),
-          StaffDrinkUnpriced() => '—',
-        },
-        cell: (context, d) => switch (staffDrinkMoney(d)) {
-          StaffDrinkUnpriced() => _Unpriced(hint: unpricedHint),
-          final StaffDrinkPriced m => Text(dashFigure(f.fmtMoney(m.extras))),
-        },
-      ),
-      DashColumn<StaffDrink>(
-        id: 'cost',
-        label: t('staffPool.colCost'),
-        numeric: true,
-        minWidth: 104,
-        text: (d) => d.costMinor == null ? '—' : f.fmtMoney(d.costMinor),
-      ),
-      DashColumn<StaffDrink>(
-        id: 'overspent',
-        label: t('staffPool.colOver'),
-        align: DashAlign.end,
-        minWidth: 152,
-        searchable: false,
-        text: (d) => d.overspent ? t('staffPool.overBadge') : '',
-        cell: (context, d) => d.overspent
-            ? _OverBadge(replay: d.overspentOnReplay)
-            : const SizedBox.shrink(),
-      ),
-    ];
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      spacing: Space.sm,
-      children: [
-        DashDataTable<StaffDrink>(
-          columns: columns,
-          rows: drinks,
-          rowKey: (d) => d.id,
-          loading: loading,
-          errorMessage: error == null ? null : errorMessage(error, t),
-          onRetry: onRetry,
-          retrying: retrying,
-          empty: DashEmptyState(title: t('staffPool.drinksEmpty')),
+          ],
+        );
+      },
+    ),
+    ReportColumn(
+      'comp',
+      t('staffPool.colComp'),
+      (d) => priced(d, (m) => m.comp),
+      type: ExcelColumnType.money,
+      total: true,
+      // Room for the "Till differs" pill.
+      minWidth: 120,
+      cell: (context, d) => switch (staffDrinkMoney(d)) {
+        StaffDrinkUnpriced() => _Unpriced(hint: unpricedHint),
+        final StaffDrinkPriced m => Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          mainAxisSize: MainAxisSize.min,
+          spacing: Space.xs,
+          children: [
+            Text(dashFigure(f.fmtMoney(m.comp))),
+            if (m.tillSaid != null)
+              DashStatusPill(
+                label: t('staffPool.compMismatchBadge'),
+                tone: DashTone.warning,
+                small: true,
+              ),
+          ],
         ),
-        if (anyUnpriced)
-          // The dash needs its reason on the page, not only in a tooltip.
-          Text(
-            t('staffPool.unpricedNote'),
-            style: DashType.small.copyWith(color: c.textSecondary),
-          ),
-      ],
-    );
-  }
+      },
+    ),
+    ReportColumn(
+      'extras',
+      t('staffPool.colExtras'),
+      (d) => priced(d, (m) => m.extras),
+      type: ExcelColumnType.money,
+      total: true,
+      minWidth: 136,
+      cell: (context, d) => switch (staffDrinkMoney(d)) {
+        StaffDrinkUnpriced() => _Unpriced(hint: unpricedHint),
+        final StaffDrinkPriced m => Text(dashFigure(f.fmtMoney(m.extras))),
+      },
+    ),
+    ReportColumn(
+      'cost',
+      t('staffPool.colCost'),
+      (d) => d.costMinor,
+      type: ExcelColumnType.money,
+      total: true,
+      minWidth: 104,
+    ),
+    ReportColumn(
+      'overspent',
+      over,
+      (d) => d.overspent ? over : null,
+      minWidth: 152,
+      cell: (context, d) => d.overspent
+          ? _OverBadge(replay: d.overspentOnReplay)
+          : const SizedBox.shrink(),
+    ),
+  ];
 }
 
 /// "—" for a figure an old till never had; its reason on hover and to a

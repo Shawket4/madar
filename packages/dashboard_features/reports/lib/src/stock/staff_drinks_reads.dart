@@ -51,10 +51,21 @@ final staffDrinksSummaryProvider = FutureProvider.autoDispose
           .summarizeStaffDrinks(branchId: q.branchId, from: q.from, to: q.to);
     });
 
-/// `GET /orders/{order_id}` (getOrder): the sale a drink was rung on.
-final staffDrinkOrderProvider = FutureProvider.autoDispose
-    .family<OrderFull, String>((ref, id) {
-      ref.webCache();
-      ref.watch(realtimeEpochProvider('/orders/$id'));
-      return ref.watch(apiProvider).orders.getOrder(orderId: id);
-    });
+/// The pool on the period's last day, and the period's drinks, at [scope]'s
+/// branch; null with no branch picked: the pool is one shop's day.
+({PoolDayQuery today, DrinksQuery drinks})? staffDrinksKeys(
+  DashFormat f,
+  Scope scope,
+) {
+  final branchId = scope.branchId;
+  if (branchId == null) return null;
+  final last = localDateParam(f, scope.to);
+  return (
+    today: (branchId: branchId, businessDate: last),
+    drinks: (
+      branchId: branchId,
+      from: localDateParam(f, scope.from),
+      to: last,
+    ),
+  );
+}
