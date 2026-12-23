@@ -26,6 +26,8 @@ struct Server {
     /// Answers to the next fixes, first to last; `None` hangs up.
     fixes: Vec<Option<(u16, Value)>>,
     history: Vec<Value>,
+    /// The history's request drops half-way.
+    drop_history: bool,
 }
 
 type Shared = Arc<Mutex<Server>>;
@@ -54,6 +56,9 @@ fn answer(server: &Shared, r: &SeenRequest) -> Option<StubResponse> {
         });
     }
     if r.path.ends_with("/history") {
+        if s.drop_history {
+            return Some(StubResponse::hangup());
+        }
         return Some(StubResponse::json(200, json!(s.history)));
     }
     None
@@ -521,6 +526,23 @@ async fn the_history_says_who_and_what() {
     assert!(h[0].cancelled.is_none());
     assert_eq!(h[1].cancelled.as_deref(), Some("Cancelled: twice"));
     assert!(h[1].changes.is_empty());
+}
+
+/// `Offline` is worded as a refused offline sign-in unless its detail is one
+/// the hosts know, so the history never lets a bare one out.
+#[tokio::test]
+async fn a_history_that_cant_be_read_says_why() {
+    let t = till_with_a_pay_out("en").await;
+    t.server.lock().unwrap().drop_history = true;
+    let read = || t.core.payout_history(t.till.clone(), PAID.into());
+    let r = read().await;
+    assert!(matches!(&r, Err(CoreError::Transient { .. })), "{r:?}");
+    set_online(&t.core, false);
+    let r = read().await;
+    assert!(
+        matches!(&r, Err(CoreError::Offline { detail }) if detail == NEEDS_CONNECTION),
+        "{r:?}"
+    );
 }
 
 #[test]

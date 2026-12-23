@@ -727,10 +727,16 @@ impl MadarCore {
             });
         }
         let path = format!("/tills/{till_id}/cash-movements/{movement_id}/history");
-        let text = self
-            .api
-            .send_json(reqwest::Method::GET, &path, None)
-            .await?;
+        let text = match self.api.send_json(reqwest::Method::GET, &path, None).await {
+            Ok(t) => t,
+            // The hosts word a bare `Offline` as a refused offline sign-in.
+            Err(CoreError::Offline { .. }) => {
+                return Err(CoreError::Transient {
+                    detail: "no answer to the history".into(),
+                })
+            }
+            Err(e) => return Err(e),
+        };
         let edits: Vec<Value> = serde_json::from_str(&text)?;
         Ok(edits.iter().map(|e| self.edit_view(e)).collect())
     }

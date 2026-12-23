@@ -153,6 +153,8 @@ const Map<String, String> coreDetailKeys = {
   // or rung up while a tap waits, and accepting one needs the server.
   "answer the customer's tap first": 'tap.answer_first',
   'accepting a tap needs a connection': 'tap.accept_offline',
+  // `payout_fix::NEEDS_CONNECTION`: a fix, a cancel or the history.
+  'fixing a pay-out needs a connection': 'cash.fix.offline',
   'table is taken': 'err.table_taken',
   'both tables are empty': 'err.move_both_empty',
   'table needs clearing first': 'err.move_dirty',
