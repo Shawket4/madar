@@ -15,6 +15,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../shared/report_shared.dart';
+import '../frame/frame.dart';
 import 'tills_lib.dart';
 import 'tills_parts.dart';
 
@@ -22,24 +23,25 @@ import 'tills_parts.dart';
 /// head.
 const int tillsTopSessions = 20;
 
-class TillSalesTab extends ConsumerStatefulWidget {
-  const TillSalesTab({required this.load, super.key});
+class TillSalesTab extends ConsumerWidget {
+  const TillSalesTab({
+    required this.load,
+    required this.showAll,
+    required this.onShowAll,
+    super.key,
+  });
 
-  final TillsLoad load;
+  final TillRows load;
+
+  /// Every session, not the top of the ranking (the address's `all`).
+  final bool showAll;
+  final ValueChanged<bool> onShowAll;
 
   @override
-  ConsumerState<TillSalesTab> createState() => _TillSalesTabState();
-}
-
-class _TillSalesTabState extends ConsumerState<TillSalesTab> {
-  bool _showAll = false;
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(tProvider);
     final f = ref.watch(formatProvider);
     final c = context.madarColors;
-    final load = widget.load;
     final state = tillTabState(context, t, load);
     if (state != null) return state;
 
@@ -47,31 +49,65 @@ class _TillSalesTabState extends ConsumerState<TillSalesTab> {
     final s = salesStats(rows);
     final ranked = rankBySales(rows);
     final top = ranked.first.netSales;
-    final shown = _showAll ? ranked : ranked.take(tillsTopSessions).toList();
+    final shown = showAll ? ranked : ranked.take(tillsTopSessions).toList();
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: Space.lg,
+    final title = t.reportTab('tillSales', 'Sales by till');
+    final cols = <ReportColumn<TillSessionRow>>[
+      ReportColumn('teller', t.nTeller, (r) => r.tellerName),
+      ReportColumn('branch', t.nBranch, (r) => r.branchName),
+      ReportColumn(
+        'day',
+        t('reports.tills.businessDate'),
+        (r) => r.businessDate,
+        type: ExcelColumnType.date,
+      ),
+      ReportColumn(
+        'orders',
+        t.nOrders,
+        (r) => r.ordersCount,
+        type: ExcelColumnType.integer,
+        total: true,
+      ),
+      ReportColumn(
+        'sales',
+        t.nSales,
+        (r) => r.netSales,
+        type: ExcelColumnType.money,
+        total: true,
+      ),
+      ReportColumn(
+        'average',
+        t.nAverageBill,
+        (r) => averageTicket(r.netSales, r.ordersCount),
+        type: ExcelColumnType.money,
+      ),
+    ];
+    return ReportStack(
       children: [
+        ReportExport(
+          title: title,
+          sheets: (_) => [sheetOf(title, cols, ranked)],
+          rowCount: ranked.length,
+        ),
         DashLedgerStrip(
           items: [
             DashLedgerItem(
               key: 'sales',
-              label: t('reports.tills.totalSales'),
+              label: t.nSales,
               value: s.sales,
               format: DashStatFormat.money,
               icon: 'coins',
             ),
             DashLedgerItem(
               key: 'orders',
-              label: t('reports.tills.totalOrders'),
+              label: t.nOrders,
               value: s.orders,
               format: DashStatFormat.number,
               icon: 'receipt',
             ),
             DashLedgerItem(
               key: 'aov',
-              label: t('reports.tills.avgOrderValue'),
+              label: t.nAverageBill,
               value: s.avgOrderValue,
               format: DashStatFormat.money,
               icon: 'trending-up',
@@ -116,12 +152,12 @@ class _TillSalesTabState extends ConsumerState<TillSalesTab> {
                   child: Align(
                     alignment: AlignmentDirectional.centerStart,
                     child: DashButton(
-                      label: _showAll
+                      label: showAll
                           ? t('reports.tills.showTop', count: tillsTopSessions)
                           : t('reports.tills.showAll', count: ranked.length),
                       variant: DashButtonVariant.ghost,
                       size: DashButtonSize.compact,
-                      onPressed: () => setState(() => _showAll = !_showAll),
+                      onPressed: () => onShowAll(!showAll),
                     ),
                   ),
                 ),

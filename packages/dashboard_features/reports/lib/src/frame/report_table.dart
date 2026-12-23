@@ -19,7 +19,7 @@ import 'report_page.dart';
 class ReportRows<R> {
   const ReportRows({
     required this.rows,
-    required this.onRetry,
+    this.onRetry,
     this.loading = false,
     this.error,
     this.retrying = false,
@@ -40,11 +40,21 @@ class ReportRows<R> {
 
   final List<R> rows;
   final bool loading;
+
+  /// The failure, or (a String) the words to show for it.
   final Object? error;
   final bool retrying;
-  final VoidCallback onRetry;
+
+  /// Null when asking again cannot help (a refused range).
+  final VoidCallback? onRetry;
 
   bool get failed => error != null;
+
+  String? errorText(Translator t) => switch (error) {
+    null => null,
+    final String words => words,
+    final e => errorMessage(e, t),
+  };
 }
 
 /// A figure of the strip while its read [loading]s or [failed] ("—", never a
@@ -123,6 +133,7 @@ class ReportTable<R> extends ConsumerWidget {
     this.onRowIntent,
     this.selectedRowKey,
     this.initialSort,
+    this.toolbar,
     super.key,
   });
 
@@ -140,6 +151,7 @@ class ReportTable<R> extends ConsumerWidget {
   final ValueChanged<R>? onRowIntent;
   final Object? selectedRowKey;
   final DashSort? initialSort;
+  final Widget? toolbar;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -152,12 +164,13 @@ class ReportTable<R> extends ConsumerWidget {
       columns: tableColumns(f, cols),
       loading: read.loading,
       retrying: read.retrying,
-      errorMessage: read.failed ? errorMessage(read.error, t) : null,
+      errorMessage: read.errorText(t),
       onRetry: read.onRetry,
       framed: framed,
       toolbarPadding: framed ? null : tableToolbarPadding(context),
       hideViewOptions: true,
       searchPlaceholder: searchPlaceholder,
+      toolbar: toolbar,
       onRowTap: onRowTap,
       onRowIntent: onRowIntent,
       selectedRowKey: selectedRowKey,

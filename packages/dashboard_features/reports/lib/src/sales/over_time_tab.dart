@@ -11,11 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../shared/report_shared.dart';
 import '../frame/tip_charts.dart';
-import '../frame/columns.dart';
-import '../frame/names.dart';
-import '../frame/report_kit.dart';
-import '../frame/report_page.dart';
-import '../frame/support.dart';
+import '../frame/frame.dart';
 import 'sales_reads.dart';
 
 /// The Revenue tab's granularities, in the control's order.

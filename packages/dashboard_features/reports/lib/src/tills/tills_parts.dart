@@ -14,50 +14,22 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../frame/report_table.dart';
 import 'tills_lib.dart';
 
-/// The read as a tab sees it (the web's `rows`, `loading`, `error`,
-/// `onRetry` props).
-@immutable
-class TillsLoad {
-  const TillsLoad({
-    required this.rows,
-    this.loading = false,
-    this.loaded = false,
-    this.error,
-    this.onRetry,
-    this.retrying = false,
-  });
-
-  /// The sessions (empty until they arrive).
-  final List<TillSessionRow> rows;
-
-  /// The first load, nothing to show yet (React Query's `isLoading`).
-  final bool loading;
-
-  /// The answer is in (`q.data` is set): the subtitle may count.
-  final bool loaded;
-
-  /// The failure in words: the server's, or the refused-range sentence.
-  final String? error;
-
-  /// Null when retrying cannot help (a refused range).
-  final VoidCallback? onRetry;
-
-  /// A Retry is running: the failure stays on screen, its button spins.
-  final bool retrying;
-}
+/// The sessions as a tab sees them.
+typedef TillRows = ReportRows<TillSessionRow>;
 
 /// What a Sales or Open & close tab shows instead of its body: a 256-tall
 /// skeleton while loading, the failure (never an empty period), the empty
 /// sentence; null when the body should show.
-Widget? tillTabState(BuildContext context, Translator t, TillsLoad load) {
+Widget? tillTabState(BuildContext context, Translator t, TillRows load) {
   if (load.loading) {
     return const DashSkeleton(height: 256, radius: Radii.xs);
   }
-  if (load.error != null) {
+  if (load.failed) {
     return DashErrorState(
-      message: load.error,
+      message: load.errorText(t),
       onRetry: load.onRetry,
       retrying: load.retrying,
     );

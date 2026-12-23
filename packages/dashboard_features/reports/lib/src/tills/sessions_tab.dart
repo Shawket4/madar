@@ -1,220 +1,221 @@
-/// The Sessions tab (REP-TIL-008 … -016, -024): one row per till session,
-/// the drawer reconciliation a manager reads at the end of a day.
+/// Tills ▸ Sessions: one row per till session, the drawer reconciliation a
+/// manager reads at the end of a day: what the float was, what cash went
+/// through, what the teller counted, and where it disagrees with the system.
+/// A row opens that till's report, the same one the Tills page opens.
 ///
-/// The cash columns add up on purpose: Opening + Net cash + Pay-ins −
-/// Pay-outs − Cash drops + Adjustments is Expected, so a variance is always
-/// traceable to a line above it.
-///
-/// - Every column is labelled (the Columns menu lists all 17; the phone card
-///   names each field), the first, Business date, titles the phone card.
-/// - The search matches what each column READS (the web's global filter):
-///   teller and branch names, the branch code, `YYYY-MM-DD` business dates,
-///   ISO timestamps and piastre figures, never the formatted text.
-/// - 50 rows a page.
-/// - A money figure that is not known yet reads "—", never zero.
+/// The columns add up on purpose: opening + cash from sales + pay-ins −
+/// pay-outs − drops + adjustments is the expected figure, so a difference is
+/// always traceable to a line before it.
 library;
+
+import 'dart:async';
 
 import 'package:dashboard_api/dashboard_api.dart' show TillSessionRow;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../shared/report_shared.dart';
+import '../frame/frame.dart';
 import 'tills_lib.dart';
 import 'tills_parts.dart';
 
-/// The key of one cell (`till:<till_id>:<column id>`), for tests and the
-/// screen reader's order.
-ValueKey<String> tillCellKey(String tillId, String column) =>
-    ValueKey('till:$tillId:$column');
+/// The sessions' columns, for the table and the file.
+List<ReportColumn<TillSessionRow>> sessionColumns(Translator t, DashFormat f) {
+  ReportColumn<TillSessionRow> money(
+    String id,
+    String header,
+    int? Function(TillSessionRow r) of, {
+    bool strong = false,
+  }) => ReportColumn(
+    id,
+    header,
+    of,
+    type: ExcelColumnType.money,
+    strong: strong,
+  );
+  return [
+    ReportColumn(
+      'business_date',
+      t('reports.tills.businessDate'),
+      (r) => r.businessDate,
+      type: ExcelColumnType.date,
+      title: true,
+    ),
+    ReportColumn('branch_name', t.nBranch, (r) => r.branchName),
+    ReportColumn(
+      'branch_code',
+      t('reports.tills.branchRef'),
+      (r) => r.branchCode,
+    ),
+    ReportColumn('teller_name', t.nTeller, (r) => r.tellerName, minWidth: 144),
+    ReportColumn(
+      'opened_at',
+      t('reports.tills.openedAt'),
+      (r) => r.openedAt,
+      type: ExcelColumnType.dateTime,
+    ),
+    money(
+      'opening_cash',
+      t('reports.tills.openingAmount'),
+      (r) => r.openingCash,
+    ),
+    money(
+      'net_cash_payment',
+      t('reports.tills.netCash'),
+      (r) => r.netCashPayment,
+    ),
+    money('pay_ins', t('reports.tills.payIns'), (r) => r.payIns),
+    money('pay_outs', t('reports.tills.payOuts'), (r) => r.payOuts),
+    money('cash_drops', t('reports.tills.cashDrops'), (r) => r.cashDrops),
+    // Corrections that name no pay-in, pay-out or drop. Signed, and part of
+    // the add-up: without them Expected cannot be reached from the lines
+    // before it.
+    ReportColumn(
+      'cash_adjustments',
+      t('reports.tills.adjustments'),
+      (r) => r.cashAdjustments,
+      type: ExcelColumnType.money,
+      text: (r) => f.fmtMoneySigned(r.cashAdjustments),
+    ),
+    money('closing_cash_system', t.nExpected, (r) => r.closingCashSystem),
+    money('closing_cash_declared', t.nCounted, (r) => r.closingCashDeclared),
+    ReportColumn(
+      'cash_discrepancy',
+      t.nDifference,
+      (r) => r.cashDiscrepancy,
+      type: ExcelColumnType.money,
+      cell: (_, r) => TillVariance(value: r.cashDiscrepancy),
+    ),
+    ReportColumn(
+      'orders_count',
+      t.nOrders,
+      (r) => r.ordersCount,
+      type: ExcelColumnType.integer,
+    ),
+    money('net_sales', t.nSales, (r) => r.netSales, strong: true),
+    ReportColumn(
+      'closed_at',
+      t('reports.tills.closedAt'),
+      (r) => r.closedAt,
+      type: ExcelColumnType.dateTime,
+      minWidth: 264,
+      cell: (_, r) => _ClosedAt(row: r),
+    ),
+    ReportColumn(
+      'status',
+      t('reports.tills.status'),
+      (r) => tillStatusLabel(t, r),
+      fileOnly: true,
+    ),
+  ];
+}
 
-class TillSessionsTable extends ConsumerWidget {
-  const TillSessionsTable({required this.load, super.key});
+class TillSessionsTab extends ConsumerWidget {
+  const TillSessionsTab({required this.load, super.key});
 
-  final TillsLoad load;
+  final TillRows load;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(tProvider);
     final f = ref.watch(formatProvider);
-    final c = context.madarColors;
-
-    Widget plain(TillSessionRow r, String id, String text) => KeyedSubtree(
-      key: tillCellKey(r.tillId, id),
-      child: MadarClippedText(
-        text,
-        maxLines: 1,
-        softWrap: false,
-        overflow: TextOverflow.ellipsis,
-      ),
-    );
-
-    Widget figure(TillSessionRow r, String id, String text) => KeyedSubtree(
-      key: tillCellKey(r.tillId, id),
-      child: Text(dashFigure(text), maxLines: 1, softWrap: false),
-    );
-
-    // Unknown (null) reads as no match, as the web's accessor hands the
-    // filter `undefined`.
-    String raw(Object? v) => v == null ? '' : '$v';
-
-    DashColumn<TillSessionRow> money(
-      String id,
-      String label,
-      int? Function(TillSessionRow r) value,
-    ) => DashColumn<TillSessionRow>(
-      id: id,
-      label: label,
-      numeric: true,
-      minWidth: 128,
-      text: (r) => raw(value(r)),
-      cell: (context, r) => figure(r, id, f.fmtMoney(value(r))),
-    );
-
-    final columns = <DashColumn<TillSessionRow>>[
-      DashColumn(
-        id: 'business_date',
-        label: t('reports.tills.businessDate'),
-        minWidth: 136,
-        phone: DashPhoneRole.title,
-        text: (r) => r.businessDate,
-        cell: (context, r) =>
-            plain(r, 'business_date', fmtBusinessDate(f, r.businessDate)),
-      ),
-      DashColumn(
-        id: 'branch_name',
-        label: t('reports.tills.branch'),
-        minWidth: 128,
-        text: (r) => r.branchName,
-        cell: (context, r) => plain(r, 'branch_name', r.branchName),
-      ),
-      DashColumn(
-        id: 'branch_code',
-        label: t('reports.tills.branchRef'),
-        minWidth: 112,
-        text: (r) => r.branchCode,
-        // REP-TIL-013: a branch with no code.
-        cell: (context, r) =>
-            plain(r, 'branch_code', r.branchCode.isEmpty ? '—' : r.branchCode),
-      ),
-      DashColumn(
-        id: 'teller_name',
-        label: t('reports.tills.user'),
-        minWidth: 144,
-        text: (r) => r.tellerName,
-        cell: (context, r) => plain(r, 'teller_name', r.tellerName),
-      ),
-      DashColumn(
-        id: 'opened_at',
-        label: t('reports.tills.openedAt'),
-        minWidth: 160,
-        text: (r) => isoString(r.openedAt),
-        cell: (context, r) => plain(r, 'opened_at', f.fmtDateTime(r.openedAt)),
-      ),
-      money(
-        'opening_cash',
-        t('reports.tills.openingAmount'),
-        (r) => r.openingCash,
-      ),
-      money(
-        'net_cash_payment',
-        t('reports.tills.netCash'),
-        (r) => r.netCashPayment,
-      ),
-      money('pay_ins', t('reports.tills.payIns'), (r) => r.payIns),
-      money('pay_outs', t('reports.tills.payOuts'), (r) => r.payOuts),
-      money('cash_drops', t('reports.tills.cashDrops'), (r) => r.cashDrops),
-      // REP-TIL-011: corrections that name no pay-in, pay-out or drop;
-      // always signed, part of the add-up.
-      DashColumn(
-        id: 'cash_adjustments',
-        label: t('reports.tills.adjustments'),
-        numeric: true,
-        minWidth: 128,
-        text: (r) => raw(r.cashAdjustments),
-        cell: (context, r) =>
-            figure(r, 'cash_adjustments', f.fmtMoneySigned(r.cashAdjustments)),
-      ),
-      money(
-        'closing_cash_declared',
-        t('reports.tills.closingAmount'),
-        (r) => r.closingCashDeclared,
-      ),
-      money(
-        'closing_cash_system',
-        t('reports.tills.expectedAmount'),
-        (r) => r.closingCashSystem,
-      ),
-      // REP-TIL-010.
-      DashColumn(
-        id: 'cash_discrepancy',
-        label: t('reports.tills.variance'),
-        numeric: true,
-        minWidth: 136,
-        text: (r) => raw(r.cashDiscrepancy),
-        cell: (context, r) => KeyedSubtree(
-          key: tillCellKey(r.tillId, 'cash_discrepancy'),
-          child: TillVariance(value: r.cashDiscrepancy),
+    final opener = ref.watch(areaOpenersProvider.select((o) => o.tillReport));
+    final rows = load.rows;
+    final cols = sessionColumns(t, f);
+    final title = t.reportTab('sessions', 'Sessions');
+    int off(bool Function(int d) test) =>
+        rows.where((r) => test(r.cashDiscrepancy ?? 0)).length;
+    return ReportStack(
+      children: [
+        ReportExport(
+          title: title,
+          sheets: (_) => [sheetOf(title, cols, rows)],
+          rowCount: rows.length,
+          enabled: rows.isNotEmpty,
         ),
-      ),
-      DashColumn(
-        id: 'orders_count',
-        label: t('reports.tills.orders'),
-        numeric: true,
-        minWidth: 96,
-        text: (r) => raw(r.ordersCount),
-        cell: (context, r) =>
-            figure(r, 'orders_count', f.fmtNumber(r.ordersCount)),
-      ),
-      money('net_sales', t('reports.tills.sales'), (r) => r.netSales),
-      // REP-TIL-012.
-      DashColumn(
-        id: 'closed_at',
-        label: t('reports.tills.closedAt'),
-        minWidth: 264,
-        text: (r) => r.closedAt == null ? '' : isoString(r.closedAt!),
-        cell: (context, r) {
-          final closed = r.closedAt;
-          final Widget child;
-          if (isOpen(r) || closed == null) {
-            child = DashBadge(t('reports.tills.stillOpen'), outline: true);
-          } else {
-            child = Wrap(
-              spacing: Space.sm,
-              runSpacing: Space.xs,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Text(f.fmtDateTime(closed), maxLines: 1, softWrap: false),
-                // No teller count behind this close, which is why Declared
-                // and Variance are blank: say so rather than a silent dash.
-                if (isForceClosed(r))
-                  DashBadge(t('reports.tills.forceClosed'), outline: true),
-              ],
-            );
-          }
-          return KeyedSubtree(
-            key: tillCellKey(r.tillId, 'closed_at'),
-            child: DefaultTextStyle.merge(
-              style: TextStyle(color: c.textPrimary),
-              child: child,
-            ),
-          );
-        },
-      ),
-    ];
+        DashLedgerStrip(
+          items: figuresOf(
+            [
+              countFigure('sessions', title, rows.length),
+              moneyFigure(
+                'sales',
+                t.nSales,
+                rows.fold<int>(0, (s, r) => s + r.netSales),
+              ),
+              moneyFigure(
+                'difference',
+                t.nDifference,
+                rows.fold<int>(0, (s, r) => s + (r.cashDiscrepancy ?? 0)),
+                hint: t(
+                  'reports.tills.shortOver',
+                  args: {
+                    'short': off((d) => d < 0),
+                    'over': off((d) => d > 0),
+                  },
+                  defaultValue: '{{short}} short, {{over}} over',
+                ),
+              ),
+            ],
+            loading: load.loading,
+            failed: load.failed,
+          ),
+        ),
+        ReportTable<TillSessionRow>(
+          read: load,
+          cols: cols,
+          rowKey: (r) => r.tillId,
+          searchPlaceholder: t('reports.tills.search'),
+          emptyTitle: t('reports.tills.empty'),
+          onRowTap: opener == null
+              ? null
+              : (r) => unawaited(opener.open(context, r.tillId)),
+          onRowIntent: opener == null
+              ? null
+              : (r) => opener.warm(ref, r.tillId),
+        ),
+      ],
+    );
+  }
+}
 
-    return DashDataTable<TillSessionRow>(
-      columns: columns,
-      rows: load.rows,
-      rowKey: (r) => r.tillId,
-      loading: load.loading,
-      errorMessage: load.error,
-      onRetry: load.onRetry,
-      retrying: load.retrying,
-      searchPlaceholder: t('reports.tills.search'),
-      empty: DashEmptyState(title: t('reports.tills.empty')),
+/// When it closed, or that it is still open; a force close says so: no count
+/// stands behind it, which is why Counted and Difference are blank.
+class _ClosedAt extends ConsumerWidget {
+  const _ClosedAt({required this.row});
+
+  final TillSessionRow row;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = ref.watch(tProvider);
+    final closed = row.closedAt;
+    if (isOpen(row) || closed == null) {
+      return DashStatusPill(
+        small: true,
+        label: t('reports.tills.stillOpen'),
+        tone: DashTone.accent,
+      );
+    }
+    return Wrap(
+      spacing: Space.sm,
+      runSpacing: Space.xs,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Text(
+          ref.watch(formatProvider).fmtDateTime(closed),
+          maxLines: 1,
+          softWrap: false,
+          style: TextStyle(color: context.madarColors.textPrimary),
+        ),
+        if (isForceClosed(row))
+          DashStatusPill(
+            small: true,
+            label: t('reports.tills.forceClosed'),
+            tone: DashTone.warning,
+          ),
+      ],
     );
   }
 }

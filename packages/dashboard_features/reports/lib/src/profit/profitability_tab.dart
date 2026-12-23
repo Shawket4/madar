@@ -1,11 +1,7 @@
-/// Menu profitability, the Financial page's first tab: a whole page nested
-/// in it (`features/insights/profitability-page.tsx`, REP-FIN-006…045,
-/// 071, 072): the margin ledger with its KPIs, the margin-target editor,
-/// the cost basis, the Ledger / Repricing / Decisions tabs, the class and
-/// flag filters, the flag actions and the ledger export.
-///
-/// Basis, view, filters and the inner tab are this widget's state, so
-/// leaving the tab and coming back resets them (REP-FIN-071).
+/// Profit ▸ Menu profitability, the margin ledger: every size of every item
+/// ranked by what it puts in the till, with its KPIs, the margin target, the
+/// cost basis, the class and flag filters and the flags' actions. The basis,
+/// the view and the filters live in the address.
 library;
 
 import 'package:dashboard_api/dashboard_api.dart' hide Column;
@@ -19,53 +15,40 @@ import 'package:go_router/go_router.dart';
 
 import '../shared/report_shared.dart' show ReportAsync;
 import 'profit_reads.dart';
-import 'ledger_export.dart';
-import 'insight_tabs.dart';
+import '../frame/frame.dart';
 import 'quadrant.dart';
 
 /// The page's own 288 px popovers (`w-72`).
 const double finPopoverWidth = 288;
 
-class FinProfitabilityView extends ConsumerStatefulWidget {
-  const FinProfitabilityView({super.key});
+/// How much of the item sales has a known cost: the margin is only about that
+/// part, and with none of it there is no margin to show.
+enum CostedShare { all, some, none }
+
+CostedShare costedShareOf(LedgerTotals? t) =>
+    t == null || t.revenueCostUnknown <= 0
+    ? CostedShare.all
+    : t.revenueCostUnknown >= t.revenue
+    ? CostedShare.none
+    : CostedShare.some;
+
+class ProfitabilityTab extends ConsumerStatefulWidget {
+  const ProfitabilityTab({required this.query, super.key});
+
+  /// `basis` (`current`), `view` (`quadrant`), `cls`, `flagged` (`true`).
+  final ReportQuery query;
 
   @override
-  ConsumerState<FinProfitabilityView> createState() =>
-      _FinProfitabilityViewState();
+  ConsumerState<ProfitabilityTab> createState() => _ProfitabilityTabState();
 }
 
-class _FinProfitabilityViewState extends ConsumerState<FinProfitabilityView>
-    with DashRememberedState {
-  bool _current = false;
-  String _tab = 'ledger';
-  bool _quadrant = false;
-  String? _class;
-  bool _flagged = false;
-  bool _exporting = false;
+class _ProfitabilityTabState extends ConsumerState<ProfitabilityTab> {
+  bool get _current => widget.query['basis'] == 'current';
+  bool get _quadrant => widget.query['view'] == 'quadrant';
+  String? get _class => widget.query.oneOf('cls', finClasses);
+  bool get _flagged => widget.query['flagged'] == 'true';
 
-  // The basis, inner tab, view and ledger filters come back with the page
-  // (from an item's studio the Fix opened, too).
-  @override
-  String get memoryKey => 'reports.financial.profitability';
-
-  @override
-  Map<String, Object?> get rememberedValues => {
-    'current': _current,
-    'tab': _tab,
-    'quadrant': _quadrant,
-    'class': _class,
-    'flagged': _flagged,
-  };
-
-  @override
-  void restoreRemembered(DashMemo m) {
-    _current = m.getOr('current', false);
-    _tab = m.getOr('tab', 'ledger');
-    _quadrant = m.getOr('quadrant', false);
-    final cls = m.string('class');
-    _class = finClasses.contains(cls) ? cls : null;
-    _flagged = m.getOr('flagged', false);
-  }
+  void _set(Map<String, String?> patch) => widget.query.set(context, patch);
 
   /// Decisions in flight (`createDecision.isPending`): every flag's
   /// buttons wait.
@@ -136,33 +119,45 @@ class _FinProfitabilityViewState extends ConsumerState<FinProfitabilityView>
   @override
   Widget build(BuildContext context) {
     final t = ref.watch(tProvider);
+    final f = ref.watch(formatProvider);
+    final c = context.madarColors;
     final scope = ref.watch(currentScopeProvider);
-    final title = t('insights.profitability.title');
-    if (scope.orgId == null) {
-      // REP-FIN-006.
-      return DashPageScaffold(
-        title: title,
-        body: DashEmptyState(icon: 'building-2', title: t('insights.pickOrg')),
-      );
-    }
     final key = scope.finLedger(current: _current);
     final q = ref.watch(finLedgerProvider(key));
     final report = q.value;
     final totals = report?.totals;
     final loading = q.awaitingFirst;
+    final failed = q.failed;
     final gap = totals?.belowTargetGap ?? 0;
-    final f = ref.watch(formatProvider);
+    final costed = costedShareOf(totals);
+    final unknown = report?.rowsCostUnknown ?? 0;
+    final all = report?.rows ?? const <MarginLedgerRow>[];
+    final rows = finFilterRows(all, klass: _class, flaggedOnly: _flagged);
+    final cols = _columns(context, report, scope);
+    final title = t.reportTab('profitability', 'Menu profitability');
+    void retry() => ref.invalidate(finLedgerProvider(key));
 
-    final strip = DashLedgerStrip(
-      items: [
+    final marginShare = totals?.marginPct == null
+        ? null
+        : f.fmtPercent(totals!.marginPct! / 100);
+    final strip = [
+      DashLedgerItem(
+        key: 'revenue',
+        label: t.nItemSales,
+        value: totals?.revenue ?? 0,
+        format: DashStatFormat.money,
+        trend: finTrend(totals?.revenue, totals?.prevRevenue),
+        loading: loading,
+      ),
+      if (costed == CostedShare.none)
         DashLedgerItem(
-          key: 'revenue',
-          label: t('insights.profitability.revenue'),
-          value: totals?.revenue ?? 0,
-          format: DashStatFormat.money,
-          trend: finTrend(totals?.revenue, totals?.prevRevenue),
+          key: 'margin',
+          label: t('insights.profitability.grossMargin'),
+          valueText: '—',
+          tone: DashTone.success,
           loading: loading,
-        ),
+        )
+      else
         DashLedgerItem(
           key: 'margin',
           label: t('insights.profitability.grossMargin'),
@@ -170,206 +165,180 @@ class _FinProfitabilityViewState extends ConsumerState<FinProfitabilityView>
           format: DashStatFormat.money,
           tone: DashTone.success,
           trend: finTrend(totals?.marginKnown, totals?.prevMarginKnown),
-          hint: totals?.marginPct == null
+          hint: marginShare == null
               ? null
-              : t(
+              : costed == CostedShare.all
+              ? t(
                   'insights.profitability.shareOfRevenue',
-                  args: {'pct': f.fmtPercent(totals!.marginPct! / 100)},
+                  args: {'pct': marginShare},
+                )
+              : t(
+                  'insights.profitability.shareOfCosted',
+                  args: {
+                    'pct': marginShare,
+                    'amount': f.fmtMoney(
+                      totals!.revenue - totals.revenueCostUnknown,
+                    ),
+                  },
+                  defaultValue:
+                      '{{pct}} of the {{amount}} sold with a known cost',
                 ),
           loading: loading,
         ),
-        DashLedgerItem(
-          key: 'gap',
-          label: t('insights.profitability.belowTargetGap'),
-          value: gap,
-          format: DashStatFormat.money,
-          tone: gap > 0 ? DashTone.warning : DashTone.neutral,
-          loading: loading,
-        ),
-      ],
-    );
-    final c = context.madarColors;
-    final unknown = report?.rowsCostUnknown ?? 0;
-
-    final Widget content = switch (_tab) {
-      'repricing' => FinRepricingTab(branchId: scope.scopeBranchId),
-      'decisions' => FinDecisionsTab(
-        orgId: scope.orgId!,
-        branchId: scope.branchId,
+      DashLedgerItem(
+        key: 'gap',
+        label: t('insights.profitability.belowTargetGap'),
+        value: gap,
+        format: DashStatFormat.money,
+        tone: gap > 0 ? DashTone.warning : DashTone.neutral,
+        loading: loading,
       ),
-      _ => _ledger(context, q, key, scope),
-    };
+    ];
 
-    return DashPageScaffold(
-      title: title,
-      subtitleWidget: loading
-          ? const DashSkeleton(width: 176, height: Space.xl - Space.xs)
-          : report == null
-          ? null
-          : FinTargetEditor(
-              orgId: scope.orgId!,
-              branchId: scope.branchId,
-              targetPct: report.targetPct,
-              targetSource: report.targetSource,
+    final controls = Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: Space.lg,
+      runSpacing: Space.sm,
+      children: [
+        Wrap(
+          spacing: Space.sm,
+          runSpacing: Space.sm,
+          children: [
+            DashSegmentedControl<bool>(
+              key: const ValueKey('fin-view'),
+              semanticLabel: t(
+                'insights.profitability.view',
+                defaultValue: 'View',
+              ),
+              value: _quadrant,
+              onChanged: (v) => _set({'view': v ? 'quadrant' : null}),
+              options: [
+                DashOption(
+                  value: false,
+                  label: t('insights.profitability.viewTable'),
+                ),
+                DashOption(
+                  value: true,
+                  label: t('insights.profitability.viewQuadrant'),
+                ),
+              ],
             ),
-      actions: [
-        DashSegmentedControl<bool>(
-          key: const ValueKey('fin-basis'),
-          value: _current,
-          onChanged: (v) => setState(() => _current = v),
-          onIntent: (v) =>
-              ref.warm(finLedgerProvider(scope.finLedger(current: v))),
-          options: [
-            DashOption(
-              value: false,
-              label: t('insights.profitability.basisSnapshot'),
-            ),
-            DashOption(
-              value: true,
-              label: t('insights.profitability.basisCurrent'),
+            DashSegmentedControl<bool>(
+              key: const ValueKey('fin-basis'),
+              semanticLabel: t(
+                'insights.profitability.basis',
+                defaultValue: 'Costs',
+              ),
+              value: _current,
+              onChanged: (v) => _set({'basis': v ? 'current' : null}),
+              onIntent: (v) =>
+                  ref.warm(finLedgerProvider(scope.finLedger(current: v))),
+              options: [
+                DashOption(
+                  value: false,
+                  label: t('insights.profitability.basisSnapshot'),
+                ),
+                DashOption(
+                  value: true,
+                  label: t('insights.profitability.basisCurrent'),
+                ),
+              ],
             ),
           ],
         ),
+        if (report != null)
+          FinTargetEditor(
+            orgId: scope.orgId!,
+            branchId: scope.branchId,
+            targetPct: report.targetPct,
+            targetSource: report.targetSource,
+          )
+        else if (loading)
+          const DashSkeleton(width: 176, height: Space.xl - Space.xs),
       ],
-      tabs: DashPageTabs<String>(
-        key: const ValueKey('fin-inner-tabs'),
-        value: _tab,
-        onChanged: (v) => setState(() => _tab = v),
-        onIntent: (v) {
-          if (v == 'repricing') {
-            ref.warm(finRepricingProvider(scope.scopeBranchId));
-          } else if (v == 'decisions') {
-            ref.warm(
-              finDecisionsProvider((
-                orgId: scope.orgId!,
-                branchId: scope.branchId,
-              )),
-            );
-            ref.warm(finUsersProvider(scope.orgId!));
-          }
-        },
-        tabs: [
-          DashTab(
-            value: 'ledger',
-            label: t('insights.profitability.ledgerTab'),
+    );
+
+    return ReportStack(
+      children: [
+        // One report for the whole period: the rows on screen, already
+        // narrowed by the filters, are what the file says.
+        ReportExport(
+          title: title,
+          sheets: (_) => [sheetOf(title, cols, rows)],
+          rowCount: rows.length,
+          enabled: rows.isNotEmpty,
+        ),
+        controls,
+        DashLedgerStrip(
+          items: [for (final i in strip) opsKpi(i, failed: failed)],
+        ),
+        ReportNote(
+          t(
+            'insights.profitability.itemSalesNote',
+            defaultValue:
+                'Item sales add up the items alone: without service or '
+                'delivery, and before refunds. Sales, on the other reports, is '
+                'what the orders came to.',
           ),
-          DashTab(
-            value: 'repricing',
-            label: t('insights.profitability.repricingTab'),
-          ),
-          DashTab(
-            value: 'decisions',
-            label: t('insights.profitability.decisionsTab'),
-          ),
-        ],
-      ),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: Space.xl,
-        children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: Space.sm,
+        ),
+        if (unknown > 0)
+          Row(
+            key: const ValueKey('fin-cost-unknown'),
+            spacing: Space.xs + DashMetrics.hair,
             children: [
-              strip,
-              if (unknown > 0)
-                Row(
-                  key: const ValueKey('fin-cost-unknown'),
-                  spacing: Space.xs + DashMetrics.hair,
-                  children: [
-                    DashIcon('info', size: IconSize.sm, color: c.textSecondary),
-                    Flexible(
-                      child: Text(
-                        t(
-                          'insights.profitability.costUnknownNote',
-                          count: unknown,
-                        ),
-                        style: DashType.body.copyWith(color: c.textSecondary),
-                      ),
-                    ),
-                  ],
+              DashIcon('info', size: IconSize.sm, color: c.textSecondary),
+              Flexible(
+                child: Text(
+                  t('insights.profitability.costUnknownNote', count: unknown),
+                  style: DashType.body.copyWith(color: c.textSecondary),
                 ),
+              ),
             ],
           ),
-          KeyedSubtree(key: ValueKey('fin-inner-$_tab'), child: content),
-        ],
-      ),
-    );
-  }
-
-  Widget _ledger(
-    BuildContext context,
-    AsyncValue<MarginLedgerReport> q,
-    FinLedgerKey key,
-    Scope scope,
-  ) {
-    final t = ref.watch(tProvider);
-    final all = q.value?.rows ?? const <MarginLedgerRow>[];
-    void retry() => ref.invalidate(finLedgerProvider(key));
-    final view = DashSegmentedControl<bool>(
-      key: const ValueKey('fin-view'),
-      value: _quadrant,
-      onChanged: (v) => setState(() => _quadrant = v),
-      options: [
-        DashOption(value: false, label: t('insights.profitability.viewTable')),
-        DashOption(
-          value: true,
-          label: t('insights.profitability.viewQuadrant'),
-        ),
-      ],
-    );
-    final Widget body;
-    if (_quadrant) {
-      // REP-FIN-042: the WHOLE ledger, never the filtered rows.
-      if (q.awaitingFirst) {
-        body = const DashSkeleton(height: finQuadrantHeight);
-      } else if (q.failed) {
-        body = DashErrorState(
-          message: errorMessage(q.error, t),
-          retrying: q.isLoading,
-          retryLabel: t('common.retry'),
-          onRetry: retry,
-        );
-      } else if (all.any((r) => r.class_ != null)) {
-        body = FinQuadrantView(rows: all);
-      } else {
-        body = DashEmptyState(
-          title: all.any((r) => r.quantitySold > 0)
-              ? t('insights.quadrant.noCosts')
-              : t('insights.profitability.noRows'),
-        );
-      }
-    } else {
-      final rows = finFilterRows(all, klass: _class, flaggedOnly: _flagged);
-      body = DashDataTable<MarginLedgerRow>(
-        key: const ValueKey('fin-ledger'),
-        rows: rows,
-        rowKey: (r) => '${r.menuItemId}-${r.sizeLabel}',
-        loading: q.awaitingFirst,
-        retrying: q.isLoading,
-        errorMessage: q.failed ? errorMessage(q.error, t) : null,
-        onRetry: retry,
-        hideViewOptions: true,
-        toolbar: _toolbar(context, rows),
-        empty: DashEmptyState(
-          title: _flagged
-              ? t('insights.profitability.noFlags')
-              : t('insights.profitability.noRows'),
-        ),
-        columns: _columns(context, q.value, scope),
-      );
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: Space.md,
-      children: [
-        Align(alignment: AlignmentDirectional.centerStart, child: view),
-        body,
+        // The quadrant reads the WHOLE ledger, not the filtered rows: its
+        // lines belong to the full classified set, and the filters live in
+        // the table's toolbar.
+        if (!_quadrant)
+          DashDataTable<MarginLedgerRow>(
+            key: const ValueKey('fin-ledger'),
+            rows: rows,
+            rowKey: (r) => '${r.menuItemId}-${r.sizeLabel}',
+            loading: loading,
+            retrying: q.isLoading,
+            errorMessage: failed ? errorMessage(q.error, t) : null,
+            onRetry: retry,
+            hideViewOptions: true,
+            toolbar: _toolbar(context),
+            empty: DashEmptyState(
+              title: _flagged
+                  ? t('insights.profitability.noFlags')
+                  : t('insights.profitability.noRows'),
+            ),
+            columns: tableColumns(f, cols),
+          )
+        else if (loading)
+          const DashSkeleton(height: finQuadrantHeight)
+        else if (failed)
+          DashErrorState(
+            message: errorMessage(q.error, t),
+            retrying: q.isLoading,
+            retryLabel: t('common.retry'),
+            onRetry: retry,
+          )
+        else if (all.any((r) => r.class_ != null))
+          FinQuadrantView(rows: all)
+        else
+          DashEmptyState(
+            title: all.any((r) => r.quantitySold > 0)
+                ? t('insights.quadrant.noCosts')
+                : t('insights.profitability.noRows'),
+          ),
       ],
     );
   }
 
-  Widget _toolbar(BuildContext context, List<MarginLedgerRow> rows) {
+  Widget _toolbar(BuildContext context) {
     final t = ref.watch(tProvider);
     final c = context.madarColors;
     final flaggedLabel = t('insights.profitability.flaggedOnly');
@@ -385,7 +354,7 @@ class _FinProfitabilityViewState extends ConsumerState<FinProfitabilityView>
           semanticLabel: t('insights.class.all'),
           value: _class ?? '',
           active: _class != null,
-          onChanged: (v) => setState(() => _class = v.isEmpty ? null : v),
+          onChanged: (v) => _set({'cls': v}),
           options: [
             DashOption(value: '', label: t('insights.class.all')),
             for (final k in finClasses)
@@ -399,7 +368,7 @@ class _FinProfitabilityViewState extends ConsumerState<FinProfitabilityView>
               key: const ValueKey('fin-flagged-only'),
               value: _flagged,
               semanticLabel: flaggedLabel,
-              onChanged: (v) => setState(() => _flagged = v),
+              onChanged: (v) => _set({'flagged': v ? 'true' : null}),
             ),
             Text(
               flaggedLabel,
@@ -407,31 +376,11 @@ class _FinProfitabilityViewState extends ConsumerState<FinProfitabilityView>
             ),
           ],
         ),
-        DashExportButton(
-          key: const ValueKey('fin-ledger-export'),
-          compact: true,
-          loading: _exporting,
-          enabled: rows.isNotEmpty,
-          rowCount: rows.length,
-          onExport: (_) => _exportExcel(rows),
-        ),
       ],
     );
   }
 
-  Future<void> _exportExcel(List<MarginLedgerRow> rows) async {
-    final t = ref.read(tProvider);
-    setState(() => _exporting = true);
-    await finExcel(
-      context,
-      ref,
-      filename: 'Madar-${t('insights.profitability.title')}',
-      sheets: () async => [finLedgerSheet(t, rows)],
-    );
-    if (mounted) setState(() => _exporting = false);
-  }
-
-  List<DashColumn<MarginLedgerRow>> _columns(
+  List<ReportColumn<MarginLedgerRow>> _columns(
     BuildContext context,
     MarginLedgerReport? report,
     Scope scope,
@@ -441,95 +390,109 @@ class _FinProfitabilityViewState extends ConsumerState<FinProfitabilityView>
     final c = context.madarColors;
     final danger = DashTone.danger.foreground(c);
     final warning = DashTone.warning.foreground(c);
-    String pct(double? v) => v == null ? '—' : f.fmtPercent(v / 100);
-    Widget fig(String s, {Color? color}) => Text(
+    Widget fig(String s, Color? color) => Text(
       dashFigure(s),
       maxLines: 1,
       softWrap: false,
       style: DashType.mono.copyWith(color: color ?? c.textPrimary),
     );
+    double? ratio(double? pct) => pct == null ? null : pct / 100;
+    String pct(double? v) => v == null ? '—' : f.fmtPercent(v / 100);
     return [
-      DashColumn(
-        id: 'item',
-        label: t('insights.columns.item'),
-        phone: DashPhoneRole.title,
+      ReportColumn(
+        'item',
+        t.nItem,
+        (r) => r.itemName,
+        title: true,
+        width: 28,
         flex: 4,
         minWidth: 220,
-        text: (r) => r.itemName,
         cell: (context, r) => FinItemCell(row: r),
       ),
-      DashColumn(
-        id: 'sold',
-        label: t('insights.columns.sold'),
-        numeric: true,
+      ReportColumn(
+        'size',
+        t('insights.columns.size', defaultValue: 'Size'),
+        (r) => r.sizeLabel == 'one_size' ? null : r.sizeLabel,
+        fileOnly: true,
+      ),
+      ReportColumn(
+        'class',
+        t('insights.columns.class', defaultValue: 'Class'),
+        (r) => r.class_ == null ? null : t('insights.class.${r.class_}'),
+        fileOnly: true,
+      ),
+      ReportColumn(
+        'sold',
+        t('insights.columns.sold'),
+        (r) => r.quantitySold,
+        type: ExcelColumnType.number,
         flex: 2,
         minWidth: 96,
-        text: (r) => f.fmtNumber(r.quantitySold),
         cell: (context, r) => FinSoldCell(row: r),
       ),
-      DashColumn(
-        id: 'revenue',
-        label: t('insights.columns.revenue'),
-        numeric: true,
+      ReportColumn(
+        'revenue',
+        t.nItemSales,
+        (r) => r.revenue,
+        type: ExcelColumnType.money,
         flex: 3,
         minWidth: 150,
-        text: (r) => f.fmtMoney(r.revenue),
       ),
-      DashColumn(
-        id: 'cost',
-        label: t('insights.columns.cost'),
-        numeric: true,
+      ReportColumn(
+        'cost',
+        t('insights.columns.cost'),
+        (r) => r.cost,
+        type: ExcelColumnType.money,
         flex: 3,
         minWidth: 150,
-        text: (r) => f.fmtMoney(r.cost),
       ),
-      DashColumn(
-        id: 'margin',
-        label: t('insights.columns.margin'),
-        numeric: true,
+      ReportColumn(
+        'margin',
+        t('insights.columns.margin'),
+        (r) => r.margin,
+        type: ExcelColumnType.money,
         flex: 3,
         minWidth: 150,
-        text: (r) => f.fmtMoney(r.margin),
         cell: (context, r) => fig(
           f.fmtMoney(r.margin),
-          color: r.margin != null && r.margin! < 0 ? danger : null,
+          r.margin != null && r.margin! < 0 ? danger : null,
         ),
       ),
-      DashColumn(
-        id: 'marginPct',
-        label: t('insights.columns.marginPct'),
-        numeric: true,
+      ReportColumn(
+        'marginPct',
+        t('insights.columns.marginPct'),
+        (r) => ratio(r.marginPct),
+        type: ExcelColumnType.percent,
         flex: 2,
         minWidth: 90,
-        text: (r) => pct(r.marginPct),
         cell: (context, r) => fig(
           pct(r.marginPct),
-          color:
-              r.marginPct != null &&
+          r.marginPct != null &&
                   report != null &&
                   r.marginPct! < report.targetPct
               ? warning
               : null,
         ),
       ),
-      DashColumn(
-        id: 'share',
-        label: t('insights.columns.share'),
-        numeric: true,
+      ReportColumn(
+        'share',
+        t('insights.columns.share'),
+        (r) => ratio(r.marginSharePct),
+        type: ExcelColumnType.percent,
         flex: 2,
         minWidth: 80,
-        text: (r) => pct(r.marginSharePct),
-        cell: (context, r) =>
-            fig(pct(r.marginSharePct), color: c.textSecondary),
       ),
-      DashColumn(
-        id: 'flags',
-        label: t('insights.columns.flags'),
+      ReportColumn(
+        'flags',
+        t('insights.columns.flags'),
+        (r) => r.flags.isEmpty
+            ? null
+            : r.flags
+                  .map((s) => finSignalLabel(t, s.kind, params: s.params))
+                  .join(', '),
+        width: 30,
         flex: 4,
         minWidth: 160,
-        text: (r) => r.flags
-            .map((s) => finSignalLabel(t, s.kind, params: s.params))
-            .join(', '),
         cell: (context, r) => r.flags.isEmpty
             ? const SizedBox.shrink()
             : Wrap(

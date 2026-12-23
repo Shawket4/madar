@@ -167,7 +167,7 @@ double _fileWidth(ExcelColumnType type) => switch (type) {
 };
 
 /// Invisible direction marks some formatters add: a file holds plain text.
-final RegExp _marks = RegExp('[⁦-⁩‎‏]');
+final RegExp _marks = RegExp('[\u2066-\u2069\u200e\u200f]');
 
 /// One sheet of a report's file, from the same columns.
 ExcelSheet<R> sheetOf<R>(

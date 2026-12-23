@@ -97,7 +97,7 @@ class ChartBody extends StatelessWidget {
   final bool failed;
   final bool empty;
   final String emptyTitle;
-  final VoidCallback onRetry;
+  final VoidCallback? onRetry;
   final WidgetBuilder chart;
 
   /// The skeleton's and the states' height (null = their own).

@@ -8,11 +8,7 @@ import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../frame/columns.dart';
-import '../frame/names.dart';
-import '../frame/report_kit.dart';
-import '../frame/report_page.dart';
-import '../frame/report_table.dart';
+import '../frame/frame.dart';
 import 'sales_reads.dart';
 
 class SalesBranchesTab extends ConsumerWidget {

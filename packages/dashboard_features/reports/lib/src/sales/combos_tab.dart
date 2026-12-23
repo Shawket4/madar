@@ -17,11 +17,7 @@ import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../frame/columns.dart';
-import '../frame/names.dart';
-import '../frame/report_kit.dart';
-import '../frame/report_page.dart';
-import '../frame/report_table.dart';
+import '../frame/frame.dart';
 import '../frame/wire_rates.dart';
 import '../shared/report_shared.dart';
 import 'combos_reads.dart';

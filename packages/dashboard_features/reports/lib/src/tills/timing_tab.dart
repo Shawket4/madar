@@ -10,17 +10,17 @@ library;
 
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
-import 'package:design_system/design_system.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../frame/frame.dart';
 import 'tills_lib.dart';
 import 'tills_parts.dart';
 
 class TillTimingTab extends ConsumerWidget {
   const TillTimingTab({required this.load, super.key});
 
-  final TillsLoad load;
+  final TillRows load;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -36,10 +36,35 @@ class TillTimingTab extends ConsumerWidget {
     final open = fmtMinutesOfDay(f, s.avgOpen);
     final close = fmtMinutesOfDay(f, s.avgClose);
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: Space.lg,
+    final title = t('reports.tills.byHour');
+    final cols = <ReportColumn<TillHourBucket>>[
+      ReportColumn(
+        'hour',
+        t('reports.names.hour', defaultValue: 'Hour'),
+        (r) => f.fmtHour(r.hour),
+      ),
+      ReportColumn(
+        'opened',
+        t('reports.tills.opened'),
+        (r) => r.opened,
+        type: ExcelColumnType.integer,
+        total: true,
+      ),
+      ReportColumn(
+        'closed',
+        t('reports.tills.closed'),
+        (r) => r.closed,
+        type: ExcelColumnType.integer,
+        total: true,
+      ),
+    ];
+    return ReportStack(
       children: [
+        ReportExport(
+          title: title,
+          sheets: (_) => [sheetOf(title, cols, hours)],
+          rowCount: rows.length,
+        ),
         DashLedgerStrip(
           items: [
             DashLedgerItem(
@@ -77,7 +102,7 @@ class TillTimingTab extends ConsumerWidget {
           ],
         ),
         DashChartCard(
-          title: t('reports.tills.byHour'),
+          title: title,
           child: TillHourChart(
             buckets: hours,
             summary: t(

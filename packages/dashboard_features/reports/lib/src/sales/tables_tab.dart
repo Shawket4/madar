@@ -25,12 +25,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../shared/report_shared.dart';
 import '../frame/charts.dart';
-import '../frame/columns.dart';
-import '../frame/names.dart';
-import '../frame/report_page.dart';
+import '../frame/frame.dart';
 import 'sales_reads.dart';
-import '../frame/report_kit.dart';
-import '../frame/support.dart';
 import 'table_sheet.dart';
 
 // ── shaping (tables-util.ts) ──────────────────────────────────────────────

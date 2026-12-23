@@ -18,13 +18,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../shared/report_shared.dart';
 import '../frame/charts.dart';
-import '../frame/columns.dart';
-import '../frame/names.dart';
-import '../frame/report_page.dart';
+import '../frame/frame.dart';
 import '../tabs.dart';
 import 'sales_reads.dart';
-import '../frame/report_kit.dart';
-import '../frame/support.dart';
 
 /// One payment method's slice: value > 0, largest first (`ap:71-74`).
 List<(String, int)> opsPaymentSlices(BranchSalesReport? d) {
