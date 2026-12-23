@@ -12,6 +12,8 @@ class Branch {
     required this.id,
     required this.isActive,
     required this.kind,
+    this.kitchenChitPrint,
+    this.kitchenChitPrintEffective,
     this.latitude,
     this.longitude,
     required this.name,
@@ -54,6 +56,16 @@ class Branch {
     id: decString(json['id'], 'Branch.id'),
     isActive: decBool(json['is_active'], 'Branch.is_active'),
     kind: decEnum(json['kind'], 'Branch.kind', BranchKind.fromJson),
+    kitchenChitPrint: decEnumN(
+      json['kitchen_chit_print'],
+      'Branch.kitchen_chit_print',
+      KitchenChitPrint.fromJson,
+    ),
+    kitchenChitPrintEffective: decEnumN(
+      json['kitchen_chit_print_effective'],
+      'Branch.kitchen_chit_print_effective',
+      KitchenChitPrint.fromJson,
+    ),
     latitude: decDoubleN(json['latitude'], 'Branch.latitude'),
     longitude: decDoubleN(json['longitude'], 'Branch.longitude'),
     name: decString(json['name'], 'Branch.name'),
@@ -147,6 +159,12 @@ class Branch {
   /// `branch` sells; `warehouse` only holds stock (WAREHOUSE_DESIGN.md); `factory`
   /// holds stock and makes goods. Neither sells.
   final BranchKind kind;
+
+  final KitchenChitPrint? kitchenChitPrint;
+
+  /// The rule that applies here: the branch's own, else the
+  /// organisation's. Additive.
+  final KitchenChitPrint? kitchenChitPrintEffective;
 
   /// WGS-84 latitude for geofenced branch resolution.
   final double? latitude;
@@ -258,6 +276,12 @@ class Branch {
     'id': id,
     'is_active': isActive,
     'kind': kind.toJson(),
+    if (kitchenChitPrint != null ||
+        explicitNulls.contains('kitchen_chit_print'))
+      'kitchen_chit_print': kitchenChitPrint?.toJson(),
+    if (kitchenChitPrintEffective != null ||
+        explicitNulls.contains('kitchen_chit_print_effective'))
+      'kitchen_chit_print_effective': kitchenChitPrintEffective?.toJson(),
     if (latitude != null || explicitNulls.contains('latitude'))
       'latitude': latitude,
     if (longitude != null || explicitNulls.contains('longitude'))

@@ -1864,10 +1864,18 @@ class MenuApi {
 
   /// `POST /packaging-rules` (create_rule)
   Future<PackagingRuleOut> createRule({
+    bool? dryRun,
     required CreatePackagingRuleRequest body,
   }) async {
     final response = await _transport.send(
-      ApiRequest(method: 'POST', path: '/packaging-rules', body: body.toJson()),
+      ApiRequest(
+        method: 'POST',
+        path: '/packaging-rules',
+        query: {
+          if (dryRun != null) 'dry_run': [queryValue(dryRun)],
+        },
+        body: body.toJson(),
+      ),
     );
     return decodeResponse(
       response,
@@ -1877,9 +1885,15 @@ class MenuApi {
   }
 
   /// `POST /packaging-rules/apply` (apply_rules)
-  Future<ApplyPackagingRulesResult> applyRules() async {
+  Future<ApplyPackagingRulesResult> applyRules({bool? dryRun}) async {
     final response = await _transport.send(
-      ApiRequest(method: 'POST', path: '/packaging-rules/apply'),
+      ApiRequest(
+        method: 'POST',
+        path: '/packaging-rules/apply',
+        query: {
+          if (dryRun != null) 'dry_run': [queryValue(dryRun)],
+        },
+      ),
     );
     return decodeResponse(
       response,
@@ -1890,21 +1904,31 @@ class MenuApi {
   }
 
   /// `DELETE /packaging-rules/{id}` (delete_rule)
-  Future<void> deleteRule({required String id}) async {
+  Future<void> deleteRule({required String id, bool? dryRun}) async {
     await _transport.send(
-      ApiRequest(method: 'DELETE', path: '/packaging-rules/${pathSegment(id)}'),
+      ApiRequest(
+        method: 'DELETE',
+        path: '/packaging-rules/${pathSegment(id)}',
+        query: {
+          if (dryRun != null) 'dry_run': [queryValue(dryRun)],
+        },
+      ),
     );
   }
 
   /// `PATCH /packaging-rules/{id}` (patch_rule)
   Future<PackagingRuleOut> patchRule({
     required String id,
+    bool? dryRun,
     required PatchPackagingRuleRequest body,
   }) async {
     final response = await _transport.send(
       ApiRequest(
         method: 'PATCH',
         path: '/packaging-rules/${pathSegment(id)}',
+        query: {
+          if (dryRun != null) 'dry_run': [queryValue(dryRun)],
+        },
         body: body.toJson(),
       ),
     );

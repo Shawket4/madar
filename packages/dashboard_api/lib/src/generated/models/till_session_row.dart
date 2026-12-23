@@ -26,6 +26,8 @@ class TillSessionRow {
     this.closedAt,
     this.closingCashDeclared,
     this.closingCashSystem,
+    this.deviceName,
+    this.flagged,
     required this.netCashPayment,
     required this.netSales,
     required this.openedAt,
@@ -66,6 +68,8 @@ class TillSessionRow {
       json['closing_cash_system'],
       'TillSessionRow.closing_cash_system',
     ),
+    deviceName: decStringN(json['device_name'], 'TillSessionRow.device_name'),
+    flagged: decBoolN(json['flagged'], 'TillSessionRow.flagged'),
     netCashPayment: decInt(
       json['net_cash_payment'],
       'TillSessionRow.net_cash_payment',
@@ -113,6 +117,13 @@ class TillSessionRow {
 
   /// What the system expected at close. `null` while the till is open.
   final int? closingCashSystem;
+
+  /// The tablet it was opened on: its name, else its code. Additive, as below.
+  final String? deviceName;
+
+  /// Worth a look: opened while the person had another open, or its counted
+  /// money was disputed (the Tills list's own `flagged` filter).
+  final bool? flagged;
 
   /// Cash that came in over the counter: cash payments and cash tips on
   /// tendered sales, less cash handed back as refunds from this drawer.
@@ -168,6 +179,10 @@ class TillSessionRow {
     if (closingCashSystem != null ||
         explicitNulls.contains('closing_cash_system'))
       'closing_cash_system': closingCashSystem,
+    if (deviceName != null || explicitNulls.contains('device_name'))
+      'device_name': deviceName,
+    if (flagged != null || explicitNulls.contains('flagged'))
+      'flagged': flagged,
     'net_cash_payment': netCashPayment,
     'net_sales': netSales,
     'opened_at': encDateTime(openedAt),

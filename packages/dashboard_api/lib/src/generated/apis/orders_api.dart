@@ -23,6 +23,7 @@ class OrdersApi {
     DateTime? to,
     String? orderType,
     String? channel,
+    String? customerId,
     bool? includeItems,
     String? excludeItems,
   }) async {
@@ -45,6 +46,7 @@ class OrdersApi {
           if (to != null) 'to': [queryValue(to)],
           if (orderType != null) 'order_type': [queryValue(orderType)],
           if (channel != null) 'channel': [queryValue(channel)],
+          if (customerId != null) 'customer_id': [queryValue(customerId)],
           if (includeItems != null) 'include_items': [queryValue(includeItems)],
           if (excludeItems != null) 'exclude_items': [queryValue(excludeItems)],
         },
@@ -81,6 +83,7 @@ class OrdersApi {
     DateTime? to,
     String? orderType,
     String? channel,
+    String? customerId,
     int? limit,
     int? offset,
   }) async {
@@ -100,6 +103,7 @@ class OrdersApi {
           if (to != null) 'to': [queryValue(to)],
           if (orderType != null) 'order_type': [queryValue(orderType)],
           if (channel != null) 'channel': [queryValue(channel)],
+          if (customerId != null) 'customer_id': [queryValue(customerId)],
           if (limit != null) 'limit': [queryValue(limit)],
           if (offset != null) 'offset': [queryValue(offset)],
         },

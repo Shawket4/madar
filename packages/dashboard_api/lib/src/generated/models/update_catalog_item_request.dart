@@ -11,6 +11,7 @@ class UpdateCatalogItemRequest {
     this.description,
     this.isActive,
     this.name,
+    this.nullClears,
     this.packSize,
     this.packUnit,
     this.supplierId,
@@ -42,6 +43,10 @@ class UpdateCatalogItemRequest {
           'UpdateCatalogItemRequest.is_active',
         ),
         name: decStringN(json['name'], 'UpdateCatalogItemRequest.name'),
+        nullClears: decBoolN(
+          json['null_clears'],
+          'UpdateCatalogItemRequest.null_clears',
+        ),
         packSize: decDoubleN(
           json['pack_size'],
           'UpdateCatalogItemRequest.pack_size',
@@ -73,6 +78,11 @@ class UpdateCatalogItemRequest {
 
   final String? name;
 
+  /// `true`: an explicit `null` below empties that field. Without it a
+  /// `null` changes nothing, because older dashboards send one for every
+  /// blank box. A field left out never changes.
+  final bool? nullClears;
+
   final double? packSize;
 
   final String? packUnit;
@@ -82,6 +92,7 @@ class UpdateCatalogItemRequest {
 
   final String? unit;
 
+  /// Emptied = 100%: recipes are rebased as for any other change.
   final double? yieldPct;
 
   /// Wire names of optional fields to send as an explicit `null` when unset
@@ -100,6 +111,8 @@ class UpdateCatalogItemRequest {
     if (isActive != null || explicitNulls.contains('is_active'))
       'is_active': isActive,
     if (name != null || explicitNulls.contains('name')) 'name': name,
+    if (nullClears != null || explicitNulls.contains('null_clears'))
+      'null_clears': nullClears,
     if (packSize != null || explicitNulls.contains('pack_size'))
       'pack_size': packSize,
     if (packUnit != null || explicitNulls.contains('pack_unit'))

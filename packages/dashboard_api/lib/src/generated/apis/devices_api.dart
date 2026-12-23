@@ -9,13 +9,18 @@ class DevicesApi {
   final ApiTransport _transport;
 
   /// `GET /devices` (list_devices)
-  Future<List<Device>> listDevices({required String branchId}) async {
+  Future<List<Device>> listDevices({
+    required String branchId,
+    bool? includeRewards,
+  }) async {
     final response = await _transport.send(
       ApiRequest(
         method: 'GET',
         path: '/devices',
         query: {
           'branch_id': [queryValue(branchId)],
+          if (includeRewards != null)
+            'include_rewards': [queryValue(includeRewards)],
         },
       ),
     );
@@ -31,13 +36,18 @@ class DevicesApi {
   }
 
   /// `GET /devices/activation-codes` (list_codes)
-  Future<List<ActivationCode>> listCodes({required String branchId}) async {
+  Future<List<ActivationCode>> listCodes({
+    required String branchId,
+    bool? includeRewards,
+  }) async {
     final response = await _transport.send(
       ApiRequest(
         method: 'GET',
         path: '/devices/activation-codes',
         query: {
           'branch_id': [queryValue(branchId)],
+          if (includeRewards != null)
+            'include_rewards': [queryValue(includeRewards)],
         },
       ),
     );

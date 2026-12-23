@@ -5,6 +5,7 @@ part of '../models.dart';
 @immutable
 class UpdateOrgRequest {
   const UpdateOrgRequest({
+    this.brandCardImage,
     this.chargeChannelPrices,
     this.currencyCode,
     this.customBranding,
@@ -32,6 +33,10 @@ class UpdateOrgRequest {
 
   factory UpdateOrgRequest.fromJson(Map<String, Object?> json) =>
       UpdateOrgRequest(
+        brandCardImage: decStringN(
+          json['brand_card_image'],
+          'UpdateOrgRequest.brand_card_image',
+        ),
         chargeChannelPrices: decBoolN(
           json['charge_channel_prices'],
           'UpdateOrgRequest.charge_channel_prices',
@@ -105,8 +110,11 @@ class UpdateOrgRequest {
         timezone: decStringN(json['timezone'], 'UpdateOrgRequest.timezone'),
       );
 
-  /// Charge channel prices online (see [`Org`]); absent keeps it. Same path
-  /// and permission as `serve_pick`.
+  /// `null` clears the card photo; absent leaves it unchanged. Clear only,
+  /// like `logo_url`: a new photo is `PUT /orgs/{id}/card-image`.
+  final String? brandCardImage;
+
+  /// DEPRECATED: accepted and ignored (see [`Org`]).
   final bool? chargeChannelPrices;
 
   final String? currencyCode;
@@ -179,6 +187,8 @@ class UpdateOrgRequest {
   final Set<String> explicitNulls;
 
   Map<String, Object?> toJson() => <String, Object?>{
+    if (brandCardImage != null || explicitNulls.contains('brand_card_image'))
+      'brand_card_image': brandCardImage,
     if (chargeChannelPrices != null ||
         explicitNulls.contains('charge_channel_prices'))
       'charge_channel_prices': chargeChannelPrices,

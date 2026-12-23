@@ -6,9 +6,15 @@ part of '../models.dart';
 class CashMovementSummaryRow {
   const CashMovementSummaryRow({
     required this.amount,
+    this.canFixAmount,
+    this.canFixLabels,
+    this.cancelReason,
+    this.cancelled,
     this.correctsId,
     this.correctsKind,
     required this.createdAt,
+    this.edited,
+    this.fixesId,
     required this.id,
     required this.kind,
     required this.movedByName,
@@ -16,52 +22,86 @@ class CashMovementSummaryRow {
     this.payoutItemId,
     this.payoutItemName,
     this.payoutType,
+    this.replaced,
     this.explicitNulls = const {},
   });
 
-  factory CashMovementSummaryRow.fromJson(Map<String, Object?> json) =>
-      CashMovementSummaryRow(
-        amount: decInt(json['amount'], 'CashMovementSummaryRow.amount'),
-        correctsId: decStringN(
-          json['corrects_id'],
-          'CashMovementSummaryRow.corrects_id',
-        ),
-        correctsKind: decStringN(
-          json['corrects_kind'],
-          'CashMovementSummaryRow.corrects_kind',
-        ),
-        createdAt: decDateTime(
-          json['created_at'],
-          'CashMovementSummaryRow.created_at',
-        ),
-        id: decString(json['id'], 'CashMovementSummaryRow.id'),
-        kind: decString(json['kind'], 'CashMovementSummaryRow.kind'),
-        movedByName: decString(
-          json['moved_by_name'],
-          'CashMovementSummaryRow.moved_by_name',
-        ),
-        note: decString(json['note'], 'CashMovementSummaryRow.note'),
-        payoutItemId: decStringN(
-          json['payout_item_id'],
-          'CashMovementSummaryRow.payout_item_id',
-        ),
-        payoutItemName: decStringN(
-          json['payout_item_name'],
-          'CashMovementSummaryRow.payout_item_name',
-        ),
-        payoutType: decStringN(
-          json['payout_type'],
-          'CashMovementSummaryRow.payout_type',
-        ),
-      );
+  factory CashMovementSummaryRow.fromJson(
+    Map<String, Object?> json,
+  ) => CashMovementSummaryRow(
+    amount: decInt(json['amount'], 'CashMovementSummaryRow.amount'),
+    canFixAmount: decBoolN(
+      json['can_fix_amount'],
+      'CashMovementSummaryRow.can_fix_amount',
+    ),
+    canFixLabels: decBoolN(
+      json['can_fix_labels'],
+      'CashMovementSummaryRow.can_fix_labels',
+    ),
+    cancelReason: decStringN(
+      json['cancel_reason'],
+      'CashMovementSummaryRow.cancel_reason',
+    ),
+    cancelled: decBoolN(json['cancelled'], 'CashMovementSummaryRow.cancelled'),
+    correctsId: decStringN(
+      json['corrects_id'],
+      'CashMovementSummaryRow.corrects_id',
+    ),
+    correctsKind: decStringN(
+      json['corrects_kind'],
+      'CashMovementSummaryRow.corrects_kind',
+    ),
+    createdAt: decDateTime(
+      json['created_at'],
+      'CashMovementSummaryRow.created_at',
+    ),
+    edited: decBoolN(json['edited'], 'CashMovementSummaryRow.edited'),
+    fixesId: decStringN(json['fixes_id'], 'CashMovementSummaryRow.fixes_id'),
+    id: decString(json['id'], 'CashMovementSummaryRow.id'),
+    kind: decString(json['kind'], 'CashMovementSummaryRow.kind'),
+    movedByName: decString(
+      json['moved_by_name'],
+      'CashMovementSummaryRow.moved_by_name',
+    ),
+    note: decString(json['note'], 'CashMovementSummaryRow.note'),
+    payoutItemId: decStringN(
+      json['payout_item_id'],
+      'CashMovementSummaryRow.payout_item_id',
+    ),
+    payoutItemName: decStringN(
+      json['payout_item_name'],
+      'CashMovementSummaryRow.payout_item_name',
+    ),
+    payoutType: decStringN(
+      json['payout_type'],
+      'CashMovementSummaryRow.payout_type',
+    ),
+    replaced: decBoolN(json['replaced'], 'CashMovementSummaryRow.replaced'),
+  );
 
   final int amount;
+
+  /// On a pay-out, in `GET /tills/{id}/report`: may THIS caller fix the
+  /// amount (or cancel it), and its type and note?
+  final bool? canFixAmount;
+
+  final bool? canFixLabels;
+
+  final String? cancelReason;
+
+  final bool? cancelled;
 
   final String? correctsId;
 
   final String? correctsKind;
 
   final DateTime createdAt;
+
+  /// It has a history (`GET …/cash-movements/{id}/history`).
+  final bool? edited;
+
+  /// As on [`CashMovement`]; sent only when true of the row.
+  final String? fixesId;
 
   final String id;
 
@@ -80,17 +120,31 @@ class CashMovementSummaryRow {
   /// no figure of the report reads it. Additive.
   final String? payoutType;
 
+  /// Its amount was fixed: a newer row stands for it.
+  final bool? replaced;
+
   /// Wire names of optional fields to send as an explicit `null` when unset
   /// (a PATCH that clears a value). Unset optional fields are omitted.
   final Set<String> explicitNulls;
 
   Map<String, Object?> toJson() => <String, Object?>{
     'amount': amount,
+    if (canFixAmount != null || explicitNulls.contains('can_fix_amount'))
+      'can_fix_amount': canFixAmount,
+    if (canFixLabels != null || explicitNulls.contains('can_fix_labels'))
+      'can_fix_labels': canFixLabels,
+    if (cancelReason != null || explicitNulls.contains('cancel_reason'))
+      'cancel_reason': cancelReason,
+    if (cancelled != null || explicitNulls.contains('cancelled'))
+      'cancelled': cancelled,
     if (correctsId != null || explicitNulls.contains('corrects_id'))
       'corrects_id': correctsId,
     if (correctsKind != null || explicitNulls.contains('corrects_kind'))
       'corrects_kind': correctsKind,
     'created_at': encDateTime(createdAt),
+    if (edited != null || explicitNulls.contains('edited')) 'edited': edited,
+    if (fixesId != null || explicitNulls.contains('fixes_id'))
+      'fixes_id': fixesId,
     'id': id,
     'kind': kind,
     'moved_by_name': movedByName,
@@ -101,6 +155,8 @@ class CashMovementSummaryRow {
       'payout_item_name': payoutItemName,
     if (payoutType != null || explicitNulls.contains('payout_type'))
       'payout_type': payoutType,
+    if (replaced != null || explicitNulls.contains('replaced'))
+      'replaced': replaced,
   };
 
   @override

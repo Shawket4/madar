@@ -6,10 +6,16 @@ part of '../models.dart';
 class CashMovement {
   const CashMovement({
     required this.amount,
+    this.canFixAmount,
+    this.canFixLabels,
+    this.cancelReason,
+    this.cancelled,
     this.clientRef,
     this.correctsId,
     required this.createdAt,
     this.deviceId,
+    this.edited,
+    this.fixesId,
     required this.id,
     required this.kind,
     required this.movedBy,
@@ -18,6 +24,7 @@ class CashMovement {
     this.payoutItemId,
     this.payoutItemName,
     this.payoutType,
+    this.replaced,
     required this.shiftId,
     required this.tillId,
     this.explicitNulls = const {},
@@ -25,10 +32,25 @@ class CashMovement {
 
   factory CashMovement.fromJson(Map<String, Object?> json) => CashMovement(
     amount: decInt(json['amount'], 'CashMovement.amount'),
+    canFixAmount: decBoolN(
+      json['can_fix_amount'],
+      'CashMovement.can_fix_amount',
+    ),
+    canFixLabels: decBoolN(
+      json['can_fix_labels'],
+      'CashMovement.can_fix_labels',
+    ),
+    cancelReason: decStringN(
+      json['cancel_reason'],
+      'CashMovement.cancel_reason',
+    ),
+    cancelled: decBoolN(json['cancelled'], 'CashMovement.cancelled'),
     clientRef: decStringN(json['client_ref'], 'CashMovement.client_ref'),
     correctsId: decStringN(json['corrects_id'], 'CashMovement.corrects_id'),
     createdAt: decDateTime(json['created_at'], 'CashMovement.created_at'),
     deviceId: decStringN(json['device_id'], 'CashMovement.device_id'),
+    edited: decBoolN(json['edited'], 'CashMovement.edited'),
+    fixesId: decStringN(json['fixes_id'], 'CashMovement.fixes_id'),
     id: decString(json['id'], 'CashMovement.id'),
     kind: decString(json['kind'], 'CashMovement.kind'),
     movedBy: decString(json['moved_by'], 'CashMovement.moved_by'),
@@ -43,11 +65,24 @@ class CashMovement {
       'CashMovement.payout_item_name',
     ),
     payoutType: decStringN(json['payout_type'], 'CashMovement.payout_type'),
+    replaced: decBoolN(json['replaced'], 'CashMovement.replaced'),
     shiftId: decString(json['shift_id'], 'CashMovement.shift_id'),
     tillId: decString(json['till_id'], 'CashMovement.till_id'),
   );
 
   final int amount;
+
+  /// On a pay-out in that list: may THIS caller fix the amount (or cancel
+  /// it), and its type and note? The till report says the same, but an open
+  /// till's report is kept from a cashier who may not see its figures.
+  final bool? canFixAmount;
+
+  final bool? canFixLabels;
+
+  final String? cancelReason;
+
+  /// `true` when it was cancelled (it never happened). Sent only then.
+  final bool? cancelled;
 
   final String? clientRef;
 
@@ -56,6 +91,13 @@ class CashMovement {
   final DateTime createdAt;
 
   final String? deviceId;
+
+  /// It has a history (`GET …/cash-movements/{id}/history`).
+  final bool? edited;
+
+  /// This pay-out replaces one whose amount was wrong: the FIRST of the
+  /// chain (`GET …/cash-movements/{id}/history` tells it). Sent only then.
+  final String? fixesId;
 
   final String id;
 
@@ -78,6 +120,10 @@ class CashMovement {
   /// Additive.
   final String? payoutType;
 
+  /// In `GET /tills/{id}/cash-movements` only, as on
+  /// [`CashMovementSummaryRow`]: its amount was fixed, a newer row stands.
+  final bool? replaced;
+
   /// DEPRECATED: same value as `till_id` (kept for POS v0.5.1/v0.6.0).
   final String shiftId;
 
@@ -89,6 +135,14 @@ class CashMovement {
 
   Map<String, Object?> toJson() => <String, Object?>{
     'amount': amount,
+    if (canFixAmount != null || explicitNulls.contains('can_fix_amount'))
+      'can_fix_amount': canFixAmount,
+    if (canFixLabels != null || explicitNulls.contains('can_fix_labels'))
+      'can_fix_labels': canFixLabels,
+    if (cancelReason != null || explicitNulls.contains('cancel_reason'))
+      'cancel_reason': cancelReason,
+    if (cancelled != null || explicitNulls.contains('cancelled'))
+      'cancelled': cancelled,
     if (clientRef != null || explicitNulls.contains('client_ref'))
       'client_ref': clientRef,
     if (correctsId != null || explicitNulls.contains('corrects_id'))
@@ -96,6 +150,9 @@ class CashMovement {
     'created_at': encDateTime(createdAt),
     if (deviceId != null || explicitNulls.contains('device_id'))
       'device_id': deviceId,
+    if (edited != null || explicitNulls.contains('edited')) 'edited': edited,
+    if (fixesId != null || explicitNulls.contains('fixes_id'))
+      'fixes_id': fixesId,
     'id': id,
     'kind': kind,
     'moved_by': movedBy,
@@ -107,6 +164,8 @@ class CashMovement {
       'payout_item_name': payoutItemName,
     if (payoutType != null || explicitNulls.contains('payout_type'))
       'payout_type': payoutType,
+    if (replaced != null || explicitNulls.contains('replaced'))
+      'replaced': replaced,
     'shift_id': shiftId,
     'till_id': tillId,
   };

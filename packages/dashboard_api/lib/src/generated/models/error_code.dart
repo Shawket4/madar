@@ -49,6 +49,7 @@ final class ErrorCode {
   static const aDDONONPAID = ErrorCode._('ADDON_ON_PAID');
   static const aDJUSTMENTKINDINVALID = ErrorCode._('ADJUSTMENT_KIND_INVALID');
   static const aDJUSTMENTNOTFOUND = ErrorCode._('ADJUSTMENT_NOT_FOUND');
+  static const aDVANCENOTETOOLONG = ErrorCode._('ADVANCE_NOTE_TOO_LONG');
   static const aDVANCENOTFOUND = ErrorCode._('ADVANCE_NOT_FOUND');
   static const aDVANCEOVERCAP = ErrorCode._('ADVANCE_OVER_CAP');
   static const aLLOCATIONNOTOPEN = ErrorCode._('ALLOCATION_NOT_OPEN');
@@ -95,6 +96,7 @@ final class ErrorCode {
   );
   static const bOOKINGSEATEDTOOSMALL = ErrorCode._('BOOKING_SEATED_TOO_SMALL');
   static const bRANCHESREQUIRED = ErrorCode._('BRANCHES_REQUIRED');
+  static const bRANCHINUSE = ErrorCode._('BRANCH_IN_USE');
   static const bRANCHNOTFOUND = ErrorCode._('BRANCH_NOT_FOUND');
   static const bRANCHNOLOCATION = ErrorCode._('BRANCH_NO_LOCATION');
   static const bRANCHOTHERORG = ErrorCode._('BRANCH_OTHER_ORG');
@@ -286,6 +288,7 @@ final class ErrorCode {
   );
   static const lOYALTYWINDOWCLOSED = ErrorCode._('LOYALTY_WINDOW_CLOSED');
   static const lOYALTYWINDOWFUTURE = ErrorCode._('LOYALTY_WINDOW_FUTURE');
+  static const mADARONLY = ErrorCode._('MADAR_ONLY');
   static const mANAGERACCOUNTNEEDED = ErrorCode._('MANAGER_ACCOUNT_NEEDED');
   static const mANAGERREQUESTABOVE = ErrorCode._('MANAGER_REQUEST_ABOVE');
   static const mARGINBELOWMIN = ErrorCode._('MARGIN_BELOW_MIN');
@@ -358,6 +361,11 @@ final class ErrorCode {
   );
   static const pAYMENTNOTDRAFT = ErrorCode._('PAYMENT_NOT_DRAFT');
   static const pAYMENTNOTPOSTED = ErrorCode._('PAYMENT_NOT_POSTED');
+  static const pAYOUTFROMSUPPLIERPAYMENT = ErrorCode._(
+    'PAYOUT_FROM_SUPPLIER_PAYMENT',
+  );
+  static const pAYOUTNOTYOURS = ErrorCode._('PAYOUT_NOT_YOURS');
+  static const pAYOUTTILLCLOSED = ErrorCode._('PAYOUT_TILL_CLOSED');
   static const pAYROLLNOTAPPROVED = ErrorCode._('PAYROLL_NOT_APPROVED');
   static const pAYROLLPAIDNOREOPEN = ErrorCode._('PAYROLL_PAID_NO_REOPEN');
   static const pAYSLIPALREADYPAID = ErrorCode._('PAYSLIP_ALREADY_PAID');
@@ -400,6 +408,15 @@ final class ErrorCode {
   static const pRODUCTIONVOIDWINDOW = ErrorCode._('PRODUCTION_VOID_WINDOW');
   static const pRODUCTIONWRONGSTATUS = ErrorCode._('PRODUCTION_WRONG_STATUS');
   static const pRODUCTIONZEROOUTPUT = ErrorCode._('PRODUCTION_ZERO_OUTPUT');
+  static const pROSPECTBADAREA = ErrorCode._('PROSPECT_BAD_AREA');
+  static const pROSPECTBADCHANNEL = ErrorCode._('PROSPECT_BAD_CHANNEL');
+  static const pROSPECTBADSTAGE = ErrorCode._('PROSPECT_BAD_STAGE');
+  static const pROSPECTIMAGEHOST = ErrorCode._('PROSPECT_IMAGE_HOST');
+  static const pROSPECTLOSTREASON = ErrorCode._('PROSPECT_LOST_REASON');
+  static const pROSPECTNOMENU = ErrorCode._('PROSPECT_NO_MENU');
+  static const pROSPECTRESEARCHTOOLARGE = ErrorCode._(
+    'PROSPECT_RESEARCH_TOO_LARGE',
+  );
   static const pUNCHDIRECTIONCHANGED = ErrorCode._('PUNCH_DIRECTION_CHANGED');
   static const pUNCHINFUTURE = ErrorCode._('PUNCH_IN_FUTURE');
   static const pUNCHTOOOLD = ErrorCode._('PUNCH_TOO_OLD');
@@ -435,6 +452,7 @@ final class ErrorCode {
   static const rULELINEORPHANED = ErrorCode._('RULE_LINE_ORPHANED');
   static const sALARYMISSING = ErrorCode._('SALARY_MISSING');
   static const sECTIONHASOPENTICKETS = ErrorCode._('SECTION_HAS_OPEN_TICKETS');
+  static const sECTIONISDEFAULT = ErrorCode._('SECTION_IS_DEFAULT');
   static const sESSIONNONE = ErrorCode._('SESSION_NONE');
   static const sESSIONREVOKED = ErrorCode._('SESSION_REVOKED');
   static const sETTINGOUTOFRANGE = ErrorCode._('SETTING_OUT_OF_RANGE');
@@ -568,6 +586,7 @@ final class ErrorCode {
     aDDONONPAID,
     aDJUSTMENTKINDINVALID,
     aDJUSTMENTNOTFOUND,
+    aDVANCENOTETOOLONG,
     aDVANCENOTFOUND,
     aDVANCEOVERCAP,
     aLLOCATIONNOTOPEN,
@@ -608,6 +627,7 @@ final class ErrorCode {
     bOOKINGSEATEDTABLETAKEN,
     bOOKINGSEATEDTOOSMALL,
     bRANCHESREQUIRED,
+    bRANCHINUSE,
     bRANCHNOTFOUND,
     bRANCHNOLOCATION,
     bRANCHOTHERORG,
@@ -757,6 +777,7 @@ final class ErrorCode {
     lOYALTYWINDOWBEFORESALE,
     lOYALTYWINDOWCLOSED,
     lOYALTYWINDOWFUTURE,
+    mADARONLY,
     mANAGERACCOUNTNEEDED,
     mANAGERREQUESTABOVE,
     mARGINBELOWMIN,
@@ -825,6 +846,9 @@ final class ErrorCode {
     pAYMENTMETHODUNAVAILABLE,
     pAYMENTNOTDRAFT,
     pAYMENTNOTPOSTED,
+    pAYOUTFROMSUPPLIERPAYMENT,
+    pAYOUTNOTYOURS,
+    pAYOUTTILLCLOSED,
     pAYROLLNOTAPPROVED,
     pAYROLLPAIDNOREOPEN,
     pAYSLIPALREADYPAID,
@@ -867,6 +891,13 @@ final class ErrorCode {
     pRODUCTIONVOIDWINDOW,
     pRODUCTIONWRONGSTATUS,
     pRODUCTIONZEROOUTPUT,
+    pROSPECTBADAREA,
+    pROSPECTBADCHANNEL,
+    pROSPECTBADSTAGE,
+    pROSPECTIMAGEHOST,
+    pROSPECTLOSTREASON,
+    pROSPECTNOMENU,
+    pROSPECTRESEARCHTOOLARGE,
     pUNCHDIRECTIONCHANGED,
     pUNCHINFUTURE,
     pUNCHTOOOLD,
@@ -898,6 +929,7 @@ final class ErrorCode {
     rULELINEORPHANED,
     sALARYMISSING,
     sECTIONHASOPENTICKETS,
+    sECTIONISDEFAULT,
     sESSIONNONE,
     sESSIONREVOKED,
     sETTINGOUTOFRANGE,

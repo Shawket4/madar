@@ -40,6 +40,7 @@ class SupplierDocFull {
     this.reversedById,
     this.reversesId,
     this.reversesRef,
+    this.singlePayment,
     required this.status,
     required this.subtotal,
     required this.supplierId,
@@ -137,6 +138,10 @@ class SupplierDocFull {
       json['reverses_ref'],
       'SupplierDocFull.reverses_ref',
     ),
+    singlePayment: decBoolN(
+      json['single_payment'],
+      'SupplierDocFull.single_payment',
+    ),
     status: decEnum(
       json['status'],
       'SupplierDocFull.status',
@@ -226,6 +231,10 @@ class SupplierDocFull {
 
   final String? reversesRef;
 
+  /// One payment on the due date (else the document date), whatever the
+  /// order's or the supplier's terms. Additive.
+  final bool? singlePayment;
+
   final DocStatus status;
 
   final int subtotal;
@@ -297,6 +306,8 @@ class SupplierDocFull {
       'reverses_id': reversesId,
     if (reversesRef != null || explicitNulls.contains('reverses_ref'))
       'reverses_ref': reversesRef,
+    if (singlePayment != null || explicitNulls.contains('single_payment'))
+      'single_payment': singlePayment,
     'status': status.toJson(),
     'subtotal': subtotal,
     'supplier_id': supplierId,

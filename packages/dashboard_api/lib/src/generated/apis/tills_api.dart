@@ -199,6 +199,50 @@ class TillsApi {
     );
   }
 
+  /// `POST /tills/{till_id}/cash-movements/{movement_id}/fix` (fix_payout)
+  Future<PayoutFixResult> fixPayout({
+    required String tillId,
+    required String movementId,
+    required PayoutFixRequest body,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'POST',
+        path:
+            '/tills/${pathSegment(tillId)}/cash-movements/${pathSegment(movementId)}/fix',
+        body: body.toJson(),
+      ),
+    );
+    return decodeResponse(
+      response,
+      'fix_payout',
+      (json) => decObject(json, 'fix_payout', PayoutFixResult.fromJson),
+    );
+  }
+
+  /// `GET /tills/{till_id}/cash-movements/{movement_id}/history` (payout_history)
+  Future<List<PayoutEdit>> payoutHistory({
+    required String tillId,
+    required String movementId,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'GET',
+        path:
+            '/tills/${pathSegment(tillId)}/cash-movements/${pathSegment(movementId)}/history',
+      ),
+    );
+    return decodeResponse(
+      response,
+      'payout_history',
+      (json) => decList<PayoutEdit>(
+        json,
+        'payout_history',
+        (e) => decObject(e, 'payout_history[]', PayoutEdit.fromJson),
+      ),
+    );
+  }
+
   /// `POST /tills/{till_id}/close` (close_till)
   Future<CloseTillResponse> closeTill({
     required String tillId,

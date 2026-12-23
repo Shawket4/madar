@@ -166,15 +166,15 @@ class DeliveryApi {
 
   /// `GET /delivery/channel-addon-overrides` (list_channel_addon_overrides)
   Future<List<ChannelAddonOverride>> listChannelAddonOverrides({
-    required String branchId,
     required String channel,
+    String? branchId,
   }) async {
     final response = await _transport.send(
       ApiRequest(
         method: 'GET',
         path: '/delivery/channel-addon-overrides',
         query: {
-          'branch_id': [queryValue(branchId)],
+          if (branchId != null) 'branch_id': [queryValue(branchId)],
           'channel': [queryValue(channel)],
         },
       ),

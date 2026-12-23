@@ -18,6 +18,7 @@ class UpdateBranchRequest {
     this.geoRadiusMeters,
     this.isActive,
     this.kind,
+    this.kitchenChitPrint,
     this.latitude,
     this.longitude,
     this.name,
@@ -55,6 +56,11 @@ class UpdateBranchRequest {
       json['kind'],
       'UpdateBranchRequest.kind',
       BranchKind.fromJson,
+    ),
+    kitchenChitPrint: decEnumN(
+      json['kitchen_chit_print'],
+      'UpdateBranchRequest.kitchen_chit_print',
+      KitchenChitPrint.fromJson,
     ),
     latitude: decDoubleN(json['latitude'], 'UpdateBranchRequest.latitude'),
     longitude: decDoubleN(json['longitude'], 'UpdateBranchRequest.longitude'),
@@ -132,6 +138,8 @@ class UpdateBranchRequest {
 
   final BranchKind? kind;
 
+  final KitchenChitPrint? kitchenChitPrint;
+
   final double? latitude;
 
   final double? longitude;
@@ -200,6 +208,9 @@ class UpdateBranchRequest {
     if (isActive != null || explicitNulls.contains('is_active'))
       'is_active': isActive,
     if (kind != null || explicitNulls.contains('kind')) 'kind': kind?.toJson(),
+    if (kitchenChitPrint != null ||
+        explicitNulls.contains('kitchen_chit_print'))
+      'kitchen_chit_print': kitchenChitPrint?.toJson(),
     if (latitude != null || explicitNulls.contains('latitude'))
       'latitude': latitude,
     if (longitude != null || explicitNulls.contains('longitude'))
