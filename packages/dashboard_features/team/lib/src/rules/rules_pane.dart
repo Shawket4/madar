@@ -1,10 +1,12 @@
-/// `/staff/rules` (`staff/attendance-rules-page.tsx` `AttendanceRulesPage`,
-/// TEAM-RUL rows): what lateness and absence cost, for the business or one
-/// branch's overrides of it (RU-2).
+/// The attendance and pay rules, a Settings pane (`/settings/attendance`;
+/// the web's `staff/staff-rules-pane.tsx`, TEAM-RUL rows): what lateness and
+/// absence cost. The business's rules are the form; under them, the branches
+/// that differ. Opening one (`?for=`) shows the same form with that branch's
+/// own rules (RU-2). One Save.
 ///
 /// - `hr.rules.edit` changes the rules; `hr.rules.view` alone sees them
 ///   read-only; neither → the page's own Restricted (TEAM-RUL-001).
-/// - The form is seeded from the scope's settings read. A background refresh
+/// - The form is seeded from the open rules' settings read. A background refresh
 ///   re-seeds it until the person edits it; a save or "Follow the business"
 ///   re-seeds it from the answer that follows (TEAM-ALL-009).
 /// - A save PUTs every rule (the business) or only the branch's changes plus
@@ -23,6 +25,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../shared/attendance_errors.dart';
 import '../shared/page_gate.dart';
+import '../shared/page_query.dart';
 import '../shared/refresh_button.dart';
 import '../shared/refresh_toast.dart';
 import '../shared/staff_query.dart';
@@ -34,9 +37,6 @@ import 'rules_parts.dart';
 import 'rules_preview.dart';
 import 'rules_preview_card.dart';
 
-/// The business's own rules in the scope select.
-const String _business = '__business__';
-
 /// The cover-pay rule a branch can follow or set (D5).
 const String _cover = 'cover_pay_mode';
 
@@ -46,31 +46,38 @@ const String _cover = 'cover_pay_mode';
 bool rulesFormHidden(AsyncValue<Object?> q) =>
     !q.hasValue || (q.hasError && !q.retrying);
 
-class AttendanceRulesPage extends ConsumerWidget {
-  const AttendanceRulesPage({super.key});
+/// Mounted inside the settings frame, or as a page of its own.
+class StaffRulesPane extends StatelessWidget {
+  const StaffRulesPane({this.branchId, super.key});
+
+  /// Whose rules are open (`?for=`): null is the business.
+  final String? branchId;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => TeamPageGate(
-    allowed: (a) => a.canAny(const [Cap.hrRulesEdit, Cap.hrRulesView]),
-    titleKey: 'staff.rules',
-    whoKey: 'staff.rulesNoAccess',
-    child: const _RulesBody(),
+  Widget build(BuildContext context) => DashPageScope(
+    branch: false,
+    dates: false,
+    child: TeamPageGate(
+      allowed: (a) => a.canAny(const [Cap.hrRulesEdit, Cap.hrRulesView]),
+      titleKey: 'staff.rules',
+      whoKey: 'staff.rulesNoAccess',
+      child: _RulesBody(branchId: (branchId ?? '').isEmpty ? null : branchId),
+    ),
   );
 }
 
 class _RulesBody extends ConsumerStatefulWidget {
-  const _RulesBody();
+  const _RulesBody({required this.branchId});
+
+  final String? branchId;
 
   @override
   ConsumerState<_RulesBody> createState() => _RulesBodyState();
 }
 
-class _RulesBodyState extends ConsumerState<_RulesBody> {
-  late final AppLifecycleListener _lifecycle;
-  DateTime? _loadedAt;
-
-  /// The scope: null is the business.
-  String? _branchId;
+class _RulesBodyState extends ConsumerState<_RulesBody>
+    with StaffRefetchOnFocus {
+  String? get _branchId => widget.branchId;
 
   /// What the form shows now.
   RulesValues _values = RulesValues.empty;
@@ -102,33 +109,24 @@ class _RulesBodyState extends ConsumerState<_RulesBody> {
   /// form even though it was edited.
   bool _reseed = false;
 
-  @override
-  void initState() {
-    super.initState();
-    _lifecycle = AppLifecycleListener(onResume: _onResume);
-  }
-
-  @override
-  void dispose() {
-    _lifecycle.dispose();
-    super.dispose();
-  }
-
-  bool get _dirty => _values != _base || _inherit.isNotEmpty;
+  bool get _dirty => _values != _base || _inherit.isNotEmpty || _coverOwnNew;
 
   bool get _canEdit => ref.read(authzProvider).can(Cap.hrRulesEdit);
 
-  /// Refetch on focus (`dawamQuery`): the branch list always, the settings
-  /// only for someone who can't edit (a refetch never resets an editor's
-  /// typing). Sooner than 30 s does nothing.
-  void _onResume() {
-    final at = _loadedAt;
-    if (at == null || !mounted) return;
-    final now = ref.read(clockProvider)();
-    if (now.difference(at) < kQueryStaleTime) return;
-    _loadedAt = now;
+  /// The branch list always, the settings only for someone who can't edit: a
+  /// refetch never resets an editor's typing.
+  @override
+  void refetchStale() {
     ref.invalidate(rulesBranchesProvider);
     if (!_canEdit) ref.invalidate(rulesSettingsFor(_branchId));
+  }
+
+  /// Another set of rules is another form: what is half typed here is asked
+  /// about first (the save bar's own question).
+  Future<void> _openRules(String? branchId) async {
+    final leave = DashLeaveScope.maybeOf(context)?.leave(DashLeaving.tab);
+    if (leave != null && !await leave) return;
+    if (mounted) context.setPageQuery({'for': branchId});
   }
 
   void _seed(AttendanceSettings s, bool canEdit) {
@@ -323,14 +321,9 @@ class _RulesBodyState extends ConsumerState<_RulesBody> {
     if (canView) {
       listenStaffRefreshFailure(ref, context, rulesBranchesProvider);
       listenStaffRefreshFailure(ref, context, settingsP);
-      ref.listen(settingsP, (_, next) {
-        if (next.hasValue && !next.isLoading) {
-          _loadedAt = ref.read(clockProvider)();
-        }
-      });
     }
+    loadedBy(q);
     final s = q.value;
-    if (s != null) _loadedAt ??= ref.read(clockProvider)();
     final key = (branchId, canEdit);
     if (s != null && (!identical(s, _seededFrom) || _seedKey != key)) {
       // Another scope, or a fresh answer the person hasn't edited over.
@@ -347,55 +340,54 @@ class _RulesBodyState extends ConsumerState<_RulesBody> {
     final branchName =
         branches.firstWhereOrNull((b) => b.branchId == branchId)?.branchName ??
         '';
-    final refresh = DawamRefreshButton(
-      key: const ValueKey('rules-refresh'),
-      busy: anyFetching([branchesQ, q]),
-    );
-    final scopeSelect = Align(
-      alignment: AlignmentDirectional.centerStart,
-      child: SizedBox(
-        width: DashMetrics.dialog / 2,
-        child: DashSelect<String>(
-          key: RulesKeys.scope,
-          value: branchId ?? _business,
-          semanticLabel: t('staff.rulesFor'),
-          options: [
-            DashOption(value: _business, label: t('staff.rulesBusiness')),
-            for (final b in branches)
-              DashOption(
-                value: b.branchId,
-                label: b.overridden.isNotEmpty
-                    ? t('staff.rulesBranchOwn', args: {'name': b.branchName})
-                    : b.branchName,
-              ),
-          ],
-          // Picking a scope reads its rules: warm that read.
-          onOptionIntent: (v) =>
-              ref.warm(rulesSettingsFor(v == _business ? null : v)),
-          onChanged: (v) =>
-              setState(() => _branchId = v == _business ? null : v),
-        ),
-      ),
-    );
+    // A branch that is gone: back to the business's rules.
+    if (dashStale(
+      branchId,
+      branchesQ.hasValue ? branches.map((b) => b.branchId) : null,
+    )) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted) context.setPageQuery({'for': null});
+      });
+    }
+    final refresh = [staffRefreshAct(ref, t)];
+    final back = branchId == null
+        ? null
+        : Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: DashButton(
+              key: RulesKeys.back,
+              label: t('staff.rulesBackToBusiness'),
+              icon: DashIcon.backward(context),
+              variant: DashButtonVariant.ghost,
+              size: DashButtonSize.compact,
+              onIntent: () => ref.warm(rulesSettingsFor(null)),
+              onPressed: () => _openRules(null),
+            ),
+          );
 
     final title = t('staff.rules');
     // A failed refresh with the form on screen shows the skeleton too
     // (TEAM-ALL-010).
     if (s == null || rulesFormHidden(q)) {
-      return DashPageScaffold(
+      return DashListPage(
         title: title,
         width: DashPageWidth.reading,
-        actions: [refresh],
-        filters: scopeSelect,
-        body: q.failedFirst
-            ? DashErrorState(
+        more: refresh,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: Space.lg,
+          children: [
+            ?back,
+            if (q.failedFirst)
+              DashErrorState(
                 title: t('staff.rulesLoadError'),
                 message: attendanceErrorText(q.error, t, f),
                 retryLabel: t('common.retry'),
                 retrying: q.isLoading,
                 onRetry: () => ref.invalidate(settingsP),
               )
-            : const Column(
+            else
+              const Column(
                 key: ValueKey('rules-skeleton'),
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 spacing: Space.lg,
@@ -404,6 +396,8 @@ class _RulesBodyState extends ConsumerState<_RulesBody> {
                   DashSkeleton(height: Space.xxl * 6, radius: Radii.control),
                 ],
               ),
+          ],
+        ),
       );
     }
 
@@ -436,6 +430,7 @@ class _RulesBodyState extends ConsumerState<_RulesBody> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: Space.xl,
       children: [
+        ?back,
         if (readOnly)
           RulesNote(
             child: Row(
@@ -472,6 +467,7 @@ class _RulesBodyState extends ConsumerState<_RulesBody> {
           ),
         if (branchId != null)
           RulesBranchCard(
+            name: branchName,
             overridden: overridden,
             inherit: _inherit,
             readOnly: readOnly,
@@ -502,7 +498,7 @@ class _RulesBodyState extends ConsumerState<_RulesBody> {
         ),
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: Space.lg,
+          spacing: Space.xl,
           children: [
             RulesPayBasisCard(
               values: v,
@@ -543,128 +539,36 @@ class _RulesBodyState extends ConsumerState<_RulesBody> {
               RulesErrorText(shownErrors[RulesField.dawam]!),
           ],
         ),
+        if (branchId == null && branches.isNotEmpty)
+          RulesBranchesThatDiffer(
+            branches: branches,
+            canAdd: canEdit,
+            onIntent: (id) => ref.warm(rulesSettingsFor(id)),
+            onOpen: _openRules,
+            t: t,
+          ),
+        if (!readOnly)
+          DashSaveBar(
+            dirty: _dirty,
+            // Nobody can clock in until the first save, so it is offered from
+            // the start (RU-1).
+            isNew: branchId == null && s.rulesSavedAt == null,
+            busy: _busy,
+            onSave: tierError != null
+                ? null
+                : () => _save(s, branchName, canGender),
+            onDiscard: () => _discard(s),
+            error: shownErrors.isEmpty ? null : t('staff.rulesFixFirst'),
+          ),
       ],
     );
 
-    final page = DashPageScaffold(
+    return DashListPage(
       title: title,
-      subtitle: t('staff.rulesSubtitle'),
+      description: t('staff.rulesSubtitle'),
       width: DashPageWidth.reading,
-      actions: [refresh],
-      filters: scopeSelect,
-      body: body,
-    );
-    if (readOnly) return page;
-
-    final status = tierError != null || shownErrors.isNotEmpty
-        ? Text(
-            t('staff.rulesFixFirst'),
-            style: DashType.body.copyWith(color: c.errorText),
-          )
-        : _dirty
-        ? Text(
-            t('staff.rulesUnsaved'),
-            style: DashType.bodyMedium.copyWith(color: c.textPrimary),
-          )
-        : branchId == null && s.rulesSavedAt == null
-        ? Text(
-            t('staff.rulesNotSavedYet'),
-            style: DashType.bodyMedium.copyWith(color: c.textPrimary),
-          )
-        : Text(
-            t('staff.rulesAllSaved'),
-            style: DashType.body.copyWith(color: c.textSecondary),
-          );
-    final bar = _SaveBar(
-      status: status,
-      actions: [
-        if (_dirty)
-          DashButton(
-            key: RulesKeys.discard,
-            label: t('staff.rulesDiscard'),
-            variant: DashButtonVariant.ghost,
-            onPressed: () => _discard(q.value!),
-          ),
-        DashButton(
-          key: RulesKeys.save,
-          label: t('common.save'),
-          icon: 'save',
-          loading: _busy,
-          onPressed: tierError != null || _busy
-              ? null
-              : () => _save(s, branchName, canGender),
-        ),
-      ],
-    );
-    // The save bar sticks to the bottom of the viewport, under the page's
-    // reading column.
-    return LayoutBuilder(
-      builder: (context, box) {
-        final gutter = DashBreakpoints.gutter(box.maxWidth);
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(child: page),
-            Padding(
-              padding: EdgeInsetsDirectional.symmetric(horizontal: gutter),
-              child: Align(
-                alignment: AlignmentDirectional.bottomStart,
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxWidth: DashPageWidth.reading.max,
-                  ),
-                  child: SizedBox(width: double.infinity, child: bar),
-                ),
-              ),
-            ),
-          ],
-        );
-      },
-    );
-  }
-}
-
-/// The sticky save bar: what the form's state is, and its buttons.
-class _SaveBar extends StatelessWidget {
-  const _SaveBar({required this.status, required this.actions});
-
-  final Widget status;
-  final List<Widget> actions;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.madarColors;
-    return Container(
-      key: RulesKeys.saveBar,
-      padding: const EdgeInsets.symmetric(
-        horizontal: Space.lg,
-        vertical: Space.md,
-      ),
-      decoration: BoxDecoration(
-        color: c.card,
-        borderRadius: const BorderRadius.vertical(
-          top: Radius.circular(Radii.control),
-        ),
-        border: Border(
-          top: BorderSide(color: c.hairline),
-          left: BorderSide(color: c.hairline),
-          right: BorderSide(color: c.hairline),
-        ),
-      ),
-      child: Wrap(
-        alignment: WrapAlignment.spaceBetween,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: Space.md,
-        runSpacing: Space.md,
-        children: [
-          Semantics(liveRegion: true, child: status),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            spacing: Space.sm,
-            children: actions,
-          ),
-        ],
-      ),
+      more: refresh,
+      child: body,
     );
   }
 }

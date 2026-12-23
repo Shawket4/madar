@@ -6,7 +6,7 @@ import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_team/src/area_seed.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'approvals_support.dart';
+import 'waiting_support.dart';
 
 void main() {
   for (final size in DashSize.values) {

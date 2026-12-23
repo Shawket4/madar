@@ -4,10 +4,10 @@
 library;
 
 import 'package:dashboard_core/dashboard_core.dart';
+import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../shared/kit_shim.dart';
 import '../shared/page_gate.dart';
 import '../shared/page_query.dart';
 import 'shifts_tab.dart';

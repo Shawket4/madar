@@ -4,9 +4,9 @@
 library;
 
 import 'package:dashboard_core/dashboard_core.dart';
+import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'kit_shim.dart';
 import 'staff_query.dart';
 
 DashAct staffRefreshAct(

@@ -15,7 +15,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../shared/attendance_errors.dart';
-import '../shared/kit_shim.dart';
 import '../shared/page_query.dart';
 import '../shared/refresh_button.dart';
 import '../shared/refresh_toast.dart';
@@ -31,7 +30,7 @@ String _bdi(String s) => '\u2068$s\u2069';
 class ShiftsTab extends ConsumerStatefulWidget {
   const ShiftsTab({required this.tabs, super.key});
 
-  final DashTabs tabs;
+  final DashTabs<String> tabs;
 
   @override
   ConsumerState<ShiftsTab> createState() => _ShiftsTabState();

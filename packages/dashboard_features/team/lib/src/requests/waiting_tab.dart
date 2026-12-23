@@ -19,7 +19,6 @@ import '../attendance/attendance_providers.dart';
 import '../employees/employees_providers.dart' show employeesListProvider;
 import '../payroll/money_dialogs.dart'
     show showRejectDialog, showReviewAdvanceDialog;
-import '../shared/kit_shim.dart';
 import '../shared/page_query.dart';
 import '../shared/refresh_button.dart';
 import '../shared/refresh_toast.dart';
@@ -52,7 +51,7 @@ class _Section {
 class WaitingTab extends ConsumerStatefulWidget {
   const WaitingTab({required this.tabs, required this.newRequest, super.key});
 
-  final DashTabs tabs;
+  final DashTabs<String> tabs;
 
   /// "New request", for whoever may file one.
   final Widget? newRequest;

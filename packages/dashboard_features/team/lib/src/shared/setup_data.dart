@@ -88,7 +88,13 @@ final teamSetupDataProvider = Provider.autoDispose<TeamSetupData>((ref) {
   ];
   final failed = reads.where((r) => r.failedFirst);
   return TeamSetupData(
-    branches: ref.watch(branchesProvider).value,
+    // A closed branch has nobody clocking in, so it never keeps the set-up
+    // unfinished.
+    branches: ref
+        .watch(branchesProvider)
+        .value
+        ?.where((b) => b.isActive)
+        .toList(),
     employees: ref.watch(setupActiveEmployeesProvider).value,
     shifts: ref.watch(setupWorkShiftsProvider).value,
     settings: ref.watch(setupAttendanceSettingsProvider).value,

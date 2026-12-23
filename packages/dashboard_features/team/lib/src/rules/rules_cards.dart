@@ -4,6 +4,7 @@
 /// each card its values and what to do on a change.
 library;
 
+import 'package:dashboard_api/dashboard_api.dart' show BranchRules;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
@@ -15,7 +16,8 @@ import 'rules_preview.dart';
 
 /// The keys the tests find the page's controls by.
 abstract final class RulesKeys {
-  static const ValueKey<String> scope = ValueKey('rules-scope');
+  static const ValueKey<String> back = ValueKey('rules-back');
+  static const ValueKey<String> addBranch = ValueKey('rules-add-branch');
   static ValueKey<String> tier(int i) => ValueKey('rules-tier-$i');
   static ValueKey<String> tierFrom(int i) => ValueKey('rules-tier-$i-from');
   static ValueKey<String> tierTo(int i) => ValueKey('rules-tier-$i-to');
@@ -29,9 +31,6 @@ abstract final class RulesKeys {
   static const ValueKey<String> autoBuffer = ValueKey('rules-auto-buffer');
   static const ValueKey<String> excused = ValueKey('rules-excused');
   static const ValueKey<String> follow = ValueKey('rules-follow-business');
-  static const ValueKey<String> saveBar = ValueKey('rules-save-bar');
-  static const ValueKey<String> save = ValueKey('rules-save');
-  static const ValueKey<String> discard = ValueKey('rules-discard');
 }
 
 /// "This branch's own rules": a chip per rule the branch sets itself, each
@@ -39,6 +38,7 @@ abstract final class RulesKeys {
 /// business" for all of them at once.
 class RulesBranchCard extends StatelessWidget {
   const RulesBranchCard({
+    required this.name,
     required this.overridden,
     required this.inherit,
     required this.readOnly,
@@ -48,6 +48,8 @@ class RulesBranchCard extends StatelessWidget {
     super.key,
   });
 
+  /// The branch.
+  final String name;
   final List<String> overridden;
   final List<String> inherit;
   final bool readOnly;
@@ -58,12 +60,10 @@ class RulesBranchCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.madarColors;
-    return RulesCardFrame(
+    return DashFormSection(
+      title: t('staff.rulesBranchTitleOf', args: {'name': name}),
+      hint: t('staff.rulesBranchHint'),
       children: [
-        RulesCardHead(
-          title: t('staff.rulesBranchTitle'),
-          description: t('staff.rulesBranchHint'),
-        ),
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
@@ -220,12 +220,10 @@ class RulesLadderCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.madarColors;
-    return RulesCardFrame(
+    return DashFormSection(
+      title: t('staff.lateLadder'),
+      hint: t('staff.lateLadderHint'),
       children: [
-        RulesCardHead(
-          title: t('staff.lateLadder'),
-          description: t('staff.lateLadderHint'),
-        ),
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
@@ -547,12 +545,10 @@ class RulesPayBasisCard extends StatelessWidget {
       ),
     );
 
-    return RulesCardFrame(
+    return DashFormSection(
+      title: t('staff.payBasis'),
+      hint: t('staff.payBasisHint'),
       children: [
-        RulesCardHead(
-          title: t('staff.payBasis'),
-          description: t('staff.payBasisHint'),
-        ),
         RulesGrid(
           columns: rulesSm(context) ? 2 : 1,
           children: [
@@ -614,9 +610,9 @@ class RulesPoliciesCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return RulesCardFrame(
+    return DashFormSection(
+      title: t('staff.policies'),
       children: [
-        RulesCardHead(title: t('staff.policies')),
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
@@ -647,6 +643,91 @@ class RulesPoliciesCard extends StatelessWidget {
             ),
           ],
         ),
+      ],
+    );
+  }
+}
+
+/// "Branches that differ" under the business's rules: each branch with rules
+/// of its own, opening them; and a way to give one to another branch.
+class RulesBranchesThatDiffer extends StatelessWidget {
+  const RulesBranchesThatDiffer({
+    required this.branches,
+    required this.canAdd,
+    required this.onOpen,
+    required this.onIntent,
+    required this.t,
+    super.key,
+  });
+
+  final List<BranchRules> branches;
+  final bool canAdd;
+  final ValueChanged<String> onOpen;
+
+  /// About to open one: warm its rules.
+  final ValueChanged<String> onIntent;
+  final Translator t;
+
+  @override
+  Widget build(BuildContext context) {
+    final differ = [
+      for (final b in branches)
+        if (b.overridden.isNotEmpty) b,
+    ];
+    final follow = [
+      for (final b in branches)
+        if (b.overridden.isEmpty) b,
+    ];
+    return DashFormSection(
+      title: t('kit.branchesThatDiffer'),
+      hint: t('staff.rulesDifferHint'),
+      children: [
+        if (differ.isEmpty)
+          Text(
+            t('kit.noneDiffer'),
+            style: DashType.body.copyWith(
+              color: context.madarColors.textSecondary,
+            ),
+          )
+        else
+          DashListCard(
+            children: [
+              for (final b in differ)
+                DashListRow(
+                  key: ValueKey('rules-of-${b.branchId}'),
+                  variant: DashListRowVariant.nav,
+                  title: b.branchName,
+                  meta: b.overridden
+                      .map((n) => ruleLabel(n, t))
+                      .join(t('common.listSeparator')),
+                  wrapMeta: true,
+                  onIntent: () => onIntent(b.branchId),
+                  onTap: () => onOpen(b.branchId),
+                ),
+            ],
+          ),
+        if (canAdd && follow.isNotEmpty)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: DashMenu(
+              items: [
+                for (final b in follow)
+                  DashMenuItem(
+                    label: b.branchName,
+                    onIntent: () => onIntent(b.branchId),
+                    onSelected: () => onOpen(b.branchId),
+                  ),
+              ],
+              builder: (context, menu) => DashButton(
+                key: RulesKeys.addBranch,
+                label: t('kit.addBranch'),
+                icon: 'plus',
+                variant: DashButtonVariant.outline,
+                size: DashButtonSize.compact,
+                onPressed: menu.toggle,
+              ),
+            ),
+          ),
       ],
     );
   }

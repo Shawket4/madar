@@ -10,7 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'team_board_support.dart';
+import 'now_support.dart';
 
 const List<String> _reader = ['hr.attendance.read'];
 

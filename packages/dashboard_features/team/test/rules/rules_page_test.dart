@@ -6,7 +6,7 @@ import 'package:dashboard_core/shell.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_team/src/rules/rules_cards.dart';
-import 'package:dashboard_team/src/rules/rules_page.dart';
+import 'package:dashboard_team/src/rules/rules_pane.dart';
 import 'package:dashboard_team/src/rules/rules_preview_card.dart';
 import 'dart:convert';
 

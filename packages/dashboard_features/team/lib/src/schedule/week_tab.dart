@@ -28,8 +28,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../shared/attendance_errors.dart';
-import '../shared/kit_shim.dart';
 import '../shared/page_query.dart';
+import '../shared/pick_branch.dart';
 import '../shared/refresh_button.dart';
 import '../shared/refresh_toast.dart';
 import '../shared/rules_banner.dart';
@@ -51,7 +51,7 @@ const double _suggestionsSkeleton = Space.xxl * 2 + Space.lg;
 class WeekTab extends ConsumerStatefulWidget {
   const WeekTab({required this.tabs, super.key});
 
-  final DashTabs tabs;
+  final DashTabs<String> tabs;
 
   @override
   ConsumerState<WeekTab> createState() => _WeekTabState();
@@ -335,6 +335,7 @@ class _WeekTabState extends ConsumerState<WeekTab> with StaffRefetchOnFocus {
       );
     } else if (branch == null) {
       main = DashPickBranch(
+        choices: staffBranchChoices(ref),
         title: t('dawam.pickBranchTitle'),
         hint: t('dawam.pickBranchHint'),
       );
@@ -371,7 +372,7 @@ class _WeekTabState extends ConsumerState<WeekTab> with StaffRefetchOnFocus {
         index: index,
         days: days,
         today: today,
-        branchId: branch!,
+        branchId: branch,
         branchNames: branchNames,
         canEdit: canEdit,
         busy: _busy,
@@ -467,10 +468,7 @@ class _WeekTabState extends ConsumerState<WeekTab> with StaffRefetchOnFocus {
       title: t('dawam.schedule'),
       description: t('dawam.scheduleSubtitle'),
       tabs: widget.tabs,
-      more: [
-        if (canEdit && branch != null) coverage,
-        staffRefreshAct(ref, t),
-      ],
+      more: [if (canEdit && branch != null) coverage, staffRefreshAct(ref, t)],
       // An unloaded week is never offered for publishing, and a published one
       // has nothing to publish.
       primary: view != null && !published && canPublish

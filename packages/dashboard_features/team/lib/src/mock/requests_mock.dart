@@ -320,7 +320,12 @@ void registerRequestsMocks(MockServer server, MockDb db) {
             final end = r['end_date'] as String? ?? on;
             if (from != null && end.compareTo(from) < 0) return false;
             if (to != null && on.compareTo(to) > 0) return false;
-            return teamSeesEmployee(req, db, r['employee_id'] as String?);
+            return teamSeesEmployee(req, db, r['employee_id'] as String?) &&
+                teamWorksAt(
+                  db,
+                  req.q('branch_id'),
+                  r['employee_id'] as String?,
+                );
           },
         )..sort((a, b) {
           // Pending first, then the latest day, then the newest.

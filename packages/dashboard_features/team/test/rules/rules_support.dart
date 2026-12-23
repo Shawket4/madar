@@ -3,7 +3,7 @@
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_team/dashboard_team.dart';
-import 'package:dashboard_team/src/rules/rules_page.dart';
+import 'package:dashboard_team/src/rules/rules_pane.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

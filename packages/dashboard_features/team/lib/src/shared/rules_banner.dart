@@ -1,5 +1,5 @@
 /// The rules-first banner (`dawam/rules-banner.tsx`, TEAM-ALL-016), mounted
-/// on Team, Schedule and Payroll. Until the business saves its rules the API
+/// on Attendance, Schedule and Payroll. Until the business saves its rules the API
 /// refuses every punch (`RULES_NOT_SET`), so the page says so and sends the
 /// owner to the one page that fixes it: the set-up checklist when more than
 /// the rules is known missing (fewer than 3 steps done), else the rules.
@@ -47,7 +47,7 @@ class RulesFirstBanner extends ConsumerWidget {
         ),
       ],
     );
-    final target = more ? '/staff/setup' : '/staff/rules';
+    final target = more ? '/staff/setup' : '/settings/attendance';
     final action = DashButton(
       label: more ? t('dawam.setupFinish') : t('dawam.rulesFirstAction'),
       onPressed: () => context.go(target),

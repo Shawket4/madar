@@ -14,7 +14,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'approvals_support.dart';
+import 'waiting_support.dart';
 
 const _lists = [requestsT, advancesT, swapsT, claimsT, payLinesT];
 

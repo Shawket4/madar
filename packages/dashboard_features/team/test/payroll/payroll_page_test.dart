@@ -7,7 +7,7 @@ import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart' show SkeletonBlock;
 import 'package:dashboard_team/src/payroll/payroll_logic.dart' show SlipRow;
 import 'package:dashboard_team/src/payroll/payroll_steps.dart';
-import 'package:dashboard_team/src/payroll/payslip_sheet.dart';
+import 'package:dashboard_team/src/payroll/payslip_dialog.dart';
 import 'package:dashboard_team/src/shared/staff_query.dart'
     show staffRevisionsProvider;
 import 'package:flutter_test/flutter_test.dart';

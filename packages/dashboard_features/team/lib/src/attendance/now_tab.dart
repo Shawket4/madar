@@ -16,7 +16,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../employees/employees_providers.dart';
 import '../shared/attendance_errors.dart';
 import '../shared/decide_in_requests.dart';
-import '../shared/kit_shim.dart';
 import '../shared/page_query.dart';
 import '../shared/refresh_button.dart';
 import '../shared/refresh_toast.dart';
@@ -41,7 +40,7 @@ abstract final class TeamBoardMetrics {
 class NowTab extends ConsumerStatefulWidget {
   const NowTab({required this.tabs, super.key});
 
-  final DashTabs tabs;
+  final DashTabs<String> tabs;
 
   @override
   ConsumerState<NowTab> createState() => _NowTabState();

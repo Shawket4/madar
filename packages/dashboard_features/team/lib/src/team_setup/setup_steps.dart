@@ -274,8 +274,8 @@ class SetupShiftsStep extends ConsumerWidget {
               key: const ValueKey('setup-open-shifts'),
               label: t('dawam.setupOpenShifts'),
               variant: DashButtonVariant.link,
-              to: '/staff/shifts',
-              onPressed: () => context.go('/staff/shifts'),
+              to: '/staff/schedule?tab=shifts',
+              onPressed: () => context.go('/staff/schedule?tab=shifts'),
             ),
           ],
         ),
@@ -602,8 +602,8 @@ class _SetupRulesStepState extends ConsumerState<SetupRulesStep> {
               variant: saved
                   ? DashButtonVariant.primary
                   : DashButtonVariant.outline,
-              to: '/staff/rules',
-              onPressed: () => context.go('/staff/rules'),
+              to: '/settings/attendance',
+              onPressed: () => context.go('/settings/attendance'),
             ),
           ],
         ),

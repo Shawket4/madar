@@ -5,7 +5,7 @@ import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'team_board_support.dart';
+import 'now_support.dart';
 
 void main() {
   for (final size in DashSize.values) {

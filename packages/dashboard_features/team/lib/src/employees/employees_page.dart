@@ -16,9 +16,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../shared/attendance_errors.dart';
-import '../shared/refresh_button.dart';
 import '../shared/refresh_toast.dart';
-import '../shared/staff_query.dart';
 import '../shared/team_format.dart' show startEdge;
 import '../shared/team_util.dart';
 import 'add_employee_dialog.dart';
@@ -163,7 +161,6 @@ class _EmployeesPageState extends ConsumerState<EmployeesPage>
       title: t('staff.employees'),
       subtitle: t('staff.employeesSubtitle2'),
       actions: [
-        DawamRefreshButton(busy: anyFetching([q, departments])),
         DashButton(
           label: t('staff.departments'),
           icon: 'users',

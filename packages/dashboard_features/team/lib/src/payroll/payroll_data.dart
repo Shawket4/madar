@@ -95,7 +95,8 @@ List<PayrollTab> payrollTabsOf(Authz a) {
   final run = a.canAny(const [Cap.hrPayrollRead, Cap.hrPayrollRun]);
   return [
     if (run) PayrollTab.payslips,
-    if (run || a.canAny(const [Cap.hrAdjustmentsCreate, Cap.hrDeductionsCreate]))
+    if (run ||
+        a.canAny(const [Cap.hrAdjustmentsCreate, Cap.hrDeductionsCreate]))
       PayrollTab.lines,
     if (run || a.can(Cap.hrAdvancesDecide)) PayrollTab.advances,
     if (run || a.can(Cap.hrExpenseAdvancesLog)) PayrollTab.expenses,
@@ -170,86 +171,86 @@ class PayrollShown {
 
 /// What Payroll shows of [month]: an older month's id, or null for the one
 /// covering today.
-final payrollShownProvider = Provider.autoDispose.family<PayrollShown, String?>((
-  ref,
-  month,
-) {
-  final f = ref.watch(formatProvider);
-  final currentRead = ref.watch(payrollCurrentProvider);
-  final cur = currentRead.value;
-  final unsettled = unsettledOf(cur);
-  final older = olderPeriod(cur, month, unsettled, f);
-  final canRead = ref.watch(payrollCanReadProvider);
-  final olderRead = older == null || !canRead
-      ? null
-      : ref.watch(payrollOlderSlipsProvider(olderKey(older)));
-  final period = older ?? cur?.period;
-  final phase = periodPhase(period?.status);
-  final peopleList =
-      (canRead ? ref.watch(payrollPeopleProvider).value : null) ?? const [];
-  final people = {for (final e in peopleList) e.id: e};
-  String? nameOf(String id) => people[id]?.name;
+final payrollShownProvider = Provider.autoDispose.family<PayrollShown, String?>(
+  (ref, month) {
+    final f = ref.watch(formatProvider);
+    final currentRead = ref.watch(payrollCurrentProvider);
+    final cur = currentRead.value;
+    final unsettled = unsettledOf(cur);
+    final older = olderPeriod(cur, month, unsettled, f);
+    final canRead = ref.watch(payrollCanReadProvider);
+    final olderRead = older == null || !canRead
+        ? null
+        : ref.watch(payrollOlderSlipsProvider(olderKey(older)));
+    final period = older ?? cur?.period;
+    final phase = periodPhase(period?.status);
+    final peopleList =
+        (canRead ? ref.watch(payrollPeopleProvider).value : null) ?? const [];
+    final people = {for (final e in peopleList) e.id: e};
+    String? nameOf(String id) => people[id]?.name;
 
-  // After approval the frozen payslips are the truth; before, the preview.
-  SlipRow rowOf(Object s) => s is Payslip
-      ? SlipRow.frozen(s, fallbackName: nameOf(s.employeeId))
-      : SlipRow.computed(
-          s as ComputedPayslip,
-          fallbackName: nameOf(s.employeeId),
-        );
-  List<SlipRow> source;
-  if (older != null) {
-    source = [for (final s in olderRead?.value ?? const <Object>[]) rowOf(s)];
-  } else if (cur != null && cur.payslips.isNotEmpty) {
-    source = [
-      for (final s in cur.payslips)
-        SlipRow.frozen(s, fallbackName: nameOf(s.employeeId)),
+    // After approval the frozen payslips are the truth; before, the preview.
+    SlipRow rowOf(Object s) => s is Payslip
+        ? SlipRow.frozen(s, fallbackName: nameOf(s.employeeId))
+        : SlipRow.computed(
+            s as ComputedPayslip,
+            fallbackName: nameOf(s.employeeId),
+          );
+    List<SlipRow> source;
+    if (older != null) {
+      source = [for (final s in olderRead?.value ?? const <Object>[]) rowOf(s)];
+    } else if (cur != null && cur.payslips.isNotEmpty) {
+      source = [
+        for (final s in cur.payslips)
+          SlipRow.frozen(s, fallbackName: nameOf(s.employeeId)),
+      ];
+    } else {
+      source = [
+        for (final s in cur?.preview ?? const <ComputedPayslip>[])
+          SlipRow.computed(s, fallbackName: nameOf(s.employeeId)),
+      ];
+    }
+    final rows = unpaidFirst(source);
+    int sum(int Function(SlipRow r) pick) =>
+        rows.fold(0, (a, r) => a + pick(r));
+    final totals = older != null
+        ? (
+            net: sum((r) => r.netPiastres),
+            deductions: sum((r) => r.deductionsPiastres),
+            advances: sum((r) => r.advancePiastres),
+            people: rows.length,
+            paid: rows.where((r) => r.paidMethod != null).length,
+          )
+        : (
+            net: cur?.totals.netPiastres ?? 0,
+            deductions: cur?.totals.deductionsPiastres ?? 0,
+            advances: cur?.totals.advancesPiastres ?? 0,
+            people: cur?.totals.people ?? rows.length,
+            paid: cur?.paidCount ?? 0,
+          );
+    final missing = [
+      for (final r in rows)
+        if (r.salaryMissing) r,
     ];
-  } else {
-    source = [
-      for (final s in cur?.preview ?? const <ComputedPayslip>[])
-        SlipRow.computed(s, fallbackName: nameOf(s.employeeId)),
-    ];
-  }
-  final rows = unpaidFirst(source);
-  int sum(int Function(SlipRow r) pick) => rows.fold(0, (a, r) => a + pick(r));
-  final totals = older != null
-      ? (
-          net: sum((r) => r.netPiastres),
-          deductions: sum((r) => r.deductionsPiastres),
-          advances: sum((r) => r.advancePiastres),
-          people: rows.length,
-          paid: rows.where((r) => r.paidMethod != null).length,
-        )
-      : (
-          net: cur?.totals.netPiastres ?? 0,
-          deductions: cur?.totals.deductionsPiastres ?? 0,
-          advances: cur?.totals.advancesPiastres ?? 0,
-          people: cur?.totals.people ?? rows.length,
-          paid: cur?.paidCount ?? 0,
-        );
-  final missing = [
-    for (final r in rows)
-      if (r.salaryMissing) r,
-  ];
-  final missingCount = older != null
-      ? missing.length
-      : (cur?.missingSalaryCount ??
-            cur?.totals.missingSalaryCount ??
-            missing.length);
-  return PayrollShown(
-    current: cur,
-    currentRead: currentRead,
-    unsettled: unsettled,
-    older: older,
-    period: period,
-    phase: phase,
-    rows: rows,
-    shownRead: olderRead ?? currentRead,
-    people: people,
-    totals: totals,
-    missing: missing,
-    missingCount: missingCount,
-    paidByHand: rows.where((r) => r.paidByHand).length,
-  );
-});
+    final missingCount = older != null
+        ? missing.length
+        : (cur?.missingSalaryCount ??
+              cur?.totals.missingSalaryCount ??
+              missing.length);
+    return PayrollShown(
+      current: cur,
+      currentRead: currentRead,
+      unsettled: unsettled,
+      older: older,
+      period: period,
+      phase: phase,
+      rows: rows,
+      shownRead: olderRead ?? currentRead,
+      people: people,
+      totals: totals,
+      missing: missing,
+      missingCount: missingCount,
+      paidByHand: rows.where((r) => r.paidByHand).length,
+    );
+  },
+);

@@ -3,8 +3,8 @@
 /// branch, the page's default window on the active zone's calendar, the
 /// person's rights), so opening the page answers from the cache.
 ///
-/// A page's remembered filters (`DashRememberedState`) are the page's own
-/// state; the warm is the page's default view, the one a first visit shows.
+/// A page's tab and filters live in the address; the warm is the page's
+/// default view, the one a first visit shows.
 library;
 
 import 'package:dashboard_core/dashboard_core.dart';
@@ -12,15 +12,13 @@ import 'package:dashboard_kit/dashboard_kit.dart' show dashParseYmd, dashYmd;
 import 'package:dashboard_kit/dashboard_kit.dart'
     show DashQuickRange, dashQuickRange;
 
-import 'requests/waiting_providers.dart';
-import 'attendance/attendance_providers.dart';
+import 'requests/waiting_data.dart' show WaitingCanAny;
 import 'employees/employees_providers.dart';
 import 'payroll/payroll_data.dart';
 import 'requests/requests_providers.dart';
 import 'rules/rules_data.dart';
 import 'schedule/schedule_data.dart' show monthOf;
 import 'schedule/schedule_providers.dart';
-import 'schedule/shifts_providers.dart';
 import 'shared/setup_data.dart';
 import 'shared/team_format.dart' show isoDaysFromToday;
 import 'shared/week.dart';
@@ -50,36 +48,10 @@ void prefetchEmployees(DashPrefetcher warm, Scope s) {
   warm(employeesReadFor(_everyone));
 }
 
-/// `/staff/attendance`: the last 7 days at the scope's branch, the people
-/// picker and the rules.
+/// `/staff/attendance`: Now (presence and flags at the scope's branch), then
+/// today's records once presence names the business day (with the right to
+/// punch for others).
 void prefetchAttendance(DashPrefetcher warm, Scope s) {
-  final AttendanceQuery k = (
-    from: _today(warm, -6),
-    to: _today(warm),
-    branchId: s.branchId,
-    status: null,
-    employeeId: null,
-  );
-  warm(employeesListProvider(_everyone));
-  warm(attendanceListProvider(k));
-  warm(attendanceSummaryProvider(k));
-  warm(staffAttendanceSettingsProvider);
-}
-
-/// `/staff/shifts`: the work shifts, the active people and the roster.
-void prefetchWorkShifts(DashPrefetcher warm, Scope s) {
-  warm(staffWorkShiftsProvider);
-  warm(staffActiveEmployeesProvider);
-  warm(shiftsRosterProvider);
-  // The shift cards' branch names (the shell's list, warmed in case the
-  // shell let it go).
-  warm(branchesProvider);
-}
-
-/// `/staff/team`: presence and flags at the scope's branch (with the right
-/// to read attendance), then today's records once presence names the
-/// business day (with the right to punch for others).
-void prefetchTeamBoard(DashPrefetcher warm, Scope s) {
   final authz = warm.read(authzProvider);
   if (!authz.can(Cap.hrAttendanceRead)) return;
   final b = s.branchId;
@@ -93,45 +65,53 @@ void prefetchTeamBoard(DashPrefetcher warm, Scope s) {
   }, onError: (Object _) {});
 }
 
-/// `/staff/approvals`: every pending list this person may decide.
-void prefetchApprovals(DashPrefetcher warm, Scope s) {
+/// `/staff/requests`: the first tab this person may open. Waiting warms every
+/// pending list they may decide, History the period's list.
+void prefetchRequests(DashPrefetcher warm, Scope s) {
   final authz = warm.read(authzProvider);
-  final requests = authz.canAny(const [Cap.hrLeaveEdit, Cap.hrAttendanceEdit]);
-  if (requests) {
-    warm(approvalsRequestsProvider);
+  final b = s.branchId;
+  final can = waitingCan(authz);
+  if (!can.any) {
+    if (!authz.can(Cap.hrLeaveRead)) return;
+    warm(
+      requestsListProvider(
+        historyQueryOf(s, warm.read(formatProvider), status: null, kind: null),
+      ),
+    );
+    warm(employeesListProvider(_everyone));
+    return;
+  }
+  if (can.requests) {
+    warm(waitingRequestsProvider(b));
     if (warm.read(currentSessionProvider) != null) {
       warm(employeesListProvider(_everyone));
     }
   }
-  if (authz.can(Cap.hrAdvancesDecide)) warm(approvalsAdvancesProvider);
-  if (authz.can(Cap.hrScheduleEdit)) {
-    warm(approvalsSwapsProvider);
+  if (can.advances) warm(waitingAdvancesProvider(b));
+  if (can.roster) {
+    warm(waitingSwapsProvider(b));
     warm(
-      approvalsClaimsProvider((
+      waitingClaimsProvider((
         from: _today(warm, -366),
         to: _today(warm, 366),
+        branchId: b,
       )),
     );
   }
-  if (authz.can(Cap.hrShiftCoverConfirm)) {
-    warm(approvalsAttendanceProvider(pendingCovers));
-  }
-  if (authz.can(Cap.hrOvertimeApprove)) {
-    warm(approvalsAttendanceProvider(pendingOvertime));
-  }
-  if (authz.can(Cap.hrPayrollRun)) warm(approvalsPayLinesProvider);
+  if (can.covers) warm(waitingPunchesProvider(pendingCovers(b)));
+  if (can.overtime) warm(waitingPunchesProvider(pendingOvertime(b)));
+  if (can.payLines) warm(waitingPayLinesProvider(b));
 }
 
 /// `/staff/schedule`: this week's roster, the 45-day look-ahead, the
 /// suggestions (with the right to edit) and the fairness cards (with the
-/// roster settings right), at the scope's branch or the first one.
+/// roster settings right), at the scope's branch or the only one.
 void prefetchSchedule(DashPrefetcher warm, Scope s) {
   final authz = warm.read(authzProvider);
   if (!authz.can(Cap.hrScheduleRead)) return;
   final branches = warm.read(branchesProvider).value;
   final branch =
-      s.branchId ??
-      (branches == null || branches.isEmpty ? null : branches.first.id);
+      s.branchId ?? (branches?.length == 1 ? branches!.first.id : null);
   if (branch == null) return;
   final week = weekStartOf(_today(warm));
   warm(
@@ -157,27 +137,20 @@ void prefetchSchedule(DashPrefetcher warm, Scope s) {
   }
 }
 
-/// `/staff/requests`: the pending list and the people.
-void prefetchRequests(DashPrefetcher warm, Scope s) {
-  warm(requestsReadFor((status: 'pending', kind: null)));
-  warm(employeesListProvider(_everyone));
-}
-
-/// `/staff/payroll`: this month, the people, and the open tab's list.
+/// `/staff/payroll`: the first tab this person may open.
 void prefetchPayroll(DashPrefetcher warm, Scope s) {
-  warm(payrollCurrentProvider);
-  // The branch names on the lines (the shell's list).
-  warm(branchesProvider);
-  if (!warm.read(payrollCanReadProvider)) return;
-  warm(payrollPeopleProvider);
-  switch (warm.read(payrollViewProvider).tab) {
+  final b = s.branchId;
+  switch (payrollTabsOf(warm.read(authzProvider)).firstOrNull) {
+    case PayrollTab.payslips:
+      warm(payrollCurrentProvider);
+      warm(payrollPeopleProvider);
     case PayrollTab.lines:
-      warm(payrollAdjustmentsProvider);
+      warm(payrollAdjustmentsProvider(b));
     case PayrollTab.advances:
-      warm(payrollAdvancesProvider);
+      warm(payrollAdvancesProvider(b));
     case PayrollTab.expenses:
-      warm(payrollExpensesProvider(s.branchId));
-    default:
+      warm(payrollExpensesProvider(b));
+    case PayrollTab.history || null:
       break;
   }
 }
@@ -216,7 +189,7 @@ void prefetchStaffReports(DashPrefetcher warm, Scope s) {
       );
 }
 
-/// `/staff/rules`: the business's rules and every branch's own (with the
+/// `/settings/attendance`: the business's rules and every branch's own (with the
 /// right to view them).
 void prefetchRules(DashPrefetcher warm, Scope s) {
   final authz = warm.read(authzProvider);

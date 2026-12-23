@@ -17,7 +17,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../employees/employees_providers.dart' show employeesListProvider;
 import '../shared/attendance_errors.dart';
 import '../shared/refresh_button.dart';
-import '../shared/kit_shim.dart';
 import '../shared/page_query.dart';
 import '../shared/refresh_toast.dart';
 import '../shared/team_format.dart';
@@ -59,7 +58,7 @@ AttendanceQuery attendanceQueryOf(
 class RecordsTab extends ConsumerStatefulWidget {
   const RecordsTab({required this.tabs, super.key});
 
-  final DashTabs tabs;
+  final DashTabs<String> tabs;
 
   @override
   ConsumerState<RecordsTab> createState() => _RecordsTabState();
@@ -281,7 +280,8 @@ class _RecordsTabState extends ConsumerState<RecordsTab>
           DashOption(value: _all, label: t('dawamOps.everyone')),
           for (final e in employees) DashOption(value: e.id, label: e.name),
         ],
-        onChanged: (v) => context.setPageQuery({'person': v == _all ? null : v}),
+        onChanged: (v) =>
+            context.setPageQuery({'person': v == _all ? null : v}),
         onOptionIntent: (v) =>
             _warm(at(status: key.status, person: v == _all ? null : v)),
       ),

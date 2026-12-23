@@ -8,13 +8,12 @@ library;
 
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/shell.dart' show publicBrandProvider;
-import 'package:dashboard_kit/dashboard_kit.dart' hide DashTab;
+import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../shared/kit_shim.dart';
 import '../shared/page_gate.dart';
 import '../shared/page_query.dart';
 import '../shared/refresh_button.dart';
@@ -162,11 +161,12 @@ class _PayrollBodyState extends ConsumerState<_PayrollBody>
         net: r.netPiastres,
       ),
       first: s.paidByHand == 0,
+      month: _month,
     );
   }
 
   /// "Bonuses & deductions", …: the tabs this person may open.
-  DashTabs _tabs(Translator t, String? branchId) => DashTabs(
+  DashTabs<String> _tabs(Translator t, String? branchId) => DashTabs(
     value: widget.tab.name,
     onChange: (v) => context.setPageQuery({'tab': v}),
     items: [
@@ -235,7 +235,7 @@ class _PayrollBodyState extends ConsumerState<_PayrollBody>
   Widget _payslips(
     BuildContext context,
     Translator t,
-    DashTabs tabs, {
+    DashTabs<String> tabs, {
     required bool canRun,
   }) {
     final f = ref.watch(formatProvider);
@@ -368,11 +368,7 @@ class _PayrollBodyState extends ConsumerState<_PayrollBody>
   }
 
   /// TEAM-PAY-010: an older month not fully paid.
-  Widget _unsettledBanner(
-    Translator t,
-    DashFormat f,
-    Unsettled u,
-  ) {
+  Widget _unsettledBanner(Translator t, DashFormat f, Unsettled u) {
     final month = monthLabel(f, u.startsOn, u.endsOn);
     final what = u.status == 'draft'
         ? t('dawam.unsettledDraft')

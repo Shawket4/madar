@@ -6,12 +6,11 @@
 library;
 
 import 'package:dashboard_core/dashboard_core.dart';
-import 'package:dashboard_kit/dashboard_kit.dart' hide DashTab;
+import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../employees/employees_providers.dart' show employeesReadFor;
-import '../shared/kit_shim.dart';
 import '../shared/page_gate.dart';
 import '../shared/page_query.dart';
 import 'history_tab.dart';
@@ -31,10 +30,7 @@ const requestsQuery = ['tab', 'section', 'status', 'kind'];
     if (waitingCan(a).any) 'waiting',
     if (a.can(Cap.hrLeaveRead)) 'history',
   ];
-  return (
-    tabs: tabs,
-    tab: tabs.contains(picked) ? picked : tabs.firstOrNull,
-  );
+  return (tabs: tabs, tab: tabs.contains(picked) ? picked : tabs.firstOrNull);
 }
 
 class RequestsPage extends ConsumerWidget {

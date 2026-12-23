@@ -16,7 +16,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../shared/attendance_errors.dart';
-import '../shared/kit_shim.dart';
 import '../shared/page_query.dart';
 import '../shared/refresh_button.dart';
 import '../shared/refresh_toast.dart';
@@ -93,7 +92,7 @@ abstract final class RosterMetrics {
 class UsualTab extends ConsumerStatefulWidget {
   const UsualTab({required this.tabs, super.key});
 
-  final DashTabs tabs;
+  final DashTabs<String> tabs;
 
   @override
   ConsumerState<UsualTab> createState() => _UsualTabState();
@@ -271,17 +270,17 @@ class _UsualTabState extends ConsumerState<UsualTab> with StaffRefetchOnFocus {
             t('staff.gridHint'),
             style: DashType.body.copyWith(color: c.textSecondary),
           ),
-        Container(
-          clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(
-            color: c.card,
-            borderRadius: BorderRadius.circular(Radii.card),
-            border: Border.all(color: c.hairline),
+          Container(
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(
+              color: c.card,
+              borderRadius: BorderRadius.circular(Radii.card),
+              border: Border.all(color: c.hairline),
+            ),
+            child: content,
           ),
-          child: content,
-        ),
-      ],
-    ),
+        ],
+      ),
     );
   }
 

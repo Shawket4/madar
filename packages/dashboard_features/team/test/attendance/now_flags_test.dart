@@ -9,7 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'team_board_support.dart';
+import 'now_support.dart';
 
 const List<String> _handler = ['hr.attendance.read', 'hr.attendance.edit'];
 

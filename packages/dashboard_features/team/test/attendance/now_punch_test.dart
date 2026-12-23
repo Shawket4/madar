@@ -7,7 +7,7 @@ import 'package:dashboard_team/src/area_seed.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'team_board_support.dart';
+import 'now_support.dart';
 
 Finder _reasonField(DashHarness h) => inSurface(
   find.byWidgetPredicate(

@@ -38,6 +38,7 @@ class ScheduleWeekBar extends ConsumerWidget {
   final ValueChanged<String> onWeekIntent;
   final bool published;
   final bool canPublish;
+
   /// Days changed since the week was published.
   final int changedCount;
 

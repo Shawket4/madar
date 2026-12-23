@@ -175,133 +175,140 @@ class DawamRulesCard extends StatelessWidget {
     final nightHint =
         '${rate(value.otNight)} · ${f.fmtWireTime(value.nightStart)} – ${f.fmtWireTime(value.nightEnd)}';
 
-    return RulesCardFrame(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: Space.xl,
       children: [
-        RulesCardHead(
+        DashFormSection(
           title: t('dawam.rulesTitle'),
           // Only while it is off: the card never says overtime is off when
           // it is on.
-          description:
+          hint:
               '${value.overtimeMode == 'off' ? '${t('dawam.setupOtOff')} ' : ''}'
               '${t('dawam.rulesHintRates')}',
-        ),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: Space.lg,
           children: [
-            segmented(t('dawam.overtime'), value.overtimeMode, [
-              ('off', t('dawam.otOff')),
-              ('automatic', t('dawam.otAutomatic')),
-              ('approval', t('dawam.otApproval')),
-            ], (v) => onChanged(value.copyWith(overtimeMode: v))),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: Space.lg,
+              children: [
+                segmented(t('dawam.overtime'), value.overtimeMode, [
+                  ('off', t('dawam.otOff')),
+                  ('automatic', t('dawam.otAutomatic')),
+                  ('approval', t('dawam.otApproval')),
+                ], (v) => onChanged(value.copyWith(overtimeMode: v))),
+                RulesGrid(
+                  columns: wide ? 3 : 1,
+                  children: [
+                    num('otDay', t('dawam.otDay'), rate(value.otDay)),
+                    num('otNight', t('dawam.otNight'), nightHint),
+                    num(
+                      'holidayMult',
+                      t('dawam.holidayRate'),
+                      rate(value.holidayMult),
+                    ),
+                  ],
+                ),
+                if (!branch)
+                  RulesGrid(
+                    columns: wide ? 2 : 1,
+                    children: [
+                      num(
+                        'advanceCap',
+                        t('dawam.advanceCap'),
+                        t('dawam.advanceCapHint'),
+                      ),
+                      num(
+                        'periodStartDay',
+                        t('dawam.periodStartDay'),
+                        t('dawam.periodStartDayHint'),
+                      ),
+                    ],
+                  ),
+                segmented(t('dawam.halfDayLeave'), value.halfDay, [
+                  ('half_shift', t('dawam.halfShift')),
+                  ('whole_day', t('dawam.wholeDay')),
+                ], (v) => onChanged(value.copyWith(halfDay: v))),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: Space.xs + DashMetrics.hair,
+                  children: [
+                    TeamTimeRangeField(
+                      startKey: RulesDawamKeys.nightStart,
+                      endKey: RulesDawamKeys.nightEnd,
+                      start: value.nightStart,
+                      end: value.nightEnd,
+                      enabled: !readOnly,
+                      onChanged: (s, e) =>
+                          onChanged(value.copyWith(nightStart: s, nightEnd: e)),
+                      groupLabel: t('dawam.nightWindow'),
+                      startLabel: t('dawam.nightStart'),
+                      endLabel: t('dawam.nightEnd'),
+                    ),
+                    RulesHintText(t('dawam.nightUnconfirmed')),
+                  ],
+                ),
+                _CoverPayChoice(
+                  t: t,
+                  value: branch && coverFollows
+                      ? coverBusiness
+                      : value.coverPayMode,
+                  branch: branch,
+                  enabled: !readOnly,
+                  onChanged: (c) {
+                    if (branch && onCoverChoice != null) {
+                      onCoverChoice!(c);
+                    } else if (c != coverBusiness) {
+                      onChanged(value.copyWith(coverPayMode: c));
+                    }
+                  },
+                ),
+              ],
+            ),
+          ],
+        ),
+        DashFormSection(
+          title: t('dawam.limitsTitle'),
+          hint: t('dawam.limitsHint'),
+          children: [
             RulesGrid(
               columns: wide ? 3 : 1,
               children: [
-                num('otDay', t('dawam.otDay'), rate(value.otDay)),
-                num('otNight', t('dawam.otNight'), nightHint),
+                num('limitDay', t('dawam.limitDay')),
+                num('limitWeek', t('dawam.limitWeek')),
+                num('limitPresence', t('dawam.limitPresence')),
+                num('limitRest', t('dawam.limitRest')),
+                num('limitOtDay', t('dawam.limitOtDay')),
                 num(
-                  'holidayMult',
-                  t('dawam.holidayRate'),
-                  rate(value.holidayMult),
+                  'ordersPerStaff',
+                  t('dawam.ordersPerStaff'),
+                  t('dawam.ordersPerStaffHint'),
                 ),
               ],
             ),
-            if (!branch)
-              RulesGrid(
-                columns: wide ? 2 : 1,
-                children: [
-                  num(
-                    'advanceCap',
-                    t('dawam.advanceCap'),
-                    t('dawam.advanceCapHint'),
-                  ),
-                  num(
-                    'periodStartDay',
-                    t('dawam.periodStartDay'),
-                    t('dawam.periodStartDayHint'),
-                  ),
-                ],
-              ),
-            segmented(t('dawam.halfDayLeave'), value.halfDay, [
-              ('half_shift', t('dawam.halfShift')),
-              ('whole_day', t('dawam.wholeDay')),
-            ], (v) => onChanged(value.copyWith(halfDay: v))),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              spacing: Space.xs + DashMetrics.hair,
-              children: [
-                TeamTimeRangeField(
-                  startKey: RulesDawamKeys.nightStart,
-                  endKey: RulesDawamKeys.nightEnd,
-                  start: value.nightStart,
-                  end: value.nightEnd,
-                  enabled: !readOnly,
-                  onChanged: (s, e) =>
-                      onChanged(value.copyWith(nightStart: s, nightEnd: e)),
-                  groupLabel: t('dawam.nightWindow'),
-                  startLabel: t('dawam.nightStart'),
-                  endLabel: t('dawam.nightEnd'),
-                ),
-                RulesHintText(t('dawam.nightUnconfirmed')),
-              ],
-            ),
-            _CoverPayChoice(
-              t: t,
-              value: branch && coverFollows
-                  ? coverBusiness
-                  : value.coverPayMode,
-              branch: branch,
-              enabled: !readOnly,
-              onChanged: (c) {
-                if (branch && onCoverChoice != null) {
-                  onCoverChoice!(c);
-                } else if (c != coverBusiness) {
-                  onChanged(value.copyWith(coverPayMode: c));
-                }
-              },
-            ),
           ],
         ),
-        RulesCardHead(
-          title: t('dawam.limitsTitle'),
-          description: t('dawam.limitsHint'),
-        ),
-        RulesGrid(
-          columns: wide ? 3 : 1,
-          children: [
-            num('limitDay', t('dawam.limitDay')),
-            num('limitWeek', t('dawam.limitWeek')),
-            num('limitPresence', t('dawam.limitPresence')),
-            num('limitRest', t('dawam.limitRest')),
-            num('limitOtDay', t('dawam.limitOtDay')),
-            num(
-              'ordersPerStaff',
-              t('dawam.ordersPerStaff'),
-              t('dawam.ordersPerStaffHint'),
-            ),
-          ],
-        ),
-        if (!branch) ...[
-          RulesCardHead(
+        if (!branch)
+          DashFormSection(
             title: t('dawam.genderTitle'),
-            description: t('dawam.genderHint'),
+            hint: t('dawam.genderHint'),
+            children: [
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: DashSegmentedControl<String>(
+                  options: [
+                    DashOption(value: 'off', label: t('dawam.genderOff')),
+                    DashOption(value: 'soft', label: t('dawam.genderSoft')),
+                    DashOption(value: 'hard', label: t('dawam.genderHard')),
+                  ],
+                  value: value.genderMode,
+                  onChanged: (v) => onChanged(value.copyWith(genderMode: v)),
+                  enabled: !readOnly && canGender,
+                  semanticLabel: t('dawam.genderTitle'),
+                ),
+              ),
+            ],
           ),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: DashSegmentedControl<String>(
-              options: [
-                DashOption(value: 'off', label: t('dawam.genderOff')),
-                DashOption(value: 'soft', label: t('dawam.genderSoft')),
-                DashOption(value: 'hard', label: t('dawam.genderHard')),
-              ],
-              value: value.genderMode,
-              onChanged: (v) => onChanged(value.copyWith(genderMode: v)),
-              enabled: !readOnly && canGender,
-              semanticLabel: t('dawam.genderTitle'),
-            ),
-          ),
-        ],
       ],
     );
   }

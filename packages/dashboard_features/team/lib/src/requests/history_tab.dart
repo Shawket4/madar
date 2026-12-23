@@ -14,7 +14,6 @@ import 'waiting_data.dart';
 import 'waiting_dialogs.dart';
 import '../employees/employees_providers.dart';
 import '../shared/clear_filters.dart';
-import '../shared/kit_shim.dart';
 import '../shared/page_query.dart';
 import '../shared/refresh_button.dart';
 import '../shared/refresh_toast.dart';
@@ -31,7 +30,7 @@ const List<String> _statuses = ['pending', 'approved', 'rejected', 'cancelled'];
 class HistoryTab extends ConsumerStatefulWidget {
   const HistoryTab({required this.tabs, required this.newRequest, super.key});
 
-  final DashTabs tabs;
+  final DashTabs<String> tabs;
 
   /// "New request", for whoever may file one.
   final Widget? newRequest;

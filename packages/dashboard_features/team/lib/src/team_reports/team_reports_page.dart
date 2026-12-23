@@ -28,9 +28,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../attendance/attendance_providers.dart' show attendanceSummaryProvider;
 import '../shared/attendance_errors.dart';
 import '../shared/page_gate.dart';
-import '../shared/refresh_button.dart';
 import '../shared/refresh_toast.dart';
-import '../shared/staff_query.dart';
 import '../shared/team_format.dart';
 import 'team_reports_data.dart';
 import 'team_reports_providers.dart';
@@ -188,9 +186,6 @@ class _ReportsBodyState extends ConsumerState<_ReportsBody>
     return DashPageScaffold(
       title: t('dawam.reports'),
       subtitle: t('dawamOps.reportsSubtitle'),
-      actions: [
-        DawamRefreshButton(busy: anyFetching([settingsQ, ?q])),
-      ],
       filters: Align(
         alignment: AlignmentDirectional.centerStart,
         child: ConstrainedBox(
