@@ -119,12 +119,13 @@ class SupplierValues {
 String? _orNull(String v) => v.trim().isEmpty ? null : v.trim();
 
 /// The body of a new supplier; the payables fields only with the module on
-/// (the server refuses them otherwise). [clientRef] null while the attempt's
-/// key is worked out.
+/// (the server refuses them otherwise). [act] is what the save does, for its
+/// key in [keys]; neither while [act] itself is worked out.
 CreateSupplierRequest createSupplierBody(
   SupplierValues v, {
   required bool payables,
-  String? clientRef,
+  AttemptKeys? keys,
+  Object? act,
 }) => CreateSupplierRequest(
   name: v.name.trim(),
   contactName: _orNull(v.contact),
@@ -137,7 +138,7 @@ CreateSupplierRequest createSupplierBody(
   bankDetails: payables ? _orNull(v.bank) : null,
   notes: payables ? _orNull(v.notes) : null,
   paymentTermId: payables ? _orNull(v.termId) : null,
-  clientRef: clientRef,
+  clientRef: keys?.keyFor(act),
   explicitNulls: {
     if (_orNull(v.contact) == null) 'contact_name',
     if (_orNull(v.email) == null) 'email',

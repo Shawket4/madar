@@ -113,8 +113,10 @@ void main() {
 /// `AttemptKeys` to (the web's WRAPS): dialog -> the file that builds it.
 /// That file's constructions are held to `keyFor` like any other.
 const _builtBy = {
-  'packages/dashboard_features/catalog_offers/lib/src/deals/deal_dialog.dart':
+  'packages/dashboard_features/catalog_offers/lib/src/deals/deal_page.dart':
       'packages/dashboard_features/catalog_offers/lib/src/deals/deal_form.dart',
+  'packages/dashboard_features/inventory/lib/src/purchasing/supplier_dialog.dart':
+      'packages/dashboard_features/inventory/lib/src/purchasing/supplier_form.dart',
 };
 
 /// A Dart field's wire name (`clientRef` -> `client_ref`).

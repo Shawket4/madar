@@ -174,7 +174,7 @@ class _PasteRowsDialogState extends State<PasteRowsDialog> {
                     '${r + 1}',
                     for (var i = 0; i < map.length; i++)
                       i < cells.length
-                          ? Text(
+                          ? MadarClippedText(
                               cells[i],
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,

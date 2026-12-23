@@ -304,34 +304,23 @@ class IngredientSaver {
       } else if (_created != null) {
         saved = await update(_created!);
       } else {
-        final body = CreateCatalogItemRequest(
-          name: v.name.trim(),
-          categoryId: category,
-          unit: v.unit,
-          costPerUnit: cost,
-          supplierId: supplier,
-          packUnit: packUnit,
-          packSize: packSize,
-          yieldPct: yieldPct,
-          densityGPerMl: density,
-        );
-        final act = {'org': orgId, ...body.toJson()};
-        saved = await api.createCatalogItem(
-          orgId: orgId,
-          body: CreateCatalogItemRequest(
-            name: body.name,
-            categoryId: category,
-            unit: body.unit,
-            costPerUnit: cost,
-            supplierId: supplier,
-            packUnit: packUnit,
-            packSize: packSize,
-            yieldPct: yieldPct,
-            densityGPerMl: density,
-            clientRef: _keys.keyFor(act),
-            explicitNulls: {if (cost == null) 'cost_per_unit'},
-          ),
-        );
+        // [act] null only while the act itself is worked out.
+        CreateCatalogItemRequest body([Object? act]) =>
+            CreateCatalogItemRequest(
+              name: v.name.trim(),
+              categoryId: category,
+              unit: v.unit,
+              costPerUnit: cost,
+              supplierId: supplier,
+              packUnit: packUnit,
+              packSize: packSize,
+              yieldPct: yieldPct,
+              densityGPerMl: density,
+              clientRef: act == null ? null : _keys.keyFor(act),
+              explicitNulls: {if (cost == null) 'cost_per_unit'},
+            );
+        final act = {'org': orgId, ...body().toJson()};
+        saved = await api.createCatalogItem(orgId: orgId, body: body(act));
         _keys.settle(act);
         _created = saved;
       }

@@ -598,7 +598,7 @@ class _OrdersState extends ConsumerState<_Orders> {
               phone: DashPhoneRole.title,
               minWidth: 120,
               text: _refOf,
-              cell: (context, o) => Text(
+              cell: (context, o) => MadarClippedText(
                 _refOf(o),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,

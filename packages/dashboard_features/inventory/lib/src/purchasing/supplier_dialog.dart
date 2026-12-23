@@ -54,7 +54,8 @@ class _SupplierDialogState extends ConsumerState<SupplierDialog> {
         body: createSupplierBody(
           _values,
           payables: payables,
-          clientRef: _keys.keyFor(act),
+          keys: _keys,
+          act: act,
         ),
       );
       _keys.settle(act);
