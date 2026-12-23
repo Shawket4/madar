@@ -183,11 +183,6 @@ class SellDialog extends ConsumerWidget {
         onSave: valid
             ? () => _create(context, ref, cell, s, price, perSale)
             : null,
-        second: DashButton(
-          label: t.f('factory.create.cancel', 'Cancel'),
-          variant: DashButtonVariant.outline,
-          onPressed: () => Navigator.of(context).pop(false),
-        ),
       ),
       children: [
         DashFormField<String>(

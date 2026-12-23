@@ -122,82 +122,73 @@ class _VarianceTable extends ConsumerWidget {
     final t = ref.watch(tProvider);
     final f = ref.watch(formatProvider);
     final c = context.madarColors;
-    return CountTable(
+    return DashSheetTable(
       key: const ValueKey('variance-table'),
+      compact: true,
       columns: [
-        CountColumn(t('inventory.stocktakes.ingredient')),
-        CountColumn(
+        countColumn(t('inventory.stocktakes.ingredient')),
+        countColumn(
           t('inventory.stocktakes.bookStock'),
           width: CountWidths.reportBook,
           end: true,
         ),
-        CountColumn(
+        countColumn(
           t('inventory.stocktakes.counted'),
           width: CountWidths.reportFigure,
           end: true,
         ),
-        CountColumn(
+        countColumn(
           t('inventory.stocktakes.difference'),
           width: CountWidths.reportFigure,
           end: true,
         ),
-        CountColumn(
+        countColumn(
           t('inventory.stocktakes.value'),
           width: CountWidths.figure,
           end: true,
         ),
-        CountColumn(
+        countColumn(
           t('inventory.stocktakes.reason'),
           width: CountWidths.reportReason,
         ),
       ],
       rows: [
         for (final r in rows)
-          CountTableRow(
-            key: ValueKey('variance-row-${r.orgIngredientId}'),
-            cells: [
-              CountNameCell(
-                name: r.ingredientName,
-                category: r.categoryName,
-                pills: [
-                  if (r.isFlagged)
-                    DashStatusPill(
-                      label: t('inventory.flagged'),
-                      tone: DashTone.warning,
-                      small: true,
+          DashSheetRow([
+            CountNameCell(
+              key: ValueKey('variance-row-${r.orgIngredientId}'),
+              name: r.ingredientName,
+              category: r.categoryName,
+              pills: [
+                if (r.isFlagged)
+                  DashStatusPill(
+                    label: t('inventory.flagged'),
+                    tone: DashTone.warning,
+                    small: true,
+                  ),
+              ],
+            ),
+            CountBookCell(book: r.bookQty, opening: r.openingQty, unit: r.unit),
+            CountFigure(r.countedQty == null ? '—' : f.fmtNumber(r.countedQty)),
+            CountFigure(
+              r.variance == null
+                  ? '—'
+                  : f.fmtNumber(
+                      r.variance,
+                      const NumberOptions(signDisplay: SignDisplay.exceptZero),
                     ),
-                ],
-              ),
-              CountBookCell(
-                book: r.bookQty,
-                opening: r.openingQty,
-                unit: r.unit,
-              ),
-              CountFigure(
-                r.countedQty == null ? '—' : f.fmtNumber(r.countedQty),
-              ),
-              CountFigure(
-                r.variance == null
-                    ? '—'
-                    : f.fmtNumber(
-                        r.variance,
-                        const NumberOptions(
-                          signDisplay: SignDisplay.exceptZero,
-                        ),
-                      ),
-                color: countDifferenceColor(c, r.variance),
-              ),
-              CountFigure(f.fmtMoney(r.varianceValue)),
-              MadarClippedText(
-                r.varianceReason == null
-                    ? '—'
-                    : varianceReasonLabel(t, r.varianceReason!),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: DashType.body.copyWith(color: c.textPrimary),
-              ),
-            ],
-          ),
+              color: countDifferenceColor(c, r.variance),
+            ),
+            CountFigure(f.fmtMoney(r.varianceValue)),
+            MadarClippedText(
+              r.varianceReason == null
+                  ? '—'
+                  : varianceReasonLabel(t, r.varianceReason!),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: DashType.body.copyWith(color: c.textPrimary),
+            ),
+          ]),
       ],
     );
   }

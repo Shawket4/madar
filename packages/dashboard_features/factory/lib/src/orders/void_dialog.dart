@@ -82,12 +82,6 @@ class VoidDialog extends ConsumerWidget {
         onSave: voidNoteOk(form.note)
             ? () => _void(context, ref, cell, form.note)
             : null,
-        second: DashButton(
-          key: const ValueKey('void-cancel'),
-          label: t.f('factory.create.cancel', 'Cancel'),
-          variant: DashButtonVariant.outline,
-          onPressed: () => Navigator.of(context).pop(),
-        ),
       ),
       children: [
         Text(

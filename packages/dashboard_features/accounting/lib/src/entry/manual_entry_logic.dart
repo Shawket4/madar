@@ -127,5 +127,29 @@ bool canSaveDraft({
   bool busy = false,
 }) => hasDate && !busy && linesReady(lines, min: 1);
 
+/// Puts the entry's difference on [accountId] (the opening-balance equity
+/// account): an existing line on that account takes it, else the first blank
+/// line, else a new one keyed [nextKey]. Balanced lines come back as they are.
+List<EntryLine> fillBalancingLine(
+  List<EntryLine> lines,
+  String accountId,
+  int nextKey,
+) {
+  final gap = imbalance(lines.where((l) => l.accountId != accountId));
+  if (gap == 0) return lines;
+  EntryLine fill(EntryLine l) {
+    final on = l.copyWith(accountId: accountId);
+    return gap < 0 ? setDebit(on, -gap) : setCredit(on, gap);
+  }
+
+  var at = lines.indexWhere((l) => l.accountId == accountId);
+  if (at < 0) at = lines.indexWhere((l) => l.isBlank);
+  if (at < 0) return [...lines, fill(EntryLine(key: nextKey))];
+  return [
+    for (final (i, l) in lines.indexed)
+      if (i == at) fill(l) else l,
+  ];
+}
+
 /// The server's `kind` word for the two kinds this dialog writes.
 const List<String> manualKinds = ['manual', 'opening'];

@@ -88,11 +88,7 @@ class AccountDialog extends ConsumerWidget {
       if (!context.mounted) return;
       DashToast.success(
         context,
-        t(
-          a == null
-              ? 'accounting.accounts.created'
-              : 'accounting.accounts.saved',
-        ),
+        t(a == null ? 'accounting.toast.saved' : 'accounting.toast.saved'),
       );
       Navigator.of(context).pop(true);
     } on Object catch (e) {
@@ -115,6 +111,7 @@ class AccountDialog extends ConsumerWidget {
             ? 'accounting.accounts.newTitle'
             : 'accounting.accounts.editTitle',
       ),
+      description: t('accounting.accounts.dialogDesc'),
       actions: DashDialogActions(
         busy: form.busy,
         onSave: form.valid ? () => _save(context, ref, cell, form) : null,
@@ -148,11 +145,11 @@ class AccountDialog extends ConsumerWidget {
         DashSelectField<String>(
           key: const ValueKey('acc-subtype'),
           label: t('accounting.accounts.subtype'),
-          placeholder: t('accounting.accounts.subtype'),
+          placeholder: t('accounting.accounts.pickSubtype'),
           requiredMark: true,
           enabled: !subtypeLocked,
           description: subtypeLocked
-              ? t('accounting.accounts.subtypeLocked')
+              ? t('accounting.accounts.kindLocked')
               : null,
           value: form.subtype,
           options: [
@@ -166,10 +163,18 @@ class AccountDialog extends ConsumerWidget {
           ],
           onChanged: (v) => cell.update((s) => s.copyWith(subtype: v)),
         ),
-        Text(
-          t('accounting.accounts.typeFollowsKind'),
-          style: DashType.small.copyWith(color: c.textMuted),
-        ),
+        if (form.subtype != null && typeOfSubtype(form.subtype!) != null)
+          Text(
+            t(
+              'accounting.accounts.typeFollows',
+              args: {
+                'type': t(
+                  'accounting.accountTypes.${typeOfSubtype(form.subtype!)}',
+                ),
+              },
+            ),
+            style: DashType.small.copyWith(color: c.textMuted),
+          ),
       ],
     );
   }

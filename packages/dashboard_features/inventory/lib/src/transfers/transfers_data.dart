@@ -12,8 +12,6 @@ import 'package:dashboard_kit/dashboard_kit.dart' show DashTone;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rust_bridge_dashboard/rules.dart' as rules;
 
-import '../inv_settings/inventory_settings_page.dart'
-    show inventorySettingsProvider;
 import '../shared/inventory_labels.dart';
 import 'transfers_rules.dart';
 

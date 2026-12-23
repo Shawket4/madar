@@ -1204,7 +1204,8 @@ class _ClosePartialDialogState extends ConsumerState<ClosePartialDialog> {
       key: const ValueKey('transfer-close-open'),
       title: t('inventory.transfers.closeTitle', args: {'ref': tr.reference}),
       description: t('inventory.transfers.closeHint'),
-      actions: DashDialogActions(cancelLabel: t('common.back'),
+      actions: DashDialogActions(
+        cancelLabel: t('common.back'),
         label: t('inventory.transfers.closeTransfer'),
         busy: _busy,
         onSave: _submit,
@@ -1313,7 +1314,8 @@ class _CloseTransferDialogState extends ConsumerState<CloseTransferDialog> {
               args: {'from': tr.sourceBranchName},
             )
           : t('inventory.transfers.cancelHint'),
-      actions: DashDialogActions(cancelLabel: t('common.back'),
+      actions: DashDialogActions(
+        cancelLabel: t('common.back'),
         label: decline
             ? t('inventory.transfers.decline')
             : t('inventory.transfers.cancel'),

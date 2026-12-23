@@ -175,11 +175,6 @@ class NewProductDialog extends ConsumerWidget {
         onSave: newProductValid(s)
             ? () => _go(context, ref, cell, s, catalog)
             : null,
-        second: DashButton(
-          label: t.f('factory.create.cancel', 'Cancel'),
-          variant: DashButtonVariant.outline,
-          onPressed: () => Navigator.of(context).pop(),
-        ),
       ),
       children: [
         DashSwitchField(

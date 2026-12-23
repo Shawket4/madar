@@ -339,16 +339,12 @@ class CompleteDialog extends ConsumerWidget {
         MiniTable(
           key: const ValueKey('complete-table'),
           columns: [
-            MiniColumn(t.f('factory.order.ingredient', 'Ingredient'), flex: 2),
+            MiniColumn(t.f('factory.order.ingredient', 'Ingredient')),
             MiniColumn(
               t.f('factory.complete.expected', 'Expected'),
               numeric: true,
             ),
-            MiniColumn(
-              t.f('factory.complete.used', 'Used'),
-              flex: 1.4,
-              numeric: true,
-            ),
+            MiniColumn(t.f('factory.complete.used', 'Used'), numeric: true),
             MiniColumn(
               t.f('factory.complete.difference', 'Difference'),
               numeric: true,

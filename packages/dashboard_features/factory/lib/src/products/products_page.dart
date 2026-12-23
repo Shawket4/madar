@@ -1,6 +1,6 @@
-/// Products and BOMs (`/factory/products`; `factory-recipe.html`): the items
-/// the factory makes with what one batch makes, the extra cost, the shelf life
-/// and the active recipe version; a row opens the recipe editor.
+/// Products and recipes (`/factory/products`; web `products-page.tsx`): the
+/// items the factory makes with what one batch makes, the extra cost, the
+/// shelf life and the active recipe version; a row opens its recipe.
 library;
 
 import 'package:dashboard_api/dashboard_api.dart' show ProductionProduct;
@@ -13,6 +13,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../shared/factory_data.dart';
 import '../shared/factory_lib.dart';
 import '../shared/factory_widgets.dart';
+import '../shared/page_parts.dart';
 import 'move_dialog.dart';
 import 'new_product_dialog.dart';
 import 'product_editor.dart';
@@ -39,53 +40,139 @@ ProductSeed seedOf(ProductionProduct p) => (
   shelfLifeDays: p.shelfLifeDays,
 );
 
+/// What is typed in the search.
+final productsSearchProvider =
+    NotifierProvider.autoDispose<FormCell<String>, String>(
+      () => FormCell(() => ''),
+    );
+
 class ProductsPage extends ConsumerWidget {
   const ProductsPage({super.key});
+
+  Future<void> _export(
+    BuildContext context,
+    WidgetRef ref,
+    List<ProductionProduct> rows,
+    Set<String> prep,
+  ) {
+    final t = ref.read(tProvider);
+    ExcelColumn<ProductionProduct> col(
+      String key,
+      String en,
+      Object? Function(ProductionProduct p) get, {
+      ExcelColumnType type = ExcelColumnType.number,
+      double width = 14,
+    }) => ExcelColumn(
+      header: t.f('factory.products.cols.$key', en),
+      accessor: get,
+      type: type,
+      width: width,
+    );
+    return exportFactoryRows<ProductionProduct>(
+      context,
+      ref,
+      filename: 'Madar-Factory-Products',
+      title: t.f('factory.products.title', 'Products and recipes'),
+      rows: rows,
+      columns: [
+        col(
+          'product',
+          'Product',
+          (p) => p.name,
+          type: ExcelColumnType.text,
+          width: 26,
+        ),
+        col(
+          'kind',
+          'Kind',
+          (p) => kindLabel(t, prep.contains(p.orgIngredientId)),
+          type: ExcelColumnType.text,
+          width: 18,
+        ),
+        col('batchMakes', 'One batch makes', (p) => p.activeBom?.outputQty),
+        col(
+          'extraCost',
+          'Extra cost per batch',
+          (p) => p.activeBom?.extraCostPerBatch,
+          type: ExcelColumnType.money,
+        ),
+        col('shelfLife', 'Shelf life', (p) => p.shelfLifeDays),
+        col('recipe', 'Recipe', (p) => p.activeBom?.version),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(tProvider);
     return FactoryPage(
-      title: t.f('factory.products.title', 'Products and BOMs'),
+      title: t.f('factory.products.title', 'Products and recipes'),
       view: (context, ref, place) {
         final canEdit = ref.watch(
           authzProvider.select((a) => a.can(Cap.productionBomsEdit)),
         );
-        return (
-          tabs: null,
-          actions: [
+        final rows =
+            ref
+                .watch(
+                  productionProductsProvider((
+                    orgId: place.orgId,
+                    branchId: place.branchId,
+                  )),
+                )
+                .value ??
+            const <ProductionProduct>[];
+        final prep =
+            ref.watch(activeBomsProvider(place)).value ?? const <String>{};
+        return FactoryView(
+          description: t.f(
+            'factory.products.hintMenu',
+            'What the factory makes and stocks. A recipe base in the menu is only shared lines; it is never stocked.',
+          ),
+          exportButton: DashExportButton(
+            key: const ValueKey('products-export'),
+            enabled: rows.isNotEmpty,
+            rowCount: rows.length,
+            onExport: (_) => _export(context, ref, rows, prep),
+          ),
+          primary: canEdit
+              ? DashButton(
+                  key: const ValueKey('products-new'),
+                  label: t.f('factory.products.new', 'New product'),
+                  icon: 'plus',
+                  onPressed: () async {
+                    final seed = await showNewProductDialog(
+                      context,
+                      orgId: place.orgId,
+                    );
+                    if (seed != null && context.mounted) {
+                      await showProductEditor(
+                        context,
+                        product: seed,
+                        place: place,
+                      );
+                    }
+                  },
+                )
+              : null,
+          more: [
             if (canEdit)
-              DashButton(
-                key: const ValueKey('products-move'),
+              DashAct(
                 label: t.f(
                   'factory.products.moveRecipe',
                   'Move a recipe to the factory',
                 ),
-                variant: DashButtonVariant.outline,
+                icon: 'arrow-left-right',
                 onIntent: () => ref.warm(factoryMenuItemsProvider(place.orgId)),
-                onPressed: () => showMoveDialog(context, place: place),
-              ),
-            if (canEdit)
-              DashButton(
-                key: const ValueKey('products-new'),
-                label: t.f('factory.products.new', 'New product'),
-                icon: 'plus',
-                onPressed: () async {
-                  final seed = await showNewProductDialog(
-                    context,
-                    orgId: place.orgId,
-                  );
-                  if (seed != null && context.mounted) {
-                    await showProductEditor(
-                      context,
-                      product: seed,
-                      place: place,
-                    );
-                  }
-                },
+                run: () => showMoveDialog(context, place: place),
               ),
           ],
-          body: ProductsTable(place: place),
+          search: DashSearch(
+            value: ref.watch(productsSearchProvider),
+            debounce: null,
+            onChange: (v) => ref.read(productsSearchProvider.notifier).set(v),
+            placeholder: t.f('factory.products.search', 'Search products'),
+          ),
+          child: ProductsTable(place: place),
         );
       },
     );
@@ -104,20 +191,29 @@ class ProductsTable extends ConsumerWidget {
     final key = (orgId: place.orgId, branchId: place.branchId);
     final q = ref.watch(productionProductsProvider(key));
     final prep = ref.watch(activeBomsProvider(place)).value ?? const <String>{};
+    final all = q.value ?? const <ProductionProduct>[];
+    final wanted = ref.watch(productsSearchProvider).trim().toLowerCase();
     return DashDataTable<ProductionProduct>(
       key: const ValueKey('products-table'),
-      rows: q.value ?? const [],
+      rows: [
+        for (final p in all)
+          if (wanted.isEmpty || p.name.toLowerCase().contains(wanted)) p,
+      ],
       rowKey: (p) => p.orgIngredientId,
       loading: q.awaitingFirst,
       errorMessage: q.failedFirst ? errorMessage(q.error, t) : null,
       onRetry: () => ref.invalidate(productionProductsProvider(key)),
       retrying: q.isLoading,
-      hideViewOptions: true,
-      searchPlaceholder: t('common.search'),
-      empty: DashEmptyState(
-        icon: 'layers',
-        title: t.f('factory.products.noRecipe', 'No recipe yet'),
-      ),
+      empty: all.isNotEmpty
+          ? null
+          : DashEmptyState(
+              icon: 'layers',
+              title: t.f('factory.products.none', 'No products yet'),
+              description: t.f(
+                'factory.products.newHint',
+                'A product is an item in the catalog that the factory makes. Pick an existing item or create one.',
+              ),
+            ),
       onRowTap: (p) =>
           showProductEditor(context, product: seedOf(p), place: place),
       columns: [
@@ -176,15 +272,21 @@ class ProductsTable extends ConsumerWidget {
           id: 'recipe',
           label: t.f('factory.products.cols.recipe', 'Recipe'),
           searchable: false,
-          cell: (context, p) => Text(
-            p.activeBom == null
-                ? t.f('factory.products.noRecipe', 'No recipe yet')
-                : t.f(
+          cell: (context, p) => p.activeBom == null
+              ? Text(
+                  t.f('factory.products.noRecipe', 'No recipe yet'),
+                  style: DashType.body.copyWith(
+                    color: context.madarColors.textSecondary,
+                  ),
+                )
+              : DashStatusPill(
+                  label: t.f(
                     'factory.products.versionActive',
                     'Version {{version}} · active',
                     args: {'version': p.activeBom!.version},
                   ),
-          ),
+                  tone: DashTone.success,
+                ),
           minWidth: Space.xxl * 4,
         ),
       ],

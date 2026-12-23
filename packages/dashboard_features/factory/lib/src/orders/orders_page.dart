@@ -1,7 +1,6 @@
-/// Production orders (`/factory/orders`; `factory-make.html`,
-/// `factory-start.html`): Draft / In progress / Done / All, grouped into "Due
-/// today" and "Earlier" (and "Later"), a row opening the order's drawer, and
-/// New production order.
+/// Production orders (`/factory/orders`; web `orders-page.tsx`): the orders by
+/// status, grouped into "Due today", "Later" and "Earlier", and on the second
+/// tab the plan (`?tab=plan`). An order opens as a page.
 library;
 
 import 'package:dashboard_api/dashboard_api.dart' show ProductionOrder;
@@ -14,11 +13,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../shared/factory_data.dart';
 import '../shared/factory_lib.dart';
 import '../shared/factory_widgets.dart';
-import 'new_order_dialog.dart';
-import 'order_drawer.dart';
+import '../shared/page_parts.dart';
+import '../today/today_page.dart' show makeProduct;
+import '../plan/plan_tab.dart';
 
-/// The tab shown (not remembered across visits).
-final ordersTabProvider =
+/// The status shown; back to All with each visit.
+final orderStatusFilterProvider =
     NotifierProvider.autoDispose<FormCell<String>, String>(
       () => FormCell(() => 'all'),
     );
@@ -29,89 +29,161 @@ class OrdersPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(tProvider);
+    // The plan's only act is creating orders: someone who can't has nothing
+    // to do there.
+    final canCreate = ref.watch(
+      authzProvider.select((a) => a.can(Cap.productionOrdersCreate)),
+    );
+    final plan = canCreate && context.pageParam('tab') == 'plan';
     return FactoryPage(
       title: t.f('factory.orders.title', 'Production orders'),
       view: (context, ref, place) {
-        final canCreate = ref.watch(
-          authzProvider.select((a) => a.can(Cap.productionOrdersCreate)),
-        );
-        final today = ref.watch(formatProvider).businessDate();
-        return (
-          tabs: OrderTabs(place: place),
-          actions: [
-            if (canCreate)
-              DashButton(
-                key: const ValueKey('orders-new'),
-                label: t.f('factory.orders.new', 'New production order'),
-                icon: 'plus',
-                onIntent: () => ref
-                  ..warm(
-                    productionProductsProvider((
-                      orgId: place.orgId,
-                      branchId: place.branchId,
-                    )),
-                  )
-                  ..warm(factoryStockProvider(place.branchId)),
-                onPressed: () async {
-                  final id = await showNewOrderDialog(
-                    context,
-                    place: place,
-                    today: today,
-                  );
-                  if (id != null && context.mounted) {
-                    await showOrderDrawer(
-                      context,
-                      orderId: id,
-                      place: place,
-                      today: today,
-                    );
-                  }
-                },
+        final v = plan
+            ? planView(context, ref, place)
+            : _ordersView(context, ref, place, canCreate: canCreate);
+        return FactoryView(
+          description: v.description,
+          primary: v.primary,
+          exportButton: v.exportButton,
+          filters: v.filters,
+          tabs: DashTabs<String>(
+            value: plan ? 'plan' : 'orders',
+            onChange: (x) =>
+                context.setPageParams({'tab': x == 'plan' ? x : null}),
+            onIntent: (x) {
+              if (x == 'plan') {
+                ref.warm(productionPlanProvider(place.branchId));
+              }
+            },
+            items: [
+              DashTab(
+                value: 'orders',
+                label: t.f('inventory.purchasing.ordersTab', 'Orders'),
               ),
-          ],
-          body: OrdersBody(place: place, today: today),
+              DashTab(
+                value: 'plan',
+                label: t.f('factory.plan.title', 'Plan'),
+                hidden: !canCreate,
+              ),
+            ],
+          ),
+          child: v.child,
         );
       },
+    );
+  }
+
+  FactoryView _ordersView(
+    BuildContext context,
+    WidgetRef ref,
+    ReadyPlace place, {
+    required bool canCreate,
+  }) {
+    final t = ref.watch(tProvider);
+    final status = ref.watch(orderStatusFilterProvider);
+    final rows = ordersForTab(
+      ref.watch(productionOrdersProvider(_key(place))).value ?? const [],
+      status,
+    );
+    return FactoryView(
+      description: t.f(
+        'factory.orders.subtitle',
+        'What the factory makes for its own stock, and what is on the way.',
+      ),
+      exportButton: DashExportButton(
+        key: const ValueKey('orders-export'),
+        enabled: rows.isNotEmpty,
+        rowCount: rows.length,
+        onExport: (_) => _export(context, ref, rows),
+      ),
+      primary: canCreate
+          ? DashButton(
+              key: const ValueKey('orders-new'),
+              label: t.f('factory.orders.new', 'New production order'),
+              icon: 'plus',
+              onIntent: () => ref
+                ..warm(
+                  productionProductsProvider((
+                    orgId: place.orgId,
+                    branchId: place.branchId,
+                  )),
+                )
+                ..warm(factoryStockProvider(place.branchId)),
+              onPressed: () => makeProduct(context, ref, place),
+            )
+          : null,
+      filters: [
+        DashSegmentedControl<String>(
+          key: const ValueKey('orders-status'),
+          semanticLabel: t.f('factory.orders.cols.status', 'Status'),
+          options: [
+            for (final (s, en) in const [
+              ('all', 'All'),
+              ('draft', 'Draft'),
+              ('in_progress', 'In progress'),
+              ('done', 'Done'),
+            ])
+              DashOption(value: s, label: t.f('factory.orders.tabs.$s', en)),
+          ],
+          value: status,
+          onChanged: (v) => ref.read(orderStatusFilterProvider.notifier).set(v),
+        ),
+      ],
+      child: OrdersBody(
+        place: place,
+        today: ref.watch(formatProvider).businessDate(),
+      ),
+    );
+  }
+
+  Future<void> _export(
+    BuildContext context,
+    WidgetRef ref,
+    List<ProductionOrder> rows,
+  ) {
+    final t = ref.read(tProvider);
+    ExcelColumn<ProductionOrder> col(
+      String key,
+      String en,
+      Object? Function(ProductionOrder o) get, {
+      ExcelColumnType type = ExcelColumnType.text,
+      double width = 12,
+    }) => ExcelColumn(
+      header: t.f('factory.orders.cols.$key', en),
+      accessor: get,
+      type: type,
+      width: width,
+    );
+    return exportFactoryRows<ProductionOrder>(
+      context,
+      ref,
+      filename: 'Madar-Production-Orders',
+      title: t.f('factory.orders.title', 'Production orders'),
+      rows: rows,
+      columns: [
+        col('ref', 'Ref', (o) => o.reference),
+        col('product', 'Product', (o) => o.outputName, width: 26),
+        col(
+          'planned',
+          'Planned',
+          (o) => o.plannedQty,
+          type: ExcelColumnType.number,
+        ),
+        col('good', 'Good', (o) => o.goodQty, type: ExcelColumnType.number),
+        col(
+          'rejected',
+          'Rejected',
+          (o) => o.scrapQty,
+          type: ExcelColumnType.number,
+        ),
+        col('due', 'Due', (o) => o.dueDate ?? ''),
+        col('status', 'Status', (o) => statusLabel(t, o.status.value)),
+      ],
     );
   }
 }
 
 OrdersKey _key(ReadyPlace p) => (branchId: p.branchId, limit: ordersWindow);
-
-/// The tabs, with the counts of what was read.
-class OrderTabs extends ConsumerWidget {
-  const OrderTabs({required this.place, super.key});
-
-  final ReadyPlace place;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final t = ref.watch(tProvider);
-    final tab = ref.watch(ordersTabProvider);
-    final rows = ref.watch(productionOrdersProvider(_key(place))).value;
-    final counts = rows == null ? null : tabCounts(rows);
-    return DashPageTabs<String>(
-      tabs: [
-        for (final s in orderTabs)
-          DashTab<String>(
-            value: s,
-            label: t.f('factory.orders.tabs.$s', switch (s) {
-              'draft' => 'Draft',
-              'in_progress' => 'In progress',
-              'done' => 'Done',
-              _ => 'All',
-            }),
-            // The web shows a count on the working tab only.
-            count: s == 'in_progress' && (counts?[s] ?? 0) > 0
-                ? counts![s]
-                : null,
-          ),
-      ],
-      value: tab,
-      onChanged: (v) => ref.read(ordersTabProvider.notifier).set(v),
-    );
-  }
-}
 
 class OrdersBody extends ConsumerWidget {
   const OrdersBody({required this.place, required this.today, super.key});
@@ -122,7 +194,7 @@ class OrdersBody extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(tProvider);
-    final tab = ref.watch(ordersTabProvider);
+    final tab = ref.watch(orderStatusFilterProvider);
     final q = ref.watch(productionOrdersProvider(_key(place)));
     final rows = ordersForTab(q.value ?? const [], tab);
     final groups = groupOrders(rows, today);
@@ -209,14 +281,12 @@ class OrdersTable extends ConsumerWidget {
       errorMessage: errorText,
       onRetry: onRetry,
       retrying: retrying,
-      hideViewOptions: true,
       empty: DashEmptyState(
         icon: 'clipboard-list',
         title: t.f('factory.orders.empty', 'No production orders here yet.'),
       ),
       onRowIntent: (o) => ref.warm(productionOrderProvider(o.id)),
-      onRowTap: (o) =>
-          showOrderDrawer(context, orderId: o.id, place: place, today: today),
+      onRowTap: (o) => openProductionOrder(context, ref, o.id),
       columns: [
         DashColumn<ProductionOrder>(
           id: 'ref',
@@ -227,6 +297,7 @@ class OrdersTable extends ConsumerWidget {
             style: DashType.bodyMedium,
             textDirection: TextDirection.ltr,
           ),
+          phone: DashPhoneRole.title,
           minWidth: Space.xxl * 2,
         ),
         DashColumn<ProductionOrder>(
@@ -242,7 +313,6 @@ class OrdersTable extends ConsumerWidget {
               args: {'version': o.bomVersion},
             ),
           ),
-          phone: DashPhoneRole.title,
           minWidth: Space.xxl * 4,
         ),
         DashColumn<ProductionOrder>(
@@ -268,19 +338,15 @@ class OrdersTable extends ConsumerWidget {
           minWidth: Space.xxl * 2 + Space.lg,
         ),
         DashColumn<ProductionOrder>(
-          id: 'for',
-          label: t.f('factory.orders.cols.for', 'For'),
-          searchable: false,
-          cell: (context, o) =>
-              Text(t.f('factory.factoryStock', 'Factory stock')),
-          initiallyHidden: true,
-          minWidth: Space.xxl * 3,
-        ),
-        DashColumn<ProductionOrder>(
           id: 'due',
-          label: t.f('factory.orders.cols.due', 'Due'),
+          label:
+              '${t.f('factory.orders.cols.due', 'Due')} / ${t.f('factory.orders.cols.started', 'Started')}',
           text: (o) => o.dueDate ?? '',
-          cell: (context, o) => Text(dueLabel(t, f, o.dueDate, today)),
+          cell: (context, o) => Text(
+            o.status.value == 'in_progress' && o.started != null
+                ? dashFigure(f.fmtDateTime(o.started!.at))
+                : dueLabel(t, f, o.dueDate, today),
+          ),
           minWidth: Space.xxl * 3,
         ),
         DashColumn<ProductionOrder>(

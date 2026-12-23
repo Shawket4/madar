@@ -212,11 +212,6 @@ class MoveDialog extends ConsumerWidget {
         onSave: valid
             ? () => _move(context, ref, cell, s, item, batch, product)
             : null,
-        second: DashButton(
-          label: t.f('factory.create.cancel', 'Cancel'),
-          variant: DashButtonVariant.outline,
-          onPressed: () => Navigator.of(context).pop(false),
-        ),
       ),
       children: [
         DashSelectField<String>(
@@ -267,10 +262,7 @@ class MoveDialog extends ConsumerWidget {
           MiniTable(
             key: const ValueKey('move-preview'),
             columns: [
-              MiniColumn(
-                t.f('factory.products.ingredient', 'Ingredient'),
-                flex: 2,
-              ),
+              MiniColumn(t.f('factory.products.ingredient', 'Ingredient')),
               MiniColumn(
                 t.f('factory.products.perBatch', 'Per batch'),
                 numeric: true,

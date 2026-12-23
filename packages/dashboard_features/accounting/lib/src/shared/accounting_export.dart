@@ -1,8 +1,9 @@
-/// The spreadsheet export the journal and the ledger share: `exportFile`
+/// The spreadsheet export every accounting page shares: `exportFile`
 /// with the web's toasts.
 library;
 
 import 'package:dashboard_core/dashboard_core.dart';
+import 'package:dashboard_core/shell.dart' show publicBrandProvider;
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -26,4 +27,27 @@ Future<void> accountingExportExcel(
     outcome is ExportDone ? DashToastKind.success : DashToastKind.error,
     outcome.message(t),
   );
+}
+
+/// Reads the rows of an export and writes them: "Gathering data…" from the
+/// first click, and the failure in words.
+Future<void> accountingExportRead(
+  BuildContext context,
+  WidgetRef ref,
+  Future<ExcelConfig> Function(Translator t, DashFormat f, String? logoUrl)
+  config,
+) async {
+  final t = ref.read(tProvider);
+  final ExcelConfig book;
+  try {
+    book = await config(
+      t,
+      ref.read(formatProvider),
+      exportLogoUrl(ref.read(publicBrandProvider).value),
+    );
+  } on Object catch (e) {
+    if (context.mounted) DashToast.error(context, errorMessage(e, t));
+    return;
+  }
+  if (context.mounted) await accountingExportExcel(context, ref, book);
 }

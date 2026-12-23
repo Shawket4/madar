@@ -15,87 +15,99 @@ import 'factory_data.dart';
 import 'factory_lib.dart';
 
 /// What a page puts in the frame once the factory is known.
-typedef FactoryView = ({Widget body, List<Widget> actions, Widget? tabs});
+class FactoryView {
+  const FactoryView({
+    required this.child,
+    this.description,
+    this.primary,
+    this.exportButton,
+    this.more = const [],
+    this.tabs,
+    this.search,
+    this.filters = const [],
+    this.figures,
+  });
+
+  final Widget child;
+  final String? description;
+  final Widget? primary;
+  final Widget? exportButton;
+  final List<DashAct> more;
+  final DashTabs<String>? tabs;
+  final DashSearch? search;
+  final List<Widget> filters;
+  final Widget? figures;
+}
 
 /// The frame of a factory page: its title, then, by where the scope stands,
-/// the "pick an organization" page, a loading or failed read, the "no factory
-/// yet" switch, or the page's own [view].
+/// the "pick an organization" page, a loading or failed read, "no factory
+/// yet", or the page's own [view]. [dates]: the page follows the period too.
 class FactoryPage extends ConsumerWidget {
-  const FactoryPage({required this.title, required this.view, super.key});
+  const FactoryPage({
+    required this.title,
+    required this.view,
+    this.dates = false,
+    super.key,
+  });
 
   final String title;
+  final bool dates;
   final FactoryView Function(BuildContext context, WidgetRef ref, ReadyPlace p)
   view;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(tProvider);
-    final place = ref.watch(factoryPlaceProvider);
-    switch (place) {
-      case NoOrgPlace():
-        return DashPageScaffold(
-          title: title,
-          body: DashEmptyState(
-            icon: 'factory',
-            title: t.f(
-              'inventory.pickOrg',
-              'Select an organization to manage inventory',
-            ),
+    final v = switch (ref.watch(factoryPlaceProvider)) {
+      final ReadyPlace p => view(context, ref, p),
+      final NoFactoryPlace p => FactoryView(child: NoFactory(place: p)),
+      NoOrgPlace() => FactoryView(
+        child: DashEmptyState(
+          icon: 'factory',
+          title: t.f(
+            'inventory.pickOrg',
+            'Select an organization to manage inventory',
           ),
-        );
-      case LoadingPlace(:final error, :final retrying):
-        final orgId = ref.watch(currentScopeProvider).orgId;
-        return DashPageScaffold(
-          title: title,
-          body: error != null && !retrying
-              ? DashErrorState(
-                  message: errorMessage(error, t),
-                  retrying: retrying,
-                  onRetry: orgId == null
-                      ? null
-                      : () =>
-                            ref.invalidate(productionLocationsProvider(orgId)),
-                )
-              : const _PageSkeleton(),
-        );
-      case NoFactoryPlace():
-        return DashPageScaffold(
-          title: title,
-          body: FactorySwitchPanel(place: place),
-        );
-      case ReadyPlace():
-        final v = view(context, ref, place);
-        return DashPageScaffold(
-          title: title,
-          actions: v.actions,
-          tabs: v.tabs,
-          body: v.body,
-        );
-    }
+        ),
+      ),
+      LoadingPlace(:final error?, retrying: false) => FactoryView(
+        child: DashErrorState(
+          message: errorMessage(error, t),
+          onRetry: () {
+            final orgId = ref.read(currentScopeProvider).orgId;
+            if (orgId != null) {
+              ref.invalidate(productionLocationsProvider(orgId));
+            }
+          },
+        ),
+      ),
+      LoadingPlace() => const FactoryView(
+        child: DashSkeleton(height: Space.xxl * 5, radius: Radii.card),
+      ),
+    };
+    return DashPageScope(
+      branch: true,
+      dates: dates,
+      child: DashListPage(
+        title: title,
+        description: v.description,
+        primary: v.primary,
+        exportButton: v.exportButton,
+        more: v.more,
+        tabs: v.tabs,
+        search: v.search,
+        filters: v.filters,
+        figures: v.figures,
+        child: v.child,
+      ),
+    );
   }
-}
-
-class _PageSkeleton extends StatelessWidget {
-  const _PageSkeleton();
-
-  @override
-  Widget build(BuildContext context) => const DashCard(
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: Space.md,
-      children: [
-        DashSkeleton(width: Space.xxl * 4),
-        DashSkeleton(width: Space.xxl * 6),
-        DashSkeleton(width: Space.xxl * 5),
-      ],
-    ),
-  );
 }
 
 /// The empty state of a business with no factory: a link to Branches, where
 /// a location of kind Factory is added.
-class FactorySwitchPanel extends ConsumerWidget {
-  const FactorySwitchPanel({required this.place, super.key});
+class NoFactory extends ConsumerWidget {
+  const NoFactory({required this.place, super.key});
 
   final NoFactoryPlace place;
 
@@ -110,13 +122,15 @@ class FactorySwitchPanel extends ConsumerWidget {
         'factory.location.noneBody',
         'Add a location of kind Factory in Branches. It keeps its stock, counts and purchasing, and gains production orders.',
       ),
-      action: DashButton(
-        key: const ValueKey('factory-to-branches'),
-        label: t.f('nav.branches', 'Branches'),
-        to: '/branches',
-        variant: DashButtonVariant.outline,
-        onPressed: () => context.go('/branches'),
-      ),
+      action: !ref.watch(authzProvider.select((a) => a.can(Cap.branchesRead)))
+          ? null
+          : DashButton(
+              key: const ValueKey('factory-to-branches'),
+              label: t.f('nav.branches', 'Branches'),
+              to: '/branches',
+              variant: DashButtonVariant.outline,
+              onPressed: () => context.go('/branches'),
+            ),
     );
   }
 }

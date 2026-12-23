@@ -108,12 +108,6 @@ class LabelsDialog extends ConsumerWidget {
         label: t.f('factory.labels.print', 'Print labels'),
         busy: form.busy,
         onSave: ok ? () => _print(context, ref, cell, copies) : null,
-        second: DashButton(
-          key: const ValueKey('labels-cancel'),
-          label: t.f('factory.create.cancel', 'Cancel'),
-          variant: DashButtonVariant.outline,
-          onPressed: () => Navigator.of(context).pop(),
-        ),
       ),
       children: [
         DashSummaryLine(

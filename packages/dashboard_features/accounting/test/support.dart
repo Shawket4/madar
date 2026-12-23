@@ -27,6 +27,7 @@ Future<DashHarness> pumpAccounting(
   MockServer? server,
   MockDb? db,
   String locale = 'en',
+  DashSize size = DashSize.desktop,
   List<Override> overrides = const [],
 }) => DashHarness.pump(
   tester,
@@ -36,6 +37,7 @@ Future<DashHarness> pumpAccounting(
   server: server,
   db: db,
   locale: locale,
+  size: size,
   overrides: overrides,
 );
 

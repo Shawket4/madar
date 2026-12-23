@@ -1,50 +1,43 @@
-/// `/accounting/journal`: every journal entry of the books, newest first, by
-/// date, source, kind, status, branch and a search over reference and memo,
-/// paged on the server. A row opens its sheet ([showEntrySheet]). "New entry"
-/// writes a manual one; the journal exports as a spreadsheet.
+/// `/accounting/journal` (web `journal-page.tsx`): every entry of the books,
+/// newest first, for the top bar's branch and period, with a search and the
+/// source, kind and status filters (all in the address, paged on the
+/// server); and on the second tab the documents that could not be posted. A
+/// row opens the entry; "New entry" writes a manual one.
 library;
 
 import 'package:dashboard_api/dashboard_api.dart'
-    show EntryKind, EntryStatus, JournalEntry, JournalExportRow, SourceType;
+    show AccountingSettings, EntryKind, EntryStatus, JournalEntry, SourceType;
 import 'package:dashboard_core/dashboard_core.dart';
-import 'package:dashboard_core/shell.dart' show publicBrandProvider;
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../entry/manual_entry_dialog.dart';
 import '../shared/accounting_data.dart';
 import '../shared/accounting_export.dart';
+import '../shared/accounting_exports.dart';
 import '../shared/accounting_format.dart';
 import '../shared/accounting_widgets.dart';
+import '../shared/page_parts.dart';
 import 'entry_sheet.dart';
+import 'unposted_tab.dart';
 
-final journalFromProvider = cellProvider<String?>(null);
-final journalToProvider = cellProvider<String?>(null);
-final journalSourceProvider = cellProvider<SourceType?>(null);
-final journalKindProvider = cellProvider<EntryKind?>(null);
-final journalStatusProvider = cellProvider<EntryStatus?>(null);
-final journalBranchProvider = cellProvider<String?>(null);
-final journalQueryProvider = cellProvider<String>('');
-final journalPageProvider = cellProvider<int>(0);
-final journalExportingProvider = cellProvider<bool>(false);
-
-/// The journal opens on the last 30 days.
-const int journalDefaultDays = 30;
-
-/// Where an entry came from, in words: the document's reference or "Manual
-/// entry".
+/// Where an entry came from, in words: "Sales day · POS-2026-12-19".
 String entrySourceText(Translator t, JournalEntry e) {
   final source = e.sourceType;
-  if (source == null || source == SourceType.manual) {
-    return t.a('accounting.sourceTypes.manual', 'Manual entry');
-  }
-  final ref = e.sourceRef;
-  return ref == null || ref.isEmpty
-      ? sourceLabel(t, source)
-      : '${sourceLabel(t, source)} · $ref';
+  if (source == null) return '';
+  final ref = e.sourceRef ?? '';
+  return [sourceLabel(t, source), if (ref.isNotEmpty) ref].join(' · ');
 }
+
+/// The poster moved the date past the lock date (it happened earlier).
+bool movedPastLock(JournalEntry e) =>
+    e.eventDate != null && e.eventDate != e.date;
+
+/// The known value of an enum the address names; null for none.
+T? _named<T>(Iterable<T> values, String? asked, String Function(T) name) =>
+    values.where((v) => name(v) == asked).firstOrNull;
 
 class JournalPage extends ConsumerWidget {
   const JournalPage({super.key});
@@ -53,238 +46,87 @@ class JournalPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(tProvider);
     return AccountingPage(
-      title: t.a('nav.accJournal', 'Journal'),
+      title: t.a('accounting.journal.title', 'Journal'),
       view: (context, ref, orgId, settings) {
-        final can = ref.watch(authzProvider);
-        final exporting = ref.watch(journalExportingProvider);
-        return (
-          tabs: null,
-          actions: <Widget>[
-            DashExportButton(
-              key: const ValueKey('journal-export'),
-              loading: exporting,
-              enabled: can.can(Cap.accountingReportsRead),
-              onExport: (_) => _export(context, ref, orgId),
-            ),
-            if (can.can(Cap.accountingEntriesCreate))
-              DashButton(
-                key: const ValueKey('journal-new-entry'),
-                label: t.a('accounting.journal.newEntry', 'New entry'),
-                icon: 'plus-circle',
-                onPressed: () async {
-                  final saved = await showManualEntryDialog(context);
-                  if (saved != null) invalidateAccounting(ref);
-                },
+        final f = ref.watch(formatProvider);
+        // Posting a document again is a setting of the books: someone who
+        // can't has nothing to do there.
+        final canUnposted = ref.watch(
+          authzProvider.select((a) => a.can(Cap.accountingSettingsEdit)),
+        );
+        final unposted = canUnposted && context.pageParam('tab') == 'unposted';
+        final v = unposted
+            ? unpostedView(context, ref, orgId)
+            : _entries(context, ref, orgId, settings);
+        final waiting = settings.unpostedCount;
+        final notPosted = t.a('accounting.settings.tabUnposted', 'Not posted');
+        return AccountingView(
+          scoped: v.scoped,
+          description: v.description,
+          primary: v.primary,
+          exportButton: v.exportButton,
+          search: v.search,
+          filters: v.filters,
+          tabs: DashTabs<String>(
+            value: unposted ? 'unposted' : 'entries',
+            onChange: (x) =>
+                context.setPageParams({'tab': x == 'unposted' ? x : null}),
+            onIntent: (x) {
+              if (x == 'unposted') ref.warm(unpostedDocumentsProvider(orgId));
+            },
+            items: [
+              DashTab(
+                value: 'entries',
+                label: t.a('accounting.journal.entries', 'Entries'),
               ),
-          ],
-          body: JournalBody(
-            orgId: orgId,
-            postedThrough: settings.postedThrough,
+              DashTab(
+                value: 'unposted',
+                label: waiting > 0
+                    ? '$notPosted (${f.fmtNumber(waiting)})'
+                    : notPosted,
+                hidden: !canUnposted,
+              ),
+            ],
           ),
+          child: v.child,
         );
       },
     );
   }
 
-  /// Every row of the filters' period, written as a spreadsheet.
-  Future<void> _export(
+  AccountingView _entries(
     BuildContext context,
     WidgetRef ref,
     String orgId,
-  ) async {
-    final t = ref.read(tProvider);
-    final today = context.dashFormats.today();
-    final range = journalRange(
-      ref.read(journalFromProvider),
-      ref.read(journalToProvider),
-      today,
-    );
-    ref.read(journalExportingProvider.notifier).set(true);
-    try {
-      final rows = await ref
-          .read(apiProvider)
-          .accounting
-          .exportJournal(
-            orgId: orgId,
-            from: range.from,
-            to: range.to,
-            branchId: ref.read(journalBranchProvider),
-          );
-      if (!context.mounted) return;
-      await accountingExportExcel(
-        context,
-        ref,
-        journalExcel(
-          t,
-          rows,
-          from: range.from,
-          to: range.to,
-          logoUrl: exportLogoUrl(ref.read(publicBrandProvider).value),
-        ),
-      );
-    } on Object catch (e) {
-      if (context.mounted) DashToast.error(context, errorMessage(e, t));
-    } finally {
-      ref.read(journalExportingProvider.notifier).set(false);
-    }
-  }
-}
-
-/// The period the filters show: what was picked, else the last
-/// [journalDefaultDays] days to [today].
-({String from, String to}) journalRange(
-  String? from,
-  String? to,
-  DateTime today,
-) {
-  final end = to ?? ymd(today);
-  return (from: from ?? addDays(end, -(journalDefaultDays - 1)), to: end);
-}
-
-/// The workbook of the journal's rows, worded by [t].
-ExcelConfig journalExcel(
-  Translator t,
-  List<JournalExportRow> rows, {
-  required String from,
-  required String to,
-  String? logoUrl,
-}) {
-  ExcelColumn<JournalExportRow> col(
-    String header,
-    Object? Function(JournalExportRow r) v,
-    ExcelColumnType type,
-    double width, {
-    bool total = false,
-  }) => ExcelColumn<JournalExportRow>(
-    header: header,
-    accessor: v,
-    type: type,
-    width: width,
-    total: total,
-  );
-  return ExcelConfig(
-    filename: 'Madar-Journal',
-    logoUrl: logoUrl,
-    sheets: [
-      ExcelSheet<JournalExportRow>(
-        name: t.a('nav.accJournal', 'Journal'),
-        title: t.a('nav.accJournal', 'Journal'),
-        subtitle: '$from – $to',
-        rows: rows,
-        totals: true,
-        columns: [
-          col(
-            t.a('accounting.common.date', 'Date'),
-            (r) => r.date,
-            ExcelColumnType.date,
-            14,
-          ),
-          col(
-            t.a('accounting.common.reference', 'Reference'),
-            (r) => r.entryRef ?? '',
-            ExcelColumnType.text,
-            14,
-          ),
-          col(
-            t.a('accounting.journal.col.kind', 'Kind'),
-            (r) => kindLabel(t, r.kind),
-            ExcelColumnType.text,
-            16,
-          ),
-          col(
-            t.a('accounting.common.source', 'Source'),
-            (r) => r.sourceRef ?? '',
-            ExcelColumnType.text,
-            20,
-          ),
-          col(
-            t.a('accounting.common.memo', 'Memo'),
-            (r) => r.memo ?? '',
-            ExcelColumnType.text,
-            32,
-          ),
-          col(
-            t.a('accounting.common.code', 'Code'),
-            (r) => r.accountCode,
-            ExcelColumnType.text,
-            10,
-          ),
-          col(
-            t.a('accounting.common.account', 'Account'),
-            (r) => r.accountName,
-            ExcelColumnType.text,
-            30,
-          ),
-          col(
-            t.a('accounting.common.branch', 'Branch'),
-            (r) => r.branchName ?? '',
-            ExcelColumnType.text,
-            20,
-          ),
-          col(
-            t.a('accounting.common.supplier', 'Supplier'),
-            (r) => r.supplierName ?? '',
-            ExcelColumnType.text,
-            20,
-          ),
-          col(
-            t.a('accounting.journal.col.label', 'Label'),
-            (r) => r.label ?? '',
-            ExcelColumnType.text,
-            24,
-          ),
-          col(
-            t.a('accounting.common.debit', 'Debit'),
-            (r) => r.debit,
-            ExcelColumnType.money,
-            16,
-            total: true,
-          ),
-          col(
-            t.a('accounting.common.credit', 'Credit'),
-            (r) => r.credit,
-            ExcelColumnType.money,
-            16,
-            total: true,
-          ),
-        ],
-      ),
-    ],
-  );
-}
-
-/// The filters, the table and the "posted through" line.
-class JournalBody extends ConsumerWidget {
-  const JournalBody({
-    required this.orgId,
-    required this.postedThrough,
-    super.key,
-  });
-
-  final String orgId;
-  final String? postedThrough;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
+    AccountingSettings settings,
+  ) {
     final t = ref.watch(tProvider);
     final f = ref.watch(formatProvider);
-    final today = context.dashFormats.today();
-    final from = ref.watch(journalFromProvider);
-    final to = ref.watch(journalToProvider);
-    final source = ref.watch(journalSourceProvider);
-    final kind = ref.watch(journalKindProvider);
-    final status = ref.watch(journalStatusProvider);
-    final branchId = ref.watch(journalBranchProvider);
-    final query = ref.watch(journalQueryProvider);
-    final page = ref.watch(journalPageProvider);
-    final branches = ref.watch(activeBranchesProvider) ?? const [];
+    final days = ref.watch(scopeDaysProvider);
+    final branchId = ref.watch(currentScopeProvider.select((s) => s.branchId));
+    final query = context.pageParam('q') ?? '';
+    final source = _named(
+      SourceType.values.where((s) => s.isKnown),
+      context.pageParam('source'),
+      (s) => s.value,
+    );
+    final kind = _named(
+      EntryKind.values.where((k) => k.isKnown),
+      context.pageParam('kind'),
+      (k) => k.value,
+    );
+    final status = _named(
+      EntryStatus.values.where((s) => s.isKnown),
+      context.pageParam('status'),
+      (s) => s.value,
+    );
+    final page = (int.tryParse(context.pageParam('page') ?? '') ?? 1) - 1;
     final size = DashPageSizeScope.sizeOf(context);
-    final range = journalRange(from, to, today);
 
     EntriesKey keyFor(int p) => (
       orgId: orgId,
-      from: range.from,
-      to: range.to,
+      from: days.from,
+      to: days.to,
       sourceType: source,
       kind: kind,
       status: status,
@@ -293,37 +135,58 @@ class JournalBody extends ConsumerWidget {
       limit: size,
       offset: p * size,
     );
+    final read = ref.watch(journalEntriesProvider(keyFor(page)));
 
-    final async = ref.watch(journalEntriesProvider(keyFor(page)));
-    final rows = async.value?.items ?? const <JournalEntry>[];
-
-    /// A filter changed: back to the first page.
-    void reset(void Function() change) {
-      change();
-      ref.read(journalPageProvider.notifier).set(0);
-    }
-
-    final toolbar = Wrap(
-      spacing: Space.sm,
-      runSpacing: Space.sm,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        SizedBox(
-          width: 220,
-          child: DashTextInput(
-            key: const ValueKey('journal-search'),
-            value: query,
-            placeholder: t.a(
-              'accounting.journal.searchPlaceholder',
-              'Reference, memo or document',
-            ),
-            semanticLabel: t.a('common.search', 'Search'),
-            leadingIcon: 'search',
-            clearable: true,
-            onChanged: (v) =>
-                reset(() => ref.read(journalQueryProvider.notifier).set(v)),
-          ),
+    return AccountingView(
+      description: postedThrough(t, f, settings.postedThrough),
+      exportButton: DashExportButton(
+        key: const ValueKey('journal-export'),
+        rowCount: read.value?.total,
+        onExport: (_) =>
+            accountingExportRead(context, ref, (t, f, logoUrl) async {
+              final rows = await ref
+                  .read(apiProvider)
+                  .accounting
+                  .exportJournal(
+                    orgId: orgId,
+                    from: days.from,
+                    to: days.to,
+                    branchId: branchId,
+                  );
+              return journalExcel(
+                t,
+                f,
+                rows,
+                from: days.from,
+                to: days.to,
+                logoUrl: logoUrl,
+              );
+            }),
+      ),
+      primary:
+          ref.watch(
+            authzProvider.select((a) => a.can(Cap.accountingEntriesCreate)),
+          )
+          ? DashButton(
+              key: const ValueKey('journal-new-entry'),
+              label: t.a('accounting.journal.newEntry', 'New entry'),
+              icon: 'plus',
+              onPressed: () async {
+                final saved = await showManualEntryDialog(context);
+                if (saved != null && context.mounted) invalidateAccounting(ref);
+              },
+            )
+          : null,
+      search: DashSearch(
+        value: query,
+        onChange: (v) => context.setPageParams({'q': v}),
+        placeholder: t.a(
+          'accounting.journal.search',
+          'Search ref, memo or source',
         ),
+        debounce: const Duration(milliseconds: 300),
+      ),
+      filters: [
         DashFilterSelect<SourceType>(
           key: const ValueKey('journal-source'),
           label: t.a('accounting.common.source', 'Source'),
@@ -333,8 +196,7 @@ class JournalBody extends ConsumerWidget {
               if (s.isKnown) DashOption(value: s, label: sourceLabel(t, s)),
           ],
           value: source,
-          onChanged: (v) =>
-              reset(() => ref.read(journalSourceProvider.notifier).set(v)),
+          onChanged: (v) => context.setPageParams({'source': v?.value}),
         ),
         DashFilterSelect<EntryKind>(
           key: const ValueKey('journal-kind'),
@@ -345,173 +207,123 @@ class JournalBody extends ConsumerWidget {
               if (k.isKnown) DashOption(value: k, label: kindLabel(t, k)),
           ],
           value: kind,
-          onChanged: (v) =>
-              reset(() => ref.read(journalKindProvider.notifier).set(v)),
+          onChanged: (v) => context.setPageParams({'kind': v?.value}),
         ),
         DashFilterSelect<EntryStatus>(
           key: const ValueKey('journal-status'),
-          label: t.a('common.status', 'Status'),
+          label: t.a('accounting.journal.col.status', 'Status'),
           allLabel: t.a('accounting.journal.allStatuses', 'All statuses'),
           options: [
             for (final s in EntryStatus.values)
               if (s.isKnown) DashOption(value: s, label: statusLabel(t, s)),
           ],
           value: status,
-          onChanged: (v) =>
-              reset(() => ref.read(journalStatusProvider.notifier).set(v)),
-        ),
-        if (branches.length > 1)
-          DashFilterSelect<String>(
-            key: const ValueKey('journal-branch'),
-            label: t.a('accounting.common.branch', 'Branch'),
-            allLabel: t.a('accounting.common.allBranches', 'All branches'),
-            options: [
-              for (final b in branches) DashOption(value: b.id, label: b.name),
-            ],
-            value: branchId,
-            onChanged: (v) =>
-                reset(() => ref.read(journalBranchProvider.notifier).set(v)),
-          ),
-        DashDateRangeField(
-          key: const ValueKey('journal-range'),
-          from: parseYmd(range.from),
-          to: parseYmd(range.to),
-          fromLabel: t.a('common.from', 'From'),
-          toLabel: t.a('common.to', 'To'),
-          onChanged: (a, b) => reset(() {
-            if (a != null) ref.read(journalFromProvider.notifier).set(ymd(a));
-            if (b != null) ref.read(journalToProvider.notifier).set(ymd(b));
-          }),
+          onChanged: (v) => context.setPageParams({'status': v?.value}),
         ),
       ],
-    );
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: Space.sm,
-      children: [
-        PostedThroughLine(postedThrough),
-        DashDataTable<JournalEntry>(
-          key: const ValueKey('journal-table'),
-          toolbar: toolbar,
-          columns: [
-            DashColumn<JournalEntry>(
-              id: 'date',
-              label: t.a('accounting.common.date', 'Date'),
-              text: (e) => e.date,
-              cell: (context, e) => Text(f.fmtDate(e.date)),
-              searchable: false,
-              minWidth: 120,
-            ),
-            DashColumn<JournalEntry>(
-              id: 'ref',
-              label: t.a('accounting.common.reference', 'Reference'),
-              text: (e) => e.ref ?? '',
-              cell: (context, e) => Text(
-                e.ref ?? t.a('accounting.journal.draftRef', 'Draft'),
-                style: DashType.mono.copyWith(
-                  color: context.madarColors.textPrimary,
-                ),
-                textDirection: TextDirection.ltr,
-              ),
-              minWidth: 96,
-            ),
-            DashColumn<JournalEntry>(
-              id: 'what',
-              label: t.a('accounting.journal.col.entry', 'Entry'),
-              text: (e) => '${e.memo ?? ''} ${entrySourceText(t, e)}',
-              cell: (context, e) => _EntryCell(entry: e, t: t),
-              phone: DashPhoneRole.title,
-              minWidth: 240,
-            ),
-            DashColumn<JournalEntry>(
-              id: 'kind',
-              label: t.a('accounting.journal.col.kind', 'Kind'),
-              text: (e) => kindLabel(t, e.kind),
-              cell: (context, e) =>
-                  StatusPill(kindLabel(t, e.kind), kindTone(e.kind)),
-              searchable: false,
-              minWidth: 120,
-            ),
-            DashColumn<JournalEntry>(
-              id: 'status',
-              label: t.a('common.status', 'Status'),
-              text: (e) => statusLabel(t, e.status),
-              cell: (context, e) =>
-                  StatusPill(statusLabel(t, e.status), statusTone(e.status)),
-              searchable: false,
-              minWidth: 110,
-            ),
-            DashColumn<JournalEntry>(
-              id: 'total',
-              label: t.a('accounting.common.total', 'Total'),
-              text: (e) => '${e.total}',
-              cell: (context, e) => MoneyFigure(e.total),
-              numeric: true,
-              searchable: false,
-              minWidth: 130,
-            ),
-          ],
-          rows: rows,
-          rowKey: (e) => e.id,
-          loading: async.awaitingFirst,
-          errorMessage: async.hasError && !async.isLoading
-              ? errorMessage(async.error, t)
-              : null,
-          onRetry: () => ref.invalidate(journalEntriesProvider(keyFor(page))),
-          retrying: async.isLoading,
-          onRowTap: (e) => showEntrySheet(context, entryId: e.id),
-          onRowIntent: (e) => ref.warm(journalEntryProvider(e.id)),
-          pageIndex: page,
-          total: async.value?.total,
-          onPageChanged: (i) => ref.read(journalPageProvider.notifier).set(i),
-          onPageIntent: (i) => ref.warm(journalEntriesProvider(keyFor(i))),
-          empty: DashEmptyState(
-            key: const ValueKey('journal-empty'),
-            icon: 'book-open',
-            title: t.a('accounting.journal.empty', 'No entries match.'),
+      child: DashDataTable<JournalEntry>(
+        key: const ValueKey('journal-table'),
+        columns: [
+          DashColumn(
+            id: 'ref',
+            label: t.a('accounting.journal.col.ref', 'Entry'),
+            text: (e) => e.ref ?? t.a('accounting.journal.draftRef', 'Draft'),
+            phone: DashPhoneRole.title,
+            minWidth: Space.xxl * 3,
+          ),
+          DashColumn(
+            id: 'date',
+            label: t.a('accounting.common.date', 'Date'),
+            text: (e) => f.fmtDate(e.date),
+            cell: (context, e) => _DateCell(entry: e),
+            minWidth: Space.xxl * 4,
+          ),
+          DashColumn(
+            id: 'source',
+            label: t.a('accounting.common.source', 'Source'),
+            text: (e) {
+              final words = entrySourceText(t, e);
+              return words.isEmpty ? '—' : words;
+            },
+            minWidth: Space.xxl * 6,
+          ),
+          DashColumn(
+            id: 'memo',
+            label: t.a('accounting.common.memo', 'Memo'),
+            text: (e) => (e.memo ?? '').isEmpty ? '—' : e.memo!,
+            minWidth: Space.xxl * 5,
+          ),
+          DashColumn(
+            id: 'total',
+            label: t.a('accounting.common.total', 'Total'),
+            text: (e) => f.fmtMoney(e.total),
+            numeric: true,
+            minWidth: Space.xxl * 4,
+          ),
+          DashColumn(
+            id: 'kind',
+            label: t.a('accounting.journal.col.kind', 'Kind'),
+            text: (e) => kindLabel(t, e.kind),
+            cell: (context, e) =>
+                StatusPill(kindLabel(t, e.kind), kindTone(e.kind)),
+            minWidth: Space.xxl * 3 + Space.lg,
+          ),
+          DashColumn(
+            id: 'status',
+            label: t.a('accounting.journal.col.status', 'Status'),
+            text: (e) => statusLabel(t, e.status),
+            cell: (context, e) =>
+                StatusPill(statusLabel(t, e.status), statusTone(e.status)),
+            minWidth: Space.xxl * 3 + Space.lg,
+          ),
+        ],
+        rows: read.value?.items ?? const [],
+        rowKey: (e) => e.id,
+        loading: read.awaitingFirst,
+        errorMessage: read.hasError && !read.isLoading
+            ? errorMessage(read.error, t)
+            : null,
+        onRetry: () => ref.invalidate(journalEntriesProvider(keyFor(page))),
+        retrying: read.isLoading,
+        onRowTap: (e) => showEntrySheet(context, entryId: e.id),
+        onRowIntent: (e) => ref.warm(journalEntryProvider(e.id)),
+        pageIndex: page,
+        total: read.value?.total,
+        onPageChanged: (i) =>
+            context.setPageParams({'page': i == 0 ? null : '${i + 1}'}),
+        onPageIntent: (i) => ref.warm(journalEntriesProvider(keyFor(i))),
+        empty: DashEmptyState(
+          key: const ValueKey('journal-empty'),
+          icon: 'book-open',
+          title: t.a(
+            'accounting.journal.empty',
+            'No entries in this range yet. Documents are posted every few minutes.',
           ),
         ),
-      ],
+      ),
     );
   }
 }
 
-/// An entry's first line: its memo or where it came from; below it the
-/// document and the branch.
-class _EntryCell extends StatelessWidget {
-  const _EntryCell({required this.entry, required this.t});
+/// The date booked, and that it was moved past the lock date.
+class _DateCell extends ConsumerWidget {
+  const _DateCell({required this.entry});
 
   final JournalEntry entry;
-  final Translator t;
 
   @override
-  Widget build(BuildContext context) {
-    final c = context.madarColors;
-    final memo = entry.memo;
-    final title = memo != null && memo.isNotEmpty
-        ? memo
-        : entrySourceText(t, entry);
-    final sub = [
-      if (memo != null && memo.isNotEmpty) entrySourceText(t, entry),
-      if (entry.branchName != null) entry.branchName!,
-    ].join(' · ');
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = ref.watch(tProvider);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
+      spacing: Space.xs,
       children: [
-        MadarClippedText(
-          title,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: DashType.bodyMedium.copyWith(color: c.textPrimary),
-        ),
-        if (sub.isNotEmpty)
-          MadarClippedText(
-            sub,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: DashType.small.copyWith(color: c.textSecondary),
+        Text(ref.watch(formatProvider).fmtDate(entry.date)),
+        if (movedPastLock(entry))
+          StatusPill(
+            t.a('accounting.journal.movedPastLock', 'Moved past the lock date'),
+            DashTone.warning,
           ),
       ],
     );

@@ -194,12 +194,6 @@ class NewOrderDialog extends ConsumerWidget {
         label: t.f('factory.create.submit', 'Create order'),
         busy: form.busy,
         onSave: valid ? () => _submit(context, ref, cell, form, qty) : null,
-        second: DashButton(
-          key: const ValueKey('order-cancel'),
-          label: t.f('factory.create.cancel', 'Cancel'),
-          variant: DashButtonVariant.outline,
-          onPressed: () => Navigator.of(context).pop(),
-        ),
       ),
       children: [
         DashSelectField<String>(
@@ -314,14 +308,9 @@ class _Preview extends ConsumerWidget {
                 'Ingredient (recipe version {{version}})',
                 args: {'version': bom.version},
               ),
-              flex: 2.4,
             ),
             MiniColumn(t.f('factory.create.needed', 'Needed'), numeric: true),
-            MiniColumn(
-              t.f('factory.create.onHand', 'On hand'),
-              flex: 1.6,
-              numeric: true,
-            ),
+            MiniColumn(t.f('factory.create.onHand', 'On hand'), numeric: true),
           ],
           rows: [
             for (final l in lines)

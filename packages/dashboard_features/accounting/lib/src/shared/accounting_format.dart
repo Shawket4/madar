@@ -1,5 +1,5 @@
 /// Accounting's words and small pure helpers: dates as `YYYY-MM-DD`, the
-/// period before a period, the labels codes read as and their tones.
+/// day a year before, the labels codes read as and their tones.
 ///
 /// Nothing here reads a provider: every function takes what it works on, so
 /// the tests drive them directly.
@@ -36,34 +36,19 @@ DateTime parseYmd(String s) {
   return DateTime(int.parse(p[0]), int.parse(p[1]), int.parse(p[2]));
 }
 
-/// [n] days after (or before, when negative) the day [s].
-String addDays(String s, int n) {
+/// The day before [s]: an opening entry sits the day before the books start.
+String dayBefore(String s) {
   final d = parseYmd(s);
-  return ymd(DateTime(d.year, d.month, d.day + n));
+  return ymd(DateTime(d.year, d.month, d.day - 1));
 }
 
-/// Days from [a] to [b], both ends counted (the same day is 1).
-int daysInclusive(String a, String b) {
-  final x = parseYmd(a);
-  final y = parseYmd(b);
-  return DateTime.utc(
-        y.year,
-        y.month,
-        y.day,
-      ).difference(DateTime.utc(x.year, x.month, x.day)).inDays +
-      1;
+/// The same day a year earlier (29 Feb reads 28 Feb): what a profit and loss
+/// is compared with until another period is picked.
+String yearBefore(String s) {
+  final d = parseYmd(s);
+  final day = d.month == DateTime.february && d.day == 29 ? 28 : d.day;
+  return ymd(DateTime(d.year - 1, d.month, day));
 }
-
-/// The period of the same length that ends the day before [from]: what a
-/// P&L is compared with.
-({String from, String to}) previousPeriod(String from, String to) {
-  final days = daysInclusive(from, to);
-  final end = addDays(from, -1);
-  return (from: addDays(end, -(days - 1)), to: end);
-}
-
-/// The first day of the month of [today] (`YYYY-MM-DD`).
-String monthStart(DateTime today) => ymd(DateTime(today.year, today.month, 1));
 
 // ── Labels ─────────────────────────────────────────────────────────────────
 

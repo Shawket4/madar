@@ -27,7 +27,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../accounts/accounts_data.dart';
 import '../shared/account_picker.dart';
-import '../shared/accounting_data.dart' show accountingAttemptKeysProvider;
+import '../shared/accounting_data.dart'
+    show accountingAttemptKeysProvider, accountingSettingsProvider;
+import '../shared/accounting_format.dart' show dayBefore;
 import 'entry_data.dart';
 import 'manual_entry_logic.dart';
 
@@ -120,7 +122,21 @@ class ManualEntryCell extends Notifier<ManualEntryState> {
   }
 
   void setDate(String ymd) => state = state.copyWith(date: ymd);
-  void setKind(String kind) => state = state.copyWith(kind: kind);
+
+  /// An opening entry sits the day before the books start ([startDate]).
+  void setKind(String kind, {String? startDate}) => state = state.copyWith(
+    kind: kind,
+    date: kind == 'opening' && startDate != null
+        ? dayBefore(startDate)
+        : ref.read(formatProvider).businessDate(),
+  );
+
+  /// The opening's counterpart on [accountId], for the whole difference.
+  void balanceOn(String accountId) => state = state.copyWith(
+    lines: fillBalancingLine(state.lines, accountId, state.nextKey),
+    nextKey: state.nextKey + 1,
+  );
+
   void setMemo(String memo) => state = state.copyWith(memo: memo);
 
   void addLine() => state = state.copyWith(
@@ -245,7 +261,7 @@ class ManualEntryDialog extends ConsumerWidget {
     if (out == null || !context.mounted) return;
     DashToast.success(
       context,
-      t(post ? 'accounting.entry.posted' : 'accounting.entry.savedDraft'),
+      t(post ? 'accounting.entry.posted' : 'accounting.entry.draftSaved'),
     );
     Navigator.of(context).pop(out);
   }
@@ -272,6 +288,16 @@ class ManualEntryDialog extends ConsumerWidget {
         ? const <Supplier>[]
         : ref.watch(entrySuppliersProvider(orgId)).value ?? const <Supplier>[];
 
+    final books = orgId == null
+        ? null
+        : ref.watch(accountingSettingsProvider(orgId)).value;
+    final start = books?.startDate;
+    final lock = books?.lockDate;
+    final date = s.date;
+    final opening = accounts
+        ?.where((a) => a.isActive && a.subtype.value == 'opening_balance')
+        .firstOrNull;
+
     final used = sendable(s.lines);
     final dr = totalDebit(used);
     final cr = totalCredit(used);
@@ -295,7 +321,7 @@ class ManualEntryDialog extends ConsumerWidget {
             ? 'accounting.entry.newTitle'
             : 'accounting.entry.editTitle',
       ),
-      description: t('accounting.entry.hint'),
+      description: t('accounting.entry.desc'),
       actions: DashDialogActions(
         label: t('accounting.entry.post'),
         busy: s.busy,
@@ -324,36 +350,71 @@ class ManualEntryDialog extends ConsumerWidget {
               ),
             ),
             Expanded(
-              child: DashSelectField<String>(
-                key: const ValueKey('entry-kind'),
+              child: DashFormField<String>(
                 label: t('accounting.entry.kind'),
                 value: s.kind,
-                options: [
-                  for (final k in manualKinds)
-                    DashOption<String>(
-                      value: k,
-                      label: t('accounting.entryKinds.$k'),
-                    ),
-                ],
-                onChanged: cell.setKind,
+                builder: (context, invalid) => DashSegmentedControl<String>(
+                  key: const ValueKey('entry-kind'),
+                  semanticLabel: t('accounting.entry.kind'),
+                  value: s.kind,
+                  options: [
+                    for (final k in manualKinds)
+                      DashOption<String>(
+                        value: k,
+                        label: k == 'opening'
+                            ? t('accounting.entry.openingBalance')
+                            : t('accounting.entryKinds.$k'),
+                      ),
+                  ],
+                  // What an entry is doesn't change once it is saved.
+                  onChanged: s.savedId == null
+                      ? (k) => cell.setKind(k, startDate: start)
+                      : (_) {},
+                ),
               ),
             ),
           ],
         ),
-        if (s.kind == 'opening')
+        if (date != null && lock != null && date.compareTo(lock) <= 0)
           Text(
-            t('accounting.entry.openingHint'),
+            key: const ValueKey('entry-date-locked'),
+            t(
+              'errors.codes.ACC_DATE_LOCKED',
+              args: {'lock_date': f.fmtDate(lock)},
+            ),
+            style: DashType.small.copyWith(color: c.danger),
+          ),
+        if (date != null &&
+            start != null &&
+            date.compareTo(start) < 0 &&
+            !(s.kind == 'opening' && date == dayBefore(start)))
+          Text(
+            key: const ValueKey('entry-before-start'),
+            t('errors.codes.ACC_BEFORE_START'),
+            style: DashType.small.copyWith(color: c.danger),
+          ),
+        if (s.kind == 'opening') ...[
+          Text(
+            t('accounting.entry.openingExplain'),
             style: DashType.small.copyWith(color: c.textMuted),
           ),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: DashButton(
+              key: const ValueKey('entry-fill-balancing'),
+              label: t('accounting.entry.fillBalancing'),
+              variant: DashButtonVariant.outline,
+              onPressed: opening == null || imbalance(s.lines) == 0
+                  ? null
+                  : () => cell.balanceOn(opening.id),
+            ),
+          ),
+        ],
         DashTextField(
           key: const ValueKey('entry-memo'),
           label: t('accounting.common.memo'),
           value: s.memo,
           onChanged: cell.setMemo,
-        ),
-        Text(
-          t('accounting.entry.lines'),
-          style: DashType.bodyMedium.copyWith(color: c.textPrimary),
         ),
         for (var i = 0; i < s.lines.length; i++)
           _LineEditor(
@@ -382,12 +443,6 @@ class ManualEntryDialog extends ConsumerWidget {
             key: const ValueKey('entry-error'),
             style: DashType.body.copyWith(color: c.danger),
           ),
-        if (!hasPostCap)
-          Text(
-            t('accounting.entry.noPostCap'),
-            key: const ValueKey('entry-no-post-cap'),
-            style: DashType.small.copyWith(color: c.textMuted),
-          ),
       ],
     );
   }
@@ -409,42 +464,17 @@ class _Totals extends ConsumerWidget {
     final t = ref.watch(tProvider);
     final f = ref.watch(formatProvider);
     final c = context.madarColors;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: Space.xs,
+    Widget figure(String key, String label, int amount) => Text(
+      '$label: ${f.fmtMoney(amount)}',
+      key: ValueKey(key),
+      style: DashType.bodyMedium.copyWith(color: c.textPrimary),
+    );
+    return Wrap(
+      spacing: Space.xl,
+      runSpacing: Space.xs,
       children: [
-        Row(
-          spacing: Space.md,
-          children: [
-            Expanded(
-              child: Text(
-                t('accounting.common.total'),
-                style: DashType.bodyMedium.copyWith(color: c.textPrimary),
-              ),
-            ),
-            SizedBox(
-              width: 150,
-              child: Text(
-                f.fmtMoney(debit),
-                key: const ValueKey('entry-total-debit'),
-                textAlign: TextAlign.end,
-                textDirection: TextDirection.ltr,
-                style: DashType.mono.copyWith(color: c.textPrimary),
-              ),
-            ),
-            SizedBox(
-              width: 150,
-              child: Text(
-                f.fmtMoney(credit),
-                key: const ValueKey('entry-total-credit'),
-                textAlign: TextAlign.end,
-                textDirection: TextDirection.ltr,
-                style: DashType.mono.copyWith(color: c.textPrimary),
-              ),
-            ),
-            const SizedBox(width: 40),
-          ],
-        ),
+        figure('entry-total-debit', t('accounting.common.debit'), debit),
+        figure('entry-total-credit', t('accounting.common.credit'), credit),
         if (diff != 0)
           Text(
             t(
@@ -488,130 +518,108 @@ class _LineEditor extends ConsumerWidget {
     final t = ref.watch(tProvider);
     final c = context.madarColors;
     final k = line.key;
+    final account = accounts == null
+        ? const DashSkeleton(height: Space.xxl)
+        : AccountPicker(
+            key: ValueKey('line-account-$k'),
+            accounts: accounts!,
+            value: line.accountId,
+            onChanged: (a) => cell.changeLine(
+              k,
+              (l) => a == null
+                  ? l.copyWith(clearAccount: true)
+                  : l.copyWith(accountId: a.id),
+            ),
+          );
+    final debit = DashMoneyField(
+      key: ValueKey('line-debit-$k'),
+      value: line.debit,
+      allowEmpty: true,
+      label: t('accounting.common.debit'),
+      onChanged: (v) => cell.changeLine(k, (l) => setDebit(l, v)),
+    );
+    final credit = DashMoneyField(
+      key: ValueKey('line-credit-$k'),
+      value: line.credit,
+      allowEmpty: true,
+      label: t('accounting.common.credit'),
+      onChanged: (v) => cell.changeLine(k, (l) => setCredit(l, v)),
+    );
+    final branch = DashSelectField<String>(
+      key: ValueKey('line-branch-$k'),
+      placeholder: t('accounting.common.branch'),
+      value: line.branchId ?? '',
+      options: [
+        DashOption<String>(value: '', label: t('accounting.entry.noBranch')),
+        for (final b in branches)
+          DashOption<String>(value: b.id, label: b.name),
+      ],
+      onChanged: (v) => cell.changeLine(
+        k,
+        (l) =>
+            v.isEmpty ? l.copyWith(clearBranch: true) : l.copyWith(branchId: v),
+      ),
+    );
+    final supplier = DashSelectField<String>(
+      key: ValueKey('line-supplier-$k'),
+      placeholder: t('accounting.common.supplier'),
+      searchable: true,
+      searchPlaceholder: t('common.search'),
+      value: line.supplierId ?? '',
+      options: [
+        DashOption<String>(value: '', label: t('accounting.entry.noSupplier')),
+        for (final s in suppliers)
+          DashOption<String>(value: s.id, label: s.name),
+      ],
+      onChanged: (v) => cell.changeLine(
+        k,
+        (l) => v.isEmpty
+            ? l.copyWith(clearSupplier: true)
+            : l.copyWith(supplierId: v),
+      ),
+    );
+    final words = DashTextField(
+      key: ValueKey('line-label-$k'),
+      placeholder: t('accounting.entry.label'),
+      value: line.label,
+      onChanged: (v) => cell.changeLine(k, (l) => l.copyWith(label: v)),
+    );
+    final remove = DashIconButton(
+      key: ValueKey('line-remove-$k'),
+      icon: 'x',
+      semanticLabel: t('accounting.entry.removeLine'),
+      onPressed: canRemove ? () => cell.removeLine(k) : null,
+    );
+    Widget row(List<(int, Widget)> cells, [Widget? end]) => Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      spacing: Space.md,
+      children: [
+        for (final (flex, w) in cells) Expanded(flex: flex, child: w),
+        ?end,
+      ],
+    );
     return Container(
       padding: const EdgeInsets.all(Space.md),
       decoration: BoxDecoration(
         border: Border.all(color: c.border),
         borderRadius: BorderRadius.circular(Radii.control),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: Space.sm,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: Space.md,
-            children: [
-              Expanded(
-                flex: 3,
-                child: accounts == null
-                    ? const DashSkeleton(height: Space.xxl)
-                    : AccountPicker(
-                        key: ValueKey('line-account-$k'),
-                        accounts: accounts!,
-                        value: line.accountId,
-                        onChanged: (a) => cell.changeLine(
-                          k,
-                          (l) => a == null
-                              ? l.copyWith(clearAccount: true)
-                              : l.copyWith(accountId: a.id),
-                        ),
-                      ),
-              ),
-              SizedBox(
-                width: 150,
-                child: DashMoneyField(
-                  key: ValueKey('line-debit-$k'),
-                  value: line.debit,
-                  allowEmpty: true,
-                  label: t('accounting.common.debit'),
-                  onChanged: (v) => cell.changeLine(k, (l) => setDebit(l, v)),
-                ),
-              ),
-              SizedBox(
-                width: 150,
-                child: DashMoneyField(
-                  key: ValueKey('line-credit-$k'),
-                  value: line.credit,
-                  allowEmpty: true,
-                  label: t('accounting.common.credit'),
-                  onChanged: (v) => cell.changeLine(k, (l) => setCredit(l, v)),
-                ),
-              ),
-              SizedBox(
-                width: 40,
-                child: canRemove
-                    ? DashIconButton(
-                        key: ValueKey('line-remove-$k'),
-                        icon: 'trash-2',
-                        semanticLabel: t('accounting.entry.removeLine'),
-                        onPressed: () => cell.removeLine(k),
-                      )
-                    : null,
-              ),
-            ],
-          ),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: Space.md,
-            children: [
-              Expanded(
-                child: DashSelectField<String>(
-                  key: ValueKey('line-branch-$k'),
-                  placeholder: t('accounting.common.branch'),
-                  value: line.branchId ?? '',
-                  options: [
-                    DashOption<String>(
-                      value: '',
-                      label: t('accounting.entry.noBranch'),
-                    ),
-                    for (final b in branches)
-                      DashOption<String>(value: b.id, label: b.name),
-                  ],
-                  onChanged: (v) => cell.changeLine(
-                    k,
-                    (l) => v.isEmpty
-                        ? l.copyWith(clearBranch: true)
-                        : l.copyWith(branchId: v),
-                  ),
-                ),
-              ),
-              Expanded(
-                child: DashSelectField<String>(
-                  key: ValueKey('line-supplier-$k'),
-                  placeholder: t('accounting.common.supplier'),
-                  searchable: true,
-                  searchPlaceholder: t('common.search'),
-                  value: line.supplierId ?? '',
-                  options: [
-                    DashOption<String>(
-                      value: '',
-                      label: t('accounting.entry.noSupplier'),
-                    ),
-                    for (final s in suppliers)
-                      DashOption<String>(value: s.id, label: s.name),
-                  ],
-                  onChanged: (v) => cell.changeLine(
-                    k,
-                    (l) => v.isEmpty
-                        ? l.copyWith(clearSupplier: true)
-                        : l.copyWith(supplierId: v),
-                  ),
-                ),
-              ),
-              Expanded(
-                child: DashTextField(
-                  key: ValueKey('line-label-$k'),
-                  placeholder: t('accounting.entry.label'),
-                  value: line.label,
-                  onChanged: (v) =>
-                      cell.changeLine(k, (l) => l.copyWith(label: v)),
-                ),
-              ),
-              const SizedBox(width: 40),
-            ],
-          ),
-        ],
+      child: LayoutBuilder(
+        builder: (context, box) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: Space.sm,
+          children: box.maxWidth < Space.xxl * 18
+              ? [
+                  row([(1, account)], remove),
+                  row([(1, debit), (1, credit)]),
+                  row([(1, branch), (1, supplier)]),
+                  words,
+                ]
+              : [
+                  row([(2, account), (1, debit), (1, credit)], remove),
+                  row([(1, branch), (1, supplier), (1, words)]),
+                ],
+        ),
       ),
     );
   }

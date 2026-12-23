@@ -105,3 +105,18 @@ extension InventoryAsyncX<T> on AsyncValue<T> {
   String? errorText(Translator t) =>
       hasError && !retrying ? errorMessage(error, t) : null;
 }
+
+// ── Settings ───────────────────────────────────────────────────────────────
+
+/// `GET /inventory/orgs/{org_id}/settings` (getInventorySettings): the org's
+/// stock rules, set under Settings, Stock and suppliers; read here for the
+/// transfer switches.
+final inventorySettingsProvider = FutureProvider.autoDispose
+    .family<OrgInventorySettings, String>((ref, orgId) {
+      ref.webCache();
+      ref.watch(realtimeEpochProvider('/inventory/orgs/$orgId/settings'));
+      return ref
+          .watch(apiProvider)
+          .inventory
+          .getInventorySettings(orgId: orgId);
+    });

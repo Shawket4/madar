@@ -99,11 +99,6 @@ class EditOrderDialog extends ConsumerWidget {
         onSave: qty != null && qty > 0
             ? () => _save(context, ref, cell, form, qty)
             : null,
-        second: DashButton(
-          label: t.f('factory.create.cancel', 'Cancel'),
-          variant: DashButtonVariant.outline,
-          onPressed: () => Navigator.of(context).pop(false),
-        ),
       ),
       children: [
         Row(
@@ -229,11 +224,6 @@ class AddInputDialog extends ConsumerWidget {
         onSave: item != null && qty != null && qty > 0
             ? () => _add(context, ref, cell, item.id, qty)
             : null,
-        second: DashButton(
-          label: t.f('factory.create.cancel', 'Cancel'),
-          variant: DashButtonVariant.outline,
-          onPressed: () => Navigator.of(context).pop(false),
-        ),
       ),
       children: [
         DashSelectField<String>(

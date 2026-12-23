@@ -39,43 +39,41 @@ class ReverseDialog extends ConsumerWidget {
     final date = ref.watch(reverseDateProvider) ?? today;
     return DashDialog(
       title: t.a(
-        'accounting.reverse.title',
+        'accounting.journal.reverseTitle',
         'Reverse {{ref}}',
         args: {'ref': entryRef},
       ),
       description: t.a(
-        'accounting.reverse.body',
+        'accounting.journal.reverseBody',
         'A new entry with every debit and credit swapped is booked on the date below. This entry stays in the books, marked reversed.',
       ),
       actions: DashDialogActions(
-        label: t.a('accounting.entry.reverse', 'Reverse'),
+        label: t.a('accounting.journal.reverse', 'Reverse'),
         destructive: true,
         onSave: reason.trim().isEmpty
             ? null
             : () => Navigator.of(
                 context,
               ).pop((reason: reason.trim(), date: ymd(date))),
-        second: DashButton(
-          label: t.a('common.cancel', 'Cancel'),
-          variant: DashButtonVariant.outline,
-          onPressed: () => Navigator.of(context).pop(),
-        ),
       ),
       children: [
         DashTextField(
           key: const ValueKey('reverse-reason'),
-          label: t.a('accounting.reverse.reason', 'Reason'),
+          label: t.a('accounting.journal.reason', 'Reason'),
           value: reason,
           autofocus: true,
           onChanged: (v) => ref.read(reverseReasonProvider.notifier).set(v),
         ),
         DashFormField<DateTime>(
-          label: t.a('accounting.reverse.date', 'Reversal date'),
+          label: t.a('accounting.journal.reverseDate', 'Reversal date'),
           value: date,
           builder: (context, invalid) => DashDateField(
             key: const ValueKey('reverse-date'),
             value: date,
-            semanticLabel: t.a('accounting.reverse.date', 'Reversal date'),
+            semanticLabel: t.a(
+              'accounting.journal.reverseDate',
+              'Reversal date',
+            ),
             onChanged: (d) => ref.read(reverseDateProvider.notifier).set(d),
           ),
         ),
