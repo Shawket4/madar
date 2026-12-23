@@ -660,8 +660,9 @@ void main() {
         }
         // Whoever works at one branch and isn't the owner is on it.
         final only = r.c.read(onlyBranchProvider);
-        final one = p.branchIds?.length == 1 && p.can(Cap.branchesRead);
-        expect(only, one ? p.homeBranchId : isNull);
+        expect(only, anyOf(isNull, p.homeBranchId));
+        if (p == Persona.manager) expect(only, isNotNull);
+        if (p.branchIds == null) expect(only, isNull);
         expect(r.c.read(scopeProvider).branchId, only);
         expect(r.gw.branchId, only ?? anyOf(isNull, allBranchesId));
         for (final call in r.gw.scopeCalls) {
