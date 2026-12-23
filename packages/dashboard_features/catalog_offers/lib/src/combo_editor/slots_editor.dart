@@ -17,7 +17,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../shared/menu_options.dart';
 import '../shared/offers_format.dart';
 import 'combo_form.dart';
-import 'editor_parts.dart';
+import '../shared/form_parts.dart';
 
 class SlotsEditor extends ConsumerWidget {
   const SlotsEditor({

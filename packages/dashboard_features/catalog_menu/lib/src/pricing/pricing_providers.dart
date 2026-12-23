@@ -8,7 +8,6 @@
 ///
 /// Reads the web shares with other pages share their provider (and so their
 /// cache) here too: the catalog pages (`menuCatalogProvider`) and the branch
-/// add-on rows (`branchAddonOverridesProvider`) with the items page, an
 /// item's studio (`menuStudioProvider`) with the studio, and the branches
 /// with the shell's picker.
 library;
@@ -17,6 +16,7 @@ import 'package:dashboard_api/dashboard_api.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../choices/choices_providers.dart' show choicesListProvider;
 import '../items/items_providers.dart';
 import '../shared/menu_queries.dart';
 import 'pricing_model.dart';
@@ -90,18 +90,21 @@ CatalogQuery pricingCatalogKey(String orgId, String? search, int page) => (
 PricingPageKey pricingAddonKey(String orgId, String? search, int page) =>
     (orgId: orgId, search: search, page: page);
 
-/// The web's `prefetchRoute` for the retired `/menu/overrides`, aimed at the
-/// merged page: every read the page fires on mount with one branch scoped.
+/// The route's prefetch: the items and, with one branch picked, its option rows
+/// and its named stops; on the add-ons tab the choices and their add-ons.
 void prefetchPricing(DashPrefetcher warm, Scope s) {
   final org = s.orgId, branch = s.branchId;
-  if (org == null || branch == null) return;
+  if (org == null) return;
   warm(menuCatalogProvider(pricingCatalogKey(org, null, 1)));
-  warm(pricingAddonCatalogProvider(pricingAddonKey(org, null, 1)));
+  if (warm.query['tab'] == 'addons') {
+    warm(choicesListProvider((orgId: org, itemId: null)));
+    warm(pricingByChoiceCatalogProvider(org));
+  }
+  if (branch == null) return;
   warm(branchAddonOverridesProvider(branch));
   for (final ch in pricingChannels) {
     warm(channelAddonOverridesProvider((branchId: branch, channel: ch)));
   }
-  // The Named stops tab's list (P3): read on mount like the rest.
   warm(branchDoseStopsProvider(branch));
 }
 
@@ -115,4 +118,15 @@ final branchDoseStopsProvider = FutureProvider.autoDispose
           .watch(apiProvider)
           .menu
           .listBranchDoseStops(branchId: branchId);
+    });
+
+/// `GET /branch-addon-overrides?branch_id` (one branch scoped).
+final branchAddonOverridesProvider = FutureProvider.autoDispose
+    .family<List<BranchAddonOverride>, String>((ref, branchId) {
+      ref.webCache();
+      watchMenuPath(ref, MenuPaths.branchAddonOverrides);
+      return ref
+          .watch(apiProvider)
+          .menu
+          .listBranchAddonOverrides(branchId: branchId);
     });

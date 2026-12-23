@@ -569,10 +569,17 @@ class StudioBackend {
   Map<String, Object?> _availability(MockRow item, List<MockRow> sizes) {
     final ids = {for (final s in sizes) s['id']};
     final byBranch = <String, List<MockRow>>{};
+    // What every branch charges on a channel (scope `channel`).
+    final everywhere = <MockRow>[];
     for (final o in db[MenuTables.priceOverrides].rows) {
-      if (o['target_type'] == 'menu_item_size' &&
-          ids.contains(o['target_id'])) {
-        byBranch.putIfAbsent(o['branch_id'] as String, () => []).add(o);
+      if (o['target_type'] != 'menu_item_size' ||
+          !ids.contains(o['target_id'])) {
+        continue;
+      }
+      if (o['branch_id'] case final String b) {
+        byBranch.putIfAbsent(b, () => []).add(o);
+      } else {
+        everywhere.add(o);
       }
     }
     Map<String, Object?> size(MockRow o) => {
@@ -580,9 +587,24 @@ class StudioBackend {
       'price': o['price'],
       'is_available': o['is_available'],
     };
+    List<Map<String, Object?>> channels(Iterable<MockRow> rows) {
+      final byChannel = <String, List<MockRow>>{};
+      for (final o in rows) {
+        byChannel.putIfAbsent(o['channel'] as String, () => []).add(o);
+      }
+      return [
+        for (final c in byChannel.keys.toList()..sort())
+          {
+            'channel': c,
+            'sizes': [for (final o in byChannel[c]!) size(o)],
+          },
+      ];
+    }
+
     final branches = byBranch.keys.toList()..sort();
     return {
       'org_active': item['is_active'] ?? true,
+      'channels': channels(everywhere),
       'branches': [
         for (final b in branches)
           {
@@ -591,24 +613,9 @@ class StudioBackend {
               for (final o in byBranch[b]!)
                 if (o['scope'] == 'branch') size(o),
             ],
-            'channels': () {
-              final byChannel = <String, List<MockRow>>{};
-              for (final o in byBranch[b]!) {
-                if (o['scope'] == 'branch_channel') {
-                  byChannel
-                      .putIfAbsent(o['channel'] as String, () => [])
-                      .add(o);
-                }
-              }
-              final names = byChannel.keys.toList()..sort();
-              return [
-                for (final c in names)
-                  {
-                    'channel': c,
-                    'sizes': [for (final o in byChannel[c]!) size(o)],
-                  },
-              ];
-            }(),
+            'channels': channels(
+              byBranch[b]!.where((o) => o['scope'] == 'branch_channel'),
+            ),
           },
       ],
     };

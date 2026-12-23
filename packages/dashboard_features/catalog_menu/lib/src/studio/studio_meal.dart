@@ -1,11 +1,11 @@
 /// Studio section 6, Make it a meal (the web's `section-meal.tsx`): point
 /// this item at a combo and the slot it fills; the till then offers "Make
-/// it a meal +X". Applies at once (`PUT /menu-items/{id}/meal`), outside the
-/// studio's save. Only slots whose choices admit this item are offered.
+/// it a meal +X". A draft of the page's one Save (`PUT
+/// /menu-items/{id}/meal`). Only slots whose choices admit this item are offered.
 library;
 
 import 'package:dashboard_api/dashboard_api.dart'
-    show ComboSlot, ComboSummary, MealLink, MealLinkWrite, MenuItemFull;
+    show ComboSlot, ComboSummary, MenuItemFull;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
@@ -15,71 +15,30 @@ import 'package:go_router/go_router.dart';
 
 import '../shared/menu_text.dart';
 import 'meal_model.dart';
+import 'studio_model.dart' show MealDraft;
 import 'studio_providers.dart';
 import 'studio_widgets.dart';
 
 const String _none = '__none__';
 
-class StudioMealSection extends ConsumerStatefulWidget {
+class StudioMealSection extends ConsumerWidget {
   const StudioMealSection({
     required this.itemId,
     required this.categoryId,
+    required this.value,
+    required this.onChanged,
     super.key,
   });
 
   final String itemId;
   final String? categoryId;
+  final MealDraft value;
+  final ValueChanged<MealDraft> onChanged;
 
   @override
-  ConsumerState<StudioMealSection> createState() => _StudioMealSectionState();
-}
-
-class _StudioMealSectionState extends ConsumerState<StudioMealSection> {
-  /// The picked combo and slot (`''` = none); follow the saved target.
-  String _comboId = '';
-  String _slotId = '';
-  bool _busy = false;
-  ({String? combo, String? slot})? _seeded;
-
-  void _follow(MealLink? current) {
-    final key = (combo: current?.comboId, slot: current?.slotId);
-    if (_seeded == key) return;
-    _seeded = key;
-    _comboId = current?.comboId ?? '';
-    _slotId = current?.slotId ?? '';
-  }
-
-  Future<void> _apply(bool on) async {
-    final t = ref.read(tProvider);
-    // Captured before the await: the refresh runs even if the page closed.
-    final container = ProviderScope.containerOf(context, listen: false);
-    setState(() => _busy = true);
-    try {
-      await ref
-          .read(apiProvider)
-          .menu
-          .putMeal(
-            id: widget.itemId,
-            body: on
-                ? MealLinkWrite(comboId: _comboId, slotId: _slotId)
-                : const MealLinkWrite(explicitNulls: {'combo_id', 'slot_id'}),
-          );
-      // The web invalidates only this item's read.
-      container.invalidate(studioMenuItemProvider(widget.itemId));
-      if (!mounted) return;
-      DashToast.success(
-        context,
-        on ? t('combos.meal.saved') : t('combos.meal.cleared'),
-      );
-    } on Object catch (e) {
-      if (mounted) DashToast.error(context, errorMessage(e, t));
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final comboId = value.comboId;
+    var slotId = value.slotId;
     final t = ref.watch(tProvider);
     final fmt = ref.watch(formatProvider);
     final c = context.madarColors;
@@ -87,9 +46,7 @@ class _StudioMealSectionState extends ConsumerState<StudioMealSection> {
     final canEdit = ref.watch(
       authzProvider.select((a) => a.can(Cap.menuCombosEdit)),
     );
-    final itemQ = ref.watch(studioMenuItemProvider(widget.itemId));
-    final current = itemQ.value?.meal;
-    _follow(current);
+    final itemQ = ref.watch(studioMenuItemProvider(itemId));
     final combosQ = ref.watch(studioCombosProvider);
     final orgId = ref.watch(orgIdProvider);
     final full = orgId == null
@@ -99,24 +56,23 @@ class _StudioMealSectionState extends ConsumerState<StudioMealSection> {
     // The branches the web's menu options also read: the shell's list.
     ref.watch(branchesProvider);
     final items = mealItemsOf(full);
-    final item = items[widget.itemId];
-    final comboQ = _comboId.isEmpty
+    final item = items[itemId];
+    final comboQ = comboId.isEmpty
         ? null
-        : ref.watch(studioComboProvider(_comboId));
+        : ref.watch(studioComboProvider(comboId));
     final combo = comboQ?.value;
     final slots = combo == null
         ? const <ComboSlot>[]
-        : slotsAdmitting(combo, widget.itemId, widget.categoryId);
+        : slotsAdmitting(combo, itemId, categoryId);
     // A combo with exactly one slot for this item needs no second choice.
-    if (_comboId.isNotEmpty && slots.length == 1 && _slotId != slots.first.id) {
-      _slotId = slots.first.id;
+    if (comboId.isNotEmpty && slots.length == 1 && slotId != slots.first.id) {
+      slotId = slots.first.id;
+      final only = (comboId: comboId, slotId: slotId);
+      WidgetsBinding.instance.addPostFrameCallback((_) => onChanged(only));
     }
-    final delta = combo != null && _slotId.isNotEmpty && item != null
-        ? mealDelta(combo, _slotId, item, (id) => items[id])
+    final delta = combo != null && slotId.isNotEmpty && item != null
+        ? mealDelta(combo, slotId, item, (id) => items[id])
         : null;
-    final dirty =
-        (current?.comboId ?? '') != _comboId ||
-        (current?.slotId ?? '') != _slotId;
     final combos = combosQ.value?.data ?? const <ComboSummary>[];
 
     Widget note(
@@ -162,15 +118,15 @@ class _StudioMealSectionState extends ConsumerState<StudioMealSection> {
       return note(
         t('combos.meal.isCombo'),
         link: t('combos.meal.openEditor'),
-        to: '/menu/combos/${widget.itemId}',
+        to: '/offers/combos/$itemId',
       );
     }
     if (combosQ.hasValue && combos.isEmpty) {
       return note(
         t('combos.meal.noCombos'),
         icon: 'utensils-crossed',
-        link: t('combos.title'),
-        to: '/menu/combos',
+        link: t('offers.tabs.combos'),
+        to: '/offers?tab=combos',
       );
     }
 
@@ -187,20 +143,17 @@ class _StudioMealSectionState extends ConsumerState<StudioMealSection> {
               label: translatedName(cb.name, cb.nameTranslations, lang),
             ),
         ],
-        value: _comboId.isEmpty ? _none : _comboId,
+        value: comboId.isEmpty ? _none : comboId,
         semanticLabel: t('combos.meal.combo'),
-        enabled: canEdit && !_busy,
+        enabled: canEdit,
         // Picking a combo reads it (its slots).
         onOptionIntent: (v) {
           if (v != _none) ref.warm(studioComboProvider(v));
         },
-        onChanged: (v) => setState(() {
-          _comboId = v == _none ? '' : v;
-          _slotId = '';
-        }),
+        onChanged: (v) => onChanged((comboId: v == _none ? '' : v, slotId: '')),
       ),
     );
-    final slotField = _comboId.isEmpty
+    final slotField = comboId.isEmpty
         ? null
         : DashFormField<String>(
             label: t('combos.meal.slot'),
@@ -216,13 +169,13 @@ class _StudioMealSectionState extends ConsumerState<StudioMealSection> {
                         label: translatedName(s.name, s.nameTranslations, lang),
                       ),
                   ],
-                  value: _slotId.isEmpty ? null : _slotId,
+                  value: slotId.isEmpty ? null : slotId,
                   semanticLabel: t('combos.meal.slot'),
                   placeholder: comboQ?.isLoading == true && combo == null
                       ? t('common.loading')
                       : t('combos.meal.pickSlot'),
-                  enabled: canEdit && !_busy && slots.isNotEmpty,
-                  onChanged: (v) => setState(() => _slotId = v),
+                  enabled: canEdit && slots.isNotEmpty,
+                  onChanged: (v) => onChanged((comboId: comboId, slotId: v)),
                 ),
                 if (combo != null && slots.isEmpty)
                   Semantics(
@@ -270,36 +223,6 @@ class _StudioMealSectionState extends ConsumerState<StudioMealSection> {
               ),
               style: DashType.body.copyWith(color: c.textPrimary),
             ),
-          ),
-        if (canEdit)
-          Wrap(
-            spacing: Space.sm,
-            runSpacing: Space.sm,
-            children: [
-              DashButton(
-                label: _comboId.isNotEmpty
-                    ? t('combos.meal.apply')
-                    : t('combos.meal.turnOff'),
-                size: DashButtonSize.compact,
-                loading: _busy,
-                onPressed:
-                    !dirty || _busy || (_comboId.isNotEmpty && _slotId.isEmpty)
-                    ? null
-                    : () => _apply(_comboId.isNotEmpty && _slotId.isNotEmpty),
-              ),
-              if (dirty)
-                DashButton(
-                  label: t('combos.discard'),
-                  variant: DashButtonVariant.ghost,
-                  size: DashButtonSize.compact,
-                  onPressed: _busy
-                      ? null
-                      : () => setState(() {
-                          _comboId = current?.comboId ?? '';
-                          _slotId = current?.slotId ?? '';
-                        }),
-                ),
-            ],
           ),
       ],
     );

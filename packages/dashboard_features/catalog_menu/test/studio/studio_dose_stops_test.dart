@@ -21,7 +21,7 @@ const String stopsT = '/menu-items/{id}/doses/{gid}/stops';
 
 final String sweetness = MenuSeedIds.group('sweetness');
 final String turkish = item('turkish');
-final String prefix = 'dose-stops-drink-$turkish-$sweetness';
+final String prefix = 'dose-stops-drink-$sweetness';
 
 Finder k(String suffix) => find.byKey(ValueKey('$prefix-$suffix'));
 
@@ -50,8 +50,9 @@ Finder k(String suffix) => find.byKey(ValueKey('$prefix-$suffix'));
   return s;
 }
 
-Finder source(String words) =>
-    find.descendant(of: k('source'), matching: find.text(words));
+Finder source(String words) => find.byWidgetPredicate(
+  (w) => w is Text && w.key == ValueKey('$prefix-source') && w.data == words,
+);
 
 /// A stop read in the panel ("Mazboot · 1.0 tsp", figures kept left to
 /// right).
@@ -91,7 +92,7 @@ void main() {
     await h.enterText(k('ar-2'), 'زيادة');
     await h.enterText(k('amount-2'), '2');
     await h.shot('studio/dose-stops-drink');
-    await h.tap(k('save'));
+    await tapSave(h);
     final put = h.server.callsTo(stopsT).single;
     expect(put.method, 'PUT');
     expect(body(put), {
@@ -106,7 +107,7 @@ void main() {
     expect(tester.widget<DashTextField>(k('label-2')).value, 'Ziyada');
     expect(k('reset'), findsOneWidget);
     // Nothing changed since: nothing to save.
-    expect(tester.widget<DashButton>(k('save')).onPressed, isNull);
+    expect(saveBar, findsNothing);
   });
 
   testWidgets("DOSE-STU-STOP-002 a drink's own list: checked before the "
@@ -124,10 +125,12 @@ void main() {
     await show(tester, find.byKey(ValueKey(prefix)));
     expect(source('This drink'), findsOneWidget);
     await h.enterText(k('amount-0'), '0.7');
-    await h.tap(k('save'));
+    await tapSave(h);
     expect(find.text("Must be on the dial's step of 0.5."), findsOneWidget);
     expect(h.server.callsTo(stopsT), isEmpty);
+    await h.flushTimers();
     await h.tap(k('reset'));
+    await tapSave(h);
     expect(h.server.callsTo(stopsT).single.method, 'DELETE');
     await h.flushTimers();
     expect(source('From the organisation'), findsOneWidget);
@@ -149,7 +152,7 @@ void main() {
     await h.tap(k('cancel'));
     expect(k('own'), findsOneWidget);
     await h.tap(k('own'));
-    await h.tap(k('save'));
+    await tapSave(h);
     expect(body(h.server.callsTo(stopsT).single), {'stops': <Object?>[]});
     await h.flushTimers();
     expect(source('This drink'), findsOneWidget);
@@ -166,7 +169,7 @@ void main() {
     await show(tester, find.byKey(ValueKey(prefix)));
     expect(chip('Mazboot', '1.0'), findsOneWidget);
     expect(k('own'), findsNothing);
-    expect(k('save'), findsNothing);
+    expect(saveBar, findsNothing);
   });
 
   testWidgets('DOSE-STU-STOP-005 phone, Arabic: the stops in their Arabic '
@@ -184,7 +187,7 @@ void main() {
     await h.shot('studio/dose-stops-drink');
   });
 
-  testWidgets("DOSE-STU-STOP-006 the drink's own list: Cancel undoes an edit "
+  testWidgets("DOSE-STU-STOP-006 the drink's own list: Discard undoes an edit "
       'without a write', (tester) async {
     final s = sugarStudio();
     s.db[MenuTables.itemDoseStops].insert({
@@ -197,13 +200,10 @@ void main() {
     });
     final h = await pumpStudio(tester, key: 'turkish', seeded: s);
     await show(tester, find.byKey(ValueKey(prefix)));
-    expect(k('cancel'), findsNothing, reason: 'nothing to undo yet');
     await h.enterText(k('label-0'), 'Sada');
-    expect(k('cancel'), findsOneWidget);
-    await h.tap(k('cancel'));
+    await h.tap(inSaveBar('Discard'));
     expect(tester.widget<DashTextField>(k('label-0')).value, 'Plain');
-    expect(k('cancel'), findsNothing);
-    expect(tester.widget<DashButton>(k('save')).onPressed, isNull);
+    expect(saveBar, findsNothing);
     expect(h.server.callsTo(stopsT), isEmpty);
   });
 
@@ -236,8 +236,9 @@ void main() {
       findsOneWidget,
     );
     await h.tap(k('reset'));
+    await tapSave(h);
     expect(h.server.callsTo(stopsT).single.method, 'DELETE');
     await h.flushTimers();
-    expect(k('reset-help'), findsNothing);
+    expect(k('reset'), findsNothing);
   });
 }

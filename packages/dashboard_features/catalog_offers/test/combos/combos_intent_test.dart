@@ -1,43 +1,24 @@
 // Intent warming on Combos: a row, its pencil and New combo warm the
-// editor's reads; a filter option and the pager warm that list page. After
+// editor's reads; the pager warms that list page. After
 // the mouse rests, the press asks the server nothing more.
-import 'package:dashboard_catalog_offers/src/combo_editor/combo_editor_page.dart';
+import 'package:dashboard_catalog_offers/src/combo_editor/combo_page.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support.dart';
 
-Finder _option(String label) => find.descendant(
-  of: find.byWidgetPredicate((w) => w is DashOptionList),
-  matching: find.text(label),
-);
-
 void main() {
-  Finder editor() => find.byType(ComboEditorPage);
+  Finder editor() => find.byType(ComboPage);
   for (final (kind, open, target, warms, opened)
       in <(String, String?, Finder Function(), String, Finder Function())>[
         ('a row', null, () => rowOf('Coffee & Cookie'), '/combos/{id}', editor),
-        (
-          'a row\'s pencil',
-          null,
-          () => rowButton('Coffee & Cookie', 'Edit'),
-          '/combos/{id}',
-          editor,
-        ),
         (
           'New combo',
           null,
           () => pageButton('New combo'),
           '/menu-items',
           editor,
-        ),
-        (
-          'a Status option',
-          'Status',
-          () => _option('Active'),
-          combosApi,
-          () => find.bySemanticsLabel('Status: Active'),
         ),
         (
           'Next',
@@ -60,10 +41,11 @@ void main() {
       final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
       await mouse.addPointer(location: Offset.zero);
       addTearDown(mouse.removePointer);
-      // The org's branches (the pick lists' shared read) refetch on any mount
-      // after the stale time, as the web's useBranches: not this read's ask.
+      // The org's branches and where combos are sold are reads the opened page
+      // mounts for itself after the stale time: not this read's ask.
+      const shared = {'/branches', '/settings/combos'};
       int asked() => h.server.calls
-          .where((c) => c.method == 'GET' && c.template != '/branches')
+          .where((c) => c.method == 'GET' && !shared.contains(c.template))
           .length;
       // Older than 30 s: a press adding a reader would refetch.
       h.db!.clock.advance(const Duration(seconds: 31));
@@ -78,7 +60,15 @@ void main() {
       final warmed = asked();
       await h.tap(f.first);
       expect(opened(), findsWidgets);
-      expect(asked(), warmed);
+      expect(
+        [
+          for (final c in h.server.calls.where(
+            (c) => c.method == 'GET' && !shared.contains(c.template),
+          ).skip(warmed))
+            c.template,
+        ],
+        isEmpty,
+      );
     });
   }
 }

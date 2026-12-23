@@ -1,6 +1,5 @@
 /// The discounts page's read and the rules the web runs in the browser
-/// (`features/discounts/util.ts`, `features/orgs/tax-rate.ts`, the table's
-/// global filter): the list, a value as the table and the form read it, the
+/// (`features/discounts/util.ts`, `features/orgs/tax-rate.ts`): the list, a value as the table and the form read it, the
 /// form's checks and what Save sends.
 library;
 
@@ -69,17 +68,6 @@ String discountValueLabel(Discount d, DashFormat f) =>
 num discountExportValue(Discount d) => d.dtype == DiscountType.percentage
     ? fractionToPercent(discountRate(d))
     : piastresToEgp(discountRate(d));
-
-/// The table's global search (TanStack `includesString`): a case-insensitive
-/// substring of the raw English name, the type code or the legacy integer
-/// value; the query is trimmed (W1), and an empty one matches everything.
-bool discountMatches(Discount d, String query) {
-  final q = query.trim().toLowerCase();
-  if (q.isEmpty) return true;
-  return d.name.toLowerCase().contains(q) ||
-      d.dtype.toLowerCase().contains(q) ||
-      '${d.value}'.contains(q);
-}
 
 /// The value box as the form opens on [d]: a percentage as 0–100, a fixed
 /// amount in EGP; a new discount opens on 0.

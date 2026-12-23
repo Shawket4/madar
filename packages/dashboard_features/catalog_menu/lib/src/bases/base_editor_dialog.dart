@@ -41,25 +41,21 @@ import '../shared/menu_text.dart';
 import 'bases_providers.dart';
 import 'bases_widgets.dart';
 
-/// The web's `sm:max-w-3xl`.
-const double _editorWidth = 768;
-
 /// Opens the editor: a new base when [base] is null.
 Future<void> showBaseEditor(
   BuildContext context, {
-  required String? orgId,
+  required String orgId,
   required RecipeBaseOut? base,
-}) => showDashDialog<void>(
+}) => DashDialog.show<void>(
   context,
-  width: _editorWidth,
+  size: DashDialogSize.xl,
   builder: (_) => BaseEditorDialog(orgId: orgId, base: base),
 );
 
 class BaseEditorDialog extends ConsumerStatefulWidget {
   const BaseEditorDialog({required this.orgId, this.base, super.key});
 
-  /// Null when no org is in scope (the catalog is then empty).
-  final String? orgId;
+  final String orgId;
 
   /// Null = a new base.
   final RecipeBaseOut? base;
@@ -201,7 +197,7 @@ class _BaseEditorDialogState extends ConsumerState<BaseEditorDialog> {
     final t = ref.watch(tProvider);
     final c = context.madarColors;
     final orgId = widget.orgId;
-    if (widget.base case final opened? when orgId != null) {
+    if (widget.base case final opened?) {
       final live = ref
           .watch(recipeBasesProvider(orgId))
           .value
@@ -216,12 +212,11 @@ class _BaseEditorDialogState extends ConsumerState<BaseEditorDialog> {
     final usage = base == null
         ? null
         : ref.watch(baseUsageProvider(base.id)).value;
-    final catalog = orgId == null
-        ? const <OrgIngredient>[]
-        : ref.watch(ingredientCatalogProvider(orgId)).value ??
-              const <OrgIngredient>[];
+    final catalog =
+        ref.watch(ingredientCatalogProvider(orgId)).value ??
+        const <OrgIngredient>[];
 
-    return DashSurface(
+    return DashDialog(
       title: base == null ? t('modeling.bases.new') : t('modeling.bases.edit'),
       description: usage != null
           ? t(
@@ -229,77 +224,66 @@ class _BaseEditorDialogState extends ConsumerState<BaseEditorDialog> {
               args: {'items': usage.itemCount, 'sizes': usage.sizeCount},
             )
           : t('modeling.bases.editorDesc'),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: Space.lg,
-        children: [
-          ModelingBilingualName(
-            label: t('common.name'),
-            en: _name,
-            ar: _nameAr,
-            enError: _nameError(t),
-            onEnChanged: (v) => _edit(() => _name = v),
-            onArChanged: (v) => _edit(() => _nameAr = v),
-            onSubmitted: _save,
-          ),
-          ModelingSwitch(
-            label: t('common.active'),
-            value: _active,
-            onChanged: (v) => _edit(() => _active = v),
-          ),
-          LabelGridEditor(
-            blocks: _blocks,
-            onChanged: (b) => _edit(() => _blocks = b),
-            catalogById: ingredientsById(catalog),
-            ingredientOptions: ingredientOptions(catalog, t),
-            onAddColumn: (label) =>
-                _edit(() => _blocks = addLabelColumn(_blocks, label)),
-            removableKeys: {
-              for (final b in _blocks)
-                if (b.key != allSizes) b.key,
-            },
-            onRemoveColumn: (key) =>
-                _edit(() => _blocks = removeLabelColumn(_blocks, key)),
-            onSubmit: _save,
-          ),
-          if (usage != null && usage.sizes.isNotEmpty)
-            ModelingDisclosure(
-              summary: t('modeling.bases.usedBy'),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: DashMetrics.hair,
-                children: [
-                  for (final s in usage.sizes)
-                    Text.rich(
-                      TextSpan(
-                        text: '${s.menuItemName} · ',
-                        children: [
-                          // A one-price item's `one_size` sentinel reads
-                          // "One size" (divergence MENU-BAS-014).
-                          TextSpan(
-                            text: sizeLabelText(
-                              s.sizeLabel,
-                              t('recipes.oneSize'),
-                            ),
-                            style: TextStyle(color: c.textSecondary),
-                          ),
-                        ],
-                      ),
-                      key: ValueKey('usage-${s.sizeId}'),
-                      style: DashType.body.copyWith(color: c.textPrimary),
-                    ),
-                ],
-              ),
-            ),
-        ],
-      ),
-      actions: [
-        DashButton(
-          label: t('common.cancel'),
-          variant: DashButtonVariant.outline,
-          onPressed: () => Navigator.of(context).maybePop(),
+      actions: DashDialogActions(onSave: _save, busy: _busy),
+      children: [
+        ModelingBilingualName(
+          label: t('common.name'),
+          en: _name,
+          ar: _nameAr,
+          enError: _nameError(t),
+          onEnChanged: (v) => _edit(() => _name = v),
+          onArChanged: (v) => _edit(() => _nameAr = v),
+          onSubmitted: _save,
         ),
-        DashButton(label: t('common.save'), loading: _busy, onPressed: _save),
+        ModelingSwitch(
+          label: t('common.active'),
+          value: _active,
+          onChanged: (v) => _edit(() => _active = v),
+        ),
+        LabelGridEditor(
+          blocks: _blocks,
+          onChanged: (b) => _edit(() => _blocks = b),
+          catalogById: ingredientsById(catalog),
+          ingredientOptions: ingredientOptions(catalog, t),
+          onAddColumn: (label) =>
+              _edit(() => _blocks = addLabelColumn(_blocks, label)),
+          removableKeys: {
+            for (final b in _blocks)
+              if (b.key != allSizes) b.key,
+          },
+          onRemoveColumn: (key) =>
+              _edit(() => _blocks = removeLabelColumn(_blocks, key)),
+          onSubmit: _save,
+        ),
+        if (usage != null && usage.sizes.isNotEmpty)
+          ModelingDisclosure(
+            summary: t('modeling.bases.usedBy'),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: DashMetrics.hair,
+              children: [
+                for (final s in usage.sizes)
+                  Text.rich(
+                    TextSpan(
+                      text: '${s.menuItemName} · ',
+                      children: [
+                        // A one-price item's `one_size` sentinel reads
+                        // "One size" (divergence MENU-BAS-014).
+                        TextSpan(
+                          text: sizeLabelText(
+                            s.sizeLabel,
+                            t('recipes.oneSize'),
+                          ),
+                          style: TextStyle(color: c.textSecondary),
+                        ),
+                      ],
+                    ),
+                    key: ValueKey('usage-${s.sizeId}'),
+                    style: DashType.body.copyWith(color: c.textPrimary),
+                  ),
+              ],
+            ),
+          ),
       ],
     );
   }

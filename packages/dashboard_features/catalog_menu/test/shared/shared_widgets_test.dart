@@ -1,5 +1,5 @@
 // The area's shared widgets in the real shell: the category dialog's
-// required name, the label grid and the floating save bar.
+// required name and the label grid.
 import 'dart:async';
 
 import 'package:dashboard_api/dashboard_api.dart' show OrgIngredient;
@@ -10,7 +10,6 @@ import 'package:dashboard_catalog_menu/src/items/items_page.dart';
 import 'package:dashboard_catalog_menu/src/shared/ingredient_options.dart';
 import 'package:dashboard_catalog_menu/src/shared/label_grid_editor.dart';
 import 'package:dashboard_catalog_menu/src/shared/label_model.dart';
-import 'package:dashboard_catalog_menu/src/shared/unsaved_bar.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
@@ -135,35 +134,4 @@ void main() {
       await h.shot('shared/label-grid');
     });
   }
-
-  testWidgets('the floating save bar', (tester) async {
-    final h = await _pump(tester);
-    var discarded = false;
-    unawaited(
-      showDashDialog<void>(
-        _ctx(tester),
-        builder: (context) => DashSurface(
-          title: h.t('menu.pricing.title'),
-          body: SizedBox(
-            height: 160,
-            child: MenuUnsavedBarHost(
-              bar: MenuUnsavedBar(
-                countText: h.t('menu.pricing.unsavedN', count: 3),
-                discardLabel: h.t('menu.pricing.discard'),
-                saveLabel: h.t('common.save'),
-                onDiscard: () => discarded = true,
-                onSave: () {},
-              ),
-              child: const SizedBox.expand(),
-            ),
-          ),
-        ),
-      ),
-    );
-    await h.settle();
-    expect(find.text(h.t('menu.pricing.unsavedN', count: 3)), findsOneWidget);
-    await h.tapText(h.t('menu.pricing.discard'));
-    expect(discarded, isTrue);
-    await h.shot('shared/unsaved-bar');
-  });
 }

@@ -5,14 +5,14 @@ import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_catalog_menu/dashboard_catalog_menu.dart';
 import 'package:dashboard_catalog_menu/src/area_seed.dart';
 import 'package:dashboard_catalog_menu/src/combined/combined_dialog.dart';
-import 'package:dashboard_catalog_menu/src/combined/combined_page.dart';
+import 'package:dashboard_catalog_menu/src/combined/combined_section.dart';
 import 'package:dashboard_catalog_menu/src/mock/combined_mock.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-const String combinedPath = '/menu/combined';
+const String combinedPath = '/menu/items?tab=categories';
 const String listRoute = '/combined-categories';
 const String oneRoute = '/combined-categories/{id}';
 const String orderRoute = '/combined-categories/order';
@@ -71,13 +71,13 @@ Future<DashHarness> pumpCombined(
 }
 
 /// The page itself.
-Finder get page => find.byType(CombinedCategoriesPage);
+Finder get page => find.byType(CombinedSection);
 
 /// [f] inside the page.
 Finder inPage(Finder f) => find.descendant(of: page, matching: f);
 
 /// The row of the combined category [id].
-Finder rowOf(String id) => find.byKey(CombinedCategoriesPage.rowKey(id));
+Finder rowOf(String id) => find.byKey(CombinedSection.rowKey(id));
 
 /// [f] inside the row of [id].
 Finder inRow(String id, Finder f) =>
@@ -133,6 +133,7 @@ MockCall lastCall(DashHarness h, String method, String template) =>
     (req) => MockResponse.ok({
       'user_id': persona.userId,
       'capabilities': caps,
+      'everywhere': caps,
       'ask_manager': <String>[],
       'limits': <String, Object>{},
       'owner': false,

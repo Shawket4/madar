@@ -6,7 +6,6 @@
 // library steps.
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_catalog_menu/src/area_seed.dart';
-import 'package:dashboard_catalog_menu/src/studio/studio_widgets.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
@@ -29,25 +28,21 @@ void main() {
       expect(studioText('Caffè Latte'), findsWidgets);
     });
 
-    testWidgets('MENU-STUDIO-002 loading: title skeleton and three blocks', (
+    testWidgets('MENU-STUDIO-002 loading: skeletons and the way back', (
       tester,
     ) async {
       final s = studioServer();
       final gate = s.server.hold('GET', studioT);
       final h = await pumpStudio(tester, seeded: s);
-      expect(
-        inStudio(find.byKey(const ValueKey('studio-title-skeleton'))),
-        findsOneWidget,
-      );
-      expect(inStudio(find.byType(StudioLoadingSkeleton)), findsOneWidget);
-      expect(studioLabel('Back'), findsOneWidget);
+      expect(inStudio(find.byType(DashSkeleton)), findsWidgets);
+      expect(studioLabel('Back to Items'), findsOneWidget);
       gate.release();
       await h.settle();
-      expect(inStudio(find.byType(StudioLoadingSkeleton)), findsNothing);
+      expect(inStudio(find.byType(DashSkeleton)), findsNothing);
       expect(studioText(h.t('menu.studio.basics.title')), findsOneWidget);
     });
 
-    testWidgets('MENU-STUDIO-003 error: "Menu item", the reason, Retry', (
+    testWidgets('MENU-STUDIO-003 error: the reason and Retry', (
       tester,
     ) async {
       final s = studioServer();
@@ -58,8 +53,6 @@ void main() {
         times: null,
       );
       final h = await pumpStudio(tester, seeded: s);
-      expect(studioText('Menu item'), findsOneWidget);
-      expect(studioText('Could not load this item'), findsOneWidget);
       expect(
         studioText(
           h.refusalWords(MockResponse.notFound('Menu item not found')),
@@ -72,31 +65,26 @@ void main() {
       expect(studioText(h.t('menu.studio.basics.title')), findsOneWidget);
     });
 
-    testWidgets('MENU-STUDIO-004 header: title, Inactive pill, Back keeps '
-        'the search params', (tester) async {
+    testWidgets('MENU-STUDIO-004 header: title, "Not on sale", and back to the '
+        'list', (tester) async {
       final s = studioServer();
       s.db[MenuTables.menuItems].update(_latte, {'is_active': false});
-      final h = await pumpStudio(
-        tester,
-        path: studioPath('latte', tab: 'steps'),
-        seeded: s,
-      );
+      final h = await pumpStudio(tester, seeded: s);
       expect(studioText('Caffè Latte'), findsWidgets);
-      expect(studioText(h.t('common.inactive')), findsOneWidget);
-      await h.tap(studioLabel('Back'));
+      expect(studioText(h.t('menu.offSale')), findsOneWidget);
+      await h.tap(studioLabel('Back to Items'));
       expect(h.location.path, '/menu/items');
-      expect(h.location.queryParameters, {'tab': 'steps'});
     });
 
-    testWidgets('MENU-STUDIO-004 an active item has no pill; Arabic name', (
+    testWidgets('MENU-STUDIO-004 an item on sale says so; Arabic name', (
       tester,
     ) async {
       final h = await pumpStudio(tester, locale: 'ar');
       expect(studioText('لاتيه'), findsWidgets);
-      expect(studioText(h.t('common.inactive')), findsNothing);
+      expect(studioText(h.t('menu.offSale')), findsNothing);
     });
 
-    testWidgets('MENU-STUDIO-004 a blank name reads "Untitled item"', (
+    testWidgets('MENU-STUDIO-004 a blank name reads "Menu item"', (
       tester,
     ) async {
       final s = studioServer();
@@ -105,26 +93,26 @@ void main() {
         'name_translations': const <String, Object?>{},
       });
       final h = await pumpStudio(tester, seeded: s);
-      expect(studioText(h.t('menu.studio.untitled')), findsOneWidget);
+      expect(studioText(h.t('menu.studio.itemTitle')), findsOneWidget);
     });
 
     testWidgets(
-      'MENU-STUDIO-005 "Branch & channel pricing" opens /menu/pricing',
+      'MENU-STUDIO-005 the menu\'s pricing opens /menu/pricing',
       (tester) async {
         final h = await pumpStudio(tester);
-        await h.tap(studioText(h.t('menu.studio.pricingLink')));
+        await pageAct(h, h.t('menu.studio.pricingLink'));
         expect(h.location.path, '/menu/pricing');
       },
     );
 
-    testWidgets('MENU-STUDIO-006 Duplicate: confirm, copy, toast, its studio', (
+    testWidgets('MENU-STUDIO-006 Duplicate: a copy off the menu, a toast, its page', (
       tester,
     ) async {
       final h = await pumpStudio(tester);
-      await h.tap(studioText(h.t('menu.grid.duplicate')));
-      expect(find.text(h.t('menu.studio.duplicateTitle')), findsOneWidget);
+      await pageAct(h, h.t('menu.grid.duplicate'));
+      // It asks first: the copy is made as last saved.
       expect(find.text(h.t('menu.studio.duplicateDesc')), findsOneWidget);
-      // The confirm button says "Duplicate" (the header's is behind it).
+      expect(h.server.callsTo(dupT), isEmpty);
       await h.tap(find.text(h.t('menu.grid.duplicate')).last);
       final call = lastCall(h, 'POST', dupT);
       expect(call.path, '/menu-items/$_latte/duplicate');
@@ -134,18 +122,8 @@ void main() {
       )!;
       expect(h.location.path, '/menu/items/${copy['id']}');
       expect(studioText('Caffè Latte (Copy)'), findsWidgets);
-      // Not deactivated here (the grid's duplicate does).
-      expect(copy['is_active'], isTrue);
-    });
-
-    testWidgets('MENU-STUDIO-006 Duplicate cancelled sends nothing', (
-      tester,
-    ) async {
-      final h = await pumpStudio(tester);
-      await h.tap(studioText(h.t('menu.grid.duplicate')));
-      await h.tap(find.text(h.t('common.cancel')).last);
-      expect(h.server.callsTo(dupT), isEmpty);
-      expect(h.location.path, '/menu/items/$_latte');
+      // Off the menu until somebody finishes it.
+      expect(copy['is_active'], isFalse);
     });
 
     testWidgets('MENU-STUDIO-006 a refused duplicate toasts the server', (
@@ -155,7 +133,7 @@ void main() {
       final refusal = MockResponse.denied('menu.items.edit');
       s.server.fail('POST', dupT, refusal);
       final h = await pumpStudio(tester, seeded: s);
-      await h.tap(studioText(h.t('menu.grid.duplicate')));
+      await pageAct(h, h.t('menu.grid.duplicate'));
       await h.tap(find.text(h.t('menu.grid.duplicate')).last);
       await h.expectToast(h.refusalWords(refusal));
       expect(h.location.path, '/menu/items/$_latte');
@@ -167,7 +145,7 @@ void main() {
       ('recipe', 'Sizes, price & recipe'),
       ('steps', "How it's made"),
       ('modifiers', 'Choices'),
-      ('options', 'Options'),
+      ('options', 'Choices'),
     ]) {
       testWidgets('MENU-STUDIO-007 ?tab=$tab scrolls to "$title"', (
         tester,
@@ -205,7 +183,7 @@ void main() {
       expect(tester.state<ScrollableState>(scroll).position.pixels, 0);
     });
 
-    testWidgets('MENU-STUDIO-008 sections in order with their descriptions', (
+    testWidgets('MENU-STUDIO-008 sections in order, one for choices', (
       tester,
     ) async {
       final s = studioServer();
@@ -216,7 +194,6 @@ void main() {
         'menu.studio.sections.sizesTitle',
         'menu.studio.sections.stepsTitle',
         'menu.studio.tabs.modifiers',
-        'menu.studio.tabs.options',
         'combos.meal.title',
         'modeling.preview.title',
       ];
@@ -226,7 +203,7 @@ void main() {
               .getTopLeft(
                 find
                     .descendant(
-                      of: find.byType(StudioSection),
+                      of: find.byType(DashFormSection),
                       matching: find.text(h.t(k)),
                     )
                     .first,
@@ -238,14 +215,13 @@ void main() {
         'menu.studio.basics.desc',
         'menu.studio.sections.sizesDesc',
         'menu.studio.sections.stepsDesc',
-        'menu.studio.modifiers.desc',
-        'menu.studio.options.desc',
+        'menu.studio.choices.hint',
         'combos.meal.desc',
         'modeling.preview.desc',
       ]) {
         expect(studioText(h.t(k)), findsOneWidget, reason: k);
       }
-      expect(inStudio(find.byType(StudioSection)), findsNWidgets(7));
+      expect(inStudio(find.byType(DashFormSection)), findsNWidgets(6));
     });
 
     testWidgets('MENU-STUDIO-008/099 refusal: no preview without '
@@ -255,39 +231,31 @@ void main() {
       final h = await pumpStudio(tester, persona: Persona.manager, seeded: s);
       expect(studioText(h.t('modeling.preview.title')), findsNothing);
       expect(h.server.callsTo(previewT), isEmpty);
-      expect(inStudio(find.byType(StudioSection)), findsNWidgets(6));
+      expect(inStudio(find.byType(DashFormSection)), findsNWidgets(5));
     });
   });
 
   group('MENU-STUDIO-009..013 the dirty store', () {
-    testWidgets('MENU-STUDIO-009 an edited section shows "Unsaved"', (
-      tester,
-    ) async {
-      final h = await pumpStudio(tester);
-      final unsaved = h.t('menu.studio.unsaved');
-      expect(studioText(unsaved), findsNothing);
-      await h.enterText(fieldWithText('Caffè Latte'), 'Caffè Latte Deluxe');
-      expect(
-        inSection(h.t('menu.studio.basics.title'), find.text(unsaved)),
-        findsOneWidget,
-      );
-      expect(studioText(unsaved), findsOneWidget);
-    });
-
-    testWidgets('MENU-STUDIO-010 the bar counts dirty SECTIONS', (
-      tester,
-    ) async {
+    testWidgets('MENU-STUDIO-010 one bar for the whole page', (tester) async {
       final h = await pumpStudio(tester);
       expect(saveBar, findsNothing);
       await h.enterText(fieldWithText('Caffè Latte'), 'Latte');
-      expect(inSaveBar(h.t('menu.studio.unsavedN', count: 1)), findsOneWidget);
-      await h.enterText(fieldWithText('Latte'), 'Latte 2');
-      expect(inSaveBar(h.t('menu.studio.unsavedN', count: 1)), findsOneWidget);
       await h.enterText(fieldWithText('115'), '120');
-      expect(inSaveBar(h.t('menu.studio.unsavedN', count: 2)), findsOneWidget);
-      expect(inSaveBar(h.t('menu.studio.discard')), findsOneWidget);
+      expect(saveBar, findsOneWidget);
+      expect(inSaveBar('Discard'), findsOneWidget);
       expect(inSaveBar(h.t('common.save')), findsOneWidget);
       await h.shot('studio/save-bar');
+    });
+
+    testWidgets('MENU-STUDIO-013 leaving with something typed asks first', (
+      tester,
+    ) async {
+      final h = await pumpStudio(tester);
+      await h.enterText(fieldWithText('Caffè Latte'), 'Latte');
+      await h.tap(studioLabel('Back to Items'));
+      expect(h.location.path, '/menu/items/$_latte');
+      await h.tapText('Leave');
+      expect(h.location.path, '/menu/items');
     });
 
     testWidgets('MENU-STUDIO-010 Save and Discard are disabled while saving', (
@@ -300,7 +268,7 @@ void main() {
       await h.tap(inSaveBar(h.t('common.save')));
       final discard = tester.widget<DashButton>(
         find.ancestor(
-          of: inSaveBar(h.t('menu.studio.discard')),
+          of: inSaveBar('Discard'),
           matching: find.byType(DashButton),
         ),
       );
@@ -323,7 +291,7 @@ void main() {
       final h = await pumpStudio(tester);
       await h.enterText(fieldWithText('Caffè Latte'), 'Latte');
       await h.enterText(fieldWithText('115'), '99');
-      await h.tap(inSaveBar(h.t('menu.studio.discard')));
+      await h.tap(inSaveBar('Discard'));
       expect(saveBar, findsNothing);
       expect(fieldWithText('Caffè Latte'), findsOneWidget);
       expect(fieldWithText('115'), findsOneWidget);
@@ -345,7 +313,7 @@ void main() {
       expect(h.server.callsTo(studioT), hasLength(2));
       expect(fieldWithText('Latte (draft)'), findsOneWidget);
       expect(fieldWithText('120'), findsOneWidget);
-      expect(inSaveBar(h.t('menu.studio.unsavedN', count: 1)), findsOneWidget);
+      expect(saveBar, findsOneWidget);
     });
 
     testWidgets('MENU-STUDIO-012 opening another item (a linked copy) with '
@@ -355,30 +323,14 @@ void main() {
       final h = await pumpStudio(tester, key: 'spanish', seeded: s);
       await h.enterText(fieldWithText('Spanish Latte'), 'Spanish (draft)');
       await h.tap(studioText(h.t('menu.studio.steps.addCustom')));
-      await h.tap(studioText(h.t('menu.studio.options.add')));
-      expect(inSaveBar(h.t('menu.studio.unsavedN', count: 3)), findsOneWidget);
+      expect(saveBar, findsOneWidget);
 
       await h.tap(studioText('Iced Spanish Latte'));
+      await h.tapText('Leave');
       expect(h.location.path, '/menu/items/${item('iced_spanish')}');
       expect(saveBar, findsNothing);
       expect(fieldWithText('Iced Spanish Latte'), findsOneWidget);
       expect(fieldWithText('Spanish (draft)'), findsNothing);
-      expect(find.byKey(const ValueKey('studio-option-0')), findsNothing);
-      expect(
-        studioText(h.t('menu.studio.unsaved')),
-        findsNothing,
-        reason: 'no section is dirty',
-      );
-    });
-
-    testWidgets('MENU-STUDIO-013 no in-app guard: Back leaves with edits', (
-      tester,
-    ) async {
-      final h = await pumpStudio(tester);
-      await h.enterText(fieldWithText('Caffè Latte'), 'Latte');
-      await h.tap(studioLabel('Back'));
-      expect(h.location.path, '/menu/items');
-      expect(find.byType(DashConfirmDialog), findsNothing);
     });
   });
 
@@ -438,11 +390,11 @@ void main() {
     testWidgets('MENU-STUDIO-014 an option with no name, then a bad price', (
       tester,
     ) async {
-      final h = await pumpStudio(tester);
-      await h.tap(studioText(h.t('menu.studio.options.add')));
+      final h = await pumpStudio(tester, seeded: withOwnOption());
+      await h.enterText(fieldWithText('Extra foam'), '');
       await expectRefused(h, 'Every option needs a name');
+      await h.enterText(fieldWithText('5'), '');
       await h.enterText(studioLabel(h.t('common.name')).last, 'Extra foam');
-      await h.enterText(studioLabel('${h.t('common.price')} (EGP)').last, '');
       await expectRefused(
         h,
         h.t('menu.studio.validate.priceFor', args: {'name': 'Extra foam'}),
@@ -500,13 +452,7 @@ void main() {
       );
       await h.tap(studioLabel(h.t('uploader.choose')));
       expect(h.server.callsTo(uploadT), isEmpty);
-      expect(
-        inSection(
-          h.t('menu.studio.basics.title'),
-          find.text(h.t('menu.studio.unsaved')),
-        ),
-        findsOneWidget,
-      );
+      expect(saveBar, findsOneWidget);
       await tapSave(h);
       // Only the image changed: no PATCH, just the upload.
       expect(h.server.callsTo(itemT, method: 'PATCH'), isEmpty);
@@ -696,7 +642,7 @@ void main() {
       tester,
     ) async {
       final h = await pumpStudio(tester);
-      final detach = studioLabel(h.t('menu.studio.modifiers.detach'));
+      final detach = takeOff(h);
       while (detach.evaluate().isNotEmpty) {
         await h.tap(detach.first);
       }
@@ -705,7 +651,7 @@ void main() {
       expect(h.server.callsTo(itemT, method: 'PATCH'), isEmpty);
       expect(h.server.callsTo(sizesT), isEmpty);
       await h.expectToast(h.t('common.savedChanges'));
-      expect(studioText(h.t('menu.studio.modifiers.empty')), findsOneWidget);
+      expect(studioText(h.t('menu.studio.choices.empty')), findsOneWidget);
     });
 
     testWidgets('MENU-STUDIO-019 the set in order with the overrides', (
@@ -715,22 +661,14 @@ void main() {
       final milk = MenuSeedIds.group('milk');
       final oat = MenuSeedIds.option('milk', 'oat');
       await h.tap(find.byKey(ValueKey('chip-$milk-$oat')));
-      await h.tap(
-        find.descendant(
-          of: find.byKey(ValueKey('studio-group-$milk')),
-          matching: find.bySemanticsLabel(
-            h.t('menu.studio.modifiers.required'),
-          ),
-        ),
-      );
+      await pickRule(h, 'Milk', 'Exactly one');
       await tapSave(h);
       final groups = (lastBody(h, 'PUT', groupsT)['groups']! as List)
           .cast<Map<String, Object?>>();
       final m = groups.firstWhere((g) => g['group_id'] == milk);
       expect(m['sort'], 0);
-      expect(m['is_required_override'], isTrue);
-      expect(m['min_override'], isA<int>());
-      expect(m.containsKey('max_override'), isTrue);
+      expect(m['min_override'], 1);
+      expect(m['max_override'], 1);
       expect((m['included_option_ids']! as List), isNot(contains(oat)));
       for (final g in groups.where((g) => g['group_id'] != milk)) {
         expect(g.containsKey('included_option_ids'), isTrue);
@@ -739,29 +677,18 @@ void main() {
       await h.flushTimers();
     });
 
-    testWidgets('MENU-STUDIO-020 options: the replace-set', (tester) async {
-      final h = await pumpStudio(tester);
-      await h.tap(studioText(h.t('menu.studio.options.add')));
-      await h.enterText(studioLabel(h.t('common.name')).last, ' Extra foam ');
-      await h.enterText(
-        studioLabel('${h.t('common.price')} (EGP)').last,
-        '5.5',
-      );
+    testWidgets('MENU-STUDIO-020 the options added here before: the '
+        'replace-set', (tester) async {
+      final h = await pumpStudio(tester, seeded: withOwnOption());
+      await h.enterText(fieldWithText('Extra foam'), ' More foam ');
+      await h.enterText(fieldWithText('5'), '5.5');
       await tapSave(h);
-      expect(lastBody(h, 'PUT', optionsT), {
-        'options': [
-          {
-            'is_active': true,
-            'name': 'Extra foam',
-            'price': 550,
-            'recipe': <Object?>[],
-          },
-        ],
-      });
+      final sent = (lastBody(h, 'PUT', optionsT)['options']! as List).single;
+      expect((sent as Map)['name'], 'More foam');
+      expect(sent['price'], 550);
       await h.expectToast(h.t('common.savedChanges'));
-      // Saved: the row now carries its id and the section is clean.
       expect(saveBar, findsNothing);
-      expect(fieldWithText('Extra foam'), findsOneWidget);
+      expect(fieldWithText('More foam'), findsOneWidget);
     });
 
     testWidgets('MENU-STUDIO-021 success: one toast, a refetch, a clean page', (
@@ -775,7 +702,6 @@ void main() {
       expect(find.text(h.t('common.savedChanges')), findsOneWidget);
       await h.flushTimers();
       expect(saveBar, findsNothing);
-      expect(studioText(h.t('menu.studio.unsaved')), findsNothing);
       expect(fieldWithText('Latte'), findsOneWidget);
       expect(fieldWithText('118'), findsOneWidget);
     });
@@ -808,14 +734,7 @@ void main() {
       expect(h.server.callsTo(itemT, method: 'PATCH'), hasLength(1));
       expect(h.server.callsTo(stepsT, method: 'PUT'), isEmpty);
       // Item details saved; sizes and steps still dirty.
-      expect(
-        inSection(
-          h.t('menu.studio.basics.title'),
-          find.text(h.t('menu.studio.unsaved')),
-        ),
-        findsNothing,
-      );
-      expect(inSaveBar(h.t('menu.studio.unsavedN', count: 2)), findsOneWidget);
+      expect(saveBar, findsOneWidget);
       await tapSave(h);
       expect(h.server.callsTo(itemT, method: 'PATCH'), hasLength(1));
       expect(h.server.callsTo(sizesT), hasLength(2));
@@ -826,7 +745,7 @@ void main() {
     testWidgets('MENU-STUDIO-022 each section names itself in the toast', (
       tester,
     ) async {
-      final s = studioServer();
+      final s = withOwnOption();
       for (final (m, tpl) in [
         ('PATCH', itemT),
         ('PUT', recipeT),
@@ -852,7 +771,7 @@ void main() {
 
       await h.enterText(fieldWithText('Caffè Latte'), 'Latte');
       await failsAs(h.t('menu.studio.basics.title'));
-      await h.tap(inSaveBar(h.t('menu.studio.discard')));
+      await h.tap(inSaveBar('Discard'));
       await h.enterText(
         studioLabel(
           h.t(
@@ -865,17 +784,16 @@ void main() {
       await failsAs(
         h.t('menu.studio.sectionRecipeFor', args: {'label': 'Regular'}),
       );
-      await h.tap(inSaveBar(h.t('menu.studio.discard')));
+      await h.tap(inSaveBar('Discard'));
       await h.tap(studioText(h.t('menu.studio.steps.addCustom')));
       await h.enterText(studioLabel(h.t('menu.studio.steps.titleEn')), 'Stir');
       await failsAs(h.t('menu.studio.sectionSteps'));
-      await h.tap(inSaveBar(h.t('menu.studio.discard')));
-      await h.tap(studioLabel(h.t('menu.studio.modifiers.detach')).first);
+      await h.tap(inSaveBar('Discard'));
+      await h.tap(takeOff(h).first);
       await failsAs(h.t('menu.studio.tabs.modifiers'));
-      await h.tap(inSaveBar(h.t('menu.studio.discard')));
-      await h.tap(studioText(h.t('menu.studio.options.add')));
-      await h.enterText(studioLabel(h.t('common.name')).last, 'Foam');
-      await failsAs(h.t('menu.studio.tabs.options'));
+      await h.tap(inSaveBar('Discard'));
+      await h.enterText(fieldWithText('Extra foam'), 'Foam');
+      await failsAs(h.t('menu.studio.options.title'));
     });
   });
 }

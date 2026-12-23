@@ -4,12 +4,13 @@
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_catalog_offers/dashboard_catalog_offers.dart';
 import 'package:dashboard_catalog_offers/src/area_seed.dart';
-import 'package:dashboard_catalog_offers/src/combos/combos_page.dart';
+import 'package:dashboard_catalog_offers/src/combos/combos_tab.dart';
+import 'package:dashboard_catalog_offers/src/offers/offers_tabs.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-const String combosPath = '/menu/combos';
+const String combosPath = '/offers?tab=combos';
 const String combosApi = '/combos';
 const String categoriesApi = '/categories';
 const String deleteApi = '/menu-items/{id}';
@@ -112,7 +113,7 @@ Future<DashHarness> pumpCombos(
 
 /// [f] inside the combos page (not the sidebar or the header).
 Finder inPage(Finder f) =>
-    find.descendant(of: find.byType(CombosPage), matching: f);
+    find.descendant(of: find.byType(CombosTab), matching: f);
 
 /// [text] on the page.
 Finder pageText(String text) => inPage(find.text(text));
@@ -125,14 +126,6 @@ Finder rowOf(String name) => inPage(
 /// [f] inside the row of [name].
 Finder inRow(String name, Finder f) =>
     find.descendant(of: rowOf(name), matching: f);
-
-/// The icon button a screen reader calls [label] in the row of [name].
-Finder rowButton(String name, String label) => inRow(
-  name,
-  find.byWidgetPredicate(
-    (w) => w is DashIconButton && w.semanticLabel == label,
-  ),
-);
 
 /// The page's button labelled [label] (a header action, the empty state's).
 Finder pageButton(String label) =>
@@ -158,3 +151,21 @@ List<MockCall> callsTo(
   String template, {
   String method = 'GET',
 }) => h.server.callsTo(template, method: method);
+
+/// The status filter's button saying [label].
+Finder status(String label) => find.descendant(
+  of: inPage(find.byType(OfferStatusFilter)),
+  matching: find.text(label),
+);
+
+/// The status filter's word.
+String statusPicked(WidgetTester tester) {
+  final f = tester.widget<OfferStatusFilter>(
+    inPage(find.byType(OfferStatusFilter)),
+  );
+  return switch (f.value) {
+    OfferStatus.all => 'All',
+    OfferStatus.active => 'Active',
+    OfferStatus.inactive => 'Inactive',
+  };
+}

@@ -22,6 +22,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../shared/form_parts.dart';
 import '../shared/offers_cache.dart';
 import '../shared/offers_format.dart' show NumberText, arabicOf;
 import 'discounts_data.dart';
@@ -38,7 +39,7 @@ Future<void> showDiscountDialog(
   required Discount? discount,
   required DiscountToast toast,
   ValueListenable<bool>? open,
-}) => showDashDialog<void>(
+}) => DashDialog.show<void>(
   context,
   builder: (context) => DiscountDialog(
     orgId: orgId,
@@ -121,11 +122,20 @@ class _DiscountDialogState extends ConsumerState<DiscountDialog> {
   void _close() {
     if (_closing || !mounted) return;
     _closing = true;
-    Navigator.of(context).maybePop();
+    // Not maybePop: the dialog refuses that while its save runs.
+    Navigator.of(context).pop();
   }
 
-  /// The listed row changed while open (a refetch): the form re-seeds,
-  /// dropping what was typed, as the web's reset effect does (OFFR-ALL-017).
+  /// Nothing typed yet: the form is still the row it opened on.
+  bool get _untouched =>
+      _name == (_discount?.name ?? '') &&
+      _nameAr == (arabicOf(_discount?.nameTranslations) ?? '') &&
+      (_discount == null || _dtype == _discount!.dtype) &&
+      _value == discountValueText(_discount) &&
+      _active == (_discount?.isActive ?? true);
+
+  /// The listed row changed while open (a refetch): an untouched form shows it;
+  /// what was typed is never taken (the web drops it) (OFFR-ALL-017).
   void _reseed(Discount row) => setState(() {
     _discount = row;
     _seed = _fingerprint(row);
@@ -207,13 +217,13 @@ class _DiscountDialogState extends ConsumerState<DiscountDialog> {
         final rows = next.value;
         if (rows == null || next.isLoading) return;
         final row = rows.firstWhereOrNull((x) => x.id == id);
-        if (row != null && _fingerprint(row) != _seed) _reseed(row);
+        if (row != null && _fingerprint(row) != _seed && _untouched) {
+          _reseed(row);
+        }
       });
     }
-    final c = context.madarColors;
     final e = _submitted ? _errors : (name: null, value: null);
     final pct = _dtype == DiscountType.percentage;
-    final wide = MediaQuery.sizeOf(context).width >= DashBreakpoints.sm;
     final label = t('discounts.discountName');
     final arLabel = t('bilingualField.arabicLabel', args: {'label': label});
 
@@ -257,22 +267,6 @@ class _DiscountDialogState extends ConsumerState<DiscountDialog> {
         onChanged: (s) => setState(() => _nameAr = s),
       ),
     );
-    // `grid gap-3 sm:grid-cols-2`: side by side from 640, stacked below.
-    final names = wide
-        ? Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: Space.md,
-            children: [
-              Expanded(child: en),
-              Expanded(child: ar),
-            ],
-          )
-        : Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: Space.md,
-            children: [en, ar],
-          );
-
     final type = _Field(
       label: t('discounts.dtype'),
       child: DashSelect<String>(
@@ -313,77 +307,26 @@ class _DiscountDialogState extends ConsumerState<DiscountDialog> {
       ),
     );
 
-    final active = DecoratedBox(
-      decoration: BoxDecoration(
-        color: c.muted,
-        borderRadius: BorderRadius.circular(Radii.card),
+    return DashDialog(
+      title: t(
+        _discount == null ? 'discounts.newTitle' : 'discounts.editTitle',
       ),
-      child: Padding(
-        padding: const EdgeInsetsDirectional.all(Space.md),
-        child: Row(
-          spacing: Space.md,
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                spacing: DashMetrics.hair,
-                children: [
-                  Text(
-                    t('common.active'),
-                    style: DashType.bodyMedium.copyWith(color: c.textPrimary),
-                  ),
-                  Text(
-                    t('discounts.activeHint'),
-                    style: DashType.small.copyWith(color: c.textSecondary),
-                  ),
-                ],
-              ),
-            ),
-            DashSwitch(
-              value: _active,
-              semanticLabel: t('common.active'),
-              onChanged: (on) => setState(() => _active = on),
-            ),
-          ],
-        ),
-      ),
-    );
-
-    return DashSurface(
-      title: _discount == null
-          ? t('discounts.newTitle')
-          : t('discounts.editTitle'),
       description: t('discounts.subtitle'),
-      onClose: _close,
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        spacing: Space.lg,
-        children: [
-          names,
-          // `grid grid-cols-2 gap-3` at every width.
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: Space.md,
-            children: [
-              Expanded(child: type),
-              Expanded(child: value),
-            ],
-          ),
-          active,
-        ],
+      actions: DashDialogActions(
+        onSave: _submit,
+        label: t(_discount == null ? 'common.create' : 'common.save'),
+        busy: _saving,
       ),
-      actions: [
-        DashButton(
-          label: t('common.cancel'),
-          variant: DashButtonVariant.outline,
-          onPressed: _close,
-        ),
-        DashButton(
-          label: _discount == null ? t('common.create') : t('common.save'),
-          loading: _saving,
-          onPressed: _submit,
+      children: [
+        FieldGrid(children: [en, ar]),
+        FieldGrid(children: [type, value]),
+        BoxedField(
+          child: SwitchLine(
+            label: t('common.active'),
+            hint: t('discounts.activeHint'),
+            value: _active,
+            onChanged: (on) => setState(() => _active = on),
+          ),
         ),
       ],
     );

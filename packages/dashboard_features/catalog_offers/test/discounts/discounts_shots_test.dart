@@ -4,6 +4,7 @@
 // phone-ar-light. Writes PNGs only with FDASH_SHOTS set.
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_catalog_offers/src/area_seed.dart';
+import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -119,7 +120,7 @@ void main() {
     testWidgets('new dialog, $tag', (tester) async {
       final h = await pumpDiscounts(
         tester,
-        path: '/discounts?edit=new',
+        path: '/offers?tab=discounts&edit=new',
         size: size,
         locale: lang,
         dark: dark,
@@ -134,7 +135,7 @@ void main() {
     testWidgets('edit dialog, $tag', (tester) async {
       final h = await pumpDiscounts(
         tester,
-        path: '/discounts?edit=${discountId('loyalty-welcome')}',
+        path: '/offers?tab=discounts&edit=${discountId('loyalty-welcome')}',
         size: size,
         locale: lang,
         dark: dark,
@@ -149,7 +150,8 @@ void main() {
         locale: lang,
         dark: dark,
       );
-      await h.tap(labelled(h.t('common.delete')).first);
+      await h.tap(inPage(find.byType(DashRowMenu)).first);
+      await h.tap(find.text(h.t('common.delete')).last);
       await h.shot('discounts/delete-confirm');
     });
 
@@ -160,7 +162,9 @@ void main() {
         locale: lang,
         dark: dark,
       );
-      await h.enterText(labelled(h.t('common.search')), 'zzz');
+      await h.enterText(inPage(find.byType(DashSearchInput)), 'zzz');
+      await tester.pump(const Duration(milliseconds: 350));
+      await h.settle();
       await h.shot('discounts/search-empty');
     });
   }

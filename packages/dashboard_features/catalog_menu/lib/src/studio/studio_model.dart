@@ -67,12 +67,16 @@ class ItemDraft {
   ]);
 }
 
-/// `toItemValues`: the Arabic description is always seeded empty (the
-/// aggregate does not return it).
-ItemDraft toItemDraft(StudioAggregate s) => ItemDraft(
+/// `toItemValues`. The aggregate leaves out the Arabic description:
+/// [descriptionTranslations] is the item's own read.
+ItemDraft toItemDraft(
+  StudioAggregate s, {
+  Map<String, Object?>? descriptionTranslations,
+}) => ItemDraft(
   name: s.name,
   nameAr: arOf(s.nameTranslations),
   description: s.description ?? '',
+  descriptionAr: arOf(descriptionTranslations),
   categoryId: s.categoryId ?? '',
   isActive: s.isActive,
 );
@@ -115,19 +119,98 @@ class SizeBlock extends GridBlock {
     String? label,
     String? price,
     String? id,
+    String? Function()? baseId,
     List<GridLine>? lines,
   }) => SizeBlock(
     key: key,
     id: id ?? this.id,
     label: label ?? this.label,
     price: price ?? this.price,
-    baseId: baseId,
+    baseId: baseId == null ? this.baseId : baseId(),
     lines: lines ?? this.lines,
     seededLabel: seededLabel,
     seededPrice: seededPrice,
     serverCost: serverCost,
   );
 }
+
+/// The draft with one recipe base (or none) on every size, expanded as the
+/// server will: the base's lines at that size, then its lines for every size;
+/// an ingredient the size has of its own keeps its own line, and a packaging
+/// rule gives way to a base line for the same ingredient.
+List<SizeBlock> withBase(List<SizeBlock> blocks, RecipeBaseOut? base) => [
+  for (final b in blocks)
+    () {
+      final kept = [
+        for (final l in b.lines)
+          if (l.source != LineSource.base) l,
+      ];
+      final taken = {
+        for (final l in kept)
+          if (l.isOwn) l.ingredientId,
+      };
+      final lines = base == null || !base.isActive
+          ? const <RecipeBaseLineOut>[]
+          : base.lines;
+      final own = {
+        for (final l in lines)
+          if (l.sizeLabel == b.label) l.ingredientId: l,
+      };
+      final shared = {
+        for (final l in lines)
+          if (l.sizeLabel == null && !own.containsKey(l.ingredientId))
+            l.ingredientId: l,
+      };
+      final expanded = [
+        for (final l in [...own.values, ...shared.values])
+          if (!taken.contains(l.ingredientId))
+            GridLine(
+              ingredientId: l.ingredientId,
+              quantity: jsNumberText(jsNumber(l.usableQuantity)),
+              unit: l.unit,
+              source: LineSource.base,
+            ),
+      ];
+      final covered = {for (final l in expanded) l.ingredientId};
+      return b.copyWith(
+        baseId: () => base?.id,
+        lines: [
+          for (final l in kept)
+            if (l.source != LineSource.rule ||
+                !covered.contains(l.ingredientId))
+              l,
+          ...expanded,
+        ],
+      );
+    }(),
+];
+
+/// A recipe that followed another item's, as this item's own.
+List<SizeBlock> unlinked(List<SizeBlock> blocks) => [
+  for (final b in blocks)
+    b.copyWith(
+      lines: [
+        for (final l in b.lines)
+          l.source == LineSource.linked
+              ? GridLine(
+                  ingredientId: l.ingredientId,
+                  quantity: l.quantity,
+                  unit: l.unit,
+                )
+              : l,
+      ],
+    ),
+];
+
+/// `basesSig`: the base each size is on.
+String basesSig(List<SizeBlock> blocks) => jsonEncode([
+  for (final b in blocks) [b.key, b.baseId],
+]);
+
+/// The combo this item joins and the slot it fills; '' = none.
+typedef MealDraft = ({String comboId, String slotId});
+
+const MealDraft noMeal = (comboId: '', slotId: '');
 
 int _blockSeq = 0;
 
@@ -657,35 +740,43 @@ class Pristine {
   const Pristine({
     this.item = '',
     this.sizes = '',
+    this.bases = '',
     this.recipes = const {},
     this.modifiers = '',
     this.options = '',
     this.steps = '',
+    this.meal = noMeal,
   });
 
   final String item;
   final String sizes;
+  final String bases;
 
   /// Per column key; a missing key is a new column.
   final Map<String, String> recipes;
   final String modifiers;
   final String options;
   final String steps;
+  final MealDraft meal;
 
   Pristine copyWith({
     String? item,
     String? sizes,
+    String? bases,
     Map<String, String>? recipes,
     String? modifiers,
     String? options,
     String? steps,
+    MealDraft? meal,
   }) => Pristine(
     item: item ?? this.item,
     sizes: sizes ?? this.sizes,
+    bases: bases ?? this.bases,
     recipes: recipes ?? this.recipes,
     modifiers: modifiers ?? this.modifiers,
     options: options ?? this.options,
     steps: steps ?? this.steps,
+    meal: meal ?? this.meal,
   );
 }
 
@@ -743,22 +834,29 @@ StudioProblem? validateStudio({
 }
 
 /// Step 1: the item's fields (`image_url: null` when the image was removed).
-UpdateMenuItemRequest itemPayload(ItemDraft v, {required bool imageRemoved}) =>
-    UpdateMenuItemRequest(
-      name: v.name,
-      nameTranslations: v.nameAr.isEmpty ? {} : {'ar': v.nameAr},
-      description: v.description.isEmpty ? null : v.description,
-      descriptionTranslations: v.descriptionAr.isEmpty
-          ? {}
-          : {'ar': v.descriptionAr},
-      categoryId: v.categoryId.isEmpty ? null : v.categoryId,
-      isActive: v.isActive,
-      explicitNulls: {
-        if (v.description.isEmpty) 'description',
-        if (v.categoryId.isEmpty) 'category_id',
-        if (imageRemoved) 'image_url',
-      },
-    );
+/// [descriptionArRead] false: the Arabic description could not be read, so with
+/// none typed it is left out and what is stored stays.
+UpdateMenuItemRequest itemPayload(
+  ItemDraft v, {
+  required bool imageRemoved,
+  required bool descriptionArRead,
+}) => UpdateMenuItemRequest(
+  name: v.name,
+  nameTranslations: v.nameAr.isEmpty ? {} : {'ar': v.nameAr},
+  description: v.description.isEmpty ? null : v.description,
+  descriptionTranslations: v.descriptionAr.isNotEmpty
+      ? {'ar': v.descriptionAr}
+      : descriptionArRead
+      ? {}
+      : null,
+  categoryId: v.categoryId.isEmpty ? null : v.categoryId,
+  isActive: v.isActive,
+  explicitNulls: {
+    if (v.description.isEmpty) 'description',
+    if (v.categoryId.isEmpty) 'category_id',
+    if (imageRemoved) 'image_url',
+  },
+);
 
 /// Step 2: the size set, in column order.
 PutSizesRequest sizesPayload(List<SizeBlock> blocks) => PutSizesRequest(
@@ -875,6 +973,6 @@ const Map<String, String> tabToSection = {
   'sizes': 'sizes',
   'recipe': 'sizes',
   'steps': 'steps',
-  'modifiers': 'modifiers',
-  'options': 'options',
+  'modifiers': 'choices',
+  'options': 'choices',
 };

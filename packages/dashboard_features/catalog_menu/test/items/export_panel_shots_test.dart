@@ -47,7 +47,7 @@ void main() {
       final h = await pumpItems(tester, size: size, locale: lang, dark: dark);
       await _open(h);
       await h.tap(find.text(h.t('common.exportFormat.csv')).last);
-      expect(find.text(h.t('menu.addons')), findsWidgets);
+      expect(find.text(h.t('menu.optionsSheet')), findsWidgets);
       await h.shot('items/export-panel-menu-csv');
     });
   }

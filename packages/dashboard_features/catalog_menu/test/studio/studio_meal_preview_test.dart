@@ -87,7 +87,7 @@ void main() {
       expect(studioText(h.t('combos.meal.isCombo')), findsOneWidget);
       h.allowUnmatched = true;
       await h.tap(studioText(h.t('combos.meal.openEditor')));
-      expect(h.location.path, '/menu/combos/${comboId('breakfast')}');
+      expect(h.location.path, '/offers/combos/${comboId('breakfast')}');
     });
 
     testWidgets('MENU-STUDIO-092 no combos: the note and "Combos →"', (
@@ -96,24 +96,16 @@ void main() {
       final h = await pumpStudio(tester);
       expect(studioText(h.t('combos.meal.noCombos')), findsOneWidget);
       h.allowUnmatched = true;
-      await h.tap(studioText(h.t('combos.title')));
-      expect(h.location.path, '/menu/combos');
+      await h.tap(studioText(h.t('offers.tabs.combos')));
+      expect(h.location.path, '/offers');
     });
 
     testWidgets('MENU-STUDIO-093..096 pick a combo: the one slot is chosen, '
-        'the "+X", Apply', (tester) async {
+        'the "+X", saved with the page', (tester) async {
       final s = studioServer();
       seedBreakfastCombo(s.db);
       final h = await pumpStudio(tester, seeded: s);
       expect(studioText(h.t('combos.meal.none')), findsOneWidget);
-      // Nothing changed: the button reads "Turn off" and is disabled.
-      final off = tester.widget<DashButton>(
-        inSection(
-          h.t('combos.meal.title'),
-          find.widgetWithText(DashButton, h.t('combos.meal.turnOff')),
-        ),
-      );
-      expect(off.onPressed, isNull);
       await openCombo(h);
       await h.tap(option('Breakfast Combo'));
       expect(
@@ -127,20 +119,14 @@ void main() {
         findsOneWidget,
       );
       await h.shot('studio/meal-picked');
-      await h.tap(studioText(h.t('combos.meal.apply')));
+      expect(h.server.callsTo(mealT), isEmpty);
+      await tapSave(h);
       expect(lastBody(h, 'PUT', mealT), {
         'combo_id': comboId('breakfast'),
         'slot_id': slotId('breakfast', 'drink'),
       });
-      await h.expectToast(h.t('combos.meal.saved'));
-      expect(
-        h.server
-            .callsTo(itemT, method: 'GET')
-            .where((c) => c.path == '/menu-items/$_latte'),
-        hasLength(2),
-      );
-      // Saved: no Discard; the button is disabled again.
-      expect(studioText(h.t('combos.discard')), findsNothing);
+      await h.expectToast(h.t('common.savedChanges'));
+      expect(saveBar, findsNothing);
     });
 
     testWidgets('MENU-STUDIO-094 a combo with no slot for this item', (
@@ -160,13 +146,9 @@ void main() {
         studioText(h.t('errors.codes.MEAL_TARGET_INVALID')),
         findsOneWidget,
       );
-      final apply = tester.widget<DashButton>(
-        inSection(
-          h.t('combos.meal.title'),
-          find.widgetWithText(DashButton, h.t('combos.meal.apply')),
-        ),
-      );
-      expect(apply.onPressed, isNull);
+      await tapSave(h);
+      expect(h.server.callsTo(mealT), isEmpty);
+      await h.flushTimers();
     });
 
     testWidgets('MENU-STUDIO-094 "Loading…" while the combo loads', (
@@ -184,28 +166,7 @@ void main() {
       expect(studioText('Hot drink'), findsOneWidget);
     });
 
-    testWidgets('MENU-STUDIO-093/097 changing the combo clears the slot; '
-        'Discard restores the saved target', (tester) async {
-      final s = studioServer();
-      seedBreakfastCombo(s.db);
-      seedBreakfastCombo(s.db, key: 'brunch', name: 'Brunch Combo');
-      s.db[MenuTables.menuItems].update(_latte, {
-        'meal': {
-          'combo_id': comboId('breakfast'),
-          'slot_id': slotId('breakfast', 'drink'),
-        },
-      });
-      final h = await pumpStudio(tester, seeded: s);
-      expect(studioText('Breakfast Combo'), findsOneWidget);
-      await openCombo(h);
-      await h.tap(option('Brunch Combo'));
-      expect(studioText(h.t('combos.discard')), findsOneWidget);
-      await h.tap(studioText(h.t('combos.discard')));
-      expect(studioText('Breakfast Combo'), findsOneWidget);
-      expect(studioText(h.t('combos.discard')), findsNothing);
-    });
-
-    testWidgets('MENU-STUDIO-096 Turn off sends nulls', (tester) async {
+    testWidgets('MENU-STUDIO-096 no combo any more: nulls', (tester) async {
       final s = studioServer();
       seedBreakfastCombo(s.db);
       s.db[MenuTables.menuItems].update(_latte, {
@@ -217,9 +178,9 @@ void main() {
       final h = await pumpStudio(tester, seeded: s);
       await openCombo(h);
       await h.tap(option(h.t('combos.meal.none')));
-      await h.tap(studioText(h.t('combos.meal.turnOff')));
+      await tapSave(h);
       expect(lastBody(h, 'PUT', mealT), {'combo_id': null, 'slot_id': null});
-      await h.expectToast(h.t('combos.meal.cleared'));
+      await h.expectToast(h.t('common.savedChanges'));
       expect(s.db[MenuTables.menuItems].find(_latte)!['meal'], isNull);
     });
 
@@ -235,11 +196,13 @@ void main() {
       final h = await pumpStudio(tester, seeded: s);
       await openCombo(h);
       await h.tap(option('Breakfast Combo'));
-      await h.tap(studioText(h.t('combos.meal.apply')));
-      await h.expectToast(h.refusalWords(refusal));
+      await tapSave(h);
+      expect(find.textContaining(h.refusalWords(refusal)), findsWidgets);
+      expect(saveBar, findsOneWidget);
+      await h.flushTimers();
     });
 
-    testWidgets('MENU-STUDIO-098 refusal (manager): disabled, no buttons', (
+    testWidgets('MENU-STUDIO-098 somebody who may not edit: disabled', (
       tester,
     ) async {
       final s = studioServer(persona: Persona.manager);
@@ -252,8 +215,6 @@ void main() {
         ).first,
       );
       expect(trigger.enabled, isFalse);
-      expect(studioText(h.t('combos.meal.turnOff')), findsNothing);
-      expect(studioText(h.t('combos.meal.apply')), findsNothing);
     });
   });
 

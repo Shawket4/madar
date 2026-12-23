@@ -8,10 +8,8 @@ import 'package:dashboard_api/dashboard_api.dart' show DealRule;
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_catalog_offers/dashboard_catalog_offers.dart';
 import 'package:dashboard_catalog_offers/src/area_seed.dart';
-import 'package:dashboard_catalog_offers/src/deals/deal_dialog.dart';
-import 'package:dashboard_catalog_offers/src/deals/deals_page.dart';
-import 'package:dashboard_catalog_offers/src/mock/deals_mock.dart';
-import 'package:dashboard_catalog_offers/src/mock/shared_mocks.dart';
+import 'package:dashboard_catalog_offers/src/deals/deal_page.dart';
+import 'package:dashboard_catalog_offers/src/deals/deals_tab.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
@@ -20,7 +18,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 export 'package:dashboard_core/testing.dart' show DashHarness, DashSize;
 
-const String dealsPath = '/menu/deals';
+const String dealsPath = '/offers?tab=deals';
 const String listRoute = '/deals';
 const String itemRoute = '/deals/{id}';
 const String branchRoute = '/deals/{id}/branches/{branchId}';
@@ -39,28 +37,11 @@ const List<String> seededNames = [
 
 /// The area seed, the shared menu reads and this unit's handlers.
 void registerDealsArea(MockServer server, MockDb db) {
-  OffersSeed.loadInto(db);
-  registerOffersSharedMocks(server, db);
-  registerDealsMocks(server, db);
+  registerCatalogOffersMocks(server, db);
 }
 
-/// The offers area with only `/menu/deals` (the real route entry) and its
-/// handlers, so these tests stand on their own while the area's other units
-/// are built beside them.
-final DashArea dealsArea = DashArea(
-  key: 'catalog_offers',
-  routes: [
-    for (final r in catalogOffersRoutes)
-      if (r.path == dealsPath) r,
-  ],
-  registerMocks: registerDealsArea,
-  i18nSupplements: const [
-    'packages/dashboard_catalog_offers/assets/i18n/en.json',
-    'packages/dashboard_catalog_offers/assets/i18n/ar.json',
-    'packages/dashboard_catalog_offers/assets/i18n/deals.en.json',
-    'packages/dashboard_catalog_offers/assets/i18n/deals.ar.json',
-  ],
-);
+/// The area as the shell mounts it.
+final DashArea dealsArea = catalogOffersArea;
 
 /// A seeded server ([persona] signs in); edit [db] before pumping.
 ({MockServer server, MockDb db}) dealsServer({
@@ -131,10 +112,10 @@ Future<DashHarness> pumpDeals(
 );
 
 /// The page.
-Finder get page => find.byType(DealsPage);
+Finder get page => find.byType(DealsTab);
 
 /// The open dialog (or full-screen sheet).
-Finder get dialog => find.byType(DealDialog);
+Finder get dialog => find.byType(DealPage);
 
 /// [matching] inside the page.
 Finder inPage(Finder matching) => find.descendant(of: page, matching: matching);
@@ -177,6 +158,22 @@ Finder switchOf(String label) => inDialog(
 /// The confirm dialog.
 Finder get confirm => find.byType(DashConfirmDialog);
 
+/// Scrolls [f] to the middle of the page, clear of the save bar.
+Future<void> bring(DashHarness h, Finder f) async {
+  await Scrollable.ensureVisible(h.tester.element(f), alignment: 0.5);
+  await h.tester.pump();
+}
+
+/// Whether the deal is offered at [branch] (its switch on the page).
+bool soldAt(WidgetTester tester, String branch) =>
+    tester.widget<DashSwitch>(switchOf(branch)).value;
+
+/// Taps the page's switch called [label].
+Future<void> flip(DashHarness h, String label) async {
+  await bring(h, switchOf(label));
+  await h.tap(switchOf(label));
+}
+
 /// Types [text] into the dialog's field a screen reader calls [label].
 Future<void> typeInto(
   DashHarness h,
@@ -185,7 +182,7 @@ Future<void> typeInto(
   int index = 0,
 }) async {
   final field = labelled(label).at(index);
-  await h.tester.ensureVisible(field);
+  await bring(h, field);
   await h.enterText(field, text);
 }
 
@@ -202,7 +199,7 @@ Future<void> choose(
   String? search,
 }) async {
   final trigger = labelledSelect(label).at(index);
-  await h.tester.ensureVisible(trigger);
+  await bring(h, trigger);
   await h.tap(trigger);
   if (search != null) {
     await h.enterText(
@@ -216,8 +213,7 @@ Future<void> choose(
 /// Taps [text] inside the dialog (scrolled into view first).
 Future<void> tapInDialog(DashHarness h, String text) async {
   final f = inDialog(find.text(text)).first;
-  await h.tester.ensureVisible(f);
-  await h.tester.pump();
+  await bring(h, f);
   await h.tap(f);
 }
 

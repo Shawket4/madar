@@ -1,6 +1,6 @@
 // The rules the web runs in the browser (`util.ts` discountSchema and its
 // `discount-schema.test.ts`, `tax-rate.ts`, the table's global filter), and
-// this unit's i18n supplement.
+// this area's i18n supplement.
 import 'dart:convert';
 import 'dart:io';
 
@@ -110,24 +110,10 @@ void main() {
     expect(discountExportValue(_d('B', 'fixed', 5000, 5000)), 50);
   });
 
-  test('OFFR-DSC-041 the search: name, type code, legacy value; trimmed '
-      '(W1); never the Arabic name', () {
-    final d = _d('Corporate: Vodafone', 'percentage', 0.125, 13);
-    expect(discountMatches(d, ''), isTrue);
-    expect(discountMatches(d, 'VODA'), isTrue);
-    expect(discountMatches(d, 'PERCENT'), isTrue);
-    expect(discountMatches(d, '13'), isTrue);
-    expect(discountMatches(d, '12.5'), isFalse);
-    expect(discountMatches(d, ' vodafone'), isTrue);
-    expect(discountMatches(d, ' vodafone '), isTrue);
-    expect(discountMatches(d, '   '), isTrue);
-    expect(discountMatches(d, 'خصم'), isFalse);
-  });
-
   test('the supplement words exist in English and Arabic', () {
     Map<String, Object?> read(String lang) =>
         (json.decode(
-                  File('assets/i18n/discounts.$lang.json').readAsStringSync(),
+                  File('assets/i18n/$lang.json').readAsStringSync(),
                 )
                 as Map)
             .cast<String, Object?>();

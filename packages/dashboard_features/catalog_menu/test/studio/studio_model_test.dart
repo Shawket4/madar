@@ -406,6 +406,7 @@ void main() {
       final j = itemPayload(
         const ItemDraft(name: 'Latte'),
         imageRemoved: true,
+        descriptionArRead: true,
       ).toJson();
       expect(j, {
         'name': 'Latte',
@@ -420,6 +421,7 @@ void main() {
         itemPayload(
           const ItemDraft(name: 'L', categoryId: 'c'),
           imageRemoved: false,
+          descriptionArRead: true,
         ).toJson().containsKey('image_url'),
         isFalse,
       );

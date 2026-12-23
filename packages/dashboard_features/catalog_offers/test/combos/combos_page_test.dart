@@ -6,9 +6,8 @@
 // and the inactive "Ramadan Suhoor Box".
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_catalog_offers/src/area_seed.dart';
-import 'package:dashboard_catalog_offers/src/combos/combos_page.dart';
+import 'package:dashboard_catalog_offers/src/combos/combos_tab.dart';
 import 'package:dashboard_core/dashboard_core.dart';
-import 'package:dashboard_core/shell.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter/rendering.dart';
@@ -16,6 +15,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../offers/support.dart' show rowAct, rowMenu;
 import 'support.dart';
 
 const _brunch = 'Brunch for Two';
@@ -44,101 +44,12 @@ Map<String, List<String>> lastQuery(DashHarness h) =>
 
 void main() {
   group('the page', () {
-    testWidgets('OFFR-CMB-001 the sidebar leaf "Combos" opens the list in '
-        'the shell', (tester) async {
-      final h = await pumpCombos(tester, path: '/menu/deals');
-      final leaf = find.descendant(
-        of: find.byType(DashSidebar),
-        matching: find.text('Combos'),
-      );
-      await h.tap(leaf);
-      expect(h.location.path, combosPath);
-      expect(find.byType(CombosPage), findsOneWidget);
-      expect(find.byType(DashSidebar), findsOneWidget);
-      expect(shownNames(tester), _all);
-    });
-
-    testWidgets('OFFR-CMB-002 without menu.items.read: the Restricted state '
-        'and no request at all', (tester) async {
-      final s = serverWithCaps(['menu.combos.edit', 'org.settings.read']);
-      final h = await pumpCombos(tester, seeded: s);
-      expect(pageText('Combos'), findsOneWidget);
-      expect(pageText('Not available on this account'), findsOneWidget);
-      expect(
-        pageText(
-          "Your account can't see the menu. The owner can give you access.",
-        ),
-        findsOneWidget,
-      );
-      expect(searchBox(), findsNothing);
-      expect(
-        inPage(find.byWidgetPredicate((w) => w is DashDataTable)),
-        findsNothing,
-      );
-      expect(pageButton('New combo'), findsNothing);
-      expect(callsTo(h, combosApi), isEmpty);
-      expect(callsTo(h, categoriesApi), isEmpty);
-    });
-
-    testWidgets('OFFR-CMB-003 header: the title and the description', (
-      tester,
-    ) async {
-      await pumpCombos(tester);
-      expect(
-        find.descendant(
-          of: find.byType(DashPageHeader),
-          matching: find.text('Combos'),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        pageText(
-          'Meal deals and fixed bundles: a set price for items picked from '
-          'slots. Each item keeps its own recipe, station and stock.',
-        ),
-        findsOneWidget,
-      );
-    });
-
-    testWidgets('OFFR-CMB-004 "Channels and margin" goes to the combo '
-        'settings; shown for org.settings.read or menu.combos.edit', (
-      tester,
-    ) async {
-      final h = await pumpCombos(tester);
-      final link = pageButton('Channels and margin');
-      expect(link, findsOneWidget);
-      expect(tester.widget<DashButton>(link).trailingIcon, 'arrow-right');
-      expect(tester.widget<DashButton>(link).variant, DashButtonVariant.ghost);
-      h.allowUnmatched = true; // /settings/combos is the setup area's
-      await h.tap(link);
-      expect(h.location.path, '/settings/combos');
-    });
-
-    testWidgets('OFFR-CMB-004 the link per right', (tester) async {
-      Future<bool> shows(List<String> caps) async {
-        await pumpCombos(tester, seeded: serverWithCaps(caps));
-        return pageButton('Channels and margin').evaluate().isNotEmpty;
-      }
-
-      expect(await shows(['menu.items.read']), isFalse);
-      expect(await shows(['menu.items.read', 'org.settings.read']), isTrue);
-      expect(await shows(['menu.items.read', 'menu.combos.edit']), isTrue);
-    });
-
-    testWidgets('OFFR-CMB-004 the arrow points the reading way in Arabic', (
-      tester,
-    ) async {
-      await pumpCombos(tester, locale: 'ar');
-      final link = pageButton('القنوات والهامش');
-      expect(tester.widget<DashButton>(link).trailingIcon, 'arrow-left');
-    });
-
     testWidgets('OFFR-CMB-005 "New combo" opens the editor at '
-        '/menu/combos/new', (tester) async {
+        '/offers/combos/new', (tester) async {
       final h = await pumpCombos(tester);
       h.allowUnmatched = true; // the editor is its own unit
       await h.tap(pageButton('New combo'));
-      expect(h.location.path, '/menu/combos/new');
+      expect(h.location.path, '/offers/combos/new');
     });
 
     testWidgets('OFFR-CMB-005 / -023 with menu.items.read only: no New '
@@ -167,7 +78,7 @@ void main() {
       final box = searchBox();
       expect(tester.widget<DashSearchInput>(box).placeholder, 'Search combos');
       expect(find.bySemanticsLabel('Search combos'), findsWidgets);
-      expect(tester.getSize(box).width, CombosMetrics.search);
+      expect(tester.getSize(box).width, DashMetrics.searchWidth);
       final before = callsTo(h, combosApi).length;
       await h.enterText(box, 'cookie');
       expect(callsTo(h, combosApi), hasLength(before), reason: 'debounced');
@@ -241,26 +152,19 @@ void main() {
       expect(shownNames(tester), _all);
     });
 
-    testWidgets('OFFR-CMB-008 Status: both (default), Active, Inactive', (
+    testWidgets('OFFR-CMB-008 Status: All (default), Active, Inactive', (
       tester,
     ) async {
       final h = await pumpCombos(tester);
-      expect(
-        find.bySemanticsLabel('Status: Active and inactive'),
-        findsWidgets,
-      );
       expect(lastQuery(h).containsKey('is_active'), isFalse);
-      await h.tap(filterSelect('Status'));
-      await h.tap(option('Active'));
+      await h.tap(status('Active'));
       expect(lastQuery(h)['is_active'], ['true']);
       expect(shownNames(tester), [_brunch, _cookie, _iced, _kids, _morning]);
-      await h.tap(filterSelect('Status'));
-      await h.tap(option('Inactive'));
+      await h.tap(status('Inactive'));
       expect(lastQuery(h)['is_active'], ['false']);
       expect(shownNames(tester), [_suhoor]);
       final asked = callsTo(h, combosApi).length;
-      await h.tap(filterSelect('Status'));
-      await h.tap(option('Active and inactive'));
+      await h.tap(status('All'));
       expect(callsTo(h, combosApi), hasLength(asked), reason: 'from cache');
       expect(shownNames(tester), _all);
     });
@@ -276,8 +180,7 @@ void main() {
       }
 
       await toPage2();
-      await h.tap(filterSelect('Status'));
-      await h.tap(option('Active'));
+      await h.tap(status('Active'));
       expect(lastQuery(h)['page'], ['1']);
       expect(lastQuery(h)['is_active'], ['true']);
 
@@ -399,7 +302,7 @@ void main() {
       );
       h.allowUnmatched = true;
       await h.tap(rowOf(_iced));
-      expect(h.location.path, '/menu/combos/${comboId('iced-afternoon')}');
+      expect(h.location.path, '/offers/combos/${comboId('iced-afternoon')}');
     });
 
     testWidgets('OFFR-CMB-017 Enter on a focused row opens it', (tester) async {
@@ -415,21 +318,21 @@ void main() {
       await tester.pump();
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await h.settle();
-      expect(h.location.path, '/menu/combos/${comboId('coffee-cookie')}');
+      expect(h.location.path, '/offers/combos/${comboId('coffee-cookie')}');
     });
 
-    testWidgets('OFFR-CMB-018 the pencil opens that combo', (tester) async {
+    testWidgets('OFFR-CMB-018 the menu\'s Open opens that combo', (tester) async {
       final h = await pumpCombos(tester);
       h.allowUnmatched = true;
-      await h.tap(rowButton(_kids, 'Edit'));
-      expect(h.location.path, '/menu/combos/${comboId('kids-cocoa')}');
+      await rowAct(h, _kids, 'Open');
+      expect(h.location.path, '/offers/combos/${comboId('kids-cocoa')}');
     });
 
     testWidgets('OFFR-CMB-019 Delete asks first: the name, the words, a red '
         'Delete', (tester) async {
       final h = await pumpCombos(tester);
-      expect(inPage(find.bySemanticsLabel('Delete')), findsNWidgets(6));
-      await h.tap(rowButton(_iced, 'Delete'));
+      expect(inPage(find.byType(DashRowMenu)), findsNWidgets(6));
+      await rowAct(h, _iced, 'Delete');
       final dialog = find.byType(DashConfirmDialog);
       expect(dialog, findsOneWidget);
       final d = tester.widget<DashConfirmDialog>(dialog);
@@ -437,7 +340,8 @@ void main() {
       expect(
         d.description,
         'It leaves the menu at every branch and on every channel. Past '
-        'orders keep their lines and still show in the Bundles report.',
+        'orders keep their lines and still show in the '
+        'Combos and deals report.',
       );
       expect(d.confirmLabel, 'Delete');
       expect(d.destructive, isTrue);
@@ -461,7 +365,7 @@ void main() {
       tester,
     ) async {
       final h = await pumpCombos(tester, locale: 'ar');
-      await h.tap(rowButton(_iced, 'حذف'));
+      await rowAct(h, 'عصرية مثلجة', 'حذف');
       expect(
         tester.widget<DashConfirmDialog>(find.byType(DashConfirmDialog)).title,
         'حذف عصرية مثلجة؟',
@@ -473,14 +377,14 @@ void main() {
       'OFFR-CMB-020 / OFFR-ALL-014 Cancel, Escape and a click outside do nothing',
       (tester) async {
         final h = await pumpCombos(tester);
-        await h.tap(rowButton(_iced, 'Delete'));
+        await rowAct(h, _iced, 'Delete');
         await h.tapText('Cancel');
         expect(find.byType(DashConfirmDialog), findsNothing);
-        await h.tap(rowButton(_iced, 'Delete'));
+        await rowAct(h, _iced, 'Delete');
         await tester.sendKeyEvent(LogicalKeyboardKey.escape);
         await h.settle();
         expect(find.byType(DashConfirmDialog), findsNothing);
-        await h.tap(rowButton(_iced, 'Delete'));
+        await rowAct(h, _iced, 'Delete');
         await tester.tapAt(const Offset(4, 4));
         await h.settle();
         expect(find.byType(DashConfirmDialog), findsNothing);
@@ -495,7 +399,7 @@ void main() {
       final h = await pumpCombos(tester);
       final lists = callsTo(h, combosApi).length;
       final cats = callsTo(h, categoriesApi).length;
-      await h.tap(rowButton(_iced, 'Delete'));
+      await rowAct(h, _iced, 'Delete');
       await h.tap(
         find.descendant(
           of: find.byType(DashConfirmDialog),
@@ -519,7 +423,7 @@ void main() {
         'menu.combos.edit',
       ]);
       final h = await pumpCombos(tester, seeded: s);
-      await h.tap(rowButton(_iced, 'Delete'));
+      await rowAct(h, _iced, 'Delete');
       await h.tap(
         find.descendant(
           of: find.byType(DashConfirmDialog),
@@ -543,7 +447,7 @@ void main() {
       );
       s.server.fail('DELETE', deleteApi, failure);
       final h = await pumpCombos(tester, seeded: s);
-      await h.tap(rowButton(_iced, 'Delete'));
+      await rowAct(h, _iced, 'Delete');
       await h.tap(
         find.descendant(
           of: find.byType(DashConfirmDialog),
@@ -577,8 +481,7 @@ void main() {
         final h = await pumpCombos(tester, seeded: s);
         expect(dashPagerPage(tester), 'Page 1 of 2');
         expect(shownNames(tester), hasLength(25));
-        await h.tap(filterSelect('Status'));
-        await h.tap(option('Active'));
+        await h.tap(status('Active'));
         expect(dashPagerPage(tester), 'Page 1 of 2');
         await h.tap(inPage(find.bySemanticsLabel('Next')));
         expect(lastQuery(h), {
@@ -628,7 +531,7 @@ void main() {
       await h.tap(
         find.descendant(of: find.byType(DashEmptyState), matching: buttons),
       );
-      expect(h.location.path, '/menu/combos/new');
+      expect(h.location.path, '/offers/combos/new');
     });
 
     testWidgets('OFFR-CMB-025 no combos and no right to add one: no button', (
@@ -737,26 +640,6 @@ void main() {
     );
 
     testWidgets(
-      'OFFR-CMB-029 / OFFR-ALL-010 Columns: Category, Price, Slots, Margin and '
-      'Status can be hidden, Combo cannot',
-      (tester) async {
-        final h = await pumpCombos(tester);
-        await h.tap(pageButton('Columns'));
-        final menu = tester.widget<DashMenu>(inPage(find.byType(DashMenu)));
-        expect(
-          [for (final i in menu.items) i.label],
-          ['Category', 'Price', 'Slots', 'Margin', 'Status'],
-        );
-        await h.tap(find.text('Category').last);
-        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-        await h.settle();
-        expect(inPage(find.text('CATEGORY')), findsNothing);
-        expect(inRow(_brunch, find.text('Breakfast')), findsNothing);
-        expect(inPage(find.text('COMBO')), findsOneWidget);
-      },
-    );
-
-    testWidgets(
       'OFFR-CMB-030 / OFFR-ALL-011 a phone: full-width search, each combo a '
       'card with its actions and label/value pairs; a tap opens it',
       (tester) async {
@@ -780,11 +663,10 @@ void main() {
             reason: label,
           );
         }
-        expect(rowButton(_brunch, 'Edit'), findsOneWidget);
-        expect(rowButton(_brunch, 'Delete'), findsOneWidget);
+        expect(rowMenu(_brunch), findsOneWidget);
         h.allowUnmatched = true;
         await h.tap(inRow(_brunch, find.text('Breakfast')));
-        expect(h.location.path, '/menu/combos/${comboId('brunch-for-two')}');
+        expect(h.location.path, '/offers/combos/${comboId('brunch-for-two')}');
       },
     );
 
@@ -792,7 +674,7 @@ void main() {
         'combos yet", nothing asked', (tester) async {
       final h = await pumpCombos(tester, persona: Persona.platform);
       expect(h.container.read(orgIdProvider), isNull);
-      expect(find.byType(CombosPage), findsOneWidget);
+      expect(find.byType(CombosTab), findsOneWidget);
       expect(pageText('No combos yet'), findsOneWidget);
       expect(callsTo(h, combosApi), isEmpty);
       expect(callsTo(h, categoriesApi), isEmpty);
@@ -828,9 +710,9 @@ void main() {
         'list in that scope', (tester) async {
       final h = await pumpCombos(
         tester,
-        path: '$combosPath?branchId=${SeedIds.zamalek}&preset=today',
+        path: '$combosPath&branchId=${SeedIds.zamalek}&preset=today',
       );
-      expect(find.byType(CombosPage), findsOneWidget);
+      expect(find.byType(CombosTab), findsOneWidget);
       expect(h.container.read(currentScopeProvider).branchId, SeedIds.zamalek);
       expect(shownNames(tester), _all);
     });
@@ -840,15 +722,14 @@ void main() {
       final h = await pumpCombos(tester);
       await h.enterText(searchBox(), 'cookie');
       await afterDebounce(h);
-      await h.tap(filterSelect('Status'));
-      await h.tap(option('Active'));
+      await h.tap(status('Active'));
       expect(shownNames(tester), [_cookie, _kids]);
       h.allowUnmatched = true;
       await h.tap(rowOf(_cookie));
       await h.go(combosPath);
       expect(shownNames(tester), [_cookie, _kids]);
       expect(tester.widget<DashSearchInput>(searchBox()).value, 'cookie');
-      expect(find.bySemanticsLabel('Status: Active'), findsWidgets);
+      expect(statusPicked(tester), 'Active');
     });
 
     testWidgets('OFFR-CMB-035 (divergence) opening a combo keeps the scope', (
@@ -856,11 +737,11 @@ void main() {
     ) async {
       final h = await pumpCombos(
         tester,
-        path: '$combosPath?branchId=${SeedIds.zamalek}',
+        path: '$combosPath&branchId=${SeedIds.zamalek}',
       );
       h.allowUnmatched = true;
       await h.tap(rowOf(_brunch));
-      expect(h.location.path, '/menu/combos/${comboId('brunch-for-two')}');
+      expect(h.location.path, '/offers/combos/${comboId('brunch-for-two')}');
       expect(h.container.read(currentScopeProvider).branchId, SeedIds.zamalek);
     });
 
@@ -873,7 +754,7 @@ void main() {
       final h = await pumpCombos(tester, seeded: s);
       await h.tap(inPage(find.bySemanticsLabel('Next')));
       expect(shownNames(tester), [_suhoor]);
-      await h.tap(rowButton(_suhoor, 'Delete'));
+      await rowAct(h, _suhoor, 'Delete');
       // Frame by frame through the delete, the refetch and the step back.
       await tester.tap(
         find.descendant(

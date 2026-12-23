@@ -36,7 +36,7 @@ void main() {
       final r = target().resolve(inStore);
       expect(r.effectivePrice, 13000);
       expect(r.priceExplicit, isFalse);
-      expect(r.priceFromBranch, isFalse);
+      expect(r.priceFrom, PriceFrom.catalog);
       expect(r.availEffective, isTrue);
       expect(r.hadOverride, isFalse);
       final b = target(
@@ -55,7 +55,7 @@ void main() {
       final r = t.resolve(outside);
       expect(r.effectivePrice, 14000);
       expect(r.priceExplicit, isFalse);
-      expect(r.priceFromBranch, isTrue);
+      expect(r.priceFrom, PriceFrom.branch);
       expect(r.availEffective, isFalse);
       expect(r.availExplicit, isFalse);
       expect(r.availInherited, isFalse);
@@ -242,7 +242,12 @@ void main() {
       pricingCellKey(inStore, 's1'): (price: '140', available: true),
       pricingCellKey(outside, 's1'): (price: '150', available: true),
     };
-    final out = collectPending([t], 'Spanish Latte', drafts);
+    final out = collectPending(
+      [t],
+      'Spanish Latte',
+      drafts,
+      [inStore, outside],
+    );
     expect(out.map((p) => p.key), ['s1|channel:outside']);
   });
 }

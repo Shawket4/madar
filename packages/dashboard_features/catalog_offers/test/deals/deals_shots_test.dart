@@ -4,6 +4,7 @@
 // phone-ar-light. Writes PNGs only with FDASH_SHOTS set.
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_catalog_offers/src/area_seed.dart';
+import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -115,23 +116,18 @@ void main() {
       await h.shot('deals/empty');
     });
 
-    testWidgets('restricted, $tag', (tester) async {
-      final s = serverWithCaps(['orders.read']);
-      final h = await pump(tester, s: s, persona: Persona.limited);
-      await h.shot('deals/restricted');
-    });
-
     testWidgets('read-only list, $tag', (tester) async {
       final h = await pump(tester, persona: Persona.manager);
       await h.shot('deals/read-only');
     });
 
     testWidgets('new dialog, $tag', (tester) async {
-      final h = await pump(tester, path: '$dealsPath?edit=new');
+      final h = await pump(tester, path: '/offers/deals/new');
       await shootScroll(h, 'new-dialog', of: dialog);
       await h.tap(
         find.descendant(of: dialog, matching: find.text(h.t('deals.create'))),
       );
+      await h.flushTimers();
       await shootScroll(h, 'new-dialog-errors', of: dialog);
     });
 
@@ -140,7 +136,7 @@ void main() {
     ) async {
       final h = await pump(
         tester,
-        path: '$dealsPath?edit=${dealId('coffee-cookie-free')}',
+        path: '/offers/deals/${dealId('coffee-cookie-free')}',
       );
       await shootScroll(h, 'edit-dialog', of: dialog);
     });
@@ -148,14 +144,14 @@ void main() {
     testWidgets('edit dialog with windows, read-only, $tag', (tester) async {
       final h = await pump(
         tester,
-        path: '$dealsPath?edit=${dealId('weekend-breakfast')}',
+        path: '/offers/deals/${dealId('weekend-breakfast')}',
         persona: Persona.manager,
       );
       await shootScroll(h, 'read-only-dialog', of: dialog);
     });
 
     testWidgets('item picker, $tag', (tester) async {
-      final h = await pump(tester, path: '$dealsPath?edit=new');
+      final h = await pump(tester, path: '/offers/deals/new');
       final trigger = labelledSelect(h.t('combos.choice.pickItem'));
       await h.tester.ensureVisible(trigger);
       await h.tap(trigger);
@@ -164,12 +160,8 @@ void main() {
 
     testWidgets('delete confirm, $tag', (tester) async {
       final h = await pump(tester);
-      await h.tap(
-        inRow(
-          'Juice trio for 270',
-          find.bySemanticsLabel(h.t('common.delete')),
-        ),
-      );
+      await h.tap(inPage(find.byType(DashRowMenu)).first);
+      await h.tap(find.text(h.t('common.delete')).last);
       await h.shot('deals/delete-confirm');
     });
 
@@ -187,9 +179,10 @@ void main() {
       );
       final h = await pump(
         tester,
-        path: '$dealsPath?edit=${dealId('iced-latte-half')}',
+        path: '/offers/deals/${dealId('iced-latte-half')}',
         s: s,
       );
+      await typeInto(h, h.t('deals.fields.name'), 'Half price');
       final save = find.descendant(
         of: dialog,
         matching: find.text(h.t('common.save')),

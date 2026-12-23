@@ -4,14 +4,16 @@
 /// problems (a 422 `CHOICE_INVALID` with `vars.problems` on a save, all of
 /// them on a preview), a stale `revision` is a 409 `CHOICE_CHANGED`.
 ///
-/// Seeded with one choice, "Milk" ([ChoicesBackend.milkId]), a list that
-/// replaces nothing. The checks here are a faithful subset: a name, at least
+/// The choices are the area's modifier groups read as documents (an item's own
+/// options from before choices are none of them), and a save writes the group
+/// back, so the Choices page, the editor and Pricing agree. The checks here are a faithful subset: a name, at least
 /// one named choice, unique names, the amount range, a replace category.
 library;
 
 import 'package:dashboard_api/mock.dart';
 
 import '../area_seed.dart';
+import 'groups_mock.dart' show GroupsSeed;
 
 const String _read = 'menu.items.read';
 const String _edit = 'menu.items.edit';
@@ -20,7 +22,8 @@ const String choiceInvalid = 'CHOICE_INVALID';
 const String choiceChanged = 'CHOICE_CHANGED';
 
 void registerChoicesMocks(MockServer server, MockDb db) {
-  final b = ChoicesBackend();
+  GroupsSeed.loadInto(db);
+  final b = ChoicesBackend(db);
   server
     ..on('GET', '/choice-templates', (req) {
       req.requireCap(_read);
@@ -29,7 +32,7 @@ void registerChoicesMocks(MockServer server, MockDb db) {
     ..on('GET', '/choices', (req) {
       req.requireCap(_read);
       return MockResponse.ok([
-        for (final d in b.docs.values)
+        for (final d in b.all())
           if (d['owner_item_id'] == null ||
               d['owner_item_id'] == req.q('item_id'))
             b.summary(d),
@@ -54,52 +57,168 @@ void registerChoicesMocks(MockServer server, MockDb db) {
     ..on('DELETE', '/choices/{id}', (req) {
       req.requireCap(_edit);
       b.get(req, req.param('id'));
-      b.docs.remove(req.param('id'));
+      b.remove(req.param('id'));
       return MockResponse.empty();
     });
 }
 
 class ChoicesBackend {
-  ChoicesBackend() {
-    docs[milkId] = {
-      'id': milkId,
+  ChoicesBackend(this.db);
+
+  final MockDb db;
+
+  /// The seeded Milk group's id: the Choices page's `?edit=` finds it.
+  static final String milkId = MenuSeedIds.group('milk');
+
+  /// What a save stored of a document that its group has no place for.
+  final Map<String, Map<String, Object?>> docs = {};
+
+  MockTable get _groups => db[MenuTables.groups];
+
+  /// Every shared choice, in the till's order.
+  List<Map<String, Object?>> all() => [
+    for (final g
+        in _groups.rows.toList()
+          ..sort((a, b) => (a['sort'] as int) - (b['sort'] as int)))
+      if (g['is_item_options'] != true) _docOf(g),
+  ];
+
+  void remove(String id) {
+    docs.remove(id);
+    _groups.delete(id);
+  }
+
+  Map<String, Object?> _docOf(MockRow g) {
+    final amount = g['amount'] as Map?;
+    final names = (g['name_translations'] as Map?) ?? const {};
+    final base = {
+      'id': g['id'],
       'revision': 'r1',
-      'name': 'Milk',
-      'name_ar': 'اللبن',
-      'kind': 'list',
-      'is_active': true,
-      'sort': 0,
-      'pick': {'min': 1, 'max': 1},
+      'name': g['name'],
+      if (names['ar'] != null) 'name_ar': names['ar'],
+      'kind': amount == null ? 'list' : 'amount',
+      'is_active': g['is_active'] ?? true,
+      'sort': g['sort'] ?? 0,
+      if (amount == null)
+        'pick': {
+          'min': g['min_selections'] ?? 0,
+          if (g['max_selections'] != null) 'max': g['max_selections'],
+        }
+      else
+        'amount': {
+          'min': amount['min'] ?? 0,
+          'max': amount['max'],
+          'step': amount['step'] ?? 1,
+          'start': amount['default'] ?? amount['min'] ?? 0,
+          if (amount['unit'] != null) 'unit': amount['unit'],
+        },
       'stock': {'effect': 'none'},
-      'options': [
-        for (final (i, n) in ['Full cream', 'Skimmed', 'Oat'].indexed)
-          {
-            'id': '00000000-0000-4000-8000-00000000010$i',
-            'name': n,
-            'price': i == 2 ? 1500 : 0,
-            'is_active': true,
-            'staff_default': false,
-            'recipe': <Object?>[],
-          },
+      'used_on': [
+        for (final l in db[MenuTables.groupLinks].rows)
+          if (l['group_id'] == g['id'])
+            {
+              'item_id': l['menu_item_id'],
+              'item_name': db[MenuTables.menuItems].find(
+                l['menu_item_id']! as String,
+              )?['name'],
+            },
       ],
-      'used_on': <Object?>[],
       'branches': <Object?>[],
       'prices': <Object?>[],
       'facts': {'sold': false, 'legacy_private': false},
+      ...?docs[g['id']],
+    };
+    return {
+      ...base,
+      'options': [
+        for (final o in (g['options'] as List).cast<Map<String, Object?>>())
+          {
+            'recipe': <Object?>[],
+            'staff_default': false,
+            ..._stored(base, o['id']),
+            'id': o['id'],
+            'name': o['name'],
+            if ((o['name_translations'] as Map?)?['ar'] != null)
+              'name_ar': (o['name_translations']! as Map)['ar'],
+            'price': o['price'] ?? 0,
+            'is_active': o['is_active'] ?? true,
+          },
+      ],
     };
   }
 
-  /// The seeded Milk group's id: the groups page's `?edit=` finds it.
-  static final String milkId = MenuSeedIds.group('milk');
+  static Map<String, Object?> _stored(Map<String, Object?> doc, Object? id) {
+    for (final o in (doc['options'] as List?) ?? const []) {
+      if ((o as Map)['id'] == id) return o.cast<String, Object?>();
+    }
+    return const {};
+  }
 
-  final Map<String, Map<String, Object?>> docs = {};
+  /// Writes [doc] into its group (a new one gets a group).
+  void _write(MockRequest req, Map<String, Object?> doc) {
+    final id = doc['id']! as String;
+    final pick = (doc['pick'] as Map?) ?? const {};
+    final row = _groups.find(id);
+    final old = {
+      for (final o
+          in ((row?['options'] as List?) ?? const [])
+              .cast<Map<String, Object?>>())
+        o['id']: o,
+    };
+    final values = <String, Object?>{
+      'name': doc['name'],
+      'name_translations': {
+        'en': doc['name'],
+        if (doc['name_ar'] != null) 'ar': doc['name_ar'],
+      },
+      'is_active': doc['is_active'] ?? true,
+      if (doc['kind'] != 'amount') ...{
+        'min_selections': pick['min'] ?? 0,
+        'max_selections': pick['max'],
+        'is_required': ((pick['min'] as num?) ?? 0) >= 1,
+      },
+      'options': [
+        for (final (i, o) in ((doc['options'] as List?) ?? const []).indexed)
+          <String, Object?>{
+            'recipe': <Object?>[],
+            'cost_incomplete': false,
+            ...?old[(o as Map)['id']],
+            'id': o['id'],
+            'name': o['name'],
+            'name_translations': {
+              'en': o['name'],
+              if (o['name_ar'] != null) 'ar': o['name_ar'],
+            },
+            'price': o['price'] ?? 0,
+            'is_active': o['is_active'] ?? true,
+            'sort': i,
+          },
+      ],
+    };
+    if (row != null) {
+      row.addAll(values);
+      return;
+    }
+    _groups.insert({
+      'id': id,
+      'org_id': req.orgId,
+      'selection_type': pick['max'] == 1 ? 'single' : 'multi',
+      'min_selections': 0,
+      'max_selections': null,
+      'is_required': false,
+      'effect': 'adds',
+      'sort': _groups.rows.length,
+      ...values,
+    }, timestamps: false);
+  }
+
   int _revision = 1;
   int _next = 1;
 
   Map<String, Object?> get(MockRequest req, String id) {
-    final d = docs[id];
-    if (d == null) req.notFound();
-    return d;
+    final g = _groups.find(id);
+    if (g == null) req.notFound();
+    return _docOf(g);
   }
 
   Map<String, Object?> summary(Map<String, Object?> d) => {
@@ -314,6 +433,7 @@ class ChoicesBackend {
       'facts': {'sold': false, 'legacy_private': false},
     };
     docs[newId] = saved;
+    _write(req, saved);
     return saved;
   }
 }

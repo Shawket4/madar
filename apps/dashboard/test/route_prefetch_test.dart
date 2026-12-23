@@ -36,8 +36,9 @@ import 'package:madar_dashboard/boot/mock.dart' show mockLatency;
 final Map<String, String> samples = {
   '/customers/:customerId': '/customers/${MockSeed.customerId(0)}',
   '/menu/items/:itemId': '/menu/items/${MockSeed.menuItemId('latte')}',
-  '/menu/combos/:comboId':
-      '/menu/combos/${mockUuid('combo:morning-croissant')}',
+  '/offers/combos/:comboId':
+      '/offers/combos/${mockUuid('combo:morning-croissant')}',
+  '/offers/deals/:dealId': '/offers/deals/${mockUuid('deal:juice-trio')}',
 };
 
 /// Pages with nothing a prefetch can warm, and why. A page listed here that

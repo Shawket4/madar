@@ -25,13 +25,13 @@ const List<String> pricingChannels = [
 /// delivery channel (`branch_channel`).
 typedef PricingCol = ({String? channel});
 
-/// The editable columns, start to end: In-store, then the four channels.
-const List<PricingCol> pricingCols = [
-  (channel: null),
-  (channel: 'in_mall'),
-  (channel: 'outside'),
-  (channel: 'umbrella'),
-  (channel: 'pickup'),
+/// What can be set, start to end: at one branch, In-store and its channels;
+/// with All branches ([branchId] null) the channels only. In-store is then the
+/// menu's own price, and a channel's row is the organisation's: what it charges
+/// at every branch that sets nothing of its own.
+List<PricingCol> editableCols(String? branchId) => [
+  if (branchId != null) (channel: null),
+  for (final ch in pricingChannels) (channel: ch),
 ];
 
 /// The column header key (`menu.pricing.col_*`).
@@ -51,8 +51,8 @@ typedef RawOverride = ({int? price, bool? isAvailable});
 
 const RawOverride emptyRaw = (price: null, isAvailable: null);
 
-/// One priceable target (a size or an add-on) with its overrides at the
-/// scoped branch (`RowTarget`).
+/// One priceable target (a size or an add-on) with every row that says something
+/// about it (`RowTarget`).
 class PricingTarget {
   PricingTarget({
     required this.targetType,
@@ -61,6 +61,8 @@ class PricingTarget {
     int? inherited,
     required this.branch,
     required this.byChannel,
+    this.allBranches = const {},
+    this.isCombo = false,
     bool? branchAvailable,
   }) : inherited = inherited ?? catalogPrice,
        branchAvailable = branchAvailable ?? branch.isAvailable ?? true;
@@ -77,11 +79,19 @@ class PricingTarget {
   /// [catalogPrice].
   final int inherited;
 
-  /// The `branch`-scope override.
+  /// The branch's own row (nothing with All branches).
   final RawOverride branch;
 
-  /// Channel → its `branch_channel` override.
+  /// The rows this page edits per channel: the branch's, or with All branches
+  /// the organisation's.
   final Map<String, RawOverride> byChannel;
+
+  /// The organisation's row per channel, under a branch's (empty with All
+  /// branches).
+  final Map<String, RawOverride> allBranches;
+
+  /// A combo has one price on every channel: no box for a channel's.
+  final bool isCombo;
 
   /// Whether it sells at the branch: for a size, whether the ITEM does (any
   /// size off takes the item off, on the till and online); for an add-on,
@@ -92,11 +102,21 @@ class PricingTarget {
   /// item has it.
   bool get ownSwitch => targetType == 'modifier_option';
 
+  /// Whether [col] holds a price box.
+  bool hasPrice(PricingCol col) => !isCombo || col.channel == null;
+
   ResolvedCell resolve(PricingCol col) => resolveCell(
     col,
     inherited,
     branch,
-    col.channel == null ? emptyRaw : (byChannel[col.channel] ?? emptyRaw),
+    byChannel[col.channel] ?? emptyRaw,
+    // An item's channel switch for all branches is not something its menus
+    // read yet; an add-on's is.
+    all: switch (allBranches[col.channel]) {
+      final a? when ownSwitch => a,
+      final a? => (price: a.price, isAvailable: null),
+      null => emptyRaw,
+    },
     branchAvailable: branchAvailable,
   );
 }
@@ -130,12 +150,23 @@ int? unitPrice(List<PricedSize> sizes, String? label, [int? itemBranchPrice]) =>
       sizeLabel: label,
     );
 
+/// Where a price comes from when its own place sets none.
+enum PriceFrom {
+  branch('menu.pricing.branchPrice'),
+  all('menu.pricing.allBranchesPrice'),
+  catalog('menu.pricing.catalogPrice');
+
+  const PriceFrom(this.labelKey);
+
+  final String labelKey;
+}
+
 /// One editable cell resolved (`ResolvedCell`).
 class ResolvedCell {
   const ResolvedCell({
     required this.effectivePrice,
     required this.priceExplicit,
-    required this.priceFromBranch,
+    required this.priceFrom,
     required this.availEffective,
     required this.availExplicit,
     required this.hadOverride,
@@ -148,8 +179,8 @@ class ResolvedCell {
   /// This scope sets the price.
   final bool priceExplicit;
 
-  /// Inherited from the branch price (else from the catalog).
-  final bool priceFromBranch;
+  /// Whose price it follows with none here.
+  final PriceFrom priceFrom;
   final bool availEffective;
   final bool availExplicit;
 
@@ -162,36 +193,43 @@ class ResolvedCell {
   final bool availInherited;
 }
 
-/// `resolveCell` (CONTRACT §3, the org-wide `channel` scope treated as
-/// absent): In-store = branch → catalog; a channel = channel → branch →
-/// catalog, price and availability independently.
+/// `resolveCell`, in the server's order: branch and channel, then branch, then
+/// the channel at all branches ([all]), then the menu's own price; price and
+/// availability independently.
 ResolvedCell resolveCell(
   PricingCol col,
   int catalog,
   RawOverride branch,
   RawOverride channel, {
+  RawOverride all = emptyRaw,
   bool? branchAvailable,
 }) {
-  final branchSells = branchAvailable ?? branch.isAvailable ?? true;
   if (col.channel == null) {
     return ResolvedCell(
       effectivePrice: branch.price ?? catalog,
       priceExplicit: branch.price != null,
-      priceFromBranch: false,
+      priceFrom: PriceFrom.catalog,
       availEffective: branch.isAvailable ?? true,
       availExplicit: branch.isAvailable != null,
       hadOverride: branch.price != null || branch.isAvailable != null,
       availInherited: true,
     );
   }
+  final sells =
+      (branchAvailable ?? true) &&
+      (branch.isAvailable ?? all.isAvailable ?? true);
   return ResolvedCell(
-    effectivePrice: channel.price ?? branch.price ?? catalog,
+    effectivePrice: channel.price ?? branch.price ?? all.price ?? catalog,
     priceExplicit: channel.price != null,
-    priceFromBranch: branch.price != null,
-    availEffective: channel.isAvailable ?? branchSells,
+    priceFrom: branch.price != null
+        ? PriceFrom.branch
+        : all.price != null
+        ? PriceFrom.all
+        : PriceFrom.catalog,
+    availEffective: channel.isAvailable ?? sells,
     availExplicit: channel.isAvailable != null,
     hadOverride: channel.price != null || channel.isAvailable != null,
-    availInherited: branchSells,
+    availInherited: sells,
   );
 }
 
@@ -275,7 +313,9 @@ typedef CellPlan = ({bool put, PriceOverrideRequest body});
 /// itself (hidden here, or shown here though the branch hides it). PUT when a
 /// price or an availability is set; else DELETE when a row existed; else
 /// nothing.
-CellPlan? planCell(PendingCell cell, String branchId) {
+///
+/// [branchId] null = All branches: the organisation's `channel` row.
+CellPlan? planCell(PendingCell cell, String? branchId) {
   final inStore = cell.col.channel == null;
   final s = cell.draft.price.trim();
   int? price;
@@ -287,14 +327,18 @@ CellPlan? planCell(PendingCell cell, String branchId) {
   final shown = cell.draft.available;
   final available = shown == cell.resolved.availInherited ? null : shown;
   PriceOverrideRequest body(int? p, bool? a) => PriceOverrideRequest(
-    scope: inStore ? 'branch' : 'branch_channel',
+    scope: branchId == null
+        ? 'channel'
+        : inStore
+        ? 'branch'
+        : 'branch_channel',
     branchId: branchId,
     channel: cell.col.channel,
     targetType: cell.target.targetType,
     targetId: cell.target.targetId,
     price: p,
     isAvailable: a,
-    explicitNulls: const {'price', 'is_available', 'channel'},
+    explicitNulls: const {'price', 'is_available', 'channel', 'branch_id'},
   );
   if (price != null || available != null) {
     return (put: true, body: body(price, available));
@@ -303,22 +347,29 @@ CellPlan? planCell(PendingCell cell, String branchId) {
   return null;
 }
 
-/// The size targets of one item at [branchId], from its studio aggregate
-/// (`useItemSizeTargets`): every size by `sort`, inactive ones too
-/// (MENU-PRC-033).
+/// The size targets of one item at [branchId] (null = for all branches), from
+/// its studio aggregate (`useItemSizeTargets`): every size by `sort`, inactive
+/// ones too (MENU-PRC-033).
 List<(SizeOut, PricingTarget)> sizeTargets(
   StudioAggregate studio,
-  String branchId,
-) {
+  String? branchId, {
+  bool isCombo = false,
+}) {
   final sizes = [...studio.sizes]..sort((a, b) => a.sort - b.sort);
   final branch = studio.availability.branches
       .where((b) => b.branchId == branchId)
       .firstOrNull;
+  final org = studio.availability.channels;
   final branchBySize = {for (final r in branch?.sizes ?? []) r.sizeId: r};
-  final channelBySize = <String, Map<String, SizeOverrideOut>>{
-    for (final ch in branch?.channels ?? <ChannelOverrideOut>[])
+  Map<String, RawOverride> perChannel(
+    List<ChannelOverrideOut>? rows,
+    String sizeId,
+  ) => {
+    for (final ch in rows ?? const <ChannelOverrideOut>[])
       if (pricingChannels.contains(ch.channel))
-        ch.channel: {for (final r in ch.sizes) r.sizeId: r},
+        for (final r in ch.sizes)
+          if (r.sizeId == sizeId)
+            ch.channel: (price: r.price, isAvailable: r.isAvailable),
   };
   final sells = !sizes.any((s) => branchBySize[s.id]?.isAvailable == false);
   final priced = [
@@ -339,47 +390,57 @@ List<(SizeOut, PricingTarget)> sizeTargets(
             isAvailable: branchBySize[size.id]?.isAvailable,
           ),
           branchAvailable: sells,
-          byChannel: {
-            for (final ch in pricingChannels)
-              ch: (
-                price: channelBySize[ch]?[size.id]?.price,
-                isAvailable: channelBySize[ch]?[size.id]?.isAvailable,
-              ),
-          },
+          byChannel: perChannel(
+            branchId == null ? org : branch?.channels,
+            size.id,
+          ),
+          allBranches: branchId == null ? const {} : perChannel(org, size.id),
+          isCombo: isCombo,
         ),
       ),
   ];
 }
 
-/// One add-on's target from the branch and channel override reads.
-PricingTarget addonTarget(
-  AddonItem addon,
-  Map<String, BranchAddonOverride> branch,
-  Map<String, Map<String, ChannelAddonOverride>> byChannel,
-) => optionTarget(addon.id, addon.defaultPrice, branch, byChannel);
+/// Channel → add-on id → a row.
+typedef ChannelRows = Map<String, Map<String, RawOverride>>;
 
-/// The target of the option [id] at catalogue price [price] (the flat list's
-/// add-on rows and the By choice rows share it, so a cell writes the same
-/// override either way).
+/// What the organisation says for each add-on at every branch, by channel: its
+/// choices hold it (`prices`).
+ChannelRows allBranchesRows(Iterable<ChoiceDraft> choices) {
+  final out = {for (final ch in pricingChannels) ch: <String, RawOverride>{}};
+  for (final c in choices) {
+    for (final p in c.prices) {
+      if (p.branchId != null) continue;
+      out[p.channel]?[p.optionId] = (
+        price: p.price,
+        isAvailable: p.isAvailable,
+      );
+    }
+  }
+  return out;
+}
+
+/// The target of the add-on [id] at the menu price [price]: at a branch its
+/// [branch] row and its channel rows ([here]) over the organisation's
+/// ([everywhere]); with All branches ([branchId] null) the organisation's.
 PricingTarget optionTarget(
   String id,
-  int price,
-  Map<String, BranchAddonOverride> branch,
-  Map<String, Map<String, ChannelAddonOverride>> byChannel,
-) {
-  final b = branch[id];
+  int price, {
+  required String? branchId,
+  required Map<String, RawOverride> branch,
+  required ChannelRows here,
+  required ChannelRows everywhere,
+}) {
+  Map<String, RawOverride> of(ChannelRows rows) => {
+    for (final ch in pricingChannels) ch: ?rows[ch]?[id],
+  };
   return PricingTarget(
     targetType: 'modifier_option',
     targetId: id,
     catalogPrice: price,
-    branch: (price: b?.priceOverride, isAvailable: b?.isAvailable),
-    byChannel: {
-      for (final ch in pricingChannels)
-        ch: (
-          price: byChannel[ch]?[id]?.priceOverride,
-          isAvailable: byChannel[ch]?[id]?.isAvailable,
-        ),
-    },
+    branch: branchId == null ? emptyRaw : branch[id] ?? emptyRaw,
+    byChannel: of(branchId == null ? everywhere : here),
+    allBranches: branchId == null ? const {} : of(everywhere),
   );
 }
 
@@ -464,9 +525,10 @@ List<PendingCell> collectPending(
   Iterable<PricingTarget> targets,
   String label,
   Map<String, DraftCell> drafts,
+  List<PricingCol> cols,
 ) => [
   for (final t in targets)
-    for (final col in pricingCols)
+    for (final col in cols)
       if (drafts[pricingCellKey(col, t.targetId)] case final d?)
         if (isDirtyCell(d, t.resolve(col)))
           PendingCell(

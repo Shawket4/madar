@@ -70,3 +70,14 @@ void registerOffersSharedMocks(MockServer server, MockDb db) {
     return MockResponse.empty();
   });
 }
+
+/// Fills [table] from [rows] (on first read) unless the table already exists:
+/// another area may have seeded the same rows first, and two areas must never
+/// disagree about one record.
+void seedTableIfAbsent(
+  MockDb db,
+  String table,
+  Iterable<MockRow> Function() rows,
+) {
+  if (!db.hasTable(table)) db.lazyTable(table, rows);
+}

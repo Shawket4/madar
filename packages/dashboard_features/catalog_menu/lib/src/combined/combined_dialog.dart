@@ -22,7 +22,8 @@ import '../shared/menu_bilingual_field.dart';
 import '../shared/menu_providers.dart';
 import '../shared/menu_queries.dart';
 import '../shared/menu_text.dart';
-import 'combined_page.dart' show CombinedDragHandle, CombinedPicture;
+import '../shared/sortable.dart';
+import 'combined_section.dart' show CombinedPicture;
 import 'combined_providers.dart';
 import 'combined_rule.dart';
 
@@ -46,9 +47,9 @@ Future<void> showCombinedDialog(
   required String orgId,
   required String? branchId,
   CombinedCategory? combined,
-}) => showDashDialog<void>(
+}) => DashDialog.show<void>(
   context,
-  width: DashMetrics.dialogWide,
+  size: DashDialogSize.lg,
   builder: (_) =>
       CombinedDialog(orgId: orgId, branchId: branchId, combined: combined),
 );
@@ -280,7 +281,6 @@ class CombinedDialog extends ConsumerWidget {
   static const Key previewKey = ValueKey('combined-preview');
   static const Key previewNameKey = ValueKey('combined-preview-name');
   static const Key previewEmptyKey = ValueKey('combined-preview-empty');
-  static const Key saveKey = ValueKey('combined-save');
 
   static Key memberKey(String id) => ValueKey('combined-member-$id');
   static Key memberAddKey(String id) => ValueKey('combined-member-add-$id');
@@ -355,296 +355,278 @@ class CombinedDialog extends ConsumerWidget {
     );
     final small = DashType.small.copyWith(color: c.textSecondary);
 
-    return DashSurface(
+    return DashDialog(
       title: t(editing ? 'menu.combined.editTitle' : 'menu.combined.newTitle'),
       description: t(
         branchId != null && !editing
             ? 'menu.combined.dialogDescBranch'
             : 'menu.combined.dialogDesc',
       ),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: Space.lg,
-        children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: Space.xs,
-            children: [
-              MenuBilingualField(
-                label: t('common.name'),
-                en: form.name,
-                ar: form.nameAr,
-                enError: !form.submitted || form.nameProblem == null
-                    ? null
-                    : form.nameProblem == 'menu.combined.nameTooLong'
-                    ? tooLong
-                    : t(form.nameProblem!),
-                onEnChanged: ctl.setName,
-                onArChanged: ctl.setNameAr,
-                onSubmit: save,
-              ),
-              if (form.submitted && form.nameArTooLong)
-                Text(tooLong, style: small.copyWith(color: c.danger)),
-            ],
-          ),
+      actions: DashDialogActions(onSave: save, busy: form.busy),
+      children: [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: Space.xs,
+          children: [
+            MenuBilingualField(
+              label: t('common.name'),
+              en: form.name,
+              ar: form.nameAr,
+              enError: !form.submitted || form.nameProblem == null
+                  ? null
+                  : form.nameProblem == 'menu.combined.nameTooLong'
+                  ? tooLong
+                  : t(form.nameProblem!),
+              onEnChanged: ctl.setName,
+              onArChanged: ctl.setNameAr,
+              onSubmit: save,
+            ),
+            if (form.submitted && form.nameArTooLong)
+              Text(tooLong, style: small.copyWith(color: c.danger)),
+          ],
+        ),
 
-          // ── the categories in it ─────────────────────────────────────
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: Space.sm,
-            children: [
-              Text(
-                t('menu.combined.members'),
-                style: DashType.bodyMedium.copyWith(color: c.textPrimary),
+        // ── the categories in it ─────────────────────────────────────
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: Space.sm,
+          children: [
+            Text(
+              t('menu.combined.members'),
+              style: DashType.bodyMedium.copyWith(color: c.textPrimary),
+            ),
+            Text(t('menu.combined.membersHint'), style: small),
+            if (form.memberIds.isNotEmpty)
+              ReorderableListView(
+                key: membersKey,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                buildDefaultDragHandles: false,
+                proxyDecorator: (child, _, _) => Material(
+                  type: MaterialType.transparency,
+                  child: Opacity(opacity: 0.7, child: child),
+                ),
+                onReorderItem: ctl.moveMember,
+                children: [
+                  for (final (i, id) in form.memberIds.indexed)
+                    Padding(
+                      key: memberKey(id),
+                      padding: const EdgeInsets.only(bottom: Space.xs),
+                      child: _MemberRow(
+                        index: i,
+                        count: form.memberIds.length,
+                        category: byId[id],
+                        label: byId[id] == null
+                            ? t('menu.combined.unknownCategory')
+                            : translatedName(
+                                byId[id]!.name,
+                                byId[id]!.nameTranslations,
+                                lang,
+                              ),
+                        line: sectionOf[id] == null
+                            ? t('menu.combined.memberNothing')
+                            : itemCount(sectionOf[id]!.itemIds.length),
+                        onMove: ctl.moveMember,
+                        onRemove: () => ctl.removeMember(id),
+                        removeKey: memberRemoveKey(id),
+                      ),
+                    ),
+                ],
               ),
-              Text(t('menu.combined.membersHint'), style: small),
-              if (form.memberIds.isNotEmpty)
-                ReorderableListView(
-                  key: membersKey,
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  buildDefaultDragHandles: false,
-                  proxyDecorator: (child, _, _) => Material(
-                    type: MaterialType.transparency,
-                    child: Opacity(opacity: 0.7, child: child),
+            if (addable.isNotEmpty) ...[
+              Text(
+                t('menu.combined.addCategories'),
+                style: DashType.smallMedium.copyWith(color: c.textSecondary),
+              ),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: _addableHeight),
+                child: SingleChildScrollView(
+                  primary: false,
+                  child: Wrap(
+                    key: addableKey,
+                    spacing: Space.xs + DashMetrics.hair,
+                    runSpacing: Space.xs + DashMetrics.hair,
+                    children: [
+                      for (final x in addable)
+                        () {
+                          final label = translatedName(
+                            x.name,
+                            x.nameTranslations,
+                            lang,
+                          );
+                          return DashButton(
+                            key: memberAddKey(x.id),
+                            label: x.isActive
+                                ? label
+                                : t(
+                                    'menu.combined.memberOff',
+                                    args: {'name': label},
+                                  ),
+                            semanticLabel: t(
+                              'menu.combined.addNamed',
+                              args: {'name': label},
+                            ),
+                            icon: 'plus',
+                            variant: DashButtonVariant.outline,
+                            size: DashButtonSize.compact,
+                            onPressed: () => ctl.addMember(x.id),
+                          );
+                        }(),
+                    ],
                   ),
-                  onReorderItem: ctl.moveMember,
-                  children: [
-                    for (final (i, id) in form.memberIds.indexed)
-                      Padding(
-                        key: memberKey(id),
-                        padding: const EdgeInsets.only(bottom: Space.xs),
-                        child: _MemberRow(
-                          index: i,
-                          count: form.memberIds.length,
-                          category: byId[id],
-                          label: byId[id] == null
-                              ? t('menu.combined.unknownCategory')
-                              : translatedName(
-                                  byId[id]!.name,
-                                  byId[id]!.nameTranslations,
-                                  lang,
-                                ),
-                          line: sectionOf[id] == null
-                              ? t('menu.combined.memberNothing')
-                              : itemCount(sectionOf[id]!.itemIds.length),
-                          onMove: ctl.moveMember,
-                          onRemove: () => ctl.removeMember(id),
-                          removeKey: memberRemoveKey(id),
+                ),
+              ),
+            ] else if (categories.isEmpty)
+              Text(
+                t('menu.combined.noCategories'),
+                style: DashType.body.copyWith(color: c.textSecondary),
+              ),
+            if (form.submitted && form.needsCategory)
+              Text(
+                t('menu.combined.needsCategory'),
+                style: small.copyWith(color: c.danger),
+              ),
+          ],
+        ),
+
+        // ── the picture ──────────────────────────────────────────────
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: Space.sm,
+          children: [
+            Text(
+              t('menu.categoryImage.title'),
+              style: DashType.bodyMedium.copyWith(color: c.textPrimary),
+            ),
+            Row(
+              spacing: Space.md,
+              children: [
+                CombinedPicture(
+                  picture: preview?.picture,
+                  pickedKey: form.pictureKey,
+                  name: shownName,
+                  kinds: kinds,
+                  categories: categories,
+                  size: _tile,
+                  artSize: _tileArt,
+                  bordered: true,
+                ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: Space.xs / 2,
+                    children: [
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          key: pictureStateKey,
+                          t(
+                            form.pictureKey != null
+                                ? 'menu.categoryImage.chosen'
+                                : 'menu.combined.pictureAutomatic',
+                          ),
+                          style: DashType.body.copyWith(color: c.textPrimary),
                         ),
                       ),
-                  ],
+                      Text(t('menu.combined.pictureHint'), style: small),
+                    ],
+                  ),
                 ),
-              if (addable.isNotEmpty) ...[
-                Text(
-                  t('menu.combined.addCategories'),
-                  style: DashType.smallMedium.copyWith(color: c.textSecondary),
+              ],
+            ),
+            Wrap(
+              spacing: Space.sm,
+              runSpacing: Space.sm,
+              children: [
+                DashButton(
+                  key: pictureChooseKey,
+                  label: t('menu.categoryImage.choose'),
+                  icon: 'image',
+                  variant: DashButtonVariant.outline,
+                  size: DashButtonSize.compact,
+                  onPressed: ctl.togglePicking,
                 ),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxHeight: _addableHeight),
-                  child: SingleChildScrollView(
-                    primary: false,
-                    child: Wrap(
-                      key: addableKey,
-                      spacing: Space.xs + DashMetrics.hair,
-                      runSpacing: Space.xs + DashMetrics.hair,
-                      children: [
-                        for (final x in addable)
-                          () {
-                            final label = translatedName(
-                              x.name,
-                              x.nameTranslations,
-                              lang,
-                            );
-                            return DashButton(
-                              key: memberAddKey(x.id),
-                              label: x.isActive
-                                  ? label
-                                  : t(
-                                      'menu.combined.memberOff',
-                                      args: {'name': label},
-                                    ),
-                              semanticLabel: t(
-                                'menu.combined.addNamed',
-                                args: {'name': label},
-                              ),
-                              icon: 'plus',
-                              variant: DashButtonVariant.outline,
-                              size: DashButtonSize.compact,
-                              onPressed: () => ctl.addMember(x.id),
-                            );
-                          }(),
-                      ],
+                if (form.pictureKey != null)
+                  DashButton(
+                    key: pictureAutomaticKey,
+                    label: t('menu.categoryImage.automatic'),
+                    icon: 'rotate-ccw',
+                    variant: DashButtonVariant.ghost,
+                    size: DashButtonSize.compact,
+                    onPressed: () => ctl.setPicture(null),
+                  ),
+              ],
+            ),
+            if (form.picking)
+              CategoryImageLibrary(
+                query: form.query,
+                onQuery: ctl.search,
+                selectedKey: form.pictureKey,
+                busy: false,
+                onPick: (kind) => ctl.setPicture(kind.key),
+              ),
+          ],
+        ),
+
+        // ── what the till opens ──────────────────────────────────────
+        Semantics(
+          container: true,
+          label: t('menu.combined.previewTitle'),
+          child: Container(
+            key: previewKey,
+            padding: const EdgeInsets.all(Space.md),
+            decoration: BoxDecoration(
+              color: c.muted,
+              borderRadius: BorderRadius.circular(Radii.control),
+              border: Border.all(color: c.hairline),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: Space.sm,
+              children: [
+                ExcludeSemantics(
+                  child: Text(
+                    t('menu.combined.previewTitle'),
+                    style: DashType.smallMedium.copyWith(
+                      color: c.textSecondary,
                     ),
                   ),
                 ),
-              ] else if (categories.isEmpty)
-                Text(
-                  t('menu.combined.noCategories'),
-                  style: DashType.body.copyWith(color: c.textSecondary),
-                ),
-              if (form.submitted && form.needsCategory)
-                Text(
-                  t('menu.combined.needsCategory'),
-                  style: small.copyWith(color: c.danger),
-                ),
-            ],
-          ),
-
-          // ── the picture ──────────────────────────────────────────────
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: Space.sm,
-            children: [
-              Text(
-                t('menu.categoryImage.title'),
-                style: DashType.bodyMedium.copyWith(color: c.textPrimary),
-              ),
-              Row(
-                spacing: Space.md,
-                children: [
-                  CombinedPicture(
-                    picture: preview?.picture,
-                    pickedKey: form.pictureKey,
-                    name: shownName,
-                    kinds: kinds,
-                    categories: categories,
-                    size: _tile,
-                    artSize: _tileArt,
-                    bordered: true,
+                if (preview == null)
+                  Text(
+                    key: previewEmptyKey,
+                    t(
+                      form.memberIds.isEmpty
+                          ? 'menu.combined.previewPick'
+                          : 'menu.combined.previewNothing',
+                    ),
+                    style: DashType.body.copyWith(color: c.textSecondary),
+                  )
+                else ...[
+                  Text(
+                    key: previewNameKey,
+                    preview.name,
+                    style: DashType.bodyStrong.copyWith(color: c.textPrimary),
                   ),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      spacing: Space.xs / 2,
+                  for (final s in preview.sections)
+                    Row(
+                      key: previewSectionKey(s.categoryId),
+                      spacing: Space.md,
                       children: [
-                        Semantics(
-                          liveRegion: true,
-                          child: Text(
-                            key: pictureStateKey,
-                            t(
-                              form.pictureKey != null
-                                  ? 'menu.categoryImage.chosen'
-                                  : 'menu.combined.pictureAutomatic',
-                            ),
+                        Expanded(
+                          child: MadarClippedText(
+                            s.name,
+                            maxLines: 1,
                             style: DashType.body.copyWith(color: c.textPrimary),
                           ),
                         ),
-                        Text(t('menu.combined.pictureHint'), style: small),
+                        Text(itemCount(s.itemIds.length), style: small),
                       ],
                     ),
-                  ),
                 ],
-              ),
-              Wrap(
-                spacing: Space.sm,
-                runSpacing: Space.sm,
-                children: [
-                  DashButton(
-                    key: pictureChooseKey,
-                    label: t('menu.categoryImage.choose'),
-                    icon: 'image',
-                    variant: DashButtonVariant.outline,
-                    size: DashButtonSize.compact,
-                    onPressed: ctl.togglePicking,
-                  ),
-                  if (form.pictureKey != null)
-                    DashButton(
-                      key: pictureAutomaticKey,
-                      label: t('menu.categoryImage.automatic'),
-                      icon: 'rotate-ccw',
-                      variant: DashButtonVariant.ghost,
-                      size: DashButtonSize.compact,
-                      onPressed: () => ctl.setPicture(null),
-                    ),
-                ],
-              ),
-              if (form.picking)
-                CategoryImageLibrary(
-                  query: form.query,
-                  onQuery: ctl.search,
-                  selectedKey: form.pictureKey,
-                  busy: false,
-                  onPick: (kind) => ctl.setPicture(kind.key),
-                ),
-            ],
-          ),
-
-          // ── what the till opens ──────────────────────────────────────
-          Semantics(
-            container: true,
-            label: t('menu.combined.previewTitle'),
-            child: Container(
-              key: previewKey,
-              padding: const EdgeInsets.all(Space.md),
-              decoration: BoxDecoration(
-                color: c.muted,
-                borderRadius: BorderRadius.circular(Radii.control),
-                border: Border.all(color: c.hairline),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: Space.sm,
-                children: [
-                  ExcludeSemantics(
-                    child: Text(
-                      t('menu.combined.previewTitle'),
-                      style: DashType.smallMedium.copyWith(
-                        color: c.textSecondary,
-                      ),
-                    ),
-                  ),
-                  if (preview == null)
-                    Text(
-                      key: previewEmptyKey,
-                      t(
-                        form.memberIds.isEmpty
-                            ? 'menu.combined.previewPick'
-                            : 'menu.combined.previewNothing',
-                      ),
-                      style: DashType.body.copyWith(color: c.textSecondary),
-                    )
-                  else ...[
-                    Text(
-                      key: previewNameKey,
-                      preview.name,
-                      style: DashType.bodyStrong.copyWith(color: c.textPrimary),
-                    ),
-                    for (final s in preview.sections)
-                      Row(
-                        key: previewSectionKey(s.categoryId),
-                        spacing: Space.md,
-                        children: [
-                          Expanded(
-                            child: MadarClippedText(
-                              s.name,
-                              maxLines: 1,
-                              style: DashType.body.copyWith(
-                                color: c.textPrimary,
-                              ),
-                            ),
-                          ),
-                          Text(itemCount(s.itemIds.length), style: small),
-                        ],
-                      ),
-                  ],
-                ],
-              ),
+              ],
             ),
           ),
-        ],
-      ),
-      actions: [
-        DashButton(
-          label: t('common.cancel'),
-          variant: DashButtonVariant.outline,
-          onPressed: () => Navigator.of(context).maybePop(),
-        ),
-        DashButton(
-          key: saveKey,
-          label: t('common.save'),
-          loading: form.busy,
-          onPressed: save,
         ),
       ],
     );
@@ -690,7 +672,7 @@ class _MemberRow extends StatelessWidget {
       child: Row(
         spacing: Space.sm,
         children: [
-          CombinedDragHandle(index: index, name: label),
+          MenuDragHandle(index: index, name: label),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

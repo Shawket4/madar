@@ -67,11 +67,13 @@ final choiceTemplatesProvider = FutureProvider.autoDispose
 /// [itemId] = opened from that drink (its templates, a private choice).
 /// [isPrivate] makes a new choice private to that drink (`owner_item_id`);
 /// otherwise it is shared and starts used on that drink. [opening] tells two
-/// openings of the same choice apart.
+/// openings of the same choice apart. [addOption] opens an existing list with a
+/// new, empty add-on to fill in ("New add-on").
 typedef ChoiceEditorKey = ({
   String? choiceId,
   String? itemId,
   bool isPrivate,
+  bool addOption,
   int opening,
 });
 
@@ -235,6 +237,9 @@ class ChoiceEditorController extends Notifier<ChoiceEditorState> {
   /// choice (sweep T4). An edited document is another act.
   final AttemptKeys _keys = AttemptKeys();
 
+  /// The empty add-on this opening started with: typed into at once.
+  String? newOption;
+
   @override
   ChoiceEditorState build() {
     ref.listen<ChoicePreviewState>(choicePreviewProvider(key), (prev, next) {
@@ -275,7 +280,16 @@ class ChoiceEditorController extends Notifier<ChoiceEditorState> {
     try {
       final doc = await ref.read(apiProvider).menu.getChoice(id: id);
       if (!ref.mounted) return;
-      final d = ChoiceDraft.fromJson(doc.toJson().cast<String, Object?>());
+      final read = ChoiceDraft.fromJson(doc.toJson().cast<String, Object?>());
+      // The empty line is part of the start: leaving it untouched asks
+      // nothing.
+      final blank = key.addOption && read.kind == DraftKind.list
+          ? DraftOption.blank()
+          : null;
+      newOption = blank?.id;
+      final d = blank == null
+          ? read
+          : read.copyWith(options: [...read.options, blank]);
       state = ChoiceEditorState(
         loading: false,
         base: d,
@@ -429,9 +443,11 @@ ChoiceEditorKey newChoiceEditorKey({
   String? choiceId,
   String? itemId,
   bool isPrivate = false,
+  bool addOption = false,
 }) => (
   choiceId: choiceId,
   itemId: itemId,
   isPrivate: isPrivate,
+  addOption: addOption,
   opening: ++_openings,
 );
