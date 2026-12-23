@@ -40,7 +40,7 @@ Finder navText(String text) =>
     find.descendant(of: find.byType(DashSidebar), matching: find.text(text));
 
 /// The control a screen reader calls [label].
-Finder labelled(String label) => find.bySemanticsLabel(label);
+Finder labelled(Pattern label) => find.bySemanticsLabel(label);
 
 /// Every handler the app answers with (the core's and each area's), for a
 /// test that builds its own server: the home page asks the areas too.

@@ -12,33 +12,22 @@ import 'support.dart';
 
 void main() {
   group('dashRedirect (pure)', () {
-    const known = OrgModulesState(modules: ['pos', 'dawam'], known: true);
     String? r(
       String loc, {
       SessionStatus s = SessionStatus.signedIn,
       SignOutReason? why,
-      OrgModulesState modules = known,
-    }) => dashRedirect(
-      uri: Uri.parse(loc),
-      session: s,
-      signedOutBecause: why,
-      modules: modules,
-    );
+    }) => dashRedirect(uri: Uri.parse(loc), session: s, signedOutBecause: why);
 
     test('ADM-APP-091..115: legacy paths land on their replacement, query '
         'as the web keeps', () {
-      expect(r('/analytics'), '/reports/operations?tab=overview');
+      expect(r('/analytics'), '/reports/sales?tab=overview');
       expect(r('/inventory'), '/inventory/today');
       expect(r('/menu/'), '/menu/items');
-      expect(
-        r('/users?edit=u1&branches=1&x=2'),
-        '/access/users?edit=u1&branches=1',
-      );
-      expect(r('/permissions?user=u1&role=r'), '/access/roles?user=u1');
+      expect(r('/users?edit=u1&x=2'), '/people/u1');
+      expect(r('/permissions?user=u1&role=r'), '/people/u1?tab=access');
       expect(r('/shifts?from=a&to=b'), '/tills?from=a&to=b');
-      expect(r('/qr?x=1'), '/settings/links-qr?section=codes');
-      expect(r('/settings/qr'), '/settings/links-qr?section=codes');
-      expect(r('/settings/links'), '/settings/links-qr');
+      expect(r('/qr?x=1'), '/settings/links-qr?tab=codes');
+      expect(r('/settings/links'), '/settings/links-qr?tab=links');
     });
 
     test('ADM-APP-017: signed out: every page goes to sign-in with the way '
@@ -80,16 +69,10 @@ void main() {
       expect(r('/login?redirect=%2Flogin'), '/');
     });
 
-    test(
-      'ADM-APP-082: no set-up gate sends anyone anywhere; a Dawam-only home',
-      () {
-        expect(r('/orders'), isNull);
-        const dawam = OrgModulesState(modules: ['dawam'], known: true);
-        expect(r('/', modules: dawam), '/staff/team');
-        expect(r('/', modules: const OrgModulesState()), isNull);
-        expect(r('/'), isNull);
-      },
-    );
+    test('ADM-APP-082: no set-up gate sends anyone anywhere', () {
+      expect(r('/orders'), isNull);
+      expect(r('/'), isNull);
+    });
   });
 
   group('in the app', () {
@@ -113,9 +96,78 @@ void main() {
 
     testWidgets('ADM-APP-091..115: a legacy link lands on the page that '
         'replaced it', (tester) async {
-      final h = await pumpShell(tester, path: '/users?edit=x&tab=y');
-      expect(h.location.path, '/access/users');
-      expect(h.location.queryParameters, {'edit': 'x'});
+      final h = await pumpShell(tester, path: '/order-flow-old');
+      expect(find.byType(DashNotFoundPage), findsOneWidget);
+      h.router.go('/inventory?x=1');
+      await h.settle();
+      expect(h.location.toString(), '/inventory/today');
+    });
+
+    testWidgets('a new address nobody answers yet says so under its own name; '
+        'an old one keeps its page while an area registers it', (tester) async {
+      DashArea area(List<String> paths) => DashArea(
+        key: 'moving_test',
+        routes: [
+          for (final p in paths)
+            DashRoute(path: p, builder: (_, _) => Text('page $p')),
+        ],
+      );
+      final before = await DashHarness.pump(
+        tester,
+        areas: [
+          area(['/discounts']),
+        ],
+        path: '/discounts?branchId=${SeedIds.zamalek}',
+      );
+      expect(before.location.path, '/discounts');
+      expect(text('page /discounts'), findsOneWidget);
+      before.router.go('/offers');
+      await before.settle();
+      expect(find.byType(DashPlaceholderPage), findsOneWidget);
+      expect(text('Offers'), findsWidgets);
+
+      final after = await DashHarness.pump(
+        tester,
+        areas: [
+          area(['/offers', '/people', '/people/:personId']),
+        ],
+        path: '/discounts?branchId=${SeedIds.zamalek}&preset=7d',
+      );
+      expect(after.location.path, '/offers');
+      expect(after.location.queryParameters['tab'], 'discounts');
+      expect(after.container.read(scopeProvider).branchId, SeedIds.zamalek);
+      // The top bar's branch opens its own page.
+      after.router.go('/devices');
+      await after.settle();
+      expect(after.location.path, '/branches/${SeedIds.zamalek}');
+      expect(after.location.queryParameters['tab'], 'devices');
+      // By name before by id, whoever registered which.
+      after.router.go('/people/new');
+      await after.settle();
+      expect(find.byType(DashPlaceholderPage), findsOneWidget);
+    });
+
+    testWidgets("a page with no rights of its own opens by the nav's", (
+      tester,
+    ) async {
+      final area = DashArea(
+        key: 'nav_gate_test',
+        routes: [
+          DashRoute(
+            path: '/inventory/waste',
+            builder: (_, _) => const Text('the waste'),
+          ),
+        ],
+      );
+      await DashHarness.pump(
+        tester,
+        areas: [area],
+        path: '/inventory/waste',
+        persona: Persona.limited,
+      );
+      expect(text('Not available on this account'), findsOneWidget);
+      expect(text('Waste'), findsWidgets);
+      expect(text('the waste'), findsNothing);
     });
 
     testWidgets('ADM-APP-001: signed in, /login goes home', (tester) async {
@@ -143,7 +195,7 @@ void main() {
 
     testWidgets('ADM-APP-082: a Dawam-only home is the team', (tester) async {
       final h = await pumpShell(tester, persona: Persona.dawamOnly);
-      expect(h.location.path, '/staff/team');
+      expect(h.location.path, '/staff/attendance');
     });
 
     testWidgets('ADM-APP-080: a page without the capability is Restricted', (
@@ -174,9 +226,9 @@ void main() {
         'the frame', (tester) async {
       final h = await pumpShell(tester, path: '/no/such/page');
       expect(text('Page not found'), findsOneWidget);
-      expect(text('Dashboard'), findsWidgets); // the sidebar is there
+      expect(navText('Home'), findsOneWidget); // the sidebar is there
       await h.shot('gates/not-found');
-      await h.tapText('Back to the dashboard');
+      await h.tapText(h.t('notFound.home'));
       expect(h.location.path, '/');
     });
 
