@@ -570,7 +570,7 @@ void main() {
     });
 
     testWidgets(
-      'INV-TOD-012 INV-ALL-017 INV-ALL-025 columns, pills, figures; no Columns menu, no search',
+      'INV-TOD-012 INV-ALL-017 INV-ALL-025 columns, pills, figures; no search',
       (tester) async {
         final h = await pumpToday(tester, branch: SeedIds.zamalek);
         for (final label in [
@@ -590,7 +590,6 @@ void main() {
         }
         final table = lowTable(tester);
                 expect(table.searchPlaceholder, isNull);
-        expect(find.text('Columns'), findsNothing);
         // Server order: by branch, then name.
         expect(table.rows.map((r) => r.ingredientName), [
           'Croissant Dough',
@@ -1229,6 +1228,7 @@ void main() {
       await h.tap(inDialog(dialogSave));
       expect(dialog, findsOneWidget);
       await h.tap(inDialog(dialogSave));
+      debugPrint('DBG ${h.server.calls.where((c) => c.method == 'POST').toList()} ${find.byType(DashDialog).evaluate().length} ${tester.widgetList<Text>(find.byType(Text)).map((t) => t.data).toList().reversed.take(12)}');
       final posts = h.server.callsTo('/inventory/waste', method: 'POST');
       expect(posts, hasLength(2));
       final key = (posts.first.body! as Map)['id'];

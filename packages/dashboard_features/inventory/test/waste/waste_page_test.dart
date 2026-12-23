@@ -279,14 +279,21 @@ void main() {
       tester,
     ) async {
       final h = await pumpWaste(tester, branch: SeedIds.zamalek);
-      final search = inPage(find.byType(DashSearchInput));
-      await h.enterText(search, 'expired');
+      final box = inPage(find.byType(DashSearchInput));
+      Future<void> search(String q) async {
+        await h.enterText(box, q);
+        // It waits for a pause in the typing.
+        await tester.pump(DashSearchInput.listDelay);
+        await h.settle();
+      }
+
+      await search('expired');
       expect(logTable(tester).rows.length, 4);
       expect(inTable(find.text('Expired')), findsNWidgets(4));
       expect(inTable(find.text('Spoiled')), findsNothing);
-      await h.enterText(search, 'mariam');
+      await search('mariam');
       expect(inTable(find.text('Mariam Fathy')), findsNWidgets(2));
-      await h.enterText(search, '-500');
+      await search('-500');
       expect(inTable(find.text('No results found')), findsOneWidget);
       expect(inTable(find.text('No waste recorded')), findsNothing);
     });

@@ -26,8 +26,18 @@ class CategoriesTab extends ConsumerStatefulWidget {
   ConsumerState<CategoriesTab> createState() => _CategoriesTabState();
 }
 
-class _CategoriesTabState extends ConsumerState<CategoriesTab> {
+class _CategoriesTabState extends ConsumerState<CategoriesTab>
+    with DashRememberedState {
   String _q = '';
+
+  @override
+  String get memoryKey => 'inventory.categories';
+
+  @override
+  Map<String, Object?> get rememberedValues => {'q': _q};
+
+  @override
+  void restoreRemembered(DashMemo m) => _q = m.string('q') ?? '';
 
   /// The switch answers at once; the list follows.
   ({String id, bool on})? _flipping;

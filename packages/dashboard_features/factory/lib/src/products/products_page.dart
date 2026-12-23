@@ -40,12 +40,6 @@ ProductSeed seedOf(ProductionProduct p) => (
   shelfLifeDays: p.shelfLifeDays,
 );
 
-/// What is typed in the search.
-final productsSearchProvider =
-    NotifierProvider.autoDispose<FormCell<String>, String>(
-      () => FormCell(() => ''),
-    );
-
 class ProductsPage extends ConsumerWidget {
   const ProductsPage({super.key});
 
@@ -167,9 +161,9 @@ class ProductsPage extends ConsumerWidget {
               ),
           ],
           search: DashSearch(
-            value: ref.watch(productsSearchProvider),
+            value: context.pageParam('q') ?? '',
             debounce: null,
-            onChange: (v) => ref.read(productsSearchProvider.notifier).set(v),
+            onChange: (v) => context.setPageParams({'q': v}),
             placeholder: t.f('factory.products.search', 'Search products'),
           ),
           child: ProductsTable(place: place),
@@ -192,7 +186,7 @@ class ProductsTable extends ConsumerWidget {
     final q = ref.watch(productionProductsProvider(key));
     final prep = ref.watch(activeBomsProvider(place)).value ?? const <String>{};
     final all = q.value ?? const <ProductionProduct>[];
-    final wanted = ref.watch(productsSearchProvider).trim().toLowerCase();
+    final wanted = (context.pageParam('q') ?? '').trim().toLowerCase();
     return DashDataTable<ProductionProduct>(
       key: const ValueKey('products-table'),
       rows: [

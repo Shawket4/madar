@@ -64,6 +64,30 @@ void main() {
       expect(byKey('entry-reverse'), findsOneWidget);
     });
 
+    testWidgets('on a phone both sides show without scrolling, the branch '
+        'under its account', (tester) async {
+      final h = await pumpAccounting(tester, size: DashSize.phone);
+      await october(h);
+      await h.go('/accounting/journal?q=October%20rent');
+      await h.tap(find.text('JE-16').first);
+      final table = byKey('entry-lines');
+      final columns = tester.widget<DashSheetTable>(table).columns;
+      expect(columns.map((c) => c.label), ['Account', 'Debit', 'Credit']);
+      expect(
+        find.descendant(of: table, matching: find.text('Heliopolis')),
+        findsOneWidget,
+      );
+      final screen = tester.getRect(find.byType(DashSurfaceScope).last);
+      expect(
+        tester
+            .getRect(
+              find.descendant(of: table, matching: find.text('CREDIT')),
+            )
+            .right,
+        lessThanOrEqualTo(screen.right),
+      );
+    });
+
     testWidgets('Reverse needs accounting.entries.post', (tester) async {
       final s = accountingServer();
       grantWithout(s.server, Persona.owner, {'accounting.entries.post'});

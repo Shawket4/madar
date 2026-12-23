@@ -395,7 +395,7 @@ void main() {
     });
 
     testWidgets('create on an archived name: the toast offers Unarchive, '
-        'which brings that one back', (tester) async {
+        'which brings that one back; the form stays', (tester) async {
       final s = ingredientsServer();
       final h = await pumpIngredients(tester, server: s.server, db: s.db);
       await openCreate(h);
@@ -408,7 +408,7 @@ void main() {
       expect(dialog, findsOneWidget);
       await h.tap(find.text('Unarchive').last);
       await h.expectToast('Soy Milk is active again');
-      expect(dialog, findsNothing);
+      expect(dialog, findsOneWidget);
       expect(s.db[InvTables.ingredients].find(soy)!['archived_at'], isNull);
       await h.flushTimers();
     });

@@ -106,11 +106,15 @@ void main() {
   ) async {
     final h = await _open(tester);
     await h.tap(byKey('doc-line-0-item'));
-    await h.enterText(find.byType(DashOptionList<String>), 'Skimmed');
+    debugPrint('DBG2 ${find.byWidgetPredicate((w) => '${w.runtimeType}'.contains('Option')).evaluate().map((e) => e.widget.runtimeType).toSet()} ${tester.widget(byKey('doc-line-0-item'))}');
+    await h.enterText(
+      find.byWidgetPredicate((w) => w is DashOptionList).last,
+      'Skimmed',
+    );
     await h.tap(
       find
           .descendant(
-            of: find.byType(DashOptionList<String>),
+            of: find.byWidgetPredicate((w) => w is DashOptionList),
             matching: find.textContaining('Skimmed'),
           )
           .hitTestable()

@@ -81,12 +81,36 @@ class BillsTab extends ConsumerStatefulWidget {
   ConsumerState<BillsTab> createState() => _BillsTabState();
 }
 
-class _BillsTabState extends ConsumerState<BillsTab> {
+/// The one of [values] whose wire word is [word], else null.
+T? _one<T>(List<T> values, String? word, String Function(T) of) =>
+    values.where((v) => of(v) == word).firstOrNull;
+
+class _BillsTabState extends ConsumerState<BillsTab> with DashRememberedState {
   DocStatus? _status;
   PayState? _pay;
-  String? _supplier;
   String _q = '';
   int _page = 0;
+
+  /// In the address: other pages link to one supplier's bills.
+  String? get _supplier => context.pageParam('supplier');
+
+  @override
+  String get memoryKey => 'payables.${widget.kind.value}';
+
+  @override
+  Map<String, Object?> get rememberedValues => {
+    'status': _status?.value,
+    'pay': _pay?.value,
+    'q': _q,
+  };
+
+  @override
+  void restoreRemembered(DashMemo m) {
+    _status = _one(DocStatus.values, m.string('status'), (s) => s.value);
+    _pay = _one(PayState.values, m.string('pay'), (s) => s.value);
+    _q = m.string('q') ?? '';
+    _page = 0;
+  }
 
   void _filter(VoidCallback change) => setState(() {
     change();
@@ -272,7 +296,10 @@ class _BillsTabState extends ConsumerState<BillsTab> {
           SupplierFilter(
             orgId: orgId,
             value: _supplier,
-            onChanged: (s) => _filter(() => _supplier = s),
+            onChanged: (s) {
+              _filter(() {});
+              context.setPageParams({'supplier': s});
+            },
           ),
         ],
         child: DocsTable(

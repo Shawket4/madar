@@ -63,6 +63,7 @@ const List<DashRoute> factoryRoutes = [
     caps: [Cap.productionBomsRead],
     module: OrgModule.factory,
     prefetch: _prefetchLocations,
+    rememberQuery: ['q'],
   ),
   DashRoute(
     path: '/factory/reports',

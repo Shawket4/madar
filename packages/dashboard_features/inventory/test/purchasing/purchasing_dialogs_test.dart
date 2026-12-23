@@ -859,7 +859,7 @@ void main() {
         'partially_received',
       );
       expect(
-        tester.widget<DashButton>(inPage(byKey('po-next-$_po1042'))).label,
+        button(tester, 'po-page-receive').label,
         'Receive remaining',
       );
     });

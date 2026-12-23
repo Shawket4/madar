@@ -33,10 +33,26 @@ class PaymentsTab extends ConsumerStatefulWidget {
   ConsumerState<PaymentsTab> createState() => _PaymentsTabState();
 }
 
-class _PaymentsTabState extends ConsumerState<PaymentsTab> {
+class _PaymentsTabState extends ConsumerState<PaymentsTab>
+    with DashRememberedState {
   PaymentStatus? _status;
-  String? _supplier;
   int _page = 0;
+
+  /// In the address, as on the other tabs.
+  String? get _supplier => context.pageParam('supplier');
+
+  @override
+  String get memoryKey => 'payables.payments';
+
+  @override
+  Map<String, Object?> get rememberedValues => {'status': _status?.value};
+
+  @override
+  void restoreRemembered(DashMemo m) {
+    final word = m.string('status');
+    _status = PaymentStatus.values.where((s) => s.value == word).firstOrNull;
+    _page = 0;
+  }
 
   void _filter(VoidCallback change) => setState(() {
     change();
@@ -172,7 +188,10 @@ class _PaymentsTabState extends ConsumerState<PaymentsTab> {
           SupplierFilter(
             orgId: widget.orgId,
             value: _supplier,
-            onChanged: (s) => _filter(() => _supplier = s),
+            onChanged: (s) {
+              _filter(() {});
+              context.setPageParams({'supplier': s});
+            },
           ),
         ],
         child: PaymentsTable(

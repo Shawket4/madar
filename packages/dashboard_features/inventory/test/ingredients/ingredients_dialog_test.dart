@@ -299,18 +299,14 @@ void main() {
     )!;
     final puts = h.server.callsTo(parRoute, method: 'PUT');
     expect(
-      [for (final p in puts) (p.path, p.body)],
+      [for (final p in puts) p.path],
       [
-        (
-          '/inventory/branches/${SeedIds.zamalek}/stock/${created['id']}/par',
-          {'par_min': 500, 'par_max': null},
-        ),
-        (
-          '/inventory/branches/${SeedIds.maadi}/stock/${created['id']}/par',
-          {'par_min': null, 'par_max': 1200},
-        ),
+        '/inventory/branches/${SeedIds.zamalek}/stock/${created['id']}/par',
+        '/inventory/branches/${SeedIds.maadi}/stock/${created['id']}/par',
       ],
     );
+    expect(puts.first.body, {'par_min': 500, 'par_max': null});
+    expect(puts.last.body, {'par_min': null, 'par_max': 1200});
     final calls = h.server.calls.map((c) => c.template).toList();
     expect(calls.indexOf(catalogRoute) < calls.indexOf(parRoute), isTrue);
   });

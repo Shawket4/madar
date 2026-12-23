@@ -327,6 +327,9 @@ class EntryLines extends ConsumerWidget {
         : entry.total;
     DashSheetColumn figures(String label) =>
         DashSheetColumn(label, figures: true, minWidth: Space.xxl * 3);
+    // A phone shows the two sides without scrolling: the rest goes under the
+    // account's name.
+    final phone = DashBreakpoints.isPhone(context);
     return DashSheetTable(
       key: const ValueKey('entry-lines'),
       compact: true,
@@ -335,38 +338,68 @@ class EntryLines extends ConsumerWidget {
           t.a('accounting.common.account', 'Account'),
           minWidth: Space.xxl * 5,
         ),
-        if (showBranch)
+        if (!phone && showBranch)
           DashSheetColumn(
             t.a('accounting.common.branch', 'Branch'),
             minWidth: Space.xxl * 3 + Space.lg,
           ),
-        if (showSupplier)
+        if (!phone && showSupplier)
           DashSheetColumn(
             t.a('accounting.common.supplier', 'Supplier'),
             minWidth: Space.xxl * 3 + Space.lg,
           ),
-        DashSheetColumn(t.a('accounting.journal.col.label', 'Label')),
+        if (!phone)
+          DashSheetColumn(t.a('accounting.journal.col.label', 'Label')),
         figures(t.a('accounting.common.debit', 'Debit')),
         figures(t.a('accounting.common.credit', 'Credit')),
       ],
       rows: [
         for (final l in lines)
           DashSheetRow([
-            '${l.accountCode} ${l.accountName}',
-            if (showBranch) l.branchName ?? '',
-            if (showSupplier) l.supplierName ?? '',
-            l.label ?? '',
+            phone
+                ? _TwoLineAccount(
+                    '${l.accountCode} ${l.accountName}',
+                    [l.branchName, l.supplierName, l.label].nonNulls
+                        .where((w) => w.isNotEmpty)
+                        .join(' · '),
+                  )
+                : '${l.accountCode} ${l.accountName}',
+            if (!phone && showBranch) l.branchName ?? '',
+            if (!phone && showSupplier) l.supplierName ?? '',
+            if (!phone) l.label ?? '',
             side(f, l.debit),
             side(f, l.credit),
           ]),
         DashSheetRow.total([
           t.a('accounting.common.total', 'Total'),
-          if (showBranch) null,
-          if (showSupplier) null,
-          null,
+          if (!phone && showBranch) null,
+          if (!phone && showSupplier) null,
+          if (!phone) null,
           f.fmtMoney(entry.total),
           f.fmtMoney(credit),
         ]),
+      ],
+    );
+  }
+}
+
+/// An account, and under it where the line belongs.
+class _TwoLineAccount extends StatelessWidget {
+  const _TwoLineAccount(this.account, this.under);
+
+  final String account;
+  final String under;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.madarColors;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(account, style: DashType.body.copyWith(color: c.textPrimary)),
+        if (under.isNotEmpty)
+          Text(under, style: DashType.small.copyWith(color: c.textSecondary)),
       ],
     );
   }

@@ -184,7 +184,7 @@ const List<DashRoute> inventoryRoutes = [
     ],
     module: OrgModule.payables,
     prefetch: prefetchPayables,
-    rememberQuery: ['tab', 'view'],
+    rememberQuery: ['tab', 'view', 'supplier'],
   ),
 ];
 

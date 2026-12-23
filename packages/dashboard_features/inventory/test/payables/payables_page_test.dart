@@ -80,7 +80,11 @@ void main() {
     });
 
     testWidgets('a supplier in the address filters the list', (tester) async {
-      await _open(tester, query: '?supplier=$delta');
+      final h = await _open(tester, query: '?supplier=$delta');
+      expect(_refs(tester), ['BL-2']);
+      // And stays when the person comes back.
+      await h.go('/inventory/today');
+      await h.go(_path);
       expect(_refs(tester), ['BL-2']);
     });
 
@@ -166,7 +170,7 @@ void main() {
       expect(h.location.queryParameters['tab'], 'statement');
       expect(find.byType(SupplierPage), findsOneWidget);
       expect(_key('statement-table'), findsOneWidget);
-      expect(_key('statement-totals'), findsOneWidget);
+      expect(_key('statement-formula'), findsOneWidget);
     });
 
     testWidgets('by age is its second list', (tester) async {

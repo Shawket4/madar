@@ -44,9 +44,19 @@ class WastePage extends ConsumerStatefulWidget {
   ConsumerState<WastePage> createState() => _WastePageState();
 }
 
-class _WastePageState extends ConsumerState<WastePage> {
+class _WastePageState extends ConsumerState<WastePage>
+    with DashRememberedState {
   bool _exporting = false;
   String _q = '';
+
+  @override
+  String get memoryKey => 'inventory.waste';
+
+  @override
+  Map<String, Object?> get rememberedValues => {'q': _q};
+
+  @override
+  void restoreRemembered(DashMemo m) => _q = m.string('q') ?? '';
 
   /// How far "Load more" went, and the scope it went there in (another
   /// branch starts again from the first window).

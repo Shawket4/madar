@@ -528,15 +528,15 @@ void main() {
       expect(h.server.callsTo(listRoute), isEmpty);
     });
 
-    testWidgets('INV-CNT-059 manager: All branches lists only what the '
-        'manager may see', (tester) async {
+    testWidgets('INV-CNT-059 manager of one branch: always at it, its '
+        'counts only', (tester) async {
       final h = await pumpCounts(tester, persona: Persona.manager);
       expect(inPage(find.byType(DashPickBranch)), findsNothing);
       expect(inTable(find.text('Karim Adel')), findsNWidgets(3));
       expect(inTable(find.text('Dina Fouad')), findsNothing);
       expect(
         h.server.callsTo(listRoute).single.path,
-        '/stocktakes/branches/$_all',
+        '/stocktakes/branches/${SeedIds.zamalek}',
       );
     });
 
