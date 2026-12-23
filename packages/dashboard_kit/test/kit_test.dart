@@ -610,9 +610,65 @@ void main() {
       await tester.pumpAndSettle();
       expect(r, isTrue);
     });
+
+    for (final size in [DashSize.phone, DashSize.desktop]) {
+      testWidgets('a long text scrolls and the buttons stay (${size.name})', (
+        tester,
+      ) async {
+        bool? r;
+        await pumpDashApp(
+          tester,
+          Builder(
+            builder: (context) => Center(
+              child: DashButton(
+                label: 'Open',
+                onPressed: () async => r = await dashConfirm(
+                  context,
+                  title: 'Save these rules?',
+                  text: [for (var i = 0; i < 80; i++) 'Change $i'].join('\n'),
+                  verb: 'Save',
+                ),
+              ),
+            ),
+          ),
+          size: size,
+        );
+        await tester.tap(find.text('Open'));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        await tester.drag(
+          find.textContaining('Change 79'),
+          const Offset(0, -200),
+          warnIfMissed: false,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Save'));
+        await tester.pumpAndSettle();
+        expect(r, isTrue);
+      });
+    }
   });
 
   group('sheet table', () {
+    testWidgets('a flagged row is washed, the others are not', (tester) async {
+      await pumpDashApp(
+        tester,
+        const Scaffold(
+          body: DashSheetTable(
+            columns: [DashSheetColumn('Item')],
+            rows: [
+              DashSheetRow(['Milk'], tone: DashTone.warning),
+              DashSheetRow(['Sugar']),
+            ],
+          ),
+        ),
+      );
+      final rows = tester.widget<Table>(find.byType(Table)).children;
+      Color? wash(int i) => (rows[i].decoration! as BoxDecoration).color;
+      expect(wash(1)!.a, closeTo(0.08, 0.01));
+      expect(wash(2), isNull);
+    });
+
     for (final lang in ['en', 'ar']) {
       testWidgets('$lang, phone: groups, lines, totals; a row opens', (
         tester,
