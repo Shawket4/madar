@@ -252,6 +252,10 @@ pub struct CashMovementView {
     /// A stock purchase's inventory item, by name (a label).
     #[serde(default)]
     pub payout_item_name: Option<String>,
+    /// How a pay-out stands and whether it may be fixed here
+    /// (`crate::payout_fix`); `None` for any other movement.
+    #[serde(skip)]
+    pub payout: Option<crate::payout_fix::PayoutStateView>,
 }
 
 /// A pay-out's label as the sheet picked it (`crate::pay_out`): the type, and
@@ -471,8 +475,10 @@ pub const UNKNOWN_PERSON: &str = "—";
 /// One itemised cash-drawer movement on the report. `amount_minor` is signed
 /// (positive = pay-in, negative = pay-out).
 #[cfg_attr(feature = "uniffi-ffi", derive(uniffi::Record))]
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TillReportCashLine {
+    /// The movement's id (the server's, once it has one).
+    pub id: String,
     pub amount_minor: i64,
     pub note: String,
     pub moved_by_name: String,
@@ -482,6 +488,9 @@ pub struct TillReportCashLine {
     pub payout_type: Option<String>,
     /// A stock purchase's inventory item, by name.
     pub payout_item_name: Option<String>,
+    /// How a pay-out stands and whether it may be fixed here
+    /// (`crate::payout_fix`); `None` for any other movement.
+    pub payout: Option<crate::payout_fix::PayoutStateView>,
 }
 
 /// Project the server report, adding still-queued cash sales to expected cash.
@@ -537,6 +546,8 @@ pub(crate) fn report_view(
             .cash_movements
             .iter()
             .map(|m| TillReportCashLine {
+                id: m.id.to_string(),
+                payout: None,
                 amount_minor: m.amount,
                 note: m.note.clone(),
                 moved_by_name: m.moved_by_name.clone(),
@@ -2130,6 +2141,8 @@ mod tests {
         // …and these two are still sitting in our outbox, undrained.
         let queued = vec![
             TillReportCashLine {
+                id: String::new(),
+                payout: None,
                 amount_minor: 1500,
                 note: "pay-in".into(),
                 moved_by_name: "Ali".into(),
@@ -2138,6 +2151,8 @@ mod tests {
                 payout_item_name: None,
             },
             TillReportCashLine {
+                id: String::new(),
+                payout: None,
                 amount_minor: -500,
                 note: "pay-out".into(),
                 moved_by_name: "Ali".into(),
@@ -2298,6 +2313,7 @@ mod tests {
             created_at: String::new(),
             payout_type: None,
             payout_item_name: None,
+            payout: None,
         };
         // 'ref-1' synced (server row id == client_ref) AND still queued → must dedup.
         let server = vec![view("ref-1", 100)];

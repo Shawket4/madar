@@ -70,6 +70,71 @@ pub struct _CashMovementView {
     pub payout_type: Option<String>,
     /// A stock purchase's inventory item, by name.
     pub payout_item_name: Option<String>,
+    /// How a pay-out stands and whether it may be fixed here; none for any
+    /// other movement.
+    pub payout: Option<PayoutStateView>,
+}
+
+pub use madar_core::payout_fix::{
+    PayoutChangeView, PayoutEditView, PayoutFields, PayoutFixOutcome, PayoutStateView,
+};
+
+/// What a person can change on a pay-out. The amount is positive.
+#[frb(mirror(PayoutFields))]
+pub struct _PayoutFields {
+    pub amount_minor: i64,
+    pub payout_type: Option<String>,
+    pub payout_item_id: Option<String>,
+    pub payout_item_name: Option<String>,
+    pub note: String,
+}
+
+/// A listed pay-out as it stands, and whether this person may fix it now.
+#[frb(mirror(PayoutStateView))]
+pub struct _PayoutStateView {
+    pub till_id: String,
+    /// The server's id; empty while it waits to be sent.
+    pub movement_id: String,
+    pub fields: PayoutFields,
+    /// Fixed or cancelled: listed, struck through.
+    pub struck: bool,
+    /// Why it is struck through, worded.
+    pub status: Option<String>,
+    /// It has a history to show.
+    pub edited: bool,
+    /// `ready` | `offline` | `unsent` | `none`.
+    pub offer: String,
+    pub can_fix_amount: bool,
+    pub can_fix_labels: bool,
+    /// Why the amount can't change while the rest can, worded.
+    pub amount_lock: Option<String>,
+}
+
+/// How a fix or cancel ended. Not `done`: what was on screen is old; the
+/// message says why and the list has been asked for again.
+#[frb(mirror(PayoutFixOutcome))]
+pub struct _PayoutFixOutcome {
+    pub done: bool,
+    pub message: String,
+}
+
+/// One line of a pay-out's history.
+#[frb(mirror(PayoutEditView))]
+pub struct _PayoutEditView {
+    pub id: String,
+    pub edited_by_name: String,
+    pub edited_at: String,
+    /// `Cancelled: <reason>`, when it was cancelled.
+    pub cancelled: Option<String>,
+    pub changes: Vec<PayoutChangeView>,
+}
+
+/// One thing a fix changed, worded and formatted.
+#[frb(mirror(PayoutChangeView))]
+pub struct _PayoutChangeView {
+    pub label: String,
+    pub from: String,
+    pub to: String,
 }
 
 pub use madar_core::pay_out::{PayoutItemView, PayoutTypeView};
@@ -119,12 +184,15 @@ pub struct _TillReportPaymentLine {
 
 #[frb(mirror(TillReportCashLine))]
 pub struct _TillReportCashLine {
+    pub id: String,
     pub amount_minor: i64,
     pub note: String,
     pub moved_by_name: String,
     pub created_at: String,
     pub payout_type: Option<String>,
     pub payout_item_name: Option<String>,
+    /// How a pay-out stands and whether it may be fixed here.
+    pub payout: Option<PayoutStateView>,
 }
 
 /// The till report (Z report / close figures).
@@ -424,6 +492,61 @@ impl MadarBridge {
     #[frb(sync)]
     pub fn payout_items(&self, query: String) -> Result<Vec<PayoutItemView>, MadarError> {
         self.inner.payout_items(query).map_err(MadarError::from)
+    }
+
+    /// Asks the server what the person signed in may fix on this till's
+    /// pay-outs and keeps the answer. `opened`: a person just opened the list
+    /// (always asks); otherwise only when a sent pay-out has no answer yet.
+    /// True when the list should be read again. Never an error: the list does
+    /// not depend on it.
+    pub async fn refresh_payout_fixes(&self, till_id: String, opened: bool) -> bool {
+        self.inner.refresh_payout_fixes(till_id, opened).await
+    }
+
+    /// Whether Save has something to send.
+    #[frb(sync)]
+    pub fn payout_fix_ready(&self, seen: PayoutFields, want: PayoutFields) -> bool {
+        self.inner.payout_fix_ready(seen, want)
+    }
+
+    /// Fix a pay-out: what changed between what the person `seen` and `want`.
+    /// Online only; pressing Save again after no answer is the same fix.
+    pub async fn fix_payout(
+        &self,
+        till_id: String,
+        movement_id: String,
+        seen: PayoutFields,
+        want: PayoutFields,
+    ) -> Result<PayoutFixOutcome, MadarError> {
+        self.inner
+            .fix_payout(till_id, movement_id, seen, want)
+            .await
+            .map_err(MadarError::from)
+    }
+
+    /// Cancel a pay-out that never happened, saying why. Online only.
+    pub async fn cancel_payout(
+        &self,
+        till_id: String,
+        movement_id: String,
+        reason: String,
+    ) -> Result<PayoutFixOutcome, MadarError> {
+        self.inner
+            .cancel_payout(till_id, movement_id, reason)
+            .await
+            .map_err(MadarError::from)
+    }
+
+    /// Every fix and cancel of a pay-out, oldest first (the server's).
+    pub async fn payout_history(
+        &self,
+        till_id: String,
+        movement_id: String,
+    ) -> Result<Vec<PayoutEditView>, MadarError> {
+        self.inner
+            .payout_history(till_id, movement_id)
+            .await
+            .map_err(MadarError::from)
     }
 
     /// A pay-out handed to an employee for shop purchases: their expense

@@ -780,6 +780,7 @@ impl MadarCore {
             created_at: created_at.rfc3339_own(),
             payout_type: view_type,
             payout_item_name: view_item,
+            payout: None,
         })
     }
 

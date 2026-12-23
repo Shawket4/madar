@@ -1,0 +1,791 @@
+//! Fix or cancel a pay-out from the till (owner, 2026-12-22): it is cash, so
+//! it is never deleted. A wrong amount is reversed exactly and entered again
+//! by the server in one step, a wrong type, item or note is changed, one that
+//! never happened is cancelled with a reason; the history stays.
+//!
+//! **Who may** is the server's answer, never this device's guess: the till
+//! report's `can_fix_amount` / `can_fix_labels` on each pay-out, for the
+//! person signed in. The answer is kept beside the ledger, so the list still
+//! reads from this device alone. An older server says nothing about it, and
+//! then no Fix is offered anywhere.
+//!
+//! **Online only.** The server has no replay for a fix, so nothing here goes
+//! near the outbox: with no connection it is offered but off, and a pay-out
+//! still waiting to be sent has nothing on the server to fix yet.
+//!
+//! These two calls and the report's new fields are read as JSON rather than
+//! through the generated client, which is built from the released server.
+
+use std::collections::HashMap;
+
+use rusqlite::params;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+
+use crate::error::{CoreError, CoreResult};
+use crate::ledger::{self, b, i, s, Origin, T_CASH};
+use crate::store::Store;
+use crate::{i18n, till, MadarCore};
+
+/// What the server last said about each till's pay-outs ([`Kept`]).
+const K_KEPT: &str = "payout_fix:kept";
+/// The `client_ref` of every act sent but not yet answered ([`Attempts`]).
+const K_ATTEMPTS: &str = "payout_fix:attempts";
+/// How many tills' answers are kept.
+const KEEP_TILLS: usize = 8;
+/// The detail of the `Offline` a fix is refused with when it can't reach the
+/// server as the person signed in; the hosts word it (`cash.fix.offline`).
+pub(crate) const NEEDS_CONNECTION: &str = "fixing a pay-out needs a connection";
+
+/// What a person can change on a pay-out.
+#[cfg_attr(feature = "uniffi-ffi", derive(uniffi::Record))]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PayoutFields {
+    /// The cash that left the drawer: positive.
+    pub amount_minor: i64,
+    pub payout_type: Option<String>,
+    pub payout_item_id: Option<String>,
+    pub payout_item_name: Option<String>,
+    pub note: String,
+}
+
+/// A listed pay-out as it stands: struck through or not, and whether this
+/// person may fix it here and now.
+#[cfg_attr(feature = "uniffi-ffi", derive(uniffi::Record))]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PayoutStateView {
+    pub till_id: String,
+    /// The server's id for it; empty while it waits to be sent.
+    pub movement_id: String,
+    pub fields: PayoutFields,
+    /// Fixed (a newer one stands for it) or cancelled: listed, struck through.
+    pub struck: bool,
+    /// Why it is struck through, worded.
+    pub status: Option<String>,
+    /// It has a history to show.
+    pub edited: bool,
+    /// `ready` | `offline` (it could be fixed with a connection) | `unsent`
+    /// (it can be fixed once it is sent) | `none` (no Fix at all).
+    pub offer: String,
+    pub can_fix_amount: bool,
+    pub can_fix_labels: bool,
+    /// Why the amount can't change while the rest can, worded.
+    pub amount_lock: Option<String>,
+}
+
+/// How a fix or cancel ended. A refusal that means the list on screen is old
+/// (someone fixed it first, the till closed) is not `done` and carries the
+/// words; the list has already been asked for again. Anything the person can
+/// put right or try again is an error instead.
+#[cfg_attr(feature = "uniffi-ffi", derive(uniffi::Record))]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PayoutFixOutcome {
+    pub done: bool,
+    pub message: String,
+}
+
+/// One line of the history: who, when, and what changed.
+#[cfg_attr(feature = "uniffi-ffi", derive(uniffi::Record))]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PayoutEditView {
+    pub id: String,
+    pub edited_by_name: String,
+    pub edited_at: String,
+    /// `Cancelled: <reason>`, when it was cancelled.
+    pub cancelled: Option<String>,
+    pub changes: Vec<PayoutChangeView>,
+}
+
+/// One thing a fix changed, worded and formatted.
+#[cfg_attr(feature = "uniffi-ffi", derive(uniffi::Record))]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PayoutChangeView {
+    pub label: String,
+    pub from: String,
+    pub to: String,
+}
+
+/// The server's word on one pay-out (the till report's row).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+struct Said {
+    #[serde(default)]
+    can_fix_amount: bool,
+    #[serde(default)]
+    can_fix_labels: bool,
+    #[serde(default)]
+    replaced: bool,
+    #[serde(default)]
+    cancelled: bool,
+    #[serde(default)]
+    cancel_reason: Option<String>,
+    #[serde(default)]
+    edited: bool,
+    /// Reversed by a correction, whatever made it.
+    #[serde(default)]
+    corrected: bool,
+    /// The row as the report had it, for a till whose rows this device does
+    /// not hold.
+    #[serde(default)]
+    row: Value,
+}
+
+/// One till's answer, for the person who asked.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+struct KeptTill {
+    till_id: String,
+    user_id: String,
+    rows: HashMap<String, Said>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+struct Kept {
+    /// The server knows how to fix a pay-out. `None` until one said.
+    supported: Option<bool>,
+    /// Oldest answer first.
+    tills: Vec<KeptTill>,
+}
+
+impl Kept {
+    fn load(store: &Store) -> Kept {
+        store
+            .kv_get(K_KEPT)
+            .ok()
+            .flatten()
+            .and_then(|j| serde_json::from_str(&j).ok())
+            .unwrap_or_default()
+    }
+
+    fn save(&self, store: &Store) -> CoreResult<()> {
+        store.kv_put(K_KEPT, &serde_json::to_string(self)?)
+    }
+
+    fn till(&self, till_id: &str) -> Option<&KeptTill> {
+        self.tills.iter().find(|t| t.till_id == till_id)
+    }
+
+    fn put(&mut self, t: KeptTill) {
+        self.tills.retain(|x| x.till_id != t.till_id);
+        self.tills.push(t);
+        let over = self.tills.len().saturating_sub(KEEP_TILLS);
+        self.tills.drain(..over);
+    }
+}
+
+/// `<movement>` → the act as sent → its `client_ref`.
+type Attempts = HashMap<String, HashMap<String, String>>;
+
+fn attempts(store: &Store) -> Attempts {
+    store
+        .kv_get(K_ATTEMPTS)
+        .ok()
+        .flatten()
+        .and_then(|j| serde_json::from_str(&j).ok())
+        .unwrap_or_default()
+}
+
+/// The reference this act is sent with: the same one for as long as it has not
+/// been answered, so pressing Save again after an answer that never came (or
+/// after the app was closed) is the same fix, not a second one.
+fn client_ref_for(store: &Store, movement_id: &str, act: &str) -> CoreResult<String> {
+    let mut all = attempts(store);
+    let of = all.entry(movement_id.to_string()).or_default();
+    if let Some(r) = of.get(act) {
+        return Ok(r.clone());
+    }
+    let new = uuid::Uuid::new_v4().to_string();
+    of.insert(act.to_string(), new.clone());
+    store.kv_put(K_ATTEMPTS, &serde_json::to_string(&all)?)?;
+    Ok(new)
+}
+
+/// The pay-out was answered: whatever is asked of it next is a new act.
+fn settle(store: &Store, movement_id: &str) {
+    let mut all = attempts(store);
+    if all.remove(movement_id).is_some() {
+        if let Ok(j) = serde_json::to_string(&all) {
+            let _ = store.kv_put(K_ATTEMPTS, &j);
+        }
+    }
+}
+
+/// Only what the person changed, against what they saw. `None` when nothing
+/// did, or when what they typed can't be sent (no amount, an emptied note).
+fn changes(seen: &PayoutFields, want: &PayoutFields) -> Option<Value> {
+    let (was, note) = (seen.note.trim(), want.note.trim());
+    if want.amount_minor <= 0 || (note.is_empty() && !was.is_empty()) {
+        return None;
+    }
+    let mut out = serde_json::Map::new();
+    if want.amount_minor != seen.amount_minor {
+        out.insert("amount".into(), json!(want.amount_minor));
+    }
+    if want.payout_type != seen.payout_type {
+        out.insert("payout_type".into(), json!(want.payout_type));
+    }
+    // Changing the type away from a stock purchase clears the item by itself.
+    if want.payout_type.as_deref() == Some("stock_purchase")
+        && want.payout_item_id != seen.payout_item_id
+    {
+        out.insert("payout_item_id".into(), json!(want.payout_item_id));
+    }
+    if note != was {
+        out.insert("note".into(), json!(note));
+    }
+    (!out.is_empty()).then_some(Value::Object(out))
+}
+
+/// A refusal that means what is on screen is old.
+fn is_stale(code: &str) -> bool {
+    matches!(
+        code,
+        "CASH_ALREADY_CORRECTED"
+            | "PAYOUT_TILL_CLOSED"
+            | "PAYOUT_NOT_YOURS"
+            | "PAYOUT_FROM_SUPPLIER_PAYMENT"
+    )
+}
+
+/// The ledger's copy of a till's drawer movements, by either of their ids.
+struct Rows {
+    /// `(key, server id, raw)`
+    rows: Vec<(String, Option<String>, Value)>,
+    corrected: std::collections::HashSet<String>,
+    open: bool,
+}
+
+impl Rows {
+    fn load(store: &Store, till_id: &str) -> CoreResult<Rows> {
+        store.with_conn(|c| {
+            let rows = c
+                .prepare("SELECT ckey, server_id, raw FROM ledger_cash WHERE till_id=?1")?
+                .query_map([till_id], |r| {
+                    Ok((
+                        r.get::<_, String>(0)?,
+                        r.get::<_, Option<String>>(1)?,
+                        r.get::<_, String>(2)?,
+                    ))
+                })?
+                .collect::<Result<Vec<_>, _>>()?
+                .into_iter()
+                .map(|(k, sid, raw)| (k, sid, serde_json::from_str(&raw).unwrap_or(Value::Null)))
+                .collect::<Vec<_>>();
+            let corrected = rows
+                .iter()
+                .filter_map(|(_, _, v)| s(v, "corrects_id").map(str::to_string))
+                .collect();
+            let open = c
+                .prepare("SELECT 1 FROM ledger_tills WHERE id=?1 AND status='open'")?
+                .exists([till_id])?;
+            Ok(Rows {
+                rows,
+                corrected,
+                open,
+            })
+        })
+    }
+
+    fn find(&self, id: &str) -> Option<&(String, Option<String>, Value)> {
+        self.rows
+            .iter()
+            .find(|(k, sid, _)| k == id || sid.as_deref() == Some(id))
+    }
+}
+
+fn kind_of(row: &Value) -> String {
+    crate::till_views::movement_kind(s(row, "kind"), i(row, "amount"))
+}
+
+/// Everything the views of one till's pay-outs are judged by.
+pub(crate) struct Lens {
+    till_id: String,
+    locale: String,
+    rows: Rows,
+    supported: bool,
+    reachable: bool,
+    /// The answer on this till, and whether it was given to who is signed in.
+    said: HashMap<String, Said>,
+    mine: bool,
+}
+
+impl Lens {
+    /// The state of the movement `id` (its key or its server id); `None` for
+    /// one that is not a pay-out, or that nothing is known of.
+    pub(crate) fn state(&self, store: &Store, id: &str) -> Option<PayoutStateView> {
+        let held = self.rows.find(id);
+        let server_id = match held {
+            Some((_, sid, _)) => sid.clone(),
+            None => Some(id.to_string()),
+        };
+        let said = server_id.as_deref().and_then(|sid| self.said.get(sid));
+        let row = held.map(|(_, _, v)| v).or(said.map(|x| &x.row))?;
+        if kind_of(row) != "pay_out" {
+            return None;
+        }
+        let tr = |k: &str| i18n::tr(&self.locale, k);
+        let is = |f: fn(&Said) -> bool| said.is_some_and(f);
+        let struck = is(|x| x.replaced || x.cancelled || x.corrected)
+            || self.rows.corrected.contains(id)
+            || server_id
+                .as_deref()
+                .is_some_and(|x| self.rows.corrected.contains(x));
+        let status = struck.then(|| match said {
+            Some(x) if x.cancelled => {
+                cancelled_words(&self.locale, x.cancel_reason.as_deref().unwrap_or(""))
+            }
+            Some(x) if x.replaced => tr("cash.fix.was_replaced"),
+            _ => tr("cash.fix.was_corrected"),
+        });
+        let answered = said.filter(|_| self.mine);
+        let may_labels = !struck && answered.is_some_and(|x| x.can_fix_labels);
+        let may_amount = !struck && self.rows.open && answered.is_some_and(|x| x.can_fix_amount);
+        let offer = if struck || !self.supported {
+            "none"
+        } else if server_id.is_none() {
+            "unsent"
+        } else if may_labels || may_amount {
+            if self.reachable {
+                "ready"
+            } else {
+                "offline"
+            }
+        } else if answered.is_none() && !self.reachable && self.rows.open {
+            // Not asked about yet, and it can't be now.
+            "offline"
+        } else {
+            "none"
+        };
+        let (payout_type, payout_item_name) = store
+            .with_conn(|c| Ok(crate::pay_out::current_label(c, row)))
+            .unwrap_or_default();
+        Some(PayoutStateView {
+            till_id: self.till_id.clone(),
+            movement_id: server_id.unwrap_or_default(),
+            fields: PayoutFields {
+                amount_minor: i(row, "amount").abs(),
+                payout_item_id: s(row, "payout_item_id").map(str::to_string),
+                payout_type,
+                payout_item_name,
+                note: s(row, "note").unwrap_or("").to_string(),
+            },
+            struck,
+            status,
+            edited: is(|x| x.edited),
+            offer: offer.into(),
+            can_fix_amount: may_amount,
+            can_fix_labels: may_labels,
+            amount_lock: (may_labels && !may_amount).then(|| {
+                tr(if self.rows.open {
+                    "cash.fix.amount_supplier"
+                } else {
+                    "cash.fix.amount_locked"
+                })
+            }),
+        })
+    }
+}
+
+fn cancelled_words(locale: &str, reason: &str) -> String {
+    let reason = reason.trim();
+    if reason.is_empty() {
+        i18n::tr(locale, "cash.fix.was_cancelled_plain")
+    } else {
+        i18n::tr(locale, "cash.fix.was_cancelled").replace("{reason}", reason)
+    }
+}
+
+impl MadarCore {
+    /// The server can be reached AS the person signed in. A bearer borrowed
+    /// from whoever was here before (`borrowed_token`) would put their name on
+    /// the fix.
+    fn fixes_reachable(&self) -> bool {
+        self.online()
+            && self.api.has_bearer()
+            && !self
+                .borrowed_token
+                .load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    fn signed_in_id(&self) -> Option<String> {
+        self.current_session().map(|s| s.user_id)
+    }
+
+    /// What this till's pay-outs are judged by, read once per list.
+    pub(crate) fn payout_lens(&self, till_id: &str) -> CoreResult<Lens> {
+        let kept = Kept::load(&self.store);
+        let answer = kept.till(till_id);
+        Ok(Lens {
+            till_id: till_id.to_string(),
+            locale: self.current_locale(),
+            rows: Rows::load(&self.store, till_id)?,
+            supported: kept.supported == Some(true),
+            reachable: self.fixes_reachable(),
+            mine: answer.is_some_and(|a| Some(&a.user_id) == self.signed_in_id().as_ref()),
+            said: answer.map(|a| a.rows.clone()).unwrap_or_default(),
+        })
+    }
+
+    /// Asks the server what the person signed in may fix on this till, and
+    /// keeps the answer. The host calls it when a person opens a list of
+    /// pay-outs (`opened`), and again after the list changed: then it asks only
+    /// when a sent pay-out has no answer yet, and never of a server that does
+    /// not know how. True when the list should be read again; a failure keeps
+    /// what is on screen and is never an error (the list does not depend on it).
+    pub async fn refresh_payout_fixes(&self, till_id: String, opened: bool) -> bool {
+        self.ask_payout_fixes(&till_id, opened)
+            .await
+            .unwrap_or(false)
+    }
+
+    async fn ask_payout_fixes(&self, till_id: &str, opened: bool) -> CoreResult<bool> {
+        let Some(user_id) = self.signed_in_id().filter(|_| self.fixes_reachable()) else {
+            return Ok(false);
+        };
+        let before = Kept::load(&self.store);
+        if !opened {
+            let answer = before.till(till_id).filter(|t| t.user_id == user_id);
+            let waiting = Rows::load(&self.store, till_id)?
+                .rows
+                .iter()
+                .filter(|(_, _, v)| kind_of(v) == "pay_out")
+                .filter_map(|(_, sid, _)| sid.as_ref())
+                .any(|sid| answer.is_none_or(|a| !a.rows.contains_key(sid)));
+            if before.supported == Some(false) || !waiting {
+                return Ok(false);
+            }
+        }
+        let path = format!("/tills/{till_id}/report");
+        let ask = self.api.send_json_raw(reqwest::Method::GET, &path, None);
+        let answer = tokio::time::timeout(crate::ledger_ops::FETCH_TIMEOUT, ask)
+            .await
+            .map_err(|_| CoreError::Transient {
+                detail: "the server did not answer in time".into(),
+            })?;
+        // Whoever asked may have signed out while the server answered.
+        if self.signed_in_id().as_deref() != Some(&user_id) {
+            return Ok(false);
+        }
+        let mut kept = Kept::load(&self.store);
+        let mut rows = HashMap::new();
+        match answer {
+            Ok(text) => {
+                let report: Value = serde_json::from_str(&text)?;
+                let list: Vec<Value> = report["cash_movements"]
+                    .as_array()
+                    .cloned()
+                    .unwrap_or_default();
+                let corrected: std::collections::HashSet<&str> =
+                    list.iter().filter_map(|m| s(m, "corrects_id")).collect();
+                let mut said_so = None;
+                for m in list.iter().filter(|m| kind_of(m) == "pay_out") {
+                    let Some(id) = s(m, "id") else { continue };
+                    *said_so.get_or_insert(false) |= b(m, "can_fix_labels").is_some();
+                    let yes = |k: &str| b(m, k).unwrap_or(false);
+                    let said = Said {
+                        can_fix_amount: yes("can_fix_amount"),
+                        can_fix_labels: yes("can_fix_labels"),
+                        replaced: yes("replaced"),
+                        cancelled: yes("cancelled"),
+                        cancel_reason: s(m, "cancel_reason").map(str::to_string),
+                        edited: yes("edited"),
+                        corrected: corrected.contains(id),
+                        row: m.clone(),
+                    };
+                    rows.insert(id.to_string(), said);
+                }
+                // Only a pay-out can tell an older server from a newer one.
+                kept.supported = said_so.or(kept.supported);
+                if !crate::ledger::views::till_complete(&self.store, till_id) {
+                    // The till is read from the server's report here, so the
+                    // newest one is what the list shows.
+                    if let Ok(r) = serde_json::from_value(report) {
+                        crate::ledger::views::put_till_report(&self.store, till_id, &r)?;
+                    }
+                }
+            }
+            // The server would not say (an open till's report is kept from a
+            // person who may not see its figures): answered, with nothing to
+            // offer, so it is not asked again for every movement.
+            Err((_, Some((403, _)))) => {
+                for (_, sid, _) in Rows::load(&self.store, till_id)?.rows {
+                    rows.extend(sid.map(|sid| (sid, Said::default())));
+                }
+            }
+            Err((e, _)) => return Err(e),
+        }
+        kept.put(KeptTill {
+            till_id: till_id.to_string(),
+            user_id,
+            rows,
+        });
+        if kept == before {
+            return Ok(false);
+        }
+        kept.save(&self.store)?;
+        self.store.emit_changes([crate::changes::CASH_MOVEMENTS]);
+        Ok(true)
+    }
+
+    /// Whether Save has something to send.
+    pub fn payout_fix_ready(&self, seen: PayoutFields, want: PayoutFields) -> bool {
+        changes(&seen, &want).is_some()
+    }
+
+    /// Fix a pay-out: only what changed from what the person `seen` is sent.
+    pub async fn fix_payout(
+        &self,
+        till_id: String,
+        movement_id: String,
+        seen: PayoutFields,
+        want: PayoutFields,
+    ) -> Result<PayoutFixOutcome, CoreError> {
+        let Some(body) = changes(&seen, &want) else {
+            return Err(CoreError::Validation {
+                field: String::new(),
+                detail: i18n::tr(&self.current_locale(), "cash.fix.nothing"),
+            });
+        };
+        if let Some(amount) = body.get("amount").and_then(Value::as_i64) {
+            crate::cash_i32(amount, "amount")?;
+        }
+        self.send_payout_act(&till_id, &movement_id, body, "cash.fix.saved")
+            .await
+    }
+
+    /// Cancel a pay-out that never happened, saying why.
+    pub async fn cancel_payout(
+        &self,
+        till_id: String,
+        movement_id: String,
+        reason: String,
+    ) -> Result<PayoutFixOutcome, CoreError> {
+        let reason = reason.trim();
+        if reason.is_empty() {
+            return Err(CoreError::Validation {
+                field: String::new(),
+                detail: i18n::tr(&self.current_locale(), "cash.fix.reason_required"),
+            });
+        }
+        let body = json!({ "cancel_reason": reason });
+        self.send_payout_act(&till_id, &movement_id, body, "cash.fix.cancelled")
+            .await
+    }
+
+    async fn send_payout_act(
+        &self,
+        till_id: &str,
+        movement_id: &str,
+        mut body: Value,
+        done_key: &str,
+    ) -> Result<PayoutFixOutcome, CoreError> {
+        if !self.fixes_reachable() {
+            return Err(CoreError::Offline {
+                detail: NEEDS_CONNECTION.into(),
+            });
+        }
+        let cref = client_ref_for(&self.store, movement_id, &body.to_string())?;
+        body["client_ref"] = json!(cref);
+        let path = format!("/tills/{till_id}/cash-movements/{movement_id}/fix");
+        let sent = self
+            .api
+            .send_json_raw(reqwest::Method::POST, &path, Some(&body))
+            .await;
+        let text = match sent {
+            Ok(t) => t,
+            Err((e, refusal)) => {
+                let code = refusal
+                    .as_ref()
+                    .and_then(|(_, b)| crate::net::extract_error_code(b));
+                let words = code
+                    .as_deref()
+                    .and_then(|c| crate::api_raw::core_code_words(&self.current_locale(), c));
+                return match (code, words) {
+                    (Some(code), Some(message)) if is_stale(&code) => {
+                        settle(&self.store, movement_id);
+                        self.refresh_payout_fixes(till_id.to_string(), true).await;
+                        Ok(PayoutFixOutcome {
+                            done: false,
+                            message,
+                        })
+                    }
+                    // Whether it arrived is not known: Save again sends the
+                    // same act.
+                    _ if matches!(e, CoreError::Offline { .. }) => Err(CoreError::Transient {
+                        detail: "no answer to the fix".into(),
+                    }),
+                    _ => Err(e),
+                };
+            }
+        };
+        settle(&self.store, movement_id);
+        // It is done on the server whatever happens here: a device that can't
+        // fold the answer reads it from the feed.
+        if let Ok(answer) = serde_json::from_str::<Value>(&text) {
+            let _ = self.fold_payout_fix(till_id, movement_id, &answer);
+        }
+        if !crate::ledger::views::till_complete(&self.store, till_id) {
+            self.refresh_payout_fixes(till_id.to_string(), true).await;
+        }
+        Ok(PayoutFixOutcome {
+            done: true,
+            message: i18n::tr(&self.current_locale(), done_key),
+        })
+    }
+
+    /// The server's answer as ledger rows, so the list and the drawer's
+    /// expected cash follow at once; the feed confirms them later.
+    fn fold_payout_fix(&self, till_id: &str, asked: &str, answer: &Value) -> CoreResult<()> {
+        let (movement, reversal) = (&answer["movement"], &answer["reversal"]);
+        let cancelled = answer["edit"]["action"] == json!("cancel");
+        if Rows::load(&self.store, till_id)?.find(asked).is_some() {
+            self.store.with_tx(|tx| {
+                // Cancelled, the pay-out itself did not change.
+                let changed = Some(movement).filter(|_| !cancelled);
+                for row in changed.into_iter().chain(Some(reversal)) {
+                    if let Some(key) = ledger::key_of(T_CASH, row) {
+                        ledger::write_row(tx, T_CASH, &key, row, Origin::Ack, None)?;
+                    }
+                }
+                // A complete till counts from its rows; the server's report
+                // kept for it was made before this.
+                tx.execute(
+                    "DELETE FROM till_reports WHERE till_id=?1
+                       AND EXISTS(SELECT 1 FROM ledger_tills WHERE id=?1 AND complete<>0)",
+                    params![till_id],
+                )?;
+                Ok(())
+            })?;
+        }
+        let mut kept = Kept::load(&self.store);
+        if let Some(t) = kept.tills.iter_mut().find(|t| t.till_id == till_id) {
+            let was = t.rows.get(asked).cloned().unwrap_or_default();
+            let standing = s(movement, "id").unwrap_or(asked).to_string();
+            if cancelled || standing != asked {
+                let old = Said {
+                    can_fix_amount: false,
+                    can_fix_labels: false,
+                    replaced: !cancelled,
+                    cancelled,
+                    cancel_reason: s(&answer["edit"], "reason").map(str::to_string),
+                    edited: true,
+                    corrected: true,
+                    row: was.row.clone(),
+                };
+                t.rows.insert(asked.to_string(), old);
+            }
+            if !cancelled {
+                // The same person, on the same till: they may fix it again.
+                let now = Said {
+                    edited: true,
+                    row: movement.clone(),
+                    ..was
+                };
+                t.rows.insert(standing, now);
+            }
+            kept.save(&self.store)?;
+        }
+        self.store
+            .emit_changes(crate::changes::tables_for_op("cash_movement"));
+        Ok(())
+    }
+
+    /// Every fix and cancel of a pay-out, oldest first. Read when a person
+    /// opens one that has a history; it is the server's, so it needs a
+    /// connection.
+    pub async fn payout_history(
+        &self,
+        till_id: String,
+        movement_id: String,
+    ) -> Result<Vec<PayoutEditView>, CoreError> {
+        if !self.online() {
+            return Err(CoreError::Offline {
+                detail: NEEDS_CONNECTION.into(),
+            });
+        }
+        let path = format!("/tills/{till_id}/cash-movements/{movement_id}/history");
+        let text = self
+            .api
+            .send_json(reqwest::Method::GET, &path, None)
+            .await?;
+        let edits: Vec<Value> = serde_json::from_str(&text)?;
+        Ok(edits.iter().map(|e| self.edit_view(e)).collect())
+    }
+
+    fn edit_view(&self, e: &Value) -> PayoutEditView {
+        let locale = self.current_locale();
+        let tr = |k: &str| i18n::tr(&locale, k);
+        let text = |k: &str| s(e, k).unwrap_or("").to_string();
+        let currency = self
+            .current_session()
+            .map(|x| x.currency_code)
+            .unwrap_or_default();
+        let money = |k: &str| self.format_money(i(e, k), currency.clone(), false);
+        let kind = |k: &str| tr(&crate::pay_out::payout_type_key(s(e, k)));
+        let item = |k: &str| match s(e, k) {
+            Some(n) => n.to_string(),
+            None => tr("cash.payout_item_none"),
+        };
+        let cancelled = e["action"] == json!("cancel");
+        let pairs = [
+            ("cash.amount", money("old_amount"), money("new_amount")),
+            (
+                "cash.fix.type",
+                kind("old_payout_type"),
+                kind("new_payout_type"),
+            ),
+            (
+                "cash.payout_item",
+                item("old_payout_item_name"),
+                item("new_payout_item_name"),
+            ),
+            ("cash.note", text("old_note"), text("new_note")),
+        ];
+        PayoutEditView {
+            id: text("id"),
+            edited_by_name: text("edited_by_name"),
+            edited_at: text("edited_at"),
+            cancelled: cancelled.then(|| cancelled_words(&locale, &text("reason"))),
+            changes: pairs
+                .into_iter()
+                .filter(|(_, from, to)| !cancelled && from != to)
+                .map(|(label, from, to)| PayoutChangeView {
+                    label: tr(label),
+                    from,
+                    to,
+                })
+                .collect(),
+        }
+    }
+
+    /// Says on each of a till's movements how the pay-out stands.
+    pub(crate) fn mark_payouts(
+        &self,
+        till_id: &str,
+        rows: &mut [till::CashMovementView],
+    ) -> CoreResult<()> {
+        let lens = self.payout_lens(till_id)?;
+        for r in rows {
+            r.payout = lens.state(&self.store, &r.id);
+        }
+        Ok(())
+    }
+
+    /// The same on the lines of a till's report.
+    pub(crate) fn mark_report_payouts(
+        &self,
+        till_id: &str,
+        report: &mut till::TillReportView,
+    ) -> CoreResult<()> {
+        if report.cash_movements.is_empty() {
+            return Ok(());
+        }
+        let lens = self.payout_lens(till_id)?;
+        for r in &mut report.cash_movements {
+            r.payout = lens.state(&self.store, &r.id);
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+#[path = "payout_fix_tests.rs"]
+mod tests;

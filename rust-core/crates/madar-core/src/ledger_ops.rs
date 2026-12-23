@@ -233,6 +233,14 @@ impl MadarCore {
     /// the server's when it is the authority, the stored server report for a
     /// till not held completely, else what the rows add up to.
     fn report_now(&self, till_id: &str) -> Result<Option<till::TillReportView>, CoreError> {
+        let mut report = self.report_as_held(till_id)?;
+        if let Some(r) = report.as_mut() {
+            self.mark_report_payouts(till_id, r)?;
+        }
+        Ok(report)
+    }
+
+    fn report_as_held(&self, till_id: &str) -> Result<Option<till::TillReportView>, CoreError> {
         let label = |m: &str| self.payment_method_label(m.to_string());
         if views::till_complete(&self.store, till_id) {
             return Ok(views::till_report(&self.store, till_id, &label)?
@@ -275,6 +283,8 @@ impl MadarCore {
                 serde_json::from_str::<till::CashMovementCommand>(&i.payload)
                     .ok()
                     .map(|cmd| till::TillReportCashLine {
+                        id: i.id.clone(),
+                        payout: None,
                         amount_minor: cmd.request.amount,
                         note: cmd.request.note,
                         moved_by_name: teller.clone(),
@@ -314,7 +324,9 @@ impl MadarCore {
     pub async fn list_cash_movements(&self) -> Result<Vec<till::CashMovementView>, CoreError> {
         let t = self.held_current_till()?;
         self.fill_till_soon(&t.id);
-        views::cash_movements(&self.store, &t.id)
+        let mut rows = views::cash_movements(&self.store, &t.id)?;
+        self.mark_payouts(&t.id, &mut rows)?;
+        Ok(rows)
     }
 
     /// What closing will check: every method used, the cash line carrying the

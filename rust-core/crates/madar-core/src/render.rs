@@ -1746,6 +1746,8 @@ mod tests {
                 },
             ],
             cash_movements: vec![crate::till::TillReportCashLine {
+                id: String::new(),
+                payout: None,
                 amount_minor: -2000,
                 note: "مصروف".into(), // Arabic note — exercises shaping in the report too
                 moved_by_name: "Mona".into(),

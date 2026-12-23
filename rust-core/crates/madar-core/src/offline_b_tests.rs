@@ -1287,6 +1287,8 @@ async fn the_parity_guard_compares_every_field_and_closed_unreviewed_tills() {
         |v: &mut crate::till::TillReportView| v.verification = "lan".into(),
         |v: &mut crate::till::TillReportView| {
             v.cash_movements.push(crate::till::TillReportCashLine {
+                id: String::new(),
+                payout: None,
                 amount_minor: 5,
                 note: "n".into(),
                 moved_by_name: "m".into(),

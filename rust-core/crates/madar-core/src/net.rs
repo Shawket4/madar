@@ -1082,6 +1082,8 @@ pub(crate) const SIGN_IN_CODES: &[&str] = &[
     "PIN_WRONG_BRANCH",
     // An owner's PIN on a pre-0.8 tablet.
     "OWNER_PIN_NEEDS_UPDATE",
+    // The shop removed this tablet in the dashboard.
+    "DEVICE_RETIRED",
 ];
 
 /// Dawam refusals the app words for the person (`MadarCore::staff_error`).
@@ -1109,7 +1111,12 @@ pub(crate) const DAWAM_CODES: &[&str] = &[
 /// Map an HTTP status + raw body to a `CoreError` variant.
 /// Backend codes the core has words for (`i18n` `err.<code>`), kept through
 /// [`status_to_error`] whatever their status.
-const WORDED_CODES: &[&str] = &["DELIVERY_PAST_PREPARING", "PUSH_TOKEN_MOVED"];
+const WORDED_CODES: &[&str] = &[
+    "DELIVERY_PAST_PREPARING",
+    "PUSH_TOKEN_MOVED",
+    // A till code typed in Madar Kitchen, or the other way round.
+    "ACTIVATION_CODE_OTHER_APP",
+];
 
 pub(crate) fn status_to_error(status: u16, body: &str) -> CoreError {
     // The server's minimum-client gate (MadarRust `version_gate.rs`): this
