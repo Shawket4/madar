@@ -12,7 +12,9 @@ import 'foundation/l10n.dart';
 import 'foundation/popover.dart';
 import 'foundation/press.dart';
 import 'foundation/tokens.dart';
+import 'kit/table_tools.dart';
 import 'paging.dart';
+import 'stats.dart' show DashEqualHeightRow;
 
 /// Horizontal alignment of a column's header and cells.
 enum DashAlign { start, center, end }
@@ -27,6 +29,96 @@ enum DashPhoneRole {
 
   /// Dropped from the card.
   hidden,
+}
+
+/// Where a column goes on a picture card ([DashDataTable.cards]).
+enum DashCardRole {
+  /// A line "Label: value".
+  auto,
+
+  /// A value that says itself (a price): no caption, a screen reader still
+  /// gets one.
+  plain,
+
+  /// The one switch, at the end of the last value's line (it names itself).
+  end,
+
+  /// A further control on a line of its own, beside its label.
+  control,
+
+  /// Left out.
+  hidden,
+}
+
+/// A table drawn as a grid of cards, for things people know by their picture
+/// (menu items). One look per list: never a list/grid switch. The columns say
+/// what goes where: [DashPhoneRole.title] is the card's name,
+/// [DashColumn.card] the rest.
+@immutable
+class DashCards<T> {
+  const DashCards({this.picture});
+
+  /// The row's picture (a [DashCardPicture]); its place is kept from the first
+  /// frame.
+  final Widget Function(BuildContext context, T row)? picture;
+}
+
+/// The picture of a card: [image] fills the place the card keeps, and a thing
+/// with none has a quiet glyph there. [dim]: what the card is about is off.
+class DashCardPicture extends StatelessWidget {
+  const DashCardPicture({
+    required this.icon,
+    this.image,
+    this.dim = false,
+    super.key,
+  });
+
+  /// A `MadarIcon` name.
+  final String icon;
+  final ImageProvider<Object>? image;
+  final bool dim;
+
+  @override
+  Widget build(BuildContext context) {
+    final glyph = Center(
+      child: DashIcon(
+        icon,
+        size: Space.xxl,
+        color: context.madarColors.textSecondary.withValues(alpha: 0.4),
+      ),
+    );
+    final img = image;
+    final child = img == null
+        ? glyph
+        : LayoutBuilder(
+            builder: (context, box) => Image(
+              image: ResizeImage.resizeIfNeeded(
+                (box.maxWidth * MediaQuery.devicePixelRatioOf(context)).ceil(),
+                null,
+                img,
+              ),
+              fit: BoxFit.cover,
+              width: double.infinity,
+              height: double.infinity,
+              excludeFromSemantics: true,
+              errorBuilder: (_, _, _) => glyph,
+            ),
+          );
+    if (!dim) return child;
+    return Opacity(
+      opacity: 0.45,
+      child: ColorFiltered(
+        // Grey by luminance: only what is drawn, never the empty ground.
+        colorFilter: const ColorFilter.matrix(<double>[
+          0.2126, 0.7152, 0.0722, 0, 0, //
+          0.2126, 0.7152, 0.0722, 0, 0, //
+          0.2126, 0.7152, 0.0722, 0, 0, //
+          0, 0, 0, 1, 0, //
+        ]),
+        child: child,
+      ),
+    );
+  }
 }
 
 /// A sort: which column, which way.
@@ -71,6 +163,7 @@ class DashColumn<T> {
     this.hideable = true,
     this.initiallyHidden = false,
     this.phone = DashPhoneRole.auto,
+    this.card = DashCardRole.auto,
     this.searchable = true,
   });
 
@@ -110,6 +203,9 @@ class DashColumn<T> {
   final bool hideable;
   final bool initiallyHidden;
   final DashPhoneRole phone;
+
+  /// On a picture card ([DashDataTable.cards]).
+  final DashCardRole card;
   final bool searchable;
 
   bool get canSort => sortable ?? (sortValue != null);
@@ -160,6 +256,7 @@ class DashDataTable<T> extends StatefulWidget {
     this.toolbarPadding,
     this.searchPlaceholder,
     this.rowCardBuilder,
+    this.cards,
     this.pageIndex,
     this.total,
     this.hasMore = false,
@@ -238,6 +335,9 @@ class DashDataTable<T> extends StatefulWidget {
 
   /// The phone card for a row (overrides the stacked card).
   final Widget Function(BuildContext context, T row)? rowCardBuilder;
+
+  /// Draw the rows as a grid of picture cards, at every width.
+  final DashCards<T>? cards;
 
   /// Server paging: the page shown (0-based) and the callback. With
   /// [onPageChanged] the table does not slice [rows]: they are ONE page of
@@ -329,6 +429,30 @@ class _DashDataTableState<T> extends State<DashDataTable<T>> {
   );
 
   bool get _manualPaging => widget.onPageChanged != null;
+
+  /// The Columns button is there from this many columns.
+  static const int columnsMenuFrom = 7;
+
+  /// The page's place for this table's Columns button, when it has one.
+  DashTableToolsController? _tools;
+
+  /// A table in a dialog or a panel is not the page's.
+  bool get _onPage => ModalRoute.of(context) is! PopupRoute;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final tools = DashTableTools.maybeOf(context);
+    if (tools == _tools) return;
+    _tools?.ask(this, null);
+    _tools = tools;
+  }
+
+  @override
+  void dispose() {
+    _tools?.ask(this, null);
+    super.dispose();
+  }
 
   // ── memory: the table's sort, search, page and hidden columns come back
   // with its page (the page's [PageStorage] bucket, `DashListMemory`). ──
@@ -545,12 +669,25 @@ class _DashDataTableState<T> extends State<DashDataTable<T>> {
       for (final c in widget.columns)
         if (c.hideable && c.label.isNotEmpty) c,
     ];
+    // From seven columns there is something to choose; not on a phone, not on
+    // cards, not over an empty or failed table.
     final showColumns =
-        hideable.isNotEmpty && !phone && !widget.hideViewOptions;
-    final hasToolbar =
-        widget.searchPlaceholder != null ||
-        widget.toolbar != null ||
-        showColumns;
+        widget.columns.length >= columnsMenuFrom &&
+        hideable.isNotEmpty &&
+        !phone &&
+        widget.cards == null &&
+        !widget.hideViewOptions &&
+        widget.errorMessage == null &&
+        (widget.loading || widget.rows.isNotEmpty);
+    final ownTools = widget.searchPlaceholder != null || widget.toolbar != null;
+    // Without a toolbar of its own, the button goes to the page's row.
+    final tools = ownTools || !_onPage ? null : _tools;
+    tools?.ask(
+      this,
+      showColumns ? (context) => _columnsMenu(context, hideable) : null,
+    );
+    final inPageRow = tools != null;
+    final hasToolbar = ownTools || (showColumns && !inPageRow);
 
     Widget body;
     if (widget.errorMessage != null && (!widget.loading || widget.retrying)) {
@@ -568,6 +705,8 @@ class _DashDataTableState<T> extends State<DashDataTable<T>> {
             title: t.noResults,
             framed: widget.framed,
           );
+    } else if (widget.cards != null) {
+      body = _cardGrid(context, shown);
     } else if (phone) {
       body = _phoneList(context, shown);
     } else {
@@ -575,6 +714,7 @@ class _DashDataTableState<T> extends State<DashDataTable<T>> {
     }
     if (widget.expand &&
         !phone &&
+        widget.cards == null &&
         widget.errorMessage == null &&
         (widget.loading || shown.isNotEmpty)) {
       body = Expanded(child: body);
@@ -615,7 +755,7 @@ class _DashDataTableState<T> extends State<DashDataTable<T>> {
                   ],
                 ),
               ),
-              if (showColumns) _columnsMenu(context, hideable),
+              if (showColumns && !inPageRow) _columnsMenu(context, hideable),
             ],
           ),
         ),
@@ -996,6 +1136,232 @@ class _DashDataTableState<T> extends State<DashDataTable<T>> {
       if (v != null && v.isNotEmpty) return v;
     }
     return null;
+  }
+
+  // ── Picture cards ──────────────────────────────────────────────────
+
+  static const double _cardMin = 210;
+  static const double _cardGap = Space.md;
+
+  /// As many across as fit at 210 (five on a 1440 screen), never fewer than
+  /// two: a phone's cards are narrower.
+  Widget _cardGrid(BuildContext context, List<T> shown) => LayoutBuilder(
+    builder: (context, box) {
+      final across = math.max(
+        2,
+        ((box.maxWidth + _cardGap) / (_cardMin + _cardGap)).floor(),
+      );
+      final w = (box.maxWidth - _cardGap * (across - 1)) / across;
+      final built = widget.loading ? across * 3 : _stage(shown, false);
+      Widget card(int i) => widget.loading
+          ? _skeletonCard(context, w)
+          : _card(context, shown[i], w);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        spacing: _cardGap,
+        children: [
+          for (var i = 0; i < built; i += across)
+            // A row's cards are as tall as its tallest.
+            DashEqualHeightRow(
+              slots: across,
+              gap: _cardGap,
+              textDirection: Directionality.of(context),
+              children: [
+                for (var j = i; j < math.min(i + across, built); j++) card(j),
+              ],
+            ),
+          if (!widget.loading && built < shown.length)
+            SizedBox(
+              height: ((shown.length - built) / across).ceil() * (w / 2 + 96),
+            ),
+        ],
+      );
+    },
+  );
+
+  Widget _skeletonCard(BuildContext context, double w) => Container(
+    decoration: BoxDecoration(
+      color: context.madarColors.card,
+      borderRadius: BorderRadius.circular(Radii.card),
+      border: Border.all(color: context.madarColors.hairline),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (widget.cards!.picture != null)
+          DashSkeleton(height: w / 2, radius: Radii.card),
+        Padding(
+          padding: const EdgeInsets.all(Space.md),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: Space.sm,
+            children: [
+              DashSkeleton(width: w * 0.6),
+              DashSkeleton(width: w * 0.4, height: Space.md),
+              DashSkeleton(width: w * 0.3),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _card(BuildContext context, T row, double w) {
+    final c = context.madarColors;
+    final key = widget.rowKey(row);
+    final selected =
+        widget.selectedRowKey != null && widget.selectedRowKey == key;
+    final tap = _tapOf(row);
+    final cols = [
+      for (final col in _visible)
+        if (col.card != DashCardRole.hidden) col,
+    ];
+    final title =
+        cols.firstWhereOrNull((col) => col.phone == DashPhoneRole.title) ??
+        cols.firstOrNull;
+    final rest = [
+      for (final col in cols)
+        if (col != title) col,
+    ];
+    final ends = [
+      for (final x in rest)
+        if (x.card == DashCardRole.end) x,
+    ];
+    final controls = [
+      for (final x in rest)
+        if (x.card == DashCardRole.control) x,
+    ];
+    final facts = [
+      for (final x in rest)
+        if (x.card != DashCardRole.end && x.card != DashCardRole.control) x,
+    ];
+    final last = ends.isEmpty || facts.isEmpty ? null : facts.removeLast();
+
+    Widget value(DashColumn<T> col) =>
+        col.cell?.call(context, row) ??
+        Text(
+          col.numeric
+              ? dashFigure(col.text?.call(row) ?? '')
+              : col.text?.call(row) ?? '',
+          style: col.numeric
+              ? DashType.mono.copyWith(color: c.textPrimary)
+              : DashType.body.copyWith(color: c.textPrimary),
+        );
+    Widget fact(DashColumn<T> col) => col.card == DashCardRole.plain
+        ? Semantics(label: col.label, child: value(col))
+        : Wrap(
+            spacing: Space.xs,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                '${col.label}:',
+                style: DashType.small.copyWith(color: c.textSecondary),
+              ),
+              value(col),
+            ],
+          );
+
+    final face = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (widget.cards!.picture case final picture?)
+          ClipRRect(
+            borderRadius: const BorderRadius.vertical(
+              top: Radius.circular(Radii.card - 1),
+            ),
+            child: ColoredBox(
+              color: c.muted.withValues(alpha: 0.6),
+              child: SizedBox(height: w / 2, child: picture(context, row)),
+            ),
+          ),
+        Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(
+            Space.md,
+            Space.sm + DashMetrics.hair,
+            Space.md,
+            Space.sm + DashMetrics.hair,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            spacing: DashMetrics.hair,
+            children: [
+              // The ⋮ is taller than the name's line and must not make it
+              // taller: it hangs over the card's corner (below).
+              Padding(
+                padding: EdgeInsetsDirectional.only(
+                  end: widget.rowActions == null ? 0 : Space.xxl,
+                ),
+                child: title == null
+                    ? null
+                    : title.cell?.call(context, row) ??
+                          Text(
+                            title.text?.call(row) ?? '',
+                            style: DashType.bodyStrong.copyWith(
+                              color: c.textPrimary,
+                            ),
+                          ),
+              ),
+              for (final col in facts) fact(col),
+              if (ends.isNotEmpty)
+                Row(
+                  spacing: Space.sm,
+                  children: [
+                    Expanded(
+                      child: last == null
+                          ? const SizedBox.shrink()
+                          : fact(last),
+                    ),
+                    for (final col in ends) value(col),
+                  ],
+                ),
+              for (final col in controls)
+                Row(
+                  spacing: Space.sm,
+                  children: [
+                    Expanded(
+                      child: ExcludeSemantics(
+                        child: Text(
+                          col.label,
+                          style: DashType.small.copyWith(
+                            color: c.textSecondary,
+                          ),
+                        ),
+                      ),
+                    ),
+                    value(col),
+                  ],
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+    final card = DashCard(
+      key: ValueKey(key),
+      selected: selected,
+      padding: EdgeInsets.zero,
+      onTap: tap == null ? null : () => tap(row),
+      onIntent: tap == null ? null : _rowIntent(row),
+      to: tap == null ? null : widget.rowTo?.call(row),
+      semanticLabel: widget.rowSemanticLabel?.call(row) ?? _firstText(row),
+      child: face,
+    );
+    final actions = widget.rowActions?.call(context, row);
+    if (actions == null) return card;
+    return Stack(
+      fit: StackFit.passthrough,
+      children: [
+        card,
+        PositionedDirectional(
+          top: widget.cards!.picture == null ? 0 : w / 2,
+          end: 0,
+          child: actions,
+        ),
+      ],
+    );
   }
 
   // ── Phone: cards ─────────────────────────────────────────────────────

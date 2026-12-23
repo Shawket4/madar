@@ -4,7 +4,69 @@ import 'package:flutter/widgets.dart';
 import '../buttons.dart';
 import '../foundation/l10n.dart';
 import '../foundation/tokens.dart';
+import '../overlays.dart';
+import '../shell_hooks.dart';
 import 'foot.dart';
+
+/// Asks "Leave without saving?" before what was typed is lost ([when]): another
+/// page, another branch, another tab. [DashSaveBar] uses it; a form with a
+/// button of its own (a message to send) wraps itself in one. Never beside a
+/// save bar.
+class DashAskBeforeLeaving extends StatefulWidget {
+  const DashAskBeforeLeaving({
+    required this.when,
+    required this.child,
+    this.acrossTabs = false,
+    super.key,
+  });
+
+  /// Something typed would be lost, and it is not being saved.
+  final bool when;
+
+  /// One form behind all the page's tabs: another tab loses nothing.
+  final bool acrossTabs;
+  final Widget child;
+
+  @override
+  State<DashAskBeforeLeaving> createState() => _DashAskBeforeLeavingState();
+}
+
+class _DashAskBeforeLeavingState extends State<DashAskBeforeLeaving> {
+  late final ValueNotifier<bool> _when = ValueNotifier(widget.when);
+
+  @override
+  void didUpdateWidget(DashAskBeforeLeaving oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _when.value = widget.when;
+  }
+
+  @override
+  void dispose() {
+    _when.dispose();
+    super.dispose();
+  }
+
+  Future<bool> _ask() async {
+    if (!mounted) return true;
+    final t = context.dashStrings;
+    return showDashConfirm(
+      context,
+      title: t.leaveTitle,
+      description: t.leaveBody,
+      confirmLabel: t.leave,
+      cancelLabel: t.stay,
+      destructive: true,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => DashLeaveGuard(
+    when: _when,
+    ask: _ask,
+    acrossTabs: widget.acrossTabs,
+    child: widget.child,
+  );
+}
 
 /// The one Save of a form page: at the foot of the page, shown once something
 /// changed ([isNew]: from the start). It asks before the changes are lost:
@@ -95,13 +157,17 @@ class _DashSaveBarState extends State<DashSaveBar> {
   }
 
   @override
-  Widget build(BuildContext context) => (_foot != null || !_shown)
-      ? const SizedBox.shrink()
-      : _Bar(
-          bar: widget,
-          onSave: () => widget.onSave?.call(),
-          onDiscard: widget.onDiscard,
-        );
+  Widget build(BuildContext context) => DashAskBeforeLeaving(
+    when: widget.dirty && !widget.busy,
+    acrossTabs: widget.acrossTabs,
+    child: _foot != null || !_shown
+        ? const SizedBox.shrink()
+        : _Bar(
+            bar: widget,
+            onSave: () => widget.onSave?.call(),
+            onDiscard: widget.onDiscard,
+          ),
+  );
 }
 
 class _Bar extends StatelessWidget {
