@@ -527,10 +527,19 @@ void main() {
       expect(sheet.rows, hasLength(rows.length));
       final first = rows.first;
       expect(sheet.rows.first[0], first.itemName);
-      expect(sheet.rows.first[1], first.sizeLabel);
+      expect(first.sizeLabel, 'one_size');
+      expect(sheet.rows.first[1], isNull, reason: 'one size has no name');
       expect(sheet.rows.first[2], h.t('insights.class.${first.class_}'));
-      expect(sheet.rows.first[7], (first.marginPct! * 10).round() / 10);
-      expect(sheet.rows.first[9], first.flags.map((f) => f.kind).join(', '));
+      expect(sheet.rows.first[7], first.marginPct! / 100);
+      expect(sheet.columns[7].numFmt, '0.0%');
+      final t = h.container.read(tProvider);
+      expect(
+        sheet.rows.first[9],
+        [
+          for (final x in first.flags)
+            finSignalLabel(t, x.kind, params: x.params),
+        ].join(', '),
+      );
       expect(
         h.files.saved.single.filename,
         'Madar-Menu-profitability-${stamp(h)}.xlsx',
