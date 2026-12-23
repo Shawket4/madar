@@ -6,6 +6,7 @@
 library;
 
 import 'package:dashboard_core/src/i18n/i18n_providers.dart';
+import 'package:dashboard_core/src/routes/nav.dart' show NavLeaf;
 import 'package:dashboard_core/src/shell/prefetch.dart';
 import 'package:dashboard_core/src/shell/shell_nav.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
@@ -23,6 +24,7 @@ class PaletteItem {
     required this.to,
     required this.label,
     required this.icon,
+    this.site,
     this.within,
     this.words = '',
   });
@@ -31,6 +33,9 @@ class PaletteItem {
   final String to;
   final String label;
   final String icon;
+
+  /// Another of Madar's web apps, opened outside this one.
+  final NavLeaf? site;
 
   /// The page a tab belongs to, said beside it.
   final String? within;
@@ -58,6 +63,7 @@ List<(String, List<PaletteItem>)> palettePlaces(VisibleNav nav, Translator t) {
                 to: l.to,
                 label: label,
                 icon: l.icon,
+                site: l.site == null ? null : l,
                 words: l.words == null ? '' : of(l.words!),
               ),
               if (l.add case final add? when nav.mayAdd(l))
@@ -202,10 +208,14 @@ class _PaletteState extends ConsumerState<DashCommandPalette> {
     });
   }
 
-  void _open(String to) {
+  void _open(PaletteItem item) {
     final router = GoRouter.of(context);
     Navigator.of(context).pop();
-    router.go(to);
+    if (item.site case final leaf?) {
+      openLeaf(ref, leaf, router.go);
+    } else {
+      router.go(item.to);
+    }
   }
 
   @override
@@ -263,7 +273,7 @@ class _PaletteState extends ConsumerState<DashCommandPalette> {
                         key: index == _cursor ? _cursorKey : null,
                         item: item,
                         selected: index++ == _cursor,
-                        onTap: () => _open(item.to),
+                        onTap: () => _open(item),
                       ),
                     ),
                 ],
@@ -324,7 +334,7 @@ class _PaletteState extends ConsumerState<DashCommandPalette> {
       _cursor = 0;
     }),
     onSubmitted: (_) {
-      if (flat.isNotEmpty) _open(flat[_cursor].to);
+      if (flat.isNotEmpty) _open(flat[_cursor]);
     },
     onKeyEvent: (node, event) {
       if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
@@ -339,7 +349,7 @@ class _PaletteState extends ConsumerState<DashCommandPalette> {
         return KeyEventResult.handled;
       }
       if (event.logicalKey == LogicalKeyboardKey.enter && flat.isNotEmpty) {
-        _open(flat[_cursor].to);
+        _open(flat[_cursor]);
         return KeyEventResult.handled;
       }
       return KeyEventResult.ignored;
@@ -390,7 +400,10 @@ class _PaletteRow extends StatelessWidget {
               ),
             ),
             if (item.within case final within?)
-              Flexible(
+              ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: DashMetrics.menu / 2,
+                ),
                 child: MadarClippedText(
                   within,
                   maxLines: 1,

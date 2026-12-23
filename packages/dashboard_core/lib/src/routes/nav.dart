@@ -71,6 +71,7 @@ class NavLeaf extends NavGate {
     this.everyday = false,
     this.words,
     this.add,
+    this.site,
     this.superAdminOnly = false,
     this.setup = false,
   });
@@ -98,6 +99,10 @@ class NavLeaf extends NavGate {
   /// Other words the command palette finds it by: what moved inside it.
   final ({String key, String fallback})? words;
   final NavAdd? add;
+
+  /// Another of Madar's web apps (`rewards`): the row opens it outside this
+  /// one; [to] is only its key.
+  final String? site;
 
   /// Platform (super admin) only.
   final bool superAdminOnly;
@@ -478,7 +483,7 @@ List<String> pageCaps(String pathname) {
 /// redirect routes a Dawam-only org itself), then the extra routes.
 final List<(String, String)> moduleRoutes = [
   for (final l in navLeaves())
-    if (l.module != null && l.to != '/') (l.to, l.module!),
+    if (l.module != null && l.to != '/' && l.site == null) (l.to, l.module!),
   ...extraModuleRoutes,
 ];
 
@@ -503,7 +508,7 @@ String? moduleOfPath(String pathname) => _longestMatch(moduleRoutes, pathname);
 /// Path prefix -> plan feature (`FEATURE_ROUTES`), as [moduleRoutes].
 final List<(String, String)> featureRoutes = [
   for (final l in navLeaves())
-    if (l.feature != null && l.to != '/') (l.to, l.feature!),
+    if (l.feature != null && l.to != '/' && l.site == null) (l.to, l.feature!),
   ...extraFeatureRoutes,
 ];
 

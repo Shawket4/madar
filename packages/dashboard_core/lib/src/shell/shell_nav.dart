@@ -9,6 +9,7 @@ import 'package:dashboard_core/src/authz/authz_providers.dart';
 import 'package:dashboard_core/src/authz/plan_gate.dart';
 import 'package:dashboard_core/src/generated/nav.dart';
 import 'package:dashboard_core/src/routes/nav.dart';
+import 'package:dashboard_core/src/shell/shell_prefs.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Whether a leaf shows for the signed-in person (the web's `visible`):
@@ -88,7 +89,10 @@ List<NavGroup> visibleNavGroups(
 ];
 
 /// Every leaf destination, so the most specific one wins (`NAV_TARGETS`).
-final List<String> navTargets = [for (final l in navLeaves()) l.to];
+final List<String> navTargets = [
+  for (final l in navLeaves())
+    if (l.site == null) l.to,
+];
 
 /// Whether the leaf at [to] is the active one for [pathname] (`useIsActive`):
 /// `/` only on `/`; otherwise [to] or below it, unless a longer leaf owns the
@@ -201,4 +205,16 @@ double matchPlace(String name, String rest, String typed) {
   if (words.isEmpty) return 1;
   if (words.every(n.contains)) return n.startsWith(words.first) ? 1 : 0.8;
   return words.every((w) => n.contains(w) || r.contains(w)) ? 0.4 : 0;
+}
+
+/// Opens [leaf]: its page through [go], or Madar's other web app outside this
+/// one, a platform admin's chosen shop riding along.
+void openLeaf(WidgetRef ref, NavLeaf leaf, void Function(String to) go) {
+  final origin = switch (leaf.site) {
+    'rewards' => rewardsOrigin,
+    'production' => productionOrigin,
+    _ => null,
+  };
+  if (origin == null) return go(leaf.to);
+  ref.read(linkOpenerProvider)(ref.read(firstPartyLinkProvider)(origin));
 }
