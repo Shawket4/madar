@@ -157,13 +157,16 @@ class _DashShellState extends ConsumerState<DashShell> {
     }
     final phone = DashBreakpoints.isPhone(context);
     final path = uri.path;
-    return Stack(
-      children: [
-        const _LiveUpdates(),
-        Positioned.fill(
-          child: phone ? _phone(context, path) : _wide(context, path),
-        ),
-      ],
+    return DashPageScopeHost(
+      claims: ref.watch(pageScopeClaimsProvider),
+      child: Stack(
+        children: [
+          const _LiveUpdates(),
+          Positioned.fill(
+            child: phone ? _phone(context, path) : _wide(context, path),
+          ),
+        ],
+      ),
     );
   }
 

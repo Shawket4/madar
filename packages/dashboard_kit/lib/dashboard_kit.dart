@@ -25,6 +25,7 @@ export 'src/overlays.dart';
 export 'src/page.dart';
 export 'src/paging.dart';
 export 'src/select.dart';
+export 'src/shell_hooks.dart';
 export 'src/stats.dart';
 export 'src/table.dart';
 export 'src/time.dart';
