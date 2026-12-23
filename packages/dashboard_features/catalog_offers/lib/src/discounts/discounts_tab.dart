@@ -186,12 +186,12 @@ class _DiscountsTabState extends ConsumerState<DiscountsTab>
   /// OFFR-DSC-016/017: confirm, delete, refresh, toast.
   Future<void> _remove(Discount d) async {
     final t = ref.read(tProvider);
-    final ok = await showDashConfirm(
+    final ok = await dashConfirm(
       context,
       title: t('common.confirmDelete', args: {'name': _name(d)}),
-      description: t('discounts.deleteConsequence'),
-      confirmLabel: t('common.delete'),
-      destructive: true,
+      text: t('discounts.deleteConsequence'),
+      verb: t('common.delete'),
+      danger: true,
     );
     if (!ok || !mounted) return;
     // Captured first: the list refreshes even if the page closes mid-delete.

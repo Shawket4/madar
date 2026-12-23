@@ -25,17 +25,5 @@ const DashArea catalogMenuArea = DashArea(
   i18nSupplements: [
     'packages/dashboard_catalog_menu/assets/i18n/en.json',
     'packages/dashboard_catalog_menu/assets/i18n/ar.json',
-    'packages/dashboard_catalog_menu/assets/i18n/items.en.json',
-    'packages/dashboard_catalog_menu/assets/i18n/items.ar.json',
-    'packages/dashboard_catalog_menu/assets/i18n/studio.en.json',
-    'packages/dashboard_catalog_menu/assets/i18n/studio.ar.json',
-    'packages/dashboard_catalog_menu/assets/i18n/recipes.en.json',
-    'packages/dashboard_catalog_menu/assets/i18n/recipes.ar.json',
-    'packages/dashboard_catalog_menu/assets/i18n/groups.en.json',
-    'packages/dashboard_catalog_menu/assets/i18n/groups.ar.json',
-    'packages/dashboard_catalog_menu/assets/i18n/pricing.en.json',
-    'packages/dashboard_catalog_menu/assets/i18n/pricing.ar.json',
-    'packages/dashboard_catalog_menu/assets/i18n/bases.en.json',
-    'packages/dashboard_catalog_menu/assets/i18n/bases.ar.json',
   ],
 );

@@ -88,12 +88,12 @@ class _DealsTabState extends ConsumerState<DealsTab> with DashRememberedState {
       d.nameTranslations,
       ref.read(localeProvider),
     );
-    final ok = await showDashConfirm(
+    final ok = await dashConfirm(
       context,
       title: t('deals.deleteTitle', args: {'name': name}),
-      description: t('deals.deleteBody'),
-      confirmLabel: t('common.delete'),
-      destructive: true,
+      text: t('deals.deleteBody'),
+      verb: t('common.delete'),
+      danger: true,
     );
     if (!ok || !mounted) return;
     // Captured first: the refresh happens even if the page is gone by then.

@@ -37,13 +37,13 @@ class StepKind extends ConsumerWidget {
     Future<void> switchKind(DraftKind to) async {
       if (to == d.kind) return;
       if (!d.isNew || s.dirty) {
-        final ok = await showDashConfirm(
+        final ok = await dashConfirm(
           context,
           title: t('choices.kind.switchTitle'),
-          description: t('choices.kind.switchBody'),
-          confirmLabel: t('choices.kind.switch'),
+          text: t('choices.kind.switchBody'),
+          verb: t('choices.kind.switch'),
           cancelLabel: t('choices.actions.cancel'),
-          destructive: true,
+          danger: true,
         );
         if (!ok || !context.mounted) return;
       }

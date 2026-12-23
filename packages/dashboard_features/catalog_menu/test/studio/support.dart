@@ -345,7 +345,7 @@ Finder takeOff(DashHarness h) => inStudio(
   find.byWidgetPredicate(
     (w) =>
         w is DashIconButton &&
-        RegExp(r'^Take .* off this item$').hasMatch(w.semanticLabel ?? ''),
+        RegExp(r'^Take .* off this item$').hasMatch(w.semanticLabel),
   ),
 );
 

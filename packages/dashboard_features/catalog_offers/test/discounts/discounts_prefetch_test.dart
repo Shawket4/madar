@@ -2,9 +2,7 @@
 // Discounts tab warms the org's list with the page's own key, so opening
 // the page asks the server nothing more.
 import 'package:dashboard_api/mock.dart';
-import 'package:dashboard_core/shell.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support.dart';

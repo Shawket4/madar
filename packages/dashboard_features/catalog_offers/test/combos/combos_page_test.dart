@@ -15,7 +15,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../offers/support.dart' show rowAct;
+import '../offers/support.dart' show rowAct, rowMenu;
 import 'support.dart';
 
 const _brunch = 'Brunch for Two';
@@ -662,7 +662,6 @@ void main() {
             reason: label,
           );
         }
-        expect(rowMenu(_brunch), findsOneWidget);
         expect(rowMenu(_brunch), findsOneWidget);
         h.allowUnmatched = true;
         await h.tap(inRow(_brunch, find.text('Breakfast')));

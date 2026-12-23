@@ -4,6 +4,7 @@
 // phone-ar-light. Writes PNGs only with FDASH_SHOTS set.
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_catalog_offers/src/area_seed.dart';
+import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -159,7 +160,7 @@ void main() {
 
     testWidgets('delete confirm, $tag', (tester) async {
       final h = await pump(tester);
-      await h.tap(inPage(find.byType(DashMenu)).first);
+      await h.tap(inPage(find.byType(DashRowMenu)).first);
       await h.tap(find.text(h.t('common.delete')).last);
       await h.shot('deals/delete-confirm');
     });

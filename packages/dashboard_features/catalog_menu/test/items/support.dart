@@ -8,7 +8,6 @@ import 'package:dashboard_catalog_menu/src/items/items_page.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const String itemsPath = '/menu/items';

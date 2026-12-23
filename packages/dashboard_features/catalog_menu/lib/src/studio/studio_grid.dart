@@ -781,6 +781,8 @@ class _ColumnMenuState extends ConsumerState<_ColumnMenu> {
         label: t('menu.removeSize'),
         icon: 'trash-2',
         destructive: true,
+        // The last size holds the item's price, so it stays.
+        enabled: blocks.length > 1,
         onSelected: () => widget.onChanged([
           for (final x in blocks)
             if (x.key != b.key) x,

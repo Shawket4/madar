@@ -129,12 +129,12 @@ class _CombosListState extends ConsumerState<_CombosList>
       c.nameTranslations,
       ref.read(localeProvider),
     );
-    final ok = await showDashConfirm(
+    final ok = await dashConfirm(
       context,
       title: t('combos.deleteTitle', args: {'name': name}),
-      description: t('combos.deleteBody'),
-      confirmLabel: t('common.delete'),
-      destructive: true,
+      text: t('combos.deleteBody'),
+      verb: t('common.delete'),
+      danger: true,
     );
     if (!ok || !mounted) return;
     final api = ref.read(apiProvider);
