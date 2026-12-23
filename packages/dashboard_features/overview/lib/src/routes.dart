@@ -13,25 +13,9 @@ import 'setup/checks.dart';
 import 'setup/setup_page.dart';
 
 const List<DashRoute> overviewRoutes = [
-  DashRoute(
-    path: '/',
-    builder: _home,
-    titleKey: 'nav.dashboard',
-    titleFallback: 'Dashboard',
-    module: OrgModule.pos,
-    prefetch: _prefetchHome,
-  ),
-  // No module: a Dawam-only org is told there is nothing to set up for the
-  // till.
-  DashRoute(
-    path: SetupPage.path,
-    builder: _setup,
-    titleKey: 'setup.title',
-    titleFallback: 'Set up your shop',
-    caps: [Cap.orgSettingsRead],
-    prefetch: _prefetchSetup,
-  ),
-  // The full-screen wizard is gone; its old links open Setup.
+  DashRoute(path: '/', builder: _home, prefetch: _prefetchHome),
+  DashRoute(path: SetupPage.path, builder: _setup, prefetch: _prefetchSetup),
+  // The full-screen wizard is gone; its old links open Shop health.
   DashRoute(path: '/onboarding', redirect: _toSetup),
 ];
 
@@ -58,8 +42,13 @@ void _prefetchHome(DashPrefetcher warm, Scope s) {
   if (s.orgId != null) {
     warm(homeTimeseriesProvider(s.series));
     warm(homeComparisonProvider(s.orgRange));
-    warm(homeMarginWatchProvider(s.scopeRange));
-    warm(homeDeliveryProvider(s.scopeRange));
+    final features = warm.read(planFeaturesProvider);
+    if (features?.contains('inventory') ?? true) {
+      warm(homeMarginWatchProvider(s.scopeRange));
+    }
+    if (features?.contains('online') ?? true) {
+      warm(homeDeliveryProvider(s.scopeRange));
+    }
     if (warm.read(authzProvider).can(Cap.orgSettingsEdit)) {
       warm(readinessProvider(s.orgId!));
     }

@@ -41,11 +41,8 @@ DashStatCard kpi(WidgetTester tester, String label) => tester.widget(
 Future<void> pick(DashHarness h, String text) =>
     h.tap(find.text(text).hitTestable());
 
-/// The scope line's part reading [text].
-Finder scopePart(String text) => find.descendant(
-  of: find.byType(HomeScopeLine),
-  matching: find.text(HomeScopeLine.keep(text)),
-);
+/// The page's line of what it covers, saying [text].
+Finder scopePart(String text) => homeHas(text);
 
 /// Revenue / orders / voided / tips of [branchIds] over the default period,
 /// computed from the seeded rows (no request recorded).

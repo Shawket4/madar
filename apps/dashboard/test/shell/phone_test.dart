@@ -24,7 +24,7 @@ void main() {
       await h.tap(labelled('Orders').last);
       expect(h.location.path, '/orders');
       await h.tap(labelled('Reports').last);
-      expect(h.location.path, '/reports/operations');
+      expect(h.location.path, '/reports/sales');
       await h.tap(labelled('Home').last);
       expect(h.location.path, '/');
     },
@@ -38,6 +38,8 @@ void main() {
       expect(text('Floor'), findsNothing);
       await h.tap(labelled('More').last);
       await h.settle(rounds: 12);
+      expect(text('Floor'), findsNothing);
+      await h.tap(labelled('Sell: 2 more'));
       expect(text('Floor'), findsOneWidget);
       expect(text('Privacy Policy'), findsOneWidget);
       // The foot: the shop is on its own branding (the wide frame's footer).
@@ -63,8 +65,7 @@ void main() {
     );
     expect(labelled('Orders'), findsNothing);
     await h.tap(labelled('Reports').last);
-    // Sidebar order: Legal (no module) comes before Staff (Dawam).
-    expect(h.location.path, '/reports/legal');
+    expect(h.location.path, '/reports/people');
   });
 
   testWidgets('a person with no report sees no Reports shortcut', (
