@@ -385,7 +385,10 @@ void main() {
               'Ask Basira',
         ),
         // The Rewards pages this app has, and the way to the rest.
-        ('Rewards', 'Overview, Members, Programme, Rewards by Madar'),
+        (
+          'Rewards',
+          'Overview, Members, Programme, Automations, Rewards by Madar',
+        ),
         ('Shop', 'People, Branches, Settings, Shop health'),
       ]);
       final to = navLeaves().map((l) => l.to).toList();
