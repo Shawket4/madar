@@ -135,7 +135,8 @@ class AuthNotifier extends Notifier<AuthState> {
       state = state.copyWith(pin: '', error: null, busy: false);
 
   /// Shared PIN sign-in tail (teller login and mid-till re-auth). Returns
-  /// true on success; on failure clears the PIN and bumps [AuthState.failCount].
+  /// true on success, bumps [AuthState.failCount] on failure, and clears the
+  /// PIN either way.
   Future<bool> _signInPin(String? name) async {
     state = state.copyWith(busy: true, error: null);
     UiText? failure;
@@ -161,7 +162,8 @@ class AuthNotifier extends Notifier<AuthState> {
       busy: false,
       error: wait > 0 ? null : failure,
       pinWaitSeconds: wait,
-      pin: failure != null ? '' : state.pin,
+      // Answered either way: a PIN left here is the next person's sign-in.
+      pin: '',
       failCount: failure != null ? state.failCount + 1 : state.failCount,
     );
     return failure == null;
@@ -216,7 +218,7 @@ class AuthNotifier extends Notifier<AuthState> {
     state = state.copyWith(
       busy: false,
       error: failure,
-      pin: failure != null ? '' : state.pin,
+      pin: '',
       failCount: failure != null ? state.failCount + 1 : state.failCount,
     );
     return failure == null;

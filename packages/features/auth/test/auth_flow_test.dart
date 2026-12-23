@@ -17,6 +17,10 @@ class _Bridge implements MadarBridge {
   int pinWait = 0;
   bool badCode = false;
 
+  /// The sign-in (and the mid-till re-auth) goes through.
+  bool accepts = false;
+  String? lastPin;
+
   @override
   dynamic noSuchMethod(Invocation invocation) {
     final can = fakeCanInvocation(invocation, () => currentSession()?.role);
@@ -56,9 +60,28 @@ class _Bridge implements MadarBridge {
       logouts++;
       return Future<void>.value();
     }
-    if (name == #signIn) {
+    if (name == #signIn || name == #login) {
       signIns++;
-      lastName = (invocation.namedArguments[#req] as LoginRequest).name;
+      final req = invocation.namedArguments[#req] as LoginRequest;
+      lastName = req.name;
+      lastPin = req.pin;
+      if (accepts) {
+        return Future<SessionSnapshot>.value(
+          const SessionSnapshot(
+            userId: 'u-1',
+            displayName: 'Amr',
+            role: 'teller',
+            currencyCode: 'EGP',
+            taxRate: 0,
+            taxInclusive: false,
+            serviceChargeRate: 0,
+            serviceChargeTaxable: false,
+            requireTableForOrders: false,
+            online: true,
+            permissionsLoaded: true,
+          ),
+        );
+      }
       return Future<SessionSnapshot>.error(
         const MadarError.offline(detail: 'offline'),
       );
@@ -132,6 +155,32 @@ void main() {
     expect(auth().pushDigit('1'), isFalse);
     expect(container.read(authProvider).pin, '1');
   });
+
+  // The pad outlives the session: it kept the PIN that signed in, so after a
+  // sign-out one press of Sign in was the last cashier again, and the next
+  // person's own digits were ignored (walk of 0.30.0).
+  test(
+    'a PIN that signed in never waits on the pad for the next one',
+    () async {
+      bridge.accepts = true;
+      '481516'.split('').forEach(auth().pushDigit);
+      await auth().signInTeller();
+      expect(bridge.lastPin, '481516');
+      expect(container.read(authProvider).pin, isEmpty);
+
+      // Signed out. Sign in with nothing typed is nobody.
+      await auth().signInTeller();
+      expect(bridge.signIns, 1);
+      '592637'.split('').forEach(auth().pushDigit);
+      await auth().signInTeller();
+      expect(bridge.lastPin, '592637');
+
+      // The mid-till re-auth keeps none either.
+      '592637'.split('').forEach(auth().pushDigit);
+      expect(await auth().reauthenticate(), isTrue);
+      expect(container.read(authProvider).pin, isEmpty);
+    },
+  );
 
   test('a four digit PIN signs in on submit', () async {
     '1234'.split('').forEach(auth().pushDigit);
