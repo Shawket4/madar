@@ -430,12 +430,12 @@ class _StandRowState extends ConsumerState<_StandRow> {
   Future<void> _renew() async {
     final t = ref.read(tProvider);
     final id = _stand.id;
-    final ok = await showDashConfirm(
+    final ok = await dashConfirm(
       context,
       title: t('rewards.tap.renewTitle', args: {'name': _stand.name}),
-      description: t('rewards.tap.renewBody'),
-      confirmLabel: t('rewards.tap.renew'),
-      destructive: true,
+      text: t('rewards.tap.renewBody'),
+      verb: t('rewards.tap.renew'),
+      danger: true,
     );
     if (!ok) return;
     await widget.write((api) => api.renewLoyaltyTapStand(id: id));
@@ -444,12 +444,12 @@ class _StandRowState extends ConsumerState<_StandRow> {
   Future<void> _remove() async {
     final t = ref.read(tProvider);
     final id = _stand.id;
-    final ok = await showDashConfirm(
+    final ok = await dashConfirm(
       context,
       title: t('rewards.tap.removeTitle', args: {'name': _stand.name}),
-      description: t('rewards.tap.removeBody'),
-      confirmLabel: t('common.remove'),
-      destructive: true,
+      text: t('rewards.tap.removeBody'),
+      verb: t('common.remove'),
+      danger: true,
     );
     if (!ok) return;
     await widget.write((api) => api.deleteLoyaltyTapStand(id: id));

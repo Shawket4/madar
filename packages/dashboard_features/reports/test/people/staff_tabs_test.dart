@@ -65,8 +65,21 @@ void main() {
 
   testWidgets('"This pay period" sets the top bar\'s dates, and says which is '
       'on', (tester) async {
-    final h = await pumpReport(tester, '/reports/people?tab=payroll');
-    const key = ValueKey('pay-thisPeriod');
+    final h = await pumpReport(
+      tester,
+      '/reports/people?tab=payroll',
+      overrides: [
+        payPeriodsProvider.overrideWithValue([
+          PayPeriodPreset(
+            'this_period',
+            'scope.thisPayPeriod',
+            DateTime(2026, 9, 26),
+            DateTime(2026, 10, 25),
+          ),
+        ]),
+      ],
+    );
+    const key = ValueKey('pay-this_period');
     expect(tester.widget<DashChoiceChip>(find.byKey(key)).selected, isFalse);
     await h.tap(find.byKey(key));
     expect(tester.widget<DashChoiceChip>(find.byKey(key)).selected, isTrue);

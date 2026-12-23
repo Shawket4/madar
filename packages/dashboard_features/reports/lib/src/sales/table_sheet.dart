@@ -39,7 +39,12 @@ class OpsTableSheet extends ConsumerWidget {
     Widget body;
     final branchId = scope.branchId;
     if (branchId == null) {
-      body = Text(t('tablesInsights.pickBranch'), style: note);
+      // The row says where the table is: only that branch has its history.
+      body = DashPickBranch(
+        compact: true,
+        title: t('tablesInsights.pickBranch'),
+        only: (b) => b.name == row.branch,
+      );
     } else {
       final floor = ref.watch(opsFloorTablesProvider(branchId));
       if (floor.awaitingFirst) {

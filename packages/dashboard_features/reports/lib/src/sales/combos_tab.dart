@@ -185,13 +185,10 @@ class SalesCombosTab extends ConsumerWidget {
               : null,
           onRowTap: combo
               ? (r) => unawaited(
-                  showDashDialog<void>(
+                  BundlesMixDialog.show(
                     context,
-                    width: BundlesMixDialog.width,
-                    builder: (_) => BundlesMixDialog(
-                      name: name(r),
-                      query: query.mixOf(r.id),
-                    ),
+                    name: name(r),
+                    query: query.mixOf(r.id),
                   ),
                 )
               : null,

@@ -1,8 +1,6 @@
 // Channels, Branches, Tellers and Waiters: a chart and a table over one read,
 // and a file that is the period, not the top of it.
 import 'package:dashboard_api/mock.dart';
-import 'package:dashboard_core/dashboard_core.dart';
-import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_reports/src/frame/columns.dart';
 import 'package:flutter/widgets.dart';

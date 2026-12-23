@@ -1,20 +1,6 @@
 confirm | lib/src/basira/basira_page.dart | PENDING
 dialog layout | lib/src/basira/basira_page.dart | PENDING
-dialog layout | lib/src/staff_pool_bundles/bundles_mix_dialog.dart | PENDING
 dialog | lib/src/basira/basira_page.dart | PENDING
-dialog | lib/src/staff_pool_bundles/bundles_report_page.dart | PENDING
 frame | lib/src/basira/basira_page.dart | PENDING
-frame | lib/src/financial/fin_profitability.dart | PENDING
-frame | lib/src/financial/financial_page.dart | PENDING
-frame | lib/src/legal/legal_page.dart | PENDING
-frame | lib/src/loyalty_inventory_staff/inventory_reports_page.dart | PENDING
-frame | lib/src/loyalty_inventory_staff/loyalty_report_page.dart | PENDING
-frame | lib/src/loyalty_inventory_staff/staff_discipline_page.dart | PENDING
-frame | lib/src/operations/operations_page.dart | PENDING
-frame | lib/src/order_flow/speed_report_page.dart | PENDING
-frame | lib/src/payouts/payouts_page.dart | PENDING
-frame | lib/src/staff_pool_bundles/bundles_report_page.dart | PENDING
-frame | lib/src/staff_pool_bundles/staff_pool_report_page.dart | PENDING
-frame | lib/src/tills_report/tills_report_page.dart | PENDING
 menu | lib/src/basira/basira_page.dart | PENDING
 table | lib/src/basira/basira_result.dart | PENDING

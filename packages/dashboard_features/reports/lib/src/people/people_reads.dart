@@ -59,14 +59,6 @@ final advancesProvider = _staff<AdvancesReport>(
   (api, k) => api.advances(from: k.from, to: k.to, branchId: k.branchId),
 );
 
-/// The day a pay period starts on (1 until it is known).
-final periodStartDayProvider = FutureProvider.autoDispose<int>((ref) async {
-  ref.webCache();
-  ref.watch(realtimeEpochProvider('/staff/attendance/settings'));
-  final s = await ref.watch(apiProvider).staff.getAttendanceSettings();
-  return s.periodStartDay;
-});
-
 /// Asks every staff read on screen again.
 void refreshStaffReads(WidgetRef ref) =>
     ref.read(realtimeBusProvider).invalidate(['/staff']);

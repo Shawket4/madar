@@ -12,7 +12,6 @@ import 'package:go_router/go_router.dart';
 import '../frame/report_kit.dart';
 import '../frame/report_page.dart';
 import '../sales/sales_reads.dart';
-import '../shared/report_dates.dart';
 import '../tabs.dart';
 import 'people_reads.dart';
 import 'sellers_tabs.dart';
@@ -103,41 +102,30 @@ class _Refresh extends ConsumerWidget {
 }
 
 /// The month payroll pays, in one tap: it sets the top bar's dates, which the
-/// report reads like every other.
+/// report reads like every other. Nothing until the business's start day is
+/// known.
 class PayPeriods extends ConsumerWidget {
   const PayPeriods({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final periods = ref.watch(payPeriodsProvider);
+    if (periods.isEmpty) return const SizedBox.shrink();
     final t = ref.watch(tProvider);
-    final f = ref.watch(formatProvider);
-    final scope = ref.watch(currentScopeProvider);
-    final startDay = ref.watch(periodStartDayProvider).value ?? 1;
-    final now = inZone(ref.watch(clockProvider)(), f.timezone);
-    final today = DateTime(now.year, now.month, now.day);
-    final shown = (localDateParam(f, scope.from), localDateParam(f, scope.to));
+    final range = ref.watch(currentScopeProvider.select((s) => s.range));
+    final zone = ref.watch(activeTimezoneProvider);
     return Wrap(
       spacing: Space.sm,
       runSpacing: Space.sm,
       children: [
-        for (final (kind, key) in const [
-          (DashQuickRange.thisPeriod, 'thisPeriod'),
-          (DashQuickRange.lastPeriod, 'lastPeriod'),
-        ])
-          () {
-            final r = dashQuickRange(
-              kind,
-              today: today,
-              periodStartDay: startDay,
-            );
-            return DashChoiceChip(
-              key: ValueKey('pay-$key'),
-              label: t('reports.people.$key'),
-              selected: shown == (dashYmd(r.from), dashYmd(r.to)),
-              onTap: () =>
-                  ref.read(scopeProvider.notifier).setCustomDays(r.from, r.to),
-            );
-          }(),
+        for (final p in periods)
+          DashChoiceChip(
+            key: ValueKey('pay-${p.value}'),
+            label: t(p.labelKey),
+            selected: range == p.rangeIn(zone),
+            onTap: () =>
+                ref.read(scopeProvider.notifier).setCustomDays(p.first, p.last),
+          ),
       ],
     );
   }

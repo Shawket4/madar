@@ -7,7 +7,6 @@ import 'dart:convert';
 import 'package:dashboard_api/dashboard_api.dart' show ApiRequest, TapSettings;
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart';
-import 'package:dashboard_core/shell.dart' show routePrefetchesProvider;
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_setup/src/rewards/tap_data.dart';

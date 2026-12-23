@@ -23,8 +23,15 @@ String sizeLabelText(Translator t, String label) =>
 class BundlesMixDialog extends ConsumerWidget {
   const BundlesMixDialog({required this.name, required this.query, super.key});
 
-  /// `sm:max-w-xl`.
-  static const double width = 576;
+  static Future<void> show(
+    BuildContext context, {
+    required String name,
+    required ComboMixQuery query,
+  }) => DashDialog.show<void>(
+    context,
+    size: DashDialogSize.lg,
+    builder: (_) => BundlesMixDialog(name: name, query: query),
+  );
 
   /// The combo's name in the active language.
   final String name;
@@ -62,20 +69,10 @@ class BundlesMixDialog extends ConsumerWidget {
         children: [for (final s in q.value!.slots) _SlotSection(slot: s)],
       );
     }
-    final surface = DashSurface(
+    return DashDialog(
       title: t('reports.bundles.mixTitle', args: {'name': name}),
       description: t('reports.bundles.mixHint'),
-      body: body,
-    );
-    // At most 88% of the window's height, scrolling inside (REP-BUN-017).
-    if (DashSurfaceScope.maybeOf(context) != DashSurfaceMode.dialog) {
-      return surface;
-    }
-    return ConstrainedBox(
-      constraints: BoxConstraints(
-        maxHeight: MediaQuery.sizeOf(context).height * 0.88,
-      ),
-      child: surface,
+      children: [body],
     );
   }
 }
@@ -96,35 +93,6 @@ class _SlotSection extends ConsumerWidget {
     // Most-picked first (a stable sort keeps the server's order on a tie).
     final picks = [...slot.picks];
     mergeSortPicks(picks);
-    final head = DashType.tableHeader.copyWith(color: c.textSecondary);
-    final figure = DashType.mono.copyWith(color: c.textPrimary);
-
-    Widget row(List<Widget> cells, {bool header = false}) => Container(
-      padding: const EdgeInsets.symmetric(
-        vertical: Space.xs + DashMetrics.hair,
-      ),
-      decoration: header
-          ? null
-          : BoxDecoration(
-              border: Border(top: BorderSide(color: c.hairline)),
-            ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: Space.sm,
-        children: [
-          Expanded(flex: 5, child: cells[0]),
-          for (final cell in cells.skip(1))
-            Expanded(
-              flex: 2,
-              child: Align(
-                alignment: AlignmentDirectional.centerEnd,
-                child: cell,
-              ),
-            ),
-        ],
-      ),
-    );
-
     return Semantics(
       container: true,
       label: slotName,
@@ -140,26 +108,24 @@ class _SlotSection extends ConsumerWidget {
               style: DashType.bodyStrong.copyWith(color: c.textPrimary),
             ),
           ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              row(header: true, [
-                Text(t('reports.bundles.mixItem').toUpperCase(), style: head),
-                Text(t('reports.bundles.mixCount').toUpperCase(), style: head),
-                Text(t('reports.bundles.mixShare').toUpperCase(), style: head),
-                Text(t('reports.bundles.mixExtra').toUpperCase(), style: head),
-              ]),
+          DashSheetTable(
+            compact: true,
+            columns: [
+              DashSheetColumn(t('reports.bundles.mixItem')),
+              DashSheetColumn(t('reports.bundles.mixCount'), figures: true),
+              DashSheetColumn(t('reports.bundles.mixShare'), figures: true),
+              DashSheetColumn(t('reports.bundles.mixExtra'), figures: true),
+            ],
+            rows: [
               for (final p in picks)
-                row([
+                DashSheetRow([
                   _PickName(pick: p),
-                  Text(dashFigure(f.fmtNumber(p.count)), style: figure),
-                  Text(dashFigure(f.fmtShare(p.count, total)), style: figure),
-                  Text(
-                    dashFigure(
-                      p.surchargeTotal > 0 ? f.fmtMoney(p.surchargeTotal) : '—',
-                    ),
-                    style: figure,
-                  ),
+                  f.fmtNumber(p.count),
+                  f.fmtShare(p.count, total),
+                  if (p.surchargeTotal > 0)
+                    f.fmtMoney(p.surchargeTotal)
+                  else
+                    '—',
                 ]),
             ],
           ),
