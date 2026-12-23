@@ -5,12 +5,13 @@ import '../display.dart';
 import '../foundation/l10n.dart';
 import '../page.dart';
 import 'acts.dart';
+import 'host.dart';
 import 'tabs.dart';
 
 /// The list a record belongs to.
 @immutable
 class DashBack {
-  const DashBack({required this.to, required this.label, required this.onBack});
+  const DashBack({required this.to, required this.label, this.onBack});
 
   /// Its location (warmed before the press).
   final String to;
@@ -19,8 +20,8 @@ class DashBack {
   /// record that never loaded is titled by it.
   final String label;
 
-  /// Goes there.
-  final VoidCallback onBack;
+  /// Goes there another way; else the shell opens [to].
+  final VoidCallback? onBack;
 }
 
 /// One item, person, branch, supplier or order, at its own address: Back, the
@@ -87,7 +88,7 @@ class DashRecordPage extends StatelessWidget {
           ? DashPageMenu(acts: more, busy: moreBusy)
           : null,
       tabs: ready ? tabs?.strip() : null,
-      onBack: back.onBack,
+      onBack: back.onBack ?? () => DashKitHost.open(context, back.to),
       backTo: back.to,
       backLabel: context.dashStrings.backTo(back.label),
       width: width,
