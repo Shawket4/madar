@@ -1,6 +1,8 @@
 // Driven tests of /staff/approvals: one per TEAM-APR row (+ the TEAM-ALL rows
 // the page carries), row ids first in each name.
+import 'package:dashboard_api/dashboard_api.dart' show OpenShift;
 import 'package:dashboard_api/mock.dart';
+import 'package:dashboard_core/dashboard_core.dart' show scopeProvider;
 import 'package:dashboard_core/shell.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
@@ -14,6 +16,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../menu_support.dart';
 import 'waiting_support.dart';
 
 const _lists = [requestsT, advancesT, swapsT, claimsT, payLinesT];
@@ -92,12 +95,13 @@ void main() {
 
   // ── header, sections, states ─────────────────────────────────────────────
 
-  testWidgets('TEAM-APR-003 header: title, description and Refresh; no rules '
-      'banner', (tester) async {
+  testWidgets('TEAM-APR-003 header: title, description and both tabs; no '
+      'rules banner', (tester) async {
     final h = await pumpApprovals(tester);
-    expect(pageText(h.t('dawam.approvals')), findsOneWidget);
-    expect(pageText(h.t('dawam.approvalsSubtitle')), findsOneWidget);
-    expect(inPage(find.byTooltip(h.t('common.refresh'))), findsOneWidget);
+    expect(pageText(h.t('staff.requests')), findsOneWidget);
+    expect(pageText(h.t('staff.waitingSubtitle')), findsOneWidget);
+    expect(pageText('Waiting'), findsOneWidget);
+    expect(pageText('History'), findsOneWidget);
     expect(pageText(h.t('dawam.rulesFirstTitle')), findsNothing);
   });
 
@@ -950,7 +954,7 @@ void main() {
   ) async {
     final h = await pumpApprovals(tester);
     final before = _counts(h);
-    await h.tap(inPage(find.byTooltip(h.t('common.refresh'))));
+    await pageRefresh(h);
     for (final t in [..._lists, attendanceT]) {
       expect(h.server.callsTo(t).length, greaterThan(before[t]!), reason: t);
     }
@@ -974,7 +978,7 @@ void main() {
     final s = approvalsServer();
     final h = await pumpApprovals(tester, s: s);
     s.server.fail('GET', swapsT, MockResponse.error(500, 'down'), times: null);
-    await h.tap(inPage(find.byTooltip(h.t('common.refresh'))));
+    await pageRefresh(h);
     expect(rowOfType(PendingType.swap), findsOneWidget);
     expect(
       pageText(
@@ -989,12 +993,28 @@ void main() {
     await h.flushTimers();
   });
 
-  testWidgets('TEAM-ALL-018 the lists ignore the scope branch', (tester) async {
+  testWidgets('TEAM-ALL-018 the lists are the top bar\'s branch\'s', (
+    tester,
+  ) async {
     final h = await pumpApprovals(tester, persona: Persona.manager);
     for (final t in [..._lists, attendanceT]) {
       for (final c in h.server.callsTo(t)) {
         expect(c.query.containsKey('branch_id'), isFalse, reason: t);
       }
+    }
+    await h.container.read(scopeProvider.notifier).setBranch(SeedIds.maadi);
+    await h.settle();
+    for (final t in [..._lists, attendanceT]) {
+      if (h.server.callsTo(t).isEmpty) continue;
+      expect(h.server.callsTo(t).last.query['branch_id'], [
+        SeedIds.maadi,
+      ], reason: t);
+    }
+    for (final r in tester.widgetList<PendingRow>(
+      inPage(find.byType(PendingRow)),
+    )) {
+      final s = r.item.source;
+      if (s is OpenShift) expect(s.branchId, SeedIds.maadi);
     }
   });
 

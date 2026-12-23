@@ -38,5 +38,4 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await h.settle();
   });
-
 }

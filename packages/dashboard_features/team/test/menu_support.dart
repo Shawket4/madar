@@ -10,9 +10,8 @@ final Finder pageMenu = find.byType(DashPageMenu);
 Finder rowMenu(String name) =>
     find.byWidgetPredicate((w) => w is DashRowMenu && w.name == name);
 
-Future<void> openMenu(DashHarness h, Finder menu) => h.tap(
-  find.descendant(of: menu, matching: find.byType(DashIconButton)),
-);
+Future<void> openMenu(DashHarness h, Finder menu) =>
+    h.tap(find.descendant(of: menu, matching: find.byType(DashIconButton)));
 
 /// Chooses [label] in the page's ⋮.
 Future<void> pageAct(DashHarness h, String label) async {

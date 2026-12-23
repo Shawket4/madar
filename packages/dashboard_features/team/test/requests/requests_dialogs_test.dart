@@ -86,7 +86,7 @@ void main() {
 
   testWidgets('TEAM-REQ-020/023 leave: "Paid leave" starts on and is always '
       'sent; "Decision saved", the dialog closes', (tester) async {
-    final h = await pumpRequests(tester);
+    final h = await pumpRequests(tester, path: waitingPath);
     await h.tap(approveIn(_salma));
     expect(surfaceText('Approve request'), findsOneWidget);
     expect(
@@ -116,6 +116,7 @@ void main() {
       'no pay unless the switch is touched', (tester) async {
     final h = await pumpRequests(
       tester,
+      path: waitingPath,
       edit: (db) => db[TeamTables.requests].insert(
         requestRow(
           id: 'rq-x',
@@ -157,7 +158,7 @@ void main() {
   testWidgets('TEAM-REQ-020 the dialog is the web\'s sm:max-w-md (448)', (
     tester,
   ) async {
-    final h = await pumpRequests(tester);
+    final h = await pumpRequests(tester, path: waitingPath);
     await h.tap(approveIn(_salma));
     // Inside the frame's 1 px border (512 would show 510).
     expect(
@@ -184,7 +185,7 @@ void main() {
         ),
       ),
     );
-    final h = await pumpRequests(tester, s: s);
+    final h = await pumpRequests(tester, s: s, path: waitingPath);
     bool paid() =>
         tester.widget<DashSwitch>(inSurface(find.byType(DashSwitch))).value;
     Future<void> refresh() async {
@@ -215,6 +216,7 @@ void main() {
   ) async {
     final h = await pumpRequests(
       tester,
+      path: waitingPath,
       edit: (db) => db[TeamTables.requests].insert(
         requestRow(
           id: 'rq-w',
@@ -242,7 +244,7 @@ void main() {
   testWidgets('TEAM-REQ-022 a note too long says so; Cancel sends nothing', (
     tester,
   ) async {
-    final h = await pumpRequests(tester);
+    final h = await pumpRequests(tester, path: waitingPath);
     await h.tap(approveIn(_salma));
     await h.enterText(_box('Note'), 'x' * 501);
     await h.tap(inSurface(find.widgetWithText(DashButton, 'Approve')));
@@ -259,7 +261,7 @@ void main() {
       '"Request cancelled"', (tester) async {
     final h = await pumpRequests(tester);
     final id = requestOf(tester, _youssef).id;
-    await h.tap(cancelIn(_youssef));
+    await cancelIn(h, _youssef);
     expect(surfaceText(h.t('staff.cancelRequestTitle')), findsOneWidget);
     expect(
       surfaceText(
@@ -302,10 +304,10 @@ void main() {
         ),
       ),
     );
-    await h.tap(cancelIn('Bank first'));
+    await cancelIn(h, 'Bank first');
     await h.tap(inSurface(find.widgetWithText(DashButton, 'Back')));
     expect(patches(h), 0);
-    await h.tap(cancelIn('Bank first'));
+    await cancelIn(h, 'Bank first');
     await h.tap(inSurface(find.widgetWithText(DashButton, 'Cancel request')));
     expect(lastBody(h, decideT), {'status': 'cancelled', 'note': null});
     expect(lastDecidePath(h), '/staff/requests/rq-own/decision');
@@ -316,7 +318,7 @@ void main() {
       'server refuses for want of a reason: its own words', (tester) async {
     final s = requestsServer();
     final h = await pumpRequests(tester, s: s);
-    await h.tap(pageText('Approved'));
+    await pickStatus(h, 'Approved');
     s.server.fail(
       'PATCH',
       decideT,
@@ -327,7 +329,7 @@ void main() {
         vars: {'status': 'approved'},
       ),
     );
-    await h.tap(cancelIn('Family visit in Tanta'));
+    await cancelIn(h, 'Family visit in Tanta');
     await h.enterText(_box('Why'), 'Changed');
     await h.tap(inSurface(find.widgetWithText(DashButton, 'Cancel request')));
     expect(

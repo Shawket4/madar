@@ -300,11 +300,8 @@ class _RecordsTabState extends ConsumerState<RecordsTab>
       ),
       if (key.status != null || key.employeeId != null)
         ClearFilters(
-          onClear: () => context.setPageQuery({
-            'status': null,
-            'person': null,
-            'q': null,
-          }),
+          onClear: () =>
+              context.setPageQuery({'status': null, 'person': null, 'q': null}),
         ),
     ];
   }

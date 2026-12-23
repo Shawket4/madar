@@ -109,6 +109,7 @@ mixin _MoneyForm<W extends ConsumerStatefulWidget> on ConsumerState<W> {
       title: title,
       description: description,
       actions: DashDialogActions(
+        label: saveLabel,
         busy: busy,
         destructive: destructive,
         onSave: onSave,

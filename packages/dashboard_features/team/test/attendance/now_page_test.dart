@@ -345,10 +345,7 @@ void main() {
     tester,
   ) async {
     final h = await pumpTeam(tester);
-    expect(
-      boardText('${h.t('dawam.rightNow')} · 08 Oct 2026'),
-      findsOneWidget,
-    );
+    expect(boardText('${h.t('dawam.rightNow')} · 08 Oct 2026'), findsOneWidget);
   });
 
   testWidgets('TEAM-TEM-024 presence error with Retry; Retry asks only the '

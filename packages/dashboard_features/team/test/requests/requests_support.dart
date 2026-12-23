@@ -8,6 +8,7 @@ import 'package:dashboard_team/dashboard_team.dart';
 import 'package:dashboard_team/src/area_seed.dart';
 import 'package:dashboard_team/src/requests/history_tab.dart';
 import 'package:dashboard_team/src/requests/requests_page.dart';
+import 'package:dashboard_team/src/requests/waiting_tab.dart' show PendingRow;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -216,6 +217,27 @@ Finder inRow(String text, Finder f) =>
 /// The row's request.
 StaffRequest requestOf(WidgetTester tester, String text) =>
     tester.widget<RequestRow>(rowOf(text)).request;
+
+/// Waiting, where a request is decided.
+const String waitingPath = '/staff/requests?tab=waiting';
+
+/// Approve on Waiting's row whose words show [text].
+Finder approveIn(String text) => find.descendant(
+  of: find
+      .ancestor(of: pageHas(text).first, matching: find.byType(PendingRow))
+      .first,
+  matching: find.byWidgetPredicate((w) => w is DashButton && w.icon == 'check'),
+);
+
+/// Picks a status in History's filter ("All statuses" when none is).
+Future<void> pickStatus(DashHarness h, String label, {String? from}) async {
+  await h.tap(pageText(from ?? h.t('staff.allStatuses')));
+  await h.tap(find.text(label).hitTestable().last);
+}
+
+/// Whether the row offers Cancel request.
+bool offersCancel(WidgetTester tester, String text) =>
+    inRow(text, find.byType(DashRowMenu)).evaluate().isNotEmpty;
 
 /// Chooses "Cancel request" in the row's ⋮.
 Future<void> cancelIn(DashHarness h, String text) async {

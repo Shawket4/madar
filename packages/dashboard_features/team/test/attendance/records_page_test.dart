@@ -36,7 +36,6 @@ Finder rowOf(String text) =>
 Finder inRow(String name, Finder f) =>
     find.descendant(of: rowOf(name), matching: f);
 
-
 /// Six records the cell tests read: Laila late (09:00 start, left early),
 /// Omar's manager punch with reasons, Hana corrected/offline, Youssef
 /// auto-closed, Nada… (Ali) the till PIN, Adham's plain phone punch.
@@ -615,7 +614,9 @@ void main() {
     expect(h.server.callsTo(summaryT), isEmpty);
   });
 
-  testWidgets('TEAM-ALL-008 Refresh refetches the page\'s reads', (tester) async {
+  testWidgets('TEAM-ALL-008 Refresh refetches the page\'s reads', (
+    tester,
+  ) async {
     final h = await pumpAttendance(tester);
     final lists = pageListCalls(h).length;
     final summaries = h.server.callsTo(summaryT).length;

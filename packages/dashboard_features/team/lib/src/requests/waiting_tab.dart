@@ -255,9 +255,7 @@ class _WaitingTabState extends ConsumerState<WaitingTab>
       title: title,
       // A rejected request leaves the day as if nothing was filed; anything
       // else just isn't paid.
-      text: requests
-          ? t('staff.rejectRequestHint')
-          : t('dawam.rejectHint'),
+      text: requests ? t('staff.rejectRequestHint') : t('dawam.rejectHint'),
       verb: t('common.reject'),
       danger: true,
     );
