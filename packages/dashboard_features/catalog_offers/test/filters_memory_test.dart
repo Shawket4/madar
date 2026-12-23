@@ -26,7 +26,7 @@ void expectCombosFiltered(DashHarness h, WidgetTester tester) {
   expect(h.location.path, '/offers');
   expect(find.byType(CombosTab), findsOneWidget);
   expect(find.bySemanticsLabel('Category: Breakfast'), findsWidgets);
-  expect(find.bySemanticsLabel('Status: Active'), findsWidgets);
+  expect(combos.statusPicked(tester), 'Active');
   final q = lastCombosQuery(h);
   expect(q['category_id'], [OffersSeed.category('breakfast')]);
   expect(q['is_active'], ['true']);
@@ -100,7 +100,7 @@ void main() {
     expect(find.byType(DiscountsTab), findsOneWidget);
     expect(discounts.inTable(find.text('Staff Meal')), findsOneWidget);
 
-    await h.enterText(discounts.inPage(find.byType(DashSearchInput)), 'FIXED');
+    await h.enterText(discounts.inPage(find.byType(DashSearchInput)), 'late');
     await tester.pump(const Duration(milliseconds: 350));
     await h.settle();
     expect(discounts.inTable(find.text('Staff Meal')), findsNothing);
@@ -109,7 +109,7 @@ void main() {
     final box = tester.widget<DashSearchInput>(
       discounts.inPage(find.byType(DashSearchInput)),
     );
-    expect(box.value, 'FIXED');
+    expect(box.value, 'late');
     expect(discounts.inTable(find.text('Late Order Apology')), findsOneWidget);
     expect(discounts.inTable(find.text('Staff Meal')), findsNothing);
     // The `?edit` dialog is not a filter: it never comes back by itself.

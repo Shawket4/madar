@@ -353,6 +353,7 @@ class _ChoicesPageState extends ConsumerState<ChoicesPage>
                   label: t('choices.new'),
                   icon: 'plus',
                   onPressed: () => _open('new'),
+                  onIntent: () => warmChoiceEditor(ref),
                 ),
               ],
             )
@@ -450,6 +451,7 @@ class _ChoiceRow extends ConsumerWidget {
       name: name,
       sortable: sortable,
       onOpen: () => onOpen(null),
+      onIntent: () => warmChoiceEditor(ref),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,

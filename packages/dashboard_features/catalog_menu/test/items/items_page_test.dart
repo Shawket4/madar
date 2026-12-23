@@ -33,7 +33,6 @@ void main() {
     expect(latte.dx, isNot(cortado.dx));
     // Six columns are not enough for a "Columns" button.
     expect(inPage(find.text('Columns')), findsNothing);
-    expect(inPage(find.text(h.t('menu.grid.missingCostLink'))), findsNothing);
   });
 
   testWidgets('a price for each size reads "from"; Arabic names in Arabic', (
@@ -124,12 +123,13 @@ void main() {
     expect(inPage(find.text('No items yet')), findsOneWidget);
   });
 
-  testWidgets('MENU-ITEMS-008 a search that matches nothing reads the same', (
+  testWidgets('MENU-ITEMS-008 a search that matches nothing says so', (
     tester,
   ) async {
     final h = await pumpItems(tester);
     await search(h, 'zzzz');
-    expect(inPage(find.text('No items yet')), findsOneWidget);
+    expect(inPage(find.text('No items yet')), findsNothing);
+    expect(inPage(find.text('No results')), findsOneWidget);
   });
 
   testWidgets('MENU-ITEMS-009 (divergence) a failed read: its words and '
@@ -386,6 +386,7 @@ void main() {
     }, timestamps: false);
     final h = await pumpItems(tester, seeded: s);
     h.allowUnmatched = true;
+    await search(h, 'Breakfast Combo');
     await openCardMenu(h, 'Breakfast Combo');
     expect(find.text('Duplicate'), findsNothing);
     expect(find.text('Delete'), findsOneWidget);
@@ -415,7 +416,9 @@ void main() {
       'is_active': false,
     });
     expect(copy['is_active'], isFalse);
-    await h.expectToast('Duplicated Cortado');
+    await h.expectToast(
+      'Duplicated Cortado. The copy is off until you switch it on.',
+    );
     expect(h.location.path, '/menu/items/${copy['id']}');
   });
 

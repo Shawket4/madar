@@ -42,7 +42,7 @@ void main() {
     expect(_in(milk, find.text('Milk')), findsOneWidget);
     expect(_in(milk, find.text('6 add-ons')), findsOneWidget);
     expect(_in(milk, find.text('Oat milk')), findsOneWidget);
-    expect(_in(milk, find.text('EGP 25.00')), findsOneWidget);
+    expect(_in(milk, find.textContaining('EGP 25.00')), findsOneWidget);
     expect(_in(milk, find.text(h.t('menu.groups.free'))), findsNWidgets(2));
     expect(switchOf('Oat milk: on sale'), findsOneWidget);
     expect(
@@ -157,8 +157,7 @@ void main() {
       lessThan(tester.getTopLeft(_choice('milk')).dy),
     );
     await h.expectToast(h.t('common.savedChanges'));
-    unawaited(rowAct(h, 'Extras', h.t('common.delete')));
-    await h.settle();
+    await rowAct(h, 'Extras', h.t('common.delete'));
     expect(
       find.text(h.t('menu.groups.deleteTitle', args: {'name': 'Extras'})),
       findsOneWidget,
@@ -181,7 +180,7 @@ void main() {
       tester.widget<DashSwitch>(switchOf('Oat milk: on sale')).enabled,
       isFalse,
     );
-    expect(find.byType(DashMenu), findsNothing);
+    expect(_in(_choice('milk'), find.byType(DashMenu)), findsNothing);
     await h.tap(_in(_choice('milk'), find.text('Milk')));
     expect(find.byType(ChoiceEditorDialog), findsOneWidget);
     expect(find.text(h.t('choices.actions.save')), findsNothing);

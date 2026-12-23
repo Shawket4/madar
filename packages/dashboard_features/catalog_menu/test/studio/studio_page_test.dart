@@ -110,8 +110,10 @@ void main() {
     ) async {
       final h = await pumpStudio(tester);
       await pageAct(h, h.t('menu.grid.duplicate'));
-      // Nothing typed is lost, so nothing is asked.
-      expect(find.byType(DashConfirmDialog), findsNothing);
+      // It asks first: the copy is made as last saved.
+      expect(find.text(h.t('menu.studio.duplicateDesc')), findsOneWidget);
+      expect(h.server.callsTo(dupT), isEmpty);
+      await h.tap(find.text(h.t('menu.grid.duplicate')).last);
       final call = lastCall(h, 'POST', dupT);
       expect(call.path, '/menu-items/$_latte/duplicate');
       await h.expectToast(h.t('menu.studio.duplicated'));
@@ -132,6 +134,7 @@ void main() {
       s.server.fail('POST', dupT, refusal);
       final h = await pumpStudio(tester, seeded: s);
       await pageAct(h, h.t('menu.grid.duplicate'));
+      await h.tap(find.text(h.t('menu.grid.duplicate')).last);
       await h.expectToast(h.refusalWords(refusal));
       expect(h.location.path, '/menu/items/$_latte');
     });
@@ -329,7 +332,6 @@ void main() {
       expect(fieldWithText('Iced Spanish Latte'), findsOneWidget);
       expect(fieldWithText('Spanish (draft)'), findsNothing);
     });
-
   });
 
   group('MENU-STUDIO-014 validation', () {

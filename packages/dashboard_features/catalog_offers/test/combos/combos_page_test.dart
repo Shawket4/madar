@@ -340,7 +340,8 @@ void main() {
       expect(
         d.description,
         'It leaves the menu at every branch and on every channel. Past '
-        'orders keep their lines and still show in the Bundles report.',
+        'orders keep their lines and still show in the '
+        'Combos and deals report.',
       );
       expect(d.confirmLabel, 'Delete');
       expect(d.destructive, isTrue);

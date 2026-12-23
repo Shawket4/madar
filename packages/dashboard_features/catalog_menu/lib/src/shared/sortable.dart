@@ -71,6 +71,7 @@ class MenuSortableRow extends StatelessWidget {
     this.wrapTrailing = false,
     this.acts = const [],
     this.onOpen,
+    this.onIntent,
     this.below,
     super.key,
   });
@@ -86,6 +87,9 @@ class MenuSortableRow extends StatelessWidget {
 
   /// A tap on the row itself.
   final VoidCallback? onOpen;
+
+  /// Pointing at the row: warm what [onOpen] reads.
+  final VoidCallback? onIntent;
 
   /// Under the row, across it: what belongs to it. Not part of [onOpen]'s tap.
   final Widget? below;
@@ -164,6 +168,7 @@ class MenuSortableRow extends StatelessWidget {
         ? Padding(padding: pad, child: content)
         : DashPressable(
             onTap: onOpen,
+            onIntent: onIntent,
             semanticLabel: name,
             pressScale: false,
             builder: (context, st) => Container(

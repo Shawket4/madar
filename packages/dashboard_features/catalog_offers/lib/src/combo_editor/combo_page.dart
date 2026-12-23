@@ -187,7 +187,10 @@ class _ComboPageState extends ConsumerState<ComboPage> {
       }
       // The web's query client refetches even if the page is gone.
       bus.invalidate(combosInvalidationPrefixes);
-      if (isNew && mounted) {
+      if (!isNew) return;
+      // Drawn saved first, so leaving asks nothing.
+      await WidgetsBinding.instance.endOfFrame;
+      if (mounted) {
         final to = comboLocation(saved.id);
         ref.dashOpenedFrom(context, to);
         router.go(to);

@@ -50,7 +50,7 @@ Finder get confirm => find.byType(DashConfirmDialog);
 List<MockCall> lists(DashHarness h) =>
     h.server.callsTo(listRoute, method: 'GET');
 
-const String _nothing = 'No discounts match';
+const String _nothing = 'No discount matches these filters';
 
 void main() {
   group('page', () {
@@ -219,14 +219,13 @@ void main() {
       expect(h.files.saved, isEmpty);
     });
 
-    testWidgets('OFFR-DSC-040 Export writes every discount while the search '
-        'narrows the table', (tester) async {
+    testWidgets('OFFR-DSC-040 Export writes the discounts the filters show', (tester) async {
       final h = await pumpDiscounts(tester);
       await type(h, 'staff');
       expect(inTable(find.text('Corporate: Vodafone')), findsNothing);
       await h.exportVia();
-      await h.expectToast('Exported 7 rows');
-      expect(h.exports.built.single.sheets.single.rows, hasLength(7));
+      await h.expectToast('Exported 1 row');
+      expect(h.exports.built.single.sheets.single.rows, hasLength(1));
     });
   });
 
@@ -239,8 +238,8 @@ void main() {
       expect(inDialog(find.text('New discount')), findsOneWidget);
     });
 
-    testWidgets('OFFR-DSC-009 search: name, type code and legacy value, '
-        'back to page 1; nothing found says so', (
+    testWidgets('OFFR-DSC-009 search: by name, back to page 1; nothing found '
+        'says so', (
       tester,
     ) async {
       final s = discountsServer();
@@ -257,23 +256,16 @@ void main() {
         reason: 'back on page 1',
       );
 
-      await type(h, 'FIXED');
+      await type(h, 'late');
       expect(inTable(find.text('Late Order Apology')), findsOneWidget);
-      expect(inTable(find.text('Loyalty Welcome')), findsOneWidget);
       expect(inTable(find.text('Staff Meal')), findsNothing);
-
-      // 12.5 % travels as the legacy 13.
-      await type(h, '13');
-      expect(inTable(find.text('Corporate: Vodafone')), findsOneWidget);
-      expect(inTable(find.text('Student Discount')), findsNothing);
 
       await type(h, 'zzz');
       expect(inPage(find.text(_nothing)), findsOneWidget);
     });
 
-    testWidgets('OFFR-DSC-041 search: case-insensitive, trimmed (the kit '
-        'search box), never the Arabic name or the status; Esc and × empty '
-        'it', (tester) async {
+    testWidgets('OFFR-DSC-041 search: case-insensitive, trimmed, by the '
+        'Arabic name too, never the status; Esc and × empty it', (tester) async {
       final h = await pumpDiscounts(tester);
       await type(h, 'STAFF');
       expect(inTable(find.text('Staff Meal')), findsOneWidget);
@@ -287,7 +279,7 @@ void main() {
       expect(inPage(find.text(_nothing)), findsOneWidget);
 
       await type(h, 'وجبة');
-      expect(inPage(find.text(_nothing)), findsOneWidget);
+      expect(inTable(find.text('Staff Meal')), findsOneWidget);
       await type(h, 'inactive');
       expect(inPage(find.text(_nothing)), findsOneWidget);
 

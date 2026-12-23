@@ -43,7 +43,7 @@ void main() {
       addTearDown(mouse.removePointer);
       // The org's branches and where combos are sold are reads the opened page
       // mounts for itself after the stale time: not this read's ask.
-      const shared = {'/branches', '/combo-settings', '/combos/settings'};
+      const shared = {'/branches', '/settings/combos'};
       int asked() => h.server.calls
           .where((c) => c.method == 'GET' && !shared.contains(c.template))
           .length;
@@ -60,7 +60,15 @@ void main() {
       final warmed = asked();
       await h.tap(f.first);
       expect(opened(), findsWidgets);
-      expect(asked(), warmed);
+      expect(
+        [
+          for (final c in h.server.calls.where(
+            (c) => c.method == 'GET' && !shared.contains(c.template),
+          ).skip(warmed))
+            c.template,
+        ],
+        isEmpty,
+      );
     });
   }
 }

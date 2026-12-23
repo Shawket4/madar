@@ -449,6 +449,24 @@ void main() {
     expect(textOf(tester, 'Discount name'), 'Kept');
   });
 
+  testWidgets('OFFR-ALL-017 an untouched dialog follows its row', (
+    tester,
+  ) async {
+    final s = discountsServer();
+    final h = await pumpDiscounts(
+      tester,
+      path: _edit('staff-meal'),
+      server: s.server,
+      db: s.db,
+    );
+    s.db.table(OffersTables.discounts).update(discountId('staff-meal'), {
+      'name': 'Staff Lunch',
+    });
+    h.container.read(realtimeBusProvider).invalidate(const ['/discounts']);
+    await h.settle();
+    expect(textOf(tester, 'Discount name'), 'Staff Lunch');
+  });
+
   testWidgets('OFFR-ALL-019 Enter in a box submits the form', (tester) async {
     final h = await pumpDiscounts(tester, path: _new);
     await h.enterText(dialogField('Discount name'), 'Enter Key');

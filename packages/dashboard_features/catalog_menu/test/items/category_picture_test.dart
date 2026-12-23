@@ -273,7 +273,8 @@ void main() {
         final h = await _open(tester);
         await _edit(h, 'Bakery');
         expect(_libraryGrid, findsNothing);
-        expect(callsOf(h, 'GET', _library), isEmpty);
+        // Read once: the combined categories under the list draw from it too.
+        expect(callsOf(h, 'GET', _library), hasLength(1));
         await h.tap(_inField(find.text('Choose from the library')));
         expect(callsOf(h, 'GET', _library), hasLength(1));
         expect(_libraryGrid, findsOneWidget);
@@ -354,7 +355,7 @@ void main() {
       final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
       await mouse.addPointer(location: Offset.zero);
       addTearDown(mouse.removePointer);
-      expect(callsOf(h, 'GET', _library), isEmpty);
+      expect(callsOf(h, 'GET', _library), hasLength(1));
       final choose = _inField(find.text('Choose from the library'));
       await mouse.moveTo(tester.getCenter(choose.hitTestable()));
       await h.settle();
@@ -592,10 +593,10 @@ void main() {
       'reads it again',
       (tester) async {
         final s = itemsServer();
-        final h = await _open(tester, seeded: s);
-        await _edit(h, 'Bakery');
         final refusal = MockResponse.error(500, 'boom');
         s.server.fail('GET', _library, refusal, times: null);
+        final h = await _open(tester, seeded: s);
+        await _edit(h, 'Bakery');
         await h.tap(_inField(find.text('Choose from the library')));
         expect(_libraryGrid, findsNothing);
         expect(_inField(find.text(h.refusalWords(refusal))), findsOneWidget);

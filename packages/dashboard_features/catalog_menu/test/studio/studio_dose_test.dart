@@ -208,6 +208,7 @@ void main() {
     );
     expect(h.server.callsTo(doseT, method: 'PUT'), isEmpty);
     await h.shot('studio/dose-by-size-errors');
+    await h.flushTimers();
   });
 
   testWidgets('DOSE-STU-005 one decimal: halves are typed and saved', (
@@ -319,7 +320,7 @@ void main() {
     await show(tester, block(toppings));
     await h.enterText(sizeField(toppings, 'Regular'), '14');
     await tapSave(h);
-    expect(find.text(h.refusalWords(refused)), findsWidgets);
+    expect(find.textContaining(h.refusalWords(refused)), findsWidgets);
     expect(fieldOf(tester, toppings, 'Regular').value, '14');
     expect(saveBar, findsOneWidget);
     await h.flushTimers();
@@ -430,6 +431,7 @@ void main() {
     expect(mostOf(tester, toppings, 'Large').errorText, words);
     expect(h.server.callsTo(doseT, method: 'PUT'), isEmpty);
     await h.shot('studio/dose-most-errors');
+    await h.flushTimers();
   });
 
   testWidgets("DOSE-STU-015 a most outside the rule's range or precision is "
@@ -449,6 +451,7 @@ void main() {
     );
     expect(mostOf(tester, toppings, 'Large').errorText, 'Whole numbers only.');
     expect(h.server.callsTo(doseT, method: 'PUT'), isEmpty);
+    await h.flushTimers();
   });
 
   testWidgets('DOSE-STU-016 the preview dials a dose as an amount inside '

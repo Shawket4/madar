@@ -17,6 +17,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support.dart' show saveBar;
+import '../studio/support.dart' show seedItemOptions;
 import 'support.dart';
 
 final String _oat = optionId('milk', 'oat');
@@ -35,12 +36,21 @@ List<Map<String, Object?>> _puts(DashHarness h) => [
     (c.body! as Map).cast<String, Object?>(),
 ];
 
+/// A server where one item has options of its own, in no shared choice.
+({MockServer server, MockDb db}) _withOwn() {
+  final s = pricingServer();
+  seedItemOptions(s, 'mocha', [
+    {'name': 'Marshmallows', 'price': 1500, 'is_active': true},
+  ]);
+  return s;
+}
+
 void main() {
   group('By choice', () {
     testWidgets('is the default: the choice first, then "Other"', (
       tester,
     ) async {
-      final h = await pumpPricing(tester);
+      final h = await pumpPricing(tester, seeded: _withOwn());
       await _addonsTab(h);
       final milk = _group(ChoicesBackend.milkId);
       final other = _group(byChoiceOtherKey);
@@ -60,7 +70,7 @@ void main() {
     testWidgets('an option sits under its choice, the rest under Other', (
       tester,
     ) async {
-      final h = await pumpPricing(tester);
+      final h = await pumpPricing(tester, seeded: _withOwn());
       await _addonsTab(h);
       expect(
         find.descendant(
@@ -69,11 +79,18 @@ void main() {
         ),
         findsOneWidget,
       );
-      await reveal(h, cellOf(_oat, 'in_store'));
+      expect(
+        find.descendant(
+          of: _group(ChoicesBackend.milkId),
+          matching: cellOf(_oat, 'in_store'),
+        ),
+        findsOneWidget,
+      );
+      await reveal(h, pageText('Marshmallows'));
       expect(
         find.descendant(
           of: _group(byChoiceOtherKey),
-          matching: cellOf(_oat, 'in_store'),
+          matching: find.text('Marshmallows'),
         ),
         findsOneWidget,
       );
@@ -111,7 +128,7 @@ void main() {
     });
 
     testWidgets('the view comes back with the page', (tester) async {
-      final h = await pumpPricing(tester);
+      final h = await pumpPricing(tester, seeded: _withOwn());
       await _addonsTab(h);
       await h.tap(pageText('All add-ons'));
       expect(_group(byChoiceOtherKey), findsNothing);

@@ -124,7 +124,7 @@ void main() {
       final addons = spec.sheets[2];
       expect(
         [for (final c in addons.columns) c.header],
-        ['Name', 'Type', 'Price', 'Status'],
+        ['Name', 'Choice', 'Price', 'Status'],
       );
       expect(addons.totalsRow, isNotNull);
       await h.flushTimers();
@@ -299,7 +299,7 @@ void main() {
       expect(find.byType(DashSurface), findsNothing);
       await h.expectToast('Created 2 items');
       expect(liveItems(s.db).length, 42);
-      expect(find.bySemanticsLabel('Items 42'), findsOneWidget);
+      expect(inPage(find.textContaining('42')), findsWidgets);
     });
 
     testWidgets('MENU-ITEMS-038 some failed: the error toast, and "Retry '

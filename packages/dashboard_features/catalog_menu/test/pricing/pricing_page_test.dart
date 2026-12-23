@@ -161,10 +161,10 @@ void main() {
       expect(inPage(find.byType(PricingMatrix)), findsOneWidget);
     });
 
-    testWidgets('MENU-PRC-009 empty: "No menu items"', (tester) async {
+    testWidgets('MENU-PRC-009 a search that finds nothing says so', (tester) async {
       final h = await pumpPricing(tester);
       await _search(h, 'nothing like this');
-      expect(pageText('No menu items'), findsOneWidget);
+      expect(pageText(h.t('common.noResults')), findsOneWidget);
       expect(inPage(find.byType(DashPagination)), findsNothing);
       await h.shot('pricing/empty');
     });
@@ -368,13 +368,13 @@ void main() {
       );
       expect(inStore.strong, isFalse);
       expect(inStore.placeholder, '130');
-      expect(inStore.label, 'Price (EGP)');
+      expect(inStore.label, 'Iced Latte, Regular, In-store: Price (EGP)');
       await typePrice(h, _iced, 'in_store', '135');
       expect(controlOf(tester, _iced, 'in_store').draft.price, '135');
     });
 
-    testWidgets('MENU-PRC-015 "Set here", "↳ Catalog", "↳ Branch" (hint '
-        '"↳ branch")', (tester) async {
+    testWidgets('MENU-PRC-015 "Set here", "Menu price", "Branch", with its '
+        'hint', (tester) async {
       final s = pricingServer();
       // A Zamalek branch price on Iced Latte Large: its channels inherit it.
       s.db[MenuTables.priceOverrides].insert({
@@ -402,7 +402,7 @@ void main() {
             )
             .first,
       );
-      expect(hint.message, '↳ Branch');
+      expect(hint.message, 'Branch');
       expect(
         tester
             .widget<PriceField>(
@@ -752,7 +752,7 @@ void main() {
       await _addonsTab(h);
       await typePrice(h, _oat, 'in_store', '31');
       expect(_bar, findsOneWidget);
-      await h.tap(pageText('Menu items'));
+      await h.tap(pageText('Items').first);
       expect(_bar, findsOneWidget);
       final pager = inPage(find.byType(DashPagination));
       await reveal(h, pager);
@@ -982,7 +982,7 @@ void main() {
       expect(q['page'], ['1']);
       expect(q['search'], ['latte']);
       expect(pageText('Spanish Latte'), findsOneWidget);
-      expect(pageText('No menu items'), findsNothing);
+      expect(pageText(h.t('common.noResults')), findsNothing);
     });
 
     testWidgets('MENU-PRC-031 (divergence) the invalid-price toast names an '
@@ -1019,7 +1019,7 @@ void main() {
       s2.server.fail('GET', channelAddonT, down);
       final h2 = await pumpPricing(tester, seeded: s2);
       await _addonsTab(h2);
-      expect(pageText("Couldn't load items"), findsOneWidget);
+      expect(inPage(find.byType(DashErrorState)), findsOneWidget);
       expect(pageText(h2.refusalWords(down)), findsOneWidget);
       await h2.tap(pageText('Retry'));
       expect(cellOf(_almond, 'in_mall'), findsOneWidget);
@@ -1055,21 +1055,21 @@ void main() {
         inPage(find.byType(DashErrorState)),
       );
       expect(err.retrying, isTrue);
-      expect(pageText('No menu items'), findsNothing);
+      expect(pageText(h.t('common.noResults')), findsNothing);
       gate.release();
       await h.settle();
       expect(inPage(find.byType(PricingMatrix)), findsOneWidget);
     });
 
     testWidgets('MENU-PRC-009 a new search after an empty one shows the '
-        'skeleton, not "No menu items", while it loads', (tester) async {
+        'skeleton, not the empty words, while it loads', (tester) async {
       final s = pricingServer();
       final h = await pumpPricing(tester, seeded: s);
       await _search(h, 'nothing like this');
-      expect(pageText('No menu items'), findsOneWidget);
+      expect(pageText(h.t('common.noResults')), findsOneWidget);
       final gate = s.server.hold('GET', catalogT);
       await _search(h, 'latte');
-      expect(pageText('No menu items'), findsNothing);
+      expect(pageText(h.t('common.noResults')), findsNothing);
       expect(inPage(find.byType(DashSkeleton)), findsOneWidget);
       gate.release();
       await h.settle();
@@ -1165,9 +1165,7 @@ void main() {
 
   group('refusals, modules and the route', () {
     testWidgets('MENU-AREA-008 a person without menu.items.edit: no sidebar '
-        'row, the page by address, Save refused with the server\'s words', (
-      tester,
-    ) async {
+        'row, and the address is not theirs', (tester) async {
       final h = await pumpPricing(
         tester,
         persona: Persona.limited,
@@ -1176,19 +1174,27 @@ void main() {
       expect(
         find.descendant(
           of: find.byType(DashSidebar),
-          matching: find.text('Pricing & Availability'),
+          matching: find.text('Pricing & availability'),
         ),
         findsNothing,
       );
-      expect(pageText('Pricing & availability'), findsOneWidget);
+      expect(find.byType(PricingAvailabilityPage), findsNothing);
+      expect(find.text('Not available on this account'), findsOneWidget);
+      expect(h.server.callsTo(catalogT), isEmpty);
+    });
+
+    testWidgets('a refused save keeps what was typed and says why', (
+      tester,
+    ) async {
+      final s = pricingServer();
+      final denied = MockResponse.denied('menu.items.edit');
+      s.server.fail('PUT', overrideT, denied);
+      final h = await pumpPricing(tester, seeded: s);
       await expand(h, 'Iced Latte');
       await typePrice(h, _iced, 'in_store', '135');
       await _save(h);
       expect(find.text('Saved 0, 1 failed'), findsOneWidget);
-      expect(
-        find.text(h.refusalWords(MockResponse.denied('menu.items.edit'))),
-        findsOneWidget,
-      );
+      expect(find.text(h.refusalWords(denied)), findsOneWidget);
       await h.flushTimers();
       expect(_bar, findsOneWidget);
     });
@@ -1202,12 +1208,6 @@ void main() {
       final h = await pumpPricing(tester, seeded: s);
       expect(pageText("Couldn't load items"), findsOneWidget);
       expect(pageText(h.refusalWords(denied)), findsOneWidget);
-    });
-
-    testWidgets('the branch manager prices their own branch', (tester) async {
-      final h = await pumpPricing(tester, persona: Persona.manager);
-        await _addonsTab(h);
-      expect(priceText(tester, _oat, 'in_store'), '30');
     });
 
     testWidgets('a Dawam-only org: the module gate, no reads', (tester) async {
@@ -1238,7 +1238,16 @@ void main() {
       };
       final row = find.descendant(
         of: find.byType(DashSidebar),
-        matching: find.text('Pricing & Availability'),
+        matching: find.text('Pricing & availability'),
+      );
+      // Under the Menu group's "2 more" (Sell's is the first).
+      await h.tap(
+        find
+            .descendant(
+              of: find.byType(DashSidebar),
+              matching: find.text('2 more'),
+            )
+            .at(1),
       );
       await tester.scrollUntilVisible(
         row,

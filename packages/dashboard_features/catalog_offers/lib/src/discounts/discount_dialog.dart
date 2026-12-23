@@ -122,11 +122,20 @@ class _DiscountDialogState extends ConsumerState<DiscountDialog> {
   void _close() {
     if (_closing || !mounted) return;
     _closing = true;
-    Navigator.of(context).maybePop();
+    // Not maybePop: the dialog refuses that while its save runs.
+    Navigator.of(context).pop();
   }
 
-  /// The listed row changed while open (a refetch): the form re-seeds,
-  /// dropping what was typed, as the web's reset effect does (OFFR-ALL-017).
+  /// Nothing typed yet: the form is still the row it opened on.
+  bool get _untouched =>
+      _name == (_discount?.name ?? '') &&
+      _nameAr == (arabicOf(_discount?.nameTranslations) ?? '') &&
+      (_discount == null || _dtype == _discount!.dtype) &&
+      _value == discountValueText(_discount) &&
+      _active == (_discount?.isActive ?? true);
+
+  /// The listed row changed while open (a refetch): an untouched form shows it;
+  /// what was typed is never taken (the web drops it) (OFFR-ALL-017).
   void _reseed(Discount row) => setState(() {
     _discount = row;
     _seed = _fingerprint(row);
@@ -208,7 +217,9 @@ class _DiscountDialogState extends ConsumerState<DiscountDialog> {
         final rows = next.value;
         if (rows == null || next.isLoading) return;
         final row = rows.firstWhereOrNull((x) => x.id == id);
-        if (row != null && _fingerprint(row) != _seed) _reseed(row);
+        if (row != null && _fingerprint(row) != _seed && _untouched) {
+          _reseed(row);
+        }
       });
     }
     final e = _submitted ? _errors : (name: null, value: null);

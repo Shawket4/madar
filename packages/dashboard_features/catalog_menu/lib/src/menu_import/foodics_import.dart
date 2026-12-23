@@ -336,7 +336,8 @@ class _FoodicsImportDialogState extends ConsumerState<FoodicsImportDialog> {
         context,
         t('menuImport.done', args: {'count': answer.summary.items}),
       );
-      Navigator.of(context).maybePop();
+      // Not maybePop: the dialog refuses to close while it is busy.
+      Navigator.of(context).pop();
     } on Object catch (e) {
       if (!mounted) return;
       setState(() => _writing = false);

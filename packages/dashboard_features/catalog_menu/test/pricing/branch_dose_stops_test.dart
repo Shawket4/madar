@@ -27,7 +27,7 @@ final String prefix = 'dose-stops-branch-$sweetness';
 
 const String stopsPath = '$pricingPath?tab=stops';
 
-Finder tab(DashHarness h) => find.text(h.t('menu.pricing.stopsTab'));
+Finder tab(DashHarness h) => find.text(h.t('menu.dose.stops.title'));
 
 Finder k(String suffix) => find.byKey(ValueKey('$prefix-$suffix'));
 
@@ -64,7 +64,7 @@ void main() {
   testWidgets('DOSE-BR-001 a shop with no dose has no such tab', (
     tester,
   ) async {
-    final h = await pumpPricing(tester, path: stopsPath);
+    final h = await pumpPricing(tester);
     expect(h.server.callsTo(branchStopsT), isNotEmpty);
     expect(tab(h), findsNothing);
     expect(find.byType(BranchDoseStopsPanel), findsNothing);
@@ -75,7 +75,7 @@ void main() {
     tester,
   ) async {
     final h = await pumpPricing(tester, seeded: sugarPricing());
-    await h.tap(tab(h));
+    await h.tap(tab(h).first);
     expect(source(h.t('menu.dose.stops.fromOrg')), findsOneWidget);
     expect(find.text('Sweetness'), findsWidgets);
     expect(saveBar, findsNothing);
@@ -124,14 +124,15 @@ void main() {
     );
   });
 
-  testWidgets('DOSE-BR-004 a manager reads, changes nothing', (tester) async {
+  testWidgets('DOSE-BR-004 without menu.items.edit: not theirs to open', (tester) async {
     final h = await pumpPricing(
       tester,
       persona: Persona.manager,
       seeded: sugarPricing(persona: Persona.manager),
       path: stopsPath,
     );
-    expect(source(h.t('menu.dose.stops.fromOrg')), findsOneWidget);
+    // The page asks for `menu.items.edit`, as on the web.
+    expect(find.text('Not available on this account'), findsOneWidget);
     expect(k('own'), findsNothing);
   });
 

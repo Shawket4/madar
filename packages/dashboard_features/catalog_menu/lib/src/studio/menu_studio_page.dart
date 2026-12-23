@@ -134,15 +134,6 @@ class _MenuStudioPageState extends ConsumerState<MenuStudioPage> {
   }
 
   @override
-  void didUpdateWidget(MenuStudioPage old) {
-    super.didUpdateWidget(old);
-    if (old.itemId != widget.itemId) {
-      _scrolled = false;
-      _subscribe();
-    }
-  }
-
-  @override
   void dispose() {
     _sub?.close();
     _detailSub?.close();

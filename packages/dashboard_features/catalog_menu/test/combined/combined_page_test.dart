@@ -127,6 +127,8 @@ void main() {
       'order', (tester) async {
     final h = await pumpCombined(tester);
     final handle = labelIn(rowOf(drinks), 'Drag Drinks to reorder');
+    await tester.ensureVisible(rowOf(bites));
+    await h.settle();
     final drag = await tester.startGesture(tester.getCenter(handle));
     await tester.pump(const Duration(milliseconds: 100));
     await drag.moveBy(const Offset(0, 60));

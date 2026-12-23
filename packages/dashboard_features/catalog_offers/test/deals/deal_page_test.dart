@@ -413,6 +413,7 @@ void main() {
       );
       expect(inPool(find.text('Choose a category')), findsOneWidget);
       expect(inPool(find.text('Choose an item')), findsNothing);
+      await h.flushTimers();
     });
 
     testWidgets('OFFR-DEA-036 "Add an item" and "Add a whole category" add '
@@ -451,6 +452,8 @@ void main() {
         inPool(find.text('Choose an item or a category.'), 1),
         findsOneWidget,
       );
+      // The page is still scrolling to what is wrong.
+      await h.flushTimers();
       await choose(
         h,
         'Choose an item',

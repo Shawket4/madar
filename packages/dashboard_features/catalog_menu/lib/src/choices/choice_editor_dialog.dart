@@ -15,6 +15,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../shared/menu_providers.dart';
 import 'choice_draft.dart';
 import 'choices_providers.dart';
 import 'preview_pane.dart';
@@ -25,6 +26,17 @@ import 'step_prices.dart';
 import 'step_review.dart';
 import 'step_stock.dart';
 import 'step_used_on.dart';
+
+/// Pointing at what opens the editor: the lists its steps share.
+void warmChoiceEditor(WidgetRef ref) {
+  final org = ref.read(orgIdProvider);
+  if (org == null || !planHasFeature(ref.read(planFeaturesProvider), 'inventory')) {
+    return;
+  }
+  ref
+    ..warm(ingredientCatalogProvider(org))
+    ..warm(ingredientCategoriesProvider(org));
+}
 
 /// Opens the editor: [choiceId] null = a new choice. [itemId] = opened from
 /// that drink (its templates, a new choice starts used on it; [isPrivate]

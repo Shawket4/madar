@@ -119,8 +119,8 @@ void main() {
       },
     );
 
-    testWidgets('OFFR-CED-002 without menu.items.read: Restricted, titled '
-        '"Combos" (or "New combo"), nothing asked', (tester) async {
+    testWidgets('OFFR-CED-002 without menu.items.read: Restricted, '
+        'nothing asked', (tester) async {
       final s = editorServerWithCaps(['orders.read']);
       final h = await pumpEditor(
         tester,
@@ -128,18 +128,19 @@ void main() {
         server: s.server,
         db: s.db,
       );
-      expect(editorText('Not available on this account'), findsOneWidget);
+      // The route's own right: the page is never built.
+      expect(editor, findsNothing);
+      expect(find.text('Not available on this account'), findsOneWidget);
       expect(
-        editorText(
+        find.text(
           'This is managed by Madar. Get in touch if you need a change here.',
         ),
         findsOneWidget,
       );
-      expect(editorText('Combos'), findsOneWidget);
       expect(h.server.callsTo(_combo), isEmpty);
 
       await h.go(newComboPath);
-      expect(editorText('New combo'), findsOneWidget);
+      expect(editor, findsNothing);
     });
 
     testWidgets('OFFR-CED-004 loading: back button and skeletons, then the '
@@ -162,8 +163,8 @@ void main() {
       expect(inEditor(find.byType(DashSkeleton)), findsNothing);
     });
 
-    testWidgets('OFFR-ALL-018 (divergence) while the rights load: the '
-        'skeleton and nothing asked; then the form', (tester) async {
+    testWidgets('OFFR-ALL-018 (divergence) while the rights load: '
+        'nothing asked; then the form', (tester) async {
       final s = editorServer();
       final rights = s.server.hold('GET', '/authz/me');
       final h = await DashHarness.pump(
@@ -173,8 +174,7 @@ void main() {
         server: s.server,
         db: s.db,
       );
-      expect(labelled('Back to Combos'), findsOneWidget);
-      expect(inEditor(find.byType(DashSkeleton)), findsWidgets);
+      expect(labelled('Name'), findsNothing);
       expect(h.server.callsTo(_combo), isEmpty);
       rights.release();
       await debounce(h);
@@ -325,11 +325,14 @@ void main() {
         path: comboPath('coffee-cookie'),
         size: DashSize.phone,
       );
-      await h.tester.ensureVisible(labelled('Price check').first);
+      final check = labelled('Price check').first;
+      await h.tester.ensureVisible(check);
       await h.settle();
       expect(
-        tester.getTopLeft(labelled('Price check').first).dx,
-        tester.getTopLeft(_link('Branch prices and on/off')).dx,
+        tester.getTopLeft(check).dy,
+        greaterThan(
+          tester.getBottomLeft(_link('Branch prices and on/off')).dy,
+        ),
       );
     });
   });
@@ -465,7 +468,7 @@ void main() {
         path: comboPath('coffee-cookie'),
         persona: Persona.manager,
       );
-      expect(editorText('Branches and channels'), findsOneWidget);
+      expect(editorText('Where it is sold'), findsOneWidget);
       expect(inEditor(find.byType(SoldOnPanel)), findsOneWidget);
       h.allowUnmatched = true;
       await h.tap(_link('Branch prices and on/off'));
@@ -558,7 +561,7 @@ void main() {
       );
       await debounce(h);
       expect(saveBar, findsNothing);
-      expect(labelled('Delete'), findsOneWidget);
+      expect(inEditor(find.byType(DashPageMenu)), findsOneWidget);
       await h.flushTimers();
     });
 
@@ -881,7 +884,7 @@ void main() {
       );
       await h.tap(inEditor(find.text('Choose Image')));
       expect(editorText('Image size exceeds 5MB limit'), findsOneWidget);
-      expect(editorText('Not saved yet'), findsOneWidget);
+      expect(editorText('Choose Image'), findsOneWidget);
     });
 
     testWidgets('OFFR-CED-079 Arabic: the page reads right to left, the '

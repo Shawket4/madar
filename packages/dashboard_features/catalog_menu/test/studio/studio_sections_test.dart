@@ -251,7 +251,7 @@ void main() {
       await h.tap(
         inSection(
           h.t('menu.studio.basics.title'),
-          find.bySemanticsLabel(h.t('common.active')),
+          find.bySemanticsLabel(h.t('menu.onSale')),
         ).first,
       );
       await tapSave(h);
@@ -914,14 +914,14 @@ void main() {
     });
 
     testWidgets('MENU-STUDIO-083 "New choice" opens the choice editor; '
-        'closing it refreshes the studio', (tester) async {
+        'closing it with nothing saved asks nothing', (tester) async {
       final h = await pumpStudio(tester);
       await h.tap(studioText(h.t('choices.new')));
       expect(find.byType(ChoiceEditorDialog), findsOneWidget);
       final before = h.server.callsTo(studioT).length;
       await previewSettles(h);
       await h.tap(find.text(h.t('choices.actions.cancel')).last);
-      expect(h.server.callsTo(studioT).length, before + 1);
+      expect(h.server.callsTo(studioT).length, before);
     });
 
     testWidgets('MENU-STUDIO-084 somebody who may not edit: no Edit, no New '

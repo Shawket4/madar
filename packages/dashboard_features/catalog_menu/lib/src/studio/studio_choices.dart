@@ -345,6 +345,7 @@ class StudioChoicesSection extends ConsumerWidget {
                 icon: 'plus',
                 variant: DashButtonVariant.outline,
                 onPressed: org == null ? null : () => openEditor(null),
+                onIntent: () => warmChoiceEditor(ref),
               ),
             ],
           ),

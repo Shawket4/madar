@@ -39,6 +39,8 @@ Widget _items(BuildContext context, GoRouterState state) {
 }
 
 Widget _studio(BuildContext context, GoRouterState state) => MenuStudioPage(
+  // Another item is another page: nothing typed on one reaches the next.
+  key: ValueKey(state.pathParameters['itemId']),
   itemId: state.pathParameters['itemId']!,
   tab: state.uri.queryParameters['tab'],
 );

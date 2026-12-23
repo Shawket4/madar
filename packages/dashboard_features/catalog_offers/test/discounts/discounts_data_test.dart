@@ -1,6 +1,6 @@
 // The rules the web runs in the browser (`util.ts` discountSchema and its
 // `discount-schema.test.ts`, `tax-rate.ts`, the table's global filter), and
-// this unit's i18n supplement.
+// this area's i18n supplement.
 import 'dart:convert';
 import 'dart:io';
 
@@ -113,7 +113,7 @@ void main() {
   test('the supplement words exist in English and Arabic', () {
     Map<String, Object?> read(String lang) =>
         (json.decode(
-                  File('assets/i18n/discounts.$lang.json').readAsStringSync(),
+                  File('assets/i18n/$lang.json').readAsStringSync(),
                 )
                 as Map)
             .cast<String, Object?>();

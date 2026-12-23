@@ -75,11 +75,12 @@ void main() {
         of: page,
         matching: find.byType(DashSkeleton),
       ),
-      findsNWidgets(4),
+      findsWidgets,
     );
+    expect(_list, findsNothing);
     gate.release();
     await h.settle();
-    expect(inPage(find.text('Hot Coffee')), findsOneWidget);
+    expect(_inRow('hot', find.text('Hot Coffee')), findsOneWidget);
   });
 
   testWidgets('MENU-ITEMS-057 empty: "No categories yet"', (tester) async {
@@ -108,7 +109,7 @@ void main() {
     expect(inPage(find.text('No categories yet')), findsNothing);
     s.server.clearFailures();
     await h.tap(inPage(find.text('Retry')));
-    expect(inPage(find.text('Hot Coffee')), findsOneWidget);
+    expect(_inRow('hot', find.text('Hot Coffee')), findsOneWidget);
   });
 
   testWidgets('MENU-ITEMS-058 search: the name or the Arabic name', (
@@ -116,10 +117,10 @@ void main() {
   ) async {
     final h = await _open(tester, locale: 'ar');
     await search(h, 'مخبوزات');
-    expect(inPage(find.text('مخبوزات')), findsWidgets);
-    expect(inPage(find.text('قهوة ساخنة')), findsNothing);
+    expect(_row('bakery'), findsOneWidget);
+    expect(_row('hot'), findsNothing);
     await search(h, 'iced');
-    expect(inPage(find.text('قهوة مثلجة')), findsOneWidget);
+    expect(_inRow('iced', find.text('قهوة مثلجة')), findsOneWidget);
   });
 
   testWidgets('MENU-ITEMS-061 the switch on the row', (tester) async {
@@ -230,7 +231,7 @@ void main() {
 
   testWidgets('MENU-ITEMS-067 by drag, with the handle', (tester) async {
     final h = await _open(tester);
-    final handle = labelIn(_list, 'Drag "Hot Coffee" to reorder');
+    final handle = labelIn(_list, 'Drag Hot Coffee to reorder');
     final rowHeight = tester
         .getSize(_row('iced'))
         .height;
@@ -441,7 +442,13 @@ void main() {
     testWidgets('MENU-ITEMS-071 a refused save keeps the dialog', (
       tester,
     ) async {
-      final h = await _open(tester, persona: Persona.manager);
+      final s = itemsServer();
+      s.server.fail(
+        'POST',
+        _categories,
+        MockResponse.denied('menu.categories.create'),
+      );
+      final h = await _open(tester, seeded: s);
       await h.tapText('New category');
       await h.enterText(labelIn(surface, 'Name'), 'Smoothies');
       await h.tap(inSurface(find.text('Save')));

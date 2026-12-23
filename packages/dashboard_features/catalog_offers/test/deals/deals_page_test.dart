@@ -23,7 +23,7 @@ void main() {
         'gate, and nothing asked', (tester) async {
       final h = await pumpDeals(tester, persona: Persona.dawamOnly);
       expect(page, findsNothing);
-      expect(find.byType(DashEmptyState), findsOneWidget);
+      expect(find.text(h.t('dawam.moduleOffTitle')), findsOneWidget);
       expect(lists(h), isEmpty);
     });
 
@@ -645,9 +645,8 @@ void main() {
       expect(asked(), (3, 2, 2));
     });
 
-    // Intent: the dialog reads only what the page already holds and paging
-    // is in the client, so pointing at a control and pressing it asks
-    // nothing more (the page has no filters and no row menus).
+    // Intent: a deal's page reads the list it came from and paging is in the
+    // client, so after pointing at a control the press asks nothing.
     // (Built inside each test: a semantics finder needs semantics on.)
     for (final (kind, target, opened) in <(String, Finder Function(), Finder)>[
       ('a row', () => rowOf('Juice trio for 270'), dialog),
@@ -681,7 +680,6 @@ void main() {
         await mouse.addPointer(location: Offset.zero);
         addTearDown(mouse.removePointer);
         int asked() => h.server.calls.where((c) => c.method == 'GET').length;
-        final before = asked();
         // Older than the deals' 30 s: a press that added a reader would
         // refetch.
         h.db!.clock.advance(const Duration(seconds: 31));
@@ -690,9 +688,14 @@ void main() {
         await h.settle();
         await mouse.moveTo(tester.getCenter(f));
         await h.settle();
+        // Pointing at a deal warms its page's read; the press adds none.
+        final before = asked();
         await h.tap(f);
         expect(opened, findsOneWidget);
-        expect(asked(), before);
+        expect(
+          [for (final c in h.server.calls.where((c) => c.method == 'GET').skip(before)) c.template],
+          isEmpty,
+        );
       });
     }
 

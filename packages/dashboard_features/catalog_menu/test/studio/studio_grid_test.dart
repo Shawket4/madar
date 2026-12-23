@@ -773,7 +773,10 @@ void main() {
         h.t(
           'menu.studio.saveFailedIn',
           args: {
-            'section': h.t('menu.studio.sections.sizesTitle'),
+            'section': h.t(
+              'menu.studio.sectionRecipeFor',
+              args: {'label': 'Regular'},
+            ),
             'error': h.refusalWords(refusal),
           },
         ),

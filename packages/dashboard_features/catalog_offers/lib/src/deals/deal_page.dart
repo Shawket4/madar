@@ -160,16 +160,19 @@ class _DealPageState extends ConsumerState<DealPage> {
         );
       }
       if (!mounted) return;
-      if (_isNew) {
-        final to = dealLocation(saved.id);
-        ref.dashOpenedFrom(context, to);
-        router.go(to);
-      }
       setState(() {
         _base = v;
         _halfSaved = false;
         _submitted = false;
       });
+      if (_isNew) {
+        // Drawn saved first, so leaving asks nothing.
+        await WidgetsBinding.instance.endOfFrame;
+        if (!mounted) return;
+        final to = dealLocation(saved.id);
+        ref.dashOpenedFrom(context, to);
+        router.go(to);
+      }
     } on Object catch (e) {
       bus.invalidate(combosInvalidationPrefixes);
       // DEAL_INVALID {field} names the field in the page's own words.

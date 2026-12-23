@@ -222,7 +222,16 @@ void main() {
 
   testWidgets('the menu as CSV asks which sheet', (tester) async {
     final h = await pumpItems(tester);
-    await _export(h, 'Menu', format: 'CSV', sheet: 'Categories');
+    await h.tap(_trigger);
+    await h.tap(find.text('CSV').last);
+    // Asked in the panel: the page's own Categories tab says the same.
+    await h.tap(
+      find.descendant(
+        of: find.byType(DashSheetPicker),
+        matching: find.text('Categories'),
+      ),
+    );
+    await h.tap(find.byKey(const ValueKey('export-download')));
     final saved = h.files.saved.single;
     expect(
       saved.filename,
