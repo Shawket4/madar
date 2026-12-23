@@ -10,6 +10,7 @@ import 'package:dashboard_api/dashboard_api.dart'
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../offers/sold_on_form.dart' show comboSettingsProvider;
 import '../shared/menu_options.dart';
 import '../shared/offers_cache.dart';
 
@@ -32,6 +33,7 @@ void prefetchComboEditor(DashPrefetcher warm, Scope s) {
   if (id != 'new') warm(comboProvider(id));
   warm(offersMenuItemsProvider);
   warm(offersCategoriesProvider);
+  if (s.orgId case final org?) warm(comboSettingsProvider(org));
 }
 
 /// The price check's request path (its epoch follows `invalidateCombos`).
