@@ -178,9 +178,23 @@ void main() {
   ) async {
     await show(tester, const DashDataText('7 Seas Bar · كاشير · Zamalek'));
     final shown = tester.widget<Text>(find.textContaining('كاشير')).data!;
-    final x = _letters(tester, shown, null);
-    double at(String s) =>
-        x[shown.replaceAll(RegExp('[\u2066-\u2069]'), '').indexOf(s)];
+    final line = tester.renderObject<RenderParagraph>(
+      find.descendant(of: find.text(shown), matching: find.byType(RichText)),
+    );
+    // By place in the text itself: the marks that hold a part together may
+    // have a box of their own.
+    double at(String s) {
+      final i = shown.indexOf(s);
+      return line
+          .getBoxesForSelection(
+            TextSelection(baseOffset: i, extentOffset: i + 1),
+          )
+          .single
+          .toRect()
+          .center
+          .dx;
+    }
+
     expect(
       at('7'),
       lessThan(at('Bar')),

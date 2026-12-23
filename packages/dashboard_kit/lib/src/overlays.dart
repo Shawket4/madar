@@ -559,21 +559,25 @@ class DashConfirmDialog extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: Space.lg,
         children: [
-          if (wide)
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: Space.lg,
-              children: [
-                ?disc,
-                Expanded(child: words),
-              ],
-            )
-          else
-            Column(
-              mainAxisSize: MainAxisSize.min,
-              spacing: Space.md,
-              children: [?disc, words],
+          // Long words (a save that lists each change) scroll; the buttons stay.
+          Flexible(
+            child: SingleChildScrollView(
+              child: wide
+                  ? Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: Space.lg,
+                      children: [
+                        ?disc,
+                        Expanded(child: words),
+                      ],
+                    )
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: Space.md,
+                      children: [?disc, words],
+                    ),
             ),
+          ),
           if (wide)
             // A Wrap: two long labels (the large-export dialog's, in
             // Arabic) take a second line instead of overflowing.

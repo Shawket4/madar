@@ -45,6 +45,7 @@ class DashSheetRow {
     this.cells, {
     this.kind = DashSheetRowKind.line,
     this.indent = false,
+    this.tone,
     this.onTap,
     this.semanticLabel,
     this.key,
@@ -53,6 +54,7 @@ class DashSheetRow {
   const DashSheetRow.total(this.cells, {this.key})
     : kind = DashSheetRowKind.total,
       indent = false,
+      tone = null,
       onTap = null,
       semanticLabel = null;
 
@@ -60,6 +62,7 @@ class DashSheetRow {
     : cells = const [],
       kind = DashSheetRowKind.group,
       indent = false,
+      tone = null,
       onTap = null,
       semanticLabel = title;
 
@@ -68,6 +71,10 @@ class DashSheetRow {
 
   /// Under a heading.
   final bool indent;
+
+  /// A light wash of the tone over the whole row: a flagged line of a count.
+  /// The words in the row still say what is wrong.
+  final DashTone? tone;
   final VoidCallback? onTap;
   final String? semanticLabel;
   final LocalKey? key;
@@ -213,7 +220,9 @@ class DashSheetTable extends StatelessWidget {
     return TableRow(
       key: r.key,
       decoration: BoxDecoration(
-        color: strong ? c.muted.withValues(alpha: 0.4) : null,
+        color: strong
+            ? c.muted.withValues(alpha: 0.4)
+            : r.tone?.solid(c).withValues(alpha: 0.08),
         border: last ? null : Border(bottom: BorderSide(color: c.hairline)),
       ),
       children: [

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
 import 'display.dart';
+import 'data_text.dart';
 import 'foundation/l10n.dart';
 import 'foundation/popover.dart';
 import 'foundation/press.dart';
@@ -412,10 +413,9 @@ class DashStatCard extends StatelessWidget {
                 const SizedBox(width: Space.xs + 2),
               ],
               Expanded(
-                child: MadarClippedText(
+                child: DashDataText(
                   label,
                   maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   style: DashType.meta.copyWith(
                     color: c.textSecondary,
                     fontWeight: FontWeight.w500,

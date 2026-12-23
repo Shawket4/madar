@@ -1,6 +1,7 @@
 import 'package:design_system/design_system.dart';
 import 'package:flutter/widgets.dart';
 
+import '../data_text.dart';
 import '../foundation/tokens.dart';
 
 /// A card of fields. It has no Save of its own: the page has one
@@ -66,7 +67,7 @@ class DashFormSection extends StatelessWidget {
                               children: [
                                 Semantics(
                                   header: true,
-                                  child: Text(
+                                  child: DashDataText(
                                     title,
                                     style: DashType.sectionTitle.copyWith(
                                       color: c.textPrimary,
