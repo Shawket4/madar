@@ -548,25 +548,6 @@ class _MatchLineCard extends StatelessWidget {
       control: control,
       supplier: supplierName,
     );
-    TextStyle head() => DashType.small.copyWith(color: c.textSecondary);
-    Widget cell(String text, {bool strong = false}) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: Space.xs),
-      child: Text(
-        text,
-        textAlign: TextAlign.end,
-        style: (strong ? DashType.monoMedium : DashType.mono).copyWith(
-          color: c.textPrimary,
-        ),
-      ),
-    );
-    Widget label(String text) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: Space.xs),
-      child: Text(text, style: DashType.body.copyWith(color: c.textSecondary)),
-    );
-    Widget header(String text) => Padding(
-      padding: const EdgeInsets.only(bottom: Space.xs),
-      child: Text(text, textAlign: TextAlign.end, style: head()),
-    );
     String qty(num n) => fmtQty(f, n);
     String price(num? p) => p == null ? '—' : fmtUnitPrice(f, p);
     String total(int? v) => v == null ? '—' : f.fmtMoney(v);
@@ -582,54 +563,36 @@ class _MatchLineCard extends StatelessWidget {
             style: DashType.bodyMedium.copyWith(color: c.textPrimary),
             textDirection: dashTextDirectionOf(line.itemName),
           ),
-          Table(
-            columnWidths: const {
-              0: FlexColumnWidth(1.2),
-              1: FlexColumnWidth(),
-              2: FlexColumnWidth(),
-              3: FlexColumnWidth(),
-            },
-            children: [
-              TableRow(
-                children: [
-                  const SizedBox.shrink(),
-                  header(t('payables.match.ordered')),
-                  header(t('payables.match.received')),
-                  header(t('payables.match.billed')),
-                ],
-              ),
-              TableRow(
-                children: [
-                  label(t('payables.match.quantity')),
-                  cell(qty(line.orderedQty)),
-                  cell(qty(line.receivedQty)),
-                  cell(qty(line.billedQty)),
-                ],
-              ),
-              TableRow(
-                children: [
-                  label(
-                    t(
-                      'payables.match.pricePer',
-                      args: {'unit': line.purchaseUnit},
-                    ),
-                  ),
-                  cell(price(line.poUnitPrice)),
-                  cell(price(line.receiptUnitPrice)),
-                  cell(price(line.billUnitPrice)),
-                ],
-              ),
-              TableRow(
-                children: [
-                  label(t('payables.match.lineTotal')),
-                  cell(total(line.poLineTotal), strong: true),
-                  cell(total(line.receiptLineTotal), strong: true),
-                  cell(total(line.billLineTotal), strong: true),
-                ],
-              ),
+          DashSheetTable(
+            bare: true,
+            compact: true,
+            columns: [
+              const DashSheetColumn(''),
+              DashSheetColumn(t('payables.match.ordered'), figures: true),
+              DashSheetColumn(t('payables.match.received'), figures: true),
+              DashSheetColumn(t('payables.match.billed'), figures: true),
+            ],
+            rows: [
+              DashSheetRow([
+                t('payables.match.quantity'),
+                qty(line.orderedQty),
+                qty(line.receivedQty),
+                qty(line.billedQty),
+              ]),
+              DashSheetRow([
+                t('payables.match.pricePer', args: {'unit': line.purchaseUnit}),
+                price(line.poUnitPrice),
+                price(line.receiptUnitPrice),
+                price(line.billUnitPrice),
+              ]),
+              DashSheetRow.total([
+                t('payables.match.lineTotal'),
+                total(line.poLineTotal),
+                total(line.receiptLineTotal),
+                total(line.billLineTotal),
+              ]),
             ],
           ),
-          Divider(height: 1, color: c.hairline),
           _Sentences(
             key: ValueKey('match-sentences-${line.docLineId}'),
             sentences: sentences,

@@ -10,6 +10,7 @@ import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support.dart';
+import '../dialog_buttons.dart';
 
 final String _oat = InvIds.ingredient('oat');
 
@@ -249,7 +250,7 @@ void main() {
 
   testWidgets('INV-TRF-040 Cancel closes without reading on', (tester) async {
     final r = await _open(tester);
-    await r.h.tap(inReplenish(byKey('replenish-cancel')));
+    await r.h.tap(inReplenish(dialogCancel));
     expect(replenishDialog, findsNothing);
     expect(dialog, findsNothing);
   });

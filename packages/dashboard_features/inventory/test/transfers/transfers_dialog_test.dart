@@ -10,6 +10,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support.dart';
+import '../dialog_buttons.dart';
 
 /// The text on the select [key]'s trigger.
 Finder _shows(String key, String text) =>
@@ -525,7 +526,7 @@ void main() {
       primary: tester.widget<DashButton>(byKey('transfer-send')).label,
       secondary: h.t('common.cancel'),
     );
-    await h.tap(inDialog(byKey('transfer-cancel')));
+    await h.tap(inDialog(dialogCancel));
     expect(dialog, findsNothing);
   });
 }

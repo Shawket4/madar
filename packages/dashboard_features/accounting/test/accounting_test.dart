@@ -208,7 +208,8 @@ void main() {
         h.server
             .callsTo('/accounting/orgs/{org_id}/reports/balance-sheet')
             .last
-            .query['as_of']?.single,
+            .query['as_of']
+            ?.single,
         '2026-10-08',
       );
       expect(find.text('Current year earnings'), findsOneWidget);

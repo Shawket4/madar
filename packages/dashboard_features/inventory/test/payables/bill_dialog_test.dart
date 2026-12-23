@@ -9,6 +9,7 @@ import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../purchasing/support.dart';
+import '../dialog_buttons.dart';
 
 const _doc = '/purchasing/docs/{id}';
 
@@ -74,7 +75,7 @@ Future<DashHarness> _open(WidgetTester tester, {bool fromOrder = true}) async {
 }
 
 Future<Map<Object?, Object?>> _save(DashHarness h) async {
-  await h.tap(byKey('bill-save'));
+  await h.tap(dialogSave);
   final sent = h.server.callsTo(_doc, method: 'PATCH').single.body! as Map;
   await h.flushTimers();
   return (sent['lines'] as List).single as Map;

@@ -1,5 +1,5 @@
-// Intent warming on Ingredients: pointing at a row warms the drawer's
-// movements, at "New ingredient" or the drawer's Edit the dialog's lists,
+// Intent warming on Ingredients: pointing at a row warms its page's
+// movements, at "New ingredient" the dialog's lists,
 // so the press asks the server nothing more.
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/testing.dart';
@@ -29,7 +29,7 @@ Future<void> _rest(
 }
 
 void main() {
-  testWidgets('INV-ING-010/038 (intent) a row warms its drawer\'s movements; '
+  testWidgets('INV-ING-010/038 (intent) a row warms its page\'s movements; '
       'opening it asks nothing more', (tester) async {
     final h = await pumpIngredients(tester, branch: SeedIds.zamalek);
     int n() => h.server.callsTo(movementsRoute, method: 'GET').length;
@@ -39,8 +39,9 @@ void main() {
     await _rest(tester, h, mouse, cellText('House Blend Beans'));
     expect(n(), 1, reason: 'the movements are warmed');
     await h.tap(cellText('House Blend Beans'));
-    expect(drawer, findsOneWidget);
-    expect(n(), 1, reason: 'the drawer opened from the cache');
+    expect(record, findsOneWidget);
+    await h.tap(inRecord(find.text('Stock')).first);
+    expect(n(), 1, reason: 'the page opened from the cache');
   });
 
   testWidgets('INV-ING-004 (intent) "New ingredient" warms the dialog\'s '
@@ -52,20 +53,6 @@ void main() {
     await _rest(tester, h, mouse, inPage(byKey('ingredients-new')));
     expect((n(categoriesRoute), n(suppliersRoute)), (1, 1));
     await h.tap(inPage(byKey('ingredients-new')));
-    expect(dialog, findsOneWidget);
-    expect((n(categoriesRoute), n(suppliersRoute)), (1, 1));
-  });
-
-  testWidgets('INV-ING-042 (intent) the drawer\'s Edit warms the dialog\'s '
-      'lists; the edit dialog asks nothing more', (tester) async {
-    final h = await pumpIngredients(tester, branch: SeedIds.zamalek);
-    int n(String r) => h.server.callsTo(r, method: 'GET').length;
-    await openDrawer(h, 'House Blend Beans');
-    final mouse = await _mouse(tester);
-    expect((n(categoriesRoute), n(suppliersRoute)), (0, 0));
-    await _rest(tester, h, mouse, inDrawer(byKey('ingredient-drawer-edit')));
-    expect((n(categoriesRoute), n(suppliersRoute)), (1, 1));
-    await h.tap(inDrawer(byKey('ingredient-drawer-edit')));
     expect(dialog, findsOneWidget);
     expect((n(categoriesRoute), n(suppliersRoute)), (1, 1));
   });

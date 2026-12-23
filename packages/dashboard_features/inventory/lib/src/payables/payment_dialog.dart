@@ -388,12 +388,6 @@ class OpenBillsTable extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.madarColors;
-    TextStyle head() => DashType.small.copyWith(color: c.textSecondary);
-    Widget txt(String s, {bool end = false}) => Text(
-      s,
-      textAlign: end ? TextAlign.end : TextAlign.start,
-      style: DashType.mono.copyWith(color: c.textPrimary),
-    );
     if (loading) return const DashSkeleton(height: Space.xxl * 2);
     if (rows.isEmpty) {
       return Text(
@@ -405,57 +399,34 @@ class OpenBillsTable extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: Space.sm,
       children: [
-        Table(
-          defaultVerticalAlignment: TableCellVerticalAlignment.middle,
-          columnWidths: const {
-            0: FlexColumnWidth(0.9),
-            1: FlexColumnWidth(1.2),
-            2: FlexColumnWidth(1.2),
-            3: FlexColumnWidth(1.6),
-            4: FlexColumnWidth(1.2),
-          },
-          children: [
-            TableRow(
-              children: [
-                Text(t('payables.col.bill'), style: head()),
-                Text(t('payables.col.due'), style: head()),
-                Text(
-                  t('payables.col.open'),
-                  textAlign: TextAlign.end,
-                  style: head(),
-                ),
-                Text(
-                  t('payables.col.setAgainst'),
-                  textAlign: TextAlign.end,
-                  style: head(),
-                ),
-                Text(
-                  t('payables.col.openAfter'),
-                  textAlign: TextAlign.end,
-                  style: head(),
-                ),
-              ],
+        DashSheetTable(
+          compact: true,
+          columns: [
+            DashSheetColumn(t('payables.col.bill')),
+            DashSheetColumn(t('payables.col.due'), minWidth: Space.xxl * 3),
+            DashSheetColumn(t('payables.col.open'), figures: true),
+            DashSheetColumn(
+              t('payables.col.setAgainst'),
+              figures: true,
+              width: Space.xxl * 4,
             ),
+            DashSheetColumn(t('payables.col.openAfter'), figures: true),
+          ],
+          rows: [
             for (final r in rows)
-              TableRow(
-                key: ValueKey('pay-row-${r.line.installmentId}'),
-                children: [
-                  txt(r.line.ref),
-                  txt(f.fmtDate(r.line.dueDate)),
-                  txt(f.fmtMoney(r.line.residual), end: true),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: Space.xs),
-                    child: DashMoneyField(
-                      key: ValueKey('pay-set-${r.line.installmentId}'),
-                      value: r.amount,
-                      max: r.line.residual,
-                      allowEmpty: true,
-                      onChanged: (v) => onEdit(r.line.installmentId, v ?? 0),
-                    ),
-                  ),
-                  txt(f.fmtMoney(r.after), end: true),
-                ],
-              ),
+              DashSheetRow([
+                r.line.ref,
+                f.fmtDate(r.line.dueDate),
+                f.fmtMoney(r.line.residual),
+                DashMoneyField(
+                  key: ValueKey('pay-set-${r.line.installmentId}'),
+                  value: r.amount,
+                  max: r.line.residual,
+                  allowEmpty: true,
+                  onChanged: (v) => onEdit(r.line.installmentId, v ?? 0),
+                ),
+                f.fmtMoney(r.after),
+              ]),
           ],
         ),
         Text(

@@ -14,6 +14,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support.dart';
+import '../dialog_buttons.dart';
 
 const String createRoute = '/inventory/branches/{branch_id}/waste';
 
@@ -104,7 +105,7 @@ void main() {
     expect(submitButton(tester).onPressed, isNotNull);
 
     final logReads = h.server.callsTo(logRoute).length;
-    await h.tap(inDialog(byKey('waste-submit')));
+    await h.tap(inDialog(dialogSave));
     // INV-WST-021
     expect(posted(h), [
       {
@@ -180,7 +181,7 @@ void main() {
     final figure = h.container.read(formatProvider).fmtNumber(onHand);
     expect(inDialog(find.text('$figure ml on hand')), findsOneWidget);
     await h.enterText(qtyField, '100');
-    await h.tap(inDialog(byKey('waste-submit')));
+    await h.tap(inDialog(dialogSave));
     expect(posted(h), [
       {
         'note': null,
@@ -201,7 +202,7 @@ void main() {
     await pickSearch(h, ingredientPicker, 'Matcha Powder');
     await h.enterText(qtyField, '5');
     await pick(h, reasonPicker, 'Theft');
-    await h.tap(inDialog(byKey('waste-cancel')));
+    await h.tap(inDialog(dialogCancel));
     await h.tap(inPage(byKey('waste-record')));
     expect(inDialog(find.text('Pick an ingredient')), findsOneWidget);
     expect(inDialog(find.text('Expired')), findsOneWidget);
@@ -326,7 +327,7 @@ void main() {
     await pickSearch(h, ingredientPicker, 'Matcha Powder');
     await h.enterText(qtyField, '2.5');
     await h.enterText(noteField, '   ');
-    await h.tap(inDialog(byKey('waste-submit')));
+    await h.tap(inDialog(dialogSave));
     expect(posted(h), [
       {
         'note': null,
@@ -345,7 +346,7 @@ void main() {
     final h = await openFromLog(tester, server: s.server, db: s.db);
     await pickSearch(h, ingredientPicker, 'Matcha Powder');
     await h.enterText(qtyField, '10');
-    await h.tap(inDialog(byKey('waste-submit')));
+    await h.tap(inDialog(dialogSave));
     expect(submitButton(tester).loading, isTrue);
     final logs = h.server.callsTo(logRoute).length;
     final reports = h.server.callsTo(reportRoute).length;
@@ -383,7 +384,7 @@ void main() {
     await h.enterText(qtyField, '20');
     // Another till wasted most of it meanwhile.
     stockRow(h.db!, SeedIds.zamalek, 'matcha')!['on_hand'] = 5.0;
-    await h.tap(inDialog(byKey('waste-submit')));
+    await h.tap(inDialog(dialogSave));
     await h.expectToast(
       h.refusalWords(
         MockResponse.badRequest('Only 5.000 on hand — cannot waste 20.000.'),
@@ -409,7 +410,7 @@ void main() {
     await h.enterText(qtyField, '2');
     // The branch's cost went bad meanwhile.
     stockRow(h.db!, SeedIds.zamalek, 'matcha')!['cost_per_unit'] = -1.0;
-    await h.tap(inDialog(byKey('waste-submit')));
+    await h.tap(inDialog(dialogSave));
     await h.expectToast(
       h.refusalWords(
         MockResponse.badRequest(
@@ -444,7 +445,7 @@ void main() {
       MockResponse.denied('inventory.waste.record'),
     ]) {
       s.server.fail('POST', createRoute, refusal);
-      await h.tap(inDialog(byKey('waste-submit')));
+      await h.tap(inDialog(dialogSave));
       await h.expectToast(h.refusalWords(refusal));
       expect(dialog, findsOneWidget);
     }
@@ -455,7 +456,7 @@ void main() {
     tester,
   ) async {
     final h = await openFromLog(tester);
-    await h.tap(inDialog(byKey('waste-cancel')));
+    await h.tap(inDialog(dialogCancel));
     expect(dialog, findsNothing);
     await h.tap(inPage(byKey('waste-record')));
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
@@ -492,7 +493,7 @@ void main() {
     expect(inDialog(find.text('More than on hand')), findsOneWidget);
     expect(submitButton(tester).onPressed, isNull);
     await h.enterText(qtyField, '30');
-    await h.tap(inDialog(byKey('waste-submit')));
+    await h.tap(inDialog(dialogSave));
     expect(await done, isTrue);
     await h.flushTimers();
   });

@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../caps_support.dart';
 import '../support.dart';
+import '../dialog_buttons.dart';
 
 Finder byKey(String key) => find.byKey(ValueKey(key));
 
@@ -23,7 +24,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     // The preview's figures: 18 good of 20 planned.
     expect(byKey('complete-formula'), findsOneWidget);
-    await h.tap(byKey('complete-confirm'));
+    await h.tap(dialogSave);
     final post = h.server.callsTo('/production/orders/{id}/complete').single;
     final body = post.body! as Map<String, Object?>;
     expect(body['good_qty'], 18);
@@ -40,7 +41,7 @@ void main() {
     await h.tap(byKey('order-complete'));
     await h.enterText(byKey('complete-good'), '0');
     expect(byKey('complete-zero'), findsOneWidget);
-    final confirm = tester.widget<DashButton>(byKey('complete-confirm'));
+    final confirm = tester.widget<DashButton>(dialogSave);
     expect(confirm.onPressed, isNull);
     await tester.pump(const Duration(seconds: 5));
   });
@@ -57,10 +58,10 @@ void main() {
     final h = await pumpFactory(tester);
     await h.tap(find.text('PR-13'));
     await h.tap(byKey('order-void'));
-    final confirm = tester.widget<DashButton>(byKey('void-confirm'));
+    final confirm = tester.widget<DashButton>(dialogSave);
     expect(confirm.onPressed, isNull);
     await h.enterText(byKey('void-note'), 'wrong batch');
-    final ready = tester.widget<DashButton>(byKey('void-confirm'));
+    final ready = tester.widget<DashButton>(dialogSave);
     expect(ready.onPressed, isNotNull);
   });
 }

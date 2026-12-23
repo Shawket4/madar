@@ -14,6 +14,7 @@ import 'package:dashboard_inventory/src/waste/waste_page.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import '../dialog_buttons.dart';
 
 const String wastePath = '/inventory/waste';
 
@@ -132,7 +133,7 @@ Future<void> pickSearch(DashHarness h, Finder select, String label) async {
 
 /// The Record waste (submit) button in the dialog.
 DashButton submitButton(WidgetTester tester) =>
-    tester.widget(inDialog(byKey('waste-submit')));
+    tester.widget(inDialog(dialogSave));
 
 /// The stock record of [branchId] × ingredient [key].
 MockRow? stockRow(MockDb db, String branchId, String key) =>

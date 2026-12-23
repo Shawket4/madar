@@ -15,6 +15,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support.dart';
+import '../dialog_buttons.dart';
 
 final String _po1042 = PurIds.po('po-1042'); // Zamalek, ordered, 2 lines
 final String _po1041 = PurIds.po('po-1041'); // Maadi, partially received
@@ -67,7 +68,8 @@ Future<DashHarness> openNewPo(
 Future<void> pickIngredient(DashHarness h, int i, String name) =>
     choose(h, 'po-line-ingredient-$i', name, search: name);
 
-DashButton _placeOrder(WidgetTester tester) => button(tester, 'po-submit');
+DashButton _placeOrder(WidgetTester tester) =>
+    tester.widget<DashButton>(dialogSave);
 
 /// The locked unit cost of line [i].
 String unitCostOf(WidgetTester tester, int i) =>
@@ -184,7 +186,7 @@ void main() {
       expect(inPo(find.text('Enter the quantity ordered')), findsOneWidget);
       await h.tap(byKey('po-line-remove-1'));
       expect(_placeOrder(tester).onPressed, isNotNull);
-      await h.tap(byKey('po-submit'));
+      await h.tap(dialogSave);
 
       final post = h.server.callsTo(PurT.orders, method: 'POST').single;
       expect(post.path, '/purchasing/branches/${SeedIds.zamalek}/orders');
@@ -241,7 +243,7 @@ void main() {
       expect(h.server.callsTo(PurT.orders, method: 'POST'), isEmpty);
       await h.enterText(byKey('po-line-total-1'), '12.50');
       expect(inPo(find.text("Enter this line's total")), findsNothing);
-      await h.tap(byKey('po-submit'));
+      await h.tap(dialogSave);
       final lines = (lastBody(h, PurT.orders, 'POST')['lines']! as List)
           .cast<Map<Object?, Object?>>();
       expect(
@@ -275,7 +277,7 @@ void main() {
       await h.enterText(byKey('po-reference'), '   ');
       await pickIngredient(h, 0, 'Sugar');
       await h.enterText(byKey('po-line-qty-0'), '5000');
-      await h.tap(byKey('po-submit'));
+      await h.tap(dialogSave);
       final body = lastBody(h, PurT.orders, 'POST');
       expect(body['reference'], isNull);
       expect(body.containsKey('reference'), isTrue);
@@ -304,7 +306,7 @@ void main() {
 
       await pickIngredient(h, 0, 'Sugar');
       await h.enterText(byKey('po-line-qty-0'), '5000');
-      await h.tap(byKey('po-submit'));
+      await h.tap(dialogSave);
       expect(
         lastBody(h, PurT.orders, 'POST')['expected_at'],
         '2026-10-08T20:59:59.999Z',
@@ -325,7 +327,7 @@ void main() {
       expect(inPo(find.text('This date is in the past')), findsOneWidget);
       await pickIngredient(h, 0, 'Sugar');
       await h.enterText(byKey('po-line-qty-0'), '1');
-      await h.tap(byKey('po-submit'));
+      await h.tap(dialogSave);
       expect(
         lastBody(h, PurT.orders, 'POST')['expected_at'],
         '2026-10-05T20:59:59.999Z',
@@ -521,7 +523,7 @@ void main() {
       );
       await pickIngredient(h, 0, 'Sugar');
       await h.enterText(byKey('po-line-qty-0'), '5000');
-      await h.tap(byKey('po-submit'));
+      await h.tap(dialogSave);
       await h.expectToast(h.refusalWords(denied));
       expect(poDialog, findsOneWidget);
       expect(inputText(tester, 'po-line-qty-0'), '5000');
@@ -538,7 +540,7 @@ void main() {
       });
       await pickIngredient(h, 0, 'Sugar');
       await h.enterText(byKey('po-line-qty-0'), '5');
-      await h.tap(byKey('po-submit'));
+      await h.tap(dialogSave);
       expect(h.server.callsTo(PurT.orders, method: 'POST').single.status, 400);
       await h.expectToast(
         h.refusalWords(
@@ -559,7 +561,7 @@ void main() {
       final h = await openNewPo(tester, server: s.server, db: s.db);
       await pickIngredient(h, 0, 'Sugar');
       await h.enterText(byKey('po-line-qty-0'), '5000');
-      await h.tap(byKey('po-submit'));
+      await h.tap(dialogSave);
       expect(_placeOrder(tester).loading, isTrue);
       gate.release();
       await h.settle();
@@ -574,7 +576,7 @@ void main() {
       final h = await openNewPo(tester, server: s.server, db: s.db);
       await pickIngredient(h, 0, 'Sugar');
       await h.enterText(byKey('po-line-qty-0'), '5000');
-      await h.tap(byKey('po-submit'));
+      await h.tap(dialogSave);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await h.settle();
       expect(poDialog, findsNothing);
@@ -598,7 +600,7 @@ void main() {
       };
       await pickIngredient(h, 0, 'Sugar');
       await h.enterText(byKey('po-line-qty-0'), '5000');
-      await h.tap(byKey('po-submit'));
+      await h.tap(dialogSave);
       await h.expectToast('New purchase order');
       for (final e in before.entries) {
         expect(
@@ -757,7 +759,7 @@ void main() {
       for (var i = 0; byKey('po-line-total-$i').evaluate().isNotEmpty; i++) {
         await h.enterText(byKey('po-line-total-$i'), '10');
       }
-      await h.tap(byKey('po-submit'));
+      await h.tap(dialogSave);
       final line =
           (lastBody(h, PurT.orders, 'POST')['lines']! as List).first
               as Map<String, Object?>;
@@ -855,7 +857,7 @@ void main() {
       );
       await h.tap(inReceive(find.text('Cancel')));
       await orderMenu(h, _po1039, 'View order');
-      expect(byKey('receive-submit'), findsNothing);
+      expect(dialogSave, findsNothing);
       for (var n = 0; n < 2; n++) {
         final id = PurIds.line('po-1039', n);
         expect(
@@ -865,7 +867,7 @@ void main() {
       }
       await h.tap(inReceive(find.text('Cancel')));
       await orderMenu(h, _po1038, 'View order');
-      expect(byKey('receive-submit'), findsNothing);
+      expect(dialogSave, findsNothing);
     });
 
     testWidgets('INV-PUR-046 / INV-PUR-066 Receive sends the lines with a '
@@ -878,7 +880,7 @@ void main() {
       await h.enterText(byKey('receive-qty-$beans'), '3');
       await h.enterText(byKey('receive-total-$beans'), '2640.50');
       await h.enterText(byKey('receive-qty-$eth'), '0');
-      await h.tap(byKey('receive-submit'));
+      await h.tap(dialogSave);
       final post = h.server.callsTo(PurT.receive).single;
       expect(post.path, '/purchasing/orders/$_po1042/receive');
       expect(post.body, {
@@ -909,7 +911,7 @@ void main() {
       tester,
     ) async {
       final h = await openReceive(tester, _po1042);
-      await h.tap(byKey('receive-submit'));
+      await h.tap(dialogSave);
       final lines = lastBody(h, PurT.receive, 'POST')['lines']! as List;
       expect(lines, [
         {
@@ -939,7 +941,7 @@ void main() {
           '',
         );
       }
-      expect(button(tester, 'receive-submit').onPressed, isNull);
+      expect(tester.widget<DashButton>(dialogSave).onPressed, isNull);
       expect(h.server.callsTo(PurT.receive), isEmpty);
     });
 
@@ -948,7 +950,7 @@ void main() {
       final s = purchasingServer();
       final gate = s.server.hold('POST', PurT.receive);
       final h = await openReceive(tester, _po1042, server: s.server, db: s.db);
-      await h.tap(byKey('receive-submit'));
+      await h.tap(dialogSave);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await h.settle();
       expect(receiveDialog, findsNothing);
@@ -965,7 +967,7 @@ void main() {
     testWidgets('INV-PUR-065 a DRAFT can be received', (tester) async {
       final s = purchasingServer();
       final h = await openReceive(tester, _po1040, server: s.server, db: s.db);
-      await h.tap(byKey('receive-submit'));
+      await h.tap(dialogSave);
       expect(h.server.callsTo(PurT.receive).single.status, 200);
       await h.expectToast('Receive');
       expect(
@@ -979,7 +981,7 @@ void main() {
       final h = await openReceive(tester, _po1042);
       final beans = PurIds.line('po-1042', 0);
       await h.enterText(byKey('receive-qty-$beans'), '6');
-      await h.tap(byKey('receive-submit'));
+      await h.tap(dialogSave);
       expect(h.server.callsTo(PurT.receive).single.status, 400);
       await h.expectToast(
         h.refusalWords(
@@ -997,7 +999,7 @@ void main() {
       final s = purchasingServer();
       final h = await openReceive(tester, _po1042, server: s.server, db: s.db);
       s.db[InvTables.purchaseOrders].update(_po1042, {'status': 'cancelled'});
-      await h.tap(byKey('receive-submit'));
+      await h.tap(dialogSave);
       await h.expectToast(
         h.refusalWords(
           MockResponse.conflict(
@@ -1019,8 +1021,8 @@ void main() {
         db: s.db,
       );
       await h.tap(inPage(byKey('po-receive-$_po1042')));
-      await h.tap(byKey('receive-submit'));
-      expect(button(tester, 'receive-submit').loading, isTrue);
+      await h.tap(dialogSave);
+      expect(tester.widget<DashButton>(dialogSave).loading, isTrue);
       gate.release();
       await h.settle();
       await h.expectToast('Receive');
@@ -1047,7 +1049,7 @@ void main() {
       final h = await pumpPurchasing(tester, server: s.server, db: s.db);
       await orderMenu(h, _po1042, 'View order');
       expect(inReceive(find.byType(DashSkeleton)), findsWidgets);
-      expect(button(tester, 'receive-submit').onPressed, isNull);
+      expect(tester.widget<DashButton>(dialogSave).onPressed, isNull);
       gate.release();
       await h.settle();
       expect(inReceive(find.text('House Blend Beans')), findsOneWidget);
@@ -1292,11 +1294,11 @@ void main() {
         ),
       );
       expect(name.focusNode.hasFocus, isTrue);
-      expect(button(tester, 'supplier-save').onPressed, isNull);
+      expect(tester.widget<DashButton>(dialogSave).onPressed, isNull);
       await h.enterText(byKey('supplier-name'), '   ');
-      expect(button(tester, 'supplier-save').onPressed, isNull);
+      expect(tester.widget<DashButton>(dialogSave).onPressed, isNull);
       await h.enterText(byKey('supplier-name'), 'Ras Sudr Fish');
-      expect(button(tester, 'supplier-save').onPressed, isNotNull);
+      expect(tester.widget<DashButton>(dialogSave).onPressed, isNotNull);
     });
 
     testWidgets('INV-PUR-054 / INV-PUR-056 create: the fields trimmed or '
@@ -1314,7 +1316,7 @@ void main() {
         ),
       );
       expect(email.keyboardType, TextInputType.emailAddress);
-      await h.tap(byKey('supplier-save'));
+      await h.tap(dialogSave);
       final post = h.server.callsTo(PurT.suppliers, method: 'POST').single;
       expect(post.path, '/purchasing/orgs/${SeedIds.sabahOrg}/suppliers');
       expect(post.body, {
@@ -1365,7 +1367,7 @@ void main() {
       );
       await h.enterText(byKey('supplier-contact'), '');
       final reads = h.server.callsTo(PurT.suppliers, method: 'GET').length;
-      await h.tap(byKey('supplier-save'));
+      await h.tap(dialogSave);
       final patch = h.server.callsTo(PurT.supplier, method: 'PATCH').single;
       expect(patch.path, '/purchasing/suppliers/${PurIds.supplier('metro')}');
       expect(patch.body, {
@@ -1405,7 +1407,7 @@ void main() {
       final gate = s.server.hold('POST', PurT.suppliers);
       final h = await openSupplier(tester, server: s.server, db: s.db);
       await h.enterText(byKey('supplier-name'), 'Ras Sudr Fish');
-      await h.tap(byKey('supplier-save'));
+      await h.tap(dialogSave);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await h.settle();
       expect(supplierDialog, findsNothing);
@@ -1426,7 +1428,7 @@ void main() {
       );
       final h = await openSupplier(tester, server: s.server, db: s.db);
       await h.enterText(byKey('supplier-name'), 'Ras Sudr Fish');
-      await h.tap(byKey('supplier-save'));
+      await h.tap(dialogSave);
       expect(
         h.server.callsTo(PurT.suppliers, method: 'POST').single.status,
         403,
@@ -1445,7 +1447,7 @@ void main() {
       s.server.fail('POST', PurT.suppliers, bad);
       final h = await openSupplier(tester, server: s.server, db: s.db);
       await h.enterText(byKey('supplier-name'), 'X');
-      await h.tap(byKey('supplier-save'));
+      await h.tap(dialogSave);
       await h.expectToast(h.refusalWords(bad));
       expect(supplierDialog, findsOneWidget);
     });

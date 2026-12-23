@@ -17,6 +17,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support.dart';
+import '../dialog_buttons.dart';
 
 final _now = MockClock.defaultNow;
 
@@ -1308,9 +1309,9 @@ void main() {
       await h.enterText(inDialog(byKey('waste-quantity')), '250');
       await h.tap(trigger('waste-reason'));
       await h.tap(options('Spoiled').last);
-      await h.tap(inDialog(byKey('waste-submit')));
+      await h.tap(inDialog(dialogSave));
       expect(dialog, findsOneWidget);
-      await h.tap(inDialog(byKey('waste-submit')));
+      await h.tap(inDialog(dialogSave));
       final posts = h.server.callsTo(wasteRoute, method: 'POST');
       expect(posts, hasLength(2));
       final key = (posts.first.body! as Map)['client_ref'];
@@ -1347,7 +1348,7 @@ void main() {
       await h.enterText(inDialog(byKey('waste-quantity')), '250');
       await h.tap(trigger('waste-reason'));
       await h.tap(options('Spoiled').last);
-      await h.tap(inDialog(byKey('waste-submit')));
+      await h.tap(inDialog(dialogSave));
 
       final post = h.server.callsTo(wasteRoute, method: 'POST').last;
       expect(post.path, '/inventory/branches/${SeedIds.maadi}/waste');

@@ -18,6 +18,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../caps_support.dart';
 import 'support.dart';
+import '../dialog_buttons.dart';
 
 final String _po1044 = PurIds.po('po-1044'); // Zamalek, ordered, no ref
 final String _po1042 = PurIds.po('po-1042'); // Zamalek, ordered
@@ -483,7 +484,7 @@ void main() {
         inReceive(find.text('Receive order · PackRight Egypt')),
         findsOneWidget,
       );
-      expect(byKey('receive-submit'), findsNothing);
+      expect(dialogSave, findsNothing);
     });
 
     testWidgets('INV-PUR-013 Cancel order only on draft and ordered; the '
@@ -1272,7 +1273,7 @@ void main() {
       expect(find.text('Cancel order').hitTestable(), findsNothing);
       await pick(h, 'View order');
       expect(receiveDialog, findsOneWidget);
-      expect(inReceive(byKey('receive-submit')), findsNothing);
+      expect(inReceive(dialogSave), findsNothing);
       await h.tap(find.text('Cancel').hitTestable().last);
       await openTab(h, 'Reorder');
       expect(inPage(byKey('reorder-create-0')), findsNothing);

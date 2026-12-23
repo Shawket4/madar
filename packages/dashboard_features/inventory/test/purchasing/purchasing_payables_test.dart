@@ -9,6 +9,7 @@ import 'package:flutter/widgets.dart' show EditableText;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support.dart';
+import '../dialog_buttons.dart';
 
 final String _po1042 = PurIds.po('po-1042'); // Zamalek, ordered
 final String _po1040 = PurIds.po('po-1040'); // New Cairo, draft
@@ -96,7 +97,7 @@ void main() {
       s.db[InvTables.purchaseOrders].update(_po1040, {'status': 'to_approve'});
       final h = await pumpPurchasing(tester, server: s.server, db: s.db);
       await h.tap(byKey('po-waiting-reject-$_po1040'));
-      expect(button(tester, 'po-note-confirm').onPressed, isNull);
+      expect(tester.widget<DashButton>(dialogSave).onPressed, isNull);
       await h.enterText(
         find.descendant(
           of: byKey('po-note'),
@@ -104,8 +105,8 @@ void main() {
         ),
         'Cheaper flour, please',
       );
-      expect(button(tester, 'po-note-confirm').onPressed, isNotNull);
-      await h.tap(byKey('po-note-confirm'));
+      expect(tester.widget<DashButton>(dialogSave).onPressed, isNotNull);
+      await h.tap(dialogSave);
       final post = h.server
           .callsTo('/purchasing/orders/{id}/reject', method: 'POST')
           .single;
@@ -149,7 +150,7 @@ void main() {
       await h.enterText(byKey('po-line-qty-0'), '12');
       expect(inputText(tester, 'po-line-total-0'), '480');
 
-      await h.tap(byKey('po-submit'));
+      await h.tap(dialogSave);
       final post = h.server.callsTo(PurT.orders, method: 'POST').single;
       final line = (post.body! as Map)['lines'].single as Map;
       expect(line['price_source'], 'typed');
@@ -251,7 +252,7 @@ void main() {
       expect(poDialog, findsOneWidget);
       expect(inPo(find.text('Edit order')), findsWidgets);
       await h.enterText(byKey('po-reference'), 'PO-EDITED');
-      await h.tap(byKey('po-submit'));
+      await h.tap(dialogSave);
       final patch = h.server
           .callsTo('/purchasing/orders/{id}', method: 'PATCH')
           .single;
@@ -269,7 +270,7 @@ void main() {
       expect(receiveDialog, findsOneWidget);
       expect(byKey('receive-arrived-of'), findsOneWidget);
       await h.enterText(byKey('receive-delivery-note'), 'DN-77');
-      await h.tap(byKey('receive-submit'));
+      await h.tap(dialogSave);
       final post = h.server.callsTo(PurT.receive, method: 'POST').single;
       expect((post.body! as Map)['delivery_note_ref'], 'DN-77');
       await h.flushTimers();

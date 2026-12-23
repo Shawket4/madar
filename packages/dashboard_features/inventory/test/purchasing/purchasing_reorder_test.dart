@@ -9,6 +9,7 @@ import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support.dart';
+import '../dialog_buttons.dart';
 
 const _factory = '00000000-0000-4000-8000-00000000fac1';
 const _store = '00000000-0000-4000-8000-00000000c0de';
@@ -252,7 +253,7 @@ void main() {
       );
       await h.enterText(byKey('po-line-qty-0'), '12');
       await h.enterText(byKey('po-line-total-0'), '10');
-      expect(button(tester, 'po-submit').onPressed, isNull);
+      expect(tester.widget<DashButton>(dialogSave).onPressed, isNull);
     });
 
     testWidgets('the order is created at the chosen place', (tester) async {
@@ -269,8 +270,8 @@ void main() {
       );
       await h.enterText(byKey('po-line-qty-0'), '12');
       await h.enterText(byKey('po-line-total-0'), '10');
-      expect(button(tester, 'po-submit').onPressed, isNotNull);
-      await h.tap(byKey('po-submit'));
+      expect(tester.widget<DashButton>(dialogSave).onPressed, isNotNull);
+      await h.tap(dialogSave);
       final post = h.server.callsTo(PurT.orders, method: 'POST').single;
       expect(post.path, '/purchasing/branches/$_store/orders');
       await h.flushTimers();

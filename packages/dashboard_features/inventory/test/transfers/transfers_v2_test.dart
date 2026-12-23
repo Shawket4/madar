@@ -13,6 +13,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support.dart';
+import '../dialog_buttons.dart';
 
 const _inTransitRoute = '/inventory/orgs/{org_id}/in-transit';
 const _reviewsRoute = '/inventory/orgs/{org_id}/transfer-difference-reviews';
@@ -231,22 +232,12 @@ void main() {
     // More is refused in the dialog; nothing is sent.
     await h.enterText(find.byKey(ValueKey('dispatch-qty-$id')), '3');
     expect(find.byKey(ValueKey('dispatch-more-$id')), findsOneWidget);
-    expect(
-      tester
-          .widget<DashButton>(find.byKey(const ValueKey('dispatch-submit')))
-          .onPressed,
-      isNull,
-    );
+    expect(tester.widget<DashButton>(dialogSave).onPressed, isNull);
     // Less needs a note.
     await h.enterText(find.byKey(ValueKey('dispatch-qty-$id')), '1');
-    expect(
-      tester
-          .widget<DashButton>(find.byKey(const ValueKey('dispatch-submit')))
-          .onPressed,
-      isNull,
-    );
+    expect(tester.widget<DashButton>(dialogSave).onPressed, isNull);
     await h.enterText(find.byKey(ValueKey('dispatch-note-$id')), 'Short');
-    await h.tap(find.byKey(const ValueKey('dispatch-submit')));
+    await h.tap(dialogSave);
     final body = h.server.callsTo(stepRoute('dispatch')).single.body! as Map;
     expect((body['lines']! as List).single, {
       'line_id': id,
@@ -282,7 +273,7 @@ void main() {
       // Prefilled with what is still open (10 sent, 6 in).
       await h.enterText(inReceive(byKey('receive-qty-$id')), '3');
       await h.tap(inReceive(find.byType(DashSwitch)));
-      await h.tap(inReceive(byKey('receive-submit')));
+      await h.tap(inReceive(dialogSave));
       final body = h.server.callsTo(stepRoute('receive')).single.body! as Map;
       expect(body['close'], false);
       expect(body['client_ref'], isA<String>());
@@ -298,7 +289,7 @@ void main() {
     await _tab(h, tester, 'dispatched');
     await h.tap(inPage(find.text('TR-11')));
     await h.tap(inDrawer(byKey('transfer-step-close')));
-    await h.tap(find.byKey(const ValueKey('transfer-close-open-submit')));
+    await h.tap(dialogSave);
     expect(h.server.callsTo(stepRoute('close')), hasLength(1));
     await h.flushTimers();
     // Without the switch the step is not offered.
@@ -330,7 +321,7 @@ void main() {
     final settle = find.byKey(ValueKey('settle-$id'));
     if (settle.evaluate().isEmpty) return;
     await h.tap(settle);
-    final submit = find.byKey(const ValueKey('settle-submit'));
+    final submit = dialogSave;
     expect(tester.widget<DashButton>(submit).onPressed, isNull);
     await h.tap(find.byKey(const ValueKey('settle-resolution')).first);
   });

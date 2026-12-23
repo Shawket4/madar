@@ -15,6 +15,7 @@ import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support.dart';
+import '../dialog_buttons.dart';
 
 const String _createOrder = '/purchasing/branches/{branch_id}/orders';
 const String _getOrder = '/purchasing/orders/{id}';
@@ -63,7 +64,7 @@ void main() {
         expect(h.server.callsTo(suppliersRoute).length, before[suppliersRoute]);
         expect(h.server.callsTo(catalogRoute).length, before[catalogRoute]);
 
-        await h.tap(byKey('po-submit'));
+        await h.tap(dialogSave);
 
         final post = h.server.callsTo(_createOrder).single;
         expect(post.method, 'POST');
@@ -111,7 +112,7 @@ void main() {
         final h = await pumpToday(tester, server: s.server, db: s.db);
         final sugar = InvIds.ingredient('sugar');
         await h.tap(byKey('today-create-po-${SeedIds.newCairo}-$sugar'));
-        await h.tap(byKey('po-submit'));
+        await h.tap(dialogSave);
         expect(
           h.server.callsTo(_createOrder).single.path,
           '/purchasing/branches/${SeedIds.newCairo}/orders',
@@ -144,7 +145,7 @@ void main() {
         final ordersBefore = s.db[InvTables.purchaseOrders].length;
         final oat = InvIds.ingredient('oat');
         await h.tap(byKey('today-create-po-${SeedIds.zamalek}-$oat'));
-        await h.tap(byKey('po-submit'));
+        await h.tap(dialogSave);
         expect(h.server.callsTo(_createOrder).single.status, 403);
         await h.expectToast(
           h.refusalWords(MockResponse.denied('purchasing.orders.create')),
@@ -152,10 +153,7 @@ void main() {
         expect(find.byType(PurchaseOrderDialog), findsOneWidget);
         expect(s.db[InvTables.purchaseOrders].length, ordersBefore);
         // The line is still there to send again.
-        expect(
-          tester.widget<DashButton>(byKey('po-submit')).onPressed,
-          isNotNull,
-        );
+        expect(tester.widget<DashButton>(dialogSave).onPressed, isNotNull);
       },
     );
 
@@ -177,7 +175,7 @@ void main() {
       );
       final oat = InvIds.ingredient('oat');
       await h.tap(byKey('today-create-po-${SeedIds.zamalek}-$oat'));
-      await h.tap(byKey('po-submit'));
+      await h.tap(dialogSave);
       await h.expectToast(
         h.refusalWords(MockResponse.forbidden('هذا الإجراء غير مسموح لك')),
       );
@@ -205,7 +203,7 @@ void main() {
         expect(find.byType(ReceiveDialog), findsOneWidget);
         expect(h.server.callsTo(_getOrder).last.path, '/purchasing/orders/$po');
 
-        await h.tap(byKey('receive-submit'));
+        await h.tap(dialogSave);
 
         final post = h.server.callsTo(_receive).single;
         expect(post.path, '/purchasing/orders/$po/receive');
@@ -263,7 +261,7 @@ void main() {
         final h = await pumpToday(tester, server: s.server, db: s.db);
         final po = InvIds.purchaseOrder('po-1042');
         await h.tap(byKey('today-receive-$po'));
-        await h.tap(byKey('receive-submit'));
+        await h.tap(dialogSave);
         await h.expectToast(
           h.refusalWords(MockResponse.denied('purchasing.orders.edit')),
         );
@@ -282,7 +280,7 @@ void main() {
         await h.tap(byKey('today-receive-$po'));
         // Someone at the branch cancels it while the dialog is open.
         s.db[InvTables.purchaseOrders].update(po, {'status': 'cancelled'});
-        await h.tap(byKey('receive-submit'));
+        await h.tap(dialogSave);
         expect(h.server.callsTo(_receive).single.status, 409);
         expect(find.byType(ReceiveDialog), findsOneWidget);
         await h.expectToast(

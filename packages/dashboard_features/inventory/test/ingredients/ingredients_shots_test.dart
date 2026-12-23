@@ -144,7 +144,7 @@ void main() {
         'ingredient-category',
         h.t('inventory.catalog.newCategory'),
       );
-      await h.tap(inDialog(byKey('ingredient-advanced')));
+      await h.tap(inDialog(byKey('ingredient-more')));
       await h.shot('ingredients/dialog-create');
     });
 
@@ -155,8 +155,11 @@ void main() {
         locale: lang,
         dark: dark,
       );
-      await openDrawer(h, 'Oat Milk');
-      await h.tap(inDrawer(byKey('ingredient-drawer-edit')));
+      await openIngredient(
+        h,
+        'Oat Milk',
+        tab: h.t('inventory.catalog.stockTab'),
+      );
       await pick(h, 'ingredient-unit', h.t('units.l'));
       await h.shot('ingredients/dialog-edit');
     });
@@ -169,7 +172,11 @@ void main() {
         dark: dark,
         branch: SeedIds.zamalek,
       );
-      await openDrawer(h, 'Oat Milk');
+      await openIngredient(
+        h,
+        'Oat Milk',
+        tab: h.t('inventory.catalog.stockTab'),
+      );
       await h.shot('ingredients/drawer');
     });
 
@@ -180,7 +187,11 @@ void main() {
         locale: lang,
         dark: dark,
       );
-      await openDrawer(h, 'Dried Hibiscus');
+      await openIngredient(
+        h,
+        'Dried Hibiscus',
+        tab: h.t('inventory.catalog.stockTab'),
+      );
       await h.shot('ingredients/drawer-all');
     });
 
@@ -201,7 +212,11 @@ void main() {
         dark: dark,
         branch: SeedIds.zamalek,
       );
-      await openDrawer(h, 'Oat Milk');
+      await openIngredient(
+        h,
+        'Oat Milk',
+        tab: h.t('inventory.catalog.stockTab'),
+      );
       await h.shot('ingredients/drawer-history-error');
     });
 
@@ -217,7 +232,11 @@ void main() {
         dark: dark,
         branch: SeedIds.zamalek,
       );
-      await openDrawer(h, 'Oat Milk');
+      await openIngredient(
+        h,
+        'Oat Milk',
+        tab: h.t('inventory.catalog.stockTab'),
+      );
       await h.shot('ingredients/drawer-history-loading');
       gate.release();
       await h.settle();
@@ -245,8 +264,12 @@ void main() {
         dark: dark,
         branch: SeedIds.zamalek,
       );
-      await openDrawer(h, 'Oat Milk');
-      await h.tap(inDrawer(byKey('ingredient-drawer-archive')));
+      await openIngredient(
+        h,
+        'Oat Milk',
+        tab: h.t('inventory.catalog.stockTab'),
+      );
+      await recordAct(h, h.t('inventory.archive.action'));
       await h.shot('ingredients/archive-dialog');
     });
 
