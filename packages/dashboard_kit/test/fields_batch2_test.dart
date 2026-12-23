@@ -506,6 +506,38 @@ void main() {
       expect(DashTime.formatSpan(45, arabic: true), '45 د');
     });
 
+    testWidgets('a range in a list says no length, and still refuses two '
+        'equal ends; an empty amount says what it means', (tester) async {
+      Widget range(String end) => dashTestApp(
+        child: _host(
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DashTimeRangeField(
+                start: '09:00',
+                end: end,
+                startLabel: 'Start',
+                endLabel: 'End',
+                summary: false,
+                onChanged: (_, _) {},
+              ),
+              DashMoneyField(
+                value: null,
+                allowEmpty: true,
+                emptyLabel: 'No limit',
+                onChanged: (_) {},
+              ),
+            ],
+          ),
+        ),
+      );
+      await tester.pumpWidget(range('17:00'));
+      expect(find.text('8 h'), findsNothing);
+      expect(find.text('No limit'), findsOneWidget);
+      await tester.pumpWidget(range('09:00'));
+      expect(find.text("It can't start and end at the same time."), findsOne);
+    });
+
     testWidgets('a range: next day, same time, the 9-to-5 fix', (tester) async {
       var range = ('22:00', '06:00');
       await pumpDashApp(

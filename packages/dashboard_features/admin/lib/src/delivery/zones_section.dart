@@ -207,11 +207,9 @@ class _ZoneCell extends ConsumerWidget {
                 style: DashType.bodyStrong.copyWith(color: c.textPrimary),
               ),
               if (name.isNotEmpty && name != label)
-                MadarClippedText(
+                DashDataText(
                   name,
-                  textDirection: dashTextDirectionOf(name),
                   maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   style: DashType.small.copyWith(color: c.textSecondary),
                 ),
             ],

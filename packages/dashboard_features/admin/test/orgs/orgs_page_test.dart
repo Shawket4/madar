@@ -288,7 +288,10 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.descendant(of: card, matching: find.bySemanticsLabel('Actions for Layali Bistro')),
+        find.descendant(
+          of: card,
+          matching: find.bySemanticsLabel('Actions for Layali Bistro'),
+        ),
         findsOneWidget,
       );
       await h.tap(find.text('Layali Bistro'));
@@ -298,9 +301,7 @@ void main() {
   });
 
   group('states', () {
-    testWidgets('ADM-ORG-014 loading: skeleton rows', (
-      tester,
-    ) async {
+    testWidgets('ADM-ORG-014 loading: skeleton rows', (tester) async {
       final s = orgsServer();
       final gate = s.server.hold('GET', '/orgs');
       final h = await pumpOrgs(tester, server: s.server, db: s.db);
@@ -451,9 +452,7 @@ void main() {
       );
     });
 
-    testWidgets('ADM-ORG-019 Edit opens the editor', (
-      tester,
-    ) async {
+    testWidgets('ADM-ORG-019 Edit opens the editor', (tester) async {
       final h = await pumpOrgs(tester);
       await rowAct(h, 'Sabah Coffee', 'Edit');
       expect(h.location.queryParameters['edit'], SeedIds.sabahOrg);
@@ -545,15 +544,10 @@ void main() {
           'Status',
         ],
       );
-      expect([for (final c in sheet.columns) c.width], [
-        28,
-        20,
-        12,
-        12,
-        10,
-        12,
-        12,
-      ]);
+      expect(
+        [for (final c in sheet.columns) c.width],
+        [28, 20, 12, 12, 10, 12, 12],
+      );
       expect(sheet.rows.first, [
         'Layali Bistro',
         'layali-bistro',

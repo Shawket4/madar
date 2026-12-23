@@ -24,10 +24,8 @@ const _open = [
 ];
 const _reviewed = ['Farida Wael', 'Salma Nabil'];
 
-Finder _tab(String label) => find.descendant(
-  of: find.byType(DashTabRow),
-  matching: find.text(label),
-);
+Finder _tab(String label) =>
+    find.descendant(of: find.byWidgetPredicate((w) => w is DashTabRow), matching: find.text(label));
 
 DashButton _button(WidgetTester tester, Finder f) =>
     tester.widget<DashButton>(f);

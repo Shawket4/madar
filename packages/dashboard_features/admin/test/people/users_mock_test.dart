@@ -576,7 +576,6 @@ void main() {
       );
     });
 
-
     test('locked reasons in words; an unknown code reads the generic', () {
       final t = Translator(
         Strings({

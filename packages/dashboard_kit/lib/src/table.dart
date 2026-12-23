@@ -4,6 +4,7 @@ import 'package:collection/collection.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 
+import 'data_text.dart';
 import 'buttons.dart';
 import 'controls.dart';
 import 'display.dart';
@@ -1241,14 +1242,15 @@ class _DashDataTableState<T> extends State<DashDataTable<T>> {
 
     Widget value(DashColumn<T> col) =>
         col.cell?.call(context, row) ??
-        Text(
-          col.numeric
-              ? dashFigure(col.text?.call(row) ?? '')
-              : col.text?.call(row) ?? '',
-          style: col.numeric
-              ? DashType.mono.copyWith(color: c.textPrimary)
-              : DashType.body.copyWith(color: c.textPrimary),
-        );
+        (col.numeric
+            ? Text(
+                dashFigure(col.text?.call(row) ?? ''),
+                style: DashType.mono.copyWith(color: c.textPrimary),
+              )
+            : DashDataText(
+                col.text?.call(row) ?? '',
+                style: DashType.body.copyWith(color: c.textPrimary),
+              ));
     Widget fact(DashColumn<T> col) => col.card == DashCardRole.plain
         ? Semantics(label: col.label, child: value(col))
         : Wrap(
@@ -1297,7 +1299,7 @@ class _DashDataTableState<T> extends State<DashDataTable<T>> {
                 child: title == null
                     ? null
                     : title.cell?.call(context, row) ??
-                          Text(
+                          DashDataText(
                             title.text?.call(row) ?? '',
                             style: DashType.bodyStrong.copyWith(
                               color: c.textPrimary,
@@ -1564,22 +1566,19 @@ class _Cell<T> extends StatelessWidget {
       );
     } else {
       final v = column.text?.call(row) ?? '';
-      // Free text reads in its own direction (".Delta Dairy Co" in an
-      // Arabic table); the cell still sits at the column's own edge.
-      final dir = column.numeric ? null : dashTextDirectionOf(v);
-      final rtl = Directionality.of(context) == TextDirection.rtl;
-      child = MadarClippedText(
-        column.numeric ? dashFigure(v) : v,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: style,
-        textDirection: dir,
-        textAlign: switch (align) {
-          DashAlign.start => rtl ? TextAlign.right : TextAlign.left,
-          DashAlign.center => TextAlign.center,
-          DashAlign.end => rtl ? TextAlign.left : TextAlign.right,
-        },
-      );
+      child = column.numeric
+          ? MadarClippedText(
+              dashFigure(v),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: style,
+              textAlign: switch (align) {
+                DashAlign.start => TextAlign.start,
+                DashAlign.center => TextAlign.center,
+                DashAlign.end => TextAlign.end,
+              },
+            )
+          : DashDataText(v, maxLines: 1, align: alignment, style: style);
     }
     return Align(
       alignment: alignment,
