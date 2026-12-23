@@ -98,3 +98,9 @@ String shown(DashHarness h, MockResponse response) {
     h.container.read(tProvider),
   );
 }
+
+/// Opens [org]'s row menu and presses [act].
+Future<void> rowAct(DashHarness h, String org, String act) async {
+  await h.tap(find.bySemanticsLabel('Actions for $org'));
+  await h.tap(find.text(act).hitTestable());
+}

@@ -1,14 +1,6 @@
-/// `/access/roles` Roles & Permissions (ADM-ROL-001..024): the roles list
-/// beside the selected role (`?role=<id>`; `?user=` from old links accepted
-/// and ignored), its capability grants and limits, the role dialog and the
-/// ask-a-manager policy card. Web: `features/access/{roles-page,role-dialog,
-/// ask-manager-card}.tsx`.
-///
-/// The page gates itself, as the web's does: once the person's permissions
-/// are known and hold neither `staff.permissions.read` nor
-/// `staff.roles.manage`, it shows the Access tabs over "Not available on this
-/// account" (ADM-ROL-001) and reads nothing. Changing anything takes
-/// `staff.roles.manage`.
+/// People, Roles (the web's `roles-page.tsx`): the roles beside the open one
+/// (`?role=<id>`), what it may do and up to which limits, and the
+/// ask-a-manager rule. Changing anything takes `staff.roles.manage`.
 library;
 
 import 'package:collection/collection.dart';
@@ -20,7 +12,6 @@ import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../shared/access_tabs.dart';
 import '../shared/capability_catalog.dart' show isCoreFor, roleHolds;
 import '../shared/capability_groups.dart';
 import '../shared/limits_button.dart';
@@ -40,9 +31,10 @@ const List<String> rolesReadCaps = [
 const double _listWidth = Space.xxl * 8 + Space.xl;
 
 class RolesPage extends ConsumerStatefulWidget {
-  const RolesPage({super.key});
+  const RolesPage({required this.title, required this.tabs, super.key});
 
-  static const String path = AccessPaths.roles;
+  final String title;
+  final DashTabRow tabs;
 
   @override
   ConsumerState<RolesPage> createState() => _RolesPageState();
@@ -115,12 +107,15 @@ class _RolesPageState extends ConsumerState<RolesPage> {
 
   Future<void> _remove(RoleView role) async {
     final t = ref.read(tProvider);
-    final ok = await showDashConfirm(
+    final ok = await dashConfirm(
       context,
-      title: t('access.deleteRoleTitle'),
-      description: t('access.deleteRoleBody'),
-      confirmLabel: t('common.delete'),
-      destructive: true,
+      title: t(
+        'access.deleteRoleTitle',
+        args: {'name': roleName(role, ref.read(localeProvider))},
+      ),
+      text: t('access.deleteRoleBody'),
+      verb: t('common.delete'),
+      danger: true,
     );
     if (!ok || !mounted) return;
     final api = ref.read(apiProvider);
@@ -179,19 +174,7 @@ class _RolesPageState extends ConsumerState<RolesPage> {
   Widget build(BuildContext context) {
     final t = ref.watch(tProvider);
     final authz = ref.watch(authzProvider);
-    final title = t('nav.rolesPermissions');
     final canRead = authz.canAny(rolesReadCaps);
-    if (authz.ready && !canRead) {
-      return DashPageScaffold(
-        title: title,
-        tabs: const AccessSectionTabs(),
-        body: DashEmptyState(
-          icon: 'lock',
-          title: t('common.restrictedTitle'),
-          description: t('access.noAccess'),
-        ),
-      );
-    }
     final canManage = authz.can(Cap.staffRolesManage);
     // Not asked until the person's permissions say they may read it.
     final q = canRead ? ref.watch(accessRolesProvider) : null;
@@ -216,6 +199,8 @@ class _RolesPageState extends ConsumerState<RolesPage> {
                 canManage: canManage,
                 onRename: () => _openDialog(selected),
                 onDelete: () => _remove(selected),
+                onPeople: () =>
+                    context.setQueryParams({'tab': null, 'role': selected.id}),
               ),
               if (selected.editable)
                 CapabilityGroupsList(
@@ -228,22 +213,21 @@ class _RolesPageState extends ConsumerState<RolesPage> {
           );
     final wide = MediaQuery.sizeOf(context).width >= DashBreakpoints.lg;
 
-    return DashPageScaffold(
-      title: title,
-      subtitle: t('access.rolesSubtitle'),
-      tabs: const AccessSectionTabs(),
-      actions: [
-        if (canManage)
-          DashButton(
-            key: const ValueKey('roles-new'),
-            label: t('access.newRole'),
-            icon: 'plus',
-            // The dialog's read ("Start from"): the page's own list.
-            onIntent: () => ref.warm(accessRolesProvider),
-            onPressed: _openDialog,
-          ),
-      ],
-      body: wide
+    return DashListPage(
+      title: widget.title,
+      description: t('access.rolesSubtitle'),
+      tabs: widget.tabs,
+      primary: !canManage
+          ? null
+          : DashButton(
+              key: const ValueKey('roles-new'),
+              label: t('access.newRole'),
+              icon: 'plus',
+              // The dialog's read ("Start from"): the page's own list.
+              onIntent: () => ref.warm(accessRolesProvider),
+              onPressed: _openDialog,
+            ),
+      child: wide
           ? Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: Space.lg,
@@ -347,12 +331,16 @@ class _RoleHeader extends ConsumerWidget {
     required this.canManage,
     required this.onRename,
     required this.onDelete,
+    required this.onPeople,
   });
 
   final RoleView role;
   final bool canManage;
   final VoidCallback onRename;
   final VoidCallback onDelete;
+
+  /// "See who has it".
+  final VoidCallback onPeople;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -401,6 +389,15 @@ class _RoleHeader extends ConsumerWidget {
             runSpacing: Space.sm,
             children: [
               if (role.isSystem) DashBadge(t('access.builtIn')),
+              if (role.members > 0)
+                DashButton(
+                  key: const ValueKey('role-people'),
+                  label: t('people.seeWho'),
+                  icon: 'users',
+                  variant: DashButtonVariant.outline,
+                  size: DashButtonSize.compact,
+                  onPressed: onPeople,
+                ),
               if (canManage)
                 DashButton(
                   key: const ValueKey('role-rename'),
@@ -423,6 +420,11 @@ class _RoleHeader extends ConsumerWidget {
                 ),
             ],
           ),
+          if (canManage && !role.isSystem && role.members > 0)
+            Text(
+              t('access.deleteHeld'),
+              style: DashType.small.copyWith(color: c.textSecondary),
+            ),
         ],
       ),
     );

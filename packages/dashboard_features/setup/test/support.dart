@@ -9,6 +9,7 @@ import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_setup/dashboard_setup.dart';
+import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 
@@ -72,3 +73,44 @@ Future<DashHarness> pumpSetup(
   registerSetupMocks(server, db);
   return (server: server, db: db);
 }
+
+/// `/authz/me` grants exactly [caps] (the server's own checks still follow
+/// the persona).
+void grantOnly(MockServer server, List<String> caps) {
+  final p = server.persona;
+  server.on(
+    'GET',
+    '/authz/me',
+    (req) => MockResponse.ok({
+      'user_id': p.userId,
+      'capabilities': caps,
+      'everywhere': caps,
+      'ask_manager': <String>[],
+      'limits': <String, Object>{},
+      'owner': false,
+      'platform': false,
+      'role_kinds': p.roleKinds,
+      'epoch': 1,
+      'spec_version': 2,
+    }),
+  );
+}
+
+/// The one Save of the page, in the bar at its foot. It shows once something
+/// changed.
+Finder get saveButton => find.widgetWithText(DashButton, 'Save');
+
+/// `PATCH /branches/{id}` as the admin area answers it, for a page here that
+/// saves a branch: the fields are laid over the row.
+void mockBranchPatch(MockServer server, MockDb db) => server.on(
+  'PATCH',
+  '/branches/{id}',
+  (req) => MockResponse.ok(
+    db['branches'].get(req.param('id'))
+      ..addAll(req.body! as Map<String, Object?>),
+  ),
+);
+
+/// Whatever [text] labels, inside [scope].
+Finder inside(Finder scope, Finder f) =>
+    find.descendant(of: scope, matching: f);

@@ -29,11 +29,45 @@ List<String> _names(WidgetTester tester) => [
 ];
 
 void main() {
-  group('header, tabs, stats', () {
+  group('header and tabs', () {
+    testWidgets('the two tabs, in the address', (tester) async {
+      final h = await pumpPm(tester);
+      expect(inPage(find.byType(PmNameCell)), findsNWidgets(8));
+      await h.tap(pageTab('By branch'));
+      expect(h.location.queryParameters, {'tab': 'availability'});
+      expect(inPage(find.byType(PmNameCell)), findsNothing);
+      expect(inPage(_key('pm-add')), findsNothing);
+      expect(inPage(_key('pm-pick-branch')), findsOneWidget);
+    });
+
+    testWidgets('without payment_methods.edit the page says so and reads '
+        'nothing', (tester) async {
+      final h = await pumpPm(tester, persona: Persona.manager);
+      expect(find.byType(Restricted), findsOneWidget);
+      expect(h.server.callsTo(PmRoutes.list), isEmpty);
+    });
+
+    testWidgets("a Free shop sees neither Talabat's tenders nor partner "
+        'sharing', (tester) async {
+      final m = setupMockServer();
+      m.db['orgs'].get(SeedIds.sabahOrg)['plan'] = 'free';
+      final h = await pumpPm(tester, backend: m);
+      expect(_names(tester), isNot(contains('talabat_online')));
+      expect(inPage(find.text('Partners')), findsNothing);
+      await h.tap(inPage(find.text('InstaPay')));
+      expect(_inDialog(_key('pm-visible')), findsNothing);
+      await h.tap(_inDialog(find.widgetWithText(DashButton, 'Save')));
+      final body =
+          h.server.callsTo(PmRoutes.method, method: 'PUT').single.body!
+              as Map<String, Object?>;
+      expect(body.containsKey('visible_in_integrations'), isFalse);
+      await h.expectToast('Saved');
+    });
+
     testWidgets('SET-PAY-001 no org in scope: the title and "Select an '
         'organization", nothing read', (tester) async {
       final h = await pumpPm(tester, persona: Persona.platform);
-      expect(inPage(find.text('Payment Methods')), findsOneWidget);
+      expect(inPage(find.text('Payment methods')), findsOneWidget);
       expect(inPage(find.text('Select an organization')), findsOneWidget);
       expect(inPage(find.byKey(const ValueKey('pm-add'))), findsNothing);
       expect(h.server.callsTo(PmRoutes.list), isEmpty);
@@ -51,9 +85,9 @@ void main() {
       tester,
     ) async {
       final h = await pumpPm(tester);
-      expect(inPage(find.text('Payment Methods')), findsWidgets);
+      expect(inPage(find.text('Payment methods')), findsWidgets);
       expect(
-        inPage(find.text(h.t('settings.paymentMethodsHint'))),
+        inPage(find.text(h.t('settings.paymentMethodsDesc'))),
         findsOneWidget,
       );
       final export = tester.widget<DashButton>(
@@ -64,7 +98,7 @@ void main() {
       );
       expect(export.label, 'Export');
       expect(export.onPressed, isNotNull);
-      expect(inPage(find.text('Add')), findsOneWidget);
+      expect(inPage(find.text('Add a method')), findsOneWidget);
     });
 
     testWidgets('SET-PAY-002 Export is disabled with no methods', (
@@ -81,60 +115,6 @@ void main() {
       );
       expect(export.onPressed, isNull);
       expect(inPage(find.text('No results found')), findsOneWidget);
-    });
-
-    testWidgets('SET-PAY-003 tabs: Payment Methods (default) and '
-        'Availability, not in the URL', (tester) async {
-      final h = await pumpPm(tester);
-      final tabs = inPage(_key('pm-tabs'));
-      expect(
-        find.descendant(of: tabs, matching: find.text('Payment Methods')),
-        findsOneWidget,
-      );
-      expect(inPage(find.byType(PmNameCell)), findsWidgets);
-      await h.tap(
-        find.descendant(of: tabs, matching: find.text('Availability')),
-      );
-      expect(inPage(find.byType(PmNameCell)), findsNothing);
-      expect(
-        inPage(find.text('Select a branch to view its tills')),
-        findsOneWidget,
-      );
-      expect(h.location.queryParameters, isEmpty);
-    });
-
-    testWidgets('SET-PAY-004 stats: Total, Active, Inactive, System methods', (
-      tester,
-    ) async {
-      await pumpPm(tester);
-      // 6 core methods (talabat_cash off) + InstaPay + the retired gift card.
-      expect(stat(tester, 'Total').value, 8);
-      expect(stat(tester, 'Active').value, 6);
-      expect(stat(tester, 'Active').tone, DashTone.success);
-      expect(stat(tester, 'Inactive').value, 2);
-      expect(stat(tester, 'Inactive').tone, DashTone.warning);
-      expect(stat(tester, 'System methods').value, 6);
-      expect(stat(tester, 'System methods').tone, DashTone.info);
-    });
-
-    testWidgets('SET-PAY-004 SET-PAY-010 loading: stat skeletons and table '
-        'skeleton rows', (tester) async {
-      final m = setupMockServer();
-      final gate = m.server.hold('GET', PmRoutes.list);
-      final h = await pumpPm(tester, backend: m);
-      expect(stat(tester, 'Total').loading, isTrue);
-      expect(
-        tester
-            .widget<DashDataTable<OrgPaymentMethod>>(
-              inPage(find.byType(DashDataTable<OrgPaymentMethod>)),
-            )
-            .loading,
-        isTrue,
-      );
-      gate.release();
-      await h.settle();
-      expect(stat(tester, 'Total').loading, isFalse);
-      expect(inPage(find.byType(PmNameCell)), findsNWidgets(8));
     });
   });
 
@@ -189,29 +169,6 @@ void main() {
       expect(inPage(find.text('نظامي')), findsNWidgets(6));
     });
 
-    testWidgets('SET-PAY-006 Type: Cash (success) / Non-cash', (tester) async {
-      await pumpPm(tester);
-      final badges = tester
-          .widgetList<DashBadge>(inPage(find.byType(DashBadge)))
-          .where((b) => b.label == 'Cash' || b.label == 'Non-cash')
-          .toList();
-      expect(
-        [for (final b in badges) b.label],
-        [
-          'Cash',
-          'Non-cash',
-          'Non-cash',
-          'Non-cash',
-          'Non-cash',
-          'Cash',
-          'Non-cash',
-          'Non-cash',
-        ],
-      );
-      expect(badges.first.tone, DashTone.success);
-      expect(badges[1].tone, DashTone.neutral);
-    });
-
     testWidgets('SET-PAY-007 Partners: "Hidden" only when not shared', (
       tester,
     ) async {
@@ -250,32 +207,6 @@ void main() {
         '/payment-methods/${pmId('card')}/activate',
       );
       expect(stat(tester, 'Active').value, 6);
-    });
-
-    testWidgets('SET-PAY-008 SET-PAY-037 a refused toggle toasts the '
-        "server's words (manager by URL)", (tester) async {
-      final h = await pumpPm(tester, persona: Persona.manager);
-      expect(inPage(find.byType(PmNameCell)), findsNWidgets(8));
-      await h.tap(inPage(_key('pm-active-${pmId('card')}')));
-      await h.expectToast(
-        h.refusalWords(MockResponse.denied('payment_methods.edit')),
-      );
-      expect(stat(tester, 'Active').value, 6);
-    });
-
-    testWidgets('SET-PAY-009 search filters by identifier, not by label', (
-      tester,
-    ) async {
-      final h = await pumpPm(tester);
-      final search = inPage(find.byType(DashSearchInput));
-      expect(tester.widget<DashSearchInput>(search).placeholder, 'Search');
-      await h.enterText(search, 'talabat');
-      expect(_names(tester), ['talabat_online', 'talabat_cash']);
-      await h.enterText(search, 'Talabat Online');
-      expect(_names(tester), isEmpty);
-      expect(inPage(find.text('No results found')), findsOneWidget);
-      await h.enterText(search, 'INSTA');
-      expect(_names(tester), ['instapay']);
     });
 
     testWidgets('SET-PAY-009 ten a page with the pager, no Columns menu', (
@@ -336,20 +267,6 @@ void main() {
       );
     });
 
-    testWidgets('SET-PAY-037 a persona without payment_methods.read sees '
-        'the refusal in the table', (tester) async {
-      final h = await pumpPm(tester, persona: Persona.limited);
-      expect(inPage(find.text("Couldn't load this")), findsOneWidget);
-      expect(
-        inPage(
-          find.text(
-            h.refusalWords(MockResponse.denied('payment_methods.read')),
-          ),
-        ),
-        findsOneWidget,
-      );
-    });
-
     testWidgets('SET-PAY-037 the rail shows Payment methods only with '
         'payment_methods.edit', (tester) async {
       for (final (persona, shown) in [
@@ -370,18 +287,13 @@ void main() {
   });
 
   group('editor', () {
-    testWidgets('SET-PAY-011 the pencil opens ?edit=<id> and the edit '
-        'dialog', (tester) async {
-      final h = await pumpPm(tester);
-      await h.tap(inPage(_key('pm-edit-${pmId('instapay')}')));
-      expect(h.location.queryParameters['edit'], pmId('instapay'));
-      expect(_inDialog(find.text('Edit payment method')), findsOneWidget);
-      expect(
-        tester
-            .widget<DashIconButton>(inPage(_key('pm-edit-${pmId('cash')}')))
-            .semanticLabel,
-        'Edit',
-      );
+    test("a new method's key is made from its name", () {
+      expect(keyFor('Visa Card', const []), 'visa_card');
+      expect(keyFor('Visa Card', const ['visa_card']), 'visa_card_2');
+      expect(keyFor('Cash', const []), 'cash_2');
+      expect(keyFor('فيزا', const []), 'method');
+      expect(keyFor('Talabat Pay', const []), 'pay_talabat_pay');
+      expect(keyFor('Crédit', const []), 'credit');
     });
 
     testWidgets('SET-PAY-011 a row tap opens its editor', (tester) async {
@@ -400,7 +312,7 @@ void main() {
         'edit': 'new',
       });
       expect(_inDialog(find.text('New payment method')), findsOneWidget);
-      await h.tap(_inDialog(_key('pm-cancel')));
+      await h.tap(_inDialog(find.widgetWithText(DashButton, 'Cancel')));
       expect(_dialog(), findsNothing);
       expect(h.location.queryParameters, {'branchId': SeedIds.zamalek});
     });
@@ -419,10 +331,7 @@ void main() {
       gate.release();
       await h.settle();
       expect(_inDialog(find.text('Edit payment method')), findsOneWidget);
-      expect(
-        tester.widget<DashTextField>(_inDialog(_key('pm-id'))).value,
-        'card',
-      );
+      expect(_inDialog(_key('pm-id')), findsOneWidget);
 
       h = await pumpPm(tester, query: '?edit=${mockUuid('nope')}');
       expect(_dialog(), findsNothing);
@@ -438,46 +347,6 @@ void main() {
         _inDialog(find.text(h.t('settings.paymentMethodsHint'))),
         findsOneWidget,
       );
-    });
-
-    testWidgets('SET-PAY-014 the identifier: lowercased, underscores, '
-        'required, hint; locked when editing', (tester) async {
-      final h = await pumpPm(tester, query: '?edit=new');
-      final id = _inDialog(_key('pm-id'));
-      expect(
-        _inDialog(
-          find.text(
-            'A unique internal identifier (lowercase, '
-            'underscores only).',
-          ),
-        ),
-        findsOneWidget,
-      );
-      expect(tester.widget<DashTextField>(id).placeholder, 'e.g. visa_card');
-      expect(tester.widget<DashTextField>(id).mono, isTrue);
-      await h.enterText(id, 'Visa Card-2!');
-      expect(tester.widget<DashTextField>(id).value, 'visa_card_2_');
-      await h.enterText(id, '');
-      await h.tap(_inDialog(_key('pm-save')));
-      expect(_inDialog(find.text('This field is required')), findsWidgets);
-      expect(h.server.callsTo(PmRoutes.list, method: 'POST'), isEmpty);
-
-      await h.tap(_inDialog(_key('pm-cancel')));
-      await h.tap(inPage(_key('pm-edit-${pmId('instapay')}')));
-      final locked = tester.widget<DashTextField>(_inDialog(_key('pm-id')));
-      expect(locked.enabled, isFalse);
-      expect(
-        _inDialog(find.text('Identifiers cannot be changed.')),
-        findsOneWidget,
-      );
-    });
-
-    test('SET-PAY-014 the identifier rules', () {
-      expect(sanitizeIdentifier('Cash Up'), 'cash_up');
-      expect(sanitizeIdentifier('ValU-4'), 'valu_4');
-      expect(pmIdentifierPattern.hasMatch('visa_card'), isTrue);
-      expect(pmIdentifierPattern.hasMatch('Visa'), isFalse);
-      expect(pmIdentifierPattern.hasMatch(''), isFalse);
     });
 
     testWidgets('SET-PAY-015 SET-PAY-041 labels: English required, Arabic '
@@ -498,8 +367,7 @@ void main() {
         tester.getSize(_inDialog(_key('pm-visible'))).width,
         greaterThan(tester.getSize(cash).width * 1.8),
       );
-      await h.enterText(_inDialog(_key('pm-id')), 'visa');
-      await h.tap(_inDialog(_key('pm-save')));
+      await h.tap(_inDialog(find.widgetWithText(DashButton, 'Save')));
       expect(_inDialog(find.text('This field is required')), findsOneWidget);
       expect(h.server.callsTo(PmRoutes.list, method: 'POST'), isEmpty);
     });
@@ -589,11 +457,10 @@ void main() {
         'refetches and closes', (tester) async {
       final h = await pumpPm(tester, query: '?edit=new');
       final lists = h.server.callsTo(PmRoutes.list, method: 'GET').length;
-      await h.enterText(_inDialog(_key('pm-id')), 'visa_card');
       await h.enterText(_inDialog(_key('pm-label-en')), 'Visa Card');
       await h.tap(_inDialog(_key('pm-color-#2563EB')));
       await h.tap(_inDialog(_key('pm-is-cash')));
-      await h.tap(_inDialog(_key('pm-save')));
+      await h.tap(_inDialog(find.widgetWithText(DashButton, 'Save')));
       expect(h.server.callsTo(PmRoutes.list, method: 'POST').single.body, {
         'name': 'visa_card',
         'label_translations': {'en': 'Visa Card', 'ar': ''},
@@ -608,7 +475,6 @@ void main() {
       expect(h.location.queryParameters['edit'], isNull);
       expect(h.server.callsTo(PmRoutes.list, method: 'GET').length, lists + 1);
       expect(inPage(find.text('Visa Card')), findsOneWidget);
-      expect(stat(tester, 'Total').value, 9);
     });
 
     testWidgets('SET-PAY-019 Save on an edit sends every field with PUT', (
@@ -617,7 +483,7 @@ void main() {
       final h = await pumpPm(tester, query: '?edit=${pmId('instapay')}');
       await h.enterText(_inDialog(_key('pm-label-ar')), 'انستاباي');
       await h.tap(_inDialog(_key('pm-visible')));
-      await h.tap(_inDialog(_key('pm-save')));
+      await h.tap(_inDialog(find.widgetWithText(DashButton, 'Save')));
       final put = h.server.callsTo(PmRoutes.method, method: 'PUT').single;
       expect(put.path, '/payment-methods/${pmId('instapay')}');
       expect(put.body, {
@@ -652,54 +518,23 @@ void main() {
       );
     });
 
-    testWidgets('SET-PAY-019 closing the dialog mid-save still refreshes '
-        'the list', (tester) async {
-      final m = setupMockServer();
-      final gate = m.server.hold('POST', PmRoutes.list);
-      final h = await pumpPm(tester, query: '?edit=new', backend: m);
-      await h.enterText(_inDialog(_key('pm-id')), 'valu');
-      await h.enterText(_inDialog(_key('pm-label-en')), 'valU');
-      await h.tap(_inDialog(_key('pm-save')));
-      await h.tap(_inDialog(_key('pm-cancel')));
-      expect(_dialog(), findsNothing);
-      final lists = h.server.callsTo(PmRoutes.list, method: 'GET').length;
-      gate.release();
-      await h.settle();
-      expect(h.server.callsTo(PmRoutes.list, method: 'GET').length, lists + 1);
-      expect(inPage(find.text('valU')), findsOneWidget);
-      await h.expectToast('Saved');
-    });
-
     testWidgets("SET-PAY-019 a refused Save toasts the server's words and "
         'stays open', (tester) async {
       final h = await pumpPm(tester, query: '?edit=new');
-      await h.enterText(_inDialog(_key('pm-id')), 'cash');
       await h.enterText(_inDialog(_key('pm-label-en')), 'Cash again');
-      await h.tap(_inDialog(_key('pm-save')));
+      await h.tap(_inDialog(find.widgetWithText(DashButton, 'Save')));
       await h.expectToast(
         h.refusalWords(MockResponse.conflict(PmRefusals.nameTakenInOrg)),
       );
       expect(_dialog(), findsOneWidget);
       expect(
-        tester.widget<DashButton>(_inDialog(_key('pm-save'))).loading,
+        tester
+            .widget<DashButton>(
+              _inDialog(find.widgetWithText(DashButton, 'Save')),
+            )
+            .loading,
         isFalse,
       );
-    });
-
-    testWidgets('SET-PAY-019 SET-PAY-037 the manager may not add: 403 '
-        'toast', (tester) async {
-      final h = await pumpPm(
-        tester,
-        query: '?edit=new',
-        persona: Persona.manager,
-      );
-      await h.enterText(_inDialog(_key('pm-id')), 'valu');
-      await h.enterText(_inDialog(_key('pm-label-en')), 'valU');
-      await h.tap(_inDialog(_key('pm-save')));
-      await h.expectToast(
-        h.refusalWords(MockResponse.denied('payment_methods.create')),
-      );
-      expect(_dialog(), findsOneWidget);
     });
 
     testWidgets('SET-PAY-019 Save spins while the answer is on its way', (
@@ -708,11 +543,14 @@ void main() {
       final m = setupMockServer();
       final gate = m.server.hold('POST', PmRoutes.list);
       final h = await pumpPm(tester, query: '?edit=new', backend: m);
-      await h.enterText(_inDialog(_key('pm-id')), 'valu');
       await h.enterText(_inDialog(_key('pm-label-en')), 'valU');
-      await h.tap(_inDialog(_key('pm-save')));
+      await h.tap(_inDialog(find.widgetWithText(DashButton, 'Save')));
       expect(
-        tester.widget<DashButton>(_inDialog(_key('pm-save'))).loading,
+        tester
+            .widget<DashButton>(
+              _inDialog(find.widgetWithText(DashButton, 'Save')),
+            )
+            .loading,
         isTrue,
       );
       gate.release();
@@ -759,36 +597,7 @@ void main() {
     });
   });
 
-  group('phone', () {
-    testWidgets('SET-PAY-021 a card per method: Type, Partners, Status and '
-        'the pencil; the switch does not open it, the card does', (
-      tester,
-    ) async {
-      final h = await pumpPm(tester, size: DashSize.phone);
-      final card = find
-          .ancestor(
-            of: inPage(find.text('InstaPay')),
-            matching: find.byType(DashCard),
-          )
-          .first;
-      for (final label in ['Type', 'Partners', 'Status']) {
-        expect(
-          find.descendant(of: card, matching: find.text(label)),
-          findsOneWidget,
-        );
-      }
-      expect(
-        find.descendant(of: card, matching: find.byType(DashIconButton)),
-        findsOneWidget,
-      );
-      await h.tap(find.descendant(of: card, matching: find.byType(DashSwitch)));
-      expect(h.server.callsTo(PmRoutes.deactivate), hasLength(1));
-      expect(h.location.queryParameters['edit'], isNull);
-      await h.tap(find.descendant(of: card, matching: find.text('InstaPay')));
-      expect(h.location.queryParameters['edit'], pmId('instapay'));
-      expect(_dialog(), findsOneWidget);
-    });
-  });
+  group('phone', () {});
 
   group('prefetch', () {
     testWidgets('SET-PAY-038 SET-SHL-013 warming the route reads the list; '

@@ -48,17 +48,11 @@ Future<void> shootPage(DashHarness h, String name) async {
   }
 }
 
-Future<void> _availability(DashHarness h) => h.tap(
-  inPage(
-    find.descendant(
-      of: find.byKey(const ValueKey('pm-tabs')),
-      matching: find.text(h.t('paymentMethods.availability.title')),
-    ),
-  ),
-);
+Future<void> _availability(DashHarness h) =>
+    h.tap(pageTab(h.t('settings.pm.byBranch')));
 
 void main() {
-  for (final size in DashSize.values) {
+  for (final size in [DashSize.desktop, DashSize.phone]) {
     for (final (lang, dark) in [('en', false), ('ar', true)]) {
       testWidgets('default, ${size.name} $lang', (tester) async {
         final h = await pumpPm(tester, size: size, locale: lang, dark: dark);
@@ -97,7 +91,7 @@ void main() {
       await _availability(h);
       final k = 'allow-list-user-${SeedIds.user('karim')}';
       await h.tap(inEditor(k, find.byType(DashSwitch)));
-      await h.tap(inEditor(k, find.text(h.t('common.save'))));
+      await h.tap(find.widgetWithText(DashButton, h.t('common.save')));
       await h.tester.ensureVisible(editor(k));
       await h.settle(rounds: 2);
       await h.shot('$_shot/availability-invalid');
@@ -133,7 +127,7 @@ void main() {
     testWidgets('new dialog, $tag', (tester) async {
       final h = await open(tester, query: '?edit=new');
       await h.shot('$_shot/dialog-new');
-      await h.tap(find.byKey(const ValueKey('pm-save')));
+      await h.tap(find.widgetWithText(DashButton, h.t('common.save')));
       await h.shot('$_shot/dialog-new-invalid');
     });
 

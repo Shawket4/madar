@@ -37,6 +37,7 @@ class DashDialogActions {
     this.cancelLabel,
     this.start,
     this.second,
+    this.saveKey,
   }) : saves = true;
 
   /// Nothing to save, only a way out ("Close").
@@ -46,6 +47,7 @@ class DashDialogActions {
     this.start,
     this.second,
   }) : saves = false,
+       saveKey = null,
        onSave = null,
        label = null,
        busy = false,
@@ -75,6 +77,9 @@ class DashDialogActions {
   /// A second act, between Cancel and the main button ("Save draft").
   final Widget? second;
   final bool saves;
+
+  /// Finds the main button in a test.
+  final Key? saveKey;
 }
 
 /// A short record's form, or a question with a field: a title, one line, the
@@ -149,6 +154,7 @@ class DashDialog extends StatelessWidget {
                   ?a.second,
                   if (a.saves)
                     DashButton(
+                      key: a.saveKey,
                       label: a.label ?? t.save,
                       variant: a.destructive
                           ? DashButtonVariant.destructive
