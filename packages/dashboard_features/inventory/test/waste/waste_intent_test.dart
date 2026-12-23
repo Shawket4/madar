@@ -11,6 +11,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../sidebar_fold.dart';
 import 'support.dart';
 
 Future<TestGesture> mouseAt(WidgetTester tester) async {
@@ -34,6 +35,7 @@ void main() {
   );
 
   Future<void> hoverSidebar(DashHarness h, TestGesture mouse) async {
+    await unfoldSidebar(h, row);
     await h.tester.scrollUntilVisible(
       row,
       200,

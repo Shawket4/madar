@@ -44,7 +44,7 @@ void main() {
           _row('hibiscus', suggested: 0, onOrder: 40, inTransit: 5),
         ]),
       );
-      final h = await pumpToday(
+      await pumpToday(
         tester,
         server: s.server,
         db: s.db,

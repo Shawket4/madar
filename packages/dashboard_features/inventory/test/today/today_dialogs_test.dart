@@ -8,16 +8,13 @@ import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_inventory/src/area_seed.dart';
-import 'package:dashboard_inventory/src/purchasing/purchase_order_dialog.dart';
 import 'package:dashboard_inventory/src/purchasing/receive_dialog.dart';
 import 'package:dashboard_inventory/src/today/today_parts.dart';
-import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support.dart';
 import '../dialog_buttons.dart';
 
-const String _createOrder = '/purchasing/branches/{branch_id}/orders';
 const String _getOrder = '/purchasing/orders/{id}';
 const String _receive = '/purchasing/orders/{id}/receive';
 

@@ -285,3 +285,18 @@ Future<void> openReplenish(DashHarness h) async {
   await h.tap(find.byType(DashPageMenu));
   await h.tap(find.text(h.t('inventory.transfers.replenish')).last);
 }
+
+/// Picks [label] in the list's status filter.
+Future<void> pickStatus(DashHarness h, String label) async {
+  await h.tap(inPage(byKey('transfers-status')));
+  await h.tap(statusOption(label));
+}
+
+/// [label] in the open status filter ("Requests (2)" by its start).
+Finder statusOption(String label) => find
+    .descendant(
+      of: find.byType(DashOptionList<String>),
+      matching: find.textContaining(label),
+    )
+    .hitTestable()
+    .first;

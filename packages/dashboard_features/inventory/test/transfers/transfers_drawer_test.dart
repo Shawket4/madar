@@ -331,7 +331,7 @@ void main() {
   testWidgets('INV-TRF-009 the drawer stays open after a step moves the '
       'transfer out of the current tab', (tester) async {
     final h = await pumpTransfers(tester);
-    await h.tap(inPage(find.text('Being prepared')));
+    await pickStatus(h, 'Being prepared');
     await openRow(h, 'TR-7');
     await h.tap(inDrawer(byKey('transfer-step-dispatch')));
     await h.tap(dialogSave);

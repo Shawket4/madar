@@ -97,8 +97,7 @@ void main() {
       findsOneWidget,
     );
     expect(inDialog(byKey('transfer-save-draft')), findsNothing);
-    expect(dialogSave, findsNothing);
-    expect(inDialog(find.text('Send request')), findsOneWidget);
+    expect(tester.widget<DashButton>(dialogSave).label, 'Send request');
     // Back to sending swaps again.
     await h.tap(inDialog(find.text('Send stock')));
     expect(_shows('transfer-source', 'Zamalek'), findsOneWidget);

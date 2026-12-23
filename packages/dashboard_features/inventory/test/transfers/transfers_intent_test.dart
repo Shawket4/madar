@@ -13,6 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'support.dart';
 import '../dialog_buttons.dart';
+import '../sidebar_fold.dart';
 
 Future<TestGesture> _mouse(WidgetTester tester) async {
   final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
@@ -38,6 +39,7 @@ void main() {
   );
 
   Future<void> hoverSidebar(DashHarness h, TestGesture mouse) async {
+    await unfoldSidebar(h, row);
     await h.tester.scrollUntilVisible(
       row,
       200,
@@ -88,14 +90,12 @@ void main() {
     );
   });
 
-  testWidgets('INV-TRF-005 (intent) resting on a status tab warms its list; '
+  testWidgets('INV-TRF-005 (intent) resting on a status warms its list; '
       'the press reads nothing again', (tester) async {
     final h = await pumpTransfers(tester, branch: SeedIds.zamalek);
     final mouse = await _mouse(tester);
-    final tab = find.descendant(
-      of: inPage(byKey('transfers-status')),
-      matching: find.textContaining('Requests'),
-    );
+    await h.tap(inPage(byKey('transfers-status')));
+    final tab = statusOption('Requests');
     await _hover(h, mouse, tab);
     expect(_gets(h, listRoute), 2);
     expect(

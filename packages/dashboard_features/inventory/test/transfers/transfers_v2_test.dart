@@ -39,54 +39,64 @@ const _chargesRoute = '/inventory/orgs/{org_id}/internal-charges';
   return s;
 }
 
-/// The tab bar's values, in order.
+/// The page's tabs that show, in order.
 List<String> _tabs(WidgetTester tester) => [
-  for (final o
-      in tester
-          .widget<DashSegmentedControl<String>>(byKey('transfers-status'))
-          .options)
-    o.value,
+  for (final t
+      in (tester.widget<DashListPage>(find.byType(DashListPage)).tabs!
+              as DashTabs<String>)
+          .items)
+    if (!t.hidden) t.value,
 ];
 
-/// Opens tab [value] by tapping its label.
+/// Opens what [value] names: a tab, or a status of the list.
 Future<void> _tab(DashHarness h, WidgetTester tester, String value) async {
+  if (value == 'differences' || value == 'charges') {
+    await h.tap(
+      find.descendant(
+        of: find.byWidgetPredicate((w) => w is DashPageTabs),
+        matching: find.text(
+          h.t(
+            value == 'charges'
+                ? 'inventory.transfers.internalCharges'
+                : 'inventory.transfers.differences',
+          ),
+        ),
+      ),
+    );
+    return;
+  }
   final o = tester
-      .widget<DashSegmentedControl<String>>(byKey('transfers-status'))
+      .widget<DashSelect<String>>(byKey('transfers-status'))
       .options
       .firstWhere((o) => o.value == value);
-  await h.tap(
-    find.descendant(
-      of: byKey('transfers-status'),
-      matching: find.text(o.label),
-    ),
-  );
+  await pickStatus(h, o.label);
 }
 
 void main() {
   _offerTests();
-  testWidgets('the tab bar: Requests, Being prepared, In transit, Differences, '
-      'Received, All, then Cancelled (decision 16b)', (tester) async {
+  testWidgets('two tabs; the list\'s status is a filter: All, Requests, Being '
+      'prepared, In transit, Received, Cancelled', (tester) async {
     final s = _v2();
     await pumpTransfers(tester, server: s.server, db: s.db);
-    expect(_tabs(tester), [
-      'requested',
-      'draft',
-      'dispatched',
-      'differences',
-      'received',
-      'all',
-      'cancelled',
-    ]);
+    expect(_tabs(tester), ['all', 'differences']);
+    expect(
+      {
+        for (final o
+            in tester
+                .widget<DashSelect<String>>(byKey('transfers-status'))
+                .options)
+          o.value,
+      },
+      {'all', 'requested', 'draft', 'dispatched', 'received', 'cancelled'},
+    );
   });
 
-  testWidgets('Internal charges joins the bar only under cost_plus', (
+  testWidgets('Internal charges joins the tabs only under cost_plus', (
     tester,
   ) async {
     final s = _v2(pricing: 'cost_plus');
     await pumpTransfers(tester, server: s.server, db: s.db);
-    // Internal charges after All, Cancelled stays last.
-    expect(_tabs(tester).sublist(5), ['all', 'charges', 'cancelled']);
-    expect(_tabs(tester), hasLength(8));
+    expect(_tabs(tester), ['all', 'differences', 'charges']);
   });
 
   testWidgets('Requests: two groups, a proposal waits for the receiver', (
@@ -179,7 +189,7 @@ void main() {
     );
     await h.tap(inPage(byKey('transfers-new')));
     expect(inDialog(byKey('transfer-save-draft')), findsNothing);
-    expect(dialogSave, findsNothing);
+    expect(tester.widget<DashButton>(dialogSave).label, 'Send offer');
     expect(inDialog(byKey('transfer-receive-now')), findsNothing);
     await pick(h, 'transfer-destination', 'Zamalek');
     await pickIngredient(h, 0, 'Vanilla Syrup');
