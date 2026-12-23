@@ -907,3 +907,12 @@ class _RenderEqualHeightRow extends RenderBox
   bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
       defaultHitTestChildren(result, position: position);
 }
+
+/// The one strip of numbers of a page about numbers (the web's `Figures`).
+class DashFigures extends StatelessWidget {
+  const DashFigures({required this.items, super.key});
+  final List<DashLedgerItem> items;
+
+  @override
+  Widget build(BuildContext context) => DashLedgerStrip(items: items);
+}

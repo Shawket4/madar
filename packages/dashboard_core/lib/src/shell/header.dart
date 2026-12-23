@@ -17,6 +17,7 @@ import 'package:dashboard_core/src/i18n/i18n_providers.dart';
 import 'package:dashboard_core/src/scope/period.dart';
 import 'package:dashboard_core/src/scope/scope.dart';
 import 'package:dashboard_core/src/session/session.dart';
+import 'package:dashboard_core/src/shell/leave_guard.dart';
 import 'package:dashboard_core/src/shell/command_palette.dart';
 import 'package:dashboard_core/src/shell/shell_prefs.dart';
 import 'package:dashboard_core/src/shell/sidebar.dart';
@@ -109,6 +110,8 @@ class DashPhoneBar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(tProvider);
+    final claims = ref.watch(pageScopeClaimsProvider);
+    final picksOrg = ref.watch(currentSessionProvider)?.isPlatform ?? false;
     final c = context.madarColors;
     return Container(
       color: c.chrome,
@@ -147,19 +150,31 @@ class DashPhoneBar extends ConsumerWidget {
                 const Spacer(),
                 // The web's phone header: the scope controls in a card that
                 // drops from the button (a popover, not a sheet).
-                DashPopover(
-                  align: DashPopoverAlign.end,
-                  maxHeight: 360,
-                  anchor: (context, ctl) => DashIconButton(
-                    icon: 'sliders-horizontal',
-                    semanticLabel: t('common.filters', defaultValue: 'Filters'),
-                    color: c.onChromeMuted,
-                    onPressed: ctl.toggle,
-                  ),
-                  content: (context, ctl) => const SingleChildScrollView(
-                    padding: EdgeInsets.all(Space.card),
-                    child: DashScopeControls(vertical: true),
-                  ),
+                // Madar's own staff pick the shop here too, so theirs stays on
+                // every page.
+                ListenableBuilder(
+                  listenable: claims,
+                  builder: (context, _) =>
+                      !claims.branch && !claims.dates && !picksOrg
+                      ? const SizedBox.shrink()
+                      : DashPopover(
+                          align: DashPopoverAlign.end,
+                          maxHeight: 360,
+                          anchor: (context, ctl) => DashIconButton(
+                            icon: 'sliders-horizontal',
+                            semanticLabel: t(
+                              'common.filters',
+                              defaultValue: 'Filters',
+                            ),
+                            color: c.onChromeMuted,
+                            onPressed: ctl.toggle,
+                          ),
+                          content: (context, ctl) =>
+                              const SingleChildScrollView(
+                                padding: EdgeInsets.all(Space.card),
+                                child: DashScopeControls(vertical: true),
+                              ),
+                        ),
                 ),
                 const ThemeMenu(),
                 const LanguageToggle(),
@@ -247,6 +262,14 @@ class PaletteButton extends ConsumerWidget {
 /// The key the branch select uses for "all branches".
 const String _allBranches = '__all__';
 
+/// Which of the top bar's pickers the page on screen uses (its
+/// `DashPageScope`); a hidden one keeps its value.
+final pageScopeClaimsProvider = Provider<DashPageScopeClaims>((ref) {
+  final claims = DashPageScopeClaims();
+  ref.onDispose(claims.dispose);
+  return claims;
+});
+
 /// The scope bar's controls, in a row (the header) or a column (the phone's
 /// filters sheet).
 class DashScopeControls extends ConsumerWidget {
@@ -256,11 +279,18 @@ class DashScopeControls extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final children = <Widget>[
-      const DashOrgPicker(),
-      const DashBranchPicker(),
-      const DashPeriodPicker(),
-    ];
+    final claims = ref.watch(pageScopeClaimsProvider);
+    return ListenableBuilder(
+      listenable: claims,
+      builder: (context, _) => _controls([
+        const DashOrgPicker(),
+        if (claims.branch) const DashBranchPicker(),
+        if (claims.dates) const DashPeriodPicker(),
+      ]),
+    );
+  }
+
+  Widget _controls(List<Widget> children) {
     return vertical
         ? Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -338,6 +368,8 @@ class DashOrgPicker extends ConsumerWidget {
       // Nothing picked is why the page is empty: say so.
       active: selected == null,
       onChanged: (id) async {
+        final guards = ref.read(dashLeaveGuardsProvider);
+        if (!await guards.change(DashLeaving.branch)) return;
         final org = orgs.where((o) => o.id == id).firstOrNull;
         await ref
             .read(selectedOrgProvider.notifier)
@@ -422,9 +454,7 @@ class DashBranchPicker extends ConsumerWidget {
       expand: vertical,
       minWidth: DashMetrics.menu / 2 + Space.xxl,
       semanticLabel: label,
-      onChanged: (v) => ref
-          .read(scopeProvider.notifier)
-          .setBranch(v == _allBranches ? null : v),
+      onChanged: (v) => ref.pickBranch(v == _allBranches ? null : v),
     );
   }
 }

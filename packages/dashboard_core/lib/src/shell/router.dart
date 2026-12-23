@@ -217,6 +217,26 @@ GoRouter buildDashRouter(
       : true;
 
   late final GoRouter router;
+
+  // The same page with another tab or branch: its unsaved changes are asked
+  // about here ("stay" goes back to where they are); null = go on, at once
+  // with nothing to lose.
+  FutureOr<String?> stay(Uri to) {
+    final at = router.routerDelegate.currentConfiguration;
+    if (at.isEmpty || status() != SessionStatus.signedIn) return null;
+    final changes = changedUnderPage(
+      at.uri,
+      to,
+      branchId: ref.read(scopeProvider).branchId,
+    );
+    if (changes == null) return null;
+    final here = at.uri.toString();
+    final go = ref.read(dashLeaveGuardsProvider).change(changes);
+    return go is Future<bool>
+        ? go.then((go) => go ? null : here)
+        : (go ? null : here);
+  }
+
   // Where the person is (before the navigation being decided).
   String? remember(DashRoute r, GoRouterState state) =>
       status() == SessionStatus.signedIn
@@ -240,13 +260,16 @@ GoRouter buildDashRouter(
     navigatorKey: navigatorKey,
     initialLocation: initialLocation,
     refreshListenable: refresh,
-    redirect: (context, state) => dashRedirect(
-      uri: state.uri,
-      session: status(),
-      signedOutBecause: ref.read(sessionProvider.notifier).lastSignOutReason,
-      modules: ref.read(orgModulesProvider),
-      productionOnly: ref.read(authzProvider.select(isProductionOnly)),
-    ),
+    redirect: (context, state) {
+      final to = dashRedirect(
+        uri: state.uri,
+        session: status(),
+        signedOutBecause: ref.read(sessionProvider.notifier).lastSignOutReason,
+        modules: ref.read(orgModulesProvider),
+        productionOnly: ref.read(authzProvider.select(isProductionOnly)),
+      );
+      return to ?? stay(state.uri);
+    },
     errorPageBuilder: (context, state) => _fadePage(
       context,
       state,
