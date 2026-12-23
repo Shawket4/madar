@@ -4,7 +4,7 @@
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_catalog_offers/dashboard_catalog_offers.dart';
 import 'package:dashboard_catalog_offers/src/area_seed.dart';
-import 'package:dashboard_catalog_offers/src/combo_editor/combo_editor_page.dart';
+import 'package:dashboard_catalog_offers/src/combo_editor/combo_page.dart';
 import 'package:dashboard_catalog_offers/src/shared/offers_cache.dart';
 import 'package:dashboard_core/dashboard_core.dart'
     show PickedFile, realtimeBusProvider;
@@ -80,26 +80,27 @@ void main() {
       );
     });
 
-    testWidgets('OFFR-CED-001/087 /menu/combos/new opens an empty create form', (
-      tester,
-    ) async {
-      final h = await pumpEditor(tester);
-      expect(h.server.callsTo(_combo, method: 'GET'), isEmpty);
-      expect(editorText('New combo'), findsWidgets);
-      expect(editorText('Not saved yet'), findsOneWidget);
-      expect(labelled('Create combo'), findsOneWidget);
-      expect(labelled('Slot name'), findsOneWidget);
-      expect(editorText('Pick 1'), findsOneWidget);
-      expect(labelledSelect('Choose an item'), findsOneWidget);
-      expect(editorText('Always available'), findsOneWidget);
-      expect(
-        editorText(
-          'Enter a price and at least one slot with a choice to see the figures.',
-        ),
-        findsOneWidget,
-      );
-      expect(h.server.callsTo(_econ), isEmpty);
-    });
+    testWidgets(
+      'OFFR-CED-001/087 /offers/combos/new opens an empty create form',
+      (tester) async {
+        final h = await pumpEditor(tester);
+        expect(h.server.callsTo(_combo, method: 'GET'), isEmpty);
+        expect(editorText('New combo'), findsWidgets);
+        expect(editorText('Not saved yet'), findsOneWidget);
+        expect(labelled('Create combo'), findsOneWidget);
+        expect(labelled('Slot name'), findsOneWidget);
+        expect(editorText('Pick 1'), findsOneWidget);
+        expect(labelledSelect('Choose an item'), findsOneWidget);
+        expect(editorText('Always available'), findsOneWidget);
+        expect(
+          editorText(
+            'Enter a price and at least one slot with a choice to see the figures.',
+          ),
+          findsOneWidget,
+        );
+        expect(h.server.callsTo(_econ), isEmpty);
+      },
+    );
 
     testWidgets('OFFR-CED-002 without menu.items.read: Restricted, titled '
         '"Combos" (or "New combo"), nothing asked', (tester) async {
@@ -200,7 +201,7 @@ void main() {
         'server\'s words', (tester) async {
       final h = await pumpEditor(
         tester,
-        path: '/menu/combos/${mockUuid('gone')}',
+        path: '/offers/combos/${mockUuid('gone')}',
       );
       expect(editorText("Couldn't load this combo"), findsOneWidget);
       expect(
@@ -259,7 +260,7 @@ void main() {
       await h.expectToast('Changes saved');
 
       // Leave, let it age, come back: shown at once, then refreshed.
-      await h.go('/menu/combos');
+      await h.go('/offers?tab=combos');
       row['base_price'] = 14000;
       h.db!.clock.advance(const Duration(seconds: 31));
       final gets = h.server.callsTo(_combo, method: 'GET').length;
@@ -279,13 +280,13 @@ void main() {
       // opening the editor asks.
       int cats() => h.server.callsTo('/categories', method: 'GET').length;
       expect((items(), cats()), (1, 1));
-      await h.go('/menu/combos');
+      await h.go('/offers?tab=combos');
       var before = cats();
       h.db!.clock.advance(const Duration(seconds: 31));
       await h.go(comboPath('kids-cocoa'));
       await debounce(h);
       expect((items(), cats()), (1, before));
-      await h.go('/menu/combos');
+      await h.go('/offers?tab=combos');
       h.db!.clock.advance(const Duration(minutes: 5));
       before = cats();
       await h.go(comboPath('coffee-cookie'));
@@ -333,8 +334,8 @@ void main() {
       expect(editorText('Unsaved changes'), findsOneWidget);
       h.allowUnmatched = true;
       await tapLabelled(h, 'Back');
-      expect(h.location.path, '/menu/combos');
-      expect(find.byType(ComboEditorPage), findsNothing);
+      expect(h.location.path, '/offers');
+      expect(find.byType(ComboPage), findsNothing);
     });
 
     testWidgets('OFFR-CED-008/009 the Fixed bundle / Meal deal and Inactive '
@@ -392,7 +393,7 @@ void main() {
       expect(uploader.enabled, isFalse);
     });
 
-    testWidgets('OFFR-CED-087 /menu/combos/new read-only: Meal deal and Read '
+    testWidgets('OFFR-CED-087 /offers/combos/new read-only: Meal deal and Read '
         'only, no save bar, only the pick lists asked', (tester) async {
       final h = await pumpEditor(tester, persona: Persona.manager);
       expect(editorText('New combo'), findsWidgets);
@@ -445,7 +446,7 @@ void main() {
       final del = h.server.callsTo('/menu-items/{id}', method: 'DELETE');
       expect(del.single.path, '/menu-items/$_morning');
       await h.expectToast('Combo deleted');
-      expect(h.location.path, '/menu/combos');
+      expect(h.location.path, '/offers');
     });
 
     testWidgets('OFFR-CED-012 a refused delete says why and stays', (
@@ -591,7 +592,7 @@ void main() {
           .table(OffersTables.menuItems)
           .rows
           .firstWhere((r) => r['name'] == 'Breakfast deal')['id'];
-      expect(h.location.path, '/menu/combos/$id');
+      expect(h.location.path, '/offers/combos/$id');
       // OFFR-CED-086: the new combo is read again.
       expect(
         h.server.callsTo(_combo, method: 'GET').single.path,
@@ -755,7 +756,7 @@ void main() {
       final gate = h.server.hold('PUT', _combo);
       await tapLabelled(h, 'Save');
       await tapLabelled(h, 'Back');
-      expect(h.location.path, '/menu/combos');
+      expect(h.location.path, '/offers');
       gate.release();
       await h.settle();
       await h.expectToast('Changes saved');

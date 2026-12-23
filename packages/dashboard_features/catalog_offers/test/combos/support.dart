@@ -4,12 +4,12 @@
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_catalog_offers/dashboard_catalog_offers.dart';
 import 'package:dashboard_catalog_offers/src/area_seed.dart';
-import 'package:dashboard_catalog_offers/src/combos/combos_page.dart';
+import 'package:dashboard_catalog_offers/src/combos/combos_tab.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-const String combosPath = '/menu/combos';
+const String combosPath = '/offers?tab=combos';
 const String combosApi = '/combos';
 const String categoriesApi = '/categories';
 const String deleteApi = '/menu-items/{id}';
@@ -112,7 +112,7 @@ Future<DashHarness> pumpCombos(
 
 /// [f] inside the combos page (not the sidebar or the header).
 Finder inPage(Finder f) =>
-    find.descendant(of: find.byType(CombosPage), matching: f);
+    find.descendant(of: find.byType(CombosTab), matching: f);
 
 /// [text] on the page.
 Finder pageText(String text) => inPage(find.text(text));

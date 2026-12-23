@@ -693,7 +693,9 @@ void main() {
         MockResponse.error(500, 'Database unavailable'),
         times: null,
       );
-      h.container.read(realtimeBusProvider).invalidate(const ['/discounts']);
+      h.container.read(realtimeBusProvider).invalidate(const [
+        '/offers?tab=discounts',
+      ]);
       await h.settle();
       expect(inPage(find.text("Couldn't load this")), findsOneWidget);
       expect(inTable(find.text('Staff Meal')), findsNothing);
@@ -786,12 +788,15 @@ void main() {
   group('deep links', () {
     testWidgets('OFFR-DSC-023 ?edit=new opens the new dialog; closing it '
         'removes edit', (tester) async {
-      final h = await pumpDiscounts(tester, path: '/discounts?edit=new');
+      final h = await pumpDiscounts(
+        tester,
+        path: '/offers?tab=discounts&edit=new',
+      );
       expect(inDialog(find.text('New discount')), findsOneWidget);
       await h.tap(inDialog(find.text('Cancel')));
       expect(dialog, findsNothing);
       expect(h.location.queryParameters.containsKey('edit'), isFalse);
-      expect(h.location.path, '/discounts');
+      expect(h.location.path, '/offers');
     });
 
     testWidgets('OFFR-DSC-023 ?edit=<id> opens once the list holds it', (
@@ -801,7 +806,7 @@ void main() {
       final gate = s.server.hold('GET', listRoute);
       final h = await pumpDiscounts(
         tester,
-        path: '/discounts?edit=${discountId('student')}',
+        path: '/offers?tab=discounts&edit=${discountId('student')}',
         server: s.server,
         db: s.db,
       );
@@ -826,7 +831,7 @@ void main() {
     testWidgets('OFFR-DSC-023 an unknown id opens nothing', (tester) async {
       final h = await pumpDiscounts(
         tester,
-        path: '/discounts?edit=${mockUuid('nope')}',
+        path: '/offers?tab=discounts&edit=${mockUuid('nope')}',
       );
       expect(dialog, findsNothing);
       expect(inTable(find.text('Staff Meal')), findsOneWidget);
@@ -838,7 +843,7 @@ void main() {
     ) async {
       await pumpDiscounts(
         tester,
-        path: '/discounts?edit=${discountId('late-order')}',
+        path: '/offers?tab=discounts&edit=${discountId('late-order')}',
       );
       expect(inDialog(find.text('Edit discount')), findsOneWidget);
       expect(inDialog(find.text('Amount (EGP)')), findsOneWidget);

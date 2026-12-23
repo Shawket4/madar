@@ -7,7 +7,7 @@ import 'dart:typed_data';
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_catalog_offers/dashboard_catalog_offers.dart';
 import 'package:dashboard_catalog_offers/src/area_seed.dart';
-import 'package:dashboard_catalog_offers/src/combo_editor/combo_editor_page.dart';
+import 'package:dashboard_catalog_offers/src/combo_editor/combo_page.dart';
 import 'package:dashboard_core/dashboard_core.dart'
     show PickedFile, ScopePrefKeys;
 import 'package:dashboard_core/testing.dart';
@@ -16,9 +16,9 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// The seeded combos' editor paths.
-String comboPath(String key) => '/menu/combos/${OffersSeed.comboId(key)}';
+String comboPath(String key) => '/offers/combos/${OffersSeed.comboId(key)}';
 
-const String newComboPath = '/menu/combos/new';
+const String newComboPath = '/offers/combos/new';
 
 /// A seeded server (owner by default).
 ({MockServer server, MockDb db}) editorServer({
@@ -99,7 +99,7 @@ Future<void> debounce(DashHarness h) async {
 }
 
 /// The editor page.
-Finder get editor => find.byType(ComboEditorPage);
+Finder get editor => find.byType(ComboPage);
 
 /// [matching] inside the editor.
 Finder inEditor(Finder matching) =>

@@ -6,7 +6,7 @@
 // and the inactive "Ramadan Suhoor Box".
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_catalog_offers/src/area_seed.dart';
-import 'package:dashboard_catalog_offers/src/combos/combos_page.dart';
+import 'package:dashboard_catalog_offers/src/combos/combos_tab.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/shell.dart';
 import 'package:dashboard_core/testing.dart';
@@ -46,14 +46,14 @@ void main() {
   group('the page', () {
     testWidgets('OFFR-CMB-001 the sidebar leaf "Combos" opens the list in '
         'the shell', (tester) async {
-      final h = await pumpCombos(tester, path: '/menu/deals');
+      final h = await pumpCombos(tester, path: '/offers?tab=deals');
       final leaf = find.descendant(
         of: find.byType(DashSidebar),
         matching: find.text('Combos'),
       );
       await h.tap(leaf);
-      expect(h.location.path, combosPath);
-      expect(find.byType(CombosPage), findsOneWidget);
+      expect(h.location.path, '/offers');
+      expect(find.byType(CombosTab), findsOneWidget);
       expect(find.byType(DashSidebar), findsOneWidget);
       expect(shownNames(tester), _all);
     });
@@ -134,11 +134,11 @@ void main() {
     });
 
     testWidgets('OFFR-CMB-005 "New combo" opens the editor at '
-        '/menu/combos/new', (tester) async {
+        '/offers/combos/new', (tester) async {
       final h = await pumpCombos(tester);
       h.allowUnmatched = true; // the editor is its own unit
       await h.tap(pageButton('New combo'));
-      expect(h.location.path, '/menu/combos/new');
+      expect(h.location.path, '/offers/combos/new');
     });
 
     testWidgets('OFFR-CMB-005 / -023 with menu.items.read only: no New '
@@ -399,7 +399,7 @@ void main() {
       );
       h.allowUnmatched = true;
       await h.tap(rowOf(_iced));
-      expect(h.location.path, '/menu/combos/${comboId('iced-afternoon')}');
+      expect(h.location.path, '/offers/combos/${comboId('iced-afternoon')}');
     });
 
     testWidgets('OFFR-CMB-017 Enter on a focused row opens it', (tester) async {
@@ -415,14 +415,14 @@ void main() {
       await tester.pump();
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await h.settle();
-      expect(h.location.path, '/menu/combos/${comboId('coffee-cookie')}');
+      expect(h.location.path, '/offers/combos/${comboId('coffee-cookie')}');
     });
 
     testWidgets('OFFR-CMB-018 the pencil opens that combo', (tester) async {
       final h = await pumpCombos(tester);
       h.allowUnmatched = true;
       await h.tap(rowButton(_kids, 'Edit'));
-      expect(h.location.path, '/menu/combos/${comboId('kids-cocoa')}');
+      expect(h.location.path, '/offers/combos/${comboId('kids-cocoa')}');
     });
 
     testWidgets('OFFR-CMB-019 Delete asks first: the name, the words, a red '
@@ -628,7 +628,7 @@ void main() {
       await h.tap(
         find.descendant(of: find.byType(DashEmptyState), matching: buttons),
       );
-      expect(h.location.path, '/menu/combos/new');
+      expect(h.location.path, '/offers/combos/new');
     });
 
     testWidgets('OFFR-CMB-025 no combos and no right to add one: no button', (
@@ -784,7 +784,7 @@ void main() {
         expect(rowButton(_brunch, 'Delete'), findsOneWidget);
         h.allowUnmatched = true;
         await h.tap(inRow(_brunch, find.text('Breakfast')));
-        expect(h.location.path, '/menu/combos/${comboId('brunch-for-two')}');
+        expect(h.location.path, '/offers/combos/${comboId('brunch-for-two')}');
       },
     );
 
@@ -792,7 +792,7 @@ void main() {
         'combos yet", nothing asked', (tester) async {
       final h = await pumpCombos(tester, persona: Persona.platform);
       expect(h.container.read(orgIdProvider), isNull);
-      expect(find.byType(CombosPage), findsOneWidget);
+      expect(find.byType(CombosTab), findsOneWidget);
       expect(pageText('No combos yet'), findsOneWidget);
       expect(callsTo(h, combosApi), isEmpty);
       expect(callsTo(h, categoriesApi), isEmpty);
@@ -830,7 +830,7 @@ void main() {
         tester,
         path: '$combosPath?branchId=${SeedIds.zamalek}&preset=today',
       );
-      expect(find.byType(CombosPage), findsOneWidget);
+      expect(find.byType(CombosTab), findsOneWidget);
       expect(h.container.read(currentScopeProvider).branchId, SeedIds.zamalek);
       expect(shownNames(tester), _all);
     });
@@ -860,7 +860,7 @@ void main() {
       );
       h.allowUnmatched = true;
       await h.tap(rowOf(_brunch));
-      expect(h.location.path, '/menu/combos/${comboId('brunch-for-two')}');
+      expect(h.location.path, '/offers/combos/${comboId('brunch-for-two')}');
       expect(h.container.read(currentScopeProvider).branchId, SeedIds.zamalek);
     });
 

@@ -33,7 +33,7 @@ void main() {
         expect(inTable(find.text(name)), findsOneWidget, reason: name);
       }
       await h.tap(rowOf('Juice trio for 270'));
-      expect(h.location.path, dealsPath);
+      expect(h.location.path, '/offers');
       expect(h.location.queryParameters['edit'], dealId('juice-trio'));
     });
 

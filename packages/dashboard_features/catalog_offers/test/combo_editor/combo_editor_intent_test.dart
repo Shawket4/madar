@@ -2,7 +2,7 @@
 // Pricing and combo-settings links warm their pages (`prefetchRoute`), so
 // after the mouse rests the press asks the server nothing more.
 import 'package:dashboard_catalog_offers/dashboard_catalog_offers.dart';
-import 'package:dashboard_catalog_offers/src/combos/combos_page.dart';
+import 'package:dashboard_catalog_offers/src/combos/combos_tab.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:flutter/gestures.dart';
@@ -32,7 +32,7 @@ Finder _link(String label) =>
 
 void main() {
   for (final (kind, target, path) in <(String, Finder Function(), String)>[
-    ('Back', () => labelled('Back'), '/menu/combos'),
+    ('Back', () => labelled('Back'), '/offers?tab=combos'),
     (
       'the Pricing link',
       () => _link('Branch prices and on/off'),
@@ -69,7 +69,7 @@ void main() {
       await mouse.moveTo(tester.getCenter(f));
       await tester.pump(const Duration(milliseconds: 90));
       await h.settle();
-      if (path == '/menu/combos') {
+      if (path == '/offers?tab=combos') {
         expect(
           h.server.callsTo('/combos', method: 'GET'),
           hasLength(lists + 1),
@@ -81,12 +81,15 @@ void main() {
       final warmed = asked();
       await h.tap(f);
       expect(h.location.path, path);
-      if (path == '/menu/combos') {
-        expect(find.byType(CombosPage), findsOneWidget);
+      if (path == '/offers?tab=combos') {
+        expect(find.byType(CombosTab), findsOneWidget);
       }
       expect(asked(), warmed);
       // The press's own pointer-down warms again (from the cache).
-      expect(_prefetched.toSet(), path == '/menu/combos' ? isEmpty : {path});
+      expect(
+        _prefetched.toSet(),
+        path == '/offers?tab=combos' ? isEmpty : {path},
+      );
     });
   }
 }

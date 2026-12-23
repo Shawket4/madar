@@ -13,7 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'support.dart';
 
-const String _new = '$dealsPath?edit=new';
+const String _new = '/offers/deals/new';
 String _edit(String key) => '$dealsPath?edit=${dealId(key)}';
 
 /// The text box (or number box) a screen reader calls [label].

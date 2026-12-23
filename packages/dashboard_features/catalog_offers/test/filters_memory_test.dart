@@ -3,9 +3,9 @@
 // another page and back — the same list (`DashRememberedState`).
 import 'package:dashboard_catalog_offers/dashboard_catalog_offers.dart';
 import 'package:dashboard_catalog_offers/src/area_seed.dart';
-import 'package:dashboard_catalog_offers/src/combo_editor/combo_editor_page.dart';
-import 'package:dashboard_catalog_offers/src/combos/combos_page.dart';
-import 'package:dashboard_catalog_offers/src/discounts/discounts_page.dart';
+import 'package:dashboard_catalog_offers/src/combo_editor/combo_page.dart';
+import 'package:dashboard_catalog_offers/src/combos/combos_tab.dart';
+import 'package:dashboard_catalog_offers/src/discounts/discounts_tab.dart';
 import 'package:dashboard_catalog_offers/src/shared/menu_options.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
@@ -23,8 +23,8 @@ Finder option(String label) => find.descendant(
 );
 
 void expectCombosFiltered(DashHarness h, WidgetTester tester) {
-  expect(h.location.path, combos.combosPath);
-  expect(find.byType(CombosPage), findsOneWidget);
+  expect(h.location.path, '/offers');
+  expect(find.byType(CombosTab), findsOneWidget);
   expect(find.bySemanticsLabel('Category: Breakfast'), findsWidgets);
   expect(find.bySemanticsLabel('Status: Active'), findsWidgets);
   final q = lastCombosQuery(h);
@@ -48,7 +48,7 @@ void main() {
     await filterCombos(h);
     expectCombosFiltered(h, tester);
     await h.tap(combos.rowOf('Brunch for Two'));
-    expect(find.byType(ComboEditorPage), findsOneWidget);
+    expect(find.byType(ComboPage), findsOneWidget);
     await h.tap(find.bySemanticsLabel(h.t('common.back')).first);
     expectCombosFiltered(h, tester);
   });
@@ -70,7 +70,7 @@ void main() {
     final s = combos.combosServer();
     final h = await combos.pumpCombos(tester, seeded: s);
     await filterCombos(h);
-    await h.go('/menu/deals');
+    await h.go('/offers?tab=deals');
     final cat = s.db
         .table(OffersTables.categories)
         .rows
@@ -96,14 +96,14 @@ void main() {
     );
     await h.tap(discounts.inPage(find.bySemanticsLabel('Next')));
     expect(discounts.inTable(find.text('Staff Meal')), findsOneWidget);
-    await h.go('/menu/deals');
+    await h.go('/offers?tab=deals');
     await h.go(discounts.discountsPath);
-    expect(find.byType(DiscountsPage), findsOneWidget);
+    expect(find.byType(DiscountsTab), findsOneWidget);
     expect(discounts.inTable(find.text('Staff Meal')), findsOneWidget);
 
     await h.enterText(discounts.inPage(find.byType(DashSearchInput)), 'FIXED');
     expect(discounts.inTable(find.text('Staff Meal')), findsNothing);
-    await h.go('/menu/combos');
+    await h.go('/offers?tab=combos');
     await h.go(discounts.discountsPath);
     final box = tester.widget<DashSearchInput>(
       discounts.inPage(find.byType(DashSearchInput)),

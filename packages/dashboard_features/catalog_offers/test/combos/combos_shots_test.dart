@@ -3,7 +3,7 @@
 // then every other state at desktop-en-light and phone-ar-light.
 // Run with FDASH_SHOTS=<dir> to write the PNGs.
 import 'package:dashboard_api/mock.dart';
-import 'package:dashboard_catalog_offers/src/combos/combos_page.dart';
+import 'package:dashboard_catalog_offers/src/combos/combos_tab.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter/widgets.dart';
@@ -20,10 +20,7 @@ const _states = [
 /// One PNG per screen of the page's scroll (at most three).
 Future<void> shootPage(DashHarness h, String name) async {
   final scroll = find
-      .descendant(
-        of: find.byType(CombosPage),
-        matching: find.byType(Scrollable),
-      )
+      .descendant(of: find.byType(CombosTab), matching: find.byType(Scrollable))
       .first;
   final position = h.tester.state<ScrollableState>(scroll).position;
   var y = 0.0;

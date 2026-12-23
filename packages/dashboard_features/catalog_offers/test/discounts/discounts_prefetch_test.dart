@@ -1,4 +1,4 @@
-// The web's intent prefetch (`prefetchRoute('/discounts')`): pointing at the
+// The web's intent prefetch (`prefetchRoute('/offers?tab=discounts')`): pointing at the
 // Discounts leaf warms the org's list with the page's own key, so opening
 // the page asks the server nothing more.
 import 'package:dashboard_api/mock.dart';
@@ -41,7 +41,7 @@ void main() {
     expect(lists().single.query['org_id'], [SeedIds.sabahOrg]);
 
     await h.tap(row);
-    expect(h.location.path, '/discounts');
+    expect(h.location.path, '/offers');
     expect(page, findsOneWidget);
     expect(lists(), hasLength(1), reason: 'served from the cache');
   });

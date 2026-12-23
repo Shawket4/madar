@@ -2,7 +2,7 @@
 // the nav, the module gate, rights loading, failure wording, caching and
 // retries, live updates, the combos invalidation and the shared table.
 import 'package:dashboard_api/mock.dart';
-import 'package:dashboard_catalog_offers/src/combos/combos_page.dart';
+import 'package:dashboard_catalog_offers/src/combos/combos_tab.dart';
 import 'package:dashboard_catalog_offers/src/combos/combos_providers.dart';
 import 'package:dashboard_catalog_offers/src/shared/offers_cache.dart';
 import 'package:dashboard_core/dashboard_core.dart';
@@ -121,7 +121,7 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.byType(CombosPage), findsNothing);
+      expect(find.byType(CombosTab), findsNothing);
       expect(sideText('Combos'), findsNothing);
       expect(callsTo(h, combosApi), isEmpty);
     });
@@ -143,7 +143,7 @@ void main() {
       );
       expect(callsTo(h, combosApi), isEmpty);
       await h.tapText('Retry');
-      expect(find.byType(CombosPage), findsOneWidget);
+      expect(find.byType(CombosTab), findsOneWidget);
       expect(shownNames(tester), _all);
     });
 
@@ -349,9 +349,9 @@ void main() {
       expect(callsTo(h, combosApi), hasLength(asked));
       // The trash opens its confirm, not the combo.
       await h.tap(rowButton('Coffee & Cookie', 'Delete'));
-      expect(h.location.path, combosPath);
+      expect(h.location.path, '/offers');
       await h.tapText('Cancel');
-      expect(h.location.path, combosPath);
+      expect(h.location.path, '/offers');
     });
 
     testWidgets('OFFR-ALL-009 Space on a focused row opens it', (tester) async {
@@ -367,7 +367,7 @@ void main() {
       await tester.pump();
       await tester.sendKeyEvent(LogicalKeyboardKey.space);
       await h.settle();
-      expect(h.location.path, '/menu/combos/${comboId('iced-afternoon')}');
+      expect(h.location.path, '/offers/combos/${comboId('iced-afternoon')}');
     });
 
     testWidgets('OFFR-ALL-012 a failed refetch replaces rows already shown '

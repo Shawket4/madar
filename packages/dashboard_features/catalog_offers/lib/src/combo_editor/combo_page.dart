@@ -258,8 +258,9 @@ class _ComboPageState extends ConsumerState<ComboPage> {
     Combo? loaded;
     AsyncValue<Combo>? q;
     if (!_isNew) {
-      q = ref.watch(comboProvider(widget.comboId));
-      loaded = q.value;
+      final read = ref.watch(comboProvider(widget.comboId));
+      q = read;
+      loaded = read.value;
       if (loaded != null && _seededFor != loaded.id) {
         _seed(loaded);
         _seen = loaded;
@@ -428,32 +429,34 @@ class _ComboPageState extends ConsumerState<ComboPage> {
 
     final general = DashFormSection(
       title: t('combos.sections.general'),
-      child: LayoutBuilder(
-        builder: (context, box) => box.maxWidth >= _imageBesideWidth
-            ? Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: Space.xl,
-                children: [
-                  image,
-                  Expanded(child: fields),
-                ],
-              )
-            : Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                mainAxisSize: MainAxisSize.min,
-                spacing: Space.xl,
-                children: [
-                  Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: image,
-                  ),
-                  fields,
-                ],
-              ),
-      ),
+      children: [
+        LayoutBuilder(
+          builder: (context, box) => box.maxWidth >= _imageBesideWidth
+              ? Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: Space.xl,
+                  children: [
+                    image,
+                    Expanded(child: fields),
+                  ],
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: Space.xl,
+                  children: [
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: image,
+                    ),
+                    fields,
+                  ],
+                ),
+        ),
+      ],
     );
 
-    final slots = _Section(
+    final slots = DashFormSection(
       title: t('combos.sections.slots'),
       hint: t('combos.sections.slotsDesc'),
       children: [

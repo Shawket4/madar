@@ -119,7 +119,7 @@ void main() {
     testWidgets('new dialog, $tag', (tester) async {
       final h = await pumpDiscounts(
         tester,
-        path: '/discounts?edit=new',
+        path: '/offers?tab=discounts&edit=new',
         size: size,
         locale: lang,
         dark: dark,
@@ -134,7 +134,7 @@ void main() {
     testWidgets('edit dialog, $tag', (tester) async {
       final h = await pumpDiscounts(
         tester,
-        path: '/discounts?edit=${discountId('loyalty-welcome')}',
+        path: '/offers?tab=discounts&edit=${discountId('loyalty-welcome')}',
         size: size,
         locale: lang,
         dark: dark,

@@ -1,5 +1,5 @@
 // The discounts page mounts in the shell at /discounts, with its ?edit param.
-import 'package:dashboard_catalog_offers/src/discounts/discounts_page.dart';
+import 'package:dashboard_catalog_offers/src/discounts/discounts_tab.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support.dart';
@@ -13,10 +13,7 @@ void main() {
   });
 
   testWidgets('?edit=<id> reaches the page', (tester) async {
-    await pumpDiscounts(tester, path: '/discounts?edit=abc');
-    expect(
-      tester.widget<DiscountsPage>(find.byType(DiscountsPage)).edit,
-      'abc',
-    );
+    await pumpDiscounts(tester, path: '/offers?tab=discounts&edit=abc');
+    expect(tester.widget<DiscountsTab>(find.byType(DiscountsTab)).edit, 'abc');
   });
 }

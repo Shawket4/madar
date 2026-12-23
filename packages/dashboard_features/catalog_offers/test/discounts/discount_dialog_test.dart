@@ -11,8 +11,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'support.dart';
 
-const String _new = '/discounts?edit=new';
-String _edit(String key) => '/discounts?edit=${discountId(key)}';
+const String _new = '/offers?tab=discounts&edit=new';
+String _edit(String key) => '/offers?tab=discounts&edit=${discountId(key)}';
 
 /// The text a dialog box holds.
 String textOf(WidgetTester tester, String label) => tester
@@ -464,13 +464,17 @@ void main() {
     s.db.table(OffersTables.discounts).update(discountId('staff-meal'), {
       'name': 'Staff Lunch',
     });
-    h.container.read(realtimeBusProvider).invalidate(const ['/discounts']);
+    h.container.read(realtimeBusProvider).invalidate(const [
+      '/offers?tab=discounts',
+    ]);
     await h.settle();
     expect(textOf(tester, 'Discount name'), 'Staff Lunch');
 
     // A refetch with the same values keeps what is typed.
     await h.enterText(dialogField('Discount name'), 'Kept');
-    h.container.read(realtimeBusProvider).invalidate(const ['/discounts']);
+    h.container.read(realtimeBusProvider).invalidate(const [
+      '/offers?tab=discounts',
+    ]);
     await h.settle();
     expect(textOf(tester, 'Discount name'), 'Kept');
   });

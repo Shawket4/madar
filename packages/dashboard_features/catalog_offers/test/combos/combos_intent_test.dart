@@ -1,7 +1,7 @@
 // Intent warming on Combos: a row, its pencil and New combo warm the
 // editor's reads; a filter option and the pager warm that list page. After
 // the mouse rests, the press asks the server nothing more.
-import 'package:dashboard_catalog_offers/src/combo_editor/combo_editor_page.dart';
+import 'package:dashboard_catalog_offers/src/combo_editor/combo_page.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,7 +14,7 @@ Finder _option(String label) => find.descendant(
 );
 
 void main() {
-  Finder editor() => find.byType(ComboEditorPage);
+  Finder editor() => find.byType(ComboPage);
   for (final (kind, open, target, warms, opened)
       in <(String, String?, Finder Function(), String, Finder Function())>[
         ('a row', null, () => rowOf('Coffee & Cookie'), '/combos/{id}', editor),
