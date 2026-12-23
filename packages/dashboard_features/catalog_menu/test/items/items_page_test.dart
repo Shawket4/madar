@@ -129,7 +129,7 @@ void main() {
     final h = await pumpItems(tester);
     await search(h, 'zzzz');
     expect(inPage(find.text('No items yet')), findsNothing);
-    expect(inPage(find.text('No results')), findsOneWidget);
+    expect(inPage(find.text('No results found')), findsOneWidget);
   });
 
   testWidgets('MENU-ITEMS-009 (divergence) a failed read: its words and '
@@ -390,7 +390,7 @@ void main() {
     await openCardMenu(h, 'Breakfast Combo');
     expect(find.text('Duplicate'), findsNothing);
     expect(find.text('Delete'), findsOneWidget);
-    await pickMenu(h, 'Open');
+    await pickMenu(h, 'Open the combo');
     expect(h.location.path, '/offers/combos/combo-breakfast');
   });
 

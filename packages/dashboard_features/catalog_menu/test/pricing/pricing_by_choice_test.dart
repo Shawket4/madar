@@ -3,9 +3,9 @@
 // "Other"; saving is the page's own (the same override writes as the flat
 // "All options" list).
 //
-// The mock server seeds one choice, "Milk" (options Full cream, Skimmed,
-// Oat: their own ids), and the add-on catalogue (oat, almond, ... under the
-// seed's ids), so the catalogue's options sit under "Other".
+// The mock server lists every choice, so "Other" is there only for the add-ons
+// of an item's own choice ([_withOwn]).
+import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_catalog_menu/src/mock/choices_mock.dart'
     show ChoicesBackend;
 import 'package:dashboard_catalog_menu/src/pricing/pricing_model.dart';
@@ -17,7 +17,6 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support.dart' show saveBar;
-import '../studio/support.dart' show seedItemOptions;
 import 'support.dart';
 
 final String _oat = optionId('milk', 'oat');
@@ -36,12 +35,17 @@ List<Map<String, Object?>> _puts(DashHarness h) => [
     (c.body! as Map).cast<String, Object?>(),
 ];
 
-/// A server where one item has options of its own, in no shared choice.
+/// A server where Extras is one item's own choice: no shared one holds its
+/// add-ons.
 ({MockServer server, MockDb db}) _withOwn() {
   final s = pricingServer();
-  seedItemOptions(s, 'mocha', [
-    {'name': 'Marshmallows', 'price': 1500, 'is_active': true},
-  ]);
+  s.server.on('GET', '/choices', (req) {
+    final b = ChoicesBackend(s.db);
+    return MockResponse.ok([
+      for (final d in b.all())
+        if (d['name'] != 'Extras') b.summary(d),
+    ]);
+  });
   return s;
 }
 
@@ -86,11 +90,11 @@ void main() {
         ),
         findsOneWidget,
       );
-      await reveal(h, pageText('Marshmallows'));
+      await reveal(h, pageText('Vanilla syrup'));
       expect(
         find.descendant(
           of: _group(byChoiceOtherKey),
-          matching: find.text('Marshmallows'),
+          matching: find.text('Vanilla syrup'),
         ),
         findsOneWidget,
       );

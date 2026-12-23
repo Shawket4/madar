@@ -133,6 +133,7 @@ MockCall lastCall(DashHarness h, String method, String template) =>
     (req) => MockResponse.ok({
       'user_id': persona.userId,
       'capabilities': caps,
+      'everywhere': caps,
       'ask_manager': <String>[],
       'limits': <String, Object>{},
       'owner': false,

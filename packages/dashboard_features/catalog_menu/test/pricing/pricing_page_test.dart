@@ -1016,11 +1016,12 @@ void main() {
         'and Retry on the add-ons tab', (tester) async {
       final s2 = pricingServer();
       final down = MockResponse.error(500, 'Channel store down');
-      s2.server.fail('GET', channelAddonT, down);
+      s2.server.fail('GET', channelAddonT, down, times: null);
       final h2 = await pumpPricing(tester, seeded: s2);
       await _addonsTab(h2);
       expect(inPage(find.byType(DashErrorState)), findsOneWidget);
       expect(pageText(h2.refusalWords(down)), findsOneWidget);
+      s2.server.clearFailures();
       await h2.tap(pageText('Retry'));
       expect(cellOf(_almond, 'in_mall'), findsOneWidget);
     });
@@ -1178,7 +1179,7 @@ void main() {
         ),
         findsNothing,
       );
-      expect(find.byType(PricingAvailabilityPage), findsNothing);
+      expect(find.byType(PricingMatrix), findsNothing);
       expect(find.text('Not available on this account'), findsOneWidget);
       expect(h.server.callsTo(catalogT), isEmpty);
     });
@@ -1240,15 +1241,7 @@ void main() {
         of: find.byType(DashSidebar),
         matching: find.text('Pricing & availability'),
       );
-      // Under the Menu group's "2 more" (Sell's is the first).
-      await h.tap(
-        find
-            .descendant(
-              of: find.byType(DashSidebar),
-              matching: find.text('2 more'),
-            )
-            .at(1),
-      );
+      await h.tapLabel('Menu: 2 more');
       await tester.scrollUntilVisible(
         row,
         200,
@@ -1264,9 +1257,11 @@ void main() {
       await mouse.addPointer(location: Offset.zero);
       addTearDown(mouse.removePointer);
       await mouse.moveTo(tester.getCenter(row));
+      await tester.pump(const Duration(milliseconds: 90));
       await h.settle();
       expect(n(catalogT), before[catalogT]! + 1);
-      expect(n(addonCatalogT), before[addonCatalogT]! + 1);
+      // The add-ons' own tab reads its catalogue, not this one.
+      expect(n(addonCatalogT), before[addonCatalogT]);
       expect(n(branchAddonT), before[branchAddonT]! + 1);
       expect(n(channelAddonT), before[channelAddonT]! + 4);
 
@@ -1274,7 +1269,8 @@ void main() {
       expect(h.location.path, pricingPath);
       expect(pageText('Almond Croissant'), findsOneWidget);
       expect(n(catalogT), before[catalogT]! + 1, reason: 'served warm');
-      expect(n(addonCatalogT), before[addonCatalogT]! + 1);
+      // The add-ons' own tab reads its catalogue, not this one.
+      expect(n(addonCatalogT), before[addonCatalogT]);
       expect(n(branchAddonT), before[branchAddonT]! + 1);
       expect(n(channelAddonT), before[channelAddonT]! + 4);
     });

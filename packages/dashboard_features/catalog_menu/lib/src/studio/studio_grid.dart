@@ -804,7 +804,7 @@ class _ColumnMenuState extends ConsumerState<_ColumnMenu> {
       builder: (context, _) => DashMenu(
         items: items,
         builder: (context, c) => DashIconButton(
-          icon: 'more-horizontal',
+          icon: 'more-vertical',
           semanticLabel: t('modeling.grid.columnActions'),
           onPressed: c.toggle,
         ),

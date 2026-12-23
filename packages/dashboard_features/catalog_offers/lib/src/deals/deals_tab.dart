@@ -336,11 +336,9 @@ class _DealName extends StatelessWidget {
           ),
         ),
         if (ar != null)
-          MadarClippedText(
+          DashDataText(
             ar,
             maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textDirection: TextDirection.rtl,
             style: DashType.small.copyWith(color: c.textSecondary),
           ),
       ],

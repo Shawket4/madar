@@ -341,7 +341,13 @@ void main() {
 
   testWidgets('MENU-CMB-010 read-only: no Add, no handle, no arrows, no '
       'Edit, no Delete', (tester) async {
-    final h = await pumpCombined(tester, persona: Persona.limited);
+    final h = await pumpCombined(
+      tester,
+      seeded: serverWithCaps(const [
+        'menu.categories.read',
+        'menu.items.read',
+      ], persona: Persona.owner),
+    );
     expect(rowOf(drinks), findsOneWidget);
     expect(find.byKey(P.addKey), findsNothing);
     for (final label in [
@@ -377,8 +383,8 @@ void main() {
       'menu.categories.read',
       'menu.items.read',
       'menu.categories.edit',
-    ]);
-    final h = await pumpCombined(tester, persona: Persona.limited, seeded: s);
+    ], persona: Persona.owner);
+    final h = await pumpCombined(tester, seeded: s);
     await h.tap(inRow(drinks, find.byType(DashIconButton)).last);
     expect(find.text('Edit'), findsOneWidget);
     expect(find.text('Delete'), findsNothing);

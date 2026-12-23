@@ -1,7 +1,6 @@
 // Choices & add-ons: each choice with its add-ons under it, the search by
 // add-on, the switch that saves at once, "New add-on", the order, and the page
 // for somebody who may only look (the web's `choices-page.test.tsx`).
-import 'dart:async';
 
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_catalog_menu/src/area_seed.dart';

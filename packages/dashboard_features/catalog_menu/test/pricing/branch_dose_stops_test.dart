@@ -125,7 +125,7 @@ void main() {
   });
 
   testWidgets('DOSE-BR-004 without menu.items.edit: not theirs to open', (tester) async {
-    final h = await pumpPricing(
+    await pumpPricing(
       tester,
       persona: Persona.manager,
       seeded: sugarPricing(persona: Persona.manager),
