@@ -27,28 +27,42 @@ import 'step_used_on.dart';
 
 /// Opens the editor: [choiceId] null = a new choice. [itemId] = opened from
 /// that drink (its templates, a new choice starts used on it; [isPrivate]
-/// makes it private to it). Resolves with the saved choice, or null.
+/// makes it private to it). [addOption] starts an existing list with a new,
+/// empty add-on; [readOnly] is a look, with nothing to change and no Save.
+/// Resolves with the saved choice, or null.
 Future<ChoiceDraft?> showChoiceEditorDialog(
   BuildContext context, {
   String? choiceId,
   String? itemId,
   bool isPrivate = false,
   DraftStep? startOn,
+  bool addOption = false,
+  bool readOnly = false,
 }) {
   final key = newChoiceEditorKey(
     choiceId: choiceId,
     itemId: itemId,
     isPrivate: isPrivate,
+    addOption: addOption,
   );
   return showDashDialog<ChoiceDraft>(
     context,
     width: ChoiceEditorDialog.width,
-    builder: (_) => ChoiceEditorDialog(editorKey: key, startOn: startOn),
+    builder: (_) => ChoiceEditorDialog(
+      editorKey: key,
+      startOn: startOn,
+      readOnly: readOnly,
+    ),
   );
 }
 
 class ChoiceEditorDialog extends ConsumerStatefulWidget {
-  const ChoiceEditorDialog({required this.editorKey, this.startOn, super.key});
+  const ChoiceEditorDialog({
+    required this.editorKey,
+    this.startOn,
+    this.readOnly = false,
+    super.key,
+  });
 
   /// The wide dialog: rail, step and preview side by side.
   static const double width = 1120;
@@ -58,6 +72,9 @@ class ChoiceEditorDialog extends ConsumerStatefulWidget {
   /// Opens on this step instead of the default (Review for an existing
   /// choice, the first for a new one).
   final DraftStep? startOn;
+
+  /// Seen without the right to edit.
+  final bool readOnly;
 
   @override
   ConsumerState<ChoiceEditorDialog> createState() => _ChoiceEditorDialogState();
@@ -88,7 +105,7 @@ class _ChoiceEditorDialogState extends ConsumerState<ChoiceEditorDialog> {
     }
 
     Future<void> close() async {
-      if (s.dirty) {
+      if (s.dirty && !widget.readOnly) {
         final ok = await showDashConfirm(
           context,
           title: t('choices.actions.discardTitle'),
@@ -114,7 +131,7 @@ class _ChoiceEditorDialogState extends ConsumerState<ChoiceEditorDialog> {
     final i = steps.indexOf(s.step);
     final last = i == steps.length - 1;
     final isNew = s.draft?.isNew ?? true;
-    final showSave = s.ready && (last || !isNew);
+    final showSave = !widget.readOnly && s.ready && (last || !isNew);
 
     Widget content() {
       if (s.loading) {
@@ -126,7 +143,7 @@ class _ChoiceEditorDialogState extends ConsumerState<ChoiceEditorDialog> {
           onRetry: ctl.load,
         );
       }
-      return switch (s.step) {
+      final step = switch (s.step) {
         DraftStep.kind => StepKind(editorKey: key),
         DraftStep.options => StepOptions(editorKey: key),
         DraftStep.amount => StepAmount(editorKey: key),
@@ -135,6 +152,12 @@ class _ChoiceEditorDialogState extends ConsumerState<ChoiceEditorDialog> {
         DraftStep.usedOn => StepUsedOn(editorKey: key),
         DraftStep.review => StepReview(editorKey: key),
       };
+      // Review only leads to the steps.
+      return widget.readOnly && s.step != DraftStep.review
+          ? ExcludeFocus(
+              child: IgnorePointer(child: Opacity(opacity: 0.6, child: step)),
+            )
+          : step;
     }
 
     final rail = _Rail(editorKey: key, steps: steps, horizontal: phone);
@@ -230,7 +253,9 @@ class _ChoiceEditorDialogState extends ConsumerState<ChoiceEditorDialog> {
         actions: [
           DashButton(
             key: const ValueKey('choice-cancel'),
-            label: t('choices.actions.cancel'),
+            label: t(
+              widget.readOnly ? 'common.close' : 'choices.actions.cancel',
+            ),
             variant: DashButtonVariant.outline,
             onPressed: close,
           ),

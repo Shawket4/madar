@@ -1,19 +1,13 @@
-/// The packaging-rule dialog (MENU-PKG-009..016), 672 wide on a wide screen
-/// and a full-screen form on a phone. Web: `RuleDialog` in
-/// `features/menu/recipe/packaging-rules-page.tsx`.
-///
-/// - Every open starts from the rule as listed (a new widget each time).
-/// - Name is required once trimmed. A match left on "Any" (or a blank size
-///   label) is sent as null; the three matches sit side by side from 640
-///   wide and stack below.
-/// - The lines grid has one fixed "Quantity" column; blank cells are no line.
-/// - Save: POST (new) or PATCH (edit) with the whole rule, toast, refresh the
-///   rules (not the catalog: a rule takes effect on "Apply rules").
+/// A packaging rule's form (the web's `RuleDialog`): what it matches (an item,
+/// or a category and a size), what it adds, on or off. The page saves it: it
+/// first says how many sizes change.
 library;
 
 import 'package:dashboard_api/dashboard_api.dart'
     show
+        Category,
         CreatePackagingRuleRequest,
+        MenuItemWithCosts,
         OrgIngredient,
         PackagingRuleLineInput,
         PackagingRuleLineOut,
@@ -29,7 +23,6 @@ import '../shared/grid_model.dart';
 import '../shared/ingredient_options.dart';
 import '../shared/label_grid_editor.dart';
 import '../shared/menu_providers.dart';
-import '../shared/menu_queries.dart';
 import '../shared/menu_text.dart';
 import 'bases_providers.dart';
 import 'bases_widgets.dart';
@@ -40,49 +33,85 @@ const String _any = '';
 /// The single lines column's key (the web's `RULE_COL`).
 const String _ruleCol = 'qty';
 
-/// The menu categories as match options: id, translated name, POS order.
-List<DashOption<String>> ruleCategoryOptions(
-  WidgetRef ref,
-  String? orgId,
-  Translator t,
-) => orgId == null
-    ? const []
-    : [
-        for (final c
-            in ref.watch(menuCategoriesProvider(orgId)).value ?? const [])
-          DashOption<String>(
-            value: c.id,
-            label: translatedName(c.name, c.nameTranslations, t.lang),
-          ),
-      ];
+/// What a rule can match, in the reader's language.
+typedef RuleOptions = ({
+  List<DashOption<String>> items,
+  List<DashOption<String>> categories,
+  List<DashOption<String>> sizes,
+});
 
-/// The first 500 menu items as match options: id, name (not translated, as
-/// the web shows them).
-List<DashOption<String>> ruleItemOptions(WidgetRef ref, String? orgId) =>
-    orgId == null
-    ? const []
-    : [
-        for (final m
-            in ref.watch(packagingItemOptionsProvider(orgId)).value ?? const [])
-          DashOption<String>(value: m.id, label: m.name),
-      ];
+/// Watches what a rule can match. A combo has no recipe of its own, so it is
+/// not an item here; the sizes are the labels the items use.
+RuleOptions watchRuleOptions(WidgetRef ref, String orgId, Translator t) {
+  final items = [
+    for (final m
+        in ref.watch(packagingItemOptionsProvider(orgId)).value ??
+            const <MenuItemWithCosts>[])
+      if (m.kind != 'combo') m,
+  ];
+  return (
+    items: [
+      for (final m in items)
+        DashOption(
+          value: m.id,
+          label: translatedName(m.name, m.nameTranslations, t.lang),
+        ),
+    ],
+    categories: [
+      for (final c
+          in ref.watch(menuCategoriesProvider(orgId)).value ??
+              const <Category>[])
+        DashOption(
+          value: c.id,
+          label: translatedName(c.name, c.nameTranslations, t.lang),
+        ),
+    ],
+    sizes: [
+      for (final l in {
+        for (final m in items)
+          for (final s in m.skuCosts) s.sizeLabel,
+      })
+        DashOption(value: l, label: sizeLabelText(l, t('recipes.oneSize'))),
+    ],
+  );
+}
 
-/// Opens the dialog: a new rule when [rule] is null.
+/// The form's rule, as both writes want it.
+typedef RuleBody = ({
+  CreatePackagingRuleRequest create,
+  PatchPackagingRuleRequest patch,
+});
+
+/// Saves the rule; false = not agreed to, the dialog stays as it is.
+typedef RuleSaver =
+    Future<bool> Function(
+      BuildContext dialog,
+      PackagingRuleOut? rule,
+      RuleBody body,
+    );
+
+/// Opens the form: a new rule when [rule] is null.
 Future<void> showRuleDialog(
   BuildContext context, {
-  required String? orgId,
+  required String orgId,
   required PackagingRuleOut? rule,
-}) => showDashDialog<void>(
+  required RuleSaver onSave,
+}) => DashDialog.show<void>(
   context,
-  width: DashMetrics.dialogWide,
-  builder: (_) => RuleDialog(orgId: orgId, rule: rule),
+  size: DashDialogSize.lg,
+  builder: (_) => RuleDialog(orgId: orgId, rule: rule, onSave: onSave),
 );
 
 class RuleDialog extends ConsumerStatefulWidget {
-  const RuleDialog({required this.orgId, this.rule, super.key});
+  const RuleDialog({
+    required this.orgId,
+    required this.onSave,
+    this.rule,
+    super.key,
+  });
 
-  /// Null when no org is in scope (the pickers and the catalog are empty).
-  final String? orgId;
+  final String orgId;
+  final RuleSaver onSave;
 
   /// Null = a new rule.
   final PackagingRuleOut? rule;
@@ -147,9 +176,10 @@ class _RuleDialogState extends ConsumerState<RuleDialog> {
     final name = _name.trim();
     if (name.isEmpty) return;
     setState(() => _busy = true);
-    final category = _category.isEmpty ? null : _category;
-    final label = _sizeLabel.trim().isEmpty ? null : _sizeLabel.trim();
     final item = _item.isEmpty ? null : _item;
+    // An item is in one category: a rule for an item asks nothing about it.
+    final category = item != null || _category.isEmpty ? null : _category;
+    final label = _sizeLabel.isEmpty ? null : _sizeLabel;
     final nulls = {
       if (category == null) 'match_category_id',
       if (label == null) 'match_size_label',
@@ -163,40 +193,33 @@ class _RuleDialogState extends ConsumerState<RuleDialog> {
           unit: l.unit,
         ),
     ];
-    final api = ref.read(apiProvider).menu;
-    final invalidate = ref.menuInvalidate;
     try {
-      final rule = _rule;
-      if (rule != null) {
-        await api.patchRule(
-          id: rule.id,
-          body: PatchPackagingRuleRequest(
-            name: name,
-            matchCategoryId: category,
-            matchSizeLabel: label,
-            matchItemId: item,
-            isActive: _active,
-            lines: lines,
-            explicitNulls: nulls,
-          ),
-        );
-      } else {
-        await api.createRule(
-          body: CreatePackagingRuleRequest(
-            name: name,
-            matchCategoryId: category,
-            matchSizeLabel: label,
-            matchItemId: item,
-            isActive: _active,
-            lines: lines,
-            explicitNulls: nulls,
-          ),
-        );
-      }
-      invalidate.paths(const [MenuPaths.packagingRules]);
+      final saved = await widget.onSave(context, _rule, (
+        create: CreatePackagingRuleRequest(
+          name: name,
+          matchCategoryId: category,
+          matchSizeLabel: label,
+          matchItemId: item,
+          isActive: _active,
+          lines: lines,
+          explicitNulls: nulls,
+        ),
+        patch: PatchPackagingRuleRequest(
+          name: name,
+          matchCategoryId: category,
+          matchSizeLabel: label,
+          matchItemId: item,
+          isActive: _active,
+          lines: lines,
+          explicitNulls: nulls,
+        ),
+      ));
       if (!mounted) return;
-      DashToast.success(context, t('modeling.packaging.saved'));
-      Navigator.of(context).pop();
+      if (saved) {
+        Navigator.of(context).pop();
+      } else {
+        setState(() => _busy = false);
+      }
     } on Object catch (e) {
       if (!mounted) return;
       setState(() => _busy = false);
@@ -208,7 +231,7 @@ class _RuleDialogState extends ConsumerState<RuleDialog> {
   Widget build(BuildContext context) {
     final t = ref.watch(tProvider);
     final orgId = widget.orgId;
-    if (widget.rule case final opened? when orgId != null) {
+    if (widget.rule case final opened?) {
       final live = ref
           .watch(packagingRulesProvider(orgId))
           .value
@@ -219,94 +242,97 @@ class _RuleDialogState extends ConsumerState<RuleDialog> {
         _seed();
       }
     }
-    final catalog = orgId == null
-        ? const <OrgIngredient>[]
-        : ref.watch(ingredientCatalogProvider(orgId)).value ??
-              const <OrgIngredient>[];
+    final catalog =
+        ref.watch(ingredientCatalogProvider(orgId)).value ??
+        const <OrgIngredient>[];
+    final options = watchRuleOptions(ref, orgId, t);
     final any = DashOption<String>(
       value: _any,
       label: t('modeling.packaging.any'),
     );
 
+    Widget pick(
+      String label,
+      List<DashOption<String>> from,
+      String value,
+      ValueChanged<String> onChanged,
+    ) => DashSelectField<String>(
+      label: label,
+      options: [
+        any,
+        ...from,
+        // A label no item has any more stays pickable on the rule naming it.
+        if (value.isNotEmpty && !from.any((o) => o.value == value))
+          DashOption(value: value, label: value),
+      ],
+      value: value,
+      searchable: true,
+      searchPlaceholder: t('common.search'),
+      emptyText: t('common.noResults'),
+      onChanged: onChanged,
+    );
+
     final matches = [
-      DashSelectField<String>(
-        label: t('modeling.packaging.matchCategory'),
-        options: [any, ...ruleCategoryOptions(ref, orgId, t)],
-        value: _category,
-        searchable: true,
-        searchPlaceholder: t('common.search'),
-        emptyText: t('common.noResults'),
-        onChanged: (v) => _edit(() => _category = v),
+      pick(
+        t('modeling.packaging.matchItem'),
+        options.items,
+        _item,
+        (v) => _edit(() => _item = v),
       ),
-      DashTextField(
-        label: t('modeling.packaging.matchSize'),
-        placeholder: t('modeling.packaging.any'),
-        value: _sizeLabel,
-        onChanged: (v) => _edit(() => _sizeLabel = v),
-        onSubmitted: (_) => _save(),
-      ),
-      DashSelectField<String>(
-        label: t('modeling.packaging.matchItem'),
-        options: [any, ...ruleItemOptions(ref, orgId)],
-        value: _item,
-        searchable: true,
-        searchPlaceholder: t('common.search'),
-        emptyText: t('common.noResults'),
-        onChanged: (v) => _edit(() => _item = v),
+      if (_item.isEmpty)
+        pick(
+          t('modeling.packaging.matchCategory'),
+          options.categories,
+          _category,
+          (v) => _edit(() => _category = v),
+        ),
+      pick(
+        t('modeling.packaging.matchSize'),
+        options.sizes,
+        _sizeLabel,
+        (v) => _edit(() => _sizeLabel = v),
       ),
     ];
 
-    return DashSurface(
+    return DashDialog(
       title: widget.rule == null
           ? t('modeling.packaging.new')
           : t('modeling.packaging.edit'),
       description: t('modeling.packaging.matchHelp'),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: Space.lg,
-        children: [
-          DashTextField(
-            label: t('common.name'),
-            value: _name,
-            errorText: _submitted && _name.trim().isEmpty
-                ? t('common.requiredField')
-                : null,
-            onChanged: (v) => _edit(() => _name = v),
-            onSubmitted: (_) => _save(),
-          ),
-          if (MediaQuery.sizeOf(context).width >= DashBreakpoints.sm)
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: Space.md,
-              children: [for (final m in matches) Expanded(child: m)],
-            )
-          else
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: Space.md,
-              children: matches,
-            ),
-          ModelingSwitch(
-            label: t('common.active'),
-            value: _active,
-            onChanged: (v) => _edit(() => _active = v),
-          ),
-          LabelGridEditor(
-            blocks: _blocks,
-            onChanged: (b) => _edit(() => _blocks = b),
-            catalogById: ingredientsById(catalog),
-            ingredientOptions: ingredientOptions(catalog, t),
-            onSubmit: _save,
-          ),
-        ],
-      ),
-      actions: [
-        DashButton(
-          label: t('common.cancel'),
-          variant: DashButtonVariant.outline,
-          onPressed: () => Navigator.of(context).maybePop(),
+      actions: DashDialogActions(onSave: _save, busy: _busy),
+      children: [
+        DashTextField(
+          label: t('common.name'),
+          value: _name,
+          errorText: _submitted && _name.trim().isEmpty
+              ? t('common.requiredField')
+              : null,
+          onChanged: (v) => _edit(() => _name = v),
         ),
-        DashButton(label: t('common.save'), loading: _busy, onPressed: _save),
+        if (MediaQuery.sizeOf(context).width >= DashBreakpoints.sm)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: Space.md,
+            children: [for (final m in matches) Expanded(child: m)],
+          )
+        else
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: Space.md,
+            children: matches,
+          ),
+        ModelingSwitch(
+          label: t('modeling.packaging.on'),
+          value: _active,
+          onChanged: (v) => _edit(() => _active = v),
+        ),
+        LabelGridEditor(
+          blocks: _blocks,
+          onChanged: (b) => _edit(() => _blocks = b),
+          catalogById: ingredientsById(catalog),
+          ingredientOptions: ingredientOptions(catalog, t),
+          onSubmit: _save,
+        ),
       ],
     );
   }

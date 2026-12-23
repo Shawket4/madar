@@ -1,27 +1,25 @@
-/// The menu catalogue area's pages (`/menu/items`, `/menu/items/:itemId`,
-/// `/menu/combined`, `/menu/groups`, `/menu/pricing`, `/menu/bases`, `/menu/packaging`,
-/// `/menu/import`), module `pos`.
+/// The menu area's pages, module `pos`: `/menu/items` (`?tab=categories`),
+/// `/menu/items/:itemId`, `/menu/groups` (Choices & add-ons), `/menu/pricing`,
+/// `/menu/recipe-setup` (`?tab=packaging`) and `/menu/import`. The old
+/// addresses (`/menu/combined`, `/menu/addons`, `/menu/bases`,
+/// `/menu/packaging`) redirect here (the shell's `legacyRedirects`).
 ///
-/// No page carries capabilities: the web's route files have no guard and no
-/// page of this area renders `<Restricted>` (MENU-AREA-008), so a person who
-/// types the address sees the page and the server refuses what they may not
-/// read or write. The sidebar and the command palette keep the nav's caps
-/// (`menu.items.read`; Pricing `menu.items.edit`) from the generated nav.
+/// No page carries capabilities: a person who types the address sees the page
+/// and the server refuses what they may not read or write. The sidebar and the
+/// command palette keep the nav's caps.
 ///
-/// The studio is its own top-level route, as the web un-nests it
-/// (`items_.$itemId`): the items page is not built under it.
+/// The item editor is its own top-level route: the items page is not built
+/// under it.
 library;
 
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 
-import 'bases/bases_page.dart';
-import 'bases/bases_providers.dart';
-import 'bases/packaging_rules_page.dart';
-import 'combined/combined_page.dart';
-import 'combined/combined_providers.dart' show prefetchCombined;
-import 'groups/groups_page.dart';
+import 'bases/recipe_setup_page.dart';
+import 'choices/choices_page.dart';
+import 'choices/choices_providers.dart' show choicesListProvider;
+import 'items/items_data.dart' show MenuTab, RecipeFilter;
 import 'items/items_page.dart';
 import 'items/items_providers.dart'
     show firstCatalogPage, menuCatalogProvider, prefetchMenuItems;
@@ -32,40 +30,46 @@ import 'shared/menu_providers.dart';
 import 'studio/menu_studio_page.dart';
 import 'studio/studio_providers.dart';
 
-Widget _items(BuildContext context, GoRouterState state) =>
-    MenuItemsPage(recipe: state.uri.queryParameters['recipe']);
+Widget _items(BuildContext context, GoRouterState state) {
+  final q = state.uri.queryParameters;
+  return MenuItemsPage(
+    tab: MenuTab.values.asNameMap()[q['tab']] ?? MenuTab.items,
+    recipe: RecipeFilter.values.asNameMap()[q['recipe']],
+  );
+}
 
 Widget _studio(BuildContext context, GoRouterState state) => MenuStudioPage(
   itemId: state.pathParameters['itemId']!,
   tab: state.uri.queryParameters['tab'],
 );
 
-Widget _combined(BuildContext context, GoRouterState state) =>
-    const CombinedCategoriesPage();
-
-Widget _groups(BuildContext context, GoRouterState state) =>
-    GroupsPage(edit: state.uri.queryParameters['edit']);
+Widget _choices(BuildContext context, GoRouterState state) => ChoicesPage(
+  edit: state.uri.queryParameters['edit'],
+  q: state.uri.queryParameters['q'],
+);
 
 Widget _pricing(BuildContext context, GoRouterState state) =>
     const PricingAvailabilityPage();
 
-Widget _bases(BuildContext context, GoRouterState state) =>
-    const RecipeBasesPage();
-
-Widget _packaging(BuildContext context, GoRouterState state) =>
-    const PackagingRulesPage();
+Widget _recipeSetup(BuildContext context, GoRouterState state) =>
+    RecipeSetupPage(
+      tab:
+          RecipeSetupTab.values.asNameMap()[state.uri.queryParameters['tab']] ??
+          RecipeSetupTab.bases,
+    );
 
 Widget _import(BuildContext context, GoRouterState state) =>
     const MenuImportPage();
 
 const List<DashRoute> catalogMenuRoutes = [
   DashRoute(
-    path: '/menu/items',
+    path: menuItemsPath,
     builder: _items,
-    titleKey: 'nav.menu',
-    titleFallback: 'Menu',
+    titleKey: 'nav.items',
+    titleFallback: 'Items',
     module: OrgModule.pos,
     prefetch: prefetchMenuItems,
+    rememberQuery: ['tab'],
   ),
   DashRoute(
     path: '/menu/items/:itemId',
@@ -75,23 +79,13 @@ const List<DashRoute> catalogMenuRoutes = [
     module: OrgModule.pos,
     prefetch: _prefetchStudio,
   ),
-  // The POS's selling shortcuts. Like the pages around it, it carries no
-  // capability: the server refuses what a person may not read or write.
   DashRoute(
-    path: '/menu/combined',
-    builder: _combined,
-    titleKey: 'menu.combined.title',
-    titleFallback: 'Combined categories',
-    module: OrgModule.pos,
-    prefetch: prefetchCombined,
-  ),
-  DashRoute(
-    path: '/menu/groups',
-    builder: _groups,
+    path: choicesPath,
+    builder: _choices,
     titleKey: 'menu.groups.title',
-    titleFallback: 'Choice groups',
+    titleFallback: 'Choices & add-ons',
     module: OrgModule.pos,
-    prefetch: _prefetchGroups,
+    prefetch: _prefetchChoices,
   ),
   DashRoute(
     path: '/menu/pricing',
@@ -102,20 +96,13 @@ const List<DashRoute> catalogMenuRoutes = [
     prefetch: prefetchPricing,
   ),
   DashRoute(
-    path: '/menu/bases',
-    builder: _bases,
-    titleKey: 'modeling.bases.title',
-    titleFallback: 'Recipe bases',
+    path: recipeSetupPath,
+    builder: _recipeSetup,
+    titleKey: 'modeling.setup.title',
+    titleFallback: 'Recipe setup',
     module: OrgModule.pos,
-    prefetch: _prefetchBases,
-  ),
-  DashRoute(
-    path: '/menu/packaging',
-    builder: _packaging,
-    titleKey: 'modeling.packaging.title',
-    titleFallback: 'Packaging rules',
-    module: OrgModule.pos,
-    prefetch: _prefetchPackaging,
+    prefetch: prefetchRecipeSetup,
+    rememberQuery: ['tab'],
   ),
   // The Foodics import, opened from the Setup page's menu row. Unlike the
   // pages above it gates itself: it only writes.
@@ -161,29 +148,11 @@ void _prefetchStudio(DashPrefetcher warm, Scope s) {
   warm(studioMenuOptionsProvider(org));
 }
 
-/// `/menu/groups`: the list, inactive included (the page's key). Each
-/// group's usage is keyed by an id the list answers, so the page reads it.
-void _prefetchGroups(DashPrefetcher warm, Scope s) {
+/// `/menu/groups`: the list, inactive included (the page's key), and where
+/// each choice is used.
+void _prefetchChoices(DashPrefetcher warm, Scope s) {
   final org = s.orgId;
   if (org == null) return;
   warm(modifierGroupsProvider((orgId: org, includeInactive: true)));
-}
-
-/// `/menu/bases`: the bases and the ingredient catalog they read.
-void _prefetchBases(DashPrefetcher warm, Scope s) {
-  final org = s.orgId;
-  if (org == null) return;
-  warm(recipeBasesProvider(org));
-  warm(ingredientCatalogProvider(org));
-}
-
-/// `/menu/packaging`: the rules, the ingredient catalog, the menu
-/// categories and the first 500 catalog items the rows name.
-void _prefetchPackaging(DashPrefetcher warm, Scope s) {
-  final org = s.orgId;
-  if (org == null) return;
-  warm(packagingRulesProvider(org));
-  warm(ingredientCatalogProvider(org));
-  warm(menuCategoriesProvider(org));
-  warm(packagingItemOptionsProvider(org));
+  warm(choicesListProvider((orgId: org, itemId: null)));
 }

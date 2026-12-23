@@ -23,10 +23,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../shared/category_picture.dart';
-import '../shared/menu_no_org.dart';
 import '../shared/menu_providers.dart';
 import '../shared/menu_queries.dart';
 import '../shared/menu_text.dart';
+import '../shared/sortable.dart';
 import 'combined_dialog.dart';
 import 'combined_providers.dart';
 import 'combined_rule.dart';
@@ -46,11 +46,11 @@ typedef _RowContext = ({
   List<CategoryImageKind> kinds,
 });
 
-class CombinedCategoriesPage extends ConsumerWidget {
-  const CombinedCategoriesPage({super.key});
+class CombinedSection extends ConsumerWidget {
+  const CombinedSection({required this.orgId, super.key});
 
-  /// The page's body, for tests (`data-testid="combined-categories-page"`).
-  static const Key bodyKey = ValueKey('combined-categories-page');
+  final String orgId;
+
   static const Key addKey = ValueKey('combined-add');
   static const Key addEmptyKey = ValueKey('combined-add-empty');
   static const Key loadingKey = ValueKey('combined-loading');
@@ -67,15 +67,7 @@ class CombinedCategoriesPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(tProvider);
-    final orgId = ref.watch(orgIdProvider);
-    final branchId = ref.watch(currentScopeProvider.select((s) => s.branchId));
-    if (orgId == null) {
-      return DashPageScaffold(
-        title: t('menu.combined.title'),
-        width: DashPageWidth.reading,
-        body: const MenuNoOrgState(),
-      );
-    }
+    final branchId = ref.watch(scopeProvider.select((s) => s.branchId));
     final scope = (orgId: orgId, branchId: branchId);
     final combinedQ = ref.watch(combinedCategoriesProvider(orgId));
     final categoriesQ = ref.watch(menuCategoriesProvider(orgId));
@@ -105,6 +97,7 @@ class CombinedCategoriesPage extends ConsumerWidget {
               branchId == null ? 'menu.combined.add' : 'menu.combined.addHere',
             ),
             icon: 'plus',
+            variant: DashButtonVariant.outline,
             size: DashButtonSize.compact,
             onPressed: add,
           )
@@ -241,12 +234,18 @@ class CombinedCategoriesPage extends ConsumerWidget {
       }
     }
 
-    return DashPageScaffold(
-      title: t('menu.combined.title'),
-      subtitle: t('menu.combined.subtitle'),
-      width: DashPageWidth.reading,
-      actions: [if (!loading && failed == null) ?addButton(addKey)],
-      body: KeyedSubtree(key: bodyKey, child: body),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      spacing: Space.lg,
+      children: [
+        DashSectionHeader(
+          title: t('menu.combined.title'),
+          description: t('menu.combined.subtitle'),
+          trailing: !loading && failed == null ? addButton(addKey) : null,
+        ),
+        body,
+      ],
     );
   }
 }
@@ -387,14 +386,14 @@ class _RowBody extends StatelessWidget {
             ),
             if (till == null)
               DashStatusPill(
-                key: CombinedCategoriesPage.notShownKey(id),
+                key: CombinedSection.notShownKey(id),
                 label: t('menu.combined.notShown'),
                 tone: DashTone.warning,
                 small: true,
               ),
             if (showHiddenCount && hiddenAt > 0)
               DashBadge(
-                key: CombinedCategoriesPage.hiddenCountKey(id),
+                key: CombinedSection.hiddenCountKey(id),
                 t('menu.combined.hiddenAt', count: hiddenAt),
                 outline: true,
               ),
@@ -423,7 +422,7 @@ class _RowBody extends StatelessWidget {
             ),
           ),
         Text(
-          key: CombinedCategoriesPage.tillLineKey(id),
+          key: CombinedSection.tillLineKey(id),
           till != null
               ? combinedTillLine(t, till)
               : combined.categoryIds.isEmpty
@@ -434,88 +433,6 @@ class _RowBody extends StatelessWidget {
       ],
     );
   }
-}
-
-/// A row's frame (`rounded-lg border bg-card p-2.5`): [leading], the body,
-/// then [trailing]; on a phone the trailing controls sit under the body
-/// (the web's `flex-wrap`).
-class _RowFrame extends StatelessWidget {
-  const _RowFrame({
-    required this.body,
-    required this.trailing,
-    this.leading = const [],
-  });
-
-  final List<Widget> leading;
-  final Widget body;
-  final Widget trailing;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.madarColors;
-    final phone = DashBreakpoints.isPhone(context);
-    final main = Row(
-      spacing: Space.md,
-      children: [
-        ...leading,
-        Expanded(child: body),
-        if (!phone) trailing,
-      ],
-    );
-    return Container(
-      padding: const EdgeInsets.all(Space.sm + DashMetrics.hair),
-      decoration: BoxDecoration(
-        color: c.card,
-        borderRadius: BorderRadius.circular(Radii.control),
-        border: Border.all(color: c.hairline),
-      ),
-      child: phone
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: Space.xs,
-              children: [
-                main,
-                Align(
-                  alignment: AlignmentDirectional.centerEnd,
-                  child: trailing,
-                ),
-              ],
-            )
-          : main,
-    );
-  }
-}
-
-/// The handle a row is dragged by.
-class CombinedDragHandle extends StatelessWidget {
-  const CombinedDragHandle({
-    required this.index,
-    required this.name,
-    super.key,
-  });
-
-  final int index;
-  final String name;
-
-  @override
-  Widget build(BuildContext context) => ReorderableDragStartListener(
-    index: index,
-    child: Semantics(
-      container: true,
-      button: true,
-      label: context.t('menu.combined.dragToReorder', args: {'name': name}),
-      child: SizedBox.square(
-        dimension: DashMetrics.target,
-        child: Center(
-          child: DashIcon(
-            'grip-vertical',
-            size: IconSize.sm,
-            color: context.madarColors.textMuted,
-          ),
-        ),
-      ),
-    ),
-  );
 }
 
 /// The combined categories of one scope, in the order the till shows them.
@@ -567,12 +484,12 @@ class _ReorderList extends ConsumerWidget {
     final t = ref.read(tProvider);
     final api = ref.read(apiProvider);
     final invalidate = ref.menuInvalidate;
-    final ok = await showDashConfirm(
+    final ok = await dashConfirm(
       context,
       title: t('menu.combined.deleteTitle', args: {'name': row.name(t.lang)}),
-      description: t('menu.combined.deleteConsequence'),
-      confirmLabel: t('common.delete'),
-      destructive: true,
+      text: t('menu.combined.deleteConsequence'),
+      verb: t('common.delete'),
+      danger: true,
     );
     if (!ok) return;
     try {
@@ -602,85 +519,55 @@ class _ReorderList extends ConsumerWidget {
       _commit(context, ref, next);
     }
 
-    return ReorderableListView(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      buildDefaultDragHandles: false,
-      proxyDecorator: (child, _, _) => Material(
-        type: MaterialType.transparency,
-        child: Opacity(opacity: 0.7, child: child),
-      ),
-      onReorderItem: move,
+    return MenuSortableList(
+      onMove: move,
       children: [
         for (final (i, row) in shown.indexed)
-          Padding(
-            key: CombinedCategoriesPage.rowKey(row.combined.id),
-            padding: const EdgeInsets.only(bottom: Space.sm),
-            child: () {
-              final name = row.name(ctx.lang);
-              return _RowFrame(
-                leading: [
-                  if (canEdit) CombinedDragHandle(index: i, name: name),
-                  CombinedPicture(
-                    picture: row.till?.picture,
-                    pickedKey: row.combined.imageCatalogKey,
-                    name: name,
-                    kinds: ctx.kinds,
-                    categories: ctx.categories,
+          () {
+            final name = row.name(ctx.lang);
+            void edit() => showCombinedDialog(
+              context,
+              orgId: scope.orgId,
+              branchId: scope.branchId,
+              combined: row.combined,
+            );
+            return MenuSortableRow(
+              key: CombinedSection.rowKey(row.combined.id),
+              name: name,
+              sortable: canEdit
+                  ? MenuSortable(
+                      index: i,
+                      count: shown.length,
+                      busy: state.busy,
+                      onMove: move,
+                    )
+                  : null,
+              leading: CombinedPicture(
+                picture: row.till?.picture,
+                pickedKey: row.combined.imageCatalogKey,
+                name: name,
+                kinds: ctx.kinds,
+                categories: ctx.categories,
+              ),
+              body: _RowBody(
+                row: row,
+                ctx: ctx,
+                showHiddenCount: scope.branchId == null,
+              ),
+              onOpen: canEdit ? edit : null,
+              acts: [
+                if (canEdit)
+                  DashAct(label: t('common.edit'), icon: 'pencil', run: edit),
+                if (canDelete)
+                  DashAct(
+                    label: t('common.delete'),
+                    icon: 'trash-2',
+                    danger: true,
+                    run: () => _delete(context, ref, row),
                   ),
-                ],
-                body: _RowBody(
-                  row: row,
-                  ctx: ctx,
-                  showHiddenCount: scope.branchId == null,
-                ),
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (canEdit) ...[
-                      DashIconButton(
-                        icon: 'arrow-up',
-                        semanticLabel: t('menu.studio.steps.moveUp'),
-                        onPressed: state.busy || i == 0
-                            ? null
-                            : () => move(i, i - 1),
-                      ),
-                      DashIconButton(
-                        icon: 'arrow-down',
-                        semanticLabel: t('menu.studio.steps.moveDown'),
-                        onPressed: state.busy || i == shown.length - 1
-                            ? null
-                            : () => move(i, i + 1),
-                      ),
-                      DashIconButton(
-                        icon: 'pencil',
-                        semanticLabel: t(
-                          'menu.combined.editNamed',
-                          args: {'name': name},
-                        ),
-                        onPressed: () => showCombinedDialog(
-                          context,
-                          orgId: scope.orgId,
-                          branchId: scope.branchId,
-                          combined: row.combined,
-                        ),
-                      ),
-                    ],
-                    if (canDelete)
-                      DashIconButton(
-                        icon: 'trash-2',
-                        color: context.madarColors.danger,
-                        semanticLabel: t(
-                          'menu.combined.deleteNamed',
-                          args: {'name': name},
-                        ),
-                        onPressed: () => _delete(context, ref, row),
-                      ),
-                  ],
-                ),
-              );
-            }(),
-          ),
+              ],
+            );
+          }(),
       ],
     );
   }
@@ -733,22 +620,22 @@ class _OrganisationAtBranchList extends ConsumerWidget {
       children: [
         for (final row in rows)
           KeyedSubtree(
-            key: CombinedCategoriesPage.rowKey(row.combined.id),
+            key: CombinedSection.rowKey(row.combined.id),
             child: () {
               final id = row.combined.id;
               final name = row.name(ctx.lang);
               // The switch shows where it is going while the request is out.
               final hidden = going?.id == id ? going!.hidden : row.hidden;
-              return _RowFrame(
-                leading: [
-                  CombinedPicture(
-                    picture: row.till?.picture,
-                    pickedKey: row.combined.imageCatalogKey,
-                    name: name,
-                    kinds: ctx.kinds,
-                    categories: ctx.categories,
-                  ),
-                ],
+              return MenuSortableRow(
+                name: name,
+                wrapTrailing: true,
+                leading: CombinedPicture(
+                  picture: row.till?.picture,
+                  pickedKey: row.combined.imageCatalogKey,
+                  name: name,
+                  kinds: ctx.kinds,
+                  categories: ctx.categories,
+                ),
                 body: _RowBody(row: row, ctx: ctx, showHiddenCount: false),
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -761,7 +648,7 @@ class _OrganisationAtBranchList extends ConsumerWidget {
                       ),
                     ),
                     DashSwitch(
-                      key: CombinedCategoriesPage.switchKey(id),
+                      key: CombinedSection.switchKey(id),
                       value: !hidden,
                       enabled: canEdit && !state.busy && going == null,
                       semanticLabel: t(

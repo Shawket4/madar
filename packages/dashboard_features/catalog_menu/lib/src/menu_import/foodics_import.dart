@@ -37,6 +37,75 @@ const List<String> _exports = [
 typedef _Json = Map<String, Object?>;
 
 /// The card: shown only to someone who holds what the server will ask for.
+/// What the person may do with the menu from Foodics: add into an empty menu,
+/// replace any other. Null for someone who doesn't hold what the server asks.
+({bool replace, bool canReplace})? _foodicsMode(
+  Authz a, {
+  required int categories,
+  required int items,
+}) {
+  final add =
+      a.can(Cap.menuCategoriesCreate) &&
+      a.can(Cap.menuItemsCreate) &&
+      a.can(Cap.menuItemsEdit);
+  final remove = a.can(Cap.menuCategoriesDelete) && a.can(Cap.menuItemsDelete);
+  final replace = categories + items > 0;
+  return !add || (replace && !remove)
+      ? null
+      : (replace: replace, canReplace: remove);
+}
+
+Future<void> _openFoodics(
+  BuildContext context,
+  WidgetRef ref, {
+  required String orgId,
+  required bool replace,
+  required bool canReplace,
+}) async {
+  // The Setup page's readiness reads the menu too.
+  final bus = ref.read(realtimeBusProvider);
+  await showDashDialog<void>(
+    context,
+    width: DashMetrics.dialogWide,
+    builder: (_) => FoodicsImportDialog(
+      orgId: orgId,
+      replace: replace,
+      canReplace: canReplace,
+    ),
+  );
+  bus.invalidate(['/orgs/$orgId/readiness']);
+}
+
+/// "Import from Foodics" (or "Replace from Foodics") in a page's ⋮ menu; null
+/// for whoever may not.
+DashAct? foodicsImportAct(
+  BuildContext context,
+  WidgetRef ref, {
+  required String orgId,
+  required int categories,
+  required int items,
+}) {
+  final mode = _foodicsMode(
+    ref.read(authzProvider),
+    categories: categories,
+    items: items,
+  );
+  if (mode == null) return null;
+  return DashAct(
+    label: context.t(
+      mode.replace ? 'menuImport.cardReplaceCta' : 'menuImport.cardCta',
+    ),
+    icon: 'file-spreadsheet',
+    run: () => _openFoodics(
+      context,
+      ref,
+      orgId: orgId,
+      replace: mode.replace,
+      canReplace: mode.canReplace,
+    ),
+  );
+}
+
 class FoodicsImportCard extends ConsumerWidget {
   const FoodicsImportCard({
     required this.orgId,
@@ -55,19 +124,13 @@ class FoodicsImportCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(tProvider);
     final c = context.madarColors;
-    final caps = ref.watch(
-      authzProvider.select(
-        (a) => (
-          add:
-              a.can(Cap.menuCategoriesCreate) &&
-              a.can(Cap.menuItemsCreate) &&
-              a.can(Cap.menuItemsEdit),
-          remove: a.can(Cap.menuCategoriesDelete) && a.can(Cap.menuItemsDelete),
-        ),
-      ),
+    final mode = _foodicsMode(
+      ref.watch(authzProvider),
+      categories: categories,
+      items: items,
     );
-    final replace = categories + items > 0;
-    if (!caps.add || (replace && !caps.remove)) return const SizedBox.shrink();
+    if (mode == null) return const SizedBox.shrink();
+    final replace = mode.replace;
 
     final text = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -83,20 +146,13 @@ class FoodicsImportCard extends ConsumerWidget {
     final button = DashButton(
       label: replace ? t('menuImport.cardReplaceCta') : t('menuImport.cardCta'),
       variant: DashButtonVariant.outline,
-      onPressed: () async {
-        // The Setup page's readiness reads the menu too.
-        final bus = ref.read(realtimeBusProvider);
-        await showDashDialog<void>(
-          context,
-          width: DashMetrics.dialogWide,
-          builder: (_) => FoodicsImportDialog(
-            orgId: orgId,
-            replace: replace,
-            canReplace: caps.remove,
-          ),
-        );
-        bus.invalidate(['/orgs/$orgId/readiness']);
-      },
+      onPressed: () => _openFoodics(
+        context,
+        ref,
+        orgId: orgId,
+        replace: replace,
+        canReplace: mode.canReplace,
+      ),
     );
     return Container(
       padding: const EdgeInsets.all(Space.lg),

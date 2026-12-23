@@ -28,7 +28,7 @@ Future<Category?> showCategoryDialog(
   BuildContext context, {
   required String orgId,
   Category? category,
-}) => showDashDialog<Category>(
+}) => DashDialog.show<Category>(
   context,
   builder: (_) => CategoryDialog(orgId: orgId, category: category),
 );
@@ -133,49 +133,38 @@ class _CategoryDialogState extends ConsumerState<CategoryDialog> {
   @override
   Widget build(BuildContext context) {
     final t = ref.watch(tProvider);
-    return DashSurface(
+    return DashDialog(
       title: widget.category == null
           ? t('menu.newCategory')
           : t('menu.editCategory'),
       description: t('menu.categoryDesc'),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: Space.lg,
-        children: [
-          MenuBilingualField(
-            label: t('common.name'),
-            en: _name,
-            ar: _nameAr,
-            enError: _nameError,
-            onEnChanged: (v) => _edit(() => _name = v),
-            onArChanged: (v) => _edit(() => _nameAr = v),
-            onSubmit: _save,
-          ),
-          DashSwitchField(
-            label: t('common.active'),
-            value: _active,
-            onChanged: (v) => _edit(() => _active = v),
-          ),
-          // The picture: changed at once, not with Save. A new category
-          // gets its automatic one when it is saved.
-          if (widget.category case final category?)
-            CategoryImageField(orgId: widget.orgId, category: category)
-          else
-            Text(
-              t('menu.categoryImage.afterSave'),
-              style: DashType.small.copyWith(
-                color: context.madarColors.textSecondary,
-              ),
-            ),
-        ],
-      ),
-      actions: [
-        DashButton(
-          label: t('common.cancel'),
-          variant: DashButtonVariant.outline,
-          onPressed: () => Navigator.of(context).maybePop(),
+      actions: DashDialogActions(onSave: _save, busy: _busy),
+      children: [
+        MenuBilingualField(
+          label: t('common.name'),
+          en: _name,
+          ar: _nameAr,
+          enError: _nameError,
+          onEnChanged: (v) => _edit(() => _name = v),
+          onArChanged: (v) => _edit(() => _nameAr = v),
+          onSubmit: _save,
         ),
-        DashButton(label: t('common.save'), loading: _busy, onPressed: _save),
+        DashSwitchField(
+          label: t('common.active'),
+          value: _active,
+          onChanged: (v) => _edit(() => _active = v),
+        ),
+        // The picture: changed at once, not with Save. A new category
+        // gets its automatic one when it is saved.
+        if (widget.category case final category?)
+          CategoryImageField(orgId: widget.orgId, category: category)
+        else
+          Text(
+            t('menu.categoryImage.afterSave'),
+            style: DashType.small.copyWith(
+              color: context.madarColors.textSecondary,
+            ),
+          ),
       ],
     );
   }

@@ -116,3 +116,14 @@ final branchDoseStopsProvider = FutureProvider.autoDispose
           .menu
           .listBranchDoseStops(branchId: branchId);
     });
+
+/// `GET /branch-addon-overrides?branch_id` (one branch scoped).
+final branchAddonOverridesProvider = FutureProvider.autoDispose
+    .family<List<BranchAddonOverride>, String>((ref, branchId) {
+      ref.webCache();
+      watchMenuPath(ref, MenuPaths.branchAddonOverrides);
+      return ref
+          .watch(apiProvider)
+          .menu
+          .listBranchAddonOverrides(branchId: branchId);
+    });

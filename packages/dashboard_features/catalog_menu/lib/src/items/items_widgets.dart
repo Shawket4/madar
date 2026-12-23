@@ -1,29 +1,27 @@
-/// The items page's small parts: the tab switch with counts, the price-tax
-/// hint, the card image tile, the cost footers, the branch availability
-/// switches, and the dialogs' bilingual and price boxes.
+/// The items page's small parts: the price-tax hint, an item's picture and
+/// price, the switch for one branch, a category's tile and the price box.
 library;
 
 import 'package:dashboard_api/dashboard_api.dart'
     show
-        AddonCost,
         AssetGroupRef,
         AssetGroupRefReadyGroupRef,
-        BranchAddonOverride,
         BranchMenuOverride,
         Category,
         DashboardApi,
         MenuItemWithCosts,
-        PriceOverrideRequest;
+        PriceOverrideRequest,
+        SkuCost;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
 import '../shared/category_picture.dart';
 import '../shared/menu_queries.dart';
+import '../shared/menu_text.dart';
 import 'items_data.dart';
 
 /// The card image tile's side (`size-11`).
@@ -31,105 +29,6 @@ const double menuTileSize = 44;
 
 /// A category drawing inside that tile (`size-7`).
 const double menuTileArtSize = 28;
-
-// ── tabs ───────────────────────────────────────────────────────────────────
-
-/// One tab of [MenuTabsBar].
-typedef MenuTabSpec = ({MenuTab tab, String label, int count});
-
-/// The page's segmented tabs (the web's `SegmentedControl` in the header's
-/// `below`): each label with its count (mono, quieter). A tab about to be
-/// pressed warms the reads it shows ([onIntent]).
-class MenuTabsBar extends StatelessWidget {
-  const MenuTabsBar({
-    required this.tabs,
-    required this.value,
-    required this.onChanged,
-    this.onIntent,
-    super.key,
-  });
-
-  final List<MenuTabSpec> tabs;
-  final MenuTab value;
-  final ValueChanged<MenuTab> onChanged;
-  final ValueChanged<MenuTab>? onIntent;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.madarColors;
-    final fmt = context.dashFormats;
-    return Align(
-      alignment: AlignmentDirectional.centerStart,
-      child: Container(
-        padding: const EdgeInsets.all(DashMetrics.ring),
-        decoration: BoxDecoration(
-          color: c.muted,
-          borderRadius: BorderRadius.circular(Radii.sm),
-        ),
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (final s in tabs)
-                DashPressable(
-                  key: ValueKey('menu-tab-${s.tab.name}'),
-                  onTap: () => onChanged(s.tab),
-                  onIntent: onIntent == null ? null : () => onIntent!(s.tab),
-                  selected: s.tab == value,
-                  checked: s.tab == value,
-                  isButton: false,
-                  semanticLabel: '${s.label} ${fmt.number(s.count)}',
-                  excludeChildSemantics: true,
-                  pressScale: false,
-                  builder: (context, st) {
-                    final on = s.tab == value;
-                    final fg = on
-                        ? c.textOnAccent
-                        : st.hovered
-                        ? c.textPrimary
-                        : c.textSecondary;
-                    return Container(
-                      height: DashMetrics.target,
-                      padding: const EdgeInsets.symmetric(horizontal: Space.md),
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: on
-                            ? c.accent
-                            : st.hovered
-                            ? c.hover
-                            : null,
-                        borderRadius: BorderRadius.circular(Radii.xs),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        spacing: Space.xs + DashMetrics.hair,
-                        children: [
-                          Text(
-                            s.label,
-                            maxLines: 1,
-                            style: DashType.bodyMedium.copyWith(color: fg),
-                          ),
-                          Text(
-                            dashFigure(fmt.number(s.count)),
-                            // `text-xs` in mono: the small token's size.
-                            style: DashType.mono.copyWith(
-                              fontSize: DashType.small.fontSize,
-                              color: fg.withValues(alpha: 0.7),
-                            ),
-                          ),
-                        ],
-                      ),
-                    );
-                  },
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
 
 // ── price-tax hint ─────────────────────────────────────────────────────────
 
@@ -255,101 +154,64 @@ class CategoryImageTile extends StatelessWidget {
   }
 }
 
-// ── cost footers ───────────────────────────────────────────────────────────
-
-/// The web's `CostMissingLink` target: the retired recipes page, which
-/// redirects to `/menu/items`.
-void openCostFix(BuildContext context, {String? itemId, String? addonId}) {
-  final q = itemId != null ? '?item=$itemId' : '?addon=$addonId';
-  context.go('/menu/recipes$q');
+/// The picture of an item's card: the widest one its asset holds.
+String? menuCardImageUrl(AssetGroupRef? image, String? legacy) {
+  if (image is AssetGroupRefReadyGroupRef) {
+    final v = image.value.variants;
+    final url = (v.full ?? v.tile ?? v.thumb)?.url;
+    if (url != null && url.isNotEmpty) return url;
+  }
+  return legacy == null || legacy.isEmpty ? null : legacy;
 }
 
-/// `ItemCostCell`: one line per size.
-class ItemCostFooter extends StatelessWidget {
-  const ItemCostFooter({required this.item, super.key});
+// ── the price on a card ────────────────────────────────────────────────────
+
+/// The smallest price's size: its food cost is the one a card shows.
+SkuCost? cheapestSku(List<SkuCost> skus) => skus.fold<SkuCost?>(
+  null,
+  (low, s) => low != null && low.price <= s.price ? low : s,
+);
+
+/// An item's one price, or "from" the smallest size's.
+String itemPriceText(Translator t, DashFormat f, MenuItemWithCosts m) {
+  final from = m.skuCosts.length > 1 ? cheapestSku(m.skuCosts) : null;
+  if (from != null && m.skuCosts.any((s) => s.price != from.price)) {
+    return t('menu.priceFrom', args: {'price': f.fmtMoney(from.price)});
+  }
+  return f.fmtMoney(from?.price ?? m.basePrice);
+}
+
+/// [itemPriceText], with every size's price in the hint.
+class ItemPrice extends ConsumerWidget {
+  const ItemPrice({required this.item, super.key});
 
   final MenuItemWithCosts item;
 
   @override
-  Widget build(BuildContext context) => DashItemCostCell(
-    skus: [
-      for (final s in item.skuCosts)
-        DashSkuCost(
-          sizeLabel: s.sizeLabel,
-          cost: s.cost,
-          price: s.price,
-          costMissing: s.costMissing,
-        ),
-    ],
-    onFixMissing: () => openCostFix(context, itemId: item.id),
-  );
-}
-
-/// `AddonCostCell`: "—" without a cost row.
-class AddonCostFooter extends StatelessWidget {
-  const AddonCostFooter({required this.addonId, required this.cost, super.key});
-
-  final String addonId;
-  final AddonCost? cost;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = cost;
-    if (c == null) {
-      return Text(
-        '—',
-        style: DashType.small.copyWith(
-          color: context.madarColors.textSecondary,
-        ),
-      );
-    }
-    return DashAddonCostCell(
-      cost: c.cost,
-      price: c.price,
-      costMissing: c.costMissing,
-      onFixMissing: () => openCostFix(context, addonId: addonId),
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = ref.watch(tProvider);
+    final f = ref.watch(formatProvider);
+    final c = context.madarColors;
+    final text = Text(
+      dashFigure(itemPriceText(t, f, item)),
+      style: DashType.bodyMedium.copyWith(
+        color: item.isActive ? c.textPrimary : c.textSecondary,
+        fontFeatures: const [FontFeature.tabularFigures()],
+      ),
+    );
+    if (item.skuCosts.length < 2) return text;
+    return Tooltip(
+      message: [
+        for (final s in item.skuCosts)
+          '${sizeLabelText(s.sizeLabel, t('recipes.oneSize'))} '
+              '${f.fmtMoney(s.price)}',
+      ].join(' · '),
+      child: text,
     );
   }
 }
 
 // ── branch availability ────────────────────────────────────────────────────
-
-/// "Available at this branch" with its switch (`AvailabilityRow`).
-class _AvailabilityRow extends StatelessWidget {
-  const _AvailabilityRow({
-    required this.checked,
-    required this.busy,
-    required this.onChanged,
-  });
-
-  final bool checked;
-  final bool busy;
-  final ValueChanged<bool> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final label = context.t('menu.overrides.available');
-    return Row(
-      spacing: Space.sm,
-      children: [
-        Expanded(
-          child: Text(
-            label,
-            style: DashType.small.copyWith(
-              color: context.madarColors.textSecondary,
-            ),
-          ),
-        ),
-        DashSwitch(
-          value: checked,
-          semanticLabel: label,
-          enabled: !busy,
-          onChanged: onChanged,
-        ),
-      ],
-    );
-  }
-}
 
 /// The branch scope of an override row.
 PriceOverrideRequest _branchRow(
@@ -389,19 +251,24 @@ mixin _ToggleRun<T extends ConsumerStatefulWidget> on ConsumerState<T> {
   }
 }
 
-/// An item's switch: availability is per size, so a change reads the item's
-/// studio and writes one branch row per size (`BranchMenuItemAvailabilitySwitch`).
+/// "On sale at this branch": the same rows as Pricing & availability's switch.
+/// Availability is per size, so a change reads the item's studio and writes one
+/// branch row per size. Off keeps any branch price; on clears it.
 class ItemBranchSwitch extends ConsumerStatefulWidget {
   const ItemBranchSwitch({
     required this.branchId,
     required this.itemId,
+    required this.itemName,
     required this.row,
+    this.enabled = true,
     super.key,
   });
 
   final String branchId;
   final String itemId;
+  final String itemName;
   final BranchMenuOverride? row;
+  final bool enabled;
 
   @override
   ConsumerState<ItemBranchSwitch> createState() => _ItemBranchSwitchState();
@@ -440,57 +307,13 @@ class _ItemBranchSwitchState extends ConsumerState<ItemBranchSwitch>
   });
 
   @override
-  Widget build(BuildContext context) => _AvailabilityRow(
-    checked: widget.row?.isAvailable ?? true,
-    busy: busy,
-    onChanged: _change,
-  );
-}
-
-/// An add-on's switch: one branch row on its option
-/// (`BranchAddonAvailabilitySwitch`).
-class AddonBranchSwitch extends ConsumerStatefulWidget {
-  const AddonBranchSwitch({
-    required this.branchId,
-    required this.addonId,
-    required this.row,
-    super.key,
-  });
-
-  final String branchId;
-  final String addonId;
-  final BranchAddonOverride? row;
-
-  @override
-  ConsumerState<AddonBranchSwitch> createState() => _AddonBranchSwitchState();
-}
-
-class _AddonBranchSwitchState extends ConsumerState<AddonBranchSwitch>
-    with _ToggleRun {
-  Future<void> _change(bool on) => run((api) async {
-    final price = widget.row?.priceOverride;
-    if (on && price == null) {
-      await api.menu.deletePriceOverride(
-        body: _branchRow(widget.branchId, 'modifier_option', widget.addonId),
-      );
-    } else {
-      await api.menu.putPriceOverride(
-        body: _branchRow(
-          widget.branchId,
-          'modifier_option',
-          widget.addonId,
-          write: true,
-          price: price,
-          available: on ? null : false,
-        ),
-      );
-    }
-  });
-
-  @override
-  Widget build(BuildContext context) => _AvailabilityRow(
-    checked: widget.row?.isAvailable ?? true,
-    busy: busy,
+  Widget build(BuildContext context) => DashSwitch(
+    value: widget.row?.isAvailable ?? true,
+    semanticLabel: context.t(
+      'menu.atBranchNamed',
+      args: {'name': widget.itemName},
+    ),
+    enabled: widget.enabled && !busy,
     onChanged: _change,
   );
 }

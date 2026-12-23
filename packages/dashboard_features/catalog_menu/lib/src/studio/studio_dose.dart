@@ -23,8 +23,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../groups/dose_model.dart';
-import '../groups/dose_stops_level.dart';
+import '../dose/dose_model.dart';
+import '../dose/dose_stops_level.dart';
 import '../shared/menu_queries.dart';
 import '../shared/menu_text.dart';
 

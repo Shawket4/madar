@@ -71,6 +71,7 @@ class MenuSortableRow extends StatelessWidget {
     this.wrapTrailing = false,
     this.acts = const [],
     this.onOpen,
+    this.below,
     super.key,
   });
 
@@ -85,6 +86,9 @@ class MenuSortableRow extends StatelessWidget {
 
   /// A tap on the row itself.
   final VoidCallback? onOpen;
+
+  /// Under the row, across it: what belongs to it. Not part of [onOpen]'s tap.
+  final Widget? below;
 
   @override
   Widget build(BuildContext context) {
@@ -102,7 +106,7 @@ class MenuSortableRow extends StatelessWidget {
     final line = Row(
       spacing: phone ? Space.sm : Space.md,
       children: [
-        if (s != null) _Handle(index: s.index, name: name),
+        if (s != null) MenuDragHandle(index: s.index, name: name),
         ?leading,
         Expanded(child: body),
         if (under == null) ?trailing,
@@ -155,28 +159,54 @@ class MenuSortableRow extends StatelessWidget {
               Align(alignment: AlignmentDirectional.centerEnd, child: under),
             ],
           );
-    final radius = BorderRadius.circular(Radii.control);
-    Widget frame({bool hovered = false}) => Container(
-      padding: const EdgeInsets.all(Space.sm + DashMetrics.hair),
+    const pad = EdgeInsets.all(Space.sm + DashMetrics.hair);
+    final row = onOpen == null
+        ? Padding(padding: pad, child: content)
+        : DashPressable(
+            onTap: onOpen,
+            semanticLabel: name,
+            pressScale: false,
+            builder: (context, st) => Container(
+              padding: pad,
+              decoration: BoxDecoration(
+                color: st.hovered ? c.hover : null,
+                borderRadius: BorderRadius.circular(Radii.control),
+              ),
+              child: content,
+            ),
+          );
+    return Container(
       decoration: BoxDecoration(
-        color: hovered ? c.hover : c.card,
-        borderRadius: radius,
+        color: c.card,
+        borderRadius: BorderRadius.circular(Radii.control),
         border: Border.all(color: c.hairline),
       ),
-      child: content,
-    );
-    if (onOpen == null) return frame();
-    return DashPressable(
-      onTap: onOpen,
-      semanticLabel: name,
-      pressScale: false,
-      builder: (context, st) => frame(hovered: st.hovered),
+      child: below == null
+          ? row
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                row,
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: Space.lg,
+                    vertical: Space.xs,
+                  ),
+                  decoration: BoxDecoration(
+                    border: Border(top: BorderSide(color: c.hairline)),
+                  ),
+                  child: below,
+                ),
+              ],
+            ),
     );
   }
 }
 
-class _Handle extends StatelessWidget {
-  const _Handle({required this.index, required this.name});
+/// The handle a row is dragged by.
+class MenuDragHandle extends StatelessWidget {
+  const MenuDragHandle({required this.index, required this.name, super.key});
 
   final int index;
   final String name;

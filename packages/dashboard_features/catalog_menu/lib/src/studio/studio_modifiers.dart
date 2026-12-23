@@ -17,7 +17,7 @@ import 'package:go_router/go_router.dart';
 
 import '../choices/choice_editor_dialog.dart';
 import '../choices/choice_entry.dart';
-import '../groups/group_usage_dialog.dart' show DoseBadge;
+import '../dose/dose_badge.dart';
 import '../shared/menu_providers.dart';
 import '../shared/menu_queries.dart';
 import '../shared/menu_text.dart';

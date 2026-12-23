@@ -3,7 +3,7 @@
 // bodies and how an amount reads.
 
 import 'package:dashboard_api/dashboard_api.dart' show DoseStop, GroupAmount;
-import 'package:dashboard_catalog_menu/src/groups/dose_model.dart';
+import 'package:dashboard_catalog_menu/src/dose/dose_model.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const _m = DoseMessages(

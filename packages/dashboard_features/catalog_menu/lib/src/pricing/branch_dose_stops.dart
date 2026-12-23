@@ -15,7 +15,7 @@ import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../groups/dose_stops_level.dart';
+import '../dose/dose_stops_level.dart';
 import 'pricing_providers.dart';
 
 class BranchDoseStopsSection extends ConsumerWidget {
