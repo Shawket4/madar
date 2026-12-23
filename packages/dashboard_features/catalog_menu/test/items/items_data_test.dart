@@ -1,6 +1,6 @@
 // The items page's browser-side rules (items_data.dart) as plain functions.
 import 'package:dashboard_api/dashboard_api.dart'
-    show AddonItem, Category, GroupOut;
+    show Category;
 import 'package:dashboard_catalog_menu/src/items/items_data.dart';
 import 'package:flutter_test/flutter_test.dart';
 

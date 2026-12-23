@@ -1,5 +1,5 @@
 // Intent warming on the combo editor: Back warms the list it returns to, the
-// Pricing and combo-settings links warm their pages (`prefetchRoute`), so
+// Pricing link warms its page (`prefetchRoute`), so
 // after the mouse rests the press asks the server nothing more.
 import 'package:dashboard_catalog_offers/dashboard_catalog_offers.dart';
 import 'package:dashboard_catalog_offers/src/combos/combos_tab.dart';
@@ -14,16 +14,13 @@ import 'support.dart';
 
 final _prefetched = <String>[];
 void _pricing(DashPrefetcher _, Scope _) => _prefetched.add('/menu/pricing');
-void _settings(DashPrefetcher _, Scope _) =>
-    _prefetched.add('/settings/combos');
 Widget _blank(BuildContext _, GoRouterState _) => const SizedBox();
 
-/// Stand-ins for the two pages the links open, each with a prefetch.
+/// A stand-in for the page the link opens, with a prefetch.
 const _linked = DashArea(
   key: 'linked',
   routes: [
     DashRoute(path: '/menu/pricing', builder: _blank, prefetch: _pricing),
-    DashRoute(path: '/settings/combos', builder: _blank, prefetch: _settings),
   ],
 );
 
@@ -32,16 +29,11 @@ Finder _link(String label) =>
 
 void main() {
   for (final (kind, target, path) in <(String, Finder Function(), String)>[
-    ('Back', () => labelled('Back'), '/offers?tab=combos'),
+    ('Back', () => labelled('Back to Combos'), '/offers?tab=combos'),
     (
       'the Pricing link',
       () => _link('Branch prices and on/off'),
       '/menu/pricing',
-    ),
-    (
-      'the combo settings link',
-      () => _link('Where combos are sold'),
-      '/settings/combos',
     ),
   ]) {
     testWidgets('intent: resting on $kind warms its page; the press asks '

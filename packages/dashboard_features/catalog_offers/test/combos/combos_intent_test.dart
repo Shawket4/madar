@@ -6,6 +6,7 @@ import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../offers/support.dart' show rowMenu;
 import 'support.dart';
 
 Finder _option(String label) => find.descendant(
@@ -21,7 +22,7 @@ void main() {
         (
           'a row\'s pencil',
           null,
-          () => rowButton('Coffee & Cookie', 'Edit'),
+          () => rowMenu('Coffee & Cookie'),
           '/combos/{id}',
           editor,
         ),

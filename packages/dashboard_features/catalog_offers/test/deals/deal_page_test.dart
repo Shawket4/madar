@@ -1,4 +1,4 @@
-// The deal dialog (OFFR-DEA-024..049; OFFR-ALL-017, 019 as the dialog shows
+// A deal's page (OFFR-DEA-024..049; OFFR-ALL-017, 019 as the page shows
 // them), driven through the real shell on the mock server. One test per
 // inventory row, its id first in the name.
 import 'package:dashboard_api/mock.dart';
@@ -6,15 +6,15 @@ import 'package:dashboard_catalog_offers/src/area_seed.dart';
 import 'package:dashboard_catalog_offers/src/deals/pool_editor.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
-import 'package:design_system/design_system.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../offers/support.dart' show onSaveBar, saveBar;
 import 'support.dart';
 
 const String _new = '/offers/deals/new';
-String _edit(String key) => '$dealsPath?edit=${dealId(key)}';
+String _edit(String key) => '/offers/deals/${dealId(key)}';
 
 /// The text box (or number box) a screen reader calls [label].
 DashTextInput field(WidgetTester tester, String label) => tester.widget(
@@ -56,43 +56,25 @@ Future<void> fillNew(
 
 void main() {
   group('frame', () {
-    testWidgets('OFFR-DEA-024 title "New deal" / "Edit deal", the hint, 672 '
-        'wide on a wide screen', (tester) async {
+    testWidgets('OFFR-DEA-024 a page with its own address: "New deal" or the '
+        'deal, the hint, and back to the list', (tester) async {
       final h = await pumpDeals(tester, path: _new);
       expect(inDialog(find.text('New deal')), findsOneWidget);
       expect(inDialog(find.text(h.t('deals.dialogHint'))), findsOneWidget);
-      // The surface inside its hairline frame.
-      expect(
-        tester.getSize(dialog).width,
-        inInclusiveRange(
-          DashMetrics.dialogWide - Space.xs,
-          DashMetrics.dialogWide,
-        ),
-      );
-      await tapInDialog(h, 'Cancel');
-      await h.go(_edit('pastry-pair'));
-      expect(inDialog(find.text('Edit deal')), findsOneWidget);
+      expect(find.byType(DashDialog), findsNothing);
+      await h.go(dealsPath);
+      await h.tap(inTable(find.text('Any 2 pastries for 150')));
+      expect(h.location.path, _edit('pastry-pair'));
+      expect(inDialog(find.text('Any 2 pastries for 150')), findsWidgets);
+      expect(saveBar, findsNothing);
     });
 
-    testWidgets('OFFR-DEA-024 the dialog scrolls inside when it is taller '
-        'than the window', (tester) async {
-      final h = await pumpDeals(tester, path: _edit('weekend-breakfast'));
-      final scroll = find.descendant(
-        of: dialog,
-        matching: find.byType(Scrollable),
+    testWidgets('a deal that is gone says so', (tester) async {
+      final h = await pumpDeals(
+        tester,
+        path: '/offers/deals/${mockUuid('deal:gone')}',
       );
-      expect(scroll, findsWidgets);
-      expect(
-        tester.getSize(dialog).height,
-        lessThanOrEqualTo(
-          tester.view.physicalSize.height / tester.view.devicePixelRatio,
-        ),
-      );
-      await h.scrollUntilVisible(
-        inDialog(find.text('Deal is on')),
-        scrollable: scroll.first,
-      );
-      expect(inDialog(find.text('Deal is on')), findsOneWidget);
+      expect(inDialog(find.text(h.t('deals.gone'))), findsOneWidget);
     });
 
     testWidgets('OFFR-DEA-025 a new deal opens on the defaults, every time', (
@@ -126,10 +108,9 @@ void main() {
         );
       }
 
-      // What was typed is gone the next time it opens.
+      // Discard empties it again.
       await typeInto(h, 'Name', 'Half-typed');
-      await tapInDialog(h, 'Cancel');
-      await h.tap(inPage(find.text('New deal')).first);
+      await h.tap(onSaveBar('Discard'));
       expect(field(tester, 'Name').value, '');
     });
 
@@ -629,12 +610,11 @@ void main() {
   });
 
   group('save', () {
-    testWidgets('OFFR-DEA-042 footer: Cancel and Create deal; Save on an '
-        'existing deal; busy while saving', (tester) async {
+    testWidgets('OFFR-DEA-042 the bar: Discard and Create deal; Save on '
+        'an existing deal once it changed; busy while saving', (tester) async {
       final s = dealsServer();
       final h = await pumpDeals(tester, path: _new, server: s.server, db: s.db);
-      expect(inDialog(find.text('Cancel')), findsOneWidget);
-      expect(inDialog(find.text('Create deal')), findsOneWidget);
+      expect(onSaveBar('Create deal'), findsOneWidget);
       await fillNew(h);
       final gate = s.server.hold('POST', listRoute);
       await tapInDialog(h, 'Create deal');
@@ -646,35 +626,40 @@ void main() {
       expect(callsTo(h, 'POST', listRoute), hasLength(1));
       await h.expectToast('Deal created');
       await h.go(_edit('pastry-pair'));
-      expect(inDialog(find.text('Save')), findsOneWidget);
-      expect(inDialog(find.text('Create deal')), findsNothing);
+      expect(saveBar, findsNothing);
+      await typeInto(h, 'Name', 'Another name');
+      expect(onSaveBar('Save'), findsOneWidget);
+      expect(onSaveBar('Create deal'), findsNothing);
     });
 
-    testWidgets('OFFR-DEA-043 Save with errors: red lines on the fields, no '
-        'request, no toast', (tester) async {
-      final h = await pumpDeals(tester, path: _new);
-      await typeInto(h, 'How many', '1');
-      await tapInDialog(h, 'Create deal');
-      expect(inDialog(find.text('This field is required.')), findsOneWidget);
-      expect(
-        inDialog(find.text('Use a whole number from 2 to 20.')),
-        findsOneWidget,
-      );
-      expect(
-        inDialog(find.text('Enter a price of 0 or more.')),
-        findsOneWidget,
-      );
-      expect(
-        inPool(find.text('Choose an item or a category.')),
-        findsOneWidget,
-      );
-      expect(callsTo(h, 'POST', listRoute), isEmpty);
-      expect(find.byType(DashToast), findsNothing);
-      expect(dialog, findsOneWidget);
-    });
+    testWidgets(
+      'OFFR-DEA-043 Save with errors: red lines on the fields, a word '
+      'about them, no request',
+      (tester) async {
+        final h = await pumpDeals(tester, path: _new);
+        await typeInto(h, 'How many', '1');
+        await tapInDialog(h, 'Create deal');
+        expect(inDialog(find.text('This field is required.')), findsOneWidget);
+        expect(
+          inDialog(find.text('Use a whole number from 2 to 20.')),
+          findsOneWidget,
+        );
+        expect(
+          inDialog(find.text('Enter a price of 0 or more.')),
+          findsOneWidget,
+        );
+        expect(
+          inPool(find.text('Choose an item or a category.')),
+          findsOneWidget,
+        );
+        expect(callsTo(h, 'POST', listRoute), isEmpty);
+        await h.expectToast(h.t('combos.fixErrors'));
+        expect(dialog, findsOneWidget);
+      },
+    );
 
     testWidgets('OFFR-DEA-044 create: POST the deal (sort = deals listed), '
-        '"Deal created", the list refetches, the dialog closes', (
+        '"Deal created", the list refetches, the page is now that deal\'s', (
       tester,
     ) async {
       final h = await pumpDeals(tester, path: _new);
@@ -708,9 +693,14 @@ void main() {
       expect(callsTo(h, 'PUT', branchRoute), isEmpty);
       expect(callsTo(h, 'DELETE', branchRoute), isEmpty);
       await h.expectToast('Deal created');
-      expect(dialog, findsNothing);
-      expect(h.location.queryParameters.containsKey('edit'), isFalse);
+      final made = h.db!
+          .table(OffersTables.deals)
+          .rows
+          .firstWhere((r) => r['name'] == 'Any 2 bites for 90')['id'];
+      expect(h.location.path, '/offers/deals/$made');
+      expect(saveBar, findsNothing);
       expect(callsTo(h, 'GET', listRoute).length, before + 1);
+      await h.go(dealsPath);
       expect(inTable(find.text('Any 2 bites for 90')), findsOneWidget);
     });
 
@@ -735,6 +725,7 @@ void main() {
       expect(put.path, '/deals/$newId/branches/${SeedIds.maadi}');
       expect(put.body, {'is_active': false});
       await h.expectToast('Deal created');
+      await h.go(dealsPath);
       expect(
         inRow('Any 2 bites for 90', find.text('1 branch exception')),
         findsOneWidget,
@@ -777,7 +768,8 @@ void main() {
         },
       ]);
       await h.expectToast('Changes saved');
-      expect(dialog, findsNothing);
+      expect(saveBar, findsNothing);
+      await h.go(dealsPath);
       expect(
         inRow(
           'Buy 2 coffees, get a free cookie',
@@ -790,6 +782,7 @@ void main() {
     testWidgets('OFFR-DEA-045 nothing changed in the branches: the deal '
         'alone', (tester) async {
       final h = await pumpDeals(tester, path: _edit('juice-trio'));
+      await typeInto(h, 'Name', 'Three juices');
       await tapInDialog(h, 'Save');
       expect(callsTo(h, 'PUT', itemRoute), hasLength(1));
       expect(callsTo(h, 'PUT', branchRoute), isEmpty);
@@ -837,6 +830,7 @@ void main() {
         server: s.server,
         db: s.db,
       );
+      await typeInto(h, 'Name', 'Half price');
       await tapInDialog(h, 'Save');
       await h.expectToast(
         h.t('errors.codes.DEAL_INVALID', args: {'field': 'Percent off'}),
@@ -871,8 +865,8 @@ void main() {
     });
 
     testWidgets('OFFR-DEA-046 (divergence) the deal saved but a branch call '
-        'failed: the list shows it, the dialog becomes "Edit deal" and the '
-        'next Save updates it, never creating a second', (tester) async {
+        'failed: the next Save updates the same deal, never creating a '
+        'second', (tester) async {
       final s = dealsServer();
       final refusal = MockResponse.denied('menu.deals.edit');
       s.server.fail('PUT', branchRoute, refusal);
@@ -885,8 +879,6 @@ void main() {
       expect(dialog, findsOneWidget);
       expect(callsTo(h, 'POST', listRoute), hasLength(1));
       expect(callsTo(h, 'GET', listRoute).length, lists + 1);
-      expect(inTable(find.text('Any 2 bites for 90')), findsOneWidget);
-      expect(inDialog(find.text('Edit deal')), findsOneWidget);
       // What was typed stays (the refetch is what this save wrote).
       expect(
         find.descendant(
@@ -896,12 +888,12 @@ void main() {
         findsOneWidget,
       );
       // The second press: a PUT of the deal just created, then the branch.
-      await tapInDialog(h, 'Save');
+      await tapInDialog(h, 'Create deal');
       expect(callsTo(h, 'POST', listRoute), hasLength(1));
       final created = callsTo(h, 'PUT', itemRoute).single;
       expect(created.path, startsWith('/deals/'));
       expect(callsTo(h, 'PUT', branchRoute).last.status, 204);
-      await h.expectToast('Changes saved');
+      await h.expectToast('Deal created');
       expect(
         h.db!
             .table(OffersTables.deals)
@@ -912,7 +904,7 @@ void main() {
     });
 
     testWidgets('OFFR-DEA-047 read-only: every field disabled, no add or '
-        'remove, no Add a window, "Close" only', (tester) async {
+        'remove, no Add a window, no save bar', (tester) async {
       final h = await pumpDeals(
         tester,
         path: _edit('weekend-breakfast'),
@@ -946,12 +938,7 @@ void main() {
       )) {
         expect(w.enabled, isFalse);
       }
-      expect(inDialog(find.text('Close')), findsOneWidget);
-      expect(inDialog(find.text('Save')), findsNothing);
-      expect(inDialog(find.text('Cancel')), findsNothing);
-      // Enter in a field submits nothing.
-      await tapInDialog(h, 'Close');
-      expect(dialog, findsNothing);
+      expect(saveBar, findsNothing);
       expect(h.server.calls.where((c) => c.method != 'GET'), isEmpty);
     });
 
@@ -1010,6 +997,7 @@ void main() {
         db: s.db,
       );
       expect(inPool(find.text('Choose an item')), findsOneWidget);
+      await typeInto(h, 'Name', 'Any 2 for 150');
       await tapInDialog(h, 'Save');
       expect(bodiesTo(h, 'PUT', itemRoute).single['pool'], [
         {
@@ -1057,18 +1045,6 @@ void main() {
   });
 
   group('area rules in the dialog', () {
-    testWidgets('OFFR-ALL-017 a changed row re-seeds the open dialog', (
-      tester,
-    ) async {
-      final h = await pumpDeals(tester, path: _edit('juice-trio'));
-      await typeInto(h, 'Name', 'Half-typed');
-      h.db!.table(OffersTables.deals).find(dealId('juice-trio'))!['name'] =
-          'Juice trio for 250';
-      h.container.read(realtimeBusProvider).invalidate(const ['/deals']);
-      await h.settle();
-      expect(field(tester, 'Name').value, 'Juice trio for 250');
-    });
-
     testWidgets('OFFR-ALL-017 an unchanged refetch keeps what was typed', (
       tester,
     ) async {
@@ -1089,7 +1065,7 @@ void main() {
       await h.expectToast('Deal created');
     });
 
-    testWidgets('OFFR-ALL-019 closing mid-save lets the save finish: toast, '
+    testWidgets('OFFR-ALL-019 leaving mid-save lets the save finish: toast, '
         'branch calls and the refresh still happen', (tester) async {
       final s = dealsServer();
       final h = await pumpDeals(tester, path: _new, server: s.server, db: s.db);
@@ -1098,8 +1074,7 @@ void main() {
       final gate = s.server.hold('POST', listRoute);
       final lists = callsTo(h, 'GET', listRoute).length;
       await tapInDialog(h, 'Create deal');
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-      await h.settle();
+      await h.go(dealsPath);
       expect(dialog, findsNothing);
       gate.release();
       await h.settle();

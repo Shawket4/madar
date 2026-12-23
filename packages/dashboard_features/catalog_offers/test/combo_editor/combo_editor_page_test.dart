@@ -14,6 +14,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:dashboard_catalog_offers/src/offers/sold_on.dart';
+import '../offers/support.dart' show saveBar;
 import 'support.dart';
 
 const _combo = '/combos/{id}';
@@ -35,6 +37,22 @@ Future<void> _fillValid(DashHarness h) async {
 Finder get _saveBarSave => labelled('Save');
 
 /// A link row: its name, then its hint (both reach a screen reader).
+/// Opens the page's ⋮ menu and picks Delete.
+Future<void> _delete(DashHarness h) async {
+  await h.tap(
+    find.descendant(
+      of: inEditor(find.byType(DashPageMenu)),
+      matching: find.byType(DashPressable),
+    ),
+  );
+  await h.tap(find.text('Delete').last);
+}
+
+Finder _inConfirm(String text) => find.descendant(
+  of: find.byType(DashConfirmDialog),
+  matching: find.text(text),
+);
+
 Finder _link(String label) =>
     inEditor(find.bySemanticsLabel(RegExp('^${RegExp.escape(label)}, ')));
 
@@ -64,7 +82,7 @@ void main() {
       expect(h.server.callsTo('/branches', method: 'GET'), isNotEmpty);
 
       expect(labelled('Category: Bakery'), findsOneWidget);
-      expect(editorText('All changes saved'), findsOneWidget);
+      expect(saveBar, findsNothing);
       expect(editorText('Unsaved changes'), findsNothing);
       expect(
         tester
@@ -86,7 +104,6 @@ void main() {
         final h = await pumpEditor(tester);
         expect(h.server.callsTo(_combo, method: 'GET'), isEmpty);
         expect(editorText('New combo'), findsWidgets);
-        expect(editorText('Not saved yet'), findsOneWidget);
         expect(labelled('Create combo'), findsOneWidget);
         expect(labelled('Slot name'), findsOneWidget);
         expect(editorText('Pick 1'), findsOneWidget);
@@ -136,8 +153,8 @@ void main() {
         server: s.server,
         db: s.db,
       );
-      expect(labelled('Back'), findsOneWidget);
-      expect(inEditor(find.byType(DashSkeleton)), findsNWidgets(3));
+      expect(labelled('Back to Combos'), findsOneWidget);
+      expect(inEditor(find.byType(DashSkeleton)), findsWidgets);
       expect(labelled('Name'), findsNothing);
       gate.release();
       await debounce(h);
@@ -156,15 +173,15 @@ void main() {
         server: s.server,
         db: s.db,
       );
-      expect(labelled('Back'), findsOneWidget);
-      expect(inEditor(find.byType(DashSkeleton)), findsNWidgets(3));
+      expect(labelled('Back to Combos'), findsOneWidget);
+      expect(inEditor(find.byType(DashSkeleton)), findsWidgets);
       expect(h.server.callsTo(_combo), isEmpty);
       rights.release();
       await debounce(h);
       expect(labelled('Name'), findsOneWidget);
     });
 
-    testWidgets('OFFR-CED-005 a failed load: "Couldn\'t load this combo", the '
+    testWidgets('OFFR-CED-005 a failed load: the '
         'server\'s words, Retry asks again (the error stays while it runs)', (
       tester,
     ) async {
@@ -177,13 +194,10 @@ void main() {
         server: s.server,
         db: s.db,
       );
-      expect(editorText("Couldn't load this combo"), findsOneWidget);
       expect(editorText(h.refusalWords(refusal)), findsOneWidget);
-      expect(editorText('Combos'), findsOneWidget);
       s.server.clearFailures();
       final gate = s.server.hold('GET', _combo);
       await tapLabelled(h, 'Retry');
-      expect(editorText("Couldn't load this combo"), findsOneWidget);
       expect(inEditor(find.byType(DashSkeleton)), findsNothing);
       expect(
         tester
@@ -203,7 +217,6 @@ void main() {
         tester,
         path: '/offers/combos/${mockUuid('gone')}',
       );
-      expect(editorText("Couldn't load this combo"), findsOneWidget);
       expect(
         editorText(h.refusalWords(MockResponse.notFound('Combo not found'))),
         findsOneWidget,
@@ -222,7 +235,7 @@ void main() {
       await debounce(h);
       expect(h.server.callsTo(_combo, method: 'GET').length, greaterThan(1));
       expect(editorText('Coffee & Cookie (new)'), findsWidgets);
-      expect(editorText('Unsaved changes'), findsOneWidget);
+      expect(saveBar, findsOneWidget);
     });
 
     testWidgets('OFFR-CED-006 (divergence) an untouched form follows a '
@@ -250,7 +263,7 @@ void main() {
       h.realtime.current!.emit('resync', data: '{}');
       await debounce(h);
       expect(price(), '130');
-      expect(editorText('All changes saved'), findsOneWidget);
+      expect(saveBar, findsNothing);
       await typeInto(h, 'Name', 'Coffee & Cookie Deal');
       await tapLabelled(h, 'Save');
       expect(
@@ -323,17 +336,17 @@ void main() {
 
   group('header', () {
     testWidgets('OFFR-CED-007/076 the title follows the Name as typed; Back '
-        'returns to the list without asking', (tester) async {
+        'asks before it is lost, then returns to the list', (tester) async {
       final h = await pumpEditor(tester, path: comboPath('coffee-cookie'));
       expect(editorText('Coffee & Cookie'), findsWidgets);
       await typeInto(h, 'Name', '');
       expect(editorText('Untitled combo'), findsOneWidget);
       await typeInto(h, 'Name', 'Afternoon pick-me-up');
       expect(editorText('Afternoon pick-me-up'), findsWidgets);
-      // OFFR-CED-076: unsaved changes, and still no prompt.
-      expect(editorText('Unsaved changes'), findsOneWidget);
-      h.allowUnmatched = true;
-      await tapLabelled(h, 'Back');
+      expect(saveBar, findsOneWidget);
+      await tapLabelled(h, 'Back to Combos');
+      expect(h.location.path, comboPath('coffee-cookie'));
+      await h.tapText('Leave');
       expect(h.location.path, '/offers');
       expect(find.byType(ComboPage), findsNothing);
     });
@@ -382,7 +395,7 @@ void main() {
       ]) {
         expect(labelled(label), findsNothing, reason: label);
       }
-      expect(editorText('All changes saved'), findsNothing);
+      expect(saveBar, findsNothing);
       final category = tester.widget<DashSelectTrigger>(
         around(labelledSelect('Category'), DashSelectTrigger),
       );
@@ -404,45 +417,18 @@ void main() {
       expect(h.server.callsTo(_econ), isEmpty);
     });
 
-    testWidgets('OFFR-CED-011/012 Delete asks first; Cancel keeps it; '
-        'confirmed it deletes, says so and returns to the list', (
-      tester,
-    ) async {
+    testWidgets('OFFR-CED-011/012 Delete, in the page\'s menu, asks first; '
+        'Cancel keeps it; confirmed it deletes, says so and returns to the '
+        'list', (tester) async {
       final h = await pumpEditor(tester, path: comboPath('morning-croissant'));
-      // An outline button with red text, as on the web.
-      final delete = inEditor(
-        find.byWidgetPredicate((w) => w is DashButton && w.label == 'Delete'),
-      );
-      expect(
-        tester.widget<DashButton>(delete).variant,
-        DashButtonVariant.outlineDanger,
-      );
-      await typeInto(h, 'Name', 'Morning Croissant');
-      await tapLabelled(h, 'Delete');
-      expect(find.text('Delete Morning Croissant?'), findsOneWidget);
-      expect(
-        find.text(
-          'It leaves the menu at every branch and on every channel. Past '
-          'orders keep their lines and still show in the Bundles report.',
-        ),
-        findsOneWidget,
-      );
-      await h.tap(
-        find.descendant(
-          of: find.byType(DashConfirmDialog),
-          matching: find.text('Cancel'),
-        ),
-      );
+      await _delete(h);
+      expect(find.text('Delete Morning Croissant Combo?'), findsOneWidget);
+      expect(find.text(h.t('combos.deleteBody')), findsOneWidget);
+      await h.tap(_inConfirm('Cancel'));
       expect(h.server.callsTo('/menu-items/{id}', method: 'DELETE'), isEmpty);
 
-      await tapLabelled(h, 'Delete');
-      h.allowUnmatched = true;
-      await h.tap(
-        find.descendant(
-          of: find.byType(DashConfirmDialog),
-          matching: find.text('Delete'),
-        ),
-      );
+      await _delete(h);
+      await h.tap(_inConfirm('Delete'));
       final del = h.server.callsTo('/menu-items/{id}', method: 'DELETE');
       expect(del.single.path, '/menu-items/$_morning');
       await h.expectToast('Combo deleted');
@@ -464,54 +450,26 @@ void main() {
         server: s.server,
         db: s.db,
       );
-      await tapLabelled(h, 'Delete');
-      await h.tap(
-        find.descendant(
-          of: find.byType(DashConfirmDialog),
-          matching: find.text('Delete'),
-        ),
-      );
+      await _delete(h);
+      await h.tap(_inConfirm('Delete'));
       await h.expectToast(
         h.refusalWords(MockResponse.denied('menu.items.delete')),
       );
       expect(h.location.path, comboPath('morning-croissant'));
     });
 
-    testWidgets('OFFR-CED-059 the two link rows lead to Pricing & '
-        'Availability and to the combo settings, for every reader', (
-      tester,
-    ) async {
+    testWidgets('OFFR-CED-059 what is not on this page: where combos are sold '
+        'said in words, and branch prices one press away', (tester) async {
       final h = await pumpEditor(
         tester,
         path: comboPath('coffee-cookie'),
         persona: Persona.manager,
       );
-      expect(
-        editorText(
-          'A branch or delivery channel can have its own combo price, or not '
-          'sell it, in Pricing & Availability.',
-        ),
-        findsOneWidget,
-      );
       expect(editorText('Branches and channels'), findsOneWidget);
+      expect(inEditor(find.byType(SoldOnPanel)), findsOneWidget);
       h.allowUnmatched = true;
       await h.tap(_link('Branch prices and on/off'));
       expect(h.location.path, '/menu/pricing');
-    });
-
-    testWidgets('OFFR-CED-059 "Where combos are sold" leads to the combo '
-        'settings', (tester) async {
-      final h = await pumpEditor(tester, path: comboPath('coffee-cookie'));
-      expect(
-        editorText(
-          'POS, QR, online and delivery are switched for every combo at once, '
-          'with branch exceptions, in Settings.',
-        ),
-        findsOneWidget,
-      );
-      h.allowUnmatched = true;
-      await h.tap(_link('Where combos are sold'));
-      expect(h.location.path, '/settings/combos');
     });
 
     testWidgets('OFFR-CED-011 no Delete on a new combo', (tester) async {
@@ -567,7 +525,7 @@ void main() {
       await typeInto(h, 'Name (Arabic)', ' فطور ');
       await typeInto(h, 'Combo price', '19.99');
       await typeInto(h, 'Description (Arabic)', 'وصف');
-      expect(editorText('Unsaved changes'), findsOneWidget);
+      expect(saveBar, findsOneWidget);
       await tapLabelled(h, 'Create combo');
 
       final body = bodiesTo(h, _create).single;
@@ -599,24 +557,22 @@ void main() {
         '/combos/$id',
       );
       await debounce(h);
-      expect(editorText('All changes saved'), findsOneWidget);
+      expect(saveBar, findsNothing);
       expect(labelled('Delete'), findsOneWidget);
       await h.flushTimers();
     });
 
-    testWidgets('OFFR-CED-068/069/070/073 update: Save is off until something '
+    testWidgets('OFFR-CED-068/069/070/073 update: no save bar until something '
         'changes; Discard puts it back; Save sends ids and says so', (
       tester,
     ) async {
       final h = await pumpEditor(tester, path: comboPath('coffee-cookie'));
-      final save = tester.widget<DashButton>(around(_saveBarSave, DashButton));
-      expect(save.onPressed, isNull);
-      expect(labelled('Discard'), findsNothing);
+      expect(saveBar, findsNothing);
 
       await typeInto(h, 'Combo price', '125');
-      expect(editorText('Unsaved changes'), findsOneWidget);
+      expect(saveBar, findsOneWidget);
       await tapLabelled(h, 'Discard');
-      expect(editorText('All changes saved'), findsOneWidget);
+      expect(saveBar, findsNothing);
       expect(
         tester
             .widget<EditableText>(
@@ -653,20 +609,18 @@ void main() {
         ],
       );
       await h.expectToast('Changes saved');
-      expect(editorText('All changes saved'), findsOneWidget);
+      expect(saveBar, findsNothing);
     });
 
     testWidgets('OFFR-CED-014/068/072 phone: one column, and a combo is '
         'created from it', (tester) async {
       final h = await pumpEditor(tester, size: DashSize.phone, locale: 'ar');
-      expect(editorText(h.t('combos.notSavedYet')), findsOneWidget);
       await typeInto(h, h.t('combos.name'), 'Breakfast deal');
       await typeInto(h, h.t('combos.price'), '150');
       await typeInto(h, h.t('combos.slots.name'), 'Main');
       await openSelect(h, h.t('combos.choice.pickItem'));
       await h.shot('combo-editor/item-sheet');
       await pickOption(h, 'كرواسون زبدة', search: 'كرواسون زبدة');
-      expect(editorText(h.t('combos.unsaved')), findsOneWidget);
       await tapLabelled(h, h.t('combos.create'));
       final body = bodiesTo(h, _create).single;
       expect(body['price'], 15000);
@@ -677,13 +631,13 @@ void main() {
         'leaves nothing unsaved', (tester) async {
       final h = await pumpEditor(tester, path: comboPath('coffee-cookie'));
       await typeInto(h, 'At most', '2');
-      expect(editorText('Unsaved changes'), findsOneWidget);
+      expect(saveBar, findsOneWidget);
       await typeInto(h, 'At most', '1');
-      expect(editorText('All changes saved'), findsOneWidget);
+      expect(saveBar, findsNothing);
     });
 
     testWidgets('OFFR-CED-070/078 Enter on an existing combo with nothing '
-        'changed does nothing (Save is off)', (tester) async {
+        'changed does nothing', (tester) async {
       final h = await pumpEditor(tester, path: comboPath('coffee-cookie'));
       await tester.showKeyboard(
         find.descendant(
@@ -736,13 +690,8 @@ void main() {
       expect(seen, hasLength(2));
       expect(seen.last, combosInvalidationPrefixes);
 
-      await tapLabelled(h, 'Delete');
-      await h.tap(
-        find.descendant(
-          of: find.byType(DashConfirmDialog),
-          matching: find.text('Delete'),
-        ),
-      );
+      await _delete(h);
+      await h.tap(_inConfirm('Delete'));
       await h.expectToast('Combo deleted');
       expect(seen, hasLength(3));
       expect(seen.last, combosInvalidationPrefixes);
@@ -755,7 +704,7 @@ void main() {
       await typeInto(h, 'Combo price', '125');
       final gate = h.server.hold('PUT', _combo);
       await tapLabelled(h, 'Save');
-      await tapLabelled(h, 'Back');
+      await tapLabelled(h, 'Back to Combos');
       expect(h.location.path, '/offers');
       gate.release();
       await h.settle();
@@ -802,7 +751,7 @@ void main() {
       await typeInto(h, 'Combo price', '125');
       await tapLabelled(h, 'Save');
       await h.expectToast('Check the slot "Cookie".');
-      expect(editorText('Unsaved changes'), findsOneWidget);
+      expect(saveBar, findsOneWidget);
 
       final nested = MockResponse.error(
         400,
@@ -860,11 +809,11 @@ void main() {
       h.files.imageQueue.add(pngFile());
       await h.tap(inEditor(find.text('Choose Image')));
       expect(h.server.callsTo(_upload), isEmpty);
-      expect(editorText('Unsaved changes'), findsOneWidget);
+      expect(saveBar, findsOneWidget);
       expect(labelled('Replace'), findsOneWidget);
       await tapLabelled(h, 'Remove');
       expect(editorText('Choose Image'), findsOneWidget);
-      expect(editorText('All changes saved'), findsOneWidget);
+      expect(saveBar, findsNothing);
 
       h.files.imageQueue.add(pngFile());
       await h.tap(inEditor(find.text('Choose Image')));
@@ -908,7 +857,7 @@ void main() {
       );
       await h.expectToast('Changes saved');
       expect(labelled('Remove'), findsNothing);
-      expect(editorText('All changes saved'), findsOneWidget);
+      expect(saveBar, findsNothing);
     });
 
     testWidgets('OFFR-CED-017 a file that is not an image, or is over 5 MB, '

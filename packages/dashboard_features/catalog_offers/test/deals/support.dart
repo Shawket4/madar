@@ -10,8 +10,6 @@ import 'package:dashboard_catalog_offers/dashboard_catalog_offers.dart';
 import 'package:dashboard_catalog_offers/src/area_seed.dart';
 import 'package:dashboard_catalog_offers/src/deals/deal_page.dart';
 import 'package:dashboard_catalog_offers/src/deals/deals_tab.dart';
-import 'package:dashboard_catalog_offers/src/mock/deals_mock.dart';
-import 'package:dashboard_catalog_offers/src/mock/shared_mocks.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';

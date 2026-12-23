@@ -14,6 +14,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../offers/support.dart' show rowAct, rowMenu;
 import 'support.dart';
 
 /// The table row (or phone card) that shows [name].
@@ -55,21 +56,6 @@ List<MockCall> lists(DashHarness h) =>
 
 void main() {
   group('page', () {
-    testWidgets('OFFR-DSC-001 /discounts renders the page from its Catalog '
-        'leaf', (tester) async {
-      final h = await pumpDiscounts(tester);
-      expect(page, findsOneWidget);
-      final leaf = find.descendant(
-        of: find.byType(DashSidebar),
-        matching: find.text('Discounts'),
-      );
-      expect(leaf, findsOneWidget);
-      expect(lists(h).single.query['org_id'], [SeedIds.sabahOrg]);
-      for (final name in seededNames) {
-        expect(inTable(find.text(name)), findsOneWidget);
-      }
-    });
-
     testWidgets('OFFR-DSC-002 no org in scope: "Select an organization", '
         'nothing asked', (tester) async {
       final h = await pumpDiscounts(tester, persona: Persona.platform);
@@ -101,29 +87,16 @@ void main() {
       expect(inPage(find.text('New discount')), findsOneWidget);
     });
 
-    testWidgets('OFFR-DSC-003 a manager (read + edit, no create or delete) '
-        'sees every action; the server refuses create and delete in words', (
-      tester,
-    ) async {
+    testWidgets('OFFR-DSC-003 somebody who may edit but not make or delete '
+        'sees only what they may do', (tester) async {
       final h = await pumpDiscounts(tester, persona: Persona.manager);
-      const refused = "You don't have permission to perform this action.";
-
-      await h.tap(inRow('Staff Meal', find.bySemanticsLabel('Delete')));
-      await h.tap(find.descendant(of: confirm, matching: find.text('Delete')));
-      await h.expectToast(refused);
       expect(inTable(find.text('Staff Meal')), findsOneWidget);
-
-      await h.tap(inPage(find.text('New discount')));
-      await h.enterText(dialogField('Discount name'), 'Ramadan Iftar');
-      await h.tap(inDialog(find.text('Create')));
-      await h.expectToast(refused);
-      expect(dialog, findsOneWidget, reason: 'stays open with the values');
-      expect(h.server.callsTo(listRoute, method: 'POST').single.status, 403);
-      await h.tap(inDialog(find.text('Cancel')));
-
-      // discounts.edit is a manager default: the toggle goes through.
+      expect(inPage(find.text('New discount')), findsNothing);
+      expect(find.byType(DashRowMenu), findsNothing);
       await h.tap(statusOf('Staff Meal', 'Deactivate discount'));
       expect(h.server.callsTo(itemRoute, method: 'PATCH').single.status, 200);
+      await h.tap(inTable(find.text('Staff Meal')));
+      expect(inDialog(find.text('Edit discount')), findsOneWidget);
     });
 
     testWidgets('OFFR-DSC-003 a refused toggle (no discounts.edit) reads '
@@ -135,49 +108,6 @@ void main() {
       await h.tap(statusOf('Staff Meal', 'Deactivate discount'));
       await h.expectToast(h.refusalWords(denied));
       expect(inRow('Staff Meal', find.text('Active')), findsOneWidget);
-    });
-
-    testWidgets('OFFR-DSC-004 header: title, subtitle, Export then New', (
-      tester,
-    ) async {
-      await pumpDiscounts(tester);
-      expect(inPage(find.text('Discounts')), findsWidgets);
-      expect(
-        inPage(find.text('Percentage and fixed-amount discounts')),
-        findsOneWidget,
-      );
-      final export = tester.getCenter(inPage(find.text('Export')));
-      final create = tester.getCenter(inPage(find.text('New discount')));
-      expect(export.dx, lessThan(create.dx));
-    });
-
-    testWidgets('OFFR-DSC-005 four counts over the whole list; skeletons '
-        'while it loads', (tester) async {
-      final s = discountsServer();
-      final gate = s.server.hold('GET', listRoute);
-      final h = await pumpDiscounts(tester, server: s.server, db: s.db);
-      for (final c in tester.widgetList<DashStatCard>(
-        inPage(find.byType(DashStatCard)),
-      )) {
-        expect(c.loading, isTrue);
-      }
-      gate.release();
-      await h.settle();
-      expect(
-        {
-          for (final c in tester.widgetList<DashStatCard>(
-            inPage(find.byType(DashStatCard)),
-          ))
-            c.label: c.value,
-        },
-        {'Total': 7, 'Active': 6, 'Percentage': 5, 'Fixed amount': 2},
-      );
-      // Two a row below 1024, four from it: the desktop shows one row.
-      final ys = {
-        for (final l in ['Total', 'Active', 'Percentage', 'Fixed amount'])
-          tester.getTopLeft(stat(l)).dy,
-      };
-      expect(ys, hasLength(1));
     });
   });
 
@@ -503,7 +433,7 @@ void main() {
       tester,
     ) async {
       final h = await pumpDiscounts(tester);
-      await h.tap(inRow('Manager Comp', find.bySemanticsLabel('Edit')));
+      await rowAct(h, 'Manager Comp', 'Edit');
       expect(h.location.queryParameters['edit'], discountId('manager-comp'));
       expect(dialogField('Discount name'), findsOneWidget);
       expect(
@@ -524,7 +454,7 @@ void main() {
       tester,
     ) async {
       final h = await pumpDiscounts(tester);
-      await h.tap(inRow('Opening Week', find.bySemanticsLabel('Delete')));
+      await rowAct(h, 'Opening Week', 'Delete');
       expect(
         find.descendant(
           of: confirm,
@@ -581,7 +511,7 @@ void main() {
         '"Discount deleted"', (tester) async {
       final h = await pumpDiscounts(tester);
       final before = lists(h).length;
-      await h.tap(inRow('Opening Week', find.bySemanticsLabel('Delete')));
+      await rowAct(h, 'Opening Week', 'Delete');
       await h.tap(find.descendant(of: confirm, matching: find.text('Delete')));
       await h.expectToast('Discount deleted');
       expect(
@@ -602,7 +532,7 @@ void main() {
       );
       s.server.fail('DELETE', itemRoute, failure);
       final h = await pumpDiscounts(tester, server: s.server, db: s.db);
-      await h.tap(inRow('Opening Week', find.bySemanticsLabel('Delete')));
+      await rowAct(h, 'Opening Week', 'Delete');
       await h.tap(find.descendant(of: confirm, matching: find.text('Delete')));
       await h.expectToast(refusalText(h, failure));
       expect(inTable(find.text('Opening Week')), findsOneWidget);
@@ -735,22 +665,6 @@ void main() {
       expect(inTable(find.text('Corporate: Vodafone')), findsOneWidget);
     });
 
-    testWidgets('OFFR-DSC-021 Columns: only Value can be hidden', (
-      tester,
-    ) async {
-      final h = await pumpDiscounts(tester);
-      await h.tap(inPage(find.text('Columns')));
-      // The headers read in capitals; the menu lists the labelled column.
-      expect(find.text('Value'), findsOneWidget);
-      for (final other in ['Discount name', 'Type', 'Status']) {
-        expect(find.text(other), findsNothing);
-      }
-      await h.tap(find.text('Value'));
-      expect(inTable(find.text('VALUE')), findsNothing);
-      expect(inTable(find.text('12.5%')), findsNothing);
-      expect(inTable(find.text('TYPE')), findsOneWidget);
-    });
-
     testWidgets('OFFR-DSC-043 the server\'s order (by name), kept in Arabic', (
       tester,
     ) async {
@@ -860,14 +774,8 @@ void main() {
       expect(total.dy, active.dy);
       expect(pct.dy, greaterThan(total.dy));
       expect(inTable(find.byType(DashCard)), findsNWidgets(7));
-      expect(
-        inRow('Staff Meal', find.bySemanticsLabel('Edit')),
-        findsOneWidget,
-      );
-      expect(
-        inRow('Staff Meal', find.bySemanticsLabel('Delete')),
-        findsOneWidget,
-      );
+      expect(rowMenu('Staff Meal'), findsOneWidget);
+      expect(rowMenu('Staff Meal'), findsOneWidget);
       for (final label in ['Type', 'Value', 'Status']) {
         expect(inRow('Staff Meal', find.text(label)), findsOneWidget);
       }

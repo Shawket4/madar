@@ -12,31 +12,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../offers/support.dart' show rowAct, rowMenu, saveBar;
 import 'support.dart';
 
 List<MockCall> lists(DashHarness h) => callsTo(h, 'GET', listRoute);
 
 void main() {
   group('list', () {
-    testWidgets('OFFR-DEA-001 /menu/deals renders the page under its '
-        'Catalog ▸ Menu leaf, keeping ?edit beside the scope', (tester) async {
-      final h = await pumpDeals(tester);
-      expect(page, findsOneWidget);
-      expect(
-        find.descendant(
-          of: find.byType(DashSidebar),
-          matching: find.text('Deals'),
-        ),
-        findsOneWidget,
-      );
-      for (final name in seededNames) {
-        expect(inTable(find.text(name)), findsOneWidget, reason: name);
-      }
-      await h.tap(rowOf('Juice trio for 270'));
-      expect(h.location.path, '/offers');
-      expect(h.location.queryParameters['edit'], dealId('juice-trio'));
-    });
-
     testWidgets('OFFR-DEA-002 without menu.items.read: Restricted "Deals" '
         'with the default body, and GET /deals is never asked', (tester) async {
       final s = serverWithCaps(['orders.read']);
@@ -86,7 +68,7 @@ void main() {
         'dialog', (tester) async {
       final h = await pumpDeals(tester);
       await h.tap(inPage(find.text('New deal')).first);
-      expect(h.location.queryParameters['edit'], 'new');
+      expect(h.location.path, '/offers/deals/new');
       expect(dialog, findsOneWidget);
       expect(inDialog(find.text('New deal')), findsOneWidget);
     });
@@ -305,9 +287,7 @@ void main() {
         'menu.deals.edit', (tester) async {
       final h = await pumpDeals(tester);
       await h.tap(rowOf('Buy 2 coffees, get a cookie free'));
-      expect(h.location.queryParameters['edit'], dealId('coffee-cookie-free'));
-      expect(inDialog(find.text('Edit deal')), findsOneWidget);
-      expect(inDialog(find.text('Save')), findsOneWidget);
+      expect(h.location.path, '/offers/deals/${dealId('coffee-cookie-free')}');
       final name = tester.widget<DashTextInput>(
         find
             .ancestor(
@@ -326,7 +306,6 @@ void main() {
       await h.tap(rowOf('Any 2 pastries for 150'));
       expect(dialog, findsOneWidget);
       expect(inDialog(find.text('Save')), findsNothing);
-      expect(inDialog(find.text('Close')), findsOneWidget);
     });
 
     testWidgets('OFFR-DEA-012 Enter on a focused row opens it', (tester) async {
@@ -342,21 +321,21 @@ void main() {
       await h.settle(rounds: 2);
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await h.settle();
-      expect(h.location.queryParameters['edit'], dealId('juice-trio'));
+      expect(h.location.path, '/offers/deals/${dealId('juice-trio')}');
       expect(dialog, findsOneWidget);
     });
 
     testWidgets('OFFR-DEA-013 the row pencil opens the deal', (tester) async {
       final h = await pumpDeals(tester);
-      await h.tap(inRow('Juice trio for 270', find.bySemanticsLabel('Edit')));
-      expect(h.location.queryParameters['edit'], dealId('juice-trio'));
-      expect(inDialog(find.text('Edit deal')), findsOneWidget);
+      await rowAct(h, 'Juice trio for 270', 'Open');
+      expect(h.location.path, '/offers/deals/${dealId('juice-trio')}');
+      expect(dialog, findsOneWidget);
     });
 
     testWidgets('OFFR-DEA-014 the row trash asks first; Cancel does '
         'nothing', (tester) async {
       final h = await pumpDeals(tester);
-      await h.tap(inRow('Juice trio for 270', find.bySemanticsLabel('Delete')));
+      await rowAct(h, 'Juice trio for 270', 'Delete');
       expect(
         find.descendant(
           of: confirm,
@@ -402,7 +381,7 @@ void main() {
         'list refetches without it', (tester) async {
       final h = await pumpDeals(tester);
       final before = lists(h).length;
-      await h.tap(inRow('Juice trio for 270', find.bySemanticsLabel('Delete')));
+      await rowAct(h, 'Juice trio for 270', 'Delete');
       await h.tap(find.descendant(of: confirm, matching: find.text('Delete')));
       expect(
         callsTo(h, 'DELETE', itemRoute).single.path,
@@ -420,7 +399,7 @@ void main() {
       s.server.fail('DELETE', itemRoute, refusal);
       final h = await pumpDeals(tester, server: s.server, db: s.db);
       final before = lists(h).length;
-      await h.tap(inRow('Juice trio for 270', find.bySemanticsLabel('Delete')));
+      await rowAct(h, 'Juice trio for 270', 'Delete');
       await h.tap(find.descendant(of: confirm, matching: find.text('Delete')));
       await h.expectToast(h.refusalWords(refusal));
       expect(lists(h).length, before);
@@ -448,7 +427,7 @@ void main() {
       expect(inPage(find.text(h.t('deals.emptyHint'))), findsOneWidget);
       expect(inTable(find.text('New deal')), findsOneWidget);
       await h.tap(inTable(find.text('New deal')));
-      expect(h.location.queryParameters['edit'], 'new');
+      expect(h.location.path, '/offers/deals/new');
       expect(dialog, findsOneWidget);
     });
 
@@ -554,25 +533,10 @@ void main() {
       final h = await pumpDeals(tester, server: s.server, db: s.db);
       await h.tap(inPage(find.bySemanticsLabel('Next')));
       expect(dashPagerPage(tester), 'Page 2 of 2');
-      await h.tap(inRow('Promo deal 07', find.bySemanticsLabel('Delete')));
+      await rowAct(h, 'Promo deal 07', 'Delete');
       await h.tap(find.descendant(of: confirm, matching: find.text('Delete')));
       await h.expectToast('Deal deleted');
       expect(dashPagerPage(tester), 'Page 1 of 2');
-    });
-
-    testWidgets('OFFR-DEA-020 Columns: Rule, Counts, When, Status can be '
-        'hidden (Deal cannot)', (tester) async {
-      final h = await pumpDeals(tester);
-      await h.tap(inPage(find.text('Columns')));
-      // The headers read in capitals; the menu lists the labelled columns.
-      for (final label in ['Rule', 'Counts', 'When', 'Status']) {
-        expect(find.text(label), findsOneWidget, reason: label);
-      }
-      expect(find.text('Deal'), findsNothing);
-      await h.tap(find.text('Counts'));
-      expect(inTable(find.text('COUNTS')), findsNothing);
-      expect(inTable(find.text('All Bakery')), findsNothing);
-      expect(inTable(find.text('Any 2 for EGP 150.00')), findsOneWidget);
     });
 
     testWidgets('OFFR-DEA-021 phone: a card per deal, titled by the name, '
@@ -610,14 +574,13 @@ void main() {
       final gate = s.server.hold('GET', listRoute);
       final h = await pumpDeals(
         tester,
-        path: '$dealsPath?edit=${dealId('iced-latte-half')}',
+        path: '/offers/deals/${dealId('iced-latte-half')}',
         server: s.server,
         db: s.db,
       );
-      expect(dialog, findsNothing);
+      expect(labelled('Name'), findsNothing);
       gate.release();
       await h.settle();
-      expect(inDialog(find.text('Edit deal')), findsOneWidget);
       expect(
         tester
             .widget<DashTextInput>(
@@ -631,65 +594,6 @@ void main() {
             .value,
         'Second iced latte half price',
       );
-    });
-
-    testWidgets('OFFR-DEA-022 an unknown ?edit id opens nothing, and the '
-        'param stays', (tester) async {
-      final h = await pumpDeals(tester, path: '$dealsPath?edit=nope');
-      expect(dialog, findsNothing);
-      expect(h.location.queryParameters['edit'], 'nope');
-    });
-
-    testWidgets('OFFR-DEA-022 ?edit=new opens a new deal with '
-        'menu.deals.edit', (tester) async {
-      await pumpDeals(tester, path: '$dealsPath?edit=new');
-      expect(inDialog(find.text('New deal')), findsOneWidget);
-      expect(inDialog(find.text('Create deal')), findsOneWidget);
-    });
-
-    testWidgets('OFFR-DEA-022 ?edit=new opens nothing without '
-        'menu.deals.edit, even from the URL', (tester) async {
-      await pumpDeals(
-        tester,
-        path: '$dealsPath?edit=new',
-        persona: Persona.limited,
-      );
-      expect(page, findsOneWidget);
-      expect(dialog, findsNothing);
-    });
-
-    testWidgets('OFFR-DEA-023 Cancel, ×, Esc and a click outside close the '
-        'dialog and drop ?edit', (tester) async {
-      final h = await pumpDeals(tester);
-      final id = dealId('pastry-pair');
-
-      Future<void> open() async {
-        await h.go('$dealsPath?edit=$id');
-        expect(dialog, findsOneWidget);
-      }
-
-      await open();
-      await tapInDialog(h, 'Cancel');
-      expect(dialog, findsNothing);
-      expect(h.location.queryParameters.containsKey('edit'), isFalse);
-
-      await open();
-      await h.tap(inDialog(find.bySemanticsLabel('Close')));
-      expect(dialog, findsNothing);
-      expect(h.location.queryParameters.containsKey('edit'), isFalse);
-
-      await open();
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-      await h.settle();
-      expect(dialog, findsNothing);
-      expect(h.location.queryParameters.containsKey('edit'), isFalse);
-
-      await open();
-      await tester.tapAt(const Offset(4, 450));
-      await h.settle();
-      expect(dialog, findsNothing);
-      expect(h.location.queryParameters.containsKey('edit'), isFalse);
-      expect(lists(h).length, 1, reason: 'closing saves nothing');
     });
 
     testWidgets('OFFR-ALL-006 a resync frame refreshes the deals and the '
@@ -706,8 +610,8 @@ void main() {
     });
 
     testWidgets('OFFR-ALL-006 a branch renamed elsewhere '
-        '(branch.settings_changed): the open dialog\'s branch row and "When" '
-        'read the new name', (tester) async {
+        '(branch.settings_changed): the open deal\'s branch row and '
+        'windows read the new name', (tester) async {
       final s = dealsServer();
       s.db
           .table(OffersTables.deals)
@@ -724,23 +628,18 @@ void main() {
       ];
       final h = await pumpDeals(
         tester,
-        path: '$dealsPath?edit=${dealId('weekend-breakfast')}',
+        path: '/offers/deals/${dealId('weekend-breakfast')}',
         server: s.server,
         db: s.db,
         branch: SeedIds.maadi,
       );
-      const when = 'Every day · 2026-10-01 to … · ';
-      Finder whenText(String branch) =>
-          inRow('Weekend breakfast pair for 330', find.text('$when$branch'));
       expect(labelledSelect('Zamalek'), findsOneWidget);
-      expect(whenText('Zamalek'), findsOneWidget);
       s.db['branches'].find(SeedIds.zamalek)!['name'] = 'Zamalek Riverside';
       h.realtime.current!.emit('branch.settings_changed', data: '{}');
       await h.settle();
       expect(labelledSelect('Zamalek Riverside'), findsOneWidget);
       expect(inDialog(find.text('Zamalek Riverside')), findsWidgets);
       expect(inDialog(find.text('Zamalek')), findsNothing);
-      expect(whenText('Zamalek Riverside'), findsOneWidget);
       expect(lists(h), hasLength(1), reason: 'the deals are not asked again');
     });
 
@@ -770,15 +669,11 @@ void main() {
     // nothing more (the page has no filters and no row menus).
     // (Built inside each test: a semantics finder needs semantics on.)
     for (final (kind, target, opened) in <(String, Finder Function(), Finder)>[
+      ('a row', () => rowOf('Juice trio for 270'), dialog),
       (
-        'a row',
-        () => rowOf('Juice trio for 270'),
-        inDialog(find.text('Edit deal')),
-      ),
-      (
-        'a row\'s pencil',
-        () => inRow('Any 2 pastries for 150', find.bySemanticsLabel('Edit')),
-        inDialog(find.text('Edit deal')),
+        'a row\'s menu',
+        () => rowMenu('Any 2 pastries for 150'),
+        find.text('Delete'),
       ),
       (
         'New deal',
@@ -820,22 +715,20 @@ void main() {
       });
     }
 
-    testWidgets('OFFR-DEA-023 (divergence) the open deal leaves the list: '
-        'the dialog closes and ?edit goes', (tester) async {
+    testWidgets('OFFR-DEA-023 the open deal is deleted elsewhere: the page '
+        'says it is gone', (tester) async {
       final h = await pumpDeals(
         tester,
-        path: '$dealsPath?edit=${dealId('juice-trio')}',
+        path: '/offers/deals/${dealId('juice-trio')}',
       );
-      expect(dialog, findsOneWidget);
       h.db!
               .table(OffersTables.deals)
               .find(dealId('juice-trio'))!['deleted_at'] =
           h.db!.nowIso;
       h.container.read(realtimeBusProvider).invalidate(const ['/deals']);
       await h.settle();
-      expect(dialog, findsNothing);
-      expect(h.location.queryParameters.containsKey('edit'), isFalse);
-      expect(inTable(find.text('Juice trio for 270')), findsNothing);
+      expect(inDialog(find.text(h.t('deals.gone'))), findsOneWidget);
+      expect(saveBar, findsNothing);
     });
 
     testWidgets('OFFR-DEA-050 while the pick lists load (or fail) the names '

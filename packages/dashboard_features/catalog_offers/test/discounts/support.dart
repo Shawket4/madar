@@ -9,7 +9,6 @@ import 'package:dashboard_catalog_offers/src/area_seed.dart';
 import 'package:dashboard_catalog_offers/src/discounts/discount_dialog.dart';
 import 'package:dashboard_catalog_offers/src/discounts/discounts_data.dart';
 import 'package:dashboard_catalog_offers/src/discounts/discounts_tab.dart';
-import 'package:dashboard_catalog_offers/src/mock/discounts_mock.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';

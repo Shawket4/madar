@@ -15,6 +15,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../offers/support.dart' show rowAct;
 import 'support.dart';
 
 const _all = [
@@ -31,7 +32,7 @@ Finder sideText(String text) =>
     find.descendant(of: find.byType(DashSidebar), matching: find.text(text));
 
 Future<void> confirmDelete(DashHarness h, String name) async {
-  await h.tap(rowButton(name, 'Delete'));
+  await rowAct(h, name, 'Delete');
   await h.tap(
     find.descendant(
       of: find.byType(DashConfirmDialog),
@@ -348,7 +349,7 @@ void main() {
       expect(shownNames(tester), _all);
       expect(callsTo(h, combosApi), hasLength(asked));
       // The trash opens its confirm, not the combo.
-      await h.tap(rowButton('Coffee & Cookie', 'Delete'));
+      await rowAct(h, 'Coffee & Cookie', 'Delete');
       expect(h.location.path, '/offers');
       await h.tapText('Cancel');
       expect(h.location.path, '/offers');
@@ -409,7 +410,7 @@ void main() {
     testWidgets('OFFR-ALL-014 the confirm: a red warning disc, Cancel and '
         'the red confirm', (tester) async {
       final h = await pumpCombos(tester);
-      await h.tap(rowButton('Iced Afternoon', 'Delete'));
+      await rowAct(h, 'Iced Afternoon', 'Delete');
       final dialog = find.byType(DashConfirmDialog);
       expect(
         find.descendant(
@@ -493,7 +494,7 @@ void main() {
 
 /// [confirmDelete] with the Arabic words.
 Future<void> confirmDeleteAr(DashHarness h, String name) async {
-  await h.tap(rowButton(name, 'حذف'));
+  await rowAct(h, name, 'حذف');
   await h.tap(
     find.descendant(
       of: find.byType(DashConfirmDialog),

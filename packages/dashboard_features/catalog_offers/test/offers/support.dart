@@ -4,7 +4,6 @@ import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_catalog_offers/dashboard_catalog_offers.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 typedef Seeded = ({MockServer server, MockDb db});
@@ -67,3 +66,23 @@ Finder button(String label) =>
 Finder box(String label) => find.byWidgetPredicate(
   (w) => w is DashTextInput && w.semanticLabel == label,
 );
+
+/// Opens the ⋮ menu of the row called [name] and picks [act].
+Future<void> rowAct(DashHarness h, String name, String act) async {
+  await h.tap(rowMenu(name));
+  await h.tap(find.text(act).last);
+}
+
+/// The ⋮ of the row called [name].
+Finder rowMenu(String name) => find.descendant(
+  of: find.byWidgetPredicate((w) => w is DashRowMenu && w.name == name),
+  matching: find.byType(DashIconButton),
+);
+
+/// The page's save bar, there only while it shows.
+Finder get saveBar =>
+    find.byWidgetPredicate((w) => w.runtimeType.toString() == '_Bar');
+
+/// [text] on the save bar.
+Finder onSaveBar(String text) =>
+    find.descendant(of: saveBar, matching: find.text(text));

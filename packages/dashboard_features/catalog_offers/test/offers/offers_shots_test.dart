@@ -15,7 +15,7 @@ void main() {
     'discount-new': '/offers?tab=discounts&edit=new',
     'staff': '/offers?tab=staff-drinks',
     'combo': '/offers/combos/${OffersSeed.comboId('morning-croissant')}',
-    'deal': '/offers/deals/${OffersSeed.dealId('coffees-get-cookie')}',
+    'deal': '/offers/deals/${OffersSeed.dealId('pastry-pair')}',
     'deal-new': '/offers/deals/new',
   };
   for (final (size, locale) in [
