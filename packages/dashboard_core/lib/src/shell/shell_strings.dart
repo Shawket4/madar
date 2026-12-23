@@ -16,9 +16,6 @@ import 'package:flutter/services.dart';
 /// The shell supplement: keys the web's tables do not have.
 const Map<String, Map<String, String>> shellSupplement = {
   'en': {
-    // The web's sidebar passes `{{count}} more` inline.
-    'nav.showMoreCount_one': '{{count}} more',
-    'nav.showMoreCount_other': '{{count}} more',
     // The phone's bottom bar.
     'shell.home': 'Home',
     'shell.navigation': 'Navigation',
@@ -43,12 +40,6 @@ const Map<String, Map<String, String>> shellSupplement = {
     'shell.saveFoundSaved': 'It was saved.',
   },
   'ar': {
-    'nav.showMoreCount_zero': 'لا مزيد',
-    'nav.showMoreCount_one': 'عنصر آخر',
-    'nav.showMoreCount_two': 'عنصران آخران',
-    'nav.showMoreCount_few': '{{count}} عناصر أخرى',
-    'nav.showMoreCount_many': '{{count}} عنصرًا آخر',
-    'nav.showMoreCount_other': '{{count}} عنصر آخر',
     'shell.home': 'الرئيسية',
     'shell.navigation': 'التنقل',
     'shell.pendingTitle': 'هذه الصفحة في الطريق',

@@ -145,13 +145,16 @@ final shellPathProvider = NotifierProvider<ShellPathNotifier, String>(
   ShellPathNotifier.new,
 );
 
-/// Whether a warehouse may be the scope: on Inventory pages alone.
+/// Whether a warehouse may be the scope: on Inventory and Factory pages alone.
 final warehouseScopeProvider = Provider<bool>(
   (ref) => ref.watch(shellPathProvider.select(_onInventory)),
 );
 
 bool _onInventory(String path) =>
-    path == '/inventory' || path.startsWith('/inventory/');
+    path == '/inventory' ||
+    path.startsWith('/inventory/') ||
+    path == '/factory' ||
+    path.startsWith('/factory/');
 
 /// The active ones, as the branch picker lists them: warehouses only on
 /// Inventory pages (`scope-bar.tsx`), selling branches everywhere else.
@@ -187,6 +190,17 @@ final orgsProvider = FutureProvider<List<Org>>((ref) async {
     return c != 0 ? c : a.name.compareTo(b.name);
   });
 }, retry: (_, _) => null);
+
+/// The branch of someone who works at one and isn't the owner: every page is
+/// about it, so it is the scope, with no picker to show it (the web's `only`).
+/// Null for everyone else, and until their rights and branches are known.
+final onlyBranchProvider = Provider<String?>((ref) {
+  final (ready, every) = ref.watch(
+    authzProvider.select((a) => (a.ready, a.platform || a.owner)),
+  );
+  final open = ref.watch(activeBranchesProvider);
+  return ready && !every && open?.length == 1 ? open!.first.id : null;
+});
 
 // ── Branch + period ───────────────────────────────────────────────────────
 
@@ -246,7 +260,17 @@ class ScopeNotifier extends Notifier<ScopeState> {
         _prefs.setJson(ScopePrefKeys.branch, {'org': orgId, 'branch': null}),
       );
     }
-    ref.listen(activeBranchesProvider, (_, next) => _heal(next));
+    ref
+      ..listen(activeBranchesProvider, (_, next) => _heal(next))
+      ..listen(onlyBranchProvider, (_, only) {
+        if (only != null && state.branchId != only) unawaited(_set(only));
+      });
+    if (ref.read(onlyBranchProvider) case final only? when branchId != only) {
+      branchId = only;
+      unawaited(
+        _prefs.setJson(ScopePrefKeys.branch, {'org': orgId, 'branch': only}),
+      );
+    }
     final preset = ScopePreset.fromWire(_prefs.getString(ScopePrefKeys.preset));
     _syncHeaders(orgId, branchId);
     return ScopeState(
