@@ -8,8 +8,11 @@ import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_overview/dashboard_overview.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-const _welcome = 'Welcome back, Nour El-Sayed';
 const _comparison = '/reports/orgs/{orgId}/comparison';
+
+/// Home's branch comparison names each branch: read from the server or saved,
+/// never part of the frame (the scope is all branches).
+final Finder _branchRow = find.text('Zamalek');
 
 final Finder _banner = find.textContaining("You're offline. Showing data");
 
@@ -45,7 +48,7 @@ void main() {
   testWidgets('offline after online: saved answers under the banner; back '
       'online it goes and the page reads again', (tester) async {
     final h = await launch(tester);
-    expect(find.text(_welcome), findsOneWidget);
+    expect(_branchRow, findsWidgets);
     expect(_banner, findsNothing);
 
     s.server.offline = true;
@@ -54,7 +57,7 @@ void main() {
     await h.settle();
     await refresh;
     expect(_banner, findsOneWidget);
-    expect(find.text(_welcome), findsOneWidget);
+    expect(_branchRow, findsWidgets);
     expect(find.text('Retry'), findsNothing);
 
     // The network is back; the next answer from the server clears the
@@ -85,7 +88,7 @@ void main() {
         ),
         findsOneWidget,
       );
-      if (locale == 'en') expect(find.text(_welcome), findsOneWidget);
+      if (locale == 'en') expect(_branchRow, findsWidgets);
       expect(
         find.text(locale == 'en' ? 'Retry' : 'إعادة المحاولة'),
         findsNothing,
@@ -114,6 +117,6 @@ void main() {
     s.server.offline = true;
     await launch(tester);
     expect(_banner, findsNothing);
-    expect(find.text(_welcome), findsNothing);
+    expect(_branchRow, findsNothing);
   });
 }
