@@ -28,7 +28,7 @@ import 'provision.dart' show parsePercentInput, percentError;
 
 /// Opens the editor for [org]; resolves when it closes.
 Future<void> showOrgDialog(BuildContext context, {required Org org}) =>
-    showDashDialog<void>(context, builder: (_) => OrgDialog(org: org));
+    DashDialog.show<void>(context, builder: (_) => OrgDialog(org: org));
 
 class OrgDialog extends ConsumerStatefulWidget {
   const OrgDialog({required this.org, super.key});

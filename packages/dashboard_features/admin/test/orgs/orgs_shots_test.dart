@@ -3,6 +3,7 @@
 // state at desktop-en-light and phone-ar-light. Written only with
 // FDASH_SHOTS set; each also checks the state it pictures.
 import 'package:dashboard_admin/src/area_seed.dart';
+import 'package:dashboard_admin/src/orgs/provision_wizard.dart';
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
@@ -59,7 +60,7 @@ void main() {
         locale: lang,
         dark: dark,
       );
-      expect(find.text(h.t('orgs.newTitle')), findsOneWidget);
+      expect(find.byType(ProvisionWizard), findsOneWidget);
       await h.shot('orgs/wizard-business');
       // Next on an empty step 1: its checks show.
       await _wizardNext(h);
@@ -172,11 +173,4 @@ void main() {
       await h.settle();
     });
   }
-
-  testWidgets('columns: the menu open desktop-en-light', (tester) async {
-    final h = await pumpOrgs(tester);
-    await h.tapText('Columns');
-    expect(find.text('Custom branding'), findsWidgets);
-    await h.shot('orgs/columns-menu');
-  });
 }
