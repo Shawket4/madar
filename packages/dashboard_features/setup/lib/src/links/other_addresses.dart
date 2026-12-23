@@ -1,6 +1,7 @@
-/// "Your web address" (`features/settings/shop-address-card.tsx`,
-/// SET-BRD-011..014): the shop's own customer addresses, on the branding
-/// tier only, each with Copy (a check for two seconds) and Open.
+/// "Your other pages" (web `links/admin/shop-addresses.tsx`): every page the
+/// shop has under its own address besides the links page, whose own is above
+/// it, each with Copy (a check for two seconds) and Open. On the branding tier
+/// only: off it there is no address to print, so nothing shows.
 library;
 
 import 'dart:async';
@@ -13,34 +14,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'brand_data.dart';
+import '../brand_appearance/brand_data.dart';
 
-class ShopAddressCard extends ConsumerStatefulWidget {
-  const ShopAddressCard({
-    required this.slug,
-    required this.customBranding,
-    this.root,
-    super.key,
-  });
+class OtherAddresses extends ConsumerStatefulWidget {
+  const OtherAddresses({required this.orgId, super.key});
 
-  final String? slug;
-  final bool customBranding;
-
-  /// The public root domain; default: derived from the app's API address.
-  final String? root;
+  final String orgId;
 
   /// How long a copied address shows its check.
   static const Duration copiedFor = Duration(seconds: 2);
 
-  /// Whether the card shows at all.
-  static bool shows(String? slug, bool customBranding, String? root) =>
-      customBranding && shopAddresses(slug, root).isNotEmpty;
-
   @override
-  ConsumerState<ShopAddressCard> createState() => _ShopAddressCardState();
+  ConsumerState<OtherAddresses> createState() => _OtherAddressesState();
 }
 
-class _ShopAddressCardState extends ConsumerState<ShopAddressCard> {
+class _OtherAddressesState extends ConsumerState<OtherAddresses> {
   String? _copied;
   Timer? _reset;
 
@@ -61,7 +49,7 @@ class _ShopAddressCardState extends ConsumerState<ShopAddressCard> {
     if (!mounted) return;
     setState(() => _copied = url);
     _reset?.cancel();
-    _reset = Timer(ShopAddressCard.copiedFor, () {
+    _reset = Timer(OtherAddresses.copiedFor, () {
       if (mounted) setState(() => _copied = null);
     });
   }
@@ -70,62 +58,39 @@ class _ShopAddressCardState extends ConsumerState<ShopAddressCard> {
   Widget build(BuildContext context) {
     final t = ref.watch(tProvider);
     final c = context.madarColors;
-    final root = widget.root ?? publicRootDomain(brandApiBase);
-    final addresses = shopAddresses(widget.slug, root);
-    if (!widget.customBranding || addresses.isEmpty) {
+    final org = ref.watch(orgBrandProvider(widget.orgId)).value;
+    final addresses = [
+      for (final a in shopAddresses(org?.slug, publicRootDomain(brandApiBase)))
+        if (a.key != 'links') a,
+    ];
+    if (org?.customBranding != true || addresses.isEmpty) {
       return const SizedBox.shrink();
     }
-    return DashCard(
-      key: const ValueKey('brand-address'),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: Space.lg,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: Space.sm + DashMetrics.hair,
-            children: [
-              Padding(
-                padding: const EdgeInsets.only(top: DashMetrics.hair),
-                child: DashIcon('globe', size: IconSize.sm, color: c.textMuted),
-              ),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: Space.xs,
-                  children: [
-                    Semantics(
-                      header: true,
-                      child: Text(
-                        t('settings.address.title'),
-                        style: DashType.sectionTitle.copyWith(
-                          color: c.textPrimary,
-                        ),
-                      ),
-                    ),
-                    Text(
-                      t('settings.address.hint'),
-                      style: DashType.body.copyWith(color: c.textSecondary),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+    return Column(
+      key: const ValueKey('links-other-addresses'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: Space.sm,
+      children: [
+        Semantics(
+          header: true,
+          child: Text(
+            t('settings.address.others'),
+            style: DashType.bodyStrong.copyWith(color: c.textPrimary),
           ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: Space.sm,
-            children: [for (final a in addresses) _row(t, c, a)],
-          ),
-        ],
-      ),
+        ),
+        Text(
+          t('settings.address.hint'),
+          style: DashType.small.copyWith(color: c.textSecondary),
+        ),
+        for (final a in addresses) _row(t, c, a),
+      ],
     );
   }
 
   Widget _row(Translator t, MadarColors c, ShopAddress a) {
     final copied = _copied == a.url;
     return Container(
-      key: ValueKey('brand-address-${a.key}'),
+      key: ValueKey('address-${a.key}'),
       padding: const EdgeInsets.all(Space.md),
       decoration: BoxDecoration(
         color: c.muted.withValues(alpha: 0.4),
@@ -163,14 +128,14 @@ class _ShopAddressCardState extends ConsumerState<ShopAddressCard> {
             ),
           ),
           DashIconButton(
-            key: ValueKey('brand-copy-${a.key}'),
+            key: ValueKey('address-copy-${a.key}'),
             icon: copied ? 'check' : 'copy',
             semanticLabel: t('common.copy'),
             color: copied ? DashTone.success.foreground(c) : null,
             onPressed: () => _copy(a.url),
           ),
           DashIconButton(
-            key: ValueKey('brand-open-${a.key}'),
+            key: ValueKey('address-open-${a.key}'),
             icon: 'external-link',
             semanticLabel: t('common.open'),
             onPressed: () => ref.read(linkOpenerProvider)(Uri.parse(a.url)),

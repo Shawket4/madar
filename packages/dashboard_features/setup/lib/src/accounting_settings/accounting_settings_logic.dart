@@ -1,24 +1,9 @@
-/// Settings > Accounting as plain functions: the role families of the
-/// mapping, which accounts a row may pick, the rows a Save sends, the
-/// unposted reasons in words, and what the Books card changes. No widgets
-/// and no generated models: subtypes and roles travel as wire strings.
+/// Settings › Accounting › Account mapping as plain functions (web
+/// `features/accounting/settings/mapping-lib.ts`): which role sits in which
+/// group, how a row's reference reads, which accounts a row accepts, and the
+/// rows a Save sends. No widgets and no generated models: subtypes and roles
+/// travel as wire strings.
 library;
-
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-
-/// A form's state as a hand-written notifier (no `setState`).
-class SettingsCell<T> extends Notifier<T> {
-  SettingsCell(this._init);
-
-  final T Function() _init;
-
-  @override
-  T build() => _init();
-
-  void set(T value) => state = value;
-
-  void update(T Function(T current) change) => state = change(state);
-}
 
 /// The words function the logic needs: `t(key, args: ...)` and `exists`.
 typedef Words = String Function(String key, {Map<String, Object?>? args});
@@ -29,20 +14,7 @@ typedef Words = String Function(String key, {Map<String, Object?>? args});
 /// that is in none of them (a newer server) goes to `other`.
 const List<({String key, List<String> roles})> mappingFamilies = [
   (
-    key: 'cash',
-    roles: [
-      'tender',
-      'till_cash',
-      'safe_cash',
-      'pay_method',
-      'payout',
-      'pay_in',
-      'employee_advances',
-      'cash_over_short',
-    ],
-  ),
-  (
-    key: 'sales',
+    key: 'salesTax',
     roles: [
       'sales',
       'service_charge',
@@ -53,6 +25,8 @@ const List<({String key, List<String> roles})> mappingFamilies = [
       'tips_payable',
     ],
   ),
+  (key: 'payments', roles: ['tender']),
+  (key: 'cash', roles: ['till_cash', 'safe_cash', 'cash_over_short']),
   (
     key: 'stock',
     roles: [
@@ -64,13 +38,16 @@ const List<({String key, List<String> roles})> mappingFamilies = [
       'stock_count_diff',
       'stock_valuation_diff',
       'transfer_differences',
-      'ppv',
       'production_variance',
       'production_overhead',
     ],
   ),
-  (key: 'purchasing', roles: ['vat_input', 'grni', 'ap', 'expense']),
-  (key: 'equity', roles: ['opening_balance', 'retained_earnings', 'rounding']),
+  (
+    key: 'suppliers',
+    roles: ['ap', 'grni', 'ppv', 'vat_input', 'pay_method', 'expense'],
+  ),
+  (key: 'payouts', roles: ['payout', 'pay_in', 'employee_advances']),
+  (key: 'other', roles: ['opening_balance', 'retained_earnings', 'rounding']),
 ];
 
 /// The family key of [role] (`other` when none lists it).
@@ -99,10 +76,7 @@ List<({String family, List<T> rows})> groupMappingRows<T>(
     return 1 << 20;
   }
 
-  final order = [
-    ...mappingFamilies.map((f) => f.key).where(by.containsKey),
-    if (by.containsKey('other')) 'other',
-  ];
+  final order = [...mappingFamilies.map((f) => f.key).where(by.containsKey)];
   return [
     for (final k in order)
       (
@@ -129,7 +103,8 @@ List<T> _stableByRole<T>(
 /// The key of one mapping row in the edits map and in jumps.
 String mappingKey(String role, String ref) => '$role|$ref';
 
-/// The accounts a row may pick: active ones whose subtype is in [allowed];
+/// The accounts a row may pick: active ones whose subtype is in [allowed]
+/// (none listed = any);
 /// the account already chosen ([keepId]) stays in the list even when it is
 /// archived or no longer allowed, so the screen never lies about it.
 List<T> allowedAccounts<T>(
@@ -143,7 +118,9 @@ List<T> allowedAccounts<T>(
   final ok = allowed.toSet();
   return [
     for (final a in accounts)
-      if (idOf(a) == keepId || (activeOf(a) && ok.contains(subtypeOf(a)))) a,
+      if (idOf(a) == keepId ||
+          (activeOf(a) && (ok.isEmpty || ok.contains(subtypeOf(a)))))
+        a,
   ];
 }
 
@@ -175,7 +152,8 @@ List<({String role, String ref, String? accountId})> changedMappings<T>(
 
 /// A row's reference as words: the payout types and supplier payment
 /// methods have words of their own; a branch or a payment method comes
-/// labelled by the server; the whole-org row (`ref == ''`) has none.
+/// labelled by the server; the whole-org row (`ref == ''`) says what it
+/// covers.
 String refDisplay({
   required String role,
   required String ref,
@@ -183,7 +161,15 @@ String refDisplay({
   required bool Function(String key) exists,
   required Words t,
 }) {
-  if (ref.isEmpty) return '';
+  if (ref.isEmpty) {
+    return t(switch (role) {
+      'till_cash' ||
+      'safe_cash' ||
+      'inventory' => 'accounting.common.allBranches',
+      'expense' => 'accounting.mapping.noCategory',
+      _ => 'accounting.mapping.refDefault',
+    });
+  }
   if (role == 'payout' && exists('tills.payoutType.$ref')) {
     return t('tills.payoutType.$ref');
   }
@@ -193,131 +179,3 @@ String refDisplay({
   if (refLabel.isNotEmpty && exists(refLabel)) return t(refLabel);
   return refLabel.isNotEmpty ? refLabel : ref;
 }
-
-// ── Not posted ───────────────────────────────────────────────────────────
-
-/// A not-posted reason in words, and the mapping row it points at (when it
-/// names one).
-typedef UnpostedWords = ({String text, String? targetKey});
-
-/// [code] is the server's `reason_code`, [vars] its `reason_vars`.
-/// `ACC_MAPPING_MISSING` names the unmapped role and ref and points at that
-/// mapping row; [refLabelOf] turns a ref into its words (a branch's name).
-UnpostedWords unpostedReason(
-  String code,
-  Map<String, Object?> vars, {
-  required Words t,
-  required bool Function(String key) exists,
-  String Function(String role, String ref)? refLabelOf,
-}) {
-  final role = vars['role'] is String ? vars['role']! as String : null;
-  final ref = vars['ref'] is String ? vars['ref']! as String : '';
-  final target = role == null ? null : mappingKey(role, ref);
-  String what() {
-    if (role == null) return '';
-    final r = refLabelOf?.call(role, ref) ?? ref;
-    final roleWord = t('accounting.roles.$role');
-    return r.isEmpty ? roleWord : '$roleWord · $r';
-  }
-
-  switch (code) {
-    case 'ACC_MAPPING_MISSING':
-      return (
-        text: role == null
-            ? t('errors.codes.ACC_MAPPING_MISSING')
-            : t('accounting.unposted.mappingMissing', args: {'what': what()}),
-        targetKey: target,
-      );
-    case 'ACC_ACCOUNT_ARCHIVED':
-      return (
-        text: role == null
-            ? t('errors.codes.ACC_ACCOUNT_ARCHIVED')
-            : t('accounting.unposted.accountArchived', args: {'what': what()}),
-        targetKey: target,
-      );
-    default:
-      return (
-        text: exists('errors.codes.$code')
-            ? t('errors.codes.$code', args: vars)
-            : t('accounting.unposted.unknown'),
-        targetKey: null,
-      );
-  }
-}
-
-// ── Books ───────────────────────────────────────────────────────────────
-
-/// What the person changed on the Books card; null = leave as it is.
-class BooksEdits {
-  const BooksEdits({
-    this.start,
-    this.lock,
-    this.lockCleared = false,
-    this.fiscalMonth,
-    this.busy = false,
-  });
-
-  /// `YYYY-MM-DD`.
-  final String? start;
-  final String? lock;
-  final bool lockCleared;
-  final int? fiscalMonth;
-  final bool busy;
-
-  BooksEdits copyWith({
-    String? start,
-    String? lock,
-    bool? lockCleared,
-    int? fiscalMonth,
-    bool? busy,
-  }) => BooksEdits(
-    start: start ?? this.start,
-    lock: lock ?? this.lock,
-    lockCleared: lockCleared ?? this.lockCleared,
-    fiscalMonth: fiscalMonth ?? this.fiscalMonth,
-    busy: busy ?? this.busy,
-  );
-
-  /// The lock date picked (so no longer cleared).
-  BooksEdits withLock(String ymd) =>
-      BooksEdits(start: start, lock: ymd, fiscalMonth: fiscalMonth, busy: busy);
-
-  /// The lock date cleared (send `null`).
-  BooksEdits withLockCleared() => BooksEdits(
-    start: start,
-    lockCleared: true,
-    fiscalMonth: fiscalMonth,
-    busy: busy,
-  );
-}
-
-/// The three parts of a change, each only when it differs from the server.
-typedef BooksChange = ({
-  String? start,
-  String? lock,
-  bool clearLock,
-  int? fiscalMonth,
-});
-
-BooksChange booksChange(
-  BooksEdits e, {
-  required String? serverStart,
-  required String? serverLock,
-  required int serverFiscalMonth,
-}) => (
-  start: e.start != null && e.start != serverStart ? e.start : null,
-  lock: !e.lockCleared && e.lock != null && e.lock != serverLock
-      ? e.lock
-      : null,
-  clearLock: e.lockCleared && serverLock != null,
-  fiscalMonth: e.fiscalMonth != null && e.fiscalMonth != serverFiscalMonth
-      ? e.fiscalMonth
-      : null,
-);
-
-bool hasBooksChange(BooksChange c) =>
-    c.start != null || c.lock != null || c.clearLock || c.fiscalMonth != null;
-
-/// The start date picked and in the right shape (the first save).
-bool validYmd(String? s) =>
-    s != null && RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(s);

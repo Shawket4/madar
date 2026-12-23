@@ -30,9 +30,9 @@ import 'booking_settings/booking_settings_page.dart';
 import 'brand_appearance/appearance_page.dart';
 import 'brand_appearance/brand_page.dart';
 import 'brand_appearance/settings_shell.dart';
+import 'accounting_settings/accounting_settings_data.dart'
+    show prefetchAccountingSettings;
 import 'accounting_settings/accounting_settings_page.dart';
-import 'purchasing_settings/purchasing_settings_page.dart';
-import 'purchasing_settings/purchasing_settings_prefetch.dart';
 import 'delivery/delivery_data.dart';
 import 'delivery/delivery_settings_page.dart';
 import 'delivery/delivery_zones_page.dart';
@@ -49,9 +49,12 @@ import 'loyalty/loyalty_page.dart';
 import 'loyalty/tap_data.dart' show tapSettingsWarmProvider;
 import 'payment_methods/payment_methods_page.dart';
 import 'payment_methods/pm_data.dart' show paymentMethodsProvider;
+import 'plan/plan_page.dart';
 import 'qr/qr_output.dart' show qrOutputProvider;
 import 'qr/qr_output_panel.dart' show qrLinksHasAddress, qrSampleKey;
 import 'qr/qr_providers.dart' show qrCodeProvider, qrTablesProvider;
+import 'stock_rules/stock_rules_data.dart' show prefetchStockRules;
+import 'stock_rules/stock_rules_page.dart';
 import 'till_rules/till_rules_data.dart' show prefetchTillRules;
 import 'till_rules/till_rules_page.dart';
 import 'whatsapp/whatsapp_page.dart';
@@ -62,6 +65,14 @@ const List<DashRoute> setupRoutes = [
     builder: _appearance,
     titleKey: 'settings.appearance',
     titleFallback: 'Appearance',
+  ),
+  // A Free shop's own page; the rail lists it for them.
+  DashRoute(
+    path: PlanPage.path,
+    builder: _plan,
+    titleKey: 'settings.plan',
+    titleFallback: 'Plan',
+    prefetch: prefetchPlan,
   ),
   DashRoute(
     path: '/settings/brand',
@@ -158,25 +169,22 @@ const List<DashRoute> setupRoutes = [
     titleFallback: 'WhatsApp',
     prefetch: prefetchWhatsapp,
   ),
-  // Release D2: PO approval and supplier bill rules (S9–S12). The page is the
-  // payables area's; no route caps, as for every pane here (it refuses itself).
+  // Its tabs belong to different modules, so none here: the page says which
+  // one is off.
   DashRoute(
-    path: '/settings/purchasing',
-    builder: _purchasingSettings,
-    titleKey: 'nav.settingsPurchasing',
-    titleFallback: 'Purchasing',
-    module: OrgModule.payables,
-    prefetch: prefetchPurchasingSettings,
+    path: StockRulesPage.path,
+    builder: _stockRules,
+    titleKey: 'nav.settingsStock',
+    titleFallback: 'Stock and suppliers',
+    prefetch: prefetchStockRules,
   ),
-  // Release D3: the books' start and lock dates, account mapping and the
-  // documents not posted. The page is the accounting area's.
   DashRoute(
     path: '/settings/accounting',
     builder: _accountingSettings,
     titleKey: 'nav.settingsAccounting',
     titleFallback: 'Accounting',
     module: OrgModule.accounting,
-    prefetch: _prefetchAccountingSettings,
+    prefetch: prefetchAccountingSettings,
   ),
 ];
 
@@ -186,18 +194,18 @@ Widget _shell(GoRouterState s, Widget pane) =>
 Widget _appearance(BuildContext c, GoRouterState s) =>
     _shell(s, const AppearancePage());
 
+Widget _plan(BuildContext c, GoRouterState s) => _shell(s, const PlanPage());
+
 Widget _brand(BuildContext c, GoRouterState s) => _shell(s, const BrandPage());
 
-Widget _purchasingSettings(BuildContext c, GoRouterState s) =>
-    _shell(s, const PurchasingSettingsPage());
+Widget _stockRules(BuildContext c, GoRouterState s) =>
+    _shell(s, const StockRulesPage());
 
 Widget _accountingSettings(BuildContext c, GoRouterState s) =>
     _shell(s, const AccountingSettingsPage());
 
-Widget _linksQr(BuildContext c, GoRouterState s) => _shell(
-  s,
-  LinksQrPage(section: LinksQrSection.parse(s.uri.queryParameters['section'])),
-);
+Widget _linksQr(BuildContext c, GoRouterState s) =>
+    _shell(s, const LinksQrPage());
 
 Widget _delivery(BuildContext c, GoRouterState s) =>
     _shell(s, const DeliverySettingsPage());
@@ -298,16 +306,6 @@ void _prefetchBookings(DashPrefetcher warm, Scope s) {
   if (b != null && mayEditBookingRules(warm.read(authzProvider))) {
     warm(bookingRulesProvider(b));
   }
-}
-
-/// The books' settings (the page's first read).
-void _prefetchAccountingSettings(DashPrefetcher warm, Scope s) {
-  final orgId = s.orgId;
-  if (orgId == null) return;
-  warm(accountingSettingsProvider(orgId));
-  warm(accountingMappingProvider(orgId));
-  warm(accountingMappingAccountsProvider(orgId));
-  warm(accountingUnpostedProvider(orgId));
 }
 
 /// The branch's zone rings.

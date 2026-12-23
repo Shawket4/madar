@@ -47,11 +47,12 @@ Finder inPage(Finder matching) =>
 /// [text] where a tap would land (the open dialog over the page).
 Finder top(String text) => find.text(text).hitTestable();
 
-/// The stat card labelled [label].
-DashStatCard stat(WidgetTester tester, String label) => tester.widget(
-  inPage(
-    find.byWidgetPredicate((w) => w is DashStatCard && w.label == label),
-  ).first,
+/// The page's tab named [text].
+Finder pageTab(String text) => inPage(
+  find.descendant(
+    of: find.byWidgetPredicate((w) => w is DashPageTabs),
+    matching: find.text(text),
+  ),
 );
 
 /// The id of the method named [name] (the core seed's rule).
