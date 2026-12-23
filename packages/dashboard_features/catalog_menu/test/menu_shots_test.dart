@@ -40,8 +40,9 @@ void main() {
         await h.shot('menu/${e.key}');
       });
     }
-    testWidgets('pricing, one item open ${size.name} $locale', (tester) async {
-      for (final branch in [null, SeedIds.zamalek]) {
+    for (final branch in [null, SeedIds.zamalek]) {
+      final where = branch == null ? 'all' : 'branch';
+      testWidgets('pricing, open, $where ${size.name} $locale', (tester) async {
         final h = await pumpMenu(
           tester,
           path: '/menu/pricing',
@@ -49,17 +50,13 @@ void main() {
           locale: locale,
           branch: branch,
         );
-        await h.enterText(
-          find.byType(DashSearchInput),
-          locale == 'en' ? 'Latte' : 'لاتيه',
-        );
+        await h.enterText(find.byType(DashSearchInput), 'Latte');
         await tester.pump(const Duration(milliseconds: 400));
         await h.settle();
         await h.tap(find.byType(PricingItemHead));
-        await h.shot('menu/pricing-${branch == null ? 'all' : 'branch'}');
-        await tester.pumpWidget(const SizedBox.shrink());
-      }
-    });
+        await h.shot('menu/pricing-$where');
+      });
+    }
     testWidgets('the item page, down ${size.name} $locale', (tester) async {
       final h = await pumpMenu(
         tester,
@@ -84,6 +81,9 @@ void main() {
         size: size,
         locale: locale,
       );
+      // The preview asks a moment after the form stops changing.
+      await tester.pump(const Duration(milliseconds: 500));
+      await h.settle();
       await h.shot('menu/choice-new');
     });
     testWidgets('new item and one branch ${size.name} $locale', (tester) async {
