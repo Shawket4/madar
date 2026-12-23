@@ -1227,8 +1227,11 @@ void main() {
       await h.tap(options('Spoiled').last);
       await h.tap(inDialog(dialogSave));
       expect(dialog, findsOneWidget);
+      // The app says it may be saved already, and holds the next press once.
       await h.tap(inDialog(dialogSave));
-      debugPrint('DBG ${h.server.calls.where((c) => c.method == 'POST').toList()} ${find.byType(DashDialog).evaluate().length} ${tester.widgetList<Text>(find.byType(Text)).map((t) => t.data).toList().reversed.take(12)}');
+      await h.flushTimers();
+      expect(dialog, findsOneWidget);
+      await h.tap(inDialog(dialogSave));
       final posts = h.server.callsTo('/inventory/waste', method: 'POST');
       expect(posts, hasLength(2));
       final key = (posts.first.body! as Map)['id'];

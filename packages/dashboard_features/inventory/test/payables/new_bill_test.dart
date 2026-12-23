@@ -29,11 +29,9 @@ PurchaseOrder _po(String id, {String status = 'received', int day = 1}) =>
 void main() {
   test('one payment is sent as itself; the terms that apply by themselves '
       'clear a term; leaving "one payment" undoes it', () {
-    expect(termBody(termSingle), (
-      termId: null,
-      single: true,
-      nulls: <String>{},
-    ));
+    final single = termBody(termSingle);
+    expect((single.termId, single.single), (null, true));
+    expect(single.nulls, isEmpty);
     expect(termBody(termAuto).nulls, {'payment_term_id'});
     expect(termBody(termAuto, termSingle).single, isFalse);
     expect(termBody('net-30').termId, 'net-30');

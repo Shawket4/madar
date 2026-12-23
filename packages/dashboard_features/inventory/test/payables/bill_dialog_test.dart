@@ -101,20 +101,24 @@ void main() {
     expect(line['purchase_order_line_id'], 'pol-1');
   });
 
-  testWidgets('another item on the line is no longer that order\'s line', (
+  testWidgets('an order\'s line keeps its item: it says so, with no picker', (
     tester,
   ) async {
-    final h = await _open(tester);
+    await _open(tester);
+    expect(byKey('doc-line-0-item'), findsNothing);
+    expect(textHas('Full Cream Milk · '), findsOneWidget);
+  });
+
+  testWidgets('an item picked on a line of its own is sent alone', (
+    tester,
+  ) async {
+    final h = await _open(tester, fromOrder: false);
     await h.tap(byKey('doc-line-0-item'));
-    debugPrint('DBG2 ${find.byWidgetPredicate((w) => '${w.runtimeType}'.contains('Option')).evaluate().map((e) => e.widget.runtimeType).toSet()} ${tester.widget(byKey('doc-line-0-item'))}');
-    await h.enterText(
-      find.byWidgetPredicate((w) => w is DashOptionList).last,
-      'Skimmed',
-    );
+    await h.enterText(find.byType(DashOptionList<String>), 'Skimmed');
     await h.tap(
       find
           .descendant(
-            of: find.byWidgetPredicate((w) => w is DashOptionList),
+            of: find.byType(DashOptionList<String>),
             matching: find.textContaining('Skimmed'),
           )
           .hitTestable()
@@ -124,7 +128,7 @@ void main() {
     expect(line['org_ingredient_id'], PurIds.ingredient('skimmed'));
     expect(line['purchase_order_line_id'], isNull);
     expect(line['goods_receipt_line_id'], isNull);
-    expect(line['purchase_unit'], isNull);
+    expect(line['purchase_unit'], 'ml', reason: 'the new item\'s unit');
   });
 
   testWidgets('a line typed by hand names no order', (tester) async {
