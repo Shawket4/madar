@@ -255,8 +255,8 @@ class OpenBillsLine extends ConsumerWidget {
     final words = n.since != null
         ? t(
             'tills.openBillsNotice',
+            count: n.openBillsCount,
             args: {
-              'count': n.openBillsCount,
               'since': fmt.fmtDateTime(n.since),
             },
           )

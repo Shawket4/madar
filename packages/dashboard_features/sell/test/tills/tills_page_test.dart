@@ -437,7 +437,7 @@ void main() {
     final badges = find.byKey(
       ValueKey('till-badges-${TillIds.zamalekLastEvening}'),
     );
-    expect(textsOf(tester, badges), contains('1 mismatches'));
+    expect(textsOf(tester, badges), contains('1 mismatch'));
     final pill = tester.widget<DashStatusPill>(
       find.descendant(
         of: badges,
