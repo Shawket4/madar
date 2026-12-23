@@ -157,13 +157,17 @@ class _DashSaveBarState extends State<DashSaveBar> {
   }
 
   @override
-  Widget build(BuildContext context) => (_foot != null || !_shown)
-      ? const SizedBox.shrink()
-      : _Bar(
-          bar: widget,
-          onSave: () => widget.onSave?.call(),
-          onDiscard: widget.onDiscard,
-        );
+  Widget build(BuildContext context) => DashAskBeforeLeaving(
+    when: widget.dirty && !widget.busy,
+    acrossTabs: widget.acrossTabs,
+    child: _foot != null || !_shown
+        ? const SizedBox.shrink()
+        : _Bar(
+            bar: widget,
+            onSave: () => widget.onSave?.call(),
+            onDiscard: widget.onDiscard,
+          ),
+  );
 }
 
 class _Bar extends StatelessWidget {

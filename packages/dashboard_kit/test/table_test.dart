@@ -258,7 +258,21 @@ void main() {
   });
 
   testWidgets('the Columns menu hides and shows a column', (tester) async {
-    await pumpDashApp(tester, _table());
+    await pumpDashApp(
+      tester,
+      Scaffold(
+        body: DashDataTable<_Order>(
+          rows: _rows.take(3).toList(),
+          rowKey: (o) => o.id,
+          columns: [
+            ..._cols(),
+            // From seven columns there is something to choose.
+            for (var i = 0; i < 5; i++)
+              DashColumn(id: 'x$i', label: 'X$i', text: (_) => '-'),
+          ],
+        ),
+      ),
+    );
     expect(find.text('TOTAL'), findsOneWidget);
     await tester.tap(find.text('Columns'));
     await tester.pumpAndSettle();
