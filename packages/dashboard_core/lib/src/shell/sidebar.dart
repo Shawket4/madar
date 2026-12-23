@@ -230,18 +230,19 @@ class _DashSidebarState extends ConsumerState<DashSidebar> {
 
   Widget _entry(NavLeaf l, bool rail) {
     final active = navActive(l.to, widget.path);
-    return PrefetchOnIntent(
-      key: ValueKey(l.to),
-      to: l.to,
-      child: _NavRow(
-        key: active ? _activeKey : null,
-        icon: l.icon,
-        label: ref.read(tProvider)(l.labelKey, defaultValue: l.fallback),
-        rail: rail,
-        active: active,
-        onTap: () => _go(l.to),
-      ),
+    final site = l.site != null;
+    final row = _NavRow(
+      key: active ? _activeKey : null,
+      icon: l.icon,
+      label: ref.read(tProvider)(l.labelKey, defaultValue: l.fallback),
+      rail: rail,
+      active: active,
+      external: site,
+      onTap: () => openLeaf(ref, l, _go),
     );
+    return site
+        ? row
+        : PrefetchOnIntent(key: ValueKey(l.to), to: l.to, child: row);
   }
 }
 
@@ -340,12 +341,16 @@ class _NavRow extends StatelessWidget {
     required this.rail,
     required this.onTap,
     this.active = false,
+    this.external = false,
   });
 
   final String icon;
   final String label;
   final bool rail;
   final bool active;
+
+  /// Opens outside this app.
+  final bool external;
   final VoidCallback onTap;
 
   @override

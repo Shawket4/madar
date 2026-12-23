@@ -2,6 +2,7 @@
 // and ar/dark, then each other state at desktop-en-light and phone-ar-light.
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/testing.dart';
+import 'package:dashboard_kit/dashboard_kit.dart' show DashRowMenu;
 import 'package:dashboard_reports/src/basira/basira_page.dart';
 import 'package:dashboard_reports/src/mock/basira_mock.dart';
 import 'package:flutter/widgets.dart';
@@ -91,7 +92,7 @@ void main() {
               matching: find.byType(Stack),
             )
             .first,
-        matching: find.bySemanticsLabel(h.t('common.more')),
+        matching: find.byType(DashRowMenu),
       );
       await h.tap(more());
       await h.shot('$_page/item-menu');

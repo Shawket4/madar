@@ -152,14 +152,14 @@ void main() {
       expect(inHome(find.byType(HomeOpenTillsCard)), findsNothing);
     });
 
-    testWidgets('OVW-HOME-009 pointing at Dashboard warms the home; opening '
+    testWidgets('OVW-HOME-009 pointing at Home warms the home; opening '
         'it asks nothing twice', (tester) async {
       final h = await pumpHome(tester, path: '/tills');
       h.allowUnmatched = true; // the tills page is another area's
       expect(h.server.callsTo(_series), isEmpty);
       final row = find.descendant(
         of: find.byType(DashSidebar),
-        matching: find.text('Dashboard'),
+        matching: find.text('Home'),
       );
       final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
       await mouse.addPointer(location: Offset.zero);
@@ -349,15 +349,15 @@ void main() {
       (DashSize.desktop, 32.0),
     ]) {
       testWidgets('OVW-HOME-108 the page frame at ${size.name}: gutter '
-          '$gutter, 24 between sections', (tester) async {
+          '$gutter, 16 between the card and the figures', (tester) async {
         final s = unfinishedServer();
         await pumpHome(tester, server: s.server, db: s.db, size: size);
         final page = tester.getRect(find.byType(HomePage));
-        final title = tester.getRect(homeText('Welcome back, Nour El-Sayed'));
+        final title = tester.getRect(homeText('Home'));
         expect(title.left - page.left, gutter);
         final kb = tester.getRect(find.byType(SetupHomeCard));
         final strip = tester.getRect(find.byType(HomeKpiStrip));
-        expect(strip.top - kb.bottom, Space.xl);
+        expect(strip.top - kb.bottom, Space.lg);
       });
     }
 
@@ -400,7 +400,7 @@ void main() {
           to: DateTime.parse(_to),
         ),
       ).revenue;
-      final card = kpiCard('Revenue');
+      final card = kpiCard('Sales');
       gate.release();
       await tester.pump();
       await tester.pump();
@@ -432,7 +432,7 @@ void main() {
         ),
       );
       expect(
-        shownFigure(tester, kpiCard('Revenue')),
+        shownFigure(tester, kpiCard('Sales')),
         h.container.read(formatProvider).fmtMoney(t.revenue),
       );
     });
@@ -531,7 +531,7 @@ void main() {
       final h = await pumpHome(tester);
       final chart = inHome(find.byType(DashLineChart));
       final c = tester.widget<DashLineChart>(chart);
-      expect(c.series.single.label, 'Revenue');
+      expect(c.series.single.label, 'Sales');
       expect(c.formatValue!(1234567), 'EGP 12,345.67');
       final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
       await mouse.addPointer(location: Offset.zero);
@@ -650,7 +650,7 @@ void main() {
       expect(await tabTo(tester, profit, max: 40), isTrue);
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await h.settle();
-      expect(h.location.path, '/reports/financial');
+      expect(h.location.path, '/reports/profit');
     });
 
     testWidgets('OVW-HOME-111 Escape closes a figure\'s popover', (
