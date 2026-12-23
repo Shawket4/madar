@@ -40,39 +40,6 @@ typedef DifferencesKey = ({String orgId, String from, String to});
 /// The replenishment read's key: the warehouse and the branch to fill.
 typedef ReplenishKey = ({String warehouseId, String branchId});
 
-/// The tabs the bar shows, in order (Release D): Requests, Being prepared,
-/// In transit, Differences, Received, All; Internal charges joins under
-/// `cost_plus` ([visibleTransferTabs]).
-const List<String> transferBarTabs = [
-  'requested',
-  'draft',
-  'dispatched',
-  'differences',
-  'received',
-  'all',
-];
-
-/// Every value the remembered tab may hold (old links keep parsing:
-/// `cancelled` is reached from All but stays valid).
-const List<String> transferTabs = [
-  'all',
-  'requested',
-  'draft',
-  'dispatched',
-  'received',
-  'cancelled',
-  'differences',
-  'charges',
-];
-
-/// The tab bar for [sw].
-/// Cancelled stays, last (decision 16b): current clients use it today.
-List<String> visibleTransferTabs(TransferSwitches sw) => [
-  ...transferBarTabs,
-  if (sw.costPlus) 'charges',
-  'cancelled',
-];
-
 /// The direction segments (INV-TRF-006; null = "Both ways").
 const List<String?> transferDirections = [null, 'incoming', 'outgoing'];
 
@@ -85,7 +52,10 @@ const List<String> transferStatuses = [
   'cancelled',
 ];
 
-/// The status a tab sends (`all` and `differences` send none).
+/// The status filter's choices.
+const List<String> transferFilterStatuses = ['all', ...transferStatuses];
+
+/// The status a list sends (`all`, and the two reports, send none).
 String? tabStatus(String tab) => transferStatuses.contains(tab) ? tab : null;
 
 extension TransfersKeys on Scope {
@@ -354,9 +324,9 @@ final inTransitProvider = FutureProvider.autoDispose
       return ref.watch(apiProvider).inventory.inTransit(orgId: orgId);
     });
 
-/// The difference reviews' key: the org and the state (`open`, `resolved`,
-/// null = all).
-typedef ReviewsKey = ({String orgId, String? state});
+/// The difference reviews' key: the org, the state (`open`, `resolved`,
+/// null = all) and, for the settled ones, the period (UTC instants).
+typedef ReviewsKey = ({String orgId, String? state, String? from, String? to});
 
 /// `GET /inventory/orgs/{org_id}/transfer-difference-reviews`
 /// (listTransferDifferenceReviews).
@@ -371,7 +341,12 @@ final differenceReviewsProvider = FutureProvider.autoDispose
       return ref
           .watch(apiProvider)
           .inventory
-          .listTransferDifferenceReviews(orgId: k.orgId, state: k.state);
+          .listTransferDifferenceReviews(
+            orgId: k.orgId,
+            state: k.state,
+            from: k.from == null ? null : DateTime.parse(k.from!),
+            to: k.to == null ? null : DateTime.parse(k.to!),
+          );
     });
 
 /// `GET /inventory/orgs/{org_id}/internal-charges` (internalCharges): the

@@ -105,3 +105,19 @@ Future<List<StockMovement>> fetchWholeWasteLog(
     ),
   );
 }
+
+/// The menu a wasted item is picked from.
+final wasteMenuProvider = FutureProvider.autoDispose
+    .family<List<MenuItem>, String>((ref, orgId) {
+      ref.webCache();
+      ref.watch(realtimeEpochProvider('/menu-items'));
+      return ref.watch(apiProvider).menu.listMenuItems(orgId: orgId);
+    });
+
+/// The picked item, for its sizes.
+final wasteMenuItemProvider = FutureProvider.autoDispose
+    .family<MenuItemFull, String>((ref, id) {
+      ref.webCache();
+      ref.watch(realtimeEpochProvider('/menu-items/$id'));
+      return ref.watch(apiProvider).menu.getMenuItem(id: id);
+    });

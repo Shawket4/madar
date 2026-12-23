@@ -36,7 +36,7 @@ Future<bool?> showReturnDialog(
   BuildContext context, {
   String? branchId,
   String? poId,
-}) => showDashDialog<bool>(
+}) => DashDialog.show<bool>(
   context,
   width: DashMetrics.dialogWide,
   builder: (_) => ReturnDialog(branchId: branchId, poId: poId),
@@ -233,127 +233,113 @@ class _ReturnDialogState extends ConsumerState<ReturnDialog> {
       '${d.lines.length} ${t('inventory.purchasing.items')}',
     ].join(' · ');
 
-    return DashSurface(
+    return DashDialog(
       title: poSupplier == null
           ? t('inventory.purchasing.newReturn')
           : t('inventory.purchasing.returnTo', args: {'supplier': poSupplier}),
       description: t('inventory.purchasing.returns'),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        spacing: Space.md,
-        children: [
-          if (fixed == null)
-            field(
-              t('inventory.purchasing.returnOrder'),
-              DashSelect<String>(
-                key: const ValueKey('return-order'),
-                options: [
-                  for (final o in pickable)
-                    DashOption(value: o.id, label: orderLabel(o)),
-                ],
-                value: _poId,
-                onChanged: (id) => setState(() {
-                  _poId = id;
-                  _receiptId = null;
-                  _qty.clear();
-                }),
-                placeholder: pickable.isEmpty && !(orders?.isLoading ?? false)
-                    ? t('inventory.purchasing.returnNoOrders')
-                    : t('inventory.purchasing.returnOrder'),
-                semanticLabel: t('inventory.purchasing.returnOrder'),
-                searchable: true,
-                searchPlaceholder: t('common.search'),
-                emptyText: t('common.noResults'),
-              ),
-            ),
-          if (_poId != null)
-            field(
-              t('inventory.purchasing.returnDelivery'),
-              DashSelect<String>(
-                key: const ValueKey('return-delivery'),
-                options: [
-                  for (final d in deliveries)
-                    DashOption(value: d.id, label: deliveryLabel(d)),
-                ],
-                value: delivery?.id,
-                onChanged: (id) => setState(() {
-                  _receiptId = id;
-                  _qty.clear();
-                }),
-                placeholder:
-                    deliveries.isEmpty && !(receipts?.isLoading ?? true)
-                    ? t('inventory.purchasing.returnNoDeliveries')
-                    : t('inventory.purchasing.returnDelivery'),
-                semanticLabel: t('inventory.purchasing.returnDelivery'),
-              ),
-            ),
-          if (delivery != null) ...[
-            Text(
-              t(
-                'inventory.purchasing.fromDeliveryOf',
-                args: {'date': f.fmtDate(delivery.receivedAt)},
-              ),
-              style: DashType.small.copyWith(color: c.textSecondary),
-            ),
-            for (final l in delivery.lines)
-              _ReturnLine(
-                key: ValueKey('return-line-${l.id}'),
-                line: l,
-                unit: unitOf(l.orgIngredientId),
-                value: _qty[l.id] ?? '',
-                onChanged: (v) => _setQty(l, v),
-              ),
-            DashFormField<String>(
-              label: t('inventory.purchasing.reason'),
-              optionalText: '(${t('common.optional')})',
-              builder: (context, _) => DashTextInput(
-                key: const ValueKey('return-reason'),
-                value: _reason,
-                onChanged: (v) => setState(() => _reason = v),
-                semanticLabel: t('inventory.purchasing.reason'),
-              ),
-            ),
-            _Outcome(
-              key: const ValueKey('return-for-credit'),
-              selected: _forCredit,
-              title: t('inventory.purchasing.forCredit'),
-              hint: t(
-                'inventory.purchasing.forCreditHint',
-                args: {'amount': f.fmtMoney(totalValue)},
-              ),
-              onTap: () => setState(() => _forCredit = true),
-            ),
-            _Outcome(
-              key: const ValueKey('return-for-replacement'),
-              selected: !_forCredit,
-              title: t('inventory.purchasing.forReplacement'),
-              hint: t('inventory.purchasing.forReplacementHint'),
-              onTap: () => setState(() => _forCredit = false),
-            ),
-          ],
-        ],
+      actions: DashDialogActions(
+        label: picked.isEmpty
+            ? t('inventory.purchasing.return')
+            : t('inventory.purchasing.returnQty', args: {'qty': qtyWord}),
+        busy: _busy,
+        onSave: canSubmit
+            ? () => _submit(
+                branchId: poBranch,
+                supplierId: poSupplierId,
+                delivery: delivery,
+              )
+            : null,
       ),
-      actions: [
-        DashButton(
-          label: t('common.cancel'),
-          variant: DashButtonVariant.outline,
-          onPressed: () => Navigator.of(context).pop(false),
-        ),
-        DashButton(
-          key: const ValueKey('return-submit'),
-          label: picked.isEmpty
-              ? t('inventory.purchasing.return')
-              : t('inventory.purchasing.returnQty', args: {'qty': qtyWord}),
-          loading: _busy,
-          onPressed: canSubmit
-              ? () => _submit(
-                  branchId: poBranch,
-                  supplierId: poSupplierId,
-                  delivery: delivery,
-                )
-              : null,
-        ),
+      children: [
+        if (fixed == null)
+          field(
+            t('inventory.purchasing.returnOrder'),
+            DashSelect<String>(
+              key: const ValueKey('return-order'),
+              options: [
+                for (final o in pickable)
+                  DashOption(value: o.id, label: orderLabel(o)),
+              ],
+              value: _poId,
+              onChanged: (id) => setState(() {
+                _poId = id;
+                _receiptId = null;
+                _qty.clear();
+              }),
+              placeholder: pickable.isEmpty && !(orders?.isLoading ?? false)
+                  ? t('inventory.purchasing.returnNoOrders')
+                  : t('inventory.purchasing.returnOrder'),
+              semanticLabel: t('inventory.purchasing.returnOrder'),
+              searchable: true,
+              searchPlaceholder: t('common.search'),
+              emptyText: t('common.noResults'),
+            ),
+          ),
+        if (_poId != null)
+          field(
+            t('inventory.purchasing.returnDelivery'),
+            DashSelect<String>(
+              key: const ValueKey('return-delivery'),
+              options: [
+                for (final d in deliveries)
+                  DashOption(value: d.id, label: deliveryLabel(d)),
+              ],
+              value: delivery?.id,
+              onChanged: (id) => setState(() {
+                _receiptId = id;
+                _qty.clear();
+              }),
+              placeholder: deliveries.isEmpty && !(receipts?.isLoading ?? true)
+                  ? t('inventory.purchasing.returnNoDeliveries')
+                  : t('inventory.purchasing.returnDelivery'),
+              semanticLabel: t('inventory.purchasing.returnDelivery'),
+            ),
+          ),
+        if (delivery != null) ...[
+          Text(
+            t(
+              'inventory.purchasing.fromDeliveryOf',
+              args: {'date': f.fmtDate(delivery.receivedAt)},
+            ),
+            style: DashType.small.copyWith(color: c.textSecondary),
+          ),
+          for (final l in delivery.lines)
+            _ReturnLine(
+              key: ValueKey('return-line-${l.id}'),
+              line: l,
+              unit: unitOf(l.orgIngredientId),
+              value: _qty[l.id] ?? '',
+              onChanged: (v) => _setQty(l, v),
+            ),
+          DashFormField<String>(
+            label: t('inventory.purchasing.reason'),
+            optionalText: '(${t('common.optional')})',
+            builder: (context, _) => DashTextInput(
+              key: const ValueKey('return-reason'),
+              value: _reason,
+              onChanged: (v) => setState(() => _reason = v),
+              semanticLabel: t('inventory.purchasing.reason'),
+            ),
+          ),
+          _Outcome(
+            key: const ValueKey('return-for-credit'),
+            selected: _forCredit,
+            title: t('inventory.purchasing.forCredit'),
+            hint: t(
+              'inventory.purchasing.forCreditHint',
+              args: {'amount': f.fmtMoney(totalValue)},
+            ),
+            onTap: () => setState(() => _forCredit = true),
+          ),
+          _Outcome(
+            key: const ValueKey('return-for-replacement'),
+            selected: !_forCredit,
+            title: t('inventory.purchasing.forReplacement'),
+            hint: t('inventory.purchasing.forReplacementHint'),
+            onTap: () => setState(() => _forCredit = false),
+          ),
+        ],
       ],
     );
   }

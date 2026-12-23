@@ -319,15 +319,15 @@ class _Loaded extends ConsumerWidget {
             label: t.f('factory.order.cancelOrder', 'Cancel order'),
             variant: DashButtonVariant.outline,
             onPressed: () async {
-              final ok = await showDashConfirm(
+              final ok = await dashConfirm(
                 context,
                 title: t.f(
                   'factory.order.cancelConfirm',
                   'Cancel {{ref}}? Nothing has been posted, so no stock changes.',
                   args: {'ref': ltr(o.reference)},
                 ),
-                confirmLabel: t.f('factory.order.cancelOrder', 'Cancel order'),
-                destructive: true,
+                verb: t.f('factory.order.cancelOrder', 'Cancel order'),
+                danger: true,
               );
               if (!ok || !context.mounted) return;
               await drawer._step(

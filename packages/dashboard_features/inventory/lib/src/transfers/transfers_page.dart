@@ -1,9 +1,8 @@
-/// Transfers (`/inventory/transfers`, INV-TRF-001…012, INV-ALL-027/028; web
-/// `transfers-page.tsx` at af50aa63): the transfer documents touching the
-/// scoped location (or every location the person works at), by status and
-/// direction, and the org's received differences. A row opens the transfer
-/// drawer; "New transfer" and, at a warehouse, "Replenish a branch" open the
-/// transfer and replenish dialogs.
+/// Transfers (`/inventory/transfers`, INV-TRF-001…012; web
+/// `transfers-page.tsx`): the transfer documents touching the scoped location
+/// (or every location the person works at), by status and direction; what
+/// arrived different from what was sent; and, when transfers are priced above
+/// cost, the internal charges. The tab is in the address (`?tab=`).
 library;
 
 import 'package:collection/collection.dart';
@@ -26,6 +25,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../shared/inventory_data.dart';
 import '../shared/inventory_export.dart';
 import '../shared/inventory_labels.dart';
+import '../shared/page_parts.dart';
 import 'replenish_dialog.dart';
 import 'transfer_dialog.dart';
 import 'transfer_drawer.dart';
@@ -48,9 +48,9 @@ class TransfersPage extends ConsumerStatefulWidget {
 
 class _TransfersPageState extends ConsumerState<TransfersPage>
     with DashRememberedState {
-  /// The status tab and the direction (null = both ways); they come back
-  /// with the page (the owner's rule, `DashRememberedState`).
-  String _tab = 'all';
+  /// The status and the direction (null = both ways); they come back with the
+  /// page (`DashRememberedState`).
+  String _status = 'all';
   String? _dir;
   bool _exporting = false;
 
@@ -70,12 +70,14 @@ class _TransfersPageState extends ConsumerState<TransfersPage>
   String get memoryKey => 'inventory.transfers';
 
   @override
-  Map<String, Object?> get rememberedValues => {'tab': _tab, 'dir': _dir};
+  Map<String, Object?> get rememberedValues => {'status': _status, 'dir': _dir};
 
   @override
   void restoreRemembered(DashMemo m) {
-    final tab = m.string('tab');
-    _tab = tab != null && transferTabs.contains(tab) ? tab : 'all';
+    final status = m.string('status');
+    _status = status != null && transferFilterStatuses.contains(status)
+        ? status
+        : 'all';
     final dir = m.string('dir');
     _dir = transferDirections.contains(dir) ? dir : null;
   }
@@ -83,7 +85,7 @@ class _TransfersPageState extends ConsumerState<TransfersPage>
   TransfersKey _key(Scope s, {String? tab, String? dir, int? limit}) =>
       s.transfersKey(
         direction: dir ?? _dir,
-        status: tabStatus(tab ?? _tab),
+        status: tabStatus(tab ?? _status),
         limit: limit ?? transfersWindow,
       );
 
@@ -272,8 +274,13 @@ class _TransfersPageState extends ConsumerState<TransfersPage>
         (ref.watch(authzAtProvider(here.id)).value ?? Authz.none).can(
           Cap.inventoryTransfersCreate,
         );
-    // A remembered Internal charges tab outlives the pricing switch.
-    final tab = _tab == 'charges' && !sw.costPlus ? 'all' : _tab;
+    final asked = context.pageParam('tab');
+    // A link to Internal charges outlives the pricing switch.
+    final page = asked == 'differences' || (asked == 'charges' && sw.costPlus)
+        ? asked!
+        : 'all';
+    // The report open, or the list's status.
+    final tab = page == 'all' ? _status : page;
     final diffTab = tab == 'differences';
     final transitTab = tab == 'dispatched';
     final chargesTab = tab == 'charges';
@@ -290,8 +297,20 @@ class _TransfersPageState extends ConsumerState<TransfersPage>
     final diffs = diffTab && !reviewOn && dkey != null
         ? ref.watch(transferDifferencesProvider(dkey))
         : null;
-    final reviews = diffTab && reviewOn
-        ? ref.watch(differenceReviewsProvider((orgId: orgId, state: null)))
+    // Open differences always show, whatever the period; settled ones follow
+    // the period.
+    final openKey = (orgId: orgId ?? '', state: 'open', from: null, to: null);
+    final doneKey = (
+      orgId: orgId ?? '',
+      state: 'resolved',
+      from: scope.from,
+      to: scope.to,
+    );
+    final openReviews = reviewOn
+        ? ref.watch(differenceReviewsProvider(openKey))
+        : null;
+    final doneReviews = diffTab && reviewOn
+        ? ref.watch(differenceReviewsProvider(doneKey))
         : null;
     final transit = transitTab && orgId != null
         ? ref.watch(inTransitProvider(orgId))
@@ -306,15 +325,7 @@ class _TransfersPageState extends ConsumerState<TransfersPage>
       _waiting = groupRequests(list!.value!, mine).waiting.length;
     }
     final waitingCount = _waiting;
-    final openDiffs = reviewOn
-        ? (ref
-                  .watch(
-                    differenceReviewsProvider((orgId: orgId, state: 'open')),
-                  )
-                  .value
-                  ?.length ??
-              0)
-        : 0;
+    final openDiffs = openReviews?.value?.length ?? 0;
     if (list?.value case final v?) {
       _shown = v;
       _shownFor = listFor;
@@ -339,21 +350,16 @@ class _TransfersPageState extends ConsumerState<TransfersPage>
         ..warm(authzAtProvider(here.id));
     }
 
-    String tabLabel(String s) => switch (s) {
+    String statusLabel(String s) => switch (s) {
       'requested' =>
         waitingCount > 0
             ? '${t('inventory.transfers.tabRequests')} ($waitingCount)'
             : t('inventory.transfers.tabRequests'),
       'draft' => t('inventory.transfers.tabPreparing'),
       'dispatched' => t('inventory.transfers.tabInTransit'),
-      'differences' =>
-        openDiffs > 0
-            ? '${t('inventory.transfers.differences')} ($openDiffs)'
-            : t('inventory.transfers.differences'),
       'received' => t('inventory.transfers.tabReceived'),
-      'charges' => t('inventory.transfers.internalCharges'),
       'cancelled' => t('inventory.transfers.status.cancelled'),
-      _ => t('inventory.transfers.tabAll'),
+      _ => t('inventory.purchasing.allStatuses'),
     };
 
     Widget body;
@@ -369,16 +375,19 @@ class _TransfersPageState extends ConsumerState<TransfersPage>
         onOpen: _openById,
       );
     } else if (diffTab && reviewOn) {
+      final failed = openReviews!.failedFirst
+          ? openReviews
+          : doneReviews!.failedFirst
+          ? doneReviews
+          : null;
       body = DifferenceReviewsTable(
-        rows: reviews?.value ?? const [],
-        loading: reviews?.awaitingFirst ?? false,
-        errorText: reviews != null && reviews.failedFirst
-            ? errorMessage(reviews.error, t)
-            : null,
-        onRetry: () => ref.invalidate(
-          differenceReviewsProvider((orgId: orgId, state: null)),
-        ),
-        retrying: reviews?.isLoading ?? false,
+        rows: [...?openReviews.value, ...?doneReviews!.value],
+        loading: openReviews.awaitingFirst || doneReviews.awaitingFirst,
+        errorText: failed == null ? null : errorMessage(failed.error, t),
+        onRetry: () => ref
+          ..invalidate(differenceReviewsProvider(openKey))
+          ..invalidate(differenceReviewsProvider(doneKey)),
+        retrying: openReviews.isLoading || doneReviews.isLoading,
         onOpen: _openById,
       );
     } else if (diffTab) {
@@ -436,17 +445,17 @@ class _TransfersPageState extends ConsumerState<TransfersPage>
               spacing: Space.lg,
               children: [
                 if (g.waiting.isNotEmpty) ...[
-                  _GroupTitle(
+                  DashSectionHeader(
                     key: const ValueKey('transfers-group-waiting'),
-                    label: t('inventory.transfers.waitingForYou'),
+                    title: t('inventory.transfers.waitingForYou'),
                     count: g.waiting.length,
                   ),
                   table(g.waiting, 'waiting'),
                 ],
                 if (g.other.isNotEmpty) ...[
-                  _GroupTitle(
+                  DashSectionHeader(
                     key: const ValueKey('transfers-group-other'),
-                    label: t('inventory.transfers.waitingForOther'),
+                    title: t('inventory.transfers.waitingForOther'),
                     count: g.other.length,
                   ),
                   table(g.other, 'other'),
@@ -479,110 +488,173 @@ class _TransfersPageState extends ConsumerState<TransfersPage>
       );
     }
 
-    return DashPageScaffold(
-      title: t('inventory.transfers.title'),
-      actions: [
-        DashExportButton(
-          key: const ValueKey('transfers-export'),
-          loading: _exporting,
-          enabled: !reportTab && rows.isNotEmpty,
-          onExport: (_) => _export(key),
-        ),
-        if (here != null &&
-            here.kind != BranchKind.branch &&
-            canCreateHere &&
-            selling.isNotEmpty)
-          DashButton(
-            key: const ValueKey('transfers-replenish'),
-            label: t('inventory.transfers.replenish'),
-            // ponytail: the kit has no package-search glyph; `package` stands in.
-            icon: 'package',
-            variant: DashButtonVariant.outline,
-            onIntent: selling.length == 1
-                ? () => ref.warm(
-                    replenishmentProvider((
-                      warehouseId: here.id,
-                      branchId: selling.single.id,
-                    )),
-                  )
-                : null,
-            onPressed: () => _replenish(here, selling),
-          ),
-        if (canCreate)
-          DashButton(
-            key: const ValueKey('transfers-new'),
-            label: t('inventory.transfers.create'),
-            icon: 'plus-circle',
-            onIntent: warmNew,
-            onPressed: () => _newTransfer(here),
-          ),
-      ],
-      filters: Wrap(
-        spacing: Space.sm,
-        runSpacing: Space.sm,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          DashSegmentedControl<String>(
-            key: const ValueKey('transfers-status'),
-            value: tab,
-            semanticLabel: t('common.status'),
-            options: [
-              for (final s in visibleTransferTabs(sw))
-                DashOption(value: s, label: tabLabel(s)),
-            ],
-            onIntent: (s) {
-              if (s == 'differences') {
-                if (dkey != null && !reviewOn) {
-                  ref.warm(transferDifferencesProvider(dkey));
-                }
-              } else if (s != 'dispatched' && s != 'charges') {
-                ref.warm(transfersProvider(_key(scope, tab: s)));
-              }
-            },
-            onChanged: (s) => setState(() => _tab = s),
-          ),
-          if (!reportTab)
-            DashSegmentedControl<String?>(
-              key: const ValueKey('transfers-direction'),
-              value: _dir,
-              semanticLabel: t('inventory.transfers.direction'),
-              options: [
-                for (final d in transferDirections)
-                  DashOption(
-                    value: d,
-                    label: t('inventory.transfers.${d ?? 'bothWays'}'),
-                  ),
-              ],
-              onIntent: (d) => ref.warm(
-                transfersProvider(
-                  scope.transfersKey(direction: d, status: tabStatus(tab)),
-                ),
-              ),
-              onChanged: (d) => setState(() => _dir = d),
+    final canReplenish =
+        here != null &&
+        here.kind != BranchKind.branch &&
+        canCreateHere &&
+        selling.isNotEmpty;
+    return DashPageScope(
+      // What is settled and the charges follow the period; the list does not.
+      branch: page == 'all',
+      dates: page != 'all',
+      child: DashListPage(
+        title: t('inventory.transfers.title'),
+        description: t('inventory.transfers.subtitle'),
+        exportButton: page == 'all'
+            ? DashExportButton(
+                key: const ValueKey('transfers-export'),
+                loading: _exporting,
+                enabled: transitTab || rows.isNotEmpty,
+                onExport: (_) => _export(key),
+              )
+            : null,
+        primary: canCreate
+            ? DashButton(
+                key: const ValueKey('transfers-new'),
+                label: t('inventory.transfers.create'),
+                icon: 'plus',
+                onIntent: warmNew,
+                onPressed: () => _newTransfer(here),
+              )
+            : null,
+        more: [
+          if (canReplenish)
+            DashAct(
+              label: t('inventory.transfers.replenish'),
+              icon: 'package',
+              onIntent: selling.length == 1
+                  ? () => ref.warm(
+                      replenishmentProvider((
+                        warehouseId: here.id,
+                        branchId: selling.single.id,
+                      )),
+                    )
+                  : null,
+              run: () => _replenish(here, selling),
             ),
         ],
+        tabs: DashTabs<String>(
+          value: page,
+          onChange: (v) =>
+              context.setPageParams({'tab': v == 'all' ? null : v}),
+          onIntent: (v) {
+            if (v == 'differences' && dkey != null && !reviewOn) {
+              ref.warm(transferDifferencesProvider(dkey));
+            }
+          },
+          items: [
+            DashTab(value: 'all', label: t('inventory.transfers.title')),
+            DashTab(
+              value: 'differences',
+              label: t('inventory.transfers.differences'),
+              count: openDiffs > 0 ? openDiffs : null,
+            ),
+            DashTab(
+              value: 'charges',
+              label: t('inventory.transfers.internalCharges'),
+              hidden: !sw.costPlus,
+            ),
+          ],
+        ),
+        filters: page != 'all'
+            ? const []
+            : [
+                DashSelect<String>(
+                  key: const ValueKey('transfers-status'),
+                  value: _status,
+                  semanticLabel: t('common.status'),
+                  expand: false,
+                  width: Space.xxl * 5 + Space.lg,
+                  options: [
+                    for (final s in transferFilterStatuses)
+                      DashOption(value: s, label: statusLabel(s)),
+                  ],
+                  onOptionIntent: (s) {
+                    if (s != 'dispatched') {
+                      ref.warm(transfersProvider(_key(scope, tab: s)));
+                    }
+                  },
+                  onChanged: (s) => setState(() => _status = s),
+                ),
+                if (!transitTab)
+                  DashSegmentedControl<String?>(
+                    key: const ValueKey('transfers-direction'),
+                    value: _dir,
+                    semanticLabel: t('inventory.transfers.direction'),
+                    options: [
+                      for (final d in transferDirections)
+                        DashOption(
+                          value: d,
+                          label: t('inventory.transfers.${d ?? 'bothWays'}'),
+                        ),
+                    ],
+                    onIntent: (d) => ref.warm(
+                      transfersProvider(
+                        scope.transfersKey(
+                          direction: d,
+                          status: tabStatus(tab),
+                        ),
+                      ),
+                    ),
+                    onChanged: (d) => setState(() => _dir = d),
+                  ),
+              ],
+        child: tab == 'all' && waitingCount > 0
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                spacing: Space.lg,
+                children: [
+                  _WaitingCard(
+                    count: waitingCount,
+                    onAnswer: () => setState(() => _status = 'requested'),
+                  ),
+                  body,
+                ],
+              )
+            : body,
       ),
-      body: body,
     );
   }
 }
 
-/// A group's title with its count ("Waiting for you  2").
-class _GroupTitle extends ConsumerWidget {
-  const _GroupTitle({required this.label, required this.count, super.key});
+/// "2 requests wait for you", and the way to them.
+class _WaitingCard extends ConsumerWidget {
+  const _WaitingCard({required this.count, required this.onAnswer});
 
-  final String label;
   final int count;
+  final VoidCallback onAnswer;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final c = context.madarColors;
-    return Row(
-      spacing: Space.sm,
-      children: [
-        Text(label, style: DashType.bodyMedium.copyWith(color: c.textPrimary)),
-        Text('$count', style: DashType.body.copyWith(color: c.textMuted)),
-      ],
+    final t = ref.watch(tProvider);
+    return DashCard(
+      key: const ValueKey('transfers-waiting'),
+      padding: const EdgeInsets.symmetric(
+        horizontal: Space.lg,
+        vertical: Space.sm,
+      ),
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: Space.md,
+        runSpacing: Space.xs,
+        children: [
+          Text(
+            t('inventory.transfers.waitingCount', count: count),
+            style: DashType.body.copyWith(
+              color: context.madarColors.textPrimary,
+            ),
+          ),
+          DashButton(
+            key: const ValueKey('transfers-answer'),
+            label: t('inventory.transfers.answer'),
+            variant: DashButtonVariant.outline,
+            size: DashButtonSize.compact,
+            onPressed: onAnswer,
+          ),
+        ],
+      ),
     );
   }
 }

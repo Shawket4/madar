@@ -89,15 +89,15 @@ class EntrySheet extends ConsumerWidget {
     JournalEntry e,
   ) async {
     final t = ref.read(tProvider);
-    final ok = await showDashConfirm(
+    final ok = await dashConfirm(
       context,
       title: t.a('accounting.entry.deleteTitle', 'Delete this draft?'),
-      description: t.a(
+      text: t.a(
         'accounting.entry.deleteBody',
         'The draft is removed. Nothing was booked.',
       ),
-      confirmLabel: t.a('common.delete', 'Delete'),
-      destructive: true,
+      verb: t.a('common.delete', 'Delete'),
+      danger: true,
     );
     if (!ok || !context.mounted) return;
     await _act(

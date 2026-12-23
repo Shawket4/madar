@@ -19,7 +19,7 @@ import 'payables_logic.dart';
 Future<bool?> showOpeningBalanceDialog(
   BuildContext context, {
   required String orgId,
-}) => showDashDialog<bool>(
+}) => DashDialog.show<bool>(
   context,
   builder: (_) => OpeningBalanceDialog(orgId: orgId),
 );
@@ -109,86 +109,73 @@ class _OpeningBalanceDialogState extends ConsumerState<OpeningBalanceDialog> {
     final suppliers = ref.watch(inventorySuppliersProvider(widget.orgId));
     final branches = ref.watch(activeBranchesProvider) ?? const [];
 
-    return DashSurface(
+    return DashDialog(
       title: t('payables.action.openingBalance'),
       description: t('payables.field.openingHint'),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        spacing: Space.md,
-        children: [
-          DashSelectField<String>(
-            key: const ValueKey('ob-supplier'),
-            label: t('payables.col.supplier'),
-            placeholder: t('payables.statement.pickSupplier'),
-            searchable: true,
-            requiredMark: true,
-            options: [
-              for (final s in activeSuppliers(suppliers.value ?? const []))
-                DashOption(value: s.id, label: s.name),
-            ],
-            value: _supplierId,
-            onChanged: (v) => setState(() => _supplierId = v),
-          ),
-          DashMoneyField(
-            key: const ValueKey('ob-amount'),
-            label: t('payables.field.openingAmount'),
-            value: _total,
-            allowEmpty: true,
-            min: -1 << 40,
-            onChanged: (v) => setState(() => _total = v),
-          ),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: Space.md,
-            children: [
-              Expanded(
-                child: DashDateFormField(
-                  key: const ValueKey('ob-date'),
-                  label: t('payables.field.docDate'),
-                  value: parseYmd(date),
-                  onChanged: (d) => setState(() => _date = ymd(d)),
-                ),
-              ),
-              Expanded(
-                child: DashSelectField<String?>(
-                  key: const ValueKey('ob-branch'),
-                  label: t('payables.field.branch'),
-                  options: branchTagOptions(
-                    t,
-                    branches,
-                    orgWide: isOrgWide(ref.watch(authzProvider)),
-                  ),
-                  value: _effBranch(),
-                  onChanged: (v) => setState(() {
-                    _branchId = v;
-                    _branchPicked = true;
-                  }),
-                ),
-              ),
-            ],
-          ),
-          DashTextField(
-            key: const ValueKey('ob-note'),
-            label: t('payables.field.note'),
-            value: _note,
-            onChanged: (v) => setState(() => _note = v),
-          ),
-          DialogRefusal(_refusal),
-        ],
+      actions: DashDialogActions(
+        label: t('payables.action.saveDraft'),
+        busy: _busy,
+        onSave: _valid ? () => _save(date) : null,
       ),
-      actions: [
-        DashButton(
-          label: t('common.cancel'),
-          variant: DashButtonVariant.outline,
-          onPressed: () => Navigator.of(context).pop(false),
+      children: [
+        DashSelectField<String>(
+          key: const ValueKey('ob-supplier'),
+          label: t('payables.col.supplier'),
+          placeholder: t('payables.statement.pickSupplier'),
+          searchable: true,
+          requiredMark: true,
+          options: [
+            for (final s in activeSuppliers(suppliers.value ?? const []))
+              DashOption(value: s.id, label: s.name),
+          ],
+          value: _supplierId,
+          onChanged: (v) => setState(() => _supplierId = v),
         ),
-        DashButton(
-          key: const ValueKey('ob-save'),
-          label: t('payables.action.saveDraft'),
-          loading: _busy,
-          onPressed: _valid ? () => _save(date) : null,
+        DashMoneyField(
+          key: const ValueKey('ob-amount'),
+          label: t('payables.field.openingAmount'),
+          value: _total,
+          allowEmpty: true,
+          min: -1 << 40,
+          onChanged: (v) => setState(() => _total = v),
         ),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: Space.md,
+          children: [
+            Expanded(
+              child: DashDateFormField(
+                key: const ValueKey('ob-date'),
+                label: t('payables.field.docDate'),
+                value: parseYmd(date),
+                onChanged: (d) => setState(() => _date = ymd(d)),
+              ),
+            ),
+            Expanded(
+              child: DashSelectField<String?>(
+                key: const ValueKey('ob-branch'),
+                label: t('payables.field.branch'),
+                options: branchTagOptions(
+                  t,
+                  branches,
+                  orgWide: isOrgWide(ref.watch(authzProvider)),
+                ),
+                value: _effBranch(),
+                onChanged: (v) => setState(() {
+                  _branchId = v;
+                  _branchPicked = true;
+                }),
+              ),
+            ),
+          ],
+        ),
+        DashTextField(
+          key: const ValueKey('ob-note'),
+          label: t('payables.field.note'),
+          value: _note,
+          onChanged: (v) => setState(() => _note = v),
+        ),
+        DialogRefusal(_refusal),
       ],
     );
   }

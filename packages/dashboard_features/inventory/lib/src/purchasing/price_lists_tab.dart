@@ -70,15 +70,15 @@ class _PriceListsTabState extends ConsumerState<PriceListsTab> {
 
   Future<void> _delete(SupplierPriceLine l) async {
     final t = ref.read(tProvider);
-    final ok = await showDashConfirm(
+    final ok = await dashConfirm(
       context,
       title: t(
         'inventory.purchasing.deletePriceLine',
         args: {'name': l.ingredientName ?? '—'},
       ),
-      description: '${l.supplierName ?? '—'} · ${_price(l)}',
-      confirmLabel: t('common.delete'),
-      destructive: true,
+      text: '${l.supplierName ?? '—'} · ${_price(l)}',
+      verb: t('common.delete'),
+      danger: true,
     );
     if (!ok || !mounted) return;
     final bus = ref.read(realtimeBusProvider);

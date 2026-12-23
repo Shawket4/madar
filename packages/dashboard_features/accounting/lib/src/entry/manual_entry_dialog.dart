@@ -221,7 +221,7 @@ Future<JournalEntry?> showManualEntryDialog(
   JournalEntry? entry,
 }) {
   final openId = newAttemptKey();
-  return showDashDialog<JournalEntry>(
+  return DashDialog.show<JournalEntry>(
     context,
     width: 920,
     builder: (_) => ManualEntryDialog(openId: openId, entry: entry),
@@ -289,106 +289,18 @@ class ManualEntryDialog extends ConsumerWidget {
       busy: s.busy,
     );
 
-    return DashSurface(
+    return DashDialog(
       title: t(
         s.savedId == null
             ? 'accounting.entry.newTitle'
             : 'accounting.entry.editTitle',
       ),
       description: t('accounting.entry.hint'),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        spacing: Space.md,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: Space.md,
-            children: [
-              Expanded(
-                child: DashDateFormField(
-                  key: const ValueKey('entry-date'),
-                  label: t('accounting.common.date'),
-                  value: dashParseYmd(s.date),
-                  today: dashParseYmd(f.businessDate()),
-                  onChanged: (d) => cell.setDate(dashYmd(d)),
-                ),
-              ),
-              Expanded(
-                child: DashSelectField<String>(
-                  key: const ValueKey('entry-kind'),
-                  label: t('accounting.entry.kind'),
-                  value: s.kind,
-                  options: [
-                    for (final k in manualKinds)
-                      DashOption<String>(
-                        value: k,
-                        label: t('accounting.entryKinds.$k'),
-                      ),
-                  ],
-                  onChanged: cell.setKind,
-                ),
-              ),
-            ],
-          ),
-          if (s.kind == 'opening')
-            Text(
-              t('accounting.entry.openingHint'),
-              style: DashType.small.copyWith(color: c.textMuted),
-            ),
-          DashTextField(
-            key: const ValueKey('entry-memo'),
-            label: t('accounting.common.memo'),
-            value: s.memo,
-            onChanged: cell.setMemo,
-          ),
-          Text(
-            t('accounting.entry.lines'),
-            style: DashType.bodyMedium.copyWith(color: c.textPrimary),
-          ),
-          for (var i = 0; i < s.lines.length; i++)
-            _LineEditor(
-              key: ValueKey('entry-line-${s.lines[i].key}'),
-              line: s.lines[i],
-              accounts: accounts,
-              branches: branches,
-              suppliers: suppliers,
-              canRemove: s.lines.length > 2,
-              cell: cell,
-            ),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: DashButton(
-              key: const ValueKey('entry-add-line'),
-              label: t('accounting.entry.addLine'),
-              icon: 'plus',
-              variant: DashButtonVariant.outline,
-              onPressed: cell.addLine,
-            ),
-          ),
-          _Totals(debit: dr, credit: cr, diff: diff),
-          if (s.error != null)
-            Text(
-              s.error!,
-              key: const ValueKey('entry-error'),
-              style: DashType.body.copyWith(color: c.danger),
-            ),
-          if (!hasPostCap)
-            Text(
-              t('accounting.entry.noPostCap'),
-              key: const ValueKey('entry-no-post-cap'),
-              style: DashType.small.copyWith(color: c.textMuted),
-            ),
-        ],
-      ),
-      actions: [
-        DashButton(
-          key: const ValueKey('entry-cancel'),
-          label: t('common.cancel'),
-          variant: DashButtonVariant.outline,
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        DashButton(
+      actions: DashDialogActions(
+        label: t('accounting.entry.post'),
+        busy: s.busy,
+        onSave: postOn ? () => _submit(context, ref, cell, post: true) : null,
+        second: DashButton(
           key: const ValueKey('entry-save-draft'),
           label: t('accounting.entry.saveDraft'),
           variant: DashButtonVariant.secondary,
@@ -396,14 +308,86 @@ class ManualEntryDialog extends ConsumerWidget {
               ? () => _submit(context, ref, cell, post: false)
               : null,
         ),
-        DashButton(
-          key: const ValueKey('entry-post'),
-          label: t('accounting.entry.post'),
-          loading: s.busy,
-          onPressed: postOn
-              ? () => _submit(context, ref, cell, post: true)
-              : null,
+      ),
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: Space.md,
+          children: [
+            Expanded(
+              child: DashDateFormField(
+                key: const ValueKey('entry-date'),
+                label: t('accounting.common.date'),
+                value: dashParseYmd(s.date),
+                today: dashParseYmd(f.businessDate()),
+                onChanged: (d) => cell.setDate(dashYmd(d)),
+              ),
+            ),
+            Expanded(
+              child: DashSelectField<String>(
+                key: const ValueKey('entry-kind'),
+                label: t('accounting.entry.kind'),
+                value: s.kind,
+                options: [
+                  for (final k in manualKinds)
+                    DashOption<String>(
+                      value: k,
+                      label: t('accounting.entryKinds.$k'),
+                    ),
+                ],
+                onChanged: cell.setKind,
+              ),
+            ),
+          ],
         ),
+        if (s.kind == 'opening')
+          Text(
+            t('accounting.entry.openingHint'),
+            style: DashType.small.copyWith(color: c.textMuted),
+          ),
+        DashTextField(
+          key: const ValueKey('entry-memo'),
+          label: t('accounting.common.memo'),
+          value: s.memo,
+          onChanged: cell.setMemo,
+        ),
+        Text(
+          t('accounting.entry.lines'),
+          style: DashType.bodyMedium.copyWith(color: c.textPrimary),
+        ),
+        for (var i = 0; i < s.lines.length; i++)
+          _LineEditor(
+            key: ValueKey('entry-line-${s.lines[i].key}'),
+            line: s.lines[i],
+            accounts: accounts,
+            branches: branches,
+            suppliers: suppliers,
+            canRemove: s.lines.length > 2,
+            cell: cell,
+          ),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: DashButton(
+            key: const ValueKey('entry-add-line'),
+            label: t('accounting.entry.addLine'),
+            icon: 'plus',
+            variant: DashButtonVariant.outline,
+            onPressed: cell.addLine,
+          ),
+        ),
+        _Totals(debit: dr, credit: cr, diff: diff),
+        if (s.error != null)
+          Text(
+            s.error!,
+            key: const ValueKey('entry-error'),
+            style: DashType.body.copyWith(color: c.danger),
+          ),
+        if (!hasPostCap)
+          Text(
+            t('accounting.entry.noPostCap'),
+            key: const ValueKey('entry-no-post-cap'),
+            style: DashType.small.copyWith(color: c.textMuted),
+          ),
       ],
     );
   }

@@ -35,7 +35,7 @@ List<String> resolutionsFor(num difference) =>
 Future<TransferDifference?> showSettleDialog(
   BuildContext context,
   TransferDifference d,
-) => showDashDialog<TransferDifference>(
+) => DashDialog.show<TransferDifference>(
   context,
   builder: (_) => SettleDialog(difference: d),
 );
@@ -104,7 +104,7 @@ class _SettleDialogState extends ConsumerState<SettleDialog> {
         'cost': cost,
       },
     );
-    return DashSurface(
+    return DashDialog(
       key: const ValueKey('transfer-settle'),
       title: t('inventory.transfers.settleTitle'),
       description: t(
@@ -118,123 +118,107 @@ class _SettleDialogState extends ConsumerState<SettleDialog> {
           'time': f.fmtDateTime(d.closedAt),
         },
       ),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        spacing: Space.md,
-        children: [
-          Container(
-            key: const ValueKey('settle-line'),
-            padding: const EdgeInsets.all(Space.md),
-            decoration: BoxDecoration(
-              color: c.surfaceAlt,
-              borderRadius: BorderRadius.circular(Radii.md),
-            ),
-            child: Row(
-              spacing: Space.md,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        d.ingredientName,
-                        style: DashType.bodyMedium.copyWith(
-                          color: c.textPrimary,
-                        ),
-                      ),
-                      Text(
-                        t(
-                          'inventory.transfers.sentReceived',
-                          args: {
-                            'sent': qtyWithUnit(f, d.qtySent, d.unit),
-                            'received': qtyWithUnit(f, d.qtyReceived, d.unit),
-                          },
-                        ),
-                        style: muted,
-                      ),
-                    ],
-                  ),
-                ),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
+      actions: DashDialogActions(
+        label: t('inventory.transfers.settleButton'),
+        busy: _busy,
+        onSave: _valid ? _submit : null,
+      ),
+      children: [
+        Container(
+          key: const ValueKey('settle-line'),
+          padding: const EdgeInsets.all(Space.md),
+          decoration: BoxDecoration(
+            color: c.surfaceAlt,
+            borderRadius: BorderRadius.circular(Radii.md),
+          ),
+          child: Row(
+            spacing: Space.md,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      signedQty(d.difference, (q) => qtyWithUnit(f, q, d.unit)),
-                      style: DashType.bodyMedium.copyWith(
-                        color: Color.lerp(
-                          d.difference < 0 ? c.danger : c.warning,
-                          c.textPrimary,
-                          0.5,
-                        ),
-                      ),
+                      d.ingredientName,
+                      style: DashType.bodyMedium.copyWith(color: c.textPrimary),
                     ),
-                    if (d.value != null)
-                      Text(f.fmtMoney(d.value, signed: true), style: muted),
+                    Text(
+                      t(
+                        'inventory.transfers.sentReceived',
+                        args: {
+                          'sent': qtyWithUnit(f, d.qtySent, d.unit),
+                          'received': qtyWithUnit(f, d.qtyReceived, d.unit),
+                        },
+                      ),
+                      style: muted,
+                    ),
                   ],
                 ),
-              ],
-            ),
-          ),
-          DashRadioGroup<String>(
-            key: const ValueKey('settle-resolution'),
-            value: _res,
-            options: [
-              for (final r in resolutionsFor(d.difference))
-                DashOption(value: r, label: title(r)),
-            ],
-            onChanged: (v) => setState(() {
-              _res = v;
-              if (v != 'loss') _charged = null;
-            }),
-          ),
-          if (_res != null)
-            Text(hint(_res!), key: const ValueKey('settle-hint'), style: muted),
-          if (_res == 'loss')
-            DashFormField<String>(
-              label: t('inventory.transfers.chargedToLabel'),
-              builder: (context, _) => DashRadioGroup<String>(
-                key: const ValueKey('settle-charged'),
-                horizontal: true,
-                value: _charged,
-                options: [
-                  for (final w in const ['source', 'destination', 'carrier'])
-                    DashOption(
-                      value: w,
-                      label: t('inventory.transfers.chargedTo.$w'),
-                    ),
-                ],
-                onChanged: (v) => setState(() => _charged = v),
               ),
-            ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    signedQty(d.difference, (q) => qtyWithUnit(f, q, d.unit)),
+                    style: DashType.bodyMedium.copyWith(
+                      color: Color.lerp(
+                        d.difference < 0 ? c.danger : c.warning,
+                        c.textPrimary,
+                        0.5,
+                      ),
+                    ),
+                  ),
+                  if (d.value != null)
+                    Text(f.fmtMoney(d.value, signed: true), style: muted),
+                ],
+              ),
+            ],
+          ),
+        ),
+        DashRadioGroup<String>(
+          key: const ValueKey('settle-resolution'),
+          value: _res,
+          options: [
+            for (final r in resolutionsFor(d.difference))
+              DashOption(value: r, label: title(r)),
+          ],
+          onChanged: (v) => setState(() {
+            _res = v;
+            if (v != 'loss') _charged = null;
+          }),
+        ),
+        if (_res != null)
+          Text(hint(_res!), key: const ValueKey('settle-hint'), style: muted),
+        if (_res == 'loss')
           DashFormField<String>(
-            label: t('inventory.transfers.note'),
-            optionalText: '(${t('common.optional')})',
-            builder: (context, _) => DashTextInput(
-              key: const ValueKey('settle-note'),
-              value: _note,
-              semanticLabel: t('inventory.transfers.note'),
-              minLines: 2,
-              maxLines: 4,
-              onChanged: (v) => setState(() => _note = v),
+            label: t('inventory.transfers.chargedToLabel'),
+            builder: (context, _) => DashRadioGroup<String>(
+              key: const ValueKey('settle-charged'),
+              horizontal: true,
+              value: _charged,
+              options: [
+                for (final w in const ['source', 'destination', 'carrier'])
+                  DashOption(
+                    value: w,
+                    label: t('inventory.transfers.chargedTo.$w'),
+                  ),
+              ],
+              onChanged: (v) => setState(() => _charged = v),
             ),
           ),
-          Text(t('inventory.transfers.needsApproverRight'), style: muted),
-        ],
-      ),
-      actions: [
-        DashButton(
-          key: const ValueKey('settle-cancel'),
-          label: t('common.cancel'),
-          variant: DashButtonVariant.outline,
-          onPressed: () => Navigator.of(context).pop(),
+        DashFormField<String>(
+          label: t('inventory.transfers.note'),
+          optionalText: '(${t('common.optional')})',
+          builder: (context, _) => DashTextInput(
+            key: const ValueKey('settle-note'),
+            value: _note,
+            semanticLabel: t('inventory.transfers.note'),
+            minLines: 2,
+            maxLines: 4,
+            onChanged: (v) => setState(() => _note = v),
+          ),
         ),
-        DashButton(
-          key: const ValueKey('settle-submit'),
-          label: t('inventory.transfers.settleButton'),
-          loading: _busy,
-          onPressed: _valid ? _submit : null,
-        ),
+        Text(t('inventory.transfers.needsApproverRight'), style: muted),
       ],
     );
   }

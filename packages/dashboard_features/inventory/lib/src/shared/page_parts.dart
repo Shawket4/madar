@@ -67,6 +67,10 @@ extension StockPageUrl on BuildContext {
     };
     return Uri(path: path, queryParameters: q.isEmpty ? null : q).toString();
   }
+
+  /// Opens [path] with the scope kept.
+  void goScoped(String path, [Map<String, String> extra = const {}]) =>
+      GoRouter.of(this).go(scopedTo(path, extra));
 }
 
 extension StockRecordLinks on WidgetRef {

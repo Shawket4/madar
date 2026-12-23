@@ -1,16 +1,13 @@
-/// The Receive order dialog (INV-PUR-043…051, -065, -068, -073; web
-/// `receive-dialog.tsx`): receive what arrived (the order stays open for
-/// the rest) and the order's delivery history; read-only for a received or
-/// cancelled order ("View order"). Opened from Purchasing and from Today's
-/// "Arriving today" (INV-TOD-018/029). Owned by the purchasing unit; Today
-/// calls [showReceiveDialog] and nothing else.
+/// Receive an order (INV-PUR-043…051; web `receive-dialog.tsx`): what arrived
+/// of each line and, when the invoice says otherwise, that line's total. The
+/// order stays open for the rest. What already arrived is on the order's
+/// page.
 library;
 
 import 'dart:convert';
 
 import 'package:dashboard_api/dashboard_api.dart'
     show
-        GoodsReceipt,
         PurchaseOrderFull,
         PurchaseOrderLine,
         ReceiveLineInput,
@@ -25,60 +22,54 @@ import 'package:rust_bridge_dashboard/rules.dart' as rules;
 import '../shared/archive.dart';
 import '../shared/inventory_data.dart';
 import '../shared/inventory_lib.dart';
+import '../shared/number_input.dart';
+import '../shared/page_parts.dart';
 import 'purchasing_data.dart';
-import 'purchasing_widgets.dart';
 
-/// Opens the dialog for order [purchaseOrderId]; true once a delivery was
-/// recorded (inventory invalidated, toast shown).
+/// Opens the dialog; true once something was received (inventory
+/// invalidated, toast shown).
 Future<bool?> showReceiveDialog(
   BuildContext context, {
   required String purchaseOrderId,
-}) => showDashDialog<bool>(
+}) => DashDialog.show<bool>(
   context,
-  width: DashMetrics.dialogWide + Space.xxl * 3,
-  builder: (_) => ReceiveDialog(purchaseOrderId: purchaseOrderId),
+  width: DashMetrics.dialogWide,
+  builder: (_) =>
+      ReceiveDialog(purchaseOrderId: purchaseOrderId, page: context),
 );
 
-enum _Tab { receive, history }
-
 class ReceiveDialog extends ConsumerStatefulWidget {
-  const ReceiveDialog({required this.purchaseOrderId, super.key});
+  const ReceiveDialog({required this.purchaseOrderId, this.page, super.key});
 
   final String purchaseOrderId;
+
+  /// The page it opened from: "Create the bill" goes on from there.
+  final BuildContext? page;
 
   @override
   ConsumerState<ReceiveDialog> createState() => _ReceiveDialogState();
 }
 
 class _ReceiveDialogState extends ConsumerState<ReceiveDialog> {
-  /// One `client_ref` per delivery across tries (sweep T4): Save again after
-  /// an answer that never came is the same delivery, never received twice
-  /// (a partial receipt sent again would otherwise take the rest).
+  /// One `client_ref` per delivery across tries (sweep T4).
   final _keys = AttemptKeys();
-
-  /// What is arriving, per line (text as typed).
   Map<String, String> _receiving = {};
 
-  /// The ACTUAL invoice total (EGP) per line; blank = the ordered total,
-  /// pro rata (the server does the same sum).
+  /// The invoice's total per line; blank = the order's own line total, pro
+  /// rata (the server does the same sum).
   Map<String, String> _totals = {};
-  _Tab _tab = _Tab.receive;
   bool _busy = false;
 
   /// The supplier's delivery note number (payables on).
   String _deliveryNote = '';
 
-  /// An approver accepts what arrived beyond the order, with a note.
-  bool _acceptOver = false;
+  /// The lines an approver accepts beyond the order, and why.
+  Set<String> _accepted = {};
   String _overNote = '';
 
-  /// Delivery history was asked for afresh by its tab's intent and has not
-  /// been opened since.
-  bool _historyAsked = false;
-
-  /// The order as last initialised from (React Query's structural sharing:
-  /// a refetch with the same answer does not reset what was typed).
-  String? _initFrom;
+  /// The order as last filled in from: a refetch with the same answer does
+  /// not reset what was typed.
+  String? _filledFrom;
 
   @override
   void initState() {
@@ -87,43 +78,42 @@ class _ReceiveDialogState extends ConsumerState<ReceiveDialog> {
       final po = next.value;
       if (po == null) return;
       final sig = jsonEncode(po.toJson());
-      if (sig == _initFrom) return;
-      _initFrom = sig;
-      final init = <String, String>{
-        for (final l in po.lines)
-          l.id: l.quantityOrdered - l.quantityReceived > 0
-              ? jsNumberString(l.quantityOrdered - l.quantityReceived)
-              : '',
-      };
+      if (sig == _filledFrom) return;
+      final first = _filledFrom == null;
+      _filledFrom = sig;
       void apply() {
-        _receiving = init;
+        _receiving = {
+          for (final l in po.lines)
+            l.id: _open(l) > 0 ? jsNumberString(_open(l)) : '',
+        };
         _totals = {};
-        _tab = _Tab.receive;
+        _accepted = {};
+        _overNote = '';
+        if (first) _deliveryNote = '';
       }
 
-      if (mounted && context.mounted) {
-        setState(apply);
-      } else {
-        apply();
-      }
+      first && !context.mounted ? apply() : setState(apply);
     }, fireImmediately: true);
   }
 
-  bool _pastReceiving(PurchaseOrderFull? po) =>
-      po?.status == 'received' || po?.status == 'cancelled';
+  static double _open(PurchaseOrderLine l) =>
+      l.quantityOrdered - l.quantityReceived;
 
-  /// Lines typed above what is still open (an over-delivery).
-  List<PurchaseOrderLine> _overLines(PurchaseOrderFull po) => [
-    for (final l in po.lines)
-      if (parseInputNumber(_receiving[l.id] ?? '') case final qty
-          when qty.isFinite && qty > l.quantityOrdered - l.quantityReceived)
-        l,
-  ];
+  double? _typed(PurchaseOrderLine l) {
+    final n = parseInputNumber(_receiving[l.id] ?? '');
+    return n.isFinite && n > 0 ? n : null;
+  }
 
-  List<ReceiveLineInput> _payload(PurchaseOrderFull po) => [
+  /// Typed more than is left on the line.
+  bool _over(PurchaseOrderLine l) =>
+      (_typed(l) ?? 0) > poLineBackorder(l) + 1e-9;
+
+  List<ReceiveLineInput> _payload(
+    PurchaseOrderFull po, {
+    required bool payables,
+  }) => [
     for (final l in po.lines)
-      if (parseInputNumber(_receiving[l.id] ?? '') case final qty
-          when qty.isFinite && qty > 0)
+      if (_typed(l) case final qty?)
         () {
           final raw = (_totals[l.id] ?? '').trim();
           final egp = raw.isEmpty ? double.nan : parseInputNumber(raw);
@@ -132,8 +122,7 @@ class _ReceiveDialogState extends ConsumerState<ReceiveDialog> {
             lineId: l.id,
             quantityReceived: qty,
             lineCost: cost,
-            acceptOver:
-                _acceptOver && qty > l.quantityOrdered - l.quantityReceived
+            acceptOver: payables && _accepted.contains(l.id) && _over(l)
                 ? true
                 : null,
             explicitNulls: {if (cost == null) 'line_cost', 'unit_cost'},
@@ -142,13 +131,13 @@ class _ReceiveDialogState extends ConsumerState<ReceiveDialog> {
   ];
 
   Future<void> _submit(PurchaseOrderFull po) async {
-    final lines = _payload(po);
-    if (lines.isEmpty) return;
     final payables = ref.read(poPayablesProvider);
+    final lines = _payload(po, payables: payables);
+    if (lines.isEmpty) return;
     final note = payables && _deliveryNote.trim().isNotEmpty
         ? _deliveryNote.trim()
         : null;
-    final over = payables && _acceptOver && _overNote.trim().isNotEmpty
+    final over = lines.any((l) => l.acceptOver ?? false)
         ? _overNote.trim()
         : null;
     final t = ref.read(tProvider);
@@ -158,8 +147,8 @@ class _ReceiveDialogState extends ConsumerState<ReceiveDialog> {
     final act = {
       'order': widget.purchaseOrderId,
       'lines': [for (final l in lines) l.toJson()],
-      'note': _deliveryNote,
-      'over': _overNote,
+      'note': note,
+      'over': over,
     };
     try {
       await ref
@@ -177,7 +166,25 @@ class _ReceiveDialogState extends ConsumerState<ReceiveDialog> {
       _keys.settle(act);
       bus.invalidate(inventoryPathFamilies);
       if (!mounted) return;
-      DashToast.success(context, t('inventory.purchasing.receive'));
+      final page = widget.page;
+      final bill =
+          payables &&
+          po.supplierId != null &&
+          page != null &&
+          ref.read(authzProvider).can(Cap.purchasingBillsCreate);
+      DashToast.show(
+        context,
+        t('inventory.purchasing.receivedToast'),
+        kind: DashToastKind.success,
+        actionLabel: bill ? t('payables.action.createBillShort') : null,
+        onAction: bill
+            ? () {
+                if (page.mounted) {
+                  page.goScoped('/inventory/payables', {'forOrder': po.id});
+                }
+              }
+            : null,
+      );
       Navigator.of(context).pop(true);
     } on Object catch (e) {
       if (!mounted) return;
@@ -186,263 +193,113 @@ class _ReceiveDialogState extends ConsumerState<ReceiveDialog> {
     }
   }
 
-  /// The history is asked for afresh every time its tab opens: on intent,
-  /// so the press shows that answer, else on the press.
-  void _tabIntent(_Tab tab) {
-    if (tab != _Tab.history || _tab == _Tab.history || _historyAsked) return;
-    _historyAsked = true;
-    ref.invalidate(poReceiptsProvider(widget.purchaseOrderId));
-    ref.warm(poReceiptsProvider(widget.purchaseOrderId));
-  }
-
-  void _openTab(_Tab tab) {
-    if (tab == _Tab.history && _tab != _Tab.history) {
-      if (!_historyAsked) {
-        ref.invalidate(poReceiptsProvider(widget.purchaseOrderId));
-      }
-      _historyAsked = false;
-    }
-    setState(() => _tab = tab);
-  }
-
   @override
   Widget build(BuildContext context) {
     final t = ref.watch(tProvider);
+    final c = context.madarColors;
     final async = ref.watch(purchaseOrderProvider(widget.purchaseOrderId));
     final po = async.value;
     // Nothing to receive on a closed order, nor for someone without
-    // purchasing.orders.edit (purchase_orders:update): this dialog is also
-    // "View order", and they see it read-only (FDASH-W2-8).
-    final past =
-        _pastReceiving(po) ||
+    // purchasing.orders.edit: they see it read-only (FDASH-W2-8).
+    final locked =
+        po?.status == 'received' ||
+        po?.status == 'cancelled' ||
         !ref.watch(
           authzProvider.select((a) => a.can(Cap.purchasingOrdersEdit)),
         );
     final supplier = po?.supplierName;
-    final title =
-        '${t('inventory.purchasing.receiveTitle')}'
-        '${supplier != null && supplier.isNotEmpty ? ' · $supplier' : ''}';
     final payables = ref.watch(poPayablesProvider);
     final canApprove = ref.watch(poCanApproveProvider);
-    final over = po == null ? const <PurchaseOrderLine>[] : _overLines(po);
-    // An over-delivery goes in only when an approver accepts it, with why.
-    final overOk =
-        !payables ||
-        over.isEmpty ||
-        (payables && canApprove && _acceptOver && _overNote.trim().isNotEmpty);
-    final canReceive = po != null && _payload(po).isNotEmpty && overOk;
+    final over = [
+      if (payables && po != null)
+        for (final l in po.lines)
+          if (_over(l)) l,
+    ];
+    final accepting = over.any((l) => _accepted.contains(l.id));
+    // Without the right to approve, the server decides on an over-delivery.
+    final held =
+        (canApprove && over.any((l) => !_accepted.contains(l.id))) ||
+        (accepting && _overNote.trim().isEmpty);
+    final ready =
+        po != null && !held && _payload(po, payables: payables).isNotEmpty;
 
-    return DashSurface(
-      title: title,
+    return DashDialog(
+      title: [
+        t('inventory.purchasing.receiveTitle'),
+        if (supplier != null && supplier.isNotEmpty) supplier,
+      ].join(' · '),
       description: t('inventory.purchasing.partialHint'),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        spacing: Space.md,
-        children: [
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: DashSegmentedControl<_Tab>(
-              key: const ValueKey('receive-tabs'),
-              options: [
-                DashOption(
-                  value: _Tab.receive,
-                  label: t('inventory.purchasing.receive'),
-                ),
-                DashOption(
-                  value: _Tab.history,
-                  label: t('inventory.purchasing.deliveryHistory'),
-                ),
-              ],
-              value: _tab,
-              onChanged: _openTab,
-              onIntent: _tabIntent,
+      actions: locked
+          ? const DashDialogActions.close()
+          : DashDialogActions(
+              label: t('inventory.purchasing.receive'),
+              busy: _busy,
+              onSave: ready ? () => _submit(po) : null,
             ),
-          ),
-          if (_tab == _Tab.receive && payables && !past)
-            DashFormField<String>(
-              label: t('inventory.purchasing.deliveryNote'),
-              optionalText: '(${t('common.optional')})',
-              builder: (context, _) => DashTextInput(
-                key: const ValueKey('receive-delivery-note'),
-                value: _deliveryNote,
-                semanticLabel: t('inventory.purchasing.deliveryNote'),
-                onChanged: (v) => setState(() => _deliveryNote = v),
-              ),
-            ),
-          if (_tab == _Tab.receive)
-            _ReceiveLines(
-              async: async,
-              receiving: _receiving,
-              totals: _totals,
-              locked: past,
-              onReceiving: (id, v) => setState(() => _receiving[id] = v),
-              onTotal: (id, v) => setState(() => _totals[id] = v),
-              onRetry: () =>
-                  ref.invalidate(purchaseOrderProvider(widget.purchaseOrderId)),
-            )
-          else
-            _History(purchaseOrderId: widget.purchaseOrderId),
-          if (_tab == _Tab.receive && payables && !past && po != null)
-            _ReceiveFooter(
-              po: po,
-              receiving: _receiving,
-              over: over,
-              canApprove: canApprove,
-              acceptOver: _acceptOver,
-              overNote: _overNote,
-              onAcceptOver: (v) => setState(() => _acceptOver = v),
-              onOverNote: (v) => setState(() => _overNote = v),
-            ),
-        ],
-      ),
-      actions: [
-        DashButton(
-          label: t('common.cancel'),
-          variant: DashButtonVariant.outline,
-          onPressed: () => Navigator.of(context).pop(false),
-        ),
-        if (!past)
-          DashButton(
-            key: const ValueKey('receive-submit'),
-            label: t('inventory.purchasing.receive'),
-            loading: _busy,
-            onPressed: canReceive ? () => _submit(po) : null,
-          ),
-      ],
-    );
-  }
-}
-
-/// Under the Receive lines (payables on): "6 of 10 arrived · 4 stay on
-/// backorder", and for an over-delivery the approver's "Accept the extra"
-/// with its note (anyone else is told an approver must).
-class _ReceiveFooter extends ConsumerWidget {
-  const _ReceiveFooter({
-    required this.po,
-    required this.receiving,
-    required this.over,
-    required this.canApprove,
-    required this.acceptOver,
-    required this.overNote,
-    required this.onAcceptOver,
-    required this.onOverNote,
-  });
-
-  final PurchaseOrderFull po;
-  final Map<String, String> receiving;
-  final List<PurchaseOrderLine> over;
-  final bool canApprove;
-  final bool acceptOver;
-  final String overNote;
-  final ValueChanged<bool> onAcceptOver;
-  final ValueChanged<String> onOverNote;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final t = ref.watch(tProvider);
-    final f = ref.watch(formatProvider);
-    final c = context.madarColors;
-    var ordered = 0.0;
-    var received = 0.0;
-    for (final l in po.lines) {
-      ordered += l.quantityOrdered;
-      final typed = parseInputNumber(receiving[l.id] ?? '');
-      received +=
-          l.quantityReceived + (typed.isFinite && typed > 0 ? typed : 0);
-    }
-    final left = ordered - received > 0 ? ordered - received : 0.0;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      spacing: Space.sm,
       children: [
-        Text(
-          t(
-            'inventory.purchasing.arrivedOf',
-            args: {
-              'received': f.fmtNumber(received),
-              'ordered': f.fmtNumber(ordered),
-              'left': f.fmtNumber(left),
-            },
+        if (payables && !locked) ...[
+          Text(
+            t('inventory.purchasing.countTruck'),
+            style: DashType.body.copyWith(color: c.textSecondary),
           ),
-          key: const ValueKey('receive-arrived-of'),
-          style: DashType.body.copyWith(color: c.textSecondary),
-        ),
-        if (over.isNotEmpty && !canApprove)
+          DashTextField(
+            key: const ValueKey('receive-delivery-note'),
+            label: t('inventory.purchasing.deliveryNote'),
+            value: _deliveryNote,
+            textDirection: TextDirection.ltr,
+            onChanged: (v) => setState(() => _deliveryNote = v),
+          ),
+        ],
+        if (async.failedFirst)
+          DashErrorState(
+            message: errorMessage(async.error, t),
+            onRetry: () =>
+                ref.invalidate(purchaseOrderProvider(widget.purchaseOrderId)),
+            retrying: async.isLoading,
+          )
+        else if (po == null)
+          const DashSkeleton(height: Space.xxl * 5, radius: Radii.card)
+        else
+          _lines(context, po, locked: locked, payables: payables),
+        if (over.isNotEmpty) ...[
           Text(
             t('inventory.purchasing.acceptOverHint'),
             key: const ValueKey('receive-over-hint'),
-            style: DashType.body.copyWith(
-              color: DashTone.warning.foreground(c),
-            ),
+            style: DashType.body.copyWith(color: c.textSecondary),
           ),
-        if (over.isNotEmpty && canApprove) ...[
-          DashSwitchField(
-            key: const ValueKey('receive-accept-over'),
-            value: acceptOver,
-            onChanged: onAcceptOver,
-            label: t('inventory.purchasing.acceptOver'),
-            description: t('inventory.purchasing.acceptOverHint'),
-          ),
-          if (acceptOver)
-            DashFormField<String>(
+          if (canApprove && accepting)
+            DashTextAreaField(
+              key: const ValueKey('receive-over-note'),
               label: t('inventory.purchasing.overNote'),
-              builder: (context, _) => DashTextInput(
-                key: const ValueKey('receive-over-note'),
-                value: overNote,
-                semanticLabel: t('inventory.purchasing.overNote'),
-                onChanged: onOverNote,
-              ),
+              value: _overNote,
+              minLines: 2,
+              maxLines: 4,
+              onChanged: (v) => setState(() => _overNote = v),
             ),
         ],
       ],
     );
   }
-}
 
-/// The Receive tab: one row per order line (cards on a phone).
-class _ReceiveLines extends ConsumerWidget {
-  const _ReceiveLines({
-    required this.async,
-    required this.receiving,
-    required this.totals,
-    required this.locked,
-    required this.onReceiving,
-    required this.onTotal,
-    required this.onRetry,
-  });
-
-  final AsyncValue<PurchaseOrderFull> async;
-  final Map<String, String> receiving;
-  final Map<String, String> totals;
-  final bool locked;
-  final void Function(String lineId, String v) onReceiving;
-  final void Function(String lineId, String v) onTotal;
-  final VoidCallback onRetry;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  /// A row per line; a card per line on a phone, where the inputs need room.
+  Widget _lines(
+    BuildContext context,
+    PurchaseOrderFull po, {
+    required bool locked,
+    required bool payables,
+  }) {
     final t = ref.watch(tProvider);
     final f = ref.watch(formatProvider);
     final c = context.madarColors;
-    final phone = DashBreakpoints.isPhone(context);
-    final po = async.value;
+    final canApprove = ref.watch(poCanApproveProvider);
+    final small = DashType.small.copyWith(color: c.textSecondary);
+    bool off(PurchaseOrderLine l) => _open(l) <= 0 || locked;
 
-    if (async.failedFirst) {
-      return DashErrorState(
-        message: errorMessage(async.error, t),
-        onRetry: onRetry,
-        retrying: async.isLoading,
-      );
-    }
-
-    /// What the order says [l] costs for what is arriving: its total, pro
-    /// rata (madar-inventory's delivery cost, the server's sum); "—" until a
-    /// positive quantity is typed.
+    /// What the order says this much costs: the line total, pro rata (the
+    /// server's sum for a blank total).
     String expected(PurchaseOrderLine l) {
-      final arriving = parseInputNumber(receiving[l.id] ?? '');
-      if (!arriving.isFinite || arriving <= 0) return '—';
+      final arriving = _typed(l);
+      if (arriving == null) return '—';
       final p = rules.deliveryCost(
         quantityReceived: arriving,
         orderedLineCost: l.lineCost,
@@ -451,46 +308,68 @@ class _ReceiveLines extends ConsumerWidget {
       return p == null ? '—' : piastresToEgpFixed(p);
     }
 
-    Widget figure(String text) => Text(
-      dashFigure(text),
-      textDirection: TextDirection.ltr,
-      style: DashType.mono.copyWith(color: c.textPrimary),
+    Widget name(PurchaseOrderLine l) => WithArchivedBadge(
+      ingredientId: l.orgIngredientId,
+      child: Text(
+        l.ingredientName,
+        style: DashType.bodyMedium.copyWith(color: c.textPrimary),
+      ),
     );
-
-    bool off(PurchaseOrderLine l) =>
-        l.quantityOrdered - l.quantityReceived <= 0 || locked;
-
-    Widget qtyInput(PurchaseOrderLine l) => PoNumberInput(
+    Widget qty(PurchaseOrderLine l) => PoNumberInput(
       key: ValueKey('receive-qty-${l.id}'),
-      value: receiving[l.id] ?? '',
-      onChanged: (v) => onReceiving(l.id, v),
+      value: _receiving[l.id] ?? '',
+      onChanged: (v) => setState(() => _receiving[l.id] = v),
       semanticLabel:
           '${t('inventory.purchasing.receiving')} · ${l.ingredientName}',
       enabled: !off(l),
     );
-
-    Widget totalInput(PurchaseOrderLine l) => PoNumberInput(
+    Widget total(PurchaseOrderLine l) => PoNumberInput(
       key: ValueKey('receive-total-${l.id}'),
-      value: totals[l.id] ?? '',
-      onChanged: (v) => onTotal(l.id, v),
+      value: _totals[l.id] ?? '',
+      onChanged: (v) => setState(() => _totals[l.id] = v),
       placeholder: expected(l),
       semanticLabel:
           '${t('inventory.purchasing.invoiceTotal')} · ${l.ingredientName}',
       enabled: !off(l),
     );
 
-    if (phone) {
-      if (po == null) {
-        return Column(
-          spacing: Space.sm,
-          children: [
-            for (var i = 0; i < 2; i++)
-              const DashSkeleton(height: Space.xxl * 4, radius: Radii.card),
-          ],
-        );
-      }
+    /// "3 of 5 arrived · 2 stay on backorder", or the approver's "Accept the
+    /// extra".
+    List<Widget> under(PurchaseOrderLine l) {
+      final arriving = _typed(l);
+      return [
+        if (payables && arriving != null && arriving < _open(l))
+          Text(
+            t(
+              'inventory.purchasing.arrivedOf',
+              args: {
+                'received': f.fmtNumber(arriving),
+                'ordered': f.fmtNumber(_open(l)),
+                'left': f.fmtNumber(_open(l) - arriving),
+              },
+            ),
+            key: ValueKey('receive-arrived-of-${l.id}'),
+            style: small,
+          ),
+        if (payables && canApprove && !locked && _over(l))
+          DashCheckboxField(
+            key: ValueKey('receive-accept-over-${l.id}'),
+            value: _accepted.contains(l.id),
+            label: t('inventory.purchasing.acceptOver'),
+            onChanged: (v) => setState(
+              () => v ? _accepted.add(l.id) : _accepted.remove(l.id),
+            ),
+          ),
+      ];
+    }
+
+    String ordered(PurchaseOrderLine l) =>
+        '${f.fmtNumber(l.quantityOrdered)} ${poUnitWord(t, l.purchaseUnit)}';
+
+    if (DashBreakpoints.isPhone(context)) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
         spacing: Space.sm,
         children: [
           for (final l in po.lines)
@@ -499,32 +378,19 @@ class _ReceiveLines extends ConsumerWidget {
               padding: const EdgeInsets.all(Space.md),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
                 spacing: Space.sm,
                 children: [
-                  WithArchivedBadge(
-                    ingredientId: l.orgIngredientId,
-                    child: Text(
-                      l.ingredientName,
-                      style: DashType.bodyStrong.copyWith(color: c.textPrimary),
-                    ),
-                  ),
-                  LabelValueGrid(
-                    entries: [
+                  name(l),
+                  FactGrid(
+                    facts: [
                       (
                         t('inventory.purchasing.qtyOrdered'),
-                        figure(
-                          '${f.fmtNumber(l.quantityOrdered)} ${l.purchaseUnit}',
-                        ),
-                      ),
-                      (
-                        t('inventory.purchasing.alreadyReceived'),
-                        figure(f.fmtNumber(l.quantityReceived)),
+                        FactGrid.text(context, ordered(l)),
                       ),
                       (
                         t('inventory.purchasing.remaining'),
-                        figure(
-                          f.fmtNumber(l.quantityOrdered - l.quantityReceived),
-                        ),
+                        FactGrid.text(context, f.fmtNumber(_open(l))),
                       ),
                     ],
                   ),
@@ -533,414 +399,63 @@ class _ReceiveLines extends ConsumerWidget {
                     spacing: Space.sm,
                     children: [
                       Expanded(
-                        child: _Labelled(
-                          t('inventory.purchasing.receiving'),
-                          qtyInput(l),
+                        child: DashFormField<String>(
+                          label: t('inventory.purchasing.receiving'),
+                          builder: (context, _) => qty(l),
                         ),
                       ),
                       Expanded(
-                        child: _Labelled(
-                          t('inventory.purchasing.invoiceTotal'),
-                          totalInput(l),
+                        child: DashFormField<String>(
+                          label: t('inventory.purchasing.invoiceTotal'),
+                          builder: (context, _) => total(l),
                         ),
                       ),
                     ],
                   ),
+                  ...under(l),
                 ],
               ),
             ),
         ],
       );
     }
-
-    // Wide: the web's table. The invoice column is wider than its input
-    // (`w-28 ms-auto`) so its header reads whole.
-    const inputQty = Space.xxl * 3;
-    const inputTotal = Space.xxl * 3 + Space.lg;
-    const totalColumn = Space.xxl * 4 + Space.lg;
-    final head = DashType.tableHeader.copyWith(color: c.textSecondary);
-    Widget cell(Widget child, {double? width, bool end = true}) {
-      final aligned = Align(
-        alignment: end
-            ? AlignmentDirectional.centerEnd
-            : AlignmentDirectional.centerStart,
-        child: child,
-      );
-      return width == null
-          ? Expanded(child: aligned)
-          : SizedBox(width: width, child: aligned);
-    }
-
-    Widget headCell(String label, {double? width, bool end = true}) => cell(
-      MadarClippedText(
-        label.toUpperCase(),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: head,
-      ),
-      width: width,
-      end: end,
-    );
-
-    const fig = Space.xxl * 2 + Space.lg;
-    final rows = <Widget>[
-      Container(
-        height: DashMetrics.tableHeader,
-        padding: const EdgeInsets.symmetric(horizontal: Space.md),
-        decoration: BoxDecoration(
-          border: Border(bottom: BorderSide(color: c.hairline)),
+    return DashSheetTable(
+      key: const ValueKey('receive-lines'),
+      compact: true,
+      columns: [
+        DashSheetColumn(t('inventory.catalog.name'), minWidth: 140),
+        DashSheetColumn(t('inventory.purchasing.qtyOrdered'), figures: true),
+        DashSheetColumn(
+          t('inventory.purchasing.alreadyReceived'),
+          figures: true,
         ),
-        child: Row(
-          spacing: Space.md,
-          children: [
-            headCell(t('inventory.catalog.name'), end: false),
-            headCell(t('inventory.purchasing.qtyOrdered'), width: fig),
-            headCell(t('inventory.purchasing.alreadyReceived'), width: fig),
-            headCell(t('inventory.purchasing.remaining'), width: fig),
-            headCell(t('inventory.purchasing.receiving'), width: inputQty),
-            headCell(
-              t('inventory.purchasing.invoiceTotal'),
-              width: totalColumn,
-            ),
-          ],
+        DashSheetColumn(t('inventory.purchasing.remaining'), figures: true),
+        DashSheetColumn(
+          t('inventory.purchasing.receiving'),
+          figures: true,
+          width: 170,
         ),
-      ),
-      if (po == null)
-        for (var i = 0; i < 2; i++)
-          Container(
-            height: DashMetrics.tableRow,
-            padding: const EdgeInsets.symmetric(horizontal: Space.md),
-            alignment: Alignment.center,
-            child: const DashSkeleton(),
-          )
-      else
-        for (var i = 0; i < po.lines.length; i++)
-          Container(
-            key: ValueKey('receive-line-${po.lines[i].id}'),
-            constraints: const BoxConstraints(minHeight: DashMetrics.tableRow),
-            padding: const EdgeInsets.symmetric(horizontal: Space.md),
-            decoration: BoxDecoration(
-              border: i == po.lines.length - 1
-                  ? null
-                  : Border(bottom: BorderSide(color: c.hairline)),
-            ),
-            child: Row(
-              spacing: Space.md,
-              children: [
-                cell(
-                  WithArchivedBadge(
-                    ingredientId: po.lines[i].orgIngredientId,
-                    child: MadarClippedText(
-                      po.lines[i].ingredientName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: DashType.bodyMedium.copyWith(color: c.textPrimary),
-                    ),
-                  ),
-                  end: false,
-                ),
-                cell(
-                  figure(
-                    '${f.fmtNumber(po.lines[i].quantityOrdered)} ${po.lines[i].purchaseUnit}',
-                  ),
-                  width: fig,
-                ),
-                cell(
-                  figure(f.fmtNumber(po.lines[i].quantityReceived)),
-                  width: fig,
-                ),
-                cell(
-                  figure(
-                    f.fmtNumber(
-                      po.lines[i].quantityOrdered -
-                          po.lines[i].quantityReceived,
-                    ),
-                  ),
-                  width: fig,
-                ),
-                SizedBox(width: inputQty, child: qtyInput(po.lines[i])),
-                SizedBox(
-                  width: totalColumn,
-                  child: Align(
-                    alignment: AlignmentDirectional.centerEnd,
-                    child: SizedBox(
-                      width: inputTotal,
-                      child: totalInput(po.lines[i]),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-    ];
-    return Container(
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: c.card,
-        borderRadius: BorderRadius.circular(Radii.sm),
-        border: Border.all(color: c.hairline),
-      ),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          const min = 560.0;
-          final table = Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: rows,
-          );
-          if (constraints.maxWidth >= min) return table;
-          return SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: SizedBox(width: min, child: table),
-          );
-        },
-      ),
-    );
-  }
-}
-
-class _Labelled extends StatelessWidget {
-  const _Labelled(this.label, this.child);
-
-  final String label;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.madarColors;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      spacing: Space.xs,
-      children: [
-        MadarClippedText(
-          label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: DashType.smallMedium.copyWith(color: c.textPrimary),
+        DashSheetColumn(
+          t('inventory.purchasing.invoiceTotal'),
+          figures: true,
+          width: 170,
         ),
-        child,
       ],
-    );
-  }
-}
-
-/// The Delivery history tab: one card per receipt, newest first.
-class _History extends ConsumerWidget {
-  const _History({required this.purchaseOrderId});
-
-  final String purchaseOrderId;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final t = ref.watch(tProvider);
-    final f = ref.watch(formatProvider);
-    final c = context.madarColors;
-    final phone = DashBreakpoints.isPhone(context);
-    final async = ref.watch(poReceiptsProvider(purchaseOrderId));
-    if (async.awaitingFirst) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: Space.md,
-        children: [
-          for (var i = 0; i < 2; i++)
-            Container(
-              padding: const EdgeInsets.all(Space.md),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(Radii.sm),
-                border: Border.all(color: c.hairline),
-              ),
-              child: const Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: Space.sm,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      DashSkeleton(width: Space.xxl * 4 + Space.lg),
-                      DashSkeleton(width: Space.xxl * 2 + Space.lg),
-                    ],
-                  ),
-                  DashSkeleton(),
-                  FractionallySizedBox(
-                    widthFactor: 0.8,
-                    alignment: AlignmentDirectional.centerStart,
-                    child: DashSkeleton(),
-                  ),
-                ],
-              ),
-            ),
-        ],
-      );
-    }
-    final failed = async.errorText(t);
-    if (failed != null) {
-      return DashErrorState(
-        message: failed,
-        onRetry: () => ref.invalidate(poReceiptsProvider(purchaseOrderId)),
-        retrying: async.isLoading,
-      );
-    }
-    final receipts = async.value ?? const <GoodsReceipt>[];
-    if (receipts.isEmpty) {
-      return DashEmptyState(title: t('inventory.purchasing.noDeliveries'));
-    }
-    final mono = DashType.mono.copyWith(color: c.textPrimary);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: Space.md,
-      children: [
-        for (final r in receipts)
-          Container(
-            key: ValueKey('receipt-${r.id}'),
-            clipBehavior: Clip.antiAlias,
-            decoration: BoxDecoration(
-              color: c.card,
-              borderRadius: BorderRadius.circular(Radii.sm),
-              border: Border.all(color: c.hairline),
-            ),
-            child: Column(
+      rows: [
+        for (final l in po.lines)
+          DashSheetRow([
+            name(l),
+            ordered(l),
+            f.fmtNumber(l.quantityReceived),
+            f.fmtNumber(_open(l)),
+            Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: Space.md,
-                    vertical: Space.sm,
-                  ),
-                  decoration: BoxDecoration(
-                    border: Border(bottom: BorderSide(color: c.hairline)),
-                  ),
-                  child: Row(
-                    spacing: Space.sm,
-                    children: [
-                      Text(
-                        f.fmtDateTime(r.receivedAt.toIso8601String()),
-                        style: DashType.bodyMedium.copyWith(
-                          color: c.textPrimary,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                      if (r.isReturn)
-                        DashStatusPill(
-                          label: t('inventory.purchasing.return'),
-                          tone: DashTone.danger,
-                          small: true,
-                        ),
-                      Expanded(
-                        child: Align(
-                          alignment: AlignmentDirectional.centerEnd,
-                          child: MadarClippedText(
-                            r.receivedByName ?? r.receivedBy,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: DashType.body.copyWith(
-                              color: c.textSecondary,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                for (var i = 0; i < r.lines.length; i++)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: Space.md,
-                      vertical: Space.sm,
-                    ),
-                    decoration: BoxDecoration(
-                      border: i == r.lines.length - 1
-                          ? null
-                          : Border(bottom: BorderSide(color: c.hairline)),
-                    ),
-                    child: _ReceiptLine(
-                      phone: phone,
-                      name: r.lines[i].ingredientName,
-                      qty: f.fmtNumber(
-                        r.lines[i].quantity,
-                        const NumberOptions(
-                          signDisplay: SignDisplay.exceptZero,
-                        ),
-                      ),
-                      cost: r.lines[i].lineCost != null
-                          ? f.fmtMoney(r.lines[i].lineCost)
-                          : '—',
-                      unitCost:
-                          (r.lines[i].unitCostExact ?? r.lines[i].unitCost) !=
-                              null
-                          ? formatUnitCost(
-                              f,
-                              (r.lines[i].unitCostExact ??
-                                  r.lines[i].unitCost)!,
-                            )
-                          : '—',
-                      mono: mono,
-                    ),
-                  ),
-              ],
+              mainAxisSize: MainAxisSize.min,
+              spacing: Space.xs,
+              children: [qty(l), ...under(l)],
             ),
-          ),
-      ],
-    );
-  }
-}
-
-class _ReceiptLine extends StatelessWidget {
-  const _ReceiptLine({
-    required this.phone,
-    required this.name,
-    required this.qty,
-    required this.cost,
-    required this.unitCost,
-    required this.mono,
-  });
-
-  final bool phone;
-  final String name;
-  final String qty;
-  final String cost;
-  final String unitCost;
-  final TextStyle mono;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.madarColors;
-    Widget fig(String s, {bool muted = false}) => Text(
-      dashFigure(s),
-      textDirection: TextDirection.ltr,
-      maxLines: 1,
-      softWrap: false,
-      style: muted ? mono.copyWith(color: c.textSecondary) : mono,
-    );
-    final nameText = MadarClippedText(
-      name,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: DashType.body.copyWith(color: c.textPrimary),
-    );
-    final figures = [fig(qty), fig(cost), fig(unitCost, muted: true)];
-    if (phone) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: Space.xs,
-        children: [
-          nameText,
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: figures,
-          ),
-        ],
-      );
-    }
-    return Row(
-      spacing: Space.lg,
-      children: [
-        Expanded(child: nameText),
-        for (final w in figures)
-          SizedBox(
-            width: Space.xxl * 3 + Space.lg,
-            child: Align(alignment: AlignmentDirectional.centerEnd, child: w),
-          ),
+            total(l),
+          ]),
       ],
     );
   }

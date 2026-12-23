@@ -233,12 +233,33 @@ class _CountEditorState extends ConsumerState<CountEditor>
     _changed();
   }
 
-  Future<void> _finalize(List<String> missing) async {
+  Future<void> _finalize(
+    List<String> missing,
+    ({double net, int counted, int total}) stats,
+  ) async {
     final t = ref.read(tProvider);
     if (missing.isNotEmpty) {
       DashToast.error(context, t('inventory.stocktakes.finalizeBlocked'));
       return;
     }
+    // The button says "Review", and book stock can't be put back afterwards.
+    final sure = await dashConfirm(
+      context,
+      title: t('inventory.stocktakes.finalizeTitle'),
+      text: [
+        t(
+          'inventory.stocktakes.finalizeReview',
+          args: {
+            'done': stats.counted,
+            'total': stats.total,
+            'net': ref.read(formatProvider).fmtMoney(stats.net, signed: true),
+          },
+        ),
+        t('inventory.stocktakes.finalizeConsequence'),
+      ].join(' '),
+      verb: t('inventory.stocktakes.finalize'),
+    );
+    if (!sure || !mounted) return;
     final api = ref.read(apiProvider);
     final bus = ref.read(realtimeBusProvider);
     setState(() => _finalizing = true);
@@ -258,12 +279,12 @@ class _CountEditorState extends ConsumerState<CountEditor>
 
   Future<void> _cancel() async {
     final t = ref.read(tProvider);
-    final yes = await showDashConfirm(
+    final yes = await dashConfirm(
       context,
       title: t('inventory.stocktakes.cancelTitle'),
-      description: t('inventory.stocktakes.cancelConsequence'),
-      confirmLabel: t('inventory.stocktakes.cancel'),
-      destructive: true,
+      text: t('inventory.stocktakes.cancelConsequence'),
+      verb: t('inventory.stocktakes.discardCount'),
+      danger: true,
     );
     if (!yes || !mounted) return;
     final api = ref.read(apiProvider);
@@ -627,7 +648,7 @@ class _CountEditorState extends ConsumerState<CountEditor>
                   loading: _finalizing,
                   onPressed: missing.isNotEmpty || rows.isEmpty
                       ? null
-                      : () => _finalize(missing),
+                      : () => _finalize(missing, stats),
                 ),
               ],
             ),

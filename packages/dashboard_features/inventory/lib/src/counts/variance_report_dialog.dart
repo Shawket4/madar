@@ -20,7 +20,7 @@ const double varianceReportWidth = Space.xxl * 28;
 
 /// Opens the report of count [id] (full screen on a phone).
 Future<void> showVarianceReport(BuildContext context, String id) =>
-    showDashDialog<void>(
+    DashDialog.show<void>(
       context,
       width: varianceReportWidth,
       builder: (_) => VarianceReportDialog(stocktakeId: id),
@@ -60,7 +60,7 @@ class VarianceReportDialog extends ConsumerWidget {
       body = _VarianceTable(rows: data.rows);
     }
 
-    return DashSurface(
+    return DashDialog(
       key: const ValueKey('variance-report'),
       title: t('inventory.stocktakes.varianceReport'),
       description: data == null
@@ -69,46 +69,43 @@ class VarianceReportDialog extends ConsumerWidget {
               'inventory.stocktakes.unknownCost',
               args: {'count': data.unknownCostCount},
             ),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: Space.lg,
-        children: [
-          if (!q.failedFirst)
-            DashLedgerStrip(
-              key: const ValueKey('variance-kpis'),
-              items: [
-                DashLedgerItem(
-                  key: 'shrink',
-                  label: t('inventory.stocktakes.shrinkage'),
-                  value: data?.totalShrinkageValue ?? 0,
-                  format: DashStatFormat.money,
-                  icon: 'arrow-down-circle',
-                  tone: DashTone.danger,
-                  loading: data == null,
-                ),
-                DashLedgerItem(
-                  key: 'over',
-                  label: t('inventory.stocktakes.overage'),
-                  value: data?.totalOverageValue ?? 0,
-                  format: DashStatFormat.money,
-                  icon: 'arrow-up-circle',
-                  tone: DashTone.success,
-                  loading: data == null,
-                ),
-                DashLedgerItem(
-                  key: 'net',
-                  label: t('inventory.stocktakes.net'),
-                  value: net,
-                  format: DashStatFormat.money,
-                  icon: 'scale',
-                  tone: net < 0 ? DashTone.danger : DashTone.success,
-                  loading: data == null,
-                ),
-              ],
-            ),
-          body,
-        ],
-      ),
+      actions: const DashDialogActions.close(),
+      children: [
+        if (!q.failedFirst)
+          DashFigures(
+            key: const ValueKey('variance-kpis'),
+            items: [
+              DashLedgerItem(
+                key: 'shrink',
+                label: t('inventory.stocktakes.shrinkage'),
+                value: data?.totalShrinkageValue ?? 0,
+                format: DashStatFormat.money,
+                icon: 'arrow-down-circle',
+                tone: DashTone.danger,
+                loading: data == null,
+              ),
+              DashLedgerItem(
+                key: 'over',
+                label: t('inventory.stocktakes.overage'),
+                value: data?.totalOverageValue ?? 0,
+                format: DashStatFormat.money,
+                icon: 'arrow-up-circle',
+                tone: DashTone.success,
+                loading: data == null,
+              ),
+              DashLedgerItem(
+                key: 'net',
+                label: t('inventory.stocktakes.net'),
+                value: net,
+                format: DashStatFormat.money,
+                icon: 'scale',
+                tone: net < 0 ? DashTone.danger : DashTone.success,
+                loading: data == null,
+              ),
+            ],
+          ),
+        body,
+      ],
     );
   }
 }

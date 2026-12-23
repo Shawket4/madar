@@ -193,15 +193,15 @@ class AccountRow extends ConsumerWidget {
       DashToast.error(context, t('errors.codes.$blocker'));
       return;
     }
-    final ok = await showDashConfirm(
+    final ok = await dashConfirm(
       context,
       title: t('accounting.accounts.deleteTitleNamed'),
-      description: t(
+      text: t(
         'accounting.accounts.deleteBodyChart',
         args: {'name': '${account.code} ${account.name}'},
       ),
-      confirmLabel: t('accounting.accounts.delete'),
-      destructive: true,
+      verb: t('accounting.accounts.delete'),
+      danger: true,
     );
     if (!ok || !context.mounted) return;
     try {

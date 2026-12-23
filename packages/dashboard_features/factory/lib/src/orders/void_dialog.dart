@@ -8,7 +8,6 @@ import 'package:dashboard_api/dashboard_api.dart'
     show ProductionOrder, VoidProductionRequest;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
-import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -29,7 +28,7 @@ bool voidNoteOk(String note) => note.trim().isNotEmpty;
 Future<ProductionOrder?> showVoidDialog(
   BuildContext context, {
   required ProductionOrder order,
-}) => showDashDialog<ProductionOrder>(
+}) => DashDialog.show<ProductionOrder>(
   context,
   builder: (_) => VoidDialog(order: order),
 );
@@ -70,53 +69,45 @@ class VoidDialog extends ConsumerWidget {
     final f = ref.watch(formatProvider);
     final form = ref.watch(voidFormProvider(order.id));
     final cell = ref.read(voidFormProvider(order.id).notifier);
-    return DashSurface(
+    return DashDialog(
       title: t.f(
         'factory.void.title',
         'Void {{ref}}',
         args: {'ref': ltr(order.reference)},
       ),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        spacing: Space.md,
-        children: [
-          Text(
-            t.f(
-              'factory.void.body',
-              'This posts the exact opposite of the completion: the {{qty}} made leave the factory stock and the ingredients come back. It can be done within 24 hours while the output is still in stock.',
-              args: {'qty': qtyWithUnit(f, order.goodQty ?? 0, order.unit)},
-            ),
-          ),
-          DashFormField<String>(
-            label: t.f('factory.void.note', 'Why is it voided?'),
-            requiredMark: true,
-            builder: (context, _) => DashTextInput(
-              key: const ValueKey('void-note'),
-              value: form.note,
-              semanticLabel: t.f('factory.void.note', 'Why is it voided?'),
-              minLines: 2,
-              maxLines: 4,
-              onChanged: (v) => cell.update((s) => (note: v, busy: s.busy)),
-            ),
-          ),
-        ],
-      ),
-      actions: [
-        DashButton(
+      actions: DashDialogActions(
+        label: t.f('factory.void.confirm', 'Void and reverse'),
+        busy: form.busy,
+        destructive: true,
+        onSave: voidNoteOk(form.note)
+            ? () => _void(context, ref, cell, form.note)
+            : null,
+        second: DashButton(
           key: const ValueKey('void-cancel'),
           label: t.f('factory.create.cancel', 'Cancel'),
           variant: DashButtonVariant.outline,
           onPressed: () => Navigator.of(context).pop(),
         ),
-        DashButton(
-          key: const ValueKey('void-confirm'),
-          label: t.f('factory.void.confirm', 'Void and reverse'),
-          variant: DashButtonVariant.destructive,
-          loading: form.busy,
-          onPressed: voidNoteOk(form.note)
-              ? () => _void(context, ref, cell, form.note)
-              : null,
+      ),
+      children: [
+        Text(
+          t.f(
+            'factory.void.body',
+            'This posts the exact opposite of the completion: the {{qty}} made leave the factory stock and the ingredients come back. It can be done within 24 hours while the output is still in stock.',
+            args: {'qty': qtyWithUnit(f, order.goodQty ?? 0, order.unit)},
+          ),
+        ),
+        DashFormField<String>(
+          label: t.f('factory.void.note', 'Why is it voided?'),
+          requiredMark: true,
+          builder: (context, _) => DashTextInput(
+            key: const ValueKey('void-note'),
+            value: form.note,
+            semanticLabel: t.f('factory.void.note', 'Why is it voided?'),
+            minLines: 2,
+            maxLines: 4,
+            onChanged: (v) => cell.update((s) => (note: v, busy: s.busy)),
+          ),
         ),
       ],
     );

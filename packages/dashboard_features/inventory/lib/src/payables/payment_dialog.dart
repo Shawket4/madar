@@ -26,7 +26,7 @@ Future<bool?> showPaymentDialog(
   BuildContext context, {
   required String orgId,
   String? supplierId,
-}) => showDashDialog<bool>(
+}) => DashDialog.show<bool>(
   context,
   width: 680,
   builder: (_) => PaymentDialog(orgId: orgId, supplierId: supplierId),
@@ -193,184 +193,171 @@ class _PaymentDialogState extends ConsumerState<PaymentDialog> {
         !prev.over &&
         (_method != PaymentMethod.tillCash || _tillId != null);
 
-    return DashSurface(
+    return DashDialog(
       title: t('payables.action.newPayment'),
       description: t('payables.pay.autoHint'),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        spacing: Space.md,
-        children: [
-          DashSelectField<String>(
-            key: const ValueKey('pay-supplier'),
-            label: t('payables.col.supplier'),
-            placeholder: t('payables.statement.pickSupplier'),
-            searchable: true,
-            requiredMark: true,
-            enabled: widget.supplierId == null,
-            options: [
-              for (final s in activeSuppliers(suppliers.value ?? const []))
-                DashOption(value: s.id, label: s.name),
-            ],
-            value: _supplierId,
-            onChanged: (v) => setState(() {
-              _supplierId = v;
-              _edits.clear();
+      actions: DashDialogActions(
+        label: t(paymentActionKey(canPost: canPost, method: _method)),
+        busy: _busy,
+        onSave: ready ? () => _save(date, prev.rows, posts) : null,
+      ),
+      children: [
+        DashSelectField<String>(
+          key: const ValueKey('pay-supplier'),
+          label: t('payables.col.supplier'),
+          placeholder: t('payables.statement.pickSupplier'),
+          searchable: true,
+          requiredMark: true,
+          enabled: widget.supplierId == null,
+          options: [
+            for (final s in activeSuppliers(suppliers.value ?? const []))
+              DashOption(value: s.id, label: s.name),
+          ],
+          value: _supplierId,
+          onChanged: (v) => setState(() {
+            _supplierId = v;
+            _edits.clear();
+          }),
+        ),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: Space.md,
+          children: [
+            Expanded(
+              child: DashSelectField<PaymentMethod>(
+                key: const ValueKey('pay-method'),
+                label: t('payables.field.method'),
+                options: [
+                  for (final m in _methods)
+                    DashOption(value: m, label: methodLabel(t, m)),
+                ],
+                value: _method,
+                onChanged: (v) => setState(() {
+                  _method = v;
+                  _tillId = null;
+                }),
+              ),
+            ),
+            Expanded(
+              child: DashMoneyField(
+                key: const ValueKey('pay-amount'),
+                label: t('payables.field.amount'),
+                value: _amount,
+                allowEmpty: true,
+                onChanged: (v) => setState(() {
+                  _amount = v;
+                  _edits.clear();
+                }),
+              ),
+            ),
+          ],
+        ),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: Space.md,
+          children: [
+            Expanded(
+              child: DashSelectField<String?>(
+                key: const ValueKey('pay-branch'),
+                label: t('payables.field.branch'),
+                options: branchTagOptions(
+                  t,
+                  branches,
+                  orgWide: isOrgWide(ref.watch(authzProvider)),
+                ),
+                value: _effBranch(),
+                onChanged: (v) => setState(() {
+                  _branchId = v;
+                  _branchPicked = true;
+                  _tillId = null;
+                }),
+              ),
+            ),
+            if (_method == PaymentMethod.tillCash)
+              Expanded(
+                child: DashSelectField<String>(
+                  key: const ValueKey('pay-till'),
+                  label: t('payables.field.till'),
+                  placeholder: tills?.value?.isEmpty == true
+                      ? t('payables.pay.noOpenTill')
+                      : null,
+                  options: [
+                    for (final Till tl in tills?.value ?? const <Till>[])
+                      DashOption(
+                        value: tl.id,
+                        label: t(
+                          'payables.method.tillOf',
+                          args: {'name': tl.tellerName},
+                        ),
+                      ),
+                  ],
+                  value: _tillId,
+                  onChanged: (v) => setState(() => _tillId = v),
+                ),
+              ),
+          ],
+        ),
+        if (_method == PaymentMethod.tillCash)
+          Text(
+            t('payables.pay.tillPostsNow'),
+            style: DashType.small.copyWith(color: c.textSecondary),
+          ),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: Space.md,
+          children: [
+            Expanded(
+              child: DashDateFormField(
+                key: const ValueKey('pay-date'),
+                label: t('payables.field.paidOn'),
+                value: parseYmd(date),
+                onChanged: (d) => setState(() => _date = ymd(d)),
+              ),
+            ),
+            Expanded(
+              child: DashTextField(
+                key: const ValueKey('pay-reference'),
+                label: t('payables.field.reference'),
+                value: _reference,
+                onChanged: (v) => setState(() => _reference = v),
+              ),
+            ),
+          ],
+        ),
+        if (sid != null)
+          OpenBillsTable(
+            key: const ValueKey('pay-preview'),
+            rows: prev.rows,
+            onAccount: prev.onAccount,
+            over: prev.over,
+            loading: due?.awaitingFirst ?? false,
+            f: f,
+            t: t,
+            onEdit: (id, v) => setState(() {
+              if (v == null) {
+                _edits.remove(id);
+              } else {
+                _edits[id] = v;
+              }
             }),
           ),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: Space.md,
-            children: [
-              Expanded(
-                child: DashSelectField<PaymentMethod>(
-                  key: const ValueKey('pay-method'),
-                  label: t('payables.field.method'),
-                  options: [
-                    for (final m in _methods)
-                      DashOption(value: m, label: methodLabel(t, m)),
-                  ],
-                  value: _method,
-                  onChanged: (v) => setState(() {
-                    _method = v;
-                    _tillId = null;
-                  }),
-                ),
-              ),
-              Expanded(
-                child: DashMoneyField(
-                  key: const ValueKey('pay-amount'),
-                  label: t('payables.field.amount'),
-                  value: _amount,
-                  allowEmpty: true,
-                  onChanged: (v) => setState(() {
-                    _amount = v;
-                    _edits.clear();
-                  }),
-                ),
-              ),
-            ],
+        // A branch-scoped person cannot list central bills; posting still
+        // sets the money against the oldest due bills of all.
+        if (sid != null &&
+            _edits.isEmpty &&
+            !isOrgWide(ref.watch(authzProvider)))
+          Text(
+            t('payables.pay.hiddenCentral'),
+            key: const ValueKey('pay-hidden-central'),
+            style: DashType.small.copyWith(color: c.textSecondary),
           ),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: Space.md,
-            children: [
-              Expanded(
-                child: DashSelectField<String?>(
-                  key: const ValueKey('pay-branch'),
-                  label: t('payables.field.branch'),
-                  options: branchTagOptions(
-                    t,
-                    branches,
-                    orgWide: isOrgWide(ref.watch(authzProvider)),
-                  ),
-                  value: _effBranch(),
-                  onChanged: (v) => setState(() {
-                    _branchId = v;
-                    _branchPicked = true;
-                    _tillId = null;
-                  }),
-                ),
-              ),
-              if (_method == PaymentMethod.tillCash)
-                Expanded(
-                  child: DashSelectField<String>(
-                    key: const ValueKey('pay-till'),
-                    label: t('payables.field.till'),
-                    placeholder: tills?.value?.isEmpty == true
-                        ? t('payables.pay.noOpenTill')
-                        : null,
-                    options: [
-                      for (final Till tl in tills?.value ?? const <Till>[])
-                        DashOption(
-                          value: tl.id,
-                          label: t(
-                            'payables.method.tillOf',
-                            args: {'name': tl.tellerName},
-                          ),
-                        ),
-                    ],
-                    value: _tillId,
-                    onChanged: (v) => setState(() => _tillId = v),
-                  ),
-                ),
-            ],
+        DialogRefusal(_refusal),
+        if (!posts)
+          Text(
+            t('payables.pay.recordOnly'),
+            key: const ValueKey('pay-record-only'),
+            style: DashType.small.copyWith(color: c.textSecondary),
           ),
-          if (_method == PaymentMethod.tillCash)
-            Text(
-              t('payables.pay.tillPostsNow'),
-              style: DashType.small.copyWith(color: c.textSecondary),
-            ),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: Space.md,
-            children: [
-              Expanded(
-                child: DashDateFormField(
-                  key: const ValueKey('pay-date'),
-                  label: t('payables.field.paidOn'),
-                  value: parseYmd(date),
-                  onChanged: (d) => setState(() => _date = ymd(d)),
-                ),
-              ),
-              Expanded(
-                child: DashTextField(
-                  key: const ValueKey('pay-reference'),
-                  label: t('payables.field.reference'),
-                  value: _reference,
-                  onChanged: (v) => setState(() => _reference = v),
-                ),
-              ),
-            ],
-          ),
-          if (sid != null)
-            OpenBillsTable(
-              key: const ValueKey('pay-preview'),
-              rows: prev.rows,
-              onAccount: prev.onAccount,
-              over: prev.over,
-              loading: due?.awaitingFirst ?? false,
-              f: f,
-              t: t,
-              onEdit: (id, v) => setState(() {
-                if (v == null) {
-                  _edits.remove(id);
-                } else {
-                  _edits[id] = v;
-                }
-              }),
-            ),
-          // A branch-scoped person cannot list central bills; posting still
-          // sets the money against the oldest due bills of all.
-          if (sid != null &&
-              _edits.isEmpty &&
-              !isOrgWide(ref.watch(authzProvider)))
-            Text(
-              t('payables.pay.hiddenCentral'),
-              key: const ValueKey('pay-hidden-central'),
-              style: DashType.small.copyWith(color: c.textSecondary),
-            ),
-          DialogRefusal(_refusal),
-          if (!posts)
-            Text(
-              t('payables.pay.recordOnly'),
-              key: const ValueKey('pay-record-only'),
-              style: DashType.small.copyWith(color: c.textSecondary),
-            ),
-        ],
-      ),
-      actions: [
-        DashButton(
-          label: t('common.cancel'),
-          variant: DashButtonVariant.outline,
-          onPressed: () => Navigator.of(context).pop(false),
-        ),
-        DashButton(
-          key: const ValueKey('pay-save'),
-          label: t(paymentActionKey(canPost: canPost, method: _method)),
-          loading: _busy,
-          onPressed: ready ? () => _save(date, prev.rows, posts) : null,
-        ),
       ],
     );
   }

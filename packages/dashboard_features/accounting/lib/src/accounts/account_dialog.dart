@@ -37,7 +37,7 @@ final accountFormProvider = NotifierProvider.autoDispose
 
 /// Opens the dialog; true once the account was saved.
 Future<bool?> showAccountDialog(BuildContext context, {Account? account}) =>
-    showDashDialog<bool>(
+    DashDialog.show<bool>(
       context,
       builder: (_) => AccountDialog(account: account),
     );
@@ -109,81 +109,66 @@ class AccountDialog extends ConsumerWidget {
     final form = ref.watch(accountFormProvider(key));
     final cell = ref.read(accountFormProvider(key).notifier);
     final subtypeLocked = account?.used ?? false;
-    return DashSurface(
+    return DashDialog(
       title: t(
         account == null
             ? 'accounting.accounts.newTitle'
             : 'accounting.accounts.editTitle',
       ),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        spacing: Space.md,
-        children: [
-          DashTextField(
-            key: const ValueKey('acc-code'),
-            label: t('accounting.common.code'),
-            requiredMark: true,
-            mono: true,
-            textDirection: TextDirection.ltr,
-            value: form.code,
-            onChanged: (v) => cell.update((s) => s.copyWith(code: v)),
-          ),
-          DashTextField(
-            key: const ValueKey('acc-name-en'),
-            label: t('accounting.accounts.nameEn'),
-            requiredMark: true,
-            textDirection: TextDirection.ltr,
-            value: form.nameEn,
-            onChanged: (v) => cell.update((s) => s.copyWith(nameEn: v)),
-          ),
-          DashTextField(
-            key: const ValueKey('acc-name-ar'),
-            label: t('accounting.accounts.nameAr'),
-            requiredMark: true,
-            textDirection: TextDirection.rtl,
-            value: form.nameAr,
-            onChanged: (v) => cell.update((s) => s.copyWith(nameAr: v)),
-          ),
-          DashSelectField<String>(
-            key: const ValueKey('acc-subtype'),
-            label: t('accounting.accounts.subtype'),
-            placeholder: t('accounting.accounts.subtype'),
-            requiredMark: true,
-            enabled: !subtypeLocked,
-            description: subtypeLocked
-                ? t('accounting.accounts.subtypeLocked')
-                : null,
-            value: form.subtype,
-            options: [
-              for (final type in accountTypeOrder)
-                for (final s in subtypesByType[type]!)
-                  DashOption<String>(
-                    value: s,
-                    label: t('accounting.subtypes.$s'),
-                    group: t('accounting.accountTypes.$type'),
-                  ),
-            ],
-            onChanged: (v) => cell.update((s) => s.copyWith(subtype: v)),
-          ),
-          Text(
-            t('accounting.accounts.typeFollowsKind'),
-            style: DashType.small.copyWith(color: c.textMuted),
-          ),
-        ],
+      actions: DashDialogActions(
+        busy: form.busy,
+        onSave: form.valid ? () => _save(context, ref, cell, form) : null,
       ),
-      actions: [
-        DashButton(
-          key: const ValueKey('acc-cancel'),
-          label: t('common.cancel'),
-          variant: DashButtonVariant.outline,
-          onPressed: () => Navigator.of(context).pop(),
+      children: [
+        DashTextField(
+          key: const ValueKey('acc-code'),
+          label: t('accounting.common.code'),
+          requiredMark: true,
+          mono: true,
+          textDirection: TextDirection.ltr,
+          value: form.code,
+          onChanged: (v) => cell.update((s) => s.copyWith(code: v)),
         ),
-        DashButton(
-          key: const ValueKey('acc-save'),
-          label: t('common.save'),
-          loading: form.busy,
-          onPressed: form.valid ? () => _save(context, ref, cell, form) : null,
+        DashTextField(
+          key: const ValueKey('acc-name-en'),
+          label: t('accounting.accounts.nameEn'),
+          requiredMark: true,
+          textDirection: TextDirection.ltr,
+          value: form.nameEn,
+          onChanged: (v) => cell.update((s) => s.copyWith(nameEn: v)),
+        ),
+        DashTextField(
+          key: const ValueKey('acc-name-ar'),
+          label: t('accounting.accounts.nameAr'),
+          requiredMark: true,
+          textDirection: TextDirection.rtl,
+          value: form.nameAr,
+          onChanged: (v) => cell.update((s) => s.copyWith(nameAr: v)),
+        ),
+        DashSelectField<String>(
+          key: const ValueKey('acc-subtype'),
+          label: t('accounting.accounts.subtype'),
+          placeholder: t('accounting.accounts.subtype'),
+          requiredMark: true,
+          enabled: !subtypeLocked,
+          description: subtypeLocked
+              ? t('accounting.accounts.subtypeLocked')
+              : null,
+          value: form.subtype,
+          options: [
+            for (final type in accountTypeOrder)
+              for (final s in subtypesByType[type]!)
+                DashOption<String>(
+                  value: s,
+                  label: t('accounting.subtypes.$s'),
+                  group: t('accounting.accountTypes.$type'),
+                ),
+          ],
+          onChanged: (v) => cell.update((s) => s.copyWith(subtype: v)),
+        ),
+        Text(
+          t('accounting.accounts.typeFollowsKind'),
+          style: DashType.small.copyWith(color: c.textMuted),
         ),
       ],
     );

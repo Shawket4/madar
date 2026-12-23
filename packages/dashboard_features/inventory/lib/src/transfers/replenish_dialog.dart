@@ -12,7 +12,6 @@ import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../shared/inventory_data.dart' show branchStockProvider;
 import '../shared/inventory_labels.dart';
 import '../shared/inventory_lib.dart' show jsNumberString;
 import '../shared/number_input.dart';
@@ -25,7 +24,7 @@ Future<ReplenishPick?> showReplenishDialog(
   BuildContext context, {
   required Branch warehouse,
   required List<({String id, String name})> branches,
-}) => showDashDialog<ReplenishPick>(
+}) => DashDialog.show<ReplenishPick>(
   context,
   width: DashMetrics.dialog * 4 / 3,
   builder: (_) => ReplenishDialog(warehouse: warehouse, branches: branches),
@@ -134,58 +133,36 @@ class _ReplenishDialogState extends ConsumerState<ReplenishDialog> {
       );
     }
 
-    return DashSurface(
+    return DashDialog(
       key: const ValueKey('replenish-dialog'),
       title: t('inventory.transfers.replenishTitle'),
       description: t(
         'inventory.transfers.replenishHint',
         args: {'warehouse': widget.warehouse.name},
       ),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        spacing: Space.md,
-        children: [
-          DashFormField<String>(
-            label: t('inventory.transfers.to'),
-            builder: (context, _) => DashSelect<String>(
-              key: const ValueKey('replenish-branch'),
-              options: [
-                for (final b in widget.branches)
-                  DashOption(value: b.id, label: b.name),
-              ],
-              value: branchId,
-              placeholder: t('inventory.transfers.pickBranch'),
-              semanticLabel: t('inventory.transfers.to'),
-              onOptionIntent: (id) => ref.warm(replenishmentProvider(_key(id))),
-              onChanged: (v) => setState(() => _branchId = v),
-            ),
-          ),
-          state,
-        ],
+      actions: DashDialogActions(
+        label: t('inventory.transfers.reviewTransfer', count: picked.length),
+        onSave: picked.isEmpty
+            ? null
+            : () => Navigator.of(context).pop((dest: branchId!, lines: picked)),
       ),
-      actions: [
-        DashButton(
-          key: const ValueKey('replenish-cancel'),
-          label: t('common.cancel'),
-          variant: DashButtonVariant.outline,
-          onPressed: () => Navigator.of(context).pop(),
+      children: [
+        DashFormField<String>(
+          label: t('inventory.transfers.to'),
+          builder: (context, _) => DashSelect<String>(
+            key: const ValueKey('replenish-branch'),
+            options: [
+              for (final b in widget.branches)
+                DashOption(value: b.id, label: b.name),
+            ],
+            value: branchId,
+            placeholder: t('inventory.transfers.pickBranch'),
+            semanticLabel: t('inventory.transfers.to'),
+            onOptionIntent: (id) => ref.warm(replenishmentProvider(_key(id))),
+            onChanged: (v) => setState(() => _branchId = v),
+          ),
         ),
-        DashButton(
-          key: const ValueKey('replenish-review'),
-          label: t('inventory.transfers.reviewTransfer', count: picked.length),
-          // The transfer dialog's reads: the warehouse's stock, what you
-          // hold at the branch.
-          onIntent: picked.isEmpty
-              ? null
-              : () => ref
-                  ..warm(branchStockProvider(widget.warehouse.id))
-                  ..warm(authzAtProvider(branchId!)),
-          onPressed: picked.isEmpty
-              ? null
-              : () =>
-                    Navigator.of(context).pop((dest: branchId!, lines: picked)),
-        ),
+        state,
       ],
     );
   }

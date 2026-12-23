@@ -93,124 +93,108 @@ class _StartCountDialogState extends ConsumerState<StartCountDialog> {
     String nameOf(String id) =>
         catalog?.where((i) => i.id == id).firstOrNull?.name ?? id;
 
-    return DashSurface(
+    return DashDialog(
       key: const ValueKey('count-scope-dialog'),
       title: t('inventory.stocktakes.scopeTitle'),
       description: t('inventory.stocktakes.scopeHint'),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: Space.md,
-        children: [
-          DashSelect<CountScope>(
-            key: const ValueKey('count-scope'),
-            semanticLabel: t('inventory.stocktakes.scopeTitle'),
-            value: _scope,
-            onChanged: (v) => setState(() => _scope = v),
+      actions: DashDialogActions(
+        label: t('inventory.stocktakes.startCount'),
+        busy: _starting,
+        onSave: _ready ? _start : null,
+      ),
+      children: [
+        DashSelect<CountScope>(
+          key: const ValueKey('count-scope'),
+          semanticLabel: t('inventory.stocktakes.scopeTitle'),
+          value: _scope,
+          onChanged: (v) => setState(() => _scope = v),
+          options: [
+            DashOption(
+              value: CountScope.full,
+              label: t('inventory.stocktakes.scopeFull'),
+            ),
+            DashOption(
+              value: CountScope.category,
+              label: t('inventory.stocktakes.scopeCategory'),
+            ),
+            DashOption(
+              value: CountScope.items,
+              label: t('inventory.stocktakes.scopeItems'),
+            ),
+          ],
+        ),
+        if (_scope == CountScope.category)
+          DashSelect<String>(
+            key: const ValueKey('count-scope-category'),
+            placeholder: t('inventory.catalog.category'),
+            semanticLabel: t('inventory.catalog.category'),
+            value: _category,
+            onChanged: (v) => setState(() => _category = v),
             options: [
-              DashOption(
-                value: CountScope.full,
-                label: t('inventory.stocktakes.scopeFull'),
-              ),
-              DashOption(
-                value: CountScope.category,
-                label: t('inventory.stocktakes.scopeCategory'),
-              ),
-              DashOption(
-                value: CountScope.items,
-                label: t('inventory.stocktakes.scopeItems'),
-              ),
+              for (final cat in categories ?? const [])
+                DashOption(
+                  value: cat.id,
+                  label: '${cat.name} (${cat.ingredientCount})',
+                ),
             ],
           ),
-          if (_scope == CountScope.category)
-            DashSelect<String>(
-              key: const ValueKey('count-scope-category'),
-              placeholder: t('inventory.catalog.category'),
-              semanticLabel: t('inventory.catalog.category'),
-              value: _category,
-              onChanged: (v) => setState(() => _category = v),
-              options: [
-                for (final cat in categories ?? const [])
-                  DashOption(
-                    value: cat.id,
-                    label: '${cat.name} (${cat.ingredientCount})',
+        if (_scope == CountScope.items)
+          DashSelect<String>(
+            key: const ValueKey('count-scope-add'),
+            placeholder: t('inventory.stocktakes.addItem'),
+            semanticLabel: t('inventory.stocktakes.addItem'),
+            searchable: true,
+            value: null,
+            onChanged: (id) {
+              if (!_items.contains(id)) setState(() => _items.add(id));
+            },
+            options: [
+              // An archived (or inactive) ingredient is not offered.
+              for (final i in pickableOrChosen(catalog ?? const []))
+                if (!_items.contains(i.id))
+                  DashOption(value: i.id, label: i.name, hint: i.categoryName),
+            ],
+          ),
+        if (_scope == CountScope.items && _items.isNotEmpty)
+          Column(
+            key: const ValueKey('count-scope-items'),
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: Space.xs,
+            children: [
+              for (final id in _items)
+                Container(
+                  key: ValueKey('count-scope-item-$id'),
+                  padding: const EdgeInsetsDirectional.only(
+                    start: Space.md,
+                    end: Space.xs,
+                    top: Space.xs,
+                    bottom: Space.xs,
                   ),
-              ],
-            ),
-          if (_scope == CountScope.items)
-            DashSelect<String>(
-              key: const ValueKey('count-scope-add'),
-              placeholder: t('inventory.stocktakes.addItem'),
-              semanticLabel: t('inventory.stocktakes.addItem'),
-              searchable: true,
-              value: null,
-              onChanged: (id) {
-                if (!_items.contains(id)) setState(() => _items.add(id));
-              },
-              options: [
-                // An archived (or inactive) ingredient is not offered.
-                for (final i in pickableOrChosen(catalog ?? const []))
-                  if (!_items.contains(i.id))
-                    DashOption(
-                      value: i.id,
-                      label: i.name,
-                      hint: i.categoryName,
-                    ),
-              ],
-            ),
-          if (_scope == CountScope.items && _items.isNotEmpty)
-            Column(
-              key: const ValueKey('count-scope-items'),
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: Space.xs,
-              children: [
-                for (final id in _items)
-                  Container(
-                    key: ValueKey('count-scope-item-$id'),
-                    padding: const EdgeInsetsDirectional.only(
-                      start: Space.md,
-                      end: Space.xs,
-                      top: Space.xs,
-                      bottom: Space.xs,
-                    ),
-                    decoration: BoxDecoration(
-                      border: Border.all(color: c.hairline),
-                      borderRadius: BorderRadius.circular(Radii.xs),
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: MadarClippedText(
-                            nameOf(id),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: DashType.body.copyWith(color: c.textPrimary),
-                          ),
-                        ),
-                        DashIconButton(
-                          icon: 'x',
-                          iconSize: IconSize.xs,
-                          semanticLabel: t('common.remove'),
-                          onPressed: () => setState(() => _items.remove(id)),
-                        ),
-                      ],
-                    ),
+                  decoration: BoxDecoration(
+                    border: Border.all(color: c.hairline),
+                    borderRadius: BorderRadius.circular(Radii.xs),
                   ),
-              ],
-            ),
-        ],
-      ),
-      actions: [
-        DashButton(
-          label: t('common.cancel'),
-          variant: DashButtonVariant.outline,
-          onPressed: () => Navigator.of(context).maybePop(),
-        ),
-        DashButton(
-          key: const ValueKey('count-scope-start'),
-          label: t('inventory.stocktakes.startCount'),
-          loading: _starting,
-          onPressed: _ready ? _start : null,
-        ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: MadarClippedText(
+                          nameOf(id),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: DashType.body.copyWith(color: c.textPrimary),
+                        ),
+                      ),
+                      DashIconButton(
+                        icon: 'x',
+                        iconSize: IconSize.xs,
+                        semanticLabel: t('common.remove'),
+                        onPressed: () => setState(() => _items.remove(id)),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
       ],
     );
   }

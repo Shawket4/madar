@@ -4,7 +4,6 @@ library;
 
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
-import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -22,7 +21,7 @@ final reverseDateProvider = cellProvider<DateTime?>(null);
 Future<ReverseAnswer?> showReverseDialog(
   BuildContext context, {
   required String entryRef,
-}) => showDashDialog<ReverseAnswer>(
+}) => DashDialog.show<ReverseAnswer>(
   context,
   builder: (_) => ReverseDialog(entryRef: entryRef),
 );
@@ -38,7 +37,7 @@ class ReverseDialog extends ConsumerWidget {
     final reason = ref.watch(reverseReasonProvider);
     final today = context.dashFormats.today();
     final date = ref.watch(reverseDateProvider) ?? today;
-    return DashSurface(
+    return DashDialog(
       title: t.a(
         'accounting.reverse.title',
         'Reverse {{ref}}',
@@ -48,44 +47,37 @@ class ReverseDialog extends ConsumerWidget {
         'accounting.reverse.body',
         'A new entry with every debit and credit swapped is booked on the date below. This entry stays in the books, marked reversed.',
       ),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: Space.md,
-        children: [
-          DashTextField(
-            key: const ValueKey('reverse-reason'),
-            label: t.a('accounting.reverse.reason', 'Reason'),
-            value: reason,
-            autofocus: true,
-            onChanged: (v) => ref.read(reverseReasonProvider.notifier).set(v),
-          ),
-          DashFormField<DateTime>(
-            label: t.a('accounting.reverse.date', 'Reversal date'),
-            value: date,
-            builder: (context, invalid) => DashDateField(
-              key: const ValueKey('reverse-date'),
-              value: date,
-              semanticLabel: t.a('accounting.reverse.date', 'Reversal date'),
-              onChanged: (d) => ref.read(reverseDateProvider.notifier).set(d),
-            ),
-          ),
-        ],
-      ),
-      actions: [
-        DashButton(
+      actions: DashDialogActions(
+        label: t.a('accounting.entry.reverse', 'Reverse'),
+        destructive: true,
+        onSave: reason.trim().isEmpty
+            ? null
+            : () => Navigator.of(
+                context,
+              ).pop((reason: reason.trim(), date: ymd(date))),
+        second: DashButton(
           label: t.a('common.cancel', 'Cancel'),
           variant: DashButtonVariant.outline,
           onPressed: () => Navigator.of(context).pop(),
         ),
-        DashButton(
-          key: const ValueKey('reverse-confirm'),
-          label: t.a('accounting.entry.reverse', 'Reverse'),
-          variant: DashButtonVariant.destructive,
-          onPressed: reason.trim().isEmpty
-              ? null
-              : () => Navigator.of(
-                  context,
-                ).pop((reason: reason.trim(), date: ymd(date))),
+      ),
+      children: [
+        DashTextField(
+          key: const ValueKey('reverse-reason'),
+          label: t.a('accounting.reverse.reason', 'Reason'),
+          value: reason,
+          autofocus: true,
+          onChanged: (v) => ref.read(reverseReasonProvider.notifier).set(v),
+        ),
+        DashFormField<DateTime>(
+          label: t.a('accounting.reverse.date', 'Reversal date'),
+          value: date,
+          builder: (context, invalid) => DashDateField(
+            key: const ValueKey('reverse-date'),
+            value: date,
+            semanticLabel: t.a('accounting.reverse.date', 'Reversal date'),
+            onChanged: (d) => ref.read(reverseDateProvider.notifier).set(d),
+          ),
         ),
       ],
     );

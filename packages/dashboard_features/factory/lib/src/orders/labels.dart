@@ -9,7 +9,6 @@ import 'package:dashboard_api/dashboard_api.dart'
     show ApiException, ApiRequest, ProductionOrder;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
-import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:printing/printing.dart';
@@ -62,7 +61,8 @@ final labelsFormProvider = NotifierProvider.autoDispose
 Future<void> showLabelsDialog(
   BuildContext context, {
   required ProductionOrder order,
-}) => showDashDialog<void>(context, builder: (_) => LabelsDialog(order: order));
+}) =>
+    DashDialog.show<void>(context, builder: (_) => LabelsDialog(order: order));
 
 class LabelsDialog extends ConsumerWidget {
   const LabelsDialog({required this.order, super.key});
@@ -101,47 +101,38 @@ class LabelsDialog extends ConsumerWidget {
     final cell = ref.read(labelsFormProvider(key).notifier);
     final copies = parseQty(form.copies)?.round();
     final ok = copies != null && copies >= 1 && copies <= 500;
-    return DashSurface(
+    return DashDialog(
       title: t.f('factory.labels.title', 'Batch labels'),
       description: '${order.outputName} · ${order.reference}',
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        spacing: Space.md,
-        children: [
-          DashSummaryLine(
-            label: t.f('factory.labels.madeOn', 'Made on'),
-            value: dayLabel(f, order.madeOn),
-          ),
-          DashSummaryLine(
-            label: t.f('factory.labels.useBy', 'Use by'),
-            value: dayLabel(f, order.expiresOn),
-          ),
-          DashFormField<String>(
-            label: t.f('factory.labels.copies', 'Copies'),
-            builder: (context, invalid) => FactoryNumberInput(
-              key: const ValueKey('labels-copies'),
-              value: form.copies,
-              invalid: !ok,
-              semanticLabel: t.f('factory.labels.copies', 'Copies'),
-              onChanged: (v) => cell.update((s) => (copies: v, busy: s.busy)),
-            ),
-          ),
-        ],
-      ),
-      actions: [
-        DashButton(
+      actions: DashDialogActions(
+        label: t.f('factory.labels.print', 'Print labels'),
+        busy: form.busy,
+        onSave: ok ? () => _print(context, ref, cell, copies) : null,
+        second: DashButton(
           key: const ValueKey('labels-cancel'),
           label: t.f('factory.create.cancel', 'Cancel'),
           variant: DashButtonVariant.outline,
           onPressed: () => Navigator.of(context).pop(),
         ),
-        DashButton(
-          key: const ValueKey('labels-print'),
-          label: t.f('factory.labels.print', 'Print labels'),
-          icon: 'printer',
-          loading: form.busy,
-          onPressed: ok ? () => _print(context, ref, cell, copies) : null,
+      ),
+      children: [
+        DashSummaryLine(
+          label: t.f('factory.labels.madeOn', 'Made on'),
+          value: dayLabel(f, order.madeOn),
+        ),
+        DashSummaryLine(
+          label: t.f('factory.labels.useBy', 'Use by'),
+          value: dayLabel(f, order.expiresOn),
+        ),
+        DashFormField<String>(
+          label: t.f('factory.labels.copies', 'Copies'),
+          builder: (context, invalid) => FactoryNumberInput(
+            key: const ValueKey('labels-copies'),
+            value: form.copies,
+            invalid: !ok,
+            semanticLabel: t.f('factory.labels.copies', 'Copies'),
+            onChanged: (v) => cell.update((s) => (copies: v, busy: s.busy)),
+          ),
         ),
       ],
     );
