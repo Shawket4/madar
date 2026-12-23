@@ -134,10 +134,19 @@ DashBack recordBack(
 /// Two columns on a wide window (the record and its side facts, 2 : 1), one
 /// under the other below it.
 class RecordColumns extends StatelessWidget {
-  const RecordColumns({required this.main, required this.side, super.key});
+  const RecordColumns({
+    required this.main,
+    required this.side,
+    this.sideFirst = false,
+    super.key,
+  });
 
   final List<Widget> main;
   final List<Widget> side;
+
+  /// The side leads (what is on hand, before its history): on the left, and
+  /// on top on a phone.
+  final bool sideFirst;
 
   @override
   Widget build(BuildContext context) {
@@ -148,14 +157,15 @@ class RecordColumns extends StatelessWidget {
       children: children,
     );
     if (MediaQuery.sizeOf(context).width < DashBreakpoints.lg) {
-      return column([...main, ...side]);
+      return column(sideFirst ? [...side, ...main] : [...main, ...side]);
     }
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: Space.xl,
       children: [
+        if (sideFirst) Expanded(child: column(side)),
         Expanded(flex: 2, child: column(main)),
-        Expanded(child: column(side)),
+        if (!sideFirst) Expanded(child: column(side)),
       ],
     );
   }

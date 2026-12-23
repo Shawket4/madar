@@ -124,6 +124,8 @@ class _IngredientPageState extends ConsumerState<IngredientPage> {
                 key: const ValueKey('ingredient-count'),
                 label: t('inventory.catalog.countThisItem'),
                 icon: 'clipboard-list',
+                // The page's Save is its main button.
+                variant: DashButtonVariant.outline,
                 loading: _counting,
                 onPressed: () => _count(branchId),
               )
@@ -394,6 +396,7 @@ class _StockTab extends ConsumerWidget {
     final cost = ingredientCost(item, row);
     final muted = DashType.small.copyWith(color: c.textSecondary);
     return RecordColumns(
+      sideFirst: true,
       main: [
         DashFormSection(
           title: t('inventory.stockHistory'),

@@ -71,7 +71,7 @@ List<DashColumn<PurchaseOrder>> orderColumns(
         ],
       ),
       phone: DashPhoneRole.title,
-      minWidth: Space.xxl * 4 + Space.lg,
+      minWidth: Space.xxl * 4,
     ),
     if (place)
       DashColumn(
@@ -94,7 +94,7 @@ List<DashColumn<PurchaseOrder>> orderColumns(
             ],
           );
         },
-        minWidth: Space.xxl * 4,
+        minWidth: Space.xxl * 3,
       ),
     if (supplier)
       DashColumn(
@@ -102,7 +102,7 @@ List<DashColumn<PurchaseOrder>> orderColumns(
         label: t('inventory.purchasing.supplier'),
         text: (po) => po.supplierName ?? '',
         cell: (context, po) => name(po.supplierName),
-        minWidth: Space.xxl * 5 + Space.lg,
+        minWidth: Space.xxl * 4,
       ),
     DashColumn(
       id: 'status',
@@ -122,7 +122,8 @@ List<DashColumn<PurchaseOrder>> orderColumns(
         text: (po) => f.fmtMoney(po.total ?? 0),
         sortValue: (po) => po.total ?? 0,
         numeric: true,
-        minWidth: Space.xxl * 4,
+        // "EGP 11,200.00" whole.
+        minWidth: Space.xxl * 4 + Space.sm,
       ),
     DashColumn(
       id: 'expected_at',
@@ -130,7 +131,7 @@ List<DashColumn<PurchaseOrder>> orderColumns(
       text: (po) => f.fmtDate(po.expectedAt),
       sortValue: (po) => po.expectedAt?.millisecondsSinceEpoch ?? 0,
       numeric: true,
-      minWidth: Space.xxl * 4 + Space.sm,
+      minWidth: Space.xxl * 3 + Space.lg,
     ),
     DashColumn(
       id: 'created_at',
@@ -138,7 +139,7 @@ List<DashColumn<PurchaseOrder>> orderColumns(
       text: (po) => f.fmtDate(po.createdAt),
       sortValue: (po) => po.createdAt.millisecondsSinceEpoch,
       numeric: true,
-      minWidth: Space.xxl * 4 + Space.sm,
+      minWidth: Space.xxl * 3 + Space.lg,
     ),
   ];
 }

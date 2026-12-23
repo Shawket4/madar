@@ -427,7 +427,7 @@ class IngredientsTable extends ConsumerWidget {
             alignment: AlignmentDirectional.centerStart,
             child: DashBadge(it.categoryName),
           ),
-          minWidth: Space.xxl * 5,
+          minWidth: Space.xxl * 4 + Space.sm,
         ),
         DashColumn(
           id: 'cost_per_unit',
@@ -499,7 +499,7 @@ class IngredientsTable extends ConsumerWidget {
               ),
             },
             // "Never counted" with its glyph fits on one line.
-            width: Space.xxl * 5 + Space.md,
+            width: Space.xxl * 4 + Space.lg,
           ),
         ],
       ],

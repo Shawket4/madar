@@ -131,7 +131,8 @@ class ReorderTab extends ConsumerWidget {
               )
             : figure(_suggestedText(t, f, l), strong: true),
         numeric: true,
-        minWidth: Space.xxl * 4,
+        // "9,350 ml · 9.35 carton" on one line.
+        minWidth: Space.xxl * 6,
       ),
     ];
   }
