@@ -83,10 +83,8 @@ void main() {
     expect(_switchOn(tester, 'Active'), isTrue);
     expect(_switchOn(tester, 'Every dine-in sale belongs to a table'), isTrue);
     expect(_switchOn(tester, 'Custom branding'), isFalse);
-    expect(
-      _textOf(tester, 'social-instagram'),
-      'https://instagram.com/layalibistro',
-    );
+    // The shop's links live on its Brand page alone.
+    expect(find.text('Where else to find you'), findsNothing);
   });
 
   testWidgets('ADM-ORG-041 each opening starts from the stored row', (
@@ -453,49 +451,6 @@ void main() {
     expect(find.text('Edit Organization'), findsOneWidget);
   });
 
-  testWidgets('ADM-ORG-054 social links: eight https-only fields; what a '
-      'save sends', (tester) async {
-    final h = await _open(tester, SeedIds.sabahOrg);
-    expect(find.text('Where else to find you'), findsOneWidget);
-    for (final p in [
-      'Instagram',
-      'Facebook',
-      'TikTok',
-      'X',
-      'YouTube',
-      'WhatsApp',
-      'Talabat',
-      'Website',
-    ]) {
-      expect(find.text(p), findsOneWidget, reason: p);
-    }
-    expect(find.text('https://tiktok.com/@yourshop'), findsOneWidget);
-    await _type(h, 'social-x', 'http://x.com/sabah');
-    await _type(h, 'social-website', 'sabah.coffee');
-    await _save(h);
-    expect(
-      find.text('Use the full address, starting with https://'),
-      findsNWidgets(2),
-    );
-    expect(h.server.callsTo('/orgs/{id}', method: 'PATCH'), isEmpty);
-    await _type(h, 'social-x', ' https://x.com/sabah ');
-    await _type(h, 'social-website', '');
-    await _type(h, 'social-facebook', '');
-    await _save(h);
-    expect(_patch(h)['social_links'], {
-      'instagram': 'https://instagram.com/sabahcoffee.eg',
-      'facebook': '',
-      'x': 'https://x.com/sabah',
-      'whatsapp': 'https://wa.me/201001112233',
-    });
-    expect(orgNamed(h.db!, 'Sabah Coffee').socialLinks, {
-      'instagram': 'https://instagram.com/sabahcoffee.eg',
-      'x': 'https://x.com/sabah',
-      'whatsapp': 'https://wa.me/201001112233',
-    });
-    await h.flushTimers();
-  });
-
   testWidgets('ADM-ORG-055 Save: one PATCH with every field, the list again, '
       'the toast, closed', (tester) async {
     final h = await _open(tester, AdminSeed.layaliOrg);
@@ -514,7 +469,6 @@ void main() {
       'service_charge_rate': 0.12,
       'service_charge_taxable': true,
       'slug': 'layali-bistro',
-      'social_links': {'instagram': 'https://instagram.com/layalibistro'},
       'tax_inclusive': false,
       'tax_rate': 0.14,
       'timezone': 'Africa/Cairo',
@@ -674,5 +628,47 @@ void main() {
     expect(find.text('This field is required'), findsNothing);
     expect(_patch(h)['name'], '   ');
     await h.flushTimers();
+  });
+
+  testWidgets('the plan: only a change is sent, and Free says what goes', (
+    tester,
+  ) async {
+    final h = await _open(tester, AdminSeed.layaliOrg);
+    expect(textHas('Free is POS only'), findsOneWidget);
+    await h.tap(
+      find.descendant(
+        of: _field('plan'),
+        matching: find.byType(DashSelectTrigger),
+      ),
+    );
+    await h.tap(find.text('Free').hitTestable().last);
+    expect(textHas('Moving to Free keeps every record'), findsOneWidget);
+    await _save(h);
+    expect(_patch(h)['plan'], 'free');
+    await h.expectToast('Organization updated');
+    expect(orgNamed(h.db!, 'Layali Bistro').plan, 'free');
+  });
+
+  testWidgets('a Free shop: loyalty is sold at once, apart from Save, and '
+      'what is past its limits is said', (tester) async {
+    final s = orgsServer();
+    s.db['orgs'].update(SeedIds.sabahOrg, {'plan': 'free'});
+    final h = await _open(
+      tester,
+      SeedIds.sabahOrg,
+      server: s.server,
+      db: s.db,
+    );
+    expect(find.text("Over the Free plan's limits"), findsOneWidget);
+    const label = 'Loyalty add-on (Rewards by Madar)';
+    expect(_switchOn(tester, label), isFalse);
+    await h.tap(_switch(label));
+    expect(_switchOn(tester, label), isTrue);
+    await h.tap(_switch(label));
+    expect(_switchOn(tester, label), isFalse);
+    const addons = '/orgs/{id}/addons/{feature}';
+    expect(h.server.callsTo(addons, method: 'PUT'), hasLength(1));
+    expect(h.server.callsTo(addons, method: 'DELETE'), hasLength(1));
+    expect(h.server.callsTo('/orgs/{id}', method: 'PATCH'), isEmpty);
   });
 }

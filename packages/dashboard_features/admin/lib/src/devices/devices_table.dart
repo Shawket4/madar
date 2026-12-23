@@ -1,6 +1,5 @@
-/// The branch's devices (web `devices-page.tsx` `DevicesSection` /
-/// `DevicesTable`, ADM-DEV-004..009): 20 a page, no search, no Columns menu;
-/// a row (or its pencil) opens the Edit device dialog.
+/// The branch's devices (web `devices-tab.tsx` `DevicesTable`): a row opens
+/// the device, for whoever may change it.
 library;
 
 import 'package:dashboard_api/dashboard_api.dart' show Device, DeviceKind;
@@ -11,7 +10,6 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../shared/org_errors.dart';
-import '../shared/row_action.dart';
 import 'devices_data.dart';
 
 /// `devices.kinds.<kind>`, or the raw kind a newer server sent.
@@ -61,7 +59,9 @@ class DevicesSection extends ConsumerWidget {
   });
 
   final String branchId;
-  final ValueChanged<Device> onEdit;
+
+  /// Opens a device. Null for someone who can only look.
+  final ValueChanged<Device>? onEdit;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -94,7 +94,9 @@ class DevicesTable extends ConsumerWidget {
   final String? errorMessage;
   final bool retrying;
   final VoidCallback? onRetry;
-  final ValueChanged<Device> onEdit;
+
+  /// Opens a device. Null for someone who can only look.
+  final ValueChanged<Device>? onEdit;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -118,11 +120,6 @@ class DevicesTable extends ConsumerWidget {
       hideViewOptions: true,
       rowSemanticLabel: (d) =>
           d.label == null ? d.code : '${d.code} ${d.label}',
-      rowActions: (context, d) => AdminRowAction(
-        icon: 'pencil',
-        label: t('common.edit'),
-        onPressed: () => onEdit(d),
-      ),
       empty: DashEmptyState(
         icon: 'tablet',
         title: t('devices.empty'),

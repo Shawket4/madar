@@ -1,7 +1,5 @@
-/// Client versions (web `devices-page.tsx` `ClientVersionsView` /
-/// `ClientVersionsTable`, ADM-DEV-021..027): who still talks to the server
-/// through pre-rework paths. Works with a branch or org-wide (then with a
-/// Branch column); the window and the legacy-only switch live in the URL.
+/// App versions (web `app-versions.tsx`): the version each device runs, and
+/// which ones need an update. A panel over the branches or over one branch.
 library;
 
 import 'package:dashboard_api/dashboard_api.dart' show ClientSeen;
@@ -15,83 +13,74 @@ import '../shared/org_errors.dart';
 import 'devices_data.dart';
 import 'devices_table.dart';
 
-class ClientVersionsView extends ConsumerWidget {
-  const ClientVersionsView({
+/// Opens the App versions panel over the branches, or one branch
+/// ([branchId]). [onChange] keeps its filters in the page's address.
+Future<String?> showAppVersions(
+  BuildContext context, {
+  required String? branchId,
+  required VersionsSearch search,
+  required ValueChanged<VersionsSearch> onChange,
+}) => DashSidePanel.show<String>(
+  context,
+  width: 768,
+  builder: (_) =>
+      AppVersionsPanel(branchId: branchId, search: search, onChange: onChange),
+);
+
+class AppVersionsPanel extends ConsumerStatefulWidget {
+  const AppVersionsPanel({
     required this.branchId,
-    required this.days,
-    required this.legacyOnly,
-    required this.onDays,
-    required this.onLegacyOnly,
+    required this.search,
+    required this.onChange,
     super.key,
   });
 
   final String? branchId;
-  final int days;
-  final bool legacyOnly;
-  final ValueChanged<int> onDays;
-  final ValueChanged<bool> onLegacyOnly;
+  final VersionsSearch search;
+  final ValueChanged<VersionsSearch> onChange;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<AppVersionsPanel> createState() => _AppVersionsPanelState();
+}
+
+class _AppVersionsPanelState extends ConsumerState<AppVersionsPanel> {
+  late VersionsSearch _search = widget.search;
+
+  void _set({int? days, bool? old}) {
+    setState(
+      () => _search = VersionsSearch(
+        days: days ?? _search.days,
+        old: old ?? _search.old,
+      ),
+    );
+    widget.onChange(_search);
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final t = ref.watch(tProvider);
-    final key = (branchId: branchId, legacyOnly: legacyOnly, days: days);
-    final q = ref.watch(clientVersionsProvider(key));
-    final rows = q.value ?? const <ClientSeen>[];
-    final loading = q.awaitingFirst;
-    final legacy = rows.where((r) => r.lastLegacyAt != null).length;
-    final versions = {
-      for (final r in rows)
-        if (r.appVersion != null && r.appVersion!.isNotEmpty) r.appVersion,
-    }.length;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: Space.xl,
-      children: [
-        DashLedgerStrip(
-          key: const ValueKey('clients-kpis'),
-          items: [
-            DashLedgerItem(
-              key: 'clients',
-              label: t('devices.clients.seen'),
-              value: rows.length,
-              format: DashStatFormat.number,
-              loading: loading,
-            ),
-            DashLedgerItem(
-              key: 'legacy',
-              label: t('devices.clients.onLegacy'),
-              value: legacy,
-              format: DashStatFormat.number,
-              tone: legacy > 0 ? DashTone.warning : DashTone.success,
-              loading: loading,
-            ),
-            DashLedgerItem(
-              key: 'versions',
-              label: t('devices.clients.versions'),
-              value: versions,
-              format: DashStatFormat.number,
-              loading: loading,
-            ),
-          ],
+    final read = clientVersionsProvider(_search.key(widget.branchId));
+    final q = ref.watch(read);
+    return DashSurface(
+      title: t('devices.clients.title'),
+      description: t('devices.clients.subtitle'),
+      body: ClientVersionsTable(
+        rows: q.value ?? const [],
+        loading: q.awaitingFirst,
+        errorMessage: q.failedFirst ? orgErrorWords(q.error, t) : null,
+        retrying: q.isLoading,
+        onRetry: () => ref.invalidate(read),
+        showBranch: widget.branchId == null,
+        days: _search.days,
+        legacyOnly: _search.old,
+        toolbar: _Toolbar(
+          branchId: widget.branchId,
+          days: _search.days,
+          legacyOnly: _search.old,
+          onDays: (d) => _set(days: d),
+          onLegacyOnly: (on) => _set(old: on),
         ),
-        ClientVersionsTable(
-          rows: rows,
-          loading: loading,
-          errorMessage: q.failedFirst ? orgErrorWords(q.error, t) : null,
-          retrying: q.isLoading,
-          onRetry: () => ref.invalidate(clientVersionsProvider(key)),
-          showBranch: branchId == null,
-          days: days,
-          legacyOnly: legacyOnly,
-          toolbar: _Toolbar(
-            branchId: branchId,
-            days: days,
-            legacyOnly: legacyOnly,
-            onDays: onDays,
-            onLegacyOnly: onLegacyOnly,
-          ),
-        ),
-      ],
+      ),
     );
   }
 }
@@ -295,7 +284,7 @@ class ClientVersionsTable extends ConsumerWidget {
         ),
         DashColumn<ClientSeen>(
           id: 'legacy',
-          label: t('devices.clients.lastLegacy'),
+          label: t('common.status'),
           flex: 2,
           minWidth: 140,
           text: (r) => r.lastLegacyAt == null

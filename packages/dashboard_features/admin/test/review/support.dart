@@ -1,10 +1,7 @@
-// Shared set-up for the Review tests: the real app shell with the Review
-// page, on the seeded mock server (core seed + admin seed + this unit's
-// handlers). The area holds only `/access/review`, so the tests run on their
-// own while the other admin units are built in parallel; the page and its
-// handlers are exactly the ones `adminArea` wires in.
+// Shared set-up for the Review tests: the real app shell on People's Review
+// tab, on the seeded mock server.
+import 'package:dashboard_admin/dashboard_admin.dart';
 import 'package:dashboard_admin/src/area_seed.dart';
-import 'package:dashboard_admin/src/mock/review_mock.dart';
 import 'package:dashboard_admin/src/shared/org_errors.dart';
 import 'package:dashboard_admin/src/review/review_page.dart';
 import 'package:dashboard_api/dashboard_api.dart'
@@ -14,41 +11,16 @@ import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:go_router/go_router.dart';
 
 export 'package:dashboard_core/testing.dart' show DashHarness, DashSize;
 
-const reviewPath = '/access/review';
+const reviewPath = '/people?tab=review';
 const flagsRoute = '/authz/flags';
 const reviewRoute = '/authz/flags/{id}/review';
 const bulkRoute = '/authz/flags/bulk-review';
 
-Widget _review(BuildContext context, GoRouterState state) => const ReviewPage();
-
-void registerReviewArea(MockServer server, MockDb db) {
-  loadAdminSeed(db);
-  registerReviewMocks(server, db);
-}
-
-/// The admin area with only `/access/review`, as `adminRoutes` declares it.
-const DashArea reviewArea = DashArea(
-  key: 'admin',
-  routes: [
-    DashRoute(
-      path: ReviewPage.path,
-      builder: _review,
-      titleKey: 'access.review.title',
-      titleFallback: 'Review',
-    ),
-  ],
-  registerMocks: registerReviewArea,
-  i18nSupplements: [
-    'packages/dashboard_admin/assets/i18n/en.json',
-    'packages/dashboard_admin/assets/i18n/ar.json',
-    'packages/dashboard_admin/assets/i18n/review.en.json',
-    'packages/dashboard_admin/assets/i18n/review.ar.json',
-  ],
-);
+void registerReviewArea(MockServer server, MockDb db) =>
+    registerAdminMocks(server, db);
 
 Future<DashHarness> pumpReview(
   WidgetTester tester, {
@@ -60,7 +32,7 @@ Future<DashHarness> pumpReview(
   MockDb? db,
 }) => DashHarness.pump(
   tester,
-  areas: const [reviewArea],
+  areas: const [adminArea],
   path: reviewPath,
   persona: persona,
   size: size,

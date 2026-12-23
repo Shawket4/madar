@@ -1,4 +1,4 @@
-/// Where a new person works (web `features/users/works-at.ts`,
+/// Where a person works (web `features/users/works-at.ts`,
 /// `works-at-field.tsx`): every branch, or the ones ticked.
 library;
 
@@ -18,7 +18,7 @@ const List<UserRole> _namedPlacesOnly = [
   UserRole.production,
 ];
 
-/// What the New User form asks about where they work. `everywhere`: "All
+/// What the Add person form asks about where they work. `everywhere`: "All
 /// branches" is a choice. Never for someone who runs only some branches
 /// themselves: the server answers `BRANCHES_REQUIRED`.
 ({bool ask, bool everywhere}) worksAtRule(
@@ -51,6 +51,8 @@ class WorksAtField extends ConsumerWidget {
     required this.onAll,
     required this.value,
     required this.onChanged,
+    this.enabled = true,
+    this.errorText,
     super.key,
   });
 
@@ -64,6 +66,10 @@ class WorksAtField extends ConsumerWidget {
   final ValueChanged<bool> onAll;
   final List<String> value;
   final ValueChanged<List<String>> onChanged;
+  final bool enabled;
+
+  /// The page's own word on it; else the field checks itself in its form.
+  final String? errorText;
 
   /// The list scrolls past this height (four rows and a half, so a fifth
   /// shows there is more): many branches keep the form in reach.
@@ -75,6 +81,7 @@ class WorksAtField extends ConsumerWidget {
     final everyBranch = everywhere && all;
     return DashFormField<String>(
       label: t('users.worksAt'),
+      errorText: errorText,
       // One text for the choice: the check runs again when it changes.
       value: everyBranch ? 'all' : value.join(','),
       validator: (v) => v.isEmpty ? t('users.worksAtRequired') : null,
@@ -89,6 +96,7 @@ class WorksAtField extends ConsumerWidget {
                 key: const ValueKey('works-at-all'),
                 semanticLabel: t('users.worksAt'),
                 value: all,
+                enabled: enabled,
                 onChanged: onAll,
                 options: [
                   DashOption(value: true, label: t('access.allBranches')),
@@ -143,6 +151,7 @@ class WorksAtField extends ConsumerWidget {
                 key: ValueKey('works-at-${p.id}'),
                 label: p.name,
                 value: value.contains(p.id),
+                enabled: enabled,
                 onChanged: (on) => onChanged([
                   for (final id in value)
                     if (id != p.id) id,

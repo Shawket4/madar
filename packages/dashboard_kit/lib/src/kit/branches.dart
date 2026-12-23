@@ -144,17 +144,24 @@ class DashBranchExceptions<T> extends StatelessWidget {
       b,
     );
     return Row(
-      crossAxisAlignment: wide
-          ? CrossAxisAlignment.center
-          : CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.start,
       spacing: Space.md,
       children: [
         Expanded(
           child: wide
               ? Row(
+                  // On the first field's line, however tall the fields are.
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   spacing: Space.sm,
                   children: [
-                    SizedBox(width: 160, child: name),
+                    Container(
+                      width: 160,
+                      constraints: const BoxConstraints(
+                        minHeight: DashMetrics.control,
+                      ),
+                      alignment: AlignmentDirectional.centerStart,
+                      child: name,
+                    ),
                     Expanded(child: fields),
                   ],
                 )
