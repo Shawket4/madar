@@ -4,6 +4,7 @@
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/shell.dart' show sidebarCollapsedProvider;
 import 'package:dashboard_core/testing.dart';
+import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter/widgets.dart' show Offset, Size, ValueKey;
 import 'package:flutter_test/flutter_test.dart';
 

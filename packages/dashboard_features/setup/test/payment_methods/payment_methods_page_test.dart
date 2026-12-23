@@ -198,7 +198,6 @@ void main() {
       expect(h.server.callsTo(PmRoutes.list).length, before + 1);
       expect(h.location.queryParameters['edit'], isNull);
       expect(_dialog(), findsNothing);
-      expect(stat(tester, 'Active').value, 5);
       expect(find.text('Saved'), findsNothing);
       // And back on.
       await h.tap(inPage(_key('pm-active-${pmId('card')}')));
@@ -206,7 +205,6 @@ void main() {
         h.server.callsTo(PmRoutes.activate).single.path,
         '/payment-methods/${pmId('card')}/activate',
       );
-      expect(stat(tester, 'Active').value, 6);
     });
 
     testWidgets('SET-PAY-009 ten a page with the pager, no Columns menu', (

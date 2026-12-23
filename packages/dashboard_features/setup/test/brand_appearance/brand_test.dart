@@ -3,24 +3,17 @@
 import 'dart:typed_data';
 
 import 'package:dashboard_api/mock.dart';
+import 'package:dashboard_core/dashboard_core.dart' show Restricted;
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_setup/src/brand_appearance/brand_data.dart';
 import 'package:dashboard_setup/src/brand_appearance/card_face.dart';
-import 'package:dashboard_setup/src/shared/social_links.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support.dart';
 import 'support.dart';
 
-const String _sabahUrl = 'https://sabah-coffee.madar-pos.cloud';
-
-Finder _links() => inBrand(find.byType(SocialLinksFields));
-Finder _field(int i) =>
-    find.descendant(of: _links(), matching: find.byType(EditableText)).at(i);
-String _text(WidgetTester tester, int i) =>
-    tester.widget<EditableText>(_field(i)).controller.text;
 Finder _choose(String uploader) => inKey(uploader, find.text('Choose Image'));
 Finder _replace(String uploader) => inKey(
   uploader,

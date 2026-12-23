@@ -7,7 +7,7 @@ import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/testing.dart' show DashSize;
 import 'package:dashboard_kit/dashboard_kit.dart' show DashBadge;
 import 'package:dashboard_setup/src/area_seed.dart';
-import 'package:dashboard_setup/src/brand_appearance/settings_shell.dart';
+import 'package:dashboard_core/shell.dart' show SettingsShell;
 import 'package:dashboard_setup/src/mock/support.dart';
 import 'package:dashboard_setup/src/shared/qr_preview_dialog.dart';
 import 'package:dashboard_setup/src/shared/social_links.dart';

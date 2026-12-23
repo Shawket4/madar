@@ -5,7 +5,6 @@ import 'package:dashboard_api/dashboard_api.dart' show BookingSettings;
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart'
     show Restricted, realtimeBusProvider;
-import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';

@@ -1,5 +1,5 @@
-/// The setup area's pages: Settings (`/settings…`), each pane inside the
-/// settings rail. A setting has one home here; what belongs to one branch (its
+/// The setup area's pages: Settings (`/settings…`), each pane inside
+/// the settings rail, which the shell draws around every `/settings` page. A setting has one home here; what belongs to one branch (its
 /// devices, kitchen sections and delivery) is on that branch's page, and an
 /// address that was a pane of its own before is the shell's redirect.
 ///
@@ -17,7 +17,6 @@ import 'booking_settings/booking_settings_data.dart';
 import 'booking_settings/booking_settings_page.dart';
 import 'brand_appearance/appearance_page.dart';
 import 'brand_appearance/brand_page.dart';
-import 'brand_appearance/settings_shell.dart';
 import 'accounting_settings/accounting_settings_data.dart'
     show prefetchAccountingSettings;
 import 'accounting_settings/accounting_settings_page.dart';
@@ -142,33 +141,26 @@ const List<DashRoute> setupRoutes = [
   ),
 ];
 
-Widget _shell(GoRouterState s, Widget pane) =>
-    SettingsShell(path: s.uri.path, child: pane);
+Widget _appearance(BuildContext c, GoRouterState s) => const AppearancePage();
 
-Widget _appearance(BuildContext c, GoRouterState s) =>
-    _shell(s, const AppearancePage());
+Widget _plan(BuildContext c, GoRouterState s) => const PlanPage();
 
-Widget _plan(BuildContext c, GoRouterState s) => _shell(s, const PlanPage());
+Widget _brand(BuildContext c, GoRouterState s) => const BrandPage();
 
-Widget _brand(BuildContext c, GoRouterState s) => _shell(s, const BrandPage());
-
-Widget _stockRules(BuildContext c, GoRouterState s) =>
-    _shell(s, const StockRulesPage());
+Widget _stockRules(BuildContext c, GoRouterState s) => const StockRulesPage();
 
 Widget _accountingSettings(BuildContext c, GoRouterState s) =>
-    _shell(s, const AccountingSettingsPage());
+    const AccountingSettingsPage();
 
-Widget _linksQr(BuildContext c, GoRouterState s) =>
-    _shell(s, const LinksQrPage());
+Widget _linksQr(BuildContext c, GoRouterState s) => const LinksQrPage();
 
 Widget _bookings(BuildContext c, GoRouterState s) =>
-    _shell(s, const BookingSettingsPage());
+    const BookingSettingsPage();
 
-Widget _loyalty(BuildContext c, GoRouterState s) =>
-    _shell(s, const LoyaltyPage());
+Widget _loyalty(BuildContext c, GoRouterState s) => const LoyaltyPage();
 
 Widget _paymentMethods(BuildContext c, GoRouterState s) =>
-    _shell(s, PaymentMethodsPage(edit: s.uri.queryParameters['edit']));
+    PaymentMethodsPage(edit: s.uri.queryParameters['edit']);
 
 /// The web's `prefetchRoute('/settings/payment-methods')`: the list, with an
 /// org in scope (SET-SHL-013, SET-PAY-038).
@@ -176,14 +168,12 @@ void _prefetchPaymentMethods(DashPrefetcher warm, Scope s) {
   if (s.orgId != null) warm(paymentMethodsProvider);
 }
 
-Widget _tillRules(BuildContext c, GoRouterState s) =>
-    _shell(s, const TillRulesPage());
+Widget _tillRules(BuildContext c, GoRouterState s) => const TillRulesPage();
 
 Widget _integrations(BuildContext c, GoRouterState s) =>
-    _shell(s, IntegrationsPage(edit: s.uri.queryParameters['edit']));
+    IntegrationsPage(edit: s.uri.queryParameters['edit']);
 
-Widget _whatsapp(BuildContext c, GoRouterState s) =>
-    _shell(s, const WhatsappPage());
+Widget _whatsapp(BuildContext c, GoRouterState s) => const WhatsappPage();
 
 // What each pane watches on mount, with the same arguments (the org and the
 // branch in scope), so a hover, focus or touch on its rail row (or any link
@@ -212,8 +202,10 @@ void _prefetchLinksQr(DashPrefetcher warm, Scope s) {
       ),
     ),
   );
-  warm(menuDisplayProvider(orgId));
-  if (planHasFeature(features, 'branding')) {
+  // The links page and the menu are the business's settings.
+  final settings = warm.read(authzProvider).can(Cap.orgSettingsRead);
+  if (settings) warm(menuDisplayProvider(orgId));
+  if (settings && planHasFeature(features, 'branding')) {
     final page = linksPageProvider(orgId);
     warm(page);
     warm(publicLinksProvider(orgId));

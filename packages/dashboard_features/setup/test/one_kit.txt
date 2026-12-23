@@ -3,6 +3,5 @@ confirm | lib/src/loyalty/tap_card.dart | PENDING
 dialog layout | lib/src/loyalty/google_object_dialog.dart | PENDING
 dialog | lib/src/loyalty/google_object_dialog.dart | PENDING
 dialog | lib/src/loyalty/member_sheet.dart | PENDING
-frame | lib/src/brand_appearance/settings_shell.dart | PENDING
 frame | lib/src/loyalty/loyalty_page.dart | PENDING
 search row | lib/src/loyalty/members_pane.dart | PENDING

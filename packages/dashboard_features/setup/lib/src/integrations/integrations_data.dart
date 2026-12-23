@@ -31,9 +31,3 @@ void invalidateCredentials(RealtimeBus bus) =>
 
 /// A revoked credential is a permanent audit record (`isRevoked`).
 bool isRevoked(CredentialSummary c) => c.revokedAt != null;
-
-/// Whether the table searches the Last used column: TanStack decides a
-/// column's search eligibility from the FIRST row's value, so a list whose
-/// first credential was never used never searches it (SET-INT-007).
-bool lastUsedSearchable(List<CredentialSummary> rows) =>
-    rows.isNotEmpty && rows.first.lastUsedAt != null;

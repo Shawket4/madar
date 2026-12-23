@@ -9,7 +9,6 @@ import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_setup/src/integrations/credential_util.dart';
 import 'package:dashboard_setup/src/integrations/handoff_content.dart';
-import 'package:dashboard_setup/src/integrations/handoff_dialog.dart';
 import 'package:dashboard_setup/src/integrations/handoff_zip.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';

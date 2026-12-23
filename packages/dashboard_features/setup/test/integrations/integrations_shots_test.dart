@@ -8,6 +8,7 @@ import 'dart:async';
 
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/testing.dart';
+import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_setup/src/integrations/handoff_zip.dart';
 import 'package:dashboard_setup/src/integrations/integrations_page.dart';
 import 'package:flutter/widgets.dart';

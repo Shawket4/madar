@@ -6,7 +6,7 @@ import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_setup/src/brand_appearance/brand_page.dart';
-import 'package:dashboard_setup/src/brand_appearance/settings_shell.dart';
+import 'package:dashboard_core/shell.dart' show SettingsShell;
 import 'package:dashboard_setup/src/mock/payment_methods_mock.dart'
     show PmRoutes;
 import 'package:dashboard_setup/src/payment_methods/payment_method_dialog.dart';
@@ -36,8 +36,6 @@ String? _active(WidgetTester tester) {
   }
   return null;
 }
-
-final String _helio = '?branchId=${SeedIds.heliopolis}';
 
 const List<String> _ownerPanes = [
   'Appearance',
