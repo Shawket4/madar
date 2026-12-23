@@ -117,6 +117,8 @@ class _Bridge implements MadarBridge {
         rows = next;
         answered = null;
         return Future.value(true);
+      case #recordPayOut:
+        return Future.value(_row(null));
       case #payoutFixReady:
         final (seen, want) = (args[#seen], args[#want]);
         return seen != want && (want as PayoutFields).amountMinor > 0;
@@ -469,6 +471,38 @@ void main() {
     });
   }
 
+  testWidgets('a small till with the keyboard up: Save is a scroll away', (
+    tester,
+  ) async {
+    final b = _Bridge(_words('ar'), [_payout()])
+      ..answers.add(const PayoutFixOutcome(done: true, message: 'x'));
+    await _pump(tester, b, const Size(800, 480), 'ar');
+    await tester.ensureVisible(find.byType(PayoutFixButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(PayoutFixButton));
+    await tester.pumpAndSettle();
+    tester.view.viewInsets = const FakeViewPadding(bottom: 230);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.enterText(
+      find
+          .descendant(
+            of: find.byType(PayoutFixSheet),
+            matching: find.byType(EditableText),
+          )
+          .first,
+      '15',
+    );
+    await tester.pumpAndSettle();
+    final save = find.widgetWithText(MadarButton, 'حفظ');
+    await tester.ensureVisible(save);
+    await tester.pumpAndSettle();
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(b.fixes.single.want.amountMinor, 1500);
+  });
+
   testWidgets('no answer keeps the sheet and what was typed; an old list '
       'closes it', (tester) async {
     final b = _Bridge(_words('en'), [_payout()])
@@ -506,13 +540,38 @@ void main() {
     expect(container.read(appToastProvider)?.text, 'already fixed');
   });
 
-  testWidgets("the list shows at once; the server's answer follows", (
-    tester,
-  ) async {
+  testWidgets("the list shows at once; the server's answer follows, and a tick "
+      'alone asks nothing', (tester) async {
     final b = _Bridge(_words('en'), [_payout(offer: 'none')])
       ..answered = [_row(_payout())];
     await _pump(tester, b, const Size(1194, 834), 'en');
-    expect(b.asked.first, isTrue, reason: 'the list was opened');
+    expect(b.asked, [true], reason: 'the list was opened');
     expect(find.byType(PayoutFixButton), findsOneWidget);
+
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(CashInOutPanel)),
+    );
+    for (var i = 0; i < 5; i++) {
+      container.read(drawerTickProvider.notifier).bump();
+      await tester.pumpAndSettle();
+    }
+    expect(b.asked, [true]);
+
+    // Paying out here is the person's act: asked about until it is answered.
+    final cash = container.read(cashMovementsProvider.notifier)
+      ..setAmount(700)
+      ..setNote('Ice')
+      ..setPayoutType('expense');
+    await cash.record();
+    await tester.pumpAndSettle();
+    expect(b.asked.skip(1), everyElement(isFalse));
+    b.answered = [_row(_payout())];
+    container.read(drawerTickProvider.notifier).bump();
+    await tester.pumpAndSettle();
+    final asked = b.asked.length;
+    expect(asked, greaterThan(2));
+    container.read(drawerTickProvider.notifier).bump();
+    await tester.pumpAndSettle();
+    expect(b.asked, hasLength(asked), reason: 'answered: not asked again');
   });
 }

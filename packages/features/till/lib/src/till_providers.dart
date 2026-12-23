@@ -1269,25 +1269,36 @@ class CashMovementsNotifier extends Notifier<CashMovementsState> {
     _bridge = ref.read(bridgeProvider);
     ref
       ..onDispose(() => _disposed = true)
-      // A movement sent, corrected or fixed elsewhere: re-read, so a pay-out
-      // offers Fix once it is on the server.
+      // A movement sent, corrected or fixed elsewhere: read again.
       ..listen(drawerTickProvider, (_, _) => unawaited(_reread()))
       ..listen(
         tillConnectionProvider.select((c) => c.isOnline),
-        (_, _) => unawaited(_reread(opened: true)),
+        (_, _) => unawaited(_reread()),
       );
-    unawaited(Future<void>.microtask(() => _reread(opened: true)));
+    unawaited(Future<void>.microtask(_reread));
     return const CashMovementsState();
   }
 
-  /// The list from this device, then what the person signed in may fix on it:
-  /// asked of the server beside it, never in its way.
-  Future<void> _reread({bool opened = false}) async {
+  /// The person opened the list and the server has not been asked yet what
+  /// they may fix on it.
+  bool _justOpened = true;
+
+  /// The person recorded a pay-out here: asked about once, when it is sent.
+  bool _justPaidOut = false;
+
+  /// The list from this device, then what the person signed in may fix on it.
+  /// That is asked because of something the PERSON did (opened the list, paid
+  /// out), never because a tick came: an idle till asks nothing.
+  Future<void> _reread() async {
     await load();
-    if (_disposed) return;
-    if (await askPayoutFixes(_bridge, null, opened: opened) && !_disposed) {
-      await load();
-    }
+    if (_disposed || !(_justOpened || _justPaidOut)) return;
+    if (!ref.read(tillConnectionProvider).isOnline) return;
+    final opened = _justOpened;
+    _justOpened = false;
+    final again = await askPayoutFixes(_bridge, null, opened: opened);
+    if (!again || _disposed) return;
+    if (!opened) _justPaidOut = false;
+    await load();
   }
 
   /// Pay-in / pay-out direction toggle.
@@ -1368,6 +1379,7 @@ class CashMovementsNotifier extends Notifier<CashMovementsState> {
       final advanceTo = state.advanceTo;
       final payoutType = state.payoutType;
       if (state.asksPayoutType && payoutType != null) {
+        _justPaidOut = true;
         // What it was for rides the queued pay-out (a label only), with the
         // expense-advance tag when there is one.
         await _bridge.recordPayOut(

@@ -139,6 +139,8 @@ class _CoreBridge implements MadarBridge {
       );
     }
     final args = invocation.namedArguments;
+    // Nobody here may fix a pay-out (an older server says nothing).
+    if (name == #refreshPayoutFixes) return Future<bool>.value(false);
     if (name == #tr) return args[#key];
     if (name == #appRoute) return AppRoute.order;
     if (name == #currentSession) {

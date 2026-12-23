@@ -47,6 +47,12 @@ const _networkCapable = <Symbol>{
   #deliverySetAccepting,
   #setKitchenRoutingMode,
   #forceCloseTill,
+  // A pay-out's Fix: asked who may when a PERSON opens the list or pays out,
+  // sent when they press Save, its history when they open one.
+  #refreshPayoutFixes,
+  #fixPayout,
+  #cancelPayout,
+  #payoutHistory,
   #retryOutbox,
   #listBranches,
   #branchSales,
@@ -86,6 +92,8 @@ class _CountingBridge implements MadarBridge {
     final name = invocation.memberName;
     calls[name] = (calls[name] ?? 0) + 1;
     final args = invocation.namedArguments;
+    // Nobody here may fix a pay-out (an older server says nothing).
+    if (name == #refreshPayoutFixes) return Future<bool>.value(false);
     if (name == #tr) return args[#key];
     if (name == #appRoute) return AppRoute.order;
     if (name == #currentSession) {

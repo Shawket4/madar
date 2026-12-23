@@ -304,6 +304,9 @@ payoutFixProvider = NotifierProvider.autoDispose
       PayoutFixNotifier.new,
     );
 
+/// Below this height the title, one field and the buttons do not fit at once.
+const double _shortSheet = 340;
+
 /// The sheet: amount, type, item and note with one Save, "Cancel this
 /// pay-out", and the history. Pops true when the list should be read again.
 class PayoutFixSheet extends ConsumerStatefulWidget {
@@ -430,7 +433,12 @@ class _PayoutFixSheetState extends ConsumerState<PayoutFixSheet> {
         ),
     ];
 
-    return Padding(
+    final fields = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: Space.lg,
+      children: form,
+    );
+    Widget sheet({required bool short}) => Padding(
       padding: const EdgeInsetsDirectional.all(Space.xl),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -448,17 +456,10 @@ class _PayoutFixSheetState extends ConsumerState<PayoutFixSheet> {
               t(cancelling ? 'cash.fix.cancel_hint' : 'cash.fix.hint'),
               style: MadarType.body.copyWith(color: colors.textSecondary),
             ),
-          // The form scrolls between its title and its buttons, so Save stays
-          // in reach over the keyboard on a small till.
-          Flexible(
-            child: SingleChildScrollView(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: Space.lg,
-                children: form,
-              ),
-            ),
-          ),
+          if (short)
+            fields
+          else
+            Flexible(child: SingleChildScrollView(child: fields)),
           if (fixing)
             MadarButton(
               label: t(cancelling ? 'cash.fix.cancel' : 'common.save'),
@@ -485,6 +486,14 @@ class _PayoutFixSheetState extends ConsumerState<PayoutFixSheet> {
             ),
         ],
       ),
+    );
+    // The form scrolls between its title and its buttons, so Save stays in
+    // reach. With the keyboard up on a small till there is no room for that:
+    // the whole sheet scrolls.
+    return LayoutBuilder(
+      builder: (context, box) => box.maxHeight < _shortSheet
+          ? SingleChildScrollView(child: sheet(short: true))
+          : sheet(short: false),
     );
   }
 }
