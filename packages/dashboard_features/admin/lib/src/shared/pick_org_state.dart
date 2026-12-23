@@ -29,12 +29,12 @@ class PickOrgPage extends StatelessWidget {
   final String icon;
 
   /// The section tabs, on a page that has them.
-  final Widget? tabs;
+  final DashTabRow? tabs;
 
   @override
-  Widget build(BuildContext context) => DashPageScaffold(
+  Widget build(BuildContext context) => DashListPage(
     title: title,
     tabs: tabs,
-    body: DashEmptyState(icon: icon, title: message, description: description),
+    child: DashEmptyState(icon: icon, title: message, description: description),
   );
 }

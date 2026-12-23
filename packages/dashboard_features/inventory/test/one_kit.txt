@@ -1,0 +1,74 @@
+confirm | lib/src/counts/count_editor.dart | PENDING
+confirm | lib/src/payables/bill_sheet.dart | PENDING
+confirm | lib/src/payables/payments_tab.dart | PENDING
+confirm | lib/src/payables/terms_tab.dart | PENDING
+confirm | lib/src/purchasing/po_actions.dart | PENDING
+confirm | lib/src/purchasing/price_lists_tab.dart | PENDING
+confirm | lib/src/purchasing/suppliers_tab.dart | PENDING
+confirm | lib/src/transfers/transfer_drawer.dart | PENDING
+dialog layout | lib/src/counts/start_count_dialog.dart | PENDING
+dialog layout | lib/src/counts/variance_report_dialog.dart | PENDING
+dialog layout | lib/src/ingredients/archive_dialog.dart | PENDING
+dialog layout | lib/src/ingredients/ingredient_dialog.dart | PENDING
+dialog layout | lib/src/inv_settings/inventory_settings_page.dart | PENDING
+dialog layout | lib/src/payables/allocations_dialog.dart | PENDING
+dialog layout | lib/src/payables/bill_dialog.dart | PENDING
+dialog layout | lib/src/payables/bill_from_orders_dialog.dart | PENDING
+dialog layout | lib/src/payables/debit_note_dialog.dart | PENDING
+dialog layout | lib/src/payables/opening_balance_dialog.dart | PENDING
+dialog layout | lib/src/payables/payment_dialog.dart | PENDING
+dialog layout | lib/src/payables/term_dialog.dart | PENDING
+dialog layout | lib/src/purchasing/po_actions.dart | PENDING
+dialog layout | lib/src/purchasing/price_line_dialog.dart | PENDING
+dialog layout | lib/src/purchasing/purchase_order_dialog.dart | PENDING
+dialog layout | lib/src/purchasing/receive_dialog.dart | PENDING
+dialog layout | lib/src/purchasing/return_dialog.dart | PENDING
+dialog layout | lib/src/purchasing/supplier_dialog.dart | PENDING
+dialog layout | lib/src/transfers/dispatch_dialog.dart | PENDING
+dialog layout | lib/src/transfers/replenish_dialog.dart | PENDING
+dialog layout | lib/src/transfers/settle_dialog.dart | PENDING
+dialog layout | lib/src/transfers/transfer_dialog.dart | PENDING
+dialog layout | lib/src/waste/waste_dialog.dart | PENDING
+dialog | lib/src/counts/counts_page.dart | PENDING
+dialog | lib/src/counts/variance_report_dialog.dart | PENDING
+dialog | lib/src/ingredients/archive_dialog.dart | PENDING
+dialog | lib/src/ingredients/ingredient_dialog.dart | PENDING
+dialog | lib/src/inv_settings/inventory_settings_page.dart | PENDING
+dialog | lib/src/payables/allocations_dialog.dart | PENDING
+dialog | lib/src/payables/bill_dialog.dart | PENDING
+dialog | lib/src/payables/bill_from_orders_dialog.dart | PENDING
+dialog | lib/src/payables/bill_sheet.dart | PENDING
+dialog | lib/src/payables/debit_note_dialog.dart | PENDING
+dialog | lib/src/payables/opening_balance_dialog.dart | PENDING
+dialog | lib/src/payables/payment_dialog.dart | PENDING
+dialog | lib/src/payables/term_dialog.dart | PENDING
+dialog | lib/src/purchasing/po_actions.dart | PENDING
+dialog | lib/src/purchasing/price_line_dialog.dart | PENDING
+dialog | lib/src/purchasing/purchase_order_dialog.dart | PENDING
+dialog | lib/src/purchasing/receive_dialog.dart | PENDING
+dialog | lib/src/purchasing/return_dialog.dart | PENDING
+dialog | lib/src/purchasing/supplier_dialog.dart | PENDING
+dialog | lib/src/transfers/dispatch_dialog.dart | PENDING
+dialog | lib/src/transfers/replenish_dialog.dart | PENDING
+dialog | lib/src/transfers/settle_dialog.dart | PENDING
+dialog | lib/src/transfers/transfer_dialog.dart | PENDING
+dialog | lib/src/transfers/transfer_drawer.dart | PENDING
+dialog | lib/src/waste/waste_dialog.dart | PENDING
+frame | lib/src/counts/counts_page.dart | PENDING
+frame | lib/src/ingredients/ingredients_page.dart | PENDING
+frame | lib/src/inv_settings/inventory_settings_page.dart | PENDING
+frame | lib/src/payables/payables_page.dart | PENDING
+frame | lib/src/payables/reports/purchasing_reports_page.dart | PENDING
+frame | lib/src/purchasing/purchasing_page.dart | PENDING
+frame | lib/src/shared/no_org.dart | PENDING
+frame | lib/src/today/today_page.dart | PENDING
+frame | lib/src/transfers/transfers_page.dart | PENDING
+frame | lib/src/waste/waste_page.dart | PENDING
+menu | lib/src/payables/payments_tab.dart | PENDING
+menu | lib/src/payables/terms_tab.dart | PENDING
+menu | lib/src/purchasing/orders_tab.dart | PENDING
+menu | lib/src/purchasing/price_lists_tab.dart | PENDING
+menu | lib/src/purchasing/suppliers_tab.dart | PENDING
+table | lib/src/payables/bill_sheet.dart | PENDING
+table | lib/src/payables/payment_dialog.dart | PENDING
+table | lib/src/payables/statement_tab.dart | PENDING

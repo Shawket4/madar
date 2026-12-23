@@ -1,16 +1,8 @@
-// Shared set-up for the Devices tests: the real app shell on the seeded mock
-// server, with the admin area's Devices route.
-//
-// The area here carries only the Devices route, wired exactly as
-// `lib/src/routes.dart` wires it (path, title, POS module), with the area's
-// i18n supplements and the area seed + the Devices mocks: the other admin
-// units are being built at the same time, and a half-written page of theirs
-// must not stop these tests from compiling. `devices_wiring_test.dart` opens
-// the page through the real `adminArea`.
+// Shared set-up for the device tests: a branch's Devices tab in the real app
+// shell on the seeded mock server.
+import 'package:dashboard_admin/dashboard_admin.dart';
 import 'package:dashboard_admin/src/area_seed.dart';
-import 'package:dashboard_admin/src/devices/devices_page.dart';
 import 'package:dashboard_admin/src/devices/devices_table.dart';
-import 'package:dashboard_admin/src/mock/devices_mock.dart';
 import 'package:dashboard_admin/src/shared/org_errors.dart';
 import 'package:dashboard_api/dashboard_api.dart';
 import 'package:dashboard_api/mock.dart';
@@ -19,45 +11,18 @@ import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:go_router/go_router.dart';
 
 export 'package:dashboard_admin/src/mock/devices_mock.dart' show DevicesRoutes;
 
-Widget _devices(BuildContext context, GoRouterState state) =>
-    const DevicesPage();
+void _mocks(MockServer server, MockDb db) => registerAdminMocks(server, db);
 
-void _mocks(MockServer server, MockDb db) {
-  loadAdminSeed(db);
-  registerDevicesMocks(server, db);
-}
+/// A branch's Devices tab.
+String devicesOf(String branchId) => '/branches/$branchId?tab=devices';
 
-/// The admin area with its Devices route only.
-const DashArea devicesArea = DashArea(
-  key: 'admin',
-  routes: [
-    DashRoute(
-      path: DevicesPage.path,
-      builder: _devices,
-      titleKey: 'nav.devices',
-      titleFallback: 'Devices',
-      module: OrgModule.pos,
-    ),
-  ],
-  registerMocks: _mocks,
-  i18nSupplements: [
-    'packages/dashboard_admin/assets/i18n/en.json',
-    'packages/dashboard_admin/assets/i18n/ar.json',
-    'packages/dashboard_admin/assets/i18n/devices.en.json',
-    'packages/dashboard_admin/assets/i18n/devices.ar.json',
-  ],
-);
-
-/// `?branchId=` for [branchId].
-String atBranch(String branchId) => '?branchId=$branchId';
-
-/// Opens `/devices` + [query] as [persona].
+/// Opens [branchId]'s Devices tab as [persona].
 Future<DashHarness> pumpDevices(
   WidgetTester tester, {
+  String? branchId,
   String query = '',
   Persona? persona = Persona.owner,
   DashSize size = DashSize.desktop,
@@ -66,8 +31,8 @@ Future<DashHarness> pumpDevices(
   DevicesBackend? backend,
 }) => DashHarness.pump(
   tester,
-  areas: const [devicesArea],
-  path: '/devices$query',
+  areas: const [adminArea],
+  path: '${devicesOf(branchId ?? SeedIds.zamalek)}$query',
   persona: persona,
   size: size,
   locale: locale,

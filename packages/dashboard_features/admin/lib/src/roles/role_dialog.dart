@@ -9,7 +9,6 @@ import 'package:dashboard_api/dashboard_api.dart'
     show CreateRoleRequest, RenameRoleRequest, RoleView;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
-import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -26,7 +25,7 @@ Future<void> showRoleDialog(
   BuildContext context, {
   required ValueChanged<RoleView> onSaved,
   RoleView? role,
-}) => showDashDialog<void>(
+}) => DashDialog.show<void>(
   context,
   builder: (_) => RoleDialog(role: role, onSaved: onSaved),
 );
@@ -116,93 +115,78 @@ class _RoleDialogState extends ConsumerState<RoleDialog> {
       _nameAr = fresh.nameAr;
     }
 
-    return DashSurface(
-      title: t(_renaming ? 'access.renameRole' : 'access.newRole'),
-      body: Form(
-        key: _form,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: Space.lg,
-          children: [
-            DashTextField(
-              key: const ValueKey('role-name-en'),
-              label: t('access.nameEn'),
-              value: _nameEn,
-              textDirection: TextDirection.ltr,
-              validator: _nameError,
+    return Form(
+      key: _form,
+      child: DashDialog(
+        title: t(_renaming ? 'access.renameRole' : 'access.newRole'),
+        actions: DashDialogActions(
+          busy: _busy,
+          onSave: _submit,
+          saveKey: const ValueKey('role-submit'),
+        ),
+        children: [
+          DashTextField(
+            key: const ValueKey('role-name-en'),
+            label: t('access.nameEn'),
+            value: _nameEn,
+            textDirection: TextDirection.ltr,
+            validator: _nameError,
+            onChanged: (v) => setState(() {
+              _edited = true;
+              _nameEn = v;
+            }),
+          ),
+          DashTextField(
+            key: const ValueKey('role-name-ar'),
+            label: t('access.nameAr'),
+            value: _nameAr,
+            textDirection: TextDirection.rtl,
+            validator: _nameError,
+            onChanged: (v) => setState(() {
+              _edited = true;
+              _nameAr = v;
+            }),
+          ),
+          if (!_renaming) ...[
+            DashSelectField<String>(
+              key: const ValueKey('role-kind'),
+              label: t('access.kind'),
+              description: _kind == RoleKind.production
+                  ? t(
+                      'access.productionHint',
+                      defaultValue:
+                          'Works at the factory locations and uses '
+                          'Production by Madar.',
+                    )
+                  : null,
+              value: _kind,
+              options: [
+                for (final k in creatableKindsFor(factory: factory))
+                  DashOption(value: k, label: kindLabel(k, lang)),
+              ],
               onChanged: (v) => setState(() {
-                _edited = true;
-                _nameEn = v;
+                // A role of another kind no longer applies (the web keeps
+                // it, blank, and still sends it: see the divergence log).
+                final from = roles.firstWhereOrNull((r) => r.id == _copyFrom);
+                if (from != null && from.kind != v) _copyFrom = _defaults;
+                _kind = v;
               }),
-              onSubmitted: (_) => _submit(),
             ),
-            DashTextField(
-              key: const ValueKey('role-name-ar'),
-              label: t('access.nameAr'),
-              value: _nameAr,
-              textDirection: TextDirection.rtl,
-              validator: _nameError,
-              onChanged: (v) => setState(() {
-                _edited = true;
-                _nameAr = v;
-              }),
-              onSubmitted: (_) => _submit(),
+            DashSelectField<String>(
+              key: const ValueKey('role-copy-from'),
+              label: t('access.copyFrom'),
+              value: _copyFrom,
+              options: [
+                DashOption(value: _defaults, label: t('access.copyDefaults')),
+                for (final r in roles)
+                  if (r.kind == _kind)
+                    DashOption(value: r.id, label: roleName(r, lang)),
+              ],
+              onChanged: (v) => setState(() => _copyFrom = v),
             ),
-            if (!_renaming) ...[
-              DashSelectField<String>(
-                key: const ValueKey('role-kind'),
-                label: t('access.kind'),
-                description: _kind == RoleKind.production
-                    ? t(
-                        'access.productionHint',
-                        defaultValue:
-                            'Works at the factory locations and uses '
-                            'Production by Madar.',
-                      )
-                    : null,
-                value: _kind,
-                options: [
-                  for (final k in creatableKindsFor(factory: factory))
-                    DashOption(value: k, label: kindLabel(k, lang)),
-                ],
-                onChanged: (v) => setState(() {
-                  // A role of another kind no longer applies (the web keeps
-                  // it, blank, and still sends it: see the divergence log).
-                  final from = roles.firstWhereOrNull((r) => r.id == _copyFrom);
-                  if (from != null && from.kind != v) _copyFrom = _defaults;
-                  _kind = v;
-                }),
-              ),
-              DashSelectField<String>(
-                key: const ValueKey('role-copy-from'),
-                label: t('access.copyFrom'),
-                value: _copyFrom,
-                options: [
-                  DashOption(value: _defaults, label: t('access.copyDefaults')),
-                  for (final r in roles)
-                    if (r.kind == _kind)
-                      DashOption(value: r.id, label: roleName(r, lang)),
-                ],
-                onChanged: (v) => setState(() => _copyFrom = v),
-              ),
-            ],
           ],
-        ),
+        ],
       ),
-      actions: [
-        DashButton(
-          label: t('common.cancel'),
-          variant: DashButtonVariant.outline,
-          // The web keeps Cancel enabled while saving.
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        DashButton(
-          key: const ValueKey('role-submit'),
-          label: t('common.save'),
-          // Disabled while it saves, no spinner (ADM-ROL-024).
-          onPressed: _busy ? null : _submit,
-        ),
-      ],
     );
   }
 }
