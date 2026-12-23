@@ -157,7 +157,16 @@ class TillReportView extends ConsumerWidget {
         spacing: Space.lg,
         children: [
           _InfoCard(report: data, onOpenTill: onOpenTill),
-          if (summary.value case final s?) _SalesCard(summary: s),
+          if (summary.value case final s?)
+            _SalesCard(summary: s)
+          else if (summary.failedFirst)
+            DashErrorState(
+              key: const ValueKey('till-summary-error'),
+              title: t('tills.salesSummary'),
+              message: sellErrorText(summary.error, t),
+              onRetry: () => ref.invalidate(tillSummaryProvider(tillId)),
+              retrying: summary.isLoading,
+            ),
           _PaymentsCard(report: data),
           if (data.byPerson case final people? when people.isNotEmpty)
             TillByPerson(lines: people),

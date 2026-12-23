@@ -18,6 +18,9 @@ class TransferQueue extends ConsumerWidget {
     required this.transfers,
     required this.tables,
     required this.sections,
+    this.error,
+    this.onRetry,
+    this.retrying = false,
     super.key,
   });
 
@@ -26,6 +29,11 @@ class TransferQueue extends ConsumerWidget {
   /// Every table of the branch (labels; Fulfill's candidates).
   final List<FloorTable> tables;
   final List<FloorSection> sections;
+
+  /// Why the queue did not load, in words: never "no one is waiting".
+  final String? error;
+  final VoidCallback? onRetry;
+  final bool retrying;
 
   String? _tableLabel(String? id) =>
       id == null ? null : tables.where((t) => t.id == id).firstOrNull?.label;
@@ -90,7 +98,15 @@ class TransferQueue extends ConsumerWidget {
               if (waiting.isNotEmpty) DashBadge(fmt.fmtNumber(waiting.length)),
             ],
           ),
-          if (waiting.isEmpty)
+          if (error != null)
+            DashErrorState(
+              key: const ValueKey('floor-transfers-failed'),
+              framed: false,
+              message: error,
+              onRetry: onRetry,
+              retrying: retrying,
+            )
+          else if (waiting.isEmpty)
             Row(
               spacing: Space.sm,
               children: [

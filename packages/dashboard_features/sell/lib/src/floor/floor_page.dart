@@ -652,37 +652,39 @@ class _FloorBodyState extends ConsumerState<_FloorBody>
                       ref.warm(floorTableHistoryProvider(id)),
                 ),
         ),
-        PositionedDirectional(
-          start: Space.md,
-          end: Space.md,
-          bottom: Space.md,
-          child: IgnorePointer(
-            child: Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.end,
-              spacing: Space.sm,
-              runSpacing: Space.sm,
-              children: [
-                _Overlay(child: _StatusLegend(t: t)),
-                _Overlay(
-                  child: Text(
-                    t(
-                          'floor.capacity',
-                          args: {
-                            'free': fmt.fmtNumber(cap.free),
-                            'seats': fmt.fmtNumber(cap.seats),
-                          },
-                        ) +
-                        (cap.dirty > 0
-                            ? ' · ${t('floor.needsClearingCount', count: cap.dirty)}'
-                            : ''),
-                    style: DashType.small.copyWith(color: c.textSecondary),
+        // Nothing counted while nothing is known: not "0 of 0 seats".
+        if (!loading && failed == null)
+          PositionedDirectional(
+            start: Space.md,
+            end: Space.md,
+            bottom: Space.md,
+            child: IgnorePointer(
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.end,
+                spacing: Space.sm,
+                runSpacing: Space.sm,
+                children: [
+                  _Overlay(child: _StatusLegend(t: t)),
+                  _Overlay(
+                    child: Text(
+                      t(
+                            'floor.capacity',
+                            args: {
+                              'free': fmt.fmtNumber(cap.free),
+                              'seats': fmt.fmtNumber(cap.seats),
+                            },
+                          ) +
+                          (cap.dirty > 0
+                              ? ' · ${t('floor.needsClearingCount', count: cap.dirty)}'
+                              : ''),
+                      style: DashType.small.copyWith(color: c.textSecondary),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
-        ),
       ],
     );
 
@@ -707,6 +709,11 @@ class _FloorBodyState extends ConsumerState<_FloorBody>
             padding: const EdgeInsets.all(Space.lg),
             child: TransferQueue(
               transfers: transfersQ.value?.transfers ?? const <TransferView>[],
+              error: transfersQ.failedFirst
+                  ? sellErrorText(transfersQ.error, t)
+                  : null,
+              onRetry: () => ref.invalidate(floorTransfersProvider(id)),
+              retrying: transfersQ.isLoading,
               tables: all,
               sections: sections,
             ),

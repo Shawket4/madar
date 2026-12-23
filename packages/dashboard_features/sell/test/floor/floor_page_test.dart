@@ -241,10 +241,14 @@ void main() {
         final h = await pumpFloor(tester, s: s);
         expect(floorText("Couldn't load the floor"), findsOneWidget);
         expect(floorText(h.t('floor.empty')), findsNothing);
-        expect(floorText('No one is waiting to move tables.'), findsOneWidget);
+        expect(floorText('No one is waiting to move tables.'), findsNothing);
         expect(floorText('Main hall'), findsNothing);
         expect(floorText('All'), findsOneWidget);
-        expect(inFloor(find.byType(DashErrorState)), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('floor-transfers-failed')),
+          findsOneWidget,
+        );
+        expect(inFloor(find.textContaining('seats free')), findsNothing);
         await h.shot('floor/failed');
       },
     );

@@ -232,6 +232,21 @@ void main() {
     expect(h.server.callsTo(tillSummary), hasLength(1));
   });
 
+  testWidgets('SELL-TIL-048 the sales figures failed: said, with Retry', (
+    tester,
+  ) async {
+    final s = tillsServer();
+    s.server.fail(
+      'GET',
+      tillSummary,
+      MockResponse.error(500, 'Database error: gone'),
+      times: null,
+    );
+    await _report(tester, TillIds.helioMorning, server: s.server, db: s.db);
+    expect(_section('till-summary-error'), findsOneWidget);
+    expect(_section('till-payments'), findsOneWidget);
+  });
+
   testWidgets('SELL-TIL-049 no payments: "No results found"', (tester) async {
     await _report(tester, TillIds.emptyTill, branchId: SeedIds.newCairo);
     expect(
