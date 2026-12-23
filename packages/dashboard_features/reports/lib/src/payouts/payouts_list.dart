@@ -24,10 +24,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../frame/frame.dart';
 import 'payouts_lib.dart';
 
-/// The key of one cell (`payout:<id>:<column id>`), for tests.
-ValueKey<String> payoutCellKey(String id, String column) =>
-    ValueKey('payout:$id:$column');
-
 /// The list's filters (null = every one).
 @immutable
 class PayoutFilters {
@@ -189,10 +185,7 @@ List<ReportColumn<PayoutRow>> payoutColumns(
       (r) => r.amount,
       type: ExcelColumnType.money,
       minWidth: 152,
-      cell: (_, r) => KeyedSubtree(
-        key: payoutCellKey(r.id, 'amount'),
-        child: _Amount(row: r),
-      ),
+      cell: (_, r) => _Amount(row: r),
     ),
     ReportColumn(
       'corrected',
@@ -338,7 +331,11 @@ class PayoutList extends ConsumerWidget {
       toolbarPadding: tableToolbarPadding(context),
       hideViewOptions: true,
       toolbar: toolbar,
-      columns: tableColumns(f, payoutColumns(t, f, showBranch: showBranch)),
+      columns: tableColumns(
+        f,
+        payoutColumns(t, f, showBranch: showBranch),
+        rowKey: (r) => r.id,
+      ),
       rows: shown,
       rowKey: (r) => r.id,
       rowActionsWidth: DashMetrics.target * 2,

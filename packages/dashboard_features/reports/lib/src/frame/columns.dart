@@ -106,43 +106,74 @@ String fmtBusinessDay(DashFormat f, String ymd) {
   );
 }
 
-/// The table's columns.
-List<DashColumn<R>> tableColumns<R>(DashFormat f, List<ReportColumn<R>> cols) =>
-    [
-      for (final c in cols)
-        if (!c.fileOnly)
-          DashColumn<R>(
-            id: c.id,
-            label: c.header,
-            numeric: c.numeric,
-            hideable: !c.title,
-            phone: c.title ? DashPhoneRole.title : DashPhoneRole.auto,
-            flex: c.flex ?? (c.title ? 2 : 1),
-            minWidth:
-                c.minWidth ??
-                switch (c.type) {
-                  ExcelColumnType.money => 144,
-                  ExcelColumnType.dateTime => 176,
-                  ExcelColumnType.integer || ExcelColumnType.percent => 96,
-                  _ => c.title ? 160 : 120,
-                },
-            text: (r) => c.read(f, r),
-            // Null is "not known": those rows sink either way.
-            sortValue: (r) => switch (c.value(r)) {
-              final num n => n,
-              final DateTime at => at.millisecondsSinceEpoch,
-              final String s when s.isNotEmpty => s.toLowerCase(),
-              _ => null,
+/// The key of one cell of a report's table.
+ValueKey<String> reportCellKey(Object row, String column) =>
+    ValueKey('cell:$row:$column');
+
+/// A cell of words, or of a figure, in the table's own style.
+class _PlainCell extends StatelessWidget {
+  const _PlainCell(this.text, {required this.figure});
+
+  final String text;
+  final bool figure;
+
+  @override
+  Widget build(BuildContext context) => figure
+      ? Text(dashFigure(text), maxLines: 1, softWrap: false)
+      : MadarClippedText(
+          text,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          // Free text reads in its own direction.
+          textDirection: dashTextDirectionOf(text),
+        );
+}
+
+/// The table's columns; their cells are keyed by [rowKey] when given.
+List<DashColumn<R>> tableColumns<R>(
+  DashFormat f,
+  List<ReportColumn<R>> cols, {
+  Object Function(R row)? rowKey,
+}) => [
+  for (final c in cols)
+    if (!c.fileOnly)
+      DashColumn<R>(
+        id: c.id,
+        label: c.header,
+        numeric: c.numeric,
+        hideable: !c.title,
+        phone: c.title ? DashPhoneRole.title : DashPhoneRole.auto,
+        flex: c.flex ?? (c.title ? 2 : 1),
+        minWidth:
+            c.minWidth ??
+            switch (c.type) {
+              ExcelColumnType.money => 144,
+              ExcelColumnType.dateTime => 176,
+              ExcelColumnType.integer || ExcelColumnType.percent => 96,
+              _ => c.title ? 160 : 120,
             },
-            sortable: true,
-            cell:
-                c.cell ??
-                (c.title || c.strong
-                    ? (context, r) =>
-                          ReportStrong(c.read(f, r), mono: c.numeric)
-                    : null),
-          ),
-    ];
+        text: (r) => c.read(f, r),
+        // Null is "not known": those rows sink either way.
+        sortValue: (r) => switch (c.value(r)) {
+          final num n => n,
+          final DateTime at => at.millisecondsSinceEpoch,
+          final String s when s.isNotEmpty => s.toLowerCase(),
+          _ => null,
+        },
+        sortable: true,
+        cell: (context, r) => KeyedSubtree(
+          key: rowKey == null ? null : reportCellKey(rowKey(r), c.id),
+          child: switch (c.cell) {
+            final own? => own(context, r),
+            _ when c.title || c.strong => ReportStrong(
+              c.read(f, r),
+              mono: c.numeric,
+            ),
+            _ => _PlainCell(c.read(f, r), figure: c.numeric),
+          },
+        ),
+      ),
+];
 
 /// The row's name, or the figure it is about.
 class ReportStrong extends StatelessWidget {

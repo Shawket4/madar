@@ -1,4 +1,4 @@
-// "Tap to identify" on Settings › Loyalty: a branch's NFC stands (the web's
+// "Tap to identify" on Rewards › Programme, Join codes: a branch's NFC stands (the web's
 // `features/rewards/tap/tap-card.tsx`). The switch, each stand's name, till,
 // address and printable code, a new address, remove and add; who sees it,
 // and what a refusal says.
@@ -10,7 +10,7 @@ import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/shell.dart' show routePrefetchesProvider;
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
-import 'package:dashboard_setup/src/loyalty/tap_data.dart';
+import 'package:dashboard_setup/src/rewards/tap_data.dart';
 import 'package:dashboard_setup/src/mock/loyalty_tap_mock.dart';
 import 'package:dashboard_setup/src/mock/payment_methods_mock.dart' show PmSeed;
 import 'package:dashboard_setup/src/shared/qr_preview_dialog.dart';
@@ -60,9 +60,10 @@ Future<DashHarness> _pump(
   String? branchId,
   bool allBranches = false,
   DashSize size = DashSize.desktop,
-}) => pumpLoyalty(
+}) => pumpRewards(
   tester,
-  query: allBranches ? '' : atBranch(branchId ?? _zamalek),
+  path: '/rewards/programme?tab=codes',
+  branchId: allBranches ? null : (branchId ?? _zamalek),
   persona: persona,
   size: size,
   backend: backend,
@@ -480,7 +481,7 @@ void main() {
     );
 
     void prefetch(DashHarness h) =>
-        h.container.read(routePrefetchesProvider)[loyaltyPath]!(
+        h.container.read(routePrefetchesProvider)[programmePath]!(
           DashPrefetcher(h.container),
           h.container.read(currentScopeProvider),
         );
@@ -497,7 +498,7 @@ void main() {
       expect(q1(h.server.callsTo(TapRoutes.settings).single), {
         'branch_id': _zamalek,
       });
-      await h.go('$loyaltyPath${atBranch(_zamalek)}');
+      await h.go('$programmePath${atBranch(_zamalek)}');
       expect(toggleOn(tester, _title), isTrue);
       expect(h.server.callsTo(TapRoutes.settings), hasLength(1));
       expect(h.server.callsTo(TapRoutes.qr), isEmpty);

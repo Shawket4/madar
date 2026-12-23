@@ -12,6 +12,7 @@ import 'package:dashboard_reports/src/mock/tills_report_mock.dart';
 import 'package:dashboard_reports/src/shared/report_dates.dart';
 import 'package:dashboard_reports/src/tills/tills_lib.dart' show fsi;
 import 'package:dashboard_reports/src/tills/tills_parts.dart';
+import 'package:dashboard_reports/src/frame/columns.dart';
 import 'package:dashboard_reports/src/tills/sessions_tab.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/widgets.dart';
@@ -20,7 +21,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support.dart';
 
 /// The cell of [column] in the row of till [id].
-Finder cell(String id, String column) => find.byKey(tillCellKey(id, column));
+Finder cell(String id, String column) => find.byKey(reportCellKey(id, column));
 
 /// Texts inside the cell of [column] in the row of till [id].
 Finder inCell(String id, String column, Finder f) =>
@@ -205,7 +206,7 @@ void main() {
         ['Sessions', 'Sales', 'Open & close'],
       );
       expect(tabs.value, 'sessions');
-      expect(find.byType(TillSessionsTable), findsOneWidget);
+      expect(find.byType(TillSessionsTab), findsOneWidget);
       await openTab(h, 'Sales');
       expect(pageText('By session'), findsOneWidget);
       await openTab(h, 'Open & close');

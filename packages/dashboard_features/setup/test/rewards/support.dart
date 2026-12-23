@@ -1,5 +1,5 @@
-// Shared set-up for the Loyalty tests: the real app shell on the seeded mock
-// server at `/settings/loyalty`, a server whose `/authz/me` grants a chosen
+// Shared set-up for the Rewards tests: the real app shell on the seeded mock
+// server, a server whose `/authz/me` grants a chosen
 // set of capabilities, and finders scoped to the page, the member card and
 // the dialog on top.
 import 'dart:convert';
@@ -8,8 +8,6 @@ import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
-import 'package:dashboard_setup/src/loyalty/loyalty_page.dart';
-import 'package:dashboard_setup/src/loyalty/member_sheet.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -20,7 +18,7 @@ import 'package:dashboard_setup/src/mock/loyalty_mock.dart';
 export 'package:dashboard_setup/src/mock/loyalty_mock.dart'
     show LoyaltyTables, loyaltySeedRewards;
 
-const String loyaltyPath = '/settings/loyalty';
+const String programmePath = '/rewards/programme';
 
 abstract final class LoyaltyRoutes {
   static const String settings = '/loyalty/settings';
@@ -40,8 +38,10 @@ abstract final class LoyaltyRoutes {
   static const String customers = '/customers';
 }
 
-/// `?branchId=` for [branchId].
-String atBranch(String branchId) => '?branchId=$branchId';
+/// The prefs that pick [branchId] in the top bar.
+Map<String, String> atBranch(String branchId) => {
+  ScopePrefKeys.branch: '{"org":"${SeedIds.sabahOrg}","branch":"$branchId"}',
+};
 
 /// A fresh seeded backend (core + this area) to edit before pumping.
 ({MockServer server, MockDb db}) loyaltyServer({
@@ -70,46 +70,41 @@ void grantOnly(MockServer server, List<String> caps, {bool platform = false}) {
   );
 }
 
-/// The Loyalty page (+ [query]) as [persona]. A platform admin works inside
-/// Sabah Coffee unless [pickOrg] is false.
-Future<DashHarness> pumpLoyalty(
+/// [path] as [persona]. A platform admin works inside Sabah Coffee.
+Future<DashHarness> pumpRewards(
   WidgetTester tester, {
-  String query = '',
+  String path = programmePath,
+  String? branchId,
   Persona? persona = Persona.owner,
   DashSize size = DashSize.desktop,
   String locale = 'en',
   bool dark = false,
   ({MockServer server, MockDb db})? backend,
-  bool pickOrg = true,
 }) {
   final b = backend ?? loyaltyServer(persona: persona ?? Persona.owner);
   return pumpSetup(
     tester,
-    path: '$loyaltyPath$query',
+    path: path,
     persona: persona,
     size: size,
     locale: locale,
     dark: dark,
     server: b.server,
     db: b.db,
-    prefs: persona == Persona.platform && pickOrg
-        ? {
-            ScopePrefKeys.org: jsonEncode({'id': SeedIds.sabahOrg}),
-          }
-        : null,
+    prefs: {
+      if (persona == Persona.platform)
+        ScopePrefKeys.org: jsonEncode({'id': SeedIds.sabahOrg}),
+      if (branchId != null) ...atBranch(branchId),
+    },
   );
 }
 
-/// [f] inside the page (not the shell's sidebar or rail, not a dialog).
+/// [f] inside the page (not the shell's sidebar, not a dialog).
 Finder inPage(Finder f) =>
-    find.descendant(of: find.byType(LoyaltyPage), matching: f);
+    find.descendant(of: find.byType(DashListPage), matching: f);
 
 /// [text] on the page.
 Finder pageText(String text) => inPage(find.text(text));
-
-/// [f] inside the open member card.
-Finder inSheet(Finder f) =>
-    find.descendant(of: find.byType(MemberSheet), matching: f);
 
 /// [f] inside the top-most dialog / surface.
 Finder inDialog(Finder f) =>
@@ -121,14 +116,6 @@ Finder programField(String key) => find.byKey(ValueKey('loyalty-field-$key'));
 /// The text input inside [field].
 Finder inputOf(Finder field) =>
     find.descendant(of: field, matching: find.byType(EditableText));
-
-/// Opens a tab by its label.
-Future<void> openTab(DashHarness h, String label) => h.tap(
-  find.descendant(
-    of: find.byKey(const ValueKey('loyalty-tabs')),
-    matching: find.text(label),
-  ),
-);
 
 /// The [DashButton] with [key].
 DashButton buttonAt(WidgetTester tester, String key) =>

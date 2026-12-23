@@ -1,5 +1,5 @@
 // The loyalty mock against hand-computed figures and the backend's rules
-// (`MadarRust src/loyalty/{settings,handlers,model}.rs`, `qr_card`).
+// (`MadarRust src/rewards/{settings,handlers,model}.rs`, `qr_card`).
 import 'package:dashboard_api/dashboard_api.dart';
 import 'package:dashboard_api/mock.dart';
 import 'package:flutter_test/flutter_test.dart';

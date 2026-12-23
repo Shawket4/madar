@@ -37,7 +37,10 @@ void main() {
       'can add up', (tester) async {
     final h = await pumpReport(tester, _path);
     await h.exportVia();
-    final sheets = h.exports.books.single.sheets;
-    expect(sheets.length, 4);
+    final book = h.exports.built.single;
+    expect(
+      [for (final s in book.sheets) s.name],
+      ['By branch', 'By person', 'By hour', 'By type'],
+    );
   });
 }

@@ -5,8 +5,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:dashboard_api/dashboard_api.dart'
-    show AuditBreakdownEntry, MyAuthz;
+import 'package:dashboard_api/dashboard_api.dart' show AuditBreakdownEntry;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_reports/src/tabs.dart';
 import 'package:dashboard_reports/src/legal/legal_sheets.dart';

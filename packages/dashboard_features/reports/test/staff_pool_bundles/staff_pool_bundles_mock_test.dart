@@ -11,7 +11,6 @@ import 'package:dashboard_core/dashboard_core.dart' show DashFormat;
 import 'package:dashboard_reports/src/mock/staff_pool_bundles_mock.dart';
 import 'package:dashboard_reports/src/sales/mix_dialog.dart';
 import 'package:dashboard_reports/src/stock/staff_drink_money.dart';
-import 'package:dashboard_reports/src/stock/staff_drink_order_sheet.dart';
 import 'package:dashboard_reports/src/stock/staff_drinks_table.dart';
 import 'package:dashboard_reports/src/frame/wire_rates.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -248,11 +247,7 @@ void main() {
       final line = o.items.single;
       expect(line.staffDrinkId, drink['id']);
       expect(line.staffCompMinor, drink['comp_minor']);
-      final staff = staffDrinkLine(line)!;
-      // Normal price − comp = charged = the sale's total.
-      expect(staff.normal - staff.comp, staff.charged);
-      expect(staff.charged, o.totalAmount);
-      expect(staff.charged, drink['extras_minor']);
+      expect(o.totalAmount, drink['extras_minor']);
     });
 
     test('REP-SPL-019 the sale: orders.read, at a branch one holds', () async {

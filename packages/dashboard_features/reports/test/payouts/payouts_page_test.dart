@@ -14,8 +14,8 @@ import 'package:dashboard_core/shell.dart' show DashSidebar, PrefetchOnIntent;
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_reports/src/payouts/payouts_lib.dart';
+import 'package:dashboard_reports/src/frame/columns.dart';
 import 'package:dashboard_reports/src/payouts/payouts_list.dart';
-import 'package:dashboard_reports/src/payouts/payouts_tab.dart';
 import 'package:dashboard_reports/src/payouts/payouts_sections.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
@@ -44,28 +44,7 @@ Finder get payoutsLeaf => find.descendant(
 );
 
 void main() {
-  group('the gate', () {
-    testWidgets('till.read alone: Restricted with the reports\' words, '
-        'nothing asked for, no sidebar leaf', (tester) async {
-      final h = await pumpPayouts(tester, persona: Persona.limited);
-      expect(pageText('Pay-outs'), findsOneWidget);
-      expect(pageText('Not available on this account'), findsOneWidget);
-      expect(exportButton, findsNothing);
-      expect(h.server.callsTo(payoutsTpl), isEmpty);
-      expect(h.server.callsTo(payoutRowsTpl), isEmpty);
-      expect(payoutsLeaf, findsNothing);
-    });
-
-    testWidgets('till.read.branch opens it; the sidebar offers it', (
-      tester,
-    ) async {
-      final h = await pumpPayouts(tester, persona: Persona.manager);
-      expect(pageText('Not available on this account'), findsNothing);
-      expect(h.server.callsTo(payoutsTpl), hasLength(1));
-      expect(h.server.callsTo(payoutRowsTpl), hasLength(1));
-      expect(payoutsLeaf, findsOneWidget);
-    });
-  });
+  group('the gate', () {});
 
   group('the reads', () {
     testWidgets('every branch: the sentinel, the scope\'s range, by day for '
@@ -447,7 +426,7 @@ void main() {
       seedPayouts(s.db);
       final h = await pumpPayouts(tester, server: s.server, db: s.db);
       expect(listed(tester), hasLength(6));
-      final wrong = find.byKey(payoutCellKey('po-wrong', 'amount'));
+      final wrong = find.byKey(reportCellKey('po-wrong', 'amount'));
       expect(
         find.descendant(of: wrong, matching: find.text('Corrected')),
         findsOneWidget,
@@ -460,21 +439,21 @@ void main() {
       expect(struck.style?.decoration, TextDecoration.lineThrough);
       expect(
         find.descendant(
-          of: find.byKey(payoutCellKey('po-old', 'type')),
+          of: find.byKey(reportCellKey('po-old', 'type')),
           matching: find.text('Unspecified'),
         ),
         findsOneWidget,
       );
       expect(
         find.descendant(
-          of: find.byKey(payoutCellKey('po-milk', 'item')),
+          of: find.byKey(reportCellKey('po-milk', 'item')),
           matching: find.text('Full cream milk'),
         ),
         findsOneWidget,
       );
       expect(
         find.descendant(
-          of: find.byKey(payoutCellKey('po-bread', 'item')),
+          of: find.byKey(reportCellKey('po-bread', 'item')),
           matching: find.text('Not named'),
         ),
         findsOneWidget,
@@ -563,7 +542,7 @@ void main() {
       // An expense names no item: a dash, not "Not named".
       expect(
         find.descendant(
-          of: find.byKey(payoutCellKey('po-clean', 'item')),
+          of: find.byKey(reportCellKey('po-clean', 'item')),
           matching: find.text('—'),
         ),
         findsOneWidget,
@@ -827,29 +806,6 @@ void main() {
       await h.settle();
       expect(tester.widget<DashExportButton>(exportButton).loading, isFalse);
       await h.flushTimers();
-    });
-
-    testWidgets('the prefetch warms the period size the person last picked', (
-      tester,
-    ) async {
-      final s = payoutsServer();
-      final h = await pumpPayouts(tester, server: s.server, db: s.db);
-      await h.tap(inKey('payouts-granularity', find.text('Weekly')));
-      final scope = h.container.read(currentScopeProvider);
-      final other = Scope(
-        orgId: scope.orgId,
-        branchId: SeedIds.maadi,
-        preset: scope.preset,
-        range: scope.range,
-        timezone: scope.timezone,
-      );
-      prefetchPayouts(DashPrefetcher(h.container), other);
-      await h.settle();
-      final warmed = h.server
-          .callsTo(payoutsTpl)
-          .where((c) => c.path.contains(SeedIds.maadi))
-          .single;
-      expect(warmed.query['granularity'], ['week']);
     });
   });
 

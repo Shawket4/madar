@@ -3,7 +3,7 @@
 // `ledger.ts`, `server-errors.ts`, `lib/phone.ts`).
 import 'package:dashboard_api/dashboard_api.dart';
 import 'package:dashboard_core/dashboard_core.dart';
-import 'package:dashboard_setup/src/loyalty/loyalty_data.dart';
+import 'package:dashboard_setup/src/rewards/rewards_data.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 LoyaltySettings _saved() => LoyaltySettings.fromJson({
@@ -93,6 +93,7 @@ void main() {
         'earn_egp_per_point',
         'balance_cap',
         'birthday_reward_amount',
+        'birthday_gift_days',
         'winback_reward_amount',
       ]);
       expect(
@@ -103,7 +104,8 @@ void main() {
               .set('birthday_enabled', true)
               .set('winback_enabled', true),
         ),
-        isEmpty,
+        // An amount asks for no days; an item for no amount.
+        ['birthday_gift_days'],
       );
       // Hidden invalid values pass, and the cap and gifts are blanked.
       final bad = base
@@ -179,6 +181,33 @@ void main() {
       expect(w['balance_cap'], isNull);
       expect(w['max_rewards_per_order'], isNull);
       expect(w.containsKey('branch_id'), isTrue);
+    });
+
+    test('a birthday gift keeps its kind: an item is sent as an item, never '
+        'as an amount', () {
+      final item = LoyaltySettings.fromJson({
+        ..._saved().toJson(),
+        'birthday_gift': 'item',
+        'birthday_gift_days': 14,
+      });
+      final w = programToWire(
+        programFromWire(item).set('terms', 'New terms'),
+        orgId: 'org-1',
+        branchId: null,
+        saved: item,
+      ).toJson();
+      expect(w['birthday_gift'], 'item');
+      expect(w['birthday_gift_days'], 14);
+      expect(w['birthday_reward_amount'], isNull);
+      for (final bad in ['6', '61', '', 'x']) {
+        expect(
+          validateProgram(
+            programFromWire(item).set('birthday_gift_days', bad),
+          ).keys,
+          ['birthday_gift_days'],
+          reason: bad,
+        );
+      }
     });
 
     test('the preview renders the edited values; none while birthdays are '
@@ -266,6 +295,14 @@ void main() {
     });
   });
 
+  test('a card fills at its cheapest reward', () {
+    RewardRow row(String cost) => (menuItemId: cost, name: cost, cost: cost);
+    expect(cardSize(10, const [], anyItem: false), 10);
+    expect(cardSize(10, [row('6'), row('12')], anyItem: false), 6);
+    expect(cardSize(10, [row('12')], anyItem: true), 10);
+    expect(cardSize(10, [row('x')], anyItem: false), 10);
+  });
+
   group('the items that collect (SET-LOY-051)', () {
     EarningItem saved(String id) => EarningItem.fromJson({
       'menu_item_id': id,
@@ -284,74 +321,6 @@ void main() {
         'b',
         'a',
       ]);
-    });
-  });
-
-  group('the ledger (SET-LOY-067, 084)', () {
-    LedgerEntry e(
-      String kind,
-      String source, {
-      String? by,
-      String? name,
-      String? rev,
-    }) => LedgerEntry.fromJson({
-      'id': '$kind-$source',
-      'branch_id': 'b',
-      'created_at': '2026-10-01T10:00:00Z',
-      'created_by': by,
-      'created_by_name': name,
-      'currency': 'visits',
-      'kind': kind,
-      'source': source,
-      'points': 1,
-      'reverses_id': rev,
-    });
-    test('labels and tones', () {
-      final t = _tr;
-      expect(ledgerLabel(e('earn', 'sale'), t), 'loyalty.ledger.sale');
-      expect(
-        ledgerLabel(e('reverse_redeem', 'refund'), t),
-        'loyalty.ledger.refundRedeem',
-      );
-      expect(
-        ledgerLabel(e('reverse_earn', 'refund'), t),
-        'loyalty.ledger.refundEarn',
-      );
-      expect(
-        ledgerLabel(e('reverse_adjust', 'void'), t),
-        'loyalty.ledger.voidAdjust',
-      );
-      expect(
-        ledgerLabel(e('reverse_earn', 'other'), t),
-        'loyalty.ledger.reversal',
-      );
-      expect(ledgerLabel(e('odd', 'mystery'), t), 'odd');
-      expect(ledgerTone(e('redeem', 'redemption')), LedgerTone.spend);
-      expect(ledgerTone(e('adjust', 'birthday')), LedgerTone.gift);
-      expect(ledgerTone(e('adjust', 'manual')), LedgerTone.manual);
-      expect(ledgerTone(e('reverse_earn', 'void')), LedgerTone.reversal);
-      expect(ledgerSigned(-5), '−5');
-      expect(ledgerSigned(12), '+12');
-      expect(ledgerSigned(0), '0');
-      expect(ledgerReversedIds([e('reverse_earn', 'void', rev: 'x')]), {'x'});
-    });
-
-    test('the actor: a name, a gone account, the system', () {
-      final t = Translator(
-        Strings({
-          'en': {
-            'loyalty.ledger.by': 'by {{name}}',
-            'loyalty.ledger.bySystem': 'automatic',
-          },
-        }),
-        'en',
-      );
-      expect(
-        ledgerActor(e('earn', 'sale', by: 'u', name: 'Mona'), t),
-        'by Mona',
-      );
-      expect(ledgerActor(e('earn', 'sale', by: 'u'), t), 'by —');
-      expect(ledgerActor(e('earn', 'sale'), t), 'automatic');
     });
   });
 

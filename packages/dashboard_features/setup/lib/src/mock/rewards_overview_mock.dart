@@ -201,11 +201,11 @@ void registerRewardsOverviewMocks(MockServer server, MockDb db) {
         from: req.now,
         to: req.now,
         currency: 'visits',
-        points: const [
-          LiabilityTrendPoint(week: '2026-09-12', outstanding: 34),
-          LiabilityTrendPoint(week: '2026-09-19', outstanding: 21),
-          LiabilityTrendPoint(week: '2026-09-26', outstanding: -8),
-          LiabilityTrendPoint(week: '2026-10-03', outstanding: 17),
+        points: [
+          LiabilityTrendPoint(week: DateTime.utc(2026, 9, 12), outstanding: 34),
+          LiabilityTrendPoint(week: DateTime.utc(2026, 9, 19), outstanding: 21),
+          LiabilityTrendPoint(week: DateTime.utc(2026, 9, 26), outstanding: -8),
+          LiabilityTrendPoint(week: DateTime.utc(2026, 10, 3), outstanding: 17),
         ],
       ),
     );

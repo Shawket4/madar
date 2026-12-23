@@ -1,15 +1,12 @@
 // Shared set-up for the Legal tests: the real app shell with the reports
 // area, on the seeded mock server.
 import 'package:dashboard_reports/dashboard_reports.dart';
-import 'package:dashboard_reports/src/frame/report_page.dart';
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_reports/src/legal/audit_cards.dart';
 import 'package:dashboard_reports/src/legal/audit_tab.dart';
-import 'package:dashboard_reports/src/legal/legal_words.dart';
-import 'package:dashboard_reports/src/mock/legal_mock.dart';
 import 'package:design_system/design_system.dart' show MadarClippedText;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';

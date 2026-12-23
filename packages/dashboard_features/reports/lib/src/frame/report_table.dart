@@ -169,7 +169,7 @@ class ReportTable<R> extends ConsumerWidget {
     return DashDataTable<R>(
       rows: read.rows,
       rowKey: rowKey,
-      columns: tableColumns(f, cols),
+      columns: tableColumns(f, cols, rowKey: rowKey),
       loading: read.loading,
       retrying: read.retrying,
       errorMessage: read.errorText(t),

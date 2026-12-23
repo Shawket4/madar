@@ -1,20 +1,18 @@
 // Shared set-up for the Staff drinks and Bundles tests: the real app shell
 // with the reports area, on the seeded mock server.
 import 'package:dashboard_reports/dashboard_reports.dart';
-import 'package:dashboard_reports/src/frame/report_page.dart';
 import 'package:dashboard_api/dashboard_api.dart' show MyAuthz;
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
-import 'package:dashboard_reports/src/mock/staff_pool_bundles_mock.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const bundlesPath = '/reports/sales?tab=combos';
 const staffPoolPath = '/reports/stock?tab=staffDrinks';
 
-const bundlesTpl = '/reports/sales?tab=combos';
+const bundlesTpl = '/reports/bundles';
 const mixTpl = '/reports/bundles/combos/{id}/mix';
 const todayTpl = '/staff-pool/today';
 const drinksTpl = '/staff-pool/drinks';
@@ -25,18 +23,7 @@ const orderTpl = '/orders/{order_id}';
 const defaultFrom = '2026-09-09';
 const defaultTo = '2026-10-08';
 
-const List<String> _supplements = [
-  'packages/dashboard_reports/assets/i18n/en.json',
-  'packages/dashboard_reports/assets/i18n/ar.json',
-  'packages/dashboard_reports/assets/i18n/staff_pool_bundles.en.json',
-  'packages/dashboard_reports/assets/i18n/staff_pool_bundles.ar.json',
-];
-
-/// This unit's two pages exactly as the area's `routes.dart` mounts them
-/// (title, module; no route capability: the page's own `<Restricted>` with
-/// `reports.noAccess` refuses, as the web's routes carry no guard) with this
-/// unit's mock handlers only, so another unit's work in progress never stops
-/// these tests compiling.
+/// The area under test.
 const DashArea unitArea = reportsArea;
 
 /// Opens [path] as [persona] in the real shell with the reports area.
