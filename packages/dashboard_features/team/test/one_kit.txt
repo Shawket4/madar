@@ -1,57 +1,18 @@
-confirm | lib/src/approvals/approvals_dialogs.dart | PENDING
-confirm | lib/src/approvals/approvals_page.dart | PENDING
-confirm | lib/src/employees/departments_dialog.dart | PENDING
-confirm | lib/src/employees/employee_dialog.dart | PENDING
-confirm | lib/src/employees/employees_page.dart | PENDING
-confirm | lib/src/payroll/payroll_page.dart | PENDING
-confirm | lib/src/payroll/payslip_sheet.dart | PENDING
-confirm | lib/src/rules/rules_page.dart | PENDING
-confirm | lib/src/schedule/day_editor.dart | PENDING
-confirm | lib/src/schedule/schedule_page.dart | PENDING
-confirm | lib/src/shifts/shifts_page.dart | PENDING
-dialog layout | lib/src/approvals/approvals_dialogs.dart | PENDING
-dialog layout | lib/src/attendance/attendance_dialogs.dart | PENDING
-dialog layout | lib/src/employees/add_employee_dialog.dart | PENDING
-dialog layout | lib/src/employees/departments_dialog.dart | PENDING
-dialog layout | lib/src/employees/employee_dialog.dart | PENDING
-dialog layout | lib/src/employees/employee_fields.dart | PENDING
-dialog layout | lib/src/employees/import_people_dialog.dart | PENDING
-dialog layout | lib/src/payroll/money_dialogs.dart | PENDING
-dialog layout | lib/src/payroll/payslip_sheet.dart | PENDING
-dialog layout | lib/src/requests/requests_dialogs.dart | PENDING
-dialog layout | lib/src/schedule/day_editor.dart | PENDING
-dialog layout | lib/src/schedule/preferences_dialog.dart | PENDING
-dialog layout | lib/src/shifts/shift_dialog.dart | PENDING
-dialog layout | lib/src/team_board/team_board_dialogs.dart | PENDING
-dialog | lib/src/approvals/approvals_dialogs.dart | PENDING
-dialog | lib/src/attendance/attendance_dialogs.dart | PENDING
-dialog | lib/src/employees/add_employee_dialog.dart | PENDING
-dialog | lib/src/employees/departments_dialog.dart | PENDING
-dialog | lib/src/employees/employee_dialog.dart | PENDING
-dialog | lib/src/employees/employee_fields.dart | PENDING
-dialog | lib/src/employees/import_people_dialog.dart | PENDING
-dialog | lib/src/payroll/money_dialogs.dart | PENDING
-dialog | lib/src/requests/requests_dialogs.dart | PENDING
-dialog | lib/src/rules/rules_parts.dart | PENDING
-dialog | lib/src/schedule/day_editor.dart | PENDING
-dialog | lib/src/schedule/preferences_dialog.dart | PENDING
-dialog | lib/src/shifts/shift_dialog.dart | PENDING
-dialog | lib/src/team_board/team_board_dialogs.dart | PENDING
-frame | lib/src/approvals/approvals_page.dart | PENDING
-frame | lib/src/attendance/attendance_page.dart | PENDING
-frame | lib/src/employees/employees_page.dart | PENDING
-frame | lib/src/payroll/payroll_page.dart | PENDING
-frame | lib/src/requests/requests_page.dart | PENDING
-frame | lib/src/rules/rules_page.dart | PENDING
-frame | lib/src/schedule/schedule_page.dart | PENDING
-frame | lib/src/shifts/shifts_page.dart | PENDING
-frame | lib/src/team_board/team_board_page.dart | PENDING
-frame | lib/src/team_reports/team_reports_page.dart | PENDING
-frame | lib/src/team_setup/team_setup_page.dart | PENDING
-menu | lib/src/schedule/schedule_grid.dart | PENDING
-save bar | lib/src/rules/rules_page.dart | PENDING
-search row | lib/src/employees/employees_page.dart | PENDING
-table | lib/src/attendance/attendance_page.dart | PENDING
-table | lib/src/schedule/fairness_card.dart | PENDING
-table | lib/src/schedule/schedule_grid.dart | PENDING
-table | lib/src/team_setup/setup_steps.dart | PENDING
+confirm | lib/src/employees/departments_dialog.dart | goes when People lands
+confirm | lib/src/employees/employee_dialog.dart | goes when People lands
+confirm | lib/src/employees/employees_page.dart | goes when People lands
+dialog layout | lib/src/employees/add_employee_dialog.dart | goes when People lands
+dialog layout | lib/src/employees/departments_dialog.dart | goes when People lands
+dialog layout | lib/src/employees/employee_dialog.dart | goes when People lands
+dialog layout | lib/src/employees/employee_fields.dart | goes when People lands
+dialog layout | lib/src/employees/import_people_dialog.dart | goes when People lands
+dialog | lib/src/employees/add_employee_dialog.dart | goes when People lands
+dialog | lib/src/employees/departments_dialog.dart | goes when People lands
+dialog | lib/src/employees/employee_dialog.dart | goes when People lands
+dialog | lib/src/employees/employee_fields.dart | goes when People lands
+dialog | lib/src/employees/import_people_dialog.dart | goes when People lands
+frame | lib/src/employees/employees_page.dart | goes when People lands
+search row | lib/src/employees/employees_page.dart | goes when People lands
+menu | lib/src/rules/rules_cards.dart | "Add a branch" under Branches that differ: a button that lists branches, not a row's or a page's menu
+menu | lib/src/schedule/week_grid.dart | Post an open shift: the shifts that run that day, on the day's own button
+table | lib/src/schedule/week_grid.dart | the week's roster: people by days, every cell a day to open, the names held at the side

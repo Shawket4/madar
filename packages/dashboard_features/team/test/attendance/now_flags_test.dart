@@ -403,5 +403,4 @@ void main() {
     expect(surfaceButton(h.t('dawam.revokePhone')), findsNothing);
     expect(surfaceButton(h.t('dawam.ignore')), findsOneWidget);
   });
-
 }

@@ -653,7 +653,6 @@ void main() {
     expect(inPage(find.bySemanticsLabel('Refresh')), findsOneWidget);
     expect(h.server.callsTo('/staff/requests', method: 'POST'), isEmpty);
   });
-
 }
 
 String _d(DashHarness h, String iso) =>

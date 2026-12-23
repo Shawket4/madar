@@ -604,5 +604,4 @@ void main() {
     expect(find.text('Name').hitTestable(), findsOneWidget);
     expect(find.text('Salary').hitTestable(), findsNothing);
   });
-
 }

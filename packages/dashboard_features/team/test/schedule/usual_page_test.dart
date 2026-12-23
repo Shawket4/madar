@@ -331,10 +331,10 @@ void main() {
       ],
       [for (var d = 0; d < 6; d++) (_morning, d)],
     );
-    expect(
-      h.server.callsTo(rosterRowT, method: 'DELETE').map((c) => c.path),
-      ['/staff/schedules/${everyDay.id}', '/staff/schedules/${own.id}'],
-    );
+    expect(h.server.callsTo(rosterRowT, method: 'DELETE').map((c) => c.path), [
+      '/staff/schedules/${everyDay.id}',
+      '/staff/schedules/${own.id}',
+    ]);
     expect(inCell(6, find.text('Rest')), findsOneWidget);
     expect(inCell(1, find.text('Morning')), findsOneWidget);
     expect(inCell(null, find.text('Rest')), findsOneWidget);

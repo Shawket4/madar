@@ -221,8 +221,7 @@ StaffRequest requestOf(WidgetTester tester, String text) {
     matching: find.byType(PendingRow),
   );
   if (waiting.evaluate().isNotEmpty) {
-    return tester.widget<PendingRow>(waiting.first).item.source
-        as StaffRequest;
+    return tester.widget<PendingRow>(waiting.first).item.source as StaffRequest;
   }
   return tester.widget<RequestRow>(rowOf(text)).request;
 }

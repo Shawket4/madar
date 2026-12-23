@@ -601,6 +601,9 @@ class _AttendanceWords extends ConsumerStatefulWidget {
 }
 
 class _AttendanceWordsState extends ConsumerState<_AttendanceWords> {
+  /// The words' column beside what they mean.
+  static const double _word = 112;
+
   bool _open = false;
 
   @override
@@ -646,43 +649,29 @@ class _AttendanceWordsState extends ConsumerState<_AttendanceWords> {
           if (_open)
             Padding(
               padding: const EdgeInsets.only(bottom: Space.md),
-              child: wide
-                  ? Table(
-                      columnWidths: const {
-                        0: IntrinsicColumnWidth(),
-                        1: FlexColumnWidth(),
-                      },
-                      children: [
-                        for (final (word, meaning) in words)
-                          TableRow(
-                            children: [
-                              Padding(
-                                padding: const EdgeInsetsDirectional.only(
-                                  end: Space.lg,
-                                  bottom: Space.xs + DashMetrics.hair,
-                                ),
-                                child: Text(word, style: term),
-                              ),
-                              Padding(
-                                padding: const EdgeInsets.only(
-                                  bottom: Space.xs + DashMetrics.hair,
-                                ),
-                                child: Text(meaning, style: def),
-                              ),
-                            ],
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: Space.xs + DashMetrics.hair,
+                children: [
+                  for (final (word, meaning) in words)
+                    if (wide)
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: Space.lg,
+                        children: [
+                          SizedBox(
+                            width: _word,
+                            child: Text(word, style: term),
                           ),
-                      ],
-                    )
-                  : Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      spacing: Space.xs + DashMetrics.hair,
-                      children: [
-                        for (final (word, meaning) in words) ...[
-                          Text(word, style: term),
-                          Text(meaning, style: def),
+                          Expanded(child: Text(meaning, style: def)),
                         ],
-                      ],
-                    ),
+                      )
+                    else ...[
+                      Text(word, style: term),
+                      Text(meaning, style: def),
+                    ],
+                ],
+              ),
             ),
         ],
       ),

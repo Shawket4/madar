@@ -196,25 +196,20 @@ class _RulesBodyState extends ConsumerState<_RulesBody>
         .where((c) => branchId == null || !businessOnlyRules.contains(c.name))
         .toList();
     if (changes.isEmpty && _inherit.isEmpty) return true;
-    return showRulesConfirm(
+    return dashConfirm(
       context,
       title: branchId != null
           ? t('staff.rulesConfirmBranchTitle', args: {'name': branchName})
           : t('staff.rulesConfirmTitle'),
-      hint: t('staff.rulesConfirmHint'),
-      lines: [
+      // Each change on its own line, before → after.
+      text: [
+        t('staff.rulesConfirmHint'),
         for (final c in changes)
-          (label: ruleLabel(c.name, t), change: describeChange(c, t, f)),
+          '${ruleLabel(c.name, t)}: ${describeChange(c, t, f)}',
         for (final n in _inherit)
-          (
-            label: t(
-              'staff.rulesConfirmInherit',
-              args: {'rule': ruleLabel(n, t)},
-            ),
-            change: null,
-          ),
-      ],
-      confirmLabel: t('staff.rulesConfirmSave'),
+          t('staff.rulesConfirmInherit', args: {'rule': ruleLabel(n, t)}),
+      ].join('\n'),
+      verb: t('staff.rulesConfirmSave'),
     );
   }
 

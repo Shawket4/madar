@@ -8,23 +8,18 @@
 library;
 
 import 'package:dashboard_core/dashboard_core.dart';
-import 'package:dashboard_kit/dashboard_kit.dart' show dashParseYmd, dashYmd;
-import 'package:dashboard_kit/dashboard_kit.dart'
-    show DashQuickRange, dashQuickRange;
 
-import 'requests/waiting_data.dart' show WaitingCanAny;
+import 'attendance/now_providers.dart';
 import 'employees/employees_providers.dart';
 import 'payroll/payroll_data.dart';
 import 'requests/requests_providers.dart';
+import 'requests/waiting_data.dart' show WaitingCanAny;
 import 'rules/rules_data.dart';
 import 'schedule/schedule_data.dart' show monthOf;
 import 'schedule/schedule_providers.dart';
 import 'shared/setup_data.dart';
 import 'shared/team_format.dart' show isoDaysFromToday;
 import 'shared/week.dart';
-import 'attendance/now_providers.dart';
-import 'team_reports/team_reports_page.dart' show reportReadOf, reportTabs;
-import 'team_reports/team_reports_providers.dart' show ReportQuery;
 
 /// Today (plus [days]) on the active zone's calendar: `teamTodayIsoOf`.
 String _today(DashPrefetcher warm, [int days = 0]) => isoDaysFromToday(
@@ -153,40 +148,6 @@ void prefetchPayroll(DashPrefetcher warm, Scope s) {
     case PayrollTab.history || null:
       break;
   }
-}
-
-/// `/staff/reports`: the first tab this person sees, over this pay period
-/// (from the rules' period start day, read first).
-void prefetchStaffReports(DashPrefetcher warm, Scope s) {
-  final authz = warm.read(authzProvider);
-  final tabs = reportTabs(
-    attendance: authz.can(Cap.hrAttendanceRead),
-    payroll: authz.can(Cap.hrPayrollRead),
-    pos: warm.read(orgModulesProvider).has('pos'),
-  );
-  if (tabs.isEmpty) return;
-  final today = dashParseYmd(_today(warm))!;
-  void warmTab(int periodStartDay) {
-    final r = dashQuickRange(
-      DashQuickRange.thisPeriod,
-      today: today,
-      periodStartDay: periodStartDay,
-    );
-    final ReportQuery k = (
-      from: dashYmd(r.from),
-      to: dashYmd(r.to),
-      branchId: s.branchId,
-    );
-    warm(reportReadOf(tabs.first, k));
-  }
-
-  warm(staffAttendanceSettingsProvider);
-  warm
-      .read(staffAttendanceSettingsProvider.future)
-      .then(
-        (a) => warmTab(a.periodStartDay),
-        onError: (Object _) => warmTab(1),
-      );
 }
 
 /// `/settings/attendance`: the business's rules and every branch's own (with the

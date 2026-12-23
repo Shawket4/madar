@@ -437,106 +437,24 @@ class _SetupRulesStepState extends ConsumerState<SetupRulesStep> {
     );
     final phone = DashBreakpoints.isPhone(context);
 
-    Widget cell(
-      String text, {
-      TextAlign align = TextAlign.start,
-      TextStyle? style,
-      bool figure = false,
-    }) => Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: Space.md,
-        vertical: Space.sm,
-      ),
-      child: Text(
-        figure ? dashFigure(text) : text,
-        textAlign: align,
-        style: style ?? DashType.body.copyWith(color: c.textPrimary),
-      ),
-    );
-    final head = DashType.smallMedium.copyWith(color: c.textSecondary);
-    final hairline = BorderSide(color: c.hairline);
-
-    final table = Semantics(
-      container: true,
-      label: t('staff.lateLadder'),
-      child: Container(
-        key: const ValueKey('setup-ladder'),
-        clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(Radii.xs),
-          border: Border.all(color: c.hairline),
-        ),
-        child: values.tiers.isEmpty
-            ? Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Container(
-                    color: c.muted.withValues(alpha: 0.6),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: cell(t('dawam.setupLateBy'), style: head),
-                        ),
-                        Expanded(child: cell(t('staff.deduct'), style: head)),
-                        Expanded(
-                          child: cell(
-                            t('dawam.setupOnSalary'),
-                            align: TextAlign.end,
-                            style: head,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Container(
-                    decoration: BoxDecoration(border: Border(top: hairline)),
-                    child: cell(
-                      t('staff.noTiers'),
-                      style: DashType.body.copyWith(color: c.textSecondary),
-                    ),
-                  ),
-                ],
-              )
-            : Table(
-                columnWidths: const {
-                  0: FlexColumnWidth(),
-                  1: FlexColumnWidth(),
-                  2: FlexColumnWidth(),
-                },
-                border: TableBorder(horizontalInside: hairline),
-                defaultVerticalAlignment: TableCellVerticalAlignment.middle,
-                children: [
-                  TableRow(
-                    decoration: BoxDecoration(
-                      color: c.muted.withValues(alpha: 0.6),
-                    ),
-                    children: [
-                      cell(t('dawam.setupLateBy'), style: head),
-                      cell(t('staff.deduct'), style: head),
-                      cell(
-                        t('dawam.setupOnSalary'),
-                        align: TextAlign.end,
-                        style: head,
-                      ),
-                    ],
-                  ),
-                  for (final tier in values.tiers)
-                    TableRow(
-                      children: [
-                        cell(_range(t, tier), figure: true),
-                        cell(_cost(t, f, tier)),
-                        cell(
-                          f.fmtMoney(tierPiastres(tier, ex)),
-                          align: TextAlign.end,
-                          style: DashType.bodyMedium.copyWith(
-                            color: c.textPrimary,
-                          ),
-                        ),
-                      ],
-                    ),
-                ],
-              ),
-      ),
+    final table = DashSheetTable(
+      key: const ValueKey('setup-ladder'),
+      compact: true,
+      semanticLabel: t('staff.lateLadder'),
+      columns: [
+        DashSheetColumn(t('dawam.setupLateBy')),
+        DashSheetColumn(t('staff.deduct')),
+        DashSheetColumn(t('dawam.setupOnSalary'), figures: true),
+      ],
+      rows: [
+        if (values.tiers.isEmpty) DashSheetRow([t('staff.noTiers')]),
+        for (final tier in values.tiers)
+          DashSheetRow([
+            _range(t, tier),
+            _cost(t, f, tier),
+            f.fmtMoney(tierPiastres(tier, ex)),
+          ]),
+      ],
     );
 
     final facts = [

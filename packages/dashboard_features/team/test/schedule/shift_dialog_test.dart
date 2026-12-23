@@ -6,7 +6,6 @@ import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_team/src/schedule/shift_dialog.dart';
 import 'package:dashboard_team/src/schedule/shift_inputs.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'shifts_support.dart';

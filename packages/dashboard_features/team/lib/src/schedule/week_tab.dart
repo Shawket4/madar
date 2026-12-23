@@ -29,7 +29,6 @@ import 'package:go_router/go_router.dart';
 
 import '../shared/attendance_errors.dart';
 import '../shared/page_query.dart';
-import '../shared/pick_branch.dart';
 import '../shared/refresh_button.dart';
 import '../shared/refresh_toast.dart';
 import '../shared/rules_banner.dart';
@@ -338,7 +337,6 @@ class _WeekTabState extends ConsumerState<WeekTab> with StaffRefetchOnFocus {
       );
     } else if (branch == null) {
       main = DashPickBranch(
-        choices: staffBranchChoices(ref),
         title: t('dawam.pickBranchTitle'),
         hint: t('dawam.pickBranchHint'),
       );

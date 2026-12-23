@@ -1,7 +1,8 @@
 /// The team area's pages: `/staff/attendance`, `/staff/requests`,
 /// `/staff/schedule`, `/staff/payroll`, `/staff/setup` (until it is finished)
 /// and the attendance and pay rules (`/settings/attendance`), every one in
-/// module `dawam`; and the addresses that were pages of their own before.
+/// module `dawam`. The addresses that were pages of their own before are the
+/// shell's generated redirects.
 ///
 /// No capability is set here: each page asks for its own rights and says who
 /// may open it (`TeamPageGate`), and shows only the tabs the person may use.
@@ -19,7 +20,6 @@ import 'prefetch.dart';
 import 'requests/requests_page.dart';
 import 'rules/rules_pane.dart';
 import 'schedule/schedule_page.dart';
-import 'team_reports/team_reports_page.dart';
 import 'team_setup/team_setup_page.dart';
 
 const List<DashRoute> teamRoutes = [
@@ -81,7 +81,8 @@ const List<DashRoute> teamRoutes = [
     builder: _staffRulesPane,
     prefetch: prefetchRules,
   ),
-  // Pages of People and Reports until those areas serve them.
+  // Old Employees until area People serves `/people` (then this goes, and the
+  // web's redirect takes over).
   DashRoute(
     path: '/staff/employees',
     titleKey: 'nav.employees',
@@ -90,19 +91,6 @@ const List<DashRoute> teamRoutes = [
     builder: _employeesPage,
     prefetch: prefetchEmployees,
   ),
-  DashRoute(
-    path: '/staff/reports',
-    titleKey: 'nav.staffReports',
-    titleFallback: 'Reports',
-    module: OrgModule.dawam,
-    builder: _staffReportsPage,
-    prefetch: prefetchStaffReports,
-  ),
-  // Old addresses.
-  DashRoute(path: '/staff/team', redirect: teamBoardMoved),
-  DashRoute(path: '/staff/approvals', redirect: approvalsMoved),
-  DashRoute(path: '/staff/shifts', redirect: shiftsMoved),
-  DashRoute(path: '/staff/rules', redirect: rulesMoved),
 ];
 
 // Top-level builders: a tear-off is a constant, so the routes (and the
@@ -121,5 +109,3 @@ Widget _staffRulesPane(BuildContext context, GoRouterState state) =>
     StaffRulesPane(branchId: state.uri.queryParameters['for']);
 Widget _employeesPage(BuildContext context, GoRouterState state) =>
     const EmployeesPage();
-Widget _staffReportsPage(BuildContext context, GoRouterState state) =>
-    const StaffReportsPage();

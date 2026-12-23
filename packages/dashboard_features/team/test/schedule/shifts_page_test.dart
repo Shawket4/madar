@@ -24,9 +24,7 @@ void main() {
     await h.shot('shifts/default');
   });
 
-  testWidgets('TEAM-SHF-003 loading: three skeleton rows', (
-    tester,
-  ) async {
+  testWidgets('TEAM-SHF-003 loading: three skeleton rows', (tester) async {
     final s = shiftsServer();
     final gate = s.server.hold('GET', shiftsT);
     final h = await pumpShifts(tester, s: s);
@@ -387,5 +385,4 @@ void main() {
     expect(pageText('New shift'), findsNothing);
     expect(inPage(find.bySemanticsLabel('Refresh')), findsOneWidget);
   });
-
 }
