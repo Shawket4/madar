@@ -469,7 +469,13 @@ class _WeekTabState extends ConsumerState<WeekTab> with StaffRefetchOnFocus {
       title: t('dawam.schedule'),
       description: t('dawam.scheduleSubtitle'),
       tabs: widget.tabs,
-      more: [if (canEdit && branch != null) coverage, staffRefreshAct(ref, t)],
+      more: [if (canEdit && branch != null) coverage],
+      onRefresh: staffRefresh(ref),
+      refreshing: anyFetching([
+        if (weekKey != null) rosterQ,
+        ?upcomingQ,
+        ?suggestionsQ,
+      ]),
       // An unloaded week is never offered for publishing, and a published one
       // has nothing to publish.
       primary: view != null && !published && canPublish

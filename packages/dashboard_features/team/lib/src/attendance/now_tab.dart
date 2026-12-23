@@ -13,13 +13,14 @@ import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../employees/employees_providers.dart';
+import '../shared/employees_read.dart';
 import '../shared/attendance_errors.dart';
 import '../shared/decide_in_requests.dart';
 import '../shared/page_query.dart';
 import '../shared/refresh_button.dart';
 import '../shared/refresh_toast.dart';
 import '../shared/rules_banner.dart';
+import '../shared/staff_query.dart';
 import '../shared/team_format.dart';
 import '../shared/team_util.dart';
 import 'now_data.dart';
@@ -125,7 +126,11 @@ class _NowTabState extends ConsumerState<NowTab> with StaffRefetchOnFocus {
       title: t('staff.attendance'),
       description: t('staff.nowSubtitle'),
       tabs: widget.tabs,
-      more: [staffRefreshAct(ref, t)],
+      onRefresh: staffRefresh(ref),
+      refreshing: anyFetching([
+        if (canRead) ...[presenceQ, flagsQ],
+        ?todayQ,
+      ]),
       figures: _Figures(
         presence: presenceQ,
         flags: flagsQ,

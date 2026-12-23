@@ -31,5 +31,9 @@ Future<void> rowAct(DashHarness h, String name, String label) async {
   await h.tap(menuEntry(label));
 }
 
-/// The page's Refresh.
-Future<void> pageRefresh(DashHarness h) => pageAct(h, h.t('common.refresh'));
+/// The page's Refresh button, before the ⋮.
+final Finder refreshButton = find.byWidgetPredicate(
+  (w) => w is DashIconButton && w.icon == 'refresh-cw',
+);
+
+Future<void> pageRefresh(DashHarness h) => h.tap(refreshButton);

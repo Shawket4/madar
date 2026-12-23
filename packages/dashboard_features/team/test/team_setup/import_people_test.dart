@@ -7,11 +7,20 @@ import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
-import 'package:dashboard_team/src/employees/import_people_dialog.dart';
+import 'package:dashboard_team/src/team_setup/import_people_dialog.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'employees_support.dart';
+import 'setup_support.dart';
+
+const String listT = '/staff/employees';
+const String shiftsT = '/staff/work-shifts';
+
+typedef Srv = ({MockServer server, MockDb db});
+
+Finder inSurface(Finder f) =>
+    find.descendant(of: find.byType(DashSurface).last, matching: f);
+Finder surfaceText(String s) => inSurface(find.text(s));
 
 const String _sheet =
     'Name,WhatsApp,Branch,Salary\r\n'
@@ -27,21 +36,16 @@ const String _sheet =
 PickedFile csv(String text, [String name = 'people.csv']) =>
     PickedFile(name: name, bytes: utf8.encode(text));
 
+/// The import, from Set-up's people step.
 Future<DashHarness> openImport(
   WidgetTester tester, {
-  Persona persona = Persona.owner,
   DashSize size = DashSize.desktop,
   String locale = 'en',
   Srv? s,
 }) async {
-  final h = await pumpEmployees(
-    tester,
-    persona: persona,
-    size: size,
-    locale: locale,
-    s: s,
-  );
-  await h.tap(pageText(h.t('dawam.importTitle')));
+  final h = await pumpSetup(tester, size: size, locale: locale, s: s);
+  await h.tapKey(const ValueKey('setup-step-employees'));
+  await h.tapKey(const ValueKey('setup-import-people'));
   expect(find.byType(ImportPeopleDialog), findsOneWidget);
   return h;
 }
@@ -115,7 +119,7 @@ void main() {
 
   testWidgets('TEAM-EMP-051 Arabic headers, a byte-order mark, the only '
       'branch used when the sheet names none', (tester) async {
-    final s = employeesServer(
+    final s = setupServer(
       edit: (db) => db['branches'].removeWhere(
         (b) => b['org_id'] == SeedIds.sabahOrg && b['id'] != SeedIds.maadi,
       ),
@@ -162,7 +166,12 @@ void main() {
 
   testWidgets('TEAM-EMP-054 without the pay right: the salaries notice, no '
       'salary shown or sent', (tester) async {
-    final h = await openImport(tester, persona: Persona.manager);
+    final s = setupServer();
+    answerAuthz(s.server, [
+      for (final c in Persona.owner.capabilities)
+        if (c != 'hr.payroll.edit') c,
+    ]);
+    final h = await openImport(tester, s: s);
     await choose(
       h,
       csv('Name,Phone,Branch,Salary\nRania Adel,01001234567,Zamalek,9000\n'),
@@ -195,7 +204,7 @@ void main() {
   ) async {
     final h = await openImport(tester);
     await choose(h, csv(_sheet));
-    final departments = h.server.callsTo(departmentsT).length;
+    final shifts = h.server.callsTo(shiftsT).length;
     await h.tap(surfaceText('Add 2'));
     expect(posts(h), [
       {
@@ -218,7 +227,7 @@ void main() {
     expect(inRow(2, 'Added'), findsOneWidget);
     expect(inRow(9, 'Added'), findsOneWidget);
     await h.expectToast('2 of 2 added');
-    expect(h.server.callsTo(departmentsT).length, greaterThan(departments));
+    expect(h.server.callsTo(shiftsT).length, greaterThan(shifts));
     expect(surfaceText('Add 0'), findsOneWidget);
     expect(
       tester

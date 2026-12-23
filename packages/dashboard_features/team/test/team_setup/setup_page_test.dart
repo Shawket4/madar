@@ -41,7 +41,14 @@ void main() {
     for (final persona in [Persona.manager, Persona.limited]) {
       testWidgets('${persona.name}: Restricted, '
           'nothing requested', (tester) async {
-        final h = await pumpSetup(tester, persona: persona);
+        // The top bar reads the rules' pay day for whoever may view them:
+        // not this person, so nothing at all is asked.
+        final s = setupServer(persona: persona);
+        answerAuthz(s.server, [
+          for (final c in persona.capabilities)
+            if (c != 'hr.rules.view') c,
+        ], owner: false);
+        final h = await pumpSetup(tester, persona: persona, s: s);
         expect(find.text(h.t('dawam.setup')), findsWidgets);
         expect(find.text(h.t('common.restrictedTitle')), findsOneWidget);
         expect(find.byType(Restricted), findsOneWidget);

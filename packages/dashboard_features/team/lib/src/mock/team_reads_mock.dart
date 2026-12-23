@@ -79,29 +79,6 @@ void registerTeamReadMocks(MockServer server, MockDb db) {
     return MockResponse.ok(rows);
   });
 
-  // ── departments (Employees, the employee profile) ─────────────────────
-  server.on('GET', '/staff/departments', (req) {
-    req.requireCap('hr.staff.read');
-    final staff = db['employees'].rows;
-    final rows = [
-      for (final d in db[TeamTables.departments].query(
-        filters: {'org_id': req.orgId},
-        sort: 'name',
-      ))
-        {
-          ...d,
-          'employee_count': staff
-              .where(
-                (e) =>
-                    e['department_id'] == d['id'] &&
-                    e['employment_status'] == 'active',
-              )
-              .length,
-        },
-    ];
-    return MockResponse.ok(rows);
-  });
-
   // ── requests (Requests, Approvals) ────────────────────────────────────
   server.on('GET', '/staff/requests', (req) {
     req.requireCap('hr.leave.read');

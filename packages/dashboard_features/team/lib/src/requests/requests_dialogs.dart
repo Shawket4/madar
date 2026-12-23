@@ -16,7 +16,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'waiting_data.dart';
 import 'waiting_dialogs.dart' show approvalsErrorText;
-import '../employees/employees_providers.dart' show employeesReadFor;
+import '../shared/employees_read.dart' show employeesReadFor;
 import '../shared/staff_query.dart';
 import '../shared/team_format.dart';
 import 'history_data.dart';

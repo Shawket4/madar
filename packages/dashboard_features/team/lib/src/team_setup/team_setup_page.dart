@@ -18,14 +18,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../employees/add_employee_dialog.dart';
-import '../employees/import_people_dialog.dart';
 import '../shared/page_gate.dart';
 import '../shared/page_query.dart';
 import '../shared/refresh_button.dart';
 import '../shared/refresh_toast.dart';
 import '../shared/setup_data.dart';
 import '../shared/staff_query.dart';
+import 'import_people_dialog.dart';
 import 'setup_branches_step.dart';
 import 'setup_dialogs.dart';
 import 'setup_steps.dart';
@@ -145,14 +144,12 @@ class _SetupBodyState extends ConsumerState<_SetupBody>
               args: {'n': p.count, 'total': SetupStep.values.length},
             )
           : t('dawam.setupSubtitle'),
-      more: [
-        staffRefreshAct(
-          ref,
-          t,
-          prefixes: setupRefreshPrefixes,
-          also: () => ref.invalidate(branchesProvider),
-        ),
-      ],
+      onRefresh: staffRefresh(
+        ref,
+        prefixes: setupRefreshPrefixes,
+        also: () => ref.invalidate(branchesProvider),
+      ),
+      refreshing: data.fetching,
       width: DashPageWidth.reading,
       child: body,
     );
@@ -186,8 +183,6 @@ class _SetupBodyState extends ConsumerState<_SetupBody>
       SetupStep.employees => SetupPeopleStep(
         employees: data.employees ?? const [],
         canCreate: authz.can(Cap.hrStaffCreate),
-        onAddOne: () => showAddEmployeeDialog(context),
-        onAddIntent: () => ref.warm(staffLinkableUsersProvider),
         onImport: () => showImportPeopleDialog(context),
       ),
       SetupStep.shifts => SetupShiftsStep(

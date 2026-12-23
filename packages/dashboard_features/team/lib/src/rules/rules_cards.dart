@@ -33,6 +33,9 @@ abstract final class RulesKeys {
   static const ValueKey<String> follow = ValueKey('rules-follow-business');
 }
 
+/// A rung's four fields stand on one line from this width.
+const double _rungInOneLine = 560;
+
 /// "This branch's own rules": a chip per rule the branch sets itself, each
 /// (for an editor) handed back to the business or kept, and "Follow the
 /// business" for all of them at once.
@@ -396,7 +399,6 @@ class _RungRow extends StatelessWidget {
               semanticLabel: t('staff.amount'),
             ),
     );
-    final cols = rulesLg(context) ? 4 : (rulesSm(context) ? 2 : 1);
     final readBack = Text.rich(
       TextSpan(
         children: [
@@ -418,7 +420,16 @@ class _RungRow extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       spacing: Space.md,
       children: [
-        RulesGrid(columns: cols, children: [from, to, kind, amount]),
+        // By the room the card has, not the window's: the settings list and
+        // the sidebar stand beside it.
+        LayoutBuilder(
+          builder: (context, box) => RulesGrid(
+            columns: box.maxWidth >= _rungInOneLine
+                ? 4
+                : (rulesSm(context) ? 2 : 1),
+            children: [from, to, kind, amount],
+          ),
+        ),
         readBack,
       ],
     );

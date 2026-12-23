@@ -1,18 +1,17 @@
-/// The Employees unit's reads, one per endpoint, keyed by exactly the params
-/// the request sends (the web's Orval key), and the invalidations its writes
-/// make (`staff/util.ts`).
+/// Everyone on the staff records, for the names these pages show and to tell a
+/// person's own request. The records themselves are People's (admin).
 library;
 
 import 'package:dashboard_api/dashboard_api.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../shared/staff_query.dart';
+import 'staff_query.dart';
 
-/// `listEmployees(employment_status?, department_id?)`: the page's filters.
+/// `listEmployees(employment_status?, department_id?)`: its filters.
 typedef EmployeesQuery = ({String? status, String? departmentId});
 
-/// `GET /staff/employees` with the page's filters.
+/// `GET /staff/employees` with those filters.
 final employeesListProvider = FutureProvider.autoDispose
     .family<List<Employee>, EmployeesQuery>((ref, k) {
       ref.webCache();
@@ -33,19 +32,3 @@ FutureProvider<List<Employee>> employeesReadFor(EmployeesQuery k) =>
     k.status == 'active' && k.departmentId == null
     ? staffActiveEmployeesProvider
     : employeesListProvider(k);
-
-/// `GET /staff/departments`.
-final staffDepartmentsProvider = FutureProvider.autoDispose<List<Department>>((
-  ref,
-) {
-  ref.webCache();
-  watchStaffPath(ref, '/staff/departments');
-  return ref.watch(apiProvider).staff.listDepartments();
-});
-
-/// The web's invalidation helpers (`invalidateEmployees`, `invalidateStaff`,
-/// `invalidateDepartments`). Read it BEFORE a write's `await` and call it
-/// after, whatever became of the widget meanwhile: the web's query client
-/// refetches even when the dialog closed mid-save.
-StaffRevisionsNotifier staffInvalidator(WidgetRef ref) =>
-    ref.read(staffRevisionsProvider.notifier);

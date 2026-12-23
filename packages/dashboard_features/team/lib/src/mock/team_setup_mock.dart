@@ -9,10 +9,9 @@
 /// The page's other calls are owned elsewhere: the four checklist reads
 /// (`GET /branches` by the core; `GET /staff/employees`,
 /// `GET /staff/work-shifts` and `GET /staff/attendance/settings` by the
-/// Employees, Work shifts and Rules units over the core's), the rules save
+/// staff-list, Work shifts and Rules mocks over the core's), the rules save
 /// (`PUT /staff/attendance/settings`, Rules), and the dialogs' creates
-/// (`POST /staff/employees` + `GET /staff/employees/linkable`, Employees;
-/// `POST /staff/work-shifts`, Work shifts).
+/// (`POST /staff/employees`, the import; `POST /staff/work-shifts`, Work shifts).
 library;
 
 import 'package:dashboard_api/mock.dart';

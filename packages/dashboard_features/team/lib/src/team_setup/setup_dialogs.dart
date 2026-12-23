@@ -1,6 +1,6 @@
 /// The Work shift dialog Set-up mounts over step 3 (TEAM-SET-038), for a new
-/// block. Steps 2's dialogs are the Employees unit's (`showAddEmployeeDialog`,
-/// `showImportPeopleDialog`), called straight from the page.
+/// block. Step 2 adds a person on People's own page (`/people/new`) and
+/// imports a spreadsheet in place (`showImportPeopleDialog`).
 library;
 
 import 'package:dashboard_api/dashboard_api.dart';

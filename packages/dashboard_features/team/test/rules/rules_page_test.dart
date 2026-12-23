@@ -35,10 +35,7 @@ void main() {
     expect(pageText('Branches that differ'), findsOneWidget);
     expect(inPage(find.widgetWithText(DashListRow, 'Zamalek')), findsOneWidget);
     // The business's rules: no query.
-    expect(
-      h.server.callsTo(settingsT).every((c) => c.query.isEmpty),
-      isTrue,
-    );
+    expect(h.server.callsTo(settingsT).every((c) => c.query.isEmpty), isTrue);
   });
 
   testWidgets(
@@ -297,7 +294,7 @@ void main() {
     expect(saveButton(h), findsNothing);
     await typeIn(h, RulesKeys.workingDays, '22');
     final bar = tester.getRect(saveButton(h));
-    expect(bar.bottom, lessThanOrEqualTo(tester.getRect(page).bottom));
+    expect(bar.bottom, lessThanOrEqualTo(DashSize.phone.size.height));
     expect(h.location.path, rulesPath);
   });
 
@@ -457,10 +454,7 @@ void main() {
         }),
       },
     );
-    expect(
-      h.server.callsTo(settingsT).every((c) => c.query.isEmpty),
-      isTrue,
-    );
+    expect(h.server.callsTo(settingsT).every((c) => c.query.isEmpty), isTrue);
     expect(h.server.callsTo(branchesT).single.query, isEmpty);
   });
 

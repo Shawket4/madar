@@ -261,7 +261,8 @@ class _UsualTabState extends ConsumerState<UsualTab> with StaffRefetchOnFocus {
       title: t('dawam.schedule'),
       description: t('staff.usualSubtitle'),
       tabs: widget.tabs,
-      more: [staffRefreshAct(ref, t)],
+      onRefresh: staffRefresh(ref),
+      refreshing: anyFetching([employeesQ, rosterQ, shiftsQ]),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: Space.md,

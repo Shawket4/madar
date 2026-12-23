@@ -344,7 +344,10 @@ class _RulesBodyState extends ConsumerState<_RulesBody>
         if (context.mounted) context.setPageQuery({'for': null});
       });
     }
-    final refresh = [staffRefreshAct(ref, t)];
+    final refresh = staffRefresh(ref);
+    final refreshing = anyFetching([
+      if (canView) ...[branchesQ, q],
+    ]);
     final back = branchId == null
         ? null
         : Align(
@@ -367,7 +370,8 @@ class _RulesBodyState extends ConsumerState<_RulesBody>
       return DashListPage(
         title: title,
         width: DashPageWidth.reading,
-        more: refresh,
+        onRefresh: refresh,
+        refreshing: refreshing,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: Space.lg,
@@ -562,7 +566,8 @@ class _RulesBodyState extends ConsumerState<_RulesBody>
       title: title,
       description: t('staff.rulesSubtitle'),
       width: DashPageWidth.reading,
-      more: refresh,
+      onRefresh: refresh,
+      refreshing: refreshing,
       child: body,
     );
   }

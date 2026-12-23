@@ -14,12 +14,13 @@ import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../employees/employees_providers.dart' show employeesListProvider;
+import '../shared/employees_read.dart' show employeesListProvider;
 import '../shared/attendance_errors.dart';
 import '../shared/refresh_button.dart';
 import '../shared/clear_filters.dart';
 import '../shared/page_query.dart';
 import '../shared/refresh_toast.dart';
+import '../shared/staff_query.dart';
 import '../shared/team_format.dart';
 import '../shared/team_util.dart';
 import '../shared/week.dart' show addDays;
@@ -173,7 +174,8 @@ class _RecordsTabState extends ConsumerState<RecordsTab>
       title: t('staff.attendance'),
       description: t('staff.recordsSubtitle'),
       tabs: widget.tabs,
-      more: [staffRefreshAct(ref, t)],
+      onRefresh: staffRefresh(ref),
+      refreshing: anyFetching([recordsQ, summaryQ, employeesQ]),
       exportButton: DashExportButton(
         onExport: (_) => _export(),
         loading: _exporting,

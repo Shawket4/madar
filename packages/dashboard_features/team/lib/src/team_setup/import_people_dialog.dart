@@ -15,15 +15,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../shared/attendance_errors.dart';
-import 'employees_data.dart';
-import 'employees_providers.dart';
+import '../shared/staff_query.dart';
+import 'import_people.dart';
 
 /// Opens "Import from a spreadsheet"; [context] (the page) shows the run's
 /// toast should the dialog be closed mid-run.
 Future<void> showImportPeopleDialog(BuildContext context) =>
-    showDashDialog<void>(
+    DashDialog.show<void>(
       context,
-      width: DashMetrics.dialogWide,
+      size: DashDialogSize.lg,
       builder: (_) => ImportPeopleDialog(host: context),
     );
 
@@ -95,9 +95,9 @@ class _ImportPeopleDialogState extends ConsumerState<ImportPeopleDialog> {
     final parsed = _parsed;
     if (parsed == null) return;
     final t = ref.read(tProvider);
-    final f = ref.read(formatProvider);
     final api = ref.read(apiProvider);
-    final staff = staffInvalidator(ref);
+    final f = ref.read(formatProvider);
+    final staff = ref.read(staffRevisionsProvider.notifier);
     final host = widget.host;
     setState(() => _busy = true);
     final done = Map<int, _Outcome>.of(_outcomes);
@@ -160,75 +160,64 @@ class _ImportPeopleDialogState extends ConsumerState<ImportPeopleDialog> {
         !canSetSalary &&
         (parsed?.people.any((p) => p.salaryPiastres != null) ?? false);
 
-    return DashSurface(
+    return DashDialog(
       title: t('dawam.importTitle'),
       description: t('dawam.importHint'),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: Space.lg,
-        children: [
-          DashFormField<String>(
-            label: t('dawam.importFile'),
-            builder: (context, _) => Row(
-              spacing: Space.md,
-              children: [
-                // The browser's file input: its button and the file's name.
-                DashButton(
-                  label: t('teamEmployees.chooseFile'),
-                  icon: 'file-spreadsheet',
-                  variant: DashButtonVariant.outline,
-                  onPressed: () => _pick(branches),
-                ),
-                Expanded(
-                  child: MadarClippedText(
-                    _fileName ?? t('teamEmployees.noFileChosen'),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: DashType.body.copyWith(color: c.textSecondary),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          if (salariesDropped)
-            Semantics(
-              liveRegion: true,
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: Space.md,
-                  vertical: Space.sm,
-                ),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(Radii.sm),
-                  border: Border.all(color: c.hairline),
-                ),
-                child: Text(
-                  t('dawam.importNoSalaryRight'),
+      actions: DashDialogActions(
+        cancelLabel: t('common.close'),
+        label: t('dawam.importRun', args: {'n': pending}),
+        busy: _busy,
+        onSave: pending == 0 ? null : () => _run(canSetSalary),
+      ),
+      children: [
+        DashFormField<String>(
+          label: t('dawam.importFile'),
+          builder: (context, _) => Row(
+            spacing: Space.md,
+            children: [
+              // The browser's file input: its button and the file's name.
+              DashButton(
+                label: t('teamEmployees.chooseFile'),
+                icon: 'file-spreadsheet',
+                variant: DashButtonVariant.outline,
+                onPressed: () => _pick(branches),
+              ),
+              Expanded(
+                child: MadarClippedText(
+                  _fileName ?? t('teamEmployees.noFileChosen'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: DashType.body.copyWith(color: c.textSecondary),
                 ),
               ),
-            ),
-          if (parsed != null)
-            _Preview(
-              parsed: parsed,
-              outcomes: _outcomes,
-              branches: branches,
-              showSalary: canSetSalary,
-            ),
-        ],
-      ),
-      actions: [
-        DashButton(
-          label: t('common.close'),
-          variant: DashButtonVariant.ghost,
-          onPressed: () => Navigator.of(context).maybePop(),
+            ],
+          ),
         ),
-        DashButton(
-          label: t('dawam.importRun', args: {'n': pending}),
-          icon: 'upload',
-          loading: _busy,
-          onPressed: _busy || pending == 0 ? null : () => _run(canSetSalary),
-        ),
+        if (salariesDropped)
+          Semantics(
+            liveRegion: true,
+            child: Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: Space.md,
+                vertical: Space.sm,
+              ),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(Radii.sm),
+                border: Border.all(color: c.hairline),
+              ),
+              child: Text(
+                t('dawam.importNoSalaryRight'),
+                style: DashType.body.copyWith(color: c.textSecondary),
+              ),
+            ),
+          ),
+        if (parsed != null)
+          _Preview(
+            parsed: parsed,
+            outcomes: _outcomes,
+            branches: branches,
+            showSalary: canSetSalary,
+          ),
       ],
     );
   }
@@ -236,9 +225,6 @@ class _ImportPeopleDialogState extends ConsumerState<ImportPeopleDialog> {
 
 /// One preview row: a person, or the problem that skips it.
 typedef _Row = ({int row, NewPerson? person, RowError? error});
-
-// The preview's column shares.
-const int _name = 3, _phone = 4, _branch = 3, _salary = 4, _result = 6;
 
 class _Preview extends ConsumerWidget {
   const _Preview({
@@ -356,78 +342,39 @@ class _Preview extends ConsumerWidget {
       );
     }
 
-    // The web's table, its problem rows spanning the four middle cells.
-    Widget line(List<(int, Widget)> cells, {Key? key}) => Container(
-      key: key,
-      padding: const EdgeInsets.symmetric(vertical: Space.sm),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: c.hairline)),
-      ),
-      child: Row(
-        spacing: Space.md,
-        children: [
-          for (final (flex, w) in cells)
-            flex == 0
-                ? SizedBox(width: Space.xl, child: w)
-                : Expanded(flex: flex, child: w),
-        ],
-      ),
-    );
-    Text head(String s, {bool end = false}) => Text(
-      s,
-      textAlign: end ? TextAlign.end : TextAlign.start,
-      style: DashType.small.copyWith(color: c.textSecondary),
-    );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        line([
-          (0, head('#')),
-          (_name, head(t('staff.name'))),
-          (_phone, head(t('dawam.whatsapp'))),
-          (_branch, head(t('dawam.branch'))),
-          (_salary, head(t('dawam.salary'), end: true)),
-          (_result, const SizedBox.shrink()),
-        ]),
+    return DashSheetTable(
+      compact: true,
+      columns: [
+        const DashSheetColumn('#', width: 48),
+        DashSheetColumn(t('staff.name'), minWidth: 120),
+        DashSheetColumn(t('dawam.whatsapp'), width: 150),
+        DashSheetColumn(t('dawam.branch'), minWidth: 90),
+        DashSheetColumn(t('dawam.salary'), figures: true),
+        const DashSheetColumn('', minWidth: 90),
+      ],
+      rows: [
         for (final r in rows)
-          line(key: ValueKey('import-row-${r.row}'), [
-            (0, Text(ltr('${r.row}'), style: mono)),
+          DashSheetRow(key: ValueKey('import-row-${r.row}'), [
+            ltr('${r.row}'),
             if (r.person case final p?) ...[
-              (_name, Text(p.name, style: body)),
-              (
-                _phone,
-                Text(
-                  phoneCell(p.phone),
-                  textDirection: TextDirection.ltr,
-                  textAlign: TextAlign.start,
-                  style: mono,
-                ),
+              p.name,
+              Text(
+                phoneCell(p.phone),
+                textDirection: TextDirection.ltr,
+                style: mono,
               ),
-              (_branch, Text(branchName[p.branchId] ?? '', style: body)),
-              (
-                _salary,
-                // A salary is never cut: it scales down to fit its column.
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: AlignmentDirectional.centerEnd,
-                  child: Text(
-                    salaryOf(p),
-                    textAlign: TextAlign.end,
-                    maxLines: 1,
-                    softWrap: false,
-                    style: mono,
-                  ),
-                ),
+              branchName[p.branchId] ?? '',
+              salaryOf(p),
+            ] else ...[
+              Text(
+                problem(r.error!),
+                style: DashType.body.copyWith(color: c.errorText),
               ),
-            ] else
-              (
-                _name + _phone + _branch + _salary,
-                Text(
-                  problem(r.error!),
-                  style: DashType.body.copyWith(color: c.errorText),
-                ),
-              ),
-            (_result, result(r)),
+              null,
+              null,
+              null,
+            ],
+            result(r),
           ]),
       ],
     );

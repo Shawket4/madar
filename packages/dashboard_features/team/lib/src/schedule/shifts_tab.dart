@@ -165,7 +165,8 @@ class _ShiftsTabState extends ConsumerState<ShiftsTab>
       title: t('dawam.schedule'),
       description: t('staff.shiftsSubtitle'),
       tabs: widget.tabs,
-      more: [staffRefreshAct(ref, t)],
+      onRefresh: staffRefresh(ref),
+      refreshing: anyFetching([q]),
       primary: canCreate ? newButton : null,
       child: list,
     );

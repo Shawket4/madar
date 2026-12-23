@@ -16,6 +16,10 @@ import 'package:flutter_test/flutter_test.dart';
 import '../menu_support.dart';
 import 'payroll_support.dart';
 
+/// The month's phase, beside the title.
+Finder phasePill(String label) =>
+    inPage(find.widgetWithText(DashStatusPill, label));
+
 void main() {
   testWidgets('TEAM-PAY-001 refused without payroll rights; asks nothing', (
     tester,
@@ -29,7 +33,8 @@ void main() {
     'TEAM-PAY-002/004/012/020 open month: period, phase, steps, stats, estimates',
     (tester) async {
       final h = await pumpPayroll(tester);
-      expect(pageText('01 Oct 2026 → 31 Oct 2026 · Open'), findsOneWidget);
+      expect(pageText('01 Oct 2026 → 31 Oct 2026'), findsOneWidget);
+      expect(phasePill('Open'), findsOneWidget);
       expect(pageText('Live, changes with every punch'), findsOneWidget);
       expect(
         inPage(
@@ -150,7 +155,7 @@ void main() {
       );
       await h.expectToast('Payroll approved');
       expect(h.server.callsTo(currentT).length, before + 1);
-      expect(inPage(find.textContaining(' · Approved')), findsOneWidget);
+      expect(phasePill('Approved'), findsOneWidget);
       expect(pageText('Paid 0 of 15'), findsOneWidget);
       expect(
         inPage(
@@ -196,7 +201,7 @@ void main() {
     await h.expectToast(
       h.t('errors.codes.SALARY_MISSING', args: {'names': 'Adham Reda'}),
     );
-    expect(inPage(find.textContaining(' · Open')), findsOneWidget);
+    expect(phasePill('Open'), findsOneWidget);
   });
 
   testWidgets(
@@ -286,7 +291,7 @@ void main() {
         'reason': 'Forgot the Eid bonus',
       });
       await h.expectToast('Payroll reopened');
-      expect(inPage(find.textContaining(' · Open')), findsOneWidget);
+      expect(phasePill('Open'), findsOneWidget);
     },
   );
 
@@ -377,7 +382,7 @@ void main() {
       expect(
         inPage(
           find.textContaining(
-            '${dateOf(h, '2026-09-01')} → ${dateOf(h, '2026-09-30')} · ',
+            '${dateOf(h, '2026-09-01')} → ${dateOf(h, '2026-09-30')}',
           ),
         ),
         findsOneWidget,
@@ -394,7 +399,8 @@ void main() {
       await h.tap(
         inPage(find.widgetWithText(DashButton, 'Back to this month')),
       );
-      expect(pageText('01 Oct 2026 → 31 Oct 2026 · Open'), findsOneWidget);
+      expect(pageText('01 Oct 2026 → 31 Oct 2026'), findsOneWidget);
+      expect(phasePill('Open'), findsOneWidget);
     },
   );
 

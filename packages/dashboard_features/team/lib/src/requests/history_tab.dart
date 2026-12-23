@@ -12,11 +12,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'waiting_data.dart';
 import 'waiting_dialogs.dart';
-import '../employees/employees_providers.dart';
+import '../shared/employees_read.dart';
 import '../shared/clear_filters.dart';
 import '../shared/page_query.dart';
 import '../shared/refresh_button.dart';
 import '../shared/refresh_toast.dart';
+import '../shared/staff_query.dart';
 import '../shared/team_util.dart';
 import 'history_data.dart';
 import 'requests_dialogs.dart';
@@ -121,7 +122,8 @@ class _HistoryTabState extends ConsumerState<HistoryTab>
       description: t('staff.historySubtitle'),
       tabs: widget.tabs,
       primary: widget.newRequest,
-      more: [staffRefreshAct(ref, t)],
+      onRefresh: staffRefresh(ref),
+      refreshing: anyFetching([q, peopleQ]),
       filters: [
         DashFilterSelect<String>(
           label: t('common.status'),

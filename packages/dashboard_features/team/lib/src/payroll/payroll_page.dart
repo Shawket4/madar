@@ -240,7 +240,16 @@ class _PayrollBodyState extends ConsumerState<_PayrollBody>
       ),
       tabs: tabs,
       primary: primary,
-      more: [staffRefreshAct(ref, t)],
+      onRefresh: staffRefresh(ref),
+      refreshing: anyFetching([
+        switch (widget.tab) {
+          PayrollTab.lines => ref.watch(payrollAdjustmentsProvider(branchId)),
+          PayrollTab.advances => ref.watch(payrollAdvancesProvider(branchId)),
+          PayrollTab.expenses => ref.watch(payrollExpensesProvider(branchId)),
+          PayrollTab.payslips ||
+          PayrollTab.history => ref.watch(payrollCurrentProvider),
+        },
+      ]),
       child: list,
     );
   }
@@ -277,8 +286,18 @@ class _PayrollBodyState extends ConsumerState<_PayrollBody>
       title: t('dawam.payroll'),
       description: period == null
           ? t('dawam.payrollSubtitle')
-          : '${t('dawam.periodLine', args: {'from': f.fmtDate(period.startDate), 'to': f.fmtDate(period.endDate)})}'
-                ' · ${t(phaseKey(phase))}',
+          : t(
+              'dawam.periodLine',
+              args: {
+                'from': f.fmtDate(period.startDate),
+                'to': f.fmtDate(period.endDate),
+              },
+            ),
+      status: period == null
+          ? null
+          : DashStatusPill(tone: phaseTone(phase), label: t(phaseKey(phase))),
+      onRefresh: staffRefresh(ref),
+      refreshing: anyFetching([s.currentRead, s.shownRead]),
       tabs: tabs,
       // One main button: the run's own is approving it.
       primary: canRun && !settled && period != null
@@ -303,7 +322,6 @@ class _PayrollBodyState extends ConsumerState<_PayrollBody>
             )
           : null,
       more: [
-        staffRefreshAct(ref, t),
         if (settled && period != null) ...[
           DashAct(
             label: t('dawam.csvMonth'),

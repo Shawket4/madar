@@ -28,9 +28,7 @@ class SetupPeopleStep extends ConsumerWidget {
   const SetupPeopleStep({
     required this.employees,
     required this.canCreate,
-    required this.onAddOne,
     required this.onImport,
-    this.onAddIntent,
     super.key,
   });
 
@@ -38,11 +36,7 @@ class SetupPeopleStep extends ConsumerWidget {
 
   /// `hr.staff.create`.
   final bool canCreate;
-  final VoidCallback onAddOne;
   final VoidCallback onImport;
-
-  /// Warms the add dialog's reads (the pointer resting on Add employee).
-  final VoidCallback? onAddIntent;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -66,8 +60,9 @@ class SetupPeopleStep extends ConsumerWidget {
                 key: const ValueKey('setup-add-employee'),
                 label: t('dawam.addEmployee'),
                 icon: 'user-round-plus',
-                onIntent: onAddIntent,
-                onPressed: onAddOne,
+                // People's own page for a new person.
+                to: '/people/new',
+                onPressed: () => context.go('/people/new'),
               ),
               DashButton(
                 key: const ValueKey('setup-import-people'),

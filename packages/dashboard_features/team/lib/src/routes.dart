@@ -13,7 +13,6 @@ import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 
 import 'attendance/attendance_page.dart';
-import 'employees/employees_page.dart';
 import 'moved.dart';
 import 'payroll/payroll_page.dart';
 import 'prefetch.dart';
@@ -72,7 +71,7 @@ const List<DashRoute> teamRoutes = [
     prefetch: prefetchPayroll,
     rememberQuery: payrollQuery,
   ),
-  // Its own route until the settings frame mounts [StaffRulesPane].
+  // The shell puts every `/settings` page in the settings frame.
   DashRoute(
     path: '/settings/attendance',
     titleKey: 'nav.attendanceRules',
@@ -80,16 +79,6 @@ const List<DashRoute> teamRoutes = [
     module: OrgModule.dawam,
     builder: _staffRulesPane,
     prefetch: prefetchRules,
-  ),
-  // Old Employees until area People serves `/people` (then this goes, and the
-  // web's redirect takes over).
-  DashRoute(
-    path: '/staff/employees',
-    titleKey: 'nav.employees',
-    titleFallback: 'Employees',
-    module: OrgModule.dawam,
-    builder: _employeesPage,
-    prefetch: prefetchEmployees,
   ),
 ];
 
@@ -107,5 +96,3 @@ Widget _payrollPage(BuildContext context, GoRouterState state) =>
     const PayrollPage();
 Widget _staffRulesPane(BuildContext context, GoRouterState state) =>
     StaffRulesPane(branchId: state.uri.queryParameters['for']);
-Widget _employeesPage(BuildContext context, GoRouterState state) =>
-    const EmployeesPage();

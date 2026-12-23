@@ -16,7 +16,7 @@ import 'package:flutter_riverpod/misc.dart'
     show ProviderBase, ProviderListenable;
 
 import '../attendance/attendance_providers.dart';
-import '../employees/employees_providers.dart' show employeesListProvider;
+import '../shared/employees_read.dart' show employeesListProvider;
 import '../payroll/money_dialogs.dart'
     show showRejectDialog, showReviewAdvanceDialog;
 import '../shared/page_query.dart';
@@ -347,6 +347,7 @@ class _WaitingTabState extends ConsumerState<WaitingTab>
     // Only the lists this person may decide are asked for.
     final sections = <String, _Section>{};
     final reads = <ProviderBase<Object?>>[];
+    final answers = <AsyncValue<Object?>>[];
     AsyncValue<T>? read<T>(
       bool on,
       String? labelKey,
@@ -357,6 +358,7 @@ class _WaitingTabState extends ConsumerState<WaitingTab>
       listenStaffRefreshFailure(ref, context, p);
       final provider = p as ProviderBase<Object?>;
       reads.add(provider);
+      answers.add(v);
       if (labelKey != null) {
         sections[labelKey] = _Section(labelKey, v, provider);
       }
@@ -520,7 +522,8 @@ class _WaitingTabState extends ConsumerState<WaitingTab>
       description: t('staff.waitingSubtitle'),
       tabs: widget.tabs,
       primary: widget.newRequest,
-      more: [staffRefreshAct(ref, t)],
+      onRefresh: staffRefresh(ref),
+      refreshing: anyFetching(answers),
       filters: [
         DashSegmentedControl<ApprovalSection>(
           semanticLabel: t('staff.kind'),

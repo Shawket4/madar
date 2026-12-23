@@ -1,18 +1,3 @@
-confirm | lib/src/employees/departments_dialog.dart | goes when People lands
-confirm | lib/src/employees/employee_dialog.dart | goes when People lands
-confirm | lib/src/employees/employees_page.dart | goes when People lands
-dialog layout | lib/src/employees/add_employee_dialog.dart | goes when People lands
-dialog layout | lib/src/employees/departments_dialog.dart | goes when People lands
-dialog layout | lib/src/employees/employee_dialog.dart | goes when People lands
-dialog layout | lib/src/employees/employee_fields.dart | goes when People lands
-dialog layout | lib/src/employees/import_people_dialog.dart | goes when People lands
-dialog | lib/src/employees/add_employee_dialog.dart | goes when People lands
-dialog | lib/src/employees/departments_dialog.dart | goes when People lands
-dialog | lib/src/employees/employee_dialog.dart | goes when People lands
-dialog | lib/src/employees/employee_fields.dart | goes when People lands
-dialog | lib/src/employees/import_people_dialog.dart | goes when People lands
-frame | lib/src/employees/employees_page.dart | goes when People lands
-search row | lib/src/employees/employees_page.dart | goes when People lands
 menu | lib/src/rules/rules_cards.dart | "Add a branch" under Branches that differ: a button that lists branches, not a row's or a page's menu
 menu | lib/src/schedule/week_grid.dart | Post an open shift: the shifts that run that day, on the day's own button
 table | lib/src/schedule/week_grid.dart | the week's roster: people by days, every cell a day to open, the names held at the side

@@ -11,7 +11,7 @@ import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../employees/employees_providers.dart';
+import '../shared/employees_read.dart';
 import '../payroll/money_errors.dart';
 import '../shared/attendance_errors.dart';
 import '../shared/staff_query.dart';

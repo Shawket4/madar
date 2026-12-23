@@ -10,7 +10,7 @@ library;
 import 'package:dashboard_core/dashboard_core.dart';
 
 import 'attendance/now_providers.dart';
-import 'employees/employees_providers.dart';
+import 'shared/employees_read.dart';
 import 'payroll/payroll_data.dart';
 import 'requests/requests_providers.dart';
 import 'requests/waiting_data.dart' show WaitingCanAny;
@@ -35,12 +35,6 @@ void prefetchTeamSetup(DashPrefetcher warm, Scope s) {
   warm(setupActiveEmployeesProvider);
   warm(setupWorkShiftsProvider);
   warm(setupAttendanceSettingsProvider);
-}
-
-/// `/staff/employees`: the departments and the unfiltered list.
-void prefetchEmployees(DashPrefetcher warm, Scope s) {
-  warm(staffDepartmentsProvider);
-  warm(employeesReadFor(_everyone));
 }
 
 /// `/staff/attendance`: Now (presence and flags at the scope's branch), then

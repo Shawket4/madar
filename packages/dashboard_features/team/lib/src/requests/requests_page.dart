@@ -10,7 +10,7 @@ import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../employees/employees_providers.dart' show employeesReadFor;
+import '../shared/employees_read.dart' show employeesReadFor;
 import '../shared/page_gate.dart';
 import '../shared/page_query.dart';
 import 'history_tab.dart';

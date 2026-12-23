@@ -70,10 +70,11 @@ void main() {
     expect(h.server.callsTo(flagsT), isEmpty);
   });
 
-  testWidgets('TEAM-TEM (route) a Dawam-only org lands here from / and sees '
-      'its own people', (tester) async {
-    final h = await pumpTeam(tester, persona: Persona.dawamOnly, path: '/');
-    expect(h.location.path, '/staff/attendance');
+  // `/` sending them here is Home's own test (OVW-HOME-003).
+  testWidgets('TEAM-TEM (route) a Dawam-only org sees its own people', (
+    tester,
+  ) async {
+    final h = await pumpTeam(tester, persona: Persona.dawamOnly);
     expect(board, findsOneWidget);
     expect(boardText('Adham Reda'), findsNothing);
     expect(h.server.callsTo(presenceT), hasLength(1));

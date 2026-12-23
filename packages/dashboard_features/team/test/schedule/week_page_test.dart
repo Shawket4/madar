@@ -58,8 +58,8 @@ void main() {
     for (final tab in ['This week', 'Usual week', 'Shifts']) {
       expect(pageText(tab), findsWidgets, reason: tab);
     }
+    expect(refreshButton, findsOneWidget);
     await openMenu(h, pageMenu);
-    expect(find.text(h.t('common.refresh')), findsOneWidget);
     expect(find.text('Coverage needs'), findsOneWidget);
   });
 

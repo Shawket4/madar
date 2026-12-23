@@ -132,13 +132,22 @@ Finder inBoard(Finder f) => find.descendant(of: board, matching: f);
 
 Finder boardText(String s) => inBoard(find.text(s));
 
+/// A line of several parts ("Karim Adel · …"): in Arabic the kit keeps each
+/// Latin part whole with marks that are not read.
+final RegExp _marks = RegExp('[\u2066-\u2069]');
+Finder _boardLine(String s) => inBoard(
+  find.byWidgetPredicate(
+    (w) => w is Text && w.data?.replaceAll(_marks, '') == s,
+  ),
+);
+
 /// Text containing [s] (rich text too) on the board.
 Finder boardHas(String s) =>
     inBoard(find.textContaining(s, findRichText: true));
 
 /// The list row whose title is [title].
 Finder rowOf(String title) => find
-    .ancestor(of: boardText(title).first, matching: find.byType(DashListRow))
+    .ancestor(of: _boardLine(title).first, matching: find.byType(DashListRow))
     .first;
 
 Finder inRow(String title, Finder f) =>

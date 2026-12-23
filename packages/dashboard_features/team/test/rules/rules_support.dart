@@ -3,6 +3,7 @@
 import 'package:dashboard_team/src/rules/rules_cards.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_api/mock.dart';
+import 'package:dashboard_core/shell.dart' show SettingsShell;
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_team/dashboard_team.dart';
 import 'package:flutter/material.dart';
@@ -116,11 +117,13 @@ Future<void> openBranch(DashHarness h, String branch) async {
   await h.tap(row);
 }
 
-/// The save bar's buttons.
+/// The save bar's buttons. The settings frame draws the bar under the page.
+Finder _inFrame(Finder f) =>
+    find.descendant(of: find.byType(SettingsShell), matching: f);
 Finder saveButton(DashHarness h) =>
-    inPage(find.widgetWithText(DashButton, h.t('common.save')));
+    _inFrame(find.widgetWithText(DashButton, h.t('common.save')));
 Finder discardButton(DashHarness h) =>
-    inPage(find.widgetWithText(DashButton, h.t('kit.discard')));
+    _inFrame(find.widgetWithText(DashButton, h.t('kit.discard')));
 
 /// Every PUT the page sent, as JSON.
 List<Map<String, Object?>> puts(DashHarness h) => [
@@ -135,7 +138,7 @@ int settingsGets(DashHarness h) =>
 /// Shoots the page top to bottom: `rules/<name>-1`, `-2`, …
 Future<void> shootPage(DashHarness h, String name) async {
   final scroll = find
-      .descendant(of: page, matching: find.byType(Scrollable))
+      .ancestor(of: page, matching: find.byType(Scrollable))
       .evaluate()
       .map((e) => (e as StatefulElement).state as ScrollableState)
       .firstWhere((s) => s.position.axis == Axis.vertical);
