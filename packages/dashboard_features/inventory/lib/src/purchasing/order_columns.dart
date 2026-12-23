@@ -71,7 +71,7 @@ List<DashColumn<PurchaseOrder>> orderColumns(
         ],
       ),
       phone: DashPhoneRole.title,
-      minWidth: Space.xxl * 4,
+      minWidth: Space.xxl * 4 + Space.lg,
     ),
     if (place)
       DashColumn(
@@ -94,7 +94,7 @@ List<DashColumn<PurchaseOrder>> orderColumns(
             ],
           );
         },
-        minWidth: Space.xxl * 3,
+        minWidth: Space.xxl * 3 + Space.lg,
       ),
     if (supplier)
       DashColumn(
@@ -102,7 +102,7 @@ List<DashColumn<PurchaseOrder>> orderColumns(
         label: t('inventory.purchasing.supplier'),
         text: (po) => po.supplierName ?? '',
         cell: (context, po) => name(po.supplierName),
-        minWidth: Space.xxl * 4,
+        minWidth: Space.xxl * 4 + Space.lg,
       ),
     DashColumn(
       id: 'status',
@@ -131,15 +131,17 @@ List<DashColumn<PurchaseOrder>> orderColumns(
       text: (po) => f.fmtDate(po.expectedAt),
       sortValue: (po) => po.expectedAt?.millisecondsSinceEpoch ?? 0,
       numeric: true,
-      minWidth: Space.xxl * 3 + Space.lg,
+      minWidth: Space.xxl * 4 + Space.sm,
     ),
     DashColumn(
       id: 'created_at',
       label: t('inventory.purchasing.createdAt'),
       text: (po) => f.fmtDate(po.createdAt),
       sortValue: (po) => po.createdAt.millisecondsSinceEpoch,
+      // Every place and the totals leave no room for it: under Columns.
+      initiallyHidden: place && payables,
       numeric: true,
-      minWidth: Space.xxl * 3 + Space.lg,
+      minWidth: Space.xxl * 4 + Space.sm,
     ),
   ];
 }
