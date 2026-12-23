@@ -392,7 +392,7 @@ void main() {
     expect(inTable(find.text('STANDARD COST')), findsOneWidget);
   });
 
-  testWidgets('INV-ING-010 / INV-ALL-020 a row opens the drawer; rows are '
+  testWidgets('INV-ING-010 / INV-ALL-020 a row opens its page; rows are '
       'focusable buttons', (tester) async {
     final sem = tester.ensureSemantics();
     final h = await pumpIngredients(tester, branch: SeedIds.zamalek);
@@ -401,8 +401,8 @@ void main() {
     final data = tester.getSemantics(row.first).getSemanticsData();
     expect(data.hasAction(SemanticsAction.tap), isTrue);
     await h.tap(inTable(find.text('Almond Milk')));
-    expect(drawer, findsOneWidget);
-    expect(inDrawer(find.text('Almond Milk')), findsOneWidget);
+    expect(record, findsOneWidget);
+    expect(inRecord(find.text('Almond Milk')), findsOneWidget);
     sem.dispose();
   });
 
@@ -418,10 +418,10 @@ void main() {
       reached = focus != null && focus.rect.contains(cell);
     }
     expect(reached, isTrue, reason: 'Tab reaches the Almond Milk row');
-    expect(drawer, findsNothing);
+    expect(record, findsNothing);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await h.settle();
-    expect(inDrawer(find.text('Almond Milk')), findsOneWidget);
+    expect(inRecord(find.text('Almond Milk')), findsOneWidget);
   });
 
   testWidgets('INV-ING-011 / INV-ALL-018 loading: skeleton rows, then the '
@@ -606,7 +606,7 @@ void main() {
       expect(inTable(find.text(label)), findsWidgets, reason: label);
     }
     await h.tap(inTable(find.text('Almond Milk')));
-    expect(drawer, findsOneWidget);
+    expect(record, findsOneWidget);
   });
 
   group('INV-ING-005 / INV-ALL-012 / INV-ALL-013 export', () {

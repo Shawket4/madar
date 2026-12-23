@@ -8,8 +8,9 @@ import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support.dart';
+import '../dialog_buttons.dart';
 
-Finder get _start => inScope(byKey('count-scope-start'));
+Finder get _start => dialogSave;
 
 bool _enabled(WidgetTester tester) =>
     tester.widget<DashButton>(_start).onPressed != null;

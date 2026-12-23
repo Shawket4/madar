@@ -336,9 +336,15 @@ class EntryLines extends ConsumerWidget {
           minWidth: Space.xxl * 5,
         ),
         if (showBranch)
-          DashSheetColumn(t.a('accounting.common.branch', 'Branch')),
+          DashSheetColumn(
+            t.a('accounting.common.branch', 'Branch'),
+            minWidth: Space.xxl * 3 + Space.lg,
+          ),
         if (showSupplier)
-          DashSheetColumn(t.a('accounting.common.supplier', 'Supplier')),
+          DashSheetColumn(
+            t.a('accounting.common.supplier', 'Supplier'),
+            minWidth: Space.xxl * 3 + Space.lg,
+          ),
         DashSheetColumn(t.a('accounting.journal.col.label', 'Label')),
         figures(t.a('accounting.common.debit', 'Debit')),
         figures(t.a('accounting.common.credit', 'Credit')),

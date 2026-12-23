@@ -23,6 +23,8 @@ import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../dialog_buttons.dart';
+
 const String transfersPath = '/inventory/transfers';
 
 // Route templates.
@@ -269,4 +271,17 @@ void holdAt(MockServer server, String? branchId, Set<String> missing) {
       ),
     );
   });
+}
+
+/// Save of the transfer dialog: the draft where it can also send, else the
+/// main button.
+Finder get transferSave {
+  final draft = find.byKey(const ValueKey('transfer-save-draft'));
+  return draft.evaluate().isNotEmpty ? draft : dialogSave;
+}
+
+/// Replenish, in the page's menu.
+Future<void> openReplenish(DashHarness h) async {
+  await h.tap(find.byType(DashPageMenu));
+  await h.tap(find.text(h.t('inventory.transfers.replenish')).last);
 }

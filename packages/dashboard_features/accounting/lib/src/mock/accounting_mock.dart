@@ -58,6 +58,13 @@ const List<(String, String, String, String, String)> _chart = [
   ),
   ('3110', 'capital', "Owner's capital", 'رأس المال', 'equity'),
   (
+    '3310',
+    'opening_balance',
+    'Opening balance equity',
+    'حقوق ملكية الأرصدة الافتتاحية',
+    'opening_balance',
+  ),
+  (
     '3210',
     'retained_earnings',
     'Retained earnings',

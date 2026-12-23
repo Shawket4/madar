@@ -5,7 +5,6 @@ import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_inventory/src/area_seed.dart';
-import 'package:dashboard_inventory/src/ingredients/ingredient_drawer.dart';
 import 'package:dashboard_inventory/src/today/today_parts.dart';
 import 'package:dashboard_inventory/src/waste/waste_dialog.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
@@ -170,12 +169,8 @@ void main() {
         ),
       ),
     );
-    await h.tap(
-      find.descendant(
-        of: find.byType(IngredientDrawer),
-        matching: byKey('ingredient-drawer-waste'),
-      ),
-    );
+    await h.tap(find.byType(DashPageMenu));
+    await h.tap(find.text('Record waste').last);
     expect(dialog, findsOneWidget);
     expect(inDialog(find.text('Almond Milk')), findsOneWidget);
     final figure = h.container.read(formatProvider).fmtNumber(onHand);

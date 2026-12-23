@@ -95,7 +95,7 @@ void grantOnly(MockServer s, Persona persona, List<String> caps) => s.on(
 
 Finder get page => find.byType(WastePage);
 Finder get table => find.byKey(const ValueKey('waste-table'));
-Finder get reasons => find.byType(WasteByReason);
+Finder get reasons => find.byKey(const ValueKey('waste-figures'));
 Finder get dialog => find.byType(RecordWasteDialog);
 
 Finder inPage(Finder f) => find.descendant(of: page, matching: f);

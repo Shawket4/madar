@@ -6,11 +6,13 @@
 import 'package:dashboard_api/mock.dart' show SeedIds;
 import 'package:dashboard_core/shell.dart';
 import 'package:dashboard_core/testing.dart';
+import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support.dart';
+import '../dialog_buttons.dart';
 
 Future<TestGesture> _mouse(WidgetTester tester) async {
   final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
@@ -189,7 +191,7 @@ void main() {
       db: s.db,
       branch: centralStore,
     );
-    await h.tap(inPage(byKey('transfers-replenish')));
+    await openReplenish(h);
     await h.tap(triggerIn(replenishDialog, 'replenish-branch'));
     final mouse = await _mouse(tester);
     await _hover(h, mouse, option('Zamalek').last);
@@ -213,9 +215,11 @@ void main() {
       branch: centralStore,
     );
     final mouse = await _mouse(tester);
-    await _hover(h, mouse, inPage(byKey('transfers-replenish')));
+    await h.tap(find.byType(DashPageMenu));
+    final item = find.text(h.t('inventory.transfers.replenish')).last;
+    await _hover(h, mouse, item);
     expect(_gets(h, replenishRoute), 1);
-    await h.tap(inPage(byKey('transfers-replenish')));
+    await h.tap(item);
     expect(_gets(h, replenishRoute), 1);
   });
 
@@ -304,17 +308,17 @@ void main() {
       db: s.db,
       branch: centralStore,
     );
-    await h.tap(inPage(byKey('transfers-replenish')));
+    await openReplenish(h);
     await pick(h, 'replenish-branch', 'Zamalek', scope: replenishDialog);
     final n = _gets(h, stockRoute);
     final mouse = await _mouse(tester);
-    await _hover(h, mouse, inReplenish(byKey('replenish-review')));
+    await _hover(h, mouse, dialogSave);
     expect(_gets(h, stockRoute), n + 1);
     expect(
       h.server.callsTo(stockRoute).last.path,
       '/inventory/branches/$centralStore/stock',
     );
-    await h.tap(inReplenish(byKey('replenish-review')));
+    await h.tap(dialogSave);
     expect(dialog, findsOneWidget);
     expect(_gets(h, stockRoute), n + 1);
   });

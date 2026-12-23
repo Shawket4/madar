@@ -144,10 +144,10 @@ void main() {
     final h = await pumpIngredients(tester, branch: SeedIds.zamalek);
     await openIngredient(h, 'House Blend Beans');
     await recordAct(h, 'Record waste');
-    expect(find.byType(WasteDialog), findsOneWidget);
+    expect(find.byType(RecordWasteDialog), findsOneWidget);
     expect(
       find.descendant(
-        of: find.byType(WasteDialog),
+        of: find.byType(RecordWasteDialog),
         matching: textHas('House Blend Beans'),
       ),
       findsWidgets,

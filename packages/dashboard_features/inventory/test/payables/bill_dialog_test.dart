@@ -65,7 +65,7 @@ Future<DashHarness> _open(WidgetTester tester, {bool fromOrder = true}) async {
   final bill = _bill(fromOrder: fromOrder);
   s.server.on('PATCH', _doc, (req) => MockResponse.ok(bill));
   final h = await pumpPurchasing(tester, server: s.server, db: s.db);
-  showBillDialog(
+  showDocDialog(
     tester.element(page),
     orgId: SeedIds.sabahOrg,
     doc: SupplierDocFull.fromJson(bill),
@@ -85,7 +85,7 @@ void main() {
   testWidgets('each line stays on the order and delivery it bills, in the '
       'unit it was billed in', (tester) async {
     final h = await _open(tester);
-    await h.enterText(byKey('bill-number'), 'INV-2');
+    await h.enterText(byKey('doc-number'), 'INV-2');
     final line = await _save(h);
     expect(line['purchase_order_line_id'], 'pol-1');
     expect(line['goods_receipt_line_id'], 'grl-1');
@@ -95,7 +95,7 @@ void main() {
   testWidgets('a changed quantity is still that order\'s line (that is what '
       'the check compares)', (tester) async {
     final h = await _open(tester);
-    await h.enterText(byKey('bill-line-0-qty'), '12');
+    await h.enterText(byKey('doc-line-0-qty'), '12');
     final line = await _save(h);
     expect(line['quantity'], 12);
     expect(line['purchase_order_line_id'], 'pol-1');
@@ -105,7 +105,7 @@ void main() {
     tester,
   ) async {
     final h = await _open(tester);
-    await h.tap(byKey('bill-line-0-item'));
+    await h.tap(byKey('doc-line-0-item'));
     await h.enterText(find.byType(DashOptionList<String?>), 'Skimmed');
     await h.tap(
       find

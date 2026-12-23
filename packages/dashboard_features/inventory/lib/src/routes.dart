@@ -57,6 +57,38 @@ Widget _supplier(BuildContext context, GoRouterState state) =>
 Widget _payables(BuildContext context, GoRouterState state) =>
     const PayablesPage();
 
+/// The tabs Bills & payments had before: debit notes, the schedule and aging
+/// are second views, a statement is on its supplier's page, payment terms are
+/// a setting (web `payables/search.ts`).
+String? oldPayablesTab(Uri uri) {
+  final q = Map<String, String>.of(uri.queryParameters);
+  final supplier = q['supplier'];
+  String at(String path, Map<String, String> query) =>
+      Uri(path: path, queryParameters: query).toString();
+  switch (q['tab']) {
+    case 'debitNotes':
+      return at(uri.path, {...q, 'tab': 'bills', 'view': 'debitNotes'});
+    case 'schedule':
+      return at(uri.path, {...q, 'tab': 'payments', 'view': 'schedule'});
+    case 'aging':
+      return at(uri.path, {...q, 'tab': 'balances', 'view': 'aging'});
+    case 'statement' when supplier != null && supplier.isNotEmpty:
+      return at(
+        '/inventory/suppliers/$supplier',
+        {...q, 'tab': 'statement'}..remove('supplier'),
+      );
+    case 'statement':
+      return at(uri.path, {...q, 'tab': 'balances'});
+    case 'terms':
+      return at('/settings/stock', {'tab': 'terms'});
+    default:
+      return null;
+  }
+}
+
+String? _oldPayables(BuildContext context, GoRouterState state) =>
+    oldPayablesTab(state.uri);
+
 const List<DashRoute> inventoryRoutes = [
   DashRoute(
     path: '/inventory/today',
@@ -142,6 +174,7 @@ const List<DashRoute> inventoryRoutes = [
   DashRoute(
     path: '/inventory/payables',
     builder: _payables,
+    redirect: _oldPayables,
     titleKey: 'nav.invPayables',
     titleFallback: 'Bills & payments',
     caps: [

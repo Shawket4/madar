@@ -15,6 +15,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../caps_support.dart';
 import 'support.dart';
+import '../dialog_buttons.dart';
 
 const String _minus = '−';
 String _id(String key) => InvIds.ingredient(key);
@@ -1055,7 +1056,7 @@ void main() {
     ) async {
       final h = await pumpCounts(tester, branch: SeedIds.heliopolis);
       await h.tap(inPage(byKey('counts-first-run')));
-      await h.tap(inScope(byKey('count-scope-start')));
+      await h.tap(dialogSave);
       await h.flushTimers();
       expect(editor, findsOneWidget);
       expect(_canFinalize(tester), isTrue);

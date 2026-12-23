@@ -10,6 +10,7 @@ import 'package:dashboard_inventory/src/ingredients/archive_dialog.dart';
 import 'package:dashboard_inventory/src/ingredients/ingredients_data.dart';
 import 'package:dashboard_inventory/src/shared/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:dashboard_inventory/src/ingredients/ingredient_usage.dart';
 
 import 'support.dart';
 import '../dialog_buttons.dart';

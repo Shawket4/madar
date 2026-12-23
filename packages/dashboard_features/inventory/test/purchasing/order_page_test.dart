@@ -1,7 +1,6 @@
 // An order's page: its next step, the rest in the menu, its lines, its
 // deliveries (what one unit cost), and its history from the stamps.
 import 'package:dashboard_api/mock.dart';
-import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_inventory/src/area_seed.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter/widgets.dart';

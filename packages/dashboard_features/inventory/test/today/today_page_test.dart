@@ -680,67 +680,6 @@ void main() {
       );
     });
 
-    testWidgets(
-      'INV-TOD-013 Create PO: the row\'s branch, supplier, ceil qty',
-      (tester) async {
-        final h = await pumpToday(tester, branch: SeedIds.zamalek);
-        final oat = InvIds.ingredient('oat');
-        await h.tap(byKey('today-create-po-${SeedIds.zamalek}-$oat'));
-        final dialog = tester.widget<PurchaseOrderDialog>(
-          find.byType(PurchaseOrderDialog),
-        );
-        expect(dialog.branchId, SeedIds.zamalek);
-        expect(dialog.prefill!.supplierId, InvIds.supplier('metro'));
-        expect(dialog.prefill!.lines, hasLength(1));
-        expect(dialog.prefill!.lines.single.orgIngredientId, oat);
-        expect(dialog.prefill!.lines.single.quantity, 9350);
-        expect(dialog.prefill!.lines.single.purchaseUnit, isNull);
-        expect(find.text('New purchase order'), findsWidgets);
-      },
-    );
-
-    testWidgets('INV-TOD-013 with all branches, the row\'s own branch', (
-      tester,
-    ) async {
-      final h = await pumpToday(tester);
-      final sugar = InvIds.ingredient('sugar');
-      await h.tap(byKey('today-create-po-${SeedIds.newCairo}-$sugar'));
-      final dialog = tester.widget<PurchaseOrderDialog>(
-        find.byType(PurchaseOrderDialog),
-      );
-      expect(dialog.branchId, SeedIds.newCairo);
-      expect(dialog.prefill!.lines.single.orgIngredientId, sugar);
-    });
-
-    testWidgets('INV-TOD-013 an inactive default supplier is still sent', (
-      tester,
-    ) async {
-      final s = todayServer();
-      setStock(s.db, SeedIds.zamalek, 'hibiscus', onHand: 10.4, parMin: 500);
-      final h = await pumpToday(
-        tester,
-        server: s.server,
-        db: s.db,
-        branch: SeedIds.zamalek,
-      );
-      final hib = InvIds.ingredient('hibiscus');
-      await h.tap(byKey('today-create-po-${SeedIds.zamalek}-$hib'));
-      final dialog = tester.widget<PurchaseOrderDialog>(
-        find.byType(PurchaseOrderDialog),
-      );
-      expect(dialog.prefill!.supplierId, InvIds.supplier('cairo-fresh'));
-    });
-
-    testWidgets('INV-TOD-013 a fractional suggestion rounds up, never 0', (
-      tester,
-    ) async {
-      expect(reorderQuantity(0), 1);
-      expect(reorderQuantity(0.2), 1);
-      expect(reorderQuantity(1), 1);
-      expect(reorderQuantity(12.01), 13);
-      expect(reorderQuantity(9350), 9350);
-    });
-
     testWidgets('INV-TOD-014 skeleton rows while low stock loads', (
       tester,
     ) async {

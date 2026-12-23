@@ -355,7 +355,7 @@ void main() {
     await h.tap(inDrawer(byKey('transfer-step-edit')));
     expect(inDialog(find.text('Edit transfer')), findsOneWidget);
     await h.enterText(inDialog(byKey('transfer-qty-0')), '6');
-    await h.tap(inDialog(byKey('transfer-save')));
+    await h.tap(transferSave);
     await h.expectToast('Draft saved');
     expect(inDrawer(find.text('6 pcs')), findsOneWidget);
   });
@@ -535,7 +535,7 @@ void main() {
     expect(inClose(find.text('Cancel TR-6?')), findsOneWidget);
     expect(inClose(find.text('Nothing has moved yet.')), findsOneWidget);
     expect(inClose(find.text('(Optional)')), findsOneWidget);
-    await h.tap(inClose(byKey('transfer-close-back')));
+    await h.tap(dialogCancel);
     expect(closeDialog, findsNothing);
     await h.tap(find.byTooltip('Close').last);
     await openRow(h, 'TR-7');

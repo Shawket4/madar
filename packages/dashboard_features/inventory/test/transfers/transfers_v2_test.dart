@@ -165,7 +165,7 @@ void main() {
     );
     await h.tap(inPage(byKey('transfers-new')));
     expect(inDialog(byKey('transfer-save-draft')), findsOneWidget);
-    expect(inDialog(byKey('transfer-send')), findsOneWidget);
+    expect(dialogSave, findsOneWidget);
   });
 
   testWidgets('request_accept: one Send offer button; the create sends '
@@ -179,12 +179,12 @@ void main() {
     );
     await h.tap(inPage(byKey('transfers-new')));
     expect(inDialog(byKey('transfer-save-draft')), findsNothing);
-    expect(inDialog(byKey('transfer-send')), findsNothing);
+    expect(dialogSave, findsNothing);
     expect(inDialog(byKey('transfer-receive-now')), findsNothing);
     await pick(h, 'transfer-destination', 'Zamalek');
     await pickIngredient(h, 0, 'Vanilla Syrup');
     await h.enterText(inDialog(byKey('transfer-qty-0')), '150');
-    await h.tap(inDialog(byKey('transfer-save')));
+    await h.tap(transferSave);
     final body = h.server.callsTo(createRoute).single.body! as Map;
     expect(body['propose'], true);
     expect(body['request'], false);
@@ -342,7 +342,7 @@ void main() {
       db: s.db,
       branch: mockUuid('branch:the-factory'),
     );
-    expect(inPage(byKey('transfers-replenish')), findsOneWidget);
+    expect(inPage(find.byType(DashPageMenu)), findsOneWidget);
     await h.tap(inPage(byKey('transfers-new')));
     await h.tap(triggerIn(dialog, 'transfer-destination'));
     // The groups head the list: Factories first (the key until the words

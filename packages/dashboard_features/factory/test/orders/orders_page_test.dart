@@ -76,7 +76,12 @@ void main() {
       expect(byKey('plan-table'), findsOneWidget);
       expect(byKey('orders-new'), findsNothing);
       expect(tester.widget<DashButton>(byKey('plan-create')).onPressed, isNull);
-      await h.tapText('Orders');
+      await h.tap(
+        find.descendant(
+          of: find.byWidgetPredicate((w) => w is DashPageTabs),
+          matching: find.text('Orders'),
+        ),
+      );
       expect(h.location.queryParameters['tab'], isNull);
       expect(byKey('orders-new'), findsOneWidget);
     });

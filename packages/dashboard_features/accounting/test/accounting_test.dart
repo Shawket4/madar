@@ -7,6 +7,7 @@ import 'package:dashboard_api/dashboard_api.dart';
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -155,6 +156,7 @@ void main() {
     final accounts = h.server.callsTo('/accounting/orgs/{org_id}/accounts');
     expect(accounts, isNotEmpty);
     await h.tapKey(const ValueKey('account-picker'));
+    await h.enterText(find.byType(EditableText).last, '6210');
     await h.tap(find.textContaining('6210').last);
     expect(h.location.queryParameters['account'], isNotNull);
     expect(find.text('Opening balance'), findsOneWidget);
@@ -184,9 +186,9 @@ void main() {
       );
       await october(h);
       expect(find.text('Net profit'), findsOneWidget);
-      expect(find.text('Comparison'), findsNothing);
+      expect(find.text('COMPARISON'), findsNothing);
       await h.tapKey(const ValueKey('pl-compare'));
-      expect(find.text('Comparison'), findsOneWidget);
+      expect(find.text('COMPARISON'), findsOneWidget);
       final asked = h.server
           .callsTo('/accounting/orgs/{org_id}/reports/profit-loss')
           .last;
@@ -194,7 +196,7 @@ void main() {
       expect(asked.query['compare_to']?.single, '2025-10-08');
       await h.tapKey(const ValueKey('pl-by-branch'));
       expect(h.location.queryParameters['byBranch'], 'true');
-      expect(find.text('Heliopolis'), findsWidgets);
+      expect(find.text('HELIOPOLIS'), findsWidgets);
     });
 
     testWidgets('the balance sheet is a day: the period’s last, never later', (
@@ -313,6 +315,8 @@ void main() {
       await h.go('/accounting/journal?q=October%20rent');
       await h.tap(find.text('JE-16').first);
       await h.shot('entry');
+      await h.tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await h.settle();
       await h.go('/accounting/statements');
       await h.shot('trial');
       await h.go('/accounting/statements?tab=pl&compare=true&byBranch=true');

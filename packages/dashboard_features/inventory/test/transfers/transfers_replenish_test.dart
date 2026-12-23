@@ -31,7 +31,7 @@ Future<({DashHarness h, MockServer server, MockDb db})> _open(
     size: size,
     locale: locale,
   );
-  await h.tap(inPage(byKey('transfers-replenish')));
+  await openReplenish(h);
   return (h: h, server: s.server, db: s.db);
 }
 
@@ -62,9 +62,7 @@ void main() {
       expect(option(b), findsWidgets, reason: b);
     }
     expect(option('Central Store'), findsNothing);
-    final review = tester.widget<DashButton>(
-      inReplenish(byKey('replenish-review')),
-    );
+    final review = tester.widget<DashButton>(dialogSave);
     expect(review.label, 'Review transfer (0)');
     expect(review.onPressed, isNull);
   });
@@ -212,11 +210,8 @@ void main() {
       branchId: SeedIds.zamalek,
     );
     final n = rows.where((x) => x.suggested > 0).length;
-    expect(
-      tester.widget<DashButton>(inReplenish(byKey('replenish-review'))).label,
-      'Review transfer ($n)',
-    );
-    await r.h.tap(inReplenish(byKey('replenish-review')));
+    expect(tester.widget<DashButton>(dialogSave).label, 'Review transfer ($n)');
+    await r.h.tap(dialogSave);
     expect(replenishDialog, findsNothing);
     expect(dialog, findsOneWidget);
     expect(

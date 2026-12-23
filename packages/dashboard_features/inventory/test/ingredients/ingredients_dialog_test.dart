@@ -1,11 +1,9 @@
 // Ingredients: the New / Edit ingredient dialog (INV-ING-004, -014…032,
 // -050…052, -055, INV-ALL-010, -011, -023), driven through the real shell.
 import 'package:dashboard_api/mock.dart';
-import 'package:dashboard_core/dashboard_core.dart' show realtimeBusProvider;
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_inventory/src/area_seed.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support.dart';

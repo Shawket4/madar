@@ -237,17 +237,7 @@ void main() {
       }
 
       final h = await pumpD2(tester, seed: seed);
-      await openFromPage(
-        h,
-        (c) => showDashDialog<bool>(
-          c,
-          builder: (_) => const SizedBox(
-            width: 900,
-            height: 600,
-            child: ReturnsTab(branchId: allBranchesId, allBranches: true),
-          ),
-        ),
-      );
+      await h.go('$purchasingPath?view=returns');
       expect(
         textHas(h.t('inventory.purchasing.outcomeCredit')),
         findsOneWidget,

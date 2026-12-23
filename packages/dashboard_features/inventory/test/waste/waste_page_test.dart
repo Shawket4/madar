@@ -33,13 +33,14 @@ const List<String> zamalekOrder = [
 DashDataTable<StockMovement> logTable(WidgetTester tester) =>
     tester.widget(find.byType(DashDataTable<StockMovement>));
 
-/// The by-reason lines as (label, value).
-List<(String, String)> summary(WidgetTester tester) => [
-  for (final l in tester.widgetList<DashSummaryLine>(
-    inReasons(find.byType(DashSummaryLine)),
-  ))
-    (l.label, l.value),
-];
+/// The page's figures as (label, value in words).
+List<(String, String)> summary(DashHarness h) {
+  final f = h.container.read(formatProvider);
+  return [
+    for (final i in h.tester.widget<DashFigures>(reasons).items)
+      (i.label, i.valueText ?? f.fmtMoney(i.value)),
+  ];
+}
 
 void main() {
   group('header and reads', () {
@@ -420,74 +421,23 @@ void main() {
     });
   });
 
-  group('by reason', () {
-    testWidgets('INV-WST-024 / INV-WST-025 per reason, largest value first, '
-        'and the period\'s total', (tester) async {
-      await pumpWaste(tester, branch: SeedIds.zamalek);
-      expect(inReasons(find.text('By reason')), findsOneWidget);
-      final lines = tester
-          .widgetList<DashSummaryLine>(inReasons(find.byType(DashSummaryLine)))
-          .toList();
+  group('figures', () {
+    testWidgets('INV-WST-024 / INV-WST-025 the period\'s total, then its three '
+        'largest reasons', (tester) async {
+      final h = await pumpWaste(tester, branch: SeedIds.zamalek);
       // expired: 500 ml × 4.5 + 250 g × 20 + 500 g × 18 = 162.50;
       // spoiled: 36 g × 92.4 (3,326.4 → 3,326) + 440 ml × 4.5 = 53.06;
-      // theft: 20 g × 250 = 50.00; damaged: 4 × 900 = 36.00;
-      // other: 100 g × 25 = 25.00. Total 326.56.
-      expect(
-        [for (final l in lines) (l.label, l.value, l.emphasis)],
-        [
-          ('Expired', 'EGP 162.50', false),
-          ('Spoiled', 'EGP 53.06', false),
-          ('Theft', 'EGP 50.00', false),
-          ('Damaged', 'EGP 36.00', false),
-          ('Other', 'EGP 25.00', false),
-          ('Total this period', 'EGP 326.56', true),
-        ],
-      );
+      // theft: 20 g × 250 = 50.00; damaged 36.00; other 25.00.
+      expect(summary(h), [
+        ('Total this period', 'EGP 326.56'),
+        ('Expired', 'EGP 162.50'),
+        ('Spoiled', 'EGP 53.06'),
+        ('Theft', 'EGP 50.00'),
+      ]);
     });
 
-    testWidgets('INV-WST-025 a reason with no cost reads "—"', (tester) async {
-      final s = wasteServer();
-      s.db[InvTables.ingredients].find(
-        InvIds.ingredient('cocoa'),
-      )!['cost_per_unit'] = null;
-      for (final m in s.db[InvTables.movements].rows) {
-        if (m['org_ingredient_id'] == InvIds.ingredient('cocoa')) {
-          m
-            ..['unit_cost'] = null
-            ..['unit_cost_exact'] = null;
-        }
-      }
-      await pumpWaste(
-        tester,
-        server: s.server,
-        db: s.db,
-        branch: SeedIds.zamalek,
-      );
-      expect(summary(tester), contains(('Other', '—')));
-      expect(summary(tester).last, ('Total this period', 'EGP 301.56'));
-    });
-
-    testWidgets('INV-WST-026 loading: four skeleton line pairs', (
-      tester,
-    ) async {
-      final s = wasteServer();
-      final gate = s.server.hold('GET', reportRoute);
-      await pumpWaste(
-        tester,
-        server: s.server,
-        db: s.db,
-        branch: SeedIds.zamalek,
-      );
-      expect(inReasons(byKey('waste-reasons-loading')), findsOneWidget);
-      expect(inReasons(find.byType(DashSkeleton)), findsNWidgets(8));
-      gate.release();
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
-    });
-
-    testWidgets('INV-WST-027 error: its own title and Retry, no server line', (
-      tester,
-    ) async {
+    testWidgets('INV-WST-027 error: its own title and Retry, no server line; '
+        'never zeros', (tester) async {
       final s = wasteServer();
       final boom = MockResponse.error(500, 'Reports are down');
       s.server.fail('GET', reportRoute, boom);
@@ -497,16 +447,14 @@ void main() {
         db: s.db,
         branch: SeedIds.zamalek,
       );
-      expect(
-        inReasons(find.text("Couldn't load waste by reason")),
-        findsOneWidget,
-      );
-      expect(inReasons(find.text(h.refusalWords(boom))), findsNothing);
+      expect(find.text("Couldn't load waste by reason"), findsOneWidget);
+      expect(find.text(h.refusalWords(boom)), findsNothing);
+      expect(reasons, findsNothing);
       final logs = h.server.callsTo(logRoute).length;
-      await h.tap(inReasons(find.text('Retry')));
+      await h.tap(find.text('Retry'));
       expect(h.server.callsTo(reportRoute).length, 2);
       expect(h.server.callsTo(logRoute).length, logs);
-      expect(inReasons(find.text('Total this period')), findsOneWidget);
+      expect(reasons, findsOneWidget);
     });
 
     testWidgets('INV-ALL-015 a till event refetches the report, not the log', (
@@ -521,32 +469,9 @@ void main() {
       expect(n(reportRoute), reports + 1);
       expect(n(logRoute), logs);
     });
-
-    testWidgets('INV-WST-028 empty in this period', (tester) async {
-      await pumpWaste(tester, branch: SeedIds.heliopolis);
-      expect(
-        inReasons(
-          find.text(
-            'Waste by reason appears once waste is logged in this period.',
-          ),
-        ),
-        findsOneWidget,
-      );
-    });
   });
 
   group('layout', () {
-    testWidgets('INV-WST-029 ≥ 1024: the log beside the reasons, 2 : 1', (
-      tester,
-    ) async {
-      await pumpWaste(tester, branch: SeedIds.zamalek);
-      final log = tester.getRect(table);
-      final side = tester.getRect(reasons);
-      expect(side.top, log.top);
-      expect(side.left, greaterThan(log.right));
-      expect(log.width / side.width, closeTo(2, 0.15));
-    });
-
     testWidgets('INV-WST-029 below 1024: stacked, the log first', (
       tester,
     ) async {

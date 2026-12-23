@@ -41,7 +41,7 @@ void main() {
     expect(inPage(byKey('transfers-export')), findsOneWidget);
     expect(inPage(byKey('transfers-new')), findsOneWidget);
     expect(inPage(find.text('New transfer')), findsOneWidget);
-    expect(inPage(byKey('transfers-replenish')), findsNothing);
+    expect(inPage(find.byType(DashPageMenu)), findsNothing);
     final exportX = tester.getCenter(inPage(byKey('transfers-export'))).dx;
     final newX = tester.getCenter(inPage(byKey('transfers-new'))).dx;
     expect(exportX, lessThan(newX));
@@ -647,13 +647,7 @@ void main() {
           .where((c) => c.query['branch_id']?.single == centralStore),
       isNotEmpty,
     );
-    expect(inPage(byKey('transfers-replenish')), findsOneWidget);
-    expect(inPage(find.text('Replenish a branch')), findsOneWidget);
-    final replenishX = tester
-        .getCenter(inPage(byKey('transfers-replenish')))
-        .dx;
-    final newX = tester.getCenter(inPage(byKey('transfers-new'))).dx;
-    expect(replenishX, lessThan(newX));
+    expect(inPage(find.byType(DashPageMenu)), findsOneWidget);
   });
 
   testWidgets('INV-TRF-004 / INV-TRF-041 no Replenish at a selling branch, '
@@ -667,7 +661,7 @@ void main() {
       db: s.db,
       branch: centralStore,
     );
-    expect(inPage(byKey('transfers-replenish')), findsNothing);
+    expect(inPage(find.byType(DashPageMenu)), findsNothing);
     expect(inPage(byKey('transfers-new')), findsOneWidget);
   });
 
@@ -683,7 +677,7 @@ void main() {
       branch: centralStore,
     );
     expect(inPage(byKey('transfers-new')), findsNothing);
-    expect(inPage(byKey('transfers-replenish')), findsNothing);
+    expect(inPage(find.byType(DashPageMenu)), findsNothing);
     expect(h.server.callsTo(locationsRoute), isEmpty);
     expect(_refs(tester), isEmpty);
   });
