@@ -329,9 +329,12 @@ class TillFilters extends ConsumerWidget {
         return '—';
       });
     }
-    return DashFilterBar(
+    return Wrap(
       key: const ValueKey('tills-filters'),
-      filters: [
+      spacing: Space.sm,
+      runSpacing: Space.sm,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
         DashFilterSelect<String>(
           key: const ValueKey('filter-status'),
           label: t('common.status'),

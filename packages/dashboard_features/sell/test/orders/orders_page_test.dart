@@ -961,8 +961,9 @@ void main() {
       matching: find.text(text),
     );
     expect(side('Sell'), findsOneWidget);
+    // The everyday pages, then the folded ones (nav's `everyday`).
     final ys = [
-      for (final w in ['Orders', 'Floor', 'Bookings', 'Tills', 'Customers'])
+      for (final w in ['Orders', 'Tills', 'Customers', 'Floor', 'Bookings'])
         // Reports has a Tills too, further down.
         tester.getTopLeft(side(w).first).dy,
     ];
