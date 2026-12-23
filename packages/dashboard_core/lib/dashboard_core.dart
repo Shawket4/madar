@@ -51,6 +51,7 @@ export 'src/providers.dart';
 export 'src/routes/nav.dart';
 export 'src/routes/openers.dart';
 export 'src/routes/route.dart';
+export 'src/scope/pay_periods.dart';
 export 'src/scope/period.dart';
 export 'src/scope/scope.dart';
 export 'src/session/session.dart';
