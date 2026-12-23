@@ -2,6 +2,7 @@
 // `members-page.test.tsx`, `automations-page.test.tsx`).
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
+import 'package:design_system/design_system.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dashboard_api/mock.dart';
@@ -193,6 +194,8 @@ void main() {
     for (final (path, name) in [
       ('/rewards', 'overview'),
       ('/rewards/members', 'members'),
+      ('/rewards/programme', 'programme'),
+      ('/rewards/programme?tab=codes', 'codes'),
       ('/rewards/automations', 'automations'),
     ]) {
       testWidgets('$name looks, ${size.name} $lang', (tester) async {
@@ -201,6 +204,20 @@ void main() {
           path: path,
           size: size,
           locale: lang,
+        );
+        // A name the design system does not know draws nothing.
+        expect(
+          [
+            for (final i in tester.widgetList<MadarIcon>(
+              find.byType(MadarIcon),
+            ))
+              if (i.name != null &&
+                  !madarIconGlyphs.containsKey(i.name) &&
+                  !madarIconCatalog.containsKey(i.name))
+                i.name,
+          ],
+          isEmpty,
+          reason: 'icons named, but not drawn',
         );
         await h.shot('rewards/$name');
       });
