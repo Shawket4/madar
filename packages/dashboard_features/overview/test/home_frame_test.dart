@@ -338,6 +338,11 @@ void main() {
       );
       expect(bars, findsNWidgets(4));
       expect(rowsOf(tester, bars), 4);
+      // Every channel by its name, never the server's word for it.
+      expect(find.text('umbrella'), findsNothing);
+      expect(find.text('pickup'), findsNothing);
+      expect(find.text(h.t('delivery.umbrella')), findsOneWidget);
+      expect(find.text(h.t('delivery.pickup')), findsOneWidget);
       await resize(h, 700);
       expect(rowsOf(tester, bars), 2);
       await resize(h, 1440);

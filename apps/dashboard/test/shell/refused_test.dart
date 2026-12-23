@@ -3,7 +3,8 @@
 // "managed by Madar". And the settings list's Plan row, a Free shop's.
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart';
-import 'package:dashboard_core/shell.dart' show DashFooter;
+import 'package:dashboard_core/shell.dart'
+    show DashBranchPicker, DashFooter, DashPeriodPicker;
 import 'package:dashboard_core/testing.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -32,6 +33,9 @@ void main() {
       final h = await pumpShell(tester, persona: Persona.limited, path: path);
       expect(text(h.t('common.restrictedTitle')), findsOneWidget);
       expect(text(h.t(key)), findsOneWidget);
+      // It shows nothing by date or branch, so the top bar asks for neither.
+      expect(find.byType(DashPeriodPicker), findsNothing);
+      expect(find.byType(DashBranchPicker), findsNothing);
     });
   }
 

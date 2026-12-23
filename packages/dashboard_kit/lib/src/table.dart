@@ -1265,7 +1265,8 @@ class _DashDataTableState<T> extends State<DashDataTable<T>> {
             ],
           );
 
-    final face = Column(
+    final head = Column(
+      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (widget.cards!.picture case final picture?)
@@ -1283,7 +1284,7 @@ class _DashDataTableState<T> extends State<DashDataTable<T>> {
             Space.md,
             Space.sm + DashMetrics.hair,
             Space.md,
-            Space.sm + DashMetrics.hair,
+            DashMetrics.hair,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1307,6 +1308,31 @@ class _DashDataTableState<T> extends State<DashDataTable<T>> {
                           ),
               ),
               for (final col in facts) fact(col),
+            ],
+          ),
+        ),
+      ],
+    );
+    // A card as tall as its row's tallest keeps its price and its switch at
+    // the foot, level with its neighbours'.
+    final face = Column(
+      mainAxisSize: MainAxisSize.min,
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        head,
+        Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(
+            Space.md,
+            0,
+            Space.md,
+            Space.sm + DashMetrics.hair,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            spacing: DashMetrics.hair,
+            children: [
               if (ends.isNotEmpty)
                 Row(
                   spacing: Space.sm,
@@ -1562,6 +1588,8 @@ class _Cell<T> extends StatelessWidget {
     if (column.cell != null) {
       child = DefaultTextStyle.merge(
         style: style,
+        // A cell of two lines reads from the column's edge on both.
+        textAlign: align == DashAlign.end ? TextAlign.end : null,
         child: column.cell!(context, row),
       );
     } else {

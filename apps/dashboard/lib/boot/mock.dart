@@ -33,18 +33,10 @@ Future<ProviderContainer> bootMock({
   final prefs = await FilePreferences.open(
     File('${dir.path}${sep}madar_dashboard_mock_prefs.json'),
   );
-  final strings = await loadDashStrings(areas: dashboardAreas);
-
-  final db = MockDb.seeded();
-  final server = MockServer(clock: db.clock, latency: mockLatency);
-  registerCoreMocks(server, db);
-  for (final a in dashboardAreas) {
-    a.registerMocks?.call(server, db);
-  }
-  final session = MockSessionGateway(server, signedInAs: Persona.owner);
-
-  // Excel through the core when its library loads (it needs no backend);
-  // otherwise the recording gateway, which writes the spec as JSON.
+  // The core first: the seed's tills, days and rights are worked out by its
+  // rules, so nothing below may run before its library is loaded. Excel goes
+  // through it too (it needs no backend); if it will not start, the recording
+  // gateway writes the spec as JSON.
   ExportGateway exports;
   try {
     await MadarCore.start(
@@ -59,6 +51,16 @@ Future<ProviderContainer> bootMock({
   } on Object {
     exports = RecordingExportGateway();
   }
+
+  final strings = await loadDashStrings(areas: dashboardAreas);
+
+  final db = MockDb.seeded();
+  final server = MockServer(clock: db.clock, latency: mockLatency);
+  registerCoreMocks(server, db);
+  for (final a in dashboardAreas) {
+    a.registerMocks?.call(server, db);
+  }
+  final session = MockSessionGateway(server, signedInAs: Persona.owner);
 
   final container = ProviderContainer(
     observers: observers,

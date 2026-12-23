@@ -19,7 +19,8 @@ import 'package:dashboard_kit/dashboard_kit.dart'
         DashButtonSize,
         DashButtonVariant,
         DashErrorState,
-        DashType;
+        DashType,
+        DashPageScope;
 import 'package:design_system/design_system.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -82,29 +83,34 @@ class Restricted extends ConsumerWidget {
                 'This is managed by Madar. Get in touch if you need a change here.',
           ),
     );
-    return Semantics(
-      container: true,
-      child: Padding(
-        padding: const EdgeInsetsDirectional.all(Space.xl),
-        child: LayoutBuilder(
-          builder: (context, box) => Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: box.hasBoundedHeight
-                ? MainAxisSize.max
-                : MainAxisSize.min,
-            children: [
-              Semantics(
-                header: true,
-                child: Text(
-                  title,
-                  style: MadarType.h2.copyWith(color: colors.textPrimary),
+    // Nothing here is by branch or by date: the top bar shows neither.
+    return DashPageScope(
+      branch: false,
+      dates: false,
+      child: Semantics(
+        container: true,
+        child: Padding(
+          padding: const EdgeInsetsDirectional.all(Space.xl),
+          child: LayoutBuilder(
+            builder: (context, box) => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: box.hasBoundedHeight
+                  ? MainAxisSize.max
+                  : MainAxisSize.min,
+              children: [
+                Semantics(
+                  header: true,
+                  child: Text(
+                    title,
+                    style: MadarType.h2.copyWith(color: colors.textPrimary),
+                  ),
                 ),
-              ),
-              const SizedBox(height: Space.lg),
-              // Fills the page when there is one; in a scroll view it sits
-              // under the title.
-              if (box.hasBoundedHeight) Expanded(child: state) else state,
-            ],
+                const SizedBox(height: Space.lg),
+                // Fills the page when there is one; in a scroll view it sits
+                // under the title.
+                if (box.hasBoundedHeight) Expanded(child: state) else state,
+              ],
+            ),
           ),
         ),
       ),
@@ -172,18 +178,22 @@ class ModuleOff extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(tProvider);
-    return Padding(
-      padding: const EdgeInsetsDirectional.all(Space.xl),
-      child: EmptyState(
-        icon: 'layers',
-        title: t('dawam.moduleOffTitle'),
-        message: t(switch (module) {
-          OrgModule.dawam => 'dawam.moduleDawamOff',
-          OrgModule.factory => 'org.moduleFactoryOff',
-          OrgModule.payables => 'org.modulePayablesOff',
-          OrgModule.accounting => 'org.moduleAccountingOff',
-          _ => 'dawam.modulePosOff',
-        }),
+    return DashPageScope(
+      branch: false,
+      dates: false,
+      child: Padding(
+        padding: const EdgeInsetsDirectional.all(Space.xl),
+        child: EmptyState(
+          icon: 'layers',
+          title: t('dawam.moduleOffTitle'),
+          message: t(switch (module) {
+            OrgModule.dawam => 'dawam.moduleDawamOff',
+            OrgModule.factory => 'org.moduleFactoryOff',
+            OrgModule.payables => 'org.modulePayablesOff',
+            OrgModule.accounting => 'org.moduleAccountingOff',
+            _ => 'dawam.modulePosOff',
+          }),
+        ),
       ),
     );
   }

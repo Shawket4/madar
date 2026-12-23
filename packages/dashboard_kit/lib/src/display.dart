@@ -456,7 +456,7 @@ class DashSectionHeader extends StatelessWidget {
                       Flexible(
                         child: DashDataText(
                           title,
-                          maxLines: 1,
+                          maxLines: 2,
                           style: DashType.sectionTitle.copyWith(
                             color: c.textPrimary,
                           ),

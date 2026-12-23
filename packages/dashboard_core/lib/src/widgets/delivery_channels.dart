@@ -14,11 +14,13 @@ import 'package:design_system/design_system.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// The two channels the card names; any other shows its raw code under a
-/// store glyph (`CHANNEL_META`).
+/// The channels the card names (the web's `CHANNEL_META`); one from a newer
+/// server shows its raw code under a store glyph.
 const Map<String, (String, String)> _channelMeta = {
   'in_mall': ('delivery.inMall', 'store'),
   'outside': ('delivery.outside', 'bike'),
+  'umbrella': ('delivery.umbrella', 'umbrella'),
+  'pickup': ('delivery.pickup', 'shopping-bag'),
 };
 
 /// Four totals, then one card per channel.

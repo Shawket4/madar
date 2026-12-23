@@ -436,8 +436,8 @@ class DashStatCard extends StatelessWidget {
         if (trend == null && hint == null && reserveFooter)
           const SizedBox(height: footerHeight),
         if (trend != null || hint != null)
-          SizedBox(
-            height: footerHeight,
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: footerHeight),
             child: Row(
               spacing: Space.sm,
               children: [
@@ -474,7 +474,7 @@ class DashStatCard extends StatelessWidget {
                   Expanded(
                     child: MadarClippedText(
                       hint!,
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: DashType.small.copyWith(color: c.textSecondary),
                     ),

@@ -57,6 +57,10 @@ class OnHand extends ConsumerWidget {
     );
     if (!below || !pill) return text;
     return Wrap(
+      // Under each other, both sit at the edge the column reads from.
+      alignment: DefaultTextStyle.of(context).textAlign == TextAlign.end
+          ? WrapAlignment.end
+          : WrapAlignment.start,
       spacing: Space.xs + DashMetrics.hair,
       runSpacing: Space.xs,
       crossAxisAlignment: WrapCrossAlignment.center,
