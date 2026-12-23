@@ -13,12 +13,23 @@ import 'package:flutter_test/flutter_test.dart';
 const DashArea testArea = DashArea(
   key: 'accounting',
   routes: accountingRoutes,
-  registerMocks: registerAccountingMocks,
+  registerMocks: _registerMocks,
   i18nSupplements: [
     'packages/dashboard_accounting/assets/i18n/en.json',
     'packages/dashboard_accounting/assets/i18n/ar.json',
   ],
 );
+
+/// The entry dialog also asks for suppliers, which the inventory area answers
+/// in the app.
+void _registerMocks(MockServer server, MockDb db) {
+  registerAccountingMocks(server, db);
+  server.on(
+    'GET',
+    '/purchasing/orgs/{org_id}/suppliers',
+    (_) => MockResponse.ok(const <Object?>[]),
+  );
+}
 
 Future<DashHarness> pumpAccounting(
   WidgetTester tester, {
@@ -48,7 +59,7 @@ Future<DashHarness> pumpAccounting(
   final db = MockDb.seeded();
   final server = MockServer(persona: persona, clock: db.clock);
   registerCoreMocks(server, db);
-  registerAccountingMocks(server, db);
+  _registerMocks(server, db);
   return (server: server, db: db);
 }
 

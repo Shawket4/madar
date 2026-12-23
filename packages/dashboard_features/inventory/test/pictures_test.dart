@@ -6,10 +6,11 @@ import 'dart:convert';
 import 'package:dashboard_core/dashboard_core.dart' show ScopePrefKeys;
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/testing.dart';
-import 'package:dashboard_inventory/dashboard_inventory.dart';
 import 'package:dashboard_inventory/src/area_seed.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'payables/payables_mock.dart';
 
 final String _ingredient =
     '/inventory/ingredients/${InvIds.ingredient('full-cream')}';
@@ -40,7 +41,11 @@ final List<(String, String, String?, String?)> _pages = [
   ('supplier', _supplier, null, null),
   ('bills', '/inventory/payables', null, null),
   ('payments', '/inventory/payables?tab=payments', null, null),
+  ('due', '/inventory/payables?tab=payments&view=schedule', null, null),
   ('balances', '/inventory/payables?tab=balances', null, null),
+  ('aging', '/inventory/payables?tab=balances&view=aging', null, null),
+  ('bill-new', '/inventory/payables', null, 'payables-new-bill'),
+  ('statement', '$_supplier?tab=statement', null, null),
   ('counts', '/inventory/counts', SeedIds.zamalek, null),
   ('count', '/inventory/counts', SeedIds.newCairo, null),
   ('waste', '/inventory/waste', SeedIds.zamalek, null),
@@ -59,7 +64,7 @@ void main() {
         testWidgets(name, (tester) async {
           final h = await DashHarness.pump(
             tester,
-            areas: const [inventoryArea],
+            areas: [payablesArea],
             path: path,
             size: size,
             locale: locale,

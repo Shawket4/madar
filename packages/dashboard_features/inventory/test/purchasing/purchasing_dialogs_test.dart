@@ -20,8 +20,6 @@ import '../dialog_buttons.dart';
 final String _po1042 = PurIds.po('po-1042'); // Zamalek, ordered, 2 lines
 final String _po1041 = PurIds.po('po-1041'); // Maadi, partially received
 final String _po1040 = PurIds.po('po-1040'); // New Cairo, draft
-final String _po1039 = PurIds.po('po-1039'); // Zamalek, received + a return
-final String _po1038 = PurIds.po('po-1038'); // Heliopolis, cancelled
 
 Finder get _options => find.byType(DashOptionList<String>);
 
@@ -126,7 +124,15 @@ void main() {
         'Total EGP 0.00, Place order off', (tester) async {
       await openNewPo(tester);
       expect(inPo(find.text('New purchase order')), findsOneWidget);
-      expect(inPo(find.text('Purchase orders')), findsOneWidget);
+      expect(
+        inPo(
+          find.text(
+            'A draft can still be changed. Placing it means the supplier has '
+            'it.',
+          ),
+        ),
+        findsOneWidget,
+      );
       expect(inPo(find.text('Select a supplier')), findsOneWidget);
       expect(inPo(find.text('Expected')), findsNWidgets(2)); // label + hint
       expect(inputText(tester, 'po-reference'), '');
@@ -171,8 +177,8 @@ void main() {
     });
 
     testWidgets('INV-PUR-040 / INV-PUR-029 / INV-PUR-031 / INV-PUR-066 Place '
-        'order sends the lines, the supplier, the reference trimmed; a DRAFT '
-        'is created, "New purchase order", closed, listed', (tester) async {
+        'order sends the lines, the supplier, the reference trimmed; it is '
+        'made and placed in one act, closed, listed', (tester) async {
       final s = purchasingServer();
       final h = await openNewPo(tester, server: s.server, db: s.db);
       await choose(h, 'po-supplier', 'Delta Dairy');
@@ -210,17 +216,13 @@ void main() {
           },
         ],
       });
-      await h.expectToast('New purchase order');
+      await h.expectToast('Order placed');
       expect(poDialog, findsNothing);
       final created = s.db[InvTables.purchaseOrders].firstWhere(
         (po) => po['reference'] == 'PO-2001',
       )!;
-      expect(created['status'], 'draft');
+      expect(created['status'], 'ordered');
       expect(inOrders(find.text('PO-2001')), findsOneWidget);
-      expect(
-        inOrders(find.widgetWithText(DashStatusPill, 'Open')),
-        findsOneWidget,
-      );
     });
 
     // FDASH-W2-3 (the web's WEB-18): a line with an ingredient and a
@@ -567,7 +569,7 @@ void main() {
       expect(_placeOrder(tester).loading, isTrue);
       gate.release();
       await h.settle();
-      await h.expectToast('New purchase order');
+      await h.expectToast('Order placed');
       expect(poDialog, findsNothing);
     });
 
@@ -656,7 +658,7 @@ void main() {
         );
       }
       await h.tap(inPo(find.text('Cancel')));
-      await openTab(h, 'Purchase orders');
+      await openTab(h, 'Orders');
       await h.tap(byKey('purchasing-new-order'));
       expect(inPo(find.text('Select a supplier')), findsOneWidget);
       expect(byKey('po-line-ingredient-1'), findsNothing);
@@ -782,7 +784,7 @@ void main() {
       final full = PurIds.line('po-1041', 0);
       final cream = PurIds.line('po-1041', 1);
       expect(inReceive(find.text('Full Cream Milk')), findsOneWidget);
-      expect(inReceive(textHas('60 l')), findsOneWidget);
+      expect(inReceive(textHas('60 L')), findsOneWidget);
       expect(inReceive(textHas('36')), findsWidgets);
       expect(inReceive(textHas('24')), findsWidgets);
       // 24 L left on the milk; nothing on the cream.
@@ -808,7 +810,7 @@ void main() {
     testWidgets('INV-PUR-045 a line with nothing left is locked', (
       tester,
     ) async {
-      final h = await openReceive(tester, _po1041);
+      await openReceive(tester, _po1041);
       final cream = PurIds.line('po-1041', 1);
       final full = PurIds.line('po-1041', 0);
       expect(
@@ -827,7 +829,7 @@ void main() {
 
     testWidgets('INV-PUR-046 / INV-PUR-066 Receive sends the lines with a '
         'quantity, a typed total in piastres or null for pro rata; '
-        '"Receive", closed, the stock moved', (tester) async {
+        'closed, the stock moved', (tester) async {
       final s = purchasingServer();
       final h = await openReceive(tester, _po1042, server: s.server, db: s.db);
       final beans = PurIds.line('po-1042', 0);
@@ -850,14 +852,14 @@ void main() {
           },
         ],
       });
-      await h.expectToast('Receive');
+      await h.expectToast('Received into stock');
       expect(receiveDialog, findsNothing);
       expect(
         s.db[InvTables.purchaseOrders].find(_po1042)!['status'],
         'partially_received',
       );
       expect(
-        tester.widget<DashButton>(inPage(byKey('po-receive-$_po1042'))).label,
+        tester.widget<DashButton>(inPage(byKey('po-next-$_po1042'))).label,
         'Receive remaining',
       );
     });
@@ -882,7 +884,7 @@ void main() {
           'unit_cost': null,
         },
       ]);
-      await h.expectToast('Receive');
+      await h.expectToast('Received into stock');
     });
 
     testWidgets('INV-PUR-046 (divergence) with nothing to receive the '
@@ -905,7 +907,7 @@ void main() {
       final h = await openReceive(tester, _po1040, server: s.server, db: s.db);
       await h.tap(dialogSave);
       expect(h.server.callsTo(PurT.receive).single.status, 200);
-      await h.expectToast('Receive');
+      await h.expectToast('Received into stock');
       expect(
         s.db[InvTables.purchaseOrders].find(_po1040)!['status'],
         'received',
@@ -956,12 +958,12 @@ void main() {
         server: s.server,
         db: s.db,
       );
-      await h.tap(inPage(byKey('po-receive-$_po1042')));
+      await h.tap(inPage(byKey('po-next-$_po1042')));
       await h.tap(dialogSave);
       expect(tester.widget<DashButton>(dialogSave).loading, isTrue);
       gate.release();
       await h.settle();
-      await h.expectToast('Receive');
+      await h.expectToast('Received into stock');
     });
 
     testWidgets('INV-PUR-050 Cancel and Esc close it without a request', (
@@ -970,7 +972,8 @@ void main() {
       final h = await openReceive(tester, _po1042);
       await h.tap(inReceive(find.text('Cancel')));
       expect(receiveDialog, findsNothing);
-      await orderMenu(h, _po1042, 'View order');
+      await h.tap(byKey('po-page-receive'));
+      expect(receiveDialog, findsOneWidget);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await h.settle();
       expect(receiveDialog, findsNothing);
@@ -983,7 +986,7 @@ void main() {
       final s = purchasingServer();
       final gate = s.server.hold('GET', PurT.order);
       final h = await pumpPurchasing(tester, server: s.server, db: s.db);
-      await orderMenu(h, _po1042, 'View order');
+      await h.tap(inPage(byKey('po-next-$_po1042')));
       expect(inReceive(find.byType(DashSkeleton)), findsWidgets);
       expect(tester.widget<DashButton>(dialogSave).onPressed, isNull);
       gate.release();
@@ -993,7 +996,7 @@ void main() {
 
       final boom = MockResponse.error(500, 'Orders are resting');
       s.server.fail('GET', PurT.order, boom, times: null);
-      await orderMenu(h, _po1041, 'View order');
+      await h.tap(inPage(byKey('po-next-$_po1041')));
       expect(inReceive(find.text(h.refusalWords(boom))), findsOneWidget);
       s.server.clearFailures();
       await h.tap(inReceive(find.text('Retry')));

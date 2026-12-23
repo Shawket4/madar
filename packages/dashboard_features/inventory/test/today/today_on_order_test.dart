@@ -33,8 +33,8 @@ Map<String, Object?> _row(
 
 void main() {
   group('low stock with orders on the way (Release D 4.9)', () {
-    testWidgets('an On order column; Create PO prefills the netted '
-        'suggestion and skips a covered row', (tester) async {
+    testWidgets('an On order column, with what is on the way under it; '
+        'no order is made from here', (tester) async {
       final s = todayServer();
       s.server.on(
         'GET',
@@ -53,30 +53,9 @@ void main() {
       expect(find.text('ON ORDER'), findsWidgets);
       expect(find.textContaining('40', findRichText: true), findsWidgets);
 
-      // 12.4 netted, rounded up to 13.
-      await h.tap(
-        byKey(
-          'today-create-po-${SeedIds.zamalek}-'
-          '${InvIds.ingredient('sugar')}',
-        ),
-      );
-      var dialog = tester.widget<PurchaseOrderDialog>(
-        find.byType(PurchaseOrderDialog),
-      );
-      expect(dialog.prefill!.lines.single.quantity, 13);
-      await h.tap(find.text('Cancel').hitTestable());
-
-      // Covered: the suggestion is 0, so no line is prefilled.
-      await h.tap(
-        byKey(
-          'today-create-po-${SeedIds.zamalek}-'
-          '${InvIds.ingredient('hibiscus')}',
-        ),
-      );
-      dialog = tester.widget<PurchaseOrderDialog>(
-        find.byType(PurchaseOrderDialog),
-      );
-      expect(dialog.prefill!.lines, isEmpty);
+      expect(textHas('On the way: 5'), findsOneWidget);
+      expect(find.byType(PurchaseOrderDialog), findsNothing);
+      expect(byKey('today-reorder'), findsOneWidget);
     });
   });
 }

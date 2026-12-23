@@ -140,7 +140,7 @@ void main() {
       expect(inPage(find.text('Nothing to order')), findsOneWidget);
       expect(inPage(find.text('PO-221 · Delta Mills')), findsOneWidget);
       expect(inPage(find.text('12 kg in drafts')), findsOneWidget);
-      for (final head in ['MINIMUM', 'ON ORDER', 'ON THE WAY']) {
+      for (final head in ['REORDER POINT', 'ON ORDER', 'ON THE WAY']) {
         expect(inPage(find.text(head)), findsOneWidget, reason: head);
       }
     });
@@ -179,8 +179,8 @@ void main() {
       expect(byKey('po-line-qty-1'), findsNothing);
     });
 
-    testWidgets('works under All branches: the nil UUID, a Place column, '
-        'each group at its own place', (tester) async {
+    testWidgets('works under All branches: the nil UUID, each group '
+        'named by its place and ordered for it', (tester) async {
       final s = _serverWith([
         ..._zamalekGroups,
         _group(SeedIds.maadi, 'Maadi', [
@@ -193,7 +193,7 @@ void main() {
         h.server.callsTo(PurT.reorder).single.path,
         '/purchasing/branches/$allBranchesId/reorder-suggestions',
       );
-      expect(inPage(find.text('PLACE')), findsWidgets);
+      expect(inPage(textHas('Maadi · ')), findsOneWidget);
       await h.tap(byKey('reorder-create-1'));
       final dialog = tester.widget<PurchaseOrderDialog>(poDialog);
       expect(dialog.prefill!.branchId, SeedIds.maadi);

@@ -1,5 +1,5 @@
 // The web's `prefetchRoute('/inventory/purchasing')`: pointing at the
-// sidebar's Purchasing row warms the org's suppliers and catalog and the
+// sidebar's Purchasing row warms the org's suppliers and the
 // page's first orders read, so opening the page asks for none of them again.
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart' show allBranchesId;
@@ -43,7 +43,7 @@ Future<void> _hoverAndOpen(
 
 void main() {
   testWidgets('INV-PUR-003 (prefetch) with a branch: hovering Purchasing '
-      'warms suppliers, catalog and the branch\'s orders; opening it '
+      'warms the suppliers and the branch\'s orders; opening it '
       'refetches nothing', (tester) async {
     final h = await pumpPurchasing(
       tester,
@@ -51,17 +51,16 @@ void main() {
     );
     int n(String r) => h.server.callsTo(r, method: 'GET').length;
     expect(n(PurT.orders), 0);
-    final catalog = n(PurT.catalog);
     await _hoverAndOpen(tester, h, () {
       expect(n(PurT.suppliers), 1, reason: 'suppliers warmed on hover');
-      expect(n(PurT.catalog), catalog + (catalog == 0 ? 1 : 0));
       final orders = h.server.callsTo(PurT.orders).single;
       expect(orders.path, '/purchasing/branches/${SeedIds.zamalek}/orders');
       expect(orders.query.containsKey('status'), isFalse);
     });
     expect(n(PurT.suppliers), 1, reason: 'served from the cache');
     expect(n(PurT.orders), 1, reason: 'served from the cache');
-    expect(n(PurT.catalog), catalog == 0 ? 1 : catalog);
+    // Only a form needs the catalog.
+    expect(n(PurT.catalog), 0);
     expect(inOrders(find.text('PO-1042')), findsOneWidget);
   });
 

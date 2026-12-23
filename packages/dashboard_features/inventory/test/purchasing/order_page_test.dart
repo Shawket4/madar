@@ -6,6 +6,7 @@ import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../dialog_buttons.dart';
 import 'support.dart';
 
 final String _draft = PurIds.po('po-1040');
@@ -92,7 +93,7 @@ void main() {
   ) async {
     final h = await pumpPurchasing(tester, path: orderAt(mockUuid('no-order')));
     expect(inOrder(find.byType(DashErrorState)), findsOneWidget);
-    await h.tap(inOrder(find.text('Purchasing')).first);
+    await h.tap(backTo('Purchasing'));
     expect(h.location.path, purchasingPath);
   });
 

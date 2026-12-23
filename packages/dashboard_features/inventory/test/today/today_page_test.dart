@@ -30,7 +30,7 @@ DashDataTable<LowStockRow> lowTable(WidgetTester tester) =>
 
 void main() {
   group('header and reads', () {
-    testWidgets('INV-TOD-001 title and subtitle, no header actions', (
+    testWidgets('INV-TOD-001 title and subtitle; Export is the one header act', (
       tester,
     ) async {
       final h = await pumpToday(tester);
@@ -40,7 +40,10 @@ void main() {
         find.text('Your morning briefing: alerts, deliveries and counts due'),
         findsOneWidget,
       );
-      expect(inside<DashPageHeader>(find.byType(DashButton)), findsNothing);
+      final act = tester.widget<DashButton>(
+        inside<DashPageHeader>(find.byType(DashButton)),
+      );
+      expect(act.label, 'Export');
       expect(h.location.path, todayPath);
     });
 
@@ -92,8 +95,9 @@ void main() {
       expect(orders.query, {
         'expected_before': [endOfToday],
       });
-      expect(h.server.callsTo(suppliersRoute), isNotEmpty);
-      expect(h.server.callsTo(catalogRoute), isNotEmpty);
+      // An order is made on Reorder: Today reads no suppliers, no catalog.
+      expect(h.server.callsTo(suppliersRoute), isEmpty);
+      expect(h.server.callsTo(catalogRoute), isEmpty);
       expect(h.server.callsTo(orgValuation), isEmpty);
       expect(h.server.callsTo(orgLow), isEmpty);
     });
@@ -112,8 +116,9 @@ void main() {
         '/reports/orgs/$org/low-stock',
       );
       expect(h.server.callsTo(orgOrders), isNotEmpty);
-      expect(h.server.callsTo(suppliersRoute), isNotEmpty);
-      expect(h.server.callsTo(catalogRoute), isNotEmpty);
+      // An order is made on Reorder: Today reads no suppliers, no catalog.
+      expect(h.server.callsTo(suppliersRoute), isEmpty);
+      expect(h.server.callsTo(catalogRoute), isEmpty);
       for (final r in [
         branchValuation,
         branchLow,
@@ -332,13 +337,14 @@ void main() {
       expect(kpi(tester, 'Low stock').value, 5);
     });
 
-    testWidgets('INV-TOD-008 deliveries: every branch\'s, overdue included', (
+    testWidgets('INV-TOD-008 deliveries: what comes to the branch, overdue '
+        'included', (
       tester,
     ) async {
       await pumpToday(tester, branch: SeedIds.maadi);
-      // PO-1044 and PO-1042 (Zamalek) due today, PO-1041 (Maadi) overdue.
+      // PO-1041 is overdue; PO-1044 and PO-1042 come to Zamalek.
       final card = kpi(tester, 'Deliveries');
-      expect(card.value, 3);
+      expect(card.value, 1);
       expect(card.icon, 'truck');
       expect(card.hint, 'arriving today');
     });
@@ -505,7 +511,7 @@ void main() {
   });
 
   group('low stock', () {
-    testWidgets('INV-TOD-011 header: glyph, title, count, View all', (
+    testWidgets('INV-TOD-011 header: glyph, title, count, Reorder', (
       tester,
     ) async {
       final h = await pumpToday(tester, branch: SeedIds.zamalek);
@@ -517,21 +523,20 @@ void main() {
       );
       expect(header.icon, 'alert-triangle');
       expect(header.count, 5);
-      final viewAll = tester.widget<DashButton>(byKey('today-view-all'));
-      expect(viewAll.label, 'View all');
-      expect(viewAll.variant, DashButtonVariant.ghost);
-      expect(viewAll.trailingIcon, 'chevron-right');
-      await h.tap(byKey('today-view-all'));
-      expect(h.location.path, '/inventory/ingredients');
+      final reorder = tester.widget<DashButton>(byKey('today-reorder'));
+      expect(reorder.label, 'Reorder');
+      await h.tap(byKey('today-reorder'));
+      expect(h.location.path, '/inventory/purchasing');
+      expect(h.location.queryParameters['tab'], 'reorder');
     });
 
-    testWidgets('INV-TOD-011 the chevron points to the end in Arabic', (
+    testWidgets('INV-TOD-011 the arrow points forward in Arabic', (
       tester,
     ) async {
       await pumpToday(tester, branch: SeedIds.zamalek, locale: 'ar');
-      final viewAll = tester.widget<DashButton>(byKey('today-view-all'));
-      expect(viewAll.label, 'عرض الكل');
-      expect(viewAll.trailingIcon, 'chevron-left');
+      final reorder = tester.widget<DashButton>(byKey('today-reorder'));
+      expect(reorder.label, 'إعادة الطلب');
+      expect(reorder.trailingIcon, contains('left'));
     });
 
     testWidgets('INV-TOD-011 no count while loading or after a failure', (

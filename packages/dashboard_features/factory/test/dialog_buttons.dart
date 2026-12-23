@@ -1,15 +1,22 @@
-// The buttons at the foot of the open dialog, as the kit draws them: Cancel,
-// then the main one last.
+// The buttons at the foot of the open dialog, as the kit draws them.
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-Finder get _buttons => find.descendant(
-  of: find.byType(DashDialog).last,
-  matching: find.byType(DashButton),
-);
-
-/// Save, or what the dialog does ("Receive", "Void order").
-Finder get dialogSave => _buttons.last;
+/// Save, or what the dialog does ("Receive", "Void order"). A phone puts it
+/// on top, so it is found by what it is, not by its place.
+Finder get dialogSave => find
+    .descendant(
+      of: find.byType(DashDialog).last,
+      matching: find.byWidgetPredicate(
+        (w) =>
+            w is DashButton &&
+            const {
+              DashButtonVariant.primary,
+              DashButtonVariant.destructive,
+            }.contains(w.variant),
+      ),
+    )
+    .last;
 
 /// Cancel, or Close where nothing is saved.
 Finder get dialogCancel => find.descendant(

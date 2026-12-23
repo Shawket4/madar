@@ -52,7 +52,7 @@ void main() {
       expect(h.server.callsTo(catalogRoute), isEmpty);
       expect(h.server.callsTo(categoriesRoute), isEmpty);
       // The muted All-branches line is not there with a branch.
-      expect(textHas('Select a branch to start a count'), findsNothing);
+      expect(find.text('Which branch will you count?'), findsNothing);
     });
 
     testWidgets('INV-CNT-003 / INV-CNT-056 All branches: the hint, the '
@@ -60,13 +60,9 @@ void main() {
       tester,
     ) async {
       final h = await pumpCounts(tester);
+      expect(inPage(find.text('Which branch will you count?')), findsOneWidget);
       expect(
-        inPage(
-          find.text(
-            "Select a branch to start a count. The list below shows every "
-            "branch's counts.",
-          ),
-        ),
+        inPage(find.text("The list below shows every branch's counts.")),
         findsOneWidget,
       );
       expect(

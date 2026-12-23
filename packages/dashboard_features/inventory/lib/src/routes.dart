@@ -188,10 +188,9 @@ const List<DashRoute> inventoryRoutes = [
   ),
 ];
 
-/// The web's `prefetchRoute('/inventory/today')` (`TodayData.watch`): the
-/// branch's valuation, low stock, stock and waste, or the org roll-up; the
-/// suppliers, catalog and the orders due by the end of today either way;
-/// the branch's counts too.
+/// What Today reads (`TodayData.watch`): the branch's valuation, low stock,
+/// stock and waste, or the org roll-up; the orders due by the end of today
+/// either way; the branch's counts too.
 void _prefetchToday(DashPrefetcher warm, Scope s) {
   final orgId = s.orgId;
   final b = s.branchId;
@@ -206,8 +205,6 @@ void _prefetchToday(DashPrefetcher warm, Scope s) {
   }
   if (b != null) warm(stocktakesProvider(b));
   if (orgId != null) {
-    warm(inventorySuppliersProvider(orgId));
-    warm(inventoryCatalogProvider(orgId));
     // Keyed by the end of today in the shop's zone: the same key all day.
     final bounds = warm.read(todayBoundsProvider);
     warm(todayOrdersProvider((orgId: orgId, expectedBefore: bounds.endIso)));
@@ -227,7 +224,6 @@ void _prefetchPurchasing(DashPrefetcher warm, Scope s) {
   final orgId = s.orgId;
   if (orgId == null) return;
   warm(inventorySuppliersProvider(orgId));
-  warm(inventoryCatalogProvider(orgId));
   warm(purchaseOrdersProvider((branchId: s.scopeBranchId, status: null)));
 }
 

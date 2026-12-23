@@ -116,7 +116,7 @@ void main() {
       expect(h.server.callsTo(reportRoute).length, 2);
       // Today at Zamalek: 500 ml × 4.5 expired; the Latte's 3,326 + 1,980
       // spoiled; 4 × 900 damaged.
-      expect(summary(tester), [
+      expect(summary(h), [
         ('Spoiled', 'EGP 53.06'),
         ('Damaged', 'EGP 36.00'),
         ('Expired', 'EGP 22.50'),

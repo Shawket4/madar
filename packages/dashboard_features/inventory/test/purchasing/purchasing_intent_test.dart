@@ -41,7 +41,7 @@ void main() {
     await restMouse(h, tester.getCenter(exactText(ordersTable, 'PO-1042')));
     expect(orderReads(h, _po1042), 1, reason: 'warmed');
     await h.tap(exactText(ordersTable, 'PO-1042'));
-    expect(receiveDialog, findsOneWidget);
+    expect(orderPage, findsOneWidget);
     expect(orderReads(h, _po1042), 1, reason: 'opened from the cache');
   });
 
@@ -57,7 +57,7 @@ void main() {
       h.container.invalidate(purchaseOrderProvider(id));
       await h.settle();
       expect(orderReads(h, id), 1);
-      final receive = inPage(byKey('po-receive-$id'));
+      final receive = inPage(byKey('po-next-$id'));
       await mouse.moveTo(tester.getCenter(receive));
       await h.settle();
       expect(orderReads(h, id), 2, reason: 'the button warmed it');
@@ -85,7 +85,7 @@ void main() {
     await h.settle();
     expect(orderReads(h, _po1039), 2, reason: 'the menu item warmed it');
     await h.tap(item);
-    expect(receiveDialog, findsOneWidget);
+    expect(orderPage, findsOneWidget);
     expect(orderReads(h, _po1039), 2, reason: 'opened from the cache');
   });
 
@@ -125,7 +125,7 @@ void main() {
       '/purchasing/branches/${SeedIds.zamalek}/reorder-suggestions',
     );
     await h.tap(tab);
-    expect(inPage(find.text('Create draft PO')), findsWidgets);
+    expect(inPage(find.text('Order these')), findsWidgets);
     expect(h.server.callsTo(PurT.reorder, method: 'GET'), hasLength(1));
   });
 }

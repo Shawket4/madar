@@ -13,7 +13,6 @@ import 'package:dashboard_inventory/dashboard_inventory.dart';
 import 'package:dashboard_inventory/src/area_seed.dart';
 import 'package:dashboard_inventory/src/purchasing/price_line_dialog.dart';
 import 'package:dashboard_inventory/src/purchasing/return_dialog.dart';
-import 'package:dashboard_inventory/src/purchasing/returns_tab.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';

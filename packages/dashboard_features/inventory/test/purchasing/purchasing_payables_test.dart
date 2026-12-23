@@ -65,18 +65,13 @@ void main() {
   });
 
   group('approval', () {
-    testWidgets('the tabs and the Total column appear; an order waiting is '
+    testWidgets('Returns and the Total column appear; an order waiting is '
         'in "Waiting for you"; Approve places it', (tester) async {
       final s = _payablesServer();
       s.db[InvTables.purchaseOrders].update(_po1040, {'status': 'to_approve'});
       final h = await pumpPurchasing(tester, server: s.server, db: s.db);
-      for (final tab in ['Price lists', 'Returns']) {
-        expect(
-          find.descendant(of: tabStrip, matching: find.text(tab)),
-          findsOneWidget,
-          reason: tab,
-        );
-      }
+      // Returns is the orders' second list, Price lists the suppliers'.
+      expect(inPage(find.text('Returns')), findsOneWidget);
       expect(inOrders(find.text('ORDER TOTAL')), findsOneWidget);
       expect(byKey('po-waiting'), findsOneWidget);
       expect(find.text('Waiting for you'), findsOneWidget);
@@ -146,7 +141,7 @@ void main() {
       expect(find.textContaining('Price list'), findsWidgets);
 
       await h.enterText(byKey('po-line-total-0'), '480');
-      expect(find.text('Typed by hand'), findsOneWidget);
+      expect(byKey('po-line-price-hint-0'), findsNothing);
       await h.enterText(byKey('po-line-qty-0'), '12');
       expect(inputText(tester, 'po-line-total-0'), '480');
 
@@ -238,7 +233,7 @@ void main() {
         qty: '20',
       );
       expect(inputText(tester, 'po-line-total-0'), isNot('10000.00'));
-      expect(find.text('Typed by hand'), findsOneWidget);
+      expect(byKey('po-line-price-hint-0'), findsNothing);
       await h.flushTimers();
     });
   });
@@ -266,9 +261,9 @@ void main() {
     testWidgets('a delivery note is sent with the receipt', (tester) async {
       final s = _payablesServer();
       final h = await pumpPurchasing(tester, server: s.server, db: s.db);
-      await h.tap(inPage(byKey('po-receive-$_po1042')));
+      await h.tap(inPage(byKey('po-next-$_po1042')));
       expect(receiveDialog, findsOneWidget);
-      expect(byKey('receive-arrived-of'), findsOneWidget);
+      expect(byKey('receive-delivery-note'), findsOneWidget);
       await h.enterText(byKey('receive-delivery-note'), 'DN-77');
       await h.tap(dialogSave);
       final post = h.server.callsTo(PurT.receive, method: 'POST').single;

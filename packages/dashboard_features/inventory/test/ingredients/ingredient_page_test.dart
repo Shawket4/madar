@@ -3,7 +3,6 @@
 // the page's menu; driven through the real shell.
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart';
-import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_inventory/src/area_seed.dart';
 import 'package:dashboard_inventory/src/waste/waste_dialog.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
@@ -12,6 +11,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../caps_support.dart';
+import '../dialog_buttons.dart';
 import 'support.dart';
 
 /// The newest movements of [key] at [branchId], as the server orders them.
@@ -72,7 +72,7 @@ void main() {
   testWidgets('Back returns to the list', (tester) async {
     final h = await pumpIngredients(tester);
     await openIngredient(h, 'Oat Milk');
-    await h.tap(inRecord(find.text('Ingredients')).first);
+    await h.tap(backTo('Ingredients'));
     expect(record, findsNothing);
     expect(h.location.path, ingredientsPath);
   });

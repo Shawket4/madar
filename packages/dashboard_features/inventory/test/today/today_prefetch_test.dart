@@ -75,8 +75,6 @@ void main() {
         branchLow,
         stockRoute,
         wasteRoute,
-        suppliersRoute,
-        catalogRoute,
         orgOrders,
         stocktakesRoute,
       ],
@@ -91,7 +89,7 @@ void main() {
     await _hoverThenOpen(
       tester,
       h,
-      warmed: [orgValuation, orgLow, suppliersRoute, catalogRoute, orgOrders],
+      warmed: [orgValuation, orgLow, orgOrders],
       pageOwn: const [],
     );
     for (final r in [branchValuation, branchLow, stockRoute, wasteRoute]) {

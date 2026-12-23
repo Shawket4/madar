@@ -81,7 +81,7 @@ void main() {
     expect(find.byType(TodayPage), findsOneWidget);
     expect(h.server.callsTo(orgLow), isNotEmpty);
     expect(kpi(tester, 'Low stock').value, 9);
-    expect(find.text('Create PO'), findsNWidgets(9));
+    expect(byKey('today-reorder'), findsOneWidget);
   });
 
   testWidgets('a branch the server refuses: the server\'s words', (
