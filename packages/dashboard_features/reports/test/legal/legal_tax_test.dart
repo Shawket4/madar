@@ -308,7 +308,8 @@ void main() {
     await h.tap(_export);
     await tester.tap(find.byKey(const ValueKey('export-download')));
     await tester.pump();
-    await tester.pump();
+    // The panel drops away; then the page's own button is the only one.
+    await tester.pump(const Duration(milliseconds: 300));
     final button = tester.widget<DashButton>(
       find.descendant(of: _export, matching: find.byType(DashButton)),
     );
