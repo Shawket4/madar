@@ -33,17 +33,18 @@ void main() {
       ): 'formats calendar days, not instants',
       // A weekday's name from a fixed civil date (7 Jan 2024 is a Sunday).
       (
-        'packages/dashboard_features/sell/lib/src/bookings/booking_settings_dialog.dart',
-        r'\bDateFormat\(',
-      ): 'a weekday name',
-      (
         'packages/dashboard_features/setup/lib/src/booking_settings/booking_settings_data.dart',
         r'\bDateFormat\(',
       ): 'a weekday name',
       (
-        'packages/dashboard_features/team/lib/src/shifts/shift_inputs.dart',
+        'packages/dashboard_features/team/lib/src/schedule/shift_inputs.dart',
         r'\bDateFormat\(',
       ): 'a weekday name',
+      // A month's name from its number, for the fiscal year's first month.
+      (
+        'packages/dashboard_features/setup/lib/src/accounting_settings/books_tab.dart',
+        r'\bDateFormat\(',
+      ): 'a month name',
     };
     final bad = <String>[];
     final used = <(String, String)>{};
