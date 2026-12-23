@@ -3,6 +3,7 @@
   "codes": {
     "BAD_SNAPSHOT_CURSOR": "the till's sync and replay; the till words it (madar-core)",
     "BATCH_TOO_LARGE": "the till's sync and replay; the till words it (madar-core)",
+    "DEVICE_RETIRED": "a removed till signing someone in",
     "EMPTY_BATCH": "the till's sync and replay; the till words it (madar-core)",
     "PAGING_REQUIRES_FULL": "the till's sync and replay; the till words it (madar-core)",
     "TYPES_REQUIRE_FULL": "the till's sync and replay; the till words it (madar-core)",
@@ -30,6 +31,7 @@
     "DIAG_QUOTA": "the till's diagnostics upload; nobody reads it",
     "DIAG_TOO_LARGE": "the till's diagnostics upload; nobody reads it",
     "ACTIVATION_CODE_INVALID": "a till redeeming an activation code",
+    "ACTIVATION_CODE_OTHER_APP": "a till or kitchen screen redeeming the other app's code",
     "ACTIVATION_CODE_USED": "a till redeeming an activation code",
     "PAYMENT_METHOD_UNAVAILABLE": "the till's order create (POST /orders)",
     "TILL_BOUND_TO_OTHER_DEVICE": "a till opening from a device bound to another",
