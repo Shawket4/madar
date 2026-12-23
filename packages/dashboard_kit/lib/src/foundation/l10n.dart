@@ -200,6 +200,24 @@ class DashKitStrings {
   String get selectRow => _('grid.selectRow');
   String selectedCount(int count) => _('grid.selectedCount', {'count': count});
 
+  // ── kit.* (the page kit) ─────────────────────────────────────────────
+  String actionsFor(String name) => _('common.actionsFor', {'name': name});
+  String get leaveTitle => _('kit.leaveTitle');
+  String get leaveBody => _('kit.leaveBody');
+  String get leave => _('kit.leave');
+  String get stay => _('kit.stay');
+  String get unsavedChanges => _('kit.saveBar');
+  String get discard => _('kit.discard');
+  String get branchesThatDiffer => _('kit.branchesThatDiffer');
+  String get noneDiffer => _('kit.noneDiffer');
+  String get addBranch => _('kit.addBranch');
+  String followBusiness(String branch) =>
+      _('kit.followBusiness', {'branch': branch});
+  String backTo(String page) => _('kit.backTo', {'page': page});
+  String get pickBranchSets => _('kit.pickBranch.sets');
+  String get pickBranchNone => _('kit.pickBranch.none');
+  String get pickBranchLoadError => _('kit.pickBranch.loadError');
+
   // ── menu.* ───────────────────────────────────────────────────────────
   String get costMissingFix => _('menu.costMissingFix');
 }
