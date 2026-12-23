@@ -56,12 +56,13 @@ class HomeRoute extends ConsumerWidget {
     if (mods.has(OrgModule.pos) && authz.can(Cap.ordersRead)) {
       return const HomePage();
     }
-    // The set-up checklist comes and goes: not a page to land on.
+    // The set-up checklist comes and goes, and another site is not a page to
+    // land on.
     final first = ref
         .watch(visibleNavProvider)
         .groups
         .expand((g) => g.entries)
-        .where((l) => l.to != '/' && !l.setup)
+        .where((l) => l.to != '/' && !l.setup && l.site == null)
         .firstOrNull;
     return _GoTo(first?.to ?? '/settings');
   }
@@ -114,6 +115,9 @@ class HomePage extends ConsumerWidget {
     // costs): a Free shop's home is its till, so neither is asked for.
     final features = ref.watch(planFeaturesProvider);
     bool has(String feature) => features?.contains(feature) ?? true;
+    final canSeeTills = ref.watch(
+      authzProvider.select((a) => a.can(Cap.tillRead)),
+    );
     final wide = MediaQuery.sizeOf(context).width >= DashBreakpoints.lg;
     final trend = HomeRevenueTrendCard(scope: scope);
     final payments = _WithHomeData(
@@ -146,7 +150,8 @@ class HomePage extends ConsumerWidget {
           // OVW-HOME-045: the web's `space-y-4`, 16 at every width.
           spacing: Space.lg,
           children: [
-            if (scope.branchId != null)
+            // Whoever may not see the tills is not told they failed to load.
+            if (scope.branchId != null && canSeeTills)
               HomeOpenTillsCard(branchId: scope.branchId!),
             if (wide)
               HomeEqualRow(
