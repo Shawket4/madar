@@ -141,7 +141,6 @@ void main() {
   testWidgets('the area supplements load (English)', (tester) async {
     final h = await pumpSetup(tester);
     expect(h.t('qr.copyLink'), 'Copy link');
-    expect(h.t('kitchen.routedTo'), 'Routed to');
     expect(h.t('legal.retention'), 'Data retention');
     expect(h.t('integrations.hintReadOnly'), startsWith('Partners with'));
   });
@@ -149,7 +148,6 @@ void main() {
   testWidgets('the area supplements load (Arabic)', (tester) async {
     final h = await pumpSetup(tester, locale: 'ar');
     expect(h.t('qr.copyLink'), 'نسخ الرابط');
-    expect(h.t('kitchen.routedTo'), 'يُوجَّه إلى');
     expect(h.t('legal.retention'), 'الاحتفاظ بالبيانات');
   });
 }

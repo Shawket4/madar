@@ -27,7 +27,6 @@ void main() {
           'links-socials',
           'links-visit',
           'links-preview-0',
-          'menu-display-section',
         ]) {
           await _scrollTo(h, byKey(key));
           await h.shot('default-$key');

@@ -16,6 +16,7 @@ import 'package:go_router/go_router.dart';
 import 'booking_settings/booking_settings_data.dart';
 import 'booking_settings/booking_settings_page.dart';
 import 'brand_appearance/appearance_page.dart';
+import 'brand_appearance/brand_data.dart' show orgBrandProvider;
 import 'brand_appearance/brand_page.dart';
 import 'accounting_settings/accounting_settings_data.dart'
     show prefetchAccountingSettings;
@@ -208,6 +209,8 @@ void _prefetchLinksQr(DashPrefetcher warm, Scope s) {
   if (settings && planHasFeature(features, 'branding')) {
     final page = linksPageProvider(orgId);
     warm(page);
+    // The shop's name in its other addresses.
+    warm(orgBrandProvider(orgId));
     warm(publicLinksProvider(orgId));
     warm
         .read(page.future)

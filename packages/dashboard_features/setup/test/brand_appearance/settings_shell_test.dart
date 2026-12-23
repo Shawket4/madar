@@ -1,6 +1,8 @@
 // The settings shell and the area-wide rules (SET-SHL-001 … 021), driven
 // through the app shell on the mock server. Panes other units own are only
 // opened here, never changed.
+import 'dart:math' as math;
+
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';
@@ -40,22 +42,14 @@ String? _active(WidgetTester tester) {
 const List<String> _ownerPanes = [
   'Appearance',
   'Brand',
-  'Delivery',
-  // Without a zone every outside address is out of range.
-  'Delivery zones',
   'Bookings',
-  'Loyalty',
   // One pane for the links page, the menu and every code (2026-11-06).
   'Links & QR codes',
-  'Combos and deals',
   'Payment methods',
-  'Staff drinks',
-  "Who's serving",
-  // Release C (kitchen auto-print) and Release D (till report after close).
-  'Printing',
-  'Tills',
-  'Stations',
-  'Order routing',
+  // Who's serving, chits, till reports, order tracking, float and old bills.
+  'Till rules',
+  'Stock and suppliers',
+  'Attendance and pay rules',
   'Integrations',
 ];
 
@@ -107,7 +101,7 @@ void main() {
           )
           .firstWhere((s) => s.axisDirection == AxisDirection.down);
       final state = tester.state<ScrollableState>(find.byWidget(scroll));
-      state.position.jumpTo(600);
+      state.position.jumpTo(math.min(600, state.position.maxScrollExtent));
       await h.settle();
       final viewTop = tester.getTopLeft(find.byWidget(scroll)).dy;
       final now = tester.getTopLeft(_rail()).dy;
@@ -127,9 +121,12 @@ void main() {
     });
 
     testWidgets('SET-SHL-004 SET-SHL-005 a Dawam-only org sees Appearance '
-        'alone, under its own group only', (tester) async {
+        'and Attendance only, each under its group', (tester) async {
       await pumpBrand(tester, path: appearancePath, persona: Persona.dawamOnly);
-      expect(_entries(tester), [('Appearance', true)]);
+      expect(_entries(tester), [
+        ('Appearance', true),
+        ('Attendance and pay rules', false),
+      ]);
       expect(_inRail(find.text('THIS APP')), findsOneWidget);
       expect(_inRail(find.text('WAYS TO SELL')), findsNothing);
       expect(_inRail(find.text('SYSTEM')), findsNothing);

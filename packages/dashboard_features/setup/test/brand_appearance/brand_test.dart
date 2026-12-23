@@ -46,10 +46,16 @@ void main() {
       tester,
     ) async {
       final m = setupMockServer();
-      m.server.fail('GET', orgRoute, MockResponse.error(500, 'boom'));
+      m.server.fail(
+        'GET',
+        orgRoute,
+        MockResponse.error(500, 'boom'),
+        times: null,
+      );
       final h = await pumpBrand(tester, backend: m);
       expect(byKey('brand-failed'), findsOneWidget);
       expect(byKey('brand-logo'), findsNothing);
+      m.server.clearFailures();
       await h.tap(inBrand(find.text('Retry')));
       expect(byKey('brand-logo'), findsOneWidget);
     });

@@ -241,7 +241,7 @@ void main() {
 
   testWidgets('SET-QR-034 the links page and menu "QR code" buttons open the '
       'same live code', (tester) async {
-    final h = await pumpQr(tester);
+    final h = await pumpQr(tester, tab: 'links');
     await h.tap(find.byKey(const ValueKey('links-qr')));
     expect(_inDialog(find.text(h.t('links.editor.qrTitle'))), findsOneWidget);
     await h.tap(_inDialog(find.byKey(_unbranded)));
@@ -256,6 +256,7 @@ void main() {
     await tester.tapAt(const Offset(8, 8));
     await h.settle();
 
+    await h.go('$qrPath?tab=menu');
     await h.tap(find.byKey(const ValueKey('menu-display-qr')));
     expect(
       _inDialog(find.text(h.t('menuDisplay.editor.qrTitle'))),

@@ -41,7 +41,7 @@ StockBackend stockBackend({Persona persona = Persona.owner}) {
     'transfer_markup_bp': 1000,
     'transfer_overdue_hours': 24,
     'transfer_location_markups': [
-      {
+      <String, Object?>{
         'branch_id': SeedIds.zamalek,
         'branch_name': 'Zamalek',
         'kind': 'branch',

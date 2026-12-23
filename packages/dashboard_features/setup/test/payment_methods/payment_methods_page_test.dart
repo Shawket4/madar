@@ -15,6 +15,7 @@ import 'package:design_system/design_system.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../links/support.dart' show freePlan;
 import '../support.dart';
 import 'pm_support.dart';
 
@@ -49,9 +50,7 @@ void main() {
 
     testWidgets("a Free shop sees neither Talabat's tenders nor partner "
         'sharing', (tester) async {
-      final m = setupMockServer();
-      m.db['orgs'].get(SeedIds.sabahOrg)['plan'] = 'free';
-      final h = await pumpPm(tester, backend: m);
+      final h = await pumpPm(tester, overrides: [freePlan]);
       expect(_names(tester), isNot(contains('talabat_online')));
       expect(inPage(find.text('Partners')), findsNothing);
       await h.tap(inPage(find.text('InstaPay')));

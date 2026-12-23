@@ -229,7 +229,7 @@ void main() {
     DashButton button(String label) =>
         tester.widget<DashButton>(_in(find.widgetWithText(DashButton, label)));
     expect(button('Cancel').onPressed, isNull);
-    expect(button('Issue credential').onPressed, isNull);
+    expect(button('Issue credential').loading, isTrue);
     gate.release();
     await h.settle();
     expect(_dialog, findsNothing);
