@@ -4,7 +4,7 @@ import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_sell/src/customers/customer_dialog.dart';
-import 'package:dashboard_sell/src/customers/customer_sheet.dart';
+import 'package:dashboard_sell/src/customers/customer_page.dart';
 import 'package:dashboard_sell/src/customers/merge_dialog.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -119,7 +119,7 @@ void main() {
       });
       await h.expectToast('Customer added', keep: true);
       expect(find.byType(CustomerDialog), findsNothing);
-      expect(find.byType(CustomerSheet), findsOneWidget);
+      expect(find.byType(CustomerPage), findsOneWidget);
       expect(sheetText('Mona Hafez'), findsOneWidget);
       expect(listCalls(h).length, greaterThan(reads));
       await h.flushTimers();
@@ -158,7 +158,7 @@ void main() {
       expect(listCalls(h).length, greaterThan(reads));
       expect(rowOf('Mona Hafez'), findsOneWidget);
       await h.expectToast('Customer added', keep: true);
-      expect(find.byType(CustomerSheet), findsOneWidget);
+      expect(find.byType(CustomerPage), findsOneWidget);
       expect(sheetText('Mona Hafez'), findsOneWidget);
       await h.flushTimers();
     });
@@ -325,7 +325,7 @@ void main() {
         '/customers/$nadaId/erase',
       );
       await h.expectToast('Customer erased', keep: true);
-      expect(find.byType(CustomerSheet), findsNothing);
+      expect(find.byType(CustomerPage), findsNothing);
       expect(listCalls(h).length, greaterThan(reads));
       expect(rowOf('Nada Kamal'), findsNothing);
       await h.flushTimers();
@@ -337,7 +337,7 @@ void main() {
       await h.tap(sheetText('Erase customer'));
       await h.tap(find.text('Cancel').last);
       expect(h.server.callsTo('/customers/{id}/erase'), isEmpty);
-      expect(find.byType(CustomerSheet), findsOneWidget);
+      expect(find.byType(CustomerPage), findsOneWidget);
     });
 
     testWidgets('SELL-CUS-033 a failure toasts and the sheet stays', (
@@ -353,7 +353,7 @@ void main() {
       await h.tap(sheetText('Erase customer'));
       await h.tap(dialogButton('Erase customer'));
       await h.expectToast(h.t('errors.unauthorized'));
-      expect(find.byType(CustomerSheet), findsOneWidget);
+      expect(find.byType(CustomerPage), findsOneWidget);
     });
   });
 

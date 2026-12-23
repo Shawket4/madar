@@ -5,7 +5,7 @@ import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/shell.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
-import 'package:dashboard_sell/src/customers/customer_sheet.dart';
+import 'package:dashboard_sell/src/customers/customer_page.dart';
 import 'package:dashboard_sell/src/orders/order_sheet.dart';
 import 'package:dashboard_sell/src/orders/orders_page.dart';
 import 'package:flutter/gestures.dart';
@@ -618,7 +618,7 @@ void main() {
     final h = await pumpOrders(tester);
     final reward = h.db!['orders'].find(OrderSeedIds.showcase('reward'))!;
     await h.tap(inTable(find.text(reward['customer_name']! as String)));
-    expect(find.byType(CustomerSheet), findsOneWidget);
+    expect(find.byType(CustomerPage), findsOneWidget);
     expect(
       h.server.callsTo('/customers/{id}').last.path,
       '/customers/${reward['customer_id']}',
@@ -636,7 +636,7 @@ void main() {
       final reward = s.db['orders'].find(OrderSeedIds.showcase('reward'))!;
       await h.tap(inTable(find.text(reward['customer_name']! as String)));
       // The tap reached the row: the order opens, no customer.
-      expect(find.byType(CustomerSheet), findsNothing);
+      expect(find.byType(CustomerPage), findsNothing);
       expect(find.byType(OrderSheet), findsOneWidget);
       expect(h.server.callsTo('/customers/{id}'), isEmpty);
     },

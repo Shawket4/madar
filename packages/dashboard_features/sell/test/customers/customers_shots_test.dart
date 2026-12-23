@@ -5,7 +5,7 @@
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
-import 'package:dashboard_sell/src/customers/customer_sheet.dart';
+import 'package:dashboard_sell/src/customers/customer_page.dart';
 import 'package:dashboard_sell/src/customers/customers_page.dart';
 import 'package:dashboard_sell/src/mock/customers_mock.dart';
 import 'package:flutter/widgets.dart';
@@ -32,7 +32,7 @@ Finder get _pageScroll => find.descendant(
 );
 
 Finder get _sheetScroll => find.descendant(
-  of: find.byType(CustomerSheet),
+  of: find.byType(CustomerPage),
   matching: find.byType(Scrollable),
 );
 

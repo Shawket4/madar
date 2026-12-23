@@ -4,7 +4,7 @@ import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_sell/src/customers/adjust_dialog.dart';
-import 'package:dashboard_sell/src/customers/customer_sheet.dart';
+import 'package:dashboard_sell/src/customers/customer_page.dart';
 import 'package:dashboard_sell/src/customers/google_object_dialog.dart';
 import 'package:dashboard_sell/src/customers/leave_dialog.dart';
 import 'package:flutter/services.dart';
@@ -267,7 +267,7 @@ void main() {
       );
       await h.expectToast('Removed from the loyalty programme', keep: true);
       expect(find.byType(LeaveProgrammeDialog), findsNothing);
-      expect(find.byType(CustomerSheet), findsOneWidget);
+      expect(find.byType(CustomerPage), findsOneWidget);
       expect(sheetText('Loyalty'), findsNothing);
       expect(sheetText('Member'), findsNothing);
       await h.flushTimers();
@@ -328,7 +328,7 @@ void main() {
       await h.tap(sheetText('Remove from loyalty programme'));
       await h.tap(button('Remove from programme'));
       await h.expectToast('Removed from the loyalty programme', keep: true);
-      expect(find.byType(CustomerSheet), findsNothing);
+      expect(find.byType(CustomerPage), findsNothing);
       await h.flushTimers();
     });
   });

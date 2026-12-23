@@ -6,7 +6,7 @@ import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_sell/src/area_seed.dart';
-import 'package:dashboard_sell/src/customers/customer_sheet.dart';
+import 'package:dashboard_sell/src/customers/customer_page.dart';
 import 'package:dashboard_sell/src/mock/customers_mock.dart';
 import 'package:dashboard_sell/src/orders/order_sheet.dart';
 import 'package:flutter/rendering.dart';
@@ -430,7 +430,7 @@ void main() {
       );
       await h.tap(sheetText('View order').first);
       expect(find.byType(OrderSheet), findsOneWidget);
-      expect(find.byType(CustomerSheet), findsOneWidget);
+      expect(find.byType(CustomerPage), findsOneWidget);
       expect(h.server.callsTo('/orders/{order_id}'), hasLength(1));
     });
 
@@ -628,7 +628,7 @@ void main() {
       );
       expect(link, findsWidgets);
       await h.tap(link.first);
-      expect(find.byType(CustomerSheet), findsNothing);
+      expect(find.byType(CustomerPage), findsNothing);
       expect(h.location.path, '/bookings');
       final day = inZone(when, fmt.timezone);
       final date =
@@ -750,7 +750,7 @@ void main() {
       );
       await h.tap(link.first);
       expect(find.byType(OrderSheet), findsOneWidget);
-      expect(find.byType(CustomerSheet), findsOneWidget);
+      expect(find.byType(CustomerPage), findsOneWidget);
       expect(
         h.server.callsTo('/orders/{order_id}').single.path,
         '/orders/${newest['id']}',
@@ -785,7 +785,7 @@ void main() {
           (w) => w is DashPressable && w.semanticLabel == refOf(o),
         ),
       );
-      final page = find.byType(CustomerSheet).first;
+      final page = find.byType(CustomerPage).first;
       await h.scrollUntilVisible(
         link(page, mine[0]),
         scrollable: find
@@ -806,8 +806,8 @@ void main() {
           ),
         ),
       );
-      expect(find.byType(CustomerSheet), findsNWidgets(2));
-      final member = find.byType(CustomerSheet).last;
+      expect(find.byType(CustomerPage), findsNWidgets(2));
+      final member = find.byType(CustomerPage).last;
       await h.scrollUntilVisible(
         link(member, mine[1]),
         scrollable: find
@@ -822,7 +822,7 @@ void main() {
         mine[1]['id'],
       );
       // The page's own customer sheet is still there under it.
-      expect(find.byType(CustomerSheet), findsOneWidget);
+      expect(find.byType(CustomerPage), findsOneWidget);
     });
 
     testWidgets('SELL-CUS-053 none: only "No orders yet", no heading', (
@@ -906,7 +906,7 @@ void main() {
         scrollable: inSheet(find.byType(Scrollable)).first,
       );
       await h.tap(view);
-      expect(find.byType(CustomerSheet), findsNothing);
+      expect(find.byType(CustomerPage), findsNothing);
       expect(find.byType(OrderSheet), findsOneWidget);
     });
   });

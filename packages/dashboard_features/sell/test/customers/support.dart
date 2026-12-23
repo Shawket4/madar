@@ -11,7 +11,7 @@ import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_sell/src/area_seed.dart';
 import 'package:dashboard_sell/src/mock/customers_mock.dart';
-import 'package:dashboard_sell/src/customers/customer_sheet.dart';
+import 'package:dashboard_sell/src/customers/customer_page.dart';
 import 'package:dashboard_sell/src/customers/customers_page.dart';
 import 'package:dashboard_sell/src/orders/order_sheet.dart';
 import 'package:flutter/widgets.dart';
@@ -138,7 +138,7 @@ Finder inPage(Finder f) =>
 
 /// [f] inside the open customer sheet.
 Finder inSheet(Finder f) =>
-    find.descendant(of: find.byType(CustomerSheet), matching: f);
+    find.descendant(of: find.byType(CustomerPage), matching: f);
 
 /// [f] inside the top-most dialog / surface (the last [DashSurface]).
 Finder inDialog(Finder f) =>

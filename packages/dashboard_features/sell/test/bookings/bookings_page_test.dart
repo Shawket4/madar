@@ -7,7 +7,7 @@ import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_sell/src/area_seed.dart';
 import 'package:dashboard_sell/src/bookings/booking_dialog.dart';
 import 'package:dashboard_sell/src/bookings/bookings_timeline.dart';
-import 'package:dashboard_sell/src/customers/customer_sheet.dart';
+import 'package:dashboard_sell/src/customers/customer_page.dart';
 import 'package:dashboard_sell/src/customers/people_widgets.dart' show LinkText;
 import 'package:dashboard_sell/src/orders/order_sheet.dart';
 import 'package:flutter/services.dart';
@@ -637,7 +637,7 @@ void main() {
   ) async {
     final h = await pumpBookings(tester);
     await h.tap(pageText(_nada));
-    expect(find.byType(CustomerSheet), findsOneWidget);
+    expect(find.byType(CustomerPage), findsOneWidget);
     expect(
       h.server.callsTo('/customers/{id}').single.path,
       '/customers/${MockSeed.instance.customers[0].id}',
@@ -648,12 +648,12 @@ void main() {
     await h.tap(
       find
           .descendant(
-            of: find.byType(CustomerSheet),
+            of: find.byType(CustomerPage),
             matching: find.byType(LinkText),
           )
           .last,
     );
-    expect(find.byType(CustomerSheet), findsNothing);
+    expect(find.byType(CustomerPage), findsNothing);
     final sheet = tester.widget<OrderSheet>(find.byType(OrderSheet));
     expect(sheet.onVoid, isNull);
   });

@@ -6,7 +6,7 @@ import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_sell/dashboard_sell.dart';
 import 'package:dashboard_sell/src/mock/order_flow_mock.dart';
 import 'package:dashboard_sell/src/mock/orders_mock.dart' show OrderSeedIds;
-import 'package:dashboard_sell/src/order_flow/order_flow_page.dart';
+import 'package:dashboard_sell/src/order_flow/orders_in_progress.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -61,7 +61,7 @@ Future<DashHarness> _pump(
 );
 
 Finder _inPage(Finder f) =>
-    find.descendant(of: find.byType(OrderFlowPage), matching: f);
+    find.descendant(of: find.byType(OrdersInProgress), matching: f);
 
 void main() {
   testWidgets('off at the branch: it says so, and how to turn it on', (

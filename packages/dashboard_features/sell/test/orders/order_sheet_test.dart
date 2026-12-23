@@ -4,7 +4,7 @@ import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart'
     show DashSummaryLine, dashFigure;
-import 'package:dashboard_sell/src/customers/customer_sheet.dart';
+import 'package:dashboard_sell/src/customers/customer_page.dart';
 import 'package:dashboard_sell/src/orders/order_sheet.dart';
 import 'package:dashboard_sell/src/orders/orders_page.dart';
 import 'package:dashboard_sell/src/shared/phone.dart';
@@ -23,7 +23,7 @@ String _today(MockDb db) => MockClock.cairoDate(db.clock.now);
 
 /// One of the customer's orders in the customer sheet (by its ref).
 Finder customerOrder(MockDb db, String orderId) => find.descendant(
-  of: find.byType(CustomerSheet),
+  of: find.byType(CustomerPage),
   matching: find.text(db['orders'].find(orderId)!['order_ref']! as String),
 );
 
@@ -237,14 +237,14 @@ void main() {
     final member = h.db!['orders'].find(id)!;
     expect(inSheet(find.text('Loyalty member')), findsOneWidget);
     await h.tap(find.byKey(const ValueKey('order-sheet-member')));
-    expect(find.byType(CustomerSheet), findsOneWidget);
+    expect(find.byType(CustomerPage), findsOneWidget);
     expect(
       h.server.callsTo('/customers/{id}').last.path,
       '/customers/${member['customer_id']}',
     );
     // This same order: only the member sheet closes.
     await h.tap(customerOrder(h.db!, id));
-    expect(find.byType(CustomerSheet), findsNothing);
+    expect(find.byType(CustomerPage), findsNothing);
     expect(find.byType(OrderSheet), findsOneWidget);
     expect(h.location.queryParameters['order'], id);
     // Another of their orders: the sheet follows it.
@@ -263,7 +263,7 @@ void main() {
               : b,
         );
     await h.tap(customerOrder(h.db!, other['id']! as String));
-    expect(find.byType(CustomerSheet), findsNothing);
+    expect(find.byType(CustomerPage), findsNothing);
     expect(h.location.queryParameters['order'], other['id']);
     expect(find.byType(OrderSheet), findsOneWidget);
     expect(inSheet(find.text(other['order_ref']! as String)), findsOneWidget);
@@ -308,7 +308,7 @@ void main() {
     expect(find.byKey(const ValueKey('order-sheet-member')), findsNothing);
     expect(inSheet(find.text('Loyalty member')), findsOneWidget);
     await h.tap(inSheet(find.text(name)).first);
-    expect(find.byType(CustomerSheet), findsNothing);
+    expect(find.byType(CustomerPage), findsNothing);
     expect(h.server.callsTo('/customers/{id}'), isEmpty);
   });
 
@@ -973,9 +973,9 @@ void main() {
     final h = await pumpOrders(tester);
     final reward = h.db!['orders'].find(OrderSeedIds.showcase('reward'))!;
     await h.tap(inTable(find.text(reward['customer_name']! as String)));
-    expect(find.byType(CustomerSheet), findsOneWidget);
+    expect(find.byType(CustomerPage), findsOneWidget);
     await h.tap(customerOrder(h.db!, OrderSeedIds.showcase('reward')));
-    expect(find.byType(CustomerSheet), findsNothing);
+    expect(find.byType(CustomerPage), findsNothing);
     expect(find.byType(OrderSheet), findsOneWidget);
     expect(
       h.location.queryParameters['order'],

@@ -4,7 +4,7 @@ import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/shell.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
-import 'package:dashboard_sell/src/customers/customer_sheet.dart';
+import 'package:dashboard_sell/src/customers/customer_page.dart';
 import 'package:dashboard_sell/src/customers/google_object_dialog.dart';
 import 'package:dashboard_sell/src/customers/people_widgets.dart';
 import 'package:dashboard_sell/src/mock/customers_mock.dart';
@@ -368,7 +368,7 @@ void main() {
     ) async {
       final h = await pumpCustomers(tester);
       await openNada(h);
-      expect(find.byType(CustomerSheet), findsOneWidget);
+      expect(find.byType(CustomerPage), findsOneWidget);
       expect(
         h.server.callsTo('/customers/{id}').last.path,
         '/customers/$nadaId',
@@ -382,13 +382,13 @@ void main() {
       final h = await pumpCustomers(tester);
       await openNada(h);
       await h.tap(inSheet(find.bySemanticsLabel('Close')));
-      expect(find.byType(CustomerSheet), findsNothing);
+      expect(find.byType(CustomerPage), findsNothing);
       expect(rowSelected(tester, 'Nada Kamal'), isFalse);
       // Escape closes it the same way.
       await openNada(h);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await h.settle();
-      expect(find.byType(CustomerSheet), findsNothing);
+      expect(find.byType(CustomerPage), findsNothing);
       expect(rowSelected(tester, 'Nada Kamal'), isFalse);
     });
 
@@ -474,7 +474,7 @@ void main() {
         '/loyalty/members/$nadaId/google-object',
       );
       // The wallet button never opens the row.
-      expect(find.byType(CustomerSheet), findsNothing);
+      expect(find.byType(CustomerPage), findsNothing);
     });
 
     testWidgets('SELL-CUS-015 no wallet button for an owner', (tester) async {
@@ -788,7 +788,7 @@ void main() {
       expect(pageText('Members only'), findsOneWidget);
       expect(pageText('Export'), findsOneWidget);
       await h.tap(card);
-      expect(find.byType(CustomerSheet), findsOneWidget);
+      expect(find.byType(CustomerPage), findsOneWidget);
     });
   });
 }
