@@ -779,6 +779,42 @@ void main() {
       expect(homeText('Retry'), findsOneWidget);
     });
 
+    testWidgets('who may not read tills has no card, and nothing is asked', (
+      tester,
+    ) async {
+      final s = homeServer();
+      const persona = Persona.manager;
+      s.server.on(
+        'GET',
+        '/authz/me',
+        (req) => MockResponse.ok({
+          'user_id': persona.userId,
+          'capabilities': [
+            for (final c in persona.capabilities)
+              if (c != 'till.read') c,
+          ],
+          'ask_manager': <String>[],
+          'limits': <String, Object>{},
+          'owner': false,
+          'platform': false,
+          'role_kinds': persona.roleKinds,
+          'epoch': 1,
+          'spec_version': 2,
+        }),
+      );
+      await pumpHome(
+        tester,
+        persona: persona,
+        server: s.server,
+        db: s.db,
+        path: '/?branchId=${SeedIds.maadi}',
+      );
+      expect(find.byType(HomeRevenueTrendCard), findsOneWidget);
+      expect(find.byType(HomeOpenTillsCard), findsNothing);
+      expect(homeText("Couldn't load the open tills"), findsNothing);
+      expect(s.server.callsTo(_tills), isEmpty);
+    });
+
     testWidgets('OVW-HOME-051/052 verification and flag pills', (tester) async {
       final s = homeServer();
       final open = s.db['tills'].rows.firstWhere(
