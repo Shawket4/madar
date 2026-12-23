@@ -7,9 +7,9 @@ import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart' show MadarColorsX;
 import 'package:fl_chart/fl_chart.dart';
-import 'package:dashboard_reports/src/financial/fin_data.dart';
-import 'package:dashboard_reports/src/financial/fin_profitability.dart';
-import 'package:dashboard_reports/src/financial/fin_quadrant.dart';
+import 'package:dashboard_reports/src/profit/profit_reads.dart';
+import 'package:dashboard_reports/src/profit/profitability_tab.dart';
+import 'package:dashboard_reports/src/profit/quadrant.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

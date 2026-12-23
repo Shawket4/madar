@@ -15,7 +15,7 @@ library;
 import 'package:dashboard_core/dashboard_core.dart';
 
 import 'basira/basira_page.dart';
-import 'financial/financial_page.dart';
+import 'profit/financial_page.dart';
 import 'legal/legal_page.dart';
 import 'loyalty_inventory_staff/inventory_reports_page.dart';
 import 'loyalty_inventory_staff/lis_providers.dart'
@@ -25,12 +25,12 @@ import 'loyalty_inventory_staff/lis_providers.dart'
         prefetchStaffDiscipline;
 import 'loyalty_inventory_staff/loyalty_report_page.dart';
 import 'loyalty_inventory_staff/staff_discipline_page.dart';
-import 'operations/operations_page.dart';
-import 'staff_pool_bundles/bundles_report_page.dart';
-import 'staff_pool_bundles/staff_pool_report_page.dart';
-import 'order_flow/speed_report_page.dart';
-import 'payouts/payouts_page.dart';
-import 'tills_report/tills_report_page.dart';
+import 'sales/operations_page.dart';
+import 'sales/combos_tab.dart';
+import 'stock/staff_drinks_tab.dart';
+import 'sales/speed_tab.dart';
+import 'payouts/payouts_tab.dart';
+import 'tills/tills_report_page.dart';
 
 const List<DashRoute> reportsRoutes = [
   // REP-OPS-001: `orders.read`, checked by the page's own `<Restricted>`

@@ -9,11 +9,11 @@ import 'package:dashboard_api/dashboard_api.dart';
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart' show DashFormat;
 import 'package:dashboard_reports/src/mock/staff_pool_bundles_mock.dart';
-import 'package:dashboard_reports/src/staff_pool_bundles/bundles_mix_dialog.dart';
-import 'package:dashboard_reports/src/staff_pool_bundles/staff_drink_money.dart';
-import 'package:dashboard_reports/src/staff_pool_bundles/staff_drink_order_sheet.dart';
-import 'package:dashboard_reports/src/staff_pool_bundles/staff_drinks_table.dart';
-import 'package:dashboard_reports/src/staff_pool_bundles/unit_support.dart';
+import 'package:dashboard_reports/src/sales/mix_dialog.dart';
+import 'package:dashboard_reports/src/stock/staff_drink_money.dart';
+import 'package:dashboard_reports/src/stock/staff_drink_order_sheet.dart';
+import 'package:dashboard_reports/src/stock/staff_drinks_table.dart';
+import 'package:dashboard_reports/src/frame/wire_rates.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support.dart';

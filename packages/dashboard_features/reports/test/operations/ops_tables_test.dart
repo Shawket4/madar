@@ -10,11 +10,11 @@ import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_reports/src/mock/operations_mock.dart';
 import 'package:design_system/design_system.dart' show MadarClippedText;
-import 'package:dashboard_reports/src/operations/ops_charts.dart';
-import 'package:dashboard_reports/src/operations/ops_report_kit.dart';
-import 'package:dashboard_reports/src/operations/ops_support.dart';
-import 'package:dashboard_reports/src/operations/ops_table_sheet.dart';
-import 'package:dashboard_reports/src/operations/ops_tables.dart';
+import 'package:dashboard_reports/src/frame/charts.dart';
+import 'package:dashboard_reports/src/frame/report_kit.dart';
+import 'package:dashboard_reports/src/frame/support.dart';
+import 'package:dashboard_reports/src/sales/table_sheet.dart';
+import 'package:dashboard_reports/src/sales/tables_tab.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -84,7 +84,7 @@ void _expectFailedCards(WidgetTester tester) {
   }
   expect(
     find.descendant(
-      of: inPage(find.byType(OpsTableCard)),
+      of: inPage(find.byType(TableCard)),
       matching: find.byType(DashErrorState),
     ),
     findsOneWidget,
@@ -207,7 +207,7 @@ void main() {
     // The page's own header only: one title, one period line.
     expect(inPage(find.byType(DashPageHeader)), findsOneWidget);
     expect(pageText('Last 30 days'), findsOneWidget);
-    final card = inPage(find.byType(OpsTableCard));
+    final card = inPage(find.byType(TableCard));
     expect(card, findsOneWidget);
     expect(
       find.descendant(of: card, matching: find.text('Table details')),

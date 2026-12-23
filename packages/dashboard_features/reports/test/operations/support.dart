@@ -6,7 +6,7 @@ import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_reports/dashboard_reports.dart';
-import 'package:dashboard_reports/src/operations/operations_page.dart';
+import 'package:dashboard_reports/src/sales/operations_page.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 

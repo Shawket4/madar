@@ -9,7 +9,7 @@ import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_reports/src/area_seed.dart';
 import 'package:dashboard_reports/src/mock/operations_mock.dart';
-import 'package:dashboard_reports/src/operations/ops_addon_choice.dart';
+import 'package:dashboard_reports/src/sales/addon_choice.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support.dart';

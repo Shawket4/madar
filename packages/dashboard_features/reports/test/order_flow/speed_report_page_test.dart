@@ -5,7 +5,7 @@ import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_reports/src/mock/order_flow_speed_mock.dart';
-import 'package:dashboard_reports/src/order_flow/speed_report_page.dart';
+import 'package:dashboard_reports/src/sales/speed_tab.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const _path = '/reports/order-flow';

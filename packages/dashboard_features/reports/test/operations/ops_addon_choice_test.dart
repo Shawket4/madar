@@ -3,7 +3,7 @@
 // Arabic, the choice-grouped order, the export's amount.
 import 'package:dashboard_api/dashboard_api.dart' show AddonSalesRow;
 import 'package:dashboard_core/dashboard_core.dart';
-import 'package:dashboard_reports/src/operations/ops_addon_choice.dart';
+import 'package:dashboard_reports/src/sales/addon_choice.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 final Strings _strings = Strings({

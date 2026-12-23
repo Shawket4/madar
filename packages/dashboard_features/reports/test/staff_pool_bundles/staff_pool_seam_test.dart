@@ -6,8 +6,8 @@ import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_reports/src/mock/staff_pool_bundles_mock.dart';
-import 'package:dashboard_reports/src/staff_pool_bundles/staff_drink_order_sheet.dart';
-import 'package:dashboard_reports/src/staff_pool_bundles/staff_drinks_table.dart';
+import 'package:dashboard_reports/src/stock/staff_drink_order_sheet.dart';
+import 'package:dashboard_reports/src/stock/staff_drinks_table.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 

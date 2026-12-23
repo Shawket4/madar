@@ -15,7 +15,7 @@ import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_reports/src/payouts/payouts_lib.dart';
 import 'package:dashboard_reports/src/payouts/payouts_list.dart';
-import 'package:dashboard_reports/src/payouts/payouts_page.dart';
+import 'package:dashboard_reports/src/payouts/payouts_tab.dart';
 import 'package:dashboard_reports/src/payouts/payouts_sections.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';

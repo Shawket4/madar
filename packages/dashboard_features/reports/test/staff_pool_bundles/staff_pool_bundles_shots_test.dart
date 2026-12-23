@@ -4,10 +4,10 @@
 // with FDASH_SHOTS set.
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/testing.dart';
-import 'package:dashboard_reports/src/staff_pool_bundles/bundles_mix_dialog.dart';
-import 'package:dashboard_reports/src/staff_pool_bundles/bundles_report_page.dart';
-import 'package:dashboard_reports/src/staff_pool_bundles/staff_drinks_table.dart';
-import 'package:dashboard_reports/src/staff_pool_bundles/staff_pool_report_page.dart';
+import 'package:dashboard_reports/src/sales/mix_dialog.dart';
+import 'package:dashboard_reports/src/sales/combos_tab.dart';
+import 'package:dashboard_reports/src/stock/staff_drinks_table.dart';
+import 'package:dashboard_reports/src/stock/staff_drinks_tab.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 

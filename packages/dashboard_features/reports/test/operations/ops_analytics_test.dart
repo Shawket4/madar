@@ -8,11 +8,11 @@ import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_reports/src/area_seed.dart';
 import 'package:dashboard_reports/src/mock/operations_mock.dart';
-import 'package:dashboard_reports/src/operations/ops_analytics.dart';
-import 'package:dashboard_reports/src/operations/ops_charts.dart';
-import 'package:dashboard_reports/src/operations/ops_rank_table.dart';
-import 'package:dashboard_reports/src/operations/ops_report_kit.dart';
-import 'package:dashboard_reports/src/operations/ops_support.dart';
+import 'package:dashboard_reports/src/sales/items_tab.dart';
+import 'package:dashboard_reports/src/frame/charts.dart';
+import 'package:dashboard_reports/src/sales/rank_table.dart';
+import 'package:dashboard_reports/src/frame/report_kit.dart';
+import 'package:dashboard_reports/src/frame/support.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -46,9 +46,9 @@ void _expectRange(DashHarness h, MockCall call) {
   expect(DateTime.parse(call.query['to']!.single), DateTime.parse(s.to));
 }
 
-/// The titled table card [title] (the report kit's `OpsTableCard`).
+/// The titled table card [title] (the report kit's `TableCard`).
 Finder _tableCard(String title) => inPage(
-  find.ancestor(of: find.text(title), matching: find.byType(OpsTableCard)),
+  find.ancestor(of: find.text(title), matching: find.byType(TableCard)),
 );
 
 void main() {

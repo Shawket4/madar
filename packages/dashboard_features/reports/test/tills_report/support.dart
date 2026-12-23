@@ -6,7 +6,7 @@ import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_reports/src/mock/tills_report_mock.dart';
-import 'package:dashboard_reports/src/tills_report/tills_report_page.dart';
+import 'package:dashboard_reports/src/tills/tills_report_page.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 

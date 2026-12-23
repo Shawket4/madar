@@ -6,9 +6,9 @@ import 'package:dashboard_api/dashboard_api.dart'
 import 'package:dashboard_core/dashboard_core.dart' show formatProvider;
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
-import 'package:dashboard_reports/src/operations/ops_analytics.dart';
-import 'package:dashboard_reports/src/operations/ops_rank_table.dart';
-import 'package:dashboard_reports/src/operations/ops_report_kit.dart';
+import 'package:dashboard_reports/src/sales/items_tab.dart';
+import 'package:dashboard_reports/src/sales/rank_table.dart';
+import 'package:dashboard_reports/src/frame/report_kit.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -420,7 +420,7 @@ void main() {
       // The card fits the screen: the page never scrolls sideways.
       final card = find.ancestor(
         of: _table,
-        matching: find.byType(OpsTableCard),
+        matching: find.byType(TableCard),
       );
       expect(tester.getRect(card).right, lessThanOrEqualTo(screen.width));
       expect(tester.getRect(card).left, greaterThanOrEqualTo(0));

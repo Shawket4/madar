@@ -7,8 +7,8 @@ import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
-import 'package:dashboard_reports/src/financial/fin_charts.dart';
-import 'package:dashboard_reports/src/financial/fin_data.dart';
+import 'package:dashboard_reports/src/frame/tip_charts.dart';
+import 'package:dashboard_reports/src/profit/profit_reads.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 

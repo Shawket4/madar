@@ -8,7 +8,7 @@ import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_reports/src/mock/payouts_mock.dart';
 import 'package:dashboard_reports/src/mock/tills_report_mock.dart'
     show tillMovementsTable;
-import 'package:dashboard_reports/src/payouts/payouts_page.dart';
+import 'package:dashboard_reports/src/payouts/payouts_tab.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 

@@ -4,7 +4,7 @@ import 'package:dashboard_api/dashboard_api.dart'
     show ApiException, TillSessionRow;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_reports/src/shared/report_dates.dart';
-import 'package:dashboard_reports/src/tills_report/tills_lib.dart';
+import 'package:dashboard_reports/src/tills/tills_lib.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support.dart';
