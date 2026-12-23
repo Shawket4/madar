@@ -43,12 +43,14 @@ Future<(int, String?)> _coded(Future<Object?> call) async {
   }
 }
 
+String uid(String key) => SeedIds.user(key);
+
 void main() {
   group('list', () {
     test('owner: every Sabah account by name; manager: their branch', () async {
       final o = _api();
       final all = await o.api.users.listUsers(orgId: SeedIds.sabahOrg);
-      expect(all, hasLength(16));
+      expect(all, hasLength(17));
       expect(all.first.name, 'Adham Reda');
       expect(all.last.name, 'Ziad Amr');
       final m = _api(Persona.manager);
@@ -165,7 +167,7 @@ void main() {
       expect(made.user.isActive, isTrue);
       expect(
         await o.api.users.listUsers(orgId: SeedIds.sabahOrg),
-        hasLength(17),
+        hasLength(18),
       );
       // The PIN is now taken.
       expect(
@@ -572,35 +574,6 @@ void main() {
         accountReach(viewerId: null, viewerRole: null, target: owner),
         none,
       );
-    });
-
-    test('roleChoices: what may be given, plus the person\'s own role in its '
-        'place', () {
-      const tills = [UserRole.teller, UserRole.waiter, UserRole.kitchen];
-      expect(roleChoices(tills, UserRole.teller), tills);
-      expect(roleChoices(tills, null), tills);
-      expect(roleChoices(tills, UserRole.branchManager), [
-        UserRole.branchManager,
-        ...tills,
-      ]);
-      expect(
-        roleChoices(tills, UserRole.superAdmin).first,
-        UserRole.superAdmin,
-      );
-      expect(passwordMinLength, 8);
-    });
-
-    test('role options, till roles, assignable rows', () {
-      expect(roleOptionsFor('super_admin'), hasLength(6));
-      expect(roleOptionsFor('branch_manager'), [
-        UserRole.teller,
-        UserRole.waiter,
-        UserRole.kitchen,
-      ]);
-      expect(roleOptionsFor('org_admin'), isNot(contains(UserRole.superAdmin)));
-      expect(assignableRole(UserRole.orgAdmin), isFalse);
-      expect(assignableRole(UserRole.kitchen), isTrue);
-      expect(isTillRole(UserRole.branchManager), isFalse);
     });
 
     test('locked reasons in words; an unknown code reads the generic', () {

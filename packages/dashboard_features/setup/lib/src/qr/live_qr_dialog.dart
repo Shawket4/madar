@@ -39,9 +39,9 @@ Future<void> showLiveQrPreview(
   required String orgId,
   required String title,
   required QrLiveWatch watch,
-}) => showDashDialog<void>(
+}) => DashDialog.show<void>(
   context,
-  width: QrPreviewDialog.width,
+  size: DashDialogSize.sm,
   builder: (_) => LiveQrPreview(orgId: orgId, title: title, watch: watch),
 );
 
@@ -112,11 +112,13 @@ class _LiveQrPreviewState extends ConsumerState<LiveQrPreview> {
           Navigator.of(context).maybePop();
         });
       }
-      return DashSurface(
+      return DashDialog(
         title: widget.title,
-        body: const Center(
-          child: DashSkeleton(width: 224, height: 224, radius: Radii.card),
-        ),
+        children: const [
+          Center(
+            child: DashSkeleton(width: 224, height: 224, radius: Radii.card),
+          ),
+        ],
       );
     }
     return QrPreviewDialog(

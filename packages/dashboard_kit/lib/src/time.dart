@@ -462,6 +462,7 @@ class DashTimeRangeField extends StatelessWidget {
     this.enabled = true,
     this.optional = false,
     this.hideLabels = false,
+    this.summary = true,
     this.error,
     this.startKey,
     this.endKey,
@@ -484,6 +485,10 @@ class DashTimeRangeField extends StatelessWidget {
 
   /// The row names the pair itself (a weekday): the labels only speak.
   final bool hideLabels;
+
+  /// How long it is, under the pair; false in a list of ranges (a week of
+  /// hours). Two equal ends are still refused in words.
+  final bool summary;
 
   /// The form's message under the range.
   final String? error;
@@ -536,7 +541,7 @@ class DashTimeRangeField extends StatelessWidget {
           style: DashType.small.copyWith(color: c.errorText),
         );
       }
-    } else if (length != null) {
+    } else if (this.summary && length != null) {
       final info = DashTone.info.foreground(c);
       summary = Wrap(
         spacing: Space.sm,
@@ -625,16 +630,17 @@ class DashTimeRangeField extends StatelessWidget {
               ),
             ],
           ),
-          ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: Space.lg + Space.xs),
-            child: Semantics(
-              liveRegion: true,
-              child: Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: summary ?? const SizedBox.shrink(),
+          if (this.summary || summary != null)
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: Space.lg + Space.xs),
+              child: Semantics(
+                liveRegion: true,
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: summary ?? const SizedBox.shrink(),
+                ),
               ),
             ),
-          ),
           if (suggestion != null && enabled)
             Container(
               padding: const EdgeInsets.symmetric(

@@ -311,7 +311,7 @@ class _EveryoneTabState extends ConsumerState<EveryoneTab> {
           id: 'salary',
           label: t('staff.baseSalary'),
           numeric: true,
-          minWidth: 130,
+          minWidth: 168,
           sortValue: (p) => p.employee?.baseSalaryPiastres ?? -1,
           cell: (context, p) {
             final e = p.employee;
@@ -430,13 +430,7 @@ class _NameCell extends ConsumerWidget {
                 ),
                 (under, DashType.small.copyWith(color: c.textSecondary)),
               ])
-                MadarClippedText(
-                  s,
-                  textDirection: dashTextDirectionOf(s),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: style,
-                ),
+                DashDataText(s, maxLines: 1, style: style),
             ],
           ),
         ),

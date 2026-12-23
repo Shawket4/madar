@@ -31,10 +31,9 @@ Future<void> showQrPreview(
   BuildContext context, {
   required QrResponse qr,
   String? title,
-}) => showDashDialog<void>(
+}) => DashDialog.show<void>(
   context,
-  width: QrPreviewDialog.width,
-  // A small card on every screen, as on the web (never edge to edge).
+  size: DashDialogSize.sm,
   builder: (_) => QrPreviewDialog(qr: qr, title: title),
 );
 
@@ -138,9 +137,6 @@ class QrPreviewDialog extends ConsumerStatefulWidget {
     this.controls,
     super.key,
   });
-
-  /// The web's `sm:max-w-md`.
-  static const double width = 448;
 
   /// How long "Copied!" shows.
   static const Duration copiedFor = Duration(seconds: 2);
@@ -307,36 +303,32 @@ class _QrPreviewDialogState extends ConsumerState<QrPreviewDialog> {
       ),
     ];
 
-    return DashSurface(
+    return DashDialog(
       title: label,
       description: qr.longUrl,
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: Space.lg,
-        children: [
-          image,
-          if (widget.controls != null)
-            Container(
-              padding: const EdgeInsets.all(Space.md),
-              decoration: BoxDecoration(
-                color: c.muted.withValues(alpha: 0.4),
-                borderRadius: BorderRadius.circular(Radii.xs),
-                border: Border.all(color: c.hairline),
-              ),
-              child: widget.controls,
+      children: [
+        image,
+        if (widget.controls != null)
+          Container(
+            padding: const EdgeInsets.all(Space.md),
+            decoration: BoxDecoration(
+              color: c.muted.withValues(alpha: 0.4),
+              borderRadius: BorderRadius.circular(Radii.xs),
+              border: Border.all(color: c.hairline),
             ),
-          link,
-          // Two a row on a phone, all in one row from 640: never so narrow
-          // that a label is cut short.
-          if (phone || buttons.length > 3)
-            _Rows(columns: 2, children: buttons)
-          else
-            Row(
-              spacing: Space.sm,
-              children: [for (final b in buttons) Expanded(child: b)],
-            ),
-        ],
-      ),
+            child: widget.controls,
+          ),
+        link,
+        // Two a row on a phone, all in one row from 640: never so narrow
+        // that a label is cut short.
+        if (phone || buttons.length > 3)
+          _Rows(columns: 2, children: buttons)
+        else
+          Row(
+            spacing: Space.sm,
+            children: [for (final b in buttons) Expanded(child: b)],
+          ),
+      ],
     );
   }
 }

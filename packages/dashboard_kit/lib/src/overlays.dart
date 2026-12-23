@@ -1,6 +1,7 @@
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 
+import 'data_text.dart';
 import 'buttons.dart';
 import 'foundation/l10n.dart';
 import 'foundation/press.dart';
@@ -97,9 +98,11 @@ class DashSurface extends StatelessWidget {
 
     Widget titleLine = Semantics(
       header: true,
-      child: Text(
+      child: DashDataText(
         title,
-        textAlign: phoneDialog ? TextAlign.center : null,
+        align: phoneDialog
+            ? AlignmentDirectional.center
+            : AlignmentDirectional.centerStart,
         style:
             (mode == DashSurfaceMode.panel
                     ? DashType.sectionTitle
@@ -151,9 +154,11 @@ class DashSurface extends StatelessWidget {
                 children: [
                   titleLine,
                   if (description != null)
-                    Text(
+                    DashDataText(
                       description!,
-                      textAlign: phoneDialog ? TextAlign.center : null,
+                      align: phoneDialog
+                          ? AlignmentDirectional.center
+                          : AlignmentDirectional.centerStart,
                       style: DashType.body.copyWith(color: c.textSecondary),
                     ),
                 ],
@@ -509,16 +514,20 @@ class DashConfirmDialog extends StatelessWidget {
       children: [
         Semantics(
           header: true,
-          child: Text(
+          child: DashDataText(
             title,
-            textAlign: wide ? TextAlign.start : TextAlign.center,
+            align: wide
+                ? AlignmentDirectional.centerStart
+                : AlignmentDirectional.center,
             style: DashType.paneTitle.copyWith(color: c.textPrimary),
           ),
         ),
         if (description != null)
-          Text(
+          DashDataText(
             description!,
-            textAlign: wide ? TextAlign.start : TextAlign.center,
+            align: wide
+                ? AlignmentDirectional.centerStart
+                : AlignmentDirectional.center,
             style: DashType.body.copyWith(color: c.textSecondary),
           ),
       ],

@@ -163,11 +163,9 @@ class DevicesTable extends ConsumerWidget {
           cell: (context, d) {
             final label = d.label == null
                 ? const DevicesDash()
-                : MadarClippedText(
+                : DashDataText(
                     d.label!,
-                    textDirection: dashTextDirectionOf(d.label!),
                     maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
                     style: DashType.body.copyWith(color: c.textPrimary),
                   );
             // Who keyed this till by signing in on it (a tablet bound the old

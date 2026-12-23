@@ -3,7 +3,6 @@
 /// branch, with a "Why?" for each. Each choice saves at once.
 library;
 
-import 'package:collection/collection.dart';
 import 'package:dashboard_api/dashboard_api.dart'
     show
         Branch,

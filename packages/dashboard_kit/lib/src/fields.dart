@@ -4,6 +4,7 @@ import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'data_text.dart';
 import 'controls.dart';
 import 'dates.dart';
 import 'foundation/l10n.dart';
@@ -802,6 +803,7 @@ class DashMoneyField extends StatelessWidget {
     this.stepMajor = 50,
     this.stepper = false,
     this.allowEmpty = false,
+    this.emptyLabel,
     this.enabled = true,
     this.onSubmitted,
     super.key,
@@ -825,6 +827,9 @@ class DashMoneyField extends StatelessWidget {
   final double stepMajor;
   final bool stepper;
   final bool allowEmpty;
+
+  /// What an empty box says ([DashNumberInput.emptyLabel]): "None".
+  final String? emptyLabel;
   final bool enabled;
 
   @override
@@ -852,6 +857,7 @@ class DashMoneyField extends StatelessWidget {
         unitWord: cur,
         stepper: stepper,
         allowEmpty: allowEmpty,
+        emptyLabel: emptyLabel,
         hint: description,
         invalid: invalid,
         enabled: enabled,
@@ -1239,12 +1245,12 @@ class DashRadioGroup<T> extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Text(
+                          DashDataText(
                             o.label,
                             style: DashType.body.copyWith(color: c.textPrimary),
                           ),
                           if (o.hint != null)
-                            Text(
+                            DashDataText(
                               o.hint!,
                               style: DashType.small.copyWith(
                                 color: c.textSecondary,

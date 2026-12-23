@@ -10,6 +10,7 @@ library;
 export 'src/buttons.dart';
 export 'src/charts.dart';
 export 'src/controls.dart';
+export 'src/data_text.dart';
 export 'src/dates.dart';
 export 'src/display.dart';
 export 'src/editable_cards.dart';

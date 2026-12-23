@@ -274,11 +274,9 @@ class _ReviewPageState extends ConsumerState<ReviewPage>
             flex: 2,
             minWidth: 140,
             text: (f) => f.authorName ?? '—',
-            cell: (context, f) => MadarClippedText(
+            cell: (context, f) => DashDataText(
               f.authorName ?? '—',
-              textDirection: dashTextDirectionOf(f.authorName ?? '—'),
               maxLines: 1,
-              overflow: TextOverflow.ellipsis,
               style: DashType.bodyMedium.copyWith(color: c.textPrimary),
             ),
           ),

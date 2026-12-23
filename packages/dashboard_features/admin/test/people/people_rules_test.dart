@@ -1,5 +1,6 @@
 // Accounts and staff records as one row per person (the web's people.test.ts).
 import 'package:dashboard_admin/src/people/people.dart';
+import 'package:dashboard_admin/src/users/users_data.dart' show accountReach;
 import 'package:dashboard_api/dashboard_api.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -254,6 +255,38 @@ void main() {
         'waiter',
       ]);
     });
+  });
+
+  test('whom an account may change: owners and Madar everyone up to '
+      'themselves, a manager the till roles, nobody deletes themselves', () {
+    ({bool edit, bool delete}) reach(String viewer, String target) =>
+        accountReach(
+          viewerId: 'me',
+          viewerRole: viewer,
+          target: _account({'id': 'them', 'role': target}),
+        );
+    const both = (edit: true, delete: true);
+    const none = (edit: false, delete: false);
+    for (final r in ['org_admin', 'branch_manager', 'teller', 'kitchen']) {
+      expect(reach('super_admin', r), both, reason: r);
+      expect(reach('org_admin', r), both, reason: r);
+    }
+    expect(reach('org_admin', 'super_admin'), none);
+    for (final r in ['teller', 'waiter', 'kitchen']) {
+      expect(reach('branch_manager', r), both, reason: r);
+      expect(reach('teller', r), none, reason: r);
+    }
+    for (final r in ['org_admin', 'branch_manager', 'super_admin']) {
+      expect(reach('branch_manager', r), none, reason: r);
+    }
+    expect(
+      accountReach(viewerId: 'u1', viewerRole: 'org_admin', target: _account()),
+      (edit: true, delete: false),
+    );
+    expect(
+      accountReach(viewerId: null, viewerRole: null, target: _account()),
+      none,
+    );
   });
 
   test('a password is counted in characters', () {

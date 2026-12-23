@@ -1,4 +1,6 @@
 // `/people/:personId` (the web's person-page.test.tsx).
+import 'package:dashboard_admin/src/users/users_data.dart'
+    show usersListProvider;
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -88,7 +90,7 @@ void main() {
       b.user('mariam')['has_password'] = false;
       await h.tapText('Discard');
       await h.go('/people');
-      h.container.invalidateAll();
+      h.container.invalidate(usersListProvider);
       await h.go(person(_mariam));
       await h.enterText(byKey('person-email'), '');
       await h.tapText('Save');
@@ -147,15 +149,19 @@ void main() {
     testWidgets('someone above the reader is shown, not editable', (
       tester,
     ) async {
-      await pumpAdmin(tester, person(SeedIds.owner), persona: Persona.manager);
-      if (byKey('person-name').evaluate().isEmpty) {
-        expect(find.textContaining("isn't yours to see"), findsOne);
-      } else {
-        expect(
-          tester.widget<DashTextField>(byKey('person-name')).enabled,
-          isFalse,
-        );
-      }
+      final b = AdminBackend(persona: Persona.manager);
+      // Another manager of theirs: a manager changes the till roles only.
+      b.user('mariam')['role'] = 'branch_manager';
+      await pumpAdmin(
+        tester,
+        person(_mariam),
+        persona: Persona.manager,
+        backend: b,
+      );
+      expect(
+        tester.widget<DashTextField>(byKey('person-name')).enabled,
+        isFalse,
+      );
     });
   });
 

@@ -153,11 +153,9 @@ class ActivationCodesSection extends ConsumerWidget {
                     if (r.label == null)
                       const DevicesDash()
                     else
-                      MadarClippedText(
+                      DashDataText(
                         r.label!,
-                        textDirection: dashTextDirectionOf(r.label!),
                         maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
                         style: DashType.body.copyWith(color: c.textPrimary),
                       ),
                     if (r.kind == DeviceKind.rewards)

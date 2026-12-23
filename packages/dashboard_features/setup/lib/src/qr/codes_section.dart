@@ -90,7 +90,13 @@ class QrCodesSection extends ConsumerWidget {
     // plan (the server answers 409 otherwise). The links editor offers its
     // code on the same condition, and so does this list. The read is the
     // editor's own; never on Free.
+    // Nor for someone who can't open the business's settings: they'd be
+    // refused, and it says nothing else here.
+    final settings = ref.watch(
+      authzProvider.select((a) => a.can(Cap.orgSettingsRead)),
+    );
     final hasAddress =
+        settings &&
         planHasFeature(features, 'branding') &&
         qrLinksHasAddress(ref.watch(linksPageProvider(orgId)).value);
     bool held(QrKind k) =>
@@ -138,6 +144,11 @@ class QrCodesSection extends ConsumerWidget {
         section(t('qr.section.org'), [for (final k in shopKinds) card(k)]),
         if (branchKinds.isNotEmpty)
           section(t('qr.section.branch'), [
+            if (branchId == null)
+              DashCard(
+                key: const ValueKey('qr-pick-branch'),
+                child: DashPickBranch(compact: true, title: t('qr.pickBranch')),
+              ),
             for (final k in branchKinds) card(k),
           ]),
         // Its own section: these are not ONE code but one per table, and a

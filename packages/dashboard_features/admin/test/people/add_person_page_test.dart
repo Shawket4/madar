@@ -30,8 +30,8 @@ void main() {
     expect(sent, isNot(contains('branch_ids')));
     expect(sent['client_ref'], isNotNull);
     expect(b.server.callsTo(staffRoute, method: 'POST'), isEmpty);
-    expect(h.location.path, startsWith('/people/'));
-    expect(find.text('Samir'), findsWidgets);
+    final made = b.db['users'].rows.firstWhere((u) => u['name'] == 'Samir');
+    expect(h.location.path, '/people/${made['id']}');
   });
 
   testWidgets('what is missing is said under its field, and nothing is sent', (
@@ -50,12 +50,7 @@ void main() {
 
   testWidgets('a branch manager names the branch', (tester) async {
     final b = AdminBackend(persona: Persona.manager);
-    final h = await pumpAdmin(
-      tester,
-      _new,
-      persona: Persona.manager,
-      backend: b,
-    );
+    await pumpAdmin(tester, _new, persona: Persona.manager, backend: b);
     expect(byKey('works-at-all'), findsNothing);
   });
 

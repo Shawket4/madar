@@ -2,6 +2,7 @@ import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'data_text.dart';
 import 'controls.dart';
 import 'foundation/l10n.dart';
 import 'foundation/popover.dart';
@@ -124,10 +125,9 @@ class DashSelectTrigger extends StatelessWidget {
             ),
             child: Builder(
               builder: (context) {
-                final text = MadarClippedText(
+                final text = DashDataText(
                   label,
                   maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   style: DashType.body.copyWith(
                     color: placeholder ? c.textMuted : c.textPrimary,
                     fontWeight: active ? FontWeight.w500 : null,
@@ -408,10 +408,9 @@ class _OptionRow<T> extends StatelessWidget {
             if (option.icon != null)
               DashIcon(option.icon!, size: IconSize.sm, color: c.textSecondary),
             Expanded(
-              child: MadarClippedText(
+              child: DashDataText(
                 option.label,
                 maxLines: 1,
-                overflow: TextOverflow.ellipsis,
                 style: DashType.body.copyWith(
                   color: option.enabled ? c.textPrimary : c.disabledText,
                   fontWeight: selected ? FontWeight.w600 : null,
@@ -419,7 +418,7 @@ class _OptionRow<T> extends StatelessWidget {
               ),
             ),
             if (option.hint != null)
-              Text(
+              DashDataText(
                 option.hint!,
                 style: DashType.small.copyWith(color: c.textSecondary),
               ),

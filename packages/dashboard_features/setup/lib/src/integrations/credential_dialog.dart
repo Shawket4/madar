@@ -15,18 +15,14 @@ import 'credential_util.dart';
 import 'integrations_data.dart';
 import 'secure_random.dart';
 
-/// The dialog's width (`sm:max-w-[480px]`).
-const double credentialDialogWidth = 480;
-
 /// The label's longest form (`z.string().trim().max(120)`).
 const int credentialLabelMax = 120;
 
 /// Opens the issue dialog; resolves with the created credential (secret
 /// included) or null when it was closed without issuing.
 Future<CredentialWithSecret?> showCredentialDialog(BuildContext context) =>
-    showDashDialog<CredentialWithSecret>(
+    DashDialog.show<CredentialWithSecret>(
       context,
-      width: credentialDialogWidth,
       builder: (_) => const CredentialDialog(),
     );
 
@@ -115,84 +111,67 @@ class _CredentialDialogState extends ConsumerState<CredentialDialog> {
     ];
     // No keyboard thrown up on a phone the moment it opens.
     final wide = !DashBreakpoints.isPhone(context);
-    // Closing mid-issue would lose the one-time secret: the POST lands and
-    // the pop that hands it to the handoff never runs (SET-INT-019).
-    return PopScope(
-      canPop: !_busy,
-      child: DashSurface(
+    return Form(
+      key: _form,
+      // Never closed mid-issue: that would lose the one-time secret (the POST
+      // lands and the pop that hands it to the handoff never runs,
+      // SET-INT-019).
+      child: DashDialog(
         title: t('integrations.newTitle'),
         description: t('integrations.newHint'),
-        actions: [
-          DashButton(
-            label: t('common.cancel'),
-            variant: DashButtonVariant.outline,
-            onPressed: _busy ? null : () => Navigator.of(context).pop(),
+        actions: DashDialogActions(
+          label: t('integrations.issue'),
+          onSave: _submit,
+          busy: _busy,
+        ),
+        children: [
+          DashTextField(
+            key: const ValueKey('integrations.label'),
+            label: t('integrations.label'),
+            placeholder: t('integrations.labelPlaceholder'),
+            description: t('integrations.labelHint'),
+            value: _name,
+            autofocus: wide,
+            onChanged: (v) => setState(() => _name = v),
+            validator: (v) {
+              final s = v.trim();
+              if (s.isEmpty) return t('common.requiredField');
+              if (s.length > credentialLabelMax) {
+                return t('common.atMostChars', args: {'n': credentialLabelMax});
+              }
+              return null;
+            },
           ),
-          DashButton(
-            label: t('integrations.issue'),
-            onPressed: _busy ? null : _submit,
+          DashSelectField<String>(
+            key: const ValueKey('integrations.branch'),
+            label: t('integrations.branch'),
+            placeholder: t('integrations.branchPlaceholder'),
+            description: t('integrations.branchHint'),
+            value: _branchId,
+            options: [
+              for (final b in branches) DashOption(value: b.id, label: b.name),
+            ],
+            onChanged: (v) => setState(() => _branchId = v),
+            validator: (v) =>
+                v == null ? t('integrations.branchRequired') : null,
+          ),
+          DashFormField<String>(
+            label: t('integrations.username'),
+            description: t('integrations.usernameHint'),
+            builder: (context, invalid) => Row(
+              spacing: Space.sm,
+              children: [
+                Expanded(child: _ReadOnlyMono(_username)),
+                DashIconButton(
+                  icon: 'refresh-cw',
+                  semanticLabel: t('integrations.regenerate'),
+                  variant: DashButtonVariant.outline,
+                  onPressed: () => setState(() => _suffix = _newSuffix()),
+                ),
+              ],
+            ),
           ),
         ],
-        body: Form(
-          key: _form,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: Space.lg,
-            children: [
-              DashTextField(
-                key: const ValueKey('integrations.label'),
-                label: t('integrations.label'),
-                placeholder: t('integrations.labelPlaceholder'),
-                description: t('integrations.labelHint'),
-                value: _name,
-                autofocus: wide,
-                onChanged: (v) => setState(() => _name = v),
-                onSubmitted: (_) => _submit(),
-                validator: (v) {
-                  final s = v.trim();
-                  if (s.isEmpty) return t('common.requiredField');
-                  if (s.length > credentialLabelMax) {
-                    return t(
-                      'common.atMostChars',
-                      args: {'n': credentialLabelMax},
-                    );
-                  }
-                  return null;
-                },
-              ),
-              DashSelectField<String>(
-                key: const ValueKey('integrations.branch'),
-                label: t('integrations.branch'),
-                placeholder: t('integrations.branchPlaceholder'),
-                description: t('integrations.branchHint'),
-                value: _branchId,
-                options: [
-                  for (final b in branches)
-                    DashOption(value: b.id, label: b.name),
-                ],
-                onChanged: (v) => setState(() => _branchId = v),
-                validator: (v) =>
-                    v == null ? t('integrations.branchRequired') : null,
-              ),
-              DashFormField<String>(
-                label: t('integrations.username'),
-                description: t('integrations.usernameHint'),
-                builder: (context, invalid) => Row(
-                  spacing: Space.sm,
-                  children: [
-                    Expanded(child: _ReadOnlyMono(_username)),
-                    DashIconButton(
-                      icon: 'refresh-cw',
-                      semanticLabel: t('integrations.regenerate'),
-                      variant: DashButtonVariant.outline,
-                      onPressed: () => setState(() => _suffix = _newSuffix()),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }
