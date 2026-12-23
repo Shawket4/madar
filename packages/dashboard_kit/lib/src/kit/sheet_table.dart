@@ -1,6 +1,7 @@
 import 'package:design_system/design_system.dart';
 import 'package:flutter/widgets.dart';
 
+import '../data_text.dart';
 import '../foundation/l10n.dart';
 import '../foundation/press.dart';
 import '../foundation/tokens.dart';
@@ -265,12 +266,14 @@ class DashSheetTable extends StatelessWidget {
       return DefaultTextStyle.merge(style: style, child: cell);
     }
     final v = '$cell';
-    return Text(
-      v,
-      softWrap: !col.figures,
-      textDirection: col.figures ? dashFigureDirection(v) : null,
-      style: style,
-    );
+    return col.figures
+        ? Text(
+            v,
+            softWrap: false,
+            textDirection: dashFigureDirection(v),
+            style: style,
+          )
+        : DashDataText(v, style: style);
   }
 
   /// A row that opens: its first cell is the button a keyboard and a screen

@@ -1,10 +1,10 @@
 /// The Branches unit's reads and the rules its screens share: the branch list
 /// (`useListBranches`), the timezone list (`useListTimezones`), the web's
-/// `invalidateBranches()`, the printer cell's words and the web's
-/// `getErrorMessage` wording for a failed call.
+/// `invalidateBranches()` and the web's `getErrorMessage` wording for a failed
+/// call.
 library;
 
-import 'package:dashboard_api/dashboard_api.dart' show Branch, PrinterBrand;
+import 'package:dashboard_api/dashboard_api.dart' show Branch;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -54,22 +54,3 @@ String branchErrorText(Object? error, Translator t) => orgErrorWords(error, t);
 /// A string that is null or blank reads as absent (the web's `||` and
 /// truthiness checks).
 bool hasText(String? s) => s != null && s.isNotEmpty;
-
-/// The printer's brand as the table shows it (CSS `capitalize`).
-String printerBrandLabel(PrinterBrand brand) {
-  final raw = brand.toJson();
-  return raw.isEmpty ? raw : raw[0].toUpperCase() + raw.substring(1);
-}
-
-/// The printer's address as the table shows it, `<ip>:<port>`; a part that
-/// is not set reads empty (a model with no IP reads ":9100", as on the web).
-String printerAddress(Branch b) =>
-    '${b.printerIp ?? ''}:${b.printerPort ?? ''}';
-
-/// The export's printer cell: `<brand> @ <ip>:<port>`, or "—". A part that is
-/// not set is left empty (the web writes the word `null` there).
-String printerExportCell(Branch b) {
-  final brand = b.printerBrand;
-  if (brand == null) return '—';
-  return '${brand.toJson()} @ ${printerAddress(b)}';
-}

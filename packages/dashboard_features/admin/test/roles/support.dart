@@ -1,81 +1,27 @@
-// Shared set-up for the Roles & Permissions tests: the real app shell with
-// the Roles page, on the seeded mock server (core seed + admin seed + the
-// Users handlers, which answer `GET /authz/roles`, + this unit's handlers).
-//
-// The tests mount an area holding only `/access/roles` (and a blank page
-// with a link to it, for the prefetch test) so they run on their own while
-// the other admin units are built in parallel; the page, its dialogs and its
-// handlers are exactly the ones `adminArea` wires in.
-import 'package:dashboard_admin/src/area_seed.dart';
-import 'package:dashboard_admin/src/mock/roles_mock.dart';
-import 'package:dashboard_admin/src/mock/users_mock.dart';
+// Shared set-up for the Roles tests: the real app shell on People's Roles
+// tab, on the seeded mock server.
+import 'package:dashboard_admin/dashboard_admin.dart';
 import 'package:dashboard_admin/src/shared/org_errors.dart';
-import 'package:dashboard_admin/src/roles/roles_data.dart';
 import 'package:dashboard_admin/src/roles/roles_page.dart';
 import 'package:dashboard_api/dashboard_api.dart' show ApiException, MyAuthz;
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart';
-import 'package:dashboard_core/shell.dart' show PrefetchOnIntent;
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:go_router/go_router.dart';
 
 export 'package:dashboard_core/testing.dart' show DashHarness, DashSize;
 
-const rolesPath = '/access/roles';
+const rolesPath = '/people?tab=roles';
 const rolesRoute = '/authz/roles';
 const roleRoute = '/authz/roles/{id}';
 const grantsRoute = '/authz/roles/{id}/grants';
 const policyRoute = '/authz/policy';
 
-/// A page with a link to Roles & Permissions on it (the Access tabs do not
-/// prefetch; whatever row points at the page does).
-const linkPath = '/blank';
-
-Widget _roles(BuildContext context, GoRouterState state) => const RolesPage();
-
-Widget _link(BuildContext context, GoRouterState state) => Center(
-  child: PrefetchOnIntent(
-    to: rolesPath,
-    child: GestureDetector(
-      key: const ValueKey('roles-link'),
-      behavior: HitTestBehavior.opaque,
-      onTap: () => GoRouter.of(context).go(rolesPath),
-      child: const SizedBox(width: 200, height: 60),
-    ),
-  ),
-);
-
 /// The admin area's handlers this page needs.
-void registerRolesArea(MockServer server, MockDb db) {
-  loadAdminSeed(db);
-  registerUsersMocks(server, db);
-  registerRolesMocks(server, db);
-}
-
-/// The admin area with only `/access/roles`, as `adminRoutes` declares it.
-const DashArea rolesArea = DashArea(
-  key: 'admin',
-  routes: [
-    DashRoute(
-      path: RolesPage.path,
-      builder: _roles,
-      titleKey: 'nav.rolesPermissions',
-      titleFallback: 'Roles & Permissions',
-      prefetch: prefetchRoles,
-    ),
-    DashRoute(path: linkPath, builder: _link),
-  ],
-  registerMocks: registerRolesArea,
-  i18nSupplements: [
-    'packages/dashboard_admin/assets/i18n/en.json',
-    'packages/dashboard_admin/assets/i18n/ar.json',
-    'packages/dashboard_admin/assets/i18n/roles.en.json',
-    'packages/dashboard_admin/assets/i18n/roles.ar.json',
-  ],
-);
+void registerRolesArea(MockServer server, MockDb db) =>
+    registerAdminMocks(server, db);
 
 /// Opens [path] (the Roles page by default) as [persona].
 Future<DashHarness> pumpRoles(
@@ -89,7 +35,7 @@ Future<DashHarness> pumpRoles(
   MockDb? db,
 }) => DashHarness.pump(
   tester,
-  areas: const [rolesArea],
+  areas: const [adminArea],
   path: path,
   persona: persona,
   size: size,

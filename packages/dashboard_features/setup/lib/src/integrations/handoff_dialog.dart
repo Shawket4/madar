@@ -23,9 +23,6 @@ import 'handoff_content.dart';
 import 'handoff_zip.dart';
 import 'secure_random.dart';
 
-/// The dialog's width (`sm:max-w-[560px]`).
-const double handoffDialogWidth = 560;
-
 /// What was just issued: the one-time secret and whether it is new.
 typedef IssuedCredential = ({
   CredentialWithSecret credential,
@@ -37,9 +34,9 @@ enum HandoffStatus { building, ready, failed }
 
 /// Opens the handoff for [issued]; resolves when it closes.
 Future<void> showHandoffDialog(BuildContext context, IssuedCredential issued) =>
-    showDashDialog<void>(
+    DashDialog.show<void>(
       context,
-      width: handoffDialogWidth,
+      size: DashDialogSize.lg,
       builder: (_) => HandoffDialog(issued: issued),
     );
 
@@ -179,12 +176,12 @@ class _HandoffDialogState extends ConsumerState<HandoffDialog> {
     try {
       if (_downloads == 0) {
         final t = ref.read(tProvider);
-        final ok = await showDashConfirm(
+        final ok = await dashConfirm(
           context,
           title: t('integrations.handoff.closeTitle'),
-          description: t('integrations.handoff.closeHint'),
-          confirmLabel: t('integrations.handoff.closeAnyway'),
-          destructive: true,
+          text: t('integrations.handoff.closeHint'),
+          verb: t('integrations.handoff.closeAnyway'),
+          danger: true,
         );
         if (!ok) return;
       }
@@ -212,7 +209,7 @@ class _HandoffDialogState extends ConsumerState<HandoffDialog> {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) unawaited(_requestClose());
       },
-      child: DashSurface(
+      child: DashDialog(
         key: const ValueKey('handoff-dialog'),
         title: rotated
             ? t('integrations.handoff.rotatedTitle', args: name)
@@ -220,9 +217,10 @@ class _HandoffDialogState extends ConsumerState<HandoffDialog> {
         description: rotated
             ? t('integrations.handoff.rotatedHint')
             : t('integrations.handoff.createdHint'),
-        onClose: _requestClose,
-        actions: [
-          DashButton(
+        actions: DashDialogActions.close(
+          cancelLabel: t('common.done'),
+          onCancel: _requestClose,
+          start: DashButton(
             key: const ValueKey('handoff-download'),
             label: t('integrations.handoff.downloadAgain'),
             icon: 'download',
@@ -230,38 +228,34 @@ class _HandoffDialogState extends ConsumerState<HandoffDialog> {
             loading: building,
             onPressed: ready ? _downloadAgain : null,
           ),
-          DashButton(
-            key: const ValueKey('handoff-done'),
-            label: t('common.done'),
-            onPressed: _requestClose,
-          ),
-        ],
-        body: _status == HandoffStatus.failed
-            ? _Failed(text: _failureText(t), onRetry: () => unawaited(_build()))
-            : Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: Space.lg,
-                children: [
-                  _Passphrase(
-                    text: building
-                        ? t('integrations.handoff.building')
-                        : _passphrase,
-                    copied: _copied,
-                    onCopy: ready ? _copy : null,
-                  ),
-                  _Steps(
-                    steps: [
-                      t('integrations.handoff.step1'),
-                      t('integrations.handoff.step2'),
-                      t('integrations.handoff.step3'),
-                    ],
-                  ),
-                  HandoffPanel(
-                    tone: DashTone.warning,
-                    children: [Text(t('integrations.handoff.warning'))],
-                  ),
-                ],
-              ),
+        ),
+        children: _status == HandoffStatus.failed
+            ? [
+                _Failed(
+                  text: _failureText(t),
+                  onRetry: () => unawaited(_build()),
+                ),
+              ]
+            : [
+                _Passphrase(
+                  text: building
+                      ? t('integrations.handoff.building')
+                      : _passphrase,
+                  copied: _copied,
+                  onCopy: ready ? _copy : null,
+                ),
+                _Steps(
+                  steps: [
+                    t('integrations.handoff.step1'),
+                    t('integrations.handoff.step2'),
+                    t('integrations.handoff.step3'),
+                  ],
+                ),
+                HandoffPanel(
+                  tone: DashTone.warning,
+                  children: [Text(t('integrations.handoff.warning'))],
+                ),
+              ],
       ),
     );
   }

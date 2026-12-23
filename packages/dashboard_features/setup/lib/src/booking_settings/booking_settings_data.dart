@@ -1,12 +1,6 @@
-/// What the Bookings settings pane reads (`features/settings/
-/// bookings-settings-pane.tsx`, `features/bookings/settings-dialog.tsx`).
-///
-/// Integration seam: the sell area owns the same dialog for its bookings
-/// page (`dashboard_sell` `booking_settings_dialog.dart`, provider
-/// `bookingSettingsProvider`). This package cannot import sell, so the pane
-/// keeps its own copy keyed the same way (branch id, `/bookings/settings`);
-/// one shared opener (e.g. in dashboard_core's `AreaOpeners`) would let both
-/// pages open one dialog, as the web does.
+/// What Settings › Bookings reads and saves: one branch's booking rules
+/// (web `features/bookings/booking-rules-pane.tsx`, `rules-form.ts`). The
+/// Bookings page, where the host works, links here.
 library;
 
 import 'package:dashboard_api/dashboard_api.dart' show BookingSettings;
@@ -22,8 +16,8 @@ abstract final class BookingSettingsPaths {
   static const List<String> invalidated = ['/bookings', '/floor'];
 }
 
-/// `GET /bookings/settings?branch_id=` (`useGetBookingSettings`), read only
-/// while the dialog is open. `booking.*` refreshes it (`/bookings`).
+/// `GET /bookings/settings?branch_id=` (`useGetBookingSettings`), read for the
+/// top bar's branch. `booking.*` refreshes it (`/bookings`).
 final bookingRulesProvider = FutureProvider.autoDispose
     .family<BookingSettings, String>((ref, branchId) {
       ref.webCache();
@@ -37,7 +31,24 @@ final bookingRulesProvider = FutureProvider.autoDispose
 /// Sunday = 0 … Saturday = 6, the backend's `dow`.
 const List<int> bookingDows = [0, 1, 2, 3, 4, 5, 6];
 
-/// The fields a blank saves as null; the others save 0 when emptied.
+/// Saving the rules needs both: the server guards them like the branch's
+/// delivery settings (sweep CUST-B8).
+bool mayEditBookingRules(Authz a) =>
+    a.can(Cap.bookingsEdit) && a.can(Cap.deliverySettingsEdit);
+
+/// The words that refuse [draft], by the field they show under; empty = it may
+/// be sent. Days with a time missing show under `hours`.
+Map<String, String> bookingRulesErrors(Map<String, Object?> draft) => {
+  if ((draft['max_party']! as int) < (draft['min_party']! as int))
+    'max_party': 'bookings.errPartyRange',
+  if ([
+    for (final h in (draft['hours']! as List).cast<Map<String, Object?>>())
+      if (h['open'] == '' || h['close'] == '') h,
+  ].isNotEmpty)
+    'hours': 'bookings.errHours',
+};
+
+/// The fields a blank saves as null.
 const Set<String> bookingOptionalFields = {
   'auto_no_show_minutes',
   'reminder_lead_minutes',

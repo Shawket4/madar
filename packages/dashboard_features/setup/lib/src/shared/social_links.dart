@@ -98,7 +98,7 @@ Map<String, String> socialLinksPatch(
   return patch;
 }
 
-/// The heading and the eight fields (two columns from 640). Each field
+/// The eight fields (two columns from 640). Each field
 /// validates inside a surrounding [Form]: "Use the full address, starting
 /// with https://".
 class SocialLinksFields extends ConsumerWidget {
@@ -186,23 +186,7 @@ class SocialLinksFields extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       spacing: Space.md,
-      children: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              t('orgs.socialLinks'),
-              style: DashType.bodyMedium.copyWith(color: c.textPrimary),
-            ),
-            Text(
-              t('orgs.socialLinksHint'),
-              style: DashType.small.copyWith(color: c.textSecondary),
-            ),
-          ],
-        ),
-        ...rows,
-      ],
+      children: rows,
     );
   }
 }

@@ -15,11 +15,6 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'support.dart';
 
-Finder _stat(String key, String text) => find.descendant(
-  of: find.byKey(ValueKey('orgs-stat-$key')),
-  matching: find.text(text),
-);
-
 DashButton _button(WidgetTester tester, String label) => tester.widget(
   find.byWidgetPredicate((w) => w is DashButton && w.label == label),
 );
@@ -99,7 +94,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Export'), findsOneWidget);
-      expect(find.text('New'), findsOneWidget);
+      expect(find.text('New organization'), findsOneWidget);
       expect(h.t('orgs.subtitle'), 'Manage all coffee brands and franchises');
     });
 
@@ -117,19 +112,6 @@ void main() {
       ]) {
         expect(find.text(name), findsOneWidget, reason: name);
       }
-    });
-
-    testWidgets('ADM-ORG-005 the stats: total, active, inactive, average tax '
-        '(a percent, one decimal)', (tester) async {
-      final s = orgsServer();
-      s.db['orgs'].update(AdminSeed.layaliOrg, {'tax_rate': 0.12});
-      final h = await pumpOrgs(tester, server: s.server, db: s.db);
-      expect(_stat('total', '4'), findsOneWidget);
-      expect(_stat('active', '3'), findsOneWidget);
-      expect(_stat('inactive', '1'), findsOneWidget);
-      expect(_stat('avg-tax', '13.5%'), findsOneWidget);
-      expect(h.t('orgs.avgTax'), 'Avg Tax');
-      expect(find.text('Avg Tax'), findsOneWidget);
     });
 
     testWidgets('ADM-ORG-006 the Name cell: the logo or the first two '
@@ -166,6 +148,7 @@ void main() {
       );
       expect(textHas('14.5%'), findsOneWidget);
       expect(textHas('14%'), findsNWidgets(3));
+      expect(find.text('Paid'), findsNWidgets(4));
       // Sabah is on the branding tier; the others are not.
       expect(
         find.descendant(
@@ -191,52 +174,49 @@ void main() {
       );
     });
 
-    testWidgets('ADM-ORG-011 search reads the name, the currency and the raw '
-        'tax fraction, never the slug', (tester) async {
+    testWidgets('ADM-ORG-011 search reads the name, the short name and the '
+        'currency; it is there after another page', (tester) async {
       final s = orgsServer();
-      s.db['orgs'].update(AdminSeed.layaliOrg, {'tax_rate': 0.12});
       s.db['orgs'].update(AdminSeed.qahwaOrg, {'currency_code': 'SAR'});
       final h = await pumpOrgs(tester, server: s.server, db: s.db);
       final search = find.byType(DashSearchInput);
-      expect(
-        find.descendant(of: search, matching: find.text('Search')),
-        findsOneWidget,
-      );
-
-      await h.enterText(search, 'nakhla');
-      expect(find.text('Nakhla Bakery'), findsOneWidget);
-      expect(find.text('Sabah Coffee'), findsNothing);
-
-      await h.enterText(search, 'sar');
-      expect(find.text('Qahwa Corner'), findsOneWidget);
-      expect(find.text('Layali Bistro'), findsNothing);
-
-      await h.enterText(search, '0.12');
+      for (final (typed, found, gone) in [
+        ('nakhla', 'Nakhla Bakery', 'Sabah Coffee'),
+        ('sar', 'Qahwa Corner', 'Layali Bistro'),
+        ('i-bistro', 'Layali Bistro', 'Nakhla Bakery'),
+      ]) {
+        await h.enterText(search, typed);
+        expect(find.text(found), findsOneWidget, reason: typed);
+        expect(find.text(gone), findsNothing, reason: typed);
+      }
+      await h.go('/branches');
+      await h.go('/orgs');
       expect(find.text('Layali Bistro'), findsOneWidget);
       expect(find.text('Nakhla Bakery'), findsNothing);
-
-      // "-bistro" is only in Layali's slug.
-      await h.enterText(search, '-bistro');
-      expect(find.text('Layali Bistro'), findsNothing);
-      expect(find.text('Organizations you add appear here'), findsOneWidget);
     });
 
-    testWidgets('ADM-ORG-012 the Columns menu hides a column', (tester) async {
-      final h = await pumpOrgs(tester);
-      expect(find.text('CURRENCY'), findsOneWidget);
-      await h.tapText('Columns');
-      for (final c in [
-        'Name',
-        'Currency',
-        'Tax rate (%)',
-        'Custom branding',
-        'Status',
-      ]) {
-        expect(find.text(c), findsWidgets, reason: c);
-      }
-      await h.tapText('Currency');
-      expect(find.text('CURRENCY'), findsNothing);
-      expect(find.text('NAME'), findsOneWidget);
+    testWidgets('the plan and how it came to be filter in the address, asked '
+        'of the server', (tester) async {
+      final s = orgsServer();
+      s.db['orgs'].update(AdminSeed.qahwaOrg, {
+        'plan': 'free',
+        'signup_source': 'self',
+      });
+      final h = await pumpOrgs(tester, server: s.server, db: s.db);
+      expect(find.text('Free'), findsOneWidget);
+      expect(find.text('Signed up'), findsOneWidget);
+      await h.tapKey(const ValueKey('orgs-plan'));
+      await h.tap(find.text('Free').hitTestable().last);
+      expect(h.location.queryParameters, {'plan': 'free'});
+      expect(
+        h.server.callsTo('/orgs', method: 'GET').last.query['plan'],
+        contains('free'),
+      );
+      expect(find.text('Qahwa Corner'), findsOneWidget);
+      expect(find.text('Layali Bistro'), findsNothing);
+      await h.tapKey(const ValueKey('orgs-clear'));
+      expect(h.location.queryParameters, isEmpty);
+      expect(find.text('Layali Bistro'), findsOneWidget);
     });
 
     testWidgets('ADM-ORG-013 ten a page, with Previous / Next', (tester) async {
@@ -289,7 +269,10 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.descendant(of: card, matching: find.bySemanticsLabel('Edit')),
+        find.descendant(
+          of: card,
+          matching: find.bySemanticsLabel('Actions for Layali Bistro'),
+        ),
         findsOneWidget,
       );
       await h.tap(find.text('Layali Bistro'));
@@ -299,9 +282,7 @@ void main() {
   });
 
   group('states', () {
-    testWidgets('ADM-ORG-014 loading: skeleton rows and skeleton stats', (
-      tester,
-    ) async {
+    testWidgets('ADM-ORG-014 loading: skeleton rows', (tester) async {
       final s = orgsServer();
       final gate = s.server.hold('GET', '/orgs');
       final h = await pumpOrgs(tester, server: s.server, db: s.db);
@@ -310,7 +291,6 @@ void main() {
       gate.release();
       await h.settle();
       expect(find.text('Layali Bistro'), findsOneWidget);
-      expect(_stat('total', '4'), findsOneWidget);
     });
 
     testWidgets('ADM-ORG-015 error: the words and Retry, which asks again', (
@@ -355,8 +335,6 @@ void main() {
       s.db['orgs'].clear();
       final h = await pumpOrgs(tester, server: s.server, db: s.db);
       expect(find.text('Organizations you add appear here'), findsOneWidget);
-      expect(_stat('total', '0'), findsOneWidget);
-      expect(_stat('avg-tax', '—'), findsOneWidget);
       expect(_button(tester, 'Export').onPressed, isNull);
       expect(h.t('orgs.empty'), 'Organizations you add appear here');
     });
@@ -455,12 +433,9 @@ void main() {
       );
     });
 
-    testWidgets('ADM-ORG-019 Edit (pencil, "Edit") opens the editor', (
-      tester,
-    ) async {
+    testWidgets('ADM-ORG-019 Edit opens the editor', (tester) async {
       final h = await pumpOrgs(tester);
-      // Rows are by name: Layali, Nakhla, Qahwa, Sabah.
-      await h.tap(find.bySemanticsLabel('Edit').at(3));
+      await rowAct(h, 'Sabah Coffee', 'Edit');
       expect(h.location.queryParameters['edit'], SeedIds.sabahOrg);
       expect(find.text('Edit Organization'), findsOneWidget);
       expect(find.text('Sabah Coffee'), findsWidgets);
@@ -470,7 +445,7 @@ void main() {
       tester,
     ) async {
       final h = await pumpOrgs(tester);
-      await h.tap(find.bySemanticsLabel('Delete').at(2));
+      await rowAct(h, 'Qahwa Corner', 'Delete');
       expect(find.text('Delete Qahwa Corner?'), findsOneWidget);
       expect(
         find.text(
@@ -485,33 +460,20 @@ void main() {
       expect(find.text('Qahwa Corner'), findsOneWidget);
     });
 
-    testWidgets('ADM-ORG-019 / 020 tablet (1024x768): every Edit and Delete '
-        'stays on screen and opens', (tester) async {
-      final h = await pumpOrgs(tester, size: DashSize.tablet);
-      final screen = Offset.zero & DashSize.tablet.size;
-      for (final label in ['Edit', 'Delete']) {
-        final icons = find.bySemanticsLabel(label);
-        expect(icons.hitTestable(), findsNWidgets(4), reason: label);
-        for (final e in icons.evaluate()) {
-          final box = e.renderObject! as RenderBox;
-          final rect = box.localToGlobal(Offset.zero) & box.size;
-          expect(
-            screen.contains(rect.bottomRight - const Offset(1, 1)),
-            isTrue,
-          );
-          expect(screen.contains(rect.topLeft), isTrue);
-        }
-      }
-      await h.tap(find.bySemanticsLabel('Delete').at(2));
-      expect(find.text('Delete Qahwa Corner?'), findsOneWidget);
-      await h.tap(_inConfirm('Cancel'));
+    testWidgets('ADM-ORG-019 / 020 tablet (1024x768): every row menu stays '
+        'on screen', (tester) async {
+      await pumpOrgs(tester, size: DashSize.tablet);
+      expect(
+        find.bySemanticsLabel(RegExp('^Actions for ')).hitTestable(),
+        findsNWidgets(4),
+      );
     });
 
     testWidgets('ADM-ORG-021 Delete confirmed: the call, the list again, the '
         'toast', (tester) async {
       final h = await pumpOrgs(tester);
       final before = h.server.callsTo('/orgs', method: 'GET').length;
-      await h.tap(find.bySemanticsLabel('Delete').at(2));
+      await rowAct(h, 'Qahwa Corner', 'Delete');
       await h.tap(_inConfirm('Delete'));
       final call = h.server.callsTo('/orgs/{id}', method: 'DELETE').single;
       expect(call.path, '/orgs/${AdminSeed.qahwaOrg}');
@@ -522,7 +484,6 @@ void main() {
         reason: 'the one /orgs entry (page and picker) asks once',
       );
       expect(find.text('Qahwa Corner'), findsNothing);
-      expect(_stat('total', '3'), findsOneWidget);
       await h.expectToast('Organization deleted');
     });
 
@@ -532,7 +493,7 @@ void main() {
       final h = await pumpOrgs(tester);
       final refusal = MockResponse.notFound('Org not found');
       h.server.fail('DELETE', '/orgs/{id}', refusal);
-      await h.tap(find.bySemanticsLabel('Delete').at(0));
+      await rowAct(h, 'Layali Bistro', 'Delete');
       await h.tap(_inConfirm('Delete'));
       await h.expectToast(shown(h, refusal));
       expect(find.text('Layali Bistro'), findsOneWidget);
@@ -540,7 +501,7 @@ void main() {
   });
 
   group('export', () {
-    testWidgets('ADM-ORG-022 the workbook: one sheet, five columns, every '
+    testWidgets('ADM-ORG-022 the workbook: one sheet, seven columns, every '
         'organization, the engine\'s toasts', (tester) async {
       final h = await pumpOrgs(tester);
       // Search narrows the table, never the file.
@@ -554,14 +515,27 @@ void main() {
       expect(sheet.title, 'Organizations');
       expect(
         [for (final c in sheet.columns) c.header],
-        ['Name', 'Slug', 'Currency', 'Tax rate (%)', 'Status'],
+        [
+          'Name',
+          'Slug',
+          'Currency',
+          'Tax rate (%)',
+          'Plan',
+          'Created',
+          'Status',
+        ],
       );
-      expect([for (final c in sheet.columns) c.width], [28, 20, 12, 12, 12]);
+      expect(
+        [for (final c in sheet.columns) c.width],
+        [28, 20, 12, 12, 10, 12, 12],
+      );
       expect(sheet.rows.first, [
         'Layali Bistro',
         'layali-bistro',
         'EGP',
         14,
+        'Paid',
+        'By Madar',
         'Active',
       ]);
       expect(sheet.rows[2], [
@@ -569,6 +543,8 @@ void main() {
         'qahwa-corner',
         'EGP',
         14,
+        'Paid',
+        'By Madar',
         'Inactive',
       ]);
       expect(
