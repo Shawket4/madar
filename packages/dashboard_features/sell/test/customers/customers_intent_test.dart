@@ -6,7 +6,7 @@ import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/gestures.dart';
-import 'package:flutter/services.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart' show Offset, Scrollable;
 import 'package:flutter_test/flutter_test.dart';
 
@@ -57,8 +57,7 @@ void main() {
     );
     // Nada is a member: her card was warmed beside her, and only once.
     expect(h.server.callsTo('/loyalty/members/{id}'), hasLength(1));
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await h.settle();
+    await h.go(customersPath);
 
     await restThenPress(
       h,

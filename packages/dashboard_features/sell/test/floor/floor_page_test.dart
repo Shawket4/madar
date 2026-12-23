@@ -344,7 +344,7 @@ void main() {
         expect(floorText('New area'), findsNothing);
         await _edit(h);
         await h.tap(floorText('New area'));
-        expect(find.text('New section'), findsOneWidget);
+        expect(find.text(h.t('floor.sectionHint')), findsOneWidget);
         expect(find.text(h.t('floor.sectionHint')), findsOneWidget);
         await h.shot('floor/section-dialog');
         await h.tapText('Save');
@@ -361,8 +361,8 @@ void main() {
           'name': 'Rooftop',
           'ordering': 2,
         });
-        await h.expectToast('Section created');
-        expect(find.text('New section'), findsNothing);
+        await h.expectToast(h.t('floor.sectionCreated'));
+        expect(find.text(h.t('floor.sectionHint')), findsNothing);
         // The new area is the filter now: empty, ready for tables.
         expect(
           floorText('No tables here yet — add one to start the plan.'),
@@ -554,13 +554,13 @@ void main() {
         expect(on('Space evenly across'), isFalse);
         await _shiftTap(h, tableBox('T4'));
         expect(on('Space evenly across'), isTrue);
-        // The app's fonts lack ⌥ and ⌘: the keys by name.
+        // The app's fonts lack ⌥ and ⌘: the keys by name; the line only
+        // where there is room for it.
         expect(
-          floorText(
-            'Drag to move · Alt ignores the grid · Ctrl/Cmd+C/V · pinch to zoom',
-          ),
-          findsOneWidget,
+          h.t('floor.hint'),
+          'Drag to move · Alt ignores the grid · Ctrl/Cmd+C/V · pinch to zoom',
         );
+        expect(floorText(h.t('floor.hint')), findsNothing);
         await h.shot('floor/toolbar');
       },
     );

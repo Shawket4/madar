@@ -6,10 +6,8 @@ import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_sell/src/customers/customer_page.dart';
 import 'package:dashboard_sell/src/customers/customers_page.dart';
-import 'package:dashboard_sell/src/customers/google_object_dialog.dart';
 import 'package:dashboard_sell/src/customers/people_widgets.dart';
 import 'package:dashboard_sell/src/mock/customers_mock.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 

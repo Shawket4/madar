@@ -131,6 +131,7 @@ class OpenNowSection extends ConsumerWidget {
                       s.deviceLabel,
                       fmt.fmtDuration(s.openedAt),
                     ].where((p) => p != null && p.isNotEmpty).join(' · '),
+                    wrapMeta: !wide,
                     // Wide: the badges, then the float last so the figures line
                     // up down the list; a phone has no room for the badges.
                     trailing: wide

@@ -1389,7 +1389,7 @@ class _MovementRow extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(paymentTProvider);
     final struck = payoutGone(row);
-    return DashListRow(
+    final line = DashListRow(
       variant: DashListRowVariant.ledger,
       signIn: row.amount >= 0,
       title: row.note.isNotEmpty
@@ -1399,16 +1399,32 @@ class _MovementRow extends ConsumerWidget {
       wrapMeta: row.kind == 'pay_out',
       value: struck ? null : amount,
       numericValue: true,
-      trailing: struck
-          ? Text(dashFigure(amount), style: gone)
-          : payout.canFix
-          ? DashButton(
+      trailing: struck ? Text(dashFigure(amount), style: gone) : null,
+    );
+    if (!payout.canFix) return line;
+    // Under the row: beside the figure it would leave the words no room.
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        line,
+        Padding(
+          padding: const EdgeInsetsDirectional.only(
+            end: Space.lg,
+            bottom: Space.md,
+          ),
+          child: Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: DashButton(
               key: ValueKey('payout-fix:${row.id}'),
               label: t('tills.fix.open'),
+              semanticLabel: '${t('tills.fix.title')}: ${row.note}',
               variant: DashButtonVariant.outline,
+              size: DashButtonSize.compact,
               onPressed: () => showPayoutFixDialog(context, payout),
-            )
-          : null,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

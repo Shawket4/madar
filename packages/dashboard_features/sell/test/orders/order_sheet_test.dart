@@ -90,7 +90,10 @@ void main() {
         server: s.server,
         db: s.db,
       );
-      expect(find.byKey(const ValueKey('order-sheet-error')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('order-sheet-skeleton')),
+        findsOneWidget,
+      );
       expect(inSheet(find.text('Order')), findsOneWidget);
       expect(inSheet(find.text('Loading…')), findsOneWidget);
       expect(find.byKey(const ValueKey('order-sheet-void')), findsNothing);
@@ -269,7 +272,7 @@ void main() {
     final total = s.db['orders'].find(id)!['total_amount']! as int;
     expect(inSheet(find.text('Given back')), findsOneWidget);
     expect(inSheet(find.textContaining('Cold · Nour El-Sayed')), findsOne);
-    expect(inSheet(figure(fmt.fmtMoney(total - 3000))), findsWidgets);
+    expect(inSheet(find.text(fmt.fmtMoney(total - 3000))), findsOneWidget);
 
     final broken = ordersServer();
     broken.server.fail(

@@ -564,8 +564,8 @@ void main() {
       '#',
       'Date',
       'Customer',
+      'Service',
       'Teller',
-      'Waiter',
       'Status',
       'Payment',
       'Tax',
@@ -573,6 +573,8 @@ void main() {
     ]) {
       expect(header(label), findsOneWidget, reason: label);
     }
+    // Nobody waited on the page's orders: no column of dashes.
+    expect(header('Waiter'), findsNothing);
   });
 
   testWidgets('teller pick: the Teller cell names who sold (the picked '

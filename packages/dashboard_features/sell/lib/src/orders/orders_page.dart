@@ -695,7 +695,7 @@ class _AllOrdersState extends ConsumerState<AllOrders>
               ),
           ],
         ),
-        minWidth: Space.xxl * 5 + Space.xs,
+        minWidth: Space.xxl * 4.5 + Space.xs,
       ),
       DashColumn<Order>(
         id: 'date',
@@ -709,7 +709,7 @@ class _AllOrdersState extends ConsumerState<AllOrders>
           softWrap: false,
           style: DashType.mono.copyWith(color: c.textSecondary),
         ),
-        minWidth: Space.xxl * 5 - Space.xs,
+        minWidth: Space.xxl * 4.5,
       ),
       DashColumn<Order>(
         id: 'customer',
@@ -720,7 +720,7 @@ class _AllOrdersState extends ConsumerState<AllOrders>
             : CustomerLink(name: o.customerName!, customerId: o.customerId),
         // The floors fit every column at 1440 (the web's content-sized
         // table); a longer name is cut and reads whole on a hold.
-        minWidth: Space.xxl * 2.5,
+        minWidth: Space.xxl * 3.25,
         flex: 2,
       ),
       DashColumn<Order>(

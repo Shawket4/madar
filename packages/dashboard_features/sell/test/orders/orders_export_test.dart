@@ -10,6 +10,7 @@ import 'package:dashboard_sell/src/orders/export_data.dart';
 import 'package:dashboard_sell/src/orders/export_sheet.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:design_system/design_system.dart' show MadarFormat;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'orders_support.dart';
@@ -135,9 +136,11 @@ void main() {
       );
       expect(inExport(find.text('FILTERS SNAPSHOT')), findsOneWidget);
       expect(inExport(find.text('Heliopolis')), findsOneWidget);
+      final fmt = h.container.read(formatProvider);
       final range =
-          '${scope.from.substring(0, 10)} → ${scope.to.substring(0, 10)}';
-      expect(inExport(find.text(ltr(range))), findsOneWidget);
+          '${MadarFormat.isolate(fmt.fmtDate(scope.from))} → '
+          '${MadarFormat.isolate(fmt.fmtDate(scope.to))}';
+      expect(inExport(find.text(range)), findsOneWidget);
       expect(inExport(find.text('All payments')), findsOneWidget);
       // Accountant daily forces Completed.
       expect(inExport(find.text('Completed')), findsOneWidget);

@@ -182,7 +182,7 @@ void main() {
         h.server.callsTo('/loyalty/members/{id}').length,
         greaterThan(reads),
       );
-      expect(sheetText('8 orders'), findsOneWidget);
+      expect(inSheet(textHas('Balance 8 ')), findsOneWidget);
       expect(sheetText('“Stamps missed on 3 Oct”'), findsOneWidget);
       await h.flushTimers();
     });

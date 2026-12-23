@@ -340,15 +340,15 @@ class _Overview extends ConsumerWidget {
             DashLedgerItem(
               key: 'last',
               label: t('customers.lastVisit'),
-              valueText: c.lastOrderAt == null
-                  ? '—'
-                  : fmt.fmtDate(c.lastOrderAt),
+              valueWidget: _DateFigure(
+                c.lastOrderAt == null ? '—' : fmt.fmtDate(c.lastOrderAt),
+              ),
               icon: 'calendar-days',
             ),
             DashLedgerItem(
               key: 'since',
               label: t('customers.since'),
-              valueText: fmt.fmtDate(c.createdAt),
+              valueWidget: _DateFigure(fmt.fmtDate(c.createdAt)),
               icon: 'user-plus',
             ),
           ],
@@ -357,6 +357,20 @@ class _Overview extends ConsumerWidget {
       ],
     );
   }
+}
+
+/// A date as a figure: whole on a phone's narrow card, never cut.
+class _DateFigure extends StatelessWidget {
+  const _DateFigure(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => FittedBox(
+    fit: BoxFit.scaleDown,
+    alignment: AlignmentDirectional.centerStart,
+    child: Text(dashFigure(text), maxLines: 1, softWrap: false),
+  );
 }
 
 /// Who they are (`Identity`). Read-only: Edit changes name, phone and notes;
@@ -397,79 +411,86 @@ class _Identity extends ConsumerWidget {
     return Semantics(
       container: true,
       label: t('customers.details'),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: DashMetrics.pageReading),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: Space.md,
-          children: [
-            RuledBox(
-              children: [
-                row(
-                  t('customers.phone'),
-                  phone == null || phone.isEmpty ? unknown() : PhoneText(phone),
-                ),
-                row(t('customers.language'), switch (cu.locale) {
-                  'ar' => value(t('customers.languageAr')),
-                  'en' => value(t('customers.languageEn')),
-                  _ => unknown(),
-                }),
-                row(
-                  t('customers.birthday'),
-                  birthday == null ? unknown() : value(birthday),
-                ),
-                row(
-                  t('customers.source.label'),
-                  isCustomerSource(cu.source)
-                      ? value(t('customers.source.${cu.source}'))
-                      : unknown(),
-                ),
-                row(
-                  t('customers.marketing'),
-                  value(
-                    cu.marketingOptOut == true
-                        ? t('customers.marketingOff')
-                        : t('customers.marketingOn'),
+      child: Align(
+        alignment: AlignmentDirectional.topStart,
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: DashMetrics.pageReading),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: Space.md,
+            children: [
+              RuledBox(
+                children: [
+                  row(
+                    t('customers.phone'),
+                    phone == null || phone.isEmpty
+                        ? unknown()
+                        : PhoneText(phone),
                   ),
-                ),
-              ],
-            ),
-            Text(
-              t('customers.marketingNote'),
-              style: DashType.small.copyWith(color: c.textSecondary),
-            ),
-            if (cu.notes case final n? when n.isNotEmpty)
-              Container(
-                padding: const EdgeInsets.all(Space.md),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(Radii.sm),
-                  border: Border.all(color: c.hairline),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: DashMetrics.hair,
-                  children: [
-                    Text(
-                      t('customers.notes'),
-                      style: DashType.small.copyWith(color: c.textSecondary),
+                  row(t('customers.language'), switch (cu.locale) {
+                    'ar' => value(t('customers.languageAr')),
+                    'en' => value(t('customers.languageEn')),
+                    _ => unknown(),
+                  }),
+                  row(
+                    t('customers.birthday'),
+                    birthday == null ? unknown() : value(birthday),
+                  ),
+                  row(
+                    t('customers.source.label'),
+                    isCustomerSource(cu.source)
+                        ? value(t('customers.source.${cu.source}'))
+                        : unknown(),
+                  ),
+                  row(
+                    t('customers.marketing'),
+                    value(
+                      cu.marketingOptOut == true
+                          ? t('customers.marketingOff')
+                          : t('customers.marketingOn'),
                     ),
-                    Text(
-                      n,
-                      textDirection: dashTextDirectionOf(n),
-                      style: strong,
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-            if (detail.mergedFrom.isNotEmpty)
               Text(
-                t(
-                  'customers.mergedFrom',
-                  args: {'n': detail.mergedFrom.length},
-                ),
+                t('customers.marketingNote'),
                 style: DashType.small.copyWith(color: c.textSecondary),
               ),
-          ],
+              if (cu.notes case final n? when n.isNotEmpty)
+                Container(
+                  padding: const EdgeInsets.all(Space.md),
+                  decoration: BoxDecoration(
+                    color: c.card,
+                    borderRadius: BorderRadius.circular(Radii.card),
+                    border: Border.all(color: c.hairline),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: DashMetrics.hair,
+                    children: [
+                      Text(
+                        t('customers.notes'),
+                        style: DashType.small.copyWith(color: c.textSecondary),
+                      ),
+                      Text(
+                        n,
+                        textDirection: dashTextDirectionOf(n),
+                        style: strong,
+                      ),
+                    ],
+                  ),
+                ),
+              if (detail.mergedFrom.isNotEmpty)
+                Text(
+                  t(
+                    'customers.mergedFrom',
+                    args: {'n': detail.mergedFrom.length},
+                  ),
+                  style: DashType.small.copyWith(color: c.textSecondary),
+                ),
+            ],
+          ),
         ),
       ),
     );

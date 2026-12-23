@@ -430,6 +430,7 @@ class _BookingsPageState extends ConsumerState<BookingsPage>
             key: const ValueKey('bookings-filter'),
             semanticLabel: t('common.status'),
             minWidth: 128,
+            expand: false,
             value: _filter,
             options: [
               for (final f in bookingFilters)

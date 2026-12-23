@@ -77,7 +77,7 @@ void main() {
     final said = textsOf(tester, history);
     expect(said, contains('150.00'));
     expect(said, contains('Amount'));
-    expect(said, contains('Rana'));
+    expect(said, contains('Nour El-Sayed'));
   });
 
   testWidgets('cancelling needs a reason and sends only it', (tester) async {

@@ -65,8 +65,10 @@ void main() {
       final h = await pumpCustomers(tester);
       final gate = h.server.hold('GET', '/customers/{id}');
       await openNada(h);
-      expect(inSheet(find.byType(DashSkeleton)), findsOneWidget);
-      expect(sheetText('Customer'), findsOneWidget);
+      expect(inSheet(find.byType(DashSkeleton)), findsWidgets);
+      // Its tabs and buttons act on the record: they wait for it.
+      expect(sheetText('Edit'), findsNothing);
+      expect(sheetText('Overview'), findsNothing);
       gate.release();
       h.server.clearFailures();
       await h.settle();
@@ -80,8 +82,9 @@ void main() {
       final missing = MockResponse.error(404, 'Customer not found');
       h.server.fail('GET', '/customers/{id}', missing, times: null);
       await openNada(h);
-      expect(sheetText("Couldn't load this customer"), findsOneWidget);
       expect(sheetText(h.refusalWords(missing)), findsOneWidget);
+      // Nobody to name: titled by the list it came from.
+      expect(sheetText('Customers'), findsWidgets);
       h.server.clearFailures();
       // The press warmed the read too: a failed warm is dropped and the
       // sheet asks again, as React Query refetches an errored prefetch.
@@ -89,7 +92,7 @@ void main() {
       final gate = h.server.hold('GET', '/customers/{id}');
       await h.tap(inSheet(find.text('Retry')));
       // The failure stays, its Retry spinning, while the retry runs.
-      expect(sheetText("Couldn't load this customer"), findsOneWidget);
+      expect(sheetText(h.refusalWords(missing)), findsOneWidget);
       expect(inSheet(find.byType(DashSkeleton)), findsNothing);
       gate.release();
       h.server.clearFailures();
@@ -207,7 +210,14 @@ void main() {
         ..['notes'] = 'Prefers oat milk.\nWindow table.';
       final h = await pumpCustomers(tester, server: s.server, db: s.db);
       await openNada(h);
-      expect(sheetText('Details'), findsOneWidget);
+      expect(
+        inSheet(
+          find.byWidgetPredicate(
+            (w) => w is Semantics && w.properties.label == 'Details',
+          ),
+        ),
+        findsOneWidget,
+      );
       expect(sheetText('Language'), findsOneWidget);
       expect(sheetText('Arabic'), findsOneWidget);
       expect(sheetText('Birthday'), findsOneWidget);
@@ -608,7 +618,7 @@ void main() {
         ),
         findsOneWidget,
       );
-      await h.tap(inSheet(find.bySemanticsLabel('Close')));
+      await h.go(customersPath);
       final slow = MockResponse.error(500, 'The bookings timed out');
       h.server.fail('GET', '/customers/{id}/bookings', slow, times: null);
       h.container.read(realtimeBusProvider).invalidate(const ['/customers']);
@@ -748,7 +758,9 @@ void main() {
       final fmt = h.container.read(formatProvider);
       expect(
         sheetText(
-          fmt.fmtDateTime(DateTime.parse(newest['created_at']! as String)),
+          dashFigure(
+            fmt.fmtDateTime(DateTime.parse(newest['created_at']! as String)),
+          ),
         ),
         findsWidgets,
       );
@@ -821,6 +833,7 @@ void main() {
             'voided': 0,
             'discounts': 0,
             'line_items': 0,
+            'tips': 0,
           },
         }),
         times: null,

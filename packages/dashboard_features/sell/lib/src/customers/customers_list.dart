@@ -250,7 +250,10 @@ class _CustomersListState extends ConsumerState<CustomersList>
           DashFilterSelect<String>(
             label: t('customers.source.label'),
             allLabel: t('customers.source.all'),
-            minWidth: 176,
+            // `w-full sm:w-44`: the whole line below 640.
+            minWidth: MediaQuery.sizeOf(context).width < DashBreakpoints.sm
+                ? double.infinity
+                : 176,
             options: [
               for (final s in customerSources)
                 DashOption(value: s, label: t('customers.source.$s')),

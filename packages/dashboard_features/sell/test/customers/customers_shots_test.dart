@@ -194,6 +194,14 @@ void main() {
       await h.shot('customers/sheet-bookings');
     });
 
+    testWidgets("the page's other tabs, $tag", (tester) async {
+      final h = await pumpCustomers(tester, size: size, locale: lang);
+      for (final tab in ['orders', 'addresses', 'card']) {
+        await openCustomer(h, nadaId, tab: tab);
+        await h.shot('customers/tab-$tab');
+      }
+    });
+
     testWidgets('add dialog with errors, $tag', (tester) async {
       final h = await pumpCustomers(tester, size: size, locale: lang);
       await h.tap(pageText(h.t('customers.add')));

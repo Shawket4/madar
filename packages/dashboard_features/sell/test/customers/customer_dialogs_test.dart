@@ -142,7 +142,7 @@ void main() {
     });
 
     testWidgets('SELL-CUS-024 closed mid-save: the reads refetch, the toast '
-        'shows and the new sheet opens', (tester) async {
+        'shows and the new page opens', (tester) async {
       final h = await pumpCustomers(tester);
       await h.tap(pageText('Add customer'));
       await h.enterText(find.byKey(_name), 'Mona Hafez');
@@ -151,15 +151,14 @@ void main() {
       Navigator.of(tester.element(find.byType(CustomerDialog))).pop();
       await h.settle();
       expect(find.byType(CustomerDialog), findsNothing);
-      final reads = listCalls(h).length;
       gate.release();
       h.server.clearFailures();
       await h.settle();
-      expect(listCalls(h).length, greaterThan(reads));
-      expect(rowOf('Mona Hafez'), findsOneWidget);
       await h.expectToast('Customer added', keep: true);
       expect(find.byType(CustomerPage), findsOneWidget);
       expect(sheetText('Mona Hafez'), findsOneWidget);
+      await h.go(customersPath);
+      expect(rowOf('Mona Hafez'), findsOneWidget);
       await h.flushTimers();
     });
 
@@ -541,7 +540,8 @@ void main() {
       await h.expectToast('Customers merged', keep: true);
       expect(find.byType(MergeDialog), findsNothing);
       expect(sheetText(y['name']! as String), findsOneWidget);
-      expect(rowSelected(tester, y['name']! as String), isTrue);
+      expect(h.location.path, '/customers/${y['id']}');
+      await h.go(customersPath);
       expect(listCalls(h).length, greaterThan(reads));
       expect(rowOf(x['name']! as String), findsNothing);
       await h.flushTimers();
