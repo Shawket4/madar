@@ -817,6 +817,16 @@ const List<NavGroup> dashNav = <NavGroup>[
         everyday: true,
       ),
       NavLeaf(
+        to: '/rewards/automations',
+        labelKey: 'nav.rewardsAutomations',
+        fallback: 'Automations',
+        icon: 'calendar',
+        lucide: 'calendar-heart',
+        caps: <String>['loyalty.read', 'loyalty.use'],
+        module: 'pos',
+        feature: 'loyalty',
+      ),
+      NavLeaf(
         to: '/rewards-app',
         labelKey: 'nav.rewardsOpen',
         fallback: 'Rewards by Madar',

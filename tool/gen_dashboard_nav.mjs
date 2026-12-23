@@ -39,13 +39,13 @@ const CHECK = argv.includes("--check");
  * the parity test reads, so the nav never offers a dead link. Remove an entry
  * when its page lands.
  *   /settings/plan  Settings > Plan (Free plan); owner call 2026-10-19.
- *   /rewards/...    Rewards by Madar's card designer, messages and automations: its overview, members and
- *                   programme are here, and FLUTTER_ADDS links to the rest.
+ *   /rewards/...    Rewards by Madar's card designer and messages: its overview, members, programme and
+ *                   automations are here, and FLUTTER_ADDS links to the rest.
  *   /admin/prospects  the café sales pipeline (super admin).
  * Production by Madar and Rewards by Madar have hosts of their own on the live web (VITE_PRODUCTION_URL,
  * VITE_REWARDS_URL); this generator evaluates nav.ts with an empty env, so it sees their pages as pages.
  */
-const WEB_ONLY = ["/settings/plan", "/rewards/card", "/rewards/notifications", "/rewards/automations", "/admin/prospects"];
+const WEB_ONLY = ["/settings/plan", "/rewards/card", "/rewards/notifications", "/admin/prospects"];
 /** Rows this app adds: a link to the rest of Rewards, in Madar's own web app (the live web's own row, `REWARDS_URL`). */
 const FLUTTER_ADDS = {
   "nav.rewards": [
@@ -106,6 +106,7 @@ const ICONS = {
   Printer: "printer",
   CalendarClock: "calendar",
   CalendarRange: "calendar.days",
+  CalendarHeart: "calendar",
   ChefHat: "fork.knife",
   ClipboardCheck: "checkmark.seal",
   ClipboardList: "list.bullet.rectangle",
