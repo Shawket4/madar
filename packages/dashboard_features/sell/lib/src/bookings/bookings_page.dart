@@ -181,15 +181,17 @@ class _BookingsPageState extends ConsumerState<BookingsPage>
     });
   }
 
-  void _openDialog(BookingView? booking) {
+  Future<void> _openDialog(BookingView? booking) async {
     final branchId = ref.read(sellBranchIdProvider);
     if (branchId == null) return;
-    showBookingDialog(
+    final day = await showBookingDialog(
       context,
       branchId: branchId,
       date: _date,
       booking: booking,
     );
+    // Booked for another day: go there, or the booking seems to vanish.
+    if (mounted && day != null && day != _date) setState(() => _date = day);
   }
 
   /// Intent on a control opening the dialog on [booking] (null: a new one).

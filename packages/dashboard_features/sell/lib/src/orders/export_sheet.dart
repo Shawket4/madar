@@ -179,6 +179,7 @@ class _OrdersExportSheetState extends ConsumerState<OrdersExportSheet> {
       _sheet,
     );
     final phone = DashBreakpoints.isPhone(context);
+    final fmt = ref.watch(formatProvider);
     String or(String key, String raw) => t.exists(key) ? t(key) : raw;
     final heading = DashType.smallStrong.copyWith(
       color: c.textSecondary,
@@ -313,9 +314,8 @@ class _OrdersExportSheetState extends ConsumerState<OrdersExportSheet> {
                   child: _SummaryItem(
                     label: t('common.date'),
                     value: m.from != null && m.to != null
-                        ? ltr(
-                            '${m.from!.substring(0, 10)} → ${m.to!.substring(0, 10)}',
-                          )
+                        ? '${MadarFormat.isolate(fmt.fmtDate(m.from))} → '
+                              '${MadarFormat.isolate(fmt.fmtDate(m.to))}'
                         : t('orders.allTime'),
                   ),
                 ),

@@ -208,9 +208,9 @@ void main() {
       return lines.single.value;
     }
 
-    expect(line('till-summary', 'Orders'), '${paid.length}');
+    expect(line('till-summary', h.t('dashboard.orders')), '${paid.length}');
     expect(
-      line('till-summary', 'Revenue'),
+      line('till-summary', h.t('dashboard.revenue')),
       fmt.fmtMoney(sum(paid, 'total_amount')),
     );
     expect(

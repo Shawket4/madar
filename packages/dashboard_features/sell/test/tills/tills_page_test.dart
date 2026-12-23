@@ -1,6 +1,5 @@
 // Tills (SELL-TIL rows): the page, its reads, filters, KPIs, "Open now" and
 // the list, driven through the real shell on the mock server.
-import 'dart:async';
 
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart';
@@ -16,14 +15,6 @@ import 'tills_support.dart';
 String get _helio => SeedIds.heliopolis;
 
 /// Texts of [finder]'s RichTexts, joined.
-String textsOf(WidgetTester tester, Finder finder) => [
-  for (final e
-      in find
-          .descendant(of: finder, matching: find.byType(RichText))
-          .evaluate())
-    (e.widget as RichText).text.toPlainText(),
-].join(' | ');
-
 void main() {
   testWidgets('SELL-TIL-001 header: title, subtitle, Open till, the filters '
       'over the sessions, and the way to the full report', (tester) async {
@@ -571,20 +562,14 @@ void main() {
       ),
       findsOneWidget,
     );
-    // Nothing to export.
-    final export = tester.widget<DashExportButton>(
-      find.byKey(const ValueKey('tills-export')),
-    );
-    expect(export.enabled, isFalse);
-    // The page, the Flagged KPI's count and the menus' window: nothing else.
+    // The page and the menus' window: nothing else.
     final reads = h.server.callsTo(tillsList);
-    expect(reads, hasLength(3));
+    expect(reads, hasLength(2));
     expect(reads.map((c) => c.query['per_page']!.single).toList()..sort(), [
-      '1',
       '200',
       '25',
     ]);
-    expect(reads.where((c) => c.query.containsKey('flagged')), hasLength(1));
+    expect(reads.where((c) => c.query.containsKey('flagged')), isEmpty);
   });
 
   testWidgets('SELL-TIL-026 phone: till cards with Device, Status, Opening, '

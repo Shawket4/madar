@@ -191,8 +191,11 @@ Finder pageButton(String label) =>
 Future<void> openCustomer(DashHarness h, String id, {String? tab}) =>
     h.go(customerPath(id, tab: tab));
 
-/// Opens Nada's sheet from the list and settles.
-Future<void> openNada(DashHarness h) => h.tap(rowOf('Nada Kamal'));
+/// Opens Nada's page from the list, on [tab], and settles.
+Future<void> openNada(DashHarness h, {String? tab}) async {
+  await h.tap(rowOf('Nada Kamal'));
+  if (tab != null) await openCustomer(h, nadaId, tab: tab);
+}
 
 /// The seed customer named [name].
 MockRow customerNamed(MockDb db, String name) =>
@@ -221,3 +224,9 @@ MockRow firstShown(MockDb db, bool Function(MockRow c) test) {
 
 /// The first non-member on screen, with a name nobody else has.
 MockRow nonMember(MockDb db) => firstShown(db, (c) => c['is_member'] != true);
+
+/// Picks [label] in the open person's ⋮ menu.
+Future<void> pickPersonAct(DashHarness h, String label) async {
+  await h.tap(inSheet(find.byType(DashPageMenu)));
+  await h.tap(find.text(label).last);
+}

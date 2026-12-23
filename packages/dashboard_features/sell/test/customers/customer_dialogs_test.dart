@@ -316,7 +316,7 @@ void main() {
       final h = await pumpCustomers(tester);
       await openNada(h);
       final reads = listCalls(h).length;
-      await h.tap(sheetText('Erase customer'));
+      await pickPersonAct(h, 'Erase customer');
       expect(find.text('Erase Nada Kamal?'), findsOneWidget);
       expect(find.text(h.t('customers.eraseBody')), findsOneWidget);
       await h.tap(dialogButton('Erase customer'));
@@ -334,7 +334,7 @@ void main() {
     testWidgets('SELL-CUS-033 Cancel erases nothing', (tester) async {
       final h = await pumpCustomers(tester);
       await openNada(h);
-      await h.tap(sheetText('Erase customer'));
+      await pickPersonAct(h, 'Erase customer');
       await h.tap(find.text('Cancel').last);
       expect(h.server.callsTo('/customers/{id}/erase'), isEmpty);
       expect(find.byType(CustomerPage), findsOneWidget);
@@ -350,7 +350,7 @@ void main() {
         '/customers/{id}/erase',
         MockResponse.denied('customers.erase'),
       );
-      await h.tap(sheetText('Erase customer'));
+      await pickPersonAct(h, 'Erase customer');
       await h.tap(dialogButton('Erase customer'));
       await h.expectToast(h.t('errors.unauthorized'));
       expect(find.byType(CustomerPage), findsOneWidget);
@@ -366,7 +366,7 @@ void main() {
       final y = pickable(s.db, (c) => c['is_member'] != true, not: x['id']);
       final h = await pumpCustomers(tester, server: s.server, db: s.db);
       await openCustomer(h, x['id']! as String);
-      await h.tap(sheetText('Merge into…'));
+      await pickPersonAct(h, 'Merge into…');
       expect(find.byType(MergeDialog), findsOneWidget);
       expect(
         inDialog(find.text('Merge into another customer')),
@@ -381,7 +381,7 @@ void main() {
       await pick(h, y['name']! as String);
       expect(inDialog(textHas("will move to ${y['name']}")), findsOneWidget);
       await h.tap(inDialog(find.text('Cancel')));
-      await h.tap(sheetText('Merge into…'));
+      await pickPersonAct(h, 'Merge into…');
       expect(inDialog(find.text('Search by name or phone…')), findsOneWidget);
       expect(inDialog(textHas('will move to')), findsNothing);
     });
@@ -391,7 +391,7 @@ void main() {
       final h = await pumpCustomers(tester);
       await openNada(h);
       final before = h.server.callsTo('/customers').length;
-      await h.tap(sheetText('Merge into…'));
+      await pickPersonAct(h, 'Merge into…');
       // Asked as the dialog opens, before the picker does.
       expect(h.server.callsTo('/customers'), hasLength(before + 1));
       final call = h.server.callsTo('/customers').last;
@@ -439,7 +439,7 @@ void main() {
       final h = await pumpCustomers(tester);
       await openNada(h);
       final gate = h.server.hold('GET', '/customers');
-      await h.tap(sheetText('Merge into…'));
+      await pickPersonAct(h, 'Merge into…');
       await h.tap(find.byKey(const ValueKey('merge-pick')));
       expect(find.text('Loading…'), findsOneWidget);
       gate.release();
@@ -456,7 +456,7 @@ void main() {
       final y = pickable(s.db, (c) => c['is_member'] != true, not: x['id']);
       final h = await pumpCustomers(tester, server: s.server, db: s.db);
       await openCustomer(h, x['id']! as String);
-      await h.tap(sheetText('Merge into…'));
+      await pickPersonAct(h, 'Merge into…');
       final merge = dialogButton('Merge');
       expect(tester.widget<DashButton>(merge).onPressed, isNull);
       await pick(h, y['name']! as String);
@@ -479,7 +479,7 @@ void main() {
       final y = pickable(s.db, (c) => c['is_member'] != true);
       final h = await pumpCustomers(tester, server: s.server, db: s.db);
       await openNada(h);
-      await h.tap(sheetText('Merge into…'));
+      await pickPersonAct(h, 'Merge into…');
       await pick(h, y['name']! as String);
       expect(
         inDialog(
@@ -508,7 +508,7 @@ void main() {
       );
       final h = await pumpCustomers(tester, server: s.server, db: s.db);
       await openNada(h);
-      await h.tap(sheetText('Merge into…'));
+      await pickPersonAct(h, 'Merge into…');
       await pick(h, y['name']! as String);
       expect(
         inDialog(
@@ -532,7 +532,7 @@ void main() {
       final h = await pumpCustomers(tester, server: s.server, db: s.db);
       await h.tap(rowOf(x['name']! as String));
       final reads = listCalls(h).length;
-      await h.tap(sheetText('Merge into…'));
+      await pickPersonAct(h, 'Merge into…');
       await pick(h, y['name']! as String);
       await h.tap(dialogButton('Merge'));
       final post = h.server.callsTo('/customers/{id}/merge').single;
@@ -554,7 +554,7 @@ void main() {
       final y = pickable(s.db, (c) => c['is_member'] != true, not: x['id']);
       final h = await pumpCustomers(tester, server: s.server, db: s.db);
       await openCustomer(h, x['id']! as String);
-      await h.tap(sheetText('Merge into…'));
+      await pickPersonAct(h, 'Merge into…');
       await pick(h, y['name']! as String);
       h.server.fail(
         'POST',
@@ -594,7 +594,7 @@ void main() {
       final y = pickable(s.db, (c) => c['is_member'] != true, not: x['id']);
       final h = await pumpCustomers(tester, server: s.server, db: s.db);
       await openCustomer(h, x['id']! as String);
-      await h.tap(sheetText('Merge into…'));
+      await pickPersonAct(h, 'Merge into…');
       await pick(h, y['name']! as String);
       h.server.fail(
         'POST',

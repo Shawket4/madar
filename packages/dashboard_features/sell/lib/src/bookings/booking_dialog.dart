@@ -24,13 +24,14 @@ import 'bookings_util.dart';
 import '../shared/error_text.dart';
 
 /// Opens the dialog: [booking] present = edit it; absent = a new one on
-/// [date] (the page's day).
-Future<void> showBookingDialog(
+/// [date] (the page's day). Resolves with the day it was booked for or moved
+/// to, or null when nothing was saved.
+Future<String?> showBookingDialog(
   BuildContext context, {
   required String branchId,
   required String date,
   BookingView? booking,
-}) => showDashDialog<void>(
+}) => showDashDialog<String>(
   context,
   width: DashMetrics.dialogWide,
   builder: (context) =>
@@ -277,7 +278,7 @@ class _BookingDialogState extends ConsumerState<BookingDialog> {
         context,
         _editing ? t('bookings.updated') : t('bookings.created'),
       );
-      Navigator.of(context).pop();
+      Navigator.of(context).pop(_day);
     } on Object catch (e) {
       // The server's words on the dialog's own line, not a toast.
       if (mounted) setState(() => _error = sellErrorText(e, t));

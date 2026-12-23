@@ -44,9 +44,9 @@ Future<DashHarness> pumpSell(
   prefs: {if (branchId != null) ...branchPrefs(branchId), ...?prefs},
 );
 
-/// The button [label] of the dialog on top (its foot: Cancel, then the main
+/// The button [label] of the open dialog (its foot: Cancel, then the main
 /// one).
 Finder dialogButton(String label) => find.descendant(
-  of: find.byType(DashDialog).last,
+  of: find.byType(DashDialog),
   matching: find.byWidgetPredicate((w) => w is DashButton && w.label == label),
 );

@@ -223,6 +223,7 @@ class _PersonState extends ConsumerState<_Person> {
             label: t('customers.mergeInto'),
             icon: 'git-merge',
             run: () => _merge(customer),
+            onIntent: () => ref.warm(mergePickProvider('')),
           ),
         // PDPL erase is its own capability: the owner's by default, never a
         // manager's.

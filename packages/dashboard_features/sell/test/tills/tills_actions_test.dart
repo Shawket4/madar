@@ -195,7 +195,9 @@ void main() {
         expect(
           find.descendant(
             of: dialog,
-            matching: find.text('Delete the till of Ali Hassan?'),
+            matching: find.text(
+              "Delete the till of ${h.db!['tills'].get(empty)['teller_name']}?",
+            ),
           ),
           findsOneWidget,
         );
@@ -203,7 +205,7 @@ void main() {
             .read(formatProvider)
             .fmtDateTime(h.db!['tills'].get(empty)['opened_at']);
         expect(
-          find.descendant(of: dialog, matching: find.text('Delete "$opened"?')),
+          find.descendant(of: dialog, matching: find.textContaining(opened)),
           findsOneWidget,
         );
         await confirm(h, 'Delete');

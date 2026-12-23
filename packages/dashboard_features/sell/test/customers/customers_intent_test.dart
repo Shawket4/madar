@@ -90,25 +90,24 @@ void main() {
     );
   });
 
-  testWidgets('the sheet: Merge into… and an order link warm what they read', (
+  testWidgets('the page: Merge into… and an order row warm what they read', (
     tester,
   ) async {
     final h = await pumpCustomers(tester);
     h.allowUnmatched = true; // the order sheet's own extra reads
     await openNada(h);
+    await h.tap(inSheet(find.byType(DashPageMenu)));
 
     await restThenPress(
       h,
-      inSheet(
-        find.byWidgetPredicate(
-          (w) => w is DashButton && w.label == 'Merge into…',
-        ),
-      ),
+      find.text('Merge into…').last,
       () => asked(h, {'limit': '20'}),
       'the merge suggestions',
     );
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await h.settle();
+
+    await openCustomer(h, nadaId, tab: 'orders');
 
     // Nada's newest order, by its ref (the link's label).
     final newest =

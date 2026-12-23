@@ -257,7 +257,7 @@ void main() {
       (s, o) => s + (o['discount_amount']! as int),
     );
     for (final label in [
-      'Revenue',
+      'Sales',
       'Completed',
       'Items Sold',
       'Voided',
@@ -393,7 +393,7 @@ void main() {
       for (final w in [
         'Delivery revenue',
         'Delivered orders',
-        'Avg ticket',
+        'Average bill',
         'Delivery fees',
       ]) {
         expect(inPage(find.text(w)), findsWidgets, reason: w);
@@ -538,7 +538,7 @@ void main() {
       findsOneWidget,
     );
     expect(inRow(find.text(sale['teller_name']! as String)), findsOneWidget);
-    expect(inRow(find.text('—')), findsOneWidget, reason: 'no waiter');
+    expect(inRow(find.text('Pickup')), findsOneWidget, reason: 'its service');
     expect(
       inRow(find.text(fmt.fmtMoney(sale['tax_amount']! as int))),
       findsOneWidget,
@@ -849,24 +849,24 @@ void main() {
     'page and back',
     (tester) async {
       final h = await pumpOrders(tester);
-      expect(header('Waiter'), findsOneWidget);
+      expect(header('Tax'), findsOneWidget);
       await h.tap(inPage(find.text('Columns')));
-      final menuWaiter = find.descendant(
+      final menuTax = find.descendant(
         of: find.byWidgetPredicate(
           (w) => w.runtimeType.toString() == '_MenuList',
         ),
-        matching: find.text('Waiter'),
+        matching: find.text('Tax'),
       );
-      await h.tap(menuWaiter);
+      await h.tap(menuTax);
       // The menu stays open while toggling.
-      expect(menuWaiter, findsOneWidget);
+      expect(menuTax, findsOneWidget);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await h.settle();
-      expect(menuWaiter, findsNothing);
-      expect(header('Waiter'), findsNothing);
+      expect(menuTax, findsNothing);
+      expect(header('Tax'), findsNothing);
       await h.go('/tills');
       await h.go('/orders');
-      expect(header('Waiter'), findsNothing);
+      expect(header('Tax'), findsNothing);
     },
   );
 

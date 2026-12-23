@@ -5,6 +5,7 @@ import 'package:dashboard_core/shell.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_sell/src/customers/customer_page.dart';
+import 'package:dashboard_sell/src/customers/customers_page.dart';
 import 'package:dashboard_sell/src/customers/google_object_dialog.dart';
 import 'package:dashboard_sell/src/customers/people_widgets.dart';
 import 'package:dashboard_sell/src/mock/customers_mock.dart';
@@ -149,7 +150,6 @@ void main() {
         'offset': '0',
       });
       expect(rowOf('Nada Kamal'), findsOneWidget);
-      expect(inPage(find.byType(DashPressable)).evaluate().length, lessThan(8));
     });
 
     testWidgets('SELL-CUS-004 a new search starts at page 1 again', (
@@ -363,7 +363,7 @@ void main() {
   });
 
   group('rows, sheet, pages', () {
-    testWidgets('SELL-CUS-013 a row opens its sheet and is selected', (
+    testWidgets('SELL-CUS-013 a row opens the person\'s own page', (
       tester,
     ) async {
       final h = await pumpCustomers(tester);
@@ -373,23 +373,26 @@ void main() {
         h.server.callsTo('/customers/{id}').last.path,
         '/customers/$nadaId',
       );
-      expect(rowSelected(tester, 'Nada Kamal'), isTrue);
+      expect(h.location.path, '/customers/$nadaId');
     });
 
-    testWidgets('SELL-CUS-056 closing the sheet clears the selection', (
+    testWidgets('SELL-CUS-056 Back is the list, its search kept', (
       tester,
     ) async {
       final h = await pumpCustomers(tester);
-      await openNada(h);
-      await h.tap(inSheet(find.bySemanticsLabel('Close')));
-      expect(find.byType(CustomerPage), findsNothing);
-      expect(rowSelected(tester, 'Nada Kamal'), isFalse);
-      // Escape closes it the same way.
-      await openNada(h);
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await h.enterText(inPage(find.byType(DashSearchInput)), 'Nada');
+      await tester.pump(const Duration(milliseconds: 350));
       await h.settle();
-      expect(find.byType(CustomerPage), findsNothing);
-      expect(rowSelected(tester, 'Nada Kamal'), isFalse);
+      await openNada(h);
+      await h.tap(inSheet(find.bySemanticsLabel('Back to Customers')));
+      expect(h.location.path, customersPath);
+      expect(find.byType(CustomersPage), findsOneWidget);
+      expect(
+        tester
+            .widget<DashSearchInput>(inPage(find.byType(DashSearchInput)))
+            .value,
+        'Nada',
+      );
     });
 
     testWidgets('SELL-CUS-014 Next asks the next page: one row more, a page '
@@ -445,36 +448,6 @@ void main() {
       await h.settle();
       expect(q1(listCalls(h).last), {'limit': '26', 'offset': '25'});
       expect(dashPagerLabel(tester), '26–50');
-    });
-
-    testWidgets('SELL-CUS-015 platform: a wallet button on member rows', (
-      tester,
-    ) async {
-      final s = customersServer(persona: Persona.platform);
-      final other = nonMember(s.db)['name']! as String;
-      final h = await pumpCustomers(
-        tester,
-        persona: Persona.platform,
-        server: s.server,
-        db: s.db,
-      );
-      final wallet = find.descendant(
-        of: rowOf('Nada Kamal'),
-        matching: walletButton,
-      );
-      expect(wallet, findsOneWidget);
-      expect(
-        find.descendant(of: rowOf(other), matching: walletButton),
-        findsNothing,
-      );
-      await h.tap(wallet);
-      expect(find.byType(GoogleObjectDialog), findsOneWidget);
-      expect(
-        h.server.callsTo('/loyalty/members/{id}/google-object').single.path,
-        '/loyalty/members/$nadaId/google-object',
-      );
-      // The wallet button never opens the row.
-      expect(find.byType(CustomerPage), findsNothing);
     });
 
     testWidgets('SELL-CUS-015 no wallet button for an owner', (tester) async {

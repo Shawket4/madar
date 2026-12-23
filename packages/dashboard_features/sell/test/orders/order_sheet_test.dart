@@ -2,8 +2,9 @@
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';
+import 'package:dashboard_sell/src/mock/shared_mock.dart';
 import 'package:dashboard_kit/dashboard_kit.dart'
-    show DashSummaryLine, dashFigure;
+    show DashPressable, DashSummaryLine, dashFigure;
 import 'package:dashboard_sell/src/customers/customer_page.dart';
 import 'package:dashboard_sell/src/orders/order_sheet.dart';
 import 'package:dashboard_sell/src/orders/orders_page.dart';
@@ -89,10 +90,7 @@ void main() {
         server: s.server,
         db: s.db,
       );
-      expect(
-        find.byKey(const ValueKey('order-sheet-skeleton')),
-        findsOneWidget,
-      );
+      expect(find.byKey(const ValueKey('order-sheet-error')), findsOneWidget);
       expect(inSheet(find.text('Order')), findsOneWidget);
       expect(inSheet(find.text('Loading…')), findsOneWidget);
       expect(find.byKey(const ValueKey('order-sheet-void')), findsNothing);
@@ -102,13 +100,14 @@ void main() {
     },
   );
 
-  testWidgets('SELL-ORD-087 a bad ?order= stays on the skeleton; Close works', (
+  testWidgets('SELL-ORD-087 a bad ?order= says so, with Retry; Close works', (
     tester,
   ) async {
     final h = await _open(tester, '00000000-0000-0000-0000-00000000dead');
     expect(h.server.callsTo(orderRoute).single.status, 404);
-    expect(find.byKey(const ValueKey('order-sheet-skeleton')), findsOneWidget);
-    expect(inSheet(find.text('Loading…')), findsOneWidget);
+    expect(find.byKey(const ValueKey('order-sheet-error')), findsOneWidget);
+    expect(inSheet(find.text("Couldn't load this order")), findsOneWidget);
+    expect(inSheet(find.text('Loading…')), findsNothing);
     await h.tap(inSheet(find.bySemanticsLabel('Close')));
     expect(find.byType(OrderSheet), findsNothing);
   });
@@ -228,45 +227,59 @@ void main() {
     );
   });
 
-  testWidgets('SELL-ORD-041/060 the loyalty member opens read-only; another of '
-      'their orders replaces this one, this one just closes the member', (
-    tester,
-  ) async {
+  testWidgets('SELL-ORD-041/060 the loyalty member opens their card, the '
+      'customer their page; the sheet closes', (tester) async {
     final id = OrderSeedIds.showcase('reward');
     final h = await _open(tester, id);
-    final member = h.db!['orders'].find(id)!;
+    h.allowUnmatched = true;
+    final who = h.db!['orders'].find(id)!['customer_id']! as String;
     expect(inSheet(find.text('Loyalty member')), findsOneWidget);
     await h.tap(find.byKey(const ValueKey('order-sheet-member')));
+    expect(find.byType(OrderSheet), findsNothing);
+    expect(h.location.toString(), '/customers/$who?tab=card');
     expect(find.byType(CustomerPage), findsOneWidget);
-    expect(
-      h.server.callsTo('/customers/{id}').last.path,
-      '/customers/${member['customer_id']}',
+    await h.go('/orders?order=$id');
+    await h.tap(find.byKey(const ValueKey('order-sheet-customer')));
+    expect(h.location.toString(), '/customers/$who');
+  });
+
+  testWidgets('a part refund: what went back, why and by whom, and the total '
+      'after it; a failed read is not "nothing given back"', (tester) async {
+    final id = OrderSeedIds.showcase('offline');
+    final s = ordersServer();
+    s.db[SharedTables.refunds].insert({
+      'id': 'refund-1',
+      'order_id': id,
+      'amount': 3000,
+      'branch_id': SeedIds.heliopolis,
+      'created_at': '2026-10-08T09:00:00Z',
+      'issued_at': '2026-10-08T09:00:00Z',
+      'issued_by': SeedIds.owner,
+      'issued_by_name': 'Nour El-Sayed',
+      'is_cash': true,
+      'method': 'cash',
+      'reason': 'quality_issue',
+      'note': 'Cold',
+      'shift_id': 't',
+      'till_id': 't',
+      'lines': const <Object?>[],
+    }, timestamps: false);
+    final h = await _open(tester, id, server: s.server, db: s.db);
+    final fmt = h.container.read(formatProvider);
+    final total = s.db['orders'].find(id)!['total_amount']! as int;
+    expect(inSheet(find.text('Given back')), findsOneWidget);
+    expect(inSheet(find.textContaining('Cold · Nour El-Sayed')), findsOne);
+    expect(inSheet(figure(fmt.fmtMoney(total - 3000))), findsWidgets);
+
+    final broken = ordersServer();
+    broken.server.fail(
+      'GET',
+      '/refunds/order/{orderId}',
+      MockResponse.error(500, 'Database error: gone'),
+      times: null,
     );
-    // This same order: only the member sheet closes.
-    await h.tap(customerOrder(h.db!, id));
-    expect(find.byType(CustomerPage), findsNothing);
-    expect(find.byType(OrderSheet), findsOneWidget);
-    expect(h.location.queryParameters['order'], id);
-    // Another of their orders: the sheet follows it.
-    await h.tap(find.byKey(const ValueKey('order-sheet-member')));
-    final other = h.db!['orders']
-        .where(
-          (o) => o['customer_id'] == member['customer_id'] && o['id'] != id,
-        )
-        .reduce(
-          (a, b) =>
-              (a['created_at']! as String).compareTo(
-                    b['created_at']! as String,
-                  ) >
-                  0
-              ? a
-              : b,
-        );
-    await h.tap(customerOrder(h.db!, other['id']! as String));
-    expect(find.byType(CustomerPage), findsNothing);
-    expect(h.location.queryParameters['order'], other['id']);
-    expect(find.byType(OrderSheet), findsOneWidget);
-    expect(inSheet(find.text(other['order_ref']! as String)), findsOneWidget);
+    await _open(tester, id, server: broken.server, db: broken.db);
+    expect(find.byKey(const ValueKey('order-refunds-error')), findsOneWidget);
   });
 
   testWidgets(
@@ -305,8 +318,14 @@ void main() {
     final name =
         s.db['orders'].find(OrderSeedIds.showcase('reward'))!['customer_name']!
             as String;
-    expect(find.byKey(const ValueKey('order-sheet-member')), findsNothing);
     expect(inSheet(find.text('Loyalty member')), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('order-sheet-member')),
+        matching: find.byType(DashPressable),
+      ),
+      findsNothing,
+    );
     await h.tap(inSheet(find.text(name)).first);
     expect(find.byType(CustomerPage), findsNothing);
     expect(h.server.callsTo('/customers/{id}'), isEmpty);
@@ -968,20 +987,14 @@ void main() {
     expect(inSum(find.text('Delivery fee')), findsNothing);
   });
 
-  testWidgets('SELL-ORD-061/SELL-ALL-016 a customer from the table: an order '
-      'chosen there opens in this page\'s sheet, with Void', (tester) async {
+  testWidgets('SELL-ORD-061/SELL-ALL-016 a customer in the table opens their '
+      'page, never the order', (tester) async {
     final h = await pumpOrders(tester);
+    h.allowUnmatched = true;
     final reward = h.db!['orders'].find(OrderSeedIds.showcase('reward'))!;
     await h.tap(inTable(find.text(reward['customer_name']! as String)));
-    expect(find.byType(CustomerPage), findsOneWidget);
-    await h.tap(customerOrder(h.db!, OrderSeedIds.showcase('reward')));
-    expect(find.byType(CustomerPage), findsNothing);
-    expect(find.byType(OrderSheet), findsOneWidget);
-    expect(
-      h.location.queryParameters['order'],
-      OrderSeedIds.showcase('reward'),
-    );
-    expect(find.byKey(const ValueKey('order-sheet-void')), findsOneWidget);
+    expect(h.location.toString(), '/customers/${reward['customer_id']}');
+    expect(find.byType(OrderSheet), findsNothing);
   });
 
   testWidgets('SELL-ORD-090 the sheet opened from elsewhere has no Void', (
@@ -1012,23 +1025,19 @@ void main() {
     },
   );
 
-  testWidgets(
-    'SELL-ORD-087 a refused read (another branch) stays on the skeleton',
-    (tester) async {
-      final s = ordersServer(persona: Persona.manager);
-      final h = await _open(
-        tester,
-        OrderSeedIds.showcase('offline'),
-        server: s.server,
-        db: s.db,
-        branchId: SeedIds.zamalek,
-        persona: Persona.manager,
-      );
-      expect(h.server.callsTo(orderRoute).single.status, 403);
-      expect(
-        find.byKey(const ValueKey('order-sheet-skeleton')),
-        findsOneWidget,
-      );
-    },
-  );
+  testWidgets('SELL-ORD-087 a refused read (another branch) says so', (
+    tester,
+  ) async {
+    final s = ordersServer(persona: Persona.manager);
+    final h = await _open(
+      tester,
+      OrderSeedIds.showcase('offline'),
+      server: s.server,
+      db: s.db,
+      branchId: SeedIds.zamalek,
+      persona: Persona.manager,
+    );
+    expect(h.server.callsTo(orderRoute).single.status, 403);
+    expect(find.byKey(const ValueKey('order-sheet-error')), findsOneWidget);
+  });
 }

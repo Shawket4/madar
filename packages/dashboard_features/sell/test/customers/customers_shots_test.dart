@@ -189,7 +189,7 @@ void main() {
         size: size,
         locale: lang,
       );
-      await openCustomer(h, id.key);
+      await openCustomer(h, id.key, tab: 'bookings');
       await _scrollTo(h, _sheetScroll, 1);
       await h.shot('customers/sheet-bookings');
     });
@@ -218,7 +218,7 @@ void main() {
     testWidgets('erase confirm, $tag', (tester) async {
       final h = await pumpCustomers(tester, size: size, locale: lang);
       await openNada(h);
-      await h.tap(sheetText(h.t('customers.erase')));
+      await pickPersonAct(h, h.t('customers.erase'));
       await h.shot('customers/erase-confirm');
     });
 
@@ -235,7 +235,7 @@ void main() {
         locale: lang,
       );
       await openNada(h);
-      await h.tap(sheetText(h.t('customers.mergeInto')));
+      await pickPersonAct(h, h.t('customers.mergeInto'));
       await h.shot('customers/merge-dialog');
       await h.tap(find.byKey(const ValueKey('merge-pick')));
       await h.shot('customers/merge-picker');
@@ -257,7 +257,7 @@ void main() {
 
     testWidgets('adjust dialog with errors, $tag', (tester) async {
       final h = await pumpCustomers(tester, size: size, locale: lang);
-      await openNada(h);
+      await openNada(h, tab: 'card');
       await h.tap(sheetText(h.t('loyalty.adjustTitle')));
       await h.tap(
         find
@@ -271,7 +271,7 @@ void main() {
 
     testWidgets('leave the programme, $tag', (tester) async {
       final h = await pumpCustomers(tester, size: size, locale: lang);
-      await openNada(h);
+      await openNada(h, tab: 'card');
       await h.tap(sheetText(h.t('loyalty.leave.action')));
       await h.shot('customers/leave-dialog');
     });
@@ -283,7 +283,7 @@ void main() {
         locale: lang,
         persona: Persona.platform,
       );
-      await openNada(h);
+      await openNada(h, tab: 'card');
       await h.tap(sheetText(h.t('loyalty.googleObject')));
       await h.shot('customers/wallet-dialog');
       await h.tap(

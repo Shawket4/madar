@@ -6,6 +6,7 @@
 import 'package:dashboard_api/dashboard_api.dart';
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/testing.dart';
+import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_sell/dashboard_sell.dart';
 import 'package:dashboard_sell/src/area_seed.dart';
 import 'package:dashboard_sell/src/bookings/booking_dialog.dart';
@@ -86,3 +87,14 @@ Finder actionsOf(String id) => find.byKey(ValueKey('booking-actions-$id'));
 List<BookingView> stored(MockDb db) => [
   for (final r in db[SellTables.bookings].rows) BookingView.fromJson(r),
 ];
+
+/// Picks [option] in the status filter.
+Future<void> pickFilter(DashHarness h, String option) async {
+  await h.tapKey(const ValueKey('bookings-filter'));
+  await h.tap(
+    find.descendant(
+      of: find.byWidgetPredicate((w) => w is DashOptionList),
+      matching: find.text(option),
+    ),
+  );
+}

@@ -86,12 +86,6 @@ void main() {
       await h.shot('bookings/dialog-edit');
     });
 
-    testWidgets('settings, $tag', (tester) async {
-      final h = await pumpBookings(tester, size: size, locale: lang);
-      await h.tap(find.byKey(const ValueKey('bookings-settings')));
-      await h.shot('bookings/dialog-settings');
-    });
-
     testWidgets('empty day, $tag', (tester) async {
       final h = await pumpBookings(
         tester,

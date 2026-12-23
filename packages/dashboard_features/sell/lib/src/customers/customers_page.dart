@@ -4,6 +4,7 @@
 library;
 
 import 'package:dashboard_core/dashboard_core.dart';
+import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -44,9 +45,20 @@ class CustomersPage extends ConsumerWidget {
     // The page's own gate (SELL-CUS-002), once permissions are known; the
     // route has no capability, so the shell's generic gate does not answer
     // first.
-    if (!access.ready) return const SizedBox.shrink();
+    final t = ref.watch(tProvider);
+    if (!access.ready) {
+      // Not known yet: the page's name, no button and no read.
+      return DashPageScope(
+        branch: false,
+        dates: false,
+        child: DashListPage(
+          title: t('customers.title'),
+          description: t('customers.subtitle'),
+          child: const SizedBox.shrink(),
+        ),
+      );
+    }
     if (!access.canViewCustomers) {
-      final t = ref.watch(tProvider);
       return Restricted(
         title: t('nav.customers'),
         who: t('customers.noAccess'),

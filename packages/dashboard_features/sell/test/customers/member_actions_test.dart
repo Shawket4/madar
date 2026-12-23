@@ -21,7 +21,7 @@ Finder button(String label) =>
     find.byWidgetPredicate((w) => w is DashButton && w.label == label).last;
 
 Future<void> openAdjust(DashHarness h) async {
-  await openNada(h);
+  await openNada(h, tab: 'card');
   await h.tap(sheetText('Adjust balance'));
 }
 
@@ -246,7 +246,7 @@ void main() {
     testWidgets('SELL-CUS-047 the alert, then removed: toast, the sheet '
         'stays, no longer a member', (tester) async {
       final h = await pumpCustomers(tester);
-      await openNada(h);
+      await openNada(h, tab: 'card');
       await h.tap(sheetText('Remove from loyalty programme'));
       expect(find.byType(LeaveProgrammeDialog), findsOneWidget);
       expect(
@@ -277,7 +277,7 @@ void main() {
       tester,
     ) async {
       final h = await pumpCustomers(tester);
-      await openNada(h);
+      await openNada(h, tab: 'card');
       await h.tap(sheetText('Remove from loyalty programme'));
       final gate = h.server.hold('DELETE', '/loyalty/members/{id}');
       await h.tap(button('Remove from programme'));
@@ -299,7 +299,7 @@ void main() {
       tester,
     ) async {
       final h = await pumpCustomers(tester);
-      await openNada(h);
+      await openNada(h, tab: 'card');
       await h.tap(sheetText('Remove from loyalty programme'));
       await h.tap(button('Cancel'));
       expect(find.byType(LeaveProgrammeDialog), findsNothing);
@@ -324,7 +324,7 @@ void main() {
       final s = customersServer();
       grantOnly(s.server, ['loyalty.members.list', 'loyalty.members.delete']);
       final h = await pumpCustomers(tester, server: s.server, db: s.db);
-      await openCustomer(h, nadaId);
+      await openCustomer(h, nadaId, tab: 'card');
       await h.tap(sheetText('Remove from loyalty programme'));
       await h.tap(button('Remove from programme'));
       await h.expectToast('Removed from the loyalty programme', keep: true);
@@ -338,7 +338,7 @@ void main() {
       tester,
     ) async {
       final h = await pumpCustomers(tester, persona: Persona.platform);
-      await openNada(h);
+      await openNada(h, tab: 'card');
       await h.tap(sheetText('Google Wallet object'));
       expect(find.byType(GoogleObjectDialog), findsOneWidget);
       expect(
@@ -368,7 +368,7 @@ void main() {
         bad,
         times: null,
       );
-      await openNada(h);
+      await openNada(h, tab: 'card');
       await h.tap(sheetText('Google Wallet object'));
       expect(find.text(h.refusalWords(bad)), findsOneWidget);
     });

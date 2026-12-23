@@ -62,7 +62,7 @@ void registerSellSharedMocks(MockServer server, MockDb db) {
     ..on('GET', '/loyalty/tracks', (req) {
       req.requireCap('loyalty.read');
       return MockResponse.ok({
-        'mode': 'points',
+        'mode': 'visits',
         'stamp_unit': 'order',
         'track_one_size': 10,
         'tracks': const <Object?>[],

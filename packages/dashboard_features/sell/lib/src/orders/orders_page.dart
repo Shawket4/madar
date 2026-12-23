@@ -720,7 +720,7 @@ class _AllOrdersState extends ConsumerState<AllOrders>
             : CustomerLink(name: o.customerName!, customerId: o.customerId),
         // The floors fit every column at 1440 (the web's content-sized
         // table); a longer name is cut and reads whole on a hold.
-        minWidth: Space.xxl * 3,
+        minWidth: Space.xxl * 2.5,
         flex: 2,
       ),
       DashColumn<Order>(
@@ -728,14 +728,14 @@ class _AllOrdersState extends ConsumerState<AllOrders>
         label: t('orders.service'),
         text: (o) => t('orders.serviceMode.${serviceModeOf(o.serviceMode)}'),
         cell: (context, o) => _ServiceMode(mode: serviceModeOf(o.serviceMode)),
-        minWidth: Space.xxl * 3,
+        minWidth: Space.xxl * 2.75,
       ),
       DashColumn<Order>(
         id: 'teller',
         label: t('tills.teller'),
         // Who sold: the person picked at checkout, else the signed-in one.
         text: (o) => o.seller.teller,
-        minWidth: Space.xxl * 3,
+        minWidth: Space.xxl * 2.5,
         flex: 2,
       ),
       if (waited)
@@ -798,7 +798,7 @@ class _AllOrdersState extends ConsumerState<AllOrders>
                     ),
                 ],
               ),
-        minWidth: Space.xxl * 3.5,
+        minWidth: Space.xxl * 3,
       ),
       DashColumn<Order>(
         id: 'tax',

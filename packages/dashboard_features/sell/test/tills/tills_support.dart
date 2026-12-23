@@ -188,3 +188,12 @@ Map<String, List<String>> get openEverywhereQuery => {
   'page': ['1'],
   'per_page': ['$tillsOptionsWindow'],
 };
+
+/// Every text under [finder], joined.
+String textsOf(WidgetTester tester, Finder finder) => [
+  for (final e
+      in find
+          .descendant(of: finder, matching: find.byType(RichText))
+          .evaluate())
+    (e.widget as RichText).text.toPlainText(),
+].join(' | ');

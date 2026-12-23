@@ -254,7 +254,7 @@ void main() {
   testWidgets('SELL-BKG-046 the phone refusal in Arabic', (tester) async {
     final h = await _openNew(tester, locale: 'ar');
     await _guest(h, phone: '12345');
-    await h.tap(dialogButton('Confirm booking'));
+    await h.tap(dialogButton(h.t('bookings.confirmBooking')));
     expect(inDialog(find.text('أدخل رقم هاتف صحيح')), findsOneWidget);
   });
 
@@ -302,7 +302,7 @@ void main() {
     expect(
       inDialog(
         find.text(
-          'The smallest table that seats the party is picked; two tables in one section when needed.',
+          'The smallest table that seats the party is picked; two tables in one area when needed.',
         ),
       ),
       findsOneWidget,
@@ -387,7 +387,7 @@ void main() {
   ) async {
     final h = await _openEdit(tester, n: 4);
     await h.enterText(_k('booking-party'), '3');
-    await h.tap(dialogButton('Confirm booking'));
+    await h.tap(dialogButton('Save'));
     final call = h.server.callsTo('/bookings/{id}', method: 'PATCH').single;
     final b = stored(h.db!).firstWhere((x) => x.id == heliBooking(4));
     expect(call.path, '/bookings/${heliBooking(4)}');

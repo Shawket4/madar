@@ -3,7 +3,6 @@
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
-import 'package:dashboard_sell/src/mock/tills_mock.dart';
 import 'package:dashboard_sell/src/tills/payout_fix_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';

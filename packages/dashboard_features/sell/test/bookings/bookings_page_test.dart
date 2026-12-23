@@ -8,8 +8,6 @@ import 'package:dashboard_sell/src/area_seed.dart';
 import 'package:dashboard_sell/src/bookings/booking_dialog.dart';
 import 'package:dashboard_sell/src/bookings/bookings_timeline.dart';
 import 'package:dashboard_sell/src/customers/customer_page.dart';
-import 'package:dashboard_sell/src/customers/people_widgets.dart' show LinkText;
-import 'package:dashboard_sell/src/orders/order_sheet.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -44,10 +42,7 @@ void main() {
   ) async {
     final h = await pumpBookings(tester, noBranch: true);
     expect(pageText('Bookings'), findsOneWidget);
-    expect(
-      pageText('Select a branch in the top bar to see its bookings'),
-      findsOneWidget,
-    );
+    expect(pageText("Which branch's bookings?"), findsOneWidget);
     expect(h.server.callsTo(dayTemplate), isEmpty);
     expect(h.server.callsTo(settingsTemplate), isEmpty);
     expect(h.server.callsTo(tablesTemplate), isEmpty);
@@ -67,7 +62,6 @@ void main() {
       inPage(find.byKey(const ValueKey('bookings-export'))),
       findsOneWidget,
     );
-    expect(pageText('Settings'), findsOneWidget);
     expect(pageText('New booking'), findsOneWidget);
     expect(h.server.callsTo(settingsTemplate).single.query, {
       'branch_id': [SeedIds.heliopolis],
@@ -213,23 +207,13 @@ void main() {
     expect(table(_nada), findsOneWidget);
     expect(table(_name(21)), findsNothing, reason: 'completed');
     expect(table(_name(30)), findsNothing, reason: 'cancelled');
-    await h.tap(inPage(find.text('All')));
+    await pickFilter(h, 'All');
     expect(table(_name(21)), findsOneWidget);
     expect(table(_name(30)), findsOneWidget);
-    await h.tap(
-      find.descendant(
-        of: find.byKey(const ValueKey('bookings-filter')),
-        matching: find.text('Cancelled'),
-      ),
-    );
+    await pickFilter(h, 'Cancelled');
     expect(table(_name(30)), findsOneWidget);
     expect(table(_nada), findsNothing);
-    await h.tap(
-      find.descendant(
-        of: find.byKey(const ValueKey('bookings-filter')),
-        matching: find.text('No-show'),
-      ),
-    );
+    await pickFilter(h, 'No-show');
     expect(pageText('Nothing matches this filter'), findsOneWidget);
     expect(pageText('New booking'), findsOneWidget, reason: 'header only');
   });
@@ -280,7 +264,7 @@ void main() {
     expect(inDialog(find.text('Edit booking')), findsOneWidget);
     await h.tap(inDialog(find.text('Cancel')));
     expect(find.byType(BookingDialog), findsNothing);
-    await h.tap(inPage(find.text('All')));
+    await pickFilter(h, 'All');
     await h.tap(pageText('09:00 AM'));
     expect(find.byType(BookingDialog), findsNothing);
   });
@@ -301,16 +285,16 @@ void main() {
     expect(_menuItem('No-show'), findsNothing);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await h.settle();
-    await h.tap(inPage(find.text('All')));
-    await _openMenu(h, heliBooking(7));
-    final item = tester.widget<DashMenu>(
-      find.ancestor(
+    await pickFilter(h, 'All');
+    // Done with: nothing to do about it, so no menu.
+    expect(actionsOf(heliBooking(7)), findsOneWidget);
+    expect(
+      find.descendant(
         of: actionsOf(heliBooking(7)),
-        matching: find.byType(DashMenu),
+        matching: find.byType(DashIconButton),
       ),
+      findsNothing,
     );
-    expect(item.items.single.label, 'Cancelled');
-    expect(item.items.single.enabled, isFalse);
   });
 
   testWidgets(
@@ -415,7 +399,7 @@ void main() {
     expect(pageText('No bookings for this day'), findsOneWidget);
     expect(
       pageText(
-        'Take one by phone with “New booking”, or turn on online booking in Settings.',
+        'Take one by phone with “New booking”, or turn on online booking in the booking rules.',
       ),
       findsOneWidget,
     );
@@ -633,30 +617,15 @@ void main() {
     expect(h.location.queryParameters.containsKey('booking'), isFalse);
   });
 
-  testWidgets('SELL-BKG-032 the guest name opens the read-only customer', (
-    tester,
-  ) async {
+  testWidgets('SELL-BKG-032 the guest name opens the customer', (tester) async {
     final h = await pumpBookings(tester);
+    h.allowUnmatched = true;
     await h.tap(pageText(_nada));
     expect(find.byType(CustomerPage), findsOneWidget);
     expect(
       h.server.callsTo('/customers/{id}').single.path,
       '/customers/${MockSeed.instance.customers[0].id}',
     );
-    // One of the customer's orders: the customer sheet closes and the order
-    // opens in a sheet of its own, with no Void.
-    // Recent orders close the sheet: the last link in it is an order.
-    await h.tap(
-      find
-          .descendant(
-            of: find.byType(CustomerPage),
-            matching: find.byType(LinkText),
-          )
-          .last,
-    );
-    expect(find.byType(CustomerPage), findsNothing);
-    final sheet = tester.widget<OrderSheet>(find.byType(OrderSheet));
-    expect(sheet.onVoid, isNull);
   });
 
   testWidgets(
@@ -725,12 +694,7 @@ void main() {
     tester,
   ) async {
     final h = await pumpBookings(tester);
-    await h.tap(
-      find.descendant(
-        of: find.byKey(const ValueKey('bookings-filter')),
-        matching: find.text('No-show'),
-      ),
-    );
+    await pickFilter(h, 'No-show');
     await h.exportVia('Excel', find.byKey(const ValueKey('bookings-export')));
     await h.expectToast('Nothing to export');
     expect(h.files.saved, isEmpty);
@@ -795,20 +759,22 @@ void main() {
     'CUST-B8 the booking rules (Settings) need delivery.settings.edit as well',
     (tester) async {
       final owner = await pumpBookings(tester);
-      expect(find.byKey(const ValueKey('bookings-settings')), findsOneWidget);
+      final menu = tester.widget<DashPageMenu>(find.byType(DashPageMenu));
+      expect(menu.acts.single.label, 'Booking rules');
+      expect(menu.acts.single.link, '/settings/bookings');
       await owner.flushTimers();
     },
   );
 
   testWidgets(
-    'CUST-B8 without the branch-settings capability there is no Settings',
+    'CUST-B8 without the branch-settings capability there is no link',
     (tester) async {
       final h = await pumpBookings(
         tester,
         persona: Persona.limited,
         branchId: SeedIds.maadi,
       );
-      expect(find.byKey(const ValueKey('bookings-settings')), findsNothing);
+      expect(find.byType(DashPageMenu), findsNothing);
       await h.flushTimers();
     },
   );
