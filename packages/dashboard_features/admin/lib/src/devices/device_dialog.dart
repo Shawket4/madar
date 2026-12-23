@@ -269,9 +269,13 @@ class _KeyCheckState extends ConsumerState<_KeyCheck> {
   Widget build(BuildContext context) {
     final t = ref.watch(tProvider);
     final fmt = ref.watch(formatProvider);
-    final owner = ref.watch(authzProvider.select((a) => a.owner));
+    final allowed = ref.watch(
+      authzProvider.select(
+        (a) => a.may(Act.devicesKeyCheckReset, olderServer: a.owner),
+      ),
+    );
     final seen = widget.device.credentialSeenAt;
-    if (!owner || seen == null || widget.device.retiredAt != null) {
+    if (!allowed || seen == null || widget.device.retiredAt != null) {
       return const SizedBox.shrink();
     }
     final c = context.madarColors;

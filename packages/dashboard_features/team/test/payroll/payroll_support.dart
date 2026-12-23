@@ -64,11 +64,13 @@ Future<DashHarness> pumpPayroll(
   );
 }
 
-/// Answers `/authz/me` with only [caps] (everywhere unless [everywhere]).
+/// Answers `/authz/me` with only [caps] (everywhere unless [everywhere]);
+/// no [acts] = an older server.
 void answerAuthz(
   MockServer server,
   List<String> caps, {
   List<String>? everywhere,
+  List<String>? acts,
 }) {
   server.on('GET', '/authz/me', (req) {
     final sorted = [...caps]..sort();
@@ -84,6 +86,7 @@ void answerAuthz(
       'role_kinds': req.persona.roleKinds,
       'epoch': 1,
       'spec_version': 2,
+      'acts': ?acts,
     });
   });
 }

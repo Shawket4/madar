@@ -626,6 +626,19 @@ void main() {
       },
     );
 
+    testWidgets('TEAM-PAY-056 payroll everywhere but not the owner (the '
+        'server\'s acts say so): no tag correction', (tester) async {
+      final s = payrollServer();
+      answerAuthz(s.server, const [
+        'hr.payroll.read',
+        'hr.payroll.run',
+        'hr.expense_advances.log',
+      ], acts: const []);
+      final h = await onTab(tester, 'Expense advances', s: s);
+      expect(pageText(h.t('dawam.correctTag')), findsNothing);
+      expect(pageText(h.t('dawam.logExpense')), findsOneWidget);
+    });
+
     testWidgets('TEAM-PAY-056 not the right everywhere: no tag correction', (
       tester,
     ) async {

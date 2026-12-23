@@ -320,8 +320,11 @@ class _ScheduleViewState extends ConsumerState<ScheduleView>
     final canPublish = authz.can(Cap.hrSchedulePublish);
     final canSettings = authz.can(Cap.hrRosterSettings);
     final canStaffEdit = authz.can(Cap.hrStaffEdit);
-    // Public holidays are the owner's, like the rules (D3).
-    final canDecideHoliday = authz.canEverywhere(Cap.hrRulesEdit);
+    // Public holidays are the owner's (D3).
+    final canDecideHoliday = authz.may(
+      Act.hrHolidaysDecide,
+      olderServer: authz.canEverywhere(Cap.hrRulesEdit),
+    );
     final scoped = ref.watch(scopeProvider.select((s) => s.branchId));
     final branchesQ = ref.watch(branchesProvider);
     final branches = branchesQ.value;

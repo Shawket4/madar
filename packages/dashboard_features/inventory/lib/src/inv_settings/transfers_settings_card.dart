@@ -101,6 +101,7 @@ class TransfersSettingsCard extends ConsumerStatefulWidget {
   const TransfersSettingsCard({
     required this.orgId,
     required this.server,
+    this.canEdit = true,
     super.key,
   });
 
@@ -108,6 +109,9 @@ class TransfersSettingsCard extends ConsumerStatefulWidget {
 
   /// What the server holds now.
   final OrgInventorySettings server;
+
+  /// The owner's to change (`stock.rules.edit`); else it is read only.
+  final bool canEdit;
 
   @override
   ConsumerState<TransfersSettingsCard> createState() =>
@@ -228,6 +232,7 @@ class _TransfersSettingsCardState extends ConsumerState<TransfersSettingsCard> {
       builder: (context, invalid) => DashTextInput(
         key: ValueKey(key),
         value: value,
+        enabled: widget.canEdit,
         semanticLabel: label,
         keyboardType: const TextInputType.numberWithOptions(decimal: true),
         textDirection: TextDirection.ltr,
@@ -263,6 +268,7 @@ class _TransfersSettingsCardState extends ConsumerState<TransfersSettingsCard> {
             key: const ValueKey('inv-settings-transfer-rule'),
             label: k('rule'),
             value: _ruleV,
+            enabled: widget.canEdit,
             options: [
               DashOption(value: 'open', label: k('ruleOpen')),
               DashOption(
@@ -286,6 +292,7 @@ class _TransfersSettingsCardState extends ConsumerState<TransfersSettingsCard> {
           DashSwitchField(
             key: const ValueKey('inv-settings-partial'),
             value: _partialV,
+            enabled: widget.canEdit,
             label: k('partialReceive'),
             description: k('partialReceiveHint'),
             onChanged: (v) => setState(() => _partial = v),
@@ -293,6 +300,7 @@ class _TransfersSettingsCardState extends ConsumerState<TransfersSettingsCard> {
           DashSwitchField(
             key: const ValueKey('inv-settings-review'),
             value: _reviewV,
+            enabled: widget.canEdit,
             label: k('differenceReview'),
             description: k('differenceReviewHint'),
             onChanged: (v) => setState(() => _review = v),
@@ -301,6 +309,7 @@ class _TransfersSettingsCardState extends ConsumerState<TransfersSettingsCard> {
             key: const ValueKey('inv-settings-pricing'),
             label: k('pricing'),
             value: _pricingV,
+            enabled: widget.canEdit,
             options: [
               DashOption(value: 'cost', label: k('pricingCost')),
               DashOption(value: 'cost_plus', label: k('pricingCostPlus')),
@@ -348,6 +357,7 @@ class _TransfersSettingsCardState extends ConsumerState<TransfersSettingsCard> {
                           child: DashTextInput(
                             key: ValueKey('inv-settings-markup-${m.branchId}'),
                             value: _locationsV[m.branchId] ?? '',
+                            enabled: widget.canEdit,
                             placeholder: k('markupFollowOrg'),
                             semanticLabel: m.branchName,
                             keyboardType: const TextInputType.numberWithOptions(
@@ -372,17 +382,36 @@ class _TransfersSettingsCardState extends ConsumerState<TransfersSettingsCard> {
             (v) => _overdue = v,
             suffix: k('hours'),
           ),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: DashButton(
-              key: const ValueKey('inv-settings-transfers-save'),
-              label: t('common.save'),
-              loading: _busy,
-              onPressed: _validInputs && _dirty ? _save : null,
-            ),
-          ),
+          if (widget.canEdit)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: DashButton(
+                key: const ValueKey('inv-settings-transfers-save'),
+                label: t('common.save'),
+                loading: _busy,
+                onPressed: _validInputs && _dirty ? _save : null,
+              ),
+            )
+          else
+            const StockRulesOwnerNote(),
         ],
       ),
+    );
+  }
+}
+
+/// Under a stock rule someone other than the owner can only read.
+class StockRulesOwnerNote extends ConsumerWidget {
+  const StockRulesOwnerNote({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final lang = ref.watch(tProvider).lang;
+    return Text(
+      lang == 'ar'
+          ? Act.stockRulesEdit.refusedAr
+          : Act.stockRulesEdit.refusedEn,
+      style: DashType.small.copyWith(color: context.madarColors.textSecondary),
     );
   }
 }

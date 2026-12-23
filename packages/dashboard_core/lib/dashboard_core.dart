@@ -38,6 +38,7 @@ export 'src/gateways/export.dart';
 export 'src/gateways/files.dart';
 export 'src/gateways/preferences.dart';
 export 'src/gateways/realtime.dart';
+export 'src/generated/acts.dart';
 export 'src/generated/capabilities.dart';
 export 'src/generated/nav.dart';
 export 'src/i18n/i18n_providers.dart';

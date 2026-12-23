@@ -151,6 +151,7 @@ void registerCoreMocks(MockServer server, MockDb db) {
         everywhere: p.branchIds == null ? caps : const [],
         askManager: const [],
         limits: const {},
+        acts: p.isOwner ? ownerActs : const [],
         owner: p.isOwner,
         platform: p.isPlatform,
         roleKinds: p.roleKinds,
