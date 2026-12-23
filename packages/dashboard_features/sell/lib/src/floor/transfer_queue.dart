@@ -39,15 +39,15 @@ class TransferQueue extends ConsumerWidget {
     TransferView tr,
   ) async {
     final t = ref.read(tProvider);
-    final ok = await showDashConfirm(
+    final ok = await dashConfirm(
       context,
       title: t('floor.cancelTransferTitle'),
-      description: t(
+      text: t(
         'floor.cancelTransferDescription',
         args: {'name': tr.occupantLabel ?? t('floor.aParty')},
       ),
-      destructive: true,
-      confirmLabel: t('floor.cancelTransfer'),
+      danger: true,
+      verb: t('floor.cancelTransfer'),
       cancelLabel: t('floor.keepWaiting'),
     );
     if (!ok || !context.mounted) return;
@@ -331,64 +331,60 @@ class _FulfillDialogState extends ConsumerState<FulfillDialog> {
         : widget.sections.where((s) => s.id == id).firstOrNull?.name;
     final cols = MediaQuery.sizeOf(context).width >= DashBreakpoints.sm ? 3 : 2;
 
-    return DashSurface(
+    return DashDialog(
       title: t(
         'floor.moveParty',
         args: {'name': widget.transfer.occupantLabel ?? t('floor.aParty')},
       ),
       description: t('floor.moveDescription'),
-      body: candidates.isEmpty
-          ? Container(
-              padding: const EdgeInsets.all(Space.lg),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(Radii.md),
-                border: Border.all(color: c.border),
-              ),
-              child: Text(
-                t('floor.noMatchingTables'),
-                textAlign: TextAlign.center,
-                style: DashType.body.copyWith(color: c.textSecondary),
-              ),
-            )
-          : LayoutBuilder(
-              builder: (context, box) {
-                final w = (box.maxWidth - Space.sm * (cols - 1)) / cols;
-                return ConstrainedBox(
-                  constraints: const BoxConstraints(maxHeight: _gridMax),
-                  child: SingleChildScrollView(
-                    child: Wrap(
-                      spacing: Space.sm,
-                      runSpacing: Space.sm,
-                      children: [
-                        for (final tb in candidates)
-                          SizedBox(
-                            width: w,
-                            child: _Candidate(
-                              table: tb,
-                              area: section(tb.sectionId),
-                              picked: _picked == tb.id,
-                              onTap: () => setState(
-                                () => _picked = _picked == tb.id ? null : tb.id,
+      actions: DashDialogActions(
+        label: t('floor.confirmMove'),
+        busy: _busy,
+        onSave: _picked == null ? null : _submit,
+      ),
+      children: [
+        candidates.isEmpty
+            ? Container(
+                padding: const EdgeInsets.all(Space.lg),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(Radii.md),
+                  border: Border.all(color: c.border),
+                ),
+                child: Text(
+                  t('floor.noMatchingTables'),
+                  textAlign: TextAlign.center,
+                  style: DashType.body.copyWith(color: c.textSecondary),
+                ),
+              )
+            : LayoutBuilder(
+                builder: (context, box) {
+                  final w = (box.maxWidth - Space.sm * (cols - 1)) / cols;
+                  return ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: _gridMax),
+                    child: SingleChildScrollView(
+                      child: Wrap(
+                        spacing: Space.sm,
+                        runSpacing: Space.sm,
+                        children: [
+                          for (final tb in candidates)
+                            SizedBox(
+                              width: w,
+                              child: _Candidate(
+                                table: tb,
+                                area: section(tb.sectionId),
+                                picked: _picked == tb.id,
+                                onTap: () => setState(
+                                  () =>
+                                      _picked = _picked == tb.id ? null : tb.id,
+                                ),
                               ),
                             ),
-                          ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
-                );
-              },
-            ),
-      actions: [
-        DashButton(
-          label: t('common.cancel'),
-          variant: DashButtonVariant.outline,
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        DashButton(
-          label: t('floor.confirmMove'),
-          loading: _busy,
-          onPressed: _picked == null ? null : _submit,
-        ),
+                  );
+                },
+              ),
       ],
     );
   }

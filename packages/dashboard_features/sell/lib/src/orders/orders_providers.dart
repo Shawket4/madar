@@ -16,6 +16,7 @@ import 'package:dashboard_api/dashboard_api.dart'
         DeliverySalesReport,
         MenuItem,
         OrderFull,
+        OrderRefunds,
         OrgIngredient,
         PaginatedOrders;
 import 'package:dashboard_core/dashboard_core.dart';
@@ -123,6 +124,15 @@ final orderDetailProvider = FutureProvider.autoDispose
       ref.watch(realtimeEpochProvider('/orders/$id'));
       return ref.watch(apiProvider).orders.getOrder(orderId: id);
     });
+
+/// `GET /refunds/order/{order_id}`: money given back is not on the order
+/// itself, a part refund leaves it "Completed" (asked once: no retry).
+final orderRefundsProvider = FutureProvider.autoDispose
+    .family<OrderRefunds, String>((ref, id) {
+      ref.webCache();
+      ref.watch(realtimeEpochProvider('/refunds/order/$id'));
+      return ref.watch(apiProvider).refunds.listOrderRefunds(orderId: id);
+    }, retry: (_, _) => null);
 
 /// SELL-ORD-045 `GET /delivery-orders/{id}`: the delivery's steps.
 final orderDeliveryProvider = FutureProvider.autoDispose

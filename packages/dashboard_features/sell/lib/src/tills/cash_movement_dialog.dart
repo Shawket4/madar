@@ -14,7 +14,7 @@
 library;
 
 import 'package:dashboard_api/dashboard_api.dart'
-    show CashMovementRequest, OrgIngredient, PayoutType;
+    show CashMovementRequest, PayoutType;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
@@ -22,8 +22,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'open_till_dialog.dart' show parseAmount;
+import 'payout_fields.dart';
 import 'tills_data.dart';
-import '../orders/orders_providers.dart' show orderCatalogProvider;
 import '../shared/error_text.dart';
 
 Future<void> showCashMovementDialog(
@@ -133,141 +133,73 @@ class _CashMovementDialogState extends ConsumerState<CashMovementDialog> {
   @override
   Widget build(BuildContext context) {
     final t = ref.watch(tProvider);
-    return DashSurface(
+    return DashDialog(
       title: t('tills.cashMovement'),
       description: t('tills.cashMovementDesc'),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        spacing: Space.lg,
-        children: [
-          Semantics(
-            container: true,
-            label: t('tills.cashDialog.direction'),
-            child: Row(
-              spacing: Space.sm,
-              children: [
-                Expanded(
-                  child: DirectionButton(
-                    label: t('tills.cashIn'),
-                    icon: 'arrow-down-left',
-                    tone: DashTone.success,
-                    pressed: _direction == CashDirection.cashIn,
-                    onTap: () =>
-                        setState(() => _direction = CashDirection.cashIn),
-                  ),
-                ),
-                Expanded(
-                  child: DirectionButton(
-                    label: t('tills.cashOut'),
-                    icon: 'arrow-up-right',
-                    tone: DashTone.danger,
-                    pressed: _direction == CashDirection.cashOut,
-                    onTap: () =>
-                        setState(() => _direction = CashDirection.cashOut),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          DashTextField(
-            key: const ValueKey('cash-amount'),
-            label: t('common.amount'),
-            value: _amount,
-            onChanged: (v) => setState(() => _amount = v),
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            textDirection: TextDirection.ltr,
-            mono: true,
-          ),
-          if (_out) ...[
-            DashFormField<String>(
-              key: const ValueKey('payout-type'),
-              label: t('tills.payoutFor'),
-              requiredMark: true,
-              description: _payoutType == null
-                  ? t('tills.payoutTypeRequired')
-                  : null,
-              value: _payoutType,
-              builder: (context, invalid) => Semantics(
-                container: true,
-                label: t('tills.payoutFor'),
-                child: Wrap(
-                  spacing: Space.sm,
-                  runSpacing: Space.xs,
-                  children: [
-                    for (final type in payoutTypes)
-                      DashChoiceChip(
-                        key: ValueKey('payout-type:$type'),
-                        label: payoutTypeLabel(t, type),
-                        selected: _payoutType == type,
-                        onTap: () => setState(() => _payoutType = type),
-                      ),
-                  ],
+      actions: DashDialogActions(
+        busy: _pending,
+        onSave: _valid ? _submit : null,
+      ),
+      children: [
+        Semantics(
+          container: true,
+          label: t('tills.cashDialog.direction'),
+          child: Row(
+            spacing: Space.sm,
+            children: [
+              Expanded(
+                child: DirectionButton(
+                  label: t('tills.cashIn'),
+                  icon: 'arrow-down-left',
+                  tone: DashTone.success,
+                  pressed: _direction == CashDirection.cashIn,
+                  onTap: () =>
+                      setState(() => _direction = CashDirection.cashIn),
                 ),
               ),
-            ),
-            if (_payoutType == payoutStockPurchase) _itemPicker(t),
-          ],
-          DashTextField(
-            key: const ValueKey('cash-note'),
-            label: t('common.notes'),
-            placeholder: t('tills.cashNotePlaceholder'),
-            value: _note,
-            onChanged: (v) => setState(() => _note = v),
+              Expanded(
+                child: DirectionButton(
+                  label: t('tills.cashOut'),
+                  icon: 'arrow-up-right',
+                  tone: DashTone.danger,
+                  pressed: _direction == CashDirection.cashOut,
+                  onTap: () =>
+                      setState(() => _direction = CashDirection.cashOut),
+                ),
+              ),
+            ],
           ),
+        ),
+        DashTextField(
+          key: const ValueKey('cash-amount'),
+          label: t('common.amount'),
+          value: _amount,
+          onChanged: (v) => setState(() => _amount = v),
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          textDirection: TextDirection.ltr,
+          mono: true,
+        ),
+        if (_out) ...[
+          PayoutTypeField(
+            key: const ValueKey('payout-type'),
+            value: _payoutType,
+            onChanged: (v) => setState(() => _payoutType = v),
+          ),
+          if (watchAsksPayoutItem(ref, _payoutType))
+            PayoutItemField(
+              key: const ValueKey('payout-item'),
+              value: _itemId,
+              onChanged: (v) => setState(() => _itemId = v),
+            ),
         ],
-      ),
-      actions: [
-        DashButton(
-          label: t('common.cancel'),
-          variant: DashButtonVariant.outline,
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        DashButton(
-          label: t('common.save'),
-          loading: _pending,
-          onPressed: _valid ? _submit : null,
+        DashTextField(
+          key: const ValueKey('cash-note'),
+          label: t('common.notes'),
+          placeholder: t('tills.cashNotePlaceholder'),
+          value: _note,
+          onChanged: (v) => setState(() => _note = v),
         ),
       ],
-    );
-  }
-
-  /// "What was bought": the org's active, unarchived inventory items,
-  /// searchable, "Not named" first; only when the plan has inventory and
-  /// the person can read it (the web's `useHasFeature("inventory")` and
-  /// `inventory.read`): nothing is read otherwise.
-  Widget _itemPicker(Translator t) {
-    final orgId = ref.watch(currentScopeProvider.select((s) => s.orgId));
-    final canRead = ref.watch(
-      authzProvider.select((a) => a.can(Cap.inventoryRead)),
-    );
-    final hasInventory = planHasFeature(
-      ref.watch(planFeaturesProvider),
-      'inventory',
-    );
-    if (!hasInventory || !canRead || orgId == null) {
-      return const SizedBox.shrink();
-    }
-    final items = [
-      for (final i
-          in ref.watch(orderCatalogProvider(orgId)).value ??
-              const <OrgIngredient>[])
-        if (i.isActive && i.archivedAt == null) i,
-    ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
-    return DashSelectField<String>(
-      key: const ValueKey('payout-item'),
-      label: t('tills.payoutItem'),
-      description: t('tills.payoutItemHint'),
-      searchable: true,
-      // The web's Combobox defaults.
-      searchPlaceholder: t('common.search'),
-      emptyText: t('common.noResults'),
-      value: _itemId ?? '',
-      options: [
-        DashOption(value: '', label: t('tills.payoutItemNone')),
-        for (final i in items) DashOption(value: i.id, label: i.name),
-      ],
-      onChanged: (v) => setState(() => _itemId = v.isEmpty ? null : v),
     );
   }
 }

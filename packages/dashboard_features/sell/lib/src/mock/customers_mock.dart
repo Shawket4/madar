@@ -290,9 +290,10 @@ List<MockRow> _members(MockDb db) => [
     if (c['is_member'] == true)
       {
         'id': c['id'],
-        'enrolled_at': DateTime.parse(
-          c['created_at']! as String,
-        ).add(const Duration(days: 1)).toUtc().toIso8601String(),
+        'enrolled_at': DateTime.parse(c['created_at']! as String)
+            .add(const Duration(days: 1))
+            .toUtc()
+            .toIso8601String(),
       },
 ];
 

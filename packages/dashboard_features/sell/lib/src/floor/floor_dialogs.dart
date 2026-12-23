@@ -121,81 +121,69 @@ class _AddTableDialogState extends ConsumerState<AddTableDialog> {
   @override
   Widget build(BuildContext context) {
     final t = ref.watch(tProvider);
-    return DashSurface(
+    return DashDialog(
       title: t('floor.newTable'),
       description: t('floor.tableHint'),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        spacing: Space.lg,
-        children: [
-          DashTextField(
-            key: const ValueKey('floor-add-label'),
-            label: t('floor.tableLabel'),
-            placeholder: 'T1',
-            value: _label,
-            autofocus: true,
-            errorText: _tried && _label.isEmpty
-                ? t('common.requiredField')
-                : null,
-            onChanged: (v) => setState(() => _label = v),
-            onSubmitted: (_) => _submit(),
-          ),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: Space.md,
-            children: [
-              Expanded(
-                child: DashTextField(
-                  key: const ValueKey('floor-add-seats'),
-                  label: t('floor.seats'),
-                  value: _seats,
-                  keyboardType: TextInputType.number,
-                  textDirection: TextDirection.ltr,
-                  errorText: _tried && parseSeats(_seats) == null
-                      ? t('floor.errSeats')
-                      : null,
-                  onChanged: (v) => setState(() => _seats = v),
-                  onSubmitted: (_) => _submit(),
-                ),
-              ),
-              Expanded(
-                child: DashSelectField<String>(
-                  key: const ValueKey('floor-add-shape'),
-                  label: t('floor.shape'),
-                  value: _shape,
-                  options: [
-                    DashOption(value: 'rect', label: t('floor.shapeRect')),
-                    DashOption(value: 'circle', label: t('floor.shapeCircle')),
-                  ],
-                  onChanged: (v) => setState(() => _shape = v),
-                ),
-              ),
-            ],
-          ),
-          DashSelectField<String>(
-            key: const ValueKey('floor-add-section'),
-            label: t('floor.section'),
-            value: _section ?? '',
-            options: [
-              DashOption(value: '', label: t('floor.noSection')),
-              for (final s in widget.sections)
-                DashOption(value: s.id, label: s.name),
-            ],
-            onChanged: (v) => setState(() => _section = v.isEmpty ? null : v),
-          ),
-        ],
+      actions: DashDialogActions(
+        label: t('floor.addTable'),
+        busy: _busy,
+        onSave: _submit,
       ),
-      actions: [
-        DashButton(
-          label: t('common.cancel'),
-          variant: DashButtonVariant.outline,
-          onPressed: () => Navigator.of(context).pop(),
+      children: [
+        DashTextField(
+          key: const ValueKey('floor-add-label'),
+          label: t('floor.tableLabel'),
+          placeholder: 'T1',
+          value: _label,
+          autofocus: true,
+          errorText: _tried && _label.isEmpty
+              ? t('common.requiredField')
+              : null,
+          onChanged: (v) => setState(() => _label = v),
+          onSubmitted: (_) => _submit(),
         ),
-        DashButton(
-          label: t('floor.addTable'),
-          loading: _busy,
-          onPressed: _submit,
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: Space.md,
+          children: [
+            Expanded(
+              child: DashTextField(
+                key: const ValueKey('floor-add-seats'),
+                label: t('floor.seats'),
+                value: _seats,
+                keyboardType: TextInputType.number,
+                textDirection: TextDirection.ltr,
+                errorText: _tried && parseSeats(_seats) == null
+                    ? t('floor.errSeats')
+                    : null,
+                onChanged: (v) => setState(() => _seats = v),
+                onSubmitted: (_) => _submit(),
+              ),
+            ),
+            Expanded(
+              child: DashSelectField<String>(
+                key: const ValueKey('floor-add-shape'),
+                label: t('floor.shape'),
+                value: _shape,
+                options: [
+                  DashOption(value: 'rect', label: t('floor.shapeRect')),
+                  DashOption(value: 'circle', label: t('floor.shapeCircle')),
+                ],
+                onChanged: (v) => setState(() => _shape = v),
+              ),
+            ),
+          ],
+        ),
+        DashSelectField<String>(
+          key: const ValueKey('floor-add-section'),
+          label: t('floor.section'),
+          value: _section ?? '',
+          options: [
+            DashOption(value: '', label: t('floor.noSection')),
+            for (final s in widget.sections)
+              DashOption(value: s.id, label: s.name),
+          ],
+          onChanged: (v) => setState(() => _section = v.isEmpty ? null : v),
         ),
       ],
     );
@@ -299,31 +287,26 @@ class _SectionDialogState extends ConsumerState<SectionDialog> {
           .firstOrNull;
       if (fresh != null) _name = fresh.name;
     }
-    return DashSurface(
+    return DashDialog(
       title: t(
         widget.section == null ? 'floor.newSection' : 'floor.sectionSettings',
       ),
       description: t('floor.sectionHint'),
-      body: DashTextField(
-        key: const ValueKey('floor-section-name'),
-        label: t('floor.sectionName'),
-        placeholder: t('floor.sectionNamePlaceholder'),
-        value: _name,
-        autofocus: true,
-        errorText: _tried && _name.isEmpty ? t('common.requiredField') : null,
-        onChanged: (v) => setState(() {
-          _touched = true;
-          _name = v;
-        }),
-        onSubmitted: (_) => _submit(),
-      ),
-      actions: [
-        DashButton(
-          label: t('common.cancel'),
-          variant: DashButtonVariant.outline,
-          onPressed: () => Navigator.of(context).pop(),
+      actions: DashDialogActions(busy: _busy, onSave: _submit),
+      children: [
+        DashTextField(
+          key: const ValueKey('floor-section-name'),
+          label: t('floor.sectionName'),
+          placeholder: t('floor.sectionNamePlaceholder'),
+          value: _name,
+          autofocus: true,
+          errorText: _tried && _name.isEmpty ? t('common.requiredField') : null,
+          onChanged: (v) => setState(() {
+            _touched = true;
+            _name = v;
+          }),
+          onSubmitted: (_) => _submit(),
         ),
-        DashButton(label: t('common.save'), loading: _busy, onPressed: _submit),
       ],
     );
   }

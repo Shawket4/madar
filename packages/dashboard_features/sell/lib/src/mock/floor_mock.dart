@@ -320,9 +320,9 @@ class FloorMockHandlers {
                   ? r['status'] == 'waiting'
                   : DateTime.parse('${r['updated_at']}').isAfter(since)),
         )..sort(
-          (a, c) => DateTime.parse(
-            '${a['created_at']}',
-          ).compareTo(DateTime.parse('${c['created_at']}')),
+          (a, c) =>
+              DateTime.parse('${a['created_at']}')
+                  .compareTo(DateTime.parse('${c['created_at']}')),
         );
     return MockResponse.ok({'server_time': db.nowIso, 'transfers': rows});
   }
@@ -455,9 +455,9 @@ class FloorMockHandlers {
                 _ => r['status'] == status,
               },
         )..sort(
-          (a, c) => DateTime.parse(
-            '${c['opened_at']}',
-          ).compareTo(DateTime.parse('${a['opened_at']}')),
+          (a, c) =>
+              DateTime.parse('${c['opened_at']}')
+                  .compareTo(DateTime.parse('${a['opened_at']}')),
         );
     return MockResponse.ok(rows);
   }

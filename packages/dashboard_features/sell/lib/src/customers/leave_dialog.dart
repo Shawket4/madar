@@ -69,30 +69,24 @@ class _LeaveProgrammeDialogState extends ConsumerState<LeaveProgrammeDialog> {
         Text(t(key), style: DashType.body.copyWith(color: c.textSecondary));
     return PopScope(
       canPop: !_pending,
-      child: DashSurface(
+      child: DashDialog(
         title: t('loyalty.leave.title', args: {'name': widget.member.name}),
-        showClose: false,
-        actions: [
-          DashButton(
-            label: t('common.cancel'),
-            variant: DashButtonVariant.outline,
-            onPressed: _pending ? null : () => Navigator.of(context).pop(false),
-          ),
-          DashButton(
-            label: t('loyalty.leave.confirm'),
-            loading: _pending,
-            onPressed: _confirm,
+        actions: DashDialogActions(
+          label: t('loyalty.leave.confirm'),
+          busy: _pending,
+          onSave: _confirm,
+        ),
+        children: [
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: Space.sm,
+            children: [
+              line('loyalty.leave.stops'),
+              line('loyalty.leave.stays'),
+              line('loyalty.leave.rejoin'),
+            ],
           ),
         ],
-        body: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: Space.sm,
-          children: [
-            line('loyalty.leave.stops'),
-            line('loyalty.leave.stays'),
-            line('loyalty.leave.rejoin'),
-          ],
-        ),
       ),
     );
   }

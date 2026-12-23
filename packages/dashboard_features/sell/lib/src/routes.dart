@@ -17,9 +17,9 @@ library;
 import 'package:dashboard_core/dashboard_core.dart';
 
 import 'bookings/bookings_page.dart';
+import 'customers/customer_page.dart';
 import 'customers/customers_page.dart';
 import 'floor/floor_page.dart';
-import 'order_flow/order_flow_page.dart';
 import 'orders/orders_page.dart';
 import 'tills/tills_page.dart';
 
@@ -31,16 +31,8 @@ const List<DashRoute> sellRoutes = [
     titleFallback: 'Orders',
     module: OrgModule.pos,
     prefetch: OrdersPage.prefetch,
-  ),
-  // The order flow's live view (web `/order-flow`): `orders.read`, checked
-  // by the page's own `<Restricted>`.
-  DashRoute(
-    path: '/order-flow',
-    builder: OrderFlowPage.route,
-    prefetch: OrderFlowPage.prefetch,
-    titleKey: 'orderFlow.title',
-    titleFallback: 'Orders in progress',
-    module: OrgModule.pos,
+    // "All orders" or "In progress" (`/order-flow` is redirected there).
+    rememberQuery: ['tab'],
   ),
   DashRoute(
     path: '/floor',
@@ -67,7 +59,7 @@ const List<DashRoute> sellRoutes = [
     prefetch: TillsPage.prefetch,
     // The list's filters live in the URL (SELL-TIL-008); `report` is the
     // open panel, not a filter. A teller or a device is one branch's.
-    rememberQuery: ['status', 'teller', 'device', 'flagged', 'today'],
+    rememberQuery: ['status', 'teller', 'device', 'flagged'],
     branchQuery: ['teller', 'device'],
   ),
   DashRoute(
@@ -77,5 +69,14 @@ const List<DashRoute> sellRoutes = [
     titleKey: 'customers.title',
     titleFallback: 'Customers',
     module: OrgModule.pos,
+  ),
+  // One customer. No module here: Members opens it too, in a shop that has
+  // the loyalty programme and no POS; the page asks for either side's rights.
+  DashRoute(
+    path: '/customers/:customerId',
+    builder: CustomerPage.route,
+    prefetch: CustomerPage.prefetch,
+    titleKey: 'customers.customer',
+    titleFallback: 'Customer',
   ),
 ];

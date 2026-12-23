@@ -1,7 +1,8 @@
-/// `/tills` (the web's `features/tills/tills-page.tsx`, SELL-TIL rows): the
-/// KPI strip, "Open now", "All tills", the report panel (`?report=`), and the
-/// open / close / cash movement / force close / delete actions. The legacy
-/// `/shifts?…` is redirected here by the shell (SELL-ALL-007).
+/// `/tills` (the web's `features/tills/tills-page.tsx`), live: who is selling
+/// now, the bills still open, what can be done about a till, and the sessions
+/// of the top bar's branch and period. The record with every column and the
+/// export is Reports › Tills; both open the same report (`?report=`). The
+/// legacy `/shifts?…` is redirected here by the shell (SELL-ALL-007).
 library;
 
 import 'dart:async';
@@ -9,7 +10,6 @@ import 'dart:async';
 import 'package:dashboard_api/dashboard_api.dart'
     show ForceCloseRequest, PaginatedTills, Till, TillPreFill;
 import 'package:dashboard_core/dashboard_core.dart';
-import 'package:dashboard_core/shell.dart' show publicBrandProvider;
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
@@ -28,38 +28,37 @@ class TillsPage extends ConsumerStatefulWidget {
   const TillsPage({this.query = const {}, super.key});
 
   /// The route's builder (routes.dart points here; the search params —
-  /// `report`, `status`, `teller`, `device`, `flagged`, `today` — are this
+  /// `report`, `status`, `teller`, `device`, `flagged` — are this
   /// page's, SELL-TIL-008).
   static Widget route(BuildContext context, GoRouterState state) =>
       TillsPage(query: state.uri.queryParameters);
 
-  /// The web's `prefetchRoute('/tills')`: the branch's open tills, and what
-  /// else the page watches on mount, with its keys: my till, the open-bills
-  /// notice, the list under the URL's filters (not `?today`, keyed by the
-  /// wall clock's day: left to the page).
+  /// The web's `prefetchTills`: the branch's open tills (every branch's when
+  /// none is picked), my till, the open-bills notice, and the period's list
+  /// under the URL's filters, with the page's exact keys.
   static void prefetch(DashPrefetcher warm, Scope scope) {
     final branchId = scope.branchId;
     if (branchId != null) {
       warm(openTillsProvider(branchId));
       warm(tillPreFillProvider(branchId));
       warm(openBillsNoticeProvider(branchId));
+    } else {
+      warm(tillsListProvider(openEverywhereKey(scope)));
     }
     final search = TillsSearch.fromQuery(warm.query);
-    // The page's server page, the Flagged KPI's count and the filter menus.
-    if (!search.today) {
-      warm(
-        tillsListProvider(
-          tillsListKey(scope, search, perPage: warm.read(pageSizeProvider)),
-        ),
-      );
-      warm(tillsListProvider(tillsFlaggedKey(scope, search)));
-    }
+    warm(
+      tillsListProvider(
+        tillsListKey(scope, search, perPage: warm.read(pageSizeProvider)),
+      ),
+    );
     warm(tillsListProvider(tillsOptionsKey(scope)));
     // `?report=`: the panel's report, summary and deductions.
     if (search.report case final till?) {
       warm(tillReportProvider(till));
       warm(tillSummaryProvider(till));
-      warm(tillDeductionsProvider(till));
+      if (warm.read(authzStateProvider).can(Cap.inventoryRead)) {
+        warm(tillDeductionsProvider(till));
+      }
     }
   }
 
@@ -76,7 +75,6 @@ class _TillsPageState extends ConsumerState<TillsPage> {
     TillsSearch.fromQuery(widget.query).report,
   );
   bool _panelOpen = false;
-  bool _exporting = false;
 
   /// The page on screen while the next page of the SAME filters loads
   /// (`keepWhilePaging`), and the filters it was read under.
@@ -149,27 +147,8 @@ class _TillsPageState extends ConsumerState<TillsPage> {
 
   void _openReport(String id) => _setSearch({'report': id});
 
-  /// The start of the branch's business day in the scope's zone (madar-time
-  /// `day_bounds`), as the web's `startOfToday()` (SELL-TIL-006): never the
-  /// device's midnight.
-  DateTime _startOfToday(Scope scope) {
-    final day = inZone(ref.read(clockProvider)(), scope.timezone);
-    return DateTime.parse(
-      dayBoundaryISO(scope.timezone, day.year, day.month - 1, day.day),
-    );
-  }
-
   TillsListKey _listKey(Scope scope, TillsSearch s, {int? page}) =>
-      tillsListKey(
-        scope,
-        s,
-        perPage: ref.read(pageSizeProvider),
-        from: s.today ? _startOfToday(scope) : null,
-        page: page,
-      );
-
-  TillsListKey _flaggedKey(Scope scope, TillsSearch s) =>
-      tillsFlaggedKey(scope, s, from: s.today ? _startOfToday(scope) : null);
+      tillsListKey(scope, s, perPage: ref.read(pageSizeProvider), page: page);
 
   /// A filter change starts again at page 1; `?report=` keeps the page.
   void _setFilters(Map<String, String?> patch) =>
@@ -184,18 +163,19 @@ class _TillsPageState extends ConsumerState<TillsPage> {
       a.tellerId == b.tellerId &&
       a.deviceId == b.deviceId &&
       a.flagged == b.flagged &&
-      a.from == b.from;
+      a.from == b.from &&
+      a.to == b.to;
 
   // ── Actions ──────────────────────────────────────────────────────────
 
   Future<void> _forceClose(Till till) async {
     final t = ref.read(tProvider);
-    final ok = await showDashConfirm(
+    final ok = await dashConfirm(
       context,
-      title: t('tills.forceClose'),
-      description: t('tills.forceCloseDesc'),
-      destructive: true,
-      confirmLabel: t('tills.forceClose'),
+      title: t('tills.forceCloseTitle', args: {'name': till.tellerName}),
+      text: t('tills.forceCloseDesc'),
+      danger: true,
+      verb: t('tills.forceClose'),
     );
     if (!ok || !mounted) return;
     final refresh = tillsInvalidator(ref);
@@ -217,15 +197,15 @@ class _TillsPageState extends ConsumerState<TillsPage> {
   Future<void> _delete(Till till) async {
     final t = ref.read(tProvider);
     final fmt = ref.read(formatProvider);
-    final ok = await showDashConfirm(
+    final ok = await dashConfirm(
       context,
-      title: t('tills.deleteTitle'),
-      description: t(
-        'common.confirmDelete',
-        args: {'name': fmt.fmtDateTime(till.openedAt)},
+      title: t('tills.deleteTitle', args: {'name': till.tellerName}),
+      text: t(
+        'tills.deleteBody',
+        args: {'when': MadarFormat.isolate(fmt.fmtDateTime(till.openedAt))},
       ),
-      destructive: true,
-      confirmLabel: t('common.delete'),
+      danger: true,
+      verb: t('common.delete'),
     );
     if (!ok || !mounted) return;
     final refresh = tillsInvalidator(ref);
@@ -235,50 +215,6 @@ class _TillsPageState extends ConsumerState<TillsPage> {
       if (mounted) DashToast.success(context, t('tills.deleted'));
     } on Object catch (e) {
       if (mounted) DashToast.error(context, sellErrorText(e, t));
-    }
-  }
-
-  /// Every till under the filters (every server page, not the one on
-  /// screen) to `Madar-Tills-<today>.xlsx` (SELL-TIL-058/059).
-  Future<void> _export(TillsListKey key) async {
-    final t = ref.read(tProvider);
-    setState(() => _exporting = true);
-    try {
-      final api = apiWithHeaders(
-        ref.read(transportProvider),
-        exportRequestHeaders,
-      );
-      final rows = await fetchAllTills(
-        api,
-        key,
-        run: ref.read(exportRunProvider.notifier),
-      );
-      if (!mounted) return;
-      final title = t('nav.tills');
-      final config = ExcelConfig(
-        filename: 'Madar-Tills',
-        logoUrl: exportLogoUrl(ref.read(publicBrandProvider).value),
-        sheets: [
-          ExcelSheet<Till>(
-            name: title,
-            title: title,
-            rows: rows,
-            columns: tillsExportColumns(t),
-          ),
-        ],
-      );
-      final toast = DashToast.loading(context, t('excel.generating'));
-      final outcome = await ref.read(exporterProvider).exportFile(config);
-      toast.update(
-        outcome is ExportDone ? DashToastKind.success : DashToastKind.error,
-        outcome.message(t),
-      );
-    } on ExportCancelled catch (e) {
-      if (mounted) DashToast.info(context, e.message(t));
-    } on Object catch (e) {
-      if (mounted) DashToast.error(context, sellErrorText(e, t));
-    } finally {
-      if (mounted) setState(() => _exporting = false);
     }
   }
 
@@ -305,12 +241,22 @@ class _TillsPageState extends ConsumerState<TillsPage> {
       authzStateProvider.select((a) => a.can(Cap.tillOperate)),
     );
 
-    // With All branches only the list is read (SELL-TIL-002/056).
+    // Another period or branch starts again at page 1.
+    ref.listen(
+      currentScopeProvider.select((s) => (s.scopeBranchId, s.from, s.to)),
+      (_, _) {
+        if (_search.page > 1) _setPage(1);
+      },
+    );
+    // My till and the open bills are one branch's.
     final AsyncValue<TillPreFill>? current = branchId == null
         ? null
         : ref.watch(tillPreFillProvider(branchId));
-    final openNow = branchId == null
-        ? null
+    // One branch has its own live list; every branch at once is the open
+    // sessions of the list endpoint.
+    final everywhere = tillsListProvider(openEverywhereKey(scope));
+    final AsyncValue<List<Till>> openNow = branchId == null
+        ? ref.watch(everywhere).whenData((p) => p.data)
         : ref.watch(openTillsProvider(branchId));
     final notice = branchId == null
         ? null
@@ -319,11 +265,6 @@ class _TillsPageState extends ConsumerState<TillsPage> {
     ref.watch(pageSizeProvider);
     final key = _listKey(scope, search);
     final list = ref.watch(tillsListProvider(key));
-    // The Flagged KPI counts every page under the filters; All branches has
-    // no KPIs, so it does not ask.
-    final flagged = branchId == null
-        ? null
-        : ref.watch(tillsListProvider(_flaggedKey(scope, search)));
     // The teller/device menus read the latest tills, not the page on screen.
     final recent = ref.watch(tillsListProvider(tillsOptionsKey(scope)));
 
@@ -347,174 +288,118 @@ class _TillsPageState extends ConsumerState<TillsPage> {
     }
     final optionRows = [...?recent.value?.data, ...rows];
     final pre = current?.value;
-    final myOpen = branchId != null && pre != null && pre.hasOpenTill
-        ? pre.openTill
-        : null;
 
-    List<DashMenuItem> rowMenu(Till s) => [
-      DashMenuItem(
-        label: t('tills.viewReport'),
-        onSelected: () => _openReport(s.id),
-        onIntent: () => warmTillReport(ref, s.id),
+    final myId = pre?.openTill?.id;
+    // Not offered while my till is still being asked for; a failed ask leaves
+    // it to the server.
+    final mayOpen = pre == null
+        ? current?.failedFirst ?? false
+        : !pre.hasOpenTill;
+    List<DashAct> acts(Till s) {
+      final open = s.status.value == 'open';
+      final operates = open && s.id == myId && canOperate;
+      return [
+        DashAct(
+          label: t('tills.viewReport'),
+          icon: 'receipt-text',
+          run: () => _openReport(s.id),
+        ),
+        if (operates) ...[
+          DashAct(
+            label: t('tills.cashMovement'),
+            icon: 'wallet',
+            run: () => showCashMovementDialog(context, tillId: s.id),
+          ),
+          DashAct(
+            label: t('tills.closeTill'),
+            icon: 'lock',
+            run: () => showCloseTillDialog(context, till: s),
+          ),
+        ],
+        if (open && canForceClose)
+          DashAct(
+            label: t('tills.forceClose'),
+            icon: 'x-circle',
+            danger: true,
+            run: () => _forceClose(s),
+          ),
+        if (canDelete)
+          DashAct(
+            label: t('common.delete'),
+            icon: 'trash-2',
+            danger: true,
+            run: () => _delete(s),
+          ),
+      ];
+    }
+
+    // A figure that didn't load is not a zero: the strip shows once both
+    // reads answered.
+    final figuresReady =
+        branchId != null && !openNow.failedFirst && !notice!.failedFirst;
+
+    return DashPageScope(
+      branch: true,
+      dates: true,
+      child: DashListPage(
+        title: t('nav.tills'),
+        description: t('tills.subtitle'),
+        primary: canOpen && branchId != null && mayOpen
+            ? DashButton(
+                key: const ValueKey('open-till'),
+                label: t('tills.openTill'),
+                icon: 'plus',
+                onPressed: () =>
+                    showOpenTillDialog(context, branchId: branchId),
+              )
+            : null,
+        figures: figuresReady
+            ? TillsFigures(openNow: openNow, notice: notice)
+            : null,
+        child: Column(
+          key: const ValueKey('tills-body'),
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: Space.xl,
+          children: [
+            OpenNowSection(
+              openNow: openNow,
+              notice: notice?.value,
+              showBranch: scope.isAllBranches,
+              onOpen: _openReport,
+              onRetry: () => branchId == null
+                  ? ref.invalidate(everywhere)
+                  : ref.invalidate(openTillsProvider(branchId)),
+              acts: acts,
+            ),
+            SessionsSection(
+              list: list,
+              rows: rows,
+              total: data?.total,
+              loading: data == null && list.awaitingFirst || paging,
+              pageIndex: search.page - 1,
+              onPageChanged: (i) => _setPage(i + 1),
+              onPageIntent: (i) => ref.warm(
+                tillsListProvider(_listKey(scope, search, page: i + 1)),
+              ),
+              showBranch: scope.isAllBranches,
+              onOpenReport: _openReport,
+              onRetry: () => ref.invalidate(tillsListProvider(key)),
+              acts: acts,
+              filters: TillFilters(
+                search: search,
+                rows: optionRows,
+                onChange: _setFilters,
+                onIntent: (patch) {
+                  final next = TillsSearch.fromQuery(
+                    patchQuery(widget.query, {...patch, 'page': null}),
+                  );
+                  ref.warm(tillsListProvider(_listKey(scope, next)));
+                },
+              ),
+            ),
+          ],
+        ),
       ),
-      if (canOperate &&
-          s.status.value == 'open' &&
-          s.id == pre?.openTill?.id) ...[
-        DashMenuItem(
-          label: t('tills.cashMovement'),
-          icon: 'wallet',
-          onSelected: () => showCashMovementDialog(context, tillId: s.id),
-        ),
-        DashMenuItem(
-          label: t('tills.closeTill'),
-          onSelected: () => showCloseTillDialog(context, till: s),
-          onIntent: () => ref.warm(closePreviewProvider(s.id)),
-        ),
-      ],
-      if (canForceClose && s.status.value == 'open')
-        DashMenuItem(
-          label: t('tills.forceClose'),
-          icon: 'x-circle',
-          destructive: true,
-          onSelected: () => _forceClose(s),
-        ),
-      if (canDelete)
-        DashMenuItem(
-          label: t('common.delete'),
-          icon: 'trash-2',
-          destructive: true,
-          onSelected: () => _delete(s),
-        ),
-    ];
-
-    final body = Column(
-      key: const ValueKey('tills-body'),
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: Space.xl,
-      children: [
-        if (branchId != null)
-          TillsKpis(
-            openNow: openNow!,
-            notice: notice!,
-            flaggedCount: flagged!.value?.total ?? 0,
-            flaggedLoading: flagged.awaitingFirst,
-          ),
-        if (branchId != null)
-          OpenNowSection(
-            openNow: openNow!,
-            notice: notice!.value,
-            onOpen: _openReport,
-            onRetry: () => ref.invalidate(openTillsProvider(branchId)),
-          ),
-        AllTillsSection(
-          list: list,
-          rows: rows,
-          total: data?.total,
-          loading: data == null && list.awaitingFirst || paging,
-          pageIndex: search.page - 1,
-          onPageChanged: (i) => _setPage(i + 1),
-          onPageIntent: (i) =>
-              ref.warm(tillsListProvider(_listKey(scope, search, page: i + 1))),
-          showBranch: scope.isAllBranches,
-          onOpenReport: _openReport,
-          onRetry: () => ref.invalidate(tillsListProvider(key)),
-          menu: rowMenu,
-        ),
-      ],
-    );
-
-    return DashPageScaffold(
-      title: t('nav.tills'),
-      subtitle: t('tills.subtitle'),
-      actions: [
-        DashExportButton(
-          key: const ValueKey('tills-export'),
-          loading: _exporting,
-          enabled: (data?.total ?? 0) > 0 && !_exporting,
-          rowCount: data?.total,
-          onExport: (_) => _export(key),
-        ),
-        if (canOpen && branchId != null && myOpen == null)
-          DashButton(
-            key: const ValueKey('open-till'),
-            label: t('tills.openTill'),
-            icon: 'plus-circle',
-            onPressed: () => showOpenTillDialog(context, branchId: branchId),
-          ),
-      ],
-      filters: TillFilters(
-        search: search,
-        rows: optionRows,
-        onChange: _setFilters,
-        onIntent: (patch) {
-          final next = TillsSearch.fromQuery(
-            patchQuery(widget.query, {...patch, 'page': null}),
-          );
-          ref.warm(tillsListProvider(_listKey(scope, next)));
-          if (branchId != null) {
-            ref.warm(tillsListProvider(_flaggedKey(scope, next)));
-          }
-        },
-      ),
-      body: body,
     );
   }
 }
-
-/// The export's columns (SELL-TIL-059), as the web's `handleExport`.
-List<ExcelColumn<Till>> tillsExportColumns(Translator t) => [
-  ExcelColumn(
-    header: t('tills.opened'),
-    accessor: (s) => s.openedAt,
-    type: ExcelColumnType.dateTime,
-    width: 20,
-  ),
-  ExcelColumn(
-    header: t('tills.teller'),
-    accessor: (s) => s.tellerName,
-    type: ExcelColumnType.text,
-    width: 22,
-  ),
-  ExcelColumn(
-    header: t('tills.device'),
-    accessor: (s) => s.deviceCode ?? '',
-    type: ExcelColumnType.text,
-    width: 10,
-  ),
-  ExcelColumn(
-    header: t('common.status'),
-    accessor: (s) => tillStatusLabel(t, s.status.value),
-    type: ExcelColumnType.text,
-    width: 14,
-  ),
-  ExcelColumn(
-    header: t('tills.openingCash'),
-    accessor: (s) => s.openingCash,
-    type: ExcelColumnType.money,
-    width: 14,
-  ),
-  ExcelColumn(
-    header: t('tills.closingCash'),
-    accessor: (s) => s.closingCashDeclared,
-    type: ExcelColumnType.money,
-    width: 14,
-  ),
-  ExcelColumn(
-    header: t('tills.discrepancy'),
-    accessor: (s) => s.cashDiscrepancy,
-    type: ExcelColumnType.money,
-    width: 14,
-  ),
-  ExcelColumn(
-    header: t('tills.flagged'),
-    accessor: (s) => s.openedWhileAnotherOpen ? '✓' : '',
-    type: ExcelColumnType.text,
-    width: 10,
-  ),
-  ExcelColumn(
-    header: t('tills.reconciliation.title'),
-    accessor: (s) => s.disagreementCount == 0 ? '' : '${s.disagreementCount}',
-    type: ExcelColumnType.text,
-    width: 10,
-  ),
-];

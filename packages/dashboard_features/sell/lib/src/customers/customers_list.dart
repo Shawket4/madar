@@ -13,29 +13,17 @@ import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../shared/phone.dart';
+import '../shared/customer_link.dart' show customerPath;
+import 'customer_dialog.dart';
 import 'customers_data.dart';
-import 'google_object_dialog.dart';
 import 'people_widgets.dart';
 import '../shared/error_text.dart';
 
 class CustomersList extends ConsumerStatefulWidget {
-  const CustomersList({
-    required this.openId,
-    required this.onOpen,
-    this.branchId,
-    super.key,
-  });
-
-  /// The person whose sheet is open (the row is selected).
-  final String? openId;
-
-  /// A row was tapped.
-  final ValueChanged<String> onOpen;
-
-  /// The branch whose program a balance is read under (null = the org's).
-  final String? branchId;
+  const CustomersList({super.key});
 
   @override
   ConsumerState<CustomersList> createState() => _CustomersListState();
@@ -93,14 +81,7 @@ class _CustomersListState extends ConsumerState<CustomersList>
 
   void _warmList(CustomersQuery key) => ref.warm(customersListProvider(key));
 
-  /// A row's sheet: the customer, and a member's card. The page opens the
-  /// sheet org-wide (no branch).
-  void _warmSheet(PersonRow r) {
-    ref.warm(customerDetailProvider(r.id));
-    if (r.isMember && ref.read(peopleAccessProvider).canViewMember) {
-      ref.warm(loyaltyMemberProvider((id: r.id, branchId: null)));
-    }
-  }
+  void _open(String id) => GoRouter.of(context).go(customerPath(id));
 
   /// A new search or filter starts at page 1.
   void _reset(VoidCallback change) => setState(() {
@@ -116,7 +97,7 @@ class _CustomersListState extends ConsumerState<CustomersList>
     final c = context.madarColors;
 
     final program = access.canReadProgram
-        ? ref.watch(loyaltySettingsProvider(widget.branchId)).value
+        ? ref.watch(loyaltySettingsProvider(null)).value
         : null;
     final mode = program == null ? null : loyaltyModeOf(program);
     final showBalance = mode != null && program?.enabled == true;
@@ -235,78 +216,91 @@ class _CustomersListState extends ConsumerState<CustomersList>
       ),
     ];
 
-    return DashPeopleList<PersonRow>(
-      layout: DashPeopleSearchLayout.above,
-      searchValue: _q,
-      searchPlaceholder: t('customers.searchPlaceholder'),
-      onSearchChanged: (v) => _reset(() => _q = v.trim()),
-      filters: [
-        DashFilterSelect<String>(
-          label: t('customers.source.label'),
-          allLabel: t('customers.source.all'),
-          // `w-full sm:w-44`: the whole line below 640.
-          minWidth: MediaQuery.sizeOf(context).width < DashBreakpoints.sm
-              ? double.infinity
-              : 176,
-          options: [
-            for (final s in customerSources)
-              DashOption(value: s, label: t('customers.source.$s')),
-          ],
-          value: _source,
-          onChanged: (v) => _reset(() => _source = v),
-          onOptionIntent: (v) => _warmList(_keyAt(_onlyMembers, v, 0)),
-        ),
-        _MembersOnlySwitch(
-          value: _onlyMembers,
-          label: t('customers.membersOnly'),
-          onChanged: (v) => _reset(() => _onlyMembers = v),
-          onIntent: () => _warmList(_keyAt(!_onlyMembers, _source, 0)),
-        ),
-      ],
-      actions: [
-        DashExportButton(
+    return DashPageScope(
+      // The business's customers, whichever branch they came to.
+      branch: false,
+      dates: false,
+      child: DashListPage(
+        title: t('customers.title'),
+        description: t('customers.subtitle'),
+        exportButton: DashExportButton(
           loading: _exporting,
           enabled: rows.isNotEmpty && !_exporting,
           onExport: (_) => _export(mode: mode, showBalance: showBalance),
         ),
-      ],
-      table: (toolbar) => DashDataTable<PersonRow>(
-        columns: columns,
-        rows: rows,
-        rowKey: (r) => r.id,
-        loading: loading,
-        errorMessage: error,
-        onRetry: () => ref.invalidate(customersListProvider(_key)),
-        retrying: list.isLoading,
-        onRowTap: (r) => widget.onOpen(r.id),
-        onRowIntent: _warmSheet,
-        selectedRowKey: widget.openId,
-        hideViewOptions: true,
-        toolbar: toolbar,
-        rowSemanticLabel: (r) => r.name,
-        pageIndex: _page,
-        hasMore: cut.hasMore,
-        onPageChanged: (p) => setState(() => _page = p),
-        onPageIntent: (p) => _warmList(_keyAt(_onlyMembers, _source, p)),
-        rowActions: access.canInspectWallet
-            ? (context, r) => r.isMember
-                  ? DashIconButton(
-                      icon: 'wallet',
-                      semanticLabel: t('loyalty.googleObject'),
-                      onPressed: () => showGoogleObjectDialog(
-                        context,
-                        memberId: r.id,
-                        memberName: r.name,
-                      ),
-                    )
-                  : const SizedBox.shrink()
+        primary: access.canCreate
+            ? DashButton(
+                key: const ValueKey('customer-add'),
+                label: t('customers.add'),
+                icon: 'plus',
+                onPressed: () => showCustomerDialog(
+                  context,
+                  onSaved: (d) => _open(d.customer.id),
+                ),
+              )
             : null,
-        empty: DashEmptyState(
-          icon: 'users',
-          title: _filtered ? t('customers.emptySearch') : t('customers.empty'),
-          description: _filtered
-              ? t('customers.emptySearchHint')
-              : t('customers.emptyHint'),
+        search: DashSearch(
+          value: _q,
+          placeholder: t('customers.searchPlaceholder'),
+          onChange: (v) => _reset(() => _q = v.trim()),
+        ),
+        filters: [
+          DashFilterSelect<String>(
+            label: t('customers.source.label'),
+            allLabel: t('customers.source.all'),
+            minWidth: 176,
+            options: [
+              for (final s in customerSources)
+                DashOption(value: s, label: t('customers.source.$s')),
+            ],
+            value: _source,
+            onChanged: (v) => _reset(() => _source = v),
+            onOptionIntent: (v) => _warmList(_keyAt(_onlyMembers, v, 0)),
+          ),
+          _MembersOnlySwitch(
+            value: _onlyMembers,
+            label: t('customers.membersOnly'),
+            onChanged: (v) => _reset(() => _onlyMembers = v),
+            onIntent: () => _warmList(_keyAt(!_onlyMembers, _source, 0)),
+          ),
+          if (_filtered)
+            DashButton(
+              key: const ValueKey('customers-clear-filters'),
+              label: t('common.clearFilters'),
+              icon: 'x',
+              variant: DashButtonVariant.ghost,
+              onPressed: () => _reset(() {
+                _q = '';
+                _source = null;
+                _onlyMembers = false;
+              }),
+            ),
+        ],
+        child: DashDataTable<PersonRow>(
+          columns: columns,
+          rows: rows,
+          rowKey: (r) => r.id,
+          loading: loading,
+          errorMessage: error,
+          onRetry: () => ref.invalidate(customersListProvider(_key)),
+          retrying: list.isLoading,
+          onRowTap: (r) => _open(r.id),
+          rowTo: (r) => customerPath(r.id),
+          hideViewOptions: true,
+          rowSemanticLabel: (r) => r.name,
+          pageIndex: _page,
+          hasMore: cut.hasMore,
+          onPageChanged: (p) => setState(() => _page = p),
+          onPageIntent: (p) => _warmList(_keyAt(_onlyMembers, _source, p)),
+          empty: DashEmptyState(
+            icon: 'users',
+            title: _filtered
+                ? t('customers.emptySearch')
+                : t('customers.empty'),
+            description: _filtered
+                ? t('customers.emptySearchHint')
+                : t('customers.emptyHint'),
+          ),
         ),
       ),
     );

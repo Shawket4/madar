@@ -25,7 +25,6 @@ class MemberSection extends ConsumerWidget {
     required this.onOpenOrder,
     required this.onForgotten,
     this.branchId,
-    this.readOnly = false,
     super.key,
   });
 
@@ -35,8 +34,6 @@ class MemberSection extends ConsumerWidget {
   /// under).
   final String? branchId;
 
-  /// Opened from somewhere that only looks: no actions at all.
-  final bool readOnly;
   final ValueChanged<String> onOpenOrder;
 
   /// They left the programme.
@@ -47,9 +44,9 @@ class MemberSection extends ConsumerWidget {
     final t = ref.watch(tProvider);
     final access = ref.watch(peopleAccessProvider);
     final member = detail.member;
-    final canAdjust = access.canAdjust && !readOnly;
-    final canForget = access.canForget && !readOnly;
-    final canInspect = access.canInspectWallet && !readOnly;
+    final canAdjust = access.canAdjust;
+    final canForget = access.canForget;
+    final canInspect = access.canInspectWallet;
     final branches = canAdjust
         ? ref.watch(branchesProvider).value ?? const <Branch>[]
         : const <Branch>[];

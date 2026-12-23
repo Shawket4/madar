@@ -153,98 +153,96 @@ class _AdjustDialogState extends ConsumerState<AdjustDialog> {
   @override
   Widget build(BuildContext context) {
     final t = ref.watch(tProvider);
-    return DashSurface(
+    return DashDialog(
       title: t('loyalty.adjustTitle'),
       description: t(
         'loyalty.adjustBody',
         args: {'name': _m.name, ..._vars(t)},
       ),
-      actions: [
-        DashButton(
-          label: t('common.cancel'),
-          variant: DashButtonVariant.outline,
-          onPressed: () => Navigator.of(context).maybePop(),
-        ),
-        DashButton(
-          label: t('loyalty.adjustConfirm'),
-          loading: _pending,
-          onPressed: _submit,
+      actions: DashDialogActions(
+        label: t('loyalty.adjustConfirm'),
+        busy: _pending,
+        onSave: _submit,
+      ),
+      children: [
+        Form(
+          key: _form,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: Space.lg,
+            children: [
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: DashSegmentedControl<String>(
+                  options: [
+                    DashOption(value: 'add', label: t('loyalty.adjustAdd')),
+                    DashOption(
+                      value: 'deduct',
+                      label: t('loyalty.adjustDeduct'),
+                    ),
+                  ],
+                  value: _direction,
+                  onChanged: (v) => setState(() => _direction = v),
+                ),
+              ),
+              DashFormField<String>(
+                key: const ValueKey('adjust-amount'),
+                label:
+                    '${t('loyalty.adjustAmount')} (${loyaltyUnit(t, _m.mode)})',
+                value: _amount,
+                validator: (v) => _amountError(v, t),
+                builder: (context, invalid) => DashTextInput(
+                  value: _amount,
+                  semanticLabel: t('loyalty.adjustAmount'),
+                  keyboardType: TextInputType.number,
+                  textDirection: TextDirection.ltr,
+                  mono: true,
+                  invalid: invalid,
+                  onChanged: (v) => setState(() => _amount = v),
+                  // The web's form submits on Enter.
+                  onSubmitted: (_) => _submit(),
+                ),
+              ),
+              if (_showBranch)
+                DashSelectField<String>(
+                  key: const ValueKey('adjust-branch'),
+                  label: t('loyalty.adjustBranch'),
+                  placeholder: t('loyalty.adjustPickBranch'),
+                  options: [
+                    for (final b in widget.branches)
+                      DashOption(value: b.id, label: b.name),
+                  ],
+                  value: _branchId.isEmpty ? null : _branchId,
+                  validator: (v) => v == null || v.isEmpty
+                      ? t('loyalty.errors.adjustBranch', args: _vars(t))
+                      : null,
+                  onChanged: (v) => setState(() => _branchId = v),
+                ),
+              DashFormField<String>(
+                key: const ValueKey('adjust-reason'),
+                label: t('loyalty.adjustReason'),
+                value: _reason,
+                errorText: _reasonServerError,
+                validator: (v) => _reasonError(v, t),
+                builder: (context, invalid) => DashTextInput(
+                  value: _reason,
+                  focusNode: _reasonFocus,
+                  semanticLabel: t('loyalty.adjustReason'),
+                  placeholder: t('loyalty.adjustReasonPlaceholder'),
+                  minLines: 2,
+                  maxLines: 4,
+                  maxLength: adjustReasonMax,
+                  invalid: invalid,
+                  onChanged: (v) => setState(() {
+                    _reason = v;
+                    _reasonServerError = null;
+                  }),
+                ),
+              ),
+            ],
+          ),
         ),
       ],
-      body: Form(
-        key: _form,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: Space.lg,
-          children: [
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: DashSegmentedControl<String>(
-                options: [
-                  DashOption(value: 'add', label: t('loyalty.adjustAdd')),
-                  DashOption(value: 'deduct', label: t('loyalty.adjustDeduct')),
-                ],
-                value: _direction,
-                onChanged: (v) => setState(() => _direction = v),
-              ),
-            ),
-            DashFormField<String>(
-              key: const ValueKey('adjust-amount'),
-              label:
-                  '${t('loyalty.adjustAmount')} (${loyaltyUnit(t, _m.mode)})',
-              value: _amount,
-              validator: (v) => _amountError(v, t),
-              builder: (context, invalid) => DashTextInput(
-                value: _amount,
-                semanticLabel: t('loyalty.adjustAmount'),
-                keyboardType: TextInputType.number,
-                textDirection: TextDirection.ltr,
-                mono: true,
-                invalid: invalid,
-                onChanged: (v) => setState(() => _amount = v),
-                // The web's form submits on Enter.
-                onSubmitted: (_) => _submit(),
-              ),
-            ),
-            if (_showBranch)
-              DashSelectField<String>(
-                key: const ValueKey('adjust-branch'),
-                label: t('loyalty.adjustBranch'),
-                placeholder: t('loyalty.adjustPickBranch'),
-                options: [
-                  for (final b in widget.branches)
-                    DashOption(value: b.id, label: b.name),
-                ],
-                value: _branchId.isEmpty ? null : _branchId,
-                validator: (v) => v == null || v.isEmpty
-                    ? t('loyalty.errors.adjustBranch', args: _vars(t))
-                    : null,
-                onChanged: (v) => setState(() => _branchId = v),
-              ),
-            DashFormField<String>(
-              key: const ValueKey('adjust-reason'),
-              label: t('loyalty.adjustReason'),
-              value: _reason,
-              errorText: _reasonServerError,
-              validator: (v) => _reasonError(v, t),
-              builder: (context, invalid) => DashTextInput(
-                value: _reason,
-                focusNode: _reasonFocus,
-                semanticLabel: t('loyalty.adjustReason'),
-                placeholder: t('loyalty.adjustReasonPlaceholder'),
-                minLines: 2,
-                maxLines: 4,
-                maxLength: adjustReasonMax,
-                invalid: invalid,
-                onChanged: (v) => setState(() {
-                  _reason = v;
-                  _reasonServerError = null;
-                }),
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

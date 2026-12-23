@@ -310,12 +310,12 @@ class _FloorBodyState extends ConsumerState<_FloorBody>
     final sel = _selected;
     if (!_editable || sel.isEmpty) return;
     final t = _t;
-    final ok = await showDashConfirm(
+    final ok = await dashConfirm(
       context,
       title: t('floor.deleteTitle', args: {'count': sel.length}),
-      description: t('floor.deleteBody'),
-      confirmLabel: t('common.delete'),
-      destructive: true,
+      text: t('floor.deleteBody'),
+      verb: t('common.delete'),
+      danger: true,
     );
     if (!ok || !mounted) return;
     final api = ref.read(apiProvider).reservations;
@@ -336,14 +336,14 @@ class _FloorBodyState extends ConsumerState<_FloorBody>
     final t = _t;
     // Its tables are NOT deleted: they move to Unassigned.
     final held = _all.where((tb) => tb.sectionId == section.id).length;
-    final ok = await showDashConfirm(
+    final ok = await dashConfirm(
       context,
       title: t('floor.deleteSectionTitle', args: {'name': section.name}),
-      description: held > 0
+      text: held > 0
           ? t('floor.deleteSectionBodyTables', args: {'count': held})
           : t('floor.deleteSectionBody'),
-      confirmLabel: t('common.delete'),
-      destructive: true,
+      verb: t('common.delete'),
+      danger: true,
     );
     if (!ok || !mounted) return;
     final bus = ref.read(realtimeBusProvider);

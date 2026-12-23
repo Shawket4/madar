@@ -291,18 +291,26 @@ class OrderCogs {
   final double? profitShare;
 }
 
-OrderCogs orderCogs(OrderFull o) {
+/// [refunds]: money given back comes off the net, less the tax that went back
+/// with it.
+OrderCogs orderCogs(OrderFull o, {List<RefundFull> refunds = const []}) {
   var known = 0;
   var missing = false;
   for (final li in o.items) {
     if (li.lineCost != null) known += li.lineCost!;
     if (li.costMissing || li.lineCost == null) missing = true;
   }
-  final net = orderNetRevenue(
-    total: o.totalAmount,
-    tax: o.taxAmount,
-    deliveryFee: o.deliveryFee,
+  final givenBackNet = refunds.fold(
+    0,
+    (sum, r) => sum + r.amount - (r.taxAmount ?? 0),
   );
+  final net =
+      orderNetRevenue(
+        total: o.totalAmount,
+        tax: o.taxAmount,
+        deliveryFee: o.deliveryFee,
+      ) -
+      givenBackNet;
   return OrderCogs(
     known: known,
     anyMissing: missing,
@@ -365,3 +373,29 @@ List<Deduction> deductionsOf(OrderItemFull it) {
         ),
   ];
 }
+
+// ── How the order went (`channels.ts`, `service-mode.ts`) ────────────────
+
+/// Every channel an online order comes through, in the order filters list
+/// them.
+const List<String> orderChannels = ['in_mall', 'outside', 'umbrella', 'pickup'];
+
+/// A channel's name; a word from a newer server shows as it came.
+String channelLabel(Translator t, String? channel) => switch (channel) {
+  'in_mall' => t('delivery.channelInMall'),
+  'umbrella' => t('orders.channelUmbrella'),
+  'pickup' => t('orders.channelPickup'),
+  'outside' || null => t('orders.deliveryOutside'),
+  _ => channel,
+};
+
+String channelIcon(String? channel) => switch (channel) {
+  'in_mall' => 'store',
+  'umbrella' => 'umbrella',
+  'pickup' => 'shopping-bag',
+  _ => 'bike',
+};
+
+/// How the customer takes an order: `dine_in`, or `takeaway` for everything
+/// else (a sale from a till that never said so, a delivery).
+String serviceModeOf(String? mode) => mode == 'dine_in' ? mode! : 'takeaway';

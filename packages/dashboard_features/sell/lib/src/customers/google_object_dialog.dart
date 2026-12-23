@@ -209,17 +209,19 @@ class _GoogleObjectDialogState extends ConsumerState<GoogleObjectDialog> {
       },
     ];
 
-    return DashSurface(
+    return DashDialog(
       title: t('loyalty.googleObject'),
       description: t(
         'loyalty.googleObjectFor',
         args: {'name': widget.memberName},
       ),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: Space.md,
-        children: body,
-      ),
+      children: [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: Space.md,
+          children: body,
+        ),
+      ],
     );
   }
 

@@ -472,6 +472,13 @@ final customerAddressesProvider = FutureProvider.autoDispose
 /// The arguments of [customerBookingsProvider].
 typedef CustomerBookingsQuery = ({String id, int limit, int offset});
 
+/// One page (0-based) of a customer's bookings: a row more than [size] says
+/// whether a next page exists.
+CustomerBookingsQuery customerBookingsKey(String id, int page, int size) {
+  final w = DashPaging.window(page + 1, size);
+  return (id: id, limit: w.limit, offset: w.offset);
+}
+
 /// `GET /customers/{id}/bookings?limit&offset`
 /// (`useListCustomerBookings`).
 final customerBookingsProvider = FutureProvider.autoDispose
@@ -482,4 +489,29 @@ final customerBookingsProvider = FutureProvider.autoDispose
           .watch(apiProvider)
           .customers
           .listCustomerBookings(id: k.id, limit: k.limit, offset: k.offset);
+    });
+
+/// A row or a name that opens a person: what their page reads first (their
+/// card follows, once the customer says there is one).
+void warmCustomer(WidgetRef ref, String id) {
+  final access = ref.read(peopleAccessProvider);
+  if (access.canViewCustomers) {
+    ref.warm(customerDetailProvider(id));
+  } else if (access.canViewMember) {
+    ref.warm(loyaltyMemberProvider((id: id, branchId: null)));
+  }
+}
+
+/// A customer's orders at every branch, past the latest 50 their own record
+/// carries. An older server ignores `customer_id`: see the page.
+typedef CustomerOrdersQuery = ({String id, int page, int size});
+
+final customerOrdersProvider = FutureProvider.autoDispose
+    .family<PaginatedOrders, CustomerOrdersQuery>((ref, k) {
+      ref.webCache();
+      ref.watch(realtimeEpochProvider('/orders'));
+      return ref
+          .watch(apiProvider)
+          .orders
+          .listOrders(customerId: k.id, page: k.page, perPage: k.size);
     });

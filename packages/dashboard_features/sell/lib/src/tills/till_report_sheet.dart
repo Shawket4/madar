@@ -29,6 +29,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../shared/payment_words.dart';
+import 'payout_fix_dialog.dart';
 import 'till_badges.dart';
 import 'tills_data.dart';
 import '../shared/error_text.dart';
@@ -128,7 +130,7 @@ class TillReportView extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final t = ref.watch(tProvider);
+    final t = ref.watch(paymentTProvider);
     final report = ref.watch(tillReportProvider(tillId));
     final summary = ref.watch(tillSummaryProvider(tillId));
     final data = report.value;
@@ -298,7 +300,7 @@ class _InfoCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final t = ref.watch(tProvider);
+    final t = ref.watch(paymentTProvider);
     final fmt = ref.watch(formatProvider);
     final till = report.till;
     final device = [
@@ -376,7 +378,7 @@ class _SalesCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final t = ref.watch(tProvider);
+    final t = ref.watch(paymentTProvider);
     final fmt = ref.watch(formatProvider);
     final danger = DashTone.danger.foreground(context.madarColors);
     return _ReportCard(
@@ -419,7 +421,7 @@ class _PaymentsCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final t = ref.watch(tProvider);
+    final t = ref.watch(paymentTProvider);
     final fmt = ref.watch(formatProvider);
     final c = context.madarColors;
     return _ReportCard(
@@ -521,7 +523,7 @@ class TillByPerson extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final t = ref.watch(tProvider);
+    final t = ref.watch(paymentTProvider);
     final fmt = ref.watch(formatProvider);
     final c = context.madarColors;
     final head = DashType.tableHeader.copyWith(color: c.textSecondary);
@@ -559,7 +561,7 @@ class TillByPerson extends ConsumerWidget {
       children: [
         TableRow(
           children: [
-            cell(Text(t('common.name'), style: head), first: true),
+            cell(Text(t('tills.teller'), style: head), first: true),
             cell(Text(t('dashboard.orders'), style: head), end: true),
             cell(Text(t('common.total'), style: head), end: true),
             cell(Text(t('tills.tips'), style: head), end: true),
@@ -713,7 +715,7 @@ class ReconciliationTable extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (lines.isEmpty) return const SizedBox.shrink();
-    final t = ref.watch(tProvider);
+    final t = ref.watch(paymentTProvider);
     final fmt = ref.watch(formatProvider);
     final c = context.madarColors;
     final head = DashType.tableHeader.copyWith(color: c.textSecondary);
@@ -916,7 +918,7 @@ class _CashCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final t = ref.watch(tProvider);
+    final t = ref.watch(paymentTProvider);
     final fmt = ref.watch(formatProvider);
     final c = context.madarColors;
     final till = report.till;
@@ -1048,7 +1050,7 @@ class TillSpotViews extends ConsumerWidget {
     if (!ref.watch(authzStateProvider).can(Cap.tillRead)) {
       return const SizedBox.shrink();
     }
-    final t = ref.watch(tProvider);
+    final t = ref.watch(paymentTProvider);
     final c = context.madarColors;
     final q = ref.watch(tillSpotViewsProvider(tillId));
     final views = q.value;
@@ -1097,7 +1099,7 @@ class _SpotViewRow extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final t = ref.watch(tProvider);
+    final t = ref.watch(paymentTProvider);
     final fmt = ref.watch(formatProvider);
     final c = context.madarColors;
     final meta = StringBuffer(dashFigure(fmt.fmtDateTime(view.viewedAt)));
@@ -1156,7 +1158,7 @@ class TillDrawerOpens extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final t = ref.watch(tProvider);
+    final t = ref.watch(paymentTProvider);
     final fmt = ref.watch(formatProvider);
     final c = context.madarColors;
     return Column(
@@ -1246,7 +1248,11 @@ class TillDeductions extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final t = ref.watch(tProvider);
+    // Stock is its own right: without it the report has no such section.
+    if (!ref.watch(authzStateProvider).can(Cap.inventoryRead)) {
+      return const SizedBox.shrink();
+    }
+    final t = ref.watch(paymentTProvider);
     final fmt = ref.watch(formatProvider);
     final c = context.madarColors;
     final q = ref.watch(tillDeductionsProvider(tillId));
@@ -1297,14 +1303,27 @@ class TillDeductions extends ConsumerWidget {
   }
 }
 
-/// What a pay-out was for, "Stock purchase · Milk" (the item only on a
-/// stock purchase that names one), "Unspecified" for none; null for any
-/// other movement.
-String? payoutLine(Translator t, CashMovementSummaryRow m) {
-  if (m.kind != 'pay_out') return null;
-  final type = payoutTypeLabel(t, m.payoutType);
+/// Reversed by a fix or a cancellation: it stays listed, struck through.
+bool payoutGone(CashMovementSummaryRow m) =>
+    (m.cancelled ?? false) || (m.replaced ?? false);
+
+/// A movement's facts: who and when, and for a pay-out first what it was for
+/// (and the item a stock purchase names), "Unspecified" when it was recorded
+/// without one; then whether a fix or a cancellation stands for it. Pay-ins,
+/// safe drops and corrections read as before.
+String movementMeta(Translator t, DashFormat fmt, CashMovementSummaryRow m) {
+  final out = m.kind == 'pay_out';
   final item = m.payoutItemName;
-  return item == null || item.isEmpty ? type : '$type · $item';
+  return [
+    if (out) payoutTypeLabel(t, m.payoutType),
+    if (out && item != null && item.isNotEmpty) item,
+    m.movedByName,
+    MadarFormat.isolate(fmt.fmtDateTime(m.createdAt)),
+    if (out && (m.cancelled ?? false))
+      t('tills.fix.wasCancelled', args: {'reason': m.cancelReason ?? ''})
+    else if (out && (m.replaced ?? false))
+      t('tills.fix.wasReplaced'),
+  ].join(' · ');
 }
 
 class _MovementsSection extends ConsumerWidget {
@@ -1314,8 +1333,9 @@ class _MovementsSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final t = ref.watch(tProvider);
+    final t = ref.watch(paymentTProvider);
     final fmt = ref.watch(formatProvider);
+    final c = context.madarColors;
     final moves = report.cashMovements;
     return Column(
       key: const ValueKey('till-movements'),
@@ -1326,25 +1346,69 @@ class _MovementsSection extends ConsumerWidget {
         DashListCard(
           children: [
             for (final m in moves)
-              DashListRow(
+              _MovementRow(
                 key: ValueKey('till-movement:${m.id}'),
-                variant: DashListRowVariant.ledger,
-                signIn: m.amount >= 0,
-                title: m.note.isNotEmpty
-                    ? m.note
-                    : t(m.amount < 0 ? 'tills.cashOut' : 'tills.cashIn'),
-                meta: [
-                  ?payoutLine(t, m),
-                  m.movedByName,
-                  fmt.fmtDateTime(m.createdAt),
-                ].join(' · '),
-                wrapMeta: m.kind == 'pay_out',
-                value: fmt.fmtMoneySigned(m.amount),
-                numericValue: true,
+                row: m,
+                payout: PayoutToFix.fromMovement(
+                  m,
+                  tillId: report.till.id,
+                  tillOpen: report.till.closedAt == null,
+                ),
+                meta: movementMeta(t, fmt, m),
+                amount: fmt.fmtMoneySigned(m.amount),
+                gone: DashType.mono.copyWith(
+                  fontSize: 14,
+                  color: c.textSecondary,
+                  decoration: TextDecoration.lineThrough,
+                ),
               ),
           ],
         ),
       ],
+    );
+  }
+}
+
+class _MovementRow extends ConsumerWidget {
+  const _MovementRow({
+    required this.row,
+    required this.payout,
+    required this.meta,
+    required this.amount,
+    required this.gone,
+    super.key,
+  });
+
+  final CashMovementSummaryRow row;
+  final PayoutToFix payout;
+  final String meta;
+  final String amount;
+  final TextStyle gone;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = ref.watch(paymentTProvider);
+    final struck = payoutGone(row);
+    return DashListRow(
+      variant: DashListRowVariant.ledger,
+      signIn: row.amount >= 0,
+      title: row.note.isNotEmpty
+          ? row.note
+          : t(row.amount < 0 ? 'tills.cashOut' : 'tills.cashIn'),
+      meta: meta,
+      wrapMeta: row.kind == 'pay_out',
+      value: struck ? null : amount,
+      numericValue: true,
+      trailing: struck
+          ? Text(dashFigure(amount), style: gone)
+          : payout.canFix
+          ? DashButton(
+              key: ValueKey('payout-fix:${row.id}'),
+              label: t('tills.fix.open'),
+              variant: DashButtonVariant.outline,
+              onPressed: () => showPayoutFixDialog(context, payout),
+            )
+          : null,
     );
   }
 }

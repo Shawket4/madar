@@ -10,6 +10,7 @@ import 'package:design_system/design_system.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../shared/payment_words.dart';
 import '../customers/customers_list.dart' show runExcelExport;
 import 'export_data.dart';
 import 'orders_providers.dart';
@@ -61,7 +62,7 @@ class _OrdersExportSheetState extends ConsumerState<OrdersExportSheet> {
   });
 
   Future<void> _export(String branchName, String defaultName) async {
-    final t = ref.read(tProvider);
+    final t = ref.read(paymentTProvider);
     final f = widget.filters;
     if (f.branchId == null) {
       DashToast.error(context, t('ordersExport.selectBranchError'));
@@ -151,7 +152,7 @@ class _OrdersExportSheetState extends ConsumerState<OrdersExportSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final t = ref.watch(tProvider);
+    final t = ref.watch(paymentTProvider);
     final c = context.madarColors;
     final f = widget.filters;
     final branchId = f.branchId;

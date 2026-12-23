@@ -40,7 +40,11 @@ class AddressesSection extends ConsumerWidget {
           ? DashedNote(t('customers.addresses.empty'))
           : RuledBox(children: [for (final a in rows) _AddressRow(a)]);
     }
-    return PeopleSection(title: t('customers.addresses.title'), child: body);
+    return Semantics(
+      container: true,
+      label: t('customers.addresses.title'),
+      child: body,
+    );
   }
 }
 

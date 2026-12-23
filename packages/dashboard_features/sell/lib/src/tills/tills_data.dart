@@ -8,10 +8,10 @@ library;
 import 'package:dashboard_api/dashboard_api.dart'
     show
         CloseTillPreview,
-        DashboardApi,
         DeductionLogRow,
         OpenBillsNotice,
         PaginatedTills,
+        PayoutEdit,
         ReconciliationInput,
         ShiftSummary,
         Till,
@@ -33,7 +33,6 @@ class TillsSearch {
     this.teller,
     this.device,
     this.flagged = false,
-    this.today = false,
     this.page = 1,
   });
 
@@ -54,7 +53,6 @@ class TillsSearch {
       teller: str('teller'),
       device: str('device'),
       flagged: flag('flagged'),
-      today: flag('today'),
       page: page != null && page > 1 ? page : 1,
     );
   }
@@ -67,9 +65,8 @@ class TillsSearch {
   final String? teller;
   final String? device;
   final bool flagged;
-  final bool today;
 
-  /// The server's page of "All tills" (`?page=`, 1-based; absent = 1).
+  /// The server's page of the period's sessions (`?page=`, 1-based; absent = 1).
   final int page;
 }
 
@@ -108,18 +105,19 @@ typedef TillsListKey = ({
   String? deviceId,
   bool flagged,
   DateTime? from,
+  DateTime? to,
   int page,
   int perPage,
 });
 
-/// The list's key for [scope] under [s] (`?today` passes [from], the start
-/// of the day): the page in `?page=`, or [page] when given, at [perPage]
-/// rows (the device's `pageSizeProvider`: the server pages, never the table).
+/// The list's key for [scope] under [s]: a session belongs to the top bar's
+/// period by when it opened. The page is `?page=`, or [page] when given, at
+/// [perPage] rows (the device's `pageSizeProvider`: the server pages, never
+/// the table).
 TillsListKey tillsListKey(
   Scope scope,
   TillsSearch s, {
   required int perPage,
-  DateTime? from,
   int? page,
 }) => (
   branchId: scope.scopeBranchId,
@@ -127,22 +125,24 @@ TillsListKey tillsListKey(
   tellerId: s.teller,
   deviceId: s.device,
   flagged: s.flagged,
-  from: from,
+  from: DateTime.parse(scope.from),
+  to: DateTime.parse(scope.to),
   page: page ?? s.page,
   perPage: perPage,
 );
 
-/// The Flagged KPI's key: the same filters, flagged only, one row. The
-/// count is the response's `total`, across every page.
-TillsListKey tillsFlaggedKey(Scope scope, TillsSearch s, {DateTime? from}) => (
+/// Every open till of every branch, whenever it opened: "Open now" with no
+/// branch picked.
+TillsListKey openEverywhereKey(Scope scope) => (
   branchId: scope.scopeBranchId,
-  status: s.status,
-  tellerId: s.teller,
-  deviceId: s.device,
-  flagged: true,
-  from: from,
+  status: 'open',
+  tellerId: null,
+  deviceId: null,
+  flagged: false,
+  from: null,
+  to: null,
   page: 1,
-  perPage: 1,
+  perPage: tillsOptionsWindow,
 );
 
 /// The teller/device menus' key: the scope's latest tills, unfiltered.
@@ -153,31 +153,10 @@ TillsListKey tillsOptionsKey(Scope scope) => (
   deviceId: null,
   flagged: false,
   from: null,
+  to: null,
   page: 1,
   perPage: tillsOptionsWindow,
 );
-
-/// Every till under [k]'s filters, for the export (`fetchAllPages`, with its
-/// row ceiling): the endpoint pages by number at [tillsOptionsWindow] a page,
-/// so the walk's offset is always a whole number of pages. Only on a
-/// person's Export; [api] carries the export header.
-Future<List<Till>> fetchAllTills(
-  DashboardApi api,
-  TillsListKey k, {
-  ExportRun? run,
-}) => fetchAllPages<Till>(idOf: (t) => t.id, run: run, (offset, _) async {
-  final res = await api.tills.listTills(
-    branchId: k.branchId,
-    status: k.status,
-    tellerId: k.tellerId,
-    deviceId: k.deviceId,
-    flagged: k.flagged ? true : null,
-    from: k.from,
-    page: offset ~/ tillsOptionsWindow + 1,
-    perPage: tillsOptionsWindow,
-  );
-  return ExportPage(res.data, total: res.total);
-});
 
 /// T3 `GET /tills/branches/{branch_id}` (the all-branches id with All
 /// branches selected), one server page.
@@ -195,6 +174,7 @@ final tillsListProvider = FutureProvider.autoDispose
             deviceId: k.deviceId,
             flagged: k.flagged ? true : null,
             from: k.from,
+            to: k.to,
             page: k.page,
             perPage: k.perPage,
           );
@@ -270,6 +250,18 @@ final closePreviewProvider = FutureProvider.autoDispose
       return ref.watch(apiProvider).tills.closePreview(tillId: tillId);
     });
 
+/// `GET /tills/{till_id}/cash-movements/{movement_id}/history`: who fixed or
+/// cancelled a pay-out, oldest first.
+final payoutHistoryProvider = FutureProvider.autoDispose
+    .family<List<PayoutEdit>, ({String tillId, String movementId})>((ref, k) {
+      ref.webCache();
+      ref.watch(realtimeEpochProvider('/tills/${k.tillId}/cash-movements'));
+      return ref
+          .watch(apiProvider)
+          .tills
+          .payoutHistory(tillId: k.tillId, movementId: k.movementId);
+    });
+
 /// `invalidateTills`: every `/tills…` and `/reports…` read (after an open,
 /// close, cash movement, force close or delete). Take it before the save's
 /// `await` and call it after: the refresh then runs even when the dialog or
@@ -333,9 +325,11 @@ String discrepancyText(DashFormat fmt, int? d) => d == null
 void warmTillReport(WidgetRef ref, String tillId) {
   ref
     ..warm(tillReportProvider(tillId))
-    ..warm(tillSummaryProvider(tillId))
-    ..warm(tillDeductionsProvider(tillId));
-  if (ref.read(authzStateProvider).can(Cap.tillRead)) {
+    ..warm(tillSummaryProvider(tillId));
+  final authz = ref.read(authzStateProvider);
+  // Stock is its own right: without it the report has no such section.
+  if (authz.can(Cap.inventoryRead)) ref.warm(tillDeductionsProvider(tillId));
+  if (authz.can(Cap.tillRead)) {
     ref.warm(tillSpotViewsProvider(tillId));
   }
 }

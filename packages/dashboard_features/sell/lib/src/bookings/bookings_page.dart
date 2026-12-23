@@ -238,12 +238,12 @@ class _BookingsPageState extends ConsumerState<BookingsPage>
 
   Future<void> _noShow(BookingView b) async {
     final t = ref.read(tProvider);
-    final ok = await showDashConfirm(
+    final ok = await dashConfirm(
       context,
       title: t('bookings.noShowTitle', args: {'name': b.guestName}),
-      description: t('bookings.noShowBody'),
-      confirmLabel: t('bookings.noShow'),
-      destructive: true,
+      text: t('bookings.noShowBody'),
+      verb: t('bookings.noShow'),
+      danger: true,
     );
     if (!ok || !mounted) return;
     await _act(
@@ -254,12 +254,12 @@ class _BookingsPageState extends ConsumerState<BookingsPage>
 
   Future<void> _cancel(BookingView b) async {
     final t = ref.read(tProvider);
-    final ok = await showDashConfirm(
+    final ok = await dashConfirm(
       context,
       title: t('bookings.cancelTitle', args: {'name': b.guestName}),
-      description: t('bookings.cancelBody'),
-      confirmLabel: t('bookings.cancelBooking'),
-      destructive: true,
+      text: t('bookings.cancelBody'),
+      verb: t('bookings.cancelBooking'),
+      danger: true,
     );
     if (!ok || !mounted) return;
     await _act(
