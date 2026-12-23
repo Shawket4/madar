@@ -8,7 +8,6 @@ import 'package:dashboard_admin/src/devices/devices_table.dart';
 import 'package:dashboard_api/dashboard_api.dart';
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart';
-import 'package:dashboard_core/shell.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter/services.dart';
@@ -17,15 +16,18 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'support.dart';
 
-final _zamalek = atBranch(SeedIds.zamalek);
-
-/// The pencil (named [label]) of the [index]th row.
-Finder editButton([int index = 0, String label = 'Edit']) => find
-    .byWidgetPredicate((w) => w is DashIconButton && w.semanticLabel == label)
-    .at(index);
+/// The [index]th row's code: the row opens the device.
+Finder editButton([int index = 0]) => deviceRows().at(index);
 
 /// The open dialog's field [key].
 Finder field(String key) => find.byKey(ValueKey(key));
+
+Finder _button(String label) => find.descendant(
+  of: find.byType(DashDialog),
+  matching: find.byWidgetPredicate((w) => w is DashButton && w.label == label),
+);
+final _save = _button('Save');
+final _cancel = _button('Cancel');
 
 Device _device(
   String code, {
@@ -66,82 +68,30 @@ final _devicesPager = find.descendant(
 
 void main() {
   group('nav, header, module', () {
-    testWidgets('ADM-DEV-001 the nav leaf: branches.edit or till.open, POS '
-        'orgs only', (tester) async {
-      final leaf = navLeaves().firstWhere((l) => l.to == '/devices');
-      for (final (persona, shown) in [
-        (Persona.owner, true),
-        (Persona.manager, true),
-        (Persona.limited, false),
-        (Persona.dawamOnly, false),
-      ]) {
-        final h = await pumpDevices(tester, persona: persona);
-        h.allowUnmatched = persona == Persona.dawamOnly;
-        expect(
-          h.container.read(navLeafVisibleProvider)(leaf),
-          shown,
-          reason: persona.name,
-        );
-      }
-    });
-
-    testWidgets('ADM-DEV-001 a Dawam-only org meets the module gate, and no '
-        'device is read', (tester) async {
-      final h = await pumpDevices(tester, persona: Persona.dawamOnly);
+    testWidgets('a shop with Dawam alone is told so, and no device is read', (
+      tester,
+    ) async {
+      final b = DevicesBackend(persona: Persona.dawamOnly);
+      final branch = b.db['branches'].rows.firstWhere(
+        (r) => r['org_id'] == Persona.dawamOnly.orgId,
+      );
+      final h = await pumpDevices(
+        tester,
+        branchId: '${branch['id']}',
+        persona: Persona.dawamOnly,
+        backend: b,
+      );
       expect(find.text(h.t('dawam.moduleOffTitle')), findsOneWidget);
       expect(h.server.callsTo(DevicesRoutes.devices), isEmpty);
-      expect(h.server.callsTo(DevicesRoutes.clients), isEmpty);
-    });
-
-    testWidgets('ADM-DEV-002 title, subtitle and the Devices / Client '
-        'versions switch held in the URL', (tester) async {
-      final h = await pumpDevices(tester, query: _zamalek);
-      expect(find.text('Devices'), findsWidgets);
-      expect(
-        find.text('Tills and kitchen screens set up at this branch.'),
-        findsOneWidget,
-      );
-      final view = find.byKey(const ValueKey('devices-view'));
-      expect(
-        find.descendant(of: view, matching: find.text('Devices')),
-        findsOneWidget,
-      );
-      await h.tap(
-        find.descendant(of: view, matching: find.text('Client versions')),
-      );
-      expect(h.location.queryParameters['view'], 'clients');
-      expect(h.location.queryParameters['branchId'], SeedIds.zamalek);
-      expect(find.text('Clients seen'), findsOneWidget);
-      expect(deviceRows(), findsNothing);
-      await h.tap(find.descendant(of: view, matching: find.text('Devices')));
-      expect(h.location.queryParameters.containsKey('view'), isFalse);
-      expect(deviceRows(), findsNWidgets(5));
     });
   });
 
   group('the Devices view', () {
-    testWidgets('ADM-DEV-003 no branch picked: "Select a branch", nothing '
-        'read', (tester) async {
-      final h = await pumpDevices(tester);
-      expect(find.text('Select a branch to view its tills'), findsOneWidget);
-      expect(find.text('Devices are registered per branch.'), findsOneWidget);
-      expect(h.server.callsTo(DevicesRoutes.devices), isEmpty);
-      expect(h.server.callsTo(DevicesRoutes.codes), isEmpty);
-      expect(find.text('Activation codes'), findsNothing);
-    });
-
-    testWidgets('ADM-DEV-003 a branch manager without a branch in the link '
-        'sees the same', (tester) async {
-      final h = await pumpDevices(tester, persona: Persona.manager);
-      expect(find.text('Select a branch to view its tills'), findsOneWidget);
-      expect(h.server.callsTo(DevicesRoutes.devices), isEmpty);
-    });
-
     testWidgets(
       'ADM-DEV-004 the branch\'s devices, no pager for a few, no search, no '
       'Columns menu',
       (tester) async {
-        final h = await pumpDevices(tester, query: _zamalek);
+        final h = await pumpDevices(tester);
         final calls = h.server.callsTo(DevicesRoutes.devices);
         expect(calls, hasLength(1));
         expect(calls.single.query['branch_id'], [SeedIds.zamalek]);
@@ -157,11 +107,10 @@ void main() {
 
     for (final lang in ['en', 'ar']) {
       testWidgets('ADM-DEV-004/009/015/017 at tablet width ($lang) every '
-          'column fits: Last seen, each pencil and Withdraw show without '
+          'column fits: Last seen and a free code\'s menu show without '
           'scrolling sideways', (tester) async {
         final h = await pumpDevices(
           tester,
-          query: _zamalek,
           size: DashSize.tablet,
           locale: lang,
         );
@@ -175,19 +124,9 @@ void main() {
               .hitTestable(),
           findsOneWidget,
         );
-        expect(
-          find
-              .byWidgetPredicate(
-                (w) =>
-                    w is DashIconButton &&
-                    w.semanticLabel == h.t('common.edit'),
-              )
-              .hitTestable(),
-          findsNWidgets(5),
-        );
         final withdraw = find.descendant(
           of: find.byKey(const ValueKey('codes-table')),
-          matching: find.text(h.t('devices.activation.revoke')),
+          matching: find.byType(DashIconButton),
         );
         // Scrolls down only: a column pushed off the side never shows.
         await h.scrollUntilVisible(withdraw);
@@ -216,7 +155,7 @@ void main() {
       DashHarness.pageSizeForTest = 10;
       final h = await pumpDevices(
         tester,
-        query: atBranch(SeedIds.heliopolis),
+        branchId: SeedIds.heliopolis,
         backend: b,
       );
       expect(deviceRows(), findsNWidgets(10));
@@ -237,7 +176,7 @@ void main() {
 
     testWidgets('ADM-DEV-005 the code, and a warning only where another '
         'device uses it', (tester) async {
-      await pumpDevices(tester, query: atBranch(SeedIds.newCairo));
+      await pumpDevices(tester, branchId: SeedIds.newCairo);
       expect(deviceRows(), findsNWidgets(3));
       expect(find.text('Another device uses this code'), findsNWidgets(2));
       expect(
@@ -261,11 +200,7 @@ void main() {
         _device('K1', label: 'Front', keyedBy: 'Mona').toJson(),
         _device('K2', label: 'Back').toJson(),
       ]);
-      await pumpDevices(
-        tester,
-        query: atBranch(SeedIds.heliopolis),
-        backend: b,
-      );
+      await pumpDevices(tester, branchId: SeedIds.heliopolis, backend: b);
       final keyed = mockUuid('device:test:heliopolis:K1');
       final plain = mockUuid('device:test:heliopolis:K2');
       expect(find.byKey(ValueKey('device-keyed-$keyed')), findsOneWidget);
@@ -291,12 +226,7 @@ void main() {
             keySeen: DateTime.utc(2026, 12, 11, 9),
           ).toJson(),
         ]);
-        final h = await pumpDevices(
-          tester,
-          persona: persona,
-          query: _zamalek,
-          backend: b,
-        );
+        final h = await pumpDevices(tester, persona: persona, backend: b);
         await h.tap(top('Front'));
         expect(
           find.byKey(const ValueKey('device-key-check')),
@@ -321,11 +251,7 @@ void main() {
         _device('R1', label: 'Front', keyResetBy: 'Shawky').toJson(),
         _device('R2', label: 'Back').toJson(),
       ]);
-      await pumpDevices(
-        tester,
-        query: atBranch(SeedIds.heliopolis),
-        backend: b,
-      );
+      await pumpDevices(tester, branchId: SeedIds.heliopolis, backend: b);
       final reset = mockUuid('device:test:heliopolis:R1');
       final plain = mockUuid('device:test:heliopolis:R2');
       expect(find.byKey(ValueKey('device-key-reset-$reset')), findsOneWidget);
@@ -349,11 +275,7 @@ void main() {
           kind: 'waiter',
         ).toJson(),
       ]);
-      await pumpDevices(
-        tester,
-        query: atBranch(SeedIds.heliopolis),
-        backend: b,
-      );
+      await pumpDevices(tester, branchId: SeedIds.heliopolis, backend: b);
       // In the devices table (the page's other sections repeat words).
       Finder inTable(String text) => find.descendant(
         of: find.byType(DevicesTable),
@@ -384,7 +306,7 @@ void main() {
 
     testWidgets('ADM-DEV-007 Status: Retired / Active; Last seen as a '
         'stamp', (tester) async {
-      await pumpDevices(tester, query: atBranch(SeedIds.maadi));
+      await pumpDevices(tester, branchId: SeedIds.maadi);
       expect(find.text('Retired'), findsOneWidget);
       expect(find.text('Active'), findsOneWidget);
       expect(find.text('LAST SEEN'), findsOneWidget);
@@ -396,7 +318,7 @@ void main() {
     testWidgets('ADM-DEV-008 loading draws skeleton rows', (tester) async {
       final b = DevicesBackend();
       final gate = b.server.hold('GET', DevicesRoutes.devices);
-      final h = await pumpDevices(tester, query: _zamalek, backend: b);
+      final h = await pumpDevices(tester, backend: b);
       expect(deviceRows(), findsNothing);
       expect(find.text('No devices yet'), findsNothing);
       expect(
@@ -421,7 +343,7 @@ void main() {
         DevicesRoutes.devices,
         MockResponse.error(500, 'Internal error'),
       );
-      final h = await pumpDevices(tester, query: _zamalek, backend: b);
+      final h = await pumpDevices(tester, backend: b);
       expect(find.text("Couldn't load this"), findsOneWidget);
       expect(find.text('Internal error'), findsOneWidget);
       expect(find.text('No devices yet'), findsNothing);
@@ -441,11 +363,7 @@ void main() {
     testWidgets('ADM-DEV-008 no devices: the empty state', (tester) async {
       final b = DevicesBackend();
       b.devices.removeWhere((d) => d['branch_id'] == SeedIds.heliopolis);
-      await pumpDevices(
-        tester,
-        query: atBranch(SeedIds.heliopolis),
-        backend: b,
-      );
+      await pumpDevices(tester, branchId: SeedIds.heliopolis, backend: b);
       expect(find.text('No devices yet'), findsOneWidget);
       expect(
         find.text(
@@ -454,44 +372,20 @@ void main() {
         findsOneWidget,
       );
     });
-
-    testWidgets('ADM-DEV-020 another branch in the scope reads its devices '
-        'and codes', (tester) async {
-      final h = await pumpDevices(tester, query: _zamalek);
-      expect(find.text('W2'), findsOneWidget);
-      await h.go('/devices${atBranch(SeedIds.newCairo)}');
-      final devices = h.server.callsTo(DevicesRoutes.devices);
-      final codes = h.server.callsTo(DevicesRoutes.codes, method: 'GET');
-      expect(devices.last.query['branch_id'], [SeedIds.newCairo]);
-      expect(codes.last.query['branch_id'], [SeedIds.newCairo]);
-      expect(find.text('W2'), findsNothing);
-      expect(deviceRows(), findsNWidgets(3));
-      expect(find.text('6301 8245'), findsOneWidget);
-    });
   });
 
   group('the Edit device dialog', () {
     testWidgets('ADM-DEV-009 a row opens it', (tester) async {
-      final h = await pumpDevices(tester, query: _zamalek);
+      final h = await pumpDevices(tester);
       await h.tap(find.text('Floor tablet'));
       expect(find.text('Edit device'), findsOneWidget);
       expect(find.text('W1'), findsWidgets);
     });
 
-    testWidgets('ADM-DEV-009 the pencil (named "Edit") opens it', (
-      tester,
-    ) async {
-      final h = await pumpDevices(tester, query: _zamalek);
-      await h.tap(editButton(1));
-      expect(find.text('Edit device'), findsOneWidget);
-      final code = tester.widget<DashTextField>(field('device-code'));
-      expect(code.value, 'T1');
-    });
-
     testWidgets('ADM-DEV-010 the dialog: code, name, Retired, Cancel / Save', (
       tester,
     ) async {
-      final h = await pumpDevices(tester, query: atBranch(SeedIds.maadi));
+      final h = await pumpDevices(tester, branchId: SeedIds.maadi);
       await h.tap(find.text('Old counter iPad'));
       expect(find.text('Edit device'), findsOneWidget);
       expect(
@@ -522,7 +416,7 @@ void main() {
 
     testWidgets('ADM-DEV-011 a code that is not 1–6 letters or digits is '
         'refused under the field', (tester) async {
-      final h = await pumpDevices(tester, query: _zamalek);
+      final h = await pumpDevices(tester);
       await h.tap(editButton(1));
       await h.enterText(field('device-code'), 'T-1');
       expect(find.text('1–6 letters or digits'), findsNothing);
@@ -539,7 +433,7 @@ void main() {
     });
 
     testWidgets('ADM-DEV-011 what is typed shows in capitals', (tester) async {
-      final h = await pumpDevices(tester, query: _zamalek);
+      final h = await pumpDevices(tester);
       await h.tap(editButton(1));
       await h.enterText(field('device-code'), 'b7');
       expect(tester.widget<DashTextField>(field('device-code')).value, 'B7');
@@ -547,13 +441,13 @@ void main() {
 
     testWidgets('ADM-DEV-012 Save sends {code, label, retired}; "Saved", '
         'closed, devices and tills refetched', (tester) async {
-      final h = await pumpDevices(tester, query: _zamalek);
+      final h = await pumpDevices(tester);
       final stale = watchInvalidations(h);
       final reads = h.server.callsTo(DevicesRoutes.devices).length;
       await h.tap(editButton(1));
       await h.enterText(field('device-code'), ' t5 ');
       await h.enterText(field('device-label'), '  Window  ');
-      await h.tap(find.byKey(const ValueKey('device-retired')));
+      await h.tap(find.byType(DashSwitch));
       await h.tap(top('Save'));
       final patch = h.server.callsTo(DevicesRoutes.device).single;
       expect(patch.method, 'PATCH');
@@ -570,7 +464,7 @@ void main() {
     });
 
     testWidgets('ADM-DEV-012 a blank name is sent as null', (tester) async {
-      final h = await pumpDevices(tester, query: _zamalek);
+      final h = await pumpDevices(tester);
       await h.tap(editButton(1));
       await h.enterText(field('device-label'), '   ');
       await h.tap(top('Save'));
@@ -585,7 +479,7 @@ void main() {
 
     testWidgets('ADM-DEV-012 a refusal (a code another device uses) toasts '
         'and keeps the dialog', (tester) async {
-      final h = await pumpDevices(tester, query: _zamalek);
+      final h = await pumpDevices(tester);
       await h.tap(editButton(1));
       await h.enterText(field('device-code'), 'K1');
       await h.tap(top('Save'));
@@ -598,12 +492,7 @@ void main() {
       );
       expect(find.text(wordsFor(h, refusal)), findsOneWidget);
       expect(find.text('Edit device'), findsOneWidget);
-      expect(
-        tester
-            .widget<DashButton>(find.byKey(const ValueKey('device-save')))
-            .loading,
-        isFalse,
-      );
+      expect(tester.widget<DashButton>(_save).loading, isFalse);
       await h.flushTimers();
     });
 
@@ -612,10 +501,10 @@ void main() {
     ) async {
       final b = DevicesBackend();
       final gate = b.server.hold('PATCH', DevicesRoutes.device);
-      final h = await pumpDevices(tester, query: _zamalek, backend: b);
+      final h = await pumpDevices(tester, backend: b);
       await h.tap(editButton(1));
       await h.tap(top('Save'));
-      final save = find.byKey(const ValueKey('device-save'));
+      final save = _save;
       expect(tester.widget<DashButton>(save).loading, isTrue);
       gate.release();
       await h.settle();
@@ -623,45 +512,19 @@ void main() {
       await h.expectToast('Saved');
     });
 
-    testWidgets('ADM-DEV-013 till.open only: the list reads, Save is refused, '
-        'no activation codes', (tester) async {
-      final h = await pumpDevices(
-        tester,
-        persona: Persona.manager,
-        query: _zamalek,
-      );
-      expect(deviceRows(), findsNWidgets(5));
+    testWidgets('till.open only: the list reads, a row opens nothing, and no '
+        'code is read', (tester) async {
+      final h = await pumpDevices(tester, persona: Persona.manager);
+      expect(deviceRows(), findsWidgets);
       expect(find.text('Activation codes'), findsNothing);
+      expect(find.text('New code'), findsNothing);
       expect(h.server.callsTo(DevicesRoutes.codes), isEmpty);
-      await h.tap(editButton(1));
-      await h.tap(top('Save'));
-      expect(h.server.callsTo(DevicesRoutes.device).single.status, 403);
-      expect(
-        find.text("You don't have permission to perform this action."),
-        findsOneWidget,
-      );
-      expect(find.text('Edit device'), findsOneWidget);
-      await h.flushTimers();
-    });
-
-    testWidgets('ADM-DEV-013 in Arabic the refusal reads in Arabic', (
-      tester,
-    ) async {
-      final h = await pumpDevices(
-        tester,
-        persona: Persona.manager,
-        query: _zamalek,
-        locale: 'ar',
-      );
-      await h.tap(editButton(1, h.t('common.edit')));
-      await h.tap(top(h.t('common.save')));
-      expect(find.text(h.t('errors.unauthorized')), findsOneWidget);
-      await h.flushTimers();
+      expect(tester.widget<DevicesTable>(_devicesTable).onEdit, isNull);
     });
 
     testWidgets('ADM-DEV-029 Escape, a tap outside, × and Cancel each close '
         'it; it re-fills on every open; no URL', (tester) async {
-      final h = await pumpDevices(tester, query: _zamalek);
+      final h = await pumpDevices(tester);
       final before = h.location;
       Future<void> open() async {
         await h.tap(editButton(1));
@@ -701,23 +564,19 @@ void main() {
       expect(h.server.callsTo(DevicesRoutes.device), isEmpty);
     });
 
-    testWidgets('ADM-DEV-029 Cancel stays enabled while saving; the answer '
-        'still lands', (tester) async {
+    testWidgets('while it saves it cannot be closed; the answer closes it', (
+      tester,
+    ) async {
       final b = DevicesBackend();
       final gate = b.server.hold('PATCH', DevicesRoutes.device);
-      final h = await pumpDevices(tester, query: _zamalek, backend: b);
+      final h = await pumpDevices(tester, backend: b);
       await h.tap(editButton(1));
       await h.enterText(field('device-code'), 'T7');
       await h.tap(top('Save'));
-      final cancel = tester.widget<DashButton>(
-        find.byKey(const ValueKey('device-cancel')),
-      );
-      expect(cancel.onPressed, isNotNull);
-      expect(cancel.loading, isFalse);
-      await h.tap(top('Cancel'));
-      expect(find.text('Edit device'), findsNothing);
+      expect(tester.widget<DashButton>(_cancel).onPressed, isNull);
       gate.release();
       await h.settle();
+      expect(find.text('Edit device'), findsNothing);
       expect(find.text('T7'), findsOneWidget);
       await h.expectToast('Saved');
     });
@@ -725,7 +584,7 @@ void main() {
     testWidgets('ADM-DEV-029 a refresh that lands re-seeds the dialog until '
         'it is edited', (tester) async {
       final b = DevicesBackend();
-      final h = await pumpDevices(tester, query: _zamalek, backend: b);
+      final h = await pumpDevices(tester, backend: b);
       final bus = h.container.read(realtimeBusProvider);
       String label() =>
           tester.widget<DashTextField>(field('device-label')).value;
@@ -749,18 +608,13 @@ void main() {
     });
   });
 
-  test('ADM-DEV-028 DevicesSearch.parse validates the URL', () {
-    expect(
-      DevicesSearch.parse({'view': 'clients', 'days': '30', 'all': 'true'}),
-      const DevicesSearch(view: DevicesView.clients, days: 30, all: true),
-    );
-    expect(
-      DevicesSearch.parse({'view': 'x', 'days': '5'}),
-      const DevicesSearch(),
-    );
-    expect(DevicesSearch.parse({'all': 'yes'}).legacyOnly, isTrue);
-    expect(DevicesSearch.parse({'days': '14'}).days, 14);
-    expect(DevicesSearch.parse({}).effectiveDays, 14);
+  test('the App versions filters out of the address', () {
+    final s = VersionsSearch.parse({'days': '30', 'old': 'true'});
+    expect((s.days, s.old), (30, true));
+    expect(s.toQuery(), {'days': '30', 'old': 'true'});
+    final usual = VersionsSearch.parse({'days': '5', 'old': 'yes'});
+    expect((usual.days, usual.old), (14, false));
+    expect(usual.toQuery(), {'days': null, 'old': null});
   });
 
   test('ADM-DEV-015 groupActivationCode', () {

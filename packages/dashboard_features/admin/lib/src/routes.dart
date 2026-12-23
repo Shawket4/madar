@@ -1,14 +1,9 @@
-/// The admin area's pages (`/orgs`, `/branches` and a branch's own page,
-/// `/access/users`, `/access/roles`, `/access/review`).
+/// The admin area's pages: Branches and a branch's own page, People (everyone,
+/// roles, review), a person's own page and Add person, and Organizations
+/// (Madar only). Old addresses are the shell's redirects.
 ///
-/// Page gates are the web's own, which are NOT its nav gates: none of these
-/// web routes has a route guard or a `<Restricted>` wrapper, so whoever
-/// reaches the URL sees the page frame and the server refuses what they may
-/// not read (Organizations ADM-ORG-004, Review ADM-REV-004, …); the nav's
-/// leaf rules (platform only, `branches.read`, …) live in the generated nav.
-/// The one page that gates itself, Roles & Permissions (ADM-ROL-001), does it
-/// inside the page so the Access tabs stay above the refusal. A
-/// branch's tabs gate themselves (`branch_tabs.dart`).
+/// No route guard: a page says for itself what a person may not see
+/// (`Restricted`), and its tabs gate themselves; the server refuses the rest.
 library;
 
 import 'package:dashboard_core/dashboard_core.dart';
@@ -24,12 +19,12 @@ import 'devices/devices_data.dart';
 import 'kitchen/kitchen_data.dart';
 import 'orgs/orgs_page.dart';
 import 'orgs/orgs_providers.dart';
+import 'people/add_person_page.dart';
+import 'people/people_data.dart';
+import 'people/people_page.dart';
+import 'people/person_page.dart';
 import 'review/review_data.dart' show reviewFlagsProvider;
-import 'review/review_page.dart';
-import 'roles/roles_data.dart' show prefetchRoles;
-import 'roles/roles_page.dart';
-import 'users/users_data.dart' show prefetchUsers;
-import 'users/users_page.dart';
+import 'users/users_data.dart';
 
 Widget _orgs(BuildContext context, GoRouterState state) => const OrgsPage();
 
@@ -42,11 +37,18 @@ Widget _branch(BuildContext context, GoRouterState state) {
   return BranchPage(key: ValueKey(id), branchId: id);
 }
 
-Widget _users(BuildContext context, GoRouterState state) => const UsersPage();
+Widget _people(BuildContext context, GoRouterState state) => const PeoplePage();
 
-Widget _roles(BuildContext context, GoRouterState state) => const RolesPage();
+Widget _addPerson(BuildContext context, GoRouterState state) {
+  final user = state.uri.queryParameters['user'];
+  return AddPersonPage(key: ValueKey(user));
+}
 
-Widget _review(BuildContext context, GoRouterState state) => const ReviewPage();
+/// Another person is another page: nothing typed for one is saved on another.
+Widget _person(BuildContext context, GoRouterState state) {
+  final id = state.pathParameters['personId']!;
+  return PersonPage(key: ValueKey(id), personId: id);
+}
 
 const List<DashRoute> adminRoutes = [
   DashRoute(
@@ -74,32 +76,56 @@ const List<DashRoute> adminRoutes = [
     prefetch: _prefetchBranch,
   ),
   DashRoute(
-    path: UsersPage.path,
-    builder: _users,
-    titleKey: 'nav.users',
-    titleFallback: 'Users',
-    prefetch: prefetchUsers,
+    path: PeoplePage.path,
+    builder: _people,
+    titleKey: 'people.title',
+    titleFallback: 'People',
+    rememberQuery: ['role', 'dept', 'status', 'q'],
+    prefetch: _prefetchPeople,
+  ),
+  // Before the person's own page: "new" is nobody's id.
+  DashRoute(
+    path: AddPersonPage.path,
+    builder: _addPerson,
+    titleKey: 'people.add',
+    titleFallback: 'Add person',
+    prefetch: _prefetchPeopleLists,
   ),
   DashRoute(
-    path: RolesPage.path,
-    builder: _roles,
-    titleKey: 'nav.rolesPermissions',
-    titleFallback: 'Roles & Permissions',
-    prefetch: prefetchRoles,
-  ),
-  DashRoute(
-    path: ReviewPage.path,
-    builder: _review,
-    titleKey: 'access.review.title',
-    titleFallback: 'Review',
-    prefetch: _prefetchReview,
+    path: PersonPage.path,
+    builder: _person,
+    titleKey: 'people.title',
+    titleFallback: 'People',
+    prefetch: _prefetchPeopleLists,
   ),
 ];
 
-/// No web `prefetchRoute` case: resting on the Access "Review" tab warms the
-/// open flags the page mounts with (ADM-REV-001 intent).
-void _prefetchReview(DashPrefetcher warm, Scope s) =>
-    warm(reviewFlagsProvider(false));
+/// The tab the address opens, as the page picks it.
+void _prefetchPeople(DashPrefetcher warm, Scope s) {
+  switch (peopleTabOf(warm.query['tab'], warm.read(peopleCanProvider))) {
+    case PeopleTab.everyone:
+      _prefetchPeopleLists(warm, s);
+    case PeopleTab.roles:
+      warm(accessRolesProvider);
+    case PeopleTab.review:
+      warm(reviewFlagsProvider(false));
+    case null:
+      break;
+  }
+}
+
+/// The two lists people are joined from, and the roles they are named by.
+void _prefetchPeopleLists(DashPrefetcher warm, Scope s) {
+  final can = warm.read(peopleCanProvider);
+  final orgId = s.orgId;
+  if (orgId == null) return;
+  if (can.accounts) warm(usersListProvider(orgId));
+  if (can.staff) {
+    warm(employeesProvider);
+    warm(departmentsProvider);
+  }
+  if (can.roles) warm(accessRolesProvider);
+}
 
 /// The web's `prefetchRoute('/orgs')`.
 void _prefetchOrgs(DashPrefetcher warm, Scope s) => warm(orgsListProvider);

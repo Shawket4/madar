@@ -1,6 +1,4 @@
-/// The mock backend for Kitchen stations and order routing
-/// (`/settings/kitchen-stations`, `/settings/kitchen-routing`, SET-KST and
-/// SET-KRT rows), as MadarRust `src/kitchen/stations.rs` answers. Resource
+/// The mock backend for a branch's Kitchen tab, as MadarRust `src/kitchen/stations.rs` answers. Resource
 /// `kitchen_stations`: read → `kitchen.stations.read`, create →
 /// `.create`, update → `.edit`, delete → `.delete`; every route checks the
 /// branch is the person's (`require_branch_access`).
@@ -20,8 +18,7 @@
 /// - `GET|PUT /kitchen/routing-mode`: the stored override (null = auto) and
 ///   the effective mode (the override, else `kds` when an active station
 ///   exists, else `till`); a mode outside kds/till/both/off is 400.
-/// - `GET /categories?org_id`, `GET /costing/catalog?org_id&search&page&
-///   per_page`: only when no other area answers them (catalog_menu does in
+/// - `GET /categories?org_id`, `GET /menu-items?org_id`: only when no other area answers them (catalog_menu does in
 ///   the app), over the core seed's menu.
 ///
 /// Data ([KitchenSeed]): Zamalek runs a Bar (default, Epson), a Kitchen
@@ -44,7 +41,7 @@ abstract final class KitchenRoutes {
   static const String itemRoute = '/kitchen/routes/item';
   static const String routingMode = '/kitchen/routing-mode';
   static const String categories = '/categories';
-  static const String catalog = '/costing/catalog';
+  static const String items = '/menu-items';
 }
 
 /// The backend's refusal sentences (tests build the same responses).
@@ -468,32 +465,14 @@ void registerKitchenMocks(MockServer server, MockDb db) {
     );
   });
 
-  onIfAbsent(server, 'GET', KitchenRoutes.catalog, (req) {
+  onIfAbsent(server, 'GET', KitchenRoutes.items, (req) {
     req.requireCap('menu.items.read');
-    final org = req.q('org_id');
-    if (org == null) {
-      req.badRequest('Query deserialize error: missing field `org_id`');
-    }
+    final org = req.q('org_id') ?? req.orgId;
     req.requireSameOrg(org);
-    final search = req.q('search')?.trim().toLowerCase();
-    final category = req.q('category_id');
-    final rows = db['menu_items'].where(
-      (m) =>
-          m['org_id'] == org &&
-          m['deleted_at'] == null &&
-          (category == null || m['category_id'] == category) &&
-          (search == null ||
-              search.isEmpty ||
-              '${m['name']}'.toLowerCase().contains(search)),
-    )..sort((a, b) => '${a['name']}'.compareTo('${b['name']}'));
     return MockResponse.ok(
-      pageOf(
-        [
-          for (final m in rows) {...m, 'sku_costs': const <Object?>[]},
-        ],
-        req,
-        maxPerPage: 500,
-      ),
+      db['menu_items'].where(
+        (m) => m['org_id'] == org && m['deleted_at'] == null,
+      )..sort((a, b) => '${a['name']}'.compareTo('${b['name']}')),
     );
   });
 }

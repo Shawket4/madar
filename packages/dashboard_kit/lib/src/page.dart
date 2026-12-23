@@ -591,6 +591,10 @@ class DashPageHeader extends StatelessWidget {
             ? null
             : Text(
                 subtitle!,
+                // Its own direction ("26 July St" in an Arabic page), at the
+                // page's own edge.
+                textDirection: dashTextDirectionOf(subtitle!),
+                textAlign: context.isRtl ? TextAlign.right : TextAlign.left,
                 style: DashType.body.copyWith(color: c.textSecondary),
               ));
     final below = [?tabs, ?filters];
@@ -670,6 +674,7 @@ class DashPageHeader extends StatelessWidget {
                           header: true,
                           child: MadarClippedText(
                             title,
+                            textDirection: dashTextDirectionOf(title),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style:

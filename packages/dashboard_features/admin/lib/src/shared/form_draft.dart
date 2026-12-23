@@ -22,6 +22,9 @@ class FormDraft {
 
   bool get dirty => _typed.isNotEmpty;
 
+  /// [field] is not what the server has.
+  bool touched(String field) => _typed.containsKey(field);
+
   /// The server answered again.
   void follow(Map<String, Object?> stored) {
     _stored = stored;

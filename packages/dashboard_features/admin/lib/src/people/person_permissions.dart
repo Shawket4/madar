@@ -1,22 +1,16 @@
-/// A person's access (ADM-USR-037..051, 056..058; web
-/// `features/access/person-access-sheet.tsx`): their roles and branches,
-/// and allow / deny per capability at All branches or one branch, with a
-/// "Why?" for each. A side panel from the end edge (full screen on a phone).
-///
-/// Shared with the Roles & Permissions unit: [showPersonAccessSheet] takes
-/// only the person, so any page can open it.
+/// Single permissions of one person (the web's `person-permissions.tsx`): what
+/// their roles give them, and allow or deny on top, everywhere or at one
+/// branch, with a "Why?" for each. Each choice saves at once.
 library;
 
 import 'package:collection/collection.dart';
 import 'package:dashboard_api/dashboard_api.dart'
     show
-        AssignmentInput,
         Branch,
         CapabilityAccess,
         Explanation,
         ExplainStep,
         LimitsView,
-        SetAssignmentsRequest,
         SetOverrideRequest,
         UserAccess,
         UserPublic;
@@ -31,32 +25,22 @@ import '../shared/capability_catalog.dart' show bilingual;
 import '../shared/capability_groups.dart';
 import '../shared/limits_button.dart';
 import '../shared/org_errors.dart' show orgErrorWords;
-import 'users_data.dart';
-
-/// Opens [user]'s access; resolves when it closes.
-Future<void> showPersonAccessSheet(
-  BuildContext context, {
-  required UserPublic user,
-}) => showDashSidePanel<void>(
-  context,
-  width: DashMetrics.dialogWide,
-  builder: (_) => PersonAccessSheet(user: user),
-);
+import '../users/users_data.dart';
 
 /// The "Where" select's All branches value.
 const String _all = 'all';
 
-class PersonAccessSheet extends ConsumerStatefulWidget {
-  const PersonAccessSheet({required this.user, super.key});
+class PersonPermissions extends ConsumerStatefulWidget {
+  const PersonPermissions({required this.user, super.key});
 
   final UserPublic user;
 
   @override
-  ConsumerState<PersonAccessSheet> createState() => _PersonAccessState();
+  ConsumerState<PersonPermissions> createState() => _PersonPermissionsState();
 }
 
-class _PersonAccessState extends ConsumerState<PersonAccessSheet> {
-  /// Where: null = All branches. Reset only by closing the sheet.
+class _PersonPermissionsState extends ConsumerState<PersonPermissions> {
+  /// Where: null = All branches.
   String? _branch;
 
   /// Rides every change until edited (ADM-USR-058).
@@ -197,7 +181,6 @@ class _PersonAccessState extends ConsumerState<PersonAccessSheet> {
   @override
   Widget build(BuildContext context) {
     final t = ref.watch(tProvider);
-    final c = context.madarColors;
     final orgId = widget.user.orgId;
     final branches = orgId == null
         ? const <Branch>[]
@@ -257,35 +240,6 @@ class _PersonAccessState extends ConsumerState<PersonAccessSheet> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: Space.lg,
         children: [
-          if (!access.canEdit)
-            Container(
-              key: const ValueKey('access-locked'),
-              padding: const EdgeInsets.all(Space.md),
-              decoration: BoxDecoration(
-                color: c.muted,
-                borderRadius: BorderRadius.circular(Radii.control),
-                border: Border.all(color: c.hairline),
-              ),
-              child: Row(
-                spacing: Space.sm,
-                children: [
-                  DashIcon('lock', size: IconSize.sm, color: c.textSecondary),
-                  Expanded(
-                    child: Text(
-                      lockedReasonText(access.lockedReason, t),
-                      style: DashType.body.copyWith(color: c.textSecondary),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          _AssignmentsEditor(
-            userId: widget.user.id,
-            access: access,
-            branches: branches,
-            disabled: !access.canEdit,
-            onSaved: _refresh,
-          ),
           if (wide)
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -309,310 +263,23 @@ class _PersonAccessState extends ConsumerState<PersonAccessSheet> {
       );
     }
 
-    return DashSurface(
-      title: t('access.personTitle', args: {'name': widget.user.name}),
-      description: t('access.personHint'),
-      body: body,
-    );
-  }
-}
-
-/// The Roles card: what the person holds and where; Edit opens the role
-/// checkboxes (ADM-USR-040..042).
-class _AssignmentsEditor extends ConsumerStatefulWidget {
-  const _AssignmentsEditor({
-    required this.userId,
-    required this.access,
-    required this.branches,
-    required this.disabled,
-    required this.onSaved,
-  });
-
-  final String userId;
-  final UserAccess access;
-  final List<Branch> branches;
-  final bool disabled;
-  final Future<void> Function() onSaved;
-
-  @override
-  ConsumerState<_AssignmentsEditor> createState() => _AssignmentsState();
-}
-
-class _AssignmentsState extends ConsumerState<_AssignmentsEditor> {
-  bool _editing = false;
-  bool _saving = false;
-
-  /// role id → (all branches, the chosen branches), in the order ticked.
-  Map<String, ({bool all, List<String> branches})> _draft = {};
-
-  void _start() => setState(() {
-    _draft = {
-      for (final a in widget.access.assignments)
-        a.roleId: (all: a.allBranches, branches: [...a.branchIds]),
-    };
-    _editing = true;
-  });
-
-  Future<void> _save() async {
-    final t = ref.read(tProvider);
-    setState(() => _saving = true);
-    try {
-      await ref
-          .read(apiProvider)
-          .authz
-          .setAssignments(
-            id: widget.userId,
-            body: SetAssignmentsRequest(
-              assignments: [
-                for (final e in _draft.entries)
-                  AssignmentInput(
-                    roleId: e.key,
-                    allBranches: e.value.all,
-                    branchIds: e.value.all ? const [] : e.value.branches,
-                  ),
-              ],
-            ),
-          );
-      if (mounted) setState(() => _editing = false);
-      await widget.onSaved();
-    } on Object catch (e) {
-      if (mounted) DashToast.error(context, orgErrorWords(e, t));
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
-  }
-
-  String _branchName(String id) =>
-      widget.branches.firstWhereOrNull((b) => b.id == id)?.name ?? '—';
-
-  @override
-  Widget build(BuildContext context) {
-    final t = ref.watch(tProvider);
-    final lang = ref.watch(localeProvider);
-    final c = context.madarColors;
-    // The web's `useListRoles()` runs with the card, editing or not.
-    final roles = ref.watch(accessRolesProvider).value ?? const [];
-    final assignments = widget.access.assignments;
-
-    final header = Container(
-      color: c.muted,
-      padding: const EdgeInsetsDirectional.fromSTEB(
-        Space.lg,
-        Space.sm,
-        Space.sm,
-        Space.sm,
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Semantics(
-              header: true,
-              child: Text(
-                t('access.roles'),
-                style: DashType.bodyStrong.copyWith(color: c.textPrimary),
-              ),
-            ),
-          ),
-          if (!widget.disabled && !_editing)
-            DashButton(
-              key: const ValueKey('access-roles-edit'),
-              label: t('common.edit'),
-              variant: DashButtonVariant.outline,
-              size: DashButtonSize.compact,
-              onPressed: _start,
-            )
-          else
-            const SizedBox(height: DashMetrics.target),
-        ],
-      ),
-    );
-
-    final Widget content;
-    if (!_editing) {
-      content = assignments.isEmpty
-          ? Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: Space.lg,
-                vertical: Space.md,
-              ),
-              child: Text(
-                t('access.noRolesHeld'),
-                style: DashType.body.copyWith(color: c.textSecondary),
-              ),
-            )
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final (i, a) in assignments.indexed) ...[
-                  if (i > 0) const MadarHairline(light: true),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: Space.lg,
-                      vertical: Space.md,
-                    ),
-                    child: Wrap(
-                      alignment: WrapAlignment.spaceBetween,
-                      spacing: Space.sm,
-                      runSpacing: Space.xs,
-                      children: [
-                        Text(
-                          bilingual(a.roleNameEn, a.roleNameAr, lang),
-                          style: DashType.bodyMedium.copyWith(
-                            color: c.textPrimary,
-                          ),
-                        ),
-                        Text(
-                          a.allBranches
-                              ? t('access.allBranches')
-                              : a.branchIds.map(_branchName).join('، '),
-                          style: DashType.body.copyWith(color: c.textSecondary),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ],
-            );
-    } else {
-      content = Padding(
-        padding: const EdgeInsets.all(Space.lg),
+    return Align(
+      alignment: AlignmentDirectional.topStart,
+      heightFactor: 1,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: DashMetrics.pageReading),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: Space.md,
+          spacing: Space.lg,
           children: [
-            for (final r in roles.where((r) => r.kind != 'org_admin'))
-              _RoleChoice(
-                name: bilingual(r.nameEn, r.nameAr, lang),
-                draft: _draft[r.id],
-                branches: widget.branches,
-                allLabel: t('access.allBranches'),
-                onRole: (on) => setState(() {
-                  if (on) {
-                    // Production works at the factories until told otherwise;
-                    // "All branches" stays one tick away (C6).
-                    _draft[r.id] = (
-                      all: false,
-                      branches: defaultBranchIdsFor(r.kind, widget.branches),
-                    );
-                  } else {
-                    _draft.remove(r.id);
-                  }
-                }),
-                onAll: (on) => setState(
-                  () => _draft[r.id] = (
-                    all: on,
-                    branches: _draft[r.id]?.branches ?? const [],
-                  ),
-                ),
-                onBranch: (id, on) => setState(() {
-                  final d = _draft[r.id]!;
-                  _draft[r.id] = (
-                    all: d.all,
-                    branches: on
-                        ? [...d.branches, id]
-                        : [
-                            for (final b in d.branches)
-                              if (b != id) b,
-                          ],
-                  );
-                }),
-              ),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              spacing: Space.sm,
-              children: [
-                DashButton(
-                  label: t('common.cancel'),
-                  variant: DashButtonVariant.outline,
-                  size: DashButtonSize.compact,
-                  onPressed: () => setState(() => _editing = false),
-                ),
-                DashButton(
-                  key: const ValueKey('access-roles-save'),
-                  label: t('common.save'),
-                  size: DashButtonSize.compact,
-                  onPressed: _saving ? null : _save,
-                ),
-              ],
+            DashSectionHeader(
+              title: t('people.permissions'),
+              description:
+                  '${t('access.personHint')} ${t('people.savesAtOnce')}',
             ),
+            body,
           ],
         ),
-      );
-    }
-
-    return Container(
-      key: const ValueKey('access-roles'),
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: c.card,
-        borderRadius: BorderRadius.circular(Radii.control),
-        border: Border.all(color: c.hairline),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [header, const MadarHairline(), content],
-      ),
-    );
-  }
-}
-
-/// One role in the Roles editor: its checkbox and, when ticked, "All
-/// branches" and (with that off) one checkbox per branch.
-class _RoleChoice extends StatelessWidget {
-  const _RoleChoice({
-    required this.name,
-    required this.draft,
-    required this.branches,
-    required this.allLabel,
-    required this.onRole,
-    required this.onAll,
-    required this.onBranch,
-  });
-
-  final String name;
-  final ({bool all, List<String> branches})? draft;
-  final List<Branch> branches;
-  final String allLabel;
-  final ValueChanged<bool> onRole;
-  final ValueChanged<bool> onAll;
-  final void Function(String id, bool on) onBranch;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.madarColors;
-    final d = draft;
-    Widget check(String label, bool value, ValueChanged<bool> onChanged) =>
-        DashCheckChip(label: label, value: value, onChanged: onChanged);
-    return Container(
-      padding: const EdgeInsets.all(Space.md),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(Radii.control),
-        border: Border.all(color: c.hairline),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: Space.sm,
-        children: [
-          DashCheckboxField(label: name, value: d != null, onChanged: onRole),
-          if (d != null)
-            Padding(
-              padding: const EdgeInsetsDirectional.only(start: Space.xl),
-              child: Wrap(
-                spacing: Space.md,
-                runSpacing: Space.xs,
-                children: [
-                  check(allLabel, d.all, onAll),
-                  if (!d.all)
-                    for (final b in branches)
-                      check(
-                        b.name,
-                        d.branches.contains(b.id),
-                        (on) => onBranch(b.id, on),
-                      ),
-                ],
-              ),
-            ),
-        ],
       ),
     );
   }

@@ -22,7 +22,7 @@ Future<void> showSectionDialog(
   required KitchenStation? section,
   required List<KitchenStation> sections,
   required List<KitchenCategoryName> categories,
-  required KitchenRoutes routes,
+  required SectionRoutes routes,
 }) => DashDialog.show<void>(
   context,
   builder: (_) => SectionDialog(
@@ -48,7 +48,7 @@ class SectionDialog extends ConsumerStatefulWidget {
   final KitchenStation? section;
   final List<KitchenStation> sections;
   final List<KitchenCategoryName> categories;
-  final KitchenRoutes routes;
+  final SectionRoutes routes;
 
   @override
   ConsumerState<SectionDialog> createState() => _SectionDialogState();

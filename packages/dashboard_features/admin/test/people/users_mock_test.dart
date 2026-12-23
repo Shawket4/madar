@@ -6,12 +6,12 @@ import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart' show Strings, Translator;
 import 'package:flutter_test/flutter_test.dart';
 
-import 'support.dart';
+import '../support.dart';
 
 ({MockServer server, DashboardApi api, MockDb db}) _api([
   Persona p = Persona.owner,
 ]) {
-  final s = usersServer(persona: p);
+  final s = AdminBackend(persona: p);
   return (server: s.server, api: DashboardApi(s.server), db: s.db);
 }
 

@@ -1,6 +1,7 @@
 import 'package:design_system/design_system.dart';
 import 'package:flutter/widgets.dart';
 
+import '../buttons.dart';
 import '../controls.dart';
 import '../foundation/l10n.dart';
 import '../foundation/tokens.dart';
@@ -36,10 +37,13 @@ class DashListPage extends StatelessWidget {
     required this.title,
     required this.child,
     this.description,
+    this.status,
     this.primary,
     this.exportButton,
     this.more = const [],
     this.moreBusy = false,
+    this.onRefresh,
+    this.refreshing = false,
     this.tabs,
     this.search,
     this.filters = const [],
@@ -55,6 +59,9 @@ class DashListPage extends StatelessWidget {
   /// One line: what the page is for.
   final String? description;
 
+  /// Beside the title, for a page about one thing in one state (a pay period).
+  final Widget? status;
+
   /// The page's one main button.
   final Widget? primary;
   final Widget? exportButton;
@@ -62,6 +69,11 @@ class DashListPage extends StatelessWidget {
   /// The ⋮ menu's rare acts.
   final List<DashAct> more;
   final bool moreBusy;
+
+  /// Reads the page again, for one that changes by itself: a button before the
+  /// ⋮, spinning while [refreshing].
+  final VoidCallback? onRefresh;
+  final bool refreshing;
   final DashTabRow? tabs;
   final DashSearch? search;
 
@@ -77,6 +89,25 @@ class DashListPage extends StatelessWidget {
   final ScrollController? scrollController;
   final Widget child;
 
+  Widget? _menu(BuildContext context) {
+    final acts = more.isEmpty ? null : DashPageMenu(acts: more, busy: moreBusy);
+    if (onRefresh == null) return acts;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: Space.sm,
+      children: [
+        DashIconButton(
+          icon: 'refresh-cw',
+          semanticLabel: context.dashStrings.refresh,
+          variant: DashButtonVariant.outline,
+          loading: refreshing,
+          onPressed: onRefresh,
+        ),
+        ?acts,
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final searching = search != null || filters.isNotEmpty;
@@ -85,8 +116,9 @@ class DashListPage extends StatelessWidget {
       child: DashPageScaffold(
         title: title,
         subtitle: description,
+        status: status,
         actions: [?exportButton, ?primary],
-        menu: more.isEmpty ? null : DashPageMenu(acts: more, busy: moreBusy),
+        menu: _menu(context),
         tabs: tabs?.strip(),
         width: width,
         fillBody: fillBody,

@@ -3,6 +3,7 @@
 library;
 
 import 'package:flutter/widgets.dart';
+import 'package:go_router/go_router.dart';
 
 import 'url_params.dart';
 
@@ -18,8 +19,9 @@ class QueryOverlay extends StatefulWidget {
 
   final String param;
 
-  /// Shows it; done when it has closed.
-  final Future<void> Function(BuildContext context, String value) open;
+  /// Shows it; done when it has closed, with the page it led to (a new branch
+  /// opens its own), or null to stay.
+  final Future<String?> Function(BuildContext context, String value) open;
 
   /// Other parameters that go with it.
   final List<String> clears;
@@ -42,12 +44,12 @@ class _QueryOverlayState extends State<QueryOverlay> {
       _open = true;
       WidgetsBinding.instance.addPostFrameCallback((_) async {
         if (!context.mounted) return;
-        final here = context.pageUri.path;
-        await widget.open(context, value);
+        final to = await widget.open(context, value);
         _open = false;
-        // It may have led to another page (a new branch opens its own).
-        if (!context.mounted || context.pageUri.path != here) return;
-        if (context.queryParam(widget.param) != null) {
+        if (!context.mounted) return;
+        if (to != null) {
+          context.go(to);
+        } else if (context.queryParam(widget.param) != null) {
           context.setQueryParams({
             widget.param: null,
             for (final c in widget.clears) c: null,

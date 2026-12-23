@@ -119,8 +119,8 @@ String printerText(KitchenStation s) {
 
 /// Category or item id to the section it goes to; a route to a section that is
 /// gone counts as none, as on the till.
-class KitchenRoutes {
-  KitchenRoutes(List<KitchenStation> sections, StationRoutes? routes) {
+class SectionRoutes {
+  SectionRoutes(List<KitchenStation> sections, StationRoutes? routes) {
     final live = {for (final s in sections) s.id};
     for (final r in routes?.categories ?? const []) {
       if (live.contains(r.stationId)) byCategory[r.categoryId] = r.stationId;

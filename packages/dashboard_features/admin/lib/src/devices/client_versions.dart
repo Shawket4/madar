@@ -15,12 +15,12 @@ import 'devices_table.dart';
 
 /// Opens the App versions panel over the branches, or one branch
 /// ([branchId]). [onChange] keeps its filters in the page's address.
-Future<void> showAppVersions(
+Future<String?> showAppVersions(
   BuildContext context, {
   required String? branchId,
   required VersionsSearch search,
   required ValueChanged<VersionsSearch> onChange,
-}) => DashSidePanel.show<void>(
+}) => DashSidePanel.show<String>(
   context,
   width: 768,
   builder: (_) =>

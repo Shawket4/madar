@@ -85,7 +85,7 @@ class KitchenTab extends ConsumerWidget {
     }
 
     final sections = sectionsQ.requireValue;
-    final routes = KitchenRoutes(sections, routesQ.requireValue);
+    final routes = SectionRoutes(sections, routesQ.requireValue);
     final mode = modeQ.requireValue.mode ?? 'auto';
     final effective = modeQ.requireValue.effective;
     final categories = <KitchenCategoryName>[
@@ -315,7 +315,7 @@ class KitchenTab extends ConsumerWidget {
     Translator t,
     KitchenStation s,
     List<KitchenCategoryName> categories,
-    KitchenRoutes routes,
+    SectionRoutes routes,
   ) {
     final own = [
       for (final c in categories)
@@ -778,7 +778,7 @@ class _Export extends ConsumerStatefulWidget {
   final List<MenuItem> items;
   final bool ready;
   final List<KitchenCategoryName> categories;
-  final KitchenRoutes routes;
+  final SectionRoutes routes;
   final String? Function(String? id) named;
   final String Function(MenuItem) itemName;
 

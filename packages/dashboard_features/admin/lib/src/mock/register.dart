@@ -11,6 +11,7 @@ import 'branch_plan_mock.dart';
 import 'branches_mock.dart';
 import 'delivery_mock.dart';
 import 'devices_mock.dart';
+import 'employees_mock.dart';
 import 'kitchen_mock.dart';
 import 'orgs_mock.dart';
 import 'review_mock.dart';
@@ -21,6 +22,7 @@ void registerAdminMocks(MockServer server, MockDb db) {
   loadAdminSeed(db);
   registerOrgsMocks(server, db);
   registerUsersMocks(server, db);
+  registerEmployeesMocks(server, db);
   registerBranchesMocks(server, db);
   registerDevicesMocks(server, db);
   registerRolesMocks(server, db);

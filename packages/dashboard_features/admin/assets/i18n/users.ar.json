@@ -13,5 +13,7 @@
   "users.passwordChangedOther": "تم تغيير كلمة المرور. سُجّل خروج {{name}} من لوحة التحكم.",
   "users.passwordChangedOtherTill": "تم تغيير كلمة المرور. سُجّل خروج {{name}} من لوحة التحكم ومن الكاشير.",
   "errors.codes.PASSWORD_TOO_SHORT": "يجب ألا تقل كلمة المرور عن 8 أحرف.",
-  "errors.codes.EMAIL_IN_USE": "هذا البريد الإلكتروني مستخدم بالفعل لحساب آخر."
+  "errors.codes.EMAIL_IN_USE": "هذا البريد الإلكتروني مستخدم بالفعل لحساب آخر.",
+  "people.import.chooseFile": "اختر ملفًا",
+  "people.import.noFileChosen": "لم يتم اختيار ملف"
 }

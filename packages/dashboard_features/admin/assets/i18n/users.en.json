@@ -13,5 +13,7 @@
   "users.passwordChangedOther": "Password changed. {{name}} was signed out of the dashboard.",
   "users.passwordChangedOtherTill": "Password changed. {{name}} was signed out of the dashboard and the till.",
   "errors.codes.PASSWORD_TOO_SHORT": "Password must be at least 8 characters.",
-  "errors.codes.EMAIL_IN_USE": "This email is already used by another account."
+  "errors.codes.EMAIL_IN_USE": "This email is already used by another account.",
+  "people.import.chooseFile": "Choose a file",
+  "people.import.noFileChosen": "No file chosen"
 }

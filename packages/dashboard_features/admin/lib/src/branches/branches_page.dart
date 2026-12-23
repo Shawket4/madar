@@ -35,7 +35,17 @@ class BranchesPage extends ConsumerStatefulWidget {
   ConsumerState<BranchesPage> createState() => _BranchesPageState();
 }
 
-class _BranchesPageState extends ConsumerState<BranchesPage> {
+class _BranchesPageState extends ConsumerState<BranchesPage>
+    with DashRememberedState {
+  @override
+  String get memoryKey => 'branches';
+
+  @override
+  Map<String, Object?> get rememberedValues => {'q': _query};
+
+  @override
+  void restoreRemembered(DashMemo memo) => _query = memo.string('q') ?? '';
+
   String _query = '';
   bool _exporting = false;
 
@@ -45,13 +55,13 @@ class _BranchesPageState extends ConsumerState<BranchesPage> {
     {'tab': tab},
   ).toString();
 
-  Future<void> _new(BuildContext _, String kind) async {
+  Future<String?> _new(BuildContext context, String kind) async {
     final id = await showNewBranchDialog(context, switch (kind) {
       'warehouse' => BranchKind.warehouse,
       'factory' => BranchKind.factory_,
       _ => BranchKind.branch,
     });
-    if (id != null && mounted) context.go(_branch(id));
+    return id == null || !mounted ? null : _branch(id);
   }
 
   Future<void> _export(List<Branch> branches) async {
