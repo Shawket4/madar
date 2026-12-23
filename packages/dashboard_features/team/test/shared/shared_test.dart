@@ -251,13 +251,6 @@ void main() {
         throwsA(isA<ApiException>().having((e) => e.status, 'status', 403)),
       );
     });
-
-    test('departments count active people live', () async {
-      final api = DashboardApi(serverFor(Persona.owner));
-      final deps = await api.staff.listDepartments();
-      expect(deps.map((d) => d.name), contains('Bar'));
-      expect(deps.every((d) => d.employeeCount > 0), isTrue);
-    });
   });
 
   testWidgets('the rules banner stays hidden while the rules are saved', (

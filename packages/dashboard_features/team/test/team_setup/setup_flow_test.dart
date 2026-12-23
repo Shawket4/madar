@@ -135,7 +135,8 @@ void main() {
       tester,
       persona: Persona.manager,
       s: s,
-      path: '/staff/attendance',
+      // Records: Now asks for the rules itself (the rules-first banner).
+      path: '/staff/attendance?tab=records',
     );
     expect(_inSidebar(h.t('nav.attendance')), findsOneWidget);
     expect(_inSidebar(h.t('nav.staffSetup')), findsNothing);

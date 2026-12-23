@@ -883,10 +883,8 @@ void main() {
     expect(inGrid(pressableStarting('Take back the open')), findsNothing);
     expect(find.byKey(const Key('schedule-suggestions')), findsNothing);
     expect(calls(h, suggestionsT), isEmpty);
-    await openMenu(h, pageMenu);
-    expect(find.text('Coverage needs'), findsNothing);
-    await h.tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await h.settle();
+    // Coverage needs is the ⋮'s one act: without it there is no ⋮.
+    expect(pageMenu, findsNothing);
     expect(pressable(h.t('dawamOps.editUsual')), findsNothing);
     expect(inHolidays(find.text('Not decided yet')), findsOneWidget);
     expect(find.byType(FairnessCard), findsNothing);

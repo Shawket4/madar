@@ -55,10 +55,35 @@ Future<void> choose(DashHarness h, PickedFile f) async {
   await h.tap(surfaceText(h.t('teamEmployees.chooseFile')));
 }
 
-Finder rowOf(int n) => find.byKey(ValueKey('import-row-$n'));
+/// The card of sheet row [n] on a phone.
+Finder cardOf(int n) => find.byKey(ValueKey('import-row-$n'));
 
-Finder inRow(int n, String text) =>
-    find.descendant(of: rowOf(n), matching: find.text(text));
+/// The preview's row for sheet row [n], null when there is none.
+TableRow? _row(int n) => find
+    .descendant(
+      of: find.byType(ImportPeopleDialog),
+      matching: find.byType(Table),
+    )
+    .evaluate()
+    .expand((e) => (e.widget as Table).children)
+    .where((r) => r.key == ValueKey('import-row-$n'))
+    .firstOrNull;
+
+/// Its first cell.
+Finder rowOf(int n) =>
+    find.byWidgetPredicate((w) => identical(w, _row(n)?.children.first));
+
+Finder inRow(int n, String text) => find.byElementPredicate((e) {
+  final w = e.widget;
+  if (w is! Text || w.data != text) return false;
+  final cells = _row(n)?.children ?? const <Widget>[];
+  var inside = false;
+  e.visitAncestorElements((a) {
+    inside = cells.any((c) => identical(c, a.widget));
+    return !inside && a.widget is! Table;
+  });
+  return inside;
+});
 
 List<Map<String, Object?>> posts(DashHarness h) => [
   for (final c in h.server.callsTo(listT, method: 'POST'))
@@ -89,7 +114,7 @@ void main() {
     await choose(h, csv(_sheet));
     expect(surfaceText('people.csv'), findsOneWidget);
     for (final head in ['#', 'Name', 'WhatsApp number', 'Branch', 'Salary']) {
-      expect(surfaceText(head), findsWidgets, reason: head);
+      expect(surfaceText(head.toUpperCase()), findsWidgets, reason: head);
     }
     expect(inRow(2, 'Rania Adel'), findsOneWidget);
     expect(inRow(2, '+201001234567'), findsOneWidget);
@@ -267,14 +292,15 @@ void main() {
     await h.expectToast('1 of 2 added');
   });
 
-  testWidgets('TEAM-EMP-055/075 closed mid-run: the run goes on and still '
-      'says "2 of 2 added"', (tester) async {
+  testWidgets('TEAM-EMP-055/075 it stays open until the run is done, then says '
+      '"2 of 2 added"', (tester) async {
     final h = await openImport(tester);
     await choose(h, csv(_sheet));
     final gate = h.server.hold('POST', listT);
     await h.tap(surfaceText('Add 2'));
-    await h.tap(surfaceText('Close'));
-    expect(find.byType(ImportPeopleDialog), findsNothing);
+    await tester.tap(surfaceText('Close'), warnIfMissed: false);
+    await h.settle();
+    expect(find.byType(ImportPeopleDialog), findsOneWidget);
     gate.release();
     await h.settle();
     expect(posts(h), hasLength(2));
@@ -327,20 +353,13 @@ void main() {
     expect(find.byType(ImportPeopleDialog), findsOneWidget);
     expectPhoneDialog(
       tester,
-      primary: tester
-          .widget<DashButton>(
-            find.byWidgetPredicate(
-              (w) => w is DashButton && w.icon == 'upload',
-            ),
-          )
-          .label,
+      primary: h.t('dawam.importRun', args: {'n': 2}),
       secondary: h.t('common.close'),
     );
     expect(
-      find.descendant(of: rowOf(2), matching: find.byType(DashCard)),
+      find.descendant(of: cardOf(2), matching: find.byType(DashCard)),
       findsNothing,
     );
-    expect(rowOf(2), findsOneWidget);
-    expect(tester.widget(rowOf(2)), isA<DashCard>());
+    expect(tester.widget(cardOf(2)), isA<DashCard>());
   });
 }
