@@ -1,26 +1,17 @@
-/// Operations › Items, Tellers, Waiters and Branches
-/// (`features/reports/operations/volume-tabs.tsx`, REP-OPS-047…055, 063,
-/// 064): laid out like the Overview (the report kit): a chart card, then the
-/// detail table in a titled card. Items is a ranked table ([OpsRankTable]:
-/// picture and category, units, revenue, share, menu price, average extra;
-/// sortable, searchable, filtered by category, with motion) above the
-/// add-ons. Revenue is chart colour 0 on every tab, and each card fails on
-/// its own with the card error and Retry.
+/// Sales ▸ Items: what sold, items and add-ons, each ranked. Items carry a
+/// picture and category, units, item sales, share, today's menu price and the
+/// average extra; sortable, searchable, filtered by category.
 library;
 
 import 'package:dashboard_api/dashboard_api.dart'
     show
         AddonSalesRow,
         AssetGroupRefReadyGroupRef,
-        BranchComparison,
         BranchSalesReport,
         CategorySales,
         CombinedItemSalesRow,
         ItemSales,
-        MenuItemFull,
-        OrgComparisonReport,
-        TellerStats,
-        WaiterStats;
+        MenuItemFull;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
@@ -30,6 +21,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../shared/report_shared.dart';
 import 'addon_choice.dart';
 import '../frame/charts.dart';
+import '../frame/columns.dart';
+import '../frame/names.dart';
+import '../frame/report_page.dart';
 import 'sales_reads.dart';
 import 'rank_table.dart';
 import '../frame/report_kit.dart';
@@ -203,14 +197,14 @@ String opsPriceRangeText(DashFormat f, int? min, int? max) {
 
 const String _allCategories = '__all__';
 
-class OpsItemsView extends ConsumerStatefulWidget {
-  const OpsItemsView({super.key});
+class SalesItemsTab extends ConsumerStatefulWidget {
+  const SalesItemsTab({super.key});
 
   @override
-  ConsumerState<OpsItemsView> createState() => _OpsItemsViewState();
+  ConsumerState<SalesItemsTab> createState() => _SalesItemsTabState();
 }
 
-class _OpsItemsViewState extends ConsumerState<OpsItemsView> {
+class _SalesItemsTabState extends ConsumerState<SalesItemsTab> {
   String _query = '';
   String _category = _allCategories;
 
@@ -261,6 +255,104 @@ class _OpsItemsViewState extends ConsumerState<OpsItemsView> {
     void retryItems() {
       if (items.failed) ref.invalidate(opsItemsProvider(scope.opsRange));
       if (sales.failed) ref.invalidate(opsSalesProvider(salesKey));
+    }
+
+    final sold = t('reports.operations.ranked.sold', defaultValue: 'Sold');
+    final share = t('reports.operations.ranked.share', defaultValue: 'Share');
+    final itemsTitle = t.reportTab('items', 'Items');
+    final addonsTitle = t('reports.sales.addons', defaultValue: 'Add-ons');
+
+    // The tables are top-N cuts: the file asks again for the most the
+    // endpoints give, so it is the period, not the leaderboard.
+    Future<List<AnyExcelSheet>> sheets(DashExportPick pick) async {
+      final api = ref.read(exportApiProvider).reports;
+      final (from, to) = (
+        DateTime.parse(scope.from),
+        DateTime.parse(scope.to),
+      );
+      final id = scope.scopeBranchId;
+      final both = await Future.wait<List<Object>>([
+        api.branchCombinedItemSales(
+          branchId: id,
+          from: from,
+          to: to,
+          limit: reportExportLimit,
+        ),
+        api.branchAddonSales(
+          branchId: id,
+          from: from,
+          to: to,
+          limit: reportExportLimit,
+        ),
+      ]);
+      return [
+        sheetOf<OpsItemRow>(
+          itemsTitle,
+          [
+            ReportColumn('name', t.nItem, (r) => r.name, width: 32),
+            ReportColumn('category', t.nCategory, (r) => r.category),
+            ReportColumn(
+              'sold',
+              sold,
+              (r) => r.quantity,
+              type: ExcelColumnType.number,
+              total: true,
+            ),
+            ReportColumn(
+              'sales',
+              t.nItemSales,
+              (r) => r.revenue,
+              type: ExcelColumnType.money,
+              total: true,
+            ),
+            ReportColumn(
+              'share',
+              share,
+              (r) => r.share,
+              type: ExcelColumnType.percent,
+            ),
+          ],
+          opsItemRows(
+            items: both[0].cast<CombinedItemSalesRow>(),
+            sales: sales.value,
+            menu: menu?.value,
+            lang: lang,
+          ),
+        ),
+        sheetOf<AddonSalesRow>(addonsTitle, [
+          ReportColumn(
+            'name',
+            t('reports.operations.ranked.addon', defaultValue: 'Add-on'),
+            (r) => translatedName(r.addonName, r.addonNameTranslations, lang),
+            width: 32,
+          ),
+          ReportColumn(
+            'choice',
+            t('reports.choices.choice'),
+            (r) => opsChoiceLabel(t, r, lang),
+          ),
+          ReportColumn(
+            'amount',
+            t('reports.choices.amount'),
+            (r) => opsDoseExportText(r, lang),
+            width: 18,
+          ),
+          ReportColumn(
+            'sold',
+            sold,
+            (r) => r.quantitySold,
+            type: ExcelColumnType.number,
+            total: true,
+          ),
+          ReportColumn(
+            'sales',
+            t.nItemSales,
+            (r) => r.revenue,
+            type: ExcelColumnType.money,
+            total: true,
+          ),
+        ], both[1].cast<AddonSalesRow>()),
+      ];
     }
 
     final toolbar = Padding(
@@ -314,7 +406,7 @@ class _OpsItemsViewState extends ConsumerState<OpsItemsView> {
       sortedDescendingLabel: t('analytics.sortedDescending'),
       lead: OpsRankColumn<OpsItemRow>(
         id: 'item',
-        label: t('insights.columns.item'),
+        label: t.nItem,
         width: 280,
         sortValue: (r) => r.name.toLowerCase(),
         cell: (context, r) => _ItemCell(row: r),
@@ -322,7 +414,7 @@ class _OpsItemsViewState extends ConsumerState<OpsItemsView> {
       columns: [
         OpsRankColumn<OpsItemRow>(
           id: 'quantity',
-          label: t('insights.columns.sold'),
+          label: sold,
           width: 96,
           numeric: true,
           sortValue: (r) => r.quantity,
@@ -331,7 +423,7 @@ class _OpsItemsViewState extends ConsumerState<OpsItemsView> {
         ),
         OpsRankColumn<OpsItemRow>(
           id: 'revenue',
-          label: t('dashboard.revenue'),
+          label: t.nItemSales,
           width: 168,
           numeric: true,
           sortValue: (r) => r.revenue,
@@ -405,8 +497,14 @@ class _OpsItemsViewState extends ConsumerState<OpsItemsView> {
 
     return ReportStack(
       children: [
+        ReportExport(
+          title: itemsTitle,
+          sheets: sheets,
+          sheetNames: [itemsTitle, addonsTitle],
+          enabled: items.value != null && sales.value != null,
+        ),
         TableCard(
-          title: t('analytics.tabs.items'),
+          title: itemsTitle,
           failed: itemsFailed,
           loading: itemsLoading,
           retrying: items.isLoading || sales.isLoading,
@@ -418,7 +516,7 @@ class _OpsItemsViewState extends ConsumerState<OpsItemsView> {
           ),
         ),
         TableCard(
-          title: t('analytics.addonSales'),
+          title: addonsTitle,
           failed: addons.failed,
           loading: addons.awaitingFirst,
           retrying: addons.isLoading,
@@ -462,13 +560,13 @@ class _OpsItemsViewState extends ConsumerState<OpsItemsView> {
                 ),
               DashColumn<AddonSalesRow>(
                 id: 'sold',
-                label: t('analytics.sold'),
+                label: sold,
                 numeric: true,
                 text: (r) => fmtNum(f, r.quantitySold),
               ),
               DashColumn<AddonSalesRow>(
                 id: 'revenue',
-                label: t('dashboard.revenue'),
+                label: t.nItemSales,
                 numeric: true,
                 text: (r) => f.fmtMoney(r.revenue),
                 cell: (context, r) =>
@@ -587,377 +685,6 @@ class _ItemCell extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: DashType.small.copyWith(color: c.textSecondary),
                 ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-// ── Tellers ───────────────────────────────────────────────────────────────
-
-class OpsTellersView extends ConsumerStatefulWidget {
-  const OpsTellersView({super.key});
-
-  @override
-  ConsumerState<OpsTellersView> createState() => _OpsTellersViewState();
-}
-
-class _OpsTellersViewState extends ConsumerState<OpsTellersView> {
-  @override
-  Widget build(BuildContext context) {
-    final t = ref.watch(tProvider);
-    final f = ref.watch(formatProvider);
-    final c = context.madarColors;
-    final scope = ref.watch(currentScopeProvider);
-    final q = ref.watch(opsTellersProvider(scope.opsRange));
-    final rows = q.value ?? const <TellerStats>[];
-    final chart = [...rows]..sort((a, b) => b.revenue.compareTo(a.revenue));
-    final top = chart.take(10).toList();
-    void retry() => ref.invalidate(opsTellersProvider(scope.opsRange));
-    final strong = DashType.monoStrong.copyWith(color: c.textPrimary);
-    return ReportStack(
-      children: [
-        DashChartCard(
-          title: t('analytics.revenueByTeller'),
-          child: ChartBody(
-            loading: q.awaitingFirst,
-            failed: q.failed,
-            empty: top.isEmpty,
-            emptyTitle: t('analytics.noData'),
-            onRetry: retry,
-            chart: (_) => OpsHBarChart(
-              key: const ValueKey('ops-tellers-chart'),
-              labels: [for (final r in top) r.tellerName],
-              values: [for (final r in top) r.revenue.toDouble()],
-              color: opsChartColor(c, 0),
-              formatAxis: f.fmtMoneyCompact,
-              tooltip: (i) =>
-                  '${t('dashboard.revenue')}: ${f.fmtMoney(top[i].revenue)}',
-            ),
-          ),
-        ),
-        TableCard(
-          title: t('analytics.tellerDetails'),
-          failed: q.failed,
-          loading: q.awaitingFirst,
-          retrying: q.isLoading,
-          onRetry: retry,
-          child: DashDataTable<TellerStats>(
-            key: const ValueKey('ops-tellers-table'),
-            framed: false,
-            toolbarPadding: tableToolbarPadding(context),
-            hideViewOptions: true,
-            rows: rows,
-            rowKey: (r) => r.tellerId,
-            loading: q.awaitingFirst,
-            empty: _noData(t),
-            columns: [
-              DashColumn<TellerStats>(
-                id: 'name',
-                label: t('orders.teller'),
-                phone: DashPhoneRole.title,
-                flex: 2,
-                text: (r) => r.tellerName,
-                cell: (context, r) => MadarClippedText(
-                  r.tellerName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: DashType.bodyMedium.copyWith(color: c.textPrimary),
-                ),
-              ),
-              DashColumn<TellerStats>(
-                id: 'orders',
-                label: t('dashboard.orders'),
-                numeric: true,
-                minWidth: 80,
-                text: (r) => fmtNum(f, r.orders),
-              ),
-              DashColumn<TellerStats>(
-                id: 'revenue',
-                label: t('dashboard.revenue'),
-                numeric: true,
-                text: (r) => f.fmtMoney(r.revenue),
-                cell: (context, r) =>
-                    Text(dashFigure(f.fmtMoney(r.revenue)), style: strong),
-              ),
-              DashColumn<TellerStats>(
-                id: 'aov',
-                label: t('analytics.aov'),
-                numeric: true,
-                text: (r) => f.fmtMoney(r.avgOrderValue),
-              ),
-              DashColumn<TellerStats>(
-                id: 'voided',
-                label: t('orders.voided'),
-                numeric: true,
-                minWidth: 96,
-                text: (r) => fmtNum(f, r.voided),
-              ),
-              DashColumn<TellerStats>(
-                id: 'tills',
-                label: t('nav.tills'),
-                numeric: true,
-                minWidth: 80,
-                text: (r) => fmtNum(f, r.shifts),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-// ── Waiters ───────────────────────────────────────────────────────────────
-
-class OpsWaitersView extends ConsumerStatefulWidget {
-  const OpsWaitersView({super.key});
-
-  @override
-  ConsumerState<OpsWaitersView> createState() => _OpsWaitersViewState();
-}
-
-class _OpsWaitersViewState extends ConsumerState<OpsWaitersView> {
-  @override
-  Widget build(BuildContext context) {
-    final t = ref.watch(tProvider);
-    final f = ref.watch(formatProvider);
-    final c = context.madarColors;
-    final scope = ref.watch(currentScopeProvider);
-    final q = ref.watch(opsWaitersProvider(scope.opsRange));
-    final report = q.value;
-    final rows = report?.waiters ?? const <WaiterStats>[];
-    final top = ([
-      ...rows,
-    ]..sort((a, b) => b.revenue.compareTo(a.revenue))).take(10).toList();
-    void retry() => ref.invalidate(opsWaitersProvider(scope.opsRange));
-    final strong = DashType.monoStrong.copyWith(color: c.textPrimary);
-    // Hidden only on the first load and on a failure (React Query's
-    // `isLoading`), so a background refresh never blinks it.
-    final coverage =
-        !q.awaitingFirst &&
-            !q.failed &&
-            report != null &&
-            report.totalOrders > 0
-        ? Text(
-            t(
-              'analytics.waiterCoverage',
-              args: {
-                'attributed': fmtNum(f, report.attributedOrders),
-                'total': fmtNum(f, report.totalOrders),
-              },
-            ),
-            style: DashType.small.copyWith(color: c.textSecondary),
-          )
-        : null;
-    return ReportStack(
-      children: [
-        DashChartCard(
-          title: t('analytics.revenueByWaiter'),
-          child: ChartBody(
-            loading: q.awaitingFirst,
-            failed: q.failed,
-            empty: top.isEmpty,
-            emptyTitle: t('analytics.noData'),
-            onRetry: retry,
-            chart: (_) => OpsHBarChart(
-              key: const ValueKey('ops-waiters-chart'),
-              labels: [for (final r in top) r.waiterName],
-              values: [for (final r in top) r.revenue.toDouble()],
-              color: opsChartColor(c, 0),
-              formatAxis: f.fmtMoneyCompact,
-              tooltip: (i) =>
-                  '${t('dashboard.revenue')}: ${f.fmtMoney(top[i].revenue)}',
-            ),
-          ),
-        ),
-        TableCard(
-          title: t('analytics.waiterDetails'),
-          failed: q.failed,
-          loading: q.awaitingFirst,
-          retrying: q.isLoading,
-          onRetry: retry,
-          footnote: coverage,
-          child: DashDataTable<WaiterStats>(
-            key: const ValueKey('ops-waiters-table'),
-            framed: false,
-            toolbarPadding: tableToolbarPadding(context),
-            hideViewOptions: true,
-            rows: rows,
-            rowKey: (r) => r.waiterId,
-            loading: q.awaitingFirst,
-            empty: _noData(t),
-            columns: [
-              DashColumn<WaiterStats>(
-                id: 'name',
-                label: t('tills.waiter'),
-                phone: DashPhoneRole.title,
-                flex: 2,
-                text: (r) => r.waiterName,
-                cell: (context, r) => MadarClippedText(
-                  r.waiterName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: DashType.bodyMedium.copyWith(color: c.textPrimary),
-                ),
-              ),
-              DashColumn<WaiterStats>(
-                id: 'orders',
-                label: t('dashboard.orders'),
-                numeric: true,
-                minWidth: 80,
-                text: (r) => fmtNum(f, r.orders),
-              ),
-              DashColumn<WaiterStats>(
-                id: 'revenue',
-                label: t('dashboard.revenue'),
-                numeric: true,
-                text: (r) => f.fmtMoney(r.revenue),
-                cell: (context, r) =>
-                    Text(dashFigure(f.fmtMoney(r.revenue)), style: strong),
-              ),
-              DashColumn<WaiterStats>(
-                id: 'aov',
-                label: t('analytics.aov'),
-                numeric: true,
-                text: (r) => f.fmtMoney(r.avgOrderValue),
-              ),
-              DashColumn<WaiterStats>(
-                id: 'items',
-                label: t('analytics.itemsSold'),
-                numeric: true,
-                minWidth: 96,
-                text: (r) => fmtNum(f, r.lineItems),
-              ),
-              DashColumn<WaiterStats>(
-                id: 'ipo',
-                label: t('analytics.itemsPerOrder'),
-                numeric: true,
-                minWidth: 96,
-                text: (r) => fmtNum(f, r.avgItemsPerOrder, maxDp: 1),
-              ),
-              DashColumn<WaiterStats>(
-                id: 'voided',
-                label: t('orders.voided'),
-                numeric: true,
-                minWidth: 96,
-                text: (r) => fmtNum(f, r.voided),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-// ── Branches ──────────────────────────────────────────────────────────────
-
-class OpsBranchesView extends ConsumerStatefulWidget {
-  const OpsBranchesView({super.key});
-
-  @override
-  ConsumerState<OpsBranchesView> createState() => _OpsBranchesViewState();
-}
-
-class _OpsBranchesViewState extends ConsumerState<OpsBranchesView> {
-  @override
-  Widget build(BuildContext context) {
-    final t = ref.watch(tProvider);
-    final f = ref.watch(formatProvider);
-    final c = context.madarColors;
-    final scope = ref.watch(currentScopeProvider);
-    // No org in scope (a platform admin who has not picked one): the read
-    // stays off, as the web's `enabled: !!orgId`.
-    final AsyncValue<OrgComparisonReport?> q = scope.orgId == null
-        ? const AsyncData(null)
-        : ref.watch(opsBranchesProvider(scope.opsOrgRange));
-    final report = q.value;
-    final rows = report?.branches ?? const <BranchComparison>[];
-    final chart = [...rows]
-      ..sort((a, b) => b.totalRevenue.compareTo(a.totalRevenue));
-    void retry() => ref.invalidate(opsBranchesProvider(scope.opsOrgRange));
-    final strong = DashType.monoStrong.copyWith(color: c.textPrimary);
-    return ReportStack(
-      children: [
-        DashChartCard(
-          title: t('analytics.revenueByBranch'),
-          child: ChartBody(
-            loading: q.awaitingFirst,
-            failed: q.failed,
-            empty: chart.isEmpty,
-            emptyTitle: t('analytics.noData'),
-            onRetry: retry,
-            chart: (_) => OpsBarChart(
-              key: const ValueKey('ops-branches-chart'),
-              labels: [for (final r in chart) r.branchName],
-              values: [for (final r in chart) r.totalRevenue.toDouble()],
-              color: opsChartColor(c, 0),
-              formatAxis: f.fmtMoneyCompact,
-              tooltip: (i) =>
-                  '${t('dashboard.revenue')}: ${f.fmtMoney(chart[i].totalRevenue)}',
-            ),
-          ),
-        ),
-        TableCard(
-          title: t('analytics.branchDetails'),
-          failed: q.failed,
-          loading: q.awaitingFirst,
-          retrying: q.isLoading,
-          onRetry: retry,
-          child: DashDataTable<BranchComparison>(
-            key: const ValueKey('ops-branches-table'),
-            framed: false,
-            toolbarPadding: tableToolbarPadding(context),
-            hideViewOptions: true,
-            rows: rows,
-            rowKey: (r) => r.branchId,
-            loading: q.awaitingFirst,
-            empty: _noData(t),
-            columns: [
-              DashColumn<BranchComparison>(
-                id: 'name',
-                label: t('orders.branch'),
-                phone: DashPhoneRole.title,
-                flex: 2,
-                text: (r) => r.branchName,
-                cell: (context, r) => MadarClippedText(
-                  r.branchName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: DashType.bodyMedium.copyWith(color: c.textPrimary),
-                ),
-              ),
-              DashColumn<BranchComparison>(
-                id: 'orders',
-                label: t('dashboard.orders'),
-                numeric: true,
-                minWidth: 80,
-                text: (r) => fmtNum(f, r.totalOrders),
-              ),
-              DashColumn<BranchComparison>(
-                id: 'revenue',
-                label: t('dashboard.revenue'),
-                numeric: true,
-                text: (r) => f.fmtMoney(r.totalRevenue),
-                cell: (context, r) =>
-                    Text(dashFigure(f.fmtMoney(r.totalRevenue)), style: strong),
-              ),
-              DashColumn<BranchComparison>(
-                id: 'aov',
-                label: t('analytics.aov'),
-                numeric: true,
-                text: (r) => f.fmtMoney(r.avgOrderValue),
-              ),
-              DashColumn<BranchComparison>(
-                id: 'void',
-                label: t('analytics.voidRate'),
-                numeric: true,
-                minWidth: 96,
-                text: (r) => f.fmtPercent(r.voidRatePct / 100),
-              ),
             ],
           ),
         ),

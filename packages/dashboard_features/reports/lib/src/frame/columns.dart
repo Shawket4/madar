@@ -4,6 +4,7 @@ library;
 
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
+import 'package:design_system/design_system.dart';
 import 'package:flutter/widgets.dart';
 
 /// What the file carries where the screen's reading doesn't suit it (minutes

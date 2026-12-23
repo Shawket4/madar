@@ -8,6 +8,8 @@ import 'package:dashboard_api/dashboard_api.dart' show BundlesReport, ComboMix;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../shared/report_dates.dart';
+
 /// `{from, to, branch_id?, kind}`: the period as branch-local dates.
 typedef BundlesQuery = ({
   String from,
@@ -15,6 +17,23 @@ typedef BundlesQuery = ({
   String? branchId,
   String kind,
 });
+
+/// Combos or deals.
+enum BundleKind { combo, deal }
+
+/// The report's key for [scope]: its branch and branch-local days.
+BundlesQuery bundlesQuery(DashFormat f, Scope scope, BundleKind kind) => (
+  from: localDateParam(f, scope.from),
+  to: localDateParam(f, scope.to),
+  branchId: scope.branchId,
+  kind: kind.name,
+);
+
+extension BundlesMix on BundlesQuery {
+  /// The mix of one combo: the report's period and branch.
+  ComboMixQuery mixOf(String comboId) =>
+      (comboId: comboId, from: from, to: to, branchId: branchId);
+}
 
 /// `{comboId, from, to, branch_id?}`.
 typedef ComboMixQuery = ({

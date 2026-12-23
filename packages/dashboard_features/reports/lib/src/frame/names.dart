@@ -31,7 +31,3 @@ extension FigureNames on Translator {
   String reportTab(String id, String fallback) =>
       this('reports.tabs.$id', defaultValue: fallback);
 }
-
-/// What an average bill is: the sales over the orders beside it, rounded.
-int averageTicket(int sales, int orders) =>
-    orders > 0 ? (sales / orders).round() : 0;

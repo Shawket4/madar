@@ -18,6 +18,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../shared/report_shared.dart';
 import '../frame/charts.dart';
+import '../frame/columns.dart';
+import '../frame/names.dart';
+import '../frame/report_page.dart';
+import '../tabs.dart';
 import 'sales_reads.dart';
 import '../frame/report_kit.dart';
 import '../frame/support.dart';
@@ -34,14 +38,14 @@ List<(String, int)> opsPaymentSlices(BranchSalesReport? d) {
   return out;
 }
 
-class OpsOverviewView extends ConsumerStatefulWidget {
-  const OpsOverviewView({super.key});
+class SalesOverviewTab extends ConsumerStatefulWidget {
+  const SalesOverviewTab({super.key});
 
   @override
-  ConsumerState<OpsOverviewView> createState() => _OpsOverviewViewState();
+  ConsumerState<SalesOverviewTab> createState() => _SalesOverviewTabState();
 }
 
-class _OpsOverviewViewState extends ConsumerState<OpsOverviewView> {
+class _SalesOverviewTabState extends ConsumerState<SalesOverviewTab> {
   /// The last key whose answer was on screen.
   OpsSalesKey? _shown;
 
@@ -87,13 +91,28 @@ class _OpsOverviewViewState extends ConsumerState<OpsOverviewView> {
     ]..sort((a, b) => b.$2.compareTo(a.$2));
     final topCategories = byCategory.take(10).toList();
 
+    // The payments are what was taken; Sales is after refunds. In a period
+    // with part refunds the slices come to more, so the card says by how much.
+    final refunded = d == null
+        ? 0
+        : payments.fold<int>(0, (s, p) => s + p.$2) - d.totalRevenue;
+    final overview = t.reportTab('overview', 'Overview');
+    final byPaymentTitle = t(
+      'reports.sales.byPayment',
+      defaultValue: 'How it was paid',
+    );
+    final byCategoryTitle = t(
+      'reports.sales.byCategory',
+      defaultValue: 'Item sales by category',
+    );
+
     // A failed KPI reads "—", never 0 (as on the Tables tab).
     final kpis = DashLedgerStrip(
       items: [
         for (final item in [
           DashLedgerItem(
             key: 'revenue',
-            label: t('dashboard.revenue'),
+            label: t.nSales,
             icon: 'coins',
             value: d?.totalRevenue ?? 0,
             format: DashStatFormat.money,
@@ -110,7 +129,7 @@ class _OpsOverviewViewState extends ConsumerState<OpsOverviewView> {
           ),
           DashLedgerItem(
             key: 'orders',
-            label: t('dashboard.orders'),
+            label: t.nOrders,
             icon: 'receipt',
             tone: DashTone.accent,
             value: d?.totalOrders ?? 0,
@@ -119,7 +138,7 @@ class _OpsOverviewViewState extends ConsumerState<OpsOverviewView> {
           ),
           DashLedgerItem(
             key: 'line_items',
-            label: t('analytics.itemsSold'),
+            label: t.nItemsSold,
             icon: 'shopping-basket',
             tone: DashTone.info,
             value: d?.totalLineItems ?? 0,
@@ -132,7 +151,7 @@ class _OpsOverviewViewState extends ConsumerState<OpsOverviewView> {
           ),
           DashLedgerItem(
             key: 'aov',
-            label: t('analytics.avgOrder'),
+            label: t.nAverageBill,
             icon: 'trending-up',
             tone: DashTone.info,
             value: aov,
@@ -141,7 +160,7 @@ class _OpsOverviewViewState extends ConsumerState<OpsOverviewView> {
           ),
           DashLedgerItem(
             key: 'voided',
-            label: t('orders.voided'),
+            label: t.nVoided,
             icon: 'ban',
             tone: DashTone.warning,
             value: d?.voidedOrders ?? 0,
@@ -155,7 +174,15 @@ class _OpsOverviewViewState extends ConsumerState<OpsOverviewView> {
 
     final noData = t('analytics.noData');
     final paymentCard = DashChartCard(
-      title: t('analytics.revenueByPayment'),
+      title: byPaymentTitle,
+      description: refunded > 0
+          ? t(
+              'reports.sales.paidBeforeRefunds',
+              args: {'amount': f.fmtMoney(refunded)},
+              defaultValue:
+                  'What customers paid, before {{amount}} was given back.',
+            )
+          : null,
       child: ChartBody(
         loading: loading,
         failed: failed,
@@ -227,7 +254,7 @@ class _OpsOverviewViewState extends ConsumerState<OpsOverviewView> {
     );
 
     final categoryCard = DashChartCard(
-      title: t('analytics.byCategory'),
+      title: byCategoryTitle,
       child: ChartBody(
         loading: loading,
         failed: failed,
@@ -241,14 +268,14 @@ class _OpsOverviewViewState extends ConsumerState<OpsOverviewView> {
           color: opsChartColor(c, 0),
           formatAxis: f.fmtMoneyCompact,
           tooltip: (i) =>
-              '${t('dashboard.revenue')}: ${f.fmtMoney(topCategories[i].$2)}',
+              '${t.nItemSales}: ${f.fmtMoney(topCategories[i].$2)}',
         ),
       ),
     );
 
     final top = (d?.topItems ?? const []).take(10).toList();
     final topCard = DashChartCard(
-      title: t('analytics.topItemsQty'),
+      title: t('reports.sales.topItems', defaultValue: 'Most sold items'),
       child: ChartBody(
         height: null,
         loading: loading,
@@ -328,8 +355,55 @@ class _OpsOverviewViewState extends ConsumerState<OpsOverviewView> {
       ),
     );
 
+    List<ReportColumn<(String, int)>> moneyCols(String name, String amount) => [
+      ReportColumn('name', name, (r) => r.$1),
+      ReportColumn(
+        'amount',
+        amount,
+        (r) => r.$2,
+        type: ExcelColumnType.money,
+        total: true,
+      ),
+    ];
     return ReportStack(
       children: [
+        ReportExport(
+          title: t(Report.sales.titleKey, defaultValue: Report.sales.title),
+          sheetNames: [overview, byPaymentTitle, byCategoryTitle],
+          enabled: d != null && !failed,
+          sheets: (_) => [
+            // One line a figure: money and counts are not one column's kind,
+            // so each says its own.
+            sheetOf<DashLedgerItem>(overview, [
+              ReportColumn('figure', t.nFigure, (k) => k.label),
+              ReportColumn(
+                'money',
+                t.nAmount,
+                (k) => k.format == DashStatFormat.money ? k.value : null,
+                type: ExcelColumnType.money,
+              ),
+              ReportColumn(
+                'count',
+                t.nCount,
+                (k) => k.format == DashStatFormat.number ? k.value : null,
+                type: ExcelColumnType.integer,
+              ),
+            ], kpis.items),
+            sheetOf(
+              byPaymentTitle,
+              moneyCols(
+                t('reports.sales.payment', defaultValue: 'Payment'),
+                t.nAmount,
+              ),
+              [for (final (m, v) in payments) (paymentMethodLabel(t, m), v)],
+            ),
+            sheetOf(
+              byCategoryTitle,
+              moneyCols(t.nCategory, t.nItemSales),
+              byCategory,
+            ),
+          ],
+        ),
         kpis,
         ChartGrid(children: [paymentCard, categoryCard]),
         OpsServiceModeSplit(

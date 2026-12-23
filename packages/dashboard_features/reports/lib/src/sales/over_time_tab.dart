@@ -1,5 +1,5 @@
-/// Financial's Revenue and Channel tabs (`features/analytics/analytics-page.tsx`
-/// `RevenueTab` / `ChannelTab`, REP-FIN-054…064, 073).
+/// Sales ▸ Over time: sales, orders and discounts by day or month, or by the
+/// hour of the day and the day of the week (averages of a day).
 library;
 
 import 'package:dashboard_api/dashboard_api.dart' hide Column, Transform;
@@ -11,29 +11,23 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../shared/report_shared.dart';
 import '../frame/tip_charts.dart';
-import '../profit/profit_reads.dart';
+import '../frame/columns.dart';
+import '../frame/names.dart';
+import '../frame/report_kit.dart';
+import '../frame/report_page.dart';
+import '../frame/support.dart';
+import 'sales_reads.dart';
 
 /// The Revenue tab's granularities, in the control's order.
-const List<String> finGranularities = [
+const List<String> salesGranularities = [
   'peak_hours',
   'peak_days',
   'daily',
   'monthly',
 ];
 
-/// `PAYMENT_COLORS[method]`, else the method's chart colour.
-Color finPaymentColor(BuildContext context, String method, int i) {
-  final c = context.madarColors;
-  return switch (method) {
-    'cash' => c.success,
-    'card' => c.info,
-    'digital_wallet' => Color.lerp(c.info, c.danger, 0.5)!,
-    'mixed' => c.warning,
-    'talabat_online' => Color.lerp(c.warning, c.danger, 0.45)!,
-    'talabat_cash' => Color.lerp(c.warning, c.danger, 0.2)!,
-    _ => dashSeriesColor(context, i),
-  };
-}
+/// What a bare address opens on.
+const String defaultSalesGranularity = 'daily';
 
 /// One peak bucket (an hour or a weekday), as both tooltips read it.
 typedef FinPeak = ({
@@ -49,23 +43,23 @@ typedef FinPeak = ({
   int discount,
 });
 
-/// Intent: warms the Revenue tab's read for [gran] (what the tab watches).
-void finWarmRevenue(WidgetRef ref, String gran) {
+/// Intent: warms the tab's read for [gran] (what the tab watches).
+void warmSalesOverTime(WidgetRef ref, String gran) {
   final s = ref.read(currentScopeProvider);
   switch (gran) {
     case 'peak_hours':
-      ref.warm(finPeakHoursProvider(s.finSales));
+      ref.warm(peakHoursProvider(s.opsRange));
     case 'peak_days':
-      ref.warm(finPeakDaysProvider(s.finSales));
+      ref.warm(peakDaysProvider(s.opsRange));
     default:
-      ref.warm(finSeriesProvider(s.finSeries(gran)));
+      ref.warm(salesSeriesProvider(s.opsSeries(gran)));
   }
 }
 
-class FinRevenueTab extends ConsumerWidget {
-  const FinRevenueTab({required this.gran, required this.onGran, super.key});
+class SalesOverTimeTab extends ConsumerWidget {
+  const SalesOverTimeTab({required this.gran, required this.onGran, super.key});
 
-  /// Page state: survives switching tabs (REP-FIN-054).
+  /// The address's `gran`.
   final String gran;
   final ValueChanged<String> onGran;
 
@@ -77,18 +71,18 @@ class FinRevenueTab extends ConsumerWidget {
     final isPeak = gran.startsWith('peak');
     final ts = isPeak
         ? null
-        : ref.watch(finSeriesProvider(scope.finSeries(gran)));
+        : ref.watch(salesSeriesProvider(scope.opsSeries(gran)));
     final ph = gran == 'peak_hours'
-        ? ref.watch(finPeakHoursProvider(scope.finSales))
+        ? ref.watch(peakHoursProvider(scope.opsRange))
         : null;
     final pd = gran == 'peak_days'
-        ? ref.watch(finPeakDaysProvider(scope.finSales))
+        ? ref.watch(peakDaysProvider(scope.opsRange))
         : null;
     final AsyncValue<Object> q = ts ?? ph ?? pd!;
     void retry() {
-      if (ts != null) ref.invalidate(finSeriesProvider(scope.finSeries(gran)));
-      if (ph != null) ref.invalidate(finPeakHoursProvider(scope.finSales));
-      if (pd != null) ref.invalidate(finPeakDaysProvider(scope.finSales));
+      if (ts != null) ref.invalidate(salesSeriesProvider(scope.opsSeries(gran)));
+      if (ph != null) ref.invalidate(peakHoursProvider(scope.opsRange));
+      if (pd != null) ref.invalidate(peakDaysProvider(scope.opsRange));
     }
 
     final points = ts?.value ?? const <TimeseriesPoint>[];
@@ -148,8 +142,8 @@ class FinRevenueTab extends ConsumerWidget {
           revenue ? f.fmtMoney(p.revenue) : f.fmtNumber(p.orders),
           gap: true,
         ),
-        finTip(t('dashboard.orders'), f.fmtNumber(p.orders), gap: true),
-        finTip(t('analytics.itemsSold'), f.fmtNumber(p.lineItems)),
+        finTip(t.nOrders, f.fmtNumber(p.orders), gap: true),
+        finTip(t.nItemsSold, f.fmtNumber(p.lineItems)),
         finTip(t('analytics.addonsSold'), f.fmtNumber(p.addons)),
       ];
     }
@@ -164,22 +158,39 @@ class FinRevenueTab extends ConsumerWidget {
               ('${e.key}', (e.value as num).toInt()),
       ]..sort((a, b) => b.$2.compareTo(a.$2));
       return [
-        finTip(t('dashboard.revenue'), f.fmtMoney(p.revenue), strong: true),
+        finTip(t.nSales, f.fmtMoney(p.revenue), strong: true),
         for (final (k, (m, v)) in methods.indexed)
           finTip(
             paymentMethodLabel(t, m),
             f.fmtMoney(v),
-            dot: finPaymentColor(context, m, k),
+            dot: opsPaymentColor(context.madarColors, m, k),
             gap: k == 0,
           ),
-        finTip(t('dashboard.orders'), f.fmtNumber(p.orders), gap: true),
-        finTip(t('analytics.itemsSold'), f.fmtNumber(p.lineItems)),
+        finTip(t.nOrders, f.fmtNumber(p.orders), gap: true),
+        finTip(t.nItemsSold, f.fmtNumber(p.lineItems)),
         finTip(t('analytics.addonsSold'), f.fmtNumber(p.addons)),
       ];
     }
 
-    String title(String hour, String day, String time) =>
-        t(gran == 'peak_hours' ? hour : (gran == 'peak_days' ? day : time));
+    final discounts = t('reports.sales.discounts', defaultValue: 'Discounts');
+    String title(
+      (String, String) hour,
+      (String, String) day,
+      (String, String) time,
+    ) {
+      final (key, words) = switch (gran) {
+        'peak_hours' => hour,
+        'peak_days' => day,
+        _ => time,
+      };
+      return t('reports.sales.$key', defaultValue: words);
+    }
+
+    final salesTitle = title(
+      ('byHour', 'Sales by hour'),
+      ('byWeekday', 'Sales by day of the week'),
+      ('overTime', 'Sales over time'),
+    );
 
     Widget card(String titleText, WidgetBuilder chart, Key key) =>
         DashChartCard(
@@ -198,11 +209,7 @@ class FinRevenueTab extends ConsumerWidget {
         );
 
     final revenueCard = card(
-      title(
-        'analytics.revenueByHour',
-        'analytics.revenueByWeekday',
-        'analytics.revenueOverTime',
-      ),
+      salesTitle,
       (context) => FinChart(
         key: const ValueKey('fin-revenue-chart'),
         labels: labels,
@@ -218,9 +225,9 @@ class FinRevenueTab extends ConsumerWidget {
     );
     final ordersCard = card(
       title(
-        'analytics.ordersByHour',
-        'analytics.ordersByWeekday',
-        'analytics.ordersOverTime',
+        ('ordersByHour', 'Orders by hour'),
+        ('ordersByWeekday', 'Orders by day of the week'),
+        ('ordersOverTime', 'Orders over time'),
       ),
       (context) => FinChart(
         key: const ValueKey('fin-orders-chart'),
@@ -238,16 +245,16 @@ class FinRevenueTab extends ConsumerWidget {
         tooltip: isPeak
             ? (i) => peakTip(i, revenue: false)
             : (i) => [
-                finTip(t('dashboard.orders'), f.fmtNumber(points[i].orders)),
+                finTip(t.nOrders, f.fmtNumber(points[i].orders)),
               ],
       ),
       const ValueKey('fin-orders-card'),
     );
     final discountsCard = card(
       title(
-        'analytics.discountsByHour',
-        'analytics.discountsByWeekday',
-        'analytics.discountsOverTime',
+        ('discountsByHour', 'Discounts by hour'),
+        ('discountsByWeekday', 'Discounts by day of the week'),
+        ('discountsOverTime', 'Discounts over time'),
       ),
       (context) => FinChart(
         key: const ValueKey('fin-discounts-chart'),
@@ -261,7 +268,7 @@ class FinRevenueTab extends ConsumerWidget {
         formatY: money,
         tooltip: (i) => [
           finTip(
-            t('nav.discounts'),
+            discounts,
             f.fmtMoney(isPeak ? peaks[i].discount : points[i].discount),
           ),
         ],
@@ -269,50 +276,101 @@ class FinRevenueTab extends ConsumerWidget {
       const ValueKey('fin-discounts-card'),
     );
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: Space.lg,
+    // One line a bucket, whichever read answered.
+    final lines = <OverTimeLine>[
+      for (final (i, p) in peaks.indexed)
+        (
+          label: labels[i],
+          sales: p.revenue,
+          orders: p.orders,
+          discounts: p.discount,
+          items: p.lineItems,
+        ),
+      for (final (i, p) in points.indexed)
+        (
+          label: labels[i],
+          sales: p.revenue,
+          orders: p.orders,
+          discounts: p.discount,
+          items: p.lineItems,
+        ),
+    ];
+    final cols = <ReportColumn<OverTimeLine>>[
+      ReportColumn(
+        'period',
+        t('analytics.granularity.$gran'),
+        (r) => r.label,
+      ),
+      ReportColumn(
+        'sales',
+        t.nSales,
+        (r) => r.sales,
+        type: ExcelColumnType.money,
+        total: true,
+      ),
+      ReportColumn(
+        'orders',
+        t.nOrders,
+        (r) => r.orders,
+        type: ExcelColumnType.integer,
+        total: true,
+      ),
+      ReportColumn(
+        'discounts',
+        discounts,
+        (r) => r.discounts,
+        type: ExcelColumnType.money,
+        total: true,
+      ),
+      ReportColumn(
+        'items',
+        t.nItemsSold,
+        (r) => r.items,
+        type: ExcelColumnType.integer,
+        total: true,
+      ),
+    ];
+
+    return ReportStack(
       children: [
+        ReportExport(
+          title: salesTitle,
+          sheets: (_) => [sheetOf(salesTitle, cols, lines)],
+          rowCount: lines.length,
+          enabled: lines.isNotEmpty && !q.failed,
+        ),
         Align(
           alignment: AlignmentDirectional.centerStart,
           child: SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: DashSegmentedControl<String>(
-              key: const ValueKey('fin-granularity'),
+              key: const ValueKey('sales-granularity'),
+              semanticLabel: t.reportTab('revenue', 'Over time'),
               value: gran,
               onChanged: onGran,
-              onIntent: (g) => finWarmRevenue(ref, g),
+              onIntent: (g) => warmSalesOverTime(ref, g),
               options: [
-                for (final g in finGranularities)
+                for (final g in salesGranularities)
                   DashOption(value: g, label: t('analytics.granularity.$g')),
               ],
             ),
           ),
         ),
         revenueCard,
-        // `lg:grid-cols-2` is a viewport query, staggered in (0.06 s).
-        if (MediaQuery.sizeOf(context).width >= DashBreakpoints.lg)
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: Space.lg,
-            children: [
-              Expanded(child: FinReveal(child: ordersCard)),
-              Expanded(child: FinReveal(order: 1, child: discountsCard)),
-            ],
-          )
-        else
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: Space.lg,
-            children: [
-              FinReveal(child: ordersCard),
-              FinReveal(order: 1, child: discountsCard),
-            ],
-          ),
+        ChartGrid(children: [ordersCard, discountsCard]),
       ],
     );
   }
 }
+
+/// One bucket's line in the file.
+typedef OverTimeLine = ({
+  String label,
+  int sales,
+  int orders,
+  int discounts,
+  int items,
+});
 
 /// `WEEKDAYS[day_of_week]` (0 = Sunday).
 const List<String> _weekdays = [
@@ -324,166 +382,3 @@ const List<String> _weekdays = [
   'staff.fri',
   'staff.sat',
 ];
-
-class FinChannelTab extends ConsumerWidget {
-  const FinChannelTab({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final t = ref.watch(tProvider);
-    final f = ref.watch(formatProvider);
-    final c = context.madarColors;
-    final key = ref.watch(currentScopeProvider).finSales;
-    final q = ref.watch(finChannelsProvider(key));
-    final rows = q.value ?? const <ChannelBreakdownRow>[];
-    void retry() => ref.invalidate(finChannelsProvider(key));
-    final error = q.failed ? errorMessage(q.error, t) : null;
-    final empty = DashEmptyState(framed: false, title: t('analytics.noData'));
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: Space.lg,
-      children: [
-        DashChartCard(
-          key: const ValueKey('fin-channel-chart-card'),
-          title: t('analytics.revenueByChannel'),
-          child: FinChartBody(
-            loading: q.awaitingFirst,
-            error: q.failed,
-            retrying: q.isLoading,
-            empty: rows.isEmpty,
-            emptyTitle: t('analytics.noData'),
-            retryLabel: t('common.retry'),
-            onRetry: retry,
-            chart: (context) => FinChart(
-              key: const ValueKey('fin-channel-chart'),
-              labels: [for (final r in rows) channelLabel(t, r.channel)],
-              values: [for (final r in rows) r.revenue.toDouble()],
-              every: 1,
-              maxBar: 72,
-              formatY: (v) => f.fmtMoneyCompact(v),
-              tooltip: (i) => [
-                finTip(t('dashboard.revenue'), f.fmtMoney(rows[i].revenue)),
-              ],
-            ),
-          ),
-        ),
-        DashChartCard(
-          key: const ValueKey('fin-channel-table-card'),
-          title: t('analytics.channelDetails'),
-          child: DashDataTable<ChannelBreakdownRow>(
-            key: const ValueKey('fin-channel-table'),
-            framed: false,
-            hideViewOptions: true,
-            rows: rows,
-            rowKey: (r) => r.channel,
-            loading: q.awaitingFirst,
-            retrying: q.isLoading,
-            errorMessage: error,
-            onRetry: retry,
-            empty: empty,
-            columns: [
-              DashColumn(
-                id: 'channel',
-                label: t('orders.channel'),
-                phone: DashPhoneRole.title,
-                text: (r) => channelLabel(t, r.channel),
-                cell: (context, r) => Text(
-                  channelLabel(t, r.channel),
-                  style: DashType.bodyMedium.copyWith(color: c.textPrimary),
-                ),
-              ),
-              DashColumn(
-                id: 'orders',
-                label: t('dashboard.orders'),
-                numeric: true,
-                text: (r) => f.fmtNumber(r.orders),
-              ),
-              DashColumn(
-                id: 'revenue',
-                label: t('dashboard.revenue'),
-                numeric: true,
-                text: (r) => f.fmtMoney(r.revenue),
-                cell: (context, r) => Text(
-                  dashFigure(f.fmtMoney(r.revenue)),
-                  style: DashType.monoStrong.copyWith(color: c.textPrimary),
-                ),
-              ),
-              DashColumn(
-                id: 'aov',
-                label: t('analytics.aov'),
-                numeric: true,
-                text: (r) => f.fmtMoney(r.avgOrderValue),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-/// The web's `fadeInUp` inside `staggerContainer(0.06)`: fades [child] up
-/// 6 px over 160 ms, [order] × 60 ms after it mounts; nothing moves under
-/// reduced motion (kit candidate: overview's `HomeReveal` is the same).
-class FinReveal extends StatefulWidget {
-  const FinReveal({required this.child, this.order = 0, super.key});
-
-  final Widget child;
-  final int order;
-
-  @override
-  State<FinReveal> createState() => _FinRevealState();
-}
-
-class _FinRevealState extends State<FinReveal>
-    with SingleTickerProviderStateMixin {
-  static const double _rise = Space.xs + DashMetrics.hair;
-
-  late final Duration _delay = Duration(milliseconds: 60 * widget.order);
-  late final AnimationController _c = AnimationController(
-    vsync: this,
-    duration: DashMotion.fast + _delay,
-  );
-  late final Animation<double> _shown = CurvedAnimation(
-    parent: _c,
-    curve: Interval(
-      _delay.inMicroseconds / _c.duration!.inMicroseconds,
-      1,
-      curve: const Cubic(0.22, 1, 0.36, 1),
-    ),
-  );
-  bool _started = false;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_started) return;
-    _started = true;
-    if (DashMotion.reduced(context)) {
-      _c.value = 1;
-    } else {
-      _c.forward();
-    }
-  }
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => FadeTransition(
-    opacity: _shown,
-    child: AnimatedBuilder(
-      animation: _shown,
-      builder: (context, child) => Transform.translate(
-        offset: Offset(0, _rise * (1 - _shown.value)),
-        child: child,
-      ),
-      // Rises as a painted layer: the card (a chart, a table) is never
-      // repainted while it travels.
-      child: RepaintBoundary(child: widget.child),
-    ),
-  );
-}

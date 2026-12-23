@@ -1,0 +1,57 @@
+/// REP-FIN-068 branch supplier spend.
+final finBranchSpendProvider = FutureProvider.autoDispose
+    .family<List<SupplierSpendRow>, FinRange>((ref, k) {
+      ref.webCache();
+      ref.watch(
+        realtimeEpochProvider('/reports/branches/${k.id}/supplier-spend'),
+      );
+      return ref
+          .watch(apiProvider)
+          .reports
+          .branchSupplierSpend(
+            branchId: k.id,
+            from: _at(k.from),
+            to: _at(k.to),
+          );
+    });
+
+/// REP-FIN-068 org supplier spend.
+final finOrgSpendProvider = FutureProvider.autoDispose
+    .family<List<SupplierSpendRow>, FinRange>((ref, k) {
+      ref.webCache();
+      ref.watch(realtimeEpochProvider('/reports/orgs/${k.id}/supplier-spend'));
+      return ref
+          .watch(apiProvider)
+          .reports
+          .orgSupplierSpend(orgId: k.id, from: _at(k.from), to: _at(k.to));
+    });
+
+/// REP-FIN-069 branch material cost trend.
+final finBranchTrendProvider = FutureProvider.autoDispose
+    .family<List<MaterialCostTrendRow>, FinRange>((ref, k) {
+      ref.webCache();
+      ref.watch(
+        realtimeEpochProvider('/reports/branches/${k.id}/material-cost-trend'),
+      );
+      return ref
+          .watch(apiProvider)
+          .reports
+          .branchMaterialCostTrend(
+            branchId: k.id,
+            from: _at(k.from),
+            to: _at(k.to),
+          );
+    });
+
+/// REP-FIN-069 org material cost trend.
+final finOrgTrendProvider = FutureProvider.autoDispose
+    .family<List<MaterialCostTrendRow>, FinRange>((ref, k) {
+      ref.webCache();
+      ref.watch(
+        realtimeEpochProvider('/reports/orgs/${k.id}/material-cost-trend'),
+      );
+      return ref
+          .watch(apiProvider)
+          .reports
+          .orgMaterialCostTrend(orgId: k.id, from: _at(k.from), to: _at(k.to));
+    });

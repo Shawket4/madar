@@ -23,6 +23,7 @@ import 'package:dashboard_api/dashboard_api.dart'
         ApiException,
         ApiRequest,
         BranchSalesReport,
+        ChannelBreakdownRow,
         CombinedItemSalesRow,
         Dir,
         FloorTable,
@@ -31,11 +32,14 @@ import 'package:dashboard_api/dashboard_api.dart'
         MetricsQueryRequest,
         MetricsQueryResponse,
         OrgComparisonReport,
+        PeakDayPoint,
+        PeakHourPoint,
         Period,
         QuerySpec,
         Sort,
         TableHistory,
         TellerStats,
+        TimeseriesPoint,
         WaiterStatsReport,
         WidgetRequest;
 import 'package:dashboard_core/dashboard_core.dart';
@@ -58,6 +62,9 @@ typedef OpsTablesKey = ({
   String locale,
 });
 
+/// A trend's key: the range and its buckets (`daily`, `monthly`).
+typedef OpsSeriesKey = ({String id, String from, String to, String gran});
+
 /// A table history's key.
 typedef OpsHistoryKey = ({String id, String from, String to});
 
@@ -66,6 +73,10 @@ typedef OpsHistoryKey = ({String id, String from, String to});
 extension OpsKeys on Scope {
   /// The analytics reads: the branch or the all-branches sentinel.
   OpsRange get opsRange => (id: scopeBranchId, from: from, to: to);
+
+  /// Over time, by [gran].
+  OpsSeriesKey opsSeries(String gran) =>
+      (id: scopeBranchId, from: from, to: to, gran: gran);
 
   /// The Branches tab: the org in scope (only read with one).
   OpsRange get opsOrgRange => (id: orgId!, from: from, to: to);
@@ -314,6 +325,77 @@ final opsBranchesProvider = FutureProvider.autoDispose
           .reports
           .orgBranchComparison(
             orgId: k.id,
+            from: _instant(k.from),
+            to: _instant(k.to),
+          );
+    });
+
+// ── Over time, Channels ─────────────────────────────────────────────────
+
+/// `…/sales/timeseries?granularity=daily|monthly`.
+final salesSeriesProvider = FutureProvider.autoDispose
+    .family<List<TimeseriesPoint>, OpsSeriesKey>((ref, k) {
+      ref.webCache();
+      ref.watch(
+        realtimeEpochProvider('/reports/branches/${k.id}/sales/timeseries'),
+      );
+      return ref
+          .watch(apiProvider)
+          .reports
+          .branchSalesTimeseries(
+            branchId: k.id,
+            from: _instant(k.from),
+            to: _instant(k.to),
+            granularity: k.gran,
+          );
+    });
+
+/// `…/sales/peak-hours`.
+final peakHoursProvider = FutureProvider.autoDispose
+    .family<List<PeakHourPoint>, OpsRange>((ref, k) {
+      ref.webCache();
+      ref.watch(
+        realtimeEpochProvider('/reports/branches/${k.id}/sales/peak-hours'),
+      );
+      return ref
+          .watch(apiProvider)
+          .reports
+          .branchSalesPeakHours(
+            branchId: k.id,
+            from: _instant(k.from),
+            to: _instant(k.to),
+          );
+    });
+
+/// `…/sales/peak-days`.
+final peakDaysProvider = FutureProvider.autoDispose
+    .family<List<PeakDayPoint>, OpsRange>((ref, k) {
+      ref.webCache();
+      ref.watch(
+        realtimeEpochProvider('/reports/branches/${k.id}/sales/peak-days'),
+      );
+      return ref
+          .watch(apiProvider)
+          .reports
+          .branchSalesPeakDays(
+            branchId: k.id,
+            from: _instant(k.from),
+            to: _instant(k.to),
+          );
+    });
+
+/// `…/channel-breakdown`.
+final channelsProvider = FutureProvider.autoDispose
+    .family<List<ChannelBreakdownRow>, OpsRange>((ref, k) {
+      ref.webCache();
+      ref.watch(
+        realtimeEpochProvider('/reports/branches/${k.id}/channel-breakdown'),
+      );
+      return ref
+          .watch(apiProvider)
+          .reports
+          .branchChannelBreakdown(
+            branchId: k.id,
             from: _instant(k.from),
             to: _instant(k.to),
           );

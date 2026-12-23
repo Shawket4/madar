@@ -25,6 +25,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../shared/report_shared.dart';
 import '../frame/charts.dart';
+import '../frame/columns.dart';
+import '../frame/names.dart';
+import '../frame/report_page.dart';
 import 'sales_reads.dart';
 import '../frame/report_kit.dart';
 import '../frame/support.dart';
@@ -137,14 +140,14 @@ const Key opsTableNameKey = ValueKey('ops-table-name');
 /// The web's `sm:max-w-md` side sheet.
 const double opsTableSheetWidth = 448;
 
-class OpsTablesView extends ConsumerStatefulWidget {
-  const OpsTablesView({super.key});
+class SalesTablesTab extends ConsumerStatefulWidget {
+  const SalesTablesTab({super.key});
 
   @override
-  ConsumerState<OpsTablesView> createState() => _OpsTablesViewState();
+  ConsumerState<SalesTablesTab> createState() => _SalesTablesTabState();
 }
 
-class _OpsTablesViewState extends ConsumerState<OpsTablesView>
+class _SalesTablesTabState extends ConsumerState<SalesTablesTab>
     with DashRememberedState {
   String _section = _allSections;
 
@@ -152,7 +155,7 @@ class _OpsTablesViewState extends ConsumerState<OpsTablesView>
   // tables lack it shows All sections without forgetting it: a branch that
   // has it shows it again (REP-OPS-016).
   @override
-  String get memoryKey => 'reports.operations.tables';
+  String get memoryKey => 'reports.sales.tables';
 
   @override
   Map<String, Object?> get rememberedValues => {'section': _section};
@@ -273,7 +276,7 @@ class _OpsTablesViewState extends ConsumerState<OpsTablesView>
           ),
           DashLedgerItem(
             key: 'revenue',
-            label: t('tablesInsights.revenue'),
+            label: t.nSales,
             icon: 'coins',
             value: summary?.tableRevenue ?? 0,
             format: DashStatFormat.money,
@@ -353,10 +356,85 @@ class _OpsTablesViewState extends ConsumerState<OpsTablesView>
           color: opsChartColor(c, 0),
           formatAxis: f.fmtMoneyCompact,
           tooltip: (i) =>
-              '${t('tablesInsights.revenue')}: ${f.fmtMoney(top[i].tableRevenue)}',
+              '${t.nSales}: ${f.fmtMoney(top[i].tableRevenue)}',
         ),
       ),
     );
+    final cols = <ReportColumn<OpsTableRow>>[
+      ReportColumn(
+        'table',
+        t('tablesInsights.table'),
+        (r) => r.table,
+        title: true,
+        minWidth: 72,
+        cell: (context, r) => MadarClippedText(
+          r.table,
+          key: opsTableNameKey,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: DashType.bodyMedium.copyWith(color: c.textPrimary),
+        ),
+      ),
+      ReportColumn(
+        'section',
+        t('tablesInsights.section'),
+        (r) => r.section,
+        minWidth: 96,
+      ),
+      if (scope.branchId == null)
+        ReportColumn('branch', t.nBranch, (r) => r.branch, minWidth: 104),
+      ReportColumn(
+        'turns',
+        t('tablesInsights.turns'),
+        (r) => r.turns,
+        type: ExcelColumnType.integer,
+        total: true,
+      ),
+      ReportColumn(
+        'turns_per_day',
+        t('tablesInsights.turnsPerDay'),
+        (r) => r.turnsPerDay,
+        type: ExcelColumnType.number,
+        text: (r) => fmtNum(f, r.turnsPerDay, maxDp: 2),
+        minWidth: 96,
+      ),
+      ReportColumn(
+        'covers',
+        t('tablesInsights.covers'),
+        (r) => r.covers,
+        type: ExcelColumnType.integer,
+        total: true,
+      ),
+      ReportColumn(
+        'table_revenue',
+        t.nSales,
+        (r) => r.tableRevenue,
+        type: ExcelColumnType.money,
+        total: true,
+        strong: true,
+      ),
+      ReportColumn(
+        'revenue_per_cover',
+        t('tablesInsights.revenuePerCover'),
+        (r) => r.revenuePerCover,
+        type: ExcelColumnType.money,
+        minWidth: 152,
+      ),
+      ReportColumn(
+        'avg_dwell_minutes',
+        t('tablesInsights.avgDwell'),
+        (r) => r.avgDwellMinutes,
+        type: ExcelColumnType.number,
+        text: (r) => fmtDwell(r.avgDwellMinutes, t),
+        file: ReportFileCell(
+          header: t(
+            'tablesInsights.avgDwellMinutes',
+            defaultValue: 'Average stay (minutes)',
+          ),
+          value: (r) => r.avgDwellMinutes,
+        ),
+      ),
+    ];
     final table = DashDataTable<OpsTableRow>(
       key: const ValueKey('ops-tables-table'),
       framed: false,
@@ -370,100 +448,18 @@ class _OpsTablesViewState extends ConsumerState<OpsTablesView>
       onRowTap: _open,
       onRowIntent: _warm,
       rowSemanticLabel: (r) => r.table,
-      columns: [
-        DashColumn<OpsTableRow>(
-          id: 'table',
-          label: t('tablesInsights.table'),
-          phone: DashPhoneRole.title,
-          minWidth: 72,
-          text: (r) => r.table,
-          cell: (context, r) => MadarClippedText(
-            r.table,
-            key: opsTableNameKey,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: DashType.bodyMedium.copyWith(color: c.textPrimary),
-          ),
-        ),
-        DashColumn<OpsTableRow>(
-          id: 'section',
-          label: t('tablesInsights.section'),
-          hideable: false,
-          minWidth: 96,
-          text: (r) => r.section,
-        ),
-        if (scope.branchId == null)
-          DashColumn<OpsTableRow>(
-            id: 'branch',
-            label: t('tablesInsights.branch'),
-            hideable: false,
-            minWidth: 104,
-            text: (r) => r.branch,
-          ),
-        // Search matches the raw values each column reads (REP-ALL-015).
-        DashColumn<OpsTableRow>(
-          id: 'turns',
-          label: t('tablesInsights.turns'),
-          numeric: true,
-          hideable: false,
-          minWidth: 80,
-          text: (r) => '${r.turns}',
-          cell: (context, r) => Text(dashFigure(fmtNum(f, r.turns))),
-        ),
-        DashColumn<OpsTableRow>(
-          id: 'turns_per_day',
-          label: t('tablesInsights.turnsPerDay'),
-          numeric: true,
-          hideable: false,
-          minWidth: 96,
-          text: (r) => '${r.turnsPerDay}',
-          cell: (context, r) =>
-              Text(dashFigure(fmtNum(f, r.turnsPerDay, maxDp: 2))),
-        ),
-        DashColumn<OpsTableRow>(
-          id: 'covers',
-          label: t('tablesInsights.covers'),
-          numeric: true,
-          hideable: false,
-          minWidth: 80,
-          text: (r) => '${r.covers}',
-          cell: (context, r) => Text(dashFigure(fmtNum(f, r.covers))),
-        ),
-        DashColumn<OpsTableRow>(
-          id: 'table_revenue',
-          label: t('tablesInsights.revenue'),
-          numeric: true,
-          hideable: false,
-          minWidth: 144,
-          text: (r) => '${r.tableRevenue}',
-          cell: (context, r) => Text(
-            dashFigure(f.fmtMoney(r.tableRevenue)),
-            style: DashType.monoStrong.copyWith(color: c.textPrimary),
-          ),
-        ),
-        DashColumn<OpsTableRow>(
-          id: 'revenue_per_cover',
-          label: t('tablesInsights.revenuePerCover'),
-          numeric: true,
-          hideable: false,
-          minWidth: 152,
-          text: (r) => '${r.revenuePerCover}',
-          cell: (context, r) => Text(dashFigure(f.fmtMoney(r.revenuePerCover))),
-        ),
-        DashColumn<OpsTableRow>(
-          id: 'avg_dwell_minutes',
-          label: t('tablesInsights.avgDwell'),
-          numeric: true,
-          hideable: false,
-          minWidth: 112,
-          text: (r) => '${r.avgDwellMinutes}',
-          cell: (context, r) => Text(fmtDwell(r.avgDwellMinutes, t)),
-        ),
-      ],
+      columns: tableColumns(f, cols),
     );
+    final title = t.reportTab('tables', 'Tables');
 
     return ReportStack(
       children: [
+        ReportExport(
+          title: title,
+          sheets: (_) => [sheetOf(title, cols, rows)],
+          rowCount: rows.length,
+          enabled: rows.isNotEmpty && !failed,
+        ),
         kpis,
         ChartGrid(children: [busiest, byTable]),
         TableCard(
