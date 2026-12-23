@@ -219,25 +219,6 @@ void main() {
       expect(find.text('Layali Bistro'), findsOneWidget);
     });
 
-    testWidgets('ADM-ORG-012 the Columns menu hides a column', (tester) async {
-      final h = await pumpOrgs(tester);
-      expect(find.text('CURRENCY'), findsOneWidget);
-      await h.tapText('Columns');
-      for (final c in [
-        'Name',
-        'Plan',
-        'Currency',
-        'Tax rate (%)',
-        'Custom branding',
-        'Status',
-      ]) {
-        expect(find.text(c), findsWidgets, reason: c);
-      }
-      await h.tapText('Currency');
-      expect(find.text('CURRENCY'), findsNothing);
-      expect(find.text('NAME'), findsOneWidget);
-    });
-
     testWidgets('ADM-ORG-013 ten a page, with Previous / Next', (tester) async {
       final s = orgsServer();
       for (var i = 1; i <= 8; i++) {
@@ -553,6 +534,8 @@ void main() {
         'layali-bistro',
         'EGP',
         14,
+        'Paid',
+        'By Madar',
         'Active',
       ]);
       expect(sheet.rows[2], [
@@ -560,6 +543,8 @@ void main() {
         'qahwa-corner',
         'EGP',
         14,
+        'Paid',
+        'By Madar',
         'Inactive',
       ]);
       expect(

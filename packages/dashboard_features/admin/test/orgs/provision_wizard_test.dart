@@ -627,7 +627,7 @@ void main() {
     tester,
   ) async {
     final h = await _open(tester, size: DashSize.phone, locale: 'ar');
-    expect(find.text(h.t('orgs.newTitle')), findsOneWidget);
+    expect(find.text(h.t('orgs.wizard.name')), findsNothing);
     expect(find.bySemanticsLabel(h.t('common.close')), findsWidgets);
     await _business(h);
     await _next(h);

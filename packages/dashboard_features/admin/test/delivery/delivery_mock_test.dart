@@ -4,7 +4,6 @@
 import 'dart:convert';
 
 import 'package:dashboard_api/dashboard_api.dart';
-import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_admin/src/delivery/delivery_data.dart';
 import 'package:dashboard_admin/src/mock/delivery_mock.dart';

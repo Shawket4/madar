@@ -149,15 +149,19 @@ void main() {
     testWidgets('someone above the reader is shown, not editable', (
       tester,
     ) async {
-      await pumpAdmin(tester, person(SeedIds.owner), persona: Persona.manager);
-      if (byKey('person-name').evaluate().isEmpty) {
-        expect(find.textContaining("isn't yours to see"), findsOne);
-      } else {
-        expect(
-          tester.widget<DashTextField>(byKey('person-name')).enabled,
-          isFalse,
-        );
-      }
+      final b = AdminBackend(persona: Persona.manager);
+      // Another manager of theirs: a manager changes the till roles only.
+      b.user('mariam')['role'] = 'branch_manager';
+      await pumpAdmin(
+        tester,
+        person(_mariam),
+        persona: Persona.manager,
+        backend: b,
+      );
+      expect(
+        tester.widget<DashTextField>(byKey('person-name')).enabled,
+        isFalse,
+      );
     });
   });
 

@@ -10,8 +10,8 @@ const _place = '26 July St, Zamalek, Cairo';
 const _name = '7 Seas Cold Brew 500';
 const _arabic = '26 يوليو، الزمالك';
 
-/// Where on screen the letter at [i] of [text] is.
-double _x(WidgetTester tester, String text, int i, {Finder? within}) {
+/// Where on screen the letters of [text] are (a cut one has none).
+List<double> _letters(WidgetTester tester, String text, Finder? within) {
   final found = find.descendant(
     of: within == null
         ? find.text(text)
@@ -20,19 +20,22 @@ double _x(WidgetTester tester, String text, int i, {Finder? within}) {
     matchRoot: true,
   );
   final line = tester.renderObject<RenderParagraph>(found.first);
-  final box = line
-      .getBoxesForSelection(TextSelection(baseOffset: i, extentOffset: i + 1))
-      .single;
-  return line.localToGlobal(box.toRect().center).dx;
+  return [
+    for (var i = 0; i < text.length; i++)
+      for (final box in line.getBoxesForSelection(
+        TextSelection(baseOffset: i, extentOffset: i + 1),
+      ))
+        line.localToGlobal(box.toRect().center).dx,
+  ];
 }
 
 void _reads(WidgetTester tester, String text, {Finder? within}) {
-  final first = _x(tester, text, 0, within: within);
-  final last = _x(tester, text, text.length - 1, within: within);
+  final x = _letters(tester, text, within);
+  expect(x.length, greaterThan(5), reason: text);
   expect(
-    text == _arabic ? first > last : first < last,
+    text == _arabic ? x.first > x.last : x.first < x.last,
     isTrue,
-    reason: '"$text" starts at $first and ends at $last',
+    reason: '"$text" starts at ${x.first} and ends at ${x.last}',
   );
 }
 
@@ -168,5 +171,37 @@ void main() {
     await tester.pumpAndSettle();
     _reads(tester, _name);
     _reads(tester, _place);
+  });
+
+  testWidgets('a line of several runs the page\'s way, each part in its own', (
+    tester,
+  ) async {
+    await show(tester, const DashDataText('7 Seas Bar · كاشير · Zamalek'));
+    final shown = tester.widget<Text>(find.textContaining('كاشير')).data!;
+    final line = tester.renderObject<RenderParagraph>(
+      find.descendant(of: find.text(shown), matching: find.byType(RichText)),
+    );
+    // By place in the text itself: the marks that hold a part together may
+    // have a box of their own.
+    double at(String s) {
+      final i = shown.indexOf(s);
+      return line
+          .getBoxesForSelection(
+            TextSelection(baseOffset: i, extentOffset: i + 1),
+          )
+          .single
+          .toRect()
+          .center
+          .dx;
+    }
+
+    expect(
+      at('7'),
+      lessThan(at('Bar')),
+      reason: 'the first part keeps its order',
+    );
+    expect(at('7'), greaterThan(at('كاشير')), reason: 'and comes first');
+    expect(at('كاشير'), greaterThan(at('Zamalek')));
+    expect(find.bySemanticsLabel('7 Seas Bar · كاشير · Zamalek'), findsOne);
   });
 }

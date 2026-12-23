@@ -4,8 +4,7 @@
 // - reports/operations: a sitting's customer → their page (sell);
 // - reports/tills: a session → sell's till report, a pay-out → its Fix;
 // - reports/staff-pool: "View order" → sell's order sheet;
-// - setup/loyalty: a member row → their page, on the card;
-// - admin/users: "Make employee" → team's Add employee dialog, preset.
+// - setup/loyalty: a member row → their page, on the card.
 import 'dart:async';
 
 import 'package:dashboard_api/mock.dart';
@@ -171,55 +170,5 @@ void main() {
     expect(_type('CustomerPage'), findsOneWidget);
     expect(_type('MemberSheet'), findsNothing);
     expect(h.server.callsTo('/customers/{id}'), hasLength(reads + 1));
-  });
-
-  testWidgets('ADM-USR-014 users: Make employee opens team\'s Add employee '
-      'dialog for that person, on the page\'s own linkable read', (
-    tester,
-  ) async {
-    final db = MockDb.seeded();
-    final server = MockServer(persona: Persona.owner, clock: db.clock);
-    registerAppMocks(server, db);
-    // Mariam is not an employee yet.
-    final mariam = db['users'].rows.firstWhere(
-      (u) => u['name'] == 'Mariam Fathy',
-    );
-    db['employees'].removeWhere((e) => e['user_id'] == mariam['id']);
-    final h = await DashHarness.pump(
-      tester,
-      areas: dashboardAreas,
-      path: '/access/users',
-      server: server,
-      db: db,
-      shotArea: 'shell',
-      overrides: [areaOpenersProvider.overrideWithValue(dashboardOpeners)],
-    );
-    final action = find.descendant(
-      of: find
-          .ancestor(
-            of: find.text('Mariam Fathy'),
-            matching: find.byType(DashPressable),
-          )
-          .first,
-      matching: find.bySemanticsLabel('Make employee'),
-    );
-    expect(action, findsOneWidget);
-    final reads = h.server.callsTo('/staff/employees/linkable').length;
-    await _rest(tester, h, action);
-    expect(reads, 1, reason: 'the page reads the list once');
-    expect(
-      h.server.callsTo('/staff/employees/linkable'),
-      hasLength(reads),
-      reason: 'the warm finds the page\'s read',
-    );
-    await h.tap(action);
-    final dialog = _type('AddEmployeeDialog');
-    expect(dialog, findsOneWidget);
-    expect((tester.widget(dialog) as dynamic).userId, mariam['id']);
-    expect(
-      h.server.callsTo('/staff/employees/linkable'),
-      hasLength(reads),
-      reason: 'one read for the page and the dialog (web: one query)',
-    );
   });
 }

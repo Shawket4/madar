@@ -52,7 +52,11 @@ void main() {
     expect(sent['kind'], 'branch');
     expect(sent, isNot(contains('timezone')));
     final id = b.branch('Garden City')['id'];
-    expect(h.location.toString(), '/branches/$id');
+    expect(
+      h.location.path,
+      '/branches/$id',
+      reason: '${b.branch('Garden City')}',
+    );
     expect(find.text('Garden City'), findsWidgets);
   });
 

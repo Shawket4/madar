@@ -35,12 +35,9 @@ void main() {
   group('header and list', () {
     testWidgets('ADM-ROL-002 title, subtitle and "New role" with '
         'roles.manage', (tester) async {
-      await pumpRoles(tester);
+      final h = await pumpRoles(tester);
       expect(onPage('Roles'), findsWidgets);
-      expect(
-        onPage("What each role may do. Change one person's access from Users."),
-        findsOneWidget,
-      );
+      expect(onPage(h.t('access.rolesSubtitle')), findsOneWidget);
       expect(find.byKey(const ValueKey('roles-new')), findsOneWidget);
     });
 
@@ -380,7 +377,7 @@ void main() {
       );
       final lists = h.server.callsTo(rolesRoute).length;
       await h.tapKey(const ValueKey('role-delete'));
-      expect(inConfirm('Delete this role?'), findsOneWidget);
+      expect(inConfirm('Delete Senior cashier?'), findsOneWidget);
       expect(
         inConfirm('Nobody holds it. This cannot be undone.'),
         findsOneWidget,

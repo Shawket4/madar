@@ -66,7 +66,8 @@ class _QueryOverlayState extends State<QueryOverlay> {
       if (_navigator case final navigator?) {
         _navigator = null;
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (navigator.mounted) navigator.maybePop();
+          // Saving or not: what it was about is no longer on screen.
+          if (navigator.mounted) navigator.popUntil((r) => r.isFirst);
         });
       }
     }
