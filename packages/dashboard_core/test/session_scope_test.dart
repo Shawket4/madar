@@ -618,6 +618,15 @@ void main() {
       // id is the server's "no selection" (`header_branch_id` drops it).
       final r = Rig(as: Persona.manager);
       addTearDown(r.dispose);
+      // Two branches are theirs (the seed gives one).
+      r.server.on(
+        'GET',
+        '/branches',
+        (req) => MockResponse.ok([
+          r.db['branches'].get(SeedIds.maadi),
+          r.db['branches'].get(SeedIds.zamalek),
+        ]),
+      );
       await r.ready();
       expect(r.c.read(currentSessionProvider)!.user.branchId, isNotNull);
       expect(r.c.read(scopeProvider).branchId, isNull);
@@ -649,10 +658,18 @@ void main() {
           await r.c.read(selectedOrgProvider.notifier).select(SeedIds.sabahOrg);
           await settle();
         }
-        expect(r.c.read(scopeProvider).branchId, isNull);
-        expect(r.gw.branchId, anyOf(isNull, allBranchesId));
+        // Whoever works at one branch and isn't the owner is on it.
+        final only = r.c.read(onlyBranchProvider);
+        final one = p.branchIds?.length == 1 && p.can(Cap.branchesRead);
+        expect(only, one ? p.homeBranchId : isNull);
+        expect(r.c.read(scopeProvider).branchId, only);
+        expect(r.gw.branchId, only ?? anyOf(isNull, allBranchesId));
         for (final call in r.gw.scopeCalls) {
-          expect(call.branchId, anyOf(isNull, allBranchesId), reason: '$call');
+          expect(
+            call.branchId,
+            anyOf(isNull, allBranchesId, only),
+            reason: '$call',
+          );
         }
       });
     }
