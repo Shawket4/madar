@@ -207,7 +207,7 @@ class _OrgsPageState extends ConsumerState<OrgsPage> with DashRememberedState {
       id: 'branding',
       label: t('orgs.customBranding'),
       searchable: false,
-      minWidth: 130,
+      minWidth: 156,
       cell: (context, o) => o.customBranding
           ? DashStatusPill(label: t('common.on'), tone: DashTone.info)
           : Text(

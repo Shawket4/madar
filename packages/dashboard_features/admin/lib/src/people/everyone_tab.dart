@@ -311,7 +311,7 @@ class _EveryoneTabState extends ConsumerState<EveryoneTab> {
           id: 'salary',
           label: t('staff.baseSalary'),
           numeric: true,
-          minWidth: 168,
+          minWidth: 200,
           sortValue: (p) => p.employee?.baseSalaryPiastres ?? -1,
           cell: (context, p) {
             final e = p.employee;
