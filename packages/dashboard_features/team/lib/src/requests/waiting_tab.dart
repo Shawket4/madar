@@ -250,16 +250,16 @@ class _WaitingTabState extends ConsumerState<WaitingTab>
       );
       return;
     }
-    final ok = await showDashConfirm(
+    final ok = await dashConfirm(
       context,
       title: title,
       // A rejected request leaves the day as if nothing was filed; anything
       // else just isn't paid.
-      description: requests
+      text: requests
           ? t('staff.rejectRequestHint')
           : t('dawam.rejectHint'),
-      confirmLabel: t('common.reject'),
-      destructive: true,
+      verb: t('common.reject'),
+      danger: true,
     );
     if (ok && mounted) await _run(i.key, () => _rejectCall(i, null));
   }
@@ -271,13 +271,13 @@ class _WaitingTabState extends ConsumerState<WaitingTab>
     final t = ref.read(tProvider);
     final f = ref.read(formatProvider);
     final n = picked.length;
-    final ok = await showDashConfirm(
+    final ok = await dashConfirm(
       context,
       title: t('dawamOps.bulkTitle', count: n),
-      description:
+      text:
           '${picked.map((i) => '${i.who} · ${i.kind}').join(t('common.listSeparator'))}. '
           '${t('dawamOps.bulkHint')}',
-      confirmLabel: t('dawamOps.approveCount', count: n),
+      verb: t('dawamOps.approveCount', count: n),
     );
     if (!ok || !mounted) return;
     setState(() => _busy = 'bulk');

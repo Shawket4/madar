@@ -23,10 +23,10 @@ import 'now_data.dart';
 const EmployeesQuery teamEveryone = (status: null, departmentId: null);
 
 Future<void> showFlagDialog(BuildContext context, AttendanceFlag flag) =>
-    showDashDialog<void>(context, builder: (_) => FlagDialog(flag: flag));
+    DashDialog.show<void>(context, builder: (_) => FlagDialog(flag: flag));
 
 Future<void> showPunchDialog(BuildContext context, PresenceRow person) =>
-    showDashDialog<void>(context, builder: (_) => PunchDialog(person: person));
+    DashDialog.show<void>(context, builder: (_) => PunchDialog(person: person));
 
 /// `JS String(n)` of a pound figure: "48.08", "50", "0".
 String _pounds(int piastres) {
@@ -199,31 +199,28 @@ class _FlagDialogState extends ConsumerState<FlagDialog> {
           Text(t('dawam.deductNeedsRight'), style: note),
       ],
     ];
-    final actions = mine
-        ? const <Widget>[]
-        : [
-            if (kind == 'new_phone' && canRevoke)
-              DashButton(
-                label: t('dawam.revokePhone'),
-                variant: DashButtonVariant.destructive,
-                onPressed: _busy ? null : () => _send('revoke'),
-              ),
-            DashButton(
-              label: t('dawam.ignore'),
-              variant: DashButtonVariant.ghost,
-              onPressed: _busy ? null : () => _send('ignore'),
-            ),
-          ];
-    return DashSurface(
+    final revoke = !mine && kind == 'new_phone' && canRevoke;
+    final ignore = mine
+        ? null
+        : DashButton(
+            label: t('dawam.ignore'),
+            variant: DashButtonVariant.outline,
+            onPressed: _busy ? null : () => _send('ignore'),
+          );
+    return DashDialog(
       title: '${flag.employeeName} · ${t(flagMeta(kind).key)}',
       description: t(flagHintKey(kind), args: {'m': flag.minutesAway}),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        spacing: Space.md,
-        children: body,
-      ),
-      actions: actions,
+      actions: revoke
+          ? DashDialogActions(
+              label: t('dawam.revokePhone'),
+              cancelLabel: t('common.close'),
+              destructive: true,
+              busy: _busy,
+              second: ignore,
+              onSave: () => _send('revoke'),
+            )
+          : DashDialogActions.close(second: ignore),
+      children: body,
     );
   }
 }
@@ -289,55 +286,50 @@ class _PunchDialogState extends ConsumerState<PunchDialog> {
       t('dawam.reasonNoSignal'),
       t('dawam.reasonForgotPhone'),
     ];
-    return DashSurface(
+    return DashDialog(
       title: out
           ? t('dawam.punchOutFor', args: {'name': p.employeeName})
           : t('dawam.punchInFor', args: {'name': p.employeeName}),
       description: t('dawam.punchHint'),
-      body: Form(
-        key: _form,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          spacing: Space.sm,
-          children: [
-            DashTextField(
-              label: t('staff.reason'),
-              placeholder: t('dawam.punchReasonPlaceholder'),
-              value: _reason,
-              autofocus: true,
-              onChanged: (v) => setState(() => _reason = v),
-              onSubmitted: (_) => _save(),
-              description: empty ? t('dawam.punchReasonNeeded') : null,
-              validator: (v) =>
-                  v.trim().isEmpty ? t('staff.reasonRequired') : null,
-            ),
-            Wrap(
-              spacing: Space.xs + DashMetrics.hair,
-              runSpacing: Space.xs + DashMetrics.hair,
-              children: [
-                for (final r in chips)
-                  DashButton(
-                    label: r,
-                    size: DashButtonSize.compact,
-                    variant: DashButtonVariant.outline,
-                    onPressed: () => setState(() => _reason = r),
-                  ),
-              ],
-            ),
-          ],
-        ),
+      actions: DashDialogActions(
+        label: out ? t('dawam.punchOut') : t('dawam.punchIn'),
+        busy: _busy,
+        onSave: empty ? null : _save,
       ),
-      actions: [
-        DashButton(
-          label: t('common.cancel'),
-          variant: DashButtonVariant.ghost,
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        DashButton(
-          label: out ? t('dawam.punchOut') : t('dawam.punchIn'),
-          loading: _busy,
-          onPressed: _busy || empty ? null : _save,
+      children: [
+        Form(
+          key: _form,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            spacing: Space.sm,
+            children: [
+              DashTextField(
+                label: t('staff.reason'),
+                placeholder: t('dawam.punchReasonPlaceholder'),
+                value: _reason,
+                autofocus: true,
+                onChanged: (v) => setState(() => _reason = v),
+                onSubmitted: (_) => _save(),
+                description: empty ? t('dawam.punchReasonNeeded') : null,
+                validator: (v) =>
+                    v.trim().isEmpty ? t('staff.reasonRequired') : null,
+              ),
+              Wrap(
+                spacing: Space.xs + DashMetrics.hair,
+                runSpacing: Space.xs + DashMetrics.hair,
+                children: [
+                  for (final r in chips)
+                    DashButton(
+                      label: r,
+                      size: DashButtonSize.compact,
+                      variant: DashButtonVariant.outline,
+                      onPressed: () => setState(() => _reason = r),
+                    ),
+                ],
+              ),
+            ],
+          ),
         ),
       ],
     );

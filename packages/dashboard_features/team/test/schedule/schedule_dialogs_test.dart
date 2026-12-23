@@ -7,10 +7,10 @@ import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_team/src/schedule/coverage_card.dart';
 import 'package:dashboard_team/src/schedule/fairness_card.dart';
-import 'package:dashboard_team/src/shared/refresh_button.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../menu_support.dart';
 import 'schedule_support.dart';
 
 /// Opens [name]'s day [day] (0 = Saturday) of this week.
@@ -602,14 +602,13 @@ void main() {
           'staff': staff,
           'department_id': null,
         }, timestamps: false);
-    final refresh = inPage(find.byType(DawamRefreshButton));
     expect(cellAt(tester, 6, 9).value, '');
     need(6, '09:00:00', '10:00:00', 2);
-    await h.tap(refresh);
+    await pageRefresh(h);
     expect(cellAt(tester, 6, 9).value, '2');
     await h.enterText(find.byKey(const ValueKey('coverage-0-9')), '3');
     need(1, '09:00:00', '10:00:00', 4);
-    await h.tap(refresh);
+    await pageRefresh(h);
     expect(cellAt(tester, 1, 9).value, '');
     expect(cellAt(tester, 0, 9).value, '3');
   });

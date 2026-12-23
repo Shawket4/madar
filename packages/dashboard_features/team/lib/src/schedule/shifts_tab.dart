@@ -59,13 +59,13 @@ class _ShiftsTabState extends ConsumerState<ShiftsTab>
 
   Future<void> _remove(WorkShift shift) async {
     final t = ref.read(tProvider);
-    final ok = await showDashConfirm(
+    final ok = await dashConfirm(
       context,
       title: t('staff.deleteShiftTitle', args: {'name': shift.name}),
-      description: t('staff.deleteShiftHint'),
-      confirmLabel: t('common.delete'),
+      text: t('staff.deleteShiftHint'),
+      verb: t('common.delete'),
       cancelLabel: t('common.cancel'),
-      destructive: true,
+      danger: true,
     );
     if (!ok || !mounted) return;
     final api = ref.read(apiProvider);

@@ -576,7 +576,7 @@ void main() {
         'amount_piastres': 240000,
         'installments': 4,
       });
-      h.container.invalidate(payrollAdvancesProvider);
+      h.container.invalidate(payrollAdvancesProvider(null));
       await h.settle();
       expect(amount(), 240000);
       expect(installments(), 4);
@@ -585,7 +585,7 @@ void main() {
         'amount_piastres': 300000,
         'installments': 2,
       });
-      h.container.invalidate(payrollAdvancesProvider);
+      h.container.invalidate(payrollAdvancesProvider(null));
       await h.settle();
       expect(amount(), 240000);
       await press(h, 'Approve');
@@ -907,7 +907,7 @@ void main() {
       sub.close();
     }
 
-    await check(advancesT, payrollAdvancesProvider);
+    await check(advancesT, payrollAdvancesProvider(null));
     final slips = payrollOlderSlipsProvider((id: septemberId(), draft: false));
     await check(payslipsT, slips);
   });

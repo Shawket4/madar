@@ -11,7 +11,7 @@ import 'package:dashboard_team/src/area_seed.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-const String approvalsPath = '/staff/approvals';
+const String approvalsPath = '/staff/requests?tab=waiting';
 const String requestsT = '/staff/requests';
 const String employeesT = '/staff/employees';
 const String advancesT = '/staff/payroll/advances';
@@ -324,7 +324,7 @@ MockRow requestRow({
 
 // ── Finders ────────────────────────────────────────────────────────────────
 
-final Finder page = find.byType(ApprovalsQueue);
+final Finder page = find.byType(WaitingTab);
 
 Finder inPage(Finder f) => find.descendant(of: page, matching: f);
 

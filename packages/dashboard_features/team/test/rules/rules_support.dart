@@ -7,7 +7,7 @@ import 'package:dashboard_team/src/rules/rules_pane.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-const String rulesPath = '/staff/rules';
+const String rulesPath = '/settings/attendance';
 const String settingsT = '/staff/attendance/settings';
 const String branchesT = '/staff/attendance/settings/branches';
 const String deleteT = '/staff/attendance/settings/branches/{branch_id}';
@@ -64,7 +64,7 @@ void neverSaved(MockDb db) {
   }
 }
 
-final Finder page = find.byType(AttendanceRulesPage);
+final Finder page = find.byType(StaffRulesPane);
 Finder inPage(Finder f) => find.descendant(of: page, matching: f);
 Finder pageText(String s) => inPage(find.text(s));
 

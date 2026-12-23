@@ -68,7 +68,7 @@ const int _maxNote = 500;
 Future<void> showApproveWithPayDialog(
   BuildContext context,
   StaffRequest request,
-) => showDashDialog<void>(
+) => DashDialog.show<void>(
   context,
   width: RequestsMetrics.dialog,
   builder: (_) => ApproveWithPayDialog(request: request),
@@ -148,98 +148,95 @@ class _ApproveWithPayDialogState extends ConsumerState<ApproveWithPayDialog> {
     final paid = _touched ? _paid! : (r.paidDefault ?? true);
     final worked = r.workedDates ?? const <String>[];
     final sep = t('common.listSeparator');
-    return DashSurface(
+    return DashDialog(
       title: t('staff.approveRequest'),
       description: '${r.employeeName} · ${describeWindow(r, t, f)}',
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: Space.lg,
-        children: [
-          Container(
-            padding: const EdgeInsets.all(Space.md),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(Radii.sm),
-              border: Border.all(color: c.hairline),
-            ),
-            child: Row(
-              spacing: Space.md,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: DashMetrics.hair,
-                    children: [
-                      Text(
-                        leave
-                            ? t('staff.paidLeaveSwitch')
-                            : t('staff.paidTime'),
-                        style: DashType.bodyMedium.copyWith(
-                          color: c.textPrimary,
-                        ),
-                      ),
-                      Text(
-                        leave
-                            ? t('staff.paidLeaveHint')
-                            : t('staff.paidTimeHint'),
-                        style: DashType.small.copyWith(color: c.textSecondary),
-                      ),
-                      // Leave over a worked day turns it into leave (M16).
-                      if (leave && worked.isNotEmpty)
+      actions: DashDialogActions(
+        label: t('common.approve'),
+        busy: _busy,
+        onSave: () => _approve(r),
+      ),
+      children: [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: Space.lg,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(Space.md),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(Radii.sm),
+                border: Border.all(color: c.hairline),
+              ),
+              child: Row(
+                spacing: Space.md,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: DashMetrics.hair,
+                      children: [
                         Text(
-                          t(
-                            'staff.leaveOverPunches',
-                            args: {
-                              'name': r.employeeName,
-                              'dates': worked.map(f.fmtDate).join(sep),
-                            },
-                          ),
-                          style: DashType.smallMedium.copyWith(
-                            color: DashTone.warning.foreground(c),
+                          leave
+                              ? t('staff.paidLeaveSwitch')
+                              : t('staff.paidTime'),
+                          style: DashType.bodyMedium.copyWith(
+                            color: c.textPrimary,
                           ),
                         ),
-                      if (!leave && r.paidDefault != null)
                         Text(
-                          r.paidDefault!
-                              ? t('staff.ruleSaysPaid')
-                              : t('staff.ruleSaysUnpaid'),
+                          leave
+                              ? t('staff.paidLeaveHint')
+                              : t('staff.paidTimeHint'),
                           style: DashType.small.copyWith(
                             color: c.textSecondary,
                           ),
                         ),
-                    ],
+                        // Leave over a worked day turns it into leave (M16).
+                        if (leave && worked.isNotEmpty)
+                          Text(
+                            t(
+                              'staff.leaveOverPunches',
+                              args: {
+                                'name': r.employeeName,
+                                'dates': worked.map(f.fmtDate).join(sep),
+                              },
+                            ),
+                            style: DashType.smallMedium.copyWith(
+                              color: DashTone.warning.foreground(c),
+                            ),
+                          ),
+                        if (!leave && r.paidDefault != null)
+                          Text(
+                            r.paidDefault!
+                                ? t('staff.ruleSaysPaid')
+                                : t('staff.ruleSaysUnpaid'),
+                            style: DashType.small.copyWith(
+                              color: c.textSecondary,
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
-                ),
-                DashSwitch(
-                  value: paid,
-                  semanticLabel: leave
-                      ? t('staff.paidLeaveSwitch')
-                      : t('staff.paidTime'),
-                  onChanged: (v) => setState(() {
-                    _paid = v;
-                    _touched = true;
-                  }),
-                ),
-              ],
+                  DashSwitch(
+                    value: paid,
+                    semanticLabel: leave
+                        ? t('staff.paidLeaveSwitch')
+                        : t('staff.paidTime'),
+                    onChanged: (v) => setState(() {
+                      _paid = v;
+                      _touched = true;
+                    }),
+                  ),
+                ],
+              ),
             ),
-          ),
-          DashTextField(
-            label: t('staff.note'),
-            value: _note,
-            errorText: _submitted ? _noteProblem(t) : null,
-            onChanged: (v) => setState(() => _note = v),
-          ),
-        ],
-      ),
-      actions: [
-        DashButton(
-          label: t('common.cancel'),
-          variant: DashButtonVariant.ghost,
-          onPressed: () => Navigator.of(context).maybePop(),
-        ),
-        DashButton(
-          label: t('common.approve'),
-          loading: _busy,
-          onPressed: _busy ? null : () => _approve(r),
+            DashTextField(
+              label: t('staff.note'),
+              value: _note,
+              errorText: _submitted ? _noteProblem(t) : null,
+              onChanged: (v) => setState(() => _note = v),
+            ),
+          ],
         ),
       ],
     );
@@ -286,12 +283,12 @@ Future<bool> confirmMissionOverPunches(
   final t = ref.read(tProvider);
   final f = ref.read(formatProvider);
   final dates = worked.map(f.fmtDate).join(t('common.listSeparator'));
-  return showDashConfirm(
+  return dashConfirm(
     context,
     title: t('staff.missionOverPunchesTitle', args: {'name': r.employeeName}),
-    description:
+    text:
         '${t('staff.workedOn', args: {'dates': dates})} '
         '${t('staff.missionOverPunchesHint')}',
-    confirmLabel: t('common.approve'),
+    verb: t('common.approve'),
   );
 }

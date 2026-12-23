@@ -6,11 +6,11 @@ import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_team/dashboard_team.dart';
 import 'package:dashboard_team/src/area_seed.dart';
 import 'package:dashboard_team/src/schedule/usual_tab.dart';
-import 'package:dashboard_team/src/schedule/shifts_tab.dart';
+import 'package:dashboard_team/src/schedule/schedule_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-const String shiftsPath = '/staff/shifts';
+const String shiftsPath = '/staff/schedule?tab=shifts';
 const String shiftsT = '/staff/work-shifts';
 const String shiftT = '/staff/work-shifts/{id}';
 const String rosterT = '/staff/schedules';
@@ -159,13 +159,13 @@ void noRoster(MockDb db) => db[TeamTables.assignments].removeWhere(
 
 // ── Finders ────────────────────────────────────────────────────────────────
 
-final Finder page = find.byType(WorkShiftsPage);
+final Finder page = find.byType(SchedulePage);
 
 Finder inPage(Finder f) => find.descendant(of: page, matching: f);
 
 Finder pageText(String s) => inPage(find.text(s));
 
-Finder grid() => find.byType(ScheduleGrid);
+Finder grid() => find.byType(UsualTab);
 
 Finder inGrid(Finder f) => find.descendant(of: grid(), matching: f);
 

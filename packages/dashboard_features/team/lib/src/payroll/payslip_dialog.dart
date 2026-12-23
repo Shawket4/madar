@@ -40,12 +40,12 @@ class _PayslipDialogState extends ConsumerState<PayslipDialog> {
   /// TEAM-PAY-034: a manual line, until the month is approved.
   Future<void> _remove(PayLine l) async {
     final t = ref.read(tProvider);
-    final ok = await showDashConfirm(
+    final ok = await dashConfirm(
       context,
       title: t('dawam.deleteLineTitle', args: {'line': lineLabel(l, t)}),
-      description: t('dawam.deleteLineHint'),
-      confirmLabel: t('common.delete'),
-      destructive: true,
+      text: t('dawam.deleteLineHint'),
+      verb: t('common.delete'),
+      danger: true,
     );
     if (!ok || !mounted) return;
     final api = ref.read(apiProvider).staff;
@@ -216,87 +216,81 @@ class _PayslipDialogState extends ConsumerState<PayslipDialog> {
       );
     }
 
-    return DashSurface(
+    return DashDialog(
       title: row.name,
       description: s.phase == PayPhase.open
           ? t('dawam.estimateHint')
           : t('dawam.frozenHint'),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: Space.lg,
-        children: [
-          DashListCard(children: [for (final l in lines) line(l)]),
-          Container(
-            padding: const EdgeInsets.all(Space.lg),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(Radii.lg),
-              border: Border.all(color: c.hairline),
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    t('dawam.net'),
-                    style: DashType.bodyStrong.copyWith(color: c.textPrimary),
-                  ),
-                ),
-                Text(
-                  f.fmtMoney(row.netPiastres),
-                  style: DashType.monoMedium.copyWith(
-                    color: c.textPrimary,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
-            ),
+      children: [
+        DashListCard(children: [for (final l in lines) line(l)]),
+        Container(
+          padding: const EdgeInsets.all(Space.lg),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(Radii.lg),
+            border: Border.all(color: c.hairline),
           ),
-          if (row.carryOutPiastres > 0)
-            Text(
-              t(
-                'dawam.carryHint',
-                args: {'amount': f.fmtMoney(row.carryOutPiastres)},
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  t('dawam.net'),
+                  style: DashType.bodyStrong.copyWith(color: c.textPrimary),
+                ),
               ),
-              style: DashType.small.copyWith(color: c.textSecondary),
-            ),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: DashButton(
-              label: t('dawam.downloadPdf'),
-              icon: 'file-down',
-              variant: DashButtonVariant.outline,
-              onPressed: () => _pdf(row, s.period),
-            ),
+              Text(
+                f.fmtMoney(row.netPiastres),
+                style: DashType.monoMedium.copyWith(
+                  color: c.textPrimary,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
           ),
-          if (editable || canDeduct)
-            Wrap(
-              spacing: Space.sm,
-              runSpacing: Space.sm,
-              children: [
-                if (editable)
-                  DashButton(
-                    label: t('dawam.bonus'),
-                    icon: 'plus',
-                    variant: DashButtonVariant.outline,
-                    onPressed: () => showAdjustmentDialog(
-                      context,
-                      employeeId: row.employeeId,
-                    ),
-                  ),
-                if (canDeduct)
-                  DashButton(
-                    label: t('dawam.deduction'),
-                    icon: 'plus',
-                    variant: DashButtonVariant.outline,
-                    onPressed: () => showAdjustmentDialog(
-                      context,
-                      employeeId: row.employeeId,
-                      bonus: false,
-                    ),
-                  ),
-              ],
+        ),
+        if (row.carryOutPiastres > 0)
+          Text(
+            t(
+              'dawam.carryHint',
+              args: {'amount': f.fmtMoney(row.carryOutPiastres)},
             ),
-        ],
-      ),
+            style: DashType.small.copyWith(color: c.textSecondary),
+          ),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: DashButton(
+            label: t('dawam.downloadPdf'),
+            icon: 'file-down',
+            variant: DashButtonVariant.outline,
+            onPressed: () => _pdf(row, s.period),
+          ),
+        ),
+        if (editable || canDeduct)
+          Wrap(
+            spacing: Space.sm,
+            runSpacing: Space.sm,
+            children: [
+              if (editable)
+                DashButton(
+                  label: t('dawam.bonus'),
+                  icon: 'plus',
+                  variant: DashButtonVariant.outline,
+                  onPressed: () =>
+                      showAdjustmentDialog(context, employeeId: row.employeeId),
+                ),
+              if (canDeduct)
+                DashButton(
+                  label: t('dawam.deduction'),
+                  icon: 'plus',
+                  variant: DashButtonVariant.outline,
+                  onPressed: () => showAdjustmentDialog(
+                    context,
+                    employeeId: row.employeeId,
+                    bonus: false,
+                  ),
+                ),
+            ],
+          ),
+      ],
     );
   }
 }

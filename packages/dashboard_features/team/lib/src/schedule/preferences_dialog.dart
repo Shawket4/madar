@@ -28,7 +28,7 @@ Future<void> showPreferencesDialog(
   required RosterKey key,
   required RosterPerson person,
   required bool canEdit,
-}) => showDashDialog<void>(
+}) => DashDialog.show<void>(
   context,
   builder: (_) =>
       PreferencesDialog(rosterKey: key, person: person, canEdit: canEdit),
@@ -312,25 +312,19 @@ class _PreferencesDialogState extends ConsumerState<PreferencesDialog> {
       ],
     );
 
-    return DashSurface(
+    return DashDialog(
       title: t('dawam.prefsTitle', args: {'name': person.name}),
       description: person.prefsSetBy == 'manager'
           ? t('dawam.prefsByManager')
           : t('dawam.prefsByEmployee'),
-      body: body,
-      actions: [
-        DashButton(
-          label: t('common.close'),
-          variant: DashButtonVariant.ghost,
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        if (canEdit)
-          DashButton(
-            label: t('common.save'),
-            loading: _busy,
-            onPressed: _busy ? null : _save,
-          ),
-      ],
+      actions: canEdit
+          ? DashDialogActions(
+              busy: _busy,
+              cancelLabel: t('common.close'),
+              onSave: _save,
+            )
+          : const DashDialogActions.close(),
+      children: [body],
     );
   }
 }

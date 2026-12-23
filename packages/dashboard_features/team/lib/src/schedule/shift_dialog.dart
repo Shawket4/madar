@@ -35,7 +35,7 @@ Future<void> showShiftDialog(
   required List<Branch> branches,
   required bool wholeBusiness,
   WorkShift? shift,
-}) => showDashDialog<void>(
+}) => DashDialog.show<void>(
   context,
   width: DashMetrics.dialogWide,
   builder: (_) => WorkShiftDialog(
@@ -547,23 +547,11 @@ class _WorkShiftDialogState extends ConsumerState<WorkShiftDialog> {
       ],
     );
 
-    return DashSurface(
+    return DashDialog(
       title: editing == null ? t('staff.newShift') : t('staff.editShift'),
       description: t('staff.shiftDialogHintV2'),
-      body: body,
-      actions: [
-        DashButton(
-          label: t('common.cancel'),
-          variant: DashButtonVariant.ghost,
-          onPressed: () => Navigator.of(context).maybePop(),
-        ),
-        DashButton(
-          key: const ValueKey('shift-save'),
-          label: t('common.save'),
-          loading: _busy,
-          onPressed: _busy ? null : _save,
-        ),
-      ],
+      actions: DashDialogActions(busy: _busy, onSave: _save),
+      children: [body],
     );
   }
 }

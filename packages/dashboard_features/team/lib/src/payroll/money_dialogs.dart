@@ -32,7 +32,7 @@ import 'payroll_logic.dart';
 // ── the frame ───────────────────────────────────────────────────────────
 
 Future<bool> _show(BuildContext context, Widget dialog) async =>
-    (await showDashDialog<bool>(context, builder: (_) => dialog)) ?? false;
+    (await DashDialog.show<bool>(context, builder: (_) => dialog)) ?? false;
 
 /// The shared save flow of every money form (`FormDialog`).
 mixin _MoneyForm<W extends ConsumerStatefulWidget> on ConsumerState<W> {
@@ -104,38 +104,31 @@ mixin _MoneyForm<W extends ConsumerStatefulWidget> on ConsumerState<W> {
     String? saveLabel,
     bool destructive = false,
   }) {
-    final tr = ref.watch(tProvider);
-    return DashSurface(
+    ref.watch(tProvider);
+    return DashDialog(
       title: title,
       description: description,
+      actions: DashDialogActions(
+        busy: busy,
+        destructive: destructive,
+        onSave: onSave,
+      ),
       // Focusing a field starts an edit: a refresh never wipes a number
       // typed but not settled yet (fields settle on blur).
-      body: Focus(
-        canRequestFocus: false,
-        skipTraversal: true,
-        onFocusChange: (focused) => edited = edited || focused,
-        child: Form(
-          key: formKey,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            spacing: Space.md,
-            children: fields,
+      children: [
+        Focus(
+          canRequestFocus: false,
+          skipTraversal: true,
+          onFocusChange: (focused) => edited = edited || focused,
+          child: Form(
+            key: formKey,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              spacing: Space.md,
+              children: fields,
+            ),
           ),
-        ),
-      ),
-      actions: [
-        DashButton(
-          label: tr('common.cancel'),
-          variant: DashButtonVariant.ghost,
-          onPressed: () => Navigator.of(context).pop(false),
-        ),
-        DashButton(
-          label: saveLabel ?? tr('common.save'),
-          variant: destructive
-              ? DashButtonVariant.destructive
-              : DashButtonVariant.primary,
-          onPressed: busy ? null : onSave,
         ),
       ],
     );

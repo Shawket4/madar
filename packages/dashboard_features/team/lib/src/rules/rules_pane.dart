@@ -278,12 +278,12 @@ class _RulesBodyState extends ConsumerState<_RulesBody>
     if (branchId == null) return;
     final t = ref.read(tProvider);
     final f = ref.read(formatProvider);
-    final ok = await showDashConfirm(
+    final ok = await dashConfirm(
       context,
       title: t('staff.rulesFollowBusinessTitle', args: {'name': branchName}),
-      description: t('staff.rulesFollowBusinessHint'),
-      confirmLabel: t('staff.rulesFollowBusiness'),
-      destructive: true,
+      text: t('staff.rulesFollowBusinessHint'),
+      verb: t('staff.rulesFollowBusiness'),
+      danger: true,
     );
     if (!ok || !mounted) return;
     final api = ref.read(apiProvider);

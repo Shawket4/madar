@@ -39,7 +39,7 @@ Future<void> showCancelRequestDialog(
   BuildContext context,
   StaffRequest request, {
   required bool mine,
-}) => showDashDialog<void>(
+}) => DashDialog.show<void>(
   context,
   width: RequestsMetrics.dialog,
   builder: (_) => CancelRequestDialog(request: request, mine: mine),
@@ -110,27 +110,23 @@ class _CancelRequestDialogState extends ConsumerState<CancelRequestDialog> {
     final t = ref.watch(tProvider);
     final f = ref.watch(formatProvider);
     final r = widget.request;
-    return DashSurface(
+    return DashDialog(
       title: t('staff.cancelRequestTitle'),
       description: '${r.employeeName ?? ''} · ${describeWindow(r, t, f)}',
-      body: DashTextField(
-        label: t('staff.cancelNote'),
-        value: _note,
-        errorText: _submitted ? _problem(t) : null,
-        onChanged: (v) => setState(() => _note = v),
-        onSubmitted: (_) => _save(),
+      actions: DashDialogActions(
+        label: t('staff.cancelRequest'),
+        busy: _busy,
+        destructive: true,
+        cancelLabel: t('common.back'),
+        onSave: _save,
       ),
-      actions: [
-        DashButton(
-          label: t('common.back'),
-          variant: DashButtonVariant.ghost,
-          onPressed: () => Navigator.of(context).maybePop(),
-        ),
-        DashButton(
-          label: t('staff.cancelRequest'),
-          variant: DashButtonVariant.destructive,
-          loading: _busy,
-          onPressed: _busy ? null : _save,
+      children: [
+        DashTextField(
+          label: t('staff.cancelNote'),
+          value: _note,
+          errorText: _submitted ? _problem(t) : null,
+          onChanged: (v) => setState(() => _note = v),
+          onSubmitted: (_) => _save(),
         ),
       ],
     );
@@ -140,11 +136,12 @@ class _CancelRequestDialogState extends ConsumerState<CancelRequestDialog> {
 // ── file one (requests-inbox.tsx `NewRequestDialog`) ───────────────────────
 
 /// File a request on someone's behalf: the phone-call path.
-Future<void> showNewRequestDialog(BuildContext context) => showDashDialog<void>(
-  context,
-  width: RequestsMetrics.dialog,
-  builder: (_) => const NewRequestDialog(),
-);
+Future<void> showNewRequestDialog(BuildContext context) =>
+    DashDialog.show<void>(
+      context,
+      width: RequestsMetrics.dialog,
+      builder: (_) => const NewRequestDialog(),
+    );
 
 class NewRequestDialog extends ConsumerStatefulWidget {
   const NewRequestDialog({super.key});
@@ -282,132 +279,129 @@ class _NewRequestDialogState extends ConsumerState<NewRequestDialog> {
           (x) => _v.toTime = x,
         ),
     ];
-    return DashSurface(
+    return DashDialog(
       title: t('staff.newRequest'),
       description: t('staff.newRequestHint'),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: Space.md,
-        children: [
-          DashSelectField<String>(
-            label: t('staff.kind'),
-            options: [
-              for (final k in fileableKinds)
-                DashOption(value: k, label: t(requestKindMeta(k).labelKey)),
-            ],
-            value: kind,
-            onChanged: (k) => setState(() => _v.kind = k),
-          ),
-          DashSelectField<String>(
-            label: t('staff.employee'),
-            placeholder: t('staff.pickEmployee'),
-            searchable: true,
-            options: [
-              for (final e in people) DashOption(value: e.id, label: e.name),
-            ],
-            value: _v.employeeId,
-            onChanged: (id) => setState(() => _v.employeeId = id),
-          ),
-          if (kind == 'leave')
-            Container(
-              padding: const EdgeInsets.all(Space.md),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(Radii.sm),
-                border: Border.all(color: c.hairline),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: Space.sm,
-                children: [
-                  DashSwitchField(
-                    label: t('staff.halfDayToggle'),
-                    value: _v.halfDay,
-                    onChanged: (on) => setState(() => _v.halfDay = on),
-                  ),
-                  if (_v.halfDay)
-                    DashSegmentedControl<String>(
-                      semanticLabel: t('staff.halfDayToggle'),
-                      options: [
-                        DashOption(value: 'first', label: t('staff.firstHalf')),
-                        DashOption(
-                          value: 'second',
-                          label: t('staff.secondHalf'),
-                        ),
-                      ],
-                      value: _v.leaveHalf,
-                      onChanged: (h) => setState(() => _v.leaveHalf = h),
+      actions: DashDialogActions(
+        busy: _busy,
+        onSave: _v.employeeId == null ? null : () => _save(people),
+      ),
+      children: [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: Space.md,
+          children: [
+            DashSelectField<String>(
+              label: t('staff.kind'),
+              options: [
+                for (final k in fileableKinds)
+                  DashOption(value: k, label: t(requestKindMeta(k).labelKey)),
+              ],
+              value: kind,
+              onChanged: (k) => setState(() => _v.kind = k),
+            ),
+            DashSelectField<String>(
+              label: t('staff.employee'),
+              placeholder: t('staff.pickEmployee'),
+              searchable: true,
+              options: [
+                for (final e in people) DashOption(value: e.id, label: e.name),
+              ],
+              value: _v.employeeId,
+              onChanged: (id) => setState(() => _v.employeeId = id),
+            ),
+            if (kind == 'leave')
+              Container(
+                padding: const EdgeInsets.all(Space.md),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(Radii.sm),
+                  border: Border.all(color: c.hairline),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: Space.sm,
+                  children: [
+                    DashSwitchField(
+                      label: t('staff.halfDayToggle'),
+                      value: _v.halfDay,
+                      onChanged: (on) => setState(() => _v.halfDay = on),
                     ),
-                  if (_needsPay(people)) ...[
-                    Text(
-                      t('staff.leavePayQuestion'),
-                      style: DashType.bodyMedium.copyWith(color: c.textPrimary),
-                    ),
-                    DashSegmentedControl<String>(
-                      semanticLabel: t('staff.leavePayQuestion'),
-                      options: [
-                        DashOption(value: 'paid', label: t('staff.paid')),
-                        DashOption(value: 'unpaid', label: t('staff.unpaid')),
-                      ],
-                      value: _v.pay,
-                      onChanged: (p) => setState(() {
-                        _v.pay = p;
-                        _payMissing = false;
-                      }),
-                    ),
-                    if (_payMissing)
-                      Text(
-                        t('staff.payChoiceNeeded'),
-                        style: DashType.small.copyWith(color: c.danger),
+                    if (_v.halfDay)
+                      DashSegmentedControl<String>(
+                        semanticLabel: t('staff.halfDayToggle'),
+                        options: [
+                          DashOption(
+                            value: 'first',
+                            label: t('staff.firstHalf'),
+                          ),
+                          DashOption(
+                            value: 'second',
+                            label: t('staff.secondHalf'),
+                          ),
+                        ],
+                        value: _v.leaveHalf,
+                        onChanged: (h) => setState(() => _v.leaveHalf = h),
                       ),
+                    if (_needsPay(people)) ...[
+                      Text(
+                        t('staff.leavePayQuestion'),
+                        style: DashType.bodyMedium.copyWith(
+                          color: c.textPrimary,
+                        ),
+                      ),
+                      DashSegmentedControl<String>(
+                        semanticLabel: t('staff.leavePayQuestion'),
+                        options: [
+                          DashOption(value: 'paid', label: t('staff.paid')),
+                          DashOption(value: 'unpaid', label: t('staff.unpaid')),
+                        ],
+                        value: _v.pay,
+                        onChanged: (p) => setState(() {
+                          _v.pay = p;
+                          _payMissing = false;
+                        }),
+                      ),
+                      if (_payMissing)
+                        Text(
+                          t('staff.payChoiceNeeded'),
+                          style: DashType.small.copyWith(color: c.danger),
+                        ),
+                    ],
                   ],
+                ),
+              ),
+            if (kind == 'mission')
+              DashTextField(
+                label: t('staff.missionTitleOptional'),
+                value: _v.title,
+                errorText: errors['title'],
+                onChanged: (v) => setState(() => _v.title = v),
+              ),
+            for (var i = 0; i < cells.length; i += 2)
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: Space.md,
+                children: [
+                  Expanded(child: cells[i]),
+                  Expanded(
+                    child: i + 1 < cells.length
+                        ? cells[i + 1]
+                        : const SizedBox.shrink(),
+                  ),
                 ],
               ),
-            ),
-          if (kind == 'mission')
+            if (kind == 'excuse')
+              Text(
+                t('staff.excuseMidnightHint'),
+                style: DashType.small.copyWith(color: c.textSecondary),
+              ),
             DashTextField(
-              label: t('staff.missionTitleOptional'),
-              value: _v.title,
-              errorText: errors['title'],
-              onChanged: (v) => setState(() => _v.title = v),
+              label: t('staff.reason'),
+              value: _v.reason,
+              errorText: errors['reason'],
+              onChanged: (v) => setState(() => _v.reason = v),
             ),
-          for (var i = 0; i < cells.length; i += 2)
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: Space.md,
-              children: [
-                Expanded(child: cells[i]),
-                Expanded(
-                  child: i + 1 < cells.length
-                      ? cells[i + 1]
-                      : const SizedBox.shrink(),
-                ),
-              ],
-            ),
-          if (kind == 'excuse')
-            Text(
-              t('staff.excuseMidnightHint'),
-              style: DashType.small.copyWith(color: c.textSecondary),
-            ),
-          DashTextField(
-            label: t('staff.reason'),
-            value: _v.reason,
-            errorText: errors['reason'],
-            onChanged: (v) => setState(() => _v.reason = v),
-          ),
-        ],
-      ),
-      actions: [
-        DashButton(
-          label: t('common.cancel'),
-          variant: DashButtonVariant.ghost,
-          onPressed: () => Navigator.of(context).maybePop(),
-        ),
-        DashButton(
-          label: t('common.save'),
-          loading: _busy,
-          onPressed: _busy || _v.employeeId == null
-              ? null
-              : () => _save(people),
+          ],
         ),
       ],
     );

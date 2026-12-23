@@ -2,6 +2,7 @@
 // team area on a seeded mock server, edited per test before pumping.
 import 'package:dashboard_api/dashboard_api.dart';
 import 'package:dashboard_api/mock.dart';
+import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_team/dashboard_team.dart';
@@ -10,7 +11,7 @@ import 'package:dashboard_team/src/attendance/records_tab.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-const String attendancePath = '/staff/attendance';
+const String attendancePath = '/staff/attendance?tab=records';
 const String listT = '/staff/attendance';
 const String summaryT = '/staff/attendance/summary';
 const String recordT = '/staff/attendance/{id}';
@@ -54,7 +55,8 @@ Future<DashHarness> pumpAttendance(
     server: srv.server,
     db: srv.db,
     shotArea: 'team',
-    prefs: prefs,
+    // The top bar on the last 7 days.
+    prefs: {ScopePrefKeys.preset: '7d', ...?prefs},
   );
 }
 
@@ -174,7 +176,7 @@ void onlyRecords(MockDb db, List<MockRow> rows) {
 
 // ── Finders ────────────────────────────────────────────────────────────────
 
-final Finder page = find.byType(AttendancePage);
+final Finder page = find.byType(RecordsTab);
 
 Finder inPage(Finder f) => find.descendant(of: page, matching: f);
 

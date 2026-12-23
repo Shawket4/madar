@@ -133,7 +133,7 @@ final String eveningId = TeamSeedIds.workShift('sabah', 'evening');
 
 // ── Finders ────────────────────────────────────────────────────────────────
 
-final Finder page = find.byType(ScheduleView);
+final Finder page = find.byType(WeekTab);
 
 Finder inPage(Finder f) => find.descendant(of: page, matching: f);
 

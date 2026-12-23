@@ -515,7 +515,7 @@ void main() {
   ) async {
     final h = await pumpPayroll(tester);
     await openSlip(h, 'Ali Hassan');
-    expect(find.byType(PayslipSheet), findsOneWidget);
+    expect(find.byType(PayslipDialog), findsOneWidget);
     expect(topText('Ali Hassan'), findsOneWidget);
     expect(topText(h.t('dawam.estimateHint')), findsOneWidget);
   });
@@ -531,7 +531,7 @@ void main() {
     expect(pageText('NAME'), findsNothing);
     await openSlip(h, 'Ali Hassan');
     expect(topText(h.t('dawam.estimateHint')), findsOneWidget);
-    expect(find.byType(PayslipSheet), findsOneWidget);
+    expect(find.byType(PayslipDialog), findsOneWidget);
     expectPhonePanel(tester);
   });
 

@@ -10,11 +10,11 @@ import 'package:dashboard_team/src/schedule/coverage_card.dart';
 import 'package:dashboard_team/src/schedule/fairness_card.dart';
 import 'package:dashboard_team/src/schedule/week_grid.dart';
 import 'package:dashboard_team/src/schedule/week_tab.dart';
-import 'package:dashboard_team/src/shared/refresh_button.dart';
 import 'package:flutter/material.dart' show Tooltip;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../menu_support.dart';
 import 'schedule_support.dart';
 
 /// The page's own button labelled [label].
@@ -53,9 +53,9 @@ void main() {
     final h = await pumpSchedule(tester);
     expect(pageText('Schedule'), findsWidgets);
     expect(pageText(h.t('dawam.scheduleSubtitle')), findsOneWidget);
-    expect(inPage(find.byType(DawamRefreshButton)), findsOneWidget);
-    expect(button('Coverage needs'), findsOneWidget);
-    expect(find.byKey(const Key('schedule-branch')), findsNothing);
+    await openMenu(h, pageMenu);
+    expect(find.text(h.t('common.refresh')), findsOneWidget);
+    expect(find.text('Coverage needs'), findsOneWidget);
   });
 
   testWidgets('TEAM-SCH-003 TEAM-ALL-016 rules never saved: the banner sends '
@@ -953,32 +953,16 @@ void main() {
     final h = await pumpSchedule(tester);
     final week0 = weekCalls(h, week).length;
     final sg = calls(h, suggestionsT).length;
-    await h.tap(inPage(find.byType(DawamRefreshButton)));
+    await pageRefresh(h);
     expect(weekCalls(h, week), hasLength(week0 + 1));
     expect(calls(h, suggestionsT), hasLength(sg + 1));
-  });
-
-  testWidgets('TEAM-ALL-008 Refresh spins while the coverage, fairness or '
-      'audits read is fetching', (tester) async {
-    final h = await pumpSchedule(tester);
-    await h.tap(button('Coverage needs'));
-    final refresh = inPage(find.byType(DawamRefreshButton));
-    bool spinning() => tester.widget<DawamRefreshButton>(refresh).busy;
-    for (final path in [coverageT, fairnessT, auditsT]) {
-      final gate = h.server.hold('GET', path);
-      await h.tap(refresh);
-      expect(spinning(), isTrue, reason: path);
-      gate.release();
-      await h.settle();
-      expect(spinning(), isFalse, reason: path);
-    }
   });
 
   testWidgets('TEAM-ALL-022 a failed background refresh keeps the grid and '
       'toasts once', (tester) async {
     final h = await pumpSchedule(tester);
     h.server.fail('GET', rosterT, MockResponse.error(500, 'boom'), times: null);
-    await h.tap(inPage(find.byType(DawamRefreshButton)));
+    await pageRefresh(h);
     expect(grid, findsOneWidget);
     expect(pageText(h.t('staff.rosterLoadError')), findsNothing);
     await h.expectToast(h.refusalWords(MockResponse.error(500, 'boom')));

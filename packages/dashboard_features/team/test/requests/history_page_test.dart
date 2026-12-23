@@ -941,7 +941,13 @@ void main() {
         ],
       );
       final sub = c.listen(
-        requestsListProvider((status: 'approved', kind: null)),
+        requestsListProvider((
+          branchId: null,
+          status: 'approved',
+          kind: null,
+          from: null,
+          to: null,
+        )),
         (_, _) {},
       );
       for (var i = 0; i < 20; i++) {

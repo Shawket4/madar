@@ -153,11 +153,11 @@ class _WeekTabState extends ConsumerState<WeekTab> with StaffRefetchOnFocus {
     final f = ref.read(formatProvider);
     final api = ref.read(apiProvider);
     final week = _week;
-    final ok = await showDashConfirm(
+    final ok = await dashConfirm(
       context,
       title: t('dawam.publishTitle', args: {'from': f.fmtDate(week)}),
-      description: t('dawam.publishHint'),
-      confirmLabel: t('dawam.publish'),
+      text: t('dawam.publishHint'),
+      verb: t('dawam.publish'),
     );
     if (!ok || !mounted) return;
     await _run(
@@ -174,14 +174,14 @@ class _WeekTabState extends ConsumerState<WeekTab> with StaffRefetchOnFocus {
     final f = ref.read(formatProvider);
     final api = ref.read(apiProvider);
     final args = {'shift': o.shiftName, 'date': f.fmtDate(o.onDate)};
-    final ok = await showDashConfirm(
+    final ok = await dashConfirm(
       context,
       title: t('dawam.cancelOpenTitle', args: args),
-      description: o.claimedByName != null
+      text: o.claimedByName != null
           ? t('dawam.cancelOpenClaimed', args: {'name': o.claimedByName})
           : t('dawam.cancelOpenHint'),
-      confirmLabel: t('dawam.cancelOpen'),
-      destructive: true,
+      verb: t('dawam.cancelOpen'),
+      danger: true,
     );
     if (!ok || !mounted) return;
     await _run(
@@ -218,11 +218,11 @@ class _WeekTabState extends ConsumerState<WeekTab> with StaffRefetchOnFocus {
     final t = ref.read(tProvider);
     final api = ref.read(apiProvider);
     if (accept && g.id.startsWith('pattern|')) {
-      final ok = await showDashConfirm(
+      final ok = await dashConfirm(
         context,
         title: t('dawam.patternTitle', args: {'name': g.employeeName}),
-        description: t('dawam.patternHint'),
-        confirmLabel: t('dawam.accept'),
+        text: t('dawam.patternHint'),
+        verb: t('dawam.accept'),
       );
       if (!ok || !mounted) return;
     }

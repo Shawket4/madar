@@ -10,7 +10,7 @@ import 'package:dashboard_team/src/attendance/now_tab.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-const String teamPath = '/staff/team';
+const String teamPath = '/staff/attendance?tab=now';
 const String presenceT = '/staff/team/presence';
 const String flagsT = '/staff/flags';
 const String resolveT = '/staff/flags/{id}';
@@ -126,7 +126,7 @@ MockRow addFlag(
 
 // ── Finders ────────────────────────────────────────────────────────────────
 
-final Finder board = find.byType(TeamBoard);
+final Finder board = find.byType(NowTab);
 
 Finder inBoard(Finder f) => find.descendant(of: board, matching: f);
 

@@ -37,7 +37,7 @@ const double _timeWidth = 136;
 
 /// Opens "Add record"; [branchId] is the scope bar's branch.
 Future<void> showAttendanceAddDialog(BuildContext context, String? branchId) =>
-    showDashDialog<void>(
+    DashDialog.show<void>(
       context,
       builder: (_) => AttendanceAddDialog(branchId: branchId),
     );
@@ -47,7 +47,7 @@ Future<void> showAttendanceCorrectDialog(
   BuildContext context,
   AttendanceRecord record,
   AttendanceQuery query,
-) => showDashDialog<void>(
+) => DashDialog.show<void>(
   context,
   builder: (_) => AttendanceCorrectDialog(record: record, query: query),
 );
@@ -234,92 +234,87 @@ class _AttendanceAddDialogState extends ConsumerState<AttendanceAddDialog> {
       onChanged: (v) => setState(() => _status = v),
     );
 
-    return DashSurface(
+    return DashDialog(
       title: t('staff.addRecord'),
       description: t('staff.addRecordHint'),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: Space.md,
-        children: [
-          DashSelectField<String>(
-            label: t('staff.employee'),
-            placeholder: t('staff.pickEmployee'),
-            value: _employee.isEmpty ? null : _employee,
-            errorText: problems['employee'],
-            options: [
-              for (final e in employees) DashOption(value: e.id, label: e.name),
-            ],
-            onChanged: (v) => setState(() => _employee = v),
-          ),
-          if (askBranch)
-            DashSelectField<String>(
-              label: t('dawam.branch'),
-              placeholder: t('dawam.pickBranch'),
-              value: _branch.isEmpty ? null : _branch,
-              errorText: _branchError,
-              options: [
-                for (final id in theirs)
-                  DashOption(value: id, label: branchName[id] ?? id),
-              ],
-              onChanged: (v) => setState(() {
-                _branch = v;
-                _branchError = null;
-              }),
-            )
-          else if (_branchError != null)
-            _FormError(_branchError!),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: Space.md,
-            children: [
-              Expanded(child: date),
-              Expanded(child: status),
-            ],
-          ),
-          DashSelectField<String>(
-            label: t('staff.workShift'),
-            value: _shift,
-            options: [
-              DashOption(value: _none, label: t('staff.unscheduled')),
-              // The record's branch's blocks and business-wide ones only.
-              for (final s in shifts)
-                if (s.branchId == null || s.branchId == recordBranch)
-                  DashOption(value: s.id, label: s.name),
-            ],
-            onChanged: (v) => setState(() => _shift = v),
-          ),
-          _TimesFields(
-            tz: tz,
-            checkIn: _in,
-            checkOut: _out,
-            outError: problems['out'],
-            onIn: (v) => setState(() => _in = v),
-            onOut: (v) => setState(() => _out = v),
-          ),
-          if (coverer != null)
-            _DashedNote(t('dawam.coveredByHint', args: {'name': coverer})),
-          if (monthClosed) _DashedNote(t('staff.dayMonthClosed')),
-          DashTextField(
-            label: t('staff.reason'),
-            placeholder: t('staff.reasonPlaceholder'),
-            value: _reason,
-            errorText: problems['reason'],
-            onChanged: (v) => setState(() => _reason = v),
-          ),
-        ],
+      actions: DashDialogActions(
+        busy: _busy,
+        onSave: coverBlocks || monthClosed
+            ? null
+            : () => _save(recordBranch, tz),
       ),
-      actions: [
-        DashButton(
-          label: t('common.cancel'),
-          variant: DashButtonVariant.ghost,
-          onPressed: () => Navigator.of(context).maybePop(),
-        ),
-        DashButton(
-          label: t('common.save'),
-          loading: _busy,
-          onPressed: _busy || coverBlocks || monthClosed
-              ? null
-              : () => _save(recordBranch, tz),
+      children: [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: Space.md,
+          children: [
+            DashSelectField<String>(
+              label: t('staff.employee'),
+              placeholder: t('staff.pickEmployee'),
+              value: _employee.isEmpty ? null : _employee,
+              errorText: problems['employee'],
+              options: [
+                for (final e in employees)
+                  DashOption(value: e.id, label: e.name),
+              ],
+              onChanged: (v) => setState(() => _employee = v),
+            ),
+            if (askBranch)
+              DashSelectField<String>(
+                label: t('dawam.branch'),
+                placeholder: t('dawam.pickBranch'),
+                value: _branch.isEmpty ? null : _branch,
+                errorText: _branchError,
+                options: [
+                  for (final id in theirs)
+                    DashOption(value: id, label: branchName[id] ?? id),
+                ],
+                onChanged: (v) => setState(() {
+                  _branch = v;
+                  _branchError = null;
+                }),
+              )
+            else if (_branchError != null)
+              _FormError(_branchError!),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: Space.md,
+              children: [
+                Expanded(child: date),
+                Expanded(child: status),
+              ],
+            ),
+            DashSelectField<String>(
+              label: t('staff.workShift'),
+              value: _shift,
+              options: [
+                DashOption(value: _none, label: t('staff.unscheduled')),
+                // The record's branch's blocks and business-wide ones only.
+                for (final s in shifts)
+                  if (s.branchId == null || s.branchId == recordBranch)
+                    DashOption(value: s.id, label: s.name),
+              ],
+              onChanged: (v) => setState(() => _shift = v),
+            ),
+            _TimesFields(
+              tz: tz,
+              checkIn: _in,
+              checkOut: _out,
+              outError: problems['out'],
+              onIn: (v) => setState(() => _in = v),
+              onOut: (v) => setState(() => _out = v),
+            ),
+            if (coverer != null)
+              _DashedNote(t('dawam.coveredByHint', args: {'name': coverer})),
+            if (monthClosed) _DashedNote(t('staff.dayMonthClosed')),
+            DashTextField(
+              label: t('staff.reason'),
+              placeholder: t('staff.reasonPlaceholder'),
+              value: _reason,
+              errorText: problems['reason'],
+              onChanged: (v) => setState(() => _reason = v),
+            ),
+          ],
         ),
       ],
     );
@@ -443,53 +438,45 @@ class _AttendanceCorrectDialogState
         coverer != null && _in.isNotEmpty && _in != initial.checkIn;
     final problems = _submitted ? _problems(t) : const <String, String>{};
 
-    return DashSurface(
+    return DashDialog(
       title: t('staff.correctRecord'),
       description: '${record.employeeName ?? ''} · ${record.businessDate}',
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: Space.md,
-        children: [
-          _TimesFields(
-            tz: tz,
-            checkIn: _in,
-            checkOut: _out,
-            outError: problems['out'],
-            onIn: (v) => _edit(() => _in = v),
-            onOut: (v) => _edit(() => _out = v),
-          ),
-          if (coverer != null)
-            _DashedNote(t('dawam.coveredByHint', args: {'name': coverer})),
-          DashSelectField<String>(
-            label: t('staff.attendanceStatus'),
-            value: _status,
-            options: [
-              for (final s in attendanceStatuses)
-                DashOption(value: s, label: attendanceStatusText(t, s)),
-            ],
-            onChanged: (v) => _edit(() => _status = v),
-          ),
-          DashTextField(
-            label: t('staff.reason'),
-            placeholder: t('staff.correctionReason'),
-            value: _reason,
-            errorText: problems['reason'],
-            onChanged: (v) => _edit(() => _reason = v),
-          ),
-        ],
+      actions: DashDialogActions(
+        busy: _busy,
+        onSave: coverBlocks ? null : () => _save(record, initial, tz),
       ),
-      actions: [
-        DashButton(
-          label: t('common.cancel'),
-          variant: DashButtonVariant.ghost,
-          onPressed: () => Navigator.of(context).maybePop(),
-        ),
-        DashButton(
-          label: t('common.save'),
-          loading: _busy,
-          onPressed: _busy || coverBlocks
-              ? null
-              : () => _save(record, initial, tz),
+      children: [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: Space.md,
+          children: [
+            _TimesFields(
+              tz: tz,
+              checkIn: _in,
+              checkOut: _out,
+              outError: problems['out'],
+              onIn: (v) => _edit(() => _in = v),
+              onOut: (v) => _edit(() => _out = v),
+            ),
+            if (coverer != null)
+              _DashedNote(t('dawam.coveredByHint', args: {'name': coverer})),
+            DashSelectField<String>(
+              label: t('staff.attendanceStatus'),
+              value: _status,
+              options: [
+                for (final s in attendanceStatuses)
+                  DashOption(value: s, label: attendanceStatusText(t, s)),
+              ],
+              onChanged: (v) => _edit(() => _status = v),
+            ),
+            DashTextField(
+              label: t('staff.reason'),
+              placeholder: t('staff.correctionReason'),
+              value: _reason,
+              errorText: problems['reason'],
+              onChanged: (v) => _edit(() => _reason = v),
+            ),
+          ],
         ),
       ],
     );

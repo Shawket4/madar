@@ -97,13 +97,13 @@ class _PayrollBodyState extends ConsumerState<_PayrollBody>
     final hint =
         '${t('dawamOps.approveTotals', args: {'people': s.totals.people, 'net': f.fmtMoney(s.totals.net)})} '
         '${t('dawam.approveHint')}';
-    final ok = await showDashConfirm(
+    final ok = await dashConfirm(
       context,
       title: t('dawam.approveTitle'),
-      description: ahead > 0
+      text: ahead > 0
           ? '${t('dawam.approveDaysAhead', count: ahead)} $hint'
           : hint,
-      confirmLabel: t('dawam.approve'),
+      verb: t('dawam.approve'),
     );
     if (!ok || !mounted) return;
     final staff = ref.read(staffRevisionsProvider.notifier);
@@ -143,7 +143,7 @@ class _PayrollBodyState extends ConsumerState<_PayrollBody>
     }
   }
 
-  void _openSlip(SlipRow r) => showDashDialog<void>(
+  void _openSlip(SlipRow r) => DashDialog.show<void>(
     context,
     builder: (_) => PayslipDialog(employeeId: r.employeeId, month: _month),
   );

@@ -209,9 +209,19 @@ void main() {
       });
       expect(offeredOn([ev, brunch], 5).map((s) => s.name), ['Evening']);
       expect(offeredOn([ev, brunch], null).length, 2);
-      expect(timesOn(ev, 5), '16:00–01:00');
-      expect(timesOn(ev, 1), '16:00–00:00');
-      expect(timesOn(ev, null), '16:00–00:00');
+      final f = DashFormat(lang: 'en');
+      expect(timesOn(f, ev, 5), '4:00 PM – 1:00 AM');
+      expect(timesOn(f, ev, 1), '4:00 PM – 12:00 AM');
+      expect(timesOn(f, ev, null), '4:00 PM – 12:00 AM');
+    });
+
+    test('a rest day under an every-day shift keeps it on the other days it '
+        'runs, but the ones with a shift of their own', () {
+      final none = List.filled(7, false);
+      expect(daysKept(5, none), [0, 1, 2, 3, 4, 6]);
+      expect(daysKept(5, [true, ...none.skip(1)]), [1, 2, 3, 4, 6]);
+      expect(daysKept(5, none, [0, 1, 5]), [0, 1]);
+      expect(daysKept(5, none, const []), [0, 1, 2, 3, 4, 6]);
     });
   });
 }
