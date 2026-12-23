@@ -23,7 +23,7 @@ Future<void> showAddTableDialog(
   required String? sectionId,
   required List<FloorSection> sections,
   required List<FloorTable> tables,
-}) => showDashDialog<void>(
+}) => DashDialog.show<void>(
   context,
   width: DashMetrics.prose,
   builder: (_) => AddTableDialog(
@@ -198,7 +198,7 @@ Future<void> showSectionDialog(
   required FloorSection? section,
   required int nextOrdering,
   required ValueChanged<String> onCreated,
-}) => showDashDialog<void>(
+}) => DashDialog.show<void>(
   context,
   width: DashMetrics.prose,
   builder: (_) => SectionDialog(

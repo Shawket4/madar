@@ -1,12 +1,13 @@
 // The cross-area seams (dashboard_core's areaOpenersProvider) in the
 // assembled app: a page whose package cannot depend on sell or team opens
 // the REAL sheet or dialog, and its intent warms that sheet's first read.
-// - reports/operations: a sitting's customer → sell's customer sheet
-//   (read-only), and an order chosen in it → sell's order sheet;
+// - reports/operations: a sitting's customer → their page (sell);
+// - reports/tills: a session → sell's till report, a pay-out → its Fix;
 // - reports/staff-pool: "View order" → sell's order sheet;
-// - setup/loyalty: a member row → sell's customer sheet, which stays open
-//   after "Remove from loyalty programme";
+// - setup/loyalty: a member row → their page, on the card;
 // - admin/users: "Make employee" → team's Add employee dialog, preset.
+import 'dart:async';
+
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';
@@ -42,8 +43,7 @@ Map<String, String> _at(String branchId) => {
 };
 
 void main() {
-  testWidgets('operations: a sitting\'s customer opens sell\'s read-only '
-      'customer sheet, warmed; an order in it opens sell\'s order sheet', (
+  testWidgets('operations: a sitting\'s customer opens their page, warmed', (
     tester,
   ) async {
     final h = await pumpShell(
@@ -66,36 +66,58 @@ void main() {
     await _rest(tester, h, link);
     expect(h.server.callsTo('/customers/{id}'), hasLength(1));
     await h.tap(link);
-    expect(_type('CustomerSheet'), findsOneWidget);
+    expect(h.location.path, '/customers/${customer.id}');
+    expect(_type('CustomerPage'), findsOneWidget);
     expect(_type('OpsCustomerSheet'), findsNothing);
     expect(
       h.server.callsTo('/customers/{id}'),
       hasLength(1),
       reason: 'opened from the warmed read',
     );
-    // Read-only: no Edit.
-    expect(
-      find.descendant(of: _type('CustomerSheet'), matching: find.text('Edit')),
-      findsNothing,
+  });
+
+  testWidgets('tills: a report page opens a till\'s report and a pay-out\'s '
+      'Fix; both are sell\'s own, over the page', (tester) async {
+    final h = await pumpShell(
+      tester,
+      path: '/reports/tills',
+      prefs: _at(SeedIds.heliopolis),
     );
-    final order = find
-        .descendant(
-          of: _type('CustomerSheet'),
-          matching: find.text('View order'),
-        )
-        .first;
-    await h.scrollUntilVisible(
-      order,
-      scrollable: find
-          .descendant(
-            of: _type('CustomerSheet'),
-            matching: find.byType(Scrollable),
-          )
-          .first,
+    h.allowUnmatched = true; // the report's own extra reads
+    final at = h.location;
+    final page = tester.element(find.byType(Navigator).last);
+    final openers = h.container.read(areaOpenersProvider);
+    final till = h.db!['tills'].rows.firstWhere(
+      (t) => t['branch_id'] == SeedIds.heliopolis && t['status'] == 'open',
     );
-    await h.tap(order);
-    expect(_type('CustomerSheet'), findsNothing);
-    expect(_type('OrderSheet'), findsOneWidget);
+
+    unawaited(openers.tillReport!.open(page, till['id']! as String));
+    await h.settle();
+    expect(_type('TillReportView'), findsOneWidget);
+    expect(h.location, at, reason: 'the page stays under it');
+    await h.tap(find.bySemanticsLabel(h.t('common.close')).last);
+    expect(_type('TillReportView'), findsNothing);
+
+    unawaited(
+      openers.payoutFix!(
+        page,
+        PayoutToFix(
+          id: 'm1',
+          tillId: till['id']! as String,
+          branchId: SeedIds.heliopolis,
+          amount: 8500,
+          note: 'Milk',
+          canFixAmount: true,
+          canFixLabels: true,
+          tillOpen: true,
+        ),
+      ),
+    );
+    await h.settle();
+    expect(_type('PayoutFixDialog'), findsOneWidget);
+    expect(find.text('Fix this pay-out'), findsOneWidget);
+    await h.tap(find.text(h.t('common.close')).last);
+    expect(_type('PayoutFixDialog'), findsNothing);
   });
 
   testWidgets('staff pool: View order opens sell\'s order sheet, warmed', (
@@ -121,8 +143,9 @@ void main() {
     );
   });
 
-  testWidgets('loyalty: a member row opens sell\'s customer sheet, warmed; '
-      'it stays open after "Remove from loyalty programme"', (tester) async {
+  testWidgets('loyalty: a member row opens their page on the card, warmed', (
+    tester,
+  ) async {
     final h = await pumpShell(
       tester,
       path: '/settings/loyalty?branchId=${SeedIds.zamalek}',
@@ -143,24 +166,11 @@ void main() {
     await _rest(tester, h, nada);
     expect(h.server.callsTo('/customers/{id}'), hasLength(reads + 1));
     await h.tap(nada);
-    final sheet = _type('CustomerSheet');
-    expect(sheet, findsOneWidget);
+    expect(h.location.path, startsWith('/customers/'));
+    expect(h.location.queryParameters['tab'], 'card');
+    expect(_type('CustomerPage'), findsOneWidget);
     expect(_type('MemberSheet'), findsNothing);
     expect(h.server.callsTo('/customers/{id}'), hasLength(reads + 1));
-
-    await h.tap(
-      find.descendant(
-        of: sheet,
-        matching: find.text('Remove from loyalty programme'),
-      ),
-    );
-    await h.tap(find.widgetWithText(DashButton, 'Remove from programme'));
-    expect(
-      h.server.callsTo('/loyalty/members/{id}', method: 'DELETE'),
-      hasLength(1),
-    );
-    expect(sheet, findsOneWidget);
-    await h.flushTimers();
   });
 
   testWidgets('ADM-USR-014 users: Make employee opens team\'s Add employee '

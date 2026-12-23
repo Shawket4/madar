@@ -29,7 +29,7 @@ import '../shared/error_text.dart';
 Future<void> showCashMovementDialog(
   BuildContext context, {
   required String tillId,
-}) => showDashDialog<void>(
+}) => DashDialog.show<void>(
   context,
   builder: (_) => CashMovementDialog(tillId: tillId),
 );

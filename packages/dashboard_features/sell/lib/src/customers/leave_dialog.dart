@@ -18,7 +18,7 @@ Future<bool> showLeaveProgrammeDialog(
   BuildContext context, {
   required MemberView member,
 }) async {
-  final left = await showDashDialog<bool>(
+  final left = await DashDialog.show<bool>(
     context,
     barrierDismissible: false,
     builder: (context) => LeaveProgrammeDialog(member: member),

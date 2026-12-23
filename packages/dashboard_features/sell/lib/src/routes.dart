@@ -1,15 +1,11 @@
 /// The sell area's pages (`/orders`, `/floor`, `/bookings`, `/tills`,
 /// `/customers`), all in the POS module.
 ///
-/// Capabilities, exactly as the web: the sidebar and the command palette gate
-/// these pages from the generated nav (`orders.read`, `floor.layout.read`,
-/// `bookings.read`, `till.read`, `customers.view`; SELL-ALL-001), but NONE of
-/// the pages has a route-level guard (SELL-ALL-004): Orders, Floor, Bookings
-/// and Tills render for whoever types the URL and their reads refuse, and
-/// Customers runs its own `<Restricted>` with its own words (SELL-CUS-002).
-/// So no route here carries `caps` — the shell's generic gate would answer
-/// first with the wrong page. The legacy `/shifts` → `/tills` redirect is the
-/// shell's (generated legacy redirects, SELL-ALL-007).
+/// Rights: the shell gates each page by its nav entry (`orders.read`,
+/// `floor.layout.read`, `bookings.read`, `till.read`, `customers.view`), so no
+/// route here carries `caps`. A customer's own page is the exception: either
+/// side of a person opens it, and it asks itself. Old addresses (`/shifts`,
+/// `/order-flow`) are the shell's redirects.
 ///
 /// Each unit reads its own search params in its page's `route` builder.
 library;

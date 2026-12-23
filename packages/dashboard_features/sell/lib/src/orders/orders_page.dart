@@ -76,10 +76,6 @@ class OrdersPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(tProvider);
-    final authz = ref.watch(authzProvider);
-    if (authz.ready && !authz.can(Cap.ordersRead)) {
-      return Restricted(title: t('nav.orders'), who: t('orderFlow.noAccess'));
-    }
     final progress = query['tab'] == 'progress';
     final tabs = DashTabs<String>(
       value: progress ? 'progress' : 'all',

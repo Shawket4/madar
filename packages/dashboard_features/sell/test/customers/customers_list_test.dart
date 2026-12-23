@@ -52,45 +52,23 @@ void main() {
       },
     );
 
-    testWidgets('SELL-CUS-002 Restricted page without customers.view, no '
+    testWidgets('SELL-CUS-002 without customers.view: the shell says so, no '
         'reads', (tester) async {
       final s = customersServer();
-      grantOnly(s.server, ['orders.read', 'loyalty.members.list']);
+      grantOnly(s.server, ['loyalty.read']);
       final h = await pumpCustomers(tester, server: s.server, db: s.db);
-      final r = find.byType(Restricted);
-      expect(r, findsOneWidget);
-      expect(
-        find.descendant(of: r, matching: find.text('Customers')),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: r,
-          matching: find.text(h.t('common.restrictedTitle')),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: r,
-          matching: find.text(
-            'Only people who can see customers can open this page.',
-          ),
-        ),
-        findsOneWidget,
-      );
+      expect(find.byType(Restricted), findsOneWidget);
       expect(listCalls(h), isEmpty);
       expect(h.server.callsTo('/loyalty/settings'), isEmpty);
     });
 
-    testWidgets('SELL-CUS-057 before permissions load: header only, no Add, '
-        'no read', (tester) async {
+    testWidgets('SELL-CUS-057 before permissions load: no Add, no read', (
+      tester,
+    ) async {
       final s = customersServer();
       final gate = s.server.hold('GET', '/authz/me');
       final h = await pumpCustomers(tester, server: s.server, db: s.db);
-      expect(pageText('Customers'), findsOneWidget);
-      expect(pageText('Add customer'), findsNothing);
-      expect(inPage(find.byType(DashSkeleton)), findsNothing);
+      expect(find.text('Add customer'), findsNothing);
       expect(listCalls(h), isEmpty);
       expect(find.byType(Restricted), findsNothing);
       gate.release();

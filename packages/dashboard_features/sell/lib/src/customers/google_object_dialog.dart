@@ -31,7 +31,7 @@ Future<void> showGoogleObjectDialog(
   BuildContext context, {
   required String memberId,
   required String memberName,
-}) => showDashDialog<void>(
+}) => DashDialog.show<void>(
   context,
   width: DashMetrics.dialogWide,
   builder: (context) =>

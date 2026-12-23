@@ -24,6 +24,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../orders/orders_support.dart' show dropCaps;
 import 'floor_support.dart';
 
 String _id(String label, [String branch = 'heliopolis']) =>
@@ -2011,22 +2012,27 @@ void main() {
       },
     );
 
+    testWidgets('someone who may only look is offered no unlock, by button or '
+        'key', (tester) async {
+      final s = floorServer();
+      dropCaps(s.server, {Cap.floorLayoutEdit});
+      final h = await pumpFloor(tester, s: s);
+      expect(find.byKey(const ValueKey('floor-lock')), findsNothing);
+      expect(floorText(h.t('floor.lockedReadOnly')), findsOneWidget);
+      await pressMod(h, LogicalKeyboardKey.keyE);
+      expect(floorText('Add table'), findsNothing);
+    });
+
     testWidgets(
-      'SELL-FLR-083 without the floor caps the reads refuse, in words, and no '
-      'unlock is offered',
+      'SELL-FLR-083 without the floor caps the shell says so; nothing is read',
       (tester) async {
         final h = await pumpFloor(
           tester,
           persona: Persona.limited,
           branchId: SeedIds.maadi,
         );
-        expect(floorText("Couldn't load the floor"), findsOneWidget);
-        expect(find.byKey(const ValueKey('floor-lock')), findsNothing);
-        await pressMod(h, LogicalKeyboardKey.keyE);
-        expect(
-          inFloor(find.widgetWithText(DashButton, 'Add table')),
-          findsNothing,
-        );
+        expect(find.byType(Restricted), findsOneWidget);
+        expect(h.server.callsTo(tablesPath), isEmpty);
       },
     );
 

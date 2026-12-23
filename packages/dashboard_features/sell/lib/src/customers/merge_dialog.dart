@@ -23,7 +23,7 @@ import '../shared/error_text.dart';
 Future<CustomerDetail?> showMergeDialog(
   BuildContext context, {
   required Customer duplicate,
-}) => showDashDialog<CustomerDetail>(
+}) => DashDialog.show<CustomerDetail>(
   context,
   builder: (context) => MergeDialog(duplicate: duplicate),
 );

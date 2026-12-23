@@ -51,6 +51,22 @@ Future<void> showTillReport(
   builder: (_) => TillReportPanel(tillId: tillId, onOpenTill: onOpenTill),
 );
 
+/// The report as another area opens it (Reports › Tills): "See the other
+/// till" switches it in place.
+const TillReportOpener tillReportOpener = TillReportOpener(
+  open: _openReport,
+  warm: warmTillReport,
+);
+
+Future<void> _openReport(BuildContext context, String tillId) async {
+  final id = ValueNotifier<String?>(tillId);
+  await showTillReport(
+    context,
+    tillId: id,
+    onOpenTill: (next) => id.value = next,
+  );
+}
+
 class TillReportPanel extends StatefulWidget {
   const TillReportPanel({
     required this.tillId,
@@ -535,7 +551,6 @@ class TillByPerson extends ConsumerWidget {
     final t = ref.watch(paymentTProvider);
     final fmt = ref.watch(formatProvider);
     final c = context.madarColors;
-    final head = DashType.tableHeader.copyWith(color: c.textSecondary);
     final figure = DashType.mono.copyWith(fontSize: 13, color: c.textPrimary);
     String name(TillPersonLine l) => l.name ?? '—';
     // A name reads in its own direction ("Mona Adel" in Arabic) but starts
@@ -545,78 +560,41 @@ class TillByPerson extends ConsumerWidget {
         : TextAlign.left;
     Widget keyed(int i, String column, Widget child) =>
         KeyedSubtree(key: ValueKey('by-person-$i-$column'), child: child);
-    Widget cell(Widget child, {bool end = false, bool first = false}) =>
-        Padding(
-          padding: EdgeInsetsDirectional.only(
-            start: first ? 0 : Space.md,
-            top: Space.xs + 2,
-            bottom: Space.xs + 2,
-          ),
-          child: Align(
-            alignment: end
-                ? AlignmentDirectional.topEnd
-                : AlignmentDirectional.topStart,
-            child: child,
-          ),
-        );
-    Widget table() => Table(
-      columnWidths: const {
-        0: FlexColumnWidth(),
-        1: IntrinsicColumnWidth(),
-        2: IntrinsicColumnWidth(),
-        3: IntrinsicColumnWidth(),
-      },
-      defaultVerticalAlignment: TableCellVerticalAlignment.top,
-      children: [
-        TableRow(
-          children: [
-            cell(Text(t('tills.teller'), style: head), first: true),
-            cell(Text(t('dashboard.orders'), style: head), end: true),
-            cell(Text(t('common.total'), style: head), end: true),
-            cell(Text(t('tills.tips'), style: head), end: true),
-          ],
-        ),
+    Widget table() => DashSheetTable(
+      bare: true,
+      compact: true,
+      semanticLabel: t('tills.byPerson.title'),
+      columns: [
+        DashSheetColumn(t('tills.teller')),
+        DashSheetColumn(t('dashboard.orders'), figures: true, minWidth: 0),
+        DashSheetColumn(t('common.total'), figures: true, minWidth: 0),
+        DashSheetColumn(t('tills.tips'), figures: true, minWidth: 0),
+      ],
+      rows: [
         for (final (i, l) in lines.indexed)
-          TableRow(
-            decoration: BoxDecoration(
-              border: Border(top: BorderSide(color: c.hairline)),
+          DashSheetRow([
+            keyed(
+              i,
+              'name',
+              Text(
+                name(l),
+                textDirection: dashTextDirectionOf(name(l)),
+                textAlign: start,
+                style: DashType.body.copyWith(color: c.textPrimary),
+              ),
             ),
-            children: [
-              cell(
-                keyed(
-                  i,
-                  'name',
-                  Text(
-                    name(l),
-                    textDirection: dashTextDirectionOf(name(l)),
-                    textAlign: start,
-                    style: DashType.body.copyWith(color: c.textPrimary),
-                  ),
-                ),
-                first: true,
-              ),
-              cell(
-                keyed(i, 'orders', Text('${l.orderCount}', style: figure)),
-                end: true,
-              ),
-              cell(
-                keyed(
-                  i,
-                  'total',
-                  Text(dashFigure(fmt.fmtMoney(l.total)), style: figure),
-                ),
-                end: true,
-              ),
-              cell(
-                keyed(
-                  i,
-                  'tips',
-                  Text(dashFigure(fmt.fmtMoney(l.tips)), style: figure),
-                ),
-                end: true,
-              ),
-            ],
-          ),
+            keyed(i, 'orders', Text('${l.orderCount}', style: figure)),
+            keyed(
+              i,
+              'total',
+              Text(dashFigure(fmt.fmtMoney(l.total)), style: figure),
+            ),
+            keyed(
+              i,
+              'tips',
+              Text(dashFigure(fmt.fmtMoney(l.tips)), style: figure),
+            ),
+          ]),
       ],
     );
     // Too narrow for four columns (a phone): one block per person.
@@ -705,9 +683,6 @@ class TillByPerson extends ConsumerWidget {
   }
 }
 
-/// Below this the four-column check is stacked per method.
-const double _reconciliationMinWidth = 400;
-
 /// The per-method close check (SELL-TIL-050). Empty for tills closed before
 /// the rework, and then not shown.
 class ReconciliationTable extends ConsumerWidget {
@@ -727,101 +702,11 @@ class ReconciliationTable extends ConsumerWidget {
     final t = ref.watch(paymentTProvider);
     final fmt = ref.watch(formatProvider);
     final c = context.madarColors;
-    final head = DashType.tableHeader.copyWith(color: c.textSecondary);
-    final figure = DashType.mono.copyWith(fontSize: 13, color: c.textPrimary);
     String pill(String status) => t.exists('tills.reconciliation.$status')
         ? t('tills.reconciliation.$status')
         : status;
-    Widget cell(Widget child, {bool end = false, bool first = false}) =>
-        Padding(
-          padding: EdgeInsetsDirectional.only(
-            start: first ? 0 : Space.md,
-            top: Space.xs + 2,
-            bottom: Space.xs + 2,
-          ),
-          child: Align(
-            alignment: end
-                ? AlignmentDirectional.topEnd
-                : AlignmentDirectional.topStart,
-            child: child,
-          ),
-        );
-    final rows = <TableRow>[
-      TableRow(
-        children: [
-          cell(
-            Text(t('tills.reconciliation.method'), style: head),
-            first: true,
-          ),
-          cell(Text(t('tills.reconciliation.system'), style: head), end: true),
-          cell(
-            Text(t('tills.reconciliation.declared'), style: head),
-            end: true,
-          ),
-          cell(Text(t('common.status'), style: head), end: true),
-        ],
-      ),
-      for (final l in lines)
-        TableRow(
-          key: ValueKey('reconciliation-line-${l.method}'),
-          decoration: BoxDecoration(
-            border: Border(top: BorderSide(color: c.hairline)),
-          ),
-          children: [
-            cell(
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    paymentMethodLabel(t, l.method),
-                    style: DashType.body.copyWith(color: c.textPrimary),
-                  ),
-                  if (l.note != null && l.note!.isNotEmpty)
-                    Text(
-                      l.note!,
-                      style: DashType.small.copyWith(color: c.textSecondary),
-                    ),
-                  if (l.changedAfterClose)
-                    Text(
-                      t(
-                        'tills.reconciliation.changedAfterClose',
-                        args: {'amount': fmt.fmtMoney(l.currentSystemTotal)},
-                      ),
-                      style: DashType.small.copyWith(
-                        color: DashTone.warning.foreground(c),
-                      ),
-                    ),
-                ],
-              ),
-              first: true,
-            ),
-            cell(
-              Text(dashFigure(fmt.fmtMoney(l.systemTotal)), style: figure),
-              end: true,
-            ),
-            cell(
-              Text(
-                l.declaredAmount != null
-                    ? dashFigure(fmt.fmtMoney(l.declaredAmount))
-                    : '—',
-                style: figure,
-              ),
-              end: true,
-            ),
-            cell(
-              DashStatusPill(
-                label: pill(l.status),
-                tone: _tone(l.status),
-                small: true,
-              ),
-              end: true,
-            ),
-          ],
-        ),
-    ];
-    // Too narrow for four columns (a phone): one stacked block per method.
-    Widget stacked() => Column(
+    // The panel is too narrow for four columns: a block per method.
+    final blocks = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -892,30 +777,7 @@ class ReconciliationTable extends ConsumerWidget {
     return _ReportCard(
       key: const ValueKey('reconciliation-table'),
       title: t('tills.reconciliation.title'),
-      children: [
-        LayoutBuilder(
-          builder: (context, box) {
-            if (box.maxWidth < _reconciliationMinWidth) return stacked();
-            final w = box.maxWidth;
-            return SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: SizedBox(
-                width: w,
-                child: Table(
-                  columnWidths: const {
-                    0: FlexColumnWidth(),
-                    1: IntrinsicColumnWidth(),
-                    2: IntrinsicColumnWidth(),
-                    3: IntrinsicColumnWidth(),
-                  },
-                  defaultVerticalAlignment: TableCellVerticalAlignment.top,
-                  children: rows,
-                ),
-              ),
-            );
-          },
-        ),
-      ],
+      children: [blocks],
     );
   }
 }
@@ -1358,11 +1220,7 @@ class _MovementsSection extends ConsumerWidget {
               _MovementRow(
                 key: ValueKey('till-movement:${m.id}'),
                 row: m,
-                payout: PayoutToFix.fromMovement(
-                  m,
-                  tillId: report.till.id,
-                  tillOpen: report.till.closedAt == null,
-                ),
+                payout: payoutOf(m, report.till),
                 meta: movementMeta(t, fmt, m),
                 amount: fmt.fmtMoneySigned(m.amount),
                 gone: DashType.mono.copyWith(
@@ -1410,7 +1268,7 @@ class _MovementRow extends ConsumerWidget {
       numericValue: true,
       trailing: struck ? Text(dashFigure(amount), style: gone) : null,
     );
-    if (!payout.canFix) return line;
+    if (!canFixPayout(payout)) return line;
     // Under the row: beside the figure it would leave the words no room.
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

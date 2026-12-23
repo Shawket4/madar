@@ -140,7 +140,7 @@ class TransferQueue extends ConsumerWidget {
                         DashButton(
                           label: t('floor.fulfill'),
                           size: DashButtonSize.compact,
-                          onPressed: () => showDashDialog<void>(
+                          onPressed: () => DashDialog.show<void>(
                             context,
                             builder: (_) => FulfillDialog(
                               transfer: tr,

@@ -714,28 +714,15 @@ void main() {
   );
 
   testWidgets(
-    'SELL-BKG-074 (refusal) without bookings.read the page renders and its reads refuse',
+    'SELL-BKG-074 (refusal) without bookings.read the shell says so, no reads',
     (tester) async {
       final h = await pumpBookings(
         tester,
         persona: Persona.limited,
         branchId: SeedIds.maadi,
       );
-      expect(
-        pageText("You don't have permission to perform this action."),
-        findsOneWidget,
-      );
-      // New booking still opens; the save is refused on the dialog's line.
-      await h.tap(inPage(find.text('New booking')));
-      expect(inDialog(find.text('New booking')), findsOneWidget);
-      expect(
-        inDialog(
-          find.text(
-            'No booking hours on this day — set a custom time below to force one.',
-          ),
-        ),
-        findsOneWidget,
-      );
+      expect(find.byType(Restricted), findsOneWidget);
+      expect(h.server.callsTo(dayTemplate), isEmpty);
     },
   );
 

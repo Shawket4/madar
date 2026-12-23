@@ -24,7 +24,7 @@ Future<CustomerDetail?> showCustomerDialog(
   BuildContext context, {
   Customer? customer,
   ValueChanged<CustomerDetail>? onSaved,
-}) => showDashDialog<CustomerDetail>(
+}) => DashDialog.show<CustomerDetail>(
   context,
   builder: (_) =>
       CustomerDialog(customer: customer, onSaved: onSaved, host: context),

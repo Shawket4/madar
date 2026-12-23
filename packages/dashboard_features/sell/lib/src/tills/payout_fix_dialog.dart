@@ -11,13 +11,7 @@
 library;
 
 import 'package:dashboard_api/dashboard_api.dart'
-    show
-        ApiException,
-        CashMovementSummaryRow,
-        PayoutEdit,
-        PayoutFixRequest,
-        PayoutRow,
-        PayoutType;
+    show CashMovementSummaryRow, PayoutEdit, PayoutFixRequest, PayoutType, Till;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
@@ -28,77 +22,24 @@ import '../shared/error_text.dart';
 import 'payout_fields.dart';
 import 'tills_data.dart';
 
-/// A pay-out as the dialog takes it.
-@immutable
-class PayoutToFix {
-  const PayoutToFix({
-    required this.id,
-    required this.tillId,
-    required this.amount,
-    required this.note,
-    this.type,
-    this.itemId,
-    this.itemName,
-    this.canFixAmount = false,
-    this.canFixLabels = false,
-    this.edited = false,
-    this.tillOpen = false,
-  });
+/// The till report's row as the dialog takes it: its amount is signed.
+PayoutToFix payoutOf(CashMovementSummaryRow m, Till till) => PayoutToFix(
+  id: m.id,
+  tillId: till.id,
+  branchId: till.branchId,
+  amount: m.amount.abs(),
+  note: m.note,
+  type: m.payoutType,
+  itemId: m.payoutItemId,
+  itemName: m.payoutItemName,
+  canFixAmount: m.canFixAmount ?? false,
+  canFixLabels: m.canFixLabels ?? false,
+  edited: m.edited ?? false,
+  tillOpen: till.closedAt == null,
+);
 
-  /// The till report's row: its amount is signed.
-  factory PayoutToFix.fromMovement(
-    CashMovementSummaryRow m, {
-    required String tillId,
-    required bool tillOpen,
-  }) => PayoutToFix(
-    id: m.id,
-    tillId: tillId,
-    amount: m.amount.abs(),
-    note: m.note,
-    type: m.payoutType,
-    itemId: m.payoutItemId,
-    itemName: m.payoutItemName,
-    canFixAmount: m.canFixAmount ?? false,
-    canFixLabels: m.canFixLabels ?? false,
-    edited: m.edited ?? false,
-    tillOpen: tillOpen,
-  );
-
-  /// The Pay-outs report's row.
-  factory PayoutToFix.fromRow(PayoutRow r) => PayoutToFix(
-    id: r.id,
-    tillId: r.tillId,
-    amount: r.amount.abs(),
-    note: r.note,
-    type: r.payoutType,
-    itemId: r.payoutItemId,
-    itemName: r.payoutItemName,
-    canFixAmount: r.canFixAmount ?? false,
-    canFixLabels: r.canFixLabels ?? false,
-    edited: r.edited ?? false,
-    tillOpen: r.tillOpen ?? false,
-  );
-
-  final String id;
-  final String tillId;
-
-  /// Positive.
-  final int amount;
-  final String note;
-  final String? type;
-  final String? itemId;
-  final String? itemName;
-  final bool canFixAmount;
-  final bool canFixLabels;
-  final bool edited;
-
-  /// Why the amount is locked: a closed till, or (on an open one) a supplier
-  /// payment behind it.
-  final bool tillOpen;
-
-  /// Whether the row offers Fix: the server says so.
-  bool get canFix => canFixAmount || canFixLabels;
-}
+/// Whether the row offers Fix: the server says so.
+bool canFixPayout(PayoutToFix p) => p.canFixAmount || p.canFixLabels;
 
 /// Only what changed goes to the server; null = nothing did.
 PayoutFixRequest? payoutFixRequest(
@@ -151,17 +92,16 @@ PayoutFixRequest? payoutFixRequest(
   );
 }
 
-/// What is on screen is old: someone else fixed it, or the till closed.
-bool _movedOn(Object e) =>
-    isStaleRefusal(e) ||
-    e is ApiException &&
-        const {'CASH_ALREADY_CORRECTED', 'PAYOUT_TILL_CLOSED'}.contains(e.code);
-
+/// Opens the dialog; the lists it changes refresh by themselves. Also
+/// Reports' ([payoutFixOpener]).
 Future<void> showPayoutFixDialog(BuildContext context, PayoutToFix payout) =>
-    showDashDialog<void>(
+    DashDialog.show<void>(
       context,
       builder: (_) => PayoutFixDialog(payout: payout),
     );
+
+/// The dialog as another area opens it (Reports › Tills › Pay-outs).
+const PayoutFixOpener payoutFixOpener = showPayoutFixDialog;
 
 class PayoutFixDialog extends ConsumerStatefulWidget {
   const PayoutFixDialog({required this.payout, super.key});
@@ -216,7 +156,8 @@ class _PayoutFixDialogState extends ConsumerState<PayoutFixDialog> {
       DashToast.success(context, done);
       Navigator.of(context).pop();
     } on Object catch (e) {
-      final old = _movedOn(e);
+      // Someone else fixed it, or the till closed: what is on screen is old.
+      final old = isStaleRefusal(e);
       if (old) refresh();
       if (!mounted) return;
       DashToast.error(context, sellErrorText(e, t));

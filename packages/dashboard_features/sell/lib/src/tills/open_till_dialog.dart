@@ -16,7 +16,7 @@ import '../shared/error_text.dart';
 Future<void> showOpenTillDialog(
   BuildContext context, {
   required String branchId,
-}) => showDashDialog<void>(
+}) => DashDialog.show<void>(
   context,
   builder: (_) => OpenTillDialog(branchId: branchId),
 );

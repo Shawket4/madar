@@ -31,7 +31,7 @@ Future<String?> showBookingDialog(
   required String branchId,
   required String date,
   BookingView? booking,
-}) => showDashDialog<String>(
+}) => DashDialog.show<String>(
   context,
   width: DashMetrics.dialogWide,
   builder: (context) =>

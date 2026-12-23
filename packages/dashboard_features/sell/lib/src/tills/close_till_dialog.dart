@@ -29,7 +29,7 @@ Future<void> showCloseTillDialog(
   BuildContext context, {
   required Till till,
 }) async {
-  final warning = await showDashDialog<LastTillWarning>(
+  final warning = await DashDialog.show<LastTillWarning>(
     context,
     builder: (_) => CloseTillDialog(till: till),
   );
@@ -41,7 +41,7 @@ Future<void> showCloseTillDialog(
 Future<void> showLastTillWarning(
   BuildContext context,
   LastTillWarning warning,
-) => showDashDialog<void>(
+) => DashDialog.show<void>(
   context,
   builder: (_) => LastTillWarningDialog(warning: warning),
 );

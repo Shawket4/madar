@@ -22,7 +22,7 @@ Future<void> showAdjustDialog(
   String? defaultBranchId,
   String? unit,
   List<AdjustTrack> tracks = const [],
-}) => showDashDialog<void>(
+}) => DashDialog.show<void>(
   context,
   builder: (context) => AdjustDialog(
     member: member,

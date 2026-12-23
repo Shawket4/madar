@@ -1,6 +1,7 @@
 // Fixing or cancelling a pay-out from the till's report (the web's
 // payout-fix-dialog.test.tsx), against the mock's own rules.
 import 'package:dashboard_api/mock.dart';
+import 'package:dashboard_core/dashboard_core.dart' show PayoutToFix;
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_sell/src/tills/payout_fix_dialog.dart';
@@ -149,14 +150,23 @@ void main() {
   });
 
   test('an older server says nothing about fixing: nothing is offered', () {
-    const p = PayoutToFix(id: 'm', tillId: 't', amount: 1, note: '');
-    expect(p.canFix, isFalse);
+    const p = PayoutToFix(
+      id: 'm',
+      tillId: 't',
+      branchId: 'b',
+      amount: 1,
+      note: '',
+      canFixAmount: false,
+      canFixLabels: false,
+    );
+    expect(canFixPayout(p), isFalse);
   });
 
   test('the request: type cleared, item only when asked, an emptied note', () {
     const p = PayoutToFix(
       id: 'm',
       tillId: 't',
+      branchId: 'b',
       amount: 5000,
       note: 'Milk',
       type: 'stock_purchase',

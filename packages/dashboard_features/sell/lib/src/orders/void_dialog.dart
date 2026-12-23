@@ -34,7 +34,7 @@ Future<void> showVoidDialog(
   required String orderId,
   required String ref,
   required VoidDraft draft,
-}) => showDashDialog<void>(
+}) => DashDialog.show<void>(
   context,
   builder: (_) =>
       VoidOrderDialog(orderId: orderId, orderRef: ref, draft: draft),
