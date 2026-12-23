@@ -371,6 +371,34 @@ void main() {
     });
 
     test(
+      'a closed branch nobody pinned does not keep the set-up open',
+      () async {
+        for (final active in [true, false]) {
+          final r = Rig(as: Persona.dawamOnly);
+          addTearDown(r.dispose);
+          final nakhla = r.db['branches'].where(
+            (b) => b['org_id'] == SeedIds.nakhlaOrg,
+          );
+          for (final b in nakhla) {
+            b['latitude'] = 30.0;
+            b['longitude'] = 31.0;
+          }
+          r.db['branches'].insert({
+            ...nakhla.first,
+            'id': mockUuid('branch:closed-or-not'),
+            'name': 'Old shop',
+            'latitude': null,
+            'longitude': null,
+            'is_active': active,
+          });
+          await r.ready();
+          final done = r.c.read(setupProgressProvider).done[SetupStep.branches];
+          expect(done, !active, reason: 'open: $active');
+        }
+      },
+    );
+
+    test(
       'the Dawam set-up checklist is read from real data (setup.ts)',
       () async {
         final r = Rig(as: Persona.dawamOnly);
