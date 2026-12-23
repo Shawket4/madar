@@ -67,6 +67,7 @@ void main() {
     await _save(h);
     expect(_writes(h), [LoyaltyRoutes.rewards]);
     expect(_bar(tester).dirty, isFalse);
+    await h.flushTimers();
   });
 
   testWidgets('the rules go first, whole, then the rest', (tester) async {
@@ -88,6 +89,7 @@ void main() {
     expect(body['program_name'], 'Bean Club+');
     // Whole: what the form does not show is carried too.
     expect(body.keys, containsAll(['terms', 'birthday_gift', 'require_otp']));
+    await h.flushTimers();
   });
 
   testWidgets('a refusal stops it, is said, and nothing after it is sent', (

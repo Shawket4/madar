@@ -42,5 +42,6 @@ void main() {
       [for (final s in book.sheets) s.name],
       ['By branch', 'By person', 'By hour', 'By type'],
     );
+    await h.flushTimers();
   });
 }

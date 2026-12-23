@@ -460,6 +460,7 @@ class BasiraTable extends ConsumerWidget {
       ],
       rows: block.rows,
       rowKey: (r) => r,
+      hideViewOptions: true,
     );
   }
 }

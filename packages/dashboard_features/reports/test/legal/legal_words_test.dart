@@ -17,18 +17,10 @@ Map<String, String> _table(String path) =>
       (k, v) => MapEntry(k, '$v'),
     );
 
-final Strings _strings = Strings(
-  {
-    'en': _table('../../dashboard_core/assets/i18n/en.json'),
-    'ar': _table('../../dashboard_core/assets/i18n/ar.json'),
-  },
-  supplements: [
-    {
-      'en': _table('assets/i18n/legal.en.json'),
-      'ar': _table('assets/i18n/legal.ar.json'),
-    },
-  ],
-);
+final Strings _strings = Strings({
+  'en': _table('../../dashboard_core/assets/i18n/en.json'),
+  'ar': _table('../../dashboard_core/assets/i18n/ar.json'),
+});
 
 final Translator en = Translator(_strings, 'en');
 final Translator ar = Translator(_strings, 'ar');

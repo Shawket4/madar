@@ -269,7 +269,7 @@ void main() {
         ('Margin per unit', true),
         ('Popularity', true),
         ('Qty', false),
-        ('Revenue', false),
+        ('Item sales', false),
         ('Margin', false),
       ],
     );

@@ -55,6 +55,7 @@ void main() {
     await h.exportVia('Excel', find.byKey(const ValueKey('report-export')));
     final sheet = h.exports.built.single.sheets.single;
     expect(sheet.rows.single, contains(2.08));
+    await h.flushTimers();
   });
 
   testWidgets('labour: a day with no sales has no share', (tester) async {
@@ -103,6 +104,7 @@ void main() {
       [for (final s in h.exports.built.single.sheets) s.name],
       [h.t('dawam.salaryAdvances'), h.t('dawam.expenseAdvances')],
     );
+    await h.flushTimers();
   });
 
   testWidgets('a branch manager with attendance alone sees that tab', (

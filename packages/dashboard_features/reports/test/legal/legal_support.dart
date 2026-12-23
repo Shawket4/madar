@@ -147,7 +147,7 @@ List<String> cardLabels(WidgetTester tester, String title) => [
 ];
 
 /// The audit tab's export button.
-Finder get auditExport => inAudit(find.byType(DashExportButton));
+Finder get auditExport => find.byKey(const ValueKey('report-export'));
 
 /// Whether the audit export can be pressed.
 bool auditExportEnabled(WidgetTester tester) =>

@@ -175,13 +175,13 @@ void main() {
       final h = await pumpReports(tester, path: bundlesPath);
       final sales = salesOf(h.db!, 'combo');
       expect(statCard(tester, 'Sold').value, sales.length);
-      expect(statCard(tester, 'Revenue').value, sum(sales, 'revenue'));
+      expect(statCard(tester, 'Sales').value, sum(sales, 'revenue'));
       expect(
         statCard(tester, 'Saving given').value,
         sum(sales, 'list_value') - sum(sales, 'revenue'),
       );
       expect(statCard(tester, 'Sold').format, DashStatFormat.number);
-      expect(statCard(tester, 'Revenue').format, DashStatFormat.money);
+      expect(statCard(tester, 'Sales').format, DashStatFormat.money);
     });
 
     testWidgets('REP-BUN-006 no margin while a row\'s cost is unknown', (
@@ -220,7 +220,7 @@ void main() {
       // Family box's cost is unknown: no margin.
       expect(statCard(tester, 'Margin').valueText, '—');
       expect(statCard(tester, 'Sold').value, 15);
-      expect(statCard(tester, 'Revenue').value, 270000);
+      expect(statCard(tester, 'Sales').value, 270000);
       expect(statCard(tester, 'Saving given').value, 51000);
     });
 
@@ -254,7 +254,7 @@ void main() {
           'COMBO',
           'SOLD',
           'ORDERS',
-          'REVENUE',
+          'SALES',
           'SEPARATELY',
           'SAVING GIVEN',
           'COST',
@@ -363,7 +363,7 @@ void main() {
         server: s.server,
         db: s.db,
       );
-      expect(statCard(tester, 'Revenue').loading, isTrue);
+      expect(statCard(tester, 'Sales').loading, isTrue);
       expect(find.byType(DashSkeleton), findsWidgets);
       expect(find.text('Morning Croissant Combo'), findsNothing);
       await h.shot('loading');
@@ -426,7 +426,7 @@ void main() {
       for (final label in [
         'Sold',
         'Orders',
-        'Revenue',
+        'Sales',
         'Separately',
         'Saving given',
         'Cost',
@@ -730,7 +730,7 @@ void main() {
       expect(find.text(title), findsNothing);
     });
 
-    testWidgets('REP-BUN-017 576 wide on a desktop', (tester) async {
+    testWidgets('REP-BUN-017 the kit's large dialog on a desktop', (tester) async {
       await pumpReports(
         tester,
         path: '$bundlesPath&branchId=${SeedIds.heliopolis}',
@@ -741,8 +741,8 @@ void main() {
         of: find.text('What went into Coffee & Cookie'),
         matching: find.byType(DashSurface),
       );
-      expect(tester.getSize(surface).width, lessThanOrEqualTo(576));
-      expect(tester.getSize(surface).width, greaterThan(512));
+      expect(tester.getSize(surface).width, lessThanOrEqualTo(672));
+      expect(tester.getSize(surface).width, greaterThan(576));
     });
   });
 
@@ -763,7 +763,7 @@ void main() {
       expect(h.exports.built, hasLength(1));
       final sheet = h.exports.built.single.sheets.single;
       expect(sheet.name, 'Combos');
-      expect(sheet.title, 'Bundles');
+      expect(sheet.title, 'Combos');
       expect(sheet.subtitle, startsWith('09 Sept 2026 to 08 Oct 2026'));
       expect(
         [for (final c in sheet.columns) c.header],
@@ -771,7 +771,7 @@ void main() {
           'Combo',
           'Sold',
           'Orders',
-          'Revenue',
+          'Sales',
           'Separately',
           'Saving given',
           'Cost',
@@ -817,8 +817,7 @@ void main() {
       final file = h.files.saved.single;
       expect(
         file.filename,
-        'Madar-Bundles-Combos-$defaultFrom'
-        '_$defaultTo-2026-10-08.xlsx',
+        'Madar-Combos-2026-10-08.xlsx',
       );
       expect(json.decode(utf8.decode(file.bytes)), isA<Map<String, Object?>>());
       expect(find.text('Exported 2 rows'), findsOneWidget);
@@ -838,7 +837,7 @@ void main() {
       expect(sheet.columns[1].header, 'Applied');
       expect(
         h.files.saved.single.filename,
-        startsWith('Madar-Bundles-Deals-$defaultFrom'),
+        'Madar-Deals-2026-10-08.xlsx',
       );
       await h.flushTimers();
     });
@@ -853,7 +852,7 @@ void main() {
       await h.settle();
       final sheet = h.exports.built.single.sheets.single;
       expect(sheet.name, 'الكومبو');
-      expect(sheet.title, 'الكومبو والعروض');
+      expect(sheet.title, 'الكومبو');
       expect(sheet.rows.any((r) => r.first == 'برانش لشخصين'), isTrue);
       await h.flushTimers();
     });

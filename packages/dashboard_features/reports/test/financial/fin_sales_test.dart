@@ -157,8 +157,8 @@ void main() {
         'Sales',
         for (final (m, _) in methods) h.t('payments.$m'),
         'Orders',
-        'Items Sold',
-        'Add-ons Sold',
+        'Items sold',
+        'Add-ons sold',
       ]);
       expect(lines.first.value, f.fmtMoney(p.revenue));
       expect(lines.first.strong, isTrue);
@@ -177,12 +177,12 @@ void main() {
       final f = h.container.read(formatProvider);
       final lines = chart(t, 'fin-revenue-chart').tooltip(12);
       expect(lineLabels(lines), [
-        'Avg / Day',
+        'Average a day',
         'Share',
-        'Period Total',
+        'Period total',
         'Orders',
-        'Items Sold',
-        'Add-ons Sold',
+        'Items sold',
+        'Add-ons sold',
       ]);
       expect(lines[0].value, f.fmtMoney(p.avgRevenuePerDay));
       expect(lines[1].value, f.fmtPercent(p.revenuePct / 100));
@@ -203,7 +203,7 @@ void main() {
         'daily average, 1 dp ticks) as bars', (t) async {
       final h = await openRevenue(t);
       expect(
-        inCard('fin-orders-card', find.text('Orders Over Time')),
+        inCard('fin-orders-card', find.text('Orders over time')),
         findsOneWidget,
       );
       final daily = chart(t, 'fin-orders-chart');
@@ -212,13 +212,13 @@ void main() {
       expect(lineLabels(daily.tooltip(0)), ['Orders']);
       await pickSegment(h, 'sales-granularity', 'Hour of the day');
       expect(
-        inCard('fin-orders-card', find.text('Orders by Hour')),
+        inCard('fin-orders-card', find.text('Orders by hour')),
         findsOneWidget,
       );
       expect(chart(t, 'fin-orders-chart').formatY(2.5), '2.5');
       await pickSegment(h, 'sales-granularity', 'Day of the week');
       expect(
-        inCard('fin-orders-card', find.text('Orders by Day of Week')),
+        inCard('fin-orders-card', find.text('Orders by day of the week')),
         findsOneWidget,
       );
     });
@@ -227,7 +227,7 @@ void main() {
         'views, money in the tooltip', (t) async {
       final h = await openRevenue(t);
       expect(
-        inCard('fin-discounts-card', find.text('Discounts Over Time')),
+        inCard('fin-discounts-card', find.text('Discounts over time')),
         findsOneWidget,
       );
       expect(chart(t, 'fin-discounts-chart').area, isTrue);
@@ -237,12 +237,12 @@ void main() {
       await pickSegment(h, 'sales-granularity', 'Hour of the day');
       expect(chart(t, 'fin-discounts-chart').area, isFalse);
       expect(
-        inCard('fin-discounts-card', find.text('Discounts by Hour')),
+        inCard('fin-discounts-card', find.text('Discounts by hour')),
         findsOneWidget,
       );
       await pickSegment(h, 'sales-granularity', 'Day of the week');
       expect(
-        inCard('fin-discounts-card', find.text('Discounts by Day of Week')),
+        inCard('fin-discounts-card', find.text('Discounts by day of the week')),
         findsOneWidget,
       );
     });

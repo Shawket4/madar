@@ -8,10 +8,10 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../support/reports.dart';
 
-const _channels = '/reports/branches/{branch_id}/channel-breakdown';
-const _tellers = '/reports/branches/{branch_id}/tellers';
-const _waiters = '/reports/branches/{branch_id}/waiters';
-const _branches = '/reports/orgs/{org_id}/comparison';
+const _channels = '/reports/branches/{branchId}/channel-breakdown';
+const _tellers = '/reports/branches/{branchId}/tellers';
+const _waiters = '/reports/branches/{branchId}/waiters';
+const _branches = '/reports/orgs/{orgId}/comparison';
 
 void main() {
   testWidgets('a channel this build does not know shows its code', (
@@ -100,6 +100,7 @@ void main() {
     expect(last.query['limit'], ['1000']);
     expect(last.headers['X-Madar-Export'], '1');
     expect(h.exports.built.single.sheets.single.name, 'Tellers');
+    await h.flushTimers();
   });
 
   testWidgets('Waiters says how many orders came through them, on the page and '
@@ -112,5 +113,6 @@ void main() {
       h.exports.built.single.sheets.single.subtitle,
       contains('orders came through waiters'),
     );
+    await h.flushTimers();
   });
 }

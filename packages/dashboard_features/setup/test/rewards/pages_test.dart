@@ -160,6 +160,7 @@ void main() {
       expect(body['birthday_gift'], 'item');
       expect(body['birthday_gift_days'], 14);
       expect(body['birthday_reward_amount'], isNull);
+      await h.flushTimers();
     });
 
     testWidgets('a visible bad gift blocks Save, and says to fix it', (

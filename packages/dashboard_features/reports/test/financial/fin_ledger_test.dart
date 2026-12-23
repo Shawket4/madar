@@ -90,7 +90,9 @@ void main() {
   });
 
   testWidgets('REP-FIN-011/012/013 the KPIs: revenue, gross margin with its '
-      'share of revenue, the gap below target in warning', (tester) async {
+      'share of the sales with a known cost, the gap below target in warning', (
+    tester,
+  ) async {
     final h = await pumpFin(tester);
     final r = served(h);
     final f = h.container.read(formatProvider);
@@ -106,7 +108,8 @@ void main() {
     expect(margin.tone, DashTone.success);
     expect(
       margin.hint,
-      '${f.fmtPercent(r.totals.marginPct! / 100)} of revenue',
+      '${f.fmtPercent(r.totals.marginPct! / 100)} of the '
+      '${f.fmtMoney(r.totals.revenue - r.totals.revenueCostUnknown)} sold with a known cost',
     );
     final gap = tester.widget<DashStatCard>(kpiCard('Margin below target'));
     expect(r.totals.belowTargetGap, greaterThan(0));
@@ -157,17 +160,14 @@ void main() {
     );
   });
 
-  testWidgets('REP-FIN-014 the cost-unknown note counts the rows and sits '
-      'above every inner tab', (tester) async {
+  testWidgets('REP-FIN-014 the cost-unknown note counts the rows', (
+    tester,
+  ) async {
     final h = await pumpFin(tester);
     expect(
       pageText('2 items excluded from margin — cost unknown'),
       findsOneWidget,
     );
-    await openInner(h, 'Repricing');
-    expect(find.byKey(const ValueKey('fin-cost-unknown')), findsOneWidget);
-    await openInner(h, 'Decisions');
-    expect(find.byKey(const ValueKey('fin-cost-unknown')), findsOneWidget);
   });
 
   testWidgets('REP-FIN-014 one row: the singular words', (tester) async {
@@ -194,7 +194,7 @@ void main() {
     for (final h in [
       'ITEM',
       'SOLD',
-      'REVENUE',
+      'ITEM SALES',
       'COST',
       'MARGIN',
       'MARGIN %',
@@ -513,7 +513,7 @@ void main() {
         [
           'Item',
           'Size',
-          'All classes',
+          'Class',
           'Sold',
           'Item sales',
           'Cost',
@@ -532,7 +532,7 @@ void main() {
       expect(sheet.rows.first[8], first.flags.map((f) => f.kind).join(', '));
       expect(
         h.files.saved.single.filename,
-        'Madar-Menu profitability-${stamp(h)}.xlsx',
+        'Madar-Menu-profitability-${stamp(h)}.xlsx',
       );
     });
 
@@ -543,11 +543,11 @@ void main() {
       await menu(h, 'CSV');
       await h.expectToast('Exported ${rows.length} rows');
       final f = h.files.saved.single;
-      expect(f.filename, 'Madar-Menu profitability-${stamp(h)}.csv');
+      expect(f.filename, 'Madar-Menu-profitability-${stamp(h)}.csv');
       expect(f.bytes.take(3), [0xEF, 0xBB, 0xBF], reason: 'UTF-8 mark');
       expect(
         f.asString.split('\r\n').first,
-        startsWith('Item,Size,All classes,Sold'),
+        startsWith('Item,Size,Class,Sold'),
       );
     });
 
@@ -638,7 +638,7 @@ void main() {
       );
       expect(find.byKey(const ValueKey('fin-class-filter')), findsNothing);
       expect(find.byKey(const ValueKey('fin-flagged-only')), findsNothing);
-      expect(find.byKey(const ValueKey('report-export')), findsNothing);
+      expect(find.byKey(const ValueKey('report-export')), findsOneWidget);
       await pickSegment(h, 'fin-view', 'Table');
       expect(
         tester

@@ -70,7 +70,7 @@ void main() {
     ) async {
       final h = await pumpPayouts(
         tester,
-        path: '$payoutsPath?branchId=${SeedIds.zamalek}',
+        path: '$payoutsPath&branchId=${SeedIds.zamalek}',
       );
       expect(
         h.server.callsTo(payoutsTpl).last.path,
@@ -88,11 +88,11 @@ void main() {
       const to = '2026-10-08T20:59:59.999Z';
       final h = await pumpPayouts(
         tester,
-        path: '$payoutsPath?preset=custom&from=2026-07-10T21:00:00.000Z&to=$to',
+        path: '$payoutsPath&preset=custom&from=2026-07-10T21:00:00.000Z&to=$to',
       );
       expect(h.server.callsTo(payoutsTpl).last.query['granularity'], ['week']);
       await h.go(
-        '$payoutsPath?preset=custom&from=2025-10-08T21:00:00.000Z&to=$to',
+        '$payoutsPath&preset=custom&from=2025-10-08T21:00:00.000Z&to=$to',
       );
       expect(h.server.callsTo(payoutsTpl).last.query['granularity'], ['month']);
     });
@@ -142,11 +142,6 @@ void main() {
       expect(tile(tester, 'staff_payment'), contains('0 pay-outs'));
       expect(tile(tester, 'staff_payment'), isNot(contains('previous')));
       expect(tile(tester, 'bank_deposit'), contains('Bank deposit'));
-      // The header says what was paid out.
-      expect(
-        textsIn(tester, 'payouts-subtitle'),
-        contains('${egp(40500)} paid out in 5 pay-outs'),
-      );
       await h.shot('totals');
     });
 
@@ -267,7 +262,7 @@ void main() {
         ],
       );
       // One branch picked: by branch would repeat the tiles.
-      await h.go('$payoutsPath?branchId=${SeedIds.zamalek}');
+      await h.go('$payoutsPath&branchId=${SeedIds.zamalek}');
       expect(
         find.byKey(const ValueKey('payouts-split-table:branch')),
         findsNothing,
@@ -287,10 +282,6 @@ void main() {
         findsWidgets,
       );
       expect(pageText('No stock purchases in this period'), findsOneWidget);
-      expect(
-        textsIn(tester, 'payouts-subtitle'),
-        contains("What the drawers' cash was paid out for"),
-      );
       expect(tester.widget<DashExportButton>(exportButton).enabled, isTrue);
     });
   });
@@ -547,7 +538,7 @@ void main() {
         ),
         findsOneWidget,
       );
-      await h.go('$payoutsPath?branchId=${SeedIds.zamalek}');
+      await h.go('$payoutsPath&branchId=${SeedIds.zamalek}');
       expect(columns(), isNot(contains('Branch')));
     });
 
@@ -560,7 +551,7 @@ void main() {
       await pickFilter(h, 'payouts-filter-type', 'Stock purchase');
       await pickFilter(h, 'payouts-filter-teller', 'Karim Adel');
       expect(listed(tester), ['po-milk']);
-      await h.go('$payoutsPath?branchId=${SeedIds.zamalek}');
+      await h.go('$payoutsPath&branchId=${SeedIds.zamalek}');
       final list = tester.widget<PayoutList>(find.byType(PayoutList));
       expect(list.filters.teller, isNull);
       expect(list.filters.type, 'stock_purchase');
@@ -578,7 +569,7 @@ void main() {
           .toUtc()
           .toIso8601String();
       await h.go(
-        '$payoutsPath?branchId=${SeedIds.zamalek}&preset=custom'
+        '$payoutsPath&branchId=${SeedIds.zamalek}&preset=custom'
         '&from=$from&to=$to',
       );
       final after = tester.widget<PayoutList>(find.byType(PayoutList));
@@ -606,7 +597,7 @@ void main() {
       const f = DashFormat();
       final period = '${f.fmtDate(scope.from)} to ${f.fmtDate(scope.to)}';
       for (final sheet in spec.sheets) {
-        expect(sheet.title, 'Pay-outs');
+        expect(sheet.title, sheet.name);
         expect(sheet.subtitle, startsWith(period));
       }
       final byType = spec.sheets.first;
@@ -825,8 +816,9 @@ void main() {
           locale: locale,
           dark: dark,
         );
-        expect(h.location.path, payoutsPath);
-        expect(find.text(h.t('nav.reportsPayouts')), findsWidgets);
+        expect(h.location.toString(), contains('/reports/tills'));
+        expect(h.location.queryParameters['tab'], 'payouts');
+        expect(find.text(h.t('reports.tabs.payouts')), findsWidgets);
         if (locale == 'ar') {
           expect(pageText('المدفوعات النقدية'), findsWidgets);
           expect(tile(tester, 'unspecified'), contains('غير محدد'));

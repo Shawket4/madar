@@ -231,7 +231,7 @@ void main() {
     await h.tap(_header('revenue'));
     expect(
       tester.getSemantics(_header('revenue')).label,
-      'Revenue, sorted ascending',
+      'Item sales, sorted ascending',
     );
     expect(tester.getSemantics(_header('quantity')).label, 'Sold');
     semantics.dispose();

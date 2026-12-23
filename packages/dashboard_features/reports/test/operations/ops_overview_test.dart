@@ -149,7 +149,7 @@ void main() {
     expect(pageText('1 item excluded'), findsNothing);
   });
 
-  testWidgets('REP-OPS-041 no orders: Avg Order is 0', (tester) async {
+  testWidgets('REP-OPS-041 no orders: the average bill is 0', (tester) async {
     final h = await _overview(tester);
     await h.container
         .read(scopeProvider.notifier)
@@ -397,7 +397,7 @@ void main() {
     expect(chart.values, [for (final c in cats.take(10)) c.revenue.toDouble()]);
     final f = h.container.read(formatProvider);
     expect(chart.formatAxis(150000), f.fmtMoneyCompact(150000));
-    expect(chart.tooltip(0), 'Revenue: ${f.fmtMoney(cats.first.revenue)}');
+    expect(chart.tooltip(0), 'Item sales: ${f.fmtMoney(cats.first.revenue)}');
   });
 
   testWidgets('REP-OPS-045 Top Items by Quantity Sold: ten rows with rank, '
@@ -758,7 +758,7 @@ void main() {
     final chart = tester.widget<OpsBarChart>(
       inPage(find.byKey(const ValueKey('ops-by-category'))),
     );
-    expect(chart.tooltip(0), startsWith('${h.t('dashboard.revenue')}: '));
+    expect(chart.tooltip(0), startsWith('${h.t('reports.names.itemSales')}: '));
     expect(chart.tooltip(0), isNot(contains('revenue')));
   });
 
@@ -828,10 +828,7 @@ void main() {
       matching: find.byType(DashPressable),
     );
     expect(press, findsOneWidget);
-    expect(
-      tester.widget<DashPressable>(press).semanticLabel,
-      'Revenue: $exact',
-    );
+    expect(tester.widget<DashPressable>(press).semanticLabel, 'Sales: $exact');
     await h.tap(press);
     expect(find.text(exact), findsOneWidget);
     expect(find.text('REVENUE'), findsOneWidget);

@@ -52,6 +52,7 @@ void main() {
     expect(find.text(h.t('reports.stock.everyPurchase')), findsNothing);
     await h.exportVia('Excel', find.byKey(const ValueKey('report-export')));
     expect(h.exports.built.single.sheets, hasLength(1));
+    await h.flushTimers();
   });
 
   testWidgets('without Payables, one branch reads that branch', (tester) async {
@@ -116,6 +117,7 @@ void main() {
     expect(_cell('w-doc-1', 'detail', '2.7%'), findsOneWidget);
     await h.exportVia('Excel', find.byKey(const ValueKey('report-export')));
     expect(h.exports.built, hasLength(1));
+    await h.flushTimers();
   });
 
   testWidgets('order and bill prices keep a unit price\'s fraction', (

@@ -157,7 +157,11 @@ void main() {
     testWidgets('a branch picked: section + table, the branch in the header', (
       tester,
     ) async {
-      final h = await pumpOps(tester, path: opsTablesPath, branchId: SeedIds.maadi);
+      final h = await pumpOps(
+        tester,
+        path: opsTablesPath,
+        branchId: SeedIds.maadi,
+      );
       final call = h.server.callsTo(metricsRoute, method: 'POST').single;
       expect(call.headers['X-Branch-Id'], SeedIds.maadi);
       expect((call.body! as Map)['branch_id'], SeedIds.maadi);
@@ -226,7 +230,12 @@ void main() {
       'skeleton rows', (tester) async {
     final s = opsServer();
     final gate = s.server.hold('POST', metricsRoute);
-    final h = await pumpOps(tester, path: opsTablesPath, server: s.server, db: s.db);
+    final h = await pumpOps(
+      tester,
+      path: opsTablesPath,
+      server: s.server,
+      db: s.db,
+    );
     for (final card in tester.widgetList<DashStatCard>(
       inPage(find.byType(DashStatCard)),
     )) {
@@ -257,7 +266,12 @@ void main() {
       MockResponse.error(500, 'boom'),
       times: null,
     );
-    final h = await pumpOps(tester, path: opsTablesPath, server: s.server, db: s.db);
+    final h = await pumpOps(
+      tester,
+      path: opsTablesPath,
+      server: s.server,
+      db: s.db,
+    );
     _expectFailedCards(tester);
     await h.shot('operations/tables-failed');
     s.server.clearFailures();
@@ -403,7 +417,9 @@ void main() {
   testWidgets('REP-OPS-025 a branch picked: the floor is read with the page, '
       'so a row opens straight onto its history', (tester) async {
     final s = opsServer();
-    final h = await pumpOps(tester, path: opsTablesPath,
+    final h = await pumpOps(
+      tester,
+      path: opsTablesPath,
       server: s.server,
       db: s.db,
       branchId: SeedIds.heliopolis,
@@ -445,7 +461,12 @@ void main() {
         },
       });
     });
-    final h = await pumpOps(tester, path: opsTablesPath, server: s.server, db: s.db);
+    final h = await pumpOps(
+      tester,
+      path: opsTablesPath,
+      server: s.server,
+      db: s.db,
+    );
     expect(pageText('1 table used'), findsOneWidget);
     expect(pageText('1.5 per table a day'), findsOneWidget);
     // No rows: the charts and the table say so (REP-OPS-017, 018, 022).
@@ -462,7 +483,11 @@ void main() {
 
     testWidgets('a branch picked: "All sections" + the sections A–Z; it '
         'narrows the table and Revenue by table only', (tester) async {
-      final h = await pumpOps(tester, path: opsTablesPath, branchId: SeedIds.heliopolis);
+      final h = await pumpOps(
+        tester,
+        path: opsTablesPath,
+        branchId: SeedIds.heliopolis,
+      );
       expect(_section, findsOneWidget);
       final select = tester.widget<DashSelect<String>>(_section);
       expect(
@@ -489,7 +514,11 @@ void main() {
     testWidgets('(divergence) a branch change whose rows lack the chosen '
         'section falls back to All sections, never an empty ledger with '
         'no control', (tester) async {
-      final h = await pumpOps(tester, path: opsTablesPath, branchId: SeedIds.heliopolis);
+      final h = await pumpOps(
+        tester,
+        path: opsTablesPath,
+        branchId: SeedIds.heliopolis,
+      );
       await pickOption(h, _section, 'Terrace');
       await h.container.read(scopeProvider.notifier).setBranch(null);
       await h.settle();
@@ -726,7 +755,11 @@ void main() {
   group('REP-OPS-023…033 a table\'s history', () {
     testWidgets('REP-OPS-023 / 025 / 027 / 030 / 031 a row opens the side '
         'panel: title, section, the figures and the bills', (tester) async {
-      final h = await pumpOps(tester, path: opsTablesPath, branchId: SeedIds.heliopolis);
+      final h = await pumpOps(
+        tester,
+        path: opsTablesPath,
+        branchId: SeedIds.heliopolis,
+      );
       await _openRow(h, 'T1');
       expect(_sheet, findsOneWidget);
       expect(find.text('Table T1'), findsOneWidget);
@@ -835,7 +868,9 @@ void main() {
           'turns_per_day_x100': 3,
         });
       });
-      final h = await pumpOps(tester, path: opsTablesPath,
+      final h = await pumpOps(
+        tester,
+        path: opsTablesPath,
         server: s.server,
         db: s.db,
         branchId: SeedIds.heliopolis,
@@ -888,7 +923,9 @@ void main() {
       final s = opsServer();
       // The page asks for the floor on mount; it is still out.
       final floorGate = s.server.hold('GET', floorRoute);
-      final h = await pumpOps(tester, path: opsTablesPath,
+      final h = await pumpOps(
+        tester,
+        path: opsTablesPath,
         server: s.server,
         db: s.db,
         branchId: SeedIds.heliopolis,
@@ -914,7 +951,11 @@ void main() {
     });
 
     testWidgets('REP-OPS-026 a table no longer on the plan', (tester) async {
-      final h = await pumpOps(tester, path: opsTablesPath, branchId: SeedIds.zamalek);
+      final h = await pumpOps(
+        tester,
+        path: opsTablesPath,
+        branchId: SeedIds.zamalek,
+      );
       expect(_rows(tester).any((r) => r.table == 'T10'), isTrue);
       await h.enterText(
         find.descendant(of: _table, matching: find.byType(DashSearchInput)),
@@ -940,7 +981,9 @@ void main() {
         MockResponse.denied('floor.layout.read'),
         times: null,
       );
-      final h = await pumpOps(tester, path: opsTablesPath,
+      final h = await pumpOps(
+        tester,
+        path: opsTablesPath,
         server: s.server,
         db: s.db,
         branchId: SeedIds.heliopolis,
@@ -967,7 +1010,9 @@ void main() {
         MockResponse.error(500, 'boom'),
         times: null,
       );
-      final h = await pumpOps(tester, path: opsTablesPath,
+      final h = await pumpOps(
+        tester,
+        path: opsTablesPath,
         server: s.server,
         db: s.db,
         branchId: SeedIds.heliopolis,
@@ -999,7 +1044,9 @@ void main() {
           'turns_per_day_x100': 0,
         });
       });
-      final h = await pumpOps(tester, path: opsTablesPath,
+      final h = await pumpOps(
+        tester,
+        path: opsTablesPath,
         server: s.server,
         db: s.db,
         branchId: SeedIds.heliopolis,
@@ -1023,7 +1070,11 @@ void main() {
 
     testWidgets('REP-OPS-032 a named sitting opens the customer (read-only); '
         'one of their orders opens the order', (tester) async {
-      final h = await pumpOps(tester, path: opsTablesPath, branchId: SeedIds.heliopolis);
+      final h = await pumpOps(
+        tester,
+        path: opsTablesPath,
+        branchId: SeedIds.heliopolis,
+      );
       await _openRow(h, 'T1');
       final customer = MockSeed.instance.customers[0];
       final link = find.descendant(
@@ -1074,7 +1125,9 @@ void main() {
           ..['sold_by'] = SeedIds.user('mona')
           ..['sold_by_name'] = 'Mona Adel';
       }
-      final h = await pumpOps(tester, path: opsTablesPath,
+      final h = await pumpOps(
+        tester,
+        path: opsTablesPath,
         branchId: SeedIds.heliopolis,
         server: s.server,
         db: s.db,
@@ -1113,7 +1166,11 @@ void main() {
 
     testWidgets('teller pick: nobody picked: the Teller is the signed-in '
         'person, no "Signed in" line', (tester) async {
-      final h = await pumpOps(tester, path: opsTablesPath, branchId: SeedIds.heliopolis);
+      final h = await pumpOps(
+        tester,
+        path: opsTablesPath,
+        branchId: SeedIds.heliopolis,
+      );
       await _openRow(h, 'T1');
       final customer = MockSeed.instance.customers[0];
       await h.tap(
@@ -1156,7 +1213,9 @@ void main() {
       final s = opsServer();
       final refusal = MockResponse.error(500, 'The customer read failed');
       s.server.fail('GET', '/customers/{id}', refusal, times: null);
-      final h = await pumpOps(tester, path: opsTablesPath,
+      final h = await pumpOps(
+        tester,
+        path: opsTablesPath,
         server: s.server,
         db: s.db,
         branchId: SeedIds.heliopolis,
@@ -1220,7 +1279,9 @@ void main() {
     ) async {
       final s = opsServer();
       authzWithout(s.server, Persona.owner, {Cap.customersView});
-      final h = await pumpOps(tester, path: opsTablesPath,
+      final h = await pumpOps(
+        tester,
+        path: opsTablesPath,
         server: s.server,
         db: s.db,
         branchId: SeedIds.heliopolis,
@@ -1242,7 +1303,11 @@ void main() {
 
     testWidgets('REP-OPS-033 closing the panel clears the table; another row '
         'opens its own', (tester) async {
-      final h = await pumpOps(tester, path: opsTablesPath, branchId: SeedIds.heliopolis);
+      final h = await pumpOps(
+        tester,
+        path: opsTablesPath,
+        branchId: SeedIds.heliopolis,
+      );
       await _openRow(h, 'T1');
       expect(_sheet, findsOneWidget);
       await h.tap(find.bySemanticsLabel('Close').last);
@@ -1253,7 +1318,9 @@ void main() {
 
     testWidgets('REP-ALL-031 a row is a tap target named by its table, on '
         'the phone too', (tester) async {
-      final h = await pumpOps(tester, path: opsTablesPath,
+      final h = await pumpOps(
+        tester,
+        path: opsTablesPath,
         size: DashSize.phone,
         branchId: SeedIds.heliopolis,
       );
@@ -1270,7 +1337,11 @@ void main() {
     testWidgets('a till event never refetches Tables (nor does resync)', (
       tester,
     ) async {
-      final h = await pumpOps(tester, path: opsTablesPath, branchId: SeedIds.heliopolis);
+      final h = await pumpOps(
+        tester,
+        path: opsTablesPath,
+        branchId: SeedIds.heliopolis,
+      );
       expect(h.server.callsTo(metricsRoute, method: 'POST'), hasLength(1));
       h.realtime.current!.emit('till.closed', data: '{}');
       await h.settle();
@@ -1281,7 +1352,11 @@ void main() {
 
     testWidgets('a floor event refetches the open table\'s history, not the '
         'floor lookup', (tester) async {
-      final h = await pumpOps(tester, path: opsTablesPath, branchId: SeedIds.heliopolis);
+      final h = await pumpOps(
+        tester,
+        path: opsTablesPath,
+        branchId: SeedIds.heliopolis,
+      );
       await _openRow(h, 'T1');
       expect(h.server.callsTo(historyRoute), hasLength(1));
       h.realtime.current!.emit('ticket.updated', data: '{}');
@@ -1302,7 +1377,12 @@ void main() {
   group('REP-ALL-018 / 019 the table kit\'s states and phone cards', () {
     testWidgets('phone: every row a card titled by its table, the other '
         'cells labelled', (tester) async {
-      final h = await pumpOps(tester, path: opsTablesPath, size: DashSize.phone, locale: 'ar');
+      final h = await pumpOps(
+        tester,
+        path: opsTablesPath,
+        size: DashSize.phone,
+        locale: 'ar',
+      );
       final table = tester.widget<DashDataTable<OpsTableRow>>(_table);
       expect(table.columns.first.phone, DashPhoneRole.title);
       expect(
@@ -1318,7 +1398,12 @@ void main() {
     testWidgets('a failed background refetch replaces the rows with the '
         'error (REP-ALL-018)', (tester) async {
       final s = opsServer();
-      final h = await pumpOps(tester, path: opsTablesPath, server: s.server, db: s.db);
+      final h = await pumpOps(
+        tester,
+        path: opsTablesPath,
+        server: s.server,
+        db: s.db,
+      );
       expect(_table, findsOneWidget);
       s.server.fail(
         'POST',

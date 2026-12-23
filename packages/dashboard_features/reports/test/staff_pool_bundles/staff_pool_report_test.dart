@@ -22,7 +22,9 @@ Map<String, Object?> _drink(String id, Map<String, Object?> over) => {
   'cost_minor': 1850,
   'comp_minor': 6000,
   'extras_minor': 0,
-  'reported_comp_minor': null,
+  'comp_minor_reported': null,
+  'allowance_at_record': 5,
+  'used_before': 0,
   'overspent': false,
   'overspent_on_replay': false,
   ...over,
@@ -144,7 +146,7 @@ void main() {
       tester,
       on: _with(
         [
-          _drink('a', {'reported_comp_minor': 5000}),
+          _drink('a', {'comp_minor_reported': 5000}),
         ],
         summary: {'comp_mismatches': 1},
       ),
