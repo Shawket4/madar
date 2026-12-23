@@ -75,8 +75,8 @@ const List<DashRoute> teamRoutes = [
   // Its own route until the settings frame mounts [StaffRulesPane].
   DashRoute(
     path: '/settings/attendance',
-    titleKey: 'settings.attendance',
-    titleFallback: 'Attendance and pay',
+    titleKey: 'nav.attendanceRules',
+    titleFallback: 'Attendance rules',
     module: OrgModule.dawam,
     builder: _staffRulesPane,
     prefetch: prefetchRules,

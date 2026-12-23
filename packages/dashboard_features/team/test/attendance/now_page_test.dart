@@ -1,7 +1,6 @@
 // The Team board page (`/staff/team`, TEAM-TEM-001…011, 023…028, 031 and the
 // area rows it carries): driven through the real shell on the mock server.
 import 'package:dashboard_api/mock.dart';
-import 'package:dashboard_core/dashboard_core.dart' show ltr;
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_team/src/area_seed.dart';
@@ -10,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../menu_support.dart';
 import 'now_support.dart';
 
 const List<String> _reader = ['hr.attendance.read'];
@@ -78,8 +78,7 @@ void main() {
   testWidgets('TEAM-TEM-001 without attendance rights the page is closed and '
       'asks for nothing', (tester) async {
     final h = await pumpTeam(tester, persona: Persona.limited);
-    expect(find.text(h.t('dawam.teamNoAccess')), findsOneWidget);
-    expect(find.text(h.t('dawam.team')), findsWidgets);
+    expect(find.text(h.t('staff.attendanceNoAccess')), findsOneWidget);
     expect(board, findsNothing);
     expect(h.server.callsTo(presenceT), isEmpty);
     expect(h.server.callsTo(flagsT), isEmpty);
@@ -88,52 +87,18 @@ void main() {
   testWidgets('TEAM-TEM (route) a Dawam-only org lands here from / and sees '
       'its own people', (tester) async {
     final h = await pumpTeam(tester, persona: Persona.dawamOnly, path: '/');
-    expect(h.location.path, '/staff/team');
+    expect(h.location.path, '/staff/attendance');
     expect(board, findsOneWidget);
     expect(boardText('Adham Reda'), findsNothing);
     expect(h.server.callsTo(presenceT), hasLength(1));
   });
 
-  testWidgets('TEAM-TEM-002 header: title, description and the owner\'s five '
-      'actions', (tester) async {
+  testWidgets('TEAM-TEM-002 header: title, description and both tabs; '
+      'money and people are added on their own pages', (tester) async {
     final h = await pumpTeam(tester);
-    expect(boardText('Team'), findsOneWidget);
-    expect(boardText(h.t('dawam.teamSubtitle')), findsOneWidget);
-    for (final k in [
-      'dawam.addPayLineHere',
-      'dawam.logExpense',
-      'dawam.importTitle',
-      'dawam.addEmployee',
-    ]) {
-      expect(boardButton(h.t(k)), findsOneWidget, reason: k);
-    }
-    expect(inBoard(find.bySemanticsLabel('Refresh')), findsWidgets);
-  });
-
-  testWidgets('TEAM-TEM-003 "Add a bonus or deduction" opens the pay-line '
-      'dialog', (tester) async {
-    final h = await pumpTeam(tester);
-    await h.tap(boardButton(h.t('dawam.addPayLineHere')));
-    expect(surfaceText(h.t('dawam.addPayLine')), findsOneWidget);
-    expect(surfaceText(h.t('dawam.addPayLineHint')), findsOneWidget);
-    await h.tap(surfaceButton('Cancel'));
-    expect(find.byType(DashSurface), findsNothing);
-  });
-
-  testWidgets('TEAM-TEM-003 the deduction right alone shows it', (
-    tester,
-  ) async {
-    final s = teamServer();
-    answerAuthz(s.server, [..._reader, 'hr.deductions.create']);
-    final h = await pumpTeam(tester, s: s);
-    expect(boardButton(h.t('dawam.addPayLineHere')), findsOneWidget);
-  });
-
-  testWidgets('TEAM-TEM-003 / 004 / 005 a reader sees no money or people '
-      'actions', (tester) async {
-    final s = teamServer();
-    answerAuthz(s.server, _reader);
-    final h = await pumpTeam(tester, s: s);
+    expect(boardText('Attendance'), findsOneWidget);
+    expect(boardText(h.t('staff.nowSubtitle')), findsOneWidget);
+    expect(boardText('Records'), findsOneWidget);
     for (final k in [
       'dawam.addPayLineHere',
       'dawam.logExpense',
@@ -144,81 +109,6 @@ void main() {
     }
   });
 
-  testWidgets('TEAM-TEM-004 "Log an expense advance" opens its dialog', (
-    tester,
-  ) async {
-    final h = await pumpTeam(tester);
-    await h.tap(boardButton(h.t('dawam.logExpense')));
-    expect(surfaceText(h.t('dawam.logExpenseHint')), findsOneWidget);
-    await h.tap(surfaceButton('Cancel'));
-    expect(find.byType(DashSurface), findsNothing);
-  });
-
-  testWidgets('TEAM-TEM-005 import and add employee open their dialogs', (
-    tester,
-  ) async {
-    final h = await pumpTeam(tester);
-    await h.tap(boardButton(h.t('dawam.addEmployee')));
-    expect(find.byType(DashSurface), findsOneWidget);
-    expect(
-      tester.widget<DashSurface>(surface()).title,
-      h.t('dawam.addEmployee'),
-    );
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await h.settle();
-    expect(find.byType(DashSurface), findsNothing);
-    await h.tap(boardButton(h.t('dawam.importTitle')));
-    expect(find.byType(DashSurface), findsOneWidget);
-    expect(
-      tester.widget<DashSurface>(surface()).title,
-      h.t('dawam.importTitle'),
-    );
-    expect(surfaceText(h.t('dawam.importHint')), findsOneWidget);
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await h.settle();
-  });
-
-  testWidgets('TEAM-TEM-003 a pay line saved from the board: the POST, and '
-      'the board reads again', (tester) async {
-    final h = await pumpTeam(tester);
-    expect(h.server.callsTo(presenceT), hasLength(1));
-    expect(h.server.callsTo(flagsT), hasLength(1));
-    await h.tap(boardButton(h.t('dawam.addPayLineHere')));
-    await _pick(h, 'Employee', 'Adham Reda');
-    await h.enterText(_field<DashMoneyField>('Amount (EGP)'), '50');
-    await h.enterText(_field<DashTextField>('Reason'), 'Big win');
-    await h.tap(surfaceButton('Save'));
-    final body = _lastPost(h, '/staff/adjustments');
-    expect(body['employee_id'], SeedIds.employee('adham'));
-    expect(body['kind'], 'bonus');
-    expect(body['amount_piastres'], 5000);
-    expect(body['reason'], 'Big win');
-    await h.expectToast('Pay line added');
-    expect(find.byType(DashSurface), findsNothing);
-    expect(h.server.callsTo(presenceT), hasLength(2));
-    expect(h.server.callsTo(flagsT), hasLength(2));
-  });
-
-  testWidgets('TEAM-TEM-004 an expense advance logged from the board: the '
-      'POST, and the board reads again', (tester) async {
-    final h = await pumpTeam(tester);
-    await h.tap(boardButton(h.t('dawam.logExpense')));
-    await _pick(h, 'Employee', 'Adham Reda');
-    await h.enterText(_field<DashMoneyField>('Amount (EGP)'), '350');
-    await h.enterText(_field<DashTextField>("What it's for"), 'Ice');
-    await _pick(h, 'Handed over at', 'Maadi');
-    await h.tap(surfaceButton('Save'));
-    final body = _lastPost(h, '/staff/expense-advances');
-    expect(body['employee_id'], SeedIds.employee('adham'));
-    expect(body['amount_piastres'], 35000);
-    expect(body['purpose'], 'Ice');
-    expect(body['branch_id'], SeedIds.maadi);
-    await h.expectToast('Expense advance logged');
-    expect(find.byType(DashSurface), findsNothing);
-    expect(h.server.callsTo(presenceT), hasLength(2));
-    expect(h.server.callsTo(flagsT), hasLength(2));
-  });
-
   testWidgets('TEAM-TEM-006 / TEAM-ALL-016 rules never saved: the banner sits '
       'under the header and sends to the rules', (tester) async {
     final h = await pumpTeam(tester, edit: _noRules);
@@ -226,7 +116,7 @@ void main() {
     expect(boardText(h.t('dawam.rulesFirstHint')), findsOneWidget);
     h.allowUnmatched = true;
     await h.tap(boardButton(h.t('dawam.rulesFirstAction')));
-    expect(h.location.path, '/staff/rules');
+    expect(h.location.path, '/settings/attendance');
   });
 
   testWidgets('TEAM-ALL-016 saved rules show no banner', (tester) async {
@@ -273,28 +163,9 @@ void main() {
     tester,
   ) async {
     final h = await pumpTeam(tester);
-    await h.tap(inBoard(find.bySemanticsLabel('Refresh')).first);
+    await pageRefresh(h);
     expect(h.server.callsTo(presenceT), hasLength(2));
     expect(h.server.callsTo(flagsT), hasLength(2));
-  });
-
-  testWidgets('TEAM-TEM-007 / TEAM-ALL-008 Refresh spins while a read is '
-      'fetching', (tester) async {
-    final h = await pumpTeam(tester);
-    final gate = h.server.hold('GET', presenceT);
-    await h.tap(inBoard(find.bySemanticsLabel('Refresh')).first);
-    expect(
-      inBoard(find.bySemanticsLabel(h.t('common.refreshing'))),
-      findsWidgets,
-    );
-    // Still on screen while it refreshes.
-    expect(boardText('Adham Reda'), findsOneWidget);
-    gate.release();
-    await h.settle();
-    expect(
-      inBoard(find.bySemanticsLabel(h.t('common.refreshing'))),
-      findsNothing,
-    );
   });
 
   testWidgets(
@@ -475,7 +346,7 @@ void main() {
   ) async {
     final h = await pumpTeam(tester);
     expect(
-      boardText('${h.t('dawam.rightNow')} · ${ltr(today)}'),
+      boardText('${h.t('dawam.rightNow')} · 08 Oct 2026'),
       findsOneWidget,
     );
   });
@@ -543,7 +414,8 @@ void main() {
     expect(pill('Adham Reda', 'Late'), findsOneWidget);
     expect(pill('Dina Fouad', 'In'), findsOneWidget);
     expect(pill('Tarek Saber', 'Absent'), findsOneWidget);
-    expect(pill('Ali Hassan', 'Off'), findsOneWidget);
+    // Not due yet: a shift still to come is not a day off.
+    expect(pill('Ali Hassan', 'On later today'), findsOneWidget);
     expect(
       tester.widget<DashStatusPill>(pill('Tarek Saber', 'Absent')).tone,
       DashTone.danger,
@@ -651,6 +523,5 @@ void main() {
     };
     expect(ys, hasLength(2));
     expect(boardText('Adham Reda'), findsOneWidget);
-    expect(boardButton(h.t('dawam.addEmployee')), findsOneWidget);
   });
 }

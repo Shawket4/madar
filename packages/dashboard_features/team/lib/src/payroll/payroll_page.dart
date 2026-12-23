@@ -484,7 +484,7 @@ class _Figures extends ConsumerWidget {
       loading: s.loading,
       hint: hint,
     );
-    return DashLedgerStrip(
+    return DashFigures(
       items: [
         item('dawam.totalNet', s.totals.net, 'circle-dollar-sign'),
         item(

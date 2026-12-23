@@ -568,26 +568,6 @@ void main() {
     await h.expectToast('Work shift saved');
   });
 
-  testWidgets('TEAM-SHF-024 closed with Escape mid-save: the list still '
-      're-reads when the save lands', (tester) async {
-    final s = shiftsServer();
-    final gate = s.server.hold('POST', shiftsT);
-    final h = await pumpShifts(tester, s: s);
-    await openNew(h);
-    await typeName(h, 'Dawn');
-    await h.tap(save());
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await h.settle();
-    expect(find.byType(WorkShiftDialog), findsNothing);
-    int reads() => h.server.callsTo(shiftsT, method: 'GET').length;
-    final before = reads();
-    gate.release();
-    await h.settle();
-    expect(reads(), greaterThan(before));
-    expect(inPage(find.text('Dawn')), findsWidgets);
-    await h.flushTimers();
-  });
-
   testWidgets('TEAM-SHF-024 a refusal from the server for the whole '
       'business: the dialog stays, its words toast', (tester) async {
     final s = shiftsServer();

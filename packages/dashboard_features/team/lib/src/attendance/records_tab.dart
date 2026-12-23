@@ -17,6 +17,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../employees/employees_providers.dart' show employeesListProvider;
 import '../shared/attendance_errors.dart';
 import '../shared/refresh_button.dart';
+import '../shared/clear_filters.dart';
 import '../shared/page_query.dart';
 import '../shared/refresh_toast.dart';
 import '../shared/team_format.dart';
@@ -297,6 +298,14 @@ class _RecordsTabState extends ConsumerState<RecordsTab>
         onChanged: (v) => context.setPageQuery({'status': v}),
         onOptionIntent: (v) => _warm(at(status: v, person: key.employeeId)),
       ),
+      if (key.status != null || key.employeeId != null)
+        ClearFilters(
+          onClear: () => context.setPageQuery({
+            'status': null,
+            'person': null,
+            'q': null,
+          }),
+        ),
     ];
   }
 
@@ -557,7 +566,7 @@ class _Figures extends ConsumerWidget {
     final loading = summary.awaitingFirst;
     final failed = summary.failedFirst;
     final totals = attendanceTotals(summary.value ?? const []);
-    return DashLedgerStrip(
+    return DashFigures(
       items: [
         for (final (icon, label, n) in [
           ('calendar-check', 'staff.presentDays', totals.present),

@@ -84,7 +84,8 @@ void main() {
     final h = await pumpTeam(tester, persona: Persona.manager);
     await _openLeft(h);
     expect(surfaceText(h.t('dawam.ownFlag')), findsOneWidget);
-    expect(inSurface(find.byType(DashButton)), findsNothing);
+    expect(inSurface(find.byType(DashButton)), findsOneWidget);
+    expect(surfaceButton('Close'), findsOneWidget);
     expect(h.server.callsTo(employeesT), isNotEmpty);
   });
 
@@ -252,39 +253,29 @@ void main() {
     await h.expectToast(h.t('dawam.flagHandled'));
   });
 
-  testWidgets('TEAM-TEM-019 without the staff-edit right only Ignore', (
-    tester,
-  ) async {
-    final s = teamServer();
-    answerAuthz(s.server, _handler);
-    final h = await pumpTeam(tester, s: s);
-    await h.tap(rowOf('Dina Fouad · ${h.t('dawam.flag_new_phone')}'));
-    expect(surfaceButton(h.t('dawam.revokePhone')), findsNothing);
-    expect(surfaceButton(h.t('dawam.ignore')), findsOneWidget);
-  });
-
-  testWidgets('TEAM-TEM-020 a cover is confirmed or rejected, never ignored', (
-    tester,
-  ) async {
+  testWidgets('TEAM-TEM-020 a cover is decided in Requests, with everything '
+      'else that waits', (tester) async {
     final h = await pumpTeam(tester, edit: _coverFlag);
-    await h.tap(rowOf('Ziad Amr · ${h.t('dawam.flag_cover')}'));
-    expect(surfaceText(h.t('dawam.flagHint_cover')), findsOneWidget);
-    expect(surfaceButton(h.t('dawam.ignore')), findsNothing);
-    expect(surfaceButton(h.t('dawam.rejectCover')), findsOneWidget);
-    await h.tap(surfaceButton(h.t('dawam.confirmCover')));
-    expect(_lastBody(h)['action'], 'confirm');
-    await h.expectToast(h.t('dawam.flagHandled'));
+    await h.tap(
+      inRow(
+        'Ziad Amr · ${h.t('dawam.flag_cover')}',
+        find.text(h.t('dawam.decideInRequests')),
+      ),
+    );
+    expect(h.location.path, '/staff/requests');
+    expect(h.location.queryParameters, {'tab': 'waiting', 'section': 'shifts'});
   });
 
-  testWidgets('TEAM-TEM-020 without the cover right the dialog says why', (
+  testWidgets('TEAM-TEM-020 without the cover right the flag says it waits', (
     tester,
   ) async {
     final s = teamServer(edit: _coverFlag);
     answerAuthz(s.server, _handler);
     final h = await pumpTeam(tester, s: s);
-    await h.tap(rowOf('Ziad Amr · ${h.t('dawam.flag_cover')}'));
-    expect(surfaceText(h.t('dawam.coverNeedsRight')), findsOneWidget);
-    expect(inSurface(find.byType(DashButton)), findsNothing);
+    final row = 'Ziad Amr · ${h.t('dawam.flag_cover')}';
+    expect(inRow(row, find.text('Pending')), findsOneWidget);
+    await h.tap(rowOf(row));
+    expect(find.byType(DashSurface), findsNothing);
   });
 
   testWidgets('TEAM-TEM-021 every other kind can be ignored', (tester) async {
@@ -316,6 +307,7 @@ void main() {
     for (final b in tester.widgetList<DashButton>(
       inSurface(find.byType(DashButton)),
     )) {
+      if (b.label == 'Close') continue;
       expect(b.onPressed, isNull, reason: b.label);
     }
     gate.release();

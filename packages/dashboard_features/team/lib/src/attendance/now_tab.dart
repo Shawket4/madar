@@ -226,7 +226,7 @@ class _Figures extends ConsumerWidget {
       value: n,
       valueText: n == null ? '—' : null,
     );
-    return DashLedgerStrip(
+    return DashFigures(
       items: [
         item(
           'dawam.stateIn',

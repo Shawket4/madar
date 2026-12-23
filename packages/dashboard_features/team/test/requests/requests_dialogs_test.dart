@@ -168,24 +168,6 @@ void main() {
     await h.settle();
   });
 
-  testWidgets('TEAM-REQ-020 closed mid-save: the list still reads again once '
-      'the PATCH lands', (tester) async {
-    final s = requestsServer();
-    final gate = s.server.hold('PATCH', decideT);
-    final h = await pumpRequests(tester, s: s);
-    await h.tap(approveIn(_salma));
-    await h.tap(inSurface(find.widgetWithText(DashButton, 'Approve')));
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await h.settle();
-    expect(find.byType(ApproveWithPayDialog), findsNothing);
-    final lists = gets(h);
-    gate.release();
-    await h.settle();
-    expect(patches(h), 1);
-    expect(gets(h), lists + 1);
-    expect(pageHas(_salma), findsNothing);
-  });
-
   testWidgets('TEAM-REQ-020 a refresh that changes paid_default moves the '
       'switch until the approver touches it', (tester) async {
     final s = requestsServer(

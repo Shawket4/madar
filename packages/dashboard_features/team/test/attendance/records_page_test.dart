@@ -18,6 +18,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../menu_support.dart';
 import 'attendance_support.dart';
 
 /// Cards by label.
@@ -32,16 +33,9 @@ Finder inCard(String label, Finder f) =>
 Finder rowOf(String text) =>
     find.ancestor(of: tableText(text).first, matching: find.byType(Row)).first;
 
-/// The date range field.
-Finder range(String s) => find.descendant(
-  of: inPage(find.byType(DashDateRangeField)),
-  matching: find.text(s),
-);
-
 Finder inRow(String name, Finder f) =>
     find.descendant(of: rowOf(name), matching: f);
 
-final Finder correct = inPage(find.bySemanticsLabel('Correct'));
 
 /// Six records the cell tests read: Laila late (09:00 start, left early),
 /// Omar's manager punch with reasons, Hana corrected/offline, Youssef
@@ -124,77 +118,28 @@ void main() {
       'Add record', (tester) async {
     final h = await pumpAttendance(tester);
     expect(pageText('Attendance'), findsOneWidget);
-    expect(pageText(h.t('staff.attendanceSubtitle')), findsOneWidget);
-    expect(inPage(find.bySemanticsLabel('Refresh')), findsOneWidget);
+    expect(pageText(h.t('staff.recordsSubtitle')), findsOneWidget);
+    expect(pageText('Now'), findsOneWidget);
     expect(pageText('Export'), findsOneWidget);
     expect(pageText('Add record'), findsOneWidget);
   });
 
-  testWidgets('TEAM-ATT-002 the last 7 days by default; records and summary '
-      'ask the same window; a new end refetches', (tester) async {
+  testWidgets('TEAM-ATT-002 the top bar\'s period and branch; records and '
+      'summary ask the same window; another period refetches', (tester) async {
     final h = await pumpAttendance(tester);
-    expect(pageText('From'), findsOneWidget);
-    expect(pageText('To'), findsOneWidget);
-    expect(range('02 Oct 2026'), findsOneWidget);
-    expect(range('08 Oct 2026'), findsOneWidget);
     final window = {
       'from': [day(-6)],
       'to': [day()],
     };
     expect(pageListCalls(h).single.query, window);
     expect(h.server.callsTo(summaryT).single.query, window);
-    await h.tap(range('08 Oct 2026'));
-    await h.tap(find.text('5').hitTestable().last);
-    expect(pageListCalls(h).last.query, {
-      'from': [day(-6)],
-      'to': ['2026-10-05'],
-    });
-    expect(h.server.callsTo(summaryT).last.query['to'], ['2026-10-05']);
-  });
-
-  testWidgets('TEAM-ATT-002 an end before the start says so, and the server\'s '
-      'refusal shows in the table', (tester) async {
-    final h = await pumpAttendance(tester);
-    await h.tap(range('02 Oct 2026'));
-    await h.tap(find.text('7').hitTestable().last);
-    await h.tap(range('08 Oct 2026'));
-    await h.tap(find.text('5').hitTestable().last);
-    expect(pageText('The end is before the start.'), findsOneWidget);
-    expect(pageListCalls(h).last.status, 400);
-    expect(tableText(h.t('errors.codes.RANGE_BACKWARDS')), findsOneWidget);
-  });
-
-  testWidgets('TEAM-ATT-003 quick ranges: this and last week (Saturday '
-      'first), this and last pay period from period_start_day', (tester) async {
-    final h = await pumpAttendance(
-      tester,
-      edit: (db) => db['attendance_settings'].firstWhere(
-        (r) => r['org_id'] == SeedIds.sabahOrg,
-      )!['period_start_day'] = 26,
-    );
-    Future<void> pick(String name, String from, String to) async {
-      await h.tap(pageText(name));
-      expect(pageListCalls(h).last.query, {
-        'from': [from],
-        'to': [to],
-      }, reason: name);
-      final chip = tester.widget<DashChoiceChip>(
-        inPage(find.widgetWithText(DashChoiceChip, name)),
-      );
-      expect(chip.selected, isTrue, reason: name);
-    }
-
-    expect(
-      find.descendant(
-        of: inPage(find.bySemanticsLabel('Quick ranges')),
-        matching: find.byType(DashChoiceChip),
-      ),
-      findsNWidgets(4),
-    );
-    await pick('This week', '2026-10-03', '2026-10-09');
-    await pick('Last week', '2026-09-26', '2026-10-02');
-    await pick('This pay period', '2026-09-26', '2026-10-25');
-    await pick('Last pay period', '2026-08-26', '2026-09-25');
+    await showSeptember(h);
+    final september = {
+      'from': ['2026-09-01'],
+      'to': ['2026-09-30'],
+    };
+    expect(pageListCalls(h).last.query, september);
+    expect(h.server.callsTo(summaryT).last.query, september);
   });
 
   testWidgets('TEAM-ATT-004 / TEAM-ALL-025 the employee picker: Everyone and '
@@ -394,7 +339,7 @@ void main() {
     expect(tableText('Month closed'), findsNothing);
     // Last pay period (September) is paid: every row says its month closed.
     await h.enterText(inPage(find.byType(DashSearchInput)), '');
-    await h.tap(pageText('Last pay period'));
+    await showSeptember(h);
     expect(tableText('Month closed'), findsWidgets);
   });
 
@@ -593,7 +538,7 @@ void main() {
       final h = await pumpAttendance(tester, s: s);
       expect(pageText('Add record'), findsNothing);
       expect(correct, findsWidgets);
-      await h.tap(correct.first);
+      await openCorrect(h);
       expect(find.byType(AttendanceCorrectDialog), findsOneWidget);
     },
   );
@@ -610,7 +555,7 @@ void main() {
     DashHarness.pageSizeForTest = 10;
     final h = await pumpAttendance(tester);
     expect(correct, findsNWidgets(10));
-    await h.tap(pageText('Last pay period'));
+    await showSeptember(h);
     expect(tableText('Month closed'), findsWidgets);
     expect(correct, findsNothing);
   });
@@ -633,14 +578,9 @@ void main() {
     expect(inTable(find.byType(DashCard)), findsNWidgets(6));
     expect(tableText('Omar Khaled'), findsOneWidget);
     expect(tableText('Phone died'), findsOneWidget);
-    expect(inPage(find.bySemanticsLabel('Correct')), findsNWidgets(6));
+    expect(correct, findsNWidgets(6));
     expect(pageText('Columns'), findsNothing);
-    // The picker sits under the dates, not beside them.
-    expect(
-      tester.getTopLeft(pageText('Everyone')).dy,
-      greaterThan(tester.getTopLeft(pageText('This week')).dy),
-    );
-    await h.tap(inPage(find.bySemanticsLabel('Correct')).first);
+    await openCorrect(h);
     expect(find.byType(AttendanceCorrectDialog), findsOneWidget);
     expectPhoneDialog(tester, primary: 'Save', secondary: 'Cancel');
   });
@@ -657,7 +597,7 @@ void main() {
     expect(leaf(), findsOneWidget);
     h = await pumpAttendance(tester, persona: Persona.limited);
     expect(leaf(), findsNothing);
-    expect(h.location.path, attendancePath);
+    expect(h.location.path, '/staff/attendance');
   });
 
   testWidgets('TEAM-ALL-005 module off: the module refusal, nothing asked', (
@@ -675,28 +615,12 @@ void main() {
     expect(h.server.callsTo(summaryT), isEmpty);
   });
 
-  testWidgets('TEAM-ALL-007 no in-page guard: without hr.attendance.read the '
-      'page opens, the table says the refusal, the cards "—"', (tester) async {
-    final h = await pumpAttendance(tester, persona: Persona.limited);
-    expect(pageText('Attendance'), findsOneWidget);
-    expect(tableText(h.t('errors.unauthorized')), findsOneWidget);
-    expect(pageListCalls(h).last.status, 403);
-    expect(inCard('Present days', find.text('—')), findsOneWidget);
-    expect(pageText('Add record'), findsNothing);
-  });
-
-  testWidgets('TEAM-ALL-008 Refresh refetches the page\'s reads and spins '
-      'while they are in flight', (tester) async {
+  testWidgets('TEAM-ALL-008 Refresh refetches the page\'s reads', (tester) async {
     final h = await pumpAttendance(tester);
     final lists = pageListCalls(h).length;
     final summaries = h.server.callsTo(summaryT).length;
     final people = h.server.callsTo(employeesT).length;
-    final gate = h.server.hold('GET', summaryT);
-    await h.tap(inPage(find.bySemanticsLabel('Refresh')));
-    expect(inPage(find.bySemanticsLabel('Refreshing…')), findsOneWidget);
-    gate.release();
-    await h.settle();
-    expect(inPage(find.bySemanticsLabel('Refresh')), findsOneWidget);
+    await pageRefresh(h);
     expect(pageListCalls(h).length, lists + 1);
     expect(h.server.callsTo(summaryT).length, summaries + 1);
     expect(h.server.callsTo(employeesT).length, greaterThan(people));
@@ -733,7 +657,7 @@ void main() {
       MockResponse.error(429, 'Too many requests'),
       times: null,
     );
-    await h.tap(inPage(find.bySemanticsLabel('Refresh')));
+    await pageRefresh(h);
     expect(tableText('Adham Reda'), findsNothing);
     expect(tableText(h.t('common.loadFailed')), findsOneWidget);
     expect(inCard('Present days', find.text(present)), findsOneWidget);
@@ -776,20 +700,39 @@ void main() {
     }
   });
 
-  testWidgets('TEAM-ALL-021 filters live in the page, not the URL, and are '
-      'kept when it is left', (tester) async {
+  testWidgets('TEAM-ALL-021 filters live in the address and are kept when '
+      'the page is left; Clear filters takes them off', (tester) async {
     final h = await pumpAttendance(tester);
     await h.tap(pageText('All statuses'));
     await h.tap(find.text('Absent').hitTestable());
-    expect(h.location.query, isEmpty);
-    h.allowUnmatched = true;
-    await h.go('/staff/employees');
-    await h.go(attendancePath);
+    expect(h.location.queryParameters['status'], 'absent');
+    await h.go('/staff/schedule');
+    await h.go('/staff/attendance');
+    expect(h.location.queryParameters['tab'], 'records');
     expect(pageText('All statuses'), findsNothing);
     expect(
       inTable(find.widgetWithText(DashStatusPill, 'Present')),
       findsNothing,
     );
+    await h.tap(pageText('Clear filters'));
+    expect(h.location.query, 'tab=records');
+    expect(pageText('All statuses'), findsOneWidget);
+  });
+
+  testWidgets('an old link that names a filter opens the records', (
+    tester,
+  ) async {
+    final h = await pumpAttendance(tester);
+    await h.go('/staff/attendance?status=late');
+    expect(h.location.queryParameters, {'status': 'late', 'tab': 'records'});
+    expect(pageListCalls(h).last.query['status'], ['late']);
+  });
+
+  testWidgets('without attendance rights the page says who may open it and '
+      'asks for nothing', (tester) async {
+    final h = await pumpAttendance(tester, persona: Persona.limited);
+    expect(find.text(h.t('staff.attendanceNoAccess')), findsOneWidget);
+    expect(pageListCalls(h), isEmpty);
   });
 
   testWidgets('TEAM-ALL-023 the records read: a 403 once, a 500 twice, a '

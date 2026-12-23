@@ -188,6 +188,30 @@ Finder inTable(Finder f) => find.descendant(of: table(), matching: f);
 
 Finder tableText(String s) => inTable(find.text(s));
 
+/// The rows whose ⋮ offers Correct.
+final Finder correct = inPage(
+  find.byWidgetPredicate((w) => w is DashRowMenu && w.acts.isNotEmpty),
+);
+
+/// Correct, from the ⋮ of the [index]th row that offers it.
+Future<void> openCorrect(DashHarness h, [int index = 0]) async {
+  await h.tap(
+    find.descendant(
+      of: correct.at(index),
+      matching: find.byType(DashIconButton),
+    ),
+  );
+  await h.tap(find.text(h.t('staff.correct')).last);
+}
+
+/// September (paid) as the top bar's period.
+Future<void> showSeptember(DashHarness h) async {
+  await h.container
+      .read(scopeProvider.notifier)
+      .setCustomDays(DateTime(2026, 9), DateTime(2026, 9, 30));
+  await h.settle();
+}
+
 /// The open dialog / sheet (the last `DashSurface`).
 Finder surface() => find.byType(DashSurface).last;
 
