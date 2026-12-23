@@ -69,8 +69,10 @@ void main() {
     expect(inReport(find.textContaining(' to ')), findsWidgets);
     await openTab(h, 'Stock value');
     expect(inReport(find.textContaining('Zamalek · as of now')), findsWidgets);
-    expect(h.server.callsTo('/reports/branches/{branch_id}/inventory-valuation'),
-        isNotEmpty);
+    expect(
+      h.server.callsTo('/reports/branches/{branch_id}/inventory-valuation'),
+      isNotEmpty,
+    );
   });
 
   testWidgets('nothing of a report is the person\'s: said in words, nothing '

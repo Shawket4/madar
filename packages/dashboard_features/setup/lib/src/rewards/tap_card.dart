@@ -33,7 +33,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../payment_methods/pm_data.dart' show pmDevicesProvider;
 import '../qr/live_qr_dialog.dart';
 import '../qr/qr_output.dart';
-import 'loyalty_widgets.dart';
+import 'fields.dart';
 import 'tap_data.dart';
 
 class TapCard extends ConsumerWidget {
@@ -56,7 +56,7 @@ class TapCard extends ConsumerWidget {
     return KeyedSubtree(
       key: const ValueKey('loyalty-tap'),
       child: branch == null
-          ? LoyaltyCard(
+          ? _TapSection(
               children: [
                 const _Intro(),
                 Text(
@@ -172,7 +172,7 @@ class _BranchTapsState extends ConsumerState<_BranchTaps> {
     final data = q.value;
 
     if (data == null) {
-      return LoyaltyCard(
+      return _TapSection(
         children: [
           const _Intro(),
           if (q.awaitingFirst)
@@ -226,7 +226,7 @@ class _BranchTapsState extends ConsumerState<_BranchTaps> {
       onPressed: _busy ? null : _add,
     );
 
-    return LoyaltyCard(
+    return _TapSection(
       children: [
         LoyaltyToggle(
           label: t('rewards.tap.title'),
@@ -655,4 +655,22 @@ class _StandRowState extends ConsumerState<_StandRow> {
       ),
     );
   }
+}
+
+/// The card's own frame: its title is the switch itself (what it is, and
+/// whether it is on), so it takes no section title above it.
+class _TapSection extends StatelessWidget {
+  const _TapSection({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => DashCard(
+    padding: const EdgeInsets.all(Space.lg),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: Space.lg,
+      children: children,
+    ),
+  );
 }

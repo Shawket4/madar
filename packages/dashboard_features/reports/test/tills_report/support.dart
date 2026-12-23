@@ -1,12 +1,13 @@
 // Shared set-up for the Till sessions tests: the real app shell with this
 // unit's page only, on the seeded mock server.
+import 'package:dashboard_reports/dashboard_reports.dart';
+import 'package:dashboard_reports/src/frame/report_page.dart';
 import 'package:dashboard_api/dashboard_api.dart' show TillSessionRow;
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_reports/src/mock/tills_report_mock.dart';
-import 'package:dashboard_reports/src/tills/tills_report_page.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -16,26 +17,7 @@ const tillsTpl = '/reports/branches/{branch_id}/tills';
 /// This unit's page exactly as the area's `routes.dart` mounts it, with this
 /// unit's mock handlers and words only, so another unit's work in progress
 /// never stops these tests compiling.
-const DashArea tillsArea = DashArea(
-  key: 'reports',
-  routes: [
-    DashRoute(
-      path: tillsPath,
-      builder: tillsReportPageBuilder,
-      titleKey: 'reports.tills.title',
-      titleFallback: 'Till sessions',
-      module: OrgModule.pos,
-      tabs: tillsReportTabs,
-    ),
-  ],
-  registerMocks: registerTillsReportMocks,
-  i18nSupplements: [
-    'packages/dashboard_reports/assets/i18n/en.json',
-    'packages/dashboard_reports/assets/i18n/ar.json',
-    'packages/dashboard_reports/assets/i18n/tills_report.en.json',
-    'packages/dashboard_reports/assets/i18n/tills_report.ar.json',
-  ],
-);
+const DashArea tillsArea = reportsArea;
 
 /// A seeded server with the core's handlers and this unit's, for a test that
 /// changes the data or the answers before the page opens.
@@ -45,7 +27,7 @@ const DashArea tillsArea = DashArea(
   final db = MockDb.seeded();
   final server = MockServer(persona: persona, clock: db.clock);
   registerCoreMocks(server, db);
-  registerTillsReportMocks(server, db);
+  registerReportsMocks(server, db);
   return (server: server, db: db);
 }
 
@@ -190,7 +172,7 @@ List<TillSessionRow> rowsOf(List<MockRow> rows) => [
   for (final r in rows) TillSessionRow.fromJson(r),
 ];
 
-Finder get tillsPage => find.byType(TillsReportPage);
+Finder get tillsPage => find.byType(ReportPage);
 
 /// [f] inside the page.
 Finder inPage(Finder f) => find.descendant(of: tillsPage, matching: f);
@@ -215,7 +197,7 @@ Finder figure(String s) => find.byWidgetPredicate((w) {
 /// Opens the tab labelled [label].
 Future<void> openTab(DashHarness h, String label) => h.tap(
   find.descendant(
-    of: find.byType(DashPageTabs<String>),
+    of: find.byType(DashPageTabs<Object?>),
     matching: find.text(label),
   ),
 );

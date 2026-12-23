@@ -195,13 +195,12 @@ Finder inReport(Finder f) => find.descendant(of: reportPage, matching: f);
 
 /// The tab strip's labels, in reading order.
 List<String> tabLabels() => [
-  for (final e
-      in inReport(
-        find.descendant(
-          of: find.byType(DashPageTabs<Object?>),
-          matching: find.byType(Text),
-        ),
-      ).evaluate())
+  for (final e in inReport(
+    find.descendant(
+      of: find.byType(DashPageTabs<Object?>),
+      matching: find.byType(Text),
+    ),
+  ).evaluate())
     (e.widget as Text).data ?? '',
 ];
 

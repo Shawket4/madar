@@ -8,7 +8,7 @@ import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_reports/src/frame/tip_charts.dart';
-import 'package:dashboard_reports/src/profit/profit_reads.dart';
+import 'package:dashboard_reports/src/sales/sales_reads.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -61,7 +61,7 @@ void main() {
       final h = await openRevenue(t);
       final s = h.container.read(currentScopeProvider);
       final points = h.container
-          .read(finSeriesProvider(s.finSeries('daily')))
+          .read(salesSeriesProvider(s.finSeries('daily')))
           .requireValue;
       final f = h.container.read(formatProvider);
       final c = chart(t, 'fin-revenue-chart');
@@ -100,7 +100,7 @@ void main() {
       expect(call.query.keys.toSet(), {'from', 'to'});
       final s = h.container.read(currentScopeProvider);
       final hours = h.container
-          .read(finPeakHoursProvider(s.finSales))
+          .read(peakHoursProvider(s.finSales))
           .requireValue;
       final c = chart(t, 'fin-revenue-chart');
       expect(c.labels.take(3), ['12:00 AM', '01:00 AM', '02:00 AM']);
@@ -135,7 +135,7 @@ void main() {
       final h = await openRevenue(t);
       final s = h.container.read(currentScopeProvider);
       final points = h.container
-          .read(finSeriesProvider(s.finSeries('daily')))
+          .read(salesSeriesProvider(s.finSeries('daily')))
           .requireValue;
       final f = h.container.read(formatProvider);
       final i = points.length ~/ 2;
@@ -164,7 +164,7 @@ void main() {
       final h = await openRevenue(t, gran: 'peak_hours');
       final s = h.container.read(currentScopeProvider);
       final p = h.container
-          .read(finPeakHoursProvider(s.finSales))
+          .read(peakHoursProvider(s.finSales))
           .requireValue[12];
       final f = h.container.read(formatProvider);
       final lines = chart(t, 'fin-revenue-chart').tooltip(12);
@@ -326,9 +326,7 @@ void main() {
     }
 
     List<ChannelBreakdownRow> rows(DashHarness h) => h.container
-        .read(
-          finChannelsProvider(h.container.read(currentScopeProvider).finSales),
-        )
+        .read(channelsProvider(h.container.read(currentScopeProvider).finSales))
         .requireValue;
 
     testWidgets('REP-FIN-064 "Revenue by Channel": a bar per channel, named; '
@@ -411,7 +409,7 @@ void main() {
       await h.tap(inCard('fin-channel-chart-card', find.text('Retry')));
       expect(find.byType(FinChart), findsOneWidget);
       s.server.on('GET', channelRoute, (req) => MockResponse.ok(<Object?>[]));
-      h.container.invalidate(finChannelsProvider);
+      h.container.invalidate(channelsProvider);
       await h.settle();
       expect(pageText('No data for this period'), findsNWidgets(2));
     });

@@ -178,11 +178,7 @@ class SalesOverTimeTab extends ConsumerWidget {
       }}',
     );
 
-    final salesTitle = title(
-      'byHour',
-      'byWeekday',
-      'overTime',
-    );
+    final salesTitle = title('byHour', 'byWeekday', 'overTime');
 
     Widget card(String titleText, WidgetBuilder chart, Key key) =>
         DashChartCard(
@@ -216,11 +212,7 @@ class SalesOverTimeTab extends ConsumerWidget {
       const ValueKey('fin-revenue-card'),
     );
     final ordersCard = card(
-      title(
-        'ordersByHour',
-        'ordersByWeekday',
-        'ordersOverTime',
-      ),
+      title('ordersByHour', 'ordersByWeekday', 'ordersOverTime'),
       (context) => FinChart(
         key: const ValueKey('fin-orders-chart'),
         labels: labels,
@@ -241,11 +233,7 @@ class SalesOverTimeTab extends ConsumerWidget {
       const ValueKey('fin-orders-card'),
     );
     final discountsCard = card(
-      title(
-        'discountsByHour',
-        'discountsByWeekday',
-        'discountsOverTime',
-      ),
+      title('discountsByHour', 'discountsByWeekday', 'discountsOverTime'),
       (context) => FinChart(
         key: const ValueKey('fin-discounts-chart'),
         labels: labels,

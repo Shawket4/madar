@@ -20,6 +20,7 @@ import 'loyalty_mock.dart';
 import 'loyalty_tap_mock.dart';
 import 'payment_methods_mock.dart';
 import 'qr_mock.dart';
+import 'rewards_overview_mock.dart';
 import 'staff_pool_mock.dart';
 import 'whatsapp_mock.dart';
 
@@ -30,6 +31,7 @@ void registerSetupMocks(MockServer server, MockDb db) {
   registerDeliveryMocks(server, db);
   registerBookingSettingsMocks(server, db);
   registerLoyaltyMocks(server, db);
+  registerRewardsOverviewMocks(server, db);
   registerLoyaltyTapMocks(server, db);
   registerQrMocks(server, db);
   registerComboSettingsMocks(server, db);

@@ -1,6 +1,6 @@
 /// The setup area's pages (`/settings`, `/settings/brand`,
 /// `/settings/links-qr`, `/settings/delivery`, `/settings/delivery-zones`,
-/// `/settings/bookings`, `/settings/loyalty`, `/settings/combos`,
+/// `/settings/bookings`, `/settings/combos`,
 /// `/settings/payment-methods`, `/settings/staff-pool`,
 /// `/settings/who-serving`, `/settings/printing`, `/settings/tills`, `/settings/kitchen-stations`, `/settings/kitchen-routing`,
 /// `/settings/integrations`, `/settings/whatsapp`, Release D2's
@@ -45,15 +45,18 @@ import 'kitchen/kitchen_routing_page.dart';
 import 'kitchen/kitchen_stations_page.dart';
 import 'links/links_providers.dart';
 import 'links_qr/links_qr_page.dart';
-import 'loyalty/loyalty_data.dart' show loyaltySettingsProvider;
-import 'loyalty/loyalty_page.dart';
-import 'loyalty/tap_data.dart' show tapSettingsWarmProvider;
 import 'payment_methods/payment_methods_page.dart';
 import 'payment_methods/pm_data.dart' show paymentMethodsProvider;
 import 'printing/printing_page.dart';
 import 'qr/qr_output.dart' show qrOutputProvider;
 import 'qr/qr_output_panel.dart' show qrLinksHasAddress, qrSampleKey;
 import 'qr/qr_providers.dart' show qrCodeProvider, qrTablesProvider;
+import 'rewards/automations_page.dart';
+import 'rewards/members_page.dart';
+import 'rewards/overview_page.dart';
+import 'rewards/overview_reads.dart';
+import 'rewards/programme_page.dart';
+import 'rewards/rewards_data.dart';
 import 'serve_pick/who_serving_page.dart';
 import 'till_close/tills_page.dart';
 import 'staff_pool/staff_pool_settings_page.dart';
@@ -105,14 +108,6 @@ const List<DashRoute> setupRoutes = [
     titleFallback: 'Bookings',
     module: OrgModule.pos,
     prefetch: _prefetchBookings,
-  ),
-  DashRoute(
-    path: '/settings/loyalty',
-    builder: _loyalty,
-    titleKey: 'nav.loyalty',
-    titleFallback: 'Loyalty',
-    module: OrgModule.pos,
-    prefetch: _prefetchLoyalty,
   ),
   DashRoute(
     path: '/settings/combos',
@@ -213,6 +208,40 @@ const List<DashRoute> setupRoutes = [
     module: OrgModule.accounting,
     prefetch: _prefetchAccountingSettings,
   ),
+  // ── Rewards: what this app has of the loyalty programme. The card, the
+  // stamp tracks and the messages are in Rewards by Madar. ──
+  DashRoute(
+    path: '/rewards',
+    builder: _rewardsOverview,
+    titleKey: 'nav.rewardsOverview',
+    titleFallback: 'Overview',
+    module: OrgModule.pos,
+    prefetch: _prefetchRewardsOverview,
+  ),
+  DashRoute(
+    path: '/rewards/members',
+    builder: _rewardsMembers,
+    titleKey: 'nav.rewardsMembers',
+    titleFallback: 'Members',
+    module: OrgModule.pos,
+  ),
+  DashRoute(
+    path: '/rewards/programme',
+    builder: _rewardsProgramme,
+    titleKey: 'nav.rewardsProgramme',
+    titleFallback: 'Programme',
+    module: OrgModule.pos,
+    prefetch: _prefetchProgramme,
+    rememberQuery: ['tab'],
+  ),
+  DashRoute(
+    path: '/rewards/automations',
+    builder: _rewardsAutomations,
+    titleKey: 'nav.rewardsAutomations',
+    titleFallback: 'Automations',
+    module: OrgModule.pos,
+    prefetch: _prefetchAutomations,
+  ),
 ];
 
 Widget _shell(GoRouterState s, Widget pane) =>
@@ -243,8 +272,17 @@ Widget _deliveryZones(BuildContext c, GoRouterState s) =>
 Widget _bookings(BuildContext c, GoRouterState s) =>
     _shell(s, const BookingSettingsPage());
 
-Widget _loyalty(BuildContext c, GoRouterState s) =>
-    _shell(s, const LoyaltyPage());
+Widget _rewardsOverview(BuildContext c, GoRouterState s) =>
+    const RewardsOverviewPage();
+
+Widget _rewardsMembers(BuildContext c, GoRouterState s) =>
+    const RewardsMembersPage();
+
+Widget _rewardsProgramme(BuildContext c, GoRouterState s) =>
+    ProgrammePage(tab: s.uri.queryParameters['tab']);
+
+Widget _rewardsAutomations(BuildContext c, GoRouterState s) =>
+    const AutomationsPage();
 
 Widget _combos(BuildContext c, GoRouterState s) =>
     _shell(s, const ComboSettingsPage());
@@ -360,13 +398,25 @@ void _prefetchDeliveryZones(DashPrefetcher warm, Scope s) {
   if (b != null) warm(deliveryZonesProvider(b));
 }
 
-/// The default Programme tab: the branch's (or, with All branches, the
-/// org's) programme.
-void _prefetchLoyalty(DashPrefetcher warm, Scope s) {
+/// Overview's strip, for whoever sees it.
+void _prefetchRewardsOverview(DashPrefetcher warm, Scope s) {
+  final access = warm.read(loyaltyAccessProvider);
+  if (s.orgId == null || !access.canListMembers) return;
+  warm(behaviorProvider(s.rewardsRange));
+  warm(statsProvider(s.rewardsRange));
+  if (access.canReadProgram) warm(analyticsProvider(s.rewardsRange));
+}
+
+/// The rules and the two lists, the branch's or (All branches) the business's.
+void _prefetchProgramme(DashPrefetcher warm, Scope s) {
+  _prefetchAutomations(warm, s);
+  if (s.orgId == null) return;
+  warm(rewardItemsProvider(s.branchId));
+  warm(earningItemsProvider(s.branchId));
+}
+
+void _prefetchAutomations(DashPrefetcher warm, Scope s) {
   if (s.orgId != null) warm(loyaltySettingsProvider(s.branchId));
-  // The branch's tap stands, for who may set them up.
-  final b = s.branchId;
-  if (b != null) warm(tapSettingsWarmProvider(b));
 }
 
 /// The org's combo settings.

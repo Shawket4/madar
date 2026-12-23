@@ -1,20 +1,20 @@
 // Shared set-up for the Staff drinks and Bundles tests: the real app shell
 // with the reports area, on the seeded mock server.
+import 'package:dashboard_reports/dashboard_reports.dart';
+import 'package:dashboard_reports/src/frame/report_page.dart';
 import 'package:dashboard_api/dashboard_api.dart' show MyAuthz;
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_reports/src/mock/staff_pool_bundles_mock.dart';
-import 'package:dashboard_reports/src/sales/combos_tab.dart';
-import 'package:dashboard_reports/src/stock/staff_drinks_tab.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-const bundlesPath = '/reports/bundles';
-const staffPoolPath = '/reports/staff-pool';
+const bundlesPath = '/reports/sales?tab=combos';
+const staffPoolPath = '/reports/stock?tab=staffDrinks';
 
-const bundlesTpl = '/reports/bundles';
+const bundlesTpl = '/reports/sales?tab=combos';
 const mixTpl = '/reports/bundles/combos/{id}/mix';
 const todayTpl = '/staff-pool/today';
 const drinksTpl = '/staff-pool/drinks';
@@ -37,27 +37,7 @@ const List<String> _supplements = [
 /// `reports.noAccess` refuses, as the web's routes carry no guard) with this
 /// unit's mock handlers only, so another unit's work in progress never stops
 /// these tests compiling.
-const DashArea unitArea = DashArea(
-  key: 'reports',
-  routes: [
-    DashRoute(
-      path: bundlesPath,
-      builder: bundlesReportPageBuilder,
-      titleKey: 'reports.bundles.title',
-      titleFallback: 'Bundles',
-      module: OrgModule.pos,
-    ),
-    DashRoute(
-      path: staffPoolPath,
-      builder: staffPoolReportPageBuilder,
-      titleKey: 'staffPool.reportTitle',
-      titleFallback: 'Staff drinks',
-      module: OrgModule.pos,
-    ),
-  ],
-  registerMocks: registerStaffPoolBundlesMocks,
-  i18nSupplements: _supplements,
-);
+const DashArea unitArea = reportsArea;
 
 /// Opens [path] as [persona] in the real shell with the reports area.
 Future<DashHarness> pumpReports(
@@ -90,7 +70,7 @@ Future<DashHarness> pumpReports(
   final db = MockDb.seeded();
   final server = MockServer(persona: persona, clock: db.clock);
   registerCoreMocks(server, db);
-  registerStaffPoolBundlesMocks(server, db);
+  registerReportsMocks(server, db);
   return (server: server, db: db);
 }
 

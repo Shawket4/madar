@@ -299,7 +299,7 @@ void main() {
     );
     expect(
       find.descendant(
-        of: inPage(find.byType(OpsItemsView)),
+        of: inPage(find.byType(SalesItemsTab)),
         matching: find.text('No data for this period'),
       ),
       findsOneWidget,

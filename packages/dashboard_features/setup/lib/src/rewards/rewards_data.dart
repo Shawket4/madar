@@ -1,17 +1,13 @@
-/// The loyalty admin's vocabulary, rules and reads (SET-LOY rows): the web's
+/// The Rewards pages' vocabulary, rules and reads: the web's
 /// `features/loyalty/shared/{access,util,server-errors}.ts`,
-/// `admin/program/form-schema.ts`, `admin/rewards/{catalogue,earning}-schema.ts`,
-/// `admin/members/{ledger,adjust-schema}.ts`, `customers/{access,util}.ts`,
-/// plus one Riverpod read per web query hook.
-///
-/// Every read calls `webCache()` first and watches the realtime epoch of its
-/// own path, so [LoyaltyPaths.people] (the web's `isPersonQuery`) refetches
-/// exactly the person reads the web refetches.
+/// `admin/program/form-schema.ts` and
+/// `admin/rewards/{catalogue,earning}-schema.ts`, plus one Riverpod read per
+/// web query hook. Every read calls `webCache()` first and watches the
+/// realtime epoch of its own path.
 library;
 
 import 'package:dashboard_api/dashboard_api.dart' hide Column;
 import 'package:dashboard_core/dashboard_core.dart';
-import 'package:dashboard_kit/dashboard_kit.dart' show DashPaging;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -58,29 +54,33 @@ final loyaltyAccessProvider = Provider<LoyaltyAccess>(
   (ref) => loyaltyAccessOf(ref.watch(authzProvider)),
 );
 
-/// Which endpoint the Members tab reads (`peopleSource(access, true)`):
-/// `/customers?member=true` for someone who may see customers, the loyalty
-/// members endpoint otherwise; null without `loyalty.members.list`.
-enum MembersSource { customers, members }
-
-MembersSource? membersSourceOf(LoyaltyAccess a) => !a.canListMembers
-    ? null
-    : (a.canViewCustomers ? MembersSource.customers : MembersSource.members);
-
 // ── Units (`loyalty/shared/util.ts`) ──────────────────────────────────────
 
 /// `modeOf`: the programme collects stamps ("visits") or points.
 String loyaltyModeOf(LoyaltySettings? s) =>
     s?.mode == 'visits' ? 'visits' : 'points';
 
-/// `currencyLabel(mode, count)`: "points" / "orders", plural-aware (Arabic has
-/// six forms); no count reads as many.
+/// What a programme's balance and prices are said in: stamps on a stamp card
+/// (whatever earns one), or points; plural-aware, no count reads as many.
 String loyaltyUnit(Translator t, String mode, [num? count]) => t(
-  mode == 'visits' ? 'loyalty.unitOrders' : 'loyalty.unitPoints',
+  mode == 'points' ? 'loyalty.unitPoints' : 'loyalty.unitStamps',
   count: count ?? 2,
 );
 
-/// `costLabel`: "5 orders".
+/// One balance in the word its programme counts by ([stampUnit]: `item`,
+/// `order`); points for points.
+String heldUnit(Translator t, String mode, String? stampUnit, num count) => t(
+  mode == 'points'
+      ? 'loyalty.unitPoints'
+      : switch (stampUnit) {
+          'item' => 'loyalty.unitItems',
+          'stamp' => 'loyalty.unitStamps',
+          _ => 'loyalty.unitOrders',
+        },
+  count: count,
+);
+
+/// `costLabel`: "5 stamps".
 String loyaltyCost(Translator t, String mode, int amount) =>
     '$amount ${loyaltyUnit(t, mode, amount)}';
 
@@ -123,6 +123,11 @@ String _egp(int piastres) =>
 
 String _positive(int? n) => n != null && n > 0 ? '$n' : '';
 
+/// What a birthday brings: a greeting alone, stamps or points, or one free
+/// item (claimed once within `birthday_gift_days`).
+const List<String> birthdayGiftKinds = ['none', 'amount', 'item'];
+const int _giftDaysDefault = 30;
+
 /// `fromWire`: the saved settings as the form holds them.
 ProgramValues programFromWire(LoyaltySettings s) => ProgramValues({
   'enabled': s.enabled,
@@ -141,6 +146,11 @@ ProgramValues programFromWire(LoyaltySettings s) => ProgramValues({
   'max_rewards_per_order': _positive(s.maxRewardsPerOrder),
   'require_otp': s.requireOtp,
   'birthday_enabled': s.birthdayEnabled ?? false,
+  // An older server knows only an amount.
+  'birthday_gift': birthdayGiftKinds.contains(s.birthdayGift)
+      ? s.birthdayGift!
+      : 'amount',
+  'birthday_gift_days': '${s.birthdayGiftDays ?? _giftDaysDefault}',
   'birthday_reward_amount': s.birthdayRewardAmount == 0
       ? ''
       : '${s.birthdayRewardAmount ?? ''}',
@@ -200,6 +210,10 @@ Map<String, String> validateProgram(ProgramValues v) {
   if (cost == null || cost != cost.truncateToDouble() || cost <= 0) {
     e['default_reward_cost'] = 'loyalty.errors.positiveInt';
   }
+  final days = int.tryParse(v.text('birthday_gift_days').trim());
+  if (days == null || days < 7 || days > 60) {
+    e['birthday_gift_days'] = 'loyalty.errors.giftDays';
+  }
   for (final k in programOptionalInts) {
     if (!optionalPositiveInt(v.text(k))) {
       e[k] = 'loyalty.errors.optionalPositiveInt';
@@ -213,7 +227,10 @@ Map<String, String> validateProgram(ProgramValues v) {
 List<String> programHiddenFields(ProgramValues v) => [
   if (v.mode != 'points') 'earn_egp_per_point',
   if (!v.flag('balance_cap_enabled')) 'balance_cap',
-  if (!v.flag('birthday_enabled')) 'birthday_reward_amount',
+  if (!v.flag('birthday_enabled') || v.text('birthday_gift') != 'amount')
+    'birthday_reward_amount',
+  if (!v.flag('birthday_enabled') || v.text('birthday_gift') != 'item')
+    'birthday_gift_days',
   if (!v.flag('winback_enabled')) 'winback_reward_amount',
 ];
 
@@ -224,7 +241,12 @@ List<String> programHiddenFields(ProgramValues v) => [
 ProgramValues programVisibleValues(ProgramValues v, LoyaltySettings saved) {
   var out = v;
   for (final k in programHiddenFields(v)) {
-    if (k != 'earn_egp_per_point') {
+    if (k == 'birthday_gift_days') {
+      // Hidden days keep a valid value (the saved one, else the default).
+      if (validateProgram(v).containsKey(k)) {
+        out = out.set(k, '${saved.birthdayGiftDays ?? _giftDaysDefault}');
+      }
+    } else if (k != 'earn_egp_per_point') {
       out = out.set(k, '');
     } else if (validateProgram(v).containsKey(k)) {
       out = out.set(k, _egp(saved.earnPiastresPerPoint));
@@ -240,6 +262,8 @@ const Set<String> _settingsNullables = {
   'balance_cap',
   'balance_cap_enabled',
   'birthday_enabled',
+  'birthday_gift',
+  'birthday_gift_days',
   'birthday_message',
   'birthday_message_ar',
   'birthday_reward_amount',
@@ -280,7 +304,9 @@ LoyaltySettings programToWire(
     birthdayEnabled: birthday,
     birthdayMessage: birthday ? _orNull(v.text('birthday_message')) : null,
     birthdayMessageAr: birthday ? _orNull(v.text('birthday_message_ar')) : null,
-    birthdayRewardAmount: birthday
+    birthdayGift: v.text('birthday_gift'),
+    birthdayGiftDays: int.parse(v.text('birthday_gift_days').trim()),
+    birthdayRewardAmount: birthday && v.text('birthday_gift') == 'amount'
         ? intOrNull(v.text('birthday_reward_amount'))
         : null,
     branchId: branchId,
@@ -320,7 +346,11 @@ LoyaltySettings? birthdayPreviewOf(ProgramValues v, LoyaltySettings saved) {
     ...saved.toJson(),
     'program_name': name.isEmpty ? saved.programName : name,
     'mode': v.mode,
-    'birthday_reward_amount': intOrNull(v.text('birthday_reward_amount')),
+    'birthday_gift': v.text('birthday_gift'),
+    'birthday_gift_days': int.tryParse(v.text('birthday_gift_days').trim()),
+    'birthday_reward_amount': v.text('birthday_gift') == 'amount'
+        ? intOrNull(v.text('birthday_reward_amount'))
+        : null,
     'birthday_message': _orNull(v.text('birthday_message')),
     'birthday_message_ar': _orNull(v.text('birthday_message_ar')),
   });
@@ -331,6 +361,8 @@ String birthdayPreviewKey(LoyaltySettings s) => [
   s.birthdayMessage,
   s.birthdayMessageAr,
   s.birthdayRewardAmount,
+  s.birthdayGift,
+  s.birthdayGiftDays,
   s.mode,
   s.programName,
 ].join('\u0000');
@@ -390,6 +422,15 @@ List<RewardProblem?> rewardProblems(
   ];
 }
 
+/// Where the card fills: its cheapest reward (any item: at [startsAt] too).
+int cardSize(int startsAt, List<RewardRow> rows, {required bool anyItem}) {
+  final costs = [
+    for (final r in rows) ?rewardCostOf(r.cost),
+    if (anyItem && startsAt > 0) startsAt,
+  ];
+  return costs.isEmpty ? startsAt : costs.reduce((a, b) => a < b ? a : b);
+}
+
 /// `catalogueChanged`: length, order, item or cost differs.
 bool rewardsChanged(List<RewardRow> rows, List<RewardItem> saved) {
   if (rows.length != saved.length) return true;
@@ -434,134 +475,6 @@ bool earningChanged(List<EarningRow> rows, List<EarningItem> saved) {
   final b = {for (final i in saved) i.menuItemId};
   return a.length != b.length || !a.containsAll(b);
 }
-
-// ── Members (`customers/util.ts`) ─────────────────────────────────────────
-
-/// Where a customer first came from, in filter order (`SOURCES`).
-const List<String> customerSources = [
-  'pos',
-  'online',
-  'loyalty',
-  'booking',
-  'table_qr',
-  'aggregator',
-  'dashboard',
-];
-
-bool isCustomerSource(String? v) => v != null && customerSources.contains(v);
-
-/// One row of the members list, whichever endpoint it came from.
-@immutable
-class PersonRow {
-  const PersonRow({
-    required this.id,
-    required this.name,
-    required this.phone,
-    required this.balance,
-    required this.mode,
-    this.customer,
-    this.member,
-  });
-
-  /// `rowOfCustomer`: [mode] is the programme in force, null when unreadable.
-  factory PersonRow.ofCustomer(Customer c, String? mode) => PersonRow(
-    id: c.id,
-    name: c.name,
-    phone: c.phone,
-    balance: c.isMember != true || mode == null
-        ? null
-        : ((mode == 'visits' ? c.visitsBalance : c.pointsBalance) ?? 0),
-    mode: mode,
-    customer: c,
-  );
-
-  /// `rowOfMember`.
-  factory PersonRow.ofMember(MemberView m) => PersonRow(
-    id: m.id,
-    name: m.name,
-    phone: m.phone,
-    balance: m.balance,
-    mode: m.mode,
-    member: m,
-  );
-
-  final String id;
-  final String name;
-  final String? phone;
-  final int? balance;
-  final String? mode;
-  final Customer? customer;
-  final MemberView? member;
-}
-
-// ── The ledger (`members/ledger.ts`) ──────────────────────────────────────
-
-/// The ledger the member read carries at most.
-const int ledgerShownMax = 200;
-
-enum LedgerTone { earn, spend, reversal, gift, manual }
-
-LedgerTone ledgerTone(LedgerEntry e) {
-  if (e.kind.startsWith('reverse_')) return LedgerTone.reversal;
-  if (e.source == 'manual') return LedgerTone.manual;
-  if (e.source == 'birthday' || e.source == 'winback') return LedgerTone.gift;
-  if (e.kind == 'redeem') return LedgerTone.spend;
-  return LedgerTone.earn;
-}
-
-/// The sentence a manager needs for a row's kind and cause.
-String ledgerLabel(LedgerEntry e, Translator t) {
-  if (e.kind.startsWith('reverse_')) {
-    final what = e.kind.substring('reverse_'.length);
-    if (e.source == 'refund') {
-      return what == 'redeem'
-          ? t('loyalty.ledger.refundRedeem')
-          : t('loyalty.ledger.refundEarn');
-    }
-    if (e.source == 'void') {
-      return switch (what) {
-        'redeem' => t('loyalty.ledger.voidRedeem'),
-        'adjust' => t('loyalty.ledger.voidAdjust'),
-        _ => t('loyalty.ledger.voidEarn'),
-      };
-    }
-    return t('loyalty.ledger.reversal');
-  }
-  return switch (e.source) {
-    'sale' => t('loyalty.ledger.sale'),
-    'redemption' => t('loyalty.ledger.redemption'),
-    'birthday' => t('loyalty.ledger.birthday'),
-    'winback' => t('loyalty.ledger.winback'),
-    'manual' => t('loyalty.ledger.manual'),
-    _ => e.kind,
-  };
-}
-
-/// Ids of rows a later reversal undoes.
-Set<String> ledgerReversedIds(Iterable<LedgerEntry> entries) => {
-  for (final e in entries)
-    if (e.reversesId case final id? when id.isNotEmpty) id,
-};
-
-/// "+12" / "−5" with a true minus / "0".
-String ledgerSigned(int n) => n > 0 ? '+$n' : (n < 0 ? '−${n.abs()}' : '0');
-
-/// "by Mona"; "by —" when the author's account is gone (SET-LOY-084);
-/// "automatic" only for a row with no author at all.
-String ledgerActor(LedgerEntry e, Translator t) {
-  final name = e.createdByName;
-  if (name != null && name.isNotEmpty) {
-    return t('loyalty.ledger.by', args: {'name': name});
-  }
-  if (e.createdBy != null) return t('loyalty.ledger.by', args: {'name': '—'});
-  return t('loyalty.ledger.bySystem');
-}
-
-// ── Adjust (`members/adjust-schema.ts`) ───────────────────────────────────
-
-const int adjustLimit = 1000000;
-const int adjustReasonMin = 3;
-const int adjustReasonMax = 500;
 
 // ── Errors (`loyalty/shared/server-errors.ts`) ────────────────────────────
 
@@ -641,87 +554,26 @@ final loyaltyMenuProvider = FutureProvider.autoDispose
       return ref.watch(apiProvider).menu.listMenuItems(orgId: orgId);
     });
 
-/// The arguments of [memberCustomersProvider].
-typedef MemberCustomersQuery = ({
-  String q,
-  String? source,
-  int limit,
-  int offset,
+/// `GET /loyalty/tracks`: the stamp tracks' names, and what a stamp counts.
+final loyaltyTracksProvider = FutureProvider.autoDispose<TracksView>((ref) {
+  ref.webCache();
+  ref.watch(realtimeEpochProvider('/loyalty/tracks'));
+  return ref.watch(apiProvider).loyalty.getLoyaltyTracks();
 });
 
-/// [memberCustomersProvider]'s key for one page (0-based) at [size] rows:
-/// the endpoint counts nothing, so one row more is asked for
-/// (`DashPaging.window`).
-MemberCustomersQuery memberCustomersPageKey({
-  required String q,
-  required String? source,
-  required int pageIndex,
-  required int size,
-}) {
-  final w = DashPaging.window(pageIndex + 1, size);
-  return (q: q, source: source, limit: w.limit, offset: w.offset);
+/// The name the reader sees for the track at [position].
+String trackName(Translator t, TracksView? view, int position) {
+  final track = view?.tracks.where((x) => x.position == position).firstOrNull;
+  final name =
+      (t.lang == 'ar'
+              ? [track?.nameAr, track?.nameEn]
+              : [track?.nameEn, track?.nameAr])
+          .firstWhere((n) => (n ?? '').trim().isNotEmpty, orElse: () => null);
+  return name?.trim() ??
+      (position == 1
+          ? t('rewards.common.trackOne')
+          : t('rewards.common.trackN', args: {'n': position}));
 }
-
-/// `GET /customers?q&member=true&source&limit&offset` — the Members tab's
-/// list for someone who may see customers.
-final memberCustomersProvider = FutureProvider.autoDispose
-    .family<List<Customer>, MemberCustomersQuery>((ref, k) {
-      ref.webCache();
-      ref.watch(realtimeEpochProvider(LoyaltyPaths.customers));
-      return ref
-          .watch(apiProvider)
-          .customers
-          .listCustomers(
-            q: k.q.isEmpty ? null : k.q,
-            member: true,
-            source: k.source,
-            limit: k.limit,
-            offset: k.offset,
-          );
-    });
-
-/// The arguments of [loyaltyMembersProvider]: one server page ([offset] a
-/// whole number of [limit]s; the answer carries the total).
-typedef MembersQuery = ({String? branchId, String q, int limit, int offset});
-
-/// `GET /loyalty/members?branch_id&q&limit&offset` — the Members tab for someone
-/// holding only the loyalty side, and the Overview's member total (limit 1).
-final loyaltyMembersProvider = FutureProvider.autoDispose
-    .family<MembersPage, MembersQuery>((ref, k) {
-      ref.webCache();
-      ref.watch(realtimeEpochProvider(LoyaltyPaths.members));
-      return ref
-          .watch(apiProvider)
-          .loyalty
-          .listLoyaltyMembers(
-            branchId: k.branchId,
-            q: k.q.isEmpty ? null : k.q,
-            limit: k.limit,
-            offset: k.offset,
-          );
-    });
-
-/// The arguments of [loyaltyMemberProvider].
-typedef MemberKey = ({String id, String? branchId});
-
-/// `GET /loyalty/members/{id}[?branch_id]` (asked once: `retry: false`).
-final loyaltyMemberProvider = FutureProvider.autoDispose
-    .family<MemberDetail, MemberKey>((ref, k) {
-      ref.webCache();
-      ref.watch(realtimeEpochProvider('${LoyaltyPaths.members}/${k.id}'));
-      return ref
-          .watch(apiProvider)
-          .loyalty
-          .getLoyaltyMember(id: k.id, branchId: k.branchId);
-    }, retry: (_, _) => null);
-
-/// `GET /loyalty/members/{id}/google-object`: a live read of Google, never
-/// cached (`staleTime: 0, gcTime: 0`) — so no `webCache()`.
-final googleObjectProvider = FutureProvider.autoDispose
-    .family<GoogleObjectDump, String>(
-      (ref, id) =>
-          ref.watch(apiProvider).loyalty.getLoyaltyGoogleObject(id: id),
-    );
 
 /// The arguments of [loyaltyQrProvider].
 typedef LoyaltyQrKey = ({String orgId, String? branchId});

@@ -1,16 +1,16 @@
 // Shared set-up for the Operations tests: the real app shell with the
 // reports area, on the seeded mock server.
+import 'package:dashboard_reports/dashboard_reports.dart';
+import 'package:dashboard_reports/src/frame/report_page.dart';
 import 'package:dashboard_api/dashboard_api.dart' show MyAuthz;
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
-import 'package:dashboard_reports/dashboard_reports.dart';
-import 'package:dashboard_reports/src/sales/operations_page.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-const String opsPath = '/reports/operations';
+const String opsPath = '/reports/sales';
 
 // The endpoint templates the page reads.
 const String metricsRoute = '/metrics/query';
@@ -81,7 +81,7 @@ Future<DashHarness> pumpOps(
 }
 
 /// The page under test.
-Finder get opsPage => find.byType(OperationsReportPage);
+Finder get opsPage => find.byType(ReportPage);
 
 /// [f] inside the page (the shell shares words with it).
 Finder inPage(Finder f) => find.descendant(of: opsPage, matching: f);
@@ -92,7 +92,7 @@ Finder pageText(String s) => inPage(find.text(s));
 /// Opens the tab labelled [label].
 Future<void> openTab(DashHarness h, String label) async {
   final tab = find.descendant(
-    of: find.byType(DashPageTabs<String>),
+    of: find.byType(DashPageTabs<Object?>),
     matching: find.text(label),
   );
   await h.tap(tab);

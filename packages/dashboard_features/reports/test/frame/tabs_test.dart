@@ -107,10 +107,7 @@ void main() {
 
   test("a Free shop's Stock report is its staff drinks", () {
     expect(
-      _tabs(
-        Report.stock,
-        _as(['pos'], [Cap.ordersStaffDrinkRecord], _free),
-      ),
+      _tabs(Report.stock, _as(['pos'], [Cap.ordersStaffDrinkRecord], _free)),
       ['staffDrinks'],
     );
   });
@@ -131,10 +128,7 @@ void main() {
 
   test('Tax & audit follows the module, and pay and attendance their own '
       'rights', () {
-    expect(
-      _tabs(Report.legal, _as(['pos'], [Cap.reportsLegal])).first,
-      'tax',
-    );
+    expect(_tabs(Report.legal, _as(['pos'], [Cap.reportsLegal])).first, 'tax');
     expect(_tabs(Report.legal, _as(['dawam'], [Cap.reportsLegal])), isEmpty);
     expect(
       _tabs(
@@ -173,7 +167,11 @@ void main() {
 
   group('old addresses', () {
     for (final (from, query, to) in [
-      ('/reports/operations', <String, String>{}, '/reports/sales?tab=overview'),
+      (
+        '/reports/operations',
+        <String, String>{},
+        '/reports/sales?tab=overview',
+      ),
       (
         '/reports/operations',
         {'tab': 'waiters', 'from': 'x', 'preset': '7d'},
@@ -218,6 +216,5 @@ void main() {
         expect(report.single.tab(got.queryParameters['tab']), isNotNull);
       });
     }
-
   });
 }
