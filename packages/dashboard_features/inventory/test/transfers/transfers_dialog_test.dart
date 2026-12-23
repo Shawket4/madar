@@ -10,6 +10,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support.dart';
+import '../dialog_buttons.dart';
 
 /// The text on the select [key]'s trigger.
 Finder _shows(String key, String text) =>
@@ -72,7 +73,7 @@ void main() {
     );
     expect(inDialog(byKey('transfer-ingredient-1')), findsNothing);
     expect(button(tester, 'transfer-save-draft').onPressed, isNull);
-    expect(button(tester, 'transfer-send').onPressed, isNull);
+    expect(tester.widget<DashButton>(dialogSave).onPressed, isNull);
     // The dialog reads every location and the source's stock.
     expect(h.server.callsTo(locationsRoute), isNotEmpty);
     expect(
@@ -96,8 +97,7 @@ void main() {
       findsOneWidget,
     );
     expect(inDialog(byKey('transfer-save-draft')), findsNothing);
-    expect(inDialog(byKey('transfer-send')), findsNothing);
-    expect(inDialog(find.text('Send request')), findsOneWidget);
+    expect(tester.widget<DashButton>(dialogSave).label, 'Send request');
     // Back to sending swaps again.
     await h.tap(inDialog(find.text('Send stock')));
     expect(_shows('transfer-source', 'Zamalek'), findsOneWidget);
@@ -146,7 +146,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(button(tester, 'transfer-save').onPressed, isNull);
+    expect(tester.widget<DashButton>(transferSave).onPressed, isNull);
   });
 
   testWidgets('INV-TRF-029 items: the source\'s stock on hand, with the '
@@ -165,9 +165,9 @@ void main() {
     expect(inDialog(find.text('Zamalek on hand: 600 ml')), findsOneWidget);
     await pick(h, 'transfer-destination', 'Maadi');
     await h.enterText(inDialog(byKey('transfer-qty-0')), '600.0004');
-    expect(button(tester, 'transfer-send').onPressed, isNotNull);
+    expect(tester.widget<DashButton>(dialogSave).onPressed, isNotNull);
     await h.enterText(inDialog(byKey('transfer-qty-0')), '601');
-    expect(button(tester, 'transfer-send').onPressed, isNull);
+    expect(tester.widget<DashButton>(dialogSave).onPressed, isNull);
     expect(button(tester, 'transfer-save-draft').onPressed, isNotNull);
     final hint = tester.widget<Text>(inDialog(byKey('transfer-on-hand-0')));
     expect(
@@ -312,7 +312,7 @@ void main() {
     await pick(h, 'transfer-destination', 'Maadi');
     await pickIngredient(h, 0, 'Vanilla Syrup');
     await h.enterText(inDialog(byKey('transfer-qty-0')), '100');
-    await h.tap(inDialog(byKey('transfer-send')));
+    await h.tap(dialogSave);
     expect(h.server.callsTo(createRoute), hasLength(1));
     expect(h.server.callsTo(stepRoute('dispatch')), hasLength(1));
     expect(
@@ -349,7 +349,7 @@ void main() {
       inDialog(find.text("It's already there: record it as received")),
     );
     expect(inDialog(find.text('Send and receive')), findsOneWidget);
-    await h.tap(inDialog(byKey('transfer-send')));
+    await h.tap(dialogSave);
     expect(h.server.callsTo(stepRoute('receive')), hasLength(1));
     await h.expectToast('Transfer received');
     expect(onHand(s.db, SeedIds.maadi, 'vanilla-syrup'), maadi + 100);
@@ -375,7 +375,7 @@ void main() {
     await pick(h, 'transfer-source', 'Maadi');
     await pickIngredient(h, 0, 'Sugar');
     await h.enterText(inDialog(byKey('transfer-qty-0')), '2000');
-    await h.tap(inDialog(byKey('transfer-save')));
+    await h.tap(transferSave);
     final body = h.server.callsTo(createRoute).single.body! as Map;
     expect(body['request'], true);
     expect(body['source_branch_id'], SeedIds.maadi);
@@ -395,7 +395,7 @@ void main() {
     final boom = MockResponse.error(500, 'Dispatch failed');
     s.server.fail('POST', stepRoute('dispatch'), boom);
     final lists = h.server.callsTo(listRoute).length;
-    await h.tap(inDialog(byKey('transfer-send')));
+    await h.tap(dialogSave);
     await h.expectToast(h.refusalWords(boom));
     expect(dialog, findsOneWidget);
     expect(
@@ -416,7 +416,7 @@ void main() {
       isFalse,
     );
     await h.enterText(inDialog(byKey('transfer-qty-0')), '90');
-    await h.tap(inDialog(byKey('transfer-send')));
+    await h.tap(dialogSave);
     expect(h.server.callsTo(createRoute), hasLength(1));
     final patch = h.server.callsTo(itemRoute).single;
     expect(patch.method, 'PATCH');
@@ -448,7 +448,7 @@ void main() {
       findsOneWidget,
     );
     await h.enterText(inDialog(byKey('transfer-qty-1')), '1200');
-    await h.tap(inDialog(byKey('transfer-save')));
+    await h.tap(transferSave);
     expect(h.server.callsTo(itemRoute).single.body, {
       'lines': [
         {
@@ -480,7 +480,7 @@ void main() {
     expect(inDialog(byKey('transfer-note-input')), findsNothing);
     expect(inDialog(byKey('transfer-receive-now')), findsOneWidget);
     await h.enterText(inDialog(byKey('transfer-qty-1')), '1000');
-    await h.tap(inDialog(byKey('transfer-send')));
+    await h.tap(dialogSave);
     expect(h.server.callsTo(stepRoute('accept')).single.body, {
       'lines': [
         {
@@ -522,10 +522,10 @@ void main() {
     expect(dialog, findsOneWidget);
     expectPhoneDialog(
       tester,
-      primary: tester.widget<DashButton>(byKey('transfer-send')).label,
+      primary: tester.widget<DashButton>(dialogSave).label,
       secondary: h.t('common.cancel'),
     );
-    await h.tap(inDialog(byKey('transfer-cancel')));
+    await h.tap(inDialog(dialogCancel));
     expect(dialog, findsNothing);
   });
 }

@@ -66,7 +66,7 @@ void main() {
   ) async {
     final h = await trf.pumpTransfers(tester, branch: SeedIds.zamalek);
     await h.tap(trf.inPage(find.text('Outgoing')));
-    await h.tap(trf.inPage(find.text('Received')));
+    await trf.pickStatus(h, 'Received');
     expect(h.server.callsTo(trf.listRoute).last.query, {
       'direction': ['outgoing'],
       'status': ['received'],

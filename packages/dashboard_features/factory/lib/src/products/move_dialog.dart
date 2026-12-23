@@ -86,7 +86,7 @@ final moveFormProvider = NotifierProvider.autoDispose
 Future<bool?> showMoveDialog(
   BuildContext context, {
   required ReadyPlace place,
-}) => showDashDialog<bool>(context, builder: (_) => MoveDialog(place: place));
+}) => DashDialog.show<bool>(context, builder: (_) => MoveDialog(place: place));
 
 class MoveDialog extends ConsumerWidget {
   const MoveDialog({required this.place, super.key});
@@ -199,126 +199,110 @@ class MoveDialog extends ConsumerWidget {
       replace: replace ?? s.replace,
       busy: s.busy,
     );
-    return DashSurface(
+    return DashDialog(
       title: t.f('factory.move.title', 'Move this recipe to the factory'),
       description: t.f(
         'factory.move.body',
         "Copies a menu item's recipe into a factory recipe. The menu item then takes 1 {{unit}} of the product, so branches sell what the factory makes.",
         args: {'unit': fmtUnit(product?.unit ?? 'pcs')},
       ),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        spacing: Space.md,
-        children: [
-          DashSelectField<String>(
-            key: const ValueKey('move-item'),
-            label: t.f('factory.move.menuItem', 'Menu item'),
-            searchable: true,
-            searchPlaceholder: t('common.search'),
-            value: s.itemId,
-            options: [
-              for (final i in items) DashOption(value: i.id, label: i.name),
-            ],
-            onChanged: (v) => cell.set(copy(item: v, resetSize: true)),
-          ),
-          if (item != null)
-            DashSelectField<String>(
-              key: const ValueKey('move-size'),
-              label: t.f('factory.move.size', 'Size'),
-              value: s.sizeLabel,
-              options: [
-                for (final z in item.sizes)
-                  DashOption(value: z.label, label: z.label),
-              ],
-              onChanged: (v) => cell.set(copy(size: v)),
-            ),
-          DashSelectField<String>(
-            key: const ValueKey('move-product'),
-            label: t.f('factory.move.product', 'Factory product'),
-            searchable: true,
-            searchPlaceholder: t('common.search'),
-            value: s.productId,
-            options: [
-              for (final p in products)
-                DashOption(value: p.id, label: p.name, hint: fmtUnit(p.unit)),
-            ],
-            onChanged: (v) => cell.set(copy(product: v)),
-          ),
-          DashFormField<String>(
-            label: t.f('factory.move.batch', 'One batch makes'),
-            description: product == null ? null : fmtUnit(product.unit),
-            builder: (context, _) => FactoryNumberInput(
-              key: const ValueKey('move-batch'),
-              value: s.batch,
-              semanticLabel: t.f('factory.move.batch', 'One batch makes'),
-              onChanged: (v) => cell.set(copy(batch: v)),
-            ),
-          ),
-          if (lines.isNotEmpty && batch != null && batch > 0) ...[
-            MiniTable(
-              key: const ValueKey('move-preview'),
-              columns: [
-                MiniColumn(
-                  t.f('factory.products.ingredient', 'Ingredient'),
-                  flex: 2,
-                ),
-                MiniColumn(
-                  t.f('factory.products.perBatch', 'Per batch'),
-                  numeric: true,
-                ),
-              ],
-              rows: [
-                for (final r in lines)
-                  [
-                    Text(r.ingredientName),
-                    FigureText(
-                      qtyWithUnit(
-                        f,
-                        scaleQty(r.quantityUsed, batch, 1),
-                        r.ingredientUnit,
-                      ),
-                    ),
-                  ],
-              ],
-            ),
-            Text(
-              t.f(
-                'factory.move.preview',
-                'Each ingredient is multiplied by the batch.',
-              ),
-              style: DashType.small.copyWith(color: c.textMuted),
-            ),
+      actions: DashDialogActions(
+        label: t.f('factory.move.confirm', 'Move to the factory'),
+        busy: s.busy,
+        onSave: valid
+            ? () => _move(context, ref, cell, s, item, batch, product)
+            : null,
+      ),
+      children: [
+        DashSelectField<String>(
+          key: const ValueKey('move-item'),
+          label: t.f('factory.move.menuItem', 'Menu item'),
+          searchable: true,
+          searchPlaceholder: t('common.search'),
+          value: s.itemId,
+          options: [
+            for (final i in items) DashOption(value: i.id, label: i.name),
           ],
-          DashCheckboxField(
-            key: const ValueKey('move-replace'),
-            value: s.replace,
-            onChanged: (v) => cell.set(copy(replace: v)),
-            label: t.f(
-              'factory.move.replace',
-              'Also change the menu recipe to 1 {{unit}} of the product',
-              args: {'unit': fmtUnit(product?.unit ?? 'pcs')},
+          onChanged: (v) => cell.set(copy(item: v, resetSize: true)),
+        ),
+        if (item != null)
+          DashSelectField<String>(
+            key: const ValueKey('move-size'),
+            label: t.f('factory.move.size', 'Size'),
+            value: s.sizeLabel,
+            options: [
+              for (final z in item.sizes)
+                DashOption(value: z.label, label: z.label),
+            ],
+            onChanged: (v) => cell.set(copy(size: v)),
+          ),
+        DashSelectField<String>(
+          key: const ValueKey('move-product'),
+          label: t.f('factory.move.product', 'Factory product'),
+          searchable: true,
+          searchPlaceholder: t('common.search'),
+          value: s.productId,
+          options: [
+            for (final p in products)
+              DashOption(value: p.id, label: p.name, hint: fmtUnit(p.unit)),
+          ],
+          onChanged: (v) => cell.set(copy(product: v)),
+        ),
+        DashFormField<String>(
+          label: t.f('factory.move.batch', 'One batch makes'),
+          description: product == null ? null : fmtUnit(product.unit),
+          builder: (context, _) => FactoryNumberInput(
+            key: const ValueKey('move-batch'),
+            value: s.batch,
+            semanticLabel: t.f('factory.move.batch', 'One batch makes'),
+            onChanged: (v) => cell.set(copy(batch: v)),
+          ),
+        ),
+        if (lines.isNotEmpty && batch != null && batch > 0) ...[
+          MiniTable(
+            key: const ValueKey('move-preview'),
+            columns: [
+              MiniColumn(t.f('factory.products.ingredient', 'Ingredient')),
+              MiniColumn(
+                t.f('factory.products.perBatch', 'Per batch'),
+                numeric: true,
+              ),
+            ],
+            rows: [
+              for (final r in lines)
+                [
+                  Text(r.ingredientName),
+                  FigureText(
+                    qtyWithUnit(
+                      f,
+                      scaleQty(r.quantityUsed, batch, 1),
+                      r.ingredientUnit,
+                    ),
+                  ),
+                ],
+            ],
+          ),
+          Text(
+            t.f(
+              'factory.move.preview',
+              'Each ingredient is multiplied by the batch.',
             ),
-            description: t.f(
-              'factory.move.replaceHint',
-              'Branches then need the product in stock to sell it. Leave this off until the factory is sending it.',
-            ),
+            style: DashType.small.copyWith(color: c.textMuted),
           ),
         ],
-      ),
-      actions: [
-        DashButton(
-          label: t.f('factory.create.cancel', 'Cancel'),
-          variant: DashButtonVariant.outline,
-          onPressed: () => Navigator.of(context).pop(false),
-        ),
-        DashButton(
-          key: const ValueKey('move-confirm'),
-          label: t.f('factory.move.confirm', 'Move to the factory'),
-          loading: s.busy,
-          onPressed: valid
-              ? () => _move(context, ref, cell, s, item, batch, product)
-              : null,
+        DashCheckboxField(
+          key: const ValueKey('move-replace'),
+          value: s.replace,
+          onChanged: (v) => cell.set(copy(replace: v)),
+          label: t.f(
+            'factory.move.replace',
+            'Also change the menu recipe to 1 {{unit}} of the product',
+            args: {'unit': fmtUnit(product?.unit ?? 'pcs')},
+          ),
+          description: t.f(
+            'factory.move.replaceHint',
+            'Branches then need the product in stock to sell it. Leave this off until the factory is sending it.',
+          ),
         ),
       ],
     );

@@ -39,7 +39,7 @@ Future<bool?> showEditOrderDialog(
   BuildContext context, {
   required ProductionOrder order,
   required String today,
-}) => showDashDialog<bool>(
+}) => DashDialog.show<bool>(
   context,
   builder: (_) => EditOrderDialog(order: order, today: today),
 );
@@ -90,82 +90,65 @@ class EditOrderDialog extends ConsumerWidget {
     final form = ref.watch(editFormProvider(key));
     final cell = ref.read(editFormProvider(key).notifier);
     final qty = parseQty(form.qty);
-    return DashSurface(
+    return DashDialog(
       title: t.f('factory.order.edit', 'Edit'),
       description: '${order.reference} · ${order.outputName}',
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        spacing: Space.md,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: Space.md,
-            children: [
-              Expanded(
-                child: DashFormField<String>(
-                  label: t.f('factory.create.quantity', 'Quantity'),
-                  description: fmtUnit(order.unit),
-                  builder: (context, _) => FactoryNumberInput(
-                    key: const ValueKey('edit-qty'),
-                    value: form.qty,
-                    semanticLabel: t.f('factory.create.quantity', 'Quantity'),
-                    onChanged: (v) => cell.update(
-                      (s) => (qty: v, due: s.due, note: s.note, busy: s.busy),
-                    ),
+      actions: DashDialogActions(
+        label: t('common.save', defaultValue: 'Save'),
+        busy: form.busy,
+        onSave: qty != null && qty > 0
+            ? () => _save(context, ref, cell, form, qty)
+            : null,
+      ),
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: Space.md,
+          children: [
+            Expanded(
+              child: DashFormField<String>(
+                label: t.f('factory.create.quantity', 'Quantity'),
+                description: fmtUnit(order.unit),
+                builder: (context, _) => FactoryNumberInput(
+                  key: const ValueKey('edit-qty'),
+                  value: form.qty,
+                  semanticLabel: t.f('factory.create.quantity', 'Quantity'),
+                  onChanged: (v) => cell.update(
+                    (s) => (qty: v, due: s.due, note: s.note, busy: s.busy),
                   ),
                 ),
-              ),
-              Expanded(
-                child: DashDateFormField(
-                  key: const ValueKey('edit-due'),
-                  label: t.f('factory.create.due', 'Due'),
-                  value: dashParseYmd(form.due),
-                  today: dashParseYmd(today),
-                  onChanged: (d) => cell.update(
-                    (s) => (
-                      qty: s.qty,
-                      due: dashYmd(d),
-                      note: s.note,
-                      busy: s.busy,
-                    ),
-                  ),
-                  onCleared: () => cell.update(
-                    (s) => (qty: s.qty, due: null, note: s.note, busy: s.busy),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          DashFormField<String>(
-            label: t.f('factory.create.note', 'Note'),
-            optionalText: '(${t('common.optional')})',
-            builder: (context, _) => DashTextInput(
-              key: const ValueKey('edit-note'),
-              value: form.note,
-              semanticLabel: t.f('factory.create.note', 'Note'),
-              minLines: 2,
-              maxLines: 4,
-              onChanged: (v) => cell.update(
-                (s) => (qty: s.qty, due: s.due, note: v, busy: s.busy),
               ),
             ),
-          ),
-        ],
-      ),
-      actions: [
-        DashButton(
-          label: t.f('factory.create.cancel', 'Cancel'),
-          variant: DashButtonVariant.outline,
-          onPressed: () => Navigator.of(context).pop(false),
+            Expanded(
+              child: DashDateFormField(
+                key: const ValueKey('edit-due'),
+                label: t.f('factory.create.due', 'Due'),
+                value: dashParseYmd(form.due),
+                today: dashParseYmd(today),
+                onChanged: (d) => cell.update(
+                  (s) =>
+                      (qty: s.qty, due: dashYmd(d), note: s.note, busy: s.busy),
+                ),
+                onCleared: () => cell.update(
+                  (s) => (qty: s.qty, due: null, note: s.note, busy: s.busy),
+                ),
+              ),
+            ),
+          ],
         ),
-        DashButton(
-          key: const ValueKey('edit-save'),
-          label: t('common.save', defaultValue: 'Save'),
-          loading: form.busy,
-          onPressed: qty != null && qty > 0
-              ? () => _save(context, ref, cell, form, qty)
-              : null,
+        DashFormField<String>(
+          label: t.f('factory.create.note', 'Note'),
+          optionalText: '(${t('common.optional')})',
+          builder: (context, _) => DashTextInput(
+            key: const ValueKey('edit-note'),
+            value: form.note,
+            semanticLabel: t.f('factory.create.note', 'Note'),
+            minLines: 2,
+            maxLines: 4,
+            onChanged: (v) => cell.update(
+              (s) => (qty: s.qty, due: s.due, note: v, busy: s.busy),
+            ),
+          ),
         ),
       ],
     );
@@ -184,7 +167,7 @@ Future<bool?> showAddInputDialog(
   BuildContext context, {
   required ProductionOrder order,
   required String orgId,
-}) => showDashDialog<bool>(
+}) => DashDialog.show<bool>(
   context,
   builder: (_) => AddInputDialog(order: order, orgId: orgId),
 );
@@ -232,62 +215,49 @@ class AddInputDialog extends ConsumerWidget {
     final onOrder = {for (final i in order.inputs) i.orgIngredientId};
     final item = catalog.firstWhereOrNull((i) => i.id == form.itemId);
     final qty = parseQty(form.qty);
-    return DashSurface(
+    return DashDialog(
       title: t.f('factory.order.addInput', 'Add an ingredient'),
       description: '${order.reference} · ${order.outputName}',
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        spacing: Space.md,
-        children: [
-          DashSelectField<String>(
-            key: const ValueKey('add-input-item'),
-            label: t.f('factory.order.ingredient', 'Ingredient'),
-            searchable: true,
-            searchPlaceholder: t('common.search'),
-            value: form.itemId,
-            options: [
-              for (final i in catalog)
-                if (i.isActive &&
-                    i.archivedAt == null &&
-                    i.id != order.outputItemId &&
-                    !onOrder.contains(i.id))
-                  DashOption(
-                    value: i.id,
-                    label: i.name,
-                    hint: fmtUnit(i.unit),
-                    keywords: i.categoryName,
-                  ),
-            ],
-            onChanged: (v) =>
-                cell.update((s) => (itemId: v, qty: s.qty, busy: s.busy)),
-          ),
-          DashFormField<String>(
-            label: t.f('factory.order.used', 'Used'),
-            description: item == null ? null : fmtUnit(item.unit),
-            builder: (context, _) => FactoryNumberInput(
-              key: const ValueKey('add-input-qty'),
-              value: form.qty,
-              semanticLabel: t.f('factory.order.used', 'Used'),
-              onChanged: (v) =>
-                  cell.update((s) => (itemId: s.itemId, qty: v, busy: s.busy)),
-            ),
-          ),
-        ],
+      actions: DashDialogActions(
+        label: t.f('factory.order.addInput', 'Add an ingredient'),
+        busy: form.busy,
+        onSave: item != null && qty != null && qty > 0
+            ? () => _add(context, ref, cell, item.id, qty)
+            : null,
       ),
-      actions: [
-        DashButton(
-          label: t.f('factory.create.cancel', 'Cancel'),
-          variant: DashButtonVariant.outline,
-          onPressed: () => Navigator.of(context).pop(false),
+      children: [
+        DashSelectField<String>(
+          key: const ValueKey('add-input-item'),
+          label: t.f('factory.order.ingredient', 'Ingredient'),
+          searchable: true,
+          searchPlaceholder: t('common.search'),
+          value: form.itemId,
+          options: [
+            for (final i in catalog)
+              if (i.isActive &&
+                  i.archivedAt == null &&
+                  i.id != order.outputItemId &&
+                  !onOrder.contains(i.id))
+                DashOption(
+                  value: i.id,
+                  label: i.name,
+                  hint: fmtUnit(i.unit),
+                  keywords: i.categoryName,
+                ),
+          ],
+          onChanged: (v) =>
+              cell.update((s) => (itemId: v, qty: s.qty, busy: s.busy)),
         ),
-        DashButton(
-          key: const ValueKey('add-input-submit'),
-          label: t.f('factory.order.addInput', 'Add an ingredient'),
-          loading: form.busy,
-          onPressed: item != null && qty != null && qty > 0
-              ? () => _add(context, ref, cell, item.id, qty)
-              : null,
+        DashFormField<String>(
+          label: t.f('factory.order.used', 'Used'),
+          description: item == null ? null : fmtUnit(item.unit),
+          builder: (context, _) => FactoryNumberInput(
+            key: const ValueKey('add-input-qty'),
+            value: form.qty,
+            semanticLabel: t.f('factory.order.used', 'Used'),
+            onChanged: (v) =>
+                cell.update((s) => (itemId: s.itemId, qty: v, busy: s.busy)),
+          ),
         ),
       ],
     );

@@ -7,12 +7,15 @@
 /// so Today, Ingredients and these dialogs read one cache.
 library;
 
+import 'dart:math' as math;
+
 import 'package:dashboard_api/dashboard_api.dart'
     show
         GoodsReceipt,
         LastPrice,
         PurchaseOrder,
         PurchaseOrderFull,
+        PurchaseOrderLine,
         ReorderSuggestion;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart'
@@ -149,3 +152,16 @@ DashTone poTone(String status) =>
 /// A unit's name: the translated stock unit, or a pack's own name ("sack").
 String poUnitWord(Translator t, String unit) =>
     inventoryUnits.contains(unit) ? t('units.$unit', defaultValue: unit) : unit;
+
+/// "Submitted by Mona · 12 Oct": a stamp that reads right with no name or
+/// no time known ("Created · " reads "Created").
+String stamped(Translator t, String key, {String? name, String? when}) => t(
+  key,
+  args: {'name': name ?? '', 'when': when ?? ''},
+).replaceFirst(RegExp(r'^\s*·\s*'), '').replaceFirst(RegExp(r'\s*·\s*$'), '');
+
+/// What is still to arrive on a line: not yet received of the order, plus
+/// what was sent back for replacement (owed even after an over-delivery).
+double poLineBackorder(PurchaseOrderLine l) =>
+    math.max(l.quantityOrdered - l.quantityReceived, 0).toDouble() +
+    math.max(l.quantityToReplace ?? 0, 0);

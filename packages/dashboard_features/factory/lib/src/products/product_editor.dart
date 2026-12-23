@@ -513,20 +513,16 @@ class _EditorBody extends ConsumerWidget {
           MiniTable(
             key: const ValueKey('recipe-lines'),
             columns: [
-              MiniColumn(
-                t.f('factory.products.ingredient', 'Ingredient'),
-                flex: 2.4,
-              ),
+              MiniColumn(t.f('factory.products.ingredient', 'Ingredient')),
               MiniColumn(
                 t.f('factory.products.perBatch', 'Per batch'),
-                flex: 1.4,
                 numeric: true,
               ),
               MiniColumn(
                 t.f('factory.products.batchCost', 'Batch cost'),
                 numeric: true,
               ),
-              const MiniColumn('', flex: 0.4),
+              const MiniColumn(''),
             ],
             rows: [
               for (final l in s.lines)

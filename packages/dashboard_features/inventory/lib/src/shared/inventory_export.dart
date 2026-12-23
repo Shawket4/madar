@@ -3,6 +3,7 @@
 library;
 
 import 'package:dashboard_core/dashboard_core.dart';
+import 'package:dashboard_core/shell.dart' show publicBrandProvider;
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -27,3 +28,47 @@ Future<void> inventoryExportExcel(
     outcome.message(t),
   );
 }
+
+/// One column of a list's file.
+ExcelColumn<T> xcol<T>(
+  String header,
+  Object? Function(T row) get, {
+  ExcelColumnType type = ExcelColumnType.text,
+  double width = 16,
+  bool total = false,
+}) => ExcelColumn<T>(
+  header: header,
+  accessor: get,
+  type: type,
+  width: width,
+  total: total,
+);
+
+/// A list as a one-sheet file, with the shop's logo.
+Future<void> exportRows<T>(
+  BuildContext context,
+  WidgetRef ref, {
+  required String filename,
+  required String title,
+  required List<T> rows,
+  required List<ExcelColumn<T>> columns,
+  String? subtitle,
+  bool totals = false,
+}) => inventoryExportExcel(
+  context,
+  ref,
+  ExcelConfig(
+    filename: filename,
+    logoUrl: exportLogoUrl(ref.read(publicBrandProvider).value),
+    sheets: [
+      ExcelSheet<T>(
+        name: title,
+        title: title,
+        subtitle: subtitle,
+        rows: rows,
+        columns: columns,
+        totals: totals,
+      ),
+    ],
+  ),
+);

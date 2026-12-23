@@ -9,6 +9,7 @@ import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../purchasing/support.dart';
+import '../dialog_buttons.dart';
 
 const _doc = '/purchasing/docs/{id}';
 
@@ -64,7 +65,7 @@ Future<DashHarness> _open(WidgetTester tester, {bool fromOrder = true}) async {
   final bill = _bill(fromOrder: fromOrder);
   s.server.on('PATCH', _doc, (req) => MockResponse.ok(bill));
   final h = await pumpPurchasing(tester, server: s.server, db: s.db);
-  showBillDialog(
+  showDocDialog(
     tester.element(page),
     orgId: SeedIds.sabahOrg,
     doc: SupplierDocFull.fromJson(bill),
@@ -74,7 +75,7 @@ Future<DashHarness> _open(WidgetTester tester, {bool fromOrder = true}) async {
 }
 
 Future<Map<Object?, Object?>> _save(DashHarness h) async {
-  await h.tap(byKey('bill-save'));
+  await h.tap(dialogSave);
   final sent = h.server.callsTo(_doc, method: 'PATCH').single.body! as Map;
   await h.flushTimers();
   return (sent['lines'] as List).single as Map;
@@ -84,7 +85,7 @@ void main() {
   testWidgets('each line stays on the order and delivery it bills, in the '
       'unit it was billed in', (tester) async {
     final h = await _open(tester);
-    await h.enterText(byKey('bill-number'), 'INV-2');
+    await h.enterText(byKey('doc-number'), 'INV-2');
     final line = await _save(h);
     expect(line['purchase_order_line_id'], 'pol-1');
     expect(line['goods_receipt_line_id'], 'grl-1');
@@ -94,22 +95,30 @@ void main() {
   testWidgets('a changed quantity is still that order\'s line (that is what '
       'the check compares)', (tester) async {
     final h = await _open(tester);
-    await h.enterText(byKey('bill-line-0-qty'), '12');
+    await h.enterText(byKey('doc-line-0-qty'), '12');
     final line = await _save(h);
     expect(line['quantity'], 12);
     expect(line['purchase_order_line_id'], 'pol-1');
   });
 
-  testWidgets('another item on the line is no longer that order\'s line', (
+  testWidgets('an order\'s line keeps its item: it says so, with no picker', (
     tester,
   ) async {
-    final h = await _open(tester);
-    await h.tap(byKey('bill-line-0-item'));
-    await h.enterText(find.byType(DashOptionList<String?>), 'Skimmed');
+    await _open(tester);
+    expect(byKey('doc-line-0-item'), findsNothing);
+    expect(textHas('Full Cream Milk · '), findsOneWidget);
+  });
+
+  testWidgets('an item picked on a line of its own is sent alone', (
+    tester,
+  ) async {
+    final h = await _open(tester, fromOrder: false);
+    await h.tap(byKey('doc-line-0-item'));
+    await h.enterText(find.byType(DashOptionList<String>), 'Skimmed');
     await h.tap(
       find
           .descendant(
-            of: find.byType(DashOptionList<String?>),
+            of: find.byType(DashOptionList<String>),
             matching: find.textContaining('Skimmed'),
           )
           .hitTestable()
@@ -119,7 +128,7 @@ void main() {
     expect(line['org_ingredient_id'], PurIds.ingredient('skimmed'));
     expect(line['purchase_order_line_id'], isNull);
     expect(line['goods_receipt_line_id'], isNull);
-    expect(line['purchase_unit'], isNull);
+    expect(line['purchase_unit'], 'ml', reason: 'the new item\'s unit');
   });
 
   testWidgets('a line typed by hand names no order', (tester) async {

@@ -55,11 +55,11 @@ class AccountPicker extends ConsumerWidget {
       label: label,
       placeholder:
           placeholder ??
-          t.a('accounting.common.pickAccount', 'Pick an account'),
+          t.a('accounting.ledger.pickAccount', 'Pick an account'),
       searchable: true,
       searchPlaceholder: t.a(
-        'accounting.common.searchAccounts',
-        'Search accounts',
+        'accounting.ledger.searchAccount',
+        'Search by code or name',
       ),
       errorText: errorText,
       enabled: enabled,

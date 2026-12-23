@@ -74,14 +74,19 @@ void main() {
     );
   });
 
-  testWidgets('manager at all branches: the org roll-ups (require_org only)', (
+  testWidgets('manager of one branch: Today opens at it, never the org '
+      'roll-ups', (
     tester,
   ) async {
     final h = await pumpToday(tester, persona: Persona.manager);
     expect(find.byType(TodayPage), findsOneWidget);
-    expect(h.server.callsTo(orgLow), isNotEmpty);
-    expect(kpi(tester, 'Low stock').value, 9);
-    expect(find.text('Create PO'), findsNWidgets(9));
+    expect(h.server.callsTo(orgLow), isEmpty);
+    expect(
+      h.server.callsTo(branchLow).last.path,
+      '/reports/branches/${SeedIds.zamalek}/low-stock',
+    );
+    expect(kpi(tester, 'Low stock').value, 5);
+    expect(byKey('today-reorder'), findsOneWidget);
   });
 
   testWidgets('a branch the server refuses: the server\'s words', (

@@ -39,14 +39,23 @@ Future<bool?> showPriceLineDialog(
   BuildContext context, {
   required String orgId,
   SupplierPriceLine? line,
-}) => showDashDialog<bool>(
+  String? supplierId,
+}) => DashDialog.show<bool>(
   context,
-  builder: (_) => PriceLineDialog(orgId: orgId, line: line),
+  builder: (_) =>
+      PriceLineDialog(orgId: orgId, line: line, supplierId: supplierId),
 );
 
 class PriceLineDialog extends ConsumerStatefulWidget {
-  const PriceLineDialog({required this.orgId, this.line, super.key});
+  const PriceLineDialog({
+    required this.orgId,
+    this.line,
+    this.supplierId,
+    super.key,
+  });
 
+  /// Opened from this supplier's own page: a new price is theirs.
+  final String? supplierId;
   final String orgId;
   final SupplierPriceLine? line;
 
@@ -57,7 +66,7 @@ class PriceLineDialog extends ConsumerStatefulWidget {
 class _PriceLineDialogState extends ConsumerState<PriceLineDialog> {
   /// One `client_ref` per new price across tries (sweep T4).
   final _keys = AttemptKeys();
-  String? _supplierId;
+  late String? _supplierId = widget.supplierId;
   String? _ingredientId;
 
   /// The unit picked, or [otherUnitValue] while an unlisted one is typed.
@@ -251,237 +260,223 @@ class _PriceLineDialogState extends ConsumerState<PriceLineDialog> {
           builder: (context, _) => child,
         );
 
-    return DashSurface(
+    return DashDialog(
       title: _editing
           ? t('inventory.purchasing.editPriceLine')
           : t('inventory.purchasing.newPriceLine'),
       description: t('inventory.purchasing.priceLists'),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        spacing: Space.md,
-        children: [
-          field(
-            t('inventory.purchasing.supplier'),
-            DashSelect<String>(
-              key: const ValueKey('price-supplier'),
-              options: [
-                for (final s in _supplierOptions(suppliers))
-                  DashOption(value: s.id, label: s.name),
-              ],
-              value: _supplierId,
-              onChanged: (v) => setState(() => _supplierId = v),
-              placeholder: t('inventory.purchasing.pickSupplier'),
-              semanticLabel: t('inventory.purchasing.supplier'),
-              searchable: true,
-              searchPlaceholder: t('common.search'),
-              emptyText: t('common.noResults'),
-              enabled: !_editing,
-            ),
-          ),
-          field(
-            t('inventory.purchasing.item'),
-            DashSelect<String>(
-              key: const ValueKey('price-item'),
-              options: [
-                for (final i in pickableOrChosen(catalog, [_ingredientId]))
-                  DashOption(value: i.id, label: i.name),
-              ],
-              value: _ingredientId,
-              onChanged: (v) => setState(() {
-                _ingredientId = v;
-                _unit = '';
-                _otherUnit = '';
-                // The item's own unit is the natural first quote.
-                final unit = _ingredient(catalog)?.unit;
-                if (unit != null) _unit = unit;
-              }),
-              placeholder: t('inventory.purchasing.pickIngredient'),
-              semanticLabel: t('inventory.purchasing.item'),
-              searchable: true,
-              searchPlaceholder: t('common.search'),
-              emptyText: t('common.noResults'),
-              enabled: !_editing,
-            ),
-          ),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: Space.md,
-            children: [
-              Expanded(
-                child: field(
-                  t('inventory.purchasing.purchaseUnit'),
-                  DashSelect<String>(
-                    key: const ValueKey('price-unit'),
-                    options: [
-                      for (final u in shownUnits)
-                        DashOption(value: u, label: poUnitWord(t, u)),
-                      DashOption(
-                        value: otherUnitValue,
-                        label: t('inventory.purchasing.otherUnit'),
-                      ),
-                    ],
-                    value: _unit.isEmpty ? null : _unit,
-                    onChanged: (v) => setState(() => _unit = v),
-                    placeholder: '—',
-                    semanticLabel: t('inventory.purchasing.purchaseUnit'),
-                    enabled: ing != null,
-                  ),
-                ),
-              ),
-              Expanded(
-                child: field(
-                  t('inventory.purchasing.minQty'),
-                  PoNumberInput(
-                    key: const ValueKey('price-min-qty'),
-                    value: _minQty,
-                    onChanged: (v) => setState(() => _minQty = v),
-                    semanticLabel: t('inventory.purchasing.minQty'),
-                    placeholder: '0',
-                  ),
-                ),
-              ),
-            ],
-          ),
-          if (_unit == otherUnitValue)
-            field(
-              t('inventory.purchasing.unitName'),
-              DashTextInput(
-                key: const ValueKey('price-other-unit'),
-                value: _otherUnit,
-                onChanged: (v) => setState(() => _otherUnit = v),
-                semanticLabel: t('inventory.purchasing.unitName'),
-              ),
-            ),
-          if (asksUnitsPer)
-            field(
-              t('inventory.purchasing.unitsPerPurchaseUnit'),
-              PoNumberInput(
-                key: const ValueKey('price-units-per'),
-                value: _unitsPer,
-                onChanged: (v) => setState(() => _unitsPer = v),
-                semanticLabel: t('inventory.purchasing.unitsPerPurchaseUnit'),
-              ),
-            ),
-          field(
-            t('inventory.purchasing.pricePerUnit', args: {'unit': unitWord}),
-            PoNumberInput(
-              key: const ValueKey('price-price'),
-              value: _price,
-              onChanged: (v) => setState(() => _price = v),
-              semanticLabel: t('inventory.purchasing.price'),
-            ),
-          ),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: Space.md,
-            children: [
-              Expanded(
-                child: field(
-                  t('inventory.purchasing.leadDays'),
-                  PoNumberInput(
-                    key: const ValueKey('price-lead'),
-                    value: _lead,
-                    onChanged: (v) => setState(() => _lead = v),
-                    semanticLabel: t('inventory.purchasing.leadDays'),
-                    decimals: false,
-                  ),
-                  optional: '(${t('common.optional')})',
-                ),
-              ),
-              Expanded(
-                child: field(
-                  t('inventory.purchasing.priority'),
-                  PoNumberInput(
-                    key: const ValueKey('price-priority'),
-                    value: _priority,
-                    onChanged: (v) => setState(() => _priority = v),
-                    semanticLabel: t('inventory.purchasing.priority'),
-                    decimals: false,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          Text(
-            t('inventory.purchasing.priorityHint'),
-            style: DashType.small.copyWith(color: c.textSecondary),
-          ),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: Space.md,
-            children: [
-              Expanded(
-                child: field(
-                  t('inventory.purchasing.validFrom'),
-                  DashDateField(
-                    key: const ValueKey('price-valid-from'),
-                    value: _from,
-                    onChanged: (d) => setState(() => _from = d),
-                    onCleared: () => setState(() => _from = null),
-                    placeholder: t('inventory.purchasing.validFrom'),
-                    semanticLabel: t('inventory.purchasing.validFrom'),
-                    today: today,
-                  ),
-                  optional: '(${t('common.optional')})',
-                ),
-              ),
-              Expanded(
-                child: field(
-                  t('inventory.purchasing.validTo'),
-                  DashDateField(
-                    key: const ValueKey('price-valid-to'),
-                    value: _to,
-                    onChanged: (d) => setState(() => _to = d),
-                    onCleared: () => setState(() => _to = null),
-                    placeholder: t('inventory.purchasing.validTo'),
-                    semanticLabel: t('inventory.purchasing.validTo'),
-                    today: today,
-                  ),
-                  optional: '(${t('common.optional')})',
-                ),
-              ),
-            ],
-          ),
-          field(
-            t('inventory.purchasing.supplierItemCode'),
-            DashTextInput(
-              key: const ValueKey('price-code'),
-              value: _code,
-              onChanged: (v) => setState(() => _code = v),
-              semanticLabel: t('inventory.purchasing.supplierItemCode'),
-              textDirection: TextDirection.ltr,
-            ),
-            optional: '(${t('common.optional')})',
-          ),
-          if (_editing)
-            Container(
-              padding: const EdgeInsets.all(Space.md),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(Radii.sm),
-                border: Border.all(color: c.hairline),
-              ),
-              child: DashSwitchField(
-                key: const ValueKey('price-active'),
-                label: t('inventory.purchasing.supplierActive'),
-                value: _active,
-                onChanged: (v) => setState(() => _active = v),
-              ),
-            ),
-        ],
+      actions: DashDialogActions(
+        busy: _busy,
+        onSave: _valid(ing) ? () => _submit(ing!) : null,
       ),
-      actions: [
-        DashButton(
-          label: t('common.cancel'),
-          variant: DashButtonVariant.outline,
-          onPressed: () => Navigator.of(context).pop(false),
+      children: [
+        field(
+          t('inventory.purchasing.supplier'),
+          DashSelect<String>(
+            key: const ValueKey('price-supplier'),
+            options: [
+              for (final s in _supplierOptions(suppliers))
+                DashOption(value: s.id, label: s.name),
+            ],
+            value: _supplierId,
+            onChanged: (v) => setState(() => _supplierId = v),
+            placeholder: t('inventory.purchasing.pickSupplier'),
+            semanticLabel: t('inventory.purchasing.supplier'),
+            searchable: true,
+            searchPlaceholder: t('common.search'),
+            emptyText: t('common.noResults'),
+            enabled: !_editing,
+          ),
         ),
-        DashButton(
-          key: const ValueKey('price-save'),
-          label: t('common.save'),
-          loading: _busy,
-          onPressed: _valid(ing) ? () => _submit(ing!) : null,
+        field(
+          t('inventory.purchasing.item'),
+          DashSelect<String>(
+            key: const ValueKey('price-item'),
+            options: [
+              for (final i in pickableOrChosen(catalog, [_ingredientId]))
+                DashOption(value: i.id, label: i.name),
+            ],
+            value: _ingredientId,
+            onChanged: (v) => setState(() {
+              _ingredientId = v;
+              _unit = '';
+              _otherUnit = '';
+              // The item's own unit is the natural first quote.
+              final unit = _ingredient(catalog)?.unit;
+              if (unit != null) _unit = unit;
+            }),
+            placeholder: t('inventory.purchasing.pickIngredient'),
+            semanticLabel: t('inventory.purchasing.item'),
+            searchable: true,
+            searchPlaceholder: t('common.search'),
+            emptyText: t('common.noResults'),
+            enabled: !_editing,
+          ),
         ),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: Space.md,
+          children: [
+            Expanded(
+              child: field(
+                t('inventory.purchasing.purchaseUnit'),
+                DashSelect<String>(
+                  key: const ValueKey('price-unit'),
+                  options: [
+                    for (final u in shownUnits)
+                      DashOption(value: u, label: poUnitWord(t, u)),
+                    DashOption(
+                      value: otherUnitValue,
+                      label: t('inventory.purchasing.otherUnit'),
+                    ),
+                  ],
+                  value: _unit.isEmpty ? null : _unit,
+                  onChanged: (v) => setState(() => _unit = v),
+                  placeholder: '—',
+                  semanticLabel: t('inventory.purchasing.purchaseUnit'),
+                  enabled: ing != null,
+                ),
+              ),
+            ),
+            Expanded(
+              child: field(
+                t('inventory.purchasing.minQty'),
+                PoNumberInput(
+                  key: const ValueKey('price-min-qty'),
+                  value: _minQty,
+                  onChanged: (v) => setState(() => _minQty = v),
+                  semanticLabel: t('inventory.purchasing.minQty'),
+                  placeholder: '0',
+                ),
+              ),
+            ),
+          ],
+        ),
+        if (_unit == otherUnitValue)
+          field(
+            t('inventory.purchasing.unitName'),
+            DashTextInput(
+              key: const ValueKey('price-other-unit'),
+              value: _otherUnit,
+              onChanged: (v) => setState(() => _otherUnit = v),
+              semanticLabel: t('inventory.purchasing.unitName'),
+            ),
+          ),
+        if (asksUnitsPer)
+          field(
+            t('inventory.purchasing.unitsPerPurchaseUnit'),
+            PoNumberInput(
+              key: const ValueKey('price-units-per'),
+              value: _unitsPer,
+              onChanged: (v) => setState(() => _unitsPer = v),
+              semanticLabel: t('inventory.purchasing.unitsPerPurchaseUnit'),
+            ),
+          ),
+        field(
+          t('inventory.purchasing.pricePerUnit', args: {'unit': unitWord}),
+          PoNumberInput(
+            key: const ValueKey('price-price'),
+            value: _price,
+            onChanged: (v) => setState(() => _price = v),
+            semanticLabel: t('inventory.purchasing.price'),
+          ),
+        ),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: Space.md,
+          children: [
+            Expanded(
+              child: field(
+                t('inventory.purchasing.leadDays'),
+                PoNumberInput(
+                  key: const ValueKey('price-lead'),
+                  value: _lead,
+                  onChanged: (v) => setState(() => _lead = v),
+                  semanticLabel: t('inventory.purchasing.leadDays'),
+                  decimals: false,
+                ),
+                optional: '(${t('common.optional')})',
+              ),
+            ),
+            Expanded(
+              child: field(
+                t('inventory.purchasing.priority'),
+                PoNumberInput(
+                  key: const ValueKey('price-priority'),
+                  value: _priority,
+                  onChanged: (v) => setState(() => _priority = v),
+                  semanticLabel: t('inventory.purchasing.priority'),
+                  decimals: false,
+                ),
+              ),
+            ),
+          ],
+        ),
+        Text(
+          t('inventory.purchasing.priorityHint'),
+          style: DashType.small.copyWith(color: c.textSecondary),
+        ),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: Space.md,
+          children: [
+            Expanded(
+              child: field(
+                t('inventory.purchasing.validFrom'),
+                DashDateField(
+                  key: const ValueKey('price-valid-from'),
+                  value: _from,
+                  onChanged: (d) => setState(() => _from = d),
+                  onCleared: () => setState(() => _from = null),
+                  placeholder: t('inventory.purchasing.validFrom'),
+                  semanticLabel: t('inventory.purchasing.validFrom'),
+                  today: today,
+                ),
+                optional: '(${t('common.optional')})',
+              ),
+            ),
+            Expanded(
+              child: field(
+                t('inventory.purchasing.validTo'),
+                DashDateField(
+                  key: const ValueKey('price-valid-to'),
+                  value: _to,
+                  onChanged: (d) => setState(() => _to = d),
+                  onCleared: () => setState(() => _to = null),
+                  placeholder: t('inventory.purchasing.validTo'),
+                  semanticLabel: t('inventory.purchasing.validTo'),
+                  today: today,
+                ),
+                optional: '(${t('common.optional')})',
+              ),
+            ),
+          ],
+        ),
+        field(
+          t('inventory.purchasing.supplierItemCode'),
+          DashTextInput(
+            key: const ValueKey('price-code'),
+            value: _code,
+            onChanged: (v) => setState(() => _code = v),
+            semanticLabel: t('inventory.purchasing.supplierItemCode'),
+            textDirection: TextDirection.ltr,
+          ),
+          optional: '(${t('common.optional')})',
+        ),
+        if (_editing)
+          Container(
+            padding: const EdgeInsets.all(Space.md),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(Radii.sm),
+              border: Border.all(color: c.hairline),
+            ),
+            child: DashSwitchField(
+              key: const ValueKey('price-active'),
+              label: t('inventory.purchasing.supplierActive'),
+              value: _active,
+              onChanged: (v) => setState(() => _active = v),
+            ),
+          ),
       ],
     );
   }

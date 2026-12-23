@@ -54,18 +54,4 @@ void main() {
     expect(h.location.path, '/inventory/counts');
     expect(_gets(h, stocktakesRoute), counts, reason: 'from the cache');
   });
-
-  testWidgets('INV-TOD-011 (intent) View all warms Ingredients; opening it '
-      'asks nothing more', (tester) async {
-    final h = await pumpToday(tester, branch: SeedIds.zamalek);
-    final link = byKey('today-view-all');
-    expect(tester.widget<DashButton>(link).to, '/inventory/ingredients');
-    await restOn(h, link);
-    final catalog = _gets(h, catalogRoute);
-    final stock = _gets(h, stockRoute);
-    await h.tap(link);
-    expect(h.location.path, '/inventory/ingredients');
-    expect(_gets(h, catalogRoute), catalog, reason: 'from the cache');
-    expect(_gets(h, stockRoute), stock, reason: 'from the cache');
-  });
 }

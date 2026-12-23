@@ -15,6 +15,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../caps_support.dart';
 import 'support.dart';
+import '../dialog_buttons.dart';
 
 const String _minus = '−';
 String _id(String key) => InvIds.ingredient(key);
@@ -74,6 +75,13 @@ Future<void> _filter(DashHarness h, String label) => h.tap(
     matching: find.text(label),
   ),
 );
+
+/// Review & finalize, then its confirm: book stock can't be put back.
+Future<void> _review(DashHarness h) async {
+  await h.tap(_finalize);
+  expect(find.text('Finalize this count?'), findsOneWidget);
+  await h.tap(find.text('Finalize').last);
+}
 
 void main() {
   group('header, chrome and states', () {
@@ -384,10 +392,8 @@ void main() {
         'Transfer error',
         'Other',
       ]);
-      final row = tester.widget<Container>(editorRow('decaf'));
-      expect((row.decoration! as BoxDecoration).color, isNotNull);
-      final plain = tester.widget<Container>(editorRow('oat'));
-      expect((plain.decoration! as BoxDecoration).color, isNull);
+      expect(inRow('decaf', find.text('Flagged')), findsOneWidget);
+      expect(inRow('oat', find.text('Flagged')), findsNothing);
       await pick(h, inEditor(byKey('count-reason-${_id('decaf')}')), 'Other');
       expect(
         tester
@@ -741,7 +747,7 @@ void main() {
       await waitAutosave(h); // a save goes out and hangs
       await typeCount(h, 'decaf', '461');
       await waitAutosave(h); // the next one waits behind it
-      await h.tap(_finalize); // so does Finalize
+      await _review(h); // so does Finalize
       final second = s.server.hold('PUT', itemsRoute);
       first.release();
       await h.settle();
@@ -758,7 +764,7 @@ void main() {
       final h = await pumpOpen(tester, s: s);
       await typeCount(h, 'decaf', '460');
       await h.tap(inEditor(byKey('count-cancel')));
-      await h.tap(find.text('Cancel stocktake').last);
+      await h.tap(find.text('Discard count').last);
       await waitAutosave(h);
       expect([
         for (final c in h.server.callsTo(itemsRoute))
@@ -906,7 +912,7 @@ void main() {
       await h.tap(
         find.descendant(
           of: find.byType(DashConfirmDialog),
-          matching: find.text('Cancel stocktake'),
+          matching: find.text('Discard count'),
         ),
       );
       expect(
@@ -931,7 +937,7 @@ void main() {
       final denied = MockResponse.denied('inventory.counts.edit');
       s.server.fail('POST', cancelRoute, denied);
       await h.tap(inEditor(byKey('count-cancel')));
-      await h.tap(find.text('Cancel stocktake').last);
+      await h.tap(find.text('Discard count').last);
       await h.expectToast(h.refusalWords(denied));
       expect(editor, findsOneWidget);
     });
@@ -951,7 +957,7 @@ void main() {
       );
       expect(_canFinalize(tester), isTrue);
       final before = h.server.calls.length;
-      await h.tap(_finalize);
+      await _review(h);
       final after = [
         for (final c in h.server.calls.sublist(before))
           if (c.method != 'GET') '${c.method} ${c.template}',
@@ -988,7 +994,7 @@ void main() {
       final movesBefore = s.db[InvTables.movements].length;
       await typeCount(h, 'croissant', '');
       expect(_canFinalize(tester), isTrue);
-      await h.tap(_finalize);
+      await _review(h);
       expect(
         ((lastBody(h, itemsRoute, 'PUT')! as Map)['items']! as List).where(
           (i) => (i as Map)['org_ingredient_id'] == _id('croissant'),
@@ -1018,7 +1024,7 @@ void main() {
       );
       // The book rises past the figure: Oat is now short by more than 5%.
       stockRow(s.db, SeedIds.newCairo, 'oat')!['on_hand'] = 9000.0;
-      await h.tap(_finalize);
+      await _review(h);
       await h.expectToast(
         h.refusalWords(
           MockResponse.conflict(
@@ -1043,7 +1049,7 @@ void main() {
       );
       s.server.fail('PUT', itemsRoute, MockResponse.error(500, 'nope'));
       await h.tester.pump(const Duration(milliseconds: 100));
-      await h.tap(_finalize);
+      await _review(h);
       expect(h.server.callsTo(finalizeRoute), isEmpty);
       await h.flushTimers();
       expect(editor, findsOneWidget);
@@ -1055,11 +1061,11 @@ void main() {
     ) async {
       final h = await pumpCounts(tester, branch: SeedIds.heliopolis);
       await h.tap(inPage(byKey('counts-first-run')));
-      await h.tap(inScope(byKey('count-scope-start')));
+      await h.tap(dialogSave);
       await h.flushTimers();
       expect(editor, findsOneWidget);
       expect(_canFinalize(tester), isTrue);
-      await h.tap(_finalize);
+      await _review(h);
       expect(h.server.callsTo(itemsRoute), isEmpty);
       expect(h.server.callsTo(finalizeRoute), hasLength(1));
       expect(report, findsOneWidget);

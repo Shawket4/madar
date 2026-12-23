@@ -20,7 +20,7 @@ const double varianceReportWidth = Space.xxl * 28;
 
 /// Opens the report of count [id] (full screen on a phone).
 Future<void> showVarianceReport(BuildContext context, String id) =>
-    showDashDialog<void>(
+    DashDialog.show<void>(
       context,
       width: varianceReportWidth,
       builder: (_) => VarianceReportDialog(stocktakeId: id),
@@ -60,7 +60,7 @@ class VarianceReportDialog extends ConsumerWidget {
       body = _VarianceTable(rows: data.rows);
     }
 
-    return DashSurface(
+    return DashDialog(
       key: const ValueKey('variance-report'),
       title: t('inventory.stocktakes.varianceReport'),
       description: data == null
@@ -69,46 +69,43 @@ class VarianceReportDialog extends ConsumerWidget {
               'inventory.stocktakes.unknownCost',
               args: {'count': data.unknownCostCount},
             ),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: Space.lg,
-        children: [
-          if (!q.failedFirst)
-            DashLedgerStrip(
-              key: const ValueKey('variance-kpis'),
-              items: [
-                DashLedgerItem(
-                  key: 'shrink',
-                  label: t('inventory.stocktakes.shrinkage'),
-                  value: data?.totalShrinkageValue ?? 0,
-                  format: DashStatFormat.money,
-                  icon: 'arrow-down-circle',
-                  tone: DashTone.danger,
-                  loading: data == null,
-                ),
-                DashLedgerItem(
-                  key: 'over',
-                  label: t('inventory.stocktakes.overage'),
-                  value: data?.totalOverageValue ?? 0,
-                  format: DashStatFormat.money,
-                  icon: 'arrow-up-circle',
-                  tone: DashTone.success,
-                  loading: data == null,
-                ),
-                DashLedgerItem(
-                  key: 'net',
-                  label: t('inventory.stocktakes.net'),
-                  value: net,
-                  format: DashStatFormat.money,
-                  icon: 'scale',
-                  tone: net < 0 ? DashTone.danger : DashTone.success,
-                  loading: data == null,
-                ),
-              ],
-            ),
-          body,
-        ],
-      ),
+      actions: const DashDialogActions.close(),
+      children: [
+        if (!q.failedFirst)
+          DashFigures(
+            key: const ValueKey('variance-kpis'),
+            items: [
+              DashLedgerItem(
+                key: 'shrink',
+                label: t('inventory.stocktakes.shrinkage'),
+                value: data?.totalShrinkageValue ?? 0,
+                format: DashStatFormat.money,
+                icon: 'arrow-down-circle',
+                tone: DashTone.danger,
+                loading: data == null,
+              ),
+              DashLedgerItem(
+                key: 'over',
+                label: t('inventory.stocktakes.overage'),
+                value: data?.totalOverageValue ?? 0,
+                format: DashStatFormat.money,
+                icon: 'arrow-up-circle',
+                tone: DashTone.success,
+                loading: data == null,
+              ),
+              DashLedgerItem(
+                key: 'net',
+                label: t('inventory.stocktakes.net'),
+                value: net,
+                format: DashStatFormat.money,
+                icon: 'scale',
+                tone: net < 0 ? DashTone.danger : DashTone.success,
+                loading: data == null,
+              ),
+            ],
+          ),
+        body,
+      ],
     );
   }
 }
@@ -125,82 +122,73 @@ class _VarianceTable extends ConsumerWidget {
     final t = ref.watch(tProvider);
     final f = ref.watch(formatProvider);
     final c = context.madarColors;
-    return CountTable(
+    return DashSheetTable(
       key: const ValueKey('variance-table'),
+      compact: true,
       columns: [
-        CountColumn(t('inventory.stocktakes.ingredient')),
-        CountColumn(
+        countColumn(t('inventory.stocktakes.ingredient')),
+        countColumn(
           t('inventory.stocktakes.bookStock'),
           width: CountWidths.reportBook,
           end: true,
         ),
-        CountColumn(
+        countColumn(
           t('inventory.stocktakes.counted'),
           width: CountWidths.reportFigure,
           end: true,
         ),
-        CountColumn(
+        countColumn(
           t('inventory.stocktakes.difference'),
           width: CountWidths.reportFigure,
           end: true,
         ),
-        CountColumn(
+        countColumn(
           t('inventory.stocktakes.value'),
           width: CountWidths.figure,
           end: true,
         ),
-        CountColumn(
+        countColumn(
           t('inventory.stocktakes.reason'),
           width: CountWidths.reportReason,
         ),
       ],
       rows: [
         for (final r in rows)
-          CountTableRow(
-            key: ValueKey('variance-row-${r.orgIngredientId}'),
-            cells: [
-              CountNameCell(
-                name: r.ingredientName,
-                category: r.categoryName,
-                pills: [
-                  if (r.isFlagged)
-                    DashStatusPill(
-                      label: t('inventory.flagged'),
-                      tone: DashTone.warning,
-                      small: true,
+          DashSheetRow([
+            CountNameCell(
+              key: ValueKey('variance-row-${r.orgIngredientId}'),
+              name: r.ingredientName,
+              category: r.categoryName,
+              pills: [
+                if (r.isFlagged)
+                  DashStatusPill(
+                    label: t('inventory.flagged'),
+                    tone: DashTone.warning,
+                    small: true,
+                  ),
+              ],
+            ),
+            CountBookCell(book: r.bookQty, opening: r.openingQty, unit: r.unit),
+            CountFigure(r.countedQty == null ? '—' : f.fmtNumber(r.countedQty)),
+            CountFigure(
+              r.variance == null
+                  ? '—'
+                  : f.fmtNumber(
+                      r.variance,
+                      const NumberOptions(signDisplay: SignDisplay.exceptZero),
                     ),
-                ],
-              ),
-              CountBookCell(
-                book: r.bookQty,
-                opening: r.openingQty,
-                unit: r.unit,
-              ),
-              CountFigure(
-                r.countedQty == null ? '—' : f.fmtNumber(r.countedQty),
-              ),
-              CountFigure(
-                r.variance == null
-                    ? '—'
-                    : f.fmtNumber(
-                        r.variance,
-                        const NumberOptions(
-                          signDisplay: SignDisplay.exceptZero,
-                        ),
-                      ),
-                color: countDifferenceColor(c, r.variance),
-              ),
-              CountFigure(f.fmtMoney(r.varianceValue)),
-              MadarClippedText(
-                r.varianceReason == null
-                    ? '—'
-                    : varianceReasonLabel(t, r.varianceReason!),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: DashType.body.copyWith(color: c.textPrimary),
-              ),
-            ],
-          ),
+              color: countDifferenceColor(c, r.variance),
+            ),
+            CountFigure(f.fmtMoney(r.varianceValue)),
+            MadarClippedText(
+              r.varianceReason == null
+                  ? '—'
+                  : varianceReasonLabel(t, r.varianceReason!),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: DashType.body.copyWith(color: c.textPrimary),
+            ),
+          ]),
       ],
     );
   }

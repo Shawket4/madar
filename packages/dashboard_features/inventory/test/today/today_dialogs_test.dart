@@ -8,15 +8,13 @@ import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_inventory/src/area_seed.dart';
-import 'package:dashboard_inventory/src/purchasing/purchase_order_dialog.dart';
 import 'package:dashboard_inventory/src/purchasing/receive_dialog.dart';
 import 'package:dashboard_inventory/src/today/today_parts.dart';
-import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support.dart';
+import '../dialog_buttons.dart';
 
-const String _createOrder = '/purchasing/branches/{branch_id}/orders';
 const String _getOrder = '/purchasing/orders/{id}';
 const String _receive = '/purchasing/orders/{id}/receive';
 
@@ -41,150 +39,6 @@ Finder _inside<T>(Finder matching) =>
     find.descendant(of: find.byType(T), matching: matching);
 
 void main() {
-  group('Create PO (INV-TOD-013, INV-TOD-028)', () {
-    testWidgets(
-      'INV-TOD-028 placed for the row\'s branch with the prefill; Today refreshes',
-      (tester) async {
-        final s = todayServer();
-        final h = await pumpToday(
-          tester,
-          server: s.server,
-          db: s.db,
-          branch: SeedIds.zamalek,
-        );
-        final before = _callCounts(h);
-        final ordersBefore = s.db[InvTables.purchaseOrders].length;
-        final oat = InvIds.ingredient('oat');
-
-        await h.tap(byKey('today-create-po-${SeedIds.zamalek}-$oat'));
-        expect(find.byType(PurchaseOrderDialog), findsOneWidget);
-        // The supplier and catalog come from what Today already read: the
-        // dialog asks for nothing more before it can be sent.
-        expect(h.server.callsTo(suppliersRoute).length, before[suppliersRoute]);
-        expect(h.server.callsTo(catalogRoute).length, before[catalogRoute]);
-
-        await h.tap(byKey('po-submit'));
-
-        final post = h.server.callsTo(_createOrder).single;
-        expect(post.method, 'POST');
-        expect(post.path, '/purchasing/branches/${SeedIds.zamalek}/orders');
-        expect(post.status, 201);
-        final body = post.body! as Map<String, Object?>;
-        expect(body['supplier_id'], InvIds.supplier('metro'));
-        final line = (body['lines']! as List).single as Map<String, Object?>;
-        expect(line['org_ingredient_id'], oat);
-        // max(1, ceil(9,350 suggested)) millilitres, in the stock unit.
-        expect(line['quantity_ordered'], 9350);
-        expect(line['purchase_unit'], 'ml');
-        // The total is the catalog estimate for the quantity (INV-PUR-036).
-        final cost = ingredientRow(s.db, 'oat')['cost_per_unit']! as num;
-        expect(line['line_cost'], (cost * 9350).round());
-
-        await h.expectToast('New purchase order');
-        expect(find.byType(PurchaseOrderDialog), findsNothing);
-        expect(s.db[InvTables.purchaseOrders].length, ordersBefore + 1);
-
-        // invalidateInventory: every read of the four families again.
-        for (final r in [
-          branchValuation,
-          branchLow,
-          orgOrders,
-          stockRoute,
-          stocktakesRoute,
-          wasteRoute,
-        ]) {
-          expect(
-            h.server.callsTo(r).length,
-            greaterThan(before[r]!),
-            reason: r,
-          );
-        }
-        // A new order is a draft: not on its way yet (INV-TOD-034).
-        expect(kpi(tester, 'Deliveries').value, 3);
-      },
-    );
-
-    testWidgets(
-      'INV-TOD-028 with all branches the order goes to the row\'s branch',
-      (tester) async {
-        final s = todayServer();
-        final h = await pumpToday(tester, server: s.server, db: s.db);
-        final sugar = InvIds.ingredient('sugar');
-        await h.tap(byKey('today-create-po-${SeedIds.newCairo}-$sugar'));
-        await h.tap(byKey('po-submit'));
-        expect(
-          h.server.callsTo(_createOrder).single.path,
-          '/purchasing/branches/${SeedIds.newCairo}/orders',
-        );
-        await h.expectToast('New purchase order');
-        expect(
-          h.server.callsTo(orgLow).length,
-          greaterThan(1),
-          reason: 'the org roll-up refreshes too',
-        );
-      },
-    );
-
-    testWidgets(
-      'INV-TOD-033 a refusal: the server\'s words in a toast, dialog kept',
-      (tester) async {
-        final s = todayServer(persona: Persona.manager);
-        s.server.fail(
-          'POST',
-          _createOrder,
-          MockResponse.denied('purchasing.orders.create'),
-        );
-        final h = await pumpToday(
-          tester,
-          persona: Persona.manager,
-          server: s.server,
-          db: s.db,
-          branch: SeedIds.zamalek,
-        );
-        final ordersBefore = s.db[InvTables.purchaseOrders].length;
-        final oat = InvIds.ingredient('oat');
-        await h.tap(byKey('today-create-po-${SeedIds.zamalek}-$oat'));
-        await h.tap(byKey('po-submit'));
-        expect(h.server.callsTo(_createOrder).single.status, 403);
-        await h.expectToast(
-          h.refusalWords(MockResponse.denied('purchasing.orders.create')),
-        );
-        expect(find.byType(PurchaseOrderDialog), findsOneWidget);
-        expect(s.db[InvTables.purchaseOrders].length, ordersBefore);
-        // The line is still there to send again.
-        expect(
-          tester.widget<DashButton>(byKey('po-submit')).onPressed,
-          isNotNull,
-        );
-      },
-    );
-
-    testWidgets('INV-TOD-033 a 403 in Arabic keeps the Arabic UI around it', (
-      tester,
-    ) async {
-      final s = todayServer();
-      s.server.fail(
-        'POST',
-        _createOrder,
-        MockResponse.forbidden('هذا الإجراء غير مسموح لك'),
-      );
-      final h = await pumpToday(
-        tester,
-        server: s.server,
-        db: s.db,
-        branch: SeedIds.zamalek,
-        locale: 'ar',
-      );
-      final oat = InvIds.ingredient('oat');
-      await h.tap(byKey('today-create-po-${SeedIds.zamalek}-$oat'));
-      await h.tap(byKey('po-submit'));
-      await h.expectToast(
-        h.refusalWords(MockResponse.forbidden('هذا الإجراء غير مسموح لك')),
-      );
-      expect(find.byType(PurchaseOrderDialog), findsOneWidget);
-    });
-  });
-
   group('Receive (INV-TOD-018, INV-TOD-029)', () {
     testWidgets(
       'INV-TOD-029 receiving what is left books it; the order leaves the list',
@@ -205,7 +59,7 @@ void main() {
         expect(find.byType(ReceiveDialog), findsOneWidget);
         expect(h.server.callsTo(_getOrder).last.path, '/purchasing/orders/$po');
 
-        await h.tap(byKey('receive-submit'));
+        await h.tap(dialogSave);
 
         final post = h.server.callsTo(_receive).single;
         expect(post.path, '/purchasing/orders/$po/receive');
@@ -240,8 +94,8 @@ void main() {
             reason: r,
           );
         }
-        // Two left on their way; PO-1042 is gone from the list.
-        expect(kpi(tester, 'Deliveries').value, 2);
+        // One left on its way to Zamalek; PO-1042 is gone from the list.
+        expect(kpi(tester, 'Deliveries').value, 1);
         expect(_inside<TodayArrivingSection>(textHas('PO-1042')), findsNothing);
         // The beans are on the shelf: the stock value moved with them.
         final valueAfter = stockValue(s.db, [SeedIds.zamalek]).total;
@@ -263,7 +117,7 @@ void main() {
         final h = await pumpToday(tester, server: s.server, db: s.db);
         final po = InvIds.purchaseOrder('po-1042');
         await h.tap(byKey('today-receive-$po'));
-        await h.tap(byKey('receive-submit'));
+        await h.tap(dialogSave);
         await h.expectToast(
           h.refusalWords(MockResponse.denied('purchasing.orders.edit')),
         );
@@ -282,7 +136,7 @@ void main() {
         await h.tap(byKey('today-receive-$po'));
         // Someone at the branch cancels it while the dialog is open.
         s.db[InvTables.purchaseOrders].update(po, {'status': 'cancelled'});
-        await h.tap(byKey('receive-submit'));
+        await h.tap(dialogSave);
         expect(h.server.callsTo(_receive).single.status, 409);
         expect(find.byType(ReceiveDialog), findsOneWidget);
         await h.expectToast(
@@ -297,12 +151,13 @@ void main() {
   });
 
   group('scope kept by in-page links (INV-ALL-024)', () {
-    testWidgets('INV-ALL-024 (divergence) View all keeps the branch', (
+    testWidgets('INV-ALL-024 (divergence) Reorder keeps the branch', (
       tester,
     ) async {
       final h = await pumpToday(tester, branch: SeedIds.zamalek);
-      await h.tap(byKey('today-view-all'));
-      expect(h.location.path, '/inventory/ingredients');
+      await h.tap(byKey('today-reorder'));
+      expect(h.location.path, '/inventory/purchasing');
+      expect(h.location.queryParameters['tab'], 'reorder');
       expect(h.container.read(scopeProvider).branchId, SeedIds.zamalek);
     });
 

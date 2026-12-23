@@ -99,9 +99,9 @@ void main() {
       ),
     );
     for (final w in [
-      'Ordered',
-      'Received',
-      'Billed',
+      'ORDERED',
+      'RECEIVED',
+      'BILLED',
       'Quantity',
       'Line total',
     ]) {

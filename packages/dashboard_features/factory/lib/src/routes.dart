@@ -1,5 +1,5 @@
 /// The factory area's pages (`/factory/today`, `/factory/orders`,
-/// `/factory/products`, `/factory/plan`, `/factory/reports`) with the caps of
+/// `/factory/orders/:orderId`, `/factory/products`, `/factory/reports`) with the caps of
 /// the nav (any-of) and the `factory` module; `/factory` goes to Today.
 library;
 
@@ -7,8 +7,8 @@ import 'package:dashboard_core/dashboard_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 
+import 'orders/order_page.dart';
 import 'orders/orders_page.dart';
-import 'plan/plan_page.dart';
 import 'products/products_page.dart';
 import 'reports/reports_page.dart';
 import 'shared/factory_data.dart';
@@ -17,7 +17,8 @@ import 'today/today_page.dart';
 Widget _today(BuildContext c, GoRouterState s) => const TodayPage();
 Widget _orders(BuildContext c, GoRouterState s) => const OrdersPage();
 Widget _products(BuildContext c, GoRouterState s) => const ProductsPage();
-Widget _plan(BuildContext c, GoRouterState s) => const PlanPage();
+Widget _order(BuildContext c, GoRouterState s) =>
+    ProductionOrderPage(orderId: s.pathParameters['orderId']!);
 Widget _reports(BuildContext c, GoRouterState s) => const ReportsPage();
 
 const List<DashRoute> factoryRoutes = [
@@ -44,24 +45,25 @@ const List<DashRoute> factoryRoutes = [
     caps: [Cap.productionOrdersRead],
     module: OrgModule.factory,
     prefetch: _prefetchOrders,
+    rememberQuery: ['tab'],
+  ),
+  DashRoute(
+    path: '/factory/orders/:orderId',
+    builder: _order,
+    titleKey: 'nav.factoryOrders',
+    titleFallback: 'Production orders',
+    caps: [Cap.productionOrdersRead],
+    module: OrgModule.factory,
   ),
   DashRoute(
     path: '/factory/products',
     builder: _products,
     titleKey: 'nav.factoryProducts',
-    titleFallback: 'Products and BOMs',
+    titleFallback: 'Products and recipes',
     caps: [Cap.productionBomsRead],
     module: OrgModule.factory,
     prefetch: _prefetchLocations,
-  ),
-  DashRoute(
-    path: '/factory/plan',
-    builder: _plan,
-    titleKey: 'nav.factoryPlan',
-    titleFallback: 'Plan',
-    caps: [Cap.productionOrdersCreate],
-    module: OrgModule.factory,
-    prefetch: _prefetchLocations,
+    rememberQuery: ['q'],
   ),
   DashRoute(
     path: '/factory/reports',

@@ -60,7 +60,7 @@ Future<bool?> showSellDialog(
   BuildContext context, {
   required String orgId,
   required ProductSeed product,
-}) => showDashDialog<bool>(
+}) => DashDialog.show<bool>(
   context,
   builder: (_) => SellDialog(orgId: orgId, product: product),
 );
@@ -171,87 +171,71 @@ class SellDialog extends ConsumerWidget {
       perSale: per ?? s.perSale,
       busy: s.busy,
     );
-    return DashSurface(
+    return DashDialog(
       title: t.f('factory.sell.title', 'Sell this product'),
       description: t.f(
         'factory.sell.body',
         "Creates a menu item whose sale takes the product from the branch's stock. The till sells it like any other item.",
       ),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        spacing: Space.md,
-        children: [
-          DashFormField<String>(
-            label: t.f('factory.sell.name', 'Menu item name'),
-            builder: (context, _) => DashTextInput(
-              key: const ValueKey('sell-name'),
-              value: s.name,
-              semanticLabel: t.f('factory.sell.name', 'Menu item name'),
-              onChanged: (v) => cell.set(with_(name: v)),
-            ),
-          ),
-          DashSelectField<String>(
-            key: const ValueKey('sell-category'),
-            label: t.f('factory.sell.category', 'Menu category'),
-            value: s.categoryId,
-            options: [
-              for (final c in cats)
-                if (c.isActive) DashOption(value: c.id, label: c.name),
-            ],
-            onChanged: (v) => cell.set(with_(cat: v)),
-          ),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: Space.md,
-            children: [
-              Expanded(
-                child: DashFormField<String>(
-                  label: t.f('factory.sell.price', 'Price'),
-                  builder: (context, _) => FactoryNumberInput(
-                    key: const ValueKey('sell-price'),
-                    value: s.price,
-                    semanticLabel: t.f('factory.sell.price', 'Price'),
-                    onChanged: (v) => cell.set(with_(price: v)),
-                  ),
-                ),
-              ),
-              Expanded(
-                child: DashFormField<String>(
-                  label: t.f('factory.sell.perSale', 'Takes per sale'),
-                  description: t.f(
-                    'factory.sell.perSaleHint',
-                    '1 for a whole {{unit}}, 0.125 for a slice of eight.',
-                    args: {'unit': fmtUnit(product.unit)},
-                  ),
-                  builder: (context, _) => FactoryNumberInput(
-                    key: const ValueKey('sell-per-sale'),
-                    value: s.perSale,
-                    semanticLabel: t.f(
-                      'factory.sell.perSale',
-                      'Takes per sale',
-                    ),
-                    onChanged: (v) => cell.set(with_(per: v)),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
+      actions: DashDialogActions(
+        label: t.f('factory.sell.create', 'Create menu item'),
+        busy: s.busy,
+        onSave: valid
+            ? () => _create(context, ref, cell, s, price, perSale)
+            : null,
       ),
-      actions: [
-        DashButton(
-          label: t.f('factory.create.cancel', 'Cancel'),
-          variant: DashButtonVariant.outline,
-          onPressed: () => Navigator.of(context).pop(false),
+      children: [
+        DashFormField<String>(
+          label: t.f('factory.sell.name', 'Menu item name'),
+          builder: (context, _) => DashTextInput(
+            key: const ValueKey('sell-name'),
+            value: s.name,
+            semanticLabel: t.f('factory.sell.name', 'Menu item name'),
+            onChanged: (v) => cell.set(with_(name: v)),
+          ),
         ),
-        DashButton(
-          key: const ValueKey('sell-create'),
-          label: t.f('factory.sell.create', 'Create menu item'),
-          loading: s.busy,
-          onPressed: valid
-              ? () => _create(context, ref, cell, s, price, perSale)
-              : null,
+        DashSelectField<String>(
+          key: const ValueKey('sell-category'),
+          label: t.f('factory.sell.category', 'Menu category'),
+          value: s.categoryId,
+          options: [
+            for (final c in cats)
+              if (c.isActive) DashOption(value: c.id, label: c.name),
+          ],
+          onChanged: (v) => cell.set(with_(cat: v)),
+        ),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: Space.md,
+          children: [
+            Expanded(
+              child: DashFormField<String>(
+                label: t.f('factory.sell.price', 'Price'),
+                builder: (context, _) => FactoryNumberInput(
+                  key: const ValueKey('sell-price'),
+                  value: s.price,
+                  semanticLabel: t.f('factory.sell.price', 'Price'),
+                  onChanged: (v) => cell.set(with_(price: v)),
+                ),
+              ),
+            ),
+            Expanded(
+              child: DashFormField<String>(
+                label: t.f('factory.sell.perSale', 'Takes per sale'),
+                description: t.f(
+                  'factory.sell.perSaleHint',
+                  '1 for a whole {{unit}}, 0.125 for a slice of eight.',
+                  args: {'unit': fmtUnit(product.unit)},
+                ),
+                builder: (context, _) => FactoryNumberInput(
+                  key: const ValueKey('sell-per-sale'),
+                  value: s.perSale,
+                  semanticLabel: t.f('factory.sell.perSale', 'Takes per sale'),
+                  onChanged: (v) => cell.set(with_(per: v)),
+                ),
+              ),
+            ),
+          ],
         ),
       ],
     );

@@ -11,6 +11,8 @@ Future<DashHarness> pumpFactory(
   Persona? persona = Persona.owner,
   MockServer? server,
   MockDb? db,
+  DashSize size = DashSize.desktop,
+  String locale = 'en',
 }) => DashHarness.pump(
   tester,
   areas: const [factoryArea],
@@ -18,6 +20,8 @@ Future<DashHarness> pumpFactory(
   persona: persona,
   server: server,
   db: db,
+  size: size,
+  locale: locale,
 );
 
 /// A seeded server with the core's and the factory's handlers.
@@ -28,5 +32,13 @@ Future<DashHarness> pumpFactory(
   final server = MockServer(persona: persona, clock: db.clock);
   registerCoreMocks(server, db);
   registerFactoryMocks(server, db);
+  // The dialogs also read the catalog and the factory's stock, which the
+  // inventory area answers in the app.
+  for (final route in const [
+    '/inventory/orgs/{org_id}/catalog',
+    '/inventory/branches/{branch_id}/stock',
+  ]) {
+    server.on('GET', route, (_) => MockResponse.ok(const <Object?>[]));
+  }
   return (server: server, db: db);
 }

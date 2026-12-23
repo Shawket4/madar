@@ -70,7 +70,7 @@ Future<String?> showNewOrderDialog(
   required ReadyPlace place,
   required String today,
   String? productId,
-}) => showDashDialog<String>(
+}) => DashDialog.show<String>(
   context,
   builder: (_) =>
       NewOrderDialog(place: place, today: today, productId: productId),
@@ -184,115 +184,98 @@ class NewOrderDialog extends ConsumerWidget {
         ? null
         : plannedCost(scaled, bom.extraCostPerBatch, qty, bom.outputQty);
 
-    return DashSurface(
+    return DashDialog(
       title: t.f('factory.create.title', 'New production order'),
       description: t.f(
         'factory.create.hint',
         'Choose what to make and how many. No request is needed.',
       ),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        spacing: Space.md,
-        children: [
-          DashSelectField<String>(
-            key: const ValueKey('order-product'),
-            label: t.f('factory.create.product', 'Product'),
-            placeholder: t.f('factory.create.product', 'Product'),
-            searchable: true,
-            searchPlaceholder: t('common.search'),
-            value: form.productId,
-            options: [
-              for (final p in makeable)
-                DashOption(
-                  value: p.orgIngredientId,
-                  label: p.name,
-                  hint: p.activeBom == null
-                      ? null
-                      : t.f(
-                          'factory.recipeVersion',
-                          'Recipe version {{version}}',
-                          args: {'version': p.activeBom!.version},
-                        ),
-                ),
-            ],
-            onChanged: (v) => cell.update((s) => s.copyWith(productId: v)),
-          ),
-          if (product != null && !hasBom)
-            FactoryCallout(
-              tone: DashTone.warning,
-              text: t.f(
-                'factory.create.noBom',
-                'This product has no active recipe yet. Set one in Products and BOMs.',
-              ),
-            ),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: Space.md,
-            children: [
-              Expanded(
-                child: DashFormField<String>(
-                  label: t.f('factory.create.quantity', 'Quantity'),
-                  description: product == null ? null : fmtUnit(product.unit),
-                  builder: (context, _) => FactoryNumberInput(
-                    key: const ValueKey('order-qty'),
-                    value: form.qty,
-                    semanticLabel: t.f('factory.create.quantity', 'Quantity'),
-                    onChanged: (v) => cell.update((s) => s.copyWith(qty: v)),
-                  ),
-                ),
-              ),
-              Expanded(
-                child: DashDateFormField(
-                  key: const ValueKey('order-due'),
-                  label: t.f('factory.create.due', 'Due'),
-                  value: dashParseYmd(form.due),
-                  today: dashParseYmd(today),
-                  onChanged: (d) =>
-                      cell.update((s) => s.copyWith(due: dashYmd(d))),
-                  onCleared: () =>
-                      cell.update((s) => s.copyWith(clearDue: true)),
-                ),
-              ),
-            ],
-          ),
-          Text(
-            t.f(
-              'factory.create.forStockHint',
-              "The output goes into the factory's own stock. Requests are filled from it later.",
-            ),
-            style: DashType.small.copyWith(color: c.textMuted),
-          ),
-          if (scaled.isNotEmpty && bom != null)
-            _Preview(bom: bom, lines: scaled, cost: cost!),
-          DashFormField<String>(
-            label: t.f('factory.create.note', 'Note'),
-            optionalText: '(${t('common.optional')})',
-            builder: (context, _) => DashTextInput(
-              key: const ValueKey('order-note'),
-              value: form.note,
-              semanticLabel: t.f('factory.create.note', 'Note'),
-              minLines: 2,
-              maxLines: 4,
-              onChanged: (v) => cell.update((s) => s.copyWith(note: v)),
-            ),
-          ),
-        ],
+      actions: DashDialogActions(
+        label: t.f('factory.create.submit', 'Create order'),
+        busy: form.busy,
+        onSave: valid ? () => _submit(context, ref, cell, form, qty) : null,
       ),
-      actions: [
-        DashButton(
-          key: const ValueKey('order-cancel'),
-          label: t.f('factory.create.cancel', 'Cancel'),
-          variant: DashButtonVariant.outline,
-          onPressed: () => Navigator.of(context).pop(),
+      children: [
+        DashSelectField<String>(
+          key: const ValueKey('order-product'),
+          label: t.f('factory.create.product', 'Product'),
+          placeholder: t.f('factory.create.product', 'Product'),
+          searchable: true,
+          searchPlaceholder: t('common.search'),
+          value: form.productId,
+          options: [
+            for (final p in makeable)
+              DashOption(
+                value: p.orgIngredientId,
+                label: p.name,
+                hint: p.activeBom == null
+                    ? null
+                    : t.f(
+                        'factory.recipeVersion',
+                        'Recipe version {{version}}',
+                        args: {'version': p.activeBom!.version},
+                      ),
+              ),
+          ],
+          onChanged: (v) => cell.update((s) => s.copyWith(productId: v)),
         ),
-        DashButton(
-          key: const ValueKey('order-submit'),
-          label: t.f('factory.create.submit', 'Create order'),
-          loading: form.busy,
-          onPressed: valid
-              ? () => _submit(context, ref, cell, form, qty)
-              : null,
+        if (product != null && !hasBom)
+          FactoryCallout(
+            tone: DashTone.warning,
+            text: t.f(
+              'factory.create.noBom',
+              'This product has no active recipe yet. Set one in Products and BOMs.',
+            ),
+          ),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: Space.md,
+          children: [
+            Expanded(
+              child: DashFormField<String>(
+                label: t.f('factory.create.quantity', 'Quantity'),
+                description: product == null ? null : fmtUnit(product.unit),
+                builder: (context, _) => FactoryNumberInput(
+                  key: const ValueKey('order-qty'),
+                  value: form.qty,
+                  semanticLabel: t.f('factory.create.quantity', 'Quantity'),
+                  onChanged: (v) => cell.update((s) => s.copyWith(qty: v)),
+                ),
+              ),
+            ),
+            Expanded(
+              child: DashDateFormField(
+                key: const ValueKey('order-due'),
+                label: t.f('factory.create.due', 'Due'),
+                value: dashParseYmd(form.due),
+                today: dashParseYmd(today),
+                onChanged: (d) =>
+                    cell.update((s) => s.copyWith(due: dashYmd(d))),
+                onCleared: () => cell.update((s) => s.copyWith(clearDue: true)),
+              ),
+            ),
+          ],
+        ),
+        Text(
+          t.f(
+            'factory.create.forStockHint',
+            "The output goes into the factory's own stock. Requests are filled from it later.",
+          ),
+          style: DashType.small.copyWith(color: c.textMuted),
+        ),
+        if (scaled.isNotEmpty && bom != null)
+          _Preview(bom: bom, lines: scaled, cost: cost!),
+        DashFormField<String>(
+          label: t.f('factory.create.note', 'Note'),
+          optionalText: '(${t('common.optional')})',
+          builder: (context, _) => DashTextInput(
+            key: const ValueKey('order-note'),
+            value: form.note,
+            semanticLabel: t.f('factory.create.note', 'Note'),
+            minLines: 2,
+            maxLines: 4,
+            onChanged: (v) => cell.update((s) => s.copyWith(note: v)),
+          ),
         ),
       ],
     );
@@ -325,14 +308,9 @@ class _Preview extends ConsumerWidget {
                 'Ingredient (recipe version {{version}})',
                 args: {'version': bom.version},
               ),
-              flex: 2.4,
             ),
             MiniColumn(t.f('factory.create.needed', 'Needed'), numeric: true),
-            MiniColumn(
-              t.f('factory.create.onHand', 'On hand'),
-              flex: 1.6,
-              numeric: true,
-            ),
+            MiniColumn(t.f('factory.create.onHand', 'On hand'), numeric: true),
           ],
           rows: [
             for (final l in lines)

@@ -1,7 +1,5 @@
-/// The plain bordered table the count editor and the variance report share
-/// (the web's `Table` inside `overflow-x-auto rounded-lg border`): fixed
-/// columns, the first one taking the rest, sideways scrolling when the room
-/// is narrower than the columns (also on a phone: there are no cards).
+/// The count's table (the editor and the variance report): the kit's
+/// [DashSheetTable] with the count's column widths and cells.
 library;
 
 import 'package:dashboard_core/dashboard_core.dart';
@@ -35,133 +33,14 @@ abstract final class CountWidths {
   static const double reportReason = Space.xxl * 4 + Space.lg;
 }
 
-class CountColumn {
-  const CountColumn(this.label, {this.width, this.end = false});
-
-  final String label;
-
-  /// Null: takes the free width (at least [CountWidths.name]).
-  final double? width;
-
-  /// Figures sit at the end.
-  final bool end;
-}
-
-class CountTableRow {
-  const CountTableRow({required this.cells, this.wash, this.key});
-
-  final List<Widget> cells;
-
-  /// A flagged row's warning wash.
-  final Color? wash;
-  final Key? key;
-}
-
-class CountTable extends StatelessWidget {
-  const CountTable({
-    required this.columns,
-    required this.rows,
-    this.footer,
-    super.key,
-  });
-
-  final List<CountColumn> columns;
-  final List<CountTableRow> rows;
-
-  /// A full-width row after the rows ("No results found").
-  final Widget? footer;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.madarColors;
-    final fixed = columns.fold<double>(0, (s, col) => s + (col.width ?? 0));
-    final line = BorderSide(color: c.hairline);
-    final frame = LayoutBuilder(
-      builder: (context, box) {
-        final total = box.maxWidth < fixed + CountWidths.name
-            ? fixed + CountWidths.name
-            : box.maxWidth;
-        final free = total - fixed;
-        Widget cell(CountColumn col, Widget child) => SizedBox(
-          width: col.width ?? free,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: Space.md,
-              vertical: Space.sm,
-            ),
-            child: Align(
-              alignment: col.end
-                  ? AlignmentDirectional.centerEnd
-                  : AlignmentDirectional.centerStart,
-              child: child,
-            ),
-          ),
-        );
-        final header = Container(
-          constraints: const BoxConstraints(minHeight: DashMetrics.tableHeader),
-          decoration: BoxDecoration(border: Border(bottom: line)),
-          child: Row(
-            children: [
-              for (final col in columns)
-                cell(
-                  col,
-                  MadarClippedText(
-                    col.label.toUpperCase(),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: DashType.tableHeader.copyWith(color: c.textMuted),
-                  ),
-                ),
-            ],
-          ),
-        );
-        final table = SizedBox(
-          width: total,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              header,
-              for (var i = 0; i < rows.length; i++)
-                Container(
-                  key: rows[i].key,
-                  constraints: const BoxConstraints(
-                    minHeight: DashMetrics.tableRow,
-                  ),
-                  decoration: BoxDecoration(
-                    color: rows[i].wash,
-                    border: i == rows.length - 1 && footer == null
-                        ? null
-                        : Border(bottom: line),
-                  ),
-                  child: Row(
-                    children: [
-                      for (var k = 0; k < columns.length; k++)
-                        cell(columns[k], rows[i].cells[k]),
-                    ],
-                  ),
-                ),
-              ?footer,
-            ],
-          ),
-        );
-        return total > box.maxWidth
-            ? SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: table,
-              )
-            : table;
-      },
+/// The count table's column: figures sit at the end.
+DashSheetColumn countColumn(String label, {double? width, bool end = false}) =>
+    DashSheetColumn(
+      label,
+      figures: end,
+      width: width,
+      minWidth: CountWidths.name,
     );
-    return Container(
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        border: Border.all(color: c.hairline),
-        borderRadius: BorderRadius.circular(Radii.xs),
-      ),
-      child: frame,
-    );
-  }
-}
 
 /// A figure cell: mono, tabular, isolated like the web's `<bdi>` (its
 /// first strong letter decides: money in Arabic reads right-to-left, a bare

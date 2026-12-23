@@ -13,12 +13,12 @@ import 'package:dashboard_inventory/dashboard_inventory.dart';
 import 'package:dashboard_inventory/src/area_seed.dart';
 import 'package:dashboard_inventory/src/purchasing/price_line_dialog.dart';
 import 'package:dashboard_inventory/src/purchasing/return_dialog.dart';
-import 'package:dashboard_inventory/src/purchasing/returns_tab.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support.dart';
+import '../dialog_buttons.dart';
 
 const _priceLines = '/purchasing/orgs/{org_id}/price-lines';
 const _returns = '/purchasing/branches/{branch_id}/returns';
@@ -98,8 +98,8 @@ void main() {
       await choose(h, 'price-supplier', 'Delta Dairy');
       await choose(h, 'price-item', 'Skimmed Milk', search: true);
       await h.enterText(byKey('price-price'), '1,500.00'.replaceAll(',', ''));
-      expect(button(tester, 'price-save').onPressed, isNotNull);
-      await h.tap(byKey('price-save'));
+      expect(tester.widget<DashButton>(dialogSave).onPressed, isNotNull);
+      await h.tap(dialogSave);
       final body = lastBody(h, _priceLines, 'POST');
       expect(body['price_exact'], 150000);
       expect(body['supplier_id'], PurIds.supplier('delta-dairy'));
@@ -121,7 +121,7 @@ void main() {
       await choose(h, 'price-supplier', 'Delta Dairy');
       await choose(h, 'price-item', 'Skimmed Milk', search: true);
       await h.enterText(byKey('price-price'), '0.045679');
-      await h.tap(byKey('price-save'));
+      await h.tap(dialogSave);
       expect(lastBody(h, _priceLines, 'POST')['price_exact'], 4.5679);
       await h.flushTimers();
     });
@@ -141,9 +141,9 @@ void main() {
       await h.enterText(byKey('price-other-unit'), 'crate');
       expect(byKey('price-units-per'), findsOneWidget);
       await h.enterText(byKey('price-price'), '10');
-      expect(button(tester, 'price-save').onPressed, isNull);
+      expect(tester.widget<DashButton>(dialogSave).onPressed, isNull);
       await h.enterText(byKey('price-units-per'), '12000');
-      await h.tap(byKey('price-save'));
+      await h.tap(dialogSave);
       final body = lastBody(h, _priceLines, 'POST');
       expect(body['purchase_unit'], 'crate');
       expect(body['units_per_purchase_unit'], 12000);
@@ -182,7 +182,7 @@ void main() {
       await h.enterText(byKey('return-qty-$lidLine'), '10');
       await h.enterText(byKey('return-reason'), 'crushed');
       await h.tap(byKey('return-for-replacement'));
-      await h.tap(byKey('return-submit'));
+      await h.tap(dialogSave);
       final body = lastBody(h, _returns, 'POST');
       expect(body['for_credit'], false);
       expect(body['reason'], 'crushed');
@@ -201,7 +201,7 @@ void main() {
         (c) => showReturnDialog(c, poId: PurIds.po('po-1039')),
       );
       await h.enterText(byKey('return-qty-$lidLine'), '5');
-      await h.tap(byKey('return-submit'));
+      await h.tap(dialogSave);
       expect(lastBody(h, _returns, 'POST')['for_credit'], true);
       await h.flushTimers();
     });
@@ -236,17 +236,7 @@ void main() {
       }
 
       final h = await pumpD2(tester, seed: seed);
-      await openFromPage(
-        h,
-        (c) => showDashDialog<bool>(
-          c,
-          builder: (_) => const SizedBox(
-            width: 900,
-            height: 600,
-            child: ReturnsTab(branchId: allBranchesId, allBranches: true),
-          ),
-        ),
-      );
+      await h.go('$purchasingPath?view=returns');
       expect(
         textHas(h.t('inventory.purchasing.outcomeCredit')),
         findsOneWidget,
@@ -283,7 +273,7 @@ void main() {
         expect(byKey(k), findsNothing, reason: k);
       }
       await h.enterText(byKey('supplier-name'), 'Cairo Mills');
-      await h.tap(byKey('supplier-save'));
+      await h.tap(dialogSave);
       final body = lastBody(h, PurT.suppliers, 'POST');
       expect(body.containsKey('code'), isFalse);
       expect(body.containsKey('payment_term_id'), isFalse);
@@ -297,7 +287,7 @@ void main() {
       await h.enterText(byKey('supplier-code'), 'CM-1');
       await h.enterText(byKey('supplier-tax-id'), '123-456');
       await h.enterText(byKey('supplier-lead'), '3');
-      await h.tap(byKey('supplier-save'));
+      await h.tap(dialogSave);
       final body = lastBody(h, PurT.suppliers, 'POST');
       expect(body['code'], 'CM-1');
       expect(body['tax_id'], '123-456');

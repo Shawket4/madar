@@ -233,12 +233,33 @@ class _CountEditorState extends ConsumerState<CountEditor>
     _changed();
   }
 
-  Future<void> _finalize(List<String> missing) async {
+  Future<void> _finalize(
+    List<String> missing,
+    ({double net, int counted, int total}) stats,
+  ) async {
     final t = ref.read(tProvider);
     if (missing.isNotEmpty) {
       DashToast.error(context, t('inventory.stocktakes.finalizeBlocked'));
       return;
     }
+    // The button says "Review", and book stock can't be put back afterwards.
+    final sure = await dashConfirm(
+      context,
+      title: t('inventory.stocktakes.finalizeTitle'),
+      text: [
+        t(
+          'inventory.stocktakes.finalizeReview',
+          args: {
+            'done': stats.counted,
+            'total': stats.total,
+            'net': ref.read(formatProvider).fmtMoney(stats.net, signed: true),
+          },
+        ),
+        t('inventory.stocktakes.finalizeConsequence'),
+      ].join(' '),
+      verb: t('inventory.stocktakes.finalize'),
+    );
+    if (!sure || !mounted) return;
     final api = ref.read(apiProvider);
     final bus = ref.read(realtimeBusProvider);
     setState(() => _finalizing = true);
@@ -258,12 +279,12 @@ class _CountEditorState extends ConsumerState<CountEditor>
 
   Future<void> _cancel() async {
     final t = ref.read(tProvider);
-    final yes = await showDashConfirm(
+    final yes = await dashConfirm(
       context,
       title: t('inventory.stocktakes.cancelTitle'),
-      description: t('inventory.stocktakes.cancelConsequence'),
-      confirmLabel: t('inventory.stocktakes.cancel'),
-      destructive: true,
+      text: t('inventory.stocktakes.cancelConsequence'),
+      verb: t('inventory.stocktakes.discardCount'),
+      danger: true,
     );
     if (!yes || !mounted) return;
     final api = ref.read(apiProvider);
@@ -627,7 +648,7 @@ class _CountEditorState extends ConsumerState<CountEditor>
                   loading: _finalizing,
                   onPressed: missing.isNotEmpty || rows.isEmpty
                       ? null
-                      : () => _finalize(missing),
+                      : () => _finalize(missing, stats),
                 ),
               ],
             ),
@@ -691,51 +712,47 @@ class _CountEditorState extends ConsumerState<CountEditor>
     num threshold,
   ) {
     final muted = DashType.body.copyWith(color: c.textSecondary);
-    return CountTable(
+    if (visible.isEmpty && any) {
+      return DashEmptyState(
+        key: const ValueKey('count-no-results'),
+        icon: 'search',
+        title: t('common.noResults'),
+      );
+    }
+    return DashSheetTable(
       key: const ValueKey('count-table'),
       columns: [
-        CountColumn(t('inventory.stocktakes.ingredient')),
-        CountColumn(
+        countColumn(t('inventory.stocktakes.ingredient')),
+        countColumn(
           t('inventory.stocktakes.bookStock'),
           width: CountWidths.book,
           end: true,
         ),
-        CountColumn(
+        countColumn(
           t('inventory.stocktakes.counted'),
           width: CountWidths.input,
           end: true,
         ),
-        CountColumn(
+        countColumn(
           t('inventory.stocktakes.difference'),
           width: CountWidths.figure,
           end: true,
         ),
-        CountColumn(
+        countColumn(
           t('inventory.stocktakes.value'),
           width: CountWidths.value,
           end: true,
         ),
-        CountColumn(
+        countColumn(
           t('inventory.stocktakes.reason'),
           width: CountWidths.reason,
         ),
       ],
-      footer: visible.isEmpty && any
-          ? Padding(
-              key: const ValueKey('count-no-results'),
-              padding: const EdgeInsets.symmetric(vertical: Space.xl),
-              child: Text(
-                t('common.noResults'),
-                textAlign: TextAlign.center,
-                style: muted,
-              ),
-            )
-          : null,
       rows: [for (final r in visible) _row(t, f, c, r, threshold, muted)],
     );
   }
 
-  CountTableRow _row(
+  DashSheetRow _row(
     Translator t,
     DashFormat f,
     MadarColors c,
@@ -752,79 +769,76 @@ class _CountEditorState extends ConsumerState<CountEditor>
     final flagged =
         counted != null && isVarianceFlagged(r.bookQty, counted, threshold);
     final needsReason = flagged && (_reasons[id] ?? '').isEmpty;
-    return CountTableRow(
-      key: ValueKey('count-row-$id'),
-      wash: flagged ? DashTone.warning.wash(c) : null,
-      cells: [
-        CountNameCell(
-          name: r.ingredientName,
-          category: r.categoryName,
-          pills: [
-            if (_archivedIds.contains(id)) const ArchivedBadge(),
-            if (r.isNew)
-              DashStatusPill(
-                label: t('inventory.stocktakes.newHere'),
-                tone: DashTone.info,
-                icon: 'sparkles',
-                small: true,
-              ),
-            if (flagged)
-              DashStatusPill(
-                label: t('inventory.flagged'),
-                tone: DashTone.warning,
-                small: true,
-              ),
-          ],
+    return DashSheetRow([
+      CountNameCell(
+        key: ValueKey('count-row-$id'),
+        name: r.ingredientName,
+        category: r.categoryName,
+        pills: [
+          if (_archivedIds.contains(id)) const ArchivedBadge(),
+          if (r.isNew)
+            DashStatusPill(
+              label: t('inventory.stocktakes.newHere'),
+              tone: DashTone.info,
+              icon: 'sparkles',
+              small: true,
+            ),
+          if (flagged)
+            DashStatusPill(
+              label: t('inventory.flagged'),
+              tone: DashTone.warning,
+              small: true,
+            ),
+        ],
+      ),
+      CountBookCell(book: r.bookQty, opening: r.openingQty, unit: r.unit),
+      DashTextInput(
+        key: ValueKey('count-input-$id'),
+        value: _counts[id] ?? '',
+        enabled: _canCount,
+        onChanged: (v) => _setCount(id, v),
+        semanticLabel:
+            '${t('inventory.stocktakes.counted')} ${r.ingredientName}',
+        keyboardType: const TextInputType.numberWithOptions(
+          decimal: true,
+          signed: true,
         ),
-        CountBookCell(book: r.bookQty, opening: r.openingQty, unit: r.unit),
-        DashTextInput(
-          key: ValueKey('count-input-$id'),
-          value: _counts[id] ?? '',
-          enabled: _canCount,
-          onChanged: (v) => _setCount(id, v),
-          semanticLabel:
-              '${t('inventory.stocktakes.counted')} ${r.ingredientName}',
-          keyboardType: const TextInputType.numberWithOptions(
-            decimal: true,
-            signed: true,
-          ),
-          inputFormatters: [
-            dashLatinDigits,
-            FilteringTextInputFormatter.allow(_numberChars),
-          ],
-          textDirection: TextDirection.ltr,
-          mono: true,
-        ),
-        diff == null
-            ? Text(t('inventory.stocktakes.notCounted'), style: muted)
-            : CountFigure(
-                f.fmtNumber(
-                  diff,
-                  const NumberOptions(signDisplay: SignDisplay.exceptZero),
-                ),
-                color: countDifferenceColor(c, diff),
+        inputFormatters: [
+          dashLatinDigits,
+          FilteringTextInputFormatter.allow(_numberChars),
+        ],
+        textDirection: TextDirection.ltr,
+        mono: true,
+      ),
+      diff == null
+          ? Text(t('inventory.stocktakes.notCounted'), style: muted)
+          : CountFigure(
+              f.fmtNumber(
+                diff,
+                const NumberOptions(signDisplay: SignDisplay.exceptZero),
               ),
-        CountFigure(value == null ? '—' : f.fmtMoney(value)),
-        flagged
-            ? DashSelect<String>(
-                key: ValueKey('count-reason-$id'),
-                placeholder: t('inventory.stocktakes.reason'),
-                semanticLabel: t('inventory.stocktakes.reason'),
-                value: _reasons[id],
-                invalid: needsReason,
-                enabled: _canCount,
-                onChanged: (v) => _setReason(id, v),
-                options: [
-                  for (final reason in varianceReasons)
-                    DashOption(
-                      value: reason,
-                      label: varianceReasonLabel(t, reason),
-                    ),
-                ],
-              )
-            : Text('—', style: muted),
-      ],
-    );
+              color: countDifferenceColor(c, diff),
+            ),
+      CountFigure(value == null ? '—' : f.fmtMoney(value)),
+      flagged
+          ? DashSelect<String>(
+              key: ValueKey('count-reason-$id'),
+              placeholder: t('inventory.stocktakes.reason'),
+              semanticLabel: t('inventory.stocktakes.reason'),
+              value: _reasons[id],
+              invalid: needsReason,
+              enabled: _canCount,
+              onChanged: (v) => _setReason(id, v),
+              options: [
+                for (final reason in varianceReasons)
+                  DashOption(
+                    value: reason,
+                    label: varianceReasonLabel(t, reason),
+                  ),
+              ],
+            )
+          : Text('—', style: muted),
+    ]);
   }
 }
 

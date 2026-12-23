@@ -9,6 +9,7 @@ import 'package:flutter/widgets.dart' show EditableText;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support.dart';
+import '../dialog_buttons.dart';
 
 final String _po1042 = PurIds.po('po-1042'); // Zamalek, ordered
 final String _po1040 = PurIds.po('po-1040'); // New Cairo, draft
@@ -57,26 +58,21 @@ void main() {
         find.descendant(of: tabStrip, matching: find.text('Returns')),
         findsNothing,
       );
-      expect(inOrders(find.text('ORDER TOTAL')), findsNothing);
+      expect(inOrders(find.text('TOTAL')), findsNothing);
       await h.tap(inPage(byKey('po-status-filter')));
       expect(find.text('To approve'), findsNothing);
     });
   });
 
   group('approval', () {
-    testWidgets('the tabs and the Total column appear; an order waiting is '
+    testWidgets('Returns and the Total column appear; an order waiting is '
         'in "Waiting for you"; Approve places it', (tester) async {
       final s = _payablesServer();
       s.db[InvTables.purchaseOrders].update(_po1040, {'status': 'to_approve'});
       final h = await pumpPurchasing(tester, server: s.server, db: s.db);
-      for (final tab in ['Price lists', 'Returns']) {
-        expect(
-          find.descendant(of: tabStrip, matching: find.text(tab)),
-          findsOneWidget,
-          reason: tab,
-        );
-      }
-      expect(inOrders(find.text('ORDER TOTAL')), findsOneWidget);
+      // Returns is the orders' second list, Price lists the suppliers'.
+      expect(inPage(find.text('Returns')), findsOneWidget);
+      expect(inOrders(find.text('TOTAL')), findsOneWidget);
       expect(byKey('po-waiting'), findsOneWidget);
       expect(find.text('Waiting for you'), findsOneWidget);
 
@@ -96,16 +92,16 @@ void main() {
       s.db[InvTables.purchaseOrders].update(_po1040, {'status': 'to_approve'});
       final h = await pumpPurchasing(tester, server: s.server, db: s.db);
       await h.tap(byKey('po-waiting-reject-$_po1040'));
-      expect(button(tester, 'po-note-confirm').onPressed, isNull);
+      expect(tester.widget<DashButton>(dialogSave).onPressed, isNull);
       await h.enterText(
         find.descendant(
-          of: byKey('po-note'),
+          of: byKey('reason-note'),
           matching: find.byType(EditableText),
         ),
         'Cheaper flour, please',
       );
-      expect(button(tester, 'po-note-confirm').onPressed, isNotNull);
-      await h.tap(byKey('po-note-confirm'));
+      expect(tester.widget<DashButton>(dialogSave).onPressed, isNotNull);
+      await h.tap(dialogSave);
       final post = h.server
           .callsTo('/purchasing/orders/{id}/reject', method: 'POST')
           .single;
@@ -145,11 +141,11 @@ void main() {
       expect(find.textContaining('Price list'), findsWidgets);
 
       await h.enterText(byKey('po-line-total-0'), '480');
-      expect(find.text('Typed by hand'), findsOneWidget);
+      expect(byKey('po-line-price-hint-0'), findsNothing);
       await h.enterText(byKey('po-line-qty-0'), '12');
       expect(inputText(tester, 'po-line-total-0'), '480');
 
-      await h.tap(byKey('po-submit'));
+      await h.tap(dialogSave);
       final post = h.server.callsTo(PurT.orders, method: 'POST').single;
       final line = (post.body! as Map)['lines'].single as Map;
       expect(line['price_source'], 'typed');
@@ -237,7 +233,7 @@ void main() {
         qty: '20',
       );
       expect(inputText(tester, 'po-line-total-0'), isNot('10000.00'));
-      expect(find.text('Typed by hand'), findsOneWidget);
+      expect(byKey('po-line-price-hint-0'), findsNothing);
       await h.flushTimers();
     });
   });
@@ -251,7 +247,7 @@ void main() {
       expect(poDialog, findsOneWidget);
       expect(inPo(find.text('Edit order')), findsWidgets);
       await h.enterText(byKey('po-reference'), 'PO-EDITED');
-      await h.tap(byKey('po-submit'));
+      await h.tap(dialogSave);
       final patch = h.server
           .callsTo('/purchasing/orders/{id}', method: 'PATCH')
           .single;
@@ -265,11 +261,11 @@ void main() {
     testWidgets('a delivery note is sent with the receipt', (tester) async {
       final s = _payablesServer();
       final h = await pumpPurchasing(tester, server: s.server, db: s.db);
-      await h.tap(inPage(byKey('po-receive-$_po1042')));
+      await h.tap(inPage(byKey('po-next-$_po1042')));
       expect(receiveDialog, findsOneWidget);
-      expect(byKey('receive-arrived-of'), findsOneWidget);
+      expect(byKey('receive-delivery-note'), findsOneWidget);
       await h.enterText(byKey('receive-delivery-note'), 'DN-77');
-      await h.tap(byKey('receive-submit'));
+      await h.tap(dialogSave);
       final post = h.server.callsTo(PurT.receive, method: 'POST').single;
       expect((post.body! as Map)['delivery_note_ref'], 'DN-77');
       await h.flushTimers();
