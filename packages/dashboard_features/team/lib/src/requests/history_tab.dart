@@ -25,6 +25,10 @@ import 'requests_providers.dart';
 /// `listEmployees({})`: names and the caller's own records.
 const everyone = (status: null, departmentId: null);
 
+/// The filters the address names; an unknown one filters nothing.
+String? historyStatus(String? s) => _statuses.contains(s) ? s : null;
+String? historyKind(String? k) => requestKinds.contains(k) ? k : null;
+
 const List<String> _statuses = ['pending', 'approved', 'rejected', 'cancelled'];
 
 class HistoryTab extends ConsumerStatefulWidget {
@@ -56,8 +60,8 @@ class _HistoryTabState extends ConsumerState<HistoryTab>
     final f = ref.watch(formatProvider);
     final scope = ref.watch(currentScopeProvider);
     final at = context.pageQuery;
-    final status = _statuses.contains(at['status']) ? at['status'] : null;
-    final kind = requestKinds.contains(at['kind']) ? at['kind'] : null;
+    final status = historyStatus(at['status']);
+    final kind = historyKind(at['kind']);
     RequestsQuery key({String? status, String? kind}) =>
         historyQueryOf(scope, f, status: status, kind: kind);
     final k = _shown = key(status: status, kind: kind);

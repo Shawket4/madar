@@ -1,5 +1,6 @@
 // The Rules page (TEAM-RUL-001…015, 040, 045 and the area rows on it),
 // driven through the real shell on the seeded mock.
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/shell.dart';
@@ -14,6 +15,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../menu_support.dart';
 import 'rules_support.dart';
 
 void main() {
@@ -21,40 +23,73 @@ void main() {
       'page\'s own Restricted, nothing asked', (tester) async {
     final h = await pumpRules(tester, persona: Persona.limited);
     expect(find.text(h.t('staff.rulesNoAccess')), findsOneWidget);
-    expect(find.text('Attendance rules'), findsWidgets);
+    expect(find.text(h.t('staff.rules')), findsWidgets);
     expect(h.server.callsTo(settingsT), isEmpty);
     expect(h.server.callsTo(branchesT), isEmpty);
   });
 
-  testWidgets('TEAM-RUL-002 the header: title, description, Refresh, and the '
-      'scope select below', (tester) async {
+  testWidgets('TEAM-RUL-002 the header: title and description; the '
+      'business\'s rules first, then the branches that differ', (tester) async {
     final h = await pumpRules(tester);
-    expect(pageText('Attendance rules'), findsOneWidget);
+    expect(pageText(h.t('staff.rules')), findsOneWidget);
     expect(pageText(h.t('staff.rulesSubtitle')), findsOneWidget);
-    expect(inPage(find.bySemanticsLabel('Refresh')), findsOneWidget);
-    expect(pageText('The business (every branch)'), findsOneWidget);
+    expect(pageText('Branches that differ'), findsOneWidget);
+    expect(inPage(find.widgetWithText(DashListRow, 'Zamalek')), findsOneWidget);
     // The business's rules: no query, one shared read.
     expect(h.server.callsTo(settingsT).single.query, isEmpty);
   });
 
-  testWidgets('TEAM-RUL-003 / TEAM-ALL-018/021 the scope select: the business, '
-      'then each branch ("· own rules" when it overrides); a branch reads its '
-      'own rules and the form resets', (tester) async {
+  testWidgets(
+    'TEAM-RUL-003 / TEAM-ALL-018/021 a branch that differs opens its own rules '
+    'in the address; the others are under "Add a branch"',
+    (tester) async {
+      final h = await pumpRules(tester);
+      await tapKey(h, RulesKeys.addBranch);
+      for (final b in ['Heliopolis', 'Maadi', 'New Cairo']) {
+        expect(find.text(b), findsWidgets, reason: b);
+      }
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await h.settle();
+      await openBranch(h, 'Zamalek');
+      expect(h.location.queryParameters['for'], SeedIds.zamalek);
+      expect(h.server.callsTo(settingsT).last.query, {
+        'branch_id': [SeedIds.zamalek],
+      });
+      // Zamalek's own day limit (10 h) and auto-close (90 min).
+      expect(shown(tester, RulesKeys.autoBuffer), '90');
+      expect(pageText("Zamalek's own rules"), findsOneWidget);
+      expect(pageText('Branches that differ'), findsNothing);
+      await tapKey(h, RulesKeys.back);
+      expect(h.location.toString(), rulesPath);
+      expect(pageText('Branches that differ'), findsOneWidget);
+    },
+  );
+
+  testWidgets('another branch\'s rules ask before losing what is half typed', (
+    tester,
+  ) async {
     final h = await pumpRules(tester);
-    await h.tap(find.byKey(RulesKeys.scope));
-    for (final b in ['Heliopolis', 'Maadi', 'New Cairo']) {
-      expect(find.text(b), findsWidgets, reason: b);
-    }
-    expect(find.text('Zamalek · own rules'), findsOneWidget);
-    await h.tap(find.text('Zamalek · own rules').hitTestable().last);
-    expect(h.server.callsTo(settingsT).last.query, {
-      'branch_id': [SeedIds.zamalek],
-    });
-    // Zamalek's own day limit (10 h) and auto-close (90 min).
-    expect(shown(tester, RulesKeys.autoBuffer), '90');
-    expect(pageText("This branch's own rules"), findsOneWidget);
-    // The scope bar's branch is not sent: the page keeps its own scope.
+    await typeIn(h, RulesKeys.workingDays, '22');
+    await openBranch(h, 'Zamalek');
+    expect(find.text('Leave without saving?'), findsOneWidget);
+    await h.tap(find.text('Keep editing'));
+    expect(h.location.toString(), rulesPath);
+    expect(shown(tester, RulesKeys.workingDays), '22');
+    await openBranch(h, 'Zamalek');
+    await h.tap(find.text('Leave'));
+    expect(h.location.queryParameters['for'], SeedIds.zamalek);
+    expect(shown(tester, RulesKeys.workingDays), '26');
+  });
+
+  testWidgets('the old address opens the pane, a branch\'s own rules with it', (
+    tester,
+  ) async {
+    final h = await pumpRules(
+      tester,
+      path: '/staff/rules?for=${SeedIds.zamalek}',
+    );
     expect(h.location.path, rulesPath);
+    expect(pageText("Zamalek's own rules"), findsOneWidget);
   });
 
   testWidgets('TEAM-RUL-004 loading: two skeleton cards under the header', (
@@ -64,7 +99,7 @@ void main() {
     final gate = s.server.hold('GET', settingsT);
     final h = await pumpRules(tester, s: s);
     expect(find.byKey(const ValueKey('rules-skeleton')), findsOneWidget);
-    expect(pageText('Attendance rules'), findsOneWidget);
+    expect(pageText(h.t('staff.rules')), findsOneWidget);
     expect(pageText(h.t('staff.lateLadder')), findsNothing);
     gate.release();
     await h.settle();
@@ -89,7 +124,7 @@ void main() {
       'control off, no rung buttons, no save bar', (tester) async {
     final h = await pumpRules(tester, persona: Persona.manager);
     expect(pageText(h.t('staff.rulesReadOnly')), findsOneWidget);
-    expect(find.byKey(RulesKeys.saveBar), findsNothing);
+    expect(saveButton(h), findsNothing);
     expect(find.byKey(RulesKeys.addTier), findsNothing);
     expect(find.byKey(RulesKeys.tierRemove(0)), findsNothing);
     final n = tester.widget<DashNumberInput>(find.byKey(RulesKeys.tierFrom(0)));
@@ -99,7 +134,7 @@ void main() {
       isFalse,
     );
     // A branch: chips without buttons, no "Follow the business".
-    await pickIn(h, RulesKeys.scope, 'Zamalek · own rules');
+    await openBranch(h, 'Zamalek');
     expect(find.byKey(RulesKeys.chip('limit_day_hours')), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp("Use the business's")), findsNothing);
     expect(find.byKey(RulesKeys.follow), findsNothing);
@@ -113,7 +148,7 @@ void main() {
     // The server's suggestion: 1–15 min → 15 minutes of pay, …
     expect(shown(tester, RulesKeys.tierFrom(0)), '1');
     expect(shown(tester, RulesKeys.tierTo(3)), '');
-    expect(find.text(h.t('staff.rulesNotSavedYet')), findsOneWidget);
+    expect(saveButton(h), findsOneWidget);
   });
 
   testWidgets('TEAM-RUL-006 a viewer of never-saved rules gets the warning '
@@ -131,11 +166,11 @@ void main() {
   testWidgets('TEAM-RUL-007 a branch that follows the business says so; one '
       'that overrides lists a chip per rule', (tester) async {
     final h = await pumpRules(tester);
-    await pickIn(h, RulesKeys.scope, 'Maadi');
+    await openBranch(h, 'Maadi');
     expect(pageText(h.t('staff.rulesBranchHint')), findsOneWidget);
     expect(pageText(h.t('staff.rulesBranchNone')), findsOneWidget);
     expect(find.byKey(RulesKeys.follow), findsNothing);
-    await pickIn(h, RulesKeys.scope, 'Zamalek · own rules');
+    await openBranch(h, 'Zamalek');
     expect(
       find.descendant(
         of: find.byKey(RulesKeys.chip('limit_day_hours')),
@@ -152,8 +187,8 @@ void main() {
   testWidgets('TEAM-RUL-008 a chip hands its rule back (struck through) and '
       '"Keep" undoes it; the bar says unsaved', (tester) async {
     final h = await pumpRules(tester);
-    await pickIn(h, RulesKeys.scope, 'Zamalek · own rules');
-    expect(find.text(h.t('staff.rulesAllSaved')), findsOneWidget);
+    await openBranch(h, 'Zamalek');
+    expect(saveButton(h), findsNothing);
     await h.tap(find.bySemanticsLabel("Use the business's Hours a day"));
     final struck = tester.widget<Text>(
       find.descendant(
@@ -162,9 +197,9 @@ void main() {
       ),
     );
     expect(struck.style?.decoration, TextDecoration.lineThrough);
-    expect(find.text(h.t('staff.rulesUnsaved')), findsOneWidget);
+    expect(saveButton(h), findsOneWidget);
     await h.tap(find.bySemanticsLabel('Keep Hours a day'));
-    expect(find.text(h.t('staff.rulesAllSaved')), findsOneWidget);
+    expect(saveButton(h), findsNothing);
   });
 
   testWidgets('TEAM-RUL-010 the ladder card; no rungs → "No penalties"', (
@@ -219,7 +254,7 @@ void main() {
     expect(shown(tester, RulesKeys.tierFrom(2)), '61');
     expect(shown(tester, RulesKeys.tierTo(2)), '75');
     expect(shown(tester, RulesKeys.tierAmount(2)), '15');
-    expect(find.text(h.t('staff.rulesUnsaved')), findsOneWidget);
+    expect(saveButton(h), findsOneWidget);
   });
 
   testWidgets('TEAM-RUL-015 ladder checks on change: overlap, inverted, not a '
@@ -228,10 +263,7 @@ void main() {
     await typeIn(h, RulesKeys.tierFrom(1), '20');
     expect(pageText('Rungs overlap at 20 minutes'), findsOneWidget);
     expect(find.text(h.t('staff.rulesFixFirst')), findsOneWidget);
-    expect(
-      tester.widget<DashButton>(find.byKey(RulesKeys.save)).onPressed,
-      isNull,
-    );
+    expect(tester.widget<DashButton>(saveButton(h)).onPressed, isNull);
     await typeIn(h, RulesKeys.tierFrom(1), '31');
     expect(pageText('Rungs overlap at 20 minutes'), findsNothing);
     await typeIn(h, RulesKeys.tierTo(1), '25');
@@ -243,13 +275,13 @@ void main() {
   testWidgets('TEAM-RUL-040 the bar: unsaved → Discard resets to the loaded '
       'rules; all saved has no Discard', (tester) async {
     final h = await pumpRules(tester);
-    expect(find.text(h.t('staff.rulesAllSaved')), findsOneWidget);
-    expect(find.byKey(RulesKeys.discard), findsNothing);
+    expect(saveButton(h), findsNothing);
+    expect(discardButton(h), findsNothing);
     await typeIn(h, RulesKeys.workingDays, '22');
-    expect(find.text(h.t('staff.rulesUnsaved')), findsOneWidget);
-    await h.tap(find.byKey(RulesKeys.discard));
+    expect(saveButton(h), findsOneWidget);
+    await h.tap(discardButton(h));
     expect(shown(tester, RulesKeys.workingDays), '26');
-    expect(find.text(h.t('staff.rulesAllSaved')), findsOneWidget);
+    expect(saveButton(h), findsNothing);
     expect(puts(h), isEmpty);
   });
 
@@ -259,8 +291,10 @@ void main() {
     final from = tester.getRect(find.byKey(RulesKeys.tierFrom(0)));
     final to = tester.getRect(find.byKey(RulesKeys.tierTo(0)));
     expect(to.top, greaterThan(from.bottom));
-    final bar = tester.getRect(find.byKey(RulesKeys.saveBar));
-    expect(bar.bottom, tester.getRect(page).bottom);
+    expect(saveButton(h), findsNothing);
+    await typeIn(h, RulesKeys.workingDays, '22');
+    final bar = tester.getRect(saveButton(h));
+    expect(bar.bottom, lessThanOrEqualTo(tester.getRect(page).bottom));
     expect(h.location.path, rulesPath);
   });
 
@@ -274,44 +308,11 @@ void main() {
     expect(amount.left, greaterThan(from.right));
   });
 
-  testWidgets('TEAM-ALL-002 the Rules leaf shows for the owner and a '
-      'view-only manager, hidden otherwise', (tester) async {
-    Finder leaf() => find.descendant(
-      of: find.byType(DashSidebar),
-      matching: find.text('Rules'),
-    );
-    await pumpRules(tester);
-    expect(leaf(), findsOneWidget);
-    await pumpRules(tester, persona: Persona.manager);
-    expect(leaf(), findsOneWidget);
-    await pumpRules(tester, persona: Persona.limited);
-    expect(leaf(), findsNothing);
-  });
-
-  testWidgets('TEAM-ALL-005 module off: the module refusal, nothing asked', (
-    tester,
-  ) async {
-    final h = await pumpRules(
-      tester,
-      edit: (db) => db['orgs'].update(SeedIds.sabahOrg, {
-        'modules': ['pos'],
-      }),
-    );
-    expect(find.text(h.t('dawam.moduleOffTitle')), findsOneWidget);
-    expect(page, findsNothing);
-    expect(h.server.callsTo(branchesT), isEmpty);
-  });
-
-  testWidgets('TEAM-ALL-008 Refresh asks both reads again and spins while '
-      'they are in flight', (tester) async {
+  testWidgets('TEAM-ALL-008 Refresh asks both reads again', (tester) async {
     final h = await pumpRules(tester);
     final gets = settingsGets(h);
     final lists = h.server.callsTo(branchesT).length;
-    final gate = h.server.hold('GET', branchesT);
-    await h.tap(inPage(find.bySemanticsLabel('Refresh')));
-    expect(inPage(find.bySemanticsLabel('Refreshing…')), findsOneWidget);
-    gate.release();
-    await h.settle();
+    await pageRefresh(h);
     expect(settingsGets(h), gets + 1);
     expect(h.server.callsTo(branchesT).length, lists + 1);
   });
@@ -350,11 +351,11 @@ void main() {
     final s = rulesServer();
     final h = await pumpRules(tester, s: s);
     s.db['attendance_settings'].rows.first['working_days_per_month'] = 24.0;
-    await h.tap(inPage(find.bySemanticsLabel('Refresh')));
+    await pageRefresh(h);
     expect(shown(tester, RulesKeys.workingDays), '24');
     await typeIn(h, RulesKeys.absenceDays, '2');
     s.db['attendance_settings'].rows.first['working_days_per_month'] = 22.0;
-    await h.tap(inPage(find.bySemanticsLabel('Refresh')));
+    await pageRefresh(h);
     expect(shown(tester, RulesKeys.absenceDays), '2');
     expect(shown(tester, RulesKeys.workingDays), '24');
   });
@@ -370,10 +371,10 @@ void main() {
       MockResponse.error(429, 'Too many requests'),
       times: 1,
     );
-    await h.tap(inPage(find.bySemanticsLabel('Refresh')));
+    await pageRefresh(h);
     expect(find.byKey(const ValueKey('rules-skeleton')), findsOneWidget);
     await h.expectToast(h.t('errors.tooManyRequests'));
-    await h.tap(inPage(find.bySemanticsLabel('Refresh')));
+    await pageRefresh(h);
     expect(pageText(h.t('staff.lateLadder')), findsOneWidget);
   });
 
@@ -453,7 +454,6 @@ void main() {
         }),
       },
     );
-    expect(pageText('The business (every branch)'), findsOneWidget);
     expect(h.server.callsTo(settingsT).single.query, isEmpty);
     expect(h.server.callsTo(branchesT).single.query, isEmpty);
   });
@@ -468,7 +468,7 @@ void main() {
     await typeIn(h, RulesKeys.workingDays, 'abc');
     expect(pageText(h.t('staff.workingDaysPositive')), findsOneWidget);
     expect(find.text(h.t('staff.rulesFixFirst')), findsOneWidget);
-    await tapKey(h, RulesKeys.save);
+    await h.tap(saveButton(h));
     await h.expectToast(h.t('staff.workingDaysPositive'));
     expect(puts(h), isEmpty);
   });

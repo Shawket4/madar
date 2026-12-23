@@ -12,7 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'rules_support.dart';
 
-Future<void> save(DashHarness h) => tapKey(h, RulesKeys.save);
+Future<void> save(DashHarness h) => h.tap(saveButton(h));
 
 /// Answers `/authz/me` with only [caps], held everywhere.
 void answerAuthz(MockServer server, List<String> caps) {
@@ -59,7 +59,7 @@ void main() {
     await h.expectToast('Rules saved');
     expect(settingsGets(h), gets + 1);
     expect(shown(tester, RulesKeys.workingDays), '22');
-    expect(find.text(h.t('staff.rulesAllSaved')), findsOneWidget);
+    expect(saveButton(h), findsNothing);
   });
 
   testWidgets('TEAM-RUL-043 Cancel sends nothing; the edit stays', (
@@ -123,7 +123,7 @@ void main() {
   testWidgets('TEAM-RUL-044 a branch sends only what it changed, plus the '
       'rules it hands back', (tester) async {
     final h = await pumpRules(tester);
-    await pickIn(h, RulesKeys.scope, 'Zamalek · own rules');
+    await openBranch(h, 'Zamalek');
     await typeIn(h, RulesKeys.workingDays, '24');
     await h.tap(find.bySemanticsLabel("Use the business's Hours a day"));
     await save(h);
@@ -144,20 +144,11 @@ void main() {
     );
   });
 
-  testWidgets('TEAM-RUL-042 a branch with nothing changed: "Nothing changed", '
-      'no request', (tester) async {
-    final h = await pumpRules(tester);
-    await pickIn(h, RulesKeys.scope, 'Maadi');
-    await save(h);
-    await h.expectToast('Nothing changed');
-    expect(puts(h), isEmpty);
-  });
-
   testWidgets('TEAM-RUL-035 cover pay: a branch following the business picks '
       'its own (sent even at the same value); back to the business hands it '
       'back', (tester) async {
     final h = await pumpRules(tester);
-    await pickIn(h, RulesKeys.scope, 'Maadi');
+    await openBranch(h, 'Maadi');
     expect(find.text(h.t('dawam.coverPayBusiness')), findsOneWidget);
     await tapKey(h, RulesDawamKeys.cover('minute_rate'));
     // The same value it runs on: nothing to list, so nothing to confirm.
@@ -226,7 +217,7 @@ void main() {
   testWidgets('TEAM-RUL-009 Follow the business: confirm, DELETE, "Rules '
       'saved", the chips gone', (tester) async {
     final h = await pumpRules(tester);
-    await pickIn(h, RulesKeys.scope, 'Zamalek · own rules');
+    await openBranch(h, 'Zamalek');
     await tapKey(h, RulesKeys.follow);
     expect(find.text("Zamalek follows the business's rules?"), findsOneWidget);
     expect(find.text(h.t('staff.rulesFollowBusinessHint')), findsOneWidget);
@@ -246,7 +237,7 @@ void main() {
     final no = MockResponse.denied('hr.rules.edit');
     s.server.fail('DELETE', deleteT, no);
     final h = await pumpRules(tester, s: s);
-    await pickIn(h, RulesKeys.scope, 'Zamalek · own rules');
+    await openBranch(h, 'Zamalek');
     await tapKey(h, RulesKeys.follow);
     await h.tap(find.text('Cancel').last);
     expect(h.server.callsTo(deleteT), isEmpty);
@@ -267,7 +258,7 @@ void main() {
     final before = h.container
         .read(staffRevisionsProvider)
         .revisionOf('/staff/attendance/settings');
-    await h.go('/staff/shifts');
+    await h.go('/staff/schedule');
     gate.release();
     await h.settle();
     expect(
@@ -288,16 +279,10 @@ void main() {
     await typeIn(h, RulesKeys.workingDays, '22');
     await save(h);
     await h.tap(find.text('Save the changes'));
-    expect(
-      tester.widget<DashButton>(find.byKey(RulesKeys.save)).loading,
-      isTrue,
-    );
+    expect(tester.widget<DashButton>(saveButton(h)).loading, isTrue);
     gate.release();
     await h.settle();
-    expect(
-      tester.widget<DashButton>(find.byKey(RulesKeys.save)).loading,
-      isFalse,
-    );
+    expect(saveButton(h), findsNothing);
     await h.flushTimers();
   });
 

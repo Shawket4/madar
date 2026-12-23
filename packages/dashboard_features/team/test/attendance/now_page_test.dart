@@ -6,7 +6,6 @@ import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_team/src/area_seed.dart';
 import 'package:dashboard_team/src/attendance/now_tab.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../menu_support.dart';
@@ -49,20 +48,6 @@ void _cover(
     'updated_at': '2026-10-08T04:00:00.000Z',
   });
 }
-
-/// A form field of type [T] labelled [label] in the open dialog.
-Finder _field<T>(String label) =>
-    inSurface(find.widgetWithText(T, label)).first;
-
-/// Picks [option] in the open dialog's select labelled [label].
-Future<void> _pick(DashHarness h, String label, String option) async {
-  await h.tap(_field<DashSelectField<String>>(label));
-  await h.tap(find.text(option).hitTestable().last);
-}
-
-Map<String, Object?> _lastPost(DashHarness h, String path) =>
-    (h.server.callsTo(path, method: 'POST').last.body! as Map)
-        .cast<String, Object?>();
 
 /// The flags' and the team's loading blocks (not the cards' own).
 Finder _blocks() => inBoard(
@@ -512,7 +497,7 @@ void main() {
 
   testWidgets('TEAM-TEM-031 phone: cards 2×2, actions wrap, rows keep the '
       'name beside the pill and punch', (tester) async {
-    final h = await pumpTeam(tester, size: DashSize.phone);
+    await pumpTeam(tester, size: DashSize.phone);
     final cards = inBoard(find.byType(DashStatCard));
     final ys = {
       for (final e in cards.evaluate())

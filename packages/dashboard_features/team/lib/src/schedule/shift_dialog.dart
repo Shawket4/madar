@@ -486,13 +486,7 @@ class _WorkShiftDialogState extends ConsumerState<WorkShiftDialog> {
                   description: t('staff.otThresholdHint'),
                   presets: const [0, 15, 30],
                 ),
-                number(
-                  'otMultiplier',
-                  t('staff.otMultiplier'),
-                  _v.otMultiplier,
-                  (n) => _v.otMultiplier = n,
-                  duration: false,
-                ),
+                const SizedBox.shrink(),
               ),
               pair(
                 number(

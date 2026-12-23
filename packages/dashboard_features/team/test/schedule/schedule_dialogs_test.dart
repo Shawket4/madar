@@ -442,7 +442,7 @@ void main() {
     Persona persona = Persona.owner,
   }) async {
     final h = await pumpSchedule(tester, s: s, persona: persona);
-    await h.tap(inPage(find.widgetWithText(DashButton, 'Coverage needs')));
+    await pageAct(h, 'Coverage needs');
     return h;
   }
 
@@ -551,7 +551,7 @@ void main() {
     await h.enterText(find.byKey(const ValueKey('coverage-6-10')), '3');
     final cov = calls(h, coverageT).length;
     final sg = calls(h, suggestionsT).length;
-    await h.tap(find.byKey(const Key('coverage-save')));
+    await h.tap(inPage(find.widgetWithText(DashButton, 'Save')));
     final put = calls(h, coverageT, 'PUT').single;
     expect(bodyOf(put), {
       'branch_id': SeedIds.zamalek,
@@ -584,7 +584,7 @@ void main() {
     s.server.fail('PUT', coverageT, MockResponse.error(400, 'Bad band'));
     final h = await openCoverage(tester, s: s);
     await h.enterText(find.byKey(const ValueKey('coverage-0-9')), '2');
-    await h.tap(find.byKey(const Key('coverage-save')));
+    await h.tap(inPage(find.widgetWithText(DashButton, 'Save')));
     await h.expectToast(h.refusalWords(MockResponse.error(400, 'Bad band')));
     expect(cellAt(tester, 0, 9).value, '2');
   });

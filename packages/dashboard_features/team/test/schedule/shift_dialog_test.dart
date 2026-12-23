@@ -14,8 +14,7 @@ import 'shifts_support.dart';
 Future<void> openNew(DashHarness h) =>
     h.tap(inPage(find.byKey(const ValueKey('shifts-new'))));
 
-Future<void> openEdit(DashHarness h, String id) =>
-    h.tap(inRow(id, find.bySemanticsLabel('Edit')));
+Future<void> openEdit(DashHarness h, String id) => editShift(h, id);
 
 Future<void> typeName(DashHarness h, String name) =>
     h.enterText(textNamed('Name'), name);
@@ -310,7 +309,7 @@ void main() {
     // A problem inside "Overtime and check-in" opens it.
     await typeIn(h, numberNamed('Grace before late'), '5');
     await openSection(h, 'Overtime and check-in');
-    await typeIn(h, numberNamed('Overtime multiplier'), '0');
+    await typeIn(h, numberNamed('Day overtime rate'), '0');
     await openSection(h, 'Overtime and check-in');
     expect(surfaceText(h.t('staff.otThreshold')), findsNothing);
     await h.tap(save());
@@ -384,7 +383,8 @@ void main() {
     expect(body.containsKey('ot_night_multiplier'), isTrue);
     expect(body['half_day_threshold_minutes'], 240);
     expect(body['checkin_window_minutes'], 60);
-    expect(body['overtime_multiplier'], 1.5);
+    // One rate too many: the day and night rates (or the branch's rules).
+    expect(body.containsKey('overtime_multiplier'), isFalse);
     await h.flushTimers();
   });
 
@@ -431,7 +431,6 @@ void main() {
       'paid_break': true,
       'half_day_threshold_minutes': null,
       'overtime_threshold_minutes': 15,
-      'overtime_multiplier': 1.5,
       'ot_day_multiplier': null,
       'ot_night_multiplier': null,
       'checkin_window_minutes': 120,

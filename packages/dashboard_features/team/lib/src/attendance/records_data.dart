@@ -7,6 +7,7 @@ import 'package:dashboard_api/dashboard_api.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 
 import '../shared/team_util.dart';
+import '../shared/week.dart' show addDays;
 
 /// The five statuses a record can have, in the web's order.
 const List<String> attendanceStatuses = [
@@ -102,6 +103,16 @@ bool stampReadable(String v) => v.isEmpty || _local.hasMatch(v.trim());
     date: parts.first,
     time: time.length > 5 ? time.substring(0, 5) : time,
   );
+}
+
+/// The day a check-out typed with no day of its own is on: the check-in's, or
+/// the next one when it ends past midnight (`checkOutDay`).
+String checkOutDay(String checkIn, String day, String time) {
+  final at = splitDateTime(checkIn);
+  if (at.date.isEmpty) return day;
+  return at.time.isNotEmpty && time.compareTo(at.time) <= 0
+      ? addDays(at.date, 1)
+      : at.date;
 }
 
 /// Both halves, or '' (nothing to save yet) (`joinDateTime`).

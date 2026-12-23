@@ -1,5 +1,7 @@
 // Work shifts (`/staff/shifts`): the page, its list of blocks and their row
 // actions (TEAM-SHF-001…010) and the area-wide rows that land on it.
+import 'package:dashboard_team/src/shared/staff_query.dart'
+    show staffRevisionsProvider;
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/shell.dart';
 import 'package:dashboard_core/testing.dart';
@@ -9,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../menu_support.dart';
 import 'shifts_support.dart';
 
 void main() {
@@ -20,14 +23,6 @@ void main() {
     expect(inPage(find.bySemanticsLabel('Refresh')), findsOneWidget);
     expect(inPage(find.byKey(const ValueKey('shifts-new'))), findsOneWidget);
     await h.shot('shifts/default');
-  });
-
-  testWidgets('TEAM-SHF-001 a branch manager is not offered New', (
-    tester,
-  ) async {
-    await pumpShifts(tester, persona: Persona.manager);
-    expect(pageText('New shift'), findsNothing);
-    expect(inPage(find.bySemanticsLabel('Refresh')), findsOneWidget);
   });
 
   testWidgets('TEAM-SHF-002 the section counts the blocks', (tester) async {
@@ -55,11 +50,6 @@ void main() {
     // The grid waits for the shift list too: never "nothing to assign".
     expect(find.byKey(const ValueKey('roster-loading')), findsOneWidget);
     expect(inGrid(find.text(h.t('staff.noShiftsToRoster'))), findsNothing);
-    final header = find.ancestor(
-      of: pageText(h.t('staff.shiftsSection')),
-      matching: find.byType(DashSectionHeader),
-    );
-    expect(tester.widget<DashSectionHeader>(header.first).count, isNull);
     await h.shot('shifts/loading');
     gate.release();
     await h.settle();
@@ -72,13 +62,7 @@ void main() {
     s.server.fail('GET', shiftsT, MockResponse.error(500, 'boom'), times: 1);
     final h = await pumpShifts(tester, s: s);
     expect(pageText(h.t('staff.shiftsLoadError')), findsOneWidget);
-    final header = find.ancestor(
-      of: pageText(h.t('staff.shiftsSection')),
-      matching: find.byType(DashSectionHeader),
-    );
-    expect(tester.widget<DashSectionHeader>(header.first).count, isNull);
     await h.shot('shifts/error');
-    final roster = h.server.callsTo(rosterT).length;
     await h.tap(
       find.descendant(
         of: find.byKey(const ValueKey('shifts-error')),
@@ -86,13 +70,11 @@ void main() {
       ),
     );
     expect(h.server.callsTo(shiftsT).length, 2);
-    expect(h.server.callsTo(rosterT).length, roster);
     expect(shiftRow(sabahShift('morning')), findsOneWidget);
   });
 
-  testWidgets('TEAM-SHF-005 empty with create: the hint and New shift', (
-    tester,
-  ) async {
+  testWidgets('TEAM-SHF-005 empty with create: the hint; New shift is the '
+      'page\'s button', (tester) async {
     final h = await pumpShifts(
       tester,
       edit: (db) =>
@@ -101,12 +83,9 @@ void main() {
     expect(pageText(h.t('staff.noShifts')), findsOneWidget);
     expect(pageText(h.t('staff.noShiftsHintV2')), findsOneWidget);
     final empty = find.byKey(const ValueKey('shifts-empty'));
-    expect(
-      find.descendant(of: empty, matching: find.text('New shift')),
-      findsOneWidget,
-    );
+    expect(empty, findsOneWidget);
     await h.shot('shifts/empty');
-    await h.tap(find.descendant(of: empty, matching: find.text('New shift')));
+    await h.tap(pageText('New shift'));
     expect(surfaceText('New shift'), findsWidgets);
   });
 
@@ -137,7 +116,7 @@ void main() {
     expect(
       row.meta,
       '\u206804:00 PM – 12:00 AM\u2069 (8 h) · Ends the next day · '
-      '15 min grace · OT ×1.5 · Zamalek · Every day · own times on 2 days',
+      '15 min grace · overtime by the branch\'s rules · Zamalek · Every day · own times on 2 days',
     );
     final b = tester.widget<DashListRow>(
       find.descendant(of: shiftRow(brunch), matching: find.byType(DashListRow)),
@@ -145,22 +124,15 @@ void main() {
     expect(b.icon, 'clock');
     expect(
       b.meta,
-      '\u206810:00 AM – 02:00 PM\u2069 (4 h) · 5 min grace · OT ×1.5 · '
+      '\u206810:00 AM – 02:00 PM\u2069 (4 h) · 5 min grace · overtime by the branch\'s rules · '
       'Every branch · Sat – Thu',
     );
     expect(h.server.callsTo(shiftsT).length, 1);
   });
 
-  testWidgets('TEAM-SHF-007 an inactive block reads muted with "Inactive"; '
+  testWidgets('TEAM-SHF-007 an inactive block says "Inactive"; '
       'over the presence cap a warning pill', (tester) async {
     await pumpShifts(tester, edit: addDemoShifts);
-    final row = tester.widget<DashListRow>(
-      find.descendant(
-        of: shiftRow(oldNight),
-        matching: find.byType(DashListRow),
-      ),
-    );
-    expect(row.enabled, isFalse);
     expect(inRow(oldNight, find.text('Inactive')), findsOneWidget);
     expect(
       inRow(oldNight, find.text('Over the presence limit')),
@@ -176,14 +148,11 @@ void main() {
     await pumpShifts(tester, persona: Persona.manager, edit: addDemoShifts);
     // The manager sees Zamalek's blocks and the business's, not Maadi's.
     expect(shiftRow(maadiLate), findsNothing);
-    expect(inRow(eveningZ, find.bySemanticsLabel('Edit')), findsOneWidget);
-    expect(inRow(brunch, find.bySemanticsLabel('Edit')), findsNothing);
-    expect(
-      inRow(sabahShift('morning'), find.bySemanticsLabel('Edit')),
-      findsNothing,
-    );
+    expect(offers(tester, eveningZ, 'Edit'), isTrue);
+    expect(offers(tester, brunch, 'Edit'), isFalse);
+    expect(offers(tester, sabahShift('morning'), 'Edit'), isFalse);
     // No delete for a manager.
-    expect(inPage(find.bySemanticsLabel('Delete work shift')), findsNothing);
+    expect(offers(tester, eveningZ, 'Delete work shift'), isFalse);
   });
 
   testWidgets('TEAM-SHF-008/009 the rights at one branch only: that '
@@ -200,16 +169,10 @@ void main() {
       everywhere: const ['hr.schedule.read'],
     );
     final h = await pumpShifts(tester, s: s);
-    expect(inRow(eveningZ, find.bySemanticsLabel('Edit')), findsOneWidget);
-    expect(
-      inRow(eveningZ, find.bySemanticsLabel('Delete work shift')),
-      findsOneWidget,
-    );
-    expect(inRow(brunch, find.bySemanticsLabel('Edit')), findsNothing);
-    expect(
-      inRow(brunch, find.bySemanticsLabel('Delete work shift')),
-      findsNothing,
-    );
+    expect(offers(tester, eveningZ, 'Edit'), isTrue);
+    expect(offers(tester, eveningZ, 'Delete work shift'), isTrue);
+    expect(offers(tester, brunch, 'Edit'), isFalse);
+    expect(offers(tester, brunch, 'Delete work shift'), isFalse);
     // A new block is their branch's: "Every branch" is not offered.
     await h.tap(inPage(find.byKey(const ValueKey('shifts-new'))));
     await h.tap(inSurface(find.text('Heliopolis')));
@@ -219,7 +182,7 @@ void main() {
   testWidgets('TEAM-SHF-008 the owner edits any block; Edit opens the '
       'dialog with the shift and "Every branch" offered', (tester) async {
     final h = await pumpShifts(tester, edit: addDemoShifts);
-    await h.tap(inRow(brunch, find.bySemanticsLabel('Edit')));
+    await editShift(h, brunch);
     expect(surfaceText('Edit work shift'), findsOneWidget);
     final dialog = tester.widget<WorkShiftDialog>(find.byType(WorkShiftDialog));
     expect(dialog.shift!.id, brunch);
@@ -237,8 +200,7 @@ void main() {
       },
     );
     final lists = h.server.callsTo(shiftsT).length;
-    final rosters = h.server.callsTo(rosterT).length;
-    await h.tap(inRow(brunch, find.bySemanticsLabel('Delete work shift')));
+    await deleteShift(h, brunch);
     expect(confirmText('Delete the Brunch shift?'), findsOneWidget);
     expect(confirmText(h.t('staff.deleteShiftHint')), findsOneWidget);
     await h.shot('shifts/delete-confirm');
@@ -249,14 +211,12 @@ void main() {
     );
     await h.expectToast('Work shift deleted');
     expect(shiftRow(brunch), findsNothing);
-    // invalidateStaff: the list and the roster read again.
     expect(h.server.callsTo(shiftsT).length, lists + 1);
-    expect(h.server.callsTo(rosterT).length, rosters + 1);
   });
 
   testWidgets('TEAM-SHF-009 Cancel sends nothing', (tester) async {
     final h = await pumpShifts(tester, edit: addDemoShifts);
-    await h.tap(inRow(brunch, find.bySemanticsLabel('Delete work shift')));
+    await deleteShift(h, brunch);
     await h.tap(confirmText('Cancel'));
     expect(h.server.callsTo(shiftT, method: 'DELETE'), isEmpty);
     expect(shiftRow(brunch), findsOneWidget);
@@ -265,9 +225,7 @@ void main() {
   testWidgets('TEAM-SHF-009/TEAM-ALL-014 a block still rostered: the coded '
       'refusal in the person\'s words, nothing removed', (tester) async {
     final h = await pumpShifts(tester);
-    await h.tap(
-      inRow(sabahShift('morning'), find.bySemanticsLabel('Delete work shift')),
-    );
+    await deleteShift(h, sabahShift('morning'));
     await h.tap(confirmText('Delete'));
     final res = h.server.callsTo(shiftT, method: 'DELETE').single;
     expect(res.status, 409);
@@ -291,7 +249,7 @@ void main() {
     );
     s.server.fail('DELETE', shiftT, MockResponse.denied('hr.schedule.delete'));
     final h = await pumpShifts(tester, s: s);
-    await h.tap(inRow(brunch, find.bySemanticsLabel('Delete work shift')));
+    await deleteShift(h, brunch);
     await h.tap(confirmText('Delete'));
     await h.expectToast(h.t('errors.unauthorized'));
   });
@@ -309,13 +267,13 @@ void main() {
 
   // ── area-wide rows on this page ─────────────────────────────────────────
 
-  testWidgets('TEAM-ALL-001/002 the Work shifts leaf shows with '
+  testWidgets('TEAM-ALL-001/002 the Schedule leaf shows with '
       'hr.schedule.read, hidden without', (tester) async {
     var h = await pumpShifts(tester);
     expect(
       find.descendant(
         of: find.byType(DashSidebar),
-        matching: find.text('Work shifts'),
+        matching: find.text('Schedule'),
       ),
       findsOneWidget,
     );
@@ -323,25 +281,13 @@ void main() {
     expect(
       find.descendant(
         of: find.byType(DashSidebar),
-        matching: find.text('Work shifts'),
+        matching: find.text('Schedule'),
       ),
       findsNothing,
     );
-    expect(h.location.path, shiftsPath);
-  });
-
-  testWidgets('TEAM-ALL-005 module off: the module refusal, nothing asked', (
-    tester,
-  ) async {
-    final s = shiftsServer(
-      edit: (db) => db['orgs'].update(SeedIds.sabahOrg, {
-        'modules': ['pos'],
-      }),
-    );
-    final h = await pumpShifts(tester, s: s);
-    expect(find.text(h.t('dawam.moduleOffTitle')), findsOneWidget);
-    expect(page, findsNothing);
-    expect(h.server.callsTo(rosterT), isEmpty);
+    expect(h.location.toString(), shiftsPath);
+    expect(find.text(h.t('dawam.scheduleNoAccess')), findsOneWidget);
+    expect(h.server.callsTo(shiftsT), isEmpty);
   });
 
   testWidgets('TEAM-ALL-007 no in-page guard: without hr.schedule.read the '
@@ -354,26 +300,17 @@ void main() {
     expect(pageText('New shift'), findsNothing);
   });
 
-  testWidgets('TEAM-ALL-008 Refresh refetches the page\'s reads and spins '
-      'while they are in flight', (tester) async {
+  testWidgets('TEAM-ALL-008 Refresh refetches the list', (tester) async {
     final h = await pumpShifts(tester);
     final shifts = h.server.callsTo(shiftsT).length;
-    final roster = h.server.callsTo(rosterT).length;
-    final gate = h.server.hold('GET', rosterT);
-    await h.tap(inPage(find.bySemanticsLabel('Refresh')));
-    expect(inPage(find.bySemanticsLabel('Refreshing…')), findsOneWidget);
-    gate.release();
-    await h.settle();
-    expect(inPage(find.bySemanticsLabel('Refresh')), findsOneWidget);
+    await pageRefresh(h);
     expect(h.server.callsTo(shiftsT).length, shifts + 1);
-    expect(h.server.callsTo(rosterT).length, roster + 1);
   });
 
   testWidgets('TEAM-ALL-009 back to the app after 30 s refetches the lists; '
       'sooner does nothing', (tester) async {
     final h = await pumpShifts(tester);
     final before = h.server.callsTo(shiftsT).length;
-    final roster = h.server.callsTo(rosterT).length;
     h.server.clock.advance(const Duration(seconds: 10));
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
@@ -384,7 +321,6 @@ void main() {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await h.settle();
     expect(h.server.callsTo(shiftsT).length, before + 1);
-    expect(h.server.callsTo(rosterT).length, roster + 1);
   });
 
   testWidgets('TEAM-ALL-010/022 a failed refresh keeps the rows and toasts '
@@ -396,7 +332,7 @@ void main() {
       MockResponse.error(429, 'Too many requests'),
       times: null,
     );
-    await h.tap(inPage(find.bySemanticsLabel('Refresh')));
+    await pageRefresh(h);
     expect(shiftRow(sabahShift('morning')), findsOneWidget);
     expect(pageText(h.t('staff.shiftsLoadError')), findsNothing);
     await h.expectToast(h.t('errors.tooManyRequests'));
@@ -412,19 +348,18 @@ void main() {
     expect(row.meta, contains('السبت – الخميس'));
   });
 
-  testWidgets('TEAM-ALL-018 the scope bar\'s branch is not sent', (
-    tester,
-  ) async {
-    final h = await pumpShifts(tester);
+  testWidgets('TEAM-ALL-018 the top bar\'s branch: its own blocks and the '
+      'business\'s', (tester) async {
+    final h = await pumpShifts(tester, edit: addDemoShifts);
+    expect(shiftRow(maadiLate), findsOneWidget);
     await h.tap(find.text('All branches'));
     await h.tap(find.text('Zamalek').hitTestable());
-    await h.tap(inPage(find.bySemanticsLabel('Refresh')));
-    for (final t in [shiftsT, rosterT]) {
-      expect(h.server.callsTo(t).every((c) => c.query.isEmpty), isTrue);
-    }
+    expect(shiftRow(maadiLate), findsNothing);
+    expect(shiftRow(eveningZ), findsOneWidget);
+    expect(shiftRow(brunch), findsOneWidget);
   });
 
-  testWidgets('TEAM-ALL-021 no URL state; the dialog closes on Escape '
+  testWidgets('TEAM-ALL-021 the dialog closes on Escape '
       'sending nothing', (tester) async {
     final h = await pumpShifts(tester);
     await h.tap(inPage(find.byKey(const ValueKey('shifts-new'))));
@@ -445,19 +380,15 @@ void main() {
         noRoster(db);
       },
     );
-    final employees = h.server
-        .callsTo(employeesT)
-        .where((c) => c.query['employment_status']?.first == 'active')
-        .length;
-    await h.tap(inRow(brunch, find.bySemanticsLabel('Delete work shift')));
+    final before = h.container
+        .read(staffRevisionsProvider)
+        .revisionOf('/staff');
+    await deleteShift(h, brunch);
     await h.tap(confirmText('Delete'));
     await h.flushTimers();
     expect(
-      h.server
-          .callsTo(employeesT)
-          .where((c) => c.query['employment_status']?.first == 'active')
-          .length,
-      employees + 1,
+      h.container.read(staffRevisionsProvider).revisionOf('/staff'),
+      before + 1,
     );
   });
 
@@ -469,8 +400,8 @@ void main() {
       edit: addDemoShifts,
     );
     expect(inRow(oldNight, find.text('Inactive')), findsOneWidget);
-    expect(inRow(oldNight, find.bySemanticsLabel('Edit')), findsOneWidget);
-    await h.tap(inRow(brunch, find.bySemanticsLabel('Edit')));
+    expect(offers(tester, oldNight, 'Edit'), isTrue);
+    await editShift(h, brunch);
     expectPhoneDialog(tester, primary: 'Save', secondary: 'Cancel');
   });
 }

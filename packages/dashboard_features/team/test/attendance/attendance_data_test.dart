@@ -98,4 +98,12 @@ void main() {
       overtime: 0,
     ));
   });
+
+  test('a check-out typed as a time alone is on the check-in\'s day, or the '
+      'next one past midnight', () {
+    const day = '2026-09-22';
+    expect(checkOutDay('${day}T09:00', day, '17:00'), day);
+    expect(checkOutDay('${day}T22:00', day, '06:00'), '2026-09-23');
+    expect(checkOutDay('', day, '06:00'), day);
+  });
 }

@@ -8,6 +8,7 @@ import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../menu_support.dart';
 import 'setup_support.dart';
 
 /// The four checklist reads.
@@ -112,7 +113,7 @@ void main() {
       findsOneWidget,
     );
     final before = {for (final p in _reads) p: _calls(h, p)};
-    await h.tapKey(const ValueKey('setup-refresh'));
+    await pageRefresh(h);
     for (final p in _reads) {
       expect(_calls(h, p), before[p]! + 1, reason: p);
     }
@@ -172,7 +173,7 @@ void main() {
       retryAfterSeconds: 2,
     );
     h.server.fail('GET', '/staff/work-shifts', busy);
-    await h.tapKey(const ValueKey('setup-refresh'));
+    await pageRefresh(h);
     expect(byKey('setup-ready'), findsOneWidget);
     expect(byKey('setup-error'), findsNothing);
     // An uncoded 429 reads in the person's words (TEAM-ALL-014), not the
@@ -301,7 +302,23 @@ void main() {
     final h = await pumpSetup(tester);
     h.allowUnmatched = true;
     await h.tapKey(const ValueKey('setup-go-team'));
-    expect(h.location.path, '/staff/team');
+    expect(h.location.toString(), '/staff/attendance?tab=now');
+  });
+
+  testWidgets('a closed branch is left out: it never keeps the set-up '
+      'unfinished', (tester) async {
+    final h = await pumpSetup(
+      tester,
+      edit: (db) => db['branches'].update(SeedIds.maadi, {
+        'is_active': false,
+        'latitude': null,
+        'longitude': null,
+      }),
+    );
+    expect(byKey('setup-complete'), findsOneWidget);
+    await h.tapKey(const ValueKey('setup-step-branches'));
+    expect(find.text('Zamalek'), findsWidgets);
+    expect(find.text('Maadi'), findsNothing);
   });
 
   testWidgets('TEAM-SET-009 not all done: no panel', (tester) async {

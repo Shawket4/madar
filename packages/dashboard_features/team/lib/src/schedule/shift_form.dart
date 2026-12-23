@@ -51,7 +51,6 @@ class ShiftValues {
     required this.paidBreak,
     required this.halfDay,
     required this.otThreshold,
-    required this.otMultiplier,
     required this.otDay,
     required this.otNight,
     required this.checkin,
@@ -74,7 +73,6 @@ class ShiftValues {
     paidBreak: s?.paidBreak ?? true,
     halfDay: s?.halfDayThresholdMinutes?.toDouble(),
     otThreshold: (s?.overtimeThresholdMinutes ?? 15).toDouble(),
-    otMultiplier: s?.overtimeMultiplier ?? 1.5,
     otDay: s?.otDayMultiplier,
     otNight: s?.otNightMultiplier,
     checkin: (s?.checkinWindowMinutes ?? 120).toDouble(),
@@ -100,7 +98,6 @@ class ShiftValues {
   bool paidBreak;
   double? halfDay;
   double? otThreshold;
-  double? otMultiplier;
   double? otDay;
   double? otNight;
   double? checkin;
@@ -122,7 +119,6 @@ final RegExp _hhmm = RegExp(r'^\d{2}:\d{2}$');
 /// The fields the "Overtime and check-in" section holds.
 const Set<String> moreFields = {
   'otThreshold',
-  'otMultiplier',
   'otDay',
   'otNight',
   'halfDay',
@@ -154,7 +150,6 @@ Map<String, String> shiftProblems(ShiftValues v, String Function(String) t) {
     'grace': number(v.grace),
     'break': number(v.breakMinutes),
     'otThreshold': number(v.otThreshold),
-    'otMultiplier': number(v.otMultiplier, positive: true),
     'otDay': number(v.otDay, positive: true, optional: true),
     'otNight': number(v.otNight, positive: true, optional: true),
     'halfDay': number(v.halfDay, positive: true, optional: true),
@@ -193,7 +188,6 @@ UpsertWorkShiftRequest shiftBody(ShiftValues v) {
     paidBreak: v.paidBreak,
     halfDayThresholdMinutes: v.halfDay?.round(),
     overtimeThresholdMinutes: v.otThreshold!.round(),
-    overtimeMultiplier: v.otMultiplier,
     otDayMultiplier: v.otDay,
     otNightMultiplier: v.otNight,
     checkinWindowMinutes: v.checkin!.round(),

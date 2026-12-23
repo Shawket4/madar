@@ -11,6 +11,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../shared/page_gate.dart';
 import '../shared/page_query.dart';
+import 'attendance_providers.dart';
+import 'now_providers.dart';
 import 'now_tab.dart';
 import 'records_tab.dart';
 
@@ -29,6 +31,23 @@ class AttendancePage extends ConsumerWidget {
     final tabs = DashTabs(
       value: records ? 'records' : 'now',
       onChange: (tab) => context.setPageQuery({'tab': tab}),
+      onIntent: (tab) {
+        final scope = ref.read(currentScopeProvider);
+        if (tab == 'now') {
+          ref
+            ..warm(teamPresenceProvider(scope.branchId))
+            ..warm(teamFlagsProvider(scope.branchId));
+          return;
+        }
+        final k = attendanceQueryOf(
+          scope,
+          ref.read(formatProvider),
+          context.pageQuery,
+        );
+        ref
+          ..warm(attendanceListProvider(k))
+          ..warm(attendanceSummaryProvider(k));
+      },
       items: [
         DashTab(value: 'now', label: t('staff.tabNow')),
         DashTab(value: 'records', label: t('staff.tabRecords')),

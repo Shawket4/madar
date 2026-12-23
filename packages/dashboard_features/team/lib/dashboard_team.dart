@@ -9,7 +9,9 @@ import 'src/routes.dart';
 
 export 'src/employees/add_employee_dialog.dart' show addEmployeeOpener;
 export 'src/mock/register.dart' show registerTeamMocks;
+export 'src/prefetch.dart' show prefetchRules;
 export 'src/routes.dart' show teamRoutes;
+export 'src/rules/rules_pane.dart' show StaffRulesPane;
 
 /// The team area as the shell mounts it. Each unit keeps its own supplement
 /// tables (`assets/i18n/<unit>.<lang>.json`) so builders never share a file.

@@ -107,7 +107,7 @@ void main() {
       tester.widget<DashSwitch>(find.byKey(RulesKeys.excused)).value,
       isFalse,
     );
-    expect(find.text(h.t('staff.rulesUnsaved')), findsOneWidget);
+    expect(saveButton(h), findsOneWidget);
   });
 
   testWidgets('TEAM-RUL-030 the Dawam card: "Overtime is off" only while it '
@@ -147,7 +147,7 @@ void main() {
           .enabled,
       isTrue,
     );
-    await pickIn(h, RulesKeys.scope, 'Maadi');
+    await openBranch(h, 'Maadi');
     expect(find.byKey(RulesDawamKeys.number('advanceCap')), findsNothing);
     expect(find.byKey(RulesDawamKeys.number('periodStartDay')), findsNothing);
     expect(pageText(h.t('dawam.genderHint')), findsNothing);
@@ -200,7 +200,7 @@ void main() {
     expect(find.byKey(RulesDawamKeys.cover(coverBusiness)), findsNothing);
     expect(pageText(h.t('dawam.coverPayMinuteHint')), findsOneWidget);
     expect(pageText(h.t('dawam.coverPayBlockHint')), findsOneWidget);
-    await pickIn(h, RulesKeys.scope, 'Maadi');
+    await openBranch(h, 'Maadi');
     expect(find.byKey(RulesDawamKeys.cover(coverBusiness)), findsOneWidget);
     expect(pageText(h.t('dawam.coverPayBusinessHint')), findsOneWidget);
   });

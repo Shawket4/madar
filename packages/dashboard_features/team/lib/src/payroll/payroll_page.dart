@@ -19,6 +19,7 @@ import '../shared/page_query.dart';
 import '../shared/refresh_button.dart';
 import '../shared/refresh_toast.dart';
 import '../shared/rules_banner.dart';
+import '../shared/setup_data.dart';
 import '../shared/staff_query.dart';
 import '../shared/team_format.dart';
 import 'money_dialogs.dart';
@@ -169,6 +170,12 @@ class _PayrollBodyState extends ConsumerState<_PayrollBody>
   DashTabs<String> _tabs(Translator t, String? branchId) => DashTabs(
     value: widget.tab.name,
     onChange: (v) => context.setPageQuery({'tab': v}),
+    onIntent: (v) => switch (payrollTabOf(v, widget.tabs)) {
+      PayrollTab.lines => ref.warm(payrollAdjustmentsProvider(branchId)),
+      PayrollTab.advances => ref.warm(payrollAdvancesProvider(branchId)),
+      PayrollTab.expenses => ref.warm(payrollExpensesProvider(branchId)),
+      _ => ref.warm(payrollCurrentProvider),
+    },
     items: [
       for (final x in widget.tabs)
         DashTab(
@@ -190,8 +197,15 @@ class _PayrollBodyState extends ConsumerState<_PayrollBody>
     final branchId = ref.watch(currentScopeProvider.select((x) => x.branchId));
     final tabs = _tabs(t, branchId);
     final authz = ref.watch(authzProvider);
-    Widget add(String key, VoidCallback onPressed) =>
-        DashButton(label: t(key), icon: 'plus', onPressed: onPressed);
+    Widget add(String key, VoidCallback onPressed) => DashButton(
+      label: t(key),
+      icon: 'plus',
+      // The dialogs' pickers.
+      onIntent: () => ref
+        ..warm(setupActiveEmployeesProvider)
+        ..warm(branchesProvider),
+      onPressed: onPressed,
+    );
     final (Widget? primary, Widget list) = switch (widget.tab) {
       PayrollTab.payslips => (null, const SizedBox.shrink()),
       PayrollTab.lines => (

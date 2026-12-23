@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../shared/page_gate.dart';
 import '../shared/page_query.dart';
+import 'shifts_providers.dart';
 import 'shifts_tab.dart';
 import 'usual_tab.dart';
 import 'week_tab.dart';
@@ -29,6 +30,15 @@ class SchedulePage extends ConsumerWidget {
     final tabs = DashTabs(
       value: tab,
       onChange: (v) => context.setPageQuery({'tab': v}),
+      onIntent: (v) {
+        if (v == 'week') return;
+        ref.warm(staffWorkShiftsProvider);
+        if (v == 'usual') {
+          ref
+            ..warm(staffActiveEmployeesProvider)
+            ..warm(shiftsRosterProvider);
+        }
+      },
       items: [
         DashTab(value: 'week', label: t('staff.tabWeek')),
         DashTab(value: 'usual', label: t('staff.tabUsual')),

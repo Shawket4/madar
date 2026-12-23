@@ -315,6 +315,9 @@ class _WeekTabState extends ConsumerState<WeekTab> with StaffRefetchOnFocus {
     final coverage = DashAct(
       label: t('dawam.coverageTitle'),
       icon: 'grid-3x3',
+      onIntent: _showCoverage || branch == null
+          ? null
+          : () => ref.warm(scheduleCoverageProvider(branch)),
       run: _toggleCoverage,
     );
 

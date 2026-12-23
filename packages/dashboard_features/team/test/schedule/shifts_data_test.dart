@@ -1,6 +1,7 @@
 // The shift form's rules and the grid's arithmetic, as the web computes them
 // in the browser (`work-shift-dialog.tsx` `shiftSchema`/`bodyOf`,
 // `inputs/time.ts`, `schedule-grid.tsx`).
+import 'package:dashboard_core/dashboard_core.dart' show DashFormat;
 import 'package:dashboard_api/dashboard_api.dart';
 import 'package:dashboard_team/src/schedule/usual_tab.dart';
 import 'package:dashboard_team/src/schedule/shift_form.dart';
@@ -41,10 +42,7 @@ void main() {
     expect(v.branchId, wholeBusiness);
     expect((v.start, v.end), ('09:00', '17:00'));
     expect((v.grace, v.breakMinutes, v.paidBreak), (15, 0, true));
-    expect(
-      (v.otThreshold, v.otMultiplier, v.otDay, v.otNight),
-      (15, 1.5, null, null),
-    );
+    expect((v.otThreshold, v.otDay, v.otNight), (15, null, null));
     expect((v.halfDay, v.checkin, v.isActive), (null, 120, true));
     expect(v.validDays, allDays);
     expect(v.hasDayTimes || v.hasOptionalRates, isFalse);
@@ -121,9 +119,6 @@ void main() {
     ShiftValues ev() => ShiftValues.of(_evening());
     expect(shiftProblems(ev()..grace = double.nan, _t), {
       'grace': 'staff.errNumber',
-    });
-    expect(shiftProblems(ev()..otMultiplier = double.nan, _t), {
-      'otMultiplier': 'staff.errNumber',
     });
     expect(shiftProblems(ev()..otDay = double.nan, _t), {
       'otDay': 'staff.errNumber',

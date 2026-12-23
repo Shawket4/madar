@@ -20,6 +20,8 @@ void main() {
           edit: addDemoShifts,
         );
         await shootPage(h, 'default');
+        await h.go(usualPath);
+        await shootPage(h, 'usual');
       });
     }
   }
@@ -81,10 +83,10 @@ void main() {
           noRoster(db);
         },
       );
-      await h.tap(inRow(oldNight, find.bySemanticsLabel(h.t('common.edit'))));
+      await editShift(h, oldNight);
       await h.shot('shifts/dialog-edit');
       await h.tap(inSurface(find.text(h.t('common.cancel'))));
-      await h.tap(inRow(eveningZ, find.bySemanticsLabel(h.t('common.edit'))));
+      await editShift(h, eveningZ);
       await h.shot('shifts/dialog-edit-day-times');
     });
 
@@ -95,15 +97,14 @@ void main() {
         locale: lang,
         edit: addDemoShifts,
       );
-      await h.tap(
-        inRow(brunch, find.bySemanticsLabel(h.t('staff.deleteShift'))),
-      );
+      await deleteShift(h, brunch);
       await h.shot('shifts/delete-confirm');
     });
 
     testWidgets('cell menu, ${size.name} $lang', (tester) async {
       final h = await pumpShifts(
         tester,
+        path: usualPath,
         size: size,
         locale: lang,
         edit: addDemoShifts,

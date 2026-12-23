@@ -10,7 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'shifts_support.dart';
 
 void main() {
-  testWidgets('New shift, Edit and a roster cell open from the cache: '
+  testWidgets('New shift and Edit open from the cache: '
       'resting and pressing ask nothing', (tester) async {
     final h = await pumpShifts(tester, edit: addDemoShifts);
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
@@ -33,12 +33,9 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await h.settle();
 
-    await restAndPress(inRow(brunch, find.bySemanticsLabel('Edit')));
+    await restAndPress(shiftRow(brunch));
     expect(surfaceText('Edit work shift'), findsOneWidget);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await h.settle();
-
-    await restAndPress(cell('karim', 5));
-    expect(find.text('Assign shift'), findsOneWidget);
   });
 }

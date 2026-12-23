@@ -60,10 +60,9 @@ String menuLabel(WidgetTester tester, String id) =>
     tester.widget<DashPressable>(menuItem(id)).semanticLabel!;
 
 void main() {
-  testWidgets('TEAM-SHF-025 the section: "Roster", its hint, and the whole '
+  testWidgets('TEAM-SHF-025 the usual week: its hint, and the whole '
       'org\'s roster in one request with the active people', (tester) async {
-    final h = await pumpShifts(tester);
-    expect(inGrid(find.text('Roster')), findsOneWidget);
+    final h = await pumpShifts(tester, path: usualPath);
     expect(inGrid(find.text(h.t('staff.gridHint'))), findsOneWidget);
     expect(h.server.callsTo(rosterT).single.query, isEmpty);
     expect(
@@ -77,7 +76,7 @@ void main() {
   testWidgets('TEAM-SHF-026 loading: four skeleton bars', (tester) async {
     final s = shiftsServer();
     final gate = s.server.hold('GET', rosterT);
-    final h = await pumpShifts(tester, s: s);
+    final h = await pumpShifts(tester, path: usualPath, s: s);
     final loading = inGrid(find.byKey(const ValueKey('roster-loading')));
     expect(loading, findsOneWidget);
     expect(
@@ -91,14 +90,12 @@ void main() {
     expect(inGrid(find.byKey(const ValueKey('roster-table'))), findsOneWidget);
   });
 
-  testWidgets('TEAM-SHF-027 error: the words, and Retry asks both reads '
+  testWidgets('TEAM-SHF-027 error: the words, and Retry asks its reads '
       'again', (tester) async {
     final s = shiftsServer();
     s.server.fail('GET', rosterT, MockResponse.error(500, 'boom'), times: null);
-    final h = await pumpShifts(tester, s: s);
+    final h = await pumpShifts(tester, path: usualPath, s: s);
     expect(inGrid(find.text("Couldn't load the roster")), findsOneWidget);
-    // The shift list above still shows.
-    expect(shiftRow(_morning), findsOneWidget);
     int active() => h.server
         .callsTo(employeesT)
         .where((c) => c.query['employment_status']?.single == 'active')
@@ -110,7 +107,7 @@ void main() {
     await h.tap(inGrid(find.text('Retry')));
     expect(active(), people + 1);
     expect(h.server.callsTo(rosterT).length, roster + 1);
-    expect(h.server.callsTo(shiftsT).length, shifts, reason: 'only its own');
+    expect(h.server.callsTo(shiftsT).length, shifts + 1);
     expect(inGrid(find.byKey(const ValueKey('roster-table'))), findsOneWidget);
   });
 
@@ -118,6 +115,7 @@ void main() {
       'roster."', (tester) async {
     final h = await pumpShifts(
       tester,
+      path: usualPath,
       edit: (db) {
         for (final e in db['employees'].where(
           (r) => r['org_id'] == SeedIds.sabahOrg,
@@ -135,6 +133,7 @@ void main() {
   ) async {
     final h = await pumpShifts(
       tester,
+      path: usualPath,
       edit: (db) {
         for (final s in db['work_shifts'].where(
           (r) => r['org_id'] == SeedIds.sabahOrg,
@@ -152,6 +151,7 @@ void main() {
       'Friday; own rows filled, inherited dashed, none "Rest"', (tester) async {
     await pumpShifts(
       tester,
+      path: usualPath,
       edit: (db) {
         karimRoster(db);
         // Older history for the same slot loses to the newest row.
@@ -200,7 +200,7 @@ void main() {
 
   testWidgets('TEAM-SHF-030 a weekday cell offers only the blocks that run '
       'that day at their own branch, at that day\'s times', (tester) async {
-    final h = await pumpShifts(tester, edit: karimRoster);
+    final h = await pumpShifts(tester, path: usualPath, edit: karimRoster);
     // Friday: Brunch does not run, Maadi late is another branch's, Old
     // night is switched off.
     await openCell(h, 5);
@@ -223,7 +223,7 @@ void main() {
 
   testWidgets('TEAM-SHF-031 replacing a day: DELETE its row, then POST the '
       'block for that weekday; the cell shows it', (tester) async {
-    final h = await pumpShifts(tester, edit: karimRoster);
+    final h = await pumpShifts(tester, path: usualPath, edit: karimRoster);
     final own = rosterCell(tester, 6).assignment!;
     final reads = h.server.callsTo(rosterT).length;
     await openCell(h, 6);
@@ -244,6 +244,7 @@ void main() {
       'empty slot posts without deleting', (tester) async {
     final h = await pumpShifts(
       tester,
+      path: usualPath,
       edit: (db) {
         addDemoShifts(db);
         noRoster(db);
@@ -260,7 +261,7 @@ void main() {
   });
 
   testWidgets('TEAM-SHF-031 a spinner in the cell while busy', (tester) async {
-    final h = await pumpShifts(tester, edit: karimRoster);
+    final h = await pumpShifts(tester, path: usualPath, edit: karimRoster);
     final gate = h.server.hold('POST', rosterT);
     await openCell(h, 6);
     await tester.tap(menuItem(eveningZ));
@@ -277,7 +278,7 @@ void main() {
       'and the roster is read again (the old row is already gone)', (
     tester,
   ) async {
-    final h = await pumpShifts(tester, edit: karimRoster);
+    final h = await pumpShifts(tester, path: usualPath, edit: karimRoster);
     final r = MockResponse.error(
       409,
       'Late evening on 2026-10-08 and Morning on 2026-10-09 overlap.',
@@ -305,6 +306,7 @@ void main() {
       'refusal', (tester) async {
     final h = await pumpShifts(
       tester,
+      path: usualPath,
       persona: Persona.manager,
       edit: karimRoster,
     );
@@ -319,7 +321,7 @@ void main() {
   testWidgets('TEAM-SHF-032 "Rest day" deletes the cell\'s own row', (
     tester,
   ) async {
-    final h = await pumpShifts(tester, edit: karimRoster);
+    final h = await pumpShifts(tester, path: usualPath, edit: karimRoster);
     final own = rosterCell(tester, 6).assignment!;
     await openCell(h, 6);
     await h.tap(menuItem('rest'));
@@ -333,7 +335,7 @@ void main() {
 
   testWidgets('TEAM-SHF-032 "Rest day" is disabled on a cell that only '
       'inherits', (tester) async {
-    final h = await pumpShifts(tester, edit: karimRoster);
+    final h = await pumpShifts(tester, path: usualPath, edit: karimRoster);
     await openCell(h, 1);
     expect(tester.widget<DashPressable>(menuItem('rest')).enabled, isFalse);
     await tester.tap(menuItem('rest'), warnIfMissed: false);
@@ -343,7 +345,12 @@ void main() {
 
   testWidgets('TEAM-SHF-033/TEAM-ALL-011 Arabic: translated, the week runs '
       'from Saturday (right to left)', (tester) async {
-    final h = await pumpShifts(tester, locale: 'ar', edit: karimRoster);
+    final h = await pumpShifts(
+      tester,
+      path: usualPath,
+      locale: 'ar',
+      edit: karimRoster,
+    );
     final table = find.byKey(const ValueKey('roster-table'));
     double x(String key) => tester
         .getTopRight(
@@ -359,7 +366,12 @@ void main() {
 
   testWidgets('TEAM-SHF-033 phone: the grid scrolls sideways under a name '
       'column that stays put', (tester) async {
-    await pumpShifts(tester, size: DashSize.phone, edit: karimRoster);
+    await pumpShifts(
+      tester,
+      path: usualPath,
+      size: DashSize.phone,
+      edit: karimRoster,
+    );
     final name = find.descendant(
       of: find.byKey(const ValueKey('roster-table')),
       matching: find.text('Karim Adel'),

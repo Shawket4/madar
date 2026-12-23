@@ -85,9 +85,9 @@ void main() {
     String? toOf(String key) => tester.widget<DashButton>(byKey(key)).to;
 
     final h = await pumpSetup(tester);
-    expect(toOf('setup-open-rules'), '/staff/rules');
+    expect(toOf('setup-open-rules'), '/settings/attendance');
     expect(toOf('setup-go-schedule'), '/staff/schedule');
-    expect(toOf('setup-go-team'), '/staff/team');
+    expect(toOf('setup-go-team'), '/staff/attendance?tab=now');
 
     // The page's own prefetch runs on hover: the rules' branch list.
     const rulesT = '/staff/attendance/settings/branches';
@@ -103,6 +103,6 @@ void main() {
     );
 
     await h.tapKey(const ValueKey('setup-step-shifts'));
-    expect(toOf('setup-open-shifts'), '/staff/shifts');
+    expect(toOf('setup-open-shifts'), '/staff/schedule?tab=shifts');
   });
 }

@@ -298,6 +298,7 @@ class _AttendanceAddDialogState extends ConsumerState<AttendanceAddDialog> {
             ),
             _TimesFields(
               tz: tz,
+              day: _date,
               checkIn: _in,
               checkOut: _out,
               outError: problems['out'],
@@ -452,6 +453,7 @@ class _AttendanceCorrectDialogState
           children: [
             _TimesFields(
               tz: tz,
+              day: record.businessDate,
               checkIn: _in,
               checkOut: _out,
               outError: problems['out'],
@@ -493,6 +495,7 @@ class _TimesFields extends ConsumerWidget {
     required this.checkOut,
     required this.onIn,
     required this.onOut,
+    required this.day,
     this.outError,
   });
 
@@ -502,6 +505,9 @@ class _TimesFields extends ConsumerWidget {
   final ValueChanged<String> onIn;
   final ValueChanged<String> onOut;
   final String? outError;
+
+  /// The record's day: what a time typed with no day of its own is on.
+  final String day;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -518,6 +524,7 @@ class _TimesFields extends ConsumerWidget {
             value: checkIn,
             invalid: invalid,
             onChanged: onIn,
+            dayFor: (_) => day,
           ),
         ),
         DashFormField<String>(
@@ -528,6 +535,7 @@ class _TimesFields extends ConsumerWidget {
             value: checkOut,
             invalid: invalid,
             onChanged: onOut,
+            dayFor: (time) => checkOutDay(checkIn, day, time),
           ),
         ),
         Text(
@@ -548,6 +556,7 @@ class AttendanceDateTimeField extends ConsumerStatefulWidget {
     required this.label,
     required this.value,
     required this.onChanged,
+    required this.dayFor,
     this.invalid = false,
     super.key,
   });
@@ -555,6 +564,9 @@ class AttendanceDateTimeField extends ConsumerStatefulWidget {
   final String label;
   final String value;
   final ValueChanged<String> onChanged;
+
+  /// The day a time typed before any day was picked is on.
+  final String Function(String time) dayFor;
   final bool invalid;
 
   @override
@@ -599,7 +611,12 @@ class _AttendanceDateTimeFieldState
             semanticLabel: '${widget.label} · ${t('dawamOps.timeOfDay')}',
             placeholder: t('inputs.timePlaceholder'),
             invalid: widget.invalid,
-            onChanged: (time) => set((date: shown.date, time: time)),
+            onChanged: (time) => set((
+              date: shown.date.isEmpty && time.isNotEmpty
+                  ? widget.dayFor(time)
+                  : shown.date,
+              time: time,
+            )),
           ),
         ),
       ],

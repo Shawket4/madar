@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const String shiftsPath = '/staff/schedule?tab=shifts';
+const String usualPath = '/staff/schedule?tab=usual';
 const String shiftsT = '/staff/work-shifts';
 const String shiftT = '/staff/work-shifts/{id}';
 const String rosterT = '/staff/schedules';
@@ -175,6 +176,20 @@ Finder shiftRow(String id) => find.byKey(ValueKey('shift-$id'));
 Finder inRow(String id, Finder f) =>
     find.descendant(of: shiftRow(id), matching: f);
 
+/// Whether the ⋮ of block [id] offers [label].
+bool offers(WidgetTester tester, String id, String label) => tester
+    .widget<DashRowMenu>(inRow(id, find.byType(DashRowMenu)))
+    .acts
+    .any((a) => a.label == label);
+
+/// A row opens its block to edit.
+Future<void> editShift(DashHarness h, String id) => h.tap(shiftRow(id));
+
+Future<void> deleteShift(DashHarness h, String id) async {
+  await h.tap(inRow(id, find.byType(DashIconButton)));
+  await h.tap(find.text(h.t('staff.deleteShift')).last);
+}
+
 /// The grid cell of [employeeKey] on [dow] (null = the every-day column).
 Finder cell(String employeeKey, int? dow) =>
     find.byKey(ValueKey('roster-${emp(employeeKey)}-${dow ?? 'all'}'));
@@ -250,7 +265,11 @@ Finder textNamed(String label) => find.descendant(
   matching: find.byType(EditableText),
 );
 
-Finder save() => inSurface(find.byKey(const ValueKey('shift-save')));
+Finder save() => inSurface(
+  find.byWidgetPredicate(
+    (w) => w is DashButton && (w.label == 'Save' || w.label == 'حفظ'),
+  ),
+);
 
 /// What a person reads for the server's refusal [r]: the app's words for it
 /// (`h.refusalWords`), without the kind the server writes before its

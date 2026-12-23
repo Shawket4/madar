@@ -2,8 +2,9 @@
 // of the page itself (header, branch, week bar, grid, open shifts,
 // suggestions, holidays, gating) plus the area rows that land on it
 // (TEAM-ALL-011, 016, 017, 018, 022), on the real shell and the seeded mock.
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:dashboard_api/mock.dart';
-import 'package:dashboard_core/dashboard_core.dart' show lri;
+import 'package:dashboard_core/dashboard_core.dart' show lri, scopeProvider;
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_team/src/schedule/coverage_card.dart';
@@ -48,11 +49,14 @@ void main() {
     expect(calls(h, suggestionsT), isEmpty);
   });
 
-  testWidgets('TEAM-SCH-002 header: title, subtitle, Refresh and the coverage '
-      'toggle; no branch select with a branch scoped', (tester) async {
+  testWidgets('TEAM-SCH-002 header: title, words, the three tabs; Refresh and '
+      'the coverage needs in the ⋮', (tester) async {
     final h = await pumpSchedule(tester);
     expect(pageText('Schedule'), findsWidgets);
     expect(pageText(h.t('dawam.scheduleSubtitle')), findsOneWidget);
+    for (final tab in ['This week', 'Usual week', 'Shifts']) {
+      expect(pageText(tab), findsWidgets, reason: tab);
+    }
     await openMenu(h, pageMenu);
     expect(find.text(h.t('common.refresh')), findsOneWidget);
     expect(find.text('Coverage needs'), findsOneWidget);
@@ -71,7 +75,7 @@ void main() {
     expect(pageText(h.t('dawam.rulesFirstTitle')), findsOneWidget);
     expect(pageText(h.t('dawam.rulesFirstHint')), findsOneWidget);
     await h.tap(button(h.t('dawam.rulesFirstAction')));
-    expect(h.location.path, '/staff/rules');
+    expect(h.location.path, '/settings/attendance');
   });
 
   testWidgets('TEAM-ALL-016 fewer than 3 steps done: "Finish set-up" goes to '
@@ -115,18 +119,13 @@ void main() {
 
   // ── branch ───────────────────────────────────────────────────────────
 
-  testWidgets('TEAM-SCH-004 TEAM-ALL-018 All branches: the page\'s own select '
-      'defaults to the first branch and picks another', (tester) async {
+  testWidgets('TEAM-SCH-004 TEAM-ALL-018 All branches: it asks which one and '
+      'picking sets the top bar\'s branch', (tester) async {
     final h = await pumpSchedule(tester, allBranches: true);
-    final select = find.byKey(const Key('schedule-branch'));
-    expect(select, findsOneWidget);
-    final first = calls(h, rosterT).first.query['branch_id']!.single;
-    expect(
-      calls(h, rosterT).every((c) => c.query['branch_id']!.single == first),
-      isTrue,
-    );
-    await h.tap(select);
-    await h.tap(find.text('Maadi').hitTestable().last);
+    expect(pageText(h.t('dawam.pickBranchTitle')), findsOneWidget);
+    expect(calls(h, rosterT), isEmpty);
+    await h.tap(button('Maadi'));
+    expect(h.container.read(scopeProvider).branchId, SeedIds.maadi);
     expect(
       weekCalls(
         h,
@@ -180,7 +179,7 @@ void main() {
       'the distance word, arrows ask for that week', (tester) async {
     final h = await pumpSchedule(tester);
     expect(pageText('03 Oct 2026 – 09 Oct 2026'), findsOneWidget);
-    expect(pageText('This week'), findsOneWidget);
+    expect(pageText('This week'), findsNWidgets(2), reason: 'and the tab');
     expect(weekCalls(h, week), hasLength(1));
 
     await h.tap(pressable('Next week'));
@@ -204,7 +203,7 @@ void main() {
     expect(button('Back to this week'), findsNothing);
     await h.tap(pressable('Next week'));
     await h.tap(button('Back to this week'));
-    expect(pageText('This week'), findsOneWidget);
+    expect(pageText('This week'), findsNWidgets(2), reason: 'and the tab');
     expect(button('Back to this week'), findsNothing);
   });
 
@@ -276,14 +275,14 @@ void main() {
     expect(calls(h, publishT, 'POST'), isEmpty);
   });
 
-  testWidgets('TEAM-SCH-073 while the week loads: Draft, and Publish shown '
-      'but disabled', (tester) async {
+  testWidgets('TEAM-SCH-073 while the week loads: Draft, and Publish not '
+      'offered', (tester) async {
     final h = await pumpSchedule(tester);
     final gate = h.server.hold('GET', rosterT);
     await h.tap(pressable('Next week'));
     expect(pageText('Draft'), findsOneWidget);
     expect(pageText(h.t('dawamOps.draftHint')), findsOneWidget);
-    expect(enabled(tester, button('Publish this week')), isFalse);
+    expect(button('Publish this week'), findsNothing);
     expect(find.byKey(const Key('schedule-skeleton')), findsOneWidget);
     gate.release();
     await h.settle();
@@ -301,13 +300,16 @@ void main() {
 
   // ── notes above the grid ─────────────────────────────────────────────
 
-  testWidgets('TEAM-SCH-011 the pattern note, its link to Work shifts with the '
-      'edit right', (tester) async {
-    final h = await pumpSchedule(tester);
-    expect(pageHas(h.t('dawamOps.patternNote')), findsOneWidget);
-    await h.tap(pressable(h.t('dawamOps.editPattern')));
-    expect(h.location.path, '/staff/shifts');
-  });
+  testWidgets(
+    'TEAM-SCH-011 the pattern note, its link to the usual week with the '
+    'edit right',
+    (tester) async {
+      final h = await pumpSchedule(tester);
+      expect(pageHas(h.t('dawamOps.patternNote')), findsOneWidget);
+      await h.tap(pressable(h.t('dawamOps.editUsual')));
+      expect(h.location.queryParameters['tab'], 'usual');
+    },
+  );
 
   testWidgets('TEAM-SCH-012 staff but no work shifts: the banner opens Work '
       'shifts', (tester) async {
@@ -317,8 +319,8 @@ void main() {
           db['work_shifts'].removeWhere((w) => w['org_id'] == SeedIds.sabahOrg),
     );
     expect(pageHas(h.t('dawamOps.noBlocksTitle')), findsOneWidget);
-    await h.tap(button('Open Work shifts'));
-    expect(h.location.path, '/staff/shifts');
+    await h.tap(button('Open Shifts'));
+    expect(h.location.queryParameters['tab'], 'shifts');
   });
 
   testWidgets('TEAM-SCH-013 the labour note: unconfirmed limits, or a plain '
@@ -371,7 +373,7 @@ void main() {
     expect(calls(h2, suggestionsT), hasLength(sg));
   });
 
-  testWidgets('TEAM-SCH-015 no active staff: the empty state opens Employees', (
+  testWidgets('TEAM-SCH-015 no active staff: the empty state opens People', (
     tester,
   ) async {
     final h = await pumpSchedule(
@@ -387,8 +389,7 @@ void main() {
     expect(pageText(h.t('staff.noEmployeesYet')), findsOneWidget);
     expect(pageText(h.t('dawamOps.noStaffHint')), findsOneWidget);
     expect(pageHas(h.t('dawamOps.patternNote')), findsNothing);
-    await h.tap(button('Open Employees'));
-    expect(h.location.path, '/staff/employees');
+    expect(tester.widget<DashButton>(button('Open People')).to, '/people');
   });
 
   // ── the grid ─────────────────────────────────────────────────────────
@@ -881,8 +882,11 @@ void main() {
     expect(inGrid(pressableStarting('Take back the open')), findsNothing);
     expect(find.byKey(const Key('schedule-suggestions')), findsNothing);
     expect(calls(h, suggestionsT), isEmpty);
-    expect(button('Coverage needs'), findsNothing);
-    expect(pressable(h.t('dawamOps.editPattern')), findsNothing);
+    await openMenu(h, pageMenu);
+    expect(find.text('Coverage needs'), findsNothing);
+    await h.tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await h.settle();
+    expect(pressable(h.t('dawamOps.editUsual')), findsNothing);
     expect(inHolidays(find.text('Not decided yet')), findsOneWidget);
     expect(find.byType(FairnessCard), findsNothing);
     expect(calls(h, fairnessT), isEmpty);
@@ -971,7 +975,7 @@ void main() {
   testWidgets('TEAM-ALL-009 back in the app after 30 s refetches the week; '
       'sooner does nothing; the coverage editor never', (tester) async {
     final h = await pumpSchedule(tester);
-    await h.tap(button('Coverage needs'));
+    await pageAct(h, 'Coverage needs');
     Future<void> resume() async {
       for (final s in [
         AppLifecycleState.inactive,
@@ -1002,25 +1006,22 @@ void main() {
     final h = await pumpSchedule(tester);
     await h.tap(pressable('Next week'));
     expect(pageText('Next week'), findsWidgets);
-    await h.go('/staff/employees');
+    expect(h.location.queryParameters, {'week': wd(7)});
+    await h.go('/staff/payroll');
     await h.go(schedulePath);
     expect(pageText('Next week'), findsWidgets);
-    expect(h.location.queryParameters, isEmpty);
   });
 
-  testWidgets('TEAM-SCH-055 the coverage toggle shows the card, pressed', (
-    tester,
-  ) async {
-    final h = await pumpSchedule(tester);
-    expect(find.byType(CoverageCard), findsNothing);
-    await h.tap(button('Coverage needs'));
-    expect(find.byType(CoverageCard), findsOneWidget);
-    expect(calls(h, coverageT).single.query['branch_id'], [SeedIds.zamalek]);
-    expect(
-      tester.widget<DashButton>(button('Coverage needs')).variant,
-      DashButtonVariant.secondary,
-    );
-    await h.tap(button('Coverage needs'));
-    expect(find.byType(CoverageCard), findsNothing);
-  });
+  testWidgets(
+    'TEAM-SCH-055 Coverage needs, in the ⋮, shows and hides the card',
+    (tester) async {
+      final h = await pumpSchedule(tester);
+      expect(find.byType(CoverageCard), findsNothing);
+      await pageAct(h, 'Coverage needs');
+      expect(find.byType(CoverageCard), findsOneWidget);
+      expect(calls(h, coverageT).single.query['branch_id'], [SeedIds.zamalek]);
+      await pageAct(h, 'Coverage needs');
+      expect(find.byType(CoverageCard), findsNothing);
+    },
+  );
 }

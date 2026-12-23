@@ -1,5 +1,7 @@
 // Shared set-up for the Rules unit's tests: the real app shell with the team
 // area on a seeded mock server, edited per test before pumping.
+import 'package:dashboard_team/src/rules/rules_cards.dart';
+import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_team/dashboard_team.dart';
@@ -99,6 +101,27 @@ Future<void> pickIn(DashHarness h, Key select, String option) async {
   await h.tap(find.byKey(select));
   await h.tap(find.text(option).hitTestable().last);
 }
+
+/// Opens [branch]'s own rules from the business's: its row under "Branches
+/// that differ", else "Add a branch".
+Future<void> openBranch(DashHarness h, String branch) async {
+  final back = find.byKey(RulesKeys.back);
+  if (back.evaluate().isNotEmpty) await tapKey(h, RulesKeys.back);
+  final row = inPage(find.widgetWithText(DashListRow, branch));
+  if (row.evaluate().isEmpty) {
+    await pickIn(h, RulesKeys.addBranch, branch);
+    return;
+  }
+  await h.tester.ensureVisible(row);
+  await h.settle();
+  await h.tap(row);
+}
+
+/// The save bar's buttons.
+Finder saveButton(DashHarness h) =>
+    inPage(find.widgetWithText(DashButton, h.t('common.save')));
+Finder discardButton(DashHarness h) =>
+    inPage(find.widgetWithText(DashButton, h.t('kit.discard')));
 
 /// Every PUT the page sent, as JSON.
 List<Map<String, Object?>> puts(DashHarness h) => [

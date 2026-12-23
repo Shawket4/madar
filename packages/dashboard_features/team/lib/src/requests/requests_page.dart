@@ -52,6 +52,22 @@ class RequestsPage extends ConsumerWidget {
     final row = DashTabs(
       value: tab ?? '',
       onChange: (v) => context.setPageQuery({'tab': v}),
+      onIntent: (v) {
+        final scope = ref.read(currentScopeProvider);
+        final at = context.pageQuery;
+        ref.warm(
+          v == 'history'
+              ? requestsListProvider(
+                  historyQueryOf(
+                    scope,
+                    ref.read(formatProvider),
+                    status: historyStatus(at['status']),
+                    kind: historyKind(at['kind']),
+                  ),
+                )
+              : waitingRequestsProvider(scope.branchId),
+        );
+      },
       items: [
         DashTab(
           value: 'waiting',
