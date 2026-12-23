@@ -396,10 +396,7 @@ void main() {
     );
     final lists = h.server.callsTo(catalogRoute, method: 'GET').length;
     await h.tap(formSave);
-    expect(
-      inDialog(textHas('Par levels cannot be negative')),
-      findsOneWidget,
-    );
+    expect(inDialog(textHas('Par levels cannot be negative')), findsOneWidget);
     expect(dialog, findsOneWidget);
     // The ingredient exists now: the list shows it.
     expect(h.server.callsTo(catalogRoute, method: 'GET').length, lists + 1);

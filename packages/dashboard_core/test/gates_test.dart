@@ -25,14 +25,15 @@ void main() {
             tester,
             rig,
             Builder(
-              builder: (context) => Restricted(title: context.t('nav.devices')),
+              builder: (context) =>
+                  Restricted(title: context.t('nav.branches')),
             ),
             lang: lang,
             dark: dark,
             size: size,
           );
           final words = lang == 'en' ? _en : _ar;
-          expect(find.text(words('nav.devices')), findsOneWidget);
+          expect(find.text(words('nav.branches')), findsOneWidget);
           expect(find.text(words('common.restrictedTitle')), findsOneWidget);
           expect(find.text(words('common.restrictedBody')), findsOneWidget);
           await shot(

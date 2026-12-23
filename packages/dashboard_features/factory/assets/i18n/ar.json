@@ -1,3 +1,12 @@
 {
+  "factory.labels.madeOn": "تاريخ الإنتاج",
+  "factory.labels.print": "طباعة الملصقات",
+  "factory.labels.title": "ملصقات الدفعة",
+  "factory.labels.useBy": "صالح حتى",
+  "factory.order.shortfallOf": "نقص الأمر {{ref}}",
+  "factory.products.itemCategory": "الفئة",
+  "factory.products.itemName": "الاسم",
+  "factory.products.itemUnit": "الوحدة",
+  "factory.products.saved": "حُفظت قائمة المواد",
   "units.days": "أيام"
 }

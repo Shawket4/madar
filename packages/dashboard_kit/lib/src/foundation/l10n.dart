@@ -54,7 +54,6 @@ class DashKitStrings {
   String get columns => _('common.columns');
   String get actions => _('common.actions');
   String get details => _('common.details');
-  String get loadMore => _('common.loadMore');
   String get previous => _('common.previous');
   String get next => _('common.next');
   String page(Object current, Object total) =>
@@ -94,7 +93,6 @@ class DashKitStrings {
   String get searchPlaceholder => _('common.searchPlaceholder');
   String get select => _('common.select');
   String get filters => _('common.filters');
-  String get export => _('common.export');
 
   /// The Export button's own words (`common.exportMenu`): the format is
   /// chosen in its panel. Also the page's file, when it offers several.
@@ -117,12 +115,9 @@ class DashKitStrings {
   String get from => _('common.from');
   String get to => _('common.to');
   String get loading => _('common.loading');
-  String get none => _('common.none');
   String get all => _('common.all');
   String get on => _('common.on');
   String get off => _('common.off');
-  String get selectAllRows => _('common.selectAll');
-  String get deselectAll => _('common.deselectAll');
   String get selectTimezone => _('common.selectTimezone');
   String get searchTimezone => _('common.searchTimezone');
   String get listSeparator => _('common.listSeparator');
@@ -217,9 +212,6 @@ class DashKitStrings {
   String get pickBranchSets => _('kit.pickBranch.sets');
   String get pickBranchNone => _('kit.pickBranch.none');
   String get pickBranchLoadError => _('kit.pickBranch.loadError');
-
-  // ── menu.* ───────────────────────────────────────────────────────────
-  String get costMissingFix => _('menu.costMissingFix');
 }
 
 /// madar-time's `DEFAULT_ZONE_NAME`: the zone a business is in when nothing

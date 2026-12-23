@@ -86,13 +86,13 @@ void main() {
     expect(boardText('Attendance'), findsOneWidget);
     expect(boardText(h.t('staff.nowSubtitle')), findsOneWidget);
     expect(boardText('Records'), findsOneWidget);
-    for (final k in [
-      'dawam.addPayLineHere',
-      'dawam.logExpense',
-      'dawam.importTitle',
-      'dawam.addEmployee',
+    for (final words in [
+      'Add a bonus or deduction',
+      h.t('dawam.logExpense'),
+      h.t('dawam.importTitle'),
+      h.t('dawam.addEmployee'),
     ]) {
-      expect(boardButton(h.t(k)), findsNothing, reason: k);
+      expect(boardButton(words), findsNothing, reason: words);
     }
   });
 

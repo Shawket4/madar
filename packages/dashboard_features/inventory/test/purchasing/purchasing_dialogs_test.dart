@@ -599,7 +599,7 @@ void main() {
       final h = await openNewPo(tester, size: DashSize.phone);
       expectPhoneDialog(
         tester,
-        primary: h.t('inventory.purchasing.order'),
+        primary: h.t('inventory.purchasing.placeOrder'),
         secondary: h.t('common.cancel'),
       );
       final unit = tester.getTopLeft(byKey('po-line-unit-0')).dy;
@@ -858,10 +858,7 @@ void main() {
         s.db[InvTables.purchaseOrders].find(_po1042)!['status'],
         'partially_received',
       );
-      expect(
-        button(tester, 'po-page-receive').label,
-        'Receive remaining',
-      );
+      expect(button(tester, 'po-page-receive').label, 'Receive remaining');
     });
 
     testWidgets('INV-PUR-046 a blank total is sent as null (pro rata)', (

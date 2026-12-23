@@ -262,7 +262,6 @@ void main() {
         findsOneWidget,
       );
     });
-
   });
 
   group('choosing from the library', () {

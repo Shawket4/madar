@@ -58,7 +58,7 @@ Future<DashHarness> _items(
     dark: dark,
     reducedMotion: reducedMotion,
   );
-  await openTab(h, h.t('reports.operations.tabs.items'));
+  await openTab(h, h.t('reports.tabs.items'));
   return h;
 }
 

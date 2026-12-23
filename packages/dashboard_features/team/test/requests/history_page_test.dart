@@ -169,7 +169,7 @@ void main() {
       ),
       findsNWidgets(12),
     );
-    expect(pageText(h.t('dawamOps.noPendingTitle')), findsNothing);
+    expect(pageText('Nothing is waiting for a decision'), findsNothing);
     gate.release();
     await h.settle();
     expect(inPage(find.byType(RequestsSkeleton)), findsNothing);

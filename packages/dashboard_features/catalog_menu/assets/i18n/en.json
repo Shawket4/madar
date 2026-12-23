@@ -1,6 +1,18 @@
 {
+  "choices.prices.addOverride": "Add a price",
+  "choices.prices.anyChannel": "Every channel",
+  "choices.prices.available": "Available",
+  "choices.prices.branch": "Branch",
+  "choices.prices.channel": "Channel",
+  "choices.prices.overrides": "Different price at a branch or on a delivery channel ({{count}} set)",
+  "choices.prices.removeOverride": "Remove",
+  "choices.stock.paidPlan": "Stock tracking is on the paid plan.",
+  "choices.usedOn.branches": "Branches",
+  "inventory.settings.categoriesFailed": "Couldn't load ingredient categories",
+  "menu.studio.unsaved": "Unsaved",
   "menuImport.cardAdd": "Bring your whole menu over from Foodics: categories, items, sizes and choices.",
   "menuImport.cardReplace": "Replace this menu with the one you have in Foodics, in one go.",
   "menuImport.cardTitle": "Already on Foodics?",
-  "menuImport.chooseFiles": "Choose files"
+  "menuImport.chooseFiles": "Choose files",
+  "nav.setup": "Setup"
 }

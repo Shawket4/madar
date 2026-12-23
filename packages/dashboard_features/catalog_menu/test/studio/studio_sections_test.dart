@@ -141,7 +141,7 @@ void main() {
       expect(studioLabel(h.t('uploader.choose')), findsOneWidget);
       expect(saveBar, findsOneWidget);
       expect(h.server.callsTo(itemT, method: 'PATCH'), isEmpty);
-      await h.tap(inSaveBar(h.t('menu.studio.discard')));
+      await h.tap(inSaveBar(h.t('kit.discard')));
       expect(
         inSection(
           h.t('menu.studio.basics.title'),

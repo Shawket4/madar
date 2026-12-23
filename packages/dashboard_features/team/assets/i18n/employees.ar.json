@@ -2,5 +2,7 @@
   "teamEmployees": {
     "chooseFile": "اختر ملفًا",
     "noFileChosen": "لم يتم اختيار ملف"
-  }
+  },
+  "dawam.branchesLoadError": "تعذّر تحميل الفروع",
+  "dawam.noBranchYet": "أضف فرعًا أولًا: يُعدّ الجدول لكل فرع."
 }

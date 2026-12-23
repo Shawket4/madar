@@ -45,7 +45,9 @@ void main() {
     final h = await pumpItems(tester);
     await filterAndOpenMango(h);
     await h.tap(
-      find.bySemanticsLabel(h.t('kit.backTo', args: {'page': h.t('nav.items')})),
+      find.bySemanticsLabel(
+        h.t('kit.backTo', args: {'page': h.t('nav.items')}),
+      ),
     );
     expectStillFiltered(h);
     expect(inPage(find.text('Mango Juice')), findsOneWidget);
@@ -93,7 +95,9 @@ void main() {
     await studio.tapSave(h);
     await h.expectToast(h.t('common.savedChanges'));
     await h.tap(
-      find.bySemanticsLabel(h.t('kit.backTo', args: {'page': h.t('nav.items')})),
+      find.bySemanticsLabel(
+        h.t('kit.backTo', args: {'page': h.t('nav.items')}),
+      ),
     );
     expectStillFiltered(h);
     expect(inPage(find.text('Mango Smoothie')), findsOneWidget);
@@ -105,7 +109,9 @@ void main() {
     final h = await pumpItems(tester, locale: 'ar');
     await filterAndOpenMango(h);
     await h.tap(
-      find.bySemanticsLabel(h.t('kit.backTo', args: {'page': h.t('nav.items')})),
+      find.bySemanticsLabel(
+        h.t('kit.backTo', args: {'page': h.t('nav.items')}),
+      ),
     );
     expectStillFiltered(h, label: 'عصائر طازجة');
   });

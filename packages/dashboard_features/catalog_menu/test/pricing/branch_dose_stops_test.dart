@@ -124,7 +124,9 @@ void main() {
     );
   });
 
-  testWidgets('DOSE-BR-004 without menu.items.edit: not theirs to open', (tester) async {
+  testWidgets('DOSE-BR-004 without menu.items.edit: not theirs to open', (
+    tester,
+  ) async {
     await pumpPricing(
       tester,
       persona: Persona.manager,

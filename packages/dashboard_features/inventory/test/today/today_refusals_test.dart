@@ -75,9 +75,7 @@ void main() {
   });
 
   testWidgets('manager of one branch: Today opens at it, never the org '
-      'roll-ups', (
-    tester,
-  ) async {
+      'roll-ups', (tester) async {
     final h = await pumpToday(tester, persona: Persona.manager);
     expect(find.byType(TodayPage), findsOneWidget);
     expect(h.server.callsTo(orgLow), isEmpty);

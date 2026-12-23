@@ -1,1 +1,8 @@
-{}
+{
+  "loyalty.member": "عضو",
+  "loyalty.ofTarget": "من {{n}} {{unit}}",
+  "loyalty.openRewards": "فتح مكافآت من مدار",
+  "loyalty.ordersToGo": "بقي {{n}} طلبات حتى مكافأتك التالية.",
+  "loyalty.unit.orders": "طلب",
+  "rewards.members.subtitleApp": "كل من لديه البطاقة. افتح عضوًا لترى بطاقته."
+}

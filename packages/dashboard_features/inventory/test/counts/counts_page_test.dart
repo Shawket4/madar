@@ -338,9 +338,7 @@ void main() {
     });
 
     testWidgets('INV-CNT-058 the history columns; too few for a Columns '
-        'menu', (
-      tester,
-    ) async {
+        'menu', (tester) async {
       await pumpCounts(tester);
       for (final c in [
         'STARTED',

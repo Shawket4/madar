@@ -43,7 +43,8 @@ Future<DashHarness> _open(
 }
 
 /// The row of the seeded category [key].
-Finder _row(String key) => find.byKey(ValueKey('category-row-${category(key)}'));
+Finder _row(String key) =>
+    find.byKey(ValueKey('category-row-${category(key)}'));
 
 Finder _inRow(String key, Finder f) =>
     find.descendant(of: _row(key), matching: f);
@@ -57,9 +58,7 @@ void main() {
     expect(lastCall(h, 'GET', _categories).query, {
       'org_id': [sabahOrg],
     });
-    final tops = [
-      for (final k in _seedOrder) tester.getTopLeft(_row(k)).dy,
-    ];
+    final tops = [for (final k in _seedOrder) tester.getTopLeft(_row(k)).dy];
     expect(tops, orderedEquals([...tops]..sort()));
     expect(inPage(find.text(h.t('menu.categoriesSubtitle'))), findsOneWidget);
     // The combined ones are a section of this tab.
@@ -71,10 +70,7 @@ void main() {
     final gate = s.server.hold('GET', _categories);
     final h = await _open(tester, seeded: s);
     expect(
-      find.descendant(
-        of: page,
-        matching: find.byType(DashSkeleton),
-      ),
+      find.descendant(of: page, matching: find.byType(DashSkeleton)),
       findsWidgets,
     );
     expect(_list, findsNothing);
@@ -138,7 +134,9 @@ void main() {
     expect(_inRow('bakery', find.byType(DashMenu)), findsNothing);
     expect(_inRow('bakery', find.bySemanticsLabel('Move down')), findsNothing);
     expect(
-      tester.widget<DashSwitch>(_inRow('bakery', find.byType(DashSwitch))).enabled,
+      tester
+          .widget<DashSwitch>(_inRow('bakery', find.byType(DashSwitch)))
+          .enabled,
       isFalse,
     );
   });
@@ -210,19 +208,13 @@ void main() {
     expect(
       tester
           .getTopLeft(
-            find.descendant(
-              of: _list,
-              matching: find.text('Iced Coffee'),
-            ),
+            find.descendant(of: _list, matching: find.text('Iced Coffee')),
           )
           .dy,
       lessThan(
         tester
             .getTopLeft(
-              find.descendant(
-                of: _list,
-                matching: find.text('Hot Coffee'),
-              ),
+              find.descendant(of: _list, matching: find.text('Hot Coffee')),
             )
             .dy,
       ),
@@ -232,9 +224,7 @@ void main() {
   testWidgets('MENU-ITEMS-067 by drag, with the handle', (tester) async {
     final h = await _open(tester);
     final handle = labelIn(_list, 'Drag Hot Coffee to reorder');
-    final rowHeight = tester
-        .getSize(_row('iced'))
-        .height;
+    final rowHeight = tester.getSize(_row('iced')).height;
     final g = await tester.startGesture(tester.getCenter(handle));
     await tester.pump(const Duration(milliseconds: 50));
     await g.moveBy(Offset(0, rowHeight * 1.6));
@@ -270,19 +260,13 @@ void main() {
     expect(
       tester
           .getTopLeft(
-            find.descendant(
-              of: _list,
-              matching: find.text('Hot Coffee'),
-            ),
+            find.descendant(of: _list, matching: find.text('Hot Coffee')),
           )
           .dy,
       lessThan(
         tester
             .getTopLeft(
-              find.descendant(
-                of: _list,
-                matching: find.text('Iced Coffee'),
-              ),
+              find.descendant(of: _list, matching: find.text('Iced Coffee')),
             )
             .dy,
       ),

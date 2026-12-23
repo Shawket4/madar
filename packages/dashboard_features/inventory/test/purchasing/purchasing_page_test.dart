@@ -710,10 +710,7 @@ void main() {
         'phone; no match shows "No results found"', (tester) async {
       final h = await pumpPurchasing(tester);
       await openTab(h, 'Suppliers');
-      expect(
-        inPage(find.byType(DashSearchInput)),
-        findsOneWidget,
-      );
+      expect(inPage(find.byType(DashSearchInput)), findsOneWidget);
       Future<void> search(String q) =>
           h.enterText(inPage(find.byType(DashSearchInput)), q);
       List<String> names() => [
@@ -1130,20 +1127,10 @@ void main() {
         'Expected',
         'Created',
       ]) {
-        expect(
-          inOrders(find.text(label)),
-          findsWidgets,
-          reason: label,
-        );
+        expect(inOrders(find.text(label)), findsWidgets, reason: label);
       }
-      expect(
-        inOrders(find.text('Receive remaining')),
-        findsOneWidget,
-      );
-      expect(
-        inOrders(byKey('po-menu-$_po1041')),
-        findsOneWidget,
-      );
+      expect(inOrders(find.text('Receive remaining')), findsOneWidget);
+      expect(inOrders(byKey('po-menu-$_po1041')), findsOneWidget);
       expect(find.text('actions'), findsNothing);
       await h.tap(inOrders(find.text('PO-1041')));
       expect(orderPage, findsOneWidget);
@@ -1285,7 +1272,9 @@ void main() {
       expect(h.server.callsTo(PurT.orders), isEmpty);
     });
 
-    testWidgets('INV-ALL-015 a realtime resync re-reads what is on screen', (tester) async {
+    testWidgets('INV-ALL-015 a realtime resync re-reads what is on screen', (
+      tester,
+    ) async {
       final h = await pumpPurchasing(
         tester,
         path: purchasingAt(SeedIds.zamalek),

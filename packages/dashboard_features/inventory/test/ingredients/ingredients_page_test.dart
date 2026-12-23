@@ -294,9 +294,7 @@ void main() {
   });
 
   testWidgets('INV-ING-007 / INV-ALL-021 / INV-ALL-025 search: name, '
-      'category and supplier; never a figure', (
-    tester,
-  ) async {
+      'category and supplier; never a figure', (tester) async {
     final s = ingredientsServer();
     final h = await pumpIngredients(tester, server: s.server, db: s.db);
     expect(
@@ -669,9 +667,7 @@ void main() {
     });
 
     testWidgets('"Gathering data…" while exporting; "Export failed" '
-        'on a failure', (
-      tester,
-    ) async {
+        'on a failure', (tester) async {
       final h = await pumpIngredients(tester);
       final hold = Completer<void>();
       h.exports.hold = hold.future;

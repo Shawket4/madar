@@ -41,7 +41,7 @@ void main() {
     expect(button(h.t('modeling.packaging.new')), findsOneWidget);
     expect(find.text('Hot cup'), findsOneWidget);
     // There is no second button to remember.
-    expect(find.text(h.t('modeling.packaging.apply')), findsNothing);
+    expect(find.text('Apply rules'), findsNothing);
   });
 
   testWidgets('a base opens from its row and saves its name', (tester) async {

@@ -1,10 +1,10 @@
 // The cross-area seams (dashboard_core's areaOpenersProvider) in the
 // assembled app: a page whose package cannot depend on sell or team opens
 // the REAL sheet or dialog, and its intent warms that sheet's first read.
-// - reports/operations: a sitting's customer → their page (sell);
+// - reports/sales, Tables: a sitting's customer → their page (sell);
 // - reports/tills: a session → sell's till report, a pay-out → its Fix;
 // - reports/staff-pool: "View order" → sell's order sheet;
-// - setup/loyalty: a member row → their page, on the card.
+// - setup/rewards: a member row → their page, on the card.
 import 'dart:async';
 
 import 'package:dashboard_api/mock.dart';
@@ -41,12 +41,12 @@ Map<String, String> _at(String branchId) => {
 };
 
 void main() {
-  testWidgets('operations: a sitting\'s customer opens their page, warmed', (
+  testWidgets('sales, tables: a sitting\'s customer opens their page, warmed', (
     tester,
   ) async {
     final h = await pumpShell(
       tester,
-      path: '/reports/operations',
+      path: '/reports/sales?tab=tables',
       prefs: _at(SeedIds.heliopolis),
     );
     h.allowUnmatched = true; // the order sheet's own extra reads
@@ -141,19 +141,10 @@ void main() {
     );
   });
 
-  testWidgets('loyalty: a member row opens their page on the card, warmed', (
+  testWidgets('rewards: a member row opens their page on the card, warmed', (
     tester,
   ) async {
-    final h = await pumpShell(
-      tester,
-      path: '/settings/loyalty?branchId=${SeedIds.zamalek}',
-    );
-    await h.tap(
-      find.descendant(
-        of: find.byKey(const ValueKey('loyalty-tabs')),
-        matching: find.text(h.t('loyalty.tabMembers')),
-      ),
-    );
+    final h = await pumpShell(tester, path: '/rewards/members');
     final nada = _pressable('Nada Kamal');
     if (nada.evaluate().isEmpty) {
       await h.enterText(find.byType(DashSearchInput).last, 'Nada');

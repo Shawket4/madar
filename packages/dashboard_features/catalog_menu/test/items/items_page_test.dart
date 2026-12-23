@@ -298,9 +298,7 @@ void main() {
     final s = itemsServer();
     final h = await pumpItems(tester, seeded: s, branchId: SeedIds.zamalek);
     await h.tap(find.bySemanticsLabel('Next'));
-    await h.tap(
-      branchSwitch('spanish'),
-    );
+    await h.tap(branchSwitch('spanish'));
     expect(
       lastCall(h, 'GET', '/menu-items/{id}/studio').path,
       '/menu-items/${item('spanish')}/studio',
@@ -342,9 +340,7 @@ void main() {
         false;
     final h = await pumpItems(tester, seeded: s, branchId: SeedIds.zamalek);
     await h.tap(find.bySemanticsLabel('Next'));
-    await h.tap(
-      branchSwitch('spanish'),
-    );
+    await h.tap(branchSwitch('spanish'));
     expect(callsOf(h, 'PUT', '/menu-price-overrides').map((c) => c.body), [
       for (final l in ['Regular', 'Large'])
         {
@@ -358,9 +354,7 @@ void main() {
     ]);
     await h.flushTimers();
     // Pistachio Latte: availability only → the rows go.
-    await h.tap(
-      branchSwitch('pistachio_latte'),
-    );
+    await h.tap(branchSwitch('pistachio_latte'));
     expect(callsOf(h, 'DELETE', '/menu-price-overrides').map((c) => c.body), [
       for (final l in ['Regular', 'Large'])
         {
@@ -394,33 +388,34 @@ void main() {
     expect(h.location.path, '/offers/combos/combo-breakfast');
   });
 
-  testWidgets('MENU-ITEMS-027 duplicate: a deep copy, off the menu, and its page opens', (
-    tester,
-  ) async {
-    final s = itemsServer();
-    final h = await pumpItems(tester, seeded: s);
-    await openCardMenu(h, 'Cortado');
-    await pickMenu(h, 'Duplicate');
-    expect(
-      lastCall(h, 'POST', '/menu-items/{id}/duplicate').path,
-      '/menu-items/${item('cortado')}/duplicate',
-    );
-    final copy = s.db[MenuTables.menuItems].firstWhere(
-      (m) => m['name'] == 'Cortado (Copy)',
-    )!;
-    expect(
-      lastCall(h, 'PATCH', '/menu-items/{id}').path,
-      '/menu-items/${copy['id']}',
-    );
-    expect(lastCall(h, 'PATCH', '/menu-items/{id}').body, {
-      'is_active': false,
-    });
-    expect(copy['is_active'], isFalse);
-    await h.expectToast(
-      'Duplicated Cortado. The copy is off until you switch it on.',
-    );
-    expect(h.location.path, '/menu/items/${copy['id']}');
-  });
+  testWidgets(
+    'MENU-ITEMS-027 duplicate: a deep copy, off the menu, and its page opens',
+    (tester) async {
+      final s = itemsServer();
+      final h = await pumpItems(tester, seeded: s);
+      await openCardMenu(h, 'Cortado');
+      await pickMenu(h, 'Duplicate');
+      expect(
+        lastCall(h, 'POST', '/menu-items/{id}/duplicate').path,
+        '/menu-items/${item('cortado')}/duplicate',
+      );
+      final copy = s.db[MenuTables.menuItems].firstWhere(
+        (m) => m['name'] == 'Cortado (Copy)',
+      )!;
+      expect(
+        lastCall(h, 'PATCH', '/menu-items/{id}').path,
+        '/menu-items/${copy['id']}',
+      );
+      expect(lastCall(h, 'PATCH', '/menu-items/{id}').body, {
+        'is_active': false,
+      });
+      expect(copy['is_active'], isFalse);
+      await h.expectToast(
+        'Duplicated Cortado. The copy is off until you switch it on.',
+      );
+      expect(h.location.path, '/menu/items/${copy['id']}');
+    },
+  );
 
   testWidgets('MENU-ITEMS-027 a failed duplicate toasts the words', (
     tester,

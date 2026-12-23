@@ -275,9 +275,7 @@ void main() {
 
   group('search and paging', () {
     testWidgets('INV-WST-012 search over the ingredient, the reason as '
-        'shown and the recorder; no match says so', (
-      tester,
-    ) async {
+        'shown and the recorder; no match says so', (tester) async {
       final h = await pumpWaste(tester, branch: SeedIds.zamalek);
       final box = inPage(find.byType(DashSearchInput));
       Future<void> search(String q) async {
@@ -476,9 +474,7 @@ void main() {
   });
 
   group('layout', () {
-    testWidgets('INV-WST-029 phone: the figures, then the log', (
-      tester,
-    ) async {
+    testWidgets('INV-WST-029 phone: the figures, then the log', (tester) async {
       await pumpWaste(tester, branch: SeedIds.zamalek, size: DashSize.phone);
       expect(
         tester.getBottomLeft(reasons).dy,

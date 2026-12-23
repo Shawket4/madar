@@ -1,6 +1,18 @@
 {
+  "choices.prices.addOverride": "أضف سعرًا",
+  "choices.prices.anyChannel": "كل القنوات",
+  "choices.prices.available": "متاح",
+  "choices.prices.branch": "الفرع",
+  "choices.prices.channel": "القناة",
+  "choices.prices.overrides": "سعر مختلف في فرع أو قناة توصيل ({{count}} محدد)",
+  "choices.prices.removeOverride": "إزالة",
+  "choices.stock.paidPlan": "تتبع المخزون متاح في الباقة المدفوعة.",
+  "choices.usedOn.branches": "الفروع",
+  "inventory.settings.categoriesFailed": "تعذّر تحميل فئات المكوّنات",
+  "menu.studio.unsaved": "غير محفوظ",
   "menuImport.cardAdd": "انقل قائمتك كاملة من Foodics: الفئات والأصناف والأحجام والاختيارات.",
   "menuImport.cardReplace": "استبدل هذه القائمة بقائمتك في Foodics دفعة واحدة.",
   "menuImport.cardTitle": "هل تستخدم Foodics؟",
-  "menuImport.chooseFiles": "اختيار الملفات"
+  "menuImport.chooseFiles": "اختيار الملفات",
+  "nav.setup": "الإعداد"
 }

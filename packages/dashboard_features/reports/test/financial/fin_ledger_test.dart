@@ -63,7 +63,7 @@ void main() {
       'an organization" and nothing is asked', (tester) async {
     final h = await pumpFin(tester, persona: Persona.platform);
     expect(pageText(h.t('insights.pickOrg')), findsOneWidget);
-    expect(pageText(h.t('insights.profitability.title')), findsWidgets);
+    expect(pageText(h.t('reports.tabs.profitability')), findsWidgets);
     expect(callsTo(h, ledgerRoute), isEmpty);
   });
 
@@ -569,7 +569,7 @@ void main() {
       await h.flushTimers();
       expect(
         h.files.saved.single.filename,
-        'Madar-${h.t('insights.profitability.title').replaceAll(' ', '-')}-'
+        'Madar-${h.t('reports.tabs.profitability').replaceAll(' ', '-')}-'
         '${stamp(h)}.xlsx',
       );
     });

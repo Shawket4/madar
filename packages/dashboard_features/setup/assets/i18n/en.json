@@ -1,1 +1,8 @@
-{}
+{
+  "loyalty.member": "Member",
+  "loyalty.ofTarget": "of {{n}} {{unit}}",
+  "loyalty.openRewards": "Open Rewards by Madar",
+  "loyalty.ordersToGo": "{{n}} more orders to your next reward.",
+  "loyalty.unit.orders": "orders",
+  "rewards.members.subtitleApp": "Everyone on the card. Open one to see their card."
+}

@@ -125,7 +125,7 @@ class _RewardsMembersPageState extends ConsumerState<RewardsMembersPage>
       dates: false,
       child: DashListPage(
         title: title,
-        description: t('rewards.members.subtitle'),
+        description: t('rewards.members.subtitleApp'),
         more: rewardsActs(ref),
         search: DashSearch(
           value: _q,

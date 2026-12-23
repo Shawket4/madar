@@ -127,7 +127,7 @@ void main() {
         inPage(find.text(dashFigure(f.fmtMoney(t.rows.first.revenue)))),
         findsWidgets,
       );
-      expect(pageText(h.t('analytics.tabs.items')), findsWidgets);
+      expect(pageText(h.t('reports.tabs.items')), findsWidgets);
       await h.shot('operations/items');
     });
 

@@ -42,9 +42,7 @@ void main() {
       expect(studioText(h.t('menu.studio.basics.title')), findsOneWidget);
     });
 
-    testWidgets('MENU-STUDIO-003 error: the reason and Retry', (
-      tester,
-    ) async {
+    testWidgets('MENU-STUDIO-003 error: the reason and Retry', (tester) async {
       final s = studioServer();
       s.server.fail(
         'GET',
@@ -96,35 +94,35 @@ void main() {
       expect(studioText(h.t('menu.studio.itemTitle')), findsOneWidget);
     });
 
-    testWidgets(
-      'MENU-STUDIO-005 the menu\'s pricing opens /menu/pricing',
-      (tester) async {
-        final h = await pumpStudio(tester);
-        await pageAct(h, h.t('menu.studio.pricingLink'));
-        expect(h.location.path, '/menu/pricing');
-      },
-    );
-
-    testWidgets('MENU-STUDIO-006 Duplicate: a copy off the menu, a toast, its page', (
+    testWidgets('MENU-STUDIO-005 the menu\'s pricing opens /menu/pricing', (
       tester,
     ) async {
       final h = await pumpStudio(tester);
-      await pageAct(h, h.t('menu.grid.duplicate'));
-      // It asks first: the copy is made as last saved.
-      expect(find.text(h.t('menu.studio.duplicateDesc')), findsOneWidget);
-      expect(h.server.callsTo(dupT), isEmpty);
-      await h.tap(find.text(h.t('menu.grid.duplicate')).last);
-      final call = lastCall(h, 'POST', dupT);
-      expect(call.path, '/menu-items/$_latte/duplicate');
-      await h.expectToast(h.t('menu.studio.duplicated'));
-      final copy = h.db![MenuTables.menuItems].firstWhere(
-        (r) => r['name'] == 'Caffè Latte (Copy)',
-      )!;
-      expect(h.location.path, '/menu/items/${copy['id']}');
-      expect(studioText('Caffè Latte (Copy)'), findsWidgets);
-      // Off the menu until somebody finishes it.
-      expect(copy['is_active'], isFalse);
+      await pageAct(h, h.t('menu.studio.pricingLink'));
+      expect(h.location.path, '/menu/pricing');
     });
+
+    testWidgets(
+      'MENU-STUDIO-006 Duplicate: a copy off the menu, a toast, its page',
+      (tester) async {
+        final h = await pumpStudio(tester);
+        await pageAct(h, h.t('menu.grid.duplicate'));
+        // It asks first: the copy is made as last saved.
+        expect(find.text(h.t('menu.studio.duplicateDesc')), findsOneWidget);
+        expect(h.server.callsTo(dupT), isEmpty);
+        await h.tap(find.text(h.t('menu.grid.duplicate')).last);
+        final call = lastCall(h, 'POST', dupT);
+        expect(call.path, '/menu-items/$_latte/duplicate');
+        await h.expectToast(h.t('menu.studio.duplicated'));
+        final copy = h.db![MenuTables.menuItems].firstWhere(
+          (r) => r['name'] == 'Caffè Latte (Copy)',
+        )!;
+        expect(h.location.path, '/menu/items/${copy['id']}');
+        expect(studioText('Caffè Latte (Copy)'), findsWidgets);
+        // Off the menu until somebody finishes it.
+        expect(copy['is_active'], isFalse);
+      },
+    );
 
     testWidgets('MENU-STUDIO-006 a refused duplicate toasts the server', (
       tester,

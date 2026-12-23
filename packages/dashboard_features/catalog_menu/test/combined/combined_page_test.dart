@@ -350,10 +350,7 @@ void main() {
     );
     expect(rowOf(drinks), findsOneWidget);
     expect(find.byKey(P.addKey), findsNothing);
-    for (final label in [
-      'Drag Drinks to reorder',
-      'Move down',
-    ]) {
+    for (final label in ['Drag Drinks to reorder', 'Move down']) {
       expect(labelIn(rowOf(drinks), label), findsNothing, reason: label);
     }
     expect(inRow(drinks, find.byType(DashMenu)), findsNothing);

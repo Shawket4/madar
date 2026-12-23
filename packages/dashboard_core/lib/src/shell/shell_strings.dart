@@ -38,6 +38,21 @@ const Map<String, Map<String, String>> shellSupplement = {
         'This may already be saved. Check the list, then press Save again to save it once more.',
     // A dialog found its record in the re-read list.
     'shell.saveFoundSaved': 'It was saved.',
+    // The kit's own words the web's tables no longer have.
+    'common.clearAll': 'Clear all',
+    'grid.selectAll': 'Select all',
+    'grid.selectRow': 'Select row',
+    'grid.selectedCount': '{{count}} selected',
+    'inputs.endsBeforeStart': 'The end is before the start.',
+    'inputs.from': 'From',
+    'inputs.lastMonth': 'Last month',
+    'inputs.lastPeriod': 'Last pay period',
+    'inputs.lastWeek': 'Last week',
+    'inputs.quickRanges': 'Quick ranges',
+    'inputs.thisMonth': 'This month',
+    'inputs.thisPeriod': 'This pay period',
+    'inputs.thisWeek': 'This week',
+    'inputs.to': 'To',
   },
   'ar': {
     'shell.home': 'الرئيسية',
@@ -54,6 +69,21 @@ const Map<String, Map<String, String>> shellSupplement = {
     'errors.codes.SAVE_MAYBE_SAVED':
         'ربما حُفظ هذا بالفعل. راجع القائمة، ثم اضغط حفظ مرة أخرى لحفظه مرة ثانية.',
     'shell.saveFoundSaved': 'تم الحفظ.',
+    // The kit's own words the web's tables no longer have.
+    'common.clearAll': 'مسح الكل',
+    'grid.selectAll': 'تحديد الكل',
+    'grid.selectRow': 'تحديد الصف',
+    'grid.selectedCount': '{{count}} محدد',
+    'inputs.endsBeforeStart': 'تاريخ النهاية قبل تاريخ البداية.',
+    'inputs.from': 'من',
+    'inputs.lastMonth': 'الشهر الماضي',
+    'inputs.lastPeriod': 'فترة الرواتب السابقة',
+    'inputs.lastWeek': 'الأسبوع الماضي',
+    'inputs.quickRanges': 'فترات سريعة',
+    'inputs.thisMonth': 'هذا الشهر',
+    'inputs.thisPeriod': 'فترة الرواتب الحالية',
+    'inputs.thisWeek': 'هذا الأسبوع',
+    'inputs.to': 'إلى',
   },
 };
 

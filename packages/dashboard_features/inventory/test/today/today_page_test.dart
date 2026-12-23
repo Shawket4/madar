@@ -29,22 +29,23 @@ DashDataTable<LowStockRow> lowTable(WidgetTester tester) =>
 
 void main() {
   group('header and reads', () {
-    testWidgets('INV-TOD-001 title and subtitle; Export is the one header act', (
-      tester,
-    ) async {
-      final h = await pumpToday(tester);
-      expect(find.byType(TodayPage), findsOneWidget);
-      expect(inside<DashPageHeader>(find.text('Today')), findsOneWidget);
-      expect(
-        find.text('Your morning briefing: alerts, deliveries and counts due'),
-        findsOneWidget,
-      );
-      final act = tester.widget<DashButton>(
-        inside<DashPageHeader>(find.byType(DashButton)),
-      );
-      expect(act.label, 'Export');
-      expect(h.location.path, todayPath);
-    });
+    testWidgets(
+      'INV-TOD-001 title and subtitle; Export is the one header act',
+      (tester) async {
+        final h = await pumpToday(tester);
+        expect(find.byType(TodayPage), findsOneWidget);
+        expect(inside<DashPageHeader>(find.text('Today')), findsOneWidget);
+        expect(
+          find.text('Your morning briefing: alerts, deliveries and counts due'),
+          findsOneWidget,
+        );
+        final act = tester.widget<DashButton>(
+          inside<DashPageHeader>(find.byType(DashButton)),
+        );
+        expect(act.label, 'Export');
+        expect(h.location.path, todayPath);
+      },
+    );
 
     testWidgets('INV-TOD-002 no organization: the title and pick-an-org', (
       tester,
@@ -337,9 +338,7 @@ void main() {
     });
 
     testWidgets('INV-TOD-008 deliveries: what comes to the branch, overdue '
-        'included', (
-      tester,
-    ) async {
+        'included', (tester) async {
       await pumpToday(tester, branch: SeedIds.maadi);
       // PO-1041 is overdue; PO-1044 and PO-1042 come to Zamalek.
       final card = kpi(tester, 'Deliveries');
@@ -589,7 +588,7 @@ void main() {
           );
         }
         final table = lowTable(tester);
-                expect(table.searchPlaceholder, isNull);
+        expect(table.searchPlaceholder, isNull);
         // Server order: by branch, then name.
         expect(table.rows.map((r) => r.ingredientName), [
           'Croissant Dough',
@@ -928,9 +927,7 @@ void main() {
     });
 
     testWidgets('INV-TOD-022 Record waste is not there with all '
-        'branches', (
-      tester,
-    ) async {
+        'branches', (tester) async {
       await pumpToday(tester);
       expect(byKey('today-log-waste'), findsNothing);
     });
@@ -1386,9 +1383,7 @@ void main() {
           findsNothing,
         );
         expect(find.byType(DashCard), findsWidgets);
-        await h.tap(
-          inside<DashDataTable<LowStockRow>>(find.text('Oat Milk')),
-        );
+        await h.tap(inside<DashDataTable<LowStockRow>>(find.text('Oat Milk')));
         expect(
           h.location.path,
           '/inventory/ingredients/${InvIds.ingredient('oat')}',
@@ -1503,9 +1498,7 @@ void main() {
     });
 
     testWidgets('INV-TOD-037 failed reads read as "—" on the KPIs, never a '
-        'zero nobody checked', (
-      tester,
-    ) async {
+        'zero nobody checked', (tester) async {
       final s = todayServer();
       for (final r in [branchValuation, branchLow, orgOrders, stockRoute]) {
         s.server.fail(

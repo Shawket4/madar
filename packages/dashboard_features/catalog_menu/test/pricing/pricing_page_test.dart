@@ -161,7 +161,9 @@ void main() {
       expect(inPage(find.byType(PricingMatrix)), findsOneWidget);
     });
 
-    testWidgets('MENU-PRC-009 a search that finds nothing says so', (tester) async {
+    testWidgets('MENU-PRC-009 a search that finds nothing says so', (
+      tester,
+    ) async {
       final h = await pumpPricing(tester);
       await _search(h, 'nothing like this');
       expect(pageText(h.t('common.noResults')), findsOneWidget);
