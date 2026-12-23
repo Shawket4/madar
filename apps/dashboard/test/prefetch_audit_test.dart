@@ -189,6 +189,8 @@ Future<List<AuditRow>> _audit(
     await h.go('/settings');
     await wait();
     h.container.read(queryCacheProvider).clear();
+    // The top bar's own, always watched: fresh, or its age decides.
+    h.container.invalidate(branchesProvider);
     await wait();
     await expandAll();
     final target = rowFor(to);
@@ -208,6 +210,8 @@ Future<List<AuditRow>> _audit(
     await h.go('/settings');
     await wait();
     h.container.read(queryCacheProvider).clear();
+    // The top bar's own, always watched: fresh, or its age decides.
+    h.container.invalidate(branchesProvider);
     await wait();
     await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
     await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
@@ -239,6 +243,8 @@ Future<List<AuditRow>> _audit(
     await h.go(from);
     await wait();
     h.container.read(queryCacheProvider).clear();
+    // The top bar's own, always watched: fresh, or its age decides.
+    h.container.invalidate(branchesProvider);
     await wait();
     final target = find.descendant(
       of: find.byType(DashPageRefreshScope),

@@ -12,18 +12,11 @@ import 'support.dart';
 
 void main() {
   group('dashRedirect (pure)', () {
-    const known = OrgModulesState(modules: ['pos', 'dawam'], known: true);
     String? r(
       String loc, {
       SessionStatus s = SessionStatus.signedIn,
       SignOutReason? why,
-      OrgModulesState modules = known,
-    }) => dashRedirect(
-      uri: Uri.parse(loc),
-      session: s,
-      signedOutBecause: why,
-      modules: modules,
-    );
+    }) => dashRedirect(uri: Uri.parse(loc), session: s, signedOutBecause: why);
 
     test('ADM-APP-091..115: legacy paths land on their replacement, query '
         'as the web keeps', () {
@@ -76,16 +69,10 @@ void main() {
       expect(r('/login?redirect=%2Flogin'), '/');
     });
 
-    test(
-      'ADM-APP-082: no set-up gate sends anyone anywhere; a Dawam-only home',
-      () {
-        expect(r('/orders'), isNull);
-        const dawam = OrgModulesState(modules: ['dawam'], known: true);
-        expect(r('/', modules: dawam), '/staff/attendance');
-        expect(r('/', modules: const OrgModulesState()), isNull);
-        expect(r('/'), isNull);
-      },
-    );
+    test('ADM-APP-082: no set-up gate sends anyone anywhere', () {
+      expect(r('/orders'), isNull);
+      expect(r('/'), isNull);
+    });
   });
 
   group('in the app', () {

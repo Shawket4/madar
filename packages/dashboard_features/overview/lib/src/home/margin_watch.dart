@@ -16,8 +16,8 @@ import 'package:go_router/go_router.dart';
 import 'home_parts.dart';
 import 'home_providers.dart';
 
-/// Where the menu-profitability report lives: a tab of Reports › Financial.
-const String _menuProfitability = '/reports/financial?tab=profitability';
+/// Where the menu-profitability report lives: a tab of Reports › Profit.
+const String _menuProfitability = '/reports/profit?tab=profitability';
 
 /// `signalReason`: a signal's plain-language reason from its kind and its
 /// evidence (money in piastres, percents 0–100).
