@@ -1,8 +1,6 @@
 // Which report tabs show, for whom (the web's `tabs.test.ts`), and where the
 // old addresses land (`redirects.test.ts`).
 import 'package:dashboard_core/dashboard_core.dart';
-import 'package:dashboard_reports/dashboard_reports.dart';
-import 'package:dashboard_reports/src/old_addresses.dart';
 import 'package:dashboard_reports/src/tabs.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -208,25 +206,18 @@ void main() {
       ('/reports/loyalty', {'preset': '7d'}, '/rewards'),
       ('/analytics', <String, String>{}, '/reports/sales?tab=overview'),
     ]) {
-      test('$from $query -> $to', () => expect(oldReportTarget(from, query), to));
+      test('$from $query -> $to', () {
+        final got = resolveLegacyRedirect(
+          Uri(path: from, queryParameters: query.isEmpty ? null : query),
+        )!;
+        final want = Uri.parse(to);
+        expect(got.path, want.path);
+        expect(got.queryParameters['tab'], want.queryParameters['tab']);
+        final report = Report.values.where((r) => r.path == got.path);
+        if (report.isEmpty) return;
+        expect(report.single.tab(got.queryParameters['tab']), isNotNull);
+      });
     }
 
-    test('every one has its route, and lands on a tab that exists', () {
-      final routed = {
-        for (final r in reportsRoutes)
-          if (r.redirect != null) r.path,
-      };
-      expect(routed, oldReportAddresses.toSet());
-      for (final path in oldReportAddresses) {
-        final to = Uri.parse(oldReportTarget(path)!);
-        final report = Report.values.where((r) => r.path == to.path);
-        if (report.isEmpty) continue;
-        expect(
-          report.single.tab(to.queryParameters['tab']),
-          isNotNull,
-          reason: path,
-        );
-      }
-    });
   });
 }

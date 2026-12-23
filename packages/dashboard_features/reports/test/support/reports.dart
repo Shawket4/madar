@@ -6,6 +6,8 @@ import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_reports/dashboard_reports.dart';
 import 'package:dashboard_reports/src/frame/report_page.dart';
+import 'package:dashboard_reports/src/mock/order_flow_speed_mock.dart'
+    show flowSpeedTable;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
@@ -43,8 +45,36 @@ const allModules = ['pos', 'dawam', 'payables'];
     ..on('GET', '/staff/reports/advances', (_) {
       return MockResponse.ok(advances);
     });
+  db[flowSpeedTable].rows.add({'id': 'only', 'report': speedReport});
   return (server: server, db: db);
 }
+
+Map<String, Object?> _speed({int handed = 3, int avg = 360}) => {
+  'handed_over': handed,
+  'avg_seconds': avg,
+  'median_seconds': 240,
+  'p90_seconds': 720,
+  'avg_ready_seconds': null,
+  'late': 1,
+  'closed_at_till_close': 1,
+  'open': 0,
+};
+
+final speedReport = {
+  'total': _speed(),
+  'by_branch': [
+    {'key': 'b1', 'name': 'Zamalek', 'figures': _speed()},
+  ],
+  'by_hour': [
+    {'hour': 9, 'figures': _speed()},
+  ],
+  'by_person': [
+    {'key': 'u1', 'name': 'Badr', 'figures': _speed(handed: 2, avg: 180)},
+  ],
+  'by_kind': [
+    {'kind': 'counter', 'figures': _speed()},
+  ],
+};
 
 const attendanceTotals = [
   {

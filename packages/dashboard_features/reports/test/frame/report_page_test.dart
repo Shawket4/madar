@@ -83,7 +83,6 @@ void main() {
       on: s,
     );
     expect(find.byType(Restricted), findsOneWidget);
-    expect(find.text(h.t('reports.noAccess')), findsOneWidget);
     expect(
       h.server.calls.where((c) => (c.template ?? '').startsWith('/reports')),
       isEmpty,

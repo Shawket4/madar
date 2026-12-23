@@ -1,6 +1,6 @@
 /// The reports area's pages: six reports on one frame (the web's
-/// `features/reports`), Ask Basira, and the old report addresses, each on the
-/// tab that replaced it.
+/// `features/reports`) and Ask Basira. The old addresses are the shell's
+/// (`legacyRedirects`), each on the tab that replaced it.
 ///
 /// A report's rights, modules and plan features are per TAB, in `tabs.dart`:
 /// the page itself says when none is the person's, or what the shop lacks.
@@ -10,7 +10,6 @@ import 'package:dashboard_core/dashboard_core.dart';
 
 import 'basira/basira_page.dart';
 import 'legal/legal_report_page.dart';
-import 'old_addresses.dart';
 import 'people/people_report_page.dart';
 import 'profit/profit_report_page.dart';
 import 'sales/sales_report_page.dart';
@@ -75,27 +74,4 @@ const List<DashRoute> reportsRoutes = [
     titleFallback: 'Basira',
     module: OrgModule.pos,
   ),
-  // ── the old addresses (old_addresses.dart) ──
-  DashRoute(path: '/reports/operations', redirect: oldReportRedirect),
-  DashRoute(path: '/reports/financial', redirect: oldReportRedirect),
-  DashRoute(path: '/reports/inventory', redirect: oldReportRedirect),
-  DashRoute(path: '/reports/purchasing', redirect: oldReportRedirect),
-  DashRoute(path: '/reports/bundles', redirect: oldReportRedirect),
-  DashRoute(path: '/reports/order-flow', redirect: oldReportRedirect),
-  DashRoute(path: '/reports/payouts', redirect: oldReportRedirect),
-  DashRoute(path: '/reports/staff-pool', redirect: oldReportRedirect),
-  DashRoute(path: '/reports/staff', redirect: oldReportRedirect),
-  DashRoute(path: '/staff/reports', redirect: oldReportRedirect),
-  DashRoute(path: '/reports/loyalty', redirect: oldReportRedirect),
-  DashRoute(path: '/reports/operations/tables', redirect: oldReportRedirect),
-  DashRoute(
-    path: '/reports/operations/profitability',
-    redirect: oldReportRedirect,
-  ),
-  DashRoute(path: '/insights/profitability', redirect: oldReportRedirect),
-  DashRoute(path: '/insights/tables', redirect: oldReportRedirect),
-  DashRoute(path: '/insights/sales', redirect: oldReportRedirect),
-  DashRoute(path: '/insights/inventory-reports', redirect: oldReportRedirect),
-  DashRoute(path: '/inventory/reports', redirect: oldReportRedirect),
-  DashRoute(path: '/analytics', redirect: oldReportRedirect),
 ];
