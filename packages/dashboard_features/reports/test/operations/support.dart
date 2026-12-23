@@ -11,6 +11,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const String opsPath = '/reports/sales';
+const String opsTablesPath = '/reports/sales?tab=tables';
 
 // The endpoint templates the page reads.
 const String metricsRoute = '/metrics/query';

@@ -73,7 +73,7 @@ Future<DashHarness> _overview(
     branchId: branchId,
     prefs: prefs,
   );
-  await openTab(h, h.t('reports.operations.tabs.overview'));
+  await openTab(h, h.t('reports.tabs.overview'));
   return h;
 }
 
@@ -119,7 +119,7 @@ void main() {
     );
     expect(
       [for (final c in cards) c.label],
-      ['Revenue', 'Tax', 'Orders', 'Items Sold', 'Avg Order', 'Order voided'],
+      ['Sales', 'Tax', 'Orders', 'Items sold', 'Average bill', 'Voided'],
     );
     expect(
       [for (final c in cards) c.icon],
@@ -362,7 +362,7 @@ void main() {
       [for (final e in methods) h.t('payments.${e.key}')],
     );
     final f = h.container.read(formatProvider);
-    final card = chartCard('Revenue by Payment Method');
+    final card = chartCard('How it was paid');
     for (final e in methods) {
       expect(
         find.descendant(
@@ -404,7 +404,7 @@ void main() {
       'name, "n sold" and revenue', (tester) async {
     final h = await _overview(tester);
     final d = _expected(h, SeedIds.sabahBranches);
-    final card = chartCard('Top Items by Quantity Sold');
+    final card = chartCard('Most sold items');
     final f = h.container.read(formatProvider);
     final top = d.topItems.take(10).toList();
     expect(top, hasLength(10));
@@ -624,11 +624,11 @@ void main() {
       // Between the chart grid and Top Items.
       expect(
         tester.getTopLeft(_serviceMode).dy,
-        greaterThan(tester.getTopLeft(chartCard('By Category')).dy),
+        greaterThan(tester.getTopLeft(chartCard('Item sales by category')).dy),
       );
       expect(
         tester.getTopLeft(_serviceMode).dy,
-        lessThan(tester.getTopLeft(chartCard('Top Items by Quantity Sold')).dy),
+        lessThan(tester.getTopLeft(chartCard('Most sold items')).dy),
       );
     });
 
@@ -703,14 +703,14 @@ void main() {
     }
     expect(
       find.descendant(
-        of: chartCard('Top Items by Quantity Sold'),
+        of: chartCard('Most sold items'),
         matching: find.byType(DashSkeleton),
       ),
       findsNWidgets(5),
     );
     expect(
       find.descendant(
-        of: chartCard('By Category'),
+        of: chartCard('Item sales by category'),
         matching: find.byType(DashSkeleton),
       ),
       findsOneWidget,
@@ -766,8 +766,8 @@ void main() {
     tester,
   ) async {
     final h = await _overview(tester, size: DashSize.phone);
-    final pay = tester.getRect(chartCard('Revenue by Payment Method'));
-    final cat = tester.getRect(chartCard('By Category'));
+    final pay = tester.getRect(chartCard('How it was paid'));
+    final cat = tester.getRect(chartCard('Item sales by category'));
     expect(cat.top, greaterThan(pay.bottom - 1));
     final revenue = tester.getRect(find.byKey(const ValueKey('revenue')));
     final tax = tester.getRect(find.byKey(const ValueKey('tax')));
@@ -842,8 +842,8 @@ void main() {
     tester,
   ) async {
     await _overview(tester);
-    final pay = tester.getRect(chartCard('Revenue by Payment Method'));
-    final cat = tester.getRect(chartCard('By Category'));
+    final pay = tester.getRect(chartCard('How it was paid'));
+    final cat = tester.getRect(chartCard('Item sales by category'));
     expect(cat.top, pay.top);
     expect(cat.height, pay.height);
   });
