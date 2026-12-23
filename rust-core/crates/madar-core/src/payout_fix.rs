@@ -639,7 +639,7 @@ impl MadarCore {
         if Rows::load(&self.store, till_id)?.find(asked).is_some() {
             self.store.with_tx(|tx| {
                 // Cancelled, the pay-out itself did not change.
-                let changed = Some(movement).filter(|_| !cancelled);
+                let changed = (!cancelled).then_some(movement);
                 for row in changed.into_iter().chain(Some(reversal)) {
                     if let Some(key) = ledger::key_of(T_CASH, row) {
                         ledger::write_row(tx, T_CASH, &key, row, Origin::Ack, None)?;
