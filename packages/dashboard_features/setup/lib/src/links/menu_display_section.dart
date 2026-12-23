@@ -1,14 +1,6 @@
-/// "Menu (no prices)": the settings of the shop's menu without prices
-/// (`features/links/admin/menu-display-section.tsx`).
-///
-/// Self-contained (its own read, draft and save), so it sits on Settings ›
-/// Links & QR codes for every plan: a Free shop has no links page, but it
-/// has this. It is NOT one of the links page's buttons; the page lives at its
-/// own address (`<slug>.madar-pos.cloud/menu`, else
-/// `loyalty.madar-pos.cloud/menu/<org>`, the server's `public_url`), shown
-/// here with Copy, Open and its QR code (the links page's own code endpoint,
-/// `target=menu_display`), live under the page's output switches like every
-/// other code there.
+/// Links & QR codes › Menu (no prices) (web `links/admin/
+/// menu-display-section.tsx`): the menu at its own address without prices, on
+/// every plan. One form, one Save; the address and its code under it.
 library;
 
 import 'dart:async';
@@ -25,6 +17,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../qr/live_qr_dialog.dart';
 import '../qr/qr_providers.dart' show QrCodeRef, QrKind;
+import '../shared/field_grid.dart';
 import 'links_data.dart' show codeUnitLimit;
 import 'links_providers.dart';
 
@@ -123,6 +116,12 @@ class _MenuDisplayFormState extends ConsumerState<MenuDisplayForm> {
     if (widget.saved.toString() != old.saved.toString()) _seed(widget.saved);
   }
 
+  bool get _dirty =>
+      _enabled != _saved.enabled ||
+      _titleEn != (_saved.titleEn ?? '') ||
+      _titleAr != (_saved.titleAr ?? '') ||
+      _branch != (_saved.branchId ?? menuDisplayDefaultBranch);
+
   String? _clean(String v) {
     final s = v.trim();
     return s.isEmpty ? null : s;
@@ -200,72 +199,8 @@ class _MenuDisplayFormState extends ConsumerState<MenuDisplayForm> {
   Widget build(BuildContext context) {
     final t = ref.watch(tProvider);
     final c = context.madarColors;
-    final wide = MediaQuery.sizeOf(context).width >= DashBreakpoints.sm;
     final s = _saved;
     final firstBranch = s.branches.isEmpty ? null : s.branches.first.name;
-
-    final heading = Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: Space.md,
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: DashMetrics.hair,
-            children: [
-              Text(
-                t('menuDisplay.editor.title'),
-                style: DashType.bodyStrong.copyWith(color: c.textPrimary),
-              ),
-              Text(
-                t('menuDisplay.editor.hint'),
-                style: DashType.small.copyWith(color: c.textSecondary),
-              ),
-            ],
-          ),
-        ),
-        DashButton(
-          key: const ValueKey('menu-display-save'),
-          label: t('common.save'),
-          loading: _busy,
-          onPressed: _busy ? null : _save,
-        ),
-      ],
-    );
-
-    final enabled = Container(
-      key: const ValueKey('menu-display-enabled'),
-      padding: const EdgeInsets.all(Space.md),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(Radii.xs),
-        border: Border.all(color: c.border),
-      ),
-      child: Row(
-        spacing: Space.md,
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  t('menuDisplay.editor.enabled'),
-                  style: DashType.bodyMedium.copyWith(color: c.textPrimary),
-                ),
-                Text(
-                  t('menuDisplay.editor.enabledHint'),
-                  style: DashType.small.copyWith(color: c.textSecondary),
-                ),
-              ],
-            ),
-          ),
-          DashSwitch(
-            value: _enabled,
-            semanticLabel: t('menuDisplay.editor.enabled'),
-            onChanged: (v) => setState(() => _enabled = v),
-          ),
-        ],
-      ),
-    );
 
     Widget title({
       required String id,
@@ -311,7 +246,7 @@ class _MenuDisplayFormState extends ConsumerState<MenuDisplayForm> {
       builder: (context, _) => Align(
         alignment: AlignmentDirectional.centerStart,
         child: SizedBox(
-          width: wide ? MenuDisplayMetrics.picker : double.infinity,
+          width: MenuDisplayMetrics.picker,
           child: DashSelect<String>(
             key: const ValueKey('menu-display-branch'),
             semanticLabel: t('menuDisplay.editor.branch'),
@@ -337,112 +272,109 @@ class _MenuDisplayFormState extends ConsumerState<MenuDisplayForm> {
 
     final url = s.publicUrl;
     final live = s.enabled;
-    final address = Container(
-      padding: const EdgeInsets.only(top: Space.lg),
-      decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: c.border)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: Space.sm,
-        children: [
-          Text(
-            t('menuDisplay.editor.address'),
-            style: DashType.bodyMedium.copyWith(color: c.textPrimary),
-          ),
-          if (url != null) ...[
-            Container(
-              key: const ValueKey('menu-display-url'),
-              padding: const EdgeInsets.symmetric(
-                horizontal: Space.md,
-                vertical: Space.sm + DashMetrics.hair,
-              ),
-              decoration: BoxDecoration(
-                color: c.surfaceAlt,
-                borderRadius: BorderRadius.circular(Radii.xs),
-                border: Border.all(color: c.border),
-              ),
-              child: Text(
-                url,
-                textDirection: TextDirection.ltr,
-                style: MadarType.num.copyWith(
-                  fontWeight: FontWeight.w400,
-                  color: c.textPrimary,
+    final address = DashFormSection(
+      title: t('menuDisplay.editor.address'),
+      children: [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: Space.sm,
+          children: [
+            if (url != null) ...[
+              Container(
+                key: const ValueKey('menu-display-url'),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: Space.md,
+                  vertical: Space.sm + DashMetrics.hair,
                 ),
-              ),
-            ),
-            if (!live)
-              Text(
-                t('menuDisplay.editor.offNote'),
-                key: const ValueKey('menu-display-off-note'),
-                style: DashType.small.copyWith(color: c.textSecondary),
-              ),
-            Wrap(
-              spacing: Space.sm,
-              runSpacing: Space.sm,
-              children: [
-                DashButton(
-                  key: const ValueKey('menu-display-copy'),
-                  label: t('links.editor.copy'),
-                  icon: 'copy',
-                  variant: DashButtonVariant.outline,
-                  onPressed: () => _copy(url),
+                decoration: BoxDecoration(
+                  color: c.surfaceAlt,
+                  borderRadius: BorderRadius.circular(Radii.xs),
+                  border: Border.all(color: c.border),
                 ),
-                DashButton(
-                  key: const ValueKey('menu-display-qr'),
-                  label: t('links.editor.qr'),
-                  icon: 'qr-code',
-                  variant: DashButtonVariant.outline,
-                  loading: _qrBusy,
-                  onPressed: _qrBusy ? null : _showQr,
-                  onIntent: () => ref.warm(qrCodeRead(ref, _qrCode)),
-                ),
-                if (live)
-                  DashButton(
-                    key: const ValueKey('menu-display-open'),
-                    label: t('links.editor.open'),
-                    icon: 'external-link',
-                    variant: DashButtonVariant.outline,
-                    onPressed: () =>
-                        ref.read(linkOpenerProvider)(Uri.parse(url)),
+                child: Text(
+                  url,
+                  textDirection: TextDirection.ltr,
+                  style: MadarType.num.copyWith(
+                    fontWeight: FontWeight.w400,
+                    color: c.textPrimary,
                   ),
-              ],
-            ),
-          ] else
-            Text(
-              t('menuDisplay.editor.noAddress'),
-              style: DashType.body.copyWith(color: c.textSecondary),
-            ),
-        ],
-      ),
+                ),
+              ),
+              if (!live)
+                Text(
+                  t('menuDisplay.editor.offNote'),
+                  key: const ValueKey('menu-display-off-note'),
+                  style: DashType.small.copyWith(color: c.textSecondary),
+                ),
+              Wrap(
+                spacing: Space.sm,
+                runSpacing: Space.sm,
+                children: [
+                  DashButton(
+                    key: const ValueKey('menu-display-copy'),
+                    label: t('links.editor.copy'),
+                    icon: 'copy',
+                    variant: DashButtonVariant.outline,
+                    onPressed: () => _copy(url),
+                  ),
+                  DashButton(
+                    key: const ValueKey('menu-display-qr'),
+                    label: t('links.editor.qr'),
+                    icon: 'qr-code',
+                    variant: DashButtonVariant.outline,
+                    loading: _qrBusy,
+                    onPressed: _qrBusy ? null : _showQr,
+                    onIntent: () => ref.warm(qrCodeRead(ref, _qrCode)),
+                  ),
+                  if (live)
+                    DashButton(
+                      key: const ValueKey('menu-display-open'),
+                      label: t('links.editor.open'),
+                      icon: 'external-link',
+                      variant: DashButtonVariant.outline,
+                      onPressed: () =>
+                          ref.read(linkOpenerProvider)(Uri.parse(url)),
+                    ),
+                ],
+              ),
+            ] else
+              Text(
+                t('menuDisplay.editor.noAddress'),
+                style: DashType.body.copyWith(color: c.textSecondary),
+              ),
+          ],
+        ),
+      ],
     );
 
-    return DashCard(
+    return Column(
       key: const ValueKey('menu-display-section'),
-      padding: const EdgeInsets.all(Space.lg),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: Space.lg,
-        children: [
-          heading,
-          enabled,
-          if (wide)
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: Space.lg,
-              children: [
-                Expanded(child: titleEn),
-                Expanded(child: titleAr),
-              ],
-            )
-          else ...[
-            titleEn,
-            titleAr,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: Space.xl,
+      children: [
+        DashFormSection(
+          title: t('menuDisplay.editor.title'),
+          hint: t('menuDisplay.editor.hint'),
+          children: [
+            DashSwitchField(
+              key: const ValueKey('menu-display-enabled'),
+              label: t('menuDisplay.editor.enabled'),
+              description: t('menuDisplay.editor.enabledHint'),
+              value: _enabled,
+              onChanged: (v) => setState(() => _enabled = v),
+            ),
+            FieldGrid(children: [titleEn, titleAr]),
+            branch,
           ],
-          branch,
-          address,
-        ],
-      ),
+        ),
+        address,
+        DashSaveBar(
+          dirty: _dirty,
+          busy: _busy,
+          onSave: _save,
+          onDiscard: () => setState(() => _seed(_saved)),
+        ),
+      ],
     );
   }
 }

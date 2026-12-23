@@ -1,7 +1,7 @@
 /// The dashboard's router (the web's TanStack route tree): sign-in outside
 /// the frame, every area's pages inside the frame ([DashShell]), the legacy
 /// redirects, and the guards the web runs before a page loads
-/// (`requireAuth`, a Dawam-only org's home).
+/// (`requireAuth`).
 library;
 
 import 'dart:async';
@@ -137,12 +137,10 @@ enum SessionStatus { loading, signedOut, signedIn }
 ///    bare `/login` after the person signed out themselves).
 /// 5. A person whose only role is Production ([productionOnly]) is sent to
 ///    [productionOnlyPath] from every page; nothing else is reachable.
-/// 6. A Dawam-only org's home is its team (`/staff/attendance`).
 String? dashRedirect({
   required Uri uri,
   required SessionStatus session,
   SignOutReason? signedOutBecause,
-  OrgModulesState modules = const OrgModulesState(),
   bool productionOnly = false,
   Uri? Function(Uri uri) moved = resolveLegacyRedirect,
 }) {
@@ -168,12 +166,6 @@ String? dashRedirect({
     return path == productionOnlyPath ? null : productionOnlyPath;
   }
   if (path == productionOnlyPath) return '/';
-  if (path == '/' &&
-      modules.known &&
-      !modules.has('pos') &&
-      modules.has('dawam')) {
-    return '/staff/attendance';
-  }
   return null;
 }
 
@@ -237,17 +229,13 @@ String? rememberedQueryRedirect({
   return null;
 }
 
-/// Re-runs the redirect when the session or the org's modules change — after the change has settled (a redirect that read
+/// Re-runs the redirect when the session or the person's role changes — after the change has settled (a redirect that read
 /// providers while Riverpod was still rebuilding them would re-enter them).
 class _RouterRefresh extends ChangeNotifier {
   _RouterRefresh(Ref ref) {
     ref
       ..listen(sessionProvider, (_, _) => _soon())
       ..listen(authzProvider.select(isProductionOnly), (_, _) => _soon())
-      ..listen(
-        orgModulesProvider.select((m) => (m.known, m.modules.join(','))),
-        (_, _) => _soon(),
-      )
       // A page's branch-bound URL filters go with the branch.
       ..listen(scopeProvider.select((s) => s.branchId), (_, _) => _soon());
   }
@@ -345,7 +333,6 @@ GoRouter buildDashRouter(
         uri: state.uri,
         session: status(),
         signedOutBecause: ref.read(sessionProvider.notifier).lastSignOutReason,
-        modules: ref.read(orgModulesProvider),
         productionOnly: ref.read(authzProvider.select(isProductionOnly)),
         moved: ref.read(movedAddressProvider),
       );

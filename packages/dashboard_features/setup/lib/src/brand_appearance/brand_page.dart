@@ -11,7 +11,6 @@ library;
 
 import 'dart:typed_data';
 
-import 'package:collection/collection.dart';
 import 'package:dashboard_api/dashboard_api.dart'
     show
         ApiFilePart,
@@ -24,23 +23,22 @@ import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
-import '../shared/social_links.dart';
 import 'brand_data.dart';
 import 'brand_image.dart';
 import 'card_face.dart';
-import 'shop_address_card.dart';
 
 /// Warms the pane's read when its rail row or palette entry is pointed at
 /// (intent beyond the web: `route-prefetch.ts` has no case for this path).
 void prefetchBrand(DashPrefetcher warm, Scope s) {
-  if (s.orgId != null) warm(orgBrandProvider(s.orgId!));
+  if (s.orgId != null && warm.read(authzProvider).can(Cap.orgSettingsRead)) {
+    warm(orgBrandProvider(s.orgId!));
+  }
 }
 
-/// The loading bars (`h-8 w-48`, two `h-40` cards).
+/// The loading cards (`h-40`).
 abstract final class BrandMetrics {
-  static const double titleBar = Space.xxl;
-  static const double titleBarWidth = 192;
   static const double cardBar = 160;
 }
 
@@ -50,106 +48,153 @@ class BrandPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(tProvider);
+    final authz = ref.watch(authzProvider);
     final orgId = ref.watch(orgIdProvider);
+    final title = t('settings.brand');
+    if (authz.ready && !authz.can(Cap.orgSettingsRead)) {
+      return Restricted(title: title, who: t('servePick.noAccess'));
+    }
     final q = orgId == null ? null : ref.watch(orgBrandProvider(orgId));
-    if (q != null && q.awaitingFirst) return const _BrandSkeleton();
-    // A failed read is no error state: the pane goes on without the org.
     final org = q?.value;
-    final c = context.madarColors;
-    final brand = resolveCardBrand(org, programName: t('nav.loyalty'));
-
-    Widget section(String title, Widget child, {String? description}) => Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: Space.md,
-      children: [
-        DashSectionHeader(title: title, description: description),
-        child,
-      ],
+    return DashPageScope(
+      branch: false,
+      dates: false,
+      child: DashListPage(
+        title: title,
+        description: t('settings.brandDesc'),
+        child: q == null
+            ? DashEmptyState(icon: 'image', title: t('branches.pickOrg'))
+            : org != null
+            ? _content(context, ref, t, org)
+            : q.failedFirst
+            ? DashErrorState(
+                key: const ValueKey('brand-failed'),
+                title: t('servePick.loadError'),
+                message: errorMessage(q.error, t),
+                retryLabel: t('common.retry'),
+                retrying: q.isLoading,
+                onRetry: () => ref.invalidate(orgBrandProvider(orgId!)),
+              )
+            : const _BrandSkeleton(),
+      ),
     );
+  }
 
+  Widget _content(BuildContext context, WidgetRef ref, Translator t, Org org) {
+    final c = context.madarColors;
+    // Uploading and removing are `org.settings.edit`; a reader sees the shop
+    // as it is.
+    final canEdit = ref.watch(
+      authzProvider.select((a) => a.can(Cap.orgSettingsEdit)),
+    );
     Widget uploader({
       required String key,
       required String? value,
       required String field,
-      String? hint,
-    }) => DashCard(
-      child: Align(
-        alignment: AlignmentDirectional.centerStart,
-        child: DashImageUploader(
-          key: ValueKey(key),
-          value: value,
-          hint: hint,
-          // No org in scope: nowhere to upload to.
-          enabled: orgId != null,
-          onPick: () => _pick(ref),
-          onUpload: (f) => _upload(context, ref, orgId!, field, f),
-          imageBuilder: (context, url) => brandImage(url),
-        ),
+      required String removeTitle,
+    }) => Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: DashImageUploader(
+        key: ValueKey(key),
+        value: value,
+        enabled: canEdit,
+        onPick: () => _pick(ref),
+        onUpload: (f) => _upload(context, ref, org.id, field, f),
+        onRemove: value == null || value.isEmpty || !canEdit
+            ? null
+            : () => _remove(context, ref, org.id, field, t(removeTitle)),
+        imageBuilder: (context, url) => brandImage(url),
       ),
     );
 
-    return DashPageScaffold(
-      title: t('settings.brand'),
-      subtitle: t('settings.brandDesc'),
-      width: DashPageWidth.reading,
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: Space.xxl,
-        children: [
-          if (org != null && !org.customBranding) _TierNotice(t: t, c: c),
-          section(
-            t('settings.logo'),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: Space.xl,
+      children: [
+        if (!org.customBranding) _TierNotice(t: t, c: c),
+        DashFormSection(
+          title: t('settings.logo'),
+          hint: t('settings.logoHint'),
+          children: [
             uploader(
               key: 'brand-logo',
-              value: org?.logoUrl,
+              value: org.logoUrl,
               field: 'logo',
-              hint: t('settings.logoHint'),
+              removeTitle: 'settings.removeLogo',
             ),
-          ),
-          section(
-            t('settings.cardImage'),
-            description: t('settings.cardImageHint'),
+          ],
+        ),
+        DashFormSection(
+          title: t('settings.cardImage'),
+          hint: t('settings.cardImageHint'),
+          children: [
             uploader(
               key: 'brand-card-image',
-              value: org?.brandCardImage,
+              value: org.brandCardImage,
               field: 'image',
+              removeTitle: 'settings.removeCardImage',
             ),
+          ],
+        ),
+        DashFormSection(
+          title: t('settings.cardPreview'),
+          hint: t('settings.brandDerived'),
+          children: [
+            BrandCardFace(
+              brand: resolveCardBrand(org, programName: t('nav.loyalty')),
+              balance: 3,
+              target: 5,
+              toGo: 2,
+              memberName: t('settings.previewMember'),
+            ),
+          ],
+        ),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: DashButton(
+            key: const ValueKey('brand-links-moved'),
+            label: t('settings.linksMoved'),
+            variant: DashButtonVariant.link,
+            size: DashButtonSize.compact,
+            to: '/settings/links-qr',
+            onPressed: () => context.go('/settings/links-qr'),
           ),
-          if (org != null &&
-              ShopAddressCard.shows(
-                org.slug,
-                org.customBranding,
-                publicRootDomain(brandApiBase),
-              ))
-            ShopAddressCard(slug: org.slug, customBranding: org.customBranding),
-          if (org != null)
-            section(
-              t('settings.links'),
-              BrandLinksCard(key: ValueKey('brand-links-${org.id}'), org: org),
-            ),
-          section(
-            t('settings.cardPreview'),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: Space.md,
-              children: [
-                BrandCardFace(
-                  brand: brand,
-                  balance: 3,
-                  target: 5,
-                  toGo: 2,
-                  memberName: t('settings.previewMember'),
-                ),
-                Text(
-                  t('settings.brandDerived'),
-                  style: DashType.small.copyWith(color: c.textSecondary),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
+  }
+
+  /// `PATCH /orgs/{id}` with the picture's field as null, after asking.
+  static Future<void> _remove(
+    BuildContext context,
+    WidgetRef ref,
+    String orgId,
+    String field,
+    String title,
+  ) async {
+    final t = ref.read(tProvider);
+    final api = ref.read(apiProvider).orgs;
+    final container = ProviderScope.containerOf(context, listen: false);
+    final ok = await dashConfirm(
+      context,
+      title: title,
+      text: t('settings.removeImageBody'),
+      verb: t('common.remove'),
+      danger: true,
+    );
+    if (!ok) return;
+    try {
+      await api.updateOrg(
+        id: orgId,
+        body: UpdateOrgRequest(
+          explicitNulls: {field == 'logo' ? 'logo_url' : 'brand_card_image'},
+        ),
+      );
+    } on Object catch (e) {
+      if (context.mounted) DashToast.error(context, errorMessage(e, t));
+      rethrow;
+    }
+    container.invalidate(orgBrandProvider(orgId));
   }
 
   static Future<DashPickedFile?> _pick(WidgetRef ref) async {
@@ -264,7 +309,6 @@ class _TierNotice extends StatelessWidget {
   );
 }
 
-/// The loading state (the web returns only these bars, no header).
 class _BrandSkeleton extends ConsumerWidget {
   const _BrandSkeleton();
 
@@ -276,122 +320,9 @@ class _BrandSkeleton extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: Space.md,
       children: [
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: DashSkeleton(
-            width: BrandMetrics.titleBarWidth,
-            height: BrandMetrics.titleBar,
-          ),
-        ),
         DashSkeleton(height: BrandMetrics.cardBar, radius: Radii.card),
         DashSkeleton(height: BrandMetrics.cardBar, radius: Radii.card),
       ],
     ),
   );
-}
-
-/// Where else to find the shop (`SocialLinksCard`): the eight fields and
-/// Save, `PATCH /orgs/{id}` with nothing but `social_links`. Seeded from the
-/// saved links, and re-seeded when they change until the person edits.
-class BrandLinksCard extends ConsumerStatefulWidget {
-  const BrandLinksCard({required this.org, super.key});
-
-  final Org org;
-
-  @override
-  ConsumerState<BrandLinksCard> createState() => _BrandLinksCardState();
-}
-
-class _BrandLinksCardState extends ConsumerState<BrandLinksCard> {
-  final _formKey = GlobalKey<FormState>();
-  late Map<String, String> _values;
-  Map<String, Object?>? _from;
-  bool _edited = false;
-  bool _busy = false;
-
-  static const _eq = DeepCollectionEquality();
-
-  @override
-  void initState() {
-    super.initState();
-    _seed(widget.org.socialLinks);
-  }
-
-  void _seed(Map<String, Object?> saved) {
-    _from = saved;
-    _values = socialLinksToForm(saved);
-  }
-
-  @override
-  void didUpdateWidget(BrandLinksCard old) {
-    super.didUpdateWidget(old);
-    final saved = widget.org.socialLinks;
-    if (!_edited && !_eq.equals(saved, _from)) _seed(saved);
-  }
-
-  Future<void> _save() async {
-    if (_busy) return;
-    if (!(_formKey.currentState?.validate() ?? false)) return;
-    final t = ref.read(tProvider);
-    final api = ref.read(apiProvider).orgs;
-    final container = ProviderScope.containerOf(context, listen: false);
-    final org = widget.org;
-    setState(() => _busy = true);
-    try {
-      await api.updateOrg(
-        id: org.id,
-        body: UpdateOrgRequest(
-          socialLinks: socialLinksPatch(_values, org.socialLinks),
-        ),
-      );
-    } on Object catch (e) {
-      if (mounted) {
-        setState(() => _busy = false);
-        DashToast.error(context, errorMessage(e, t));
-      }
-      return;
-    }
-    container.invalidate(orgBrandProvider(org.id));
-    if (!mounted) return;
-    // The re-read the save asked for re-seeds the form with what was kept.
-    setState(() {
-      _busy = false;
-      _edited = false;
-    });
-    DashToast.success(context, t('settings.socialSaved'));
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final t = ref.watch(tProvider);
-    return DashCard(
-      child: Form(
-        key: _formKey,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: Space.lg,
-          children: [
-            SocialLinksFields(
-              values: _values,
-              enabled: !_busy,
-              onChanged: (p, v) => setState(() {
-                _edited = true;
-                _values = {..._values, p: v};
-              }),
-              onSubmitted: _save,
-            ),
-            Align(
-              alignment: AlignmentDirectional.centerEnd,
-              child: DashButton(
-                key: const ValueKey('brand-links-save'),
-                label: t('common.save'),
-                loading: _busy,
-                onPressed: _save,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 }

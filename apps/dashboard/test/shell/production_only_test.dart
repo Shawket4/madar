@@ -114,7 +114,7 @@ void main() {
           '/',
           '/orders',
           '/factory/today',
-          '/access/users',
+          '/people',
           '/login',
         ]) {
           expect(r(p), '/production-only', reason: p);

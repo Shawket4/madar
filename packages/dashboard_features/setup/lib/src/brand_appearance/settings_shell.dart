@@ -77,9 +77,9 @@ class SettingsShell extends ConsumerWidget {
       ),
     );
 
-    return DashPageScaffold(
+    final page = DashListPage(
       title: t('nav.settings'),
-      body: viewport >= DashBreakpoints.lg
+      child: viewport >= DashBreakpoints.lg
           ? StickyBeside(
               sideFirst: true,
               sideWidth: SettingsShell.railWidth,
@@ -122,6 +122,11 @@ class SettingsShell extends ConsumerWidget {
               ],
             ),
     );
+    // This device's appearance has no branch and no dates. Every other pane
+    // says for itself what it uses.
+    return normalizePath(path) == '/settings'
+        ? DashPageScope(branch: false, dates: false, child: page)
+        : page;
   }
 }
 
