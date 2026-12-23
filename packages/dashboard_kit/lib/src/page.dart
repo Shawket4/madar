@@ -597,52 +597,68 @@ class DashPageHeader extends StatelessWidget {
     final below = [?tabs, ?filters];
 
     if (embedded) {
+      final paneTitle = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Wrap(
+            spacing: Space.sm,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Semantics(
+                header: true,
+                child: DashDataText(
+                  title,
+                  style: DashType.paneTitle.copyWith(color: c.textPrimary),
+                ),
+              ),
+              ?status,
+            ],
+          ),
+          if (sub != null)
+            Padding(
+              padding: const EdgeInsets.only(top: Space.xs),
+              child: sub,
+            ),
+        ],
+      );
+      final paneActions = actions.isEmpty && !menuAlone
+          ? null
+          : Wrap(
+              spacing: Space.sm,
+              runSpacing: Space.sm,
+              children: [...actions, if (menuAlone) menu!],
+            );
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         spacing: Space.md,
         children: [
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.start,
-            spacing: Space.lg,
-            runSpacing: Space.sm,
-            children: [
-              Column(
+          // Beside the title, however long its description runs; under it
+          // only on a phone.
+          if (phone)
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.start,
+              spacing: Space.lg,
+              runSpacing: Space.sm,
+              children: [paneTitle, ?paneActions],
+            )
+          else
+            LayoutBuilder(
+              builder: (context, box) => Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
+                spacing: Space.lg,
                 children: [
-                  Wrap(
-                    spacing: Space.sm,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Semantics(
-                        header: true,
-                        child: DashDataText(
-                          title,
-                          style: DashType.paneTitle.copyWith(
-                            color: c.textPrimary,
-                          ),
-                        ),
-                      ),
-                      ?status,
-                    ],
-                  ),
-                  if (sub != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: Space.xs),
-                      child: sub,
+                  Expanded(child: paneTitle),
+                  if (paneActions != null)
+                    ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: box.maxWidth * 0.6),
+                      child: paneActions,
                     ),
                 ],
               ),
-              if (actions.isNotEmpty || menuAlone)
-                Wrap(
-                  spacing: Space.sm,
-                  runSpacing: Space.sm,
-                  children: [...actions, if (menuAlone) menu!],
-                ),
-            ],
-          ),
+            ),
           ...below,
         ],
       );

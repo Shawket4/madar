@@ -24,8 +24,12 @@ Readiness mockReadiness(MockDb db, String orgId) {
   List<MockRow> rows(String table, bool Function(MockRow r) test) =>
       db.hasTable(table) ? db[table].rows.where(test).toList() : <MockRow>[];
 
-  final branches = rows('branches', (b) => mine(b) && live(b))
-    ..sort((a, b) => '${a['name']}'.compareTo('${b['name']}'));
+  // Selling branches only, as the backend: a warehouse or a factory takes no
+  // sale, so it needs no tablet, tender or PIN.
+  final branches = rows(
+    'branches',
+    (b) => mine(b) && live(b) && (b['kind'] ?? 'branch') == 'branch',
+  )..sort((a, b) => '${a['name']}'.compareTo('${b['name']}'));
   final branchIds = {for (final b in branches) b['id']};
   final orders = rows('orders', (o) => branchIds.contains(o['branch_id']));
   final firstOrder = orders.isEmpty

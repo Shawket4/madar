@@ -11,7 +11,9 @@
 /// [MissingKeyLog.englishFallbacks]. The test harness fails on both.
 ///
 /// With a `count`, each language is tried as `key_zero` (count 0 only), then
-/// `key_<CLDR category>`, then `key`, exactly as i18next's resolver does.
+/// `key_<CLDR category>`, then `key`, as i18next's resolver does; between the
+/// last two, `key_other`, so an Arabic text missing one of its six forms stays
+/// Arabic (i18next goes to English there).
 /// `{{name}}` interpolates from `args` (and `{{count}}` from `count`); a
 /// variable that was not passed at all is left as written, one passed as null
 /// becomes empty — i18next's `skipOnVariables` behaviour.
@@ -146,6 +148,9 @@ class Strings {
         }
         final cat = t['${key}_${pluralCategory(code, count)}'];
         if (cat != null) return (cat, code);
+        // A form the language left out: its general one, never English.
+        final other = t['${key}_other'];
+        if (other != null) return (other, code);
       }
       final plain = t[key];
       if (plain != null) return (plain, code);

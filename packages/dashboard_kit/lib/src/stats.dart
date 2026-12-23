@@ -436,8 +436,8 @@ class DashStatCard extends StatelessWidget {
         if (trend == null && hint == null && reserveFooter)
           const SizedBox(height: footerHeight),
         if (trend != null || hint != null)
-          SizedBox(
-            height: footerHeight,
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: footerHeight),
             child: Row(
               spacing: Space.sm,
               children: [
@@ -474,7 +474,7 @@ class DashStatCard extends StatelessWidget {
                   Expanded(
                     child: MadarClippedText(
                       hint!,
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: DashType.small.copyWith(color: c.textSecondary),
                     ),
@@ -572,10 +572,15 @@ class DashLedgerStrip extends StatelessWidget {
   final List<DashLedgerItem> items;
   final bool? dense;
 
-  int _columns(double window) {
+  /// Five or six across only where each card has this much: beside the
+  /// sidebar on a tablet they would cut their labels.
+  static const double _denseMin = 144;
+
+  int _columns(double window, double width, double gap) {
     final n = items.length;
     if (window < DashBreakpoints.sm) return math.min(2, n);
-    final lg = window >= DashBreakpoints.lg;
+    final fits = n < 5 || n > 6 || (width - gap * (n - 1)) / n >= _denseMin;
+    final lg = window >= DashBreakpoints.lg && fits;
     return switch (n) {
       1 => 1,
       2 => 2,
@@ -588,11 +593,14 @@ class DashLedgerStrip extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      LayoutBuilder(builder: (context, box) => _grid(context, box.maxWidth));
+
+  Widget _grid(BuildContext context, double width) {
     final isDense = dense ?? items.length >= 5;
     final window = MediaQuery.sizeOf(context).width;
-    final cols = _columns(window);
     final gap = window >= DashBreakpoints.sm ? Space.lg : Space.md;
+    final cols = _columns(window, width, gap);
     final rows = <Widget>[];
     for (var i = 0; i < items.length; i += cols) {
       final slice = items.sublist(i, math.min(i + cols, items.length));

@@ -3,7 +3,8 @@
 // "managed by Madar". And the settings list's Plan row, a Free shop's.
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart';
-import 'package:dashboard_core/shell.dart' show DashFooter;
+import 'package:dashboard_core/shell.dart'
+    show DashBranchPicker, DashFooter, DashPeriodPicker;
 import 'package:dashboard_core/testing.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -32,6 +33,9 @@ void main() {
       final h = await pumpShell(tester, persona: Persona.limited, path: path);
       expect(text(h.t('common.restrictedTitle')), findsOneWidget);
       expect(text(h.t(key)), findsOneWidget);
+      // It shows nothing by date or branch, so the top bar asks for neither.
+      expect(find.byType(DashPeriodPicker), findsNothing);
+      expect(find.byType(DashBranchPicker), findsNothing);
     });
   }
 
@@ -43,6 +47,15 @@ void main() {
       expect(text(h.t(key)), findsOneWidget);
     });
   }
+
+  testWidgets("a settings pane's buttons sit beside a long description", (
+    tester,
+  ) async {
+    final h = await pumpShell(tester, path: '/settings/attendance');
+    final title = tester.getRect(find.text(h.t('staff.rules')).last);
+    final refresh = tester.getRect(labelled(h.t('common.refresh')).last);
+    expect(refresh.top, lessThan(title.bottom + 1));
+  });
 
   testWidgets('no words left out: every whoKey is in both languages', (
     tester,
