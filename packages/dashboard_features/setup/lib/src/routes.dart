@@ -29,11 +29,9 @@ import 'booking_settings/booking_settings_page.dart';
 import 'brand_appearance/appearance_page.dart';
 import 'brand_appearance/brand_page.dart';
 import 'brand_appearance/settings_shell.dart';
-import 'combo_settings/combo_settings_data.dart' show comboSettingsProvider;
 import 'accounting_settings/accounting_settings_page.dart';
 import 'purchasing_settings/purchasing_settings_page.dart';
 import 'purchasing_settings/purchasing_settings_prefetch.dart';
-import 'combo_settings/combo_settings_page.dart';
 import 'delivery/delivery_data.dart';
 import 'delivery/delivery_settings_page.dart';
 import 'delivery/delivery_zones_page.dart';
@@ -50,13 +48,11 @@ import 'loyalty/loyalty_page.dart';
 import 'loyalty/tap_data.dart' show tapSettingsWarmProvider;
 import 'payment_methods/payment_methods_page.dart';
 import 'payment_methods/pm_data.dart' show paymentMethodsProvider;
-import 'printing/printing_page.dart';
 import 'qr/qr_output.dart' show qrOutputProvider;
 import 'qr/qr_output_panel.dart' show qrLinksHasAddress, qrSampleKey;
 import 'qr/qr_providers.dart' show qrCodeProvider, qrTablesProvider;
-import 'serve_pick/who_serving_page.dart';
-import 'till_close/tills_page.dart';
-import 'staff_pool/staff_pool_settings_page.dart';
+import 'till_rules/till_rules_data.dart' show prefetchTillRules;
+import 'till_rules/till_rules_page.dart';
 import 'whatsapp/whatsapp_page.dart';
 
 const List<DashRoute> setupRoutes = [
@@ -115,14 +111,6 @@ const List<DashRoute> setupRoutes = [
     prefetch: _prefetchLoyalty,
   ),
   DashRoute(
-    path: '/settings/combos',
-    builder: _combos,
-    titleKey: 'nav.combosSettings',
-    titleFallback: 'Combos and deals',
-    module: OrgModule.pos,
-    prefetch: _prefetchCombos,
-  ),
-  DashRoute(
     path: '/settings/payment-methods',
     builder: _paymentMethods,
     titleKey: 'nav.paymentMethods',
@@ -131,36 +119,12 @@ const List<DashRoute> setupRoutes = [
     prefetch: _prefetchPaymentMethods,
   ),
   DashRoute(
-    path: '/settings/staff-pool',
-    builder: _staffPool,
-    titleKey: 'nav.staffPool',
-    titleFallback: 'Staff drinks',
+    path: TillRulesPage.path,
+    builder: _tillRules,
+    titleKey: 'nav.settingsTillRules',
+    titleFallback: 'Till rules',
     module: OrgModule.pos,
-    prefetch: prefetchStaffPool,
-  ),
-  DashRoute(
-    path: WhoServingPage.path,
-    builder: _whoServing,
-    titleKey: 'settings.whoServing',
-    titleFallback: "Who's serving",
-    module: OrgModule.pos,
-    prefetch: prefetchWhoServing,
-  ),
-  DashRoute(
-    path: PrintingPage.path,
-    builder: _printing,
-    titleKey: 'settings.printing',
-    titleFallback: 'Printing',
-    module: OrgModule.pos,
-    prefetch: prefetchPrinting,
-  ),
-  DashRoute(
-    path: TillsPage.path,
-    builder: _tills,
-    titleKey: 'tillClose.nav',
-    titleFallback: 'Tills',
-    module: OrgModule.pos,
-    prefetch: prefetchTills,
+    prefetch: prefetchTillRules,
   ),
   DashRoute(
     path: '/settings/kitchen-stations',
@@ -246,9 +210,6 @@ Widget _bookings(BuildContext c, GoRouterState s) =>
 Widget _loyalty(BuildContext c, GoRouterState s) =>
     _shell(s, const LoyaltyPage());
 
-Widget _combos(BuildContext c, GoRouterState s) =>
-    _shell(s, const ComboSettingsPage());
-
 Widget _paymentMethods(BuildContext c, GoRouterState s) =>
     _shell(s, PaymentMethodsPage(edit: s.uri.queryParameters['edit']));
 
@@ -258,16 +219,8 @@ void _prefetchPaymentMethods(DashPrefetcher warm, Scope s) {
   if (s.orgId != null) warm(paymentMethodsProvider);
 }
 
-Widget _staffPool(BuildContext c, GoRouterState s) =>
-    _shell(s, const StaffPoolSettingsPage());
-
-Widget _whoServing(BuildContext c, GoRouterState s) =>
-    _shell(s, const WhoServingPage());
-
-Widget _printing(BuildContext c, GoRouterState s) =>
-    _shell(s, const PrintingPage());
-
-Widget _tills(BuildContext c, GoRouterState s) => _shell(s, const TillsPage());
+Widget _tillRules(BuildContext c, GoRouterState s) =>
+    _shell(s, const TillRulesPage());
 
 Widget _kitchenStations(BuildContext c, GoRouterState s) =>
     _shell(s, const KitchenStationsPage());
@@ -367,11 +320,6 @@ void _prefetchLoyalty(DashPrefetcher warm, Scope s) {
   // The branch's tap stands, for who may set them up.
   final b = s.branchId;
   if (b != null) warm(tapSettingsWarmProvider(b));
-}
-
-/// The org's combo settings.
-void _prefetchCombos(DashPrefetcher warm, Scope s) {
-  if (s.orgId != null) warm(comboSettingsProvider(s.orgId));
 }
 
 /// The branch's stations and its routing mode.
