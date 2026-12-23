@@ -155,7 +155,7 @@ const ICONS = {
   TicketPercent: "percent",
   Trash2: "trash",
   Timer: "clock",
-  TrendingUp: "arrow.up.right",
+  TrendingUp: "trending-up",
   Truck: "bicycle",
   UserRound: "person",
   Users: "person.2",
