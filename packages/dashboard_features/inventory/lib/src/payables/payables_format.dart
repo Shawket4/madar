@@ -21,6 +21,8 @@ import 'package:flutter/material.dart';
 
 import '../purchasing/purchasing_data.dart' show poReference;
 
+export '../shared/two_line_cell.dart';
+
 // ── Words ──────────────────────────────────────────────────────────────────
 
 String payStateLabel(Translator t, PayState s) =>
@@ -128,40 +130,6 @@ class RefCell extends StatelessWidget {
     overflow: TextOverflow.ellipsis,
     style: DashType.mono.copyWith(color: context.madarColors.textPrimary),
   );
-}
-
-/// A name with a muted second line (the supplier and where it was
-/// delivered).
-class TwoLineCell extends StatelessWidget {
-  const TwoLineCell(this.title, this.sub, {super.key});
-
-  final String title;
-  final String? sub;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.madarColors;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        MadarClippedText(
-          title,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          textDirection: dashTextDirectionOf(title),
-          style: DashType.bodyMedium.copyWith(color: c.textPrimary),
-        ),
-        if (sub != null && sub!.isNotEmpty)
-          MadarClippedText(
-            sub!,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: DashType.small.copyWith(color: c.textSecondary),
-          ),
-      ],
-    );
-  }
 }
 
 /// A money figure in a table cell: mono, tabular, a muted dash for none.

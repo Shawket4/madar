@@ -24,36 +24,44 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../shared/inventory_data.dart';
+import 'purchase_order_dialog.dart';
 import 'purchasing_data.dart';
+import 'receive_dialog.dart';
 
-/// A small dialog asking for one note: [required] keeps the confirm button
-/// off until something is typed. Null when cancelled.
-Future<String?> showPoNoteDialog(
+/// A small dialog asking for one note, then one step ([onConfirm]):
+/// [required] keeps the confirm button off until something is typed. It stays
+/// open (the note is not lost) when the step is refused; true once done.
+Future<bool> showPoNoteDialog(
   BuildContext context, {
   required String title,
   required String label,
   required String confirmLabel,
+  required Future<bool> Function(String note) onConfirm,
   String? hint,
   bool required = false,
   bool destructive = false,
-}) => showDashDialog<String>(
-  context,
-  width: DashMetrics.dialog,
-  builder: (_) => _NoteDialog(
-    title: title,
-    label: label,
-    confirmLabel: confirmLabel,
-    hint: hint,
-    required: required,
-    destructive: destructive,
-  ),
-);
+}) async =>
+    await showDashDialog<bool>(
+      context,
+      width: DashMetrics.dialog,
+      builder: (_) => _NoteDialog(
+        title: title,
+        label: label,
+        confirmLabel: confirmLabel,
+        onConfirm: onConfirm,
+        hint: hint,
+        required: required,
+        destructive: destructive,
+      ),
+    ) ??
+    false;
 
 class _NoteDialog extends ConsumerStatefulWidget {
   const _NoteDialog({
     required this.title,
     required this.label,
     required this.confirmLabel,
+    required this.onConfirm,
     required this.required,
     required this.destructive,
     this.hint,
@@ -62,6 +70,7 @@ class _NoteDialog extends ConsumerStatefulWidget {
   final String title;
   final String label;
   final String confirmLabel;
+  final Future<bool> Function(String note) onConfirm;
   final String? hint;
   final bool required;
   final bool destructive;
@@ -72,6 +81,18 @@ class _NoteDialog extends ConsumerStatefulWidget {
 
 class _NoteDialogState extends ConsumerState<_NoteDialog> {
   String _note = '';
+  bool _busy = false;
+
+  Future<void> _confirm() async {
+    setState(() => _busy = true);
+    final done = await widget.onConfirm(_note.trim());
+    if (!mounted) return;
+    if (done) {
+      Navigator.of(context).pop(true);
+    } else {
+      setState(() => _busy = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -100,14 +121,89 @@ class _NoteDialogState extends ConsumerState<_NoteDialog> {
           variant: widget.destructive
               ? DashButtonVariant.destructive
               : DashButtonVariant.primary,
-          onPressed: ok ? () => Navigator.of(context).pop(_note.trim()) : null,
+          loading: _busy,
+          onPressed: ok ? _confirm : null,
         ),
       ],
     );
   }
 }
 
-/// The actions, bound to a widget's [ref] and [context].
+/// What a person can do to an order.
+enum PoStep {
+  edit,
+  submit,
+  approve,
+  reject,
+  send,
+  receive,
+  closeShort,
+  cancel,
+  returnGoods,
+}
+
+/// What an order's [status] allows this person: the rows' and the page's one
+/// list (the web's `poActions`; the server decides). Without the payables
+/// module only Place, Receive and Cancel exist.
+List<PoStep> poSteps(
+  String status, {
+  required bool payables,
+  required bool canEdit,
+  required bool canApprove,
+}) {
+  final s = status;
+  final receivable =
+      s == 'ordered' || s == 'partially_received' || s == 'draft';
+  if (!payables) {
+    return [
+      if (canEdit) ...[
+        if (s == 'draft') PoStep.submit,
+        if (receivable) PoStep.receive,
+        if (s == 'draft' || s == 'ordered') PoStep.cancel,
+      ],
+    ];
+  }
+  final waits = s == 'to_approve';
+  return [
+    if (waits && canApprove) ...[PoStep.approve, PoStep.reject],
+    if (canEdit) ...[
+      if (s == 'draft' || waits) PoStep.edit,
+      if (s == 'draft') PoStep.submit,
+      if (s != 'received' && s != 'cancelled') PoStep.send,
+      if (receivable || (waits && canApprove)) PoStep.receive,
+      if (s == 'partially_received') PoStep.closeShort,
+      if (s == 'received' || s == 'partially_received') PoStep.returnGoods,
+      if (s == 'draft' || waits || s == 'ordered') PoStep.cancel,
+    ],
+  ];
+}
+
+/// A draft or an order waiting for approval goes out as a quote request;
+/// anything placed, as an order.
+bool isRfq(String status) => status == 'draft' || status == 'to_approve';
+
+/// "Receive", or "Receive remaining" on a partly received order.
+String receiveWords(Translator t, String status) =>
+    status == 'partially_received'
+    ? t('inventory.purchasing.receiveRemaining')
+    : t('inventory.purchasing.receive');
+
+/// The orders a step is running on: their buttons spin.
+class _BusyOrders extends Notifier<Set<String>> {
+  @override
+  Set<String> build() => const {};
+
+  void add(String id) => state = {...state, id};
+  void remove(String id) => state = {...state}..remove(id);
+}
+
+final busyOrdersProvider = NotifierProvider<_BusyOrders, Set<String>>(
+  _BusyOrders.new,
+);
+
+/// Everything a person can do to a purchase order, in one place, bound to a
+/// widget's [ref] and [context]: the Orders list, the order's own page and a
+/// supplier's orders all ask it.
 class PoActions {
   PoActions(this.context, this.ref);
 
@@ -116,15 +212,24 @@ class PoActions {
 
   Translator get _t => ref.read(tProvider);
 
+  List<PoStep> stepsOf(String status) => poSteps(
+    status,
+    payables: ref.read(poPayablesProvider),
+    canEdit: ref.read(authzProvider).can(Cap.purchasingOrdersEdit),
+    canApprove: ref.read(poCanApproveProvider),
+  );
+
   /// Runs [call], then refreshes the lists and toasts [done] (a function of
   /// the answer, so Submit can say "Sent for approval"); the refusal toasts
   /// in the server's words. True when it worked.
   Future<bool> _run<T>(
+    String id,
     Future<T> Function() call,
     String Function(T result) done,
   ) async {
     final t = _t;
     final bus = ref.read(realtimeBusProvider);
+    final busy = ref.read(busyOrdersProvider.notifier)..add(id);
     try {
       final r = await call();
       bus.invalidate(inventoryPathFamilies);
@@ -133,13 +238,65 @@ class PoActions {
     } on Object catch (e) {
       if (context.mounted) DashToast.error(context, errorMessage(e, t));
       return false;
+    } finally {
+      busy.remove(id);
     }
   }
 
-  /// Place the order (today's "Place order"). With payables on, an order over
-  /// the approval line goes to `to_approve` for someone who cannot approve.
+  /// The order with its lines, for a step that needs them; null (and a
+  /// toast) when it cannot be read.
+  Future<PurchaseOrderFull?> full(String id) async {
+    final t = _t;
+    final busy = ref.read(busyOrdersProvider.notifier)..add(id);
+    try {
+      return await ref.read(purchaseOrderProvider(id).future);
+    } on Object catch (e) {
+      if (context.mounted) DashToast.error(context, errorMessage(e, t));
+      return null;
+    } finally {
+      busy.remove(id);
+    }
+  }
+
+  /// The change dialog on the order.
+  Future<void> edit(String id) async {
+    final po = await full(id);
+    if (po != null && context.mounted) {
+      await showPurchaseOrderDialog(context, edit: po);
+    }
+  }
+
+  /// A competing quote for the same need, starting from the order's lines.
+  Future<void> alternative(String id) async {
+    final po = await full(id);
+    if (po == null || !context.mounted) return;
+    await showPurchaseOrderDialog(
+      context,
+      branchId: po.branchId,
+      prefill: PurchaseOrderPrefill(
+        branchId: po.branchId,
+        alternativeOfId: po.id,
+        alternativeOfRef: poReference(id: po.id, reference: po.reference),
+        lines: [
+          for (final l in po.lines)
+            PurchaseOrderPrefillLine(
+              orgIngredientId: l.orgIngredientId,
+              quantity: l.quantityOrdered,
+              purchaseUnit: l.purchaseUnit,
+            ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> receive(String id) =>
+      showReceiveDialog(context, purchaseOrderId: id);
+
+  /// Place the order. With payables on, an order over the approval line goes
+  /// to `to_approve` for someone who cannot approve.
   /// [cancelAlternativesNote] is the note the other quotes are cancelled with.
   Future<bool> submit(String id, {String? cancelAlternativesNote}) => _run(
+    id,
     () => ref
         .read(apiProvider)
         .purchasing
@@ -158,6 +315,7 @@ class PoActions {
   );
 
   Future<bool> approve(String id) => _run(
+    id,
     () => ref
         .read(apiProvider)
         .purchasing
@@ -169,16 +327,14 @@ class PoActions {
   );
 
   /// "Send back with a note": the note is required.
-  Future<bool> reject(String id, String orderRef) async {
-    final note = await showPoNoteDialog(
-      context,
-      title: _t('inventory.purchasing.rejectTitle', args: {'ref': orderRef}),
-      label: _t('inventory.purchasing.rejectNote'),
-      confirmLabel: _t('inventory.purchasing.reject'),
-      required: true,
-    );
-    if (note == null) return false;
-    return _run(
+  Future<bool> reject(String id, String orderRef) => showPoNoteDialog(
+    context,
+    title: _t('inventory.purchasing.rejectTitle', args: {'ref': orderRef}),
+    label: _t('inventory.purchasing.rejectNote'),
+    confirmLabel: _t('inventory.purchasing.reject'),
+    required: true,
+    onConfirm: (note) => _run(
+      id,
       () => ref
           .read(apiProvider)
           .purchasing
@@ -187,24 +343,19 @@ class PoActions {
             body: RejectPurchaseOrderRequest(note: note),
           ),
       (_) => _t('inventory.purchasing.sentBack'),
-    );
-  }
+    ),
+  );
 
   /// "Close short": the reason is required.
-  Future<bool> closeShort(String id, String orderRef) async {
-    final reason = await showPoNoteDialog(
-      context,
-      title: _t(
-        'inventory.purchasing.closeShortTitle',
-        args: {'ref': orderRef},
-      ),
-      hint: _t('inventory.purchasing.closeShortHint'),
-      label: _t('inventory.purchasing.reason'),
-      confirmLabel: _t('inventory.purchasing.closeShort'),
-      required: true,
-    );
-    if (reason == null) return false;
-    return _run(
+  Future<bool> closeShort(String id, String orderRef) => showPoNoteDialog(
+    context,
+    title: _t('inventory.purchasing.closeShortTitle', args: {'ref': orderRef}),
+    hint: _t('inventory.purchasing.closeShortHint'),
+    label: _t('inventory.purchasing.reason'),
+    confirmLabel: _t('inventory.purchasing.closeShort'),
+    required: true,
+    onConfirm: (reason) => _run(
+      id,
       () => ref
           .read(apiProvider)
           .purchasing
@@ -213,54 +364,56 @@ class PoActions {
             body: ClosePurchaseOrderShortRequest(reason: reason),
           ),
       (_) => _t('common.done'),
-    );
-  }
+    ),
+  );
 
-  /// Cancel: with payables on it may carry a note; without, today's confirm.
+  /// Cancel: with payables on it may carry a note; without, a plain question.
   Future<bool> cancel(String id, String orderRef) async {
     final t = _t;
-    if (!ref.read(poPayablesProvider)) {
-      final ok = await showDashConfirm(
-        context,
-        title: t('inventory.purchasing.cancelTitle', args: {'ref': orderRef}),
-        description: t('inventory.purchasing.cancelConsequence'),
-        confirmLabel: t('inventory.purchasing.cancel'),
-        destructive: true,
-      );
-      if (!ok) return false;
-      return _run(
-        () => ref
-            .read(apiProvider)
-            .purchasing
-            .cancelPurchaseOrder(
-              id: id,
-              body: const CancelPurchaseOrderRequest(),
-            ),
-        (_) => t('common.done'),
-      );
-    }
-    final note = await showPoNoteDialog(
-      context,
-      title: t('inventory.purchasing.cancelTitle', args: {'ref': orderRef}),
-      hint: t('inventory.purchasing.cancelConsequence'),
-      label: t('inventory.purchasing.cancelNote'),
-      confirmLabel: t('inventory.purchasing.cancel'),
-      destructive: true,
+    final title = t(
+      'inventory.purchasing.cancelTitle',
+      args: {'ref': orderRef},
     );
-    if (note == null) return false;
-    return _run(
+    final what = t('inventory.purchasing.cancelConsequence');
+    final verb = t('inventory.purchasing.cancel');
+    Future<bool> send(CancelPurchaseOrderRequest body) => _run(
+      id,
       () => ref
           .read(apiProvider)
           .purchasing
-          .cancelPurchaseOrder(
-            id: id,
-            body: CancelPurchaseOrderRequest(
-              note: note.isEmpty ? null : note,
-              explicitNulls: {if (note.isEmpty) 'note'},
-            ),
-          ),
+          .cancelPurchaseOrder(id: id, body: body),
       (_) => t('common.done'),
     );
+    if (!ref.read(poPayablesProvider)) {
+      final sure = await showDashConfirm(
+        context,
+        title: title,
+        description: what,
+        confirmLabel: verb,
+        destructive: true,
+      );
+      return sure && await send(const CancelPurchaseOrderRequest());
+    }
+    return showPoNoteDialog(
+      context,
+      title: title,
+      hint: what,
+      label: t('inventory.purchasing.cancelNote'),
+      confirmLabel: verb,
+      destructive: true,
+      onConfirm: (note) => send(
+        CancelPurchaseOrderRequest(
+          note: note.isEmpty ? null : note,
+          explicitNulls: {if (note.isEmpty) 'note'},
+        ),
+      ),
+    );
+  }
+
+  /// [send] from a row, which holds no lines yet.
+  Future<void> sendById(String id, {required bool whatsapp}) async {
+    final po = await full(id);
+    if (po != null && context.mounted) await send(po, whatsapp: whatsapp);
   }
 
   /// Send the order to the supplier: its PDF is saved, or shared (the share
@@ -270,19 +423,30 @@ class PoActions {
     final f = ref.read(formatProvider);
     final files = ref.read(fileGatewayProvider);
     final org = ref.read(currentOrgProvider).value?.name ?? '';
-    final isOrder = po.status != 'draft' && po.status != 'to_approve';
+    final isOrder = !isRfq(po.status);
     final reference = poReference(id: po.id, reference: po.reference);
     final title = t(
       isOrder
           ? 'inventory.purchasing.poTitle'
           : 'inventory.purchasing.rfqTitle',
     );
-    final message = t(
-      isOrder
-          ? 'inventory.purchasing.orderMessage'
-          : 'inventory.purchasing.rfqMessage',
-      args: {'ref': reference, 'org': org},
-    );
+    // The title line, where it goes, a line per item (the web's `poMessage`).
+    final message = [
+      t(
+        isOrder
+            ? 'inventory.purchasing.orderMessage'
+            : 'inventory.purchasing.rfqMessage',
+        args: {'ref': reference, 'org': org},
+      ),
+      if (po.branchName != null)
+        t(
+          'inventory.purchasing.deliverToLine',
+          args: {'place': po.branchName!},
+        ),
+      for (final l in po.lines)
+        '- ${l.ingredientName}: ${f.fmtNumber(l.quantityOrdered)} '
+            '${l.purchaseUnit}',
+    ].join('\n');
     final doc = PrintDoc(
       filename: 'Madar-PO-$reference',
       rtl: f.isArabic,
@@ -346,6 +510,7 @@ class PoActions {
       return false;
     }
     return _run(
+      po.id,
       () => ref
           .read(apiProvider)
           .purchasing
