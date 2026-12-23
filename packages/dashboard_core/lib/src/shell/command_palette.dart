@@ -400,7 +400,10 @@ class _PaletteRow extends StatelessWidget {
               ),
             ),
             if (item.within case final within?)
-              Flexible(
+              ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: DashMetrics.menu / 2,
+                ),
                 child: MadarClippedText(
                   within,
                   maxLines: 1,
