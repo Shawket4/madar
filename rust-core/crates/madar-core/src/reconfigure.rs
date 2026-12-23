@@ -1260,7 +1260,10 @@ mod tests {
             ("", "lan"),
         ] {
             core.set_device_printer_transport(given.into()).unwrap();
-            assert_eq!(core.device_config().printer_transport.as_deref(), Some(want));
+            assert_eq!(
+                core.device_config().printer_transport.as_deref(),
+                Some(want)
+            );
         }
         for b in [9600, 19200, 38400, 57600, 115200] {
             core.set_device_printer_usb_baud(Some(b)).unwrap();
@@ -1283,7 +1286,8 @@ mod tests {
             .unwrap();
         let v = core.device_config();
         assert!(v.printer_usb_id.is_none() && v.printer_usb_name.is_none());
-        core.set_device_printer_usb(Some("id".into()), None).unwrap();
+        core.set_device_printer_usb(Some("id".into()), None)
+            .unwrap();
         core.set_device_printer_usb(None, None).unwrap();
         assert!(core.device_config().printer_usb_id.is_none());
     }

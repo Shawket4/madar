@@ -1084,6 +1084,8 @@ pub(crate) const SIGN_IN_CODES: &[&str] = &[
     "OWNER_PIN_NEEDS_UPDATE",
     // The shop removed this tablet in the dashboard.
     "DEVICE_RETIRED",
+    // Someone whose only role is Production: their app is Production by Madar.
+    "PRODUCTION_APP_ONLY",
 ];
 
 /// Dawam refusals the app words for the person (`MadarCore::staff_error`).

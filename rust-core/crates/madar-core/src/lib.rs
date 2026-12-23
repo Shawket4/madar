@@ -9729,6 +9729,7 @@ impl MadarCore {
         let key = match code.as_str() {
             "ORG_SUSPENDED" => "login.org_suspended",
             "OWNER_PIN_NEEDS_UPDATE" => "login.owner_needs_update",
+            "PRODUCTION_APP_ONLY" => "login.production_only",
             // The shop removed this till: nobody signs in on it until a new
             // code sets it up again, so it goes back to set-up. Nothing it
             // holds is touched: what is still queued goes out after that.
@@ -14488,6 +14489,55 @@ mod tests {
                 other => panic!("{other:?}"),
             }
             assert!(core.device_config().branch_id.is_none());
+        }
+    }
+
+    /// A factory person has nothing on a till: the sign-in says where their
+    /// work is, in the till's language, and nobody is signed in.
+    #[tokio::test]
+    async fn a_production_person_never_lands_on_a_till() {
+        for (locale, words) in [("en", "Production by Madar"), ("ar", "إنتاج مدار")] {
+            let stub = crate::testkit::Stub::start(|r| {
+                r.path.ends_with("/login").then(|| {
+                    crate::testkit::StubResponse::json(
+                        403,
+                        serde_json::json!({ "error": "use the other app",
+                                            "code": "PRODUCTION_APP_ONLY" }),
+                    )
+                    .on_auth()
+                })
+            })
+            .await;
+            let core = MadarCore::new(MadarConfig {
+                base_url: stub.base.clone(),
+                environment: "dev".into(),
+                db_path: String::new(),
+                locale: locale.into(),
+                app_version: Some("pos/0.30.0".into()),
+            })
+            .unwrap();
+            core.set_device_branch(crate::testkit::BRANCH.into(), Some("Maadi".into()))
+                .unwrap();
+            let refused = core
+                .sign_in(session::LoginRequest {
+                    mode: session::LoginMode::Pin,
+                    name: None,
+                    pin: Some("1234".into()),
+                    branch_id: Some(crate::testkit::BRANCH.into()),
+                    email: None,
+                    password: None,
+                    org_id: None,
+                })
+                .await;
+            match refused {
+                Err(CoreError::Forbidden { resource, action }) => {
+                    assert_eq!(resource, "PRODUCTION_APP_ONLY");
+                    assert!(action.contains(words), "{action}");
+                }
+                other => panic!("{other:?}"),
+            }
+            assert!(!core.is_authenticated());
+            assert_eq!(core.app_route(), AppRoute::Login);
         }
     }
 
