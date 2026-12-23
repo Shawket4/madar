@@ -243,6 +243,45 @@ void main() {
       expect(homeText('instapay'), findsOneWidget);
     });
 
+    testWidgets("a method of the shop's own: its own word, a colour no other "
+        'slice has', (tester) async {
+      final s = homeServer();
+      s.server.on(
+        'GET',
+        '/payment-methods',
+        (req) => MockResponse.ok([
+          {
+            'id': '00000000-0000-4000-8000-0000000000aa',
+            'org_id': SeedIds.sabahOrg,
+            'name': 'instapay',
+            'label_translations': {'en': 'InstaPay', 'ar': 'إنستاباي'},
+            'color': '#7C3AED',
+            'icon': 'wallet',
+            'is_cash': false,
+            'is_active': true,
+            'visible_in_integrations': true,
+            'created_at': '2026-01-01T00:00:00Z',
+            'updated_at': '2026-01-01T00:00:00Z',
+          },
+        ]),
+      );
+      final o = s.db['orders'].rows.lastWhere(
+        (o) => o['status'] == 'completed',
+      );
+      o['payment_legs'] = [
+        {'method': 'instapay', 'amount': o['total_amount'], 'is_cash': false},
+      ];
+      await pumpHome(tester, server: s.server, db: s.db);
+      expect(homeText('InstaPay'), findsOneWidget);
+      expect(homeText('instapay'), findsNothing);
+      final colors = tester
+          .widget<DashDonutChart>(find.byType(DashDonutChart))
+          .slices
+          .map((s) => s.color)
+          .toList();
+      expect(colors.toSet(), hasLength(colors.length));
+    });
+
     testWidgets('OVW-HOME-070 method colours come from the theme', (
       tester,
     ) async {

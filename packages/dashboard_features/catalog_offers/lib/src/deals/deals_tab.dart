@@ -128,7 +128,7 @@ class _DealsTabState extends ConsumerState<DealsTab> with DashRememberedState {
       final counts = poolText(t, d.pool, menu);
       return d.rewardPool.isEmpty
           ? counts
-          : '$counts → ${poolText(t, d.rewardPool, menu)}';
+          : '$counts ${f.arrow} ${poolText(t, d.rewardPool, menu)}';
     }
 
     String when(DealRule d) {

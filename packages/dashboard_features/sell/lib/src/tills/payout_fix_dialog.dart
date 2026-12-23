@@ -382,7 +382,7 @@ class _Change extends ConsumerWidget {
             text: MadarFormat.isolate(from),
             style: const TextStyle(decoration: TextDecoration.lineThrough),
           ),
-          const TextSpan(text: ' → '),
+          TextSpan(text: ' ${ref.watch(formatProvider).arrow} '),
           TextSpan(
             text: MadarFormat.isolate(to),
             style: DashType.bodyMedium.copyWith(color: c.textPrimary),

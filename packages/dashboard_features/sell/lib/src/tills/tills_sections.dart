@@ -467,7 +467,7 @@ class SessionsSection extends ConsumerWidget {
               // Each stamp in its own direction (`<bdi>`).
               s.closedAt == null
                   ? MadarFormat.isolate(fmt.fmtDateTime(s.openedAt))
-                  : '${MadarFormat.isolate(fmt.fmtDateTime(s.openedAt))} → '
+                  : '${MadarFormat.isolate(fmt.fmtDateTime(s.openedAt))} ${fmt.arrow} '
                         '${MadarFormat.isolate(fmt.fmtDateTime(s.closedAt))}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,

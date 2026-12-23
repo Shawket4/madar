@@ -61,7 +61,7 @@ class SalesOverTimeTab extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final t = ref.watch(tProvider);
+    final t = ref.watch(paymentTProvider);
     final f = ref.watch(formatProvider);
     final scope = ref.watch(currentScopeProvider);
     final isPeak = gran.startsWith('peak');

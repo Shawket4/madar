@@ -41,6 +41,9 @@ void _prefetchHome(DashPrefetcher warm, Scope s) {
       warm(homeOpenTillsProvider(b));
     }
   }
+  if (warm.read(authzStateProvider).can(Cap.paymentMethodsRead)) {
+    warm(shopPaymentMethodsProvider);
+  }
   if (s.orgId != null) {
     warm(homeTimeseriesProvider(s.series));
     warm(homeComparisonProvider(s.orgRange));

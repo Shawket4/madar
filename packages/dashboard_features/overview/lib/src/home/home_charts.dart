@@ -85,7 +85,7 @@ class HomePaymentMixCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final t = ref.watch(tProvider);
+    final t = ref.watch(paymentTProvider);
     final fmt = ref.watch(formatProvider);
     final c = context.madarColors;
     final payments = data.payments;
@@ -112,6 +112,7 @@ class HomePaymentMixCard extends ConsumerWidget {
       );
     } else {
       final total = payments.fold(0, (s, p) => s + p.value);
+      final colors = homePaymentColors(c, [for (final p in payments) p.method]);
       String name(String method) =>
           t.exists('payments.$method') ? t('payments.$method') : method;
       body = Column(
@@ -132,7 +133,7 @@ class HomePaymentMixCard extends ConsumerWidget {
                   DashSlice(
                     label: name(p.method),
                     value: p.value.toDouble(),
-                    color: homePaymentColor(c, p.method, i),
+                    color: colors[i],
                   ),
               ],
             ),
@@ -144,7 +145,7 @@ class HomePaymentMixCard extends ConsumerWidget {
               children: [
                 for (final (i, p) in payments.indexed)
                   _LegendLine(
-                    color: homePaymentColor(c, p.method, i),
+                    color: colors[i],
                     name: name(p.method),
                     money: fmt.fmtMoney(p.value),
                     share: fmt.fmtShare(p.value, total),

@@ -111,6 +111,10 @@ class DashFormat {
 
   bool get isArabic => lang.startsWith('ar');
 
+  /// The arrow from a start to an end, the way the language reads: the start
+  /// sits on the right in Arabic, so its arrow points left.
+  String get arrow => isArabic ? '←' : '→';
+
   /// `en-GB` / `ar-EG`, the web's `getLocale()`.
   String get icuLocale => isArabic ? 'ar-EG' : 'en-GB';
 
@@ -295,6 +299,13 @@ class DashFormat {
     final e = end == null ? _now : parseJsDate(end);
     if (s == null || e == null) return '—';
     return fmtElapsedMs(e.millisecondsSinceEpoch - s.millisecondsSinceEpoch);
+  }
+
+  /// `2026-12-22`: the day an instant falls on in the active zone, for file
+  /// names.
+  String isoDay(Object iso) {
+    final d = parseJsDate(iso);
+    return d == null ? '' : _dayKey(d);
   }
 
   String _dayKey(DateTime instant) {

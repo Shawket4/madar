@@ -25,7 +25,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../shared/customer_link.dart';
 import '../shared/error_text.dart';
-import '../shared/payment_words.dart';
 import '../shared/phone.dart';
 import '../order_flow/order_flow_steps.dart';
 import 'order_lines.dart';

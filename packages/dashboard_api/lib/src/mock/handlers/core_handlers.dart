@@ -105,6 +105,34 @@ Map<String, Object?> withServePick(MockDb db, Map<String, Object?> row) {
 
 /// Registers the shell's routes on [server] over [db] (a [MockDb.seeded]).
 void registerCoreMocks(MockServer server, MockDb db) {
+  // The shop's payment methods, whose words several areas say; the area that
+  // edits them (setup) answers for them instead when it is there.
+  server.on('GET', '/payment-methods', (req) {
+    req.requireCap('payment_methods.read');
+    final at = req.now.toUtc().toIso8601String();
+    return MockResponse.ok([
+      for (final name in const [
+        'cash',
+        'card',
+        'digital_wallet',
+        'talabat_online',
+        'talabat_cash',
+      ])
+        {
+          'id': 'pm-$name',
+          'org_id': req.persona.orgId ?? '',
+          'name': name,
+          'icon': name == 'cash' ? 'banknote' : 'credit-card',
+          'color': 'teal',
+          'is_cash': name.endsWith('cash'),
+          'is_active': true,
+          'label_translations': null,
+          'visible_in_integrations': true,
+          'created_at': at,
+          'updated_at': at,
+        },
+    ]);
+  });
   // ── auth ──────────────────────────────────────────────────────────────
   server.on('POST', '/auth/login', (req) {
     final body = req.bodyAs(LoginRequest.fromJson);

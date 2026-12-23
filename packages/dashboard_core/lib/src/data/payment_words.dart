@@ -4,7 +4,13 @@
 library;
 
 import 'package:dashboard_api/dashboard_api.dart' show OrgPaymentMethod;
-import 'package:dashboard_core/dashboard_core.dart';
+import 'package:dashboard_core/src/api_provider.dart';
+import 'package:dashboard_core/src/authz/authz_providers.dart';
+import 'package:dashboard_core/src/data/async_state.dart';
+import 'package:dashboard_core/src/data/query_cache.dart';
+import 'package:dashboard_core/src/generated/capabilities.dart';
+import 'package:dashboard_core/src/i18n/i18n_providers.dart';
+import 'package:dashboard_core/src/providers.dart';
 import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 

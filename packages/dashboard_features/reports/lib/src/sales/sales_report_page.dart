@@ -60,6 +60,9 @@ void prefetchSalesReport(DashPrefetcher warm, Scope s) {
       'overview') {
     return;
   }
+  if (warm.read(authzStateProvider).can(Cap.paymentMethodsRead)) {
+    warm(shopPaymentMethodsProvider);
+  }
   warm(
     opsSalesProvider(
       s.opsSales(excludeItemsParam(warm.read(excludedItemsProvider(s.orgId)))),

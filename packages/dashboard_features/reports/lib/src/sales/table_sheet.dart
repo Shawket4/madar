@@ -602,7 +602,7 @@ class OpsOrderSheet extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final t = ref.watch(tProvider);
+    final t = ref.watch(paymentTProvider);
     final f = ref.watch(formatProvider);
     final lang = ref.watch(localeProvider);
     final c = context.madarColors;

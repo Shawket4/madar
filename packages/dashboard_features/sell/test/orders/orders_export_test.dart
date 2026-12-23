@@ -145,7 +145,7 @@ void main() {
       // Accountant daily forces Completed.
       expect(inExport(find.text('Completed')), findsOneWidget);
       final name =
-          'accountant-daily-heliopolis-${scope.from.substring(0, 10)}_to_${scope.to.substring(0, 10)}';
+          'accountant-daily-heliopolis-${fmt.isoDay(scope.from)}_to_${fmt.isoDay(scope.to)}';
       final field = find.byKey(const ValueKey('export-filename'));
       expect(
         find.descendant(of: field, matching: find.text(name)),
@@ -209,7 +209,8 @@ void main() {
   });
 
   testWidgets(
-    'SELL-ORD-077/081 All branches: the sheet opens, its Export does not',
+    'SELL-ORD-077/081 All branches: the sheet opens, its Export says to pick '
+    'a branch',
     (tester) async {
       final all = await _openExport(tester, branchId: null);
       expect(find.byType(OrdersExportSheet), findsOneWidget);
@@ -218,7 +219,9 @@ void main() {
         findsOneWidget,
         reason: 'no branch name',
       );
-      expect(_enabled(tester, _run), isFalse);
+      await all.tap(_run);
+      await all.expectToast(all.t('ordersExport.selectBranchError'));
+      expect(all.server.callsTo(exportRoute), isEmpty);
       expect(all.server.callsTo('/branches/{id}'), isEmpty);
     },
   );
@@ -249,7 +252,7 @@ void main() {
     final stamp = h.db!.clock.now.toIso8601String().substring(0, 10);
     expect(
       saved.filename,
-      'accountant-daily-heliopolis-${scope.from.substring(0, 10)}_to_${scope.to.substring(0, 10)}-$stamp.xlsx',
+      'accountant-daily-heliopolis-${fmt.isoDay(scope.from)}_to_${fmt.isoDay(scope.to)}-$stamp.xlsx',
     );
     final book = h.exports.built.single;
     expect(book.sheets.map((s) => s.name), ['Orders']);
