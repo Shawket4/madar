@@ -76,12 +76,12 @@ void main() {
     expect(inTable(find.text('TR-6')), findsOneWidget);
   });
 
-  testWidgets('INV-TRF-002 (prefetch) All branches warms no list, as the '
-      'web; the page reads it once', (tester) async {
+  testWidgets('INV-TRF-002 (prefetch) All branches warms their one list, '
+      'as the web; the page reads nothing again', (tester) async {
     final h = await pumpTransfers(tester, path: '/inventory/counts');
     final mouse = await _mouse(tester);
     await hoverSidebar(h, mouse);
-    expect(_gets(h, listRoute), 0);
+    expect(_gets(h, listRoute), 1);
     await h.tap(row);
     expect(_gets(h, listRoute), 1);
     expect(

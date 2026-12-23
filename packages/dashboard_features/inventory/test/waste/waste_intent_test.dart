@@ -77,15 +77,17 @@ void main() {
     expect(inTable(find.text('Cocoa Powder')), findsOneWidget);
   });
 
-  testWidgets('INV-WST-002 (prefetch) All branches: nothing is warmed', (
-    tester,
-  ) async {
-    final h = await pumpWaste(tester, path: '/inventory/settings');
-    final mouse = await mouseAt(tester);
-    await hoverSidebar(h, mouse);
-    expect(h.server.callsTo(reportRoute), isEmpty);
-    expect(h.container.read(currentScopeProvider).branchId, isNull);
-  });
+  testWidgets(
+    'INV-WST-002 (prefetch) All branches: every branch at once is warmed',
+    (tester) async {
+      final h = await pumpWaste(tester, path: '/inventory/settings');
+      final mouse = await mouseAt(tester);
+      await hoverSidebar(h, mouse);
+      expect(h.container.read(currentScopeProvider).branchId, isNull);
+      final warmed = h.server.callsTo(reportRoute).single;
+      expect(warmed.path, contains(allBranchesId));
+    },
+  );
 
   testWidgets('INV-WST-003 (intent) pointing at Record waste warms the '
       'branch stock; the dialog opens on it', (tester) async {

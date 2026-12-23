@@ -57,12 +57,13 @@ void main() {
     expect(inTable(find.text('Karim Adel')), findsNWidgets(3));
   });
 
-  testWidgets('INV-CNT-002 (prefetch) All branches: nothing is warmed', (
+  testWidgets('INV-CNT-002 (prefetch) All branches: their one list is warmed', (
     tester,
   ) async {
     final h = await pumpCounts(tester, path: '/inventory/settings');
     await hoverRow(h, row);
-    expect(h.server.callsTo(listRoute), isEmpty);
     expect(h.container.read(currentScopeProvider).branchId, isNull);
+    final warmed = h.server.callsTo(listRoute).single;
+    expect(warmed.path, contains(allBranchesId));
   });
 }
