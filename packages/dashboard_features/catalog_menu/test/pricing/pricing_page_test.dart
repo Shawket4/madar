@@ -1231,7 +1231,7 @@ void main() {
 
     testWidgets('prefetch: pointing at the sidebar row warms the page\'s '
         'reads; opening it asks nothing again', (tester) async {
-      final h = await pumpPricing(tester, path: '/menu/bases');
+      final h = await pumpPricing(tester, path: '/menu/groups');
       int n(String t) => h.server.callsTo(t, method: 'GET').length;
       final before = {
         for (final t in [catalogT, addonCatalogT, branchAddonT, channelAddonT])

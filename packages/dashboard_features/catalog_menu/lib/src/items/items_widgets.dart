@@ -192,11 +192,17 @@ class ItemPrice extends ConsumerWidget {
     final t = ref.watch(tProvider);
     final f = ref.watch(formatProvider);
     final c = context.madarColors;
-    final text = Text(
-      dashFigure(itemPriceText(t, f, item)),
-      style: DashType.bodyMedium.copyWith(
-        color: item.isActive ? c.textPrimary : c.textSecondary,
-        fontFeatures: const [FontFeature.tabularFigures()],
+    // One line on the narrowest card: a price never breaks before its currency.
+    final text = FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: AlignmentDirectional.centerStart,
+      child: Text(
+        dashFigure(itemPriceText(t, f, item)),
+        maxLines: 1,
+        style: DashType.bodyMedium.copyWith(
+          color: item.isActive ? c.textPrimary : c.textSecondary,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
       ),
     );
     if (item.skuCosts.length < 2) return text;
