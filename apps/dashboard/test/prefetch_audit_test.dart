@@ -39,15 +39,14 @@ const Map<String, List<String>> webWarmBranch = {
   // The web's nav says /menu/pricing; its prefetch case is the retired
   // /menu/overrides, so the web warms nothing here.
   '/menu/pricing': [],
-  '/discounts': ['/discounts'],
+  '/offers': [],
   '/branches': ['/branches'],
   '/orgs': ['/orgs'],
-  '/access/users': ['/users'],
-  '/access/roles': ['/users'],
+  '/people': ['/users'],
   '/settings/payment-methods': ['/payment-methods'],
-  '/reports/operations': ['/reports/branches/{branch_id}/sales'],
-  '/reports/financial': ['/insights/branches/{branch_id}/menu-margin'],
-  '/reports/inventory': ['/reports/branches/{branch_id}/consumption'],
+  '/reports/sales': ['/reports/branches/{branch_id}/sales'],
+  '/reports/profit': ['/insights/branches/{branch_id}/menu-margin'],
+  '/reports/stock': ['/reports/branches/{branch_id}/consumption'],
   '/inventory/today': [
     '/reports/branches/{branch_id}/inventory-valuation',
     '/reports/branches/{branch_id}/low-stock',
@@ -75,20 +74,12 @@ const Map<String, List<String>> webWarmBranch = {
     '/branches',
     '/inventory/branches/{branch_id}/transfers',
   ],
-  '/inventory/settings': ['/inventory/orgs/{org_id}/settings'],
-};
-
-/// Sidebar parents the web warms through their base path (they open their
-/// children; they do not navigate).
-const Map<String, String> parentsWarming = {
-  '/menu': '/menu/items',
-  '/inventory': '/inventory/today',
+  '/settings/stock': ['/inventory/orgs/{org_id}/settings'],
 };
 
 /// Pages the sidebar does not list, opened from a control on another page
-/// (its path, the control's label key): the Access tabs, the Settings list.
+/// (its path, the control's label key): the Settings list.
 const Map<String, (String, String)> inPageLinks = {
-  '/access/roles': ('/access/users', 'nav.rolesPermissions'),
   '/settings/payment-methods': ('/settings', 'nav.paymentMethods'),
 };
 
@@ -174,7 +165,7 @@ Future<List<AuditRow>> _audit(
     ),
   );
 
-  // Every row shown: the groups' "N more" and every parent opened.
+  // Every row shown: the groups' "N more" opened.
   Future<void> expandAll() async {
     for (var guard = 0; guard < 10; guard++) {
       final more = find.descendant(
@@ -185,25 +176,6 @@ Future<List<AuditRow>> _audit(
       await tester.ensureVisible(more.first);
       await tester.tap(more.first);
       await wait(rounds: 2);
-    }
-    for (final g in dashNav) {
-      for (final e in g.entries) {
-        if (e is! NavParent) continue;
-        final children = e.children.map((c) => c.to).toSet();
-        final shown = tester
-            .widgetList<PrefetchOnIntent>(
-              find.descendant(
-                of: sidebar,
-                matching: find.byType(PrefetchOnIntent),
-              ),
-            )
-            .any((w) => children.contains(w.to));
-        final row = rowFor(e.basePath);
-        if (shown || row.evaluate().isEmpty) continue;
-        await tester.ensureVisible(row);
-        await tester.tap(row, warnIfMissed: false);
-        await wait(rounds: 2);
-      }
     }
   }
 
@@ -217,6 +189,8 @@ Future<List<AuditRow>> _audit(
     await h.go('/settings');
     await wait();
     h.container.read(queryCacheProvider).clear();
+    // The top bar's own, always watched: fresh, or its age decides.
+    h.container.invalidate(branchesProvider);
     await wait();
     await expandAll();
     final target = rowFor(to);
@@ -236,6 +210,8 @@ Future<List<AuditRow>> _audit(
     await h.go('/settings');
     await wait();
     h.container.read(queryCacheProvider).clear();
+    // The top bar's own, always watched: fresh, or its age decides.
+    h.container.invalidate(branchesProvider);
     await wait();
     await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
     await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
@@ -267,6 +243,8 @@ Future<List<AuditRow>> _audit(
     await h.go(from);
     await wait();
     h.container.read(queryCacheProvider).clear();
+    // The top bar's own, always watched: fresh, or its age decides.
+    h.container.invalidate(branchesProvider);
     await wait();
     final target = find.descendant(
       of: find.byType(DashPageRefreshScope),
@@ -315,21 +293,6 @@ Future<List<AuditRow>> _audit(
       }
     }
   }
-  if (palette) return rows;
-  // A parent row warms the page its base path lands on.
-  for (final MapEntry(key: parent, value: page) in parentsWarming.entries) {
-    final row = AuditRow('$parent (parent row, warms $page)');
-    rows.add(row);
-    final at = await coldRow(parent);
-    if (at == null) continue;
-    row
-      ..inSidebar = true
-      ..landed = parent;
-    final mark = h.server.calls.length;
-    await mouse.moveTo(at);
-    await wait();
-    row.warmed = h.server.calls.skip(mark).map(_call).toSet().toList();
-  }
   return rows;
 }
 
@@ -351,9 +314,7 @@ String _table(List<AuditRow> rows, Map<String, List<String>>? webWarm) {
       b.writeln('| ${r.path} | $web | not shown | | |');
       continue;
     }
-    final moved = r.landed == r.path || r.path.contains(' ')
-        ? ''
-        : ' → ${r.landed}';
+    final moved = r.landed == r.path ? '' : ' → ${r.landed}';
     final via = r.via == null ? '' : ' (from ${r.via})';
     b.writeln(
       '| ${r.path}$moved$via | $web | '
@@ -380,12 +341,6 @@ void _check(String name, List<AuditRow> rows, Map<String, List<String>>? web) {
     isEmpty,
     reason: table,
   );
-  for (final p in parentsWarming.keys) {
-    final r = rows.where((r) => r.path.startsWith('$p ')).firstOrNull;
-    if (r != null && r.inSidebar) {
-      expect(r.warmed, isNotEmpty, reason: '$p warms ${parentsWarming[p]}');
-    }
-  }
 }
 
 void main() {

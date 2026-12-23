@@ -1,17 +1,19 @@
 /// The dashboard home (`/`): `routes/_app/index.tsx` and
 /// `features/dashboard/dashboard-page.tsx`.
 ///
-/// Top to bottom: the greeting with the scope line; the Setup card;
-/// the KPI strip with the Open tills card under it (a branch picked); the
-/// revenue trend beside the payment mix; branch performance; margin watch;
-/// the delivery section.
+/// Top to bottom: "Home" with what it covers; the Setup card; the figures; who
+/// is selling now (a branch picked); sales over time beside the payment mix;
+/// the branches side by side (several of them); margin watch; delivery. A
+/// load that failed says so where its figures would be, never zeros.
 library;
 
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
+import 'package:dashboard_core/shell.dart' show visibleNavProvider;
 import 'package:design_system/design_system.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import 'delivery.dart';
 import 'home_branches.dart';
@@ -22,20 +24,69 @@ import 'home_parts.dart';
 import 'margin_watch.dart';
 import '../setup/setup_card.dart';
 
-/// The route's page: nothing until the org's modules are known (and nothing
-/// for a Dawam-only org, which the router sends to its team), then the home.
+/// Home is the shop's sales. Someone without them to see (a Dawam-only shop; a
+/// person who may not read orders, so every figure would be refused) starts
+/// on the first page of their own sidebar instead (`home-page.tsx`).
 class HomeRoute extends ConsumerWidget {
   const HomeRoute({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final mods = ref.watch(orgModulesProvider);
-    if (!mods.known) return const SizedBox.shrink();
-    if (!mods.has(OrgModule.pos) && mods.has(OrgModule.dawam)) {
-      return const SizedBox.shrink();
+    final authz = ref.watch(authzProvider);
+    final t = ref.watch(tProvider);
+    if (!mods.known && mods.error != null) {
+      return Padding(
+        padding: const EdgeInsets.all(Space.xl),
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: DashErrorState(
+            title: t('dawam.modulesLoadError'),
+            message: errorMessage(mods.error!, t),
+            retryLabel: t('common.retry'),
+            onRetry: () => retryOrgModules(ref),
+          ),
+        ),
+      );
     }
-    return const HomePage();
+    if (authz.error != null) return const AuthzLoadError();
+    // Nothing on a guess: a Dawam-only org's manager never sees the sales
+    // home.
+    if (!mods.known || !authz.ready) return const SizedBox.shrink();
+    if (mods.has(OrgModule.pos) && authz.can(Cap.ordersRead)) {
+      return const HomePage();
+    }
+    // The set-up checklist comes and goes: not a page to land on.
+    final first = ref
+        .watch(visibleNavProvider)
+        .groups
+        .expand((g) => g.entries)
+        .where((l) => l.to != '/' && !l.setup)
+        .firstOrNull;
+    return _GoTo(first?.to ?? '/settings');
   }
+}
+
+/// Opens [to] in place of this page.
+class _GoTo extends StatefulWidget {
+  const _GoTo(this.to);
+  final String to;
+
+  @override
+  State<_GoTo> createState() => _GoToState();
+}
+
+class _GoToState extends State<_GoTo> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) context.go(widget.to);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.shrink();
 }
 
 class HomePage extends ConsumerWidget {
@@ -44,70 +95,86 @@ class HomePage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(tProvider);
+    final fmt = ref.watch(formatProvider);
     final scope = ref.watch(currentScopeProvider);
     // The page does not watch the home's reads itself: each part that shows
     // them watches them ([_WithHomeData]), so a realtime refetch (a till
-    // event, every few seconds on a busy branch) rebuilds the KPI strip and
-    // the cards that show those figures, not the whole page with its charts.
-    final name = ref.watch(currentSessionProvider.select((s) => s?.user.name));
-    final title = name != null && name.isNotEmpty
-        ? t('dashboard.greetingName', args: {'name': name})
-        : t('dashboard.greeting');
+    // event, every few seconds on a busy branch) rebuilds the figures and
+    // the cards that show them, not the whole page with its charts.
+    final branch = scope.branchId == null
+        ? t('scope.allBranches')
+        : ref
+                  .watch(branchesProvider)
+                  .value
+                  ?.where((b) => b.id == scope.branchId)
+                  .firstOrNull
+                  ?.name ??
+              t('scope.branch');
+    // Delivery and margins are the paid plan's (online ordering; recipe
+    // costs): a Free shop's home is its till, so neither is asked for.
+    final features = ref.watch(planFeaturesProvider);
+    bool has(String feature) => features?.contains(feature) ?? true;
     final wide = MediaQuery.sizeOf(context).width >= DashBreakpoints.lg;
     final trend = HomeRevenueTrendCard(scope: scope);
     final payments = _WithHomeData(
       scope: scope,
       builder: (data) => HomePaymentMixCard(data: data),
     );
-    return DashPageScaffold(
-      title: title,
-      subtitleWidget: _WithHomeData(
-        scope: scope,
-        builder: (data) => HomeScopeLine(data: data),
-      ),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: Space.xl,
-        children: [
-          if (SetupHomeCard.visible(ref)) const SetupHomeCard(),
-          HomeReveal(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              // OVW-HOME-045: the web's `space-y-4`, 16 at every width.
-              spacing: Space.lg,
-              children: [
-                _WithHomeData(
-                  scope: scope,
-                  builder: (data) => HomeKpiStrip(data: data),
-                ),
-                if (scope.branchId != null)
-                  HomeOpenTillsCard(branchId: scope.branchId!),
-              ],
-            ),
-          ),
-          if (wide)
-            HomeEqualRow(
-              flex: const [2, 1],
-              children: [
-                HomeReveal(child: trend),
-                HomeReveal(order: 1, child: payments),
-              ],
-            )
-          else ...[
-            HomeReveal(child: trend),
-            HomeReveal(order: 1, child: payments),
-          ],
-          // Below the fold: built a frame apart after the first, so a first
-          // visit spreads its build instead of dropping frames in one.
-          DashDeferred(
-            child: _WithHomeData(
+    return DashPageScope(
+      branch: true,
+      dates: true,
+      child: DashListPage(
+        title: t('nav.home'),
+        description: [
+          branch,
+          periodWords(scope, t, fmt),
+          timezoneLabel(scope.timezone, t),
+        ].join(' · '),
+        figures: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: Space.lg,
+          children: [
+            if (SetupHomeCard.visible(ref)) const SetupHomeCard(),
+            _WithHomeData(
               scope: scope,
-              builder: (data) => HomeBranchPerformanceCard(data: data),
+              builder: (data) => HomeKpiStrip(data: data),
             ),
-          ),
-          DashDeferred(frames: 2, child: HomeMarginWatchCard(scope: scope)),
-          DashDeferred(frames: 3, child: HomeDeliverySection(scope: scope)),
-        ],
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          // OVW-HOME-045: the web's `space-y-4`, 16 at every width.
+          spacing: Space.lg,
+          children: [
+            if (scope.branchId != null)
+              HomeOpenTillsCard(branchId: scope.branchId!),
+            if (wide)
+              HomeEqualRow(
+                flex: const [2, 1],
+                children: [
+                  HomeReveal(child: trend),
+                  HomeReveal(order: 1, child: payments),
+                ],
+              )
+            else ...[
+              HomeReveal(child: trend),
+              HomeReveal(order: 1, child: payments),
+            ],
+            // Below the fold: built a frame apart after the first, so a first
+            // visit spreads its build instead of dropping frames in one.
+            if (scope.branchId == null)
+              DashDeferred(
+                child: _WithHomeData(
+                  scope: scope,
+                  builder: (data) => HomeBranchPerformanceCard(data: data),
+                ),
+              ),
+            if (has('inventory'))
+              DashDeferred(frames: 2, child: HomeMarginWatchCard(scope: scope)),
+            if (has('online'))
+              DashDeferred(frames: 3, child: HomeDeliverySection(scope: scope)),
+          ],
+        ),
       ),
     );
   }
@@ -124,54 +191,4 @@ class _WithHomeData extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) =>
       builder(HomeData.watch(ref, scope));
-}
-
-/// The ledger's header: which branch, which period, which zone — parts
-/// that wrap onto further lines between each other, never inside one.
-class HomeScopeLine extends ConsumerWidget {
-  const HomeScopeLine({required this.data, super.key});
-
-  final HomeData data;
-
-  /// Keeps a part on one line (no break inside "Last 30 days").
-  static String keep(String s) => s.replaceAll(' ', '\u00a0');
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final t = ref.watch(tProvider);
-    final c = context.madarColors;
-    final scope = data.scope;
-    final style = DashType.body.copyWith(color: c.textSecondary);
-    Widget part(String text, [String? glyph]) => Row(
-      mainAxisSize: MainAxisSize.min,
-      spacing: Space.xs + 2,
-      children: [
-        if (glyph != null)
-          DashIcon(glyph, size: IconSize.xs, color: c.textSecondary),
-        Flexible(
-          child: MadarClippedText(
-            keep(text),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: style,
-          ),
-        ),
-      ],
-    );
-    final dot = ExcludeSemantics(
-      child: Text('·', style: style.copyWith(color: c.border)),
-    );
-    return Wrap(
-      spacing: Space.sm + 2,
-      runSpacing: Space.xs,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        part(data.branchLabel(t), 'store'),
-        dot,
-        part(t(scope.preset.labelKey), 'calendar-range'),
-        dot,
-        part(timezoneLabel(scope.timezone, t)),
-      ],
-    );
-  }
 }

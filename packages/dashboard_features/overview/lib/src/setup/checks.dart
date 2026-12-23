@@ -19,15 +19,15 @@ const Map<String, CheckDef> checkDefs = {
   'branch': (icon: 'building-2', to: '/branches'),
   'menu': (icon: 'utensils-crossed', to: '/menu/items'),
   'payment': (icon: 'credit-card', to: '/settings/payment-methods'),
-  'sign_in': (icon: 'key-round', to: '/access/users'),
-  'tablet': (icon: 'tablet', to: '/devices'),
+  'sign_in': (icon: 'key-round', to: '/people'),
+  'tablet': (icon: 'tablet', to: '/branches'),
   'items_no_category': (icon: 'folder-tree', to: '/menu/items'),
   'items_zero_price': (icon: 'coins', to: '/menu/items'),
   'required_group_empty': (icon: 'list-checks', to: '/menu/groups'),
   'menu_lint': (icon: 'clipboard-check', to: '/menu/items'),
   'recipes': (icon: 'book-open', to: '/menu/items?tab=items&recipe=missing'),
   'ingredient_costs': (icon: 'scale', to: '/inventory/ingredients'),
-  'team': (icon: 'users', to: '/access/users'),
+  'team': (icon: 'users', to: '/people'),
   'receipt': (icon: 'receipt', to: '/settings/brand'),
 };
 
@@ -37,8 +37,9 @@ const Set<String> perBranchChecks = {'payment', 'sign_in', 'tablet'};
 /// Where one named problem is fixed: its own editor.
 String problemRoute(ReadinessProblem p) => switch (p) {
   ReadinessProblem(:final itemId?) => '/menu/items/$itemId',
-  ReadinessProblem(entityType: 'branch') => '/branches?edit=${p.entityId}',
-  ReadinessProblem(entityType: 'ingredient') => '/inventory/ingredients',
+  ReadinessProblem(entityType: 'branch') => '/branches/${p.entityId}',
+  ReadinessProblem(entityType: 'ingredient') =>
+    '/inventory/ingredients/${p.entityId}',
   ReadinessProblem(:final groupId?) => '/menu/groups?edit=$groupId',
   _ => '/menu/groups',
 };
@@ -102,8 +103,8 @@ final readinessProvider = FutureProvider.autoDispose.family<Readiness, String>((
 
 /// [names] as one phrase: "Maadi, Zamalek and 2 more" (the web's
 /// `Intl.ListFormat` conjunction, the extra ones counted by `setup.andMore`).
-String joinNames(Translator t, List<String> names, int more) {
-  final shown = names.take(3).toList();
+String joinNames(Translator t, List<String> names, int more, {int limit = 3}) {
+  final shown = names.take(limit).toList();
   final comma = t.isRtl ? '، ' : ', ';
   final rest = names.length - shown.length + more;
   // `setup.andMore` brings its own "and" / "و".
