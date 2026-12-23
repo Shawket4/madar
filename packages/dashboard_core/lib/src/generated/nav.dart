@@ -573,7 +573,7 @@ const List<NavGroup> dashNav = <NavGroup>[
         to: '/reports/sales',
         labelKey: 'nav.reportsSales',
         fallback: 'Sales',
-        icon: 'arrow.up.right',
+        icon: 'trending-up',
         lucide: 'trending-up',
         caps: <String>['orders.read', 'reports.bundles', 'reports.read'],
         module: 'pos',

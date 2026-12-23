@@ -1,6 +1,6 @@
 /// The dashboard's app frame: the router ([buildDashRouter]) with sign-in,
 /// the legacy redirects and the page gates; the frame ([DashShell]: the ink
-/// sidebar and header, the scope bar, the user menu, the phone's app bar,
+/// sidebar, the top bar, the scope bar, the user menu, the phone's app bar,
 /// bottom bar and drawer); the command palette; the ask-a-manager service;
 /// the theme and sidebar preferences; and [DashApp], which both the app and
 /// the test harness run.

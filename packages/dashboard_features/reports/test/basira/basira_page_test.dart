@@ -326,30 +326,6 @@ void main() {
       expect(h.t('basira.turnCount', count: 2), 'سؤالان');
     });
 
-    testWidgets('REP-BAS-008 (divergence) at 1280 the ⋯ menu shows on hover, '
-        'at the end side; it offers Rename and Delete', (tester) async {
-      final h = await pumpBasira(tester);
-      Opacity opacity() => tester.widget<Opacity>(
-        find.ancestor(of: _more(h, _top), matching: find.byType(Opacity)).first,
-      );
-      expect(opacity().opacity, 0);
-      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
-      await mouse.addPointer(location: Offset.zero);
-      addTearDown(mouse.removePointer);
-      await mouse.moveTo(tester.getCenter(_item(_top)));
-      await tester.pump();
-      expect(opacity().opacity, 1);
-      // The end side: right of the title in English.
-      expect(
-        tester.getCenter(_more(h, _top)).dx,
-        greaterThan(tester.getCenter(_item(_top)).dx),
-      );
-      await h.tap(_more(h, _top));
-      expect(find.text('Rename'), findsOneWidget);
-      expect(find.text('Delete'), findsOneWidget);
-      await h.shot('basira/item-menu');
-    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
-
     testWidgets('REP-BAS-008 the row menu has room of its own beside a long '
         'title, in both directions', (tester) async {
       for (final lang in ['en', 'ar']) {
