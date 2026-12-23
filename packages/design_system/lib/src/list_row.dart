@@ -69,7 +69,8 @@ class MadarListRow extends StatelessWidget {
        onCta = null,
        detail = null,
        detailLines = 1,
-       value = null;
+       value = null,
+       struck = false;
 
   /// A money movement. [minor] is signed: positive is in, negative out.
   const MadarListRow.ledger({
@@ -79,6 +80,7 @@ class MadarListRow extends StatelessWidget {
     this.meta,
     this.onTap,
     this.trailing,
+    this.struck = false,
     super.key,
   }) : variant = MadarListRowVariant.ledger,
        titleLines = 1,
@@ -117,6 +119,7 @@ class MadarListRow extends StatelessWidget {
     this.metaLines = 1,
     this.detail,
     this.detailLines = 2,
+    this.struck = false,
     super.key,
   }) : variant = MadarListRowVariant.bill,
        glyph = null;
@@ -144,7 +147,8 @@ class MadarListRow extends StatelessWidget {
        trailing = null,
        detail = null,
        detailLines = 1,
-       value = null;
+       value = null,
+       struck = false;
 
   final MadarListRowVariant variant;
 
@@ -203,6 +207,11 @@ class MadarListRow extends StatelessWidget {
 
   /// Bill: the row open in a split view's detail. Pick: the chosen one.
   final bool selected;
+
+  /// Ledger and bill: the record no longer stands (a cancelled pay-out). It
+  /// stays listed, struck through and quiet; [meta] says why, so it never
+  /// rests on the line alone.
+  final bool struck;
 
   /// Anything else at the end, before the chevron (a 44 glyph tile).
   final Widget? trailing;
@@ -267,8 +276,12 @@ class MadarListRow extends StatelessWidget {
           m,
           currency: currency,
           signed: true,
-          style: MadarType.money,
-          color: m < 0 ? colors.danger : colors.success,
+          style: struck ? MadarType.money.struck : MadarType.money,
+          color: struck
+              ? colors.textMuted
+              : m < 0
+              ? colors.danger
+              : colors.success,
         );
       case MadarListRowVariant.bill:
         final figure =
@@ -330,7 +343,11 @@ class MadarListRow extends StatelessWidget {
                     title,
                     maxLines: titleLines,
                     overflow: TextOverflow.ellipsis,
-                    style: MadarType.title.copyWith(color: colors.textPrimary),
+                    style: struck
+                        ? MadarType.title.struck.copyWith(
+                            color: colors.textMuted,
+                          )
+                        : MadarType.title.copyWith(color: colors.textPrimary),
                   ),
                   if (meta != null)
                     MadarClippedText(

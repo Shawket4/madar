@@ -1099,6 +1099,24 @@ final NotifierProvider<CloseTillNotifier, CloseTillState> closeTillProvider =
 
 // ─── Cash movements ──────────────────────────────────────────────────────────
 
+/// Asks the server what the person signed in may fix on a till's pay-outs
+/// (the open till's when [tillId] is null). True when the list should be read
+/// again. The core decides whether there is anything to ask, and a failure
+/// changes nothing: no list waits on this.
+Future<bool> askPayoutFixes(
+  MadarBridge bridge,
+  String? tillId, {
+  required bool opened,
+}) async {
+  try {
+    final id = tillId ?? (await bridge.currentTill())?.id;
+    if (id == null) return false;
+    return await bridge.refreshPayoutFixes(tillId: id, opened: opened);
+  } on Exception catch (_) {
+    return false;
+  }
+}
+
 /// Cash in/out ledger state: the open till's movements, the record form's
 /// kind + amount + note, and the busy / error pair.
 ///
@@ -1249,9 +1267,27 @@ class CashMovementsNotifier extends Notifier<CashMovementsState> {
   @override
   CashMovementsState build() {
     _bridge = ref.read(bridgeProvider);
-    ref.onDispose(() => _disposed = true);
-    unawaited(Future<void>.microtask(load));
+    ref
+      ..onDispose(() => _disposed = true)
+      // A movement sent, corrected or fixed elsewhere: re-read, so a pay-out
+      // offers Fix once it is on the server.
+      ..listen(drawerTickProvider, (_, _) => unawaited(_reread()))
+      ..listen(
+        tillConnectionProvider.select((c) => c.isOnline),
+        (_, _) => unawaited(_reread(opened: true)),
+      );
+    unawaited(Future<void>.microtask(() => _reread(opened: true)));
     return const CashMovementsState();
+  }
+
+  /// The list from this device, then what the person signed in may fix on it:
+  /// asked of the server beside it, never in its way.
+  Future<void> _reread({bool opened = false}) async {
+    await load();
+    if (_disposed) return;
+    if (await askPayoutFixes(_bridge, null, opened: opened) && !_disposed) {
+      await load();
+    }
   }
 
   /// Pay-in / pay-out direction toggle.
@@ -1751,7 +1787,15 @@ class TillReportNotifier extends Notifier<TillReportSheetState> {
     ref.onDispose(() => _disposed = true);
     // Orders are NOT loaded until the teller expands the section (they add a
     // round trip + a lot of rows). Only the summary loads eagerly.
-    if (arg.report == null) unawaited(Future<void>.microtask(_load));
+    unawaited(
+      Future<void>.microtask(() async {
+        if (arg.report == null) await _load();
+        // What this person may fix on its pay-outs, asked beside the report.
+        if (_disposed || state.report == null) return;
+        final again = await askPayoutFixes(_bridge, arg.tillId, opened: true);
+        if (again && !_disposed) await _load();
+      }),
+    );
     return TillReportSheetState(report: arg.report);
   }
 

@@ -20,6 +20,7 @@ import 'package:design_system/design_system.dart';
 import 'package:feature_checkout/feature_checkout.dart' show ReceiptSheet;
 import 'package:feature_history/feature_history.dart' show OrdersTable;
 import 'package:feature_till/src/figures_hidden.dart';
+import 'package:feature_till/src/payout_fix_sheet.dart';
 import 'package:feature_till/src/till_providers.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -622,7 +623,8 @@ class _Report extends ConsumerWidget {
                 MadarColumn(
                   id: 'who',
                   label: t('till.teller'),
-                  text: (m) => m.movedByName,
+                  // Why it is struck through leads, as the ledger says it.
+                  text: (m) => [?m.payout?.status, m.movedByName].join(' · '),
                   flex: 2,
                   muted: true,
                   priority: 2,
@@ -647,10 +649,22 @@ class _Report extends ConsumerWidget {
                 ),
               ],
               state: MadarTableState.data(r.cashMovements),
-              rowKey: (m) => '${m.createdAt}${m.amountMinor}${m.note}',
+              rowKey: (m) => '${m.id}${m.createdAt}${m.amountMinor}${m.note}',
               empty: MadarEmptyContent(title: t('cash.empty')),
+              struck: (m) => m.payout?.struck ?? false,
+              trailing: r.cashMovements.any((m) => m.payout.hasButton)
+                  ? (context, m) => PayoutFixButton.maybe(
+                      m.payout,
+                      tile: true,
+                      onDone: ref
+                          .read(tillReportProvider(request).notifier)
+                          .reload,
+                    )
+                  : null,
             ),
           ),
+        if (r.cashMovements.any((m) => m.payout.hasNote))
+          PayoutFixNote([for (final m in r.cashMovements) ?m.payout]),
         section(
           t('till.drawer'),
           MadarCard.column(spacing: 0, children: lines),

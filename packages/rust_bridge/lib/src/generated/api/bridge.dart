@@ -234,6 +234,13 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// bill? Their effective `orders:waive_service` grant — never the role.
   bool canWaiveServiceCharge();
 
+  /// Cancel a pay-out that never happened, saying why. Online only.
+  Future<PayoutFixOutcome> cancelPayout({
+    required String tillId,
+    required String movementId,
+    required String reason,
+  });
+
   /// Withdraw a waiting transfer wish.
   Future<void> cancelTransfer({required String id});
 
@@ -868,6 +875,15 @@ abstract class MadarBridge implements RustOpaqueInterface {
     String? customerId,
   });
 
+  /// Fix a pay-out: what changed between what the person `seen` and `want`.
+  /// Online only; pressing Save again after no answer is the same fix.
+  Future<PayoutFixOutcome> fixPayout({
+    required String tillId,
+    required String movementId,
+    required PayoutFields seen,
+    required PayoutFields want,
+  });
+
   /// The branch floor (sections + tables + held-order occupancy) from the
   /// offline mirror. EMPTY sections+tables ⇒ the branch has no layout ⇒ hide
   /// every table affordance (the feature gate).
@@ -1349,6 +1365,15 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// A payment method code in the till's language — never a raw code.
   String paymentMethodLabel({required String code});
 
+  /// Whether Save has something to send.
+  bool payoutFixReady({required PayoutFields seen, required PayoutFields want});
+
+  /// Every fix and cancel of a pay-out, oldest first (the server's).
+  Future<List<PayoutEditView>> payoutHistory({
+    required String tillId,
+    required String movementId,
+  });
+
   /// The branch's inventory items matching `query` (offline): what a stock
   /// purchase may name.
   List<PayoutItemView> payoutItems({required String query});
@@ -1509,6 +1534,16 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// re-arranged the room in the dashboard, another till seated a party).
   /// Best-effort: offline leaves the mirrors as they are.
   Future<void> refreshFloor();
+
+  /// Asks the server what the person signed in may fix on this till's
+  /// pay-outs and keeps the answer. `opened`: a person just opened the list
+  /// (always asks); otherwise only when a sent pay-out has no answer yet.
+  /// True when the list should be read again. Never an error: the list does
+  /// not depend on it.
+  Future<bool> refreshPayoutFixes({
+    required String tillId,
+    required bool opened,
+  });
 
   /// Pull this branch's open flags so the list is current. Best-effort.
   Future<int> refreshReviewFlags();

@@ -274,6 +274,7 @@ class MadarDataTable<T> extends StatefulWidget {
     this.onTap,
     this.selected,
     this.rail,
+    this.struck,
     this.trailing,
     this.expandedBuilder,
     this.onExpansionChanged,
@@ -306,6 +307,10 @@ class MadarDataTable<T> extends StatefulWidget {
 
   /// The 4px state rail's tone; null for none.
   final MadarTone? Function(T row)? rail;
+
+  /// Rows that no longer stand (a cancelled pay-out): listed, struck through
+  /// and quiet. Say why in a column, so it never rests on the line alone.
+  final bool Function(T row)? struck;
 
   /// A 44 action at the row's end (a print tile). The slot is reserved in
   /// the header and in every row whenever this is set, so columns line up.
@@ -780,6 +785,8 @@ class _TableRow<T> extends StatelessWidget {
     final colors = context.madarColors;
     final w = table.widget;
     final selected = w.selected?.call(row) ?? false;
+    final struck = w.struck?.call(row) ?? false;
+    final ink = struck ? colors.textMuted : colors.textPrimary;
     final railTone = w.rail?.call(row);
     final railColor =
         railTone?.color(colors) ?? (selected ? colors.accent : null);
@@ -791,16 +798,18 @@ class _TableRow<T> extends StatelessWidget {
         return MoneyText(
           c.minor!(row),
           currency: c.currency,
-          style: MadarType.numMd,
-          color: colors.textPrimary,
+          style: struck ? MadarType.numMd.struck : MadarType.numMd,
+          color: ink,
         );
       }
       final s = c.text?.call(row) ?? '';
-      final color = c.muted ? colors.textSecondary : colors.textPrimary;
+      final color = c.muted ? colors.textSecondary : ink;
       final style = c.mono
           ? MadarType.numMd.copyWith(color: color)
           : c.emphasis
           ? MadarType.title.copyWith(color: color)
+          : struck && !c.muted
+          ? MadarType.body.struck.copyWith(color: color)
           : MadarType.body.copyWith(color: color);
       return MadarClippedText(
         c.mono ? _figure(s) : s,
@@ -918,6 +927,7 @@ class _PhoneRow<T> extends StatelessWidget {
     final colors = context.madarColors;
     final w = table.widget;
     final cols = w.columns;
+    final struck = w.struck?.call(row) ?? false;
 
     MadarColumn<T>? pick(
       MadarPhoneRole role,
@@ -976,8 +986,8 @@ class _PhoneRow<T> extends StatelessWidget {
           ? MoneyText(
               valueCol.minor!(row),
               currency: valueCol.currency,
-              style: MadarType.money,
-              color: colors.textPrimary,
+              style: struck ? MadarType.money.struck : MadarType.money,
+              color: struck ? colors.textMuted : colors.textPrimary,
             )
           : Text(
               _figure(valueCol.text!(row)),
@@ -1006,6 +1016,7 @@ class _PhoneRow<T> extends StatelessWidget {
       value: value,
       status: statusCol?.status?.call(row),
       rail: w.rail?.call(row),
+      struck: struck,
       selected: w.selected?.call(row) ?? false,
       chevron: w.onTap != null && w.chevron,
       trailing: (trailing == null && toggle == null)

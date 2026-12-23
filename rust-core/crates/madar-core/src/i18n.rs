@@ -1703,6 +1703,7 @@ fn en(key: &str) -> Option<&'static str> {
         "ticket.status.queued" => "Queued",
         "common.void" => "Void",
         "common.save" => "Save",
+        "common.back" => "Back",
         "common.cancel" => "Cancel",
         // A clock figure's short units ("1h 05m", "42m") and its under-a-minute
         // word — seated tables, bills, table history, the clock-skew banner.
@@ -4610,6 +4611,7 @@ fn ar(key: &str) -> Option<&'static str> {
         "ticket.status.queued" => "بالانتظار",
         "common.void" => "إبطال",
         "common.save" => "حفظ",
+        "common.back" => "رجوع",
         "common.cancel" => "إلغاء",
         // س / د after a Western figure ("1س 05د"), matching `kds.age_min` and
         // the app's figures, which stay Western everywhere (money included) —
