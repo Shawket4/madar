@@ -204,4 +204,18 @@ void main() {
     expect(at('كاشير'), greaterThan(at('Zamalek')));
     expect(find.bySemanticsLabel('7 Seas Bar · كاشير · Zamalek'), findsOne);
   });
+
+  testWidgets('a dot inside a part isolated already is left alone: the '
+      'brackets stay around their words', (tester) async {
+    const account = '\u20681000 · Cash (Bar)\u2069';
+    await show(tester, const DashDataText('حساب ($account) · نشط'));
+    expect(find.text('حساب ($account) · نشط'), findsOne);
+    await show(tester, const DashDataText('$account · نشط'));
+    final shown = tester.widget<Text>(find.textContaining('Cash')).data!;
+    expect(
+      '\u2068'.allMatches(shown).length,
+      '\u2069'.allMatches(shown).length,
+    );
+    expect(shown, contains(account));
+  });
 }

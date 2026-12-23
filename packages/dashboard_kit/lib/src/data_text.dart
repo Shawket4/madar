@@ -37,9 +37,29 @@ class DashDataText extends StatelessWidget {
   String _parts(bool rtl) {
     final page = rtl ? TextDirection.rtl : TextDirection.ltr;
     return [
-      for (final p in data.split(_dot))
+      for (final p in _split(data))
         (dashTextDirectionOf(p) ?? page) == page ? p : MadarFormat.isolate(p),
     ].join(_dot);
+  }
+
+  /// [s] at its dots, but not at one inside a part isolated already
+  /// (`MadarFormat.isolate('1000 · Cash')`): cutting that in two leaves marks
+  /// without their pair, and the brackets around it fly to the wrong end.
+  static List<String> _split(String s) {
+    final parts = <String>[];
+    var depth = 0;
+    var from = 0;
+    for (var i = 0; i < s.length; i++) {
+      final u = s.codeUnitAt(i);
+      if (u >= 0x2066 && u <= 0x2068) depth++;
+      if (u == 0x2069 && depth > 0) depth--;
+      if (depth == 0 && s.startsWith(_dot, i)) {
+        parts.add(s.substring(from, i));
+        from = i + _dot.length;
+        i = from - 1;
+      }
+    }
+    return parts..add(s.substring(from));
   }
 
   @override
