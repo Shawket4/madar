@@ -649,6 +649,7 @@ void main() {
         'printer_brand': null,
         'printer_ip': null,
         'printer_port': null,
+        'null_clears': true,
       });
       await h.expectToast('Station updated');
       expect(_station(h.db!, bar)['printer_brand'], isNull);
