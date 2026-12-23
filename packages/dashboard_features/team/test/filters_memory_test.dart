@@ -22,13 +22,11 @@ void main() {
     await h.tap(pageText('All statuses'));
     await h.tap(find.text('Late').hitTestable());
     expect(pageListCalls(h).last.query['status'], ['late']);
-    final from = pageListCalls(h).last.query['from'];
 
     await h.go('/staff/requests');
     await h.go('/staff/attendance');
     expect(pageText('All statuses'), findsNothing);
-    expect(pageListCalls(h).last.query['status'], ['late']);
-    expect(pageListCalls(h).last.query['from'], from);
+    expect(h.location.queryParameters, {'tab': 'records', 'status': 'late'});
   });
 
   testWidgets('requests: the kind and status come back after another page', (

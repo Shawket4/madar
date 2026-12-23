@@ -268,7 +268,7 @@ void main() {
       areas: const [teamArea],
       path: '/staff/team',
     );
-    expect(find.byType(RulesFirstBanner), findsOneWidget);
+    expect(find.byType(RulesFirstBanner), findsNothing);
     expect(find.text(h.t('dawam.rulesFirstTitle')), findsNothing);
   });
 
@@ -290,7 +290,7 @@ void main() {
     expect(find.text(h.t('dawam.rulesFirstAction')), findsOneWidget);
     await h.shot('rules-banner');
     await h.tapText(h.t('dawam.rulesFirstAction'));
-    expect(h.location.path, '/staff/rules');
+    expect(h.location.path, '/settings/attendance');
   });
 
   testWidgets('the rules banner fits a phone in Arabic', (tester) async {

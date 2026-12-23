@@ -10,6 +10,7 @@ import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../requests/history_data.dart' show isolate;
 import '../shared/decide_in_requests.dart';
 import '../shared/refresh_toast.dart';
 import '../shared/team_format.dart';
@@ -198,7 +199,7 @@ class PayLinesTab extends ConsumerWidget {
           ),
       ],
       meta: [
-        reasonText(t, a.reasonCode, a.reasonVars, a.reason),
+        isolate(reasonText(t, a.reasonCode, a.reasonVars, a.reason)) ?? '',
         f.fmtDate(a.effectiveDate),
         if (a.status == 'rejected' && (a.decisionNote ?? '').isNotEmpty)
           t('dawam.rejectedWhy', args: {'reason': a.decisionNote}),
@@ -276,7 +277,7 @@ class AdvancesTab extends ConsumerWidget {
                       count: a.installments,
                       args: {'amount': f.fmtMoney(a.amountPiastres)},
                     ),
-                    ?a.reason,
+                    ?isolate(a.reason),
                   ].where((s) => s.isNotEmpty).join(' · '),
                   trailing: [
                     if (a.status == 'pending' || a.status == 'approved')
@@ -350,7 +351,7 @@ class ExpensesTab extends ConsumerWidget {
                   key: ValueKey('expense-${x.id}'),
                   title: x.employeeName,
                   meta: [
-                    x.purpose,
+                    isolate(x.purpose) ?? '',
                     f.fmtDate(x.givenOn),
                     t('dawam.via_${x.via}', defaultValue: x.via),
                     ?x.handedByName,

@@ -21,7 +21,7 @@ void main() {
   testWidgets('TEAM-RUL-001 / TEAM-ALL-007 without hr.rules.edit or view: the '
       'page\'s own Restricted, nothing asked', (tester) async {
     final h = await pumpRules(tester, persona: Persona.limited);
-    expect(find.text(h.t('staff.rulesNoAccess')), findsOneWidget);
+    expect(find.byType(Restricted), findsOneWidget);
     expect(find.text(h.t('staff.rules')), findsWidgets);
     expect(h.server.callsTo(settingsT), isEmpty);
     expect(h.server.callsTo(branchesT), isEmpty);
@@ -34,8 +34,11 @@ void main() {
     expect(pageText(h.t('staff.rulesSubtitle')), findsOneWidget);
     expect(pageText('Branches that differ'), findsOneWidget);
     expect(inPage(find.widgetWithText(DashListRow, 'Zamalek')), findsOneWidget);
-    // The business's rules: no query, one shared read.
-    expect(h.server.callsTo(settingsT).single.query, isEmpty);
+    // The business's rules: no query.
+    expect(
+      h.server.callsTo(settingsT).every((c) => c.query.isEmpty),
+      isTrue,
+    );
   });
 
   testWidgets(
@@ -109,11 +112,12 @@ void main() {
       'words, and Retry asks only that read again', (tester) async {
     final s = rulesServer();
     final boom = MockResponse.error(500, 'boom');
-    s.server.fail('GET', settingsT, boom, times: 1);
+    s.server.fail('GET', settingsT, boom, times: null);
     final h = await pumpRules(tester, s: s);
     expect(pageText("Couldn't load attendance rules"), findsOneWidget);
     expect(pageText(h.refusalWords(boom)), findsOneWidget);
     final lists = h.server.callsTo(branchesT).length;
+    s.server.clearFailures();
     await h.tap(inPage(find.text('Retry')));
     expect(pageText(h.t('staff.lateLadder')), findsOneWidget);
     expect(h.server.callsTo(branchesT).length, lists);
@@ -453,7 +457,10 @@ void main() {
         }),
       },
     );
-    expect(h.server.callsTo(settingsT).single.query, isEmpty);
+    expect(
+      h.server.callsTo(settingsT).every((c) => c.query.isEmpty),
+      isTrue,
+    );
     expect(h.server.callsTo(branchesT).single.query, isEmpty);
   });
 

@@ -14,6 +14,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../menu_support.dart';
 import 'setup_support.dart';
 
 /// The open dialog / sheet.
@@ -184,8 +185,8 @@ void main() {
   });
 
   testWidgets('TEAM-ALL-003 all done: no Set-up leaf', (tester) async {
-    final h = await pumpSetup(tester, path: '/staff/employees');
-    expect(_inSidebar(h.t('nav.employees')), findsOneWidget);
+    final h = await pumpSetup(tester, path: '/staff/attendance');
+    expect(_inSidebar(h.t('nav.attendance')), findsOneWidget);
     expect(_inSidebar(h.t('nav.staffSetup')), findsNothing);
   });
 
@@ -196,9 +197,9 @@ void main() {
       tester,
       persona: Persona.manager,
       s: s,
-      path: '/staff/employees',
+      path: '/staff/attendance',
     );
-    expect(_inSidebar(h.t('nav.employees')), findsOneWidget);
+    expect(_inSidebar(h.t('nav.attendance')), findsOneWidget);
     expect(_inSidebar(h.t('nav.staffSetup')), findsNothing);
     expect(h.server.callsTo('/staff/attendance/settings'), isEmpty);
     expect(h.server.callsTo('/staff/work-shifts'), isEmpty);
@@ -216,7 +217,7 @@ void main() {
     expect(inPalette(h.t('nav.staffSetup')), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
-    h = await pumpSetup(tester, path: '/staff/employees');
+    h = await pumpSetup(tester, path: '/staff/attendance');
     await _openPalette(tester, h);
     await h.enterText(find.byType(DashCommandPalette), 'staff/setup');
     expect(inPalette(h.t('nav.staffSetup')), findsNothing);
@@ -229,7 +230,7 @@ void main() {
     final h = await pumpSetup(tester);
     final boom = MockResponse.error(500, 'branches unavailable');
     h.server.fail('GET', '/branches', boom);
-    await h.tapKey(const ValueKey('setup-refresh'));
+    await pageRefresh(h);
     expect(byKey('setup-ready'), findsOneWidget);
     expect(find.text(h.refusalWords(boom)), findsNothing);
   });

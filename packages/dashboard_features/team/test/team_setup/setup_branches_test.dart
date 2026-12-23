@@ -12,6 +12,7 @@ import 'package:dashboard_team/src/team_setup/setup_location.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../menu_support.dart';
 import 'setup_support.dart';
 
 DashButton _button(WidgetTester tester, String key) =>
@@ -449,12 +450,12 @@ void main() {
     expect(textIn('setup-pin-$maadi', '29.96020, 31.25690'), findsOneWidget);
     // Someone else pins Maadi elsewhere; Refresh brings it in.
     h.db!['branches'].update(maadi, {'latitude': 29.9, 'longitude': 31.2});
-    await h.tapKey(const ValueKey('setup-refresh'));
+    await pageRefresh(h);
     expect(textIn('setup-pin-$maadi', '29.90000, 31.20000'), findsOneWidget);
     // Once the person pastes their own, a refresh leaves it alone.
     await _paste(h, maadi, '30.0444, 31.2357');
     h.db!['branches'].update(maadi, {'latitude': 29.8, 'longitude': 31.1});
-    await h.tapKey(const ValueKey('setup-refresh'));
+    await pageRefresh(h);
     expect(textIn('setup-pin-$maadi', '30.04440, 31.23570'), findsOneWidget);
   });
 

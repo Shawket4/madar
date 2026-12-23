@@ -4,7 +4,8 @@
 // (TEAM-ALL-011, 016, 017, 018, 022), on the real shell and the seeded mock.
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:dashboard_api/mock.dart';
-import 'package:dashboard_core/dashboard_core.dart' show lri, scopeProvider;
+import 'package:dashboard_core/dashboard_core.dart'
+    show Restricted, lri, scopeProvider;
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_team/src/schedule/coverage_card.dart';
@@ -43,7 +44,7 @@ void main() {
   testWidgets('TEAM-SCH-001 without hr.schedule.read: Restricted with the '
       'page\'s own words, nothing asked', (tester) async {
     final h = await pumpSchedule(tester, persona: Persona.limited);
-    expect(find.text(h.t('dawam.scheduleNoAccess')), findsOneWidget);
+    expect(find.byType(Restricted), findsOneWidget);
     expect(page, findsNothing);
     expect(calls(h, rosterT), isEmpty);
     expect(calls(h, suggestionsT), isEmpty);

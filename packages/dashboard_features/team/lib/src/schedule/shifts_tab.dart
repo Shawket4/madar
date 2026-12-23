@@ -252,6 +252,8 @@ class _ShiftRow extends ConsumerWidget {
       title: s.name,
       icon: s.crossesMidnight ? 'moon' : 'clock',
       meta: meta,
+      // Cut on a phone, the grace, the branch and the days would be lost.
+      wrapMeta: phone,
       onTap: onEdit,
       trailing: Row(
         mainAxisSize: MainAxisSize.min,

@@ -2,7 +2,8 @@
 // the page carries), row ids first in each name.
 import 'package:dashboard_api/dashboard_api.dart' show OpenShift;
 import 'package:dashboard_api/mock.dart';
-import 'package:dashboard_core/dashboard_core.dart' show scopeProvider;
+import 'package:dashboard_core/dashboard_core.dart'
+    show Restricted, scopeProvider;
 import 'package:dashboard_core/shell.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
@@ -46,10 +47,10 @@ void main() {
   // ── gating ───────────────────────────────────────────────────────────────
 
   testWidgets('TEAM-APR-001 / TEAM-ALL-007 refused for someone who may decide '
-      'nothing: its own title and words, nothing requested', (tester) async {
+      'nothing: says so, nothing requested', (tester) async {
     final h = await pumpApprovals(tester, persona: Persona.limited);
     expect(find.text(h.t('common.restrictedTitle')), findsOneWidget);
-    expect(find.text(h.t('dawam.approvalsNoAccess')), findsOneWidget);
+    expect(find.byType(Restricted), findsOneWidget);
     expect(page, findsNothing);
     for (final t in _lists) {
       expect(h.server.callsTo(t), isEmpty, reason: t);
@@ -81,16 +82,16 @@ void main() {
         r.item.type,
     };
     expect(types, {PendingType.swap, PendingType.claim});
-    expect(_inSidebar(h.t('nav.approvals')), findsOneWidget);
+    expect(_inSidebar(h.t('staff.requests')), findsOneWidget);
   });
 
-  testWidgets('TEAM-ALL-002 the Approvals leaf is hidden from someone who may '
+  testWidgets('TEAM-ALL-002 the Requests leaf is hidden from someone who may '
       'decide nothing', (tester) async {
     final s = approvalsServer();
-    answerAuthz(s.server, const ['hr.leave.read', 'hr.staff.read']);
-    final h = await pumpApprovals(tester, s: s, path: '/staff/employees');
+    answerAuthz(s.server, const ['hr.staff.read', 'hr.payroll.read']);
+    final h = await pumpApprovals(tester, s: s, path: '/staff/payroll');
     h.allowUnmatched = true;
-    expect(_inSidebar(h.t('nav.approvals')), findsNothing);
+    expect(_inSidebar(h.t('staff.requests')), findsNothing);
   });
 
   // ── header, sections, states ─────────────────────────────────────────────
@@ -996,7 +997,7 @@ void main() {
   testWidgets('TEAM-ALL-018 the lists are the top bar\'s branch\'s', (
     tester,
   ) async {
-    final h = await pumpApprovals(tester, persona: Persona.manager);
+    final h = await pumpApprovals(tester);
     for (final t in [..._lists, attendanceT]) {
       for (final c in h.server.callsTo(t)) {
         expect(c.query.containsKey('branch_id'), isFalse, reason: t);

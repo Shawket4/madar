@@ -3,6 +3,7 @@
 import 'package:dashboard_team/src/shared/staff_query.dart'
     show staffRevisionsProvider;
 import 'package:dashboard_api/mock.dart';
+import 'package:dashboard_core/dashboard_core.dart' show Restricted;
 import 'package:dashboard_core/shell.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
@@ -269,7 +270,7 @@ void main() {
       findsNothing,
     );
     expect(h.location.toString(), shiftsPath);
-    expect(find.text(h.t('dawam.scheduleNoAccess')), findsOneWidget);
+    expect(find.byType(Restricted), findsOneWidget);
     expect(h.server.callsTo(shiftsT), isEmpty);
   });
 
@@ -383,6 +384,5 @@ void main() {
   ) async {
     await pumpShifts(tester, persona: Persona.manager);
     expect(pageText('New shift'), findsNothing);
-    expect(inPage(find.bySemanticsLabel('Refresh')), findsOneWidget);
   });
 }

@@ -3,6 +3,7 @@
 // TEAM-SET row (the row id is in the test name); the branch pins (step 1)
 // are in setup_branches_test.dart.
 import 'package:dashboard_api/mock.dart';
+import 'package:dashboard_core/dashboard_core.dart' show Restricted;
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter/material.dart';
@@ -38,12 +39,12 @@ void main() {
 
   group('TEAM-SET-001 refused without hr.rules.edit', () {
     for (final persona in [Persona.manager, Persona.limited]) {
-      testWidgets('${persona.name}: Restricted with the page\'s own words, '
+      testWidgets('${persona.name}: Restricted, '
           'nothing requested', (tester) async {
         final h = await pumpSetup(tester, persona: persona);
         expect(find.text(h.t('dawam.setup')), findsWidgets);
         expect(find.text(h.t('common.restrictedTitle')), findsOneWidget);
-        expect(find.text(h.t('dawam.setupNoAccess')), findsOneWidget);
+        expect(find.byType(Restricted), findsOneWidget);
         expect(byKey('setup-ready'), findsNothing);
         for (final path in _reads.skip(1)) {
           expect(_calls(h, path), 0, reason: path);
@@ -57,8 +58,8 @@ void main() {
     testWidgets('an owner who gave the right away is refused', (tester) async {
       final s = setupServer();
       answerAuthz(s.server, const ['branches.read', 'hr.staff.read']);
-      final h = await pumpSetup(tester, s: s);
-      expect(find.text(h.t('dawam.setupNoAccess')), findsOneWidget);
+      await pumpSetup(tester, s: s);
+      expect(find.byType(Restricted), findsOneWidget);
     });
 
     testWidgets('a non-owner who holds the right is not refused', (
@@ -72,8 +73,8 @@ void main() {
         'branches.read',
       ], owner: false);
       // The mock server still answers as the manager, who may read these.
-      final h = await pumpSetup(tester, persona: Persona.manager, s: s);
-      expect(find.text(h.t('dawam.setupNoAccess')), findsNothing);
+      await pumpSetup(tester, persona: Persona.manager, s: s);
+      expect(find.byType(Restricted), findsNothing);
       expect(byKey('setup-step-branches'), findsOneWidget);
     });
   });
@@ -576,7 +577,7 @@ void main() {
     await h.shot('shifts-list');
     h.allowUnmatched = true;
     await h.tapKey(const ValueKey('setup-open-shifts'));
-    expect(h.location.path, '/staff/shifts');
+    expect(h.location.toString(), '/staff/schedule?tab=shifts');
   });
 
   testWidgets('TEAM-SET-029 Arabic: the span and days in Arabic words', (
@@ -618,7 +619,10 @@ void main() {
       'dawam.setupOnSalary',
     ]) {
       expect(
-        find.descendant(of: ladder, matching: find.text(h.t(head))),
+        find.descendant(
+          of: ladder,
+          matching: find.text(h.t(head).toUpperCase()),
+        ),
         findsOneWidget,
       );
     }
@@ -659,7 +663,7 @@ void main() {
     );
     h.allowUnmatched = true;
     await h.tapKey(const ValueKey('setup-open-rules'));
-    expect(h.location.path, '/staff/rules');
+    expect(h.location.path, '/settings/attendance');
   });
 
   testWidgets('TEAM-SET-031/032/035 never saved: the suggested ladder, '
@@ -807,7 +811,7 @@ void main() {
   ) async {
     final s = setupServer();
     final denied = MockResponse.denied('hr.rules.view');
-    s.server.fail('GET', '/staff/attendance/settings', denied);
+    s.server.fail('GET', '/staff/attendance/settings', denied, times: null);
     final h = await pumpSetup(tester, s: s);
     expect(find.text(h.t('dawam.setupLoadError')), findsOneWidget);
     expect(find.text(h.refusalWords(denied)), findsOneWidget);

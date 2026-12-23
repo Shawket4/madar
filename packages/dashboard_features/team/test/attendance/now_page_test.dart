@@ -1,6 +1,7 @@
 // The Team board page (`/staff/team`, TEAM-TEM-001…011, 023…028, 031 and the
 // area rows it carries): driven through the real shell on the mock server.
 import 'package:dashboard_api/mock.dart';
+import 'package:dashboard_core/dashboard_core.dart' show Restricted;
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_team/src/area_seed.dart';
@@ -63,7 +64,7 @@ void main() {
   testWidgets('TEAM-TEM-001 without attendance rights the page is closed and '
       'asks for nothing', (tester) async {
     final h = await pumpTeam(tester, persona: Persona.limited);
-    expect(find.text(h.t('staff.attendanceNoAccess')), findsOneWidget);
+    expect(find.byType(Restricted), findsOneWidget);
     expect(board, findsNothing);
     expect(h.server.callsTo(presenceT), isEmpty);
     expect(h.server.callsTo(flagsT), isEmpty);

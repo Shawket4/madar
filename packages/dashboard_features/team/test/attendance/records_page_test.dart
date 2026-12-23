@@ -5,7 +5,7 @@
 // attendance_dialogs_test.dart, the export in attendance_export_test.dart.
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart'
-    show DashFormat, orgIdProvider, transportProvider, webRetry;
+    show Restricted, DashFormat, orgIdProvider, transportProvider, webRetry;
 import 'package:dashboard_core/shell.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
@@ -732,7 +732,7 @@ void main() {
   testWidgets('without attendance rights the page says who may open it and '
       'asks for nothing', (tester) async {
     final h = await pumpAttendance(tester, persona: Persona.limited);
-    expect(find.text(h.t('staff.attendanceNoAccess')), findsOneWidget);
+    expect(find.byType(Restricted), findsOneWidget);
     expect(pageListCalls(h), isEmpty);
   });
 

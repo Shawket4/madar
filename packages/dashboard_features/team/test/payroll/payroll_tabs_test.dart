@@ -326,8 +326,9 @@ void main() {
     testWidgets('TEAM-MNY-001 the month follows the payroll answer', (
       tester,
     ) async {
-      final h = await onTab(tester, 'Bonuses & deductions');
+      final h = await pumpPayroll(tester);
       await approveMonth(h);
+      await h.tap(pageText('Bonuses & deductions'));
       await h.tap(
         inPage(find.widgetWithText(DashButton, h.t('dawam.addPayLine'))),
       );

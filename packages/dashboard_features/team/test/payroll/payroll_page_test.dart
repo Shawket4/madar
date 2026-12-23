@@ -2,6 +2,7 @@
 // payslips table and its states (TEAM-PAY-001 … -023, -062/-063 and the
 // area-wide rows the page carries).
 import 'package:dashboard_api/mock.dart';
+import 'package:dashboard_core/dashboard_core.dart' show Restricted;
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart' show SkeletonBlock;
@@ -20,7 +21,7 @@ void main() {
     tester,
   ) async {
     final h = await pumpPayroll(tester, persona: Persona.limited);
-    expect(pageText(h.t('dawam.payrollNoAccess')), findsOneWidget);
+    expect(find.byType(Restricted), findsOneWidget);
     expect(h.server.callsTo(currentT), isEmpty);
   });
 
@@ -149,7 +150,7 @@ void main() {
       );
       await h.expectToast('Payroll approved');
       expect(h.server.callsTo(currentT).length, before + 1);
-      expect(pageText('Approved'), findsWidgets);
+      expect(inPage(find.textContaining(' · Approved')), findsOneWidget);
       expect(pageText('Paid 0 of 15'), findsOneWidget);
       expect(
         inPage(
@@ -161,7 +162,8 @@ void main() {
         findsOneWidget,
       );
       expect(pageText(h.t('dawam.payLists')), findsOneWidget);
-      expect(pageText('CSV'), findsOneWidget);
+      await openMenu(h, pageMenu);
+      expect(menuEntry('The whole month as CSV'), findsOneWidget);
     },
   );
 
@@ -194,7 +196,7 @@ void main() {
     await h.expectToast(
       h.t('errors.codes.SALARY_MISSING', args: {'names': 'Adham Reda'}),
     );
-    expect(pageText('Open'), findsOneWidget);
+    expect(inPage(find.textContaining(' · Open')), findsOneWidget);
   });
 
   testWidgets(

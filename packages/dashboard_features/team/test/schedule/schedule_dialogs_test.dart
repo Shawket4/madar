@@ -804,7 +804,7 @@ void main() {
       'Shifts',
       'Night shifts',
     ]) {
-      expect(inFair(find.text(w)), findsWidgets, reason: w);
+      expect(inFair(find.text(w.toUpperCase())), findsWidgets, reason: w);
     }
     expect(inFair(find.text('Female')), findsOneWidget);
     expect(inFair(find.text('Male')), findsOneWidget);
@@ -873,7 +873,7 @@ void main() {
     await h.scrollUntilVisible(find.byType(FairnessCard));
     final table = find.byKey(const Key('fairness-branches'));
     Finder inTable(Finder f) => find.descendant(of: table, matching: f);
-    expect(inTable(find.text('Branch')), findsOneWidget);
+    expect(inTable(find.text('BRANCH')), findsOneWidget);
     expect(inTable(find.text('Zamalek')), findsOneWidget);
     expect(inTable(plainHas('3/10')), findsWidgets);
     expect(inTable(find.text('Learning paused')), findsOneWidget);

@@ -44,10 +44,13 @@ void main() {
     await tapKey(h, RulesKeys.excused);
     await save(h);
     expect(find.text('Change the rules for everyone?'), findsOneWidget);
-    expect(find.text(h.t('staff.rulesConfirmHint')), findsOneWidget);
+    expect(find.textContaining(h.t('staff.rulesConfirmHint')), findsOneWidget);
     expect(find.text('Working days per month'), findsWidgets);
-    expect(find.text('26 → 22'), findsOneWidget);
-    expect(find.text('Yes → No'), findsOneWidget);
+    expect(
+      find.textContaining('Working days per month: 26 → 22'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Yes → No'), findsOneWidget);
     await h.tap(find.text('Save the changes'));
     final body = puts(h).single;
     expect(body['working_days_per_month'], 22);
@@ -78,13 +81,13 @@ void main() {
     final h = await pumpRules(tester);
     await typeIn(h, RulesKeys.tierAmount(0), '20');
     await save(h);
-    expect(find.text('3 rungs → 3 rungs (edited)'), findsOneWidget);
+    expect(find.textContaining('3 rungs → 3 rungs (edited)'), findsOneWidget);
     await h.tap(find.text('Cancel').last);
     await tapKey(h, RulesKeys.tierRemove(2));
     await typeIn(h, RulesDawamKeys.nightStart, '23:00');
     await save(h);
-    expect(find.text('3 rungs → 2 rungs'), findsOneWidget);
-    expect(find.text('10:00 PM → 11:00 PM'), findsOneWidget);
+    expect(find.textContaining('3 rungs → 2 rungs'), findsOneWidget);
+    expect(find.textContaining('10:00 PM → 11:00 PM'), findsOneWidget);
     await h.tap(find.text('Cancel').last);
   });
 
@@ -128,7 +131,10 @@ void main() {
     await h.tap(find.bySemanticsLabel("Use the business's Hours a day"));
     await save(h);
     expect(find.text("Change Zamalek's rules?"), findsOneWidget);
-    expect(find.text("Hours a day: back to the business's"), findsOneWidget);
+    expect(
+      find.textContaining("Hours a day: back to the business's"),
+      findsOneWidget,
+    );
     await h.tap(find.text('Save the changes'));
     expect(puts(h).single, {
       'working_days_per_month': 24,
@@ -162,7 +168,10 @@ void main() {
     expect(find.byKey(RulesKeys.chip('cover_pay_mode')), findsOneWidget);
     await tapKey(h, RulesDawamKeys.cover(coverBusiness));
     await save(h);
-    expect(find.text("Cover pay: back to the business's"), findsOneWidget);
+    expect(
+      find.textContaining("Cover pay: back to the business's"),
+      findsOneWidget,
+    );
     await h.tap(find.text('Save the changes'));
     expect(puts(h).last, {
       'branch_id': SeedIds.maadi,

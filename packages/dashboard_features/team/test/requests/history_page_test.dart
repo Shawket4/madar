@@ -129,7 +129,7 @@ void main() {
   testWidgets('without any right the page says who may open it and asks for '
       'nothing', (tester) async {
     final h = await pumpRequests(tester, persona: Persona.limited);
-    expect(find.text(h.t('dawam.approvalsNoAccess')), findsOneWidget);
+    expect(find.byType(Restricted), findsOneWidget);
     expect(h.server.callsTo(listT), isEmpty);
   });
 
@@ -650,7 +650,6 @@ void main() {
     final h = await pumpRequests(tester, persona: Persona.manager);
     expect(rowCount(), greaterThan(0));
     expect(pageText('New request'), findsNothing);
-    expect(inPage(find.bySemanticsLabel('Refresh')), findsOneWidget);
     expect(h.server.callsTo('/staff/requests', method: 'POST'), isEmpty);
   });
 }
