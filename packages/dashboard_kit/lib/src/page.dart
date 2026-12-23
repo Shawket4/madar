@@ -1,6 +1,7 @@
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 
+import 'data_text.dart';
 import 'buttons.dart';
 import 'display.dart' show DashSkeleton;
 import 'foundation/l10n.dart';
@@ -589,12 +590,8 @@ class DashPageHeader extends StatelessWidget {
         subtitleWidget ??
         (subtitle == null
             ? null
-            : Text(
+            : DashDataText(
                 subtitle!,
-                // Its own direction ("26 July St" in an Arabic page), at the
-                // page's own edge.
-                textDirection: dashTextDirectionOf(subtitle!),
-                textAlign: context.isRtl ? TextAlign.right : TextAlign.left,
                 style: DashType.body.copyWith(color: c.textSecondary),
               ));
     final below = [?tabs, ?filters];
@@ -621,7 +618,7 @@ class DashPageHeader extends StatelessWidget {
                     children: [
                       Semantics(
                         header: true,
-                        child: Text(
+                        child: DashDataText(
                           title,
                           style: DashType.paneTitle.copyWith(
                             color: c.textPrimary,
@@ -672,11 +669,9 @@ class DashPageHeader extends StatelessWidget {
                       Flexible(
                         child: Semantics(
                           header: true,
-                          child: MadarClippedText(
+                          child: DashDataText(
                             title,
-                            textDirection: dashTextDirectionOf(title),
                             maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
                             style:
                                 (phone
                                         ? DashType.pageTitlePhone

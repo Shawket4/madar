@@ -363,7 +363,7 @@ class _Categories extends ConsumerWidget {
               ),
             ),
             Expanded(
-              child: Text(
+              child: DashDataText(
                 cat.name,
                 style: DashType.body.copyWith(color: c.textPrimary),
               ),

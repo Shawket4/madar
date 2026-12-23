@@ -386,10 +386,9 @@ class _NameCell extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              MadarClippedText(
+              DashDataText(
                 org.name,
                 maxLines: 1,
-                overflow: TextOverflow.ellipsis,
                 style: DashType.bodyStrong.copyWith(color: c.textPrimary),
               ),
               if (slug != null && slug.isNotEmpty)

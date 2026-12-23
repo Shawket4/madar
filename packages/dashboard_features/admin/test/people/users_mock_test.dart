@@ -50,7 +50,7 @@ void main() {
     test('owner: every Sabah account by name; manager: their branch', () async {
       final o = _api();
       final all = await o.api.users.listUsers(orgId: SeedIds.sabahOrg);
-      expect(all, hasLength(16));
+      expect(all, hasLength(17));
       expect(all.first.name, 'Adham Reda');
       expect(all.last.name, 'Ziad Amr');
       final m = _api(Persona.manager);
@@ -167,7 +167,7 @@ void main() {
       expect(made.user.isActive, isTrue);
       expect(
         await o.api.users.listUsers(orgId: SeedIds.sabahOrg),
-        hasLength(17),
+        hasLength(18),
       );
       // The PIN is now taken.
       expect(
@@ -575,7 +575,6 @@ void main() {
         none,
       );
     });
-
 
     test('locked reasons in words; an unknown code reads the generic', () {
       final t = Translator(

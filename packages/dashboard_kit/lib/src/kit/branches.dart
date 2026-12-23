@@ -1,6 +1,7 @@
 import 'package:design_system/design_system.dart';
 import 'package:flutter/widgets.dart';
 
+import '../data_text.dart';
 import '../buttons.dart';
 import '../display.dart';
 import '../foundation/l10n.dart';
@@ -132,10 +133,9 @@ class DashBranchExceptions<T> extends StatelessWidget {
   Widget _exception(BuildContext context, DashBranch b) {
     final c = context.madarColors;
     final wide = MediaQuery.sizeOf(context).width >= DashBreakpoints.sm;
-    final name = MadarClippedText(
+    final name = DashDataText(
       b.name,
       maxLines: 1,
-      overflow: TextOverflow.ellipsis,
       style: DashType.bodyMedium.copyWith(color: c.textPrimary),
     );
     final fields = render(

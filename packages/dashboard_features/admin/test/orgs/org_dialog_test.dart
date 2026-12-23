@@ -653,12 +653,7 @@ void main() {
       'what is past its limits is said', (tester) async {
     final s = orgsServer();
     s.db['orgs'].update(SeedIds.sabahOrg, {'plan': 'free'});
-    final h = await _open(
-      tester,
-      SeedIds.sabahOrg,
-      server: s.server,
-      db: s.db,
-    );
+    final h = await _open(tester, SeedIds.sabahOrg, server: s.server, db: s.db);
     expect(find.text("Over the Free plan's limits"), findsOneWidget);
     const label = 'Loyalty add-on (Rewards by Madar)';
     expect(_switchOn(tester, label), isFalse);

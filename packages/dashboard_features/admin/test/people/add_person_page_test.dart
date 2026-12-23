@@ -30,8 +30,8 @@ void main() {
     expect(sent, isNot(contains('branch_ids')));
     expect(sent['client_ref'], isNotNull);
     expect(b.server.callsTo(staffRoute, method: 'POST'), isEmpty);
-    expect(h.location.path, startsWith('/people/'));
-    expect(find.text('Samir'), findsWidgets);
+    final made = b.db['users'].rows.firstWhere((u) => u['name'] == 'Samir');
+    expect(h.location.path, '/people/${made['id']}');
   });
 
   testWidgets('what is missing is said under its field, and nothing is sent', (

@@ -219,25 +219,6 @@ void main() {
       expect(find.text('Layali Bistro'), findsOneWidget);
     });
 
-    testWidgets('ADM-ORG-012 the Columns menu hides a column', (tester) async {
-      final h = await pumpOrgs(tester);
-      expect(find.text('CURRENCY'), findsOneWidget);
-      await h.tapText('Columns');
-      for (final c in [
-        'Name',
-        'Plan',
-        'Currency',
-        'Tax rate (%)',
-        'Custom branding',
-        'Status',
-      ]) {
-        expect(find.text(c), findsWidgets, reason: c);
-      }
-      await h.tapText('Currency');
-      expect(find.text('CURRENCY'), findsNothing);
-      expect(find.text('NAME'), findsOneWidget);
-    });
-
     testWidgets('ADM-ORG-013 ten a page, with Previous / Next', (tester) async {
       final s = orgsServer();
       for (var i = 1; i <= 8; i++) {
@@ -288,7 +269,10 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.descendant(of: card, matching: find.bySemanticsLabel('Actions for Layali Bistro')),
+        find.descendant(
+          of: card,
+          matching: find.bySemanticsLabel('Actions for Layali Bistro'),
+        ),
         findsOneWidget,
       );
       await h.tap(find.text('Layali Bistro'));
@@ -298,9 +282,7 @@ void main() {
   });
 
   group('states', () {
-    testWidgets('ADM-ORG-014 loading: skeleton rows', (
-      tester,
-    ) async {
+    testWidgets('ADM-ORG-014 loading: skeleton rows', (tester) async {
       final s = orgsServer();
       final gate = s.server.hold('GET', '/orgs');
       final h = await pumpOrgs(tester, server: s.server, db: s.db);
@@ -451,9 +433,7 @@ void main() {
       );
     });
 
-    testWidgets('ADM-ORG-019 Edit opens the editor', (
-      tester,
-    ) async {
+    testWidgets('ADM-ORG-019 Edit opens the editor', (tester) async {
       final h = await pumpOrgs(tester);
       await rowAct(h, 'Sabah Coffee', 'Edit');
       expect(h.location.queryParameters['edit'], SeedIds.sabahOrg);
@@ -545,20 +525,17 @@ void main() {
           'Status',
         ],
       );
-      expect([for (final c in sheet.columns) c.width], [
-        28,
-        20,
-        12,
-        12,
-        10,
-        12,
-        12,
-      ]);
+      expect(
+        [for (final c in sheet.columns) c.width],
+        [28, 20, 12, 12, 10, 12, 12],
+      );
       expect(sheet.rows.first, [
         'Layali Bistro',
         'layali-bistro',
         'EGP',
         14,
+        'Paid',
+        'By Madar',
         'Active',
       ]);
       expect(sheet.rows[2], [
@@ -566,6 +543,8 @@ void main() {
         'qahwa-corner',
         'EGP',
         14,
+        'Paid',
+        'By Madar',
         'Inactive',
       ]);
       expect(

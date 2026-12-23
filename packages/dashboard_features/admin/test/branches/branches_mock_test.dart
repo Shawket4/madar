@@ -20,6 +20,10 @@ Future<ApiException> _refused(Future<Object?> call) async {
 CreateBranchRequest _new(String name, [BranchKind? kind]) =>
     CreateBranchRequest(orgId: SeedIds.sabahOrg, name: name, kind: kind);
 
+/// Caps Sabah at [max] warehouses (`organizations.max_warehouses`).
+void maxWarehouses(MockDb db, int? max) =>
+    db['orgs'].get(SeedIds.sabahOrg)['max_warehouses'] = max;
+
 void main() {
   late MockDb db;
   late DashboardApi api;
@@ -68,7 +72,11 @@ void main() {
       'or a switch is 409 WAREHOUSE_LIMIT', () async {
     AdminBackend.locate(db);
     AdminBackend.locate(db, name: 'Badr Warehouse');
-    final kiosk = AdminBackend.locate(db, name: 'Abbasiya Kiosk', kind: 'branch');
+    final kiosk = AdminBackend.locate(
+      db,
+      name: 'Abbasiya Kiosk',
+      kind: 'branch',
+    );
     maxWarehouses(db, 2);
     final e = await _refused(
       api.branches.createBranch(body: _new('Ain Sokhna', BranchKind.warehouse)),
@@ -97,7 +105,11 @@ void main() {
 
   test('ADM-BRA-039 a switch while selling: 409 BRANCH_STILL_SELLING naming '
       'each step; a retired device does not count', () async {
-    final kiosk = AdminBackend.locate(db, name: 'Abbasiya Kiosk', kind: 'branch');
+    final kiosk = AdminBackend.locate(
+      db,
+      name: 'Abbasiya Kiosk',
+      kind: 'branch',
+    );
     final id = kiosk['id']! as String;
     db['tills'].insert({
       'id': db.newId('tills'),

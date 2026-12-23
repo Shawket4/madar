@@ -21,7 +21,7 @@ import 'provision.dart';
 
 /// Opens the wizard; resolves when it closes.
 Future<void> showProvisionWizard(BuildContext context) =>
-    showDashDialog<void>(context, builder: (_) => const ProvisionWizard());
+    DashDialog.show<void>(context, builder: (_) => const ProvisionWizard());
 
 class ProvisionWizard extends ConsumerStatefulWidget {
   const ProvisionWizard({super.key});
