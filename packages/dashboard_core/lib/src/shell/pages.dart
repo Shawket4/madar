@@ -10,6 +10,7 @@ import 'package:dashboard_core/src/memory/list_memory.dart';
 import 'package:dashboard_core/src/routes/nav.dart' show normalizePath;
 import 'package:dashboard_core/src/routes/route.dart';
 import 'package:dashboard_core/src/scope/scope.dart' show orgIdProvider;
+import 'package:dashboard_core/src/shell/leave_guard.dart' show DashLeavePage;
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
@@ -59,7 +60,10 @@ class DashRouteHost extends ConsumerWidget {
           .bucketFor(normalizePath(state.uri.path)),
       child: body,
     );
-    return Material(color: context.madarColors.bg, child: body);
+    return Material(
+      color: context.madarColors.bg,
+      child: DashLeavePage(pageKey: state.pageKey, child: body),
+    );
   }
 }
 

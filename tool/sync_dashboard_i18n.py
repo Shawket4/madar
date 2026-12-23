@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Copy the web dashboard's UI strings into dashboard_core, flattened.
 
-    tool/sync_dashboard_i18n.py [--web <MadarDashboard dir>] [--check]
+    tool/sync_dashboard_i18n.py [--web <MadarDashboard dir>] [--union] [--check]
 
 Reads MadarDashboard/src/i18n/locales/{en,ar}.json (nested, i18next) and writes
 packages/dashboard_core/assets/i18n/{en,ar}.json as ONE flat object of dotted
@@ -17,6 +17,11 @@ It also copies the web's refusal-code lists (`src/data/api/server-error-codes.js
 `error-codes-not-worded.json`) verbatim into packages/dashboard_core/test/fixtures/,
 where `refusal_codes_worded_test.dart` checks every code the server can send has
 words in the synced tables (sweep SEC-F9).
+
+`--union` keeps every key the assets have and the web no longer does, after the
+web's own (whose words win): for while the pages that still use the old words
+are being ported. With `--check` it asks only that the web's words are all in.
+Drop it once nothing uses an old key: the plain sync removes them.
 
 `--check` writes nothing and exits 1 when the assets differ from what a sync
 would write (CI / the parity test use it). Standard library only. The web repo
@@ -58,11 +63,16 @@ def flatten(node, prefix, out):
         out[prefix[:-1]] = str(node)
 
 
-def render(lang, web):
+def render(lang, web, union=False):
     with open(os.path.join(web, "src", "i18n", "locales", f"{lang}.json"), encoding="utf-8") as f:
         src = json.load(f)
     flat = {}
     flatten(src, "", flat)
+    if union:
+        path = os.path.join(OUT_DIR, f"{lang}.json")
+        with open(path, encoding="utf-8") as f:
+            for k, v in json.load(f).items():
+                flat.setdefault(k, v)
     return json.dumps(flat, ensure_ascii=False, indent=1) + "\n"
 
 
@@ -70,9 +80,10 @@ def main(argv):
     ap = argparse.ArgumentParser()
     ap.add_argument("--web", default=DEFAULT_WEB)
     ap.add_argument("--check", action="store_true")
+    ap.add_argument("--union", action="store_true", help="keep the old keys the web dropped")
     a = ap.parse_args(argv)
     stale = []
-    outputs = [(os.path.join(OUT_DIR, f"{lang}.json"), render(lang, a.web)) for lang in LANGS]
+    outputs = [(os.path.join(OUT_DIR, f"{lang}.json"), render(lang, a.web, a.union)) for lang in LANGS]
     for web_name, fixture in CODE_LISTS.items():
         with open(os.path.join(a.web, "src", "data", "api", web_name), encoding="utf-8") as f:
             outputs.append((os.path.join(FIXTURES, fixture), f.read()))
