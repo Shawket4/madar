@@ -161,6 +161,7 @@ const List<DashRoute> setupRoutes = [
     titleFallback: 'Members',
     whoKey: 'rewards.members.restricted',
     module: OrgModule.pos,
+    prefetch: _prefetchMembers,
   ),
   DashRoute(
     path: '/rewards/programme',
@@ -293,7 +294,22 @@ void _prefetchRewardsOverview(DashPrefetcher warm, Scope s) {
   if (s.orgId == null || !access.canListMembers) return;
   warm(behaviorProvider(s.rewardsRange));
   warm(statsProvider(s.rewardsRange));
-  if (access.canReadProgram) warm(analyticsProvider(s.rewardsRange));
+  warm(campaignsProvider(s.rewardsRange));
+  warm(owedProvider(s.rewardsRange));
+  warm(recentMessagesProvider);
+  if (access.canReadProgram) {
+    warm(analyticsProvider(s.rewardsRange));
+    warm(loyaltyTracksProvider);
+  }
+}
+
+/// How the programme counts. The list itself is a query sent as a POST, which
+/// a prefetch never does.
+void _prefetchMembers(DashPrefetcher warm, Scope s) {
+  final access = warm.read(loyaltyAccessProvider);
+  if (s.orgId != null && access.canListMembers && access.canReadProgram) {
+    warm(loyaltyTracksProvider);
+  }
 }
 
 /// The rules and the two lists, the branch's or (All branches) the business's.
@@ -302,6 +318,7 @@ void _prefetchProgramme(DashPrefetcher warm, Scope s) {
   if (s.orgId == null) return;
   warm(rewardItemsProvider(s.branchId));
   warm(earningItemsProvider(s.branchId));
+  warm(loyaltyMenuProvider(s.orgId!));
 }
 
 void _prefetchAutomations(DashPrefetcher warm, Scope s) {

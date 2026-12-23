@@ -133,7 +133,7 @@ void main() {
       expect(find.text('Not available on this account'), findsOneWidget);
       expect(
         find.text(
-          'This is managed by Madar. Get in touch if you need a change here.',
+          "Your account can't open this page. The owner can give you access.",
         ),
         findsOneWidget,
       );

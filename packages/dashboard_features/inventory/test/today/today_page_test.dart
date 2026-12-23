@@ -1224,10 +1224,8 @@ void main() {
       await h.tap(options('Spoiled').last);
       await h.tap(inDialog(dialogSave));
       expect(dialog, findsOneWidget);
-      // The app says it may be saved already, and holds the next press once.
-      await h.tap(inDialog(dialogSave));
+      // The id is its key, so the next press goes out at once.
       await h.flushTimers();
-      expect(dialog, findsOneWidget);
       await h.tap(inDialog(dialogSave));
       final posts = h.server.callsTo('/inventory/waste', method: 'POST');
       expect(posts, hasLength(2));

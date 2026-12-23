@@ -9,6 +9,7 @@
 /// are the shell's redirects (INV-ALL-007).
 library;
 
+import 'package:dashboard_api/dashboard_api.dart' show Branch;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
@@ -125,6 +126,7 @@ const List<DashRoute> inventoryRoutes = [
     titleFallback: 'Ingredients',
     caps: [Cap.inventoryRead],
     module: OrgModule.pos,
+    prefetch: _prefetchIngredient,
   ),
   DashRoute(
     path: '/inventory/purchasing',
@@ -143,6 +145,7 @@ const List<DashRoute> inventoryRoutes = [
     titleFallback: 'Purchasing',
     caps: [Cap.purchasingOrdersRead],
     module: OrgModule.pos,
+    prefetch: _prefetchOrder,
   ),
   DashRoute(
     path: '/inventory/suppliers/:supplierId',
@@ -151,6 +154,7 @@ const List<DashRoute> inventoryRoutes = [
     titleFallback: 'Purchasing',
     caps: [Cap.purchasingSuppliersRead],
     module: OrgModule.pos,
+    prefetch: _prefetchSupplier,
   ),
   DashRoute(
     path: '/inventory/waste',
@@ -213,11 +217,10 @@ void _prefetchToday(DashPrefetcher warm, Scope s) {
   }
 }
 
-/// The web's `prefetchRoute('/inventory/counts')`: the picked branch's
-/// counts list (the page's first key; nothing with All branches).
+/// The web's `prefetchRoute('/inventory/counts')`: the counts list, the
+/// picked branch's or every branch's (the page's first key).
 void _prefetchCounts(DashPrefetcher warm, Scope s) {
-  final b = s.branchId;
-  if (b != null) warm(stocktakesProvider(b));
+  if (s.orgId != null) warm(stocktakesProvider(s.scopeBranchId));
 }
 
 /// The web's `prefetchRoute('/inventory/purchasing')`, with the page's own
@@ -231,9 +234,39 @@ void _prefetchPurchasing(DashPrefetcher warm, Scope s) {
   warm(purchaseOrdersProvider((branchId: s.scopeBranchId, status: null)));
 }
 
-/// The web's `prefetchRoute('/inventory/ingredients')` (also
-/// `/inventory/items`): the org catalog, the org's branches and, with a
-/// branch, its stock — the keys the page watches.
+/// An order's page: the order, its deliveries, and the ingredients' units.
+void _prefetchOrder(DashPrefetcher warm, Scope s) {
+  final id = warm.params['orderId'];
+  if (id == null) return;
+  warm(purchaseOrderProvider(id));
+  warm(poReceiptsProvider(id));
+  if (s.orgId case final orgId?) warm(inventoryCatalogProvider(orgId));
+}
+
+/// A supplier's page: they are a row of the shop's list; the Orders tab, when
+/// the link asks for it, reads the orders.
+void _prefetchSupplier(DashPrefetcher warm, Scope s) {
+  if (s.orgId case final orgId?) warm(inventorySuppliersProvider(orgId));
+  if (warm.query['tab'] == 'orders') {
+    warm(purchaseOrdersProvider((branchId: s.scopeBranchId, status: null)));
+  }
+}
+
+/// An ingredient's page: its row of the catalog, what its form picks from, and
+/// its level at every place that is open.
+void _prefetchIngredient(DashPrefetcher warm, Scope s) {
+  _prefetchIngredients(warm, s);
+  final orgId = s.orgId;
+  if (orgId == null) return;
+  warm(ingredientCategoriesProvider(orgId));
+  warm(inventorySuppliersProvider(orgId));
+  for (final b in warm.read(branchesProvider).value ?? const <Branch>[]) {
+    if (b.isActive) warm(branchStockProvider(b.id));
+  }
+}
+
+/// The web's `prefetchRoute('/inventory/ingredients')`: the org catalog, the
+/// org's branches and, with a branch, its stock — the keys the page watches.
 void _prefetchIngredients(DashPrefetcher warm, Scope s) {
   if (s.orgId != null) {
     warm(inventoryCatalogProvider(s.orgId!));
@@ -244,17 +277,17 @@ void _prefetchIngredients(DashPrefetcher warm, Scope s) {
   }
 }
 
-/// The web's `prefetchRoute('/inventory/waste')`: with a branch picked, its
-/// log and the period's waste by reason (nothing with All branches).
+/// The web's `prefetchRoute('/inventory/waste')`: the log and the period's
+/// waste by reason, the picked branch's or every branch's.
 void _prefetchWaste(DashPrefetcher warm, Scope s) {
-  if (s.branchId == null) return;
-  warm(wasteLogProvider((branchId: s.branchId!, limit: wasteWindow)));
+  if (s.orgId == null) return;
+  warm(wasteLogProvider((branchId: s.scopeBranchId, limit: wasteWindow)));
   warm(wasteReportProvider(s.wasteRange));
 }
 
 /// The web's `prefetchRoute('/inventory/transfers')`: the org's branches
-/// (and, with the cap, the places a transfer can go) and, with a location
-/// picked, its first list (both ways, every status) and the person's rights
+/// (and, with the cap, the places a transfer can go), the first list (both
+/// ways, every status) and, with a location picked, the person's rights
 /// there.
 void _prefetchTransfers(DashPrefetcher warm, Scope s) {
   final orgId = s.orgId;
@@ -267,10 +300,10 @@ void _prefetchTransfers(DashPrefetcher warm, Scope s) {
     if (warm.read(authzProvider).can(Cap.inventoryTransfersCreate)) {
       warm(transferLocationsProvider(orgId));
     }
+    warm(transfersProvider(s.transfersKey()));
   }
   final b = s.branchId;
   if (b != null) {
-    warm(transfersProvider(s.transfersKey()));
     // Whether this person may send from here.
     warm(authzAtProvider(b));
   }

@@ -54,6 +54,7 @@ const List<DashRoute> factoryRoutes = [
     titleFallback: 'Production orders',
     caps: [Cap.productionOrdersRead],
     module: OrgModule.factory,
+    prefetch: _prefetchOrder,
   ),
   DashRoute(
     path: '/factory/products',
@@ -91,4 +92,9 @@ void _prefetchOrders(DashPrefetcher warm, Scope s) {
   if (b != null) {
     warm(productionOrdersProvider((branchId: b, limit: ordersWindow)));
   }
+}
+
+/// An order's own page.
+void _prefetchOrder(DashPrefetcher warm, Scope s) {
+  if (warm.params['orderId'] case final id?) warm(productionOrderProvider(id));
 }

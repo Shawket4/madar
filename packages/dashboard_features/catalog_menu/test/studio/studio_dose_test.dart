@@ -16,6 +16,8 @@ import 'package:dashboard_catalog_menu/src/area_seed.dart';
 import 'package:dashboard_catalog_menu/src/dose/dose_badge.dart';
 import 'package:dashboard_catalog_menu/src/mock/dose_mock.dart'
     show registerDoseServerBeforeStops;
+import 'package:dashboard_catalog_menu/src/studio/studio_choices.dart'
+    show PickRuleSelect;
 import 'package:dashboard_catalog_menu/src/studio/studio_dose.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
@@ -102,7 +104,7 @@ void main() {
     expect(inStudio(find.byType(DoseBadge)), findsNothing);
   });
 
-  testWidgets('M0 a dose group hides Required, Min and Max', (tester) async {
+  testWidgets('M0 a dose group does not ask how many to pick', (tester) async {
     final h = await pumpStudio(
       tester,
       key: 'frappe',
@@ -110,15 +112,19 @@ void main() {
     );
     await show(tester, block(toppings));
     final card = find.byKey(ValueKey('studio-group-$toppings'));
-    for (final k in ['required', 'min', 'max']) {
-      expect(
-        find.descendant(
-          of: card,
-          matching: find.bySemanticsLabel(h.t('menu.studio.modifiers.$k')),
-        ),
-        findsNothing,
-      );
-    }
+    expect(card, findsOneWidget);
+    // How many a customer picks: the field every other choice has here.
+    expect(
+      find.descendant(
+        of: card,
+        matching: find.text(h.t('menu.studio.choices.howMany')),
+      ),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: card, matching: find.byType(PickRuleSelect)),
+      findsNothing,
+    );
   });
 
   testWidgets('DOSE-STU-002 a dose group: its mark, one field per saved '
