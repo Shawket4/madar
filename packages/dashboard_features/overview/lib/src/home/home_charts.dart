@@ -92,16 +92,14 @@ class HomePaymentMixCard extends ConsumerWidget {
     final Widget body;
     if (data.kpiLoading) {
       body = const HomeSkeleton(height: HomeMetrics.chart);
-    } else if (data.paymentsFailed) {
+    } else if (data.figuresFailed) {
       body = HomeStateBox(
         height: HomeMetrics.chart,
         child: DashErrorState(
           framed: false,
           title: t('dashboard.paymentsFailed'),
           retryLabel: t('common.retry'),
-          onRetry: () => data.branchPicked
-              ? ref.invalidate(homeBranchSalesProvider(data.scope.branchRange))
-              : ref.invalidate(homeComparisonProvider(data.scope.orgRange)),
+          onRetry: () => data.retryFigures(ref),
         ),
       );
     } else if (payments.isEmpty) {
@@ -157,6 +155,13 @@ class HomePaymentMixCard extends ConsumerWidget {
               ],
             ),
           ),
+          // Money taken in, by method: refunds are money out with a method
+          // of their own.
+          if (total > data.kpis.revenue)
+            Text(
+              t('dashboard.paymentsBeforeRefunds'),
+              style: DashType.small.copyWith(color: c.textSecondary),
+            ),
         ],
       );
     }

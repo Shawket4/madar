@@ -4,10 +4,12 @@
 /// matching.
 library;
 
+import 'package:dashboard_core/src/authz/authz.dart' show Authz;
 import 'package:dashboard_core/src/authz/authz_providers.dart';
 import 'package:dashboard_core/src/authz/plan_gate.dart';
 import 'package:dashboard_core/src/generated/nav.dart';
 import 'package:dashboard_core/src/routes/nav.dart';
+import 'package:dashboard_core/src/shell/shell_prefs.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Whether a leaf shows for the signed-in person (the web's `visible`):
@@ -26,35 +28,71 @@ final navLeafVisibleProvider = Provider<bool Function(NavLeaf leaf)>((ref) {
   );
 });
 
-/// A group with the entries this person sees (a parent shows while any of
-/// its children does).
-class VisibleNavGroup {
-  const VisibleNavGroup(this.group, this.entries);
+/// What this person may open, in their shop, on its plan: one answer for the
+/// sidebar and the command palette (`useVisibleNav`).
+class VisibleNav {
+  const VisibleNav({
+    required this.groups,
+    required this.settings,
+    required Authz authz,
+    required List<String> modules,
+    required Set<String>? features,
+  }) : _authz = authz,
+       _modules = modules,
+       _features = features;
 
-  final NavGroup group;
-  final List<NavEntry> entries;
+  /// The sidebar: the groups with at least one page they may open.
+  final List<NavGroup> groups;
+
+  /// The settings panes.
+  final List<SettingsNavGroup> settings;
+
+  final Authz _authz;
+  final List<String> _modules;
+  final Set<String>? _features;
+
+  /// The tabs of a page they may open.
+  List<NavTab> tabsOf(NavLeaf leaf) =>
+      openTabs(leaf.tabs, _authz, modules: _modules, features: _features);
+
+  bool mayAdd(NavLeaf leaf) =>
+      canAdd(leaf, _authz, modules: _modules, features: _features);
 }
 
+final visibleNavProvider = Provider<VisibleNav>((ref) {
+  final s = ref.watch(authzStateProvider);
+  final modules = s.modules.known ? s.modules.modules : const <String>[];
+  final features = ref.watch(planFeaturesProvider);
+  return VisibleNav(
+    groups: visibleNavGroups(ref.watch(navLeafVisibleProvider)),
+    settings: visibleSettings(s.authz, modules, features: features),
+    authz: s.authz,
+    modules: modules,
+    features: features,
+  );
+});
+
 /// The sidebar's groups for [visible], empty groups dropped.
-List<VisibleNavGroup> visibleNavGroups(
+List<NavGroup> visibleNavGroups(
   bool Function(NavLeaf) visible, [
   List<NavGroup> groups = dashNav,
 ]) => [
   for (final g in groups)
-    if ([
-          for (final e in g.entries)
-            if (switch (e) {
-              NavLeaf() => visible(e),
-              NavParent(:final children) => children.any(visible),
-            })
-              e,
-        ]
-        case final entries when entries.isNotEmpty)
-      VisibleNavGroup(g, entries),
+    if (g.entries.where(visible).toList() case final entries
+        when entries.isNotEmpty)
+      NavGroup(
+        labelKey: g.labelKey,
+        fallback: g.fallback,
+        bare: g.bare,
+        entries: entries,
+      ),
 ];
 
 /// Every leaf destination, so the most specific one wins (`NAV_TARGETS`).
-final List<String> navTargets = [for (final l in navLeaves()) l.to];
+final List<String> navTargets = [
+  for (final l in navLeaves())
+    if (l.site == null) l.to,
+];
 
 /// Whether the leaf at [to] is the active one for [pathname] (`useIsActive`):
 /// `/` only on `/`; otherwise [to] or below it, unless a longer leaf owns the
@@ -68,17 +106,17 @@ bool navActive(String to, String pathname) {
   );
 }
 
-/// Every path an entry owns (`entryPaths`).
-List<String> entryPaths(NavEntry e) => switch (e) {
-  NavLeaf(:final to) => [to],
-  NavParent(:final basePath, :final children) => [
-    basePath,
-    for (final c in children) c.to,
-  ],
-};
-
-/// A group past this many entries folds the rest behind "show more".
-const int navGroupCollapseThreshold = 4;
+/// One group as the sidebar draws it: the rows always shown, the ones behind
+/// "N more", and how many it hides. The page on screen always shows; if that
+/// leaves one page to fold, it shows too, and there is no button.
+({List<NavLeaf> rows, List<NavLeaf> folded, int more}) sidebarSection(
+  NavGroup group,
+  String path,
+) {
+  final (:rows, :folded) = foldGroup(group.entries);
+  final left = folded.where((l) => !navActive(l.to, path)).length;
+  return (rows: rows, folded: folded, more: left > 1 ? left : 0);
+}
 
 // ── The phone's bottom bar ────────────────────────────────────────────────
 
@@ -155,41 +193,28 @@ List<BottomShortcut> bottomShortcuts(bool Function(NavLeaf) visible) {
 
 // ── The command palette's matching ───────────────────────────────────────
 
-/// How well [query] matches [text] (cmdk's ranking, simplified): 0 = no
-/// match. Every query character must appear in order; a whole substring
-/// beats scattered letters, a match at a word start beats one inside a
-/// word, and an earlier match beats a later one.
-double paletteScore(String text, String query) {
-  final q = query.trim().toLowerCase();
-  if (q.isEmpty) return 1;
-  final t = text.toLowerCase();
-  final at = t.indexOf(q);
-  if (at >= 0) {
-    final wordStart = at == 0 || _isBoundary(t.codeUnitAt(at - 1));
-    return 2 + (wordStart ? 1 : 0) + 1 / (1 + at);
-  }
-  // Subsequence.
-  var i = 0;
-  var gaps = 0;
-  var last = -1;
-  for (final ch in q.runes) {
-    if (_isSpace(ch)) continue;
-    var found = -1;
-    for (var j = i; j < t.length; j++) {
-      if (t.codeUnitAt(j) == ch) {
-        found = j;
-        break;
-      }
-    }
-    if (found < 0) return 0;
-    if (last >= 0 && found != last + 1) gaps++;
-    last = found;
-    i = found + 1;
-  }
-  return 1 / (1 + gaps);
+/// How well [typed] finds a place (`matchPlace`): every word typed has to be
+/// there, in the [name] first, then in what the row also answers to ([rest]).
+/// 0 = no match. (Letters in any place would find "Sales by table" for
+/// "tablets".)
+double matchPlace(String name, String rest, String typed) {
+  final n = name.toLowerCase();
+  final r = rest.toLowerCase();
+  final words = typed.toLowerCase().split(RegExp(r'\s+'))
+    ..removeWhere((w) => w.isEmpty);
+  if (words.isEmpty) return 1;
+  if (words.every(n.contains)) return n.startsWith(words.first) ? 1 : 0.8;
+  return words.every((w) => n.contains(w) || r.contains(w)) ? 0.4 : 0;
 }
 
-bool _isSpace(int c) => c == 0x20;
-
-bool _isBoundary(int c) =>
-    c == 0x20 || c == 0x2F || c == 0x2D || c == 0x5F || c == 0x2E;
+/// Opens [leaf]: its page through [go], or Madar's other web app outside this
+/// one, a platform admin's chosen shop riding along.
+void openLeaf(WidgetRef ref, NavLeaf leaf, void Function(String to) go) {
+  final origin = switch (leaf.site) {
+    'rewards' => rewardsOrigin,
+    'production' => productionOrigin,
+    _ => null,
+  };
+  if (origin == null) return go(leaf.to);
+  ref.read(linkOpenerProvider)(ref.read(firstPartyLinkProvider)(origin));
+}

@@ -33,6 +33,8 @@ class BasiraState {
     this.activeId,
     this.exchanges = const [],
     this.loadingThread = false,
+    this.failedThread,
+    this.listError,
     this.busy = false,
     this.notice,
   });
@@ -42,6 +44,14 @@ class BasiraState {
   final String? activeId;
   final List<BasiraExchange> exchanges;
   final bool loadingThread;
+
+  /// The conversation that could not be opened: said where its answers would
+  /// be, with Retry.
+  final String? failedThread;
+
+  /// Why the list could not be read, while none is held: never "no
+  /// conversations yet".
+  final Object? listError;
 
   /// A question is streaming.
   final bool busy;
@@ -63,6 +73,8 @@ class BasiraState {
     Object? activeId = _keep,
     List<BasiraExchange>? exchanges,
     bool? loadingThread,
+    Object? failedThread = _keep,
+    Object? listError = _keep,
     bool? busy,
     BasiraNotice? notice,
   }) => BasiraState(
@@ -71,6 +83,10 @@ class BasiraState {
     activeId: identical(activeId, _keep) ? this.activeId : activeId as String?,
     exchanges: exchanges ?? this.exchanges,
     loadingThread: loadingThread ?? this.loadingThread,
+    failedThread: identical(failedThread, _keep)
+        ? this.failedThread
+        : failedThread as String?,
+    listError: identical(listError, _keep) ? this.listError : listError,
     busy: busy ?? this.busy,
     notice: notice ?? this.notice,
   );
@@ -123,14 +139,21 @@ class BasiraController extends Notifier<BasiraState> {
   void _toast(Object error) =>
       _set((s) => s.copyWith(notice: BasiraNotice(errorMessage(error, _t))));
 
-  /// The 30 most recent conversations (REP-BAS-003/017). A failure toasts
-  /// and leaves the list as it was.
+  /// The 30 most recent conversations (REP-BAS-003/017). A failure leaves the
+  /// list as it was and toasts; with no list held, it says so in its place.
   Future<void> refreshList() async {
+    if (state.listError != null) {
+      _set((s) => s.copyWith(listError: null, loadingList: true));
+    }
     try {
       final list = await _ai.listConversations(limit: 30);
       _set((s) => s.copyWith(conversations: list.conversations));
     } on Object catch (e) {
-      _toast(e);
+      if (state.conversations.isEmpty) {
+        _set((s) => s.copyWith(listError: e));
+      } else {
+        _toast(e);
+      }
     } finally {
       _set((s) => s.copyWith(loadingList: false));
     }
@@ -160,7 +183,15 @@ class BasiraController extends Notifier<BasiraState> {
     _warm = null;
     _abort();
     final seq = ++_openSeq;
-    _set((s) => s.copyWith(activeId: id, loadingThread: true));
+    _set(
+      (s) => s.copyWith(
+        activeId: id,
+        loadingThread: true,
+        failedThread: null,
+        // Never the last conversation's answers under this one's name.
+        exchanges: s.activeId == id ? null : const [],
+      ),
+    );
     try {
       final detail = await read;
       if (seq != _openSeq) return;
@@ -181,7 +212,13 @@ class BasiraController extends Notifier<BasiraState> {
         ),
       );
     } on Object catch (e) {
-      if (seq == _openSeq) _toast(e);
+      if (seq != _openSeq) return;
+      // Read again by hand, its answers stay on screen.
+      if (state.exchanges.isEmpty) {
+        _set((s) => s.copyWith(failedThread: id));
+      } else {
+        _toast(e);
+      }
     } finally {
       if (seq == _openSeq) _set((s) => s.copyWith(loadingThread: false));
     }
@@ -192,8 +229,12 @@ class BasiraController extends Notifier<BasiraState> {
     _abort();
     _openSeq++;
     _set(
-      (s) =>
-          s.copyWith(activeId: null, exchanges: const [], loadingThread: false),
+      (s) => s.copyWith(
+        activeId: null,
+        exchanges: const [],
+        loadingThread: false,
+        failedThread: null,
+      ),
     );
   }
 

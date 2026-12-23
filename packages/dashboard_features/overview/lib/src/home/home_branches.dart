@@ -1,5 +1,5 @@
-/// Branch performance: the org's branches ranked by revenue (top six), in
-/// both scopes (`dashboard-page.tsx` "Branch leaderboard").
+/// The org's branches ranked by revenue (top six), only when the page covers
+/// several (`dashboard-page.tsx`).
 library;
 
 import 'package:dashboard_core/dashboard_core.dart';
@@ -7,10 +7,14 @@ import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import 'home_data.dart';
 import 'home_parts.dart';
 import 'home_providers.dart';
+
+/// Every branch, with the rest of its figures.
+const String _branchesReport = '/reports/sales?tab=branches';
 
 class HomeBranchPerformanceCard extends ConsumerWidget {
   const HomeBranchPerformanceCard({required this.data, super.key});
@@ -22,6 +26,10 @@ class HomeBranchPerformanceCard extends ConsumerWidget {
     final t = ref.watch(tProvider);
     final q = data.comparison;
     final ranked = data.rankedBranches;
+    // One branch side by side with nothing says nothing.
+    if (!q.awaitingFirst && !q.hasError && data.branches.length < 2) {
+      return const SizedBox.shrink();
+    }
     final Widget body;
     if (q.awaitingFirst) {
       body = const HomeSkeleton(height: HomeMetrics.block);
@@ -45,6 +53,20 @@ class HomeBranchPerformanceCard extends ConsumerWidget {
               order: i,
               step: 40,
               child: _BranchRow(rank: i + 1, branch: b),
+            ),
+          if (data.branches.length > ranked.length)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: HomeLink(
+                label: t(
+                  'dashboard.allBranchesReport',
+                  count: data.branches.length,
+                ),
+                style: DashType.bodyMedium,
+                color: context.madarColors.textPrimary,
+                onTap: () => context.go(_branchesReport),
+                to: _branchesReport,
+              ),
             ),
         ],
       );
