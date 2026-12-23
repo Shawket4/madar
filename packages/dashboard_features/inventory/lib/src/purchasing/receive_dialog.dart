@@ -33,7 +33,8 @@ Future<bool?> showReceiveDialog(
   required String purchaseOrderId,
 }) => DashDialog.show<bool>(
   context,
-  width: DashMetrics.dialogWide,
+  // The web's: six columns, the last of them the price to type.
+  size: DashDialogSize.xl,
   builder: (_) =>
       ReceiveDialog(purchaseOrderId: purchaseOrderId, page: context),
 );

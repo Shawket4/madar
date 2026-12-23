@@ -783,6 +783,10 @@ void main() {
       }
       final full = PurIds.line('po-1041', 0);
       final cream = PurIds.line('po-1041', 1);
+      // The price to type is whole inside the table, not past its edge.
+      final table = tester.getRect(byKey('receive-lines'));
+      final price = tester.getRect(byKey('receive-total-$full'));
+      expect(price.right, lessThanOrEqualTo(table.right));
       expect(inReceive(find.text('Full Cream Milk')), findsOneWidget);
       expect(inReceive(textHas('60 L')), findsOneWidget);
       expect(inReceive(textHas('36')), findsWidgets);

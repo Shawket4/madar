@@ -387,7 +387,7 @@ class _ProfitabilityTabState extends ConsumerState<ProfitabilityTab> {
         title: true,
         width: 28,
         flex: 4,
-        minWidth: 220,
+        minWidth: 210,
         cell: (context, r) => FinItemCell(row: r),
       ),
       ReportColumn(
@@ -444,8 +444,8 @@ class _ProfitabilityTabState extends ConsumerState<ProfitabilityTab> {
         t('insights.columns.marginPct'),
         (r) => ratio(r.marginPct),
         type: ExcelColumnType.percent,
-        flex: 2,
-        minWidth: 90,
+        flex: 3,
+        minWidth: 120,
         cell: (context, r) => fig(
           pct(r.marginPct),
           r.marginPct != null &&
@@ -460,8 +460,8 @@ class _ProfitabilityTabState extends ConsumerState<ProfitabilityTab> {
         t('insights.columns.share'),
         (r) => ratio(r.marginSharePct),
         type: ExcelColumnType.percent,
-        flex: 2,
-        minWidth: 80,
+        flex: 3,
+        minWidth: 110,
       ),
       ReportColumn(
         'flags',
@@ -472,8 +472,8 @@ class _ProfitabilityTabState extends ConsumerState<ProfitabilityTab> {
                   .map((s) => finSignalLabel(t, s.kind, params: s.params))
                   .join(', '),
         width: 30,
-        flex: 4,
-        minWidth: 160,
+        flex: 3,
+        minWidth: 130,
         cell: (context, r) => r.flags.isEmpty
             ? const SizedBox.shrink()
             : Wrap(
