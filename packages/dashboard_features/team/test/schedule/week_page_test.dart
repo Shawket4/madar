@@ -2,7 +2,6 @@
 // of the page itself (header, branch, week bar, grid, open shifts,
 // suggestions, holidays, gating) plus the area rows that land on it
 // (TEAM-ALL-011, 016, 017, 018, 022), on the real shell and the seeded mock.
-import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart'
     show Restricted, lri, scopeProvider;

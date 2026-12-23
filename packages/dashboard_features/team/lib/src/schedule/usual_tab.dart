@@ -336,10 +336,9 @@ class _UsualTabState extends ConsumerState<UsualTab> with StaffRefetchOnFocus {
                 decoration: BoxDecoration(
                   border: i == 0 ? null : Border(top: line),
                 ),
-                child: MadarClippedText(
+                child: DashDataText(
                   e.name,
                   maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   style: DashType.bodyMedium.copyWith(color: c.textPrimary),
                 ),
               ),

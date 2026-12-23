@@ -113,6 +113,7 @@ void main() {
     final h = await openImport(tester);
     await choose(h, csv(_sheet));
     expect(surfaceText('people.csv'), findsOneWidget);
+    await h.shot('setup/import-preview');
     for (final head in ['#', 'Name', 'WhatsApp number', 'Branch', 'Salary']) {
       expect(surfaceText(head.toUpperCase()), findsWidgets, reason: head);
     }
@@ -350,6 +351,7 @@ void main() {
       'as cards', (tester) async {
     final h = await openImport(tester, size: DashSize.phone, locale: 'ar');
     await choose(h, csv(_sheet));
+    await h.shot('setup/import-preview');
     expect(find.byType(ImportPeopleDialog), findsOneWidget);
     expectPhoneDialog(
       tester,

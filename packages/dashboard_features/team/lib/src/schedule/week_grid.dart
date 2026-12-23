@@ -524,10 +524,9 @@ class _NameCell extends ConsumerWidget {
           spacing: Space.xs,
           children: [
             Flexible(
-              child: MadarClippedText(
+              child: DashDataText(
                 p.name,
                 maxLines: 1,
-                overflow: TextOverflow.ellipsis,
                 style: DashType.bodyMedium.copyWith(color: c.textPrimary),
               ),
             ),

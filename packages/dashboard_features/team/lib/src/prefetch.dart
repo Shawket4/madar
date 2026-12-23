@@ -98,11 +98,16 @@ void prefetchRequests(DashPrefetcher warm, Scope s) {
 void prefetchSchedule(DashPrefetcher warm, Scope s) {
   final authz = warm.read(authzProvider);
   if (!authz.can(Cap.hrScheduleRead)) return;
+  final week = weekStartOf(_today(warm));
+  // The fairness cards are the whole business's: no branch needed.
+  if (authz.can(Cap.hrRosterSettings)) {
+    warm(scheduleFairnessProvider(monthOf(week)));
+    warm(scheduleFairnessAuditsProvider);
+  }
   final branches = warm.read(branchesProvider).value;
   final branch =
       s.branchId ?? (branches?.length == 1 ? branches!.first.id : null);
   if (branch == null) return;
-  final week = weekStartOf(_today(warm));
   warm(
     scheduleRosterProvider((
       branchId: branch,
@@ -119,10 +124,6 @@ void prefetchSchedule(DashPrefetcher warm, Scope s) {
   );
   if (authz.can(Cap.hrScheduleEdit)) {
     warm(scheduleSuggestionsProvider((branchId: branch, weekStart: week)));
-  }
-  if (authz.can(Cap.hrRosterSettings)) {
-    warm(scheduleFairnessProvider(monthOf(week)));
-    warm(scheduleFairnessAuditsProvider);
   }
 }
 
