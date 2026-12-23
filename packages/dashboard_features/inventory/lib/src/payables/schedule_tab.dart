@@ -13,7 +13,6 @@ import 'package:design_system/design_system.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../shared/inventory_data.dart';
 import '../shared/inventory_export.dart';
 import '../shared/page_parts.dart';
 import 'payables_data.dart';

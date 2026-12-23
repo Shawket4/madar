@@ -20,6 +20,7 @@ import '../shared/page_parts.dart';
 import '../shared/two_line_cell.dart';
 import 'price_line_dialog.dart';
 import 'purchasing_d2_data.dart';
+import 'purchasing_data.dart' show poDays, poUnitWord;
 
 /// The filters' "no filter" value.
 const String allPriceFilter = 'all';

@@ -39,14 +39,23 @@ Future<bool?> showPriceLineDialog(
   BuildContext context, {
   required String orgId,
   SupplierPriceLine? line,
+  String? supplierId,
 }) => showDashDialog<bool>(
   context,
-  builder: (_) => PriceLineDialog(orgId: orgId, line: line),
+  builder: (_) =>
+      PriceLineDialog(orgId: orgId, line: line, supplierId: supplierId),
 );
 
 class PriceLineDialog extends ConsumerStatefulWidget {
-  const PriceLineDialog({required this.orgId, this.line, super.key});
+  const PriceLineDialog({
+    required this.orgId,
+    this.line,
+    this.supplierId,
+    super.key,
+  });
 
+  /// Opened from this supplier's own page: a new price is theirs.
+  final String? supplierId;
   final String orgId;
   final SupplierPriceLine? line;
 
@@ -57,7 +66,7 @@ class PriceLineDialog extends ConsumerStatefulWidget {
 class _PriceLineDialogState extends ConsumerState<PriceLineDialog> {
   /// One `client_ref` per new price across tries (sweep T4).
   final _keys = AttemptKeys();
-  String? _supplierId;
+  late String? _supplierId = widget.supplierId;
   String? _ingredientId;
 
   /// The unit picked, or [otherUnitValue] while an unlisted one is typed.

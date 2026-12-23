@@ -7,12 +7,15 @@
 /// so Today, Ingredients and these dialogs read one cache.
 library;
 
+import 'dart:math' as math;
+
 import 'package:dashboard_api/dashboard_api.dart'
     show
         GoodsReceipt,
         LastPrice,
         PurchaseOrder,
         PurchaseOrderFull,
+        PurchaseOrderLine,
         ReorderSuggestion;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart'
