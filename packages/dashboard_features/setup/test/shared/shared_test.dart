@@ -127,14 +127,14 @@ void main() {
   ) async {
     final h = await pumpSetup(
       tester,
-      path: '/settings/loyalty',
+      path: '/settings/brand',
       size: DashSize.phone,
       locale: 'ar',
     );
     expect(find.text(h.t('nav.settings')), findsWidgets);
-    expect(find.text(h.t('loyalty.subtitle')), findsOneWidget);
+    expect(find.text(h.t('settings.brandDesc')), findsOneWidget);
     // The picker shows the current pane.
-    expect(find.text(h.t('nav.loyalty')), findsWidgets);
+    expect(find.text(h.t('settings.brand')), findsWidgets);
     await h.shot('shared/shell-phone');
   });
 
