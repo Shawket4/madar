@@ -1,10 +1,10 @@
-/// The page body a one-branch page shows while All branches is selected:
-/// Floor (SELL-FLR-001, Armchair, `floor.pickBranch`) and Bookings
-/// (SELL-BKG-001, CalendarClock, `bookings.pickBranch`). The page makes no
-/// read in that state.
+/// What a one-branch page (Floor, Bookings, Orders › In progress) shows while
+/// the top bar says "All branches": which branch? The page makes no read in
+/// that state.
 library;
 
 import 'package:dashboard_core/dashboard_core.dart';
+import 'package:dashboard_core/shell.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,21 +14,31 @@ final sellBranchIdProvider = Provider<String?>(
   (ref) => ref.watch(currentScopeProvider.select((s) => s.branchId)),
 );
 
-/// "Select a branch in the top bar to see its …" as the page's empty state.
-class BranchRequiredState extends StatelessWidget {
-  const BranchRequiredState({
-    required this.messageKey,
-    required this.icon,
-    super.key,
-  });
+/// The kit's pick-a-branch over the selling branches the top bar offers.
+class SellPickBranch extends ConsumerWidget {
+  const SellPickBranch({required this.titleKey, super.key});
 
-  /// `floor.pickBranch` or `bookings.pickBranch`.
-  final String messageKey;
-
-  /// The page's glyph (`armchair`, `calendar-clock`).
-  final String icon;
+  /// What picking one shows, as a question (`floor.pickBranch`).
+  final String titleKey;
 
   @override
-  Widget build(BuildContext context) =>
-      DashEmptyState(icon: icon, title: context.t(messageKey));
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = ref.watch(tProvider);
+    final q = ref.watch(branchesProvider);
+    return DashPickBranch(
+      title: t(titleKey),
+      choices: DashBranchChoices(
+        branches: [
+          for (final b in ref.watch(activeBranchesProvider) ?? const [])
+            if (isSelling(b)) DashBranch(id: b.id, name: b.name),
+        ],
+        loading: q.awaitingFirst,
+        errorMessage: q.failedFirst ? errorMessage(q.error, t) : null,
+        onRetry: () => ref.invalidate(branchesProvider),
+        retrying: q.isLoading,
+        single: !ref.watch(canPickBranchProvider),
+        onPick: ref.pickBranch,
+      ),
+    );
+  }
 }

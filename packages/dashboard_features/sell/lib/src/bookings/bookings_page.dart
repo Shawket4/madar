@@ -23,10 +23,8 @@ import '../shared/branch_required.dart';
 import '../shared/customer_link.dart';
 import '../shared/invalidate.dart';
 import '../shared/phone.dart';
-import '../shared/sheets.dart';
 import '../floor/floor_providers.dart' show floorTablesProvider;
 import 'booking_dialog.dart';
-import 'booking_settings_dialog.dart';
 import 'bookings_parts.dart';
 import 'bookings_providers.dart';
 import 'bookings_timeline.dart';
@@ -325,12 +323,9 @@ class _BookingsPageState extends ConsumerState<BookingsPage>
     final t = ref.watch(tProvider);
     final branchId = ref.watch(sellBranchIdProvider);
     if (branchId == null) {
-      return DashPageScaffold(
-        title: t('bookings.title'),
-        body: const BranchRequiredState(
-          messageKey: 'bookings.pickBranch',
-          icon: 'calendar-clock',
-        ),
+      return _frame(
+        t,
+        child: const SellPickBranch(titleKey: 'bookings.pickBranch'),
       );
     }
     ref.watch(publicBrandProvider);
@@ -347,89 +342,113 @@ class _BookingsPageState extends ConsumerState<BookingsPage>
         if (b.needsTable) b,
     ];
     final today = serviceToday(ref.read(clockProvider)(), fmt.timezone);
-    final width = MediaQuery.sizeOf(context).width;
     final loading = listQ.awaitingFirst;
     final settings = settingsQ.value;
 
-    final stats = [
-      DashStatCard(
-        dense: true,
-        label: t('bookings.statBookings'),
-        value: totals.total,
-        format: DashStatFormat.number,
-        icon: 'calendar-days',
-        loading: loading,
-      ),
-      DashStatCard(
-        dense: true,
-        label: t('bookings.statCovers'),
-        value: totals.covers,
-        format: DashStatFormat.number,
-        icon: 'users',
-        loading: loading,
-      ),
-      DashStatCard(
-        dense: true,
-        label: t('bookings.statSeated'),
-        value: totals.seated,
-        format: DashStatFormat.number,
-        icon: 'armchair',
-        loading: loading,
-      ),
-      DashStatCard(
-        dense: true,
-        label: t('bookings.statNoShow'),
-        value: totals.noShow,
-        format: DashStatFormat.number,
-        icon: 'user-x',
-        tone: totals.noShow > 0 ? DashTone.danger : DashTone.neutral,
-        loading: loading,
-      ),
-    ];
+    // A day that didn't load has no figures, not zeros.
+    final figures = listQ.failedFirst
+        ? null
+        : DashLedgerStrip(
+            key: const ValueKey('bookings-figures'),
+            items: [
+              DashLedgerItem(
+                key: 'total',
+                label: t('bookings.statBookings'),
+                value: totals.total,
+                format: DashStatFormat.number,
+                icon: 'calendar-days',
+                loading: loading,
+              ),
+              DashLedgerItem(
+                key: 'covers',
+                label: t('bookings.statCovers'),
+                value: totals.covers,
+                format: DashStatFormat.number,
+                icon: 'users',
+                loading: loading,
+              ),
+              DashLedgerItem(
+                key: 'seated',
+                label: t('bookings.statSeated'),
+                value: totals.seated,
+                format: DashStatFormat.number,
+                icon: 'armchair',
+                loading: loading,
+              ),
+              DashLedgerItem(
+                key: 'noShow',
+                label: t('bookings.statNoShow'),
+                value: totals.noShow,
+                format: DashStatFormat.number,
+                icon: 'user-x',
+                tone: totals.noShow > 0 ? DashTone.danger : DashTone.neutral,
+                loading: loading,
+              ),
+            ],
+          );
 
     final authz = ref.watch(authzProvider);
     final canEditRules =
         authz.can(Cap.bookingsEdit) && authz.can(Cap.deliverySettingsEdit);
-    return DashPageScaffold(
-      title: t('bookings.title'),
-      subtitle: t('bookings.description'),
-      actions: [
-        DashExportButton(
-          key: const ValueKey('bookings-export'),
-          onExport: (_) => _export(branchId),
-          loading: _exporting,
-          enabled: all.isNotEmpty,
-        ),
-        // The booking rules are guarded like the branch's delivery settings
-        // (sweep CUST-B8): `bookings.edit` AND `delivery.settings.edit`.
+    return _frame(
+      t,
+      description: t('bookings.description'),
+      exportButton: DashExportButton(
+        key: const ValueKey('bookings-export'),
+        onExport: (_) => _export(branchId),
+        loading: _exporting,
+        enabled: all.isNotEmpty,
+      ),
+      primary: DashButton(
+        key: const ValueKey('bookings-new'),
+        label: t('bookings.new'),
+        icon: 'plus',
+        onPressed: () => _openDialog(null),
+        onIntent: () => _warmDialog(null),
+      ),
+      // The booking rules live in Settings, guarded like the branch's
+      // delivery settings (sweep CUST-B8): `bookings.edit` AND
+      // `delivery.settings.edit`.
+      more: [
         if (canEditRules)
-          DashButton(
-            key: const ValueKey('bookings-settings'),
-            label: t('bookings.settings'),
+          DashAct(
+            label: t('bookings.rules'),
             icon: 'settings-2',
-            variant: DashButtonVariant.outline,
-            onPressed: () =>
-                showBookingSettingsDialog(context, branchId: branchId),
-            onIntent: () => ref.warm(bookingSettingsProvider(branchId)),
+            link: '/settings/bookings',
           ),
-        DashButton(
-          key: const ValueKey('bookings-new'),
-          label: t('bookings.new'),
-          icon: 'plus',
-          onPressed: () => _openDialog(null),
-          onIntent: () => _warmDialog(null),
+      ],
+      figures: figures,
+      filters: [
+        _DayStepper(
+          date: _date,
+          today: today,
+          onDate: (d) => setState(() => _date = d),
+          onDateIntent: (d) =>
+              ref.warm(bookingDayProvider((branchId: branchId, date: d))),
+        ),
+        if (_view == 'list')
+          DashSelect<String>(
+            key: const ValueKey('bookings-filter'),
+            semanticLabel: t('common.status'),
+            minWidth: 128,
+            value: _filter,
+            options: [
+              for (final f in bookingFilters)
+                DashOption(value: f, label: bookingFilterLabel(t, f)),
+            ],
+            onChanged: (f) => setState(() => _filter = f),
+          ),
+        DashSegmentedControl<String>(
+          key: const ValueKey('bookings-view'),
+          value: _view,
+          onChanged: (v) => setState(() => _view = v),
+          options: [
+            DashOption(value: 'list', label: t('bookings.viewList')),
+            DashOption(value: 'timeline', label: t('bookings.viewTimeline')),
+          ],
         ),
       ],
-      filters: _DayBar(
-        date: _date,
-        today: today,
-        view: _view,
-        onDate: (d) => setState(() => _date = d),
-        onDateIntent: (d) =>
-            ref.warm(bookingDayProvider((branchId: branchId, date: d))),
-        onView: (v) => setState(() => _view = v),
-      ),
-      body: Column(
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: Space.lg,
         children: [
@@ -445,15 +464,6 @@ class _BookingsPageState extends ConsumerState<BookingsPage>
                 ),
               ),
             ),
-          BookingGrid(
-            columns: width >= DashBreakpoints.lg
-                ? 4
-                : width >= DashBreakpoints.sm
-                ? 2
-                : 1,
-            spacing: Space.md,
-            children: stats,
-          ),
           if (needsTable.isNotEmpty)
             BookingNotice(
               key: const ValueKey('bookings-needs-table'),
@@ -487,7 +497,6 @@ class _BookingsPageState extends ConsumerState<BookingsPage>
               filter: _filter,
               now: _now,
               listQ: listQ,
-              onFilter: (f) => setState(() => _filter = f),
               onRetry: () => ref.invalidate(bookingDayProvider(dayKey)),
               onNew: () => _openDialog(null),
               onEdit: _openDialog,
@@ -520,86 +529,89 @@ class _BookingsPageState extends ConsumerState<BookingsPage>
   }
 }
 
-/// Previous day · the date · next day · Today, and the List/Timeline switch
-/// (the header's `below`, SELL-BKG-005/006).
-class _DayBar extends ConsumerWidget {
-  const _DayBar({
+/// The page's frame: a day of one branch; the day has its own stepper here.
+Widget _frame(
+  Translator t, {
+  required Widget child,
+  String? description,
+  Widget? exportButton,
+  Widget? primary,
+  List<DashAct> more = const [],
+  Widget? figures,
+  List<Widget> filters = const [],
+}) => DashPageScope(
+  branch: true,
+  dates: false,
+  child: DashListPage(
+    title: t('bookings.title'),
+    description: description,
+    exportButton: exportButton,
+    primary: primary,
+    more: more,
+    figures: figures,
+    filters: filters,
+    child: child,
+  ),
+);
+
+/// Previous day · the date · next day · Today (SELL-BKG-005).
+class _DayStepper extends ConsumerWidget {
+  const _DayStepper({
     required this.date,
     required this.today,
-    required this.view,
     required this.onDate,
     required this.onDateIntent,
-    required this.onView,
   });
 
   final String date;
   final String today;
-  final String view;
   final ValueChanged<String> onDate;
 
   /// About to move to that day: warm its list.
   final ValueChanged<String> onDateIntent;
-  final ValueChanged<String> onView;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(tProvider);
-    return Wrap(
-      alignment: WrapAlignment.spaceBetween,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      spacing: Space.sm,
-      runSpacing: Space.sm,
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: Space.xs,
       children: [
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          spacing: Space.xs,
-          children: [
-            DashIconButton(
-              key: const ValueKey('bookings-prev-day'),
-              icon: DashIcon.backward(context),
-              semanticLabel: t('common.previous'),
-              variant: DashButtonVariant.outline,
-              onPressed: () => onDate(addBookingDays(date, -1)),
-              onIntent: () => onDateIntent(addBookingDays(date, -1)),
-            ),
-            SizedBox(
-              width: BookingMetrics.datePicker,
-              child: DashDateField(
-                key: const ValueKey('bookings-date'),
-                value: dashParseYmd(date),
-                today: dashParseYmd(today),
-                semanticLabel: t('bookings.date'),
-                onChanged: (d) => onDate(dashYmd(d)),
-              ),
-            ),
-            DashIconButton(
-              key: const ValueKey('bookings-next-day'),
-              icon: DashIcon.forward(context),
-              semanticLabel: t('common.next'),
-              variant: DashButtonVariant.outline,
-              onPressed: () => onDate(addBookingDays(date, 1)),
-              onIntent: () => onDateIntent(addBookingDays(date, 1)),
-            ),
-            if (date != today)
-              DashButton(
-                key: const ValueKey('bookings-today'),
-                label: t('bookings.today'),
-                variant: DashButtonVariant.ghost,
-                size: DashButtonSize.compact,
-                onPressed: () => onDate(today),
-                onIntent: () => onDateIntent(today),
-              ),
-          ],
+        DashIconButton(
+          key: const ValueKey('bookings-prev-day'),
+          icon: DashIcon.backward(context),
+          semanticLabel: t('common.previous'),
+          variant: DashButtonVariant.outline,
+          onPressed: () => onDate(addBookingDays(date, -1)),
+          onIntent: () => onDateIntent(addBookingDays(date, -1)),
         ),
-        DashSegmentedControl<String>(
-          key: const ValueKey('bookings-view'),
-          value: view,
-          onChanged: onView,
-          options: [
-            DashOption(value: 'list', label: t('bookings.viewList')),
-            DashOption(value: 'timeline', label: t('bookings.viewTimeline')),
-          ],
+        SizedBox(
+          width: BookingMetrics.datePicker,
+          child: DashDateField(
+            key: const ValueKey('bookings-date'),
+            value: dashParseYmd(date),
+            today: dashParseYmd(today),
+            semanticLabel: t('bookings.date'),
+            onChanged: (d) => onDate(dashYmd(d)),
+          ),
         ),
+        DashIconButton(
+          key: const ValueKey('bookings-next-day'),
+          icon: DashIcon.forward(context),
+          semanticLabel: t('common.next'),
+          variant: DashButtonVariant.outline,
+          onPressed: () => onDate(addBookingDays(date, 1)),
+          onIntent: () => onDateIntent(addBookingDays(date, 1)),
+        ),
+        if (date != today)
+          DashButton(
+            key: const ValueKey('bookings-today'),
+            label: t('bookings.today'),
+            variant: DashButtonVariant.ghost,
+            size: DashButtonSize.compact,
+            onPressed: () => onDate(today),
+            onIntent: () => onDateIntent(today),
+          ),
       ],
     );
   }
@@ -612,7 +624,6 @@ class _BookingsList extends ConsumerWidget {
     required this.filter,
     required this.now,
     required this.listQ,
-    required this.onFilter,
     required this.onRetry,
     required this.onNew,
     required this.onEdit,
@@ -627,7 +638,6 @@ class _BookingsList extends ConsumerWidget {
   final String filter;
   final DateTime now;
   final AsyncValue<List<BookingView>> listQ;
-  final ValueChanged<String> onFilter;
   final VoidCallback onRetry;
   final VoidCallback onNew;
   final ValueChanged<BookingView> onEdit;
@@ -644,7 +654,6 @@ class _BookingsList extends ConsumerWidget {
     final t = ref.watch(tProvider);
     final fmt = ref.watch(formatProvider);
     final c = context.madarColors;
-    final link = customerSheetControl(context, ref);
     final rows = filterBookings(all, filter);
     // The web's `error={listQ.error}`: set once the retries are spent.
     final error = listQ.hasError && !listQ.retrying ? listQ.error : null;
@@ -652,18 +661,6 @@ class _BookingsList extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: Space.md,
       children: [
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: DashSegmentedControl<String>(
-            key: const ValueKey('bookings-filter'),
-            value: filter,
-            onChanged: onFilter,
-            options: [
-              for (final f in bookingFilters)
-                DashOption(value: f, label: bookingFilterLabel(t, f)),
-            ],
-          ),
-        ),
         DashDataTable<BookingView>(
           key: const ValueKey('bookings-table'),
           rows: rows,
@@ -736,8 +733,7 @@ class _BookingsList extends ConsumerWidget {
               flex: 3,
               minWidth: 240,
               text: (b) => b.guestName,
-              cell: (context, b) =>
-                  BookingGuestCell(booking: b, now: now, link: link),
+              cell: (context, b) => BookingGuestCell(booking: b, now: now),
             ),
             DashColumn<BookingView>(
               id: 'party',
@@ -806,51 +802,43 @@ class _RowMenu extends ConsumerWidget {
     final t = ref.watch(tProvider);
     final b = booking;
     final active = isActiveBooking(b.status);
-    return DashMenu(
-      items: [
+    return DashRowMenu(
+      key: ValueKey('booking-actions-${b.id}'),
+      name: b.guestName,
+      acts: [
         if (active)
-          DashMenuItem(
+          DashAct(
             label: t('common.edit'),
             icon: 'pencil',
-            onSelected: () => onEdit(b),
+            run: () => onEdit(b),
             onIntent: () => onEditIntent(b),
           ),
         if (b.status == 'confirmed')
-          DashMenuItem(
+          DashAct(
             label: t('bookings.seat'),
             icon: 'armchair',
-            onSelected: () => onSeat(b),
+            run: () => onSeat(b),
           ),
         if (b.status == 'seated')
-          DashMenuItem(
+          DashAct(
             label: t('bookings.complete'),
             icon: 'check',
-            onSelected: () => onComplete(b),
+            run: () => onComplete(b),
           ),
         if (b.status == 'confirmed')
-          DashMenuItem(
+          DashAct(
             label: t('bookings.noShow'),
             icon: 'user-x',
-            onSelected: () => onNoShow(b),
+            run: () => onNoShow(b),
           ),
-        if (active) ...[
-          const DashMenuItem.divider(),
-          DashMenuItem(
+        if (active)
+          DashAct(
             label: t('bookings.cancelBooking'),
             icon: 'x-circle',
-            destructive: true,
-            onSelected: () => onCancel(b),
+            danger: true,
+            run: () => onCancel(b),
           ),
-        ],
-        if (!active)
-          DashMenuItem(label: bookingStatusLabel(t, b.status), enabled: false),
       ],
-      builder: (context, c) => DashIconButton(
-        key: ValueKey('booking-actions-${b.id}'),
-        icon: 'more-horizontal',
-        semanticLabel: t('common.actions'),
-        onPressed: c.toggle,
-      ),
     );
   }
 }
@@ -858,16 +846,10 @@ class _RowMenu extends ConsumerWidget {
 /// The Guest cell (SELL-BKG-012): the name as a customer link, Online, Late
 /// or Due, and the phone with the notes under it.
 class BookingGuestCell extends ConsumerWidget {
-  const BookingGuestCell({
-    required this.booking,
-    required this.now,
-    required this.link,
-    super.key,
-  });
+  const BookingGuestCell({required this.booking, required this.now, super.key});
 
   final BookingView booking;
   final DateTime now;
-  final CustomerLinkControl link;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -887,7 +869,6 @@ class BookingGuestCell extends ConsumerWidget {
             CustomerLink(
               name: b.guestName,
               customerId: b.customerId,
-              control: link,
               style: DashType.bodyMedium.copyWith(color: c.textPrimary),
             ),
             if (b.source == 'public')

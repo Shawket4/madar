@@ -35,11 +35,8 @@ class _BookingsSectionState extends ConsumerState<BookingsSection> {
 
   /// The endpoint counts nothing: one row more is asked for
   /// (`DashPaging.window`).
-  CustomerBookingsQuery _keyAt(int page) => customerBookingsKey(
-    widget.customerId,
-    page,
-    ref.read(pageSizeProvider),
-  );
+  CustomerBookingsQuery _keyAt(int page) =>
+      customerBookingsKey(widget.customerId, page, ref.read(pageSizeProvider));
 
   CustomerBookingsQuery get _key => _keyAt(_page);
 

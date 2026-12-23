@@ -118,6 +118,10 @@ class _CustomersListState extends ConsumerState<CustomersList>
     final error = failed ? sellErrorText(list.error, t) : null;
 
     Widget dash() => const MutedDash();
+    // In the word the card counts by ("5 items"), as on Members.
+    final unit = watchStampUnit(ref);
+    String held(int n) =>
+        '${fmt.fmtNumber(n)} ${heldLabel(t, mode ?? 'points', unit, n)}';
     final columns = <DashColumn<PersonRow>>[
       DashColumn(
         id: 'name',
@@ -159,13 +163,11 @@ class _CustomersListState extends ConsumerState<CustomersList>
           label: t('loyalty.balance'),
           numeric: true,
           minWidth: 110,
-          text: (r) => r.balance == null
-              ? '—'
-              : loyaltyAmount(t, mode, r.balance!, fmt: fmt),
+          text: (r) => r.balance == null ? '—' : held(r.balance!),
           cell: (context, r) => r.balance == null
               ? dash()
               : Text(
-                  dashFigure(loyaltyAmount(t, mode, r.balance!, fmt: fmt)),
+                  dashFigure(held(r.balance!)),
                   style: DashType.mono.copyWith(color: c.textPrimary),
                 ),
         ),
@@ -316,6 +318,9 @@ class _CustomersListState extends ConsumerState<CustomersList>
     final transport = ref.read(transportProvider);
     final exporter = ref.read(exporterProvider);
     final key = _key;
+    final unit = ref.read(peopleAccessProvider).canReadProgram
+        ? ref.read(loyaltyTracksProvider).value?.stampUnit
+        : null;
     setState(() => _exporting = true);
     try {
       final api = apiWithHeaders(transport, exportRequestHeaders);
@@ -376,7 +381,7 @@ class _CustomersListState extends ConsumerState<CustomersList>
           ),
           ExcelColumn(
             header: t('loyalty.balanceUnit'),
-            accessor: (r) => r.balance != null ? loyaltyUnit(t, mode) : '',
+            accessor: (r) => r.balance != null ? heldLabel(t, mode, unit) : '',
             type: ExcelColumnType.text,
             width: 12,
           ),

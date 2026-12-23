@@ -178,6 +178,43 @@ String loyaltyAmount(
     '${fmt == null ? amount : fmt.fmtNumber(amount)} '
     '${loyaltyUnit(t, mode, amount)}';
 
+/// The card's stamp tracks and what track 1 counts (`stamp_unit`).
+final loyaltyTracksProvider = FutureProvider.autoDispose<TracksView>((ref) {
+  ref.webCache();
+  ref.watch(realtimeEpochProvider('/loyalty/tracks'));
+  return ref.watch(apiProvider).loyalty.getLoyaltyTracks();
+});
+
+/// What a stamp card counts ("item", "order", "stamp"), or null: not known,
+/// or not theirs to read.
+String? watchStampUnit(WidgetRef ref) =>
+    ref.watch(peopleAccessProvider.select((a) => a.canReadProgram))
+    ? ref.watch(loyaltyTracksProvider).value?.stampUnit
+    : null;
+
+/// `unitLabel`: "items", "stamps", else [loyaltyUnit].
+String heldUnit(Translator t, String unit, [num? count]) => switch (unit) {
+  'item' => t('loyalty.unitItems', count: count ?? 2),
+  'stamp' => t('loyalty.unitStamps', count: count ?? 2),
+  'points' => loyaltyUnit(t, 'points', count),
+  _ => loyaltyUnit(t, 'visits', count),
+};
+
+/// `heldLabel`: one balance, in the word its programme counts by. Until the
+/// unit is known: orders.
+String heldLabel(Translator t, String mode, String? unit, [num? count]) =>
+    mode == 'visits' && unit != null
+    ? heldUnit(t, unit, count)
+    : loyaltyUnit(t, mode, count);
+
+/// `GET /loyalty/members/{id}/wallet`: their card in the wallets.
+final memberWalletProvider = FutureProvider.autoDispose
+    .family<MemberWallet, String>((ref, id) {
+      ref.webCache();
+      ref.watch(realtimeEpochProvider('/loyalty/members/$id/wallet'));
+      return ref.watch(apiProvider).loyalty.getLoyaltyMemberWallet(id: id);
+    });
+
 /// One row of the people list (`PersonRow` from a customer).
 @immutable
 class PersonRow {

@@ -22,7 +22,6 @@ import 'package:go_router/go_router.dart';
 
 import '../shared/branch_required.dart';
 import '../shared/invalidate.dart';
-import '../shared/sheets.dart';
 import 'floor_canvas.dart';
 import 'floor_dialogs.dart';
 import 'floor_geometry.dart';
@@ -61,18 +60,35 @@ class FloorPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final branchId = ref.watch(sellBranchIdProvider);
     if (branchId == null) {
-      return DashPageScaffold(
-        title: ref.watch(tProvider)('floor.title'),
-        body: const BranchRequiredState(
-          messageKey: 'floor.pickBranch',
-          icon: 'armchair',
-        ),
+      return _frame(
+        ref.watch(tProvider),
+        child: const SellPickBranch(titleKey: 'floor.pickBranch'),
       );
     }
     // A branch switch starts the floor afresh (locked, All, nothing picked).
     return _FloorBody(key: ValueKey(branchId), branchId: branchId);
   }
 }
+
+/// The page's frame: about one branch, live, whatever the period.
+Widget _frame(
+  Translator t, {
+  required Widget child,
+  Widget? primary,
+  List<Widget> filters = const [],
+  bool fillBody = false,
+}) => DashPageScope(
+  branch: true,
+  dates: false,
+  child: DashListPage(
+    title: t('floor.title'),
+    description: t('floor.subtitle'),
+    primary: primary,
+    filters: filters,
+    fillBody: fillBody,
+    child: child,
+  ),
+);
 
 class _FloorBody extends ConsumerStatefulWidget {
   const _FloorBody({required this.branchId, super.key});
@@ -85,7 +101,19 @@ class _FloorBody extends ConsumerStatefulWidget {
 
 class _FloorBodyState extends ConsumerState<_FloorBody>
     with DashRememberedState {
-  bool _editable = false;
+  /// Unlocked by hand; it edits only for someone who may
+  /// (`floor.layout.edit`), and locked means locked: nothing moves.
+  bool _unlocked = false;
+
+  bool get _canEdit => ref.read(authzStateProvider).can(Cap.floorLayoutEdit);
+  bool get _canAdd => ref.read(authzStateProvider).can(Cap.floorLayoutCreate);
+  bool get _canRemove =>
+      ref.read(authzStateProvider).can(Cap.floorLayoutDelete);
+  bool get _editable => _unlocked && _canEdit;
+
+  void _toggleLock() {
+    if (_canEdit) setState(() => _unlocked = !_unlocked);
+  }
 
   /// The area chip: null = All, [_unassigned], or a section id.
   String? _sectionKey;
@@ -258,7 +286,7 @@ class _FloorBodyState extends ConsumerState<_FloorBody>
   }
 
   Future<void> _paste() async {
-    if (!_editable) return;
+    if (!_editable || !_canAdd) return;
     String? text;
     try {
       text = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
@@ -308,7 +336,7 @@ class _FloorBodyState extends ConsumerState<_FloorBody>
 
   Future<void> _deleteSelection() async {
     final sel = _selected;
-    if (!_editable || sel.isEmpty) return;
+    if (!_editable || !_canRemove || sel.isEmpty) return;
     final t = _t;
     final ok = await dashConfirm(
       context,
@@ -395,15 +423,18 @@ class _FloorBodyState extends ConsumerState<_FloorBody>
     final k = e.logicalKey;
     if (mod) {
       if (k == LogicalKeyboardKey.keyE) {
-        setState(() => _editable = !_editable);
+        _toggleLock();
         return true;
       }
       if (k == LogicalKeyboardKey.keyZ) {
-        kb.isShiftPressed ? _geometry.redo() : _geometry.undo();
+        // Locked means locked: undo moves tables too.
+        if (_editable) {
+          kb.isShiftPressed ? _geometry.redo() : _geometry.undo();
+        }
         return true;
       }
       if (k == LogicalKeyboardKey.keyY) {
-        _geometry.redo();
+        if (_editable) _geometry.redo();
         return true;
       }
       if (k == LogicalKeyboardKey.keyC) {
@@ -473,7 +504,8 @@ class _FloorBodyState extends ConsumerState<_FloorBody>
     final tablesQ = ref.watch(floorTablesProvider(id));
     final transfersQ = ref.watch(floorTransfersProvider(id));
     final ticketsQ = ref.watch(floorOpenTicketsProvider(id));
-    final customers = customerSheetControl(context, ref);
+    // The rights behind the lock, adding and removing.
+    ref.watch(authzStateProvider);
 
     final sections = [...?sectionsQ.value]
       ..sort((a, b) {
@@ -552,6 +584,12 @@ class _FloorBodyState extends ConsumerState<_FloorBody>
         : sections.where((s) => s.id == _activeSectionId).firstOrNull;
     final phone = DashBreakpoints.isPhone(context);
     final loading = tablesQ.awaitingFirst || sectionsQ.awaitingFirst;
+    // A floor that didn't load is not an empty one.
+    final failed = tablesQ.failedFirst
+        ? tablesQ.error
+        : sectionsQ.failedFirst
+        ? sectionsQ.error
+        : null;
 
     final canvas = Stack(
       children: [
@@ -561,6 +599,22 @@ class _FloorBodyState extends ConsumerState<_FloorBody>
                   padding: EdgeInsets.all(Space.md),
                   child: DashSkeleton(height: double.infinity),
                 )
+              : failed != null
+              ? Center(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(Space.xl),
+                    child: DashErrorState(
+                      key: const ValueKey('floor-failed'),
+                      framed: false,
+                      title: t('floor.loadFailed'),
+                      message: sellErrorText(failed, t),
+                      retrying: tablesQ.isLoading || sectionsQ.isLoading,
+                      onRetry: () => ref
+                        ..invalidate(floorTablesProvider(id))
+                        ..invalidate(floorSectionsProvider(id)),
+                    ),
+                  ),
+                )
               : visible.isEmpty
               ? Center(
                   child: SingleChildScrollView(
@@ -569,9 +623,13 @@ class _FloorBodyState extends ConsumerState<_FloorBody>
                       framed: false,
                       icon: 'armchair',
                       title: t(
-                        _editable ? 'floor.emptyEditing' : 'floor.empty',
+                        _editable && _canAdd
+                            ? 'floor.emptyEditing'
+                            : _canEdit && !_editable
+                            ? 'floor.empty'
+                            : 'floor.emptyPlain',
                       ),
-                      action: _editable
+                      action: _editable && _canAdd
                           ? DashButton(
                               label: t('floor.addTable'),
                               icon: 'plus',
@@ -639,7 +697,7 @@ class _FloorBodyState extends ConsumerState<_FloorBody>
           editable: _editable,
           geoOf: _geometry.geoOf,
           onRotate: _rotate,
-          customers: customers,
+          canEdit: _canEdit,
           adoptToken: _geometry.adoptToken,
           sittingNow: sitting,
         ),
@@ -659,7 +717,7 @@ class _FloorBodyState extends ConsumerState<_FloorBody>
       ],
     );
 
-    final toolbar = _editable ? _toolbar(t, c) : null;
+    final toolbar = _toolbar(t, c);
     final card = Container(
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
@@ -671,7 +729,7 @@ class _FloorBodyState extends ConsumerState<_FloorBody>
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                ?toolbar,
+                toolbar,
                 SizedBox(
                   height: MediaQuery.sizeOf(context).height * 0.45,
                   child: canvas,
@@ -687,7 +745,7 @@ class _FloorBodyState extends ConsumerState<_FloorBody>
           : Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                ?toolbar,
+                toolbar,
                 Expanded(
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -709,42 +767,26 @@ class _FloorBodyState extends ConsumerState<_FloorBody>
             ),
     );
 
-    return DashPageScaffold(
-      title: t('floor.title'),
+    return _frame(
+      t,
       fillBody: !phone,
-      actions: [
-        if (_editable && _geometry.saveState != FloorSaveState.idle)
-          _SaveIndicator(state: _geometry.saveState, t: t),
-        DashIconButton(
-          icon: 'minus',
-          semanticLabel: t('floor.zoomOut'),
-          onPressed: () => _viewport.zoomBy(1 / kZoomStep),
-        ),
-        DashIconButton(
-          icon: 'maximize-2',
-          semanticLabel: t('floor.fit'),
-          onPressed: _fit,
-        ),
-        DashIconButton(
-          icon: 'plus',
-          semanticLabel: t('floor.zoomIn'),
-          onPressed: () => _viewport.zoomBy(kZoomStep),
-        ),
-        Semantics(
-          toggled: _editable,
-          child: DashButton(
-            key: const ValueKey('floor-lock'),
-            label: t(_editable ? 'floor.editing' : 'floor.locked'),
-            icon: _editable ? 'lock-open' : 'lock',
-            variant: _editable
-                ? DashButtonVariant.primary
-                : DashButtonVariant.outline,
-            onPressed: () => setState(() => _editable = !_editable),
-          ),
-        ),
-      ],
-      filters: _chips(t, sections, all, activeSection),
-      body: card,
+      primary: _canEdit
+          ? Semantics(
+              toggled: _editable,
+              child: DashButton(
+                key: const ValueKey('floor-lock'),
+                label: t(_editable ? 'floor.editing' : 'floor.locked'),
+                icon: _editable ? 'lock-open' : 'lock',
+                variant: _editable
+                    ? DashButtonVariant.primary
+                    : DashButtonVariant.outline,
+                onPressed: _toggleLock,
+              ),
+            )
+          : null,
+      // Areas filter one plane; they are not separate rooms.
+      filters: [_chips(t, sections, all, activeSection)],
+      child: card,
     );
   }
 
@@ -777,7 +819,7 @@ class _FloorBodyState extends ConsumerState<_FloorBody>
           active: _sectionKey == _unassigned,
           onTap: () => setState(() => _sectionKey = _unassigned),
         ),
-      if (_editable)
+      if (_editable && _canAdd)
         _AreaChip(
           label: t('floor.addSection'),
           icon: 'plus',
@@ -785,27 +827,23 @@ class _FloorBodyState extends ConsumerState<_FloorBody>
           onTap: () => _editSection(null),
         ),
       if (_editable && active != null)
-        DashMenu(
-          align: DashPopoverAlign.start,
-          items: [
-            DashMenuItem(
+        DashRowMenu(
+          key: const ValueKey('floor-area-menu'),
+          name: active.name,
+          acts: [
+            DashAct(
               label: t('floor.renameSection'),
               icon: 'pencil',
-              onSelected: () => _editSection(active),
+              run: () => _editSection(active),
             ),
-            DashMenuItem(
-              label: t('common.delete'),
-              icon: 'trash-2',
-              destructive: true,
-              onSelected: () => _removeSection(active),
-            ),
+            if (_canRemove)
+              DashAct(
+                label: t('common.delete'),
+                icon: 'trash-2',
+                danger: true,
+                run: () => _removeSection(active),
+              ),
           ],
-          builder: (context, m) => DashIconButton(
-            icon: 'chevron-down',
-            semanticLabel: t('floor.sectionActions'),
-            iconSize: IconSize.xs,
-            onPressed: m.toggle,
-          ),
         ),
     ],
   );
@@ -833,64 +871,68 @@ class _FloorBodyState extends ConsumerState<_FloorBody>
             child: Wrap(
               crossAxisAlignment: WrapCrossAlignment.center,
               spacing: Space.xs,
-              children: [
-                DashButton(
-                  label: t('floor.addTable'),
-                  icon: 'plus',
-                  size: DashButtonSize.compact,
-                  variant: DashButtonVariant.ghost,
-                  onPressed: _addTable,
-                ),
-                divider(),
-                DashIconButton(
-                  icon: 'undo-2',
-                  semanticLabel: t('floor.undo'),
-                  onPressed: _geometry.canUndo ? _geometry.undo : null,
-                ),
-                DashIconButton(
-                  icon: 'redo-2',
-                  semanticLabel: t('floor.redo'),
-                  onPressed: _geometry.canRedo ? _geometry.redo : null,
-                ),
-                divider(),
-                DashIconButton(
-                  icon: 'align-horizontal-justify-center',
-                  semanticLabel: t('floor.alignH'),
-                  onPressed: n < 2
-                      ? null
-                      : () => _align(FloorAlignment.hcenter),
-                ),
-                DashIconButton(
-                  icon: 'align-vertical-justify-center',
-                  semanticLabel: t('floor.alignV'),
-                  onPressed: n < 2
-                      ? null
-                      : () => _align(FloorAlignment.vcenter),
-                ),
-                // The web's face is the character "⇹", which the app's
-                // fonts lack: the same arrows as a glyph.
-                DashIconButton(
-                  icon: 'arrow-left-right',
-                  semanticLabel: t('floor.spaceH'),
-                  onPressed: n < 3 ? null : _distribute,
-                ),
-                divider(),
-                DashIconButton(
-                  icon: 'copy',
-                  semanticLabel: t('floor.copy'),
-                  onPressed: n == 0 ? null : () => unawaited(_copy()),
-                ),
-                DashIconButton(
-                  icon: 'trash-2',
-                  semanticLabel: t('common.delete'),
-                  onPressed: n == 0
-                      ? null
-                      : () => unawaited(_deleteSelection()),
-                ),
-              ],
+              children: !_editable
+                  ? const []
+                  : [
+                      if (_canAdd) ...[
+                        DashButton(
+                          label: t('floor.addTable'),
+                          icon: 'plus',
+                          size: DashButtonSize.compact,
+                          variant: DashButtonVariant.ghost,
+                          onPressed: _addTable,
+                        ),
+                        divider(),
+                      ],
+                      DashIconButton(
+                        icon: 'undo-2',
+                        semanticLabel: t('floor.undo'),
+                        onPressed: _geometry.canUndo ? _geometry.undo : null,
+                      ),
+                      DashIconButton(
+                        icon: 'redo-2',
+                        semanticLabel: t('floor.redo'),
+                        onPressed: _geometry.canRedo ? _geometry.redo : null,
+                      ),
+                      divider(),
+                      DashIconButton(
+                        icon: 'align-horizontal-justify-center',
+                        semanticLabel: t('floor.alignH'),
+                        onPressed: n < 2
+                            ? null
+                            : () => _align(FloorAlignment.hcenter),
+                      ),
+                      DashIconButton(
+                        icon: 'align-vertical-justify-center',
+                        semanticLabel: t('floor.alignV'),
+                        onPressed: n < 2
+                            ? null
+                            : () => _align(FloorAlignment.vcenter),
+                      ),
+                      // The web's face is the character "⇹", which the app's
+                      // fonts lack: the same arrows as a glyph.
+                      DashIconButton(
+                        icon: 'arrow-left-right',
+                        semanticLabel: t('floor.spaceH'),
+                        onPressed: n < 3 ? null : _distribute,
+                      ),
+                      divider(),
+                      DashIconButton(
+                        icon: 'copy',
+                        semanticLabel: t('floor.copy'),
+                        onPressed: n == 0 ? null : () => unawaited(_copy()),
+                      ),
+                      DashIconButton(
+                        icon: 'trash-2',
+                        semanticLabel: t('common.delete'),
+                        onPressed: n == 0 || !_canRemove
+                            ? null
+                            : () => unawaited(_deleteSelection()),
+                      ),
+                    ],
             ),
           ),
-          if (MediaQuery.sizeOf(context).width >= DashBreakpoints.lg)
+          if (_editable && MediaQuery.sizeOf(context).width >= 1536)
             Padding(
               padding: const EdgeInsetsDirectional.only(end: Space.sm),
               child: Text(
@@ -898,6 +940,23 @@ class _FloorBodyState extends ConsumerState<_FloorBody>
                 style: DashType.small.copyWith(color: c.textSecondary),
               ),
             ),
+          if (_editable && _geometry.saveState != FloorSaveState.idle)
+            _SaveIndicator(state: _geometry.saveState, t: t),
+          DashIconButton(
+            icon: 'minus',
+            semanticLabel: t('floor.zoomOut'),
+            onPressed: () => _viewport.zoomBy(1 / kZoomStep),
+          ),
+          DashIconButton(
+            icon: 'maximize-2',
+            semanticLabel: t('floor.fit'),
+            onPressed: _fit,
+          ),
+          DashIconButton(
+            icon: 'plus',
+            semanticLabel: t('floor.zoomIn'),
+            onPressed: () => _viewport.zoomBy(kZoomStep),
+          ),
         ],
       ),
     );

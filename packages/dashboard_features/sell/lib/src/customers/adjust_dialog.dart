@@ -20,26 +20,42 @@ Future<void> showAdjustDialog(
   required MemberView member,
   required List<Branch> branches,
   String? defaultBranchId,
+  String? unit,
+  List<AdjustTrack> tracks = const [],
 }) => showDashDialog<void>(
   context,
   builder: (context) => AdjustDialog(
     member: member,
     branches: branches,
     defaultBranchId: defaultBranchId,
+    unit: unit,
+    tracks: tracks,
   ),
 );
+
+/// One stamp track as the picker offers it.
+typedef AdjustTrack = ({int position, String name, int balance});
 
 class AdjustDialog extends ConsumerStatefulWidget {
   const AdjustDialog({
     required this.member,
     required this.branches,
     this.defaultBranchId,
+    this.unit,
+    this.tracks = const [],
     super.key,
   });
 
   final MemberView member;
   final List<Branch> branches;
   final String? defaultBranchId;
+
+  /// What track 1 counts (`stamp_unit`).
+  final String? unit;
+
+  /// The card's stamp tracks (track 1 first); a picker shows when there is
+  /// more than one.
+  final List<AdjustTrack> tracks;
 
   @override
   ConsumerState<AdjustDialog> createState() => _AdjustDialogState();
@@ -65,7 +81,22 @@ class _AdjustDialogState extends ConsumerState<AdjustDialog> {
   String? _reasonServerError;
   bool _pending = false;
 
+  /// Which stamp track moves (1 when there is one).
+  int _track = 1;
+
   MemberView get _m => widget.member;
+  bool get _multi => widget.tracks.length > 1;
+
+  /// What the picked track holds.
+  int get _held => _multi
+      ? widget.tracks.where((x) => x.position == _track).firstOrNull?.balance ??
+            _m.balance
+      : _m.balance;
+
+  /// Tracks 2–4 count stamps; track 1 the programme's own currency.
+  String _said(Translator t, [num? n]) => _track > 1
+      ? heldUnit(t, 'stamp', n)
+      : heldLabel(t, _m.mode, widget.unit, n);
 
   @override
   void dispose() {
@@ -74,8 +105,8 @@ class _AdjustDialogState extends ConsumerState<AdjustDialog> {
   }
 
   Map<String, Object?> _vars(Translator t) => {
-    'balance': _m.balance,
-    'unit': loyaltyUnit(t, _m.mode, _m.balance),
+    'balance': _held,
+    'unit': _said(t, _held),
   };
 
   String? _amountError(String v, Translator t) {
@@ -83,7 +114,7 @@ class _AdjustDialogState extends ConsumerState<AdjustDialog> {
     if (n == null || n != n.roundToDouble() || n <= 0 || n > adjustLimit) {
       return t('loyalty.errors.adjustAmount', args: _vars(t));
     }
-    if (_direction == 'deduct' && n > _m.balance) {
+    if (_direction == 'deduct' && n > _held) {
       return t('loyalty.errors.adjustOverdraw', args: _vars(t));
     }
     return null;
@@ -114,6 +145,8 @@ class _AdjustDialogState extends ConsumerState<AdjustDialog> {
       'member': _m.id,
       'points': points,
       'note': _reason.trim(),
+      // Track 1 is the balance above; sent only for tracks 2–4.
+      if (_track > 1) 'track': _track,
     };
     try {
       await ref
@@ -125,6 +158,7 @@ class _AdjustDialogState extends ConsumerState<AdjustDialog> {
               customerId: _m.id,
               points: points,
               note: _reason.trim(),
+              track: _track > 1 ? _track : null,
               clientRef: _keys.keyFor(act),
             ),
           );
@@ -157,7 +191,11 @@ class _AdjustDialogState extends ConsumerState<AdjustDialog> {
       title: t('loyalty.adjustTitle'),
       description: t(
         'loyalty.adjustBody',
-        args: {'name': _m.name, ..._vars(t)},
+        args: {
+          'name': _m.name,
+          'balance': _m.balance,
+          'unit': heldLabel(t, _m.mode, widget.unit, _m.balance),
+        },
       ),
       actions: DashDialogActions(
         label: t('loyalty.adjustConfirm'),
@@ -185,10 +223,20 @@ class _AdjustDialogState extends ConsumerState<AdjustDialog> {
                   onChanged: (v) => setState(() => _direction = v),
                 ),
               ),
+              if (_multi)
+                DashSelectField<int>(
+                  key: const ValueKey('adjust-track'),
+                  label: t('rewards.member.adjustTrack'),
+                  value: _track,
+                  options: [
+                    for (final x in widget.tracks)
+                      DashOption(value: x.position, label: x.name),
+                  ],
+                  onChanged: (v) => setState(() => _track = v),
+                ),
               DashFormField<String>(
                 key: const ValueKey('adjust-amount'),
-                label:
-                    '${t('loyalty.adjustAmount')} (${loyaltyUnit(t, _m.mode)})',
+                label: '${t('loyalty.adjustAmount')} (${_said(t)})',
                 value: _amount,
                 validator: (v) => _amountError(v, t),
                 builder: (context, invalid) => DashTextInput(

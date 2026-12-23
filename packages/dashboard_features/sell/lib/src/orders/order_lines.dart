@@ -9,7 +9,7 @@
 library;
 
 import 'package:dashboard_api/dashboard_api.dart'
-    show OrderDeal, OrderFull, OrderItemAddon, OrderItemFull;
+    show OrderDeal, OrderFull, OrderItemAddon, OrderItemFull, RefundFull;
 import 'package:dashboard_core/dashboard_core.dart'
     show Translator, orderNetRevenue;
 import 'package:rust_bridge_dashboard/rules.dart' as rules;
@@ -302,7 +302,7 @@ OrderCogs orderCogs(OrderFull o, {List<RefundFull> refunds = const []}) {
   }
   final givenBackNet = refunds.fold(
     0,
-    (sum, r) => sum + r.amount - (r.taxAmount ?? 0),
+    (int sum, r) => sum + r.amount - (r.taxAmount ?? 0),
   );
   final net =
       orderNetRevenue(
