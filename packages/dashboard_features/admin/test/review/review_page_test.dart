@@ -1,7 +1,7 @@
 // Driven tests for `/access/review` (ADM-REV-001..017), one or more per
 // inventory row, through the real shell on the mock server.
 import 'package:dashboard_admin/src/review/review_data.dart';
-import 'package:dashboard_admin/src/shared/access_tabs.dart';
+import 'package:dashboard_admin/src/review/review_page.dart';
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';
@@ -25,7 +25,7 @@ const _open = [
 const _reviewed = ['Farida Wael', 'Salma Nabil'];
 
 Finder _tab(String label) => find.descendant(
-  of: find.byType(AccessSectionTabs),
+  of: find.byType(DashTabRow),
   matching: find.text(label),
 );
 
@@ -38,19 +38,18 @@ void main() {
   ) async {
     await pumpReview(tester);
     expect(_tab('Review'), findsOneWidget);
-    expect(_tab('Users'), findsOneWidget);
-    expect(_tab('Roles & Permissions'), findsOneWidget);
+    expect(_tab('Everyone'), findsOneWidget);
+    expect(_tab('Roles'), findsOneWidget);
   });
 
-  testWidgets(
-    'ADM-REV-001 a manager (no approvals.review) sees no Review tab',
-    (tester) async {
-      final h = await pumpReview(tester, persona: Persona.manager);
-      expect(_tab('Users'), findsOneWidget);
-      expect(_tab('Review'), findsNothing);
-      expect(h.location.path, reviewPath);
-    },
-  );
+  testWidgets('ADM-REV-001 a manager (no approvals.review) sees no Review', (
+    tester,
+  ) async {
+    final h = await pumpReview(tester, persona: Persona.manager);
+    expect(find.text('Review'), findsNothing);
+    expect(find.byType(ReviewPage), findsNothing);
+    expect(flagReads(h), isEmpty);
+  });
 
   testWidgets('ADM-REV-002 header title and description', (tester) async {
     final h = await pumpReview(tester);

@@ -177,7 +177,7 @@ void main() {
       '{name_en, name_ar}; closes and selects it', (tester) async {
     final h = await pumpRoles(
       tester,
-      path: '$rolesPath?role=${roleId('waiter')}',
+      path: '$rolesPath&role=${roleId('waiter')}',
     );
     await h.tapKey(const ValueKey('role-rename'));
     expect(inSurface('Rename role'), findsOneWidget);
@@ -201,7 +201,7 @@ void main() {
   testWidgets('ADM-ROL-018 the owner role can be renamed', (tester) async {
     final h = await pumpRoles(
       tester,
-      path: '$rolesPath?role=${roleId('org_admin')}',
+      path: '$rolesPath&role=${roleId('org_admin')}',
     );
     await h.tapKey(const ValueKey('role-rename'));
     await _type(h, 'role-name-en', 'Owner & founder');
@@ -288,7 +288,7 @@ void main() {
       'until it is typed into', (tester) async {
     final h = await pumpRoles(
       tester,
-      path: '$rolesPath?role=${roleId('waiter')}',
+      path: '$rolesPath&role=${roleId('waiter')}',
     );
     await h.tapKey(const ValueKey('role-rename'));
     h.db!['roles'].find(roleId('waiter'))!['name_en'] = 'Server';

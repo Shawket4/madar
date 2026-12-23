@@ -43,6 +43,8 @@ Future<(int, String?)> _coded(Future<Object?> call) async {
   }
 }
 
+String uid(String key) => SeedIds.user(key);
+
 void main() {
   group('list', () {
     test('owner: every Sabah account by name; manager: their branch', () async {
@@ -574,34 +576,6 @@ void main() {
       );
     });
 
-    test('roleChoices: what may be given, plus the person\'s own role in its '
-        'place', () {
-      const tills = [UserRole.teller, UserRole.waiter, UserRole.kitchen];
-      expect(roleChoices(tills, UserRole.teller), tills);
-      expect(roleChoices(tills, null), tills);
-      expect(roleChoices(tills, UserRole.branchManager), [
-        UserRole.branchManager,
-        ...tills,
-      ]);
-      expect(
-        roleChoices(tills, UserRole.superAdmin).first,
-        UserRole.superAdmin,
-      );
-      expect(passwordMinLength, 8);
-    });
-
-    test('role options, till roles, assignable rows', () {
-      expect(roleOptionsFor('super_admin'), hasLength(6));
-      expect(roleOptionsFor('branch_manager'), [
-        UserRole.teller,
-        UserRole.waiter,
-        UserRole.kitchen,
-      ]);
-      expect(roleOptionsFor('org_admin'), isNot(contains(UserRole.superAdmin)));
-      expect(assignableRole(UserRole.orgAdmin), isFalse);
-      expect(assignableRole(UserRole.kitchen), isTrue);
-      expect(isTillRole(UserRole.branchManager), isFalse);
-    });
 
     test('locked reasons in words; an unknown code reads the generic', () {
       final t = Translator(

@@ -75,12 +75,14 @@ void main() {
       (req) => MockResponse.ok(
         const MyAuthz(
           askManager: [],
-          branches: [],
+          epoch: 1,
+          limits: {},
           capabilities: [],
           owner: false,
           platform: false,
           roleKinds: ['teller'],
-          version: 1,
+          specVersion: 2,
+          userId: 'x',
         ).toJson(),
       ),
     );

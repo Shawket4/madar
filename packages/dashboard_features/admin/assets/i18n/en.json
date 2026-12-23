@@ -1,1 +1,22 @@
-{}
+{
+  "access": {
+    "review": {
+      "pendingNotOpen": "no such open flag in this org"
+    },
+    "roleNameMin": "Too small: expected string to have >=1 characters",
+    "roleNameMax": "Too big: expected string to have <=80 characters",
+    "lockedReasons": {
+      "self": "You can't change your own access.",
+      "owner": "Only an owner can change an owner's access.",
+      "not_dominant": "This person can do things you can't, so you can't change their access.",
+      "not_above": "You can only change people whose role is below yours.",
+      "missing_authority": "You don't have permission to change access."
+    }
+  },
+  "people": {
+    "import": {
+      "chooseFile": "Choose a file",
+      "noFileChosen": "No file chosen"
+    }
+  }
+}

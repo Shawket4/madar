@@ -22,9 +22,9 @@ import '../shared/org_errors.dart';
 import '../shared/tax_rate.dart';
 import 'org_form_parts.dart';
 import 'org_logo.dart';
+import 'org_plan_box.dart';
 import 'orgs_providers.dart';
-import 'provision.dart' show percentError, parsePercentInput;
-import 'social_links.dart';
+import 'provision.dart' show parsePercentInput, percentError;
 
 /// Opens the editor for [org]; resolves when it closes.
 Future<void> showOrgDialog(BuildContext context, {required Org org}) =>
@@ -41,7 +41,7 @@ class OrgDialog extends ConsumerStatefulWidget {
 }
 
 class _OrgDialogState extends ConsumerState<OrgDialog> {
-  /// The row the fields hold (and whose links a save clears against).
+  /// The row the fields hold (and what a save is compared with).
   late Org _org;
   late String _name;
   late String _slug;
@@ -60,7 +60,9 @@ class _OrgDialogState extends ConsumerState<OrgDialog> {
   /// Release D: how many factories the org may have, as typed; empty = no
   /// limit. A super admin's alone, like the modules.
   late String _maxFactories;
-  late Map<String, String> _social;
+
+  /// Paid or Free (any paid plan shows as Paid). A super admin's alone.
+  late String _plan;
 
   /// Changed since it opened: a refresh that lands no longer re-seeds it
   /// (a logo upload refetches the row; ADM-ORG-058, fixed on the web too).
@@ -90,13 +92,15 @@ class _OrgDialogState extends ConsumerState<OrgDialog> {
       for (final m in o.modules)
         if (orgModuleKeys.contains(m)) m,
     ];
-    _social = socialLinksToForm(o.socialLinks);
+    _plan = _planOf(o);
     _maxFactories = _maxFactoriesText(o);
   }
 
   /// The factory limit as the field shows it: empty = no limit.
   static String _maxFactoriesText(Org o) =>
       o.maxFactories == null ? '' : '${o.maxFactories}';
+
+  static String _planOf(Org o) => o.plan == 'free' ? 'free' : 'paid';
 
   /// Save was pressed once: from then on every change re-checks
   /// (react-hook-form's `reValidateMode: onChange`).
@@ -121,8 +125,6 @@ class _OrgDialogState extends ConsumerState<OrgDialog> {
       if (_modules.isEmpty) 'modules': t('dawam.modulesAtLeastOne'),
       if (!RegExp(r'^\d{0,4}$').hasMatch(_maxFactories.trim()))
         'maxFactories': t('orgs.maxFactoriesInvalid'),
-      for (final p in socialPlatforms)
-        'social.${p.key}': ?socialLinkError(_social[p.key] ?? '', t),
     };
   }
 
@@ -167,13 +169,14 @@ class _OrgDialogState extends ConsumerState<OrgDialog> {
               isActive: _active,
               customBranding: _customBranding,
               modules: _platform ? [..._modules] : null,
+              // Only a change is sent: a move to Free switches things off.
+              plan: _platform && _plan != _planOf(_org) ? _plan : null,
               taxInclusive: _taxInclusive,
               serviceChargeRate: percentToFraction(
                 parsePercentInput(_serviceCharge) ?? 0,
               ),
               serviceChargeTaxable: _serviceChargeTaxable,
               requireTableForOrders: _requireTable,
-              socialLinks: socialLinksPatch(_social, _org.socialLinks),
               maxFactories: sendFactories && factories.isNotEmpty
                   ? int.parse(factories)
                   : null,
@@ -264,7 +267,7 @@ class _OrgDialogState extends ConsumerState<OrgDialog> {
     // Seeded from the cached list: a refresh that lands re-seeds the fields
     // until they are changed; the logo always follows the server's row.
     final fresh = ref
-        .watch(orgsListProvider)
+        .watch(orgsProvider)
         .value
         ?.firstWhereOrNull((o) => o.id == _org.id);
     if (fresh != null && !_edited && fresh != _org) _seed(fresh);
@@ -319,187 +322,173 @@ class _OrgDialogState extends ConsumerState<OrgDialog> {
       onChanged: (v) => _changed(() => _serviceChargeTaxable = v),
     );
 
-    return DashSurface(
+    return DashDialog(
       title: t('orgs.editTitle'),
       description: t('orgs.editDescription'),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        spacing: Space.lg,
-        children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            spacing: Space.xs + DashMetrics.hair,
-            children: [
-              OrgFieldLabel(t('orgs.logo')),
-              DashImageUploader(
-                key: const ValueKey('org-logo'),
-                value: logo,
-                hint: t('orgs.logoHint'),
-                semanticLabel: t('orgs.logo'),
-                onPick: () => pickOrgImage(ref),
-                onUpload: _upload,
-                onRemove: hasLogo ? _removeLogo : null,
-                imageBuilder: (context, url) => orgImage(
-                  url,
-                  fallback: (_) => Center(
-                    child: DashIcon(
-                      'image',
-                      size: IconSize.lg,
-                      color: c.textMuted,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          text(
-            'name',
-            label: t('orgs.orgName'),
-            value: _name,
-            onChanged: (v) => _name = v,
-          ),
-          text(
-            'slug',
-            label: t('orgs.slug'),
-            value: _slug,
-            mono: true,
-            direction: TextDirection.ltr,
-            onChanged: (v) => _slug = v,
-          ),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: Space.md,
-            children: [
-              Expanded(
-                child: text(
-                  'currency',
-                  label: t('orgs.currency'),
-                  value: _currency,
-                  mono: true,
-                  direction: TextDirection.ltr,
-                  formatters: const [UpperCaseFormatter()],
-                  onChanged: (v) => _currency = v,
-                ),
-              ),
-              Expanded(
-                child: text(
-                  'taxRate',
-                  label: t('orgs.taxRate'),
-                  value: _taxRate,
-                  keyboard: const TextInputType.numberWithOptions(
-                    decimal: true,
-                    signed: true,
-                  ),
-                  direction: TextDirection.ltr,
-                  formatters: percentInputFormatters,
-                  onChanged: (v) => _taxRate = v,
-                ),
-              ),
-            ],
-          ),
-          OrgSwitchBox(
-            label: t('orgs.taxInclusive'),
-            hint: t('orgs.taxInclusiveHint'),
-            value: _taxInclusive,
-            onChanged: (v) => _changed(() => _taxInclusive = v),
-          ),
-          if (twoUp)
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              spacing: Space.lg,
-              children: [
-                Expanded(child: serviceCharge),
-                Expanded(child: serviceTaxable),
-              ],
-            )
-          else ...[
-            serviceCharge,
-            serviceTaxable,
-          ],
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            spacing: Space.xs,
-            children: [
-              DashTimezoneSelect(
-                key: const ValueKey('org-timezone'),
-                zones: zones,
-                value: _timezone,
-                label: t('orgs.timezone'),
-                errorText: _errors['timezone'],
-                onChanged: (v) => _changed(() => _timezone = v),
-              ),
-              Text(
-                t('orgs.timezoneHint'),
-                style: DashType.small.copyWith(color: c.textSecondary),
-              ),
-            ],
-          ),
-          text(
-            'receiptFooter',
-            label: t('orgs.receiptFooter'),
-            value: _receiptFooter,
-            onChanged: (v) => _receiptFooter = v,
-          ),
-          OrgSwitchBox(
-            label: t('common.active'),
-            value: _active,
-            onChanged: (v) => _changed(() => _active = v),
-          ),
-          OrgSwitchBox(
-            label: t('orgs.requireTable'),
-            hint: t('orgs.requireTableHint'),
-            value: _requireTable,
-            onChanged: (v) => _changed(() => _requireTable = v),
-          ),
-          OrgSwitchBox(
-            label: t('orgs.customBranding'),
-            hint: t('orgs.customBrandingHint'),
-            value: _customBranding,
-            onChanged: (v) => _changed(() => _customBranding = v),
-          ),
-          if (platform)
-            OrgModulesBox(
-              modules: _modules,
-              showHint: true,
-              error: _errors['modules'],
-              onChanged: (v) => _changed(() => _modules = v),
-            ),
-          if (platform)
-            text(
-              'maxFactories',
-              label: t('orgs.maxFactories'),
-              value: _maxFactories,
-              onChanged: (v) => _maxFactories = v,
-              description: t('orgs.maxFactoriesHint'),
-              keyboard: TextInputType.number,
-              direction: TextDirection.ltr,
-            ),
-          OrgSocialLinksFields(
-            values: _social,
-            errors: {
-              for (final p in socialPlatforms)
-                p.key: _errors['social.${p.key}'],
-            },
-            onChanged: (key, v) => _changed(() => _social[key] = v),
-            onSubmitted: _save,
-          ),
-        ],
+      actions: DashDialogActions(
+        saveKey: const ValueKey('org-save'),
+        busy: _busy,
+        onSave: _save,
       ),
-      actions: [
-        DashButton(
-          label: t('common.cancel'),
-          variant: DashButtonVariant.outline,
-          onPressed: _busy ? null : () => Navigator.of(context).maybePop(),
+      children: [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          spacing: Space.xs + DashMetrics.hair,
+          children: [
+            OrgFieldLabel(t('orgs.logo')),
+            DashImageUploader(
+              key: const ValueKey('org-logo'),
+              value: logo,
+              hint: t('orgs.logoHint'),
+              semanticLabel: t('orgs.logo'),
+              onPick: () => pickOrgImage(ref),
+              onUpload: _upload,
+              onRemove: hasLogo ? _removeLogo : null,
+              imageBuilder: (context, url) => orgImage(
+                url,
+                fallback: (_) => Center(
+                  child: DashIcon(
+                    'image',
+                    size: IconSize.lg,
+                    color: c.textMuted,
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
-        DashButton(
-          key: const ValueKey('org-save'),
-          label: t('common.save'),
-          loading: _busy,
-          onPressed: _save,
+        text(
+          'name',
+          label: t('orgs.orgName'),
+          value: _name,
+          onChanged: (v) => _name = v,
         ),
+        text(
+          'slug',
+          label: t('orgs.slug'),
+          value: _slug,
+          mono: true,
+          direction: TextDirection.ltr,
+          onChanged: (v) => _slug = v,
+        ),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: Space.md,
+          children: [
+            Expanded(
+              child: text(
+                'currency',
+                label: t('orgs.currency'),
+                value: _currency,
+                mono: true,
+                direction: TextDirection.ltr,
+                formatters: const [UpperCaseFormatter()],
+                onChanged: (v) => _currency = v,
+              ),
+            ),
+            Expanded(
+              child: text(
+                'taxRate',
+                label: t('orgs.taxRate'),
+                value: _taxRate,
+                keyboard: const TextInputType.numberWithOptions(
+                  decimal: true,
+                  signed: true,
+                ),
+                direction: TextDirection.ltr,
+                formatters: percentInputFormatters,
+                onChanged: (v) => _taxRate = v,
+              ),
+            ),
+          ],
+        ),
+        OrgSwitchBox(
+          label: t('orgs.taxInclusive'),
+          hint: t('orgs.taxInclusiveHint'),
+          value: _taxInclusive,
+          onChanged: (v) => _changed(() => _taxInclusive = v),
+        ),
+        if (twoUp)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            spacing: Space.lg,
+            children: [
+              Expanded(child: serviceCharge),
+              Expanded(child: serviceTaxable),
+            ],
+          )
+        else ...[
+          serviceCharge,
+          serviceTaxable,
+        ],
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          spacing: Space.xs,
+          children: [
+            DashTimezoneSelect(
+              key: const ValueKey('org-timezone'),
+              zones: zones,
+              value: _timezone,
+              label: t('orgs.timezone'),
+              errorText: _errors['timezone'],
+              onChanged: (v) => _changed(() => _timezone = v),
+            ),
+            Text(
+              t('orgs.timezoneHint'),
+              style: DashType.small.copyWith(color: c.textSecondary),
+            ),
+          ],
+        ),
+        text(
+          'receiptFooter',
+          label: t('orgs.receiptFooter'),
+          value: _receiptFooter,
+          onChanged: (v) => _receiptFooter = v,
+        ),
+        OrgSwitchBox(
+          label: t('common.active'),
+          value: _active,
+          onChanged: (v) => _changed(() => _active = v),
+        ),
+        OrgSwitchBox(
+          label: t('orgs.requireTable'),
+          hint: t('orgs.requireTableHint'),
+          value: _requireTable,
+          onChanged: (v) => _changed(() => _requireTable = v),
+        ),
+        OrgSwitchBox(
+          label: t('orgs.customBranding'),
+          hint: t('orgs.customBrandingHint'),
+          value: _customBranding,
+          onChanged: (v) => _changed(() => _customBranding = v),
+        ),
+        if (platform)
+          OrgModulesBox(
+            modules: _modules,
+            showHint: true,
+            error: _errors['modules'],
+            onChanged: (v) => _changed(() => _modules = v),
+          ),
+        if (platform)
+          text(
+            'maxFactories',
+            label: t('orgs.maxFactories'),
+            value: _maxFactories,
+            onChanged: (v) => _maxFactories = v,
+            description: t('orgs.maxFactoriesHint'),
+            keyboard: TextInputType.number,
+            direction: TextDirection.ltr,
+          ),
+        if (platform)
+          OrgPlanBox(
+            org: live,
+            plan: _plan,
+            onChanged: (v) => _changed(() => _plan = v),
+          ),
+        if (platform && live.plan == 'free') LoyaltyAddonSwitch(orgId: live.id),
+        if (live.plan == 'free') OverFreeLimitsNote(orgId: live.id),
       ],
     );
   }

@@ -1,11 +1,7 @@
-// Shared set-up for the Review tests: the real app shell with the Review
-// page, on the seeded mock server (core seed + admin seed + this unit's
-// handlers). The area holds only `/access/review`, so the tests run on their
-// own while the other admin units are built in parallel; the page and its
-// handlers are exactly the ones `adminArea` wires in.
+// Shared set-up for the Review tests: the real app shell on People's Review
+// tab, on the seeded mock server.
 import 'package:dashboard_admin/dashboard_admin.dart';
 import 'package:dashboard_admin/src/area_seed.dart';
-import 'package:dashboard_admin/src/mock/review_mock.dart';
 import 'package:dashboard_admin/src/shared/org_errors.dart';
 import 'package:dashboard_admin/src/review/review_page.dart';
 import 'package:dashboard_api/dashboard_api.dart'
@@ -15,7 +11,6 @@ import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:go_router/go_router.dart';
 
 export 'package:dashboard_core/testing.dart' show DashHarness, DashSize;
 

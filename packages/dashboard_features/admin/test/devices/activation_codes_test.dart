@@ -1,7 +1,6 @@
 // `/devices`, the Activation codes section and the New code dialog, driven
 // through the real app shell (inventory rows ADM-DEV-014..019).
 import 'package:dashboard_admin/src/area_seed.dart';
-import 'package:dashboard_api/dashboard_api.dart' show DeviceKind;
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';

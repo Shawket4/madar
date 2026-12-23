@@ -128,7 +128,8 @@ void _prefetchPeopleLists(DashPrefetcher warm, Scope s) {
 }
 
 /// The web's `prefetchRoute('/orgs')`.
-void _prefetchOrgs(DashPrefetcher warm, Scope s) => warm(orgsListProvider);
+void _prefetchOrgs(DashPrefetcher warm, Scope s) =>
+    warm(orgsListProvider((plan: null, source: null)));
 
 /// The web's `prefetchRoute('/branches')`: the org's branches (core's
 /// `branchesProvider`, the page's read).

@@ -33,6 +33,13 @@ class AdminBackend {
     String name = 'Obour Warehouse',
     String kind = 'warehouse',
     bool active = true,
+  }) => locate(db, name: name, kind: kind, active: active);
+
+  static Map<String, Object?> locate(
+    MockDb db, {
+    String name = 'Obour Warehouse',
+    String kind = 'warehouse',
+    bool active = true,
   }) {
     final row = <String, Object?>{
       'id': db.newId('branches'),

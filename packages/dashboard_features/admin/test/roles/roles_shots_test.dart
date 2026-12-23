@@ -34,7 +34,7 @@ void main() {
       (tester) async {
         final h = await pumpRoles(
           tester,
-          path: '$rolesPath?role=${RolesSeed.seniorCashier}',
+          path: '$rolesPath&role=${RolesSeed.seniorCashier}',
           size: v.size,
           locale: v.locale,
           dark: v.dark,
