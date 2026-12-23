@@ -37,7 +37,9 @@ void _prefetchHome(DashPrefetcher warm, Scope s) {
   final b = s.branchId;
   if (b != null) {
     warm(homeBranchSalesProvider(s.branchRange));
-    warm(homeOpenTillsProvider(b));
+    if (warm.read(authzProvider).can(Cap.tillRead)) {
+      warm(homeOpenTillsProvider(b));
+    }
   }
   if (s.orgId != null) {
     warm(homeTimeseriesProvider(s.series));

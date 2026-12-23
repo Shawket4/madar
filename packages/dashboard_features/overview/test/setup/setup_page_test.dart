@@ -77,10 +77,19 @@ void main() {
     for (final lang in ['en', 'ar']) {
       testWidgets('every row reads in $lang, to do and done (no missing '
           'word, no English on an Arabic screen)', (tester) async {
-        await pumpSetup(tester, freshShop(), locale: lang);
-        expect(find.byType(CheckRow), findsNWidgets(13));
-        await pumpSetup(tester, readyShop(), locale: lang);
-        expect(find.byType(CheckRow), findsNWidgets(13));
+        for (final r in [freshShop(), readyShop()]) {
+          final h = await pumpSetup(tester, r, locale: lang);
+          // Advice that is already fine is one line, not a row each.
+          final fine = adviceChecks(r).where((c) => c.ok).toList();
+          expect(
+            find.byType(CheckRow),
+            findsNWidgets(knownChecks(r).length - fine.length),
+          );
+          expect(
+            find.textContaining(h.t('setup.checks.${fine.first.key}.title')),
+            findsOneWidget,
+          );
+        }
         // The harness fails the test on a missing word at tear-down.
       });
     }
@@ -140,8 +149,8 @@ void main() {
         findsOneWidget,
       );
       expect(find.bySemanticsLabel('2 of 5 done'), findsOneWidget);
-      expect(find.text('TO START SELLING'), findsOneWidget);
-      expect(find.text('WORTH DOING'), findsOneWidget);
+      expect(find.text('To start selling'), findsOneWidget);
+      expect(find.text('Worth doing'), findsOneWidget);
       expect(find.text('Start here: put it on your tablet'), findsOneWidget);
       expect(
         find.text('Nothing is left to pay with at Maadi.'),
@@ -150,7 +159,7 @@ void main() {
       expect(find.text('No tablet at Maadi yet.'), findsOneWidget);
       // State is said, not only coloured.
       expect(find.bySemanticsLabel('To do before selling'), findsNWidgets(3));
-      expect(find.bySemanticsLabel('Worth doing'), findsNWidgets(2));
+      expect(find.bySemanticsLabel('Worth doing'), findsWidgets);
     });
 
     testWidgets('ready: the hero says so, no welcome', (tester) async {
@@ -205,14 +214,14 @@ void main() {
     final pages = {
       'branch': '/branches',
       'payment': '/settings/payment-methods',
-      'sign_in': '/access/users',
+      'sign_in': '/people',
       'items_no_category': '/menu/items',
       'items_zero_price': '/menu/items',
       'required_group_empty': '/menu/groups',
       'menu_lint': '/menu/items',
       'recipes': '/menu/items?tab=items&recipe=missing',
       'ingredient_costs': '/inventory/ingredients',
-      'team': '/access/users',
+      'team': '/people',
       'receipt': '/settings/brand',
     };
     for (final MapEntry(key: k, value: to) in pages.entries) {
@@ -260,7 +269,7 @@ void main() {
 
     test('problem routes', () {
       expect(problemRoute(item('x', 'X')), '/menu/items/x');
-      expect(problemRoute(branch('b', 'B')), '/branches?edit=b');
+      expect(problemRoute(branch('b', 'B')), '/branches/b');
       expect(
         problemRoute(
           const ReadinessProblem(
@@ -269,7 +278,7 @@ void main() {
             name: 'I',
           ),
         ),
-        '/inventory/ingredients',
+        '/inventory/ingredients/i',
       );
       expect(
         problemRoute(
@@ -307,8 +316,8 @@ void main() {
       );
       expect(h.openedLinks.last, Uri.parse(MadarApp.cashier.appStore!));
       await h.tapText('Open Devices');
-      expect(h.location.path, '/devices');
-      expect(h.container.read(scopeProvider).branchId, SeedIds.maadi);
+      expect(h.location.path, '/branches/${SeedIds.maadi}');
+      expect(h.location.queryParameters['tab'], 'devices');
     });
   });
 

@@ -39,13 +39,19 @@ const CHECK = argv.includes("--check");
  * the parity test reads, so the nav never offers a dead link. Remove an entry
  * when its page lands.
  *   /settings/plan  Settings > Plan (Free plan); owner call 2026-10-19.
- *   /rewards/...    Rewards by Madar's member list, card designer, messages and automations: only its overview
- *                   (the loyalty report) and its programme (the old Settings > Loyalty) are here.
+ *   /rewards/...    Rewards by Madar's card designer and messages: its overview, members, programme and
+ *                   automations are here, and FLUTTER_ADDS links to the rest.
  *   /admin/prospects  the café sales pipeline (super admin).
  * Production by Madar and Rewards by Madar have hosts of their own on the live web (VITE_PRODUCTION_URL,
  * VITE_REWARDS_URL); this generator evaluates nav.ts with an empty env, so it sees their pages as pages.
  */
-const WEB_ONLY = ["/settings/plan", "/rewards/members", "/rewards/card", "/rewards/notifications", "/rewards/automations", "/admin/prospects"];
+const WEB_ONLY = ["/settings/plan", "/rewards/card", "/rewards/notifications", "/admin/prospects"];
+/** Rows this app adds: a link to the rest of Rewards, in Madar's own web app (the live web's own row, `REWARDS_URL`). */
+const FLUTTER_ADDS = {
+  "nav.rewards": [
+    { to: "/rewards-app", site: "rewards", caps: ["loyalty.members.list", "loyalty.read"], module: "pos", feature: "loyalty", labelKey: "nav.rewardsOpen", fallback: "Rewards by Madar", icon: "ExternalLink", everyday: true },
+  ],
+};
 const webOnly = (p) => WEB_ONLY.some((w) => p === w || p.startsWith(`${w}/`));
 
 /** The web's evaluated nav with WEB_ONLY taken out. */
@@ -55,10 +61,12 @@ function forFlutter(web) {
   for (const p of WEB_ONLY) {
     if (![...leaves, ...panes].some((l) => l.to === p || l.to.startsWith(`${p}/`))) throw new Error(`WEB_ONLY ${p} is no longer a web page: drop it from the list`);
   }
-  const nav = web.nav.map((g) => ({ ...g, entries: g.entries.filter((e) => !webOnly(e.to)) })).filter((g) => g.entries.length > 0);
+  const nav = web.nav
+    .map((g) => ({ ...g, entries: [...g.entries.filter((e) => !webOnly(e.to)), ...(FLUTTER_ADDS[g.labelKey] ?? [])] }))
+    .filter((g) => g.entries.length > 0);
   const settings = web.settings.map((g) => ({ ...g, items: g.items.filter((i) => !webOnly(i.to)) })).filter((g) => g.items.length > 0);
   // The web's MODULE_ROUTES and FEATURE_ROUTES rule (nav.ts), over the nav Flutter shows.
-  const routesOf = (key, groups, extra) => [...groups.flatMap((g) => g.entries).filter((l) => l[key] && l.to !== "/").map((l) => [l.to, l[key]]), ...extra];
+  const routesOf = (key, groups, extra) => [...groups.flatMap((g) => g.entries).filter((l) => l[key] && l.to !== "/" && !l.site).map((l) => [l.to, l[key]]), ...extra];
   for (const [key, extra, all] of [["module", web.extraModuleRoutes, web.moduleRoutes], ["feature", web.extraFeatureRoutes, web.featureRoutes]]) {
     if (JSON.stringify(routesOf(key, web.nav, extra)) !== JSON.stringify(all)) throw new Error(`the web's ${key} routes rule changed: update routesOf in tool/gen_dashboard_nav.mjs`);
   }
@@ -93,10 +101,12 @@ const ICONS = {
   Target: "target",
   Boxes: "shippingbox",
   Building2: "building.2",
+  ExternalLink: "external-link",
   Factory: "factory",
   Printer: "printer",
   CalendarClock: "calendar",
   CalendarRange: "calendar.days",
+  CalendarHeart: "calendar",
   ChefHat: "fork.knife",
   ClipboardCheck: "checkmark.seal",
   ClipboardList: "list.bullet.rectangle",
@@ -385,6 +395,7 @@ function leaf(l, indent) {
   if (l.everyday) parts.push("everyday: true");
   if (l.words) parts.push(`words: (key: ${dstr(l.words.key)}, fallback: ${dstr(l.words.fallback)})`);
   if (l.add) parts.push(`add: NavAdd(to: ${dstr(l.add.to)}, labelKey: ${dstr(l.add.labelKey)}, fallback: ${dstr(l.add.fallback)}, any: <NavGate>[${l.add.any.map((g) => `NavGate(${gateParts(g).join(", ")})`).join(", ")}])`);
+  if (l.site) parts.push(`site: ${dstr(l.site)}`);
   if (l.superAdminOnly) parts.push("superAdminOnly: true");
   if (l.setup) parts.push("setup: true");
   return `${indent}NavLeaf(${parts.join(", ")}),`;
