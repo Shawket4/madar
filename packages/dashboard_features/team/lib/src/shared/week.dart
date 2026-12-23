@@ -102,3 +102,10 @@ List<String> weekDays(String start) => [
 /// (`weeksFromNow`): 0 this week, 1 next, −1 last.
 int weeksFromNow(String week, String today) =>
     (_toDate(week).difference(_toDate(weekStartOf(today))).inDays / 7).round();
+
+final RegExp _ymd = RegExp(r'^\d{4}-\d{2}-\d{2}$');
+
+/// The Saturday of the week a page's `?week=` names; this week when it names
+/// none (`scheduleWeek`).
+String scheduleWeek(String? picked, String today) =>
+    weekStartOf(picked != null && _ymd.hasMatch(picked) ? picked : today);

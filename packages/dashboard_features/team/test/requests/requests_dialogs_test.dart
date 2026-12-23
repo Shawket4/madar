@@ -5,7 +5,7 @@ import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart' show formatProvider;
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
-import 'package:dashboard_team/src/approvals/approvals_dialogs.dart';
+import 'package:dashboard_team/src/requests/waiting_dialogs.dart';
 import 'package:dashboard_team/src/area_seed.dart';
 import 'package:dashboard_team/src/requests/requests_dialogs.dart';
 import 'package:dashboard_team/src/shared/staff_query.dart';

@@ -5,7 +5,7 @@ import 'package:dashboard_core/dashboard_core.dart' show ltr;
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_team/src/area_seed.dart';
-import 'package:dashboard_team/src/team_board/team_board_page.dart';
+import 'package:dashboard_team/src/attendance/now_tab.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';

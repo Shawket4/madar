@@ -1,4 +1,4 @@
-/// One person's payslip (`PayslipSheet`, TEAM-PAY-030 … -037): every line
+/// One person's payslip (`PayslipDialog`, TEAM-PAY-030 … -037): every line
 /// with its reason, the net, the carry, the PDF, and what may change while
 /// the month is open (waive, override, un-waive, delete a manual line, add a
 /// bonus or deduction). It reads the payslip by person from the page's
@@ -19,16 +19,19 @@ import 'payroll_data.dart';
 import 'payroll_exports.dart';
 import 'payroll_logic.dart';
 
-class PayslipSheet extends ConsumerStatefulWidget {
-  const PayslipSheet({required this.employeeId, super.key});
+class PayslipDialog extends ConsumerStatefulWidget {
+  const PayslipDialog({required this.employeeId, this.month, super.key});
 
   final String employeeId;
 
+  /// The older month on show; null = this one.
+  final String? month;
+
   @override
-  ConsumerState<PayslipSheet> createState() => _PayslipSheetState();
+  ConsumerState<PayslipDialog> createState() => _PayslipDialogState();
 }
 
-class _PayslipSheetState extends ConsumerState<PayslipSheet> {
+class _PayslipDialogState extends ConsumerState<PayslipDialog> {
   bool _closing = false;
 
   String _err(Object? e) =>
@@ -92,7 +95,7 @@ class _PayslipSheetState extends ConsumerState<PayslipSheet> {
     final f = ref.watch(formatProvider);
     final c = context.madarColors;
     final authz = ref.watch(authzProvider);
-    final s = ref.watch(payrollShownProvider);
+    final s = ref.watch(payrollShownProvider(widget.month));
     final row = s.rows
         .where((r) => r.employeeId == widget.employeeId)
         .firstOrNull;

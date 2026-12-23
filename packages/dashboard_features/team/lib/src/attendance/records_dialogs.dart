@@ -23,7 +23,7 @@ import '../shared/staff_query.dart';
 import '../shared/team_format.dart';
 import '../shared/team_util.dart';
 import '../shared/week.dart' show addDays;
-import 'attendance_data.dart';
+import 'records_data.dart';
 import 'attendance_providers.dart';
 
 /// No work shift (`NONE`).

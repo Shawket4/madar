@@ -2,8 +2,8 @@
 // in the browser (`work-shift-dialog.tsx` `shiftSchema`/`bodyOf`,
 // `inputs/time.ts`, `schedule-grid.tsx`).
 import 'package:dashboard_api/dashboard_api.dart';
-import 'package:dashboard_team/src/shifts/schedule_grid.dart';
-import 'package:dashboard_team/src/shifts/shift_form.dart';
+import 'package:dashboard_team/src/schedule/usual_tab.dart';
+import 'package:dashboard_team/src/schedule/shift_form.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 String _t(String k) => k;

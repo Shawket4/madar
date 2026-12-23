@@ -1,10 +1,9 @@
-/// `dawam.approvals` page: the port of the web's dawam/approvals-page.tsx
-/// `ApprovalsPage`; TEAM-APR rows (+ the area-wide TEAM-ALL rows it
-/// carries). Everything that waits on a manager or the owner, in one queue:
+/// Requests > Waiting (the web's `dawam/requests-waiting.tsx`; TEAM-APR
+/// rows): everything that waits on a manager or the owner, in one queue:
 /// requests and corrections, salary advances, covers, swaps, open-shift
 /// claims, overtime, and pay lines over a manager's limit. Each kind shows
 /// (and is asked for) only for someone who may decide it; the server checks
-/// again. Refused in-page (`TeamPageGate`) for whoever may decide nothing.
+/// again. The one place anything is approved.
 library;
 
 import 'package:dashboard_api/dashboard_api.dart' hide Column;
@@ -20,28 +19,15 @@ import '../attendance/attendance_providers.dart';
 import '../employees/employees_providers.dart' show employeesListProvider;
 import '../payroll/money_dialogs.dart'
     show showRejectDialog, showReviewAdvanceDialog;
-import '../shared/page_gate.dart';
+import '../shared/kit_shim.dart';
+import '../shared/page_query.dart';
 import '../shared/refresh_button.dart';
 import '../shared/refresh_toast.dart';
 import '../shared/staff_query.dart';
 import '../shared/team_format.dart';
-import 'approvals_data.dart';
-import 'approvals_dialogs.dart';
-import 'approvals_providers.dart';
-
-/// The lists' rights (TEAM-APR-001): requests any(`hr.leave.edit`,
-/// `hr.attendance.edit`), advances `hr.advances.decide`, swaps and open-shift
-/// claims `hr.schedule.edit`, covers `hr.shift_cover.confirm`, overtime
-/// `hr.overtime.approve`, pay lines over a limit `hr.payroll.run`.
-const List<String> approvalsCaps = [
-  Cap.hrLeaveEdit,
-  Cap.hrAttendanceEdit,
-  Cap.hrAdvancesDecide,
-  Cap.hrScheduleEdit,
-  Cap.hrShiftCoverConfirm,
-  Cap.hrOvertimeApprove,
-  Cap.hrPayrollRun,
-];
+import 'waiting_data.dart';
+import 'waiting_dialogs.dart';
+import 'requests_providers.dart';
 
 /// `listEmployees({})`: the employees linked to the signed-in user, so a
 /// manager is never offered their own request (`useOwnEmployeeIds`).
@@ -55,18 +41,6 @@ abstract final class ApprovalsMetrics {
 /// An approval the approver backed out of: nothing sent, nothing to say.
 const Object _backedOut = Object();
 
-class ApprovalsPage extends ConsumerWidget {
-  const ApprovalsPage({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) => TeamPageGate(
-    allowed: (a) => a.canAny(approvalsCaps),
-    titleKey: 'dawam.approvals',
-    whoKey: 'dawam.approvalsNoAccess',
-    child: const ApprovalsQueue(),
-  );
-}
-
 /// One list the page may read: its label, its state, and its read.
 class _Section {
   const _Section(this.labelKey, this.value, this.provider);
@@ -75,17 +49,20 @@ class _Section {
   final ProviderBase<Object?> provider;
 }
 
-class ApprovalsQueue extends ConsumerStatefulWidget {
-  const ApprovalsQueue({super.key});
+class WaitingTab extends ConsumerStatefulWidget {
+  const WaitingTab({required this.tabs, required this.newRequest, super.key});
+
+  final DashTabs tabs;
+
+  /// "New request", for whoever may file one.
+  final Widget? newRequest;
 
   @override
-  ConsumerState<ApprovalsQueue> createState() => _ApprovalsQueueState();
+  ConsumerState<WaitingTab> createState() => _WaitingTabState();
 }
 
-class _ApprovalsQueueState extends ConsumerState<ApprovalsQueue>
-    with DashRememberedState {
-  ApprovalSection _section = ApprovalSection.all;
-
+class _WaitingTabState extends ConsumerState<WaitingTab>
+    with StaffRefetchOnFocus {
   /// Rows ticked for a batch approval.
   final Set<String> _selected = {};
 
@@ -96,46 +73,10 @@ class _ApprovalsQueueState extends ConsumerState<ApprovalsQueue>
   /// The item being decided ('bulk' for a batch): every button waits.
   String? _busy;
 
-  late final AppLifecycleListener _lifecycle;
-  DateTime? _loadedAt;
   List<ProviderBase<Object?>> _reads = const [];
 
-  // ── memory: the section comes back with the page (`DashRememberedState`;
-  // the ticks are a batch in hand, not a filter). ──
-
   @override
-  String get memoryKey => 'team.approvals';
-
-  @override
-  Map<String, Object?> get rememberedValues => {'section': _section.name};
-
-  @override
-  void restoreRemembered(DashMemo m) => _section = m.enumOr(
-    'section',
-    ApprovalSection.values,
-    ApprovalSection.all,
-  );
-
-  @override
-  void initState() {
-    super.initState();
-    _lifecycle = AppLifecycleListener(onResume: _onResume);
-  }
-
-  @override
-  void dispose() {
-    _lifecycle.dispose();
-    super.dispose();
-  }
-
-  /// Refetch on focus (`dawamQuery`): back after the reads went stale (30 s)
-  /// asks again; sooner does nothing (TEAM-ALL-009).
-  void _onResume() {
-    final at = _loadedAt;
-    if (at == null || !mounted) return;
-    final now = ref.read(clockProvider)();
-    if (now.difference(at) < kQueryStaleTime) return;
-    _loadedAt = now;
+  void refetchStale() {
     for (final p in _reads) {
       ref.invalidate(p);
     }
@@ -392,20 +333,18 @@ class _ApprovalsQueueState extends ConsumerState<ApprovalsQueue>
     final t = ref.watch(tProvider);
     final f = ref.watch(formatProvider);
     final authz = ref.watch(authzProvider);
-    final can = (
-      requests: authz.canAny(const [Cap.hrLeaveEdit, Cap.hrAttendanceEdit]),
-      advances: authz.can(Cap.hrAdvancesDecide),
-      roster: authz.can(Cap.hrScheduleEdit),
-      covers: authz.can(Cap.hrShiftCoverConfirm),
-      overtime: authz.can(Cap.hrOvertimeApprove),
-      payLines: authz.can(Cap.hrPayrollRun),
-    );
+    final can = waitingCan(authz);
+    final branch = ref.watch(currentScopeProvider.select((s) => s.branchId));
+    final section =
+        ApprovalSection.values.asNameMap()[context.pageQuery['section']] ??
+        ApprovalSection.all;
     // The owner (payroll run everywhere) may pass the advance cap (D7).
     final mayPassCap = authz.canEverywhere(Cap.hrPayrollRun);
     final userId = ref.watch(currentSessionProvider.select((s) => s?.user.id));
     final claimsKey = (
       from: teamTodayIsoOf(ref, -366),
       to: teamTodayIsoOf(ref, 366),
+      branchId: branch,
     );
 
     // Only the lists this person may decide are asked for.
@@ -430,7 +369,7 @@ class _ApprovalsQueueState extends ConsumerState<ApprovalsQueue>
     final requestsQ = read(
       can.requests,
       'staff.requests',
-      approvalsRequestsProvider,
+      waitingRequestsProvider(branch),
     );
     // A manager's own requests are decided above them (RQ-5).
     final employeesQ = read(
@@ -441,32 +380,32 @@ class _ApprovalsQueueState extends ConsumerState<ApprovalsQueue>
     final advancesQ = read(
       can.advances,
       'dawam.salaryAdvances',
-      approvalsAdvancesProvider,
+      waitingAdvancesProvider(branch),
     );
-    final swapsQ = read(can.roster, 'dawam.swap', approvalsSwapsProvider);
+    final swapsQ = read(can.roster, 'dawam.swap', waitingSwapsProvider(branch));
     final claimsQ = read(
       can.roster,
       'dawam.openShiftClaim',
-      approvalsClaimsProvider(claimsKey),
+      waitingClaimsProvider(claimsKey),
     );
     final coversQ = read(
       can.covers,
       'dawam.cover',
-      approvalsAttendanceProvider(pendingCovers),
+      waitingPunchesProvider(pendingCovers(branch)),
     );
     final overtimeQ = read(
       can.overtime,
       'dawam.overtime',
-      approvalsAttendanceProvider(pendingOvertime),
+      waitingPunchesProvider(pendingOvertime(branch)),
     );
     final payLinesQ = read(
       can.payLines,
       'dawam.payLines',
-      approvalsPayLinesProvider,
+      waitingPayLinesProvider(branch),
     );
     _reads = reads;
     final all = [for (final s in sections.values) s.value];
-    if (all.any((v) => v.hasValue)) _loadedAt ??= ref.read(clockProvider)();
+    if (all.isNotEmpty) loadedBy(all.first);
 
     final own = {
       for (final e in employeesQ?.value ?? const <Employee>[])
@@ -489,7 +428,7 @@ class _ApprovalsQueueState extends ConsumerState<ApprovalsQueue>
       for (final i in items)
         if (!_gone.contains(i.key)) i,
     ];
-    final shown = inSection(live, _section);
+    final shown = inSection(live, section);
     final batchable = [
       for (final i in shown)
         if (i.batchable) i,
@@ -532,7 +471,9 @@ class _ApprovalsQueueState extends ConsumerState<ApprovalsQueue>
           DashEmptyState(
             icon: 'inbox',
             title: t('dawam.nothingWaiting'),
-            description: t('dawam.nothingWaitingHint'),
+            description: branch == null
+                ? t('dawam.nothingWaitingHint')
+                : t('dawam.nothingWaitingHere'),
           )
         else
           Column(
@@ -577,39 +518,31 @@ class _ApprovalsQueueState extends ConsumerState<ApprovalsQueue>
       ],
     );
 
-    return DashPageScaffold(
-      title: t('dawam.approvals'),
-      subtitle: t('dawam.approvalsSubtitle'),
-      // The own-employees read spins it too (the web's `useIsFetching`).
-      actions: [
-        DawamRefreshButton(busy: anyFetching([...all, ?employeesQ])),
-      ],
-      filters: Align(
-        alignment: AlignmentDirectional.centerStart,
-        child: DashSegmentedControl<ApprovalSection>(
-          value: _section,
-          onChanged: (s) => setState(() => _section = s),
+    return DashListPage(
+      title: t('staff.requests'),
+      description: t('staff.waitingSubtitle'),
+      tabs: widget.tabs,
+      primary: widget.newRequest,
+      more: [staffRefreshAct(ref, t)],
+      filters: [
+        DashSegmentedControl<ApprovalSection>(
+          semanticLabel: t('staff.kind'),
+          value: section,
+          onChanged: (s) => context.setPageQuery({
+            'section': s == ApprovalSection.all ? null : s.name,
+          }),
           options: [
-            DashOption(
-              value: ApprovalSection.all,
-              label: label(ApprovalSection.all, 'dawam.all'),
-            ),
-            DashOption(
-              value: ApprovalSection.requests,
-              label: label(ApprovalSection.requests, 'staff.requests'),
-            ),
-            DashOption(
-              value: ApprovalSection.money,
-              label: label(ApprovalSection.money, 'dawam.money'),
-            ),
-            DashOption(
-              value: ApprovalSection.shifts,
-              label: label(ApprovalSection.shifts, 'dawam.shifts'),
-            ),
+            for (final (s, key) in const [
+              (ApprovalSection.all, 'dawam.all'),
+              (ApprovalSection.requests, 'staff.requests'),
+              (ApprovalSection.money, 'dawam.money'),
+              (ApprovalSection.shifts, 'dawam.shifts'),
+            ])
+              DashOption(value: s, label: label(s, key)),
           ],
         ),
-      ),
-      body: body,
+      ],
+      child: body,
     );
   }
 

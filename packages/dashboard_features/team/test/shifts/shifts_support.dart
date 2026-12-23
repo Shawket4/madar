@@ -5,8 +5,8 @@ import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_team/dashboard_team.dart';
 import 'package:dashboard_team/src/area_seed.dart';
-import 'package:dashboard_team/src/shifts/schedule_grid.dart';
-import 'package:dashboard_team/src/shifts/shifts_page.dart';
+import 'package:dashboard_team/src/schedule/usual_tab.dart';
+import 'package:dashboard_team/src/schedule/shifts_tab.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

@@ -26,10 +26,7 @@ class ScheduleWeekBar extends ConsumerWidget {
     required this.onWeekIntent,
     required this.published,
     required this.canPublish,
-    required this.publishing,
-    required this.ready,
     required this.changedCount,
-    required this.onPublish,
     super.key,
   });
 
@@ -41,14 +38,8 @@ class ScheduleWeekBar extends ConsumerWidget {
   final ValueChanged<String> onWeekIntent;
   final bool published;
   final bool canPublish;
-  final bool publishing;
-
-  /// The week has loaded: publishing an unloaded week is never offered.
-  final bool ready;
-
   /// Days changed since the week was published.
   final int changedCount;
-  final VoidCallback onPublish;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -122,32 +113,17 @@ class ScheduleWeekBar extends ConsumerWidget {
       ),
     );
 
-    final state = Row(
-      mainAxisSize: MainAxisSize.min,
-      spacing: Space.sm,
-      children: [
-        if (published)
-          DashStatusPill(
+    final state = published
+        ? DashStatusPill(
             label: t('dawam.isPublished'),
             tone: DashTone.success,
             icon: 'calendar-check',
           )
-        else
-          DashStatusPill(
+        : DashStatusPill(
             label: t('dawam.draft'),
             tone: DashTone.warning,
             icon: 'calendar-clock',
-          ),
-        if (!published && canPublish)
-          DashButton(
-            label: t('dawamOps.publishWeek'),
-            icon: 'send',
-            size: DashButtonSize.compact,
-            loading: publishing,
-            onPressed: publishing || !ready ? null : onPublish,
-          ),
-      ],
-    );
+          );
 
     return Semantics(
       container: true,

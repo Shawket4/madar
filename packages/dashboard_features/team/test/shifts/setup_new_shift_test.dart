@@ -2,7 +2,7 @@
 // shift dialog for a new block and saves through it.
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/testing.dart';
-import 'package:dashboard_team/src/shifts/shift_dialog.dart';
+import 'package:dashboard_team/src/schedule/shift_dialog.dart';
 import 'package:dashboard_team/src/team_setup/team_setup_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';

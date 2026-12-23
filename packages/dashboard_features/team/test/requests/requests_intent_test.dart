@@ -2,7 +2,7 @@
 // New request and a mission's Approve warm exactly the read their press
 // makes, so the press asks nothing more.
 import 'package:dashboard_core/testing.dart';
-import 'package:dashboard_team/src/approvals/approvals_dialogs.dart';
+import 'package:dashboard_team/src/requests/waiting_dialogs.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';

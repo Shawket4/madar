@@ -1,8 +1,8 @@
 /// The Payroll page's reads, each keyed by its endpoint path so the web's
-/// invalidations reach it (`watchStaffPath`, TEAM-ALL-026), and the page's
-/// own state (tab, the older month in view, the person whose payslip is
-/// open), kept in a provider so the payslip sheet — its own route — reads
-/// the payslip as it is NOW (after a waiver or a new line, TEAM-PAY-023).
+/// invalidations reach it (`watchStaffPath`, TEAM-ALL-026), its tabs by
+/// right, and everything it shows of a month ([payrollShownProvider]): the
+/// payslip dialog, its own route, reads the same, so it shows the payslip as
+/// it is NOW (after a waiver or a new line, TEAM-PAY-023).
 library;
 
 import 'package:dashboard_api/dashboard_api.dart';
@@ -53,23 +53,22 @@ final payrollOlderSlipsProvider = FutureProvider.autoDispose
       return api.listPayslips(id: key.id);
     });
 
-/// `GET /staff/adjustments` (the Bonuses & deductions tab).
-final payrollAdjustmentsProvider = FutureProvider.autoDispose<List<Adjustment>>(
-  (ref) async {
-    ref.webCache();
-    watchStaffPath(ref, '/staff/adjustments');
-    return ref.watch(apiProvider).staff.listAdjustments();
-  },
-);
+/// `GET /staff/adjustments(?branch_id)` (the Bonuses & deductions tab): the
+/// top bar's branch, every branch when none is picked.
+final payrollAdjustmentsProvider = FutureProvider.autoDispose
+    .family<List<Adjustment>, String?>((ref, branchId) async {
+      ref.webCache();
+      watchStaffPath(ref, '/staff/adjustments');
+      return ref.watch(apiProvider).staff.listAdjustments(branchId: branchId);
+    });
 
-/// `GET /staff/payroll/advances` (the Salary advances tab).
-final payrollAdvancesProvider = FutureProvider.autoDispose<List<SalaryAdvance>>(
-  (ref) async {
-    ref.webCache();
-    watchStaffPath(ref, '/staff/payroll/advances');
-    return ref.watch(apiProvider).staff.listAdvances();
-  },
-);
+/// `GET /staff/payroll/advances(?branch_id)` (the Salary advances tab).
+final payrollAdvancesProvider = FutureProvider.autoDispose
+    .family<List<SalaryAdvance>, String?>((ref, branchId) async {
+      ref.webCache();
+      watchStaffPath(ref, '/staff/payroll/advances');
+      return ref.watch(apiProvider).staff.listAdvances(branchId: branchId);
+    });
 
 /// `GET /staff/expense-advances(?branch_id)`: the scope bar's branch, every
 /// branch when none is picked (AV-9).
@@ -83,68 +82,37 @@ final payrollExpensesProvider = FutureProvider.autoDispose
           .listExpenseAdvances(branchId: branchId);
     });
 
-// ── page state ─────────────────────────────────────────────────────────
+// ── the tabs ───────────────────────────────────────────────────────────
 
-/// The page's tabs (`payslips` is the default).
+/// The page's tabs, in order; the first this person may open is the default.
 enum PayrollTab { payslips, lines, advances, expenses, history }
 
-/// The page's own state, reset when the page is left (TEAM-ALL-021).
-class PayrollView {
-  const PayrollView({
-    this.tab = PayrollTab.payslips,
-    this.viewId,
-    this.historyId,
-  });
-
-  final PayrollTab tab;
-
-  /// An older month opened from its banner or History; null = this month.
-  final String? viewId;
-
-  /// The settled month whose History sheet is open (the Refresh spinner
-  /// covers its read).
-  final String? historyId;
+/// The tabs this person may open (`payrollCan`): the run's own need payroll
+/// rights, the lists open with the right to add to them too, so a branch
+/// manager without payroll rights still gets the pay lines and advances they
+/// may add.
+List<PayrollTab> payrollTabsOf(Authz a) {
+  final run = a.canAny(const [Cap.hrPayrollRead, Cap.hrPayrollRun]);
+  return [
+    if (run) PayrollTab.payslips,
+    if (run || a.canAny(const [Cap.hrAdjustmentsCreate, Cap.hrDeductionsCreate]))
+      PayrollTab.lines,
+    if (run || a.can(Cap.hrAdvancesDecide)) PayrollTab.advances,
+    if (run || a.can(Cap.hrExpenseAdvancesLog)) PayrollTab.expenses,
+    if (run) PayrollTab.history,
+  ];
 }
 
-/// The page's view: the tab and the month on show come back with the page
-/// (`DashListMemory`, as the other lists' `DashRememberedState`); a month
-/// no longer offered shows this month (`olderPeriod` finds nothing). The
-/// History sheet is not remembered: it is a sheet, not a filter.
-class PayrollViewNotifier extends Notifier<PayrollView> {
-  static const String memoryKey = 'team.payroll';
+/// The tab shown: the picked one, else the first.
+PayrollTab? payrollTabOf(String? picked, List<PayrollTab> tabs) =>
+    tabs.where((x) => x.name == picked).firstOrNull ?? tabs.firstOrNull;
 
-  @override
-  PayrollView build() {
-    final m = ref.read(dashListMemoryProvider).recall(memoryKey);
-    return PayrollView(
-      tab: m.enumOr('tab', PayrollTab.values, PayrollTab.payslips),
-      viewId: m.string('month'),
-    );
-  }
-
-  void _set(PayrollView v) {
-    state = v;
-    ref.read(dashListMemoryProvider).remember(memoryKey, {
-      'tab': v.tab.name,
-      'month': v.viewId,
-    });
-  }
-
-  void setTab(PayrollTab tab) =>
-      _set(PayrollView(tab: tab, viewId: state.viewId));
-
-  /// Views an older month (null = back to this month) on the Payslips tab.
-  void openMonth(String? id) => _set(PayrollView(viewId: id));
-
-  /// The History sheet opened (an id) or closed (null).
-  void showHistory(String? id) =>
-      state = PayrollView(tab: state.tab, viewId: state.viewId, historyId: id);
-}
-
-final payrollViewProvider =
-    NotifierProvider.autoDispose<PayrollViewNotifier, PayrollView>(
-      PayrollViewNotifier.new,
-    );
+/// The run is the whole business's and a month long: only its lists are a
+/// branch's.
+bool isPayList(PayrollTab? tab) =>
+    tab == PayrollTab.lines ||
+    tab == PayrollTab.advances ||
+    tab == PayrollTab.expenses;
 
 /// An older month's own read key (its preview while a draft).
 ({String id, bool draft}) olderKey(PayrollPeriod p) =>
@@ -200,13 +168,17 @@ class PayrollShown {
   bool get loading => shownRead.awaitingFirst;
 }
 
-final payrollShownProvider = Provider.autoDispose<PayrollShown>((ref) {
+/// What Payroll shows of [month]: an older month's id, or null for the one
+/// covering today.
+final payrollShownProvider = Provider.autoDispose.family<PayrollShown, String?>((
+  ref,
+  month,
+) {
   final f = ref.watch(formatProvider);
   final currentRead = ref.watch(payrollCurrentProvider);
   final cur = currentRead.value;
-  final view = ref.watch(payrollViewProvider);
   final unsettled = unsettledOf(cur);
-  final older = olderPeriod(cur, view.viewId, unsettled, f);
+  final older = olderPeriod(cur, month, unsettled, f);
   final canRead = ref.watch(payrollCanReadProvider);
   final olderRead = older == null || !canRead
       ? null

@@ -17,16 +17,16 @@ import 'package:dashboard_core/dashboard_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 
-import 'approvals/approvals_page.dart';
-import 'attendance/attendance_page.dart';
+import 'requests/waiting_tab.dart';
+import 'attendance/records_tab.dart';
 import 'employees/employees_page.dart';
 import 'payroll/payroll_page.dart';
 import 'prefetch.dart';
-import 'requests/requests_page.dart';
+import 'requests/history_tab.dart';
 import 'rules/rules_page.dart';
-import 'schedule/schedule_page.dart';
-import 'shifts/shifts_page.dart';
-import 'team_board/team_board_page.dart';
+import 'schedule/week_tab.dart';
+import 'schedule/shifts_tab.dart';
+import 'attendance/now_tab.dart';
 import 'team_reports/team_reports_page.dart';
 import 'team_setup/team_setup_page.dart';
 

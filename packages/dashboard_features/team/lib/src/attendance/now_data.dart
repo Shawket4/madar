@@ -37,6 +37,13 @@ const Map<String, DashTone> presenceTone = {
   'done': DashTone.neutral,
 };
 
+/// What the pill says: the server answers "off" for anyone not yet due; with
+/// a shift still to come today that is not a day off (`shownState`).
+String shownState(PresenceRow r) =>
+    r.state == 'off' && r.scheduledMinutes > 0 && r.checkInAt == null
+    ? 'due_later'
+    : r.state;
+
 /// The board has someone on today's roster: anyone not off, scheduled, or
 /// checked in. Everyone off with nothing scheduled is the empty board.
 bool anyoneRostered(Iterable<PresenceRow> rows) => rows.any(

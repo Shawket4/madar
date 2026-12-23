@@ -1,11 +1,9 @@
-/// `staff.workShifts` page: the port of the web's
-/// `staff/work-shifts-page.tsx` `WorkShiftsPage`; TEAM-SHF rows. No in-page
-/// guard (TEAM-ALL-007): the reads 403 into each list's error state.
+/// Schedule > Shifts (the web's `staff/schedule-shifts.tsx`; TEAM-SHF rows):
+/// the blocks of time people are rostered on, not the tills' cash sessions.
 ///
-/// The blocks of time people are rostered on, and the standing roster that
-/// assigns them. Offers only what the server allows: a branch manager edits
-/// their branch's blocks but cannot add or remove blocks, and a
-/// business-wide block needs the roster right at every branch.
+/// Offers only what the server allows: a branch manager edits their branch's
+/// blocks but cannot add or remove blocks, and a business-wide block needs
+/// the roster right at every branch.
 library;
 
 import 'package:collection/collection.dart';
@@ -17,62 +15,43 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../shared/attendance_errors.dart';
+import '../shared/kit_shim.dart';
+import '../shared/page_query.dart';
 import '../shared/refresh_button.dart';
 import '../shared/refresh_toast.dart';
 import '../shared/staff_query.dart';
 import '../shared/team_format.dart';
 import '../shared/week.dart';
-import 'schedule_grid.dart';
 import 'shift_dialog.dart';
 import 'shift_form.dart';
-import 'shifts_providers.dart';
 
 /// First-strong isolate (the web's `<bdi>`).
 String _bdi(String s) => '\u2068$s\u2069';
 
-class WorkShiftsPage extends ConsumerStatefulWidget {
-  const WorkShiftsPage({super.key});
+class ShiftsTab extends ConsumerStatefulWidget {
+  const ShiftsTab({required this.tabs, super.key});
+
+  final DashTabs tabs;
 
   @override
-  ConsumerState<WorkShiftsPage> createState() => _WorkShiftsPageState();
+  ConsumerState<ShiftsTab> createState() => _ShiftsTabState();
 }
 
-class _WorkShiftsPageState extends ConsumerState<WorkShiftsPage> {
-  late final AppLifecycleListener _lifecycle;
-  DateTime? _loadedAt;
-
+class _ShiftsTabState extends ConsumerState<ShiftsTab>
+    with StaffRefetchOnFocus {
   @override
-  void initState() {
-    super.initState();
-    _lifecycle = AppLifecycleListener(onResume: _onResume);
-  }
-
-  @override
-  void dispose() {
-    _lifecycle.dispose();
-    super.dispose();
-  }
-
-  /// Refetch on focus (`dawamQuery`): back after the reads went stale (30 s)
-  /// asks again; sooner does nothing. Dialogs are never refetched this way.
-  void _onResume() {
-    final at = _loadedAt;
-    if (at == null || !mounted) return;
-    final now = ref.read(clockProvider)();
-    if (now.difference(at) < kQueryStaleTime) return;
-    _loadedAt = now;
-    ref
-      ..invalidate(staffWorkShiftsProvider)
-      ..invalidate(staffActiveEmployeesProvider)
-      ..invalidate(shiftsRosterProvider);
-  }
+  void refetchStale() => ref.invalidate(staffWorkShiftsProvider);
 
   void _open({WorkShift? shift}) {
     final authz = ref.read(authzProvider);
     showShiftDialog(
       context,
       shift: shift,
-      branches: ref.read(branchesProvider).value ?? const <Branch>[],
+      // A closed branch is not offered, unless the shift is already its.
+      branches: [
+        for (final b in ref.read(branchesProvider).value ?? const <Branch>[])
+          if (b.isActive || b.id == shift?.branchId) b,
+      ],
       wholeBusiness: authz.canEverywhere(
         shift != null ? Cap.hrScheduleEdit : Cap.hrScheduleCreate,
       ),
@@ -120,18 +99,17 @@ class _WorkShiftsPageState extends ConsumerState<WorkShiftsPage> {
         (s.branchId != null || authz.canEverywhere(Cap.hrScheduleDelete));
 
     final q = ref.watch(staffWorkShiftsProvider);
-    final employeesQ = ref.watch(staffActiveEmployeesProvider);
-    final rosterQ = ref.watch(shiftsRosterProvider);
     final branches = ref.watch(branchesProvider).value ?? const <Branch>[];
     listenStaffRefreshFailure(ref, context, staffWorkShiftsProvider);
-    if (q.hasValue) _loadedAt ??= ref.read(clockProvider)();
-    ref.listen(staffWorkShiftsProvider, (_, next) {
-      if (next.hasValue && !next.isLoading) {
-        _loadedAt = ref.read(clockProvider)();
-      }
-    });
+    loadedBy(q);
 
-    final shifts = q.value ?? const <WorkShift>[];
+    // The top bar's branch: its own blocks and the business-wide ones it
+    // uses too.
+    final here = ref.watch(currentScopeProvider.select((s) => s.branchId));
+    final shifts = [
+      for (final s in q.value ?? const <WorkShift>[])
+        if (here == null || s.branchId == null || s.branchId == here) s,
+    ];
     final firstLoad = q.awaitingFirst;
     final newButton = DashButton(
       key: const ValueKey('shifts-new'),
@@ -162,7 +140,6 @@ class _WorkShiftsPageState extends ConsumerState<WorkShiftsPage> {
         description: canCreate
             ? t('staff.noShiftsHintV2')
             : t('staff.noShiftsNoAccess'),
-        action: canCreate ? newButton : null,
       );
     } else {
       list = DashListCard(
@@ -185,36 +162,28 @@ class _WorkShiftsPageState extends ConsumerState<WorkShiftsPage> {
       );
     }
 
-    return DashPageScaffold(
-      title: t('staff.workShifts'),
-      subtitle: t('staff.workShiftsSubtitle'),
-      actions: [
-        DawamRefreshButton(
-          key: const ValueKey('shifts-refresh'),
-          busy: anyFetching([q, employeesQ, rosterQ]),
-        ),
-        if (canCreate) newButton,
-      ],
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: Space.xl,
-        children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: Space.md,
-            children: [
-              DashSectionHeader(
-                title: t('staff.shiftsSection'),
-                count: firstLoad || q.failedFirst ? null : shifts.length,
-              ),
-              list,
-            ],
-          ),
-          ScheduleGrid(shifts: shifts, shiftsLoading: firstLoad),
-        ],
-      ),
+    return DashListPage(
+      title: t('dawam.schedule'),
+      description: t('staff.shiftsSubtitle'),
+      tabs: widget.tabs,
+      more: [staffRefreshAct(ref, t)],
+      primary: canCreate ? newButton : null,
+      child: list,
     );
   }
+}
+
+/// What overtime on this shift pays (`overtimeText`): its own day and night
+/// rates, else the branch's rules, as payroll reads them.
+String overtimeText(Translator t, WorkShift s) {
+  final day = s.otDayMultiplier;
+  final night = s.otNightMultiplier;
+  if (day == null && night == null) return t('staff.otByRules');
+  return [
+    if (day != null) t('staff.otDayBadge', args: {'rate': '×${jsFigure(day)}'}),
+    if (night != null)
+      t('staff.otNightBadge', args: {'rate': '×${jsFigure(night)}'}),
+  ].join(' · ');
 }
 
 /// One block (TEAM-SHF-006/007): Moon for a night, else Clock; its times,
@@ -239,7 +208,6 @@ class _ShiftRow extends ConsumerWidget {
     final t = ref.watch(tProvider);
     final f = ref.watch(formatProvider);
     final lang = ref.watch(localeProvider);
-    final c = context.madarColors;
     final s = shift;
     final span = spanMinutes(s.startTime, s.endTime);
     final ownTimes = s.dayTimes?.length ?? 0;
@@ -249,7 +217,7 @@ class _ShiftRow extends ConsumerWidget {
       if (s.crossesMidnight || endsNextDay(s.startTime, s.endTime))
         t('inputs.endsNextDay'),
       t('staff.graceBadge', args: {'n': s.graceMinutes}),
-      t('staff.otBadge', args: {'n': jsFigure(s.overtimeMultiplier)}),
+      overtimeText(t, s),
       branchName,
       summarizeDays(s.validDays, lang, t('staff.everyDay'), t('inputs.noDays')),
       if (ownTimes > 0) t('staff.ownTimesOn', args: {'n': ownTimes}),
@@ -263,23 +231,21 @@ class _ShiftRow extends ConsumerWidget {
         ),
       if (!s.isActive) DashStatusPill(label: t('staff.inactive')),
     ];
-    final actions = [
-      if (onEdit != null)
-        DashIconButton(
-          key: ValueKey('shift-edit-${s.id}'),
-          icon: 'pencil',
-          semanticLabel: t('common.edit'),
-          onPressed: onEdit,
-        ),
-      if (onDelete != null)
-        DashIconButton(
-          key: ValueKey('shift-delete-${s.id}'),
-          icon: 'trash-2',
-          semanticLabel: t('staff.deleteShift'),
-          color: c.danger,
-          onPressed: onDelete,
-        ),
-    ];
+    final menu = DashRowMenu(
+      key: ValueKey('shift-menu-${s.id}'),
+      name: s.name,
+      acts: [
+        if (onEdit != null)
+          DashAct(label: t('common.edit'), icon: 'pencil', run: onEdit),
+        if (onDelete != null)
+          DashAct(
+            label: t('staff.deleteShift'),
+            icon: 'trash-2',
+            danger: true,
+            run: onDelete,
+          ),
+      ],
+    );
     // A phone has no room for the pills beside the actions: they sit on
     // their own line under the title.
     final phone = DashBreakpoints.isPhone(context);
@@ -287,11 +253,11 @@ class _ShiftRow extends ConsumerWidget {
       title: s.name,
       icon: s.crossesMidnight ? 'moon' : 'clock',
       meta: meta,
-      enabled: s.isActive,
+      onTap: onEdit,
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         spacing: Space.xs,
-        children: [if (!phone) ...pills, ...actions],
+        children: [if (!phone) ...pills, menu],
       ),
     );
     if (!phone || pills.isEmpty) return row;

@@ -1,9 +1,10 @@
-/// The standing roster as a grid (`staff/schedule-grid.tsx` `ScheduleGrid`,
-/// TEAM-SHF-025…033): everyone down the side, the week across the top,
-/// Saturday first. Each cell is the shift that will actually be scheduled
-/// that day: the weekday's own row if there is one, else the every-day row;
-/// the difference is shown, because clearing a cell that only inherits does
-/// nothing and the grid has to say so.
+/// Schedule > Usual week (the web's `staff/schedule-grid.tsx`;
+/// TEAM-SHF-025…033): the standing pattern every new week starts from, as a
+/// grid: everyone down the side, the week across the top, Saturday first.
+/// Each cell is the shift that will actually be scheduled that day: the
+/// weekday's own row if there is one, else the every-day row; the difference
+/// is shown. A rest day under an every-day shift is written as one row per
+/// other day.
 library;
 
 import 'package:dashboard_api/dashboard_api.dart'
@@ -15,6 +16,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../shared/attendance_errors.dart';
+import '../shared/kit_shim.dart';
+import '../shared/page_query.dart';
+import '../shared/refresh_button.dart';
 import '../shared/refresh_toast.dart';
 import '../shared/staff_query.dart';
 import '../shared/week.dart';
@@ -57,14 +61,25 @@ List<WorkShift> offeredOn(List<WorkShift> shifts, int? weekday) =>
           if (s.validDays.contains(weekday)) s,
       ];
 
-/// "HH:MM–HH:MM": that day's own times, else the block's.
-String timesOn(WorkShift s, int? weekday) {
+/// "8:00 AM – 4:00 PM": that day's own times, else the block's.
+String timesOn(DashFormat f, WorkShift s, int? weekday) {
   final own = weekday == null
       ? null
       : s.dayTimes?.where((d) => d.dayOfWeek == weekday).firstOrNull;
   String cut(String v) => v.length >= 5 ? v.substring(0, 5) : v;
-  return '${cut(own?.startTime ?? s.startTime)}–${cut(own?.endTime ?? s.endTime)}';
+  return '${f.fmtWireTime(cut(own?.startTime ?? s.startTime))} – '
+      '${f.fmtWireTime(cut(own?.endTime ?? s.endTime))}';
 }
+
+/// The other weekdays an every-day shift must be written on once [rest] is a
+/// day off: the ones it runs on that have no shift of their own.
+List<int> daysKept(int rest, List<bool> hasOwn, [List<int>? validDays]) => [
+  for (var d = 0; d < 7; d++)
+    if (d != rest &&
+        !hasOwn[d] &&
+        (validDays == null || validDays.isEmpty || validDays.contains(d)))
+      d,
+];
 
 /// The grid's own fixed sizes (the web's `min-w-[46rem]`, `max-w-[12rem]`).
 abstract final class RosterMetrics {
@@ -75,25 +90,22 @@ abstract final class RosterMetrics {
   static const double cell = Space.xxl;
 }
 
-class ScheduleGrid extends ConsumerStatefulWidget {
-  const ScheduleGrid({
-    required this.shifts,
-    required this.shiftsLoading,
-    super.key,
-  });
+class UsualTab extends ConsumerStatefulWidget {
+  const UsualTab({required this.tabs, super.key});
 
-  /// The page's shift list (every block, active or not).
-  final List<WorkShift> shifts;
-
-  /// The list's first load is still on its way: the grid waits for it
-  /// rather than saying there is nothing to assign.
-  final bool shiftsLoading;
+  final DashTabs tabs;
 
   @override
-  ConsumerState<ScheduleGrid> createState() => _ScheduleGridState();
+  ConsumerState<UsualTab> createState() => _UsualTabState();
 }
 
-class _ScheduleGridState extends ConsumerState<ScheduleGrid> {
+class _UsualTabState extends ConsumerState<UsualTab> with StaffRefetchOnFocus {
+  @override
+  void refetchStale() => ref
+    ..invalidate(staffWorkShiftsProvider)
+    ..invalidate(staffActiveEmployeesProvider)
+    ..invalidate(shiftsRosterProvider);
+
   String? _busyCell;
 
   /// Assign or clear one slot. A slot holds one shift, so replacing drops the
@@ -133,18 +145,65 @@ class _ScheduleGridState extends ConsumerState<ScheduleGrid> {
     }
   }
 
+  /// A weekly day off under an every-day shift. There is no "rest" row to
+  /// write, so the every-day row becomes one row per other day; the new rows
+  /// go in first, so a refusal half-way leaves the week as it was.
+  Future<void> _restOn(
+    String employeeId,
+    int day,
+    RosterRow row,
+    List<WorkShift> active,
+  ) async {
+    final t = ref.read(tProvider);
+    final f = ref.read(formatProvider);
+    final api = ref.read(apiProvider);
+    final staff = ref.read(staffRevisionsProvider.notifier);
+    final everyDay = row.everyDay!;
+    setState(() => _busyCell = '$employeeId:$day');
+    try {
+      final block = active
+          .where((s) => s.id == everyDay.workShiftId)
+          .firstOrNull;
+      final kept = daysKept(day, [
+        for (final a in row.byWeekday) a != null,
+      ], block?.validDays);
+      for (final d in kept) {
+        await api.staff.createAssignment(
+          body: CreateAssignmentRequest(
+            employeeId: employeeId,
+            workShiftId: everyDay.workShiftId,
+            dayOfWeek: d,
+          ),
+        );
+      }
+      await api.staff.deleteAssignment(id: everyDay.id);
+      final own = row.byWeekday[day];
+      if (own != null) await api.staff.deleteAssignment(id: own.id);
+    } on Object catch (e) {
+      if (mounted) DashToast.error(context, attendanceErrorText(e, t, f));
+    } finally {
+      staff.invalidateStaff();
+      if (mounted) setState(() => _busyCell = null);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = ref.watch(tProvider);
     final c = context.madarColors;
     final employeesQ = ref.watch(staffActiveEmployeesProvider);
     final rosterQ = ref.watch(shiftsRosterProvider);
+    final shiftsQ = ref.watch(staffWorkShiftsProvider);
+    // The top bar's branch: the people who work there.
+    final branch = ref.watch(currentScopeProvider.select((s) => s.branchId));
+    listenStaffRefreshFailure(ref, context, staffWorkShiftsProvider);
+    loadedBy(rosterQ);
     listenStaffRefreshFailure(ref, context, staffActiveEmployeesProvider);
     listenStaffRefreshFailure(ref, context, shiftsRosterProvider);
     final Widget content;
     if (employeesQ.awaitingFirst ||
         rosterQ.awaitingFirst ||
-        widget.shiftsLoading) {
+        shiftsQ.awaitingFirst) {
       content = Padding(
         key: const ValueKey('roster-loading'),
         padding: const EdgeInsets.all(Space.lg),
@@ -156,21 +215,26 @@ class _ScheduleGridState extends ConsumerState<ScheduleGrid> {
           ],
         ),
       );
-    } else if (employeesQ.failedFirst || rosterQ.failedFirst) {
+    } else if (employeesQ.failedFirst ||
+        rosterQ.failedFirst ||
+        shiftsQ.failedFirst) {
       content = DashErrorState(
         key: const ValueKey('roster-error'),
         framed: false,
         title: t('staff.rosterLoadError'),
         retryLabel: t('common.retry'),
-        // Both reads, as the web's Retry does.
         onRetry: () => ref
+          ..invalidate(staffWorkShiftsProvider)
           ..invalidate(staffActiveEmployeesProvider)
           ..invalidate(shiftsRosterProvider),
       );
     } else {
-      final employees = employeesQ.value ?? const <Employee>[];
+      final employees = [
+        for (final e in employeesQ.value ?? const <Employee>[])
+          if (branch == null || e.branchIds.contains(branch)) e,
+      ];
       final active = [
-        for (final s in widget.shifts)
+        for (final s in shiftsQ.value ?? const <WorkShift>[])
           if (s.isActive) s,
       ];
       if (employees.isEmpty || active.isEmpty) {
@@ -194,14 +258,19 @@ class _ScheduleGridState extends ConsumerState<ScheduleGrid> {
       }
     }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: Space.md,
-      children: [
-        DashSectionHeader(
-          title: t('staff.roster'),
-          description: t('staff.gridHint'),
-        ),
+    return DashListPage(
+      title: t('dawam.schedule'),
+      description: t('staff.usualSubtitle'),
+      tabs: widget.tabs,
+      more: [staffRefreshAct(ref, t)],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: Space.md,
+        children: [
+          Text(
+            t('staff.gridHint'),
+            style: DashType.body.copyWith(color: c.textSecondary),
+          ),
         Container(
           clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
@@ -212,6 +281,7 @@ class _ScheduleGridState extends ConsumerState<ScheduleGrid> {
           child: content,
         ),
       ],
+    ),
     );
   }
 
@@ -336,6 +406,9 @@ class _ScheduleGridState extends ConsumerState<ScheduleGrid> {
     double cellW,
     BorderSide line,
   ) {
+    final t = ref.read(tProvider);
+    // Setting a pattern is hr.schedule.edit; everyone else reads it.
+    final canEdit = ref.read(authzProvider).can(Cap.hrScheduleEdit);
     // A block belongs to its branch: offer this person only their own
     // branches' blocks and the business-wide ones.
     final theirs = [
@@ -357,7 +430,14 @@ class _ScheduleGridState extends ConsumerState<ScheduleGrid> {
           inherited: weekday == null ? null : entry?.everyDay,
           shifts: offeredOn(theirs, weekday),
           busy: _busyCell == '${e.id}:${weekday ?? 'all'}',
-          onPick: (shiftId) => _setCell(e.id, weekday, own, shiftId),
+          label:
+              '${e.name}, '
+              '${t(weekday == null ? 'staff.everyDay' : weekdayKeys[weekday])}',
+          readOnly: !canEdit,
+          onPick: (shiftId) =>
+              shiftId == null && weekday != null && entry?.everyDay != null
+              ? _restOn(e.id, weekday, entry!, active)
+              : _setCell(e.id, weekday, own, shiftId),
         ),
       );
     }
@@ -376,6 +456,8 @@ class RosterCell extends ConsumerWidget {
     required this.inherited,
     required this.shifts,
     required this.busy,
+    required this.label,
+    required this.readOnly,
     required this.onPick,
     super.key,
   });
@@ -390,6 +472,10 @@ class RosterCell extends ConsumerWidget {
   final List<WorkShift> shifts;
   final bool busy;
 
+  /// Whose day it is, for a screen reader: the shift alone says neither.
+  final String label;
+  final bool readOnly;
+
   /// A block's id, or null for a rest day.
   final ValueChanged<String?> onPick;
 
@@ -398,16 +484,16 @@ class RosterCell extends ConsumerWidget {
     final t = ref.watch(tProvider);
     final c = context.madarColors;
     final effective = assignment ?? inherited;
-    final label = effective?.workShiftName ?? t('staff.restDay');
+    final says = effective?.workShiftName ?? t('staff.restDay');
     final radius = BorderRadius.circular(Radii.xs - 2);
     return DashPopover(
       width: DashMetrics.menu,
       align: DashPopoverAlign.start,
       anchor: (context, ctl) => DashPressable(
-        onTap: busy ? null : ctl.toggle,
-        enabled: !busy,
+        onTap: busy || readOnly ? null : ctl.toggle,
+        enabled: !busy && !readOnly,
         pressScale: false,
-        semanticLabel: label,
+        semanticLabel: '$label: $says',
         excludeChildSemantics: true,
         builder: (context, s) {
           final own = assignment != null;
@@ -435,7 +521,7 @@ class RosterCell extends ConsumerWidget {
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
                 : MadarClippedText(
-                    label,
+                    says,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: DashType.small.copyWith(
@@ -465,7 +551,7 @@ class RosterCell extends ConsumerWidget {
       content: (context, ctl) => _AssignMenu(
         weekday: weekday,
         shifts: shifts,
-        canClear: assignment != null,
+        canClear: effective != null,
         onPick: (id) {
           ctl.close();
           onPick(id);
@@ -558,14 +644,15 @@ class _AssignMenu extends ConsumerWidget {
             item(
               s.name,
               key: ValueKey('assign-${s.id}'),
-              times: timesOn(s, weekday),
+              times: timesOn(ref.watch(formatProvider), s, weekday),
               onTap: () => onPick(s.id),
             ),
           Padding(
             padding: const EdgeInsets.symmetric(vertical: Space.xs),
             child: Divider(height: 1, thickness: 1, color: c.hairline),
           ),
-          // Clearing a cell that only inherits would silently do nothing.
+          // The every-day cell has nothing to clear until it has a shift; a
+          // weekday can rest under one.
           item(
             t('staff.clearCell'),
             key: const ValueKey('assign-rest'),

@@ -5,7 +5,7 @@ import 'package:dashboard_api/dashboard_api.dart';
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_team/dashboard_team.dart';
 import 'package:dashboard_team/src/area_seed.dart';
-import 'package:dashboard_team/src/team_board/team_board_data.dart';
+import 'package:dashboard_team/src/attendance/now_data.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Matcher refused(int status, [String? code]) => throwsA(

@@ -1,7 +1,7 @@
 // Intent on Work shifts: no press on this page makes a read. The dialog and
 // the cell menu open from what the page already holds, so resting on them
 // and pressing asks the server nothing.
-import 'package:dashboard_team/src/shifts/shift_dialog.dart';
+import 'package:dashboard_team/src/schedule/shift_dialog.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';

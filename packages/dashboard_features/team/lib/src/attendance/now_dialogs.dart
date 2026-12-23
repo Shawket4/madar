@@ -16,7 +16,7 @@ import '../payroll/money_errors.dart';
 import '../shared/attendance_errors.dart';
 import '../shared/staff_query.dart';
 import '../shared/team_util.dart';
-import 'team_board_data.dart';
+import 'now_data.dart';
 
 /// `listEmployees({})`: everyone, to tell the signed-in person's own flags
 /// (`useOwnEmployeeIds`).
@@ -115,7 +115,6 @@ class _FlagDialogState extends ConsumerState<FlagDialog> {
     final canDeduct =
         authz.can(Cap.hrDeductionsCreate) ||
         authz.canAsk(Cap.hrDeductionsCreate);
-    final canConfirmCover = authz.can(Cap.hrShiftCoverConfirm);
     final canRevoke = authz.can(Cap.hrStaffEdit);
     // Nobody decides their own flag (server 403 OWN_DECISION).
     final userId = ref.watch(currentSessionProvider.select((s) => s?.user.id));
@@ -127,7 +126,6 @@ class _FlagDialogState extends ConsumerState<FlagDialog> {
       (e) => e.id == flag.employeeId && e.userId == userId,
     );
     final kind = flag.kind;
-    final cover = kind == 'cover';
     final note = DashType.small.copyWith(color: c.textSecondary);
 
     final body = <Widget>[
@@ -200,8 +198,6 @@ class _FlagDialogState extends ConsumerState<FlagDialog> {
         else
           Text(t('dawam.deductNeedsRight'), style: note),
       ],
-      if (!mine && cover && !canConfirmCover)
-        Text(t('dawam.coverNeedsRight'), style: note),
     ];
     final actions = mine
         ? const <Widget>[]
@@ -212,24 +208,11 @@ class _FlagDialogState extends ConsumerState<FlagDialog> {
                 variant: DashButtonVariant.destructive,
                 onPressed: _busy ? null : () => _send('revoke'),
               ),
-            // A cover flag is confirmed or rejected, nothing else.
-            if (cover && canConfirmCover) ...[
-              DashButton(
-                label: t('dawam.rejectCover'),
-                variant: DashButtonVariant.outline,
-                onPressed: _busy ? null : () => _send('reject'),
-              ),
-              DashButton(
-                label: t('dawam.confirmCover'),
-                onPressed: _busy ? null : () => _send('confirm'),
-              ),
-            ],
-            if (!cover)
-              DashButton(
-                label: t('dawam.ignore'),
-                variant: DashButtonVariant.ghost,
-                onPressed: _busy ? null : () => _send('ignore'),
-              ),
+            DashButton(
+              label: t('dawam.ignore'),
+              variant: DashButtonVariant.ghost,
+              onPressed: _busy ? null : () => _send('ignore'),
+            ),
           ];
     return DashSurface(
       title: '${flag.employeeName} · ${t(flagMeta(kind).key)}',

@@ -16,11 +16,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../attendance/attendance_providers.dart';
-import '../requests/requests_dialogs.dart' show RequestsMetrics;
+import 'requests_providers.dart';
+import 'requests_dialogs.dart' show RequestsMetrics;
 import '../shared/attendance_errors.dart';
 import '../shared/staff_query.dart';
-import 'approvals_data.dart';
-import 'approvals_providers.dart';
+import 'waiting_data.dart';
 
 /// What a person reads for a decision refused (`getErrorMessage(e, opts)`):
 /// the shared wording, plus the variants a decision meets — a missing
@@ -63,23 +63,21 @@ const int _maxNote = 500;
 // ── approve with pay (requests-inbox.tsx `ApproveWithPayDialog`) ───────────
 
 /// Approving leave, a permission or an early departure asks paid or not
-/// (TEAM-REQ-020…023). [source] is the list the request came from (its
-/// fresher copy re-seeds the switch); Approvals' pending read by default.
+/// (TEAM-REQ-020…023). Waiting's own list holds the request's fresher copy,
+/// which re-seeds the switch.
 Future<void> showApproveWithPayDialog(
   BuildContext context,
-  StaffRequest request, {
-  FutureProvider<List<StaffRequest>>? source,
-}) => showDashDialog<void>(
+  StaffRequest request,
+) => showDashDialog<void>(
   context,
   width: RequestsMetrics.dialog,
-  builder: (_) => ApproveWithPayDialog(request: request, source: source),
+  builder: (_) => ApproveWithPayDialog(request: request),
 );
 
 class ApproveWithPayDialog extends ConsumerStatefulWidget {
-  const ApproveWithPayDialog({required this.request, this.source, super.key});
+  const ApproveWithPayDialog({required this.request, super.key});
 
   final StaffRequest request;
-  final FutureProvider<List<StaffRequest>>? source;
 
   @override
   ConsumerState<ApproveWithPayDialog> createState() =>
@@ -140,8 +138,10 @@ class _ApproveWithPayDialogState extends ConsumerState<ApproveWithPayDialog> {
     // The latest copy of the request: a refresh re-seeds the switch until
     // the approver touches it.
     var r = widget.request;
-    final source = widget.source ?? approvalsRequestsProvider;
-    for (final x in ref.watch(source).value ?? const []) {
+    final pending = waitingRequestsProvider(
+      ref.watch(currentScopeProvider.select((s) => s.branchId)),
+    );
+    for (final x in ref.watch(pending).value ?? const []) {
       if (x.id == r.id) r = x;
     }
     final leave = r.kind == 'leave';

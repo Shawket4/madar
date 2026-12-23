@@ -35,7 +35,7 @@ import '../shared/staff_query.dart';
 import '../shared/team_format.dart';
 import '../shared/week.dart';
 import 'schedule_data.dart';
-import 'schedule_grid.dart';
+import 'week_grid.dart';
 import 'schedule_providers.dart';
 
 /// Opens the day editor on [person]'s [date] of the week [key] reads.

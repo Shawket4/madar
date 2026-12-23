@@ -1,8 +1,7 @@
-/// `/staff/team`: the port of the web's `dawam/team-page.tsx` `TeamPage`
-/// (TEAM-TEM rows). Who is in, late, absent or on leave right now at my
-/// branches, the flags the location pings raised with what a manager can do
-/// about each, and punching for someone whose phone died. Where `/` sends a
-/// Dawam-only org.
+/// Attendance > Now (the web's `dawam/now-board.tsx`, TEAM-TEM rows): who is
+/// in, late, absent or on leave right now at my branches, the flags the
+/// location pings raised with what a manager can do about each, and punching
+/// for someone whose phone died.
 library;
 
 import 'dart:async';
@@ -14,23 +13,19 @@ import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../employees/add_employee_dialog.dart';
 import '../employees/employees_providers.dart';
-import '../employees/import_people_dialog.dart';
-import '../payroll/money_dialogs.dart';
-import '../payroll/payroll_data.dart';
 import '../shared/attendance_errors.dart';
-import '../shared/page_gate.dart';
+import '../shared/decide_in_requests.dart';
+import '../shared/kit_shim.dart';
+import '../shared/page_query.dart';
 import '../shared/refresh_button.dart';
 import '../shared/refresh_toast.dart';
 import '../shared/rules_banner.dart';
-import '../shared/setup_data.dart';
-import '../shared/staff_query.dart';
 import '../shared/team_format.dart';
 import '../shared/team_util.dart';
-import 'team_board_data.dart';
-import 'team_board_dialogs.dart';
-import 'team_board_providers.dart';
+import 'now_data.dart';
+import 'now_dialogs.dart';
+import 'now_providers.dart';
 
 abstract final class TeamBoardMetrics {
   /// The flags' loading block (`h-24`).
@@ -43,41 +38,30 @@ abstract final class TeamBoardMetrics {
   static const Duration poll = Duration(seconds: 60);
 }
 
-class TeamBoardPage extends ConsumerWidget {
-  const TeamBoardPage({super.key});
+class NowTab extends ConsumerStatefulWidget {
+  const NowTab({required this.tabs, super.key});
+
+  final DashTabs tabs;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => TeamPageGate(
-    allowed: (a) => a.can(Cap.hrAttendanceRead),
-    titleKey: 'dawam.team',
-    whoKey: 'dawam.teamNoAccess',
-    child: const TeamBoard(),
+  ConsumerState<NowTab> createState() => _NowTabState();
+}
+
+class _NowTabState extends ConsumerState<NowTab> with StaffRefetchOnFocus {
+  late final Timer _poll = Timer.periodic(
+    TeamBoardMetrics.poll,
+    (_) => _onPoll(),
   );
-}
-
-class TeamBoard extends ConsumerStatefulWidget {
-  const TeamBoard({super.key});
-
-  @override
-  ConsumerState<TeamBoard> createState() => _TeamBoardState();
-}
-
-class _TeamBoardState extends ConsumerState<TeamBoard> {
-  late final AppLifecycleListener _lifecycle;
-  late final Timer _poll;
-  DateTime? _loadedAt;
 
   @override
   void initState() {
     super.initState();
-    _lifecycle = AppLifecycleListener(onResume: _onResume);
-    _poll = Timer.periodic(TeamBoardMetrics.poll, (_) => _onPoll());
+    _poll;
   }
 
   @override
   void dispose() {
     _poll.cancel();
-    _lifecycle.dispose();
     super.dispose();
   }
 
@@ -93,14 +77,9 @@ class _TeamBoardState extends ConsumerState<TeamBoard> {
     ref.invalidate(teamPresenceProvider(_branch));
   }
 
-  /// Refetch on focus (`dawamQuery`): back after the reads went stale (30 s)
-  /// asks the presence, the flags and the banner's checklist again.
-  void _onResume() {
-    final at = _loadedAt;
-    if (at == null || !mounted || !_canRead) return;
-    final now = ref.read(clockProvider)();
-    if (now.difference(at) < kQueryStaleTime) return;
-    _loadedAt = now;
+  @override
+  void refetchStale() {
+    if (!_canRead) return;
     ref
       ..invalidate(teamPresenceProvider(_branch))
       ..invalidate(teamFlagsProvider(_branch))
@@ -117,14 +96,6 @@ class _TeamBoardState extends ConsumerState<TeamBoard> {
     final canRead = authz.can(Cap.hrAttendanceRead);
     final canPunch = authz.can(Cap.hrAttendancePunchOthers);
     final canResolve = authz.can(Cap.hrAttendanceEdit);
-    final canCreate = authz.can(Cap.hrStaffCreate);
-    // Money a branch manager handles from here, without the Payroll page.
-    final canPayLine = authz.canAny(const [
-      Cap.hrAdjustmentsCreate,
-      Cap.hrDeductionsCreate,
-    ]);
-    final canExpense = authz.can(Cap.hrExpenseAdvancesLog);
-
     // Until the person's rights are known nothing is asked (`enabled`).
     final presenceQ = canRead
         ? ref.watch(teamPresenceProvider(branch))
@@ -136,9 +107,7 @@ class _TeamBoardState extends ConsumerState<TeamBoard> {
       listenStaffRefreshFailure(ref, context, teamPresenceProvider(branch));
       listenStaffRefreshFailure(ref, context, teamFlagsProvider(branch));
     }
-    if (presenceQ.hasValue || flagsQ.hasValue) {
-      _loadedAt ??= ref.read(clockProvider)();
-    }
+    loadedBy(presenceQ);
     final p = presenceQ.value;
     final today = p?.businessDate;
     // Today's records say whose shift a colleague is covering.
@@ -153,65 +122,21 @@ class _TeamBoardState extends ConsumerState<TeamBoard> {
         if (f.resolution == null) f,
     ];
 
-    final actions = <Widget>[
-      // The banner's checklist is under `/staff` too: it spins the button.
-      DawamRefreshButton(
-        busy: anyFetching([
-          presenceQ,
-          flagsQ,
-          ?todayQ,
-          ref.watch(setupActiveEmployeesProvider),
-          ref.watch(setupWorkShiftsProvider),
-          ref.watch(setupAttendanceSettingsProvider),
-        ]),
+    return DashListPage(
+      title: t('staff.attendance'),
+      description: t('staff.nowSubtitle'),
+      tabs: widget.tabs,
+      more: [staffRefreshAct(ref, t)],
+      figures: _Figures(
+        presence: presenceQ,
+        flags: flagsQ,
+        openFlags: flags.length,
       ),
-      if (canPayLine)
-        DashButton(
-          label: t('dawam.addPayLineHere'),
-          icon: 'receipt-text',
-          variant: DashButtonVariant.outline,
-          onIntent: () => ref
-            ..warm(payrollCurrentProvider)
-            ..warm(setupActiveEmployeesProvider),
-          onPressed: () => showAdjustmentDialog(context),
-        ),
-      if (canExpense)
-        DashButton(
-          label: t('dawam.logExpense'),
-          icon: 'wallet',
-          variant: DashButtonVariant.outline,
-          onIntent: () => ref.warm(setupActiveEmployeesProvider),
-          onPressed: () => showExpenseAdvanceDialog(context),
-        ),
-      if (canCreate)
-        DashButton(
-          label: t('dawam.importTitle'),
-          icon: 'file-spreadsheet',
-          variant: DashButtonVariant.outline,
-          onPressed: () => showImportPeopleDialog(context),
-        ),
-      if (canCreate)
-        DashButton(
-          label: t('dawam.addEmployee'),
-          icon: 'user-round-plus',
-          onIntent: () => ref.warm(staffLinkableUsersProvider),
-          onPressed: () => showAddEmployeeDialog(context),
-        ),
-    ];
-    return DashPageScaffold(
-      title: t('dawam.team'),
-      subtitle: t('dawam.teamSubtitle'),
-      actions: actions,
-      body: Column(
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: Space.lg,
         children: [
           const RulesFirstBanner(),
-          _StatCards(
-            presence: presenceQ,
-            flags: flagsQ,
-            openFlags: flags.length,
-          ),
           _Section(
             title: t('dawam.flags'),
             children: [
@@ -219,6 +144,7 @@ class _TeamBoardState extends ConsumerState<TeamBoard> {
                 read: flagsQ,
                 flags: flags,
                 canResolve: canResolve,
+                canConfirmCover: authz.can(Cap.hrShiftCoverConfirm),
                 onRetry: () => ref.invalidate(teamFlagsProvider(branch)),
               ),
             ],
@@ -226,7 +152,7 @@ class _TeamBoardState extends ConsumerState<TeamBoard> {
           _Section(
             title: today == null
                 ? t('dawam.rightNow')
-                : '${t('dawam.rightNow')} · ${ltr(today)}',
+                : '${t('dawam.rightNow')} · ${ref.watch(formatProvider).fmtDate(today)}',
             children: [
               if (canPunch && monthClosed)
                 Text(
@@ -262,15 +188,7 @@ class _Section extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     spacing: Space.md,
     children: [
-      Semantics(
-        header: true,
-        child: Text(
-          title,
-          style: DashType.bodyStrong.copyWith(
-            color: context.madarColors.textSecondary,
-          ),
-        ),
-      ),
+      DashSectionHeader(title: title),
       ...children,
     ],
   );
@@ -278,8 +196,8 @@ class _Section extends StatelessWidget {
 
 /// TEAM-TEM-008: In / Late / Absent / Open flags, 2×2 on a phone and 4 in a
 /// row from `lg`. A failed load has no counts: a dash, never a reassuring 0.
-class _StatCards extends ConsumerWidget {
-  const _StatCards({
+class _Figures extends ConsumerWidget {
+  const _Figures({
     required this.presence,
     required this.flags,
     required this.openFlags,
@@ -293,55 +211,53 @@ class _StatCards extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(tProvider);
     final p = presence.value;
-    final cols = MediaQuery.sizeOf(context).width >= DashBreakpoints.lg ? 4 : 2;
-    final noFlags = flags.failedFirst;
-    final cards = [
-      (
-        t('dawam.stateIn'),
-        p?.present,
-        'users-round',
-        DashTone.success,
-        presence,
-      ),
-      (t('dawam.stateLate'), p?.late_, 'clock-3', DashTone.warning, presence),
-      (
-        t('dawam.stateAbsent'),
-        p?.absent,
-        'circle-alert',
-        DashTone.danger,
-        presence,
-      ),
-      (
-        t('dawam.openFlags'),
-        noFlags ? null : openFlags,
-        'shield-alert',
-        DashTone.neutral,
-        flags,
-      ),
-    ];
-    return LayoutBuilder(
-      builder: (context, box) {
-        final w = (box.maxWidth - Space.md * (cols - 1)) / cols;
-        return Wrap(
-          spacing: Space.md,
-          runSpacing: Space.md,
-          children: [
-            for (final (label, n, icon, tone, read) in cards)
-              SizedBox(
-                width: w,
-                child: DashStatCard(
-                  label: label,
-                  icon: icon,
-                  tone: tone,
-                  format: DashStatFormat.number,
-                  loading: read.awaitingFirst,
-                  value: n,
-                  valueText: n == null ? '—' : null,
-                ),
-              ),
-          ],
-        );
-      },
+    DashLedgerItem item(
+      String key,
+      int? n,
+      String icon,
+      DashTone tone,
+      AsyncValue<Object?> read,
+    ) => DashLedgerItem(
+      key: key,
+      label: t(key),
+      icon: icon,
+      tone: tone,
+      format: DashStatFormat.number,
+      loading: read.awaitingFirst,
+      value: n,
+      valueText: n == null ? '—' : null,
+    );
+    return DashLedgerStrip(
+      items: [
+        item(
+          'dawam.stateIn',
+          p?.present,
+          'users-round',
+          DashTone.success,
+          presence,
+        ),
+        item(
+          'dawam.stateLate',
+          p?.late_,
+          'clock-3',
+          DashTone.warning,
+          presence,
+        ),
+        item(
+          'dawam.stateAbsent',
+          p?.absent,
+          'circle-alert',
+          DashTone.danger,
+          presence,
+        ),
+        item(
+          'dawam.openFlags',
+          flags.failedFirst ? null : openFlags,
+          'shield-alert',
+          DashTone.neutral,
+          flags,
+        ),
+      ],
     );
   }
 }
@@ -352,12 +268,14 @@ class _FlagsList extends ConsumerWidget {
     required this.read,
     required this.flags,
     required this.canResolve,
+    required this.canConfirmCover,
     required this.onRetry,
   });
 
   final AsyncValue<List<AttendanceFlag>> read;
   final List<AttendanceFlag> flags;
   final bool canResolve;
+  final bool canConfirmCover;
   final VoidCallback onRetry;
 
   @override
@@ -392,23 +310,45 @@ class _FlagsList extends ConsumerWidget {
     return DashListCard(
       children: [
         for (final flag in flags)
-          DashListRow(
-            key: ValueKey(flag.id),
-            icon: flagMeta(flag.kind).icon,
-            variant: DashListRowVariant.nav,
-            title: '${flag.employeeName} · ${t(flagMeta(flag.kind).key)}',
-            meta: [
-              f.fmtDateTime(flag.detectedAt),
-              if (flag.minutesAway != 0)
-                t('dawam.minutesAway', args: {'m': flag.minutesAway}),
-            ].join(' · '),
-            onTap: canResolve ? () => showFlagDialog(context, flag) : null,
-            // The dialog reads everyone to tell the person's own flags.
-            onIntent: canResolve && hasUser
-                ? () => ref.warm(employeesListProvider(teamEveryone))
-                : null,
-          ),
+          _row(context, ref, flag, t, f, hasUser: hasUser),
       ],
+    );
+  }
+
+  Widget _row(
+    BuildContext context,
+    WidgetRef ref,
+    AttendanceFlag flag,
+    Translator t,
+    DashFormat f, {
+    required bool hasUser,
+  }) {
+    // One place decides a cover: Requests, with everything else that waits.
+    final cover = flag.kind == 'cover';
+    final opens = canResolve && !cover;
+    return DashListRow(
+      key: ValueKey(flag.id),
+      icon: flagMeta(flag.kind).icon,
+      variant: opens ? DashListRowVariant.nav : DashListRowVariant.item,
+      title: '${flag.employeeName} · ${t(flagMeta(flag.kind).key)}',
+      meta: [
+        f.fmtDateTime(flag.detectedAt),
+        if (flag.minutesAway != 0)
+          t('dawam.minutesAway', args: {'m': flag.minutesAway}),
+      ].join(' · '),
+      trailing: !cover
+          ? null
+          : canConfirmCover
+          ? const DecideInRequests(section: 'shifts')
+          : DashStatusPill(
+              label: t('staff.req_pending'),
+              tone: DashTone.warning,
+            ),
+      onTap: opens ? () => showFlagDialog(context, flag) : null,
+      // The dialog reads everyone to tell the person's own flags.
+      onIntent: opens && hasUser
+          ? () => ref.warm(employeesListProvider(teamEveryone))
+          : null,
     );
   }
 }
@@ -477,8 +417,8 @@ class _PresenceList extends ConsumerWidget {
                 runSpacing: Space.xs,
                 children: [
                   DashStatusPill(
-                    label: t.exists('dawam.state_${r.state}')
-                        ? t('dawam.state_${r.state}')
+                    label: t.exists('dawam.state_${shownState(r)}')
+                        ? t('dawam.state_${shownState(r)}')
                         : r.state,
                     tone: presenceTone[r.state] ?? DashTone.neutral,
                   ),

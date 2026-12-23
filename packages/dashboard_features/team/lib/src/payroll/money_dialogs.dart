@@ -1208,7 +1208,7 @@ class _ReviewAdvanceDialogState extends ConsumerState<ReviewAdvanceDialog>
   @override
   Widget build(BuildContext context) {
     final t = ref.watch(tProvider);
-    for (final x in ref.watch(payrollAdvancesProvider).value ?? const []) {
+    for (final x in ref.watch(payrollAdvancesProvider(ref.watch(currentScopeProvider).branchId)).value ?? const []) {
       if (x.id == widget.advance.id) _a = x;
     }
     if (!edited) {

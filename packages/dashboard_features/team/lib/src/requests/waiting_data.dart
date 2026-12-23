@@ -13,6 +13,21 @@ import '../shared/team_format.dart';
 /// The section filter (`Section`).
 enum ApprovalSection { all, requests, money, shifts }
 
+/// Which of the lists this person decides.
+typedef WaitingCan = ({
+  bool requests,
+  bool advances,
+  bool roster,
+  bool covers,
+  bool overtime,
+  bool payLines,
+});
+
+extension WaitingCanAny on WaitingCan {
+  bool get any =>
+      requests || advances || roster || covers || overtime || payLines;
+}
+
 /// Which list an item came from: what Approve and Reject call.
 enum PendingType { request, advance, payLine, swap, claim, cover, overtime }
 

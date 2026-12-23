@@ -1,6 +1,6 @@
 // The Attendance page's browser-side rules (`attendance_data.dart`).
 import 'package:dashboard_api/dashboard_api.dart';
-import 'package:dashboard_team/src/attendance/attendance_data.dart';
+import 'package:dashboard_team/src/attendance/records_data.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'attendance_support.dart';

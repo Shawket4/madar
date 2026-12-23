@@ -10,7 +10,7 @@ import 'package:dashboard_core/shell.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_team/src/area_seed.dart';
-import 'package:dashboard_team/src/attendance/attendance_dialogs.dart';
+import 'package:dashboard_team/src/attendance/records_dialogs.dart';
 import 'package:dashboard_team/src/attendance/attendance_providers.dart';
 import 'package:dashboard_team/src/shared/team_format.dart';
 import 'package:flutter/material.dart' show Tooltip;

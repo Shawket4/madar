@@ -1,19 +1,22 @@
-/// `dawam.payroll` page: the port of the web's `dawam/payroll-page.tsx`
-/// `PayrollPage` (TEAM-PAY rows): the month that opened itself, its live
-/// preview, approve / reopen / mark paid, the pay lists and the CSV, the
-/// older months still to settle, and the four tabs. Every figure is the
-/// server's; `payroll_data.dart` lays the reads out.
+/// `/staff/payroll` (the web's `dawam/payroll-page.tsx`, TEAM-PAY rows): one
+/// run for the whole business, from the live preview to paid; the pay lists
+/// and the CSV; the older months still to settle; and the lists behind it
+/// (pay lines, salary and expense advances) at the top bar's branch. Each
+/// tab shows by its own right. What waits is decided in Requests. Every
+/// figure is the server's; `payroll_data.dart` lays the reads out.
 library;
 
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/shell.dart' show publicBrandProvider;
-import 'package:dashboard_kit/dashboard_kit.dart';
+import 'package:dashboard_kit/dashboard_kit.dart' hide DashTab;
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../shared/kit_shim.dart';
 import '../shared/page_gate.dart';
+import '../shared/page_query.dart';
 import '../shared/refresh_button.dart';
 import '../shared/refresh_toast.dart';
 import '../shared/rules_banner.dart';
@@ -26,18 +29,32 @@ import 'payroll_exports.dart';
 import 'payroll_logic.dart';
 import 'payroll_steps.dart';
 import 'payroll_tabs.dart';
-import 'payslip_sheet.dart';
+import 'payslip_dialog.dart';
+
+/// The state the page keeps in the address: the tab, and an older month
+/// opened from its banner or History (absent = this one).
+const payrollQuery = ['tab', 'month'];
 
 class PayrollPage extends ConsumerWidget {
   const PayrollPage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => TeamPageGate(
-    allowed: (a) => a.canAny(const [Cap.hrPayrollRead, Cap.hrPayrollRun]),
-    titleKey: 'dawam.payroll',
-    whoKey: 'dawam.payrollNoAccess',
-    child: const _PayrollBody(),
-  );
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tabs = payrollTabsOf(ref.watch(authzProvider));
+    final tab = payrollTabOf(context.pageQuery['tab'], tabs);
+    return TeamPageGate(
+      allowed: (a) => payrollTabsOf(a).isNotEmpty,
+      titleKey: 'dawam.payroll',
+      whoKey: 'dawam.payrollNoAccess',
+      child: DashPageScope(
+        branch: isPayList(tab),
+        dates: false,
+        child: tab == null
+            ? const SizedBox.shrink()
+            : _PayrollBody(tab: tab, tabs: tabs),
+      ),
+    );
+  }
 }
 
 /// Fixed web heights (`Skeleton h-40` under a tab).
@@ -46,39 +63,27 @@ class PayrollMetrics {
 }
 
 class _PayrollBody extends ConsumerStatefulWidget {
-  const _PayrollBody();
+  const _PayrollBody({required this.tab, required this.tabs});
+
+  final PayrollTab tab;
+  final List<PayrollTab> tabs;
 
   @override
   ConsumerState<_PayrollBody> createState() => _PayrollBodyState();
 }
 
-class _PayrollBodyState extends ConsumerState<_PayrollBody> {
-  late final AppLifecycleListener _lifecycle;
-  DateTime? _loadedAt;
+class _PayrollBodyState extends ConsumerState<_PayrollBody>
+    with StaffRefetchOnFocus {
   bool _exporting = false;
 
-  @override
-  void initState() {
-    super.initState();
-    _lifecycle = AppLifecycleListener(onResume: _onResume);
-  }
+  String? get _month => context.pageQuery['month'];
+
+  /// Opens an older month (null = back to this one) on the Payslips tab.
+  void _openMonth(String? id) =>
+      context.setPageQuery({'month': id, 'tab': PayrollTab.payslips.name});
 
   @override
-  void dispose() {
-    _lifecycle.dispose();
-    super.dispose();
-  }
-
-  /// Refetch on focus (`dawamQuery`, TEAM-ALL-009): back after the reads
-  /// went stale (30 s) asks again; sooner does nothing.
-  void _onResume() {
-    final at = _loadedAt;
-    if (at == null || !mounted) return;
-    final now = ref.read(clockProvider)();
-    if (now.difference(at) < kQueryStaleTime) return;
-    _loadedAt = now;
-    ref.read(staffRevisionsProvider.notifier).refetch();
-  }
+  void refetchStale() => ref.read(staffRevisionsProvider.notifier).refetch();
 
   String _err(Object? e) =>
       dawamErrorMessage(e, ref.read(tProvider), ref.read(formatProvider));
@@ -139,9 +144,9 @@ class _PayrollBodyState extends ConsumerState<_PayrollBody> {
     }
   }
 
-  void _openSlip(SlipRow r) => showDashSidePanel<void>(
+  void _openSlip(SlipRow r) => showDashDialog<void>(
     context,
-    builder: (_) => PayslipSheet(employeeId: r.employeeId),
+    builder: (_) => PayslipDialog(employeeId: r.employeeId, month: _month),
   );
 
   void _markPaid(PayrollShown s, SlipRow r) {
@@ -160,164 +165,195 @@ class _PayrollBodyState extends ConsumerState<_PayrollBody> {
     );
   }
 
+  /// "Bonuses & deductions", …: the tabs this person may open.
+  DashTabs _tabs(Translator t, String? branchId) => DashTabs(
+    value: widget.tab.name,
+    onChange: (v) => context.setPageQuery({'tab': v}),
+    items: [
+      for (final x in widget.tabs)
+        DashTab(
+          value: x.name,
+          label: t(switch (x) {
+            PayrollTab.payslips => 'dawam.payslips',
+            PayrollTab.lines => 'dawam.payLines',
+            PayrollTab.advances => 'dawam.salaryAdvances',
+            PayrollTab.expenses => 'dawam.expenseAdvances',
+            PayrollTab.history => 'dawam.history',
+          }),
+        ),
+    ],
+  );
+
   @override
   Widget build(BuildContext context) {
     final t = ref.watch(tProvider);
-    final f = ref.watch(formatProvider);
+    final branchId = ref.watch(currentScopeProvider.select((x) => x.branchId));
+    final tabs = _tabs(t, branchId);
     final authz = ref.watch(authzProvider);
-    final canRun = authz.can(Cap.hrPayrollRun);
-    final s = ref.watch(payrollShownProvider);
-    final view = ref.watch(payrollViewProvider);
-    final views = ref.read(payrollViewProvider.notifier);
+    Widget add(String key, VoidCallback onPressed) =>
+        DashButton(label: t(key), icon: 'plus', onPressed: onPressed);
+    final (Widget? primary, Widget list) = switch (widget.tab) {
+      PayrollTab.payslips => (null, const SizedBox.shrink()),
+      PayrollTab.lines => (
+        authz.canAny(const [Cap.hrAdjustmentsCreate, Cap.hrDeductionsCreate])
+            ? add('dawam.addPayLine', () => showAdjustmentDialog(context))
+            : null,
+        PayLinesTab(branchId: branchId),
+      ),
+      PayrollTab.advances => (
+        authz.can(Cap.hrAdvancesDecide)
+            ? add('dawam.recordAdvance', () => showRecordAdvanceDialog(context))
+            : null,
+        AdvancesTab(branchId: branchId),
+      ),
+      PayrollTab.expenses => (
+        authz.can(Cap.hrExpenseAdvancesLog)
+            ? add('dawam.logExpense', () => showExpenseAdvanceDialog(context))
+            : null,
+        ExpensesTab(branchId: branchId),
+      ),
+      PayrollTab.history => (null, HistoryTab(onOpenMonth: _openMonth)),
+    };
+    if (widget.tab == PayrollTab.payslips) {
+      return _payslips(context, t, tabs, canRun: authz.can(Cap.hrPayrollRun));
+    }
+    return DashListPage(
+      title: t('dawam.payroll'),
+      description: t(
+        widget.tab == PayrollTab.expenses
+            ? 'dawam.expenseNever'
+            : 'dawam.payrollSubtitle',
+      ),
+      tabs: tabs,
+      primary: primary,
+      more: [staffRefreshAct(ref, t)],
+      child: list,
+    );
+  }
+
+  /// The run: this month's, or the older one opened.
+  Widget _payslips(
+    BuildContext context,
+    Translator t,
+    DashTabs tabs, {
+    required bool canRun,
+  }) {
+    final f = ref.watch(formatProvider);
+    final month = _month;
+    final s = ref.watch(payrollShownProvider(month));
+    // A remembered month that is no longer offered: the current one.
+    if (month != null && s.current != null && s.older == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted) context.setPageQuery({'month': null});
+      });
+    }
     final period = s.period;
     final phase = s.phase;
-    ref.listen(payrollCurrentProvider, (_, next) {
-      if (next.hasValue && !next.isLoading) {
-        _loadedAt = ref.read(clockProvider)();
-      }
-    });
-    if (s.currentRead.hasValue) _loadedAt ??= ref.read(clockProvider)();
+    loadedBy(s.currentRead);
     final olderRead = s.older == null
         ? null
         : payrollOlderSlipsProvider(olderKey(s.older!));
-    final peopleRead = ref.watch(payrollPeopleProvider);
-    final branchId = ref.watch(scopeProvider.select((x) => x.branchId));
     // TEAM-ALL-022: a failed background refresh toasts (never a retry).
     listenStaffRefreshFailure(ref, context, payrollCurrentProvider);
     if (olderRead != null) listenStaffRefreshFailure(ref, context, olderRead);
     listenStaffRefreshFailure(ref, context, payrollPeopleProvider);
-    // TEAM-ALL-008: the spinner covers every read on screen (the web's
-    // `useIsFetching` over the dawam keys): the active tab's list and an
-    // open History sheet's payslips too.
-    final historyId = view.historyId;
-    final tabRead = switch (view.tab) {
-      PayrollTab.lines => ref.watch(payrollAdjustmentsProvider),
-      PayrollTab.advances => ref.watch(payrollAdvancesProvider),
-      PayrollTab.expenses => ref.watch(payrollExpensesProvider(branchId)),
-      PayrollTab.history when historyId != null => ref.watch(
-        payrollOlderSlipsProvider((id: historyId, draft: false)),
-      ),
-      _ => null,
-    };
 
-    final actions = <Widget>[
-      DawamRefreshButton(
-        busy: anyFetching([s.currentRead, s.shownRead, peopleRead, ?tabRead]),
-      ),
-      if (period != null)
-        DashStatusPill(tone: phaseTone(phase), label: t(phaseKey(phase))),
-      if (canRun && phase == PayPhase.open && period != null)
-        DashButton(
-          label: t('dawam.approve'),
-          icon: 'badge-check',
-          tooltip: s.missingCount > 0 ? t('dawamOps.approveBlocked') : null,
-          onPressed: s.missingCount > 0 ? null : () => _approve(s),
-        ),
-      if (canRun && phase == PayPhase.approved && s.paidByHand == 0)
-        DashButton(
-          label: t('dawam.reopen'),
-          icon: 'rotate-ccw',
-          variant: DashButtonVariant.outline,
-          onPressed: period == null
-              ? null
-              : () => showReopenDialog(context, periodId: period.id),
-        ),
-      if (phase != PayPhase.open) ...[
-        DashExportButton(
-          label: t('dawam.payLists'),
-          loading: _exporting,
-          // A PDF or CSV is one list (`payListsConfig`'s order).
-          sheets: [
-            DashExportSheet(t('dawam.pay_bank')),
-            DashExportSheet(t('dawam.pay_wallet')),
-            DashExportSheet(t('dawam.pay_cash')),
-          ],
-          onExport: (pick) => _exportLists(s, pick),
-        ),
-        DashButton(
-          label: t('dawam.csv'),
-          variant: DashButtonVariant.ghost,
-          onPressed: period == null
-              ? null
-              : () => savePayrollCsv(context, ref, period),
-        ),
+    final settled = phase != PayPhase.open;
+    return DashListPage(
+      title: t('dawam.payroll'),
+      description: period == null
+          ? t('dawam.payrollSubtitle')
+          : '${t('dawam.periodLine', args: {'from': f.fmtDate(period.startDate), 'to': f.fmtDate(period.endDate)})}'
+                ' · ${t(phaseKey(phase))}',
+      tabs: tabs,
+      // One main button: the run's own is approving it.
+      primary: canRun && !settled && period != null
+          ? DashButton(
+              label: t('dawam.approve'),
+              icon: 'badge-check',
+              tooltip: s.missingCount > 0 ? t('dawamOps.approveBlocked') : null,
+              onPressed: s.missingCount > 0 ? null : () => _approve(s),
+            )
+          : null,
+      exportButton: settled
+          ? DashExportButton(
+              label: t('dawam.payLists'),
+              loading: _exporting,
+              // A PDF or CSV is one list (`payListsConfig`'s order).
+              sheets: [
+                DashExportSheet(t('dawam.pay_bank')),
+                DashExportSheet(t('dawam.pay_wallet')),
+                DashExportSheet(t('dawam.pay_cash')),
+              ],
+              onExport: (pick) => _exportLists(s, pick),
+            )
+          : null,
+      more: [
+        staffRefreshAct(ref, t),
+        if (settled && period != null) ...[
+          DashAct(
+            label: t('dawam.csvMonth'),
+            icon: 'file-down',
+            run: () => savePayrollCsv(context, ref, period),
+          ),
+          if (canRun && phase == PayPhase.approved && s.paidByHand == 0)
+            DashAct(
+              label: t('dawam.reopen'),
+              icon: 'rotate-ccw',
+              run: () => showReopenDialog(context, periodId: period.id),
+            ),
+        ],
       ],
-    ];
-
-    final body = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: Space.lg,
-      children: [
-        const RulesFirstBanner(),
-        if (s.older != null)
-          _Notice(
-            tone: DashTone.neutral,
-            title: t(
-              'dawam.viewingOlder',
-              args: {
-                'month': monthLabel(f, s.older!.startDate, s.older!.endDate),
-              },
+      figures: _Figures(s: s),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: Space.lg,
+        children: [
+          const RulesFirstBanner(),
+          if (s.older != null)
+            _Notice(
+              tone: DashTone.neutral,
+              title: t(
+                'dawam.viewingOlder',
+                args: {
+                  'month': monthLabel(f, s.older!.startDate, s.older!.endDate),
+                },
+              ),
+              action: DashButton(
+                label: t('dawam.backToCurrent'),
+                variant: DashButtonVariant.outline,
+                size: DashButtonSize.compact,
+                onPressed: () => _openMonth(null),
+              ),
             ),
-            action: DashButton(
-              label: t('dawam.backToCurrent'),
-              variant: DashButtonVariant.outline,
-              size: DashButtonSize.compact,
-              onPressed: () => views.openMonth(null),
+          for (final u in s.unsettled)
+            if (u.periodId != s.older?.id) _unsettledBanner(t, f, u),
+          if (period != null)
+            PayrollSteps(
+              phase: phase,
+              blockers: settled ? 0 : s.missingCount,
+              paid: s.totals.paid,
+              people: s.totals.people,
             ),
-          ),
-        for (final u in s.unsettled)
-          if (u.periodId != s.older?.id) _unsettledBanner(t, f, u, views),
-        if (period != null)
-          PayrollSteps(
-            phase: phase,
-            blockers: phase == PayPhase.open ? s.missingCount : 0,
-            paid: s.totals.paid,
-            people: s.totals.people,
-          ),
-        if (phase == PayPhase.open && s.missingCount > 0)
-          _Notice(
-            key: const ValueKey('payroll-salary-missing'),
-            tone: DashTone.warning,
-            title: t('dawam.salaryMissingTitle', count: s.missingCount),
-            body: [
-              if (s.missing.isNotEmpty)
-                '${s.missing.map((r) => r.name).join(t('common.listSeparator'))}.',
-              t('dawam.salaryMissingHint'),
-            ].join(' '),
-            action: DashButton(
-              label: t('dawamOps.setSalaries'),
-              variant: DashButtonVariant.outline,
-              size: DashButtonSize.compact,
-              to: '/staff/employees',
-              onPressed: () => context.go('/staff/employees'),
+          if (!settled && s.missingCount > 0)
+            _Notice(
+              key: const ValueKey('payroll-salary-missing'),
+              tone: DashTone.warning,
+              title: t('dawam.salaryMissingTitle', count: s.missingCount),
+              body: [
+                if (s.missing.isNotEmpty)
+                  '${s.missing.map((r) => r.name).join(t('common.listSeparator'))}.',
+                t('dawam.salaryMissingHint'),
+              ].join(' '),
+              action: DashButton(
+                label: t('dawamOps.setSalariesPeople'),
+                variant: DashButtonVariant.outline,
+                size: DashButtonSize.compact,
+                to: '/people',
+                onPressed: () => context.go('/people'),
+              ),
             ),
-          ),
-        _StatCards(s: s),
-        DashPageTabs<PayrollTab>(
-          value: view.tab,
-          onChanged: views.setTab,
-          onIntent: (tab) => switch (tab) {
-            PayrollTab.lines => ref.warm(payrollAdjustmentsProvider),
-            PayrollTab.advances => ref.warm(payrollAdvancesProvider),
-            PayrollTab.expenses => ref.warm(payrollExpensesProvider(branchId)),
-            _ => null,
-          },
-          tabs: [
-            DashTab(value: PayrollTab.payslips, label: t('dawam.payslips')),
-            DashTab(value: PayrollTab.lines, label: t('dawam.payLines')),
-            DashTab(
-              value: PayrollTab.advances,
-              label: t('dawam.salaryAdvances'),
-            ),
-            DashTab(
-              value: PayrollTab.expenses,
-              label: t('dawam.expenseAdvances'),
-            ),
-            DashTab(value: PayrollTab.history, label: t('dawam.history')),
-          ],
-        ),
-        switch (view.tab) {
-          PayrollTab.payslips => _PayslipsTable(
+          _PayslipsTable(
             s: s,
             canRun: canRun,
             onOpen: _openSlip,
@@ -326,27 +362,8 @@ class _PayrollBodyState extends ConsumerState<_PayrollBody> {
                 ? ref.invalidate(payrollCurrentProvider)
                 : ref.invalidate(olderRead),
           ),
-          PayrollTab.lines => const PayLinesTab(),
-          PayrollTab.advances => const AdvancesTab(),
-          PayrollTab.expenses => const ExpensesTab(),
-          PayrollTab.history => const HistoryTab(),
-        },
-      ],
-    );
-
-    return DashPageScaffold(
-      title: t('dawam.payroll'),
-      subtitle: period != null
-          ? t(
-              'dawam.periodLine',
-              args: {
-                'from': f.fmtDate(period.startDate),
-                'to': f.fmtDate(period.endDate),
-              },
-            )
-          : t('dawam.payrollSubtitle'),
-      actions: actions,
-      body: body,
+        ],
+      ),
     );
   }
 
@@ -355,7 +372,6 @@ class _PayrollBodyState extends ConsumerState<_PayrollBody> {
     Translator t,
     DashFormat f,
     Unsettled u,
-    PayrollViewNotifier views,
   ) {
     final month = monthLabel(f, u.startsOn, u.endsOn);
     final what = u.status == 'draft'
@@ -377,7 +393,7 @@ class _PayrollBodyState extends ConsumerState<_PayrollBody> {
         variant: DashButtonVariant.outline,
         size: DashButtonSize.compact,
         onIntent: () => ref.warm(payrollOlderSlipsProvider(key)),
-        onPressed: () => views.openMonth(u.periodId),
+        onPressed: () => _openMonth(u.periodId),
       ),
     );
   }
@@ -446,65 +462,50 @@ class _Notice extends StatelessWidget {
 }
 
 /// TEAM-PAY-012: Net pay · People · Deductions · Advances collected.
-class _StatCards extends ConsumerWidget {
-  const _StatCards({required this.s});
+class _Figures extends ConsumerWidget {
+  const _Figures({required this.s});
 
   final PayrollShown s;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(tProvider);
-    final cols = MediaQuery.sizeOf(context).width >= DashBreakpoints.lg ? 4 : 2;
-    final loading = s.loading;
-    final cards = [
-      DashStatCard(
-        label: t('dawam.totalNet'),
-        value: s.totals.net,
-        format: DashStatFormat.money,
-        icon: 'circle-dollar-sign',
-        loading: loading,
-        reserveFooter: true,
-      ),
-      DashStatCard(
-        label: t('dawam.people'),
-        value: s.totals.people,
-        format: DashStatFormat.number,
-        icon: 'users-round',
-        loading: loading,
-        reserveFooter: true,
-        hint: s.phase == PayPhase.open
-            ? null
-            : t(
-                'dawam.paidCount',
-                args: {'paid': s.totals.paid, 'people': s.totals.people},
-              ),
-      ),
-      DashStatCard(
-        label: t('dawam.deductions'),
-        value: s.totals.deductions,
-        format: DashStatFormat.money,
-        icon: 'receipt-text',
-        loading: loading,
-        reserveFooter: true,
-      ),
-      DashStatCard(
-        label: t('dawam.advancesCollected'),
-        value: s.totals.advances,
-        format: DashStatFormat.money,
-        icon: 'hand-coins',
-        loading: loading,
-        reserveFooter: true,
-      ),
-    ];
-    return LayoutBuilder(
-      builder: (context, box) {
-        final w = (box.maxWidth - Space.md * (cols - 1)) / cols;
-        return Wrap(
-          spacing: Space.md,
-          runSpacing: Space.md,
-          children: [for (final c in cards) SizedBox(width: w, child: c)],
-        );
-      },
+    // A failed load has no totals: a dash, never EGP 0.
+    final failed = s.shownRead.failedFirst;
+    DashLedgerItem item(
+      String key,
+      int n,
+      String icon, {
+      DashStatFormat format = DashStatFormat.money,
+      String? hint,
+    }) => DashLedgerItem(
+      key: key,
+      label: t(key),
+      value: failed ? null : n,
+      valueText: failed ? '—' : null,
+      format: format,
+      icon: icon,
+      loading: s.loading,
+      hint: hint,
+    );
+    return DashLedgerStrip(
+      items: [
+        item('dawam.totalNet', s.totals.net, 'circle-dollar-sign'),
+        item(
+          'dawam.people',
+          s.totals.people,
+          'users-round',
+          format: DashStatFormat.number,
+          hint: s.phase == PayPhase.open
+              ? null
+              : t(
+                  'dawam.paidCount',
+                  args: {'paid': s.totals.paid, 'people': s.totals.people},
+                ),
+        ),
+        item('dawam.deductions', s.totals.deductions, 'receipt-text'),
+        item('dawam.advancesCollected', s.totals.advances, 'hand-coins'),
+      ],
     );
   }
 }
@@ -583,7 +584,11 @@ class _PayslipsTable extends ConsumerWidget {
           cell: (context, r) => r.salaryMissing
               ? Align(
                   alignment: AlignmentDirectional.centerEnd,
-                  child: DashBadge(t('dawam.notSet'), tone: DashTone.warning),
+                  child: DashStatusPill(
+                    label: t('dawam.notSet'),
+                    tone: DashTone.warning,
+                    small: true,
+                  ),
                 )
               : Text(
                   money(payslipLines(r, f).first.amount),
@@ -619,6 +624,7 @@ class _PayslipsTable extends ConsumerWidget {
                     'dawam.carries',
                     args: {'amount': money(r.carryOutPiastres)},
                   ),
+                  outline: true,
                 ),
             ],
           ),

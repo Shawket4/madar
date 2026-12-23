@@ -12,7 +12,7 @@ import 'package:dashboard_kit/dashboard_kit.dart' show dashParseYmd, dashYmd;
 import 'package:dashboard_kit/dashboard_kit.dart'
     show DashQuickRange, dashQuickRange;
 
-import 'approvals/approvals_providers.dart';
+import 'requests/waiting_providers.dart';
 import 'attendance/attendance_providers.dart';
 import 'employees/employees_providers.dart';
 import 'payroll/payroll_data.dart';
@@ -20,11 +20,11 @@ import 'requests/requests_providers.dart';
 import 'rules/rules_data.dart';
 import 'schedule/schedule_data.dart' show monthOf;
 import 'schedule/schedule_providers.dart';
-import 'shifts/shifts_providers.dart';
+import 'schedule/shifts_providers.dart';
 import 'shared/setup_data.dart';
 import 'shared/team_format.dart' show isoDaysFromToday;
 import 'shared/week.dart';
-import 'team_board/team_board_providers.dart';
+import 'attendance/now_providers.dart';
 import 'team_reports/team_reports_page.dart' show reportReadOf, reportTabs;
 import 'team_reports/team_reports_providers.dart' show ReportQuery;
 

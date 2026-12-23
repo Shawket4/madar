@@ -14,12 +14,12 @@ import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../approvals/approvals_data.dart';
-import '../approvals/approvals_dialogs.dart' show approvalsErrorText;
+import 'waiting_data.dart';
+import 'waiting_dialogs.dart' show approvalsErrorText;
 import '../employees/employees_providers.dart' show employeesReadFor;
 import '../shared/staff_query.dart';
 import '../shared/team_format.dart';
-import 'requests_data.dart';
+import 'history_data.dart';
 
 abstract final class RequestsMetrics {
   /// The dialogs' width (`sm:max-w-md`).

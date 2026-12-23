@@ -8,7 +8,7 @@ import 'package:dashboard_core/dashboard_core.dart'
     show DashAsyncState, orgIdProvider, transportProvider, webRetry;
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart' show DashOptionList;
-import 'package:dashboard_team/src/attendance/attendance_dialogs.dart';
+import 'package:dashboard_team/src/attendance/records_dialogs.dart';
 import 'package:dashboard_team/src/attendance/attendance_providers.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart' show EditableText, Offset;
