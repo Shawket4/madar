@@ -39,7 +39,7 @@ Future<DashHarness> _pump(WidgetTester tester, _Backend m) => pumpSetup(
   db: m.db,
 );
 
-RuleChoice<T> _choice<T>(WidgetTester tester, String wire) =>
+RuleChoice<T> _choice<T extends Object>(WidgetTester tester, String wire) =>
     tester.widget<RuleChoice<T>>(_key('choice-$wire'));
 
 String _name(_Backend m, String id) =>
