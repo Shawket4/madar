@@ -777,9 +777,9 @@ void main() {
 
   for (final (size, rows) in [
     (DashSize.desktop, 1),
-    // The web's lg:grid-cols-6 holds at a 1024 window (the kit strip counts
-    // columns by the window, as the web's media queries do).
-    (DashSize.tablet, 1),
+    // Beside the sidebar of a 1024 window six in a row would cut their
+    // labels: three across.
+    (DashSize.tablet, 2),
     (DashSize.phone, 3),
   ]) {
     testWidgets('REP-ALL-023 KPI cards: six in $rows row(s) on '
