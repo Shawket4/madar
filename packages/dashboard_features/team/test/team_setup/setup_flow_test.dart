@@ -8,12 +8,12 @@ import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/shell.dart' show DashCommandPalette, DashSidebar;
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
-import 'package:dashboard_team/src/employees/add_employee_dialog.dart';
-import 'package:dashboard_team/src/employees/import_people_dialog.dart';
+import 'package:dashboard_team/src/team_setup/import_people_dialog.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../menu_support.dart';
 import 'setup_support.dart';
 
 /// The open dialog / sheet.
@@ -43,71 +43,18 @@ Future<void> _openPalette(WidgetTester tester, DashHarness h) async {
 void main() {
   // ── Step 2's dialogs ─────────────────────────────────────────────────
 
-  testWidgets('TEAM-SET-036 "Add employee" opens the Employees dialog over '
-      'the step; a create ticks the step and the count live', (tester) async {
+  testWidgets('TEAM-SET-036 "Add employee" opens the page for a new person', (
+    tester,
+  ) async {
     final h = await pumpSetup(tester, edit: noActivePeople);
     // Nobody active: the page opens on step 2's empty state.
     expect(byKey('setup-no-people'), findsOneWidget);
     expect(find.text(_progress(h, 3)), findsOneWidget);
-    final reads = h.server.callsTo('/staff/employees', method: 'GET').length;
-
+    // People's page is the admin area's: not mounted here.
+    h.allowUnmatched = true;
     await h.tapKey(const ValueKey('setup-add-employee'));
-    expect(find.byType(AddEmployeeDialog), findsOneWidget);
-    await h.shot('add-employee');
-    await h.tap(_surfaceText('Records only').hitTestable());
-    await h.enterText(
-      _inSurface(find.widgetWithText(DashTextField, 'Name')).first,
-      'Rania Adel',
-    );
-    await h.tap(_inSurface(find.widgetWithText(DashCheckChip, 'Maadi')));
-    await h.tap(_inSurface(find.widgetWithText(DashButton, 'Add employee')));
-
-    expect(_posts(h).single['name'], 'Rania Adel');
-    await h.expectToast(h.t('dawam.employeeAddedNoApp'));
-    expect(find.byType(AddEmployeeDialog), findsNothing);
-    // `/staff` invalidated: the checklist asked again and the step ticked.
-    expect(
-      h.server.callsTo('/staff/employees', method: 'GET').length,
-      greaterThan(reads),
-    );
-    expect(find.text(_progress(h, 4)), findsOneWidget);
-    expect(byKey('setup-complete'), findsOneWidget);
-    // Back on the same step, now listing the person.
-    expect(byKey('setup-body-employees'), findsOneWidget);
-    expect(
-      find.text(h.t('dawam.setupEmployeeCount', count: 1)),
-      findsOneWidget,
-    );
-    expect(find.text('Rania Adel'), findsOneWidget);
-  });
-
-  testWidgets('TEAM-SET-036 closing the dialog returns to the step and sends '
-      'nothing', (tester) async {
-    final h = await pumpSetup(tester, edit: noActivePeople);
-    await h.tapKey(const ValueKey('setup-add-employee'));
-    await h.tap(_inSurface(find.widgetWithText(DashButton, 'Cancel')));
-    expect(find.byType(AddEmployeeDialog), findsNothing);
+    expect(h.location.path, '/people/new');
     expect(_posts(h), isEmpty);
-    expect(byKey('setup-no-people'), findsOneWidget);
-  });
-
-  testWidgets('TEAM-SET-036 phone: the dialog is a centred card', (
-    tester,
-  ) async {
-    final h = await pumpSetup(
-      tester,
-      edit: noActivePeople,
-      size: DashSize.phone,
-      locale: 'ar',
-    );
-    await h.tapKey(const ValueKey('setup-add-employee'));
-    expect(find.byType(AddEmployeeDialog), findsOneWidget);
-    expectPhoneDialog(
-      tester,
-      primary: h.t('dawam.addEmployee'),
-      secondary: h.t('common.cancel'),
-    );
-    await h.shot('add-employee');
   });
 
   testWidgets('TEAM-SET-037 "Import from a spreadsheet" opens the import '
@@ -142,31 +89,18 @@ void main() {
     );
   });
 
-  testWidgets('TEAM-SET-036 a refused create keeps the dialog and the '
-      'checklist as they were', (tester) async {
+  testWidgets('TEAM-SET-036 someone added elsewhere ticks the step', (
+    tester,
+  ) async {
     final h = await pumpSetup(tester, edit: noActivePeople);
-    final refused = MockResponse.unprocessable(
-      'A name is needed',
-      code: 'NAME_REQUIRED',
-    );
-    h.server.fail('POST', '/staff/employees', refused);
-    await h.tapKey(const ValueKey('setup-add-employee'));
-    await h.tap(_surfaceText('Records only').hitTestable());
-    await h.enterText(
-      _inSurface(find.widgetWithText(DashTextField, 'Name')).first,
-      'Rania Adel',
-    );
-    await h.tap(_inSurface(find.widgetWithText(DashCheckChip, 'Maadi')));
-    final reads = h.server.callsTo('/staff/employees', method: 'GET').length;
-    await h.tap(_inSurface(find.widgetWithText(DashButton, 'Add employee')));
-    expect(h.server.callsTo('/staff/employees', method: 'POST'), hasLength(1));
-    expect(find.byType(AddEmployeeDialog), findsOneWidget);
-    await h.flushTimers();
-    expect(
-      h.server.callsTo('/staff/employees', method: 'GET'),
-      hasLength(reads),
-    );
     expect(find.text(_progress(h, 3)), findsOneWidget);
+    h.db!['employees'].find(SeedIds.employee('ziad'))!['employment_status'] =
+        'active';
+    // What People says once it saved.
+    h.container.read(realtimeBusProvider).invalidate(const ['/staff']);
+    await h.settle();
+    expect(find.text(_progress(h, 4)), findsOneWidget);
+    expect(byKey('setup-complete'), findsOneWidget);
   });
 
   // ── The nav leaf ─────────────────────────────────────────────────────
@@ -184,21 +118,27 @@ void main() {
   });
 
   testWidgets('TEAM-ALL-003 all done: no Set-up leaf', (tester) async {
-    final h = await pumpSetup(tester, path: '/staff/employees');
-    expect(_inSidebar(h.t('nav.employees')), findsOneWidget);
+    final h = await pumpSetup(tester, path: '/staff/attendance');
+    expect(_inSidebar(h.t('nav.attendance')), findsOneWidget);
     expect(_inSidebar(h.t('nav.staffSetup')), findsNothing);
   });
 
   testWidgets('TEAM-ALL-003 refusal: without hr.rules.edit no leaf, and the '
       'sidebar asks for no checklist', (tester) async {
     final s = setupServer(persona: Persona.manager, edit: rulesNeverSaved);
+    // Nor the right to view the rules, which the top bar's pay periods read.
+    answerAuthz(s.server, [
+      for (final c in Persona.manager.capabilities)
+        if (c != 'hr.rules.view') c,
+    ], owner: false);
     final h = await pumpSetup(
       tester,
       persona: Persona.manager,
       s: s,
-      path: '/staff/employees',
+      // Records: Now asks for the rules itself (the rules-first banner).
+      path: '/staff/attendance?tab=records',
     );
-    expect(_inSidebar(h.t('nav.employees')), findsOneWidget);
+    expect(_inSidebar(h.t('nav.attendance')), findsOneWidget);
     expect(_inSidebar(h.t('nav.staffSetup')), findsNothing);
     expect(h.server.callsTo('/staff/attendance/settings'), isEmpty);
     expect(h.server.callsTo('/staff/work-shifts'), isEmpty);
@@ -216,7 +156,7 @@ void main() {
     expect(inPalette(h.t('nav.staffSetup')), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
-    h = await pumpSetup(tester, path: '/staff/employees');
+    h = await pumpSetup(tester, path: '/staff/attendance');
     await _openPalette(tester, h);
     await h.enterText(find.byType(DashCommandPalette), 'staff/setup');
     expect(inPalette(h.t('nav.staffSetup')), findsNothing);
@@ -229,7 +169,7 @@ void main() {
     final h = await pumpSetup(tester);
     final boom = MockResponse.error(500, 'branches unavailable');
     h.server.fail('GET', '/branches', boom);
-    await h.tapKey(const ValueKey('setup-refresh'));
+    await pageRefresh(h);
     expect(byKey('setup-ready'), findsOneWidget);
     expect(find.text(h.refusalWords(boom)), findsNothing);
   });

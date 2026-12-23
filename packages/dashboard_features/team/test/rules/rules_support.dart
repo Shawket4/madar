@@ -1,13 +1,15 @@
 // Shared set-up for the Rules unit's tests: the real app shell with the team
 // area on a seeded mock server, edited per test before pumping.
+import 'package:dashboard_team/src/rules/rules_cards.dart';
+import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_api/mock.dart';
+import 'package:dashboard_core/shell.dart' show SettingsShell;
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_team/dashboard_team.dart';
-import 'package:dashboard_team/src/rules/rules_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-const String rulesPath = '/staff/rules';
+const String rulesPath = '/settings/attendance';
 const String settingsT = '/staff/attendance/settings';
 const String branchesT = '/staff/attendance/settings/branches';
 const String deleteT = '/staff/attendance/settings/branches/{branch_id}';
@@ -64,7 +66,7 @@ void neverSaved(MockDb db) {
   }
 }
 
-final Finder page = find.byType(AttendanceRulesPage);
+final Finder page = find.byType(StaffRulesPane);
 Finder inPage(Finder f) => find.descendant(of: page, matching: f);
 Finder pageText(String s) => inPage(find.text(s));
 
@@ -100,6 +102,29 @@ Future<void> pickIn(DashHarness h, Key select, String option) async {
   await h.tap(find.text(option).hitTestable().last);
 }
 
+/// Opens [branch]'s own rules from the business's: its row under "Branches
+/// that differ", else "Add a branch".
+Future<void> openBranch(DashHarness h, String branch) async {
+  final back = find.byKey(RulesKeys.back);
+  if (back.evaluate().isNotEmpty) await tapKey(h, RulesKeys.back);
+  final row = inPage(find.widgetWithText(DashListRow, branch));
+  if (row.evaluate().isEmpty) {
+    await pickIn(h, RulesKeys.addBranch, branch);
+    return;
+  }
+  await h.tester.ensureVisible(row);
+  await h.settle();
+  await h.tap(row);
+}
+
+/// The save bar's buttons. The settings frame draws the bar under the page.
+Finder _inFrame(Finder f) =>
+    find.descendant(of: find.byType(SettingsShell), matching: f);
+Finder saveButton(DashHarness h) =>
+    _inFrame(find.widgetWithText(DashButton, h.t('common.save')));
+Finder discardButton(DashHarness h) =>
+    _inFrame(find.widgetWithText(DashButton, h.t('kit.discard')));
+
 /// Every PUT the page sent, as JSON.
 List<Map<String, Object?>> puts(DashHarness h) => [
   for (final c in h.server.callsTo(settingsT, method: 'PUT'))
@@ -113,7 +138,7 @@ int settingsGets(DashHarness h) =>
 /// Shoots the page top to bottom: `rules/<name>-1`, `-2`, …
 Future<void> shootPage(DashHarness h, String name) async {
   final scroll = find
-      .descendant(of: page, matching: find.byType(Scrollable))
+      .ancestor(of: page, matching: find.byType(Scrollable))
       .evaluate()
       .map((e) => (e as StatefulElement).state as ScrollableState)
       .firstWhere((s) => s.position.axis == Axis.vertical);

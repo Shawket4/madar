@@ -18,23 +18,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../employees/add_employee_dialog.dart';
-import '../employees/import_people_dialog.dart';
 import '../shared/page_gate.dart';
+import '../shared/page_query.dart';
 import '../shared/refresh_button.dart';
 import '../shared/refresh_toast.dart';
 import '../shared/setup_data.dart';
 import '../shared/staff_query.dart';
+import 'import_people_dialog.dart';
 import 'setup_branches_step.dart';
 import 'setup_dialogs.dart';
 import 'setup_steps.dart';
 
 /// The checklist reads the branches (step 1) besides Dawam's own.
 const List<String> setupRefreshPrefixes = [dawamKeyPrefix, '/branches'];
-
-/// How long a read stays fresh before coming back to the app refetches it
-/// (the app-wide `staleTime`, TEAM-ALL-009).
-const Duration setupStaleAfter = Duration(seconds: 30);
 
 class TeamSetupPage extends ConsumerWidget {
   const TeamSetupPage({super.key});
@@ -44,7 +40,12 @@ class TeamSetupPage extends ConsumerWidget {
     allowed: (a) => a.can(Cap.hrRulesEdit),
     titleKey: 'dawam.setup',
     whoKey: 'dawam.setupNoAccess',
-    child: const _SetupBody(),
+    // It is about the whole business: neither a branch nor a period.
+    child: const DashPageScope(
+      branch: false,
+      dates: false,
+      child: _SetupBody(),
+    ),
   );
 }
 
@@ -55,31 +56,12 @@ class _SetupBody extends ConsumerStatefulWidget {
   ConsumerState<_SetupBody> createState() => _SetupBodyState();
 }
 
-class _SetupBodyState extends ConsumerState<_SetupBody> {
+class _SetupBodyState extends ConsumerState<_SetupBody>
+    with StaffRefetchOnFocus {
   SetupStep? _step;
-  late final AppLifecycleListener _lifecycle;
-  DateTime? _loadedAt;
 
   @override
-  void initState() {
-    super.initState();
-    _lifecycle = AppLifecycleListener(onResume: _onResume);
-  }
-
-  @override
-  void dispose() {
-    _lifecycle.dispose();
-    super.dispose();
-  }
-
-  /// Refetch on focus (`dawamQuery`): coming back after the reads went stale
-  /// asks again; sooner does nothing.
-  void _onResume() {
-    final at = _loadedAt;
-    if (at == null || !mounted) return;
-    final now = ref.read(clockProvider)();
-    if (now.difference(at) < setupStaleAfter) return;
-    _loadedAt = now;
+  void refetchStale() {
     ref.read(staffRevisionsProvider.notifier).refetch();
     ref.invalidate(branchesProvider);
   }
@@ -116,14 +98,6 @@ class _SetupBodyState extends ConsumerState<_SetupBody> {
     final data = canSetUp
         ? ref.watch(teamSetupDataProvider)
         : const TeamSetupData();
-    final reads = canSetUp
-        ? <AsyncValue<Object?>>[
-            ref.watch(branchesProvider),
-            ref.watch(setupActiveEmployeesProvider),
-            ref.watch(setupWorkShiftsProvider),
-            ref.watch(setupAttendanceSettingsProvider),
-          ]
-        : const <AsyncValue<Object?>>[];
     if (canSetUp) {
       // A failed background refresh of a `/staff` read keeps its data and
       // says so once (`/branches` is outside `/staff`: no toast).
@@ -133,7 +107,7 @@ class _SetupBodyState extends ConsumerState<_SetupBody> {
     }
     final p = data.progress;
     if (p.ready) {
-      _loadedAt ??= ref.read(clockProvider)();
+      loadedBy(ref.watch(setupAttendanceSettingsProvider));
       // Open on the first step that isn't done, once the answers are in.
       _step ??=
           SetupStep.values.where((s) => !p.done[s]!).firstOrNull ??
@@ -162,24 +136,22 @@ class _SetupBodyState extends ConsumerState<_SetupBody> {
       body = _content(context, t, authz, data, p, _step!);
     }
 
-    return DashPageScaffold(
+    return DashListPage(
       title: t('dawam.setupTitle'),
-      subtitle: p.ready
+      description: p.ready
           ? t(
               'dawam.setupProgress',
               args: {'n': p.count, 'total': SetupStep.values.length},
             )
           : t('dawam.setupSubtitle'),
-      actions: [
-        DawamRefreshButton(
-          key: const ValueKey('setup-refresh'),
-          busy: anyFetching(reads),
-          prefixes: setupRefreshPrefixes,
-          onRefresh: () => ref.invalidate(branchesProvider),
-        ),
-      ],
+      onRefresh: staffRefresh(
+        ref,
+        prefixes: setupRefreshPrefixes,
+        also: () => ref.invalidate(branchesProvider),
+      ),
+      refreshing: data.fetching,
       width: DashPageWidth.reading,
-      body: body,
+      child: body,
     );
   }
 
@@ -211,8 +183,6 @@ class _SetupBodyState extends ConsumerState<_SetupBody> {
       SetupStep.employees => SetupPeopleStep(
         employees: data.employees ?? const [],
         canCreate: authz.can(Cap.hrStaffCreate),
-        onAddOne: () => showAddEmployeeDialog(context),
-        onAddIntent: () => ref.warm(staffLinkableUsersProvider),
         onImport: () => showImportPeopleDialog(context),
       ),
       SetupStep.shifts => SetupShiftsStep(
@@ -547,8 +517,9 @@ class _AllSet extends ConsumerWidget {
                         label: t('dawam.setupGoTeam'),
                         size: DashButtonSize.compact,
                         variant: DashButtonVariant.outline,
-                        to: '/staff/team',
-                        onPressed: () => context.go('/staff/team'),
+                        to: '/staff/attendance?tab=now',
+                        onPressed: () =>
+                            context.go('/staff/attendance?tab=now'),
                       ),
                     ],
                   ),

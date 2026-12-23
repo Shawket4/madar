@@ -5,7 +5,7 @@ import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart' show Translator;
 import 'package:dashboard_team/dashboard_team.dart';
 import 'package:dashboard_team/src/area_seed.dart';
-import 'package:dashboard_team/src/requests/requests_data.dart';
+import 'package:dashboard_team/src/requests/history_data.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'requests_support.dart';

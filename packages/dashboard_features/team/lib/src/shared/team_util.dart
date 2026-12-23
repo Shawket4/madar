@@ -88,3 +88,11 @@ const Object anyShift = _AnyShift();
 class _AnyShift {
   const _AnyShift();
 }
+
+/// Whether what was typed is in any of [texts] (the web's `matches`): a list
+/// that is all on the page is searched with this; nothing typed matches all.
+bool saysTyped(String typed, Iterable<String?> texts) {
+  final wanted = typed.trim().toLowerCase();
+  return wanted.isEmpty ||
+      texts.any((s) => s != null && s.toLowerCase().contains(wanted));
+}

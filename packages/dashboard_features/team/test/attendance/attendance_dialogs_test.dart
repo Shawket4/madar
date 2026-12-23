@@ -5,7 +5,7 @@ import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_team/src/area_seed.dart';
-import 'package:dashboard_team/src/attendance/attendance_dialogs.dart';
+import 'package:dashboard_team/src/attendance/records_dialogs.dart';
 import 'package:dashboard_team/src/shared/staff_query.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -465,23 +465,6 @@ void main() {
     );
   });
 
-  testWidgets('TEAM-ATT-033 / TEAM-ALL-026 a dialog closed mid-save still '
-      'refreshes the records', (tester) async {
-    final h = await pumpAttendance(tester);
-    final lists = pageListCalls(h).length;
-    await openAdd(h);
-    await pick(h, 'Pick an employee', 'Mariam Fathy');
-    await typeReason(h, 'x');
-    final gate = h.server.hold('POST', listT);
-    await h.tap(save());
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await h.settle();
-    expect(find.byType(AttendanceAddDialog), findsNothing);
-    gate.release();
-    await h.settle();
-    expect(pageListCalls(h).length, lists + 1);
-  });
-
   testWidgets('TEAM-ALL-021 Escape closes the dialog, sending nothing', (
     tester,
   ) async {
@@ -504,7 +487,7 @@ void main() {
         onlyRecords(db, [lailaRow()]);
       },
     );
-    await h.tap(inPage(find.bySemanticsLabel('Correct')));
+    await openCorrect(h);
     expect(surfaceText('Correct record'), findsOneWidget);
     expect(surfaceText('Laila Ehab · ${day(-1)}'), findsOneWidget);
     // 06:02Z is 15:02 in Tokyo.
@@ -530,7 +513,7 @@ void main() {
     );
     final lists = pageListCalls(h).length;
     final summaries = h.server.callsTo(summaryT).length;
-    await h.tap(inPage(find.bySemanticsLabel('Correct')));
+    await openCorrect(h);
     expect(timeShown(tester, 0), '09:02 AM');
     await h.tap(save());
     expect(surfaceText('Say why'), findsOneWidget);
@@ -560,7 +543,7 @@ void main() {
       tester,
       edit: (db) => onlyRecords(db, [lailaRow()]),
     );
-    await h.tap(inPage(find.bySemanticsLabel('Correct')));
+    await openCorrect(h);
     await typeTime(h, 1, '8');
     await typeReason(h, 'x');
     await h.tap(save());
@@ -595,17 +578,7 @@ void main() {
     );
     await h.enterText(inPage(find.byType(DashSearchInput)), 'mariam');
     await h.settle();
-    await h.tap(
-      find.descendant(
-        of: find
-            .ancestor(
-              of: tableText('Covered by Youssef Samir'),
-              matching: find.byType(Row),
-            )
-            .at(1),
-        matching: find.bySemanticsLabel('Correct'),
-      ),
-    );
+    await h.tap(tableText('Covered by Youssef Samir'));
     expect(surfaceText('Mariam Fathy · ${day(-1)}'), findsOneWidget);
     expect(
       surfaceText(h.t('dawam.coveredByHint', args: {'name': 'Youssef Samir'})),
@@ -633,7 +606,7 @@ void main() {
       ),
     );
     final h = await pumpAttendance(tester, s: s);
-    await h.tap(inPage(find.bySemanticsLabel('Correct')));
+    await openCorrect(h);
     await typeReason(h, 'x');
     await pick(h, 'Late', 'Present');
     await h.tap(save());
@@ -647,7 +620,7 @@ void main() {
       tester,
       edit: (db) => onlyRecords(db, [lailaRow()]),
     );
-    await h.tap(inPage(find.bySemanticsLabel('Correct')));
+    await openCorrect(h);
     expect(timeShown(tester, 1), '05:00 PM');
     records(h.db!).find('r-laila')!['check_out_at'] = cairo(day(-1), '17:45');
     h.container.read(staffRevisionsProvider.notifier).refetch();

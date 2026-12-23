@@ -3,7 +3,6 @@
 // by their .source.json), against the team unit's calls into each rule: the
 // rules run in Rust (madar-frb-dashboard's rules), so this checks the wiring.
 import 'package:dashboard_core/testing.dart' show sharedVectors;
-import 'package:dashboard_team/src/employees/employees_data.dart';
 import 'package:dashboard_team/src/rules/rules_form.dart';
 import 'package:dashboard_team/src/rules/rules_preview.dart';
 import 'package:dashboard_team/src/shared/team_format.dart';
@@ -15,58 +14,61 @@ List<Map<String, Object?>> _rows(Object? v) =>
     (v! as List).cast<Map<String, Object?>>();
 
 void main() {
-  test('pay period (dawam_vectors periods): firstPay', () {
+  test('pay period (dawam_vectors periods): the first pay', () {
     final periods = (sharedVectors('dawam')! as Map)['periods'];
     for (final v in _rows(periods)) {
       final day = v['day']! as String;
       final startDay = v['start_day']! as int;
       final why = '$day, start day $startDay';
-      expect(firstPay(0, day, startDay)!.to, v['end'], reason: why);
+      final any = rules.firstPay(monthly: 0, hireDate: day, startDay: startDay);
+      expect(any!.to, v['end'], reason: why);
       // Hired on the first day: the whole period, so the whole salary.
       final start = v['start']! as String;
-      expect(firstPay(1000, start, startDay), (
-        from: start,
-        to: v['end'],
-        piastres: 1000,
-      ), reason: why);
+      final whole = rules.firstPay(
+        monthly: 1000,
+        hireDate: start,
+        startDay: startDay,
+      )!;
+      expect(
+        (whole.from, whole.to, whole.piastres),
+        (start, v['end'], 1000),
+        reason: why,
+      );
     }
   });
 
   // A case carrying `client` is one the old Dart copy got wrong (it threw on a
   // zero divisor, kept a negative salary, or came out a piastre short).
-  test('salary (salary_vectors rates): ratesFrom', () {
+  test('salary (salary_vectors rates): the three rates', () {
     final cases = _rows((sharedVectors('salary')! as Map)['rates']);
     expect(cases, isNotEmpty);
     for (final v in cases) {
-      final value = v['value']! as int;
-      final basis = (
+      final got = rules.salaryRates(
+        typed: v['typed']! as String,
+        value: v['value']! as int,
         workingDays: double.parse(v['working_days']! as String),
         dayMinutes: v['day_minutes']! as int,
+      )!;
+      expect(
+        (got.monthly, got.daily, got.hourly),
+        (v['monthly'], v['daily'], v['hourly']),
+        reason: '$v',
       );
-      final got = switch (v['typed']) {
-        'monthly' => ratesFrom(basis, monthly: value),
-        'daily' => ratesFrom(basis, daily: value),
-        _ => ratesFrom(basis, hourly: value),
-      };
-      expect(got, (
-        monthly: v['monthly'],
-        daily: v['daily'],
-        hourly: v['hourly'],
-      ), reason: '$v');
     }
   });
 
-  test('salary (salary_vectors first_pay): firstPay', () {
+  test('salary (salary_vectors first_pay): the first pay', () {
     final cases = _rows((sharedVectors('salary')! as Map)['first_pay']);
     expect(cases, isNotEmpty);
     for (final v in cases) {
+      final p = rules.firstPay(
+        monthly: v['monthly']! as int,
+        hireDate: v['hire_date']! as String,
+        startDay: v['start_day']! as int,
+      )!;
       expect(
-        firstPay(
-          v['monthly']! as int,
-          v['hire_date']! as String,
-          v['start_day']! as int,
-        ),
-        (from: v['from'], to: v['to'], piastres: v['piastres']),
+        (p.from, p.to, p.piastres),
+        (v['from'], v['to'], v['piastres']),
         reason: '$v',
       );
     }

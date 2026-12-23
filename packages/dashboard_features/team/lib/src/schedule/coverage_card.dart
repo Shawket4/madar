@@ -11,6 +11,7 @@ import 'package:dashboard_api/dashboard_api.dart'
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -147,121 +148,91 @@ class _CoverageCardState extends ConsumerState<CoverageCard> {
       _ => t('dawam.coverageGrid'),
     };
 
-    final header = Wrap(
-      alignment: WrapAlignment.spaceBetween,
-      crossAxisAlignment: WrapCrossAlignment.start,
-      spacing: Space.md,
-      runSpacing: Space.md,
-      children: [
-        ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: DashMetrics.proseWide),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            spacing: Space.xs + 2,
-            children: [
-              Semantics(
-                header: true,
-                child: Text(
-                  t('dawam.coverageTitle'),
-                  style: DashType.sectionTitle.copyWith(color: c.textPrimary),
-                ),
-              ),
-              Text(
-                description,
-                style: DashType.body.copyWith(color: c.textSecondary),
-              ),
-            ],
-          ),
-        ),
-        DashButton(
-          key: const Key('coverage-save'),
-          label: t('common.save'),
-          icon: 'save',
-          loading: _busy,
-          onPressed: _busy ? null : () => _save(view),
-        ),
-      ],
-    );
-
-    return DashCard(
+    return DashFormSection(
       key: const Key('coverage-card'),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: Space.lg,
-        children: [
-          header,
-          LayoutBuilder(
-            builder: (context, box) {
-              final fit = (box.maxWidth - _hourWidth) / 7;
-              final cellW = fit > _cellWidth ? fit : _cellWidth;
-              return SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: SizedBox(
-                  width: _hourWidth + cellW * 7,
-                  child: Column(
-                    spacing: Space.xs,
-                    children: [
+      title: t('dawam.coverageTitle'),
+      hint: description,
+      children: [
+        DashSaveBar(
+          // Typed back to what is saved is nothing to save.
+          dirty: _dirty && !mapEquals(_grid, toGrid(view.needs)),
+          busy: _busy,
+          onSave: () => _save(view),
+          onDiscard: () => setState(() {
+            _seeded = null;
+            _dirty = false;
+          }),
+        ),
+        LayoutBuilder(
+          builder: (context, box) {
+            final fit = (box.maxWidth - _hourWidth) / 7;
+            final cellW = fit > _cellWidth ? fit : _cellWidth;
+            return SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: SizedBox(
+                width: _hourWidth + cellW * 7,
+                child: Column(
+                  spacing: Space.xs,
+                  children: [
+                    Row(
+                      children: [
+                        const SizedBox(width: _hourWidth),
+                        for (final d in coverageDayOrder)
+                          SizedBox(
+                            width: cellW,
+                            child: Text(
+                              day(d),
+                              textAlign: TextAlign.center,
+                              style: head,
+                            ),
+                          ),
+                      ],
+                    ),
+                    for (final h in hours)
                       Row(
                         children: [
-                          const SizedBox(width: _hourWidth),
+                          SizedBox(
+                            width: _hourWidth,
+                            child: Text(
+                              ltr(hourLabel(h)),
+                              style: DashType.mono.copyWith(
+                                fontSize: DashType.small.fontSize,
+                                color: c.textSecondary,
+                              ),
+                            ),
+                          ),
                           for (final d in coverageDayOrder)
                             SizedBox(
                               width: cellW,
-                              child: Text(
-                                day(d),
-                                textAlign: TextAlign.center,
-                                style: head,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: Space.xs / 2,
+                                ),
+                                child: DashTextInput(
+                                  key: ValueKey('coverage-$d-$h'),
+                                  value:
+                                      _grid[coverageKey(d, h)]?.toString() ??
+                                      '',
+                                  placeholder: derived[coverageKey(d, h)]
+                                      ?.toString(),
+                                  semanticLabel: '${day(d)} ${hourLabel(h)}',
+                                  keyboardType: TextInputType.number,
+                                  textAlign: TextAlign.center,
+                                  textDirection: TextDirection.ltr,
+                                  mono: true,
+                                  onChanged: (v) => _set(d, h, v),
+                                ),
                               ),
                             ),
                         ],
                       ),
-                      for (final h in hours)
-                        Row(
-                          children: [
-                            SizedBox(
-                              width: _hourWidth,
-                              child: Text(
-                                ltr(hourLabel(h)),
-                                style: DashType.mono.copyWith(
-                                  fontSize: DashType.small.fontSize,
-                                  color: c.textSecondary,
-                                ),
-                              ),
-                            ),
-                            for (final d in coverageDayOrder)
-                              SizedBox(
-                                width: cellW,
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: Space.xs / 2,
-                                  ),
-                                  child: DashTextInput(
-                                    key: ValueKey('coverage-$d-$h'),
-                                    value:
-                                        _grid[coverageKey(d, h)]?.toString() ??
-                                        '',
-                                    placeholder: derived[coverageKey(d, h)]
-                                        ?.toString(),
-                                    semanticLabel: '${day(d)} ${hourLabel(h)}',
-                                    keyboardType: TextInputType.number,
-                                    textAlign: TextAlign.center,
-                                    textDirection: TextDirection.ltr,
-                                    mono: true,
-                                    onChanged: (v) => _set(d, h, v),
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                    ],
-                  ),
+                  ],
                 ),
-              );
-            },
-          ),
-        ],
-      ),
+              ),
+            );
+          },
+        ),
+      ],
     );
   }
 }

@@ -2,24 +2,30 @@
 // payslips table and its states (TEAM-PAY-001 … -023, -062/-063 and the
 // area-wide rows the page carries).
 import 'package:dashboard_api/mock.dart';
+import 'package:dashboard_core/dashboard_core.dart' show Restricted;
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart' show SkeletonBlock;
 import 'package:dashboard_team/src/payroll/payroll_logic.dart' show SlipRow;
 import 'package:dashboard_team/src/payroll/payroll_steps.dart';
-import 'package:dashboard_team/src/payroll/payslip_sheet.dart';
+import 'package:dashboard_team/src/payroll/payslip_dialog.dart';
 import 'package:dashboard_team/src/shared/staff_query.dart'
     show staffRevisionsProvider;
 import 'package:flutter_test/flutter_test.dart';
 
+import '../menu_support.dart';
 import 'payroll_support.dart';
+
+/// The month's phase, beside the title.
+Finder phasePill(String label) =>
+    inPage(find.widgetWithText(DashStatusPill, label));
 
 void main() {
   testWidgets('TEAM-PAY-001 refused without payroll rights; asks nothing', (
     tester,
   ) async {
-    final h = await pumpPayroll(tester, persona: Persona.manager);
-    expect(pageText(h.t('dawam.payrollNoAccess')), findsOneWidget);
+    final h = await pumpPayroll(tester, persona: Persona.limited);
+    expect(find.byType(Restricted), findsOneWidget);
     expect(h.server.callsTo(currentT), isEmpty);
   });
 
@@ -28,7 +34,7 @@ void main() {
     (tester) async {
       final h = await pumpPayroll(tester);
       expect(pageText('01 Oct 2026 → 31 Oct 2026'), findsOneWidget);
-      expect(pageText('Open'), findsOneWidget);
+      expect(phasePill('Open'), findsOneWidget);
       expect(pageText('Live, changes with every punch'), findsOneWidget);
       expect(
         inPage(
@@ -81,7 +87,7 @@ void main() {
     );
     expect(pageText(h.t('dawam.rulesFirstTitle')), findsOneWidget);
     await h.tap(inPage(find.widgetWithText(DashButton, 'Set the rules')));
-    expect(h.location.path, '/staff/rules');
+    expect(h.location.path, '/settings/attendance');
   });
 
   testWidgets('TEAM-ALL-016 no banner once the rules are saved', (
@@ -120,10 +126,10 @@ void main() {
       );
       expect(approve.onPressed, isNull);
       expect(approve.tooltip, h.t('dawamOps.approveBlocked'));
-      await h.tap(
-        inPage(find.widgetWithText(DashButton, 'Set salaries on Employees')),
+      final people = tester.widget<DashButton>(
+        inPage(find.widgetWithText(DashButton, 'Set salaries in People')),
       );
-      expect(h.location.path, '/staff/employees');
+      expect(people.to, '/people');
     },
   );
 
@@ -149,7 +155,7 @@ void main() {
       );
       await h.expectToast('Payroll approved');
       expect(h.server.callsTo(currentT).length, before + 1);
-      expect(pageText('Approved'), findsWidgets);
+      expect(phasePill('Approved'), findsOneWidget);
       expect(pageText('Paid 0 of 15'), findsOneWidget);
       expect(
         inPage(
@@ -161,7 +167,8 @@ void main() {
         findsOneWidget,
       );
       expect(pageText(h.t('dawam.payLists')), findsOneWidget);
-      expect(pageText('CSV'), findsOneWidget);
+      await openMenu(h, pageMenu);
+      expect(menuEntry('The whole month as CSV'), findsOneWidget);
     },
   );
 
@@ -194,7 +201,7 @@ void main() {
     await h.expectToast(
       h.t('errors.codes.SALARY_MISSING', args: {'names': 'Adham Reda'}),
     );
-    expect(pageText('Open'), findsOneWidget);
+    expect(phasePill('Open'), findsOneWidget);
   });
 
   testWidgets(
@@ -272,7 +279,7 @@ void main() {
     (tester) async {
       final h = await pumpPayroll(tester);
       await approveMonth(h);
-      await h.tap(inPage(find.widgetWithText(DashButton, 'Reopen')));
+      await pageAct(h, 'Reopen');
       expect(topText(h.t('dawam.reopenTitle')), findsOneWidget);
       await press(h, 'Reopen');
       expect(topText('A reason is needed'), findsOneWidget);
@@ -284,7 +291,7 @@ void main() {
         'reason': 'Forgot the Eid bonus',
       });
       await h.expectToast('Payroll reopened');
-      expect(pageText('Open'), findsOneWidget);
+      expect(phasePill('Open'), findsOneWidget);
     },
   );
 
@@ -325,7 +332,7 @@ void main() {
     for (final p in s.db['payslips'].rows.toList()) {
       s.db['payslips'].update(p['id']! as String, {'net_piastres': 0});
     }
-    await h.tap(inPage(find.bySemanticsLabel('Refresh')));
+    await pageRefresh(h);
     await h.exportVia('Excel', inPage(find.byType(DashExportButton)));
     await h.expectToast(h.t('excel.nothingToExport'));
     expect(h.files.saved, isEmpty);
@@ -336,7 +343,7 @@ void main() {
   ) async {
     final h = await pumpPayroll(tester);
     await approveMonth(h);
-    await h.tap(inPage(find.widgetWithText(DashButton, 'CSV')));
+    await pageAct(h, 'The whole month as CSV');
     expect(h.server.callsTo(csvT), hasLength(1));
     expect(h.files.saved.single.filename, 'payroll-2026-10-01.csv');
   });
@@ -346,7 +353,7 @@ void main() {
     s.server.fail('GET', csvT, MockResponse.error(500, 'boom'));
     final h = await pumpPayroll(tester, s: s);
     await approveMonth(h);
-    await h.tap(inPage(find.widgetWithText(DashButton, 'CSV')));
+    await pageAct(h, 'The whole month as CSV');
     await h.expectToast(h.refusalWords(MockResponse.error(500, 'boom')));
     expect(h.files.saved, isEmpty);
   });
@@ -373,7 +380,11 @@ void main() {
       );
       expect(title, findsNothing);
       expect(
-        pageText('${dateOf(h, '2026-09-01')} → ${dateOf(h, '2026-09-30')}'),
+        inPage(
+          find.textContaining(
+            '${dateOf(h, '2026-09-01')} → ${dateOf(h, '2026-09-30')}',
+          ),
+        ),
         findsOneWidget,
       );
       expect(pageText('Paid 12 of 15'), findsOneWidget);
@@ -389,6 +400,7 @@ void main() {
         inPage(find.widgetWithText(DashButton, 'Back to this month')),
       );
       expect(pageText('01 Oct 2026 → 31 Oct 2026'), findsOneWidget);
+      expect(phasePill('Open'), findsOneWidget);
     },
   );
 
@@ -434,9 +446,28 @@ void main() {
     }
     await h.tap(pageText('History'));
     expect(pageText('September 2026'), findsOneWidget);
-    await h.go('/staff/employees');
+    expect(h.location.queryParameters['tab'], 'history');
+    await h.go('/staff/schedule');
     await h.go(payrollPath);
     expect(pageText('September 2026'), findsOneWidget);
+  });
+
+  testWidgets('each tab by its own right: a manager without payroll rights '
+      'gets the lists they may add to, never the run', (tester) async {
+    final s = payrollServer();
+    answerAuthz(s.server, const [
+      'hr.adjustments.create',
+      'hr.advances.decide',
+    ]);
+    final h = await pumpPayroll(tester, s: s);
+    expect(pageText('Bonuses & deductions'), findsOneWidget);
+    expect(pageText('Salary advances'), findsOneWidget);
+    for (final tab in ['Payslips', 'Expense advances', 'History']) {
+      expect(pageText(tab), findsNothing, reason: tab);
+    }
+    expect(h.server.callsTo(currentT), isEmpty);
+    expect(h.server.callsTo(linesT), hasLength(1));
+    expect(pageText(h.t('dawam.addPayLine')), findsOneWidget);
   });
 
   testWidgets('TEAM-PAY-022 loading: skeleton, never the empty words', (
@@ -484,14 +515,14 @@ void main() {
     (tester) async {
       final s = payrollServer();
       final h = await pumpPayroll(tester, s: s);
-      await h.tap(inPage(find.bySemanticsLabel('Refresh')));
+      await pageRefresh(h);
       expect(h.server.callsTo(currentT), hasLength(2));
       s.server.fail(
         'GET',
         currentT,
         MockResponse.error(429, 'Too many requests'),
       );
-      await h.tap(inPage(find.bySemanticsLabel('Refresh')));
+      await pageRefresh(h);
       expect(pageText('Adham Reda'), findsOneWidget);
       expect(pageText(h.t('dawam.payrollLoadError')), findsNothing);
       await h.expectToast(h.t('errors.tooManyRequests'));
@@ -515,13 +546,13 @@ void main() {
   ) async {
     final h = await pumpPayroll(tester);
     await openSlip(h, 'Ali Hassan');
-    expect(find.byType(PayslipSheet), findsOneWidget);
+    expect(find.byType(PayslipDialog), findsOneWidget);
     expect(topText('Ali Hassan'), findsOneWidget);
     expect(topText(h.t('dawam.estimateHint')), findsOneWidget);
   });
 
-  testWidgets('TEAM-PAY-062 phone: cards, 2×2 stats, the payslip from the '
-      'end side', (tester) async {
+  testWidgets('TEAM-PAY-062 phone: cards, 2×2 stats, the payslip is a '
+      'dialog', (tester) async {
     final h = await pumpPayroll(tester, size: DashSize.phone);
     final net = tester.getTopLeft(pageText('Net pay'));
     final people = tester.getTopLeft(pageText('People'));
@@ -531,8 +562,7 @@ void main() {
     expect(pageText('NAME'), findsNothing);
     await openSlip(h, 'Ali Hassan');
     expect(topText(h.t('dawam.estimateHint')), findsOneWidget);
-    expect(find.byType(PayslipSheet), findsOneWidget);
-    expectPhonePanel(tester);
+    expect(find.byType(PayslipDialog), findsOneWidget);
   });
 
   testWidgets(

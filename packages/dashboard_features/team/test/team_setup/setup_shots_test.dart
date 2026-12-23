@@ -146,13 +146,6 @@ void main() {
       await _shootPage(h, 'people-list');
     });
 
-    testWidgets('step 2 add employee, $tag', (tester) async {
-      final h = await open(tester, edit: _halfDone);
-      await h.tapKey(const ValueKey('setup-step-employees'));
-      await h.tapKey(const ValueKey('setup-add-employee'));
-      await h.shot('setup/add-employee');
-    });
-
     testWidgets('step 2 import, $tag', (tester) async {
       final h = await open(tester, edit: _halfDone);
       await h.tapKey(const ValueKey('setup-step-employees'));

@@ -1,6 +1,7 @@
 // The Payroll screenshot matrix: the default page at every size in
 // {en light, ar dark}; every other state, sheet and dialog at
 // desktop-en-light and phone-ar-light.
+import 'package:flutter/widgets.dart' show ValueKey;
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
@@ -111,9 +112,18 @@ void main() {
 
     testWidgets('advance review and expense dialogs, $tag', (tester) async {
       final h = await open(tester);
-      await h.tap(pageText(h.t('dawam.salaryAdvances')));
+      await h.go('/staff/requests?tab=waiting&section=money');
       await h.tap(
-        inPage(find.widgetWithText(DashButton, h.t('dawam.review'))).first,
+        find
+            .descendant(
+              of: find.byWidgetPredicate(
+                (w) =>
+                    w.key is ValueKey<String> &&
+                    (w.key! as ValueKey<String>).value.startsWith('v|'),
+              ),
+              matching: find.widgetWithText(DashButton, h.t('common.approve')),
+            )
+            .first,
       );
       await h.shot('payroll/review-advance');
     });

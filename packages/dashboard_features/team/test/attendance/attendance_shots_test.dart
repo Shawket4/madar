@@ -199,7 +199,7 @@ void main() {
         locale: lang,
         edit: (db) => onlyRecords(db, richRows()),
       );
-      await h.tap(inPage(find.bySemanticsLabel(h.t('staff.correct'))).first);
+      await openCorrect(h);
       await h.shot('attendance/correct');
     });
   }

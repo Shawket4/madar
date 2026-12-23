@@ -159,13 +159,10 @@ class _RulesPreviewCardState extends State<RulesPreviewCard> {
       verdict = Text(t('staff.previewNoRung'), style: plain);
     }
 
-    return RulesCardFrame(
+    return DashFormSection(
+      title: t('staff.ladderPreviewTitle'),
+      hint: t('staff.ladderPreviewHint'),
       children: [
-        RulesCardHead(
-          icon: 'flask-conical',
-          title: t('staff.ladderPreviewTitle'),
-          description: t('staff.ladderPreviewHint'),
-        ),
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,

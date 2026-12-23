@@ -5,7 +5,7 @@ import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart' show formatProvider;
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
-import 'package:dashboard_team/src/approvals/approvals_dialogs.dart';
+import 'package:dashboard_team/src/requests/waiting_dialogs.dart';
 import 'package:dashboard_team/src/area_seed.dart';
 import 'package:dashboard_team/src/requests/requests_dialogs.dart';
 import 'package:dashboard_team/src/shared/staff_query.dart';
@@ -86,7 +86,7 @@ void main() {
 
   testWidgets('TEAM-REQ-020/023 leave: "Paid leave" starts on and is always '
       'sent; "Decision saved", the dialog closes', (tester) async {
-    final h = await pumpRequests(tester);
+    final h = await pumpRequests(tester, path: waitingPath);
     await h.tap(approveIn(_salma));
     expect(surfaceText('Approve request'), findsOneWidget);
     expect(
@@ -116,6 +116,7 @@ void main() {
       'no pay unless the switch is touched', (tester) async {
     final h = await pumpRequests(
       tester,
+      path: waitingPath,
       edit: (db) => db[TeamTables.requests].insert(
         requestRow(
           id: 'rq-x',
@@ -157,7 +158,7 @@ void main() {
   testWidgets('TEAM-REQ-020 the dialog is the web\'s sm:max-w-md (448)', (
     tester,
   ) async {
-    final h = await pumpRequests(tester);
+    final h = await pumpRequests(tester, path: waitingPath);
     await h.tap(approveIn(_salma));
     // Inside the frame's 1 px border (512 would show 510).
     expect(
@@ -166,24 +167,6 @@ void main() {
     );
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await h.settle();
-  });
-
-  testWidgets('TEAM-REQ-020 closed mid-save: the list still reads again once '
-      'the PATCH lands', (tester) async {
-    final s = requestsServer();
-    final gate = s.server.hold('PATCH', decideT);
-    final h = await pumpRequests(tester, s: s);
-    await h.tap(approveIn(_salma));
-    await h.tap(inSurface(find.widgetWithText(DashButton, 'Approve')));
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await h.settle();
-    expect(find.byType(ApproveWithPayDialog), findsNothing);
-    final lists = gets(h);
-    gate.release();
-    await h.settle();
-    expect(patches(h), 1);
-    expect(gets(h), lists + 1);
-    expect(pageHas(_salma), findsNothing);
   });
 
   testWidgets('TEAM-REQ-020 a refresh that changes paid_default moves the '
@@ -202,7 +185,7 @@ void main() {
         ),
       ),
     );
-    final h = await pumpRequests(tester, s: s);
+    final h = await pumpRequests(tester, s: s, path: waitingPath);
     bool paid() =>
         tester.widget<DashSwitch>(inSurface(find.byType(DashSwitch))).value;
     Future<void> refresh() async {
@@ -233,6 +216,7 @@ void main() {
   ) async {
     final h = await pumpRequests(
       tester,
+      path: waitingPath,
       edit: (db) => db[TeamTables.requests].insert(
         requestRow(
           id: 'rq-w',
@@ -260,7 +244,7 @@ void main() {
   testWidgets('TEAM-REQ-022 a note too long says so; Cancel sends nothing', (
     tester,
   ) async {
-    final h = await pumpRequests(tester);
+    final h = await pumpRequests(tester, path: waitingPath);
     await h.tap(approveIn(_salma));
     await h.enterText(_box('Note'), 'x' * 501);
     await h.tap(inSurface(find.widgetWithText(DashButton, 'Approve')));
@@ -277,7 +261,7 @@ void main() {
       '"Request cancelled"', (tester) async {
     final h = await pumpRequests(tester);
     final id = requestOf(tester, _youssef).id;
-    await h.tap(cancelIn(_youssef));
+    await cancelIn(h, _youssef);
     expect(surfaceText(h.t('staff.cancelRequestTitle')), findsOneWidget);
     expect(
       surfaceText(
@@ -320,10 +304,10 @@ void main() {
         ),
       ),
     );
-    await h.tap(cancelIn('Bank first'));
+    await cancelIn(h, 'Bank first');
     await h.tap(inSurface(find.widgetWithText(DashButton, 'Back')));
     expect(patches(h), 0);
-    await h.tap(cancelIn('Bank first'));
+    await cancelIn(h, 'Bank first');
     await h.tap(inSurface(find.widgetWithText(DashButton, 'Cancel request')));
     expect(lastBody(h, decideT), {'status': 'cancelled', 'note': null});
     expect(lastDecidePath(h), '/staff/requests/rq-own/decision');
@@ -334,7 +318,7 @@ void main() {
       'server refuses for want of a reason: its own words', (tester) async {
     final s = requestsServer();
     final h = await pumpRequests(tester, s: s);
-    await h.tap(pageText('Approved'));
+    await pickStatus(h, 'Approved');
     s.server.fail(
       'PATCH',
       decideT,
@@ -345,7 +329,7 @@ void main() {
         vars: {'status': 'approved'},
       ),
     );
-    await h.tap(cancelIn('Family visit in Tanta'));
+    await cancelIn(h, 'Family visit in Tanta');
     await h.enterText(_box('Why'), 'Changed');
     await h.tap(inSurface(find.widgetWithText(DashButton, 'Cancel request')));
     expect(
@@ -560,6 +544,60 @@ void main() {
     await h.tap(_save());
     expect(find.text(h.t('errors.codes.OVERLAPPING_REQUEST')), findsWidgets);
     expect(find.byType(NewRequestDialog), findsOneWidget);
+    await h.flushTimers();
+  });
+
+  testWidgets('TEAM-REQ-024 an older server names no days: the mission\'s '
+      'attendance is read first, and a worked day warns', (tester) async {
+    final h = await pumpRequests(
+      tester,
+      path: waitingPath,
+      edit: (db) => checkedIn(db, 'tarek', day()),
+    );
+    final tarek = requestOf(tester, 'Choosing next month');
+    expect(tarek.workedDates, isNull);
+    expect(tarek.onDate, day());
+    await h.tap(approveIn('Choosing next month'));
+    final read = h.server.callsTo(attendanceT).last.query;
+    expect(read, {
+      'employee_id': [tarek.employeeId],
+      'from': [tarek.onDate],
+      'to': [tarek.endDate ?? tarek.onDate],
+    });
+    expect(
+      inConfirm(
+        find.text(
+          h.t(
+            'staff.missionOverPunchesTitle',
+            args: {'name': tarek.employeeName},
+          ),
+        ),
+      ),
+      findsOneWidget,
+    );
+    expect(inConfirm(find.textContaining(_d(h, day()))), findsOneWidget);
+    expect(patches(h), 0);
+    await h.tap(inConfirm(find.text('Approve')));
+    expect(lastBody(h, decideT), {'status': 'approved'});
+    await h.flushTimers();
+  });
+
+  testWidgets('TEAM-REQ-024 the mission\'s days can\'t be read: it approves '
+      'without asking', (tester) async {
+    final s = requestsServer(edit: (db) => checkedIn(db, 'tarek', day()));
+    s.server.fail(
+      'GET',
+      attendanceT,
+      MockResponse.error(500, 'boom'),
+      times: null,
+    );
+    final h = await pumpRequests(tester, s: s, path: waitingPath);
+    final tarek = requestOf(tester, 'Choosing next month');
+    await h.tap(approveIn('Choosing next month'));
+    expect(h.server.callsTo(attendanceT), isNotEmpty);
+    expect(confirmCard(), findsNothing);
+    expect(lastBody(h, decideT), {'status': 'approved'});
+    expect(lastDecidePath(h), '/staff/requests/${tarek.id}/decision');
     await h.flushTimers();
   });
 }

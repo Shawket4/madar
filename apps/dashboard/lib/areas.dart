@@ -34,11 +34,10 @@ const List<DashArea> dashboardAreas = [
 
 /// The real cross-area sheets and dialogs, for pages whose package cannot
 /// depend on the area that owns them (reports, setup and admin opening sell's
-/// customer and order sheets and team's Add employee dialog).
+/// customer and order sheets).
 const AreaOpeners dashboardOpeners = AreaOpeners(
   customerSheet: customerSheetOpener,
   orderSheet: orderSheetOpener,
-  addEmployee: addEmployeeOpener,
   tillReport: tillReportOpener,
   payoutFix: payoutFixOpener,
 );

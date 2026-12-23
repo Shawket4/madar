@@ -2,15 +2,16 @@
 // team area on a seeded mock server, edited per test before pumping.
 import 'package:dashboard_api/dashboard_api.dart';
 import 'package:dashboard_api/mock.dart';
+import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_team/dashboard_team.dart';
 import 'package:dashboard_team/src/area_seed.dart';
-import 'package:dashboard_team/src/attendance/attendance_page.dart';
+import 'package:dashboard_team/src/attendance/records_tab.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-const String attendancePath = '/staff/attendance';
+const String attendancePath = '/staff/attendance?tab=records';
 const String listT = '/staff/attendance';
 const String summaryT = '/staff/attendance/summary';
 const String recordT = '/staff/attendance/{id}';
@@ -54,7 +55,8 @@ Future<DashHarness> pumpAttendance(
     server: srv.server,
     db: srv.db,
     shotArea: 'team',
-    prefs: prefs,
+    // The top bar on the last 7 days.
+    prefs: {ScopePrefKeys.preset: '7d', ...?prefs},
   );
 }
 
@@ -174,7 +176,7 @@ void onlyRecords(MockDb db, List<MockRow> rows) {
 
 // ── Finders ────────────────────────────────────────────────────────────────
 
-final Finder page = find.byType(AttendancePage);
+final Finder page = find.byType(RecordsTab);
 
 Finder inPage(Finder f) => find.descendant(of: page, matching: f);
 
@@ -185,6 +187,30 @@ Finder table() => inPage(find.byType(DashDataTable<AttendanceRecord>));
 Finder inTable(Finder f) => find.descendant(of: table(), matching: f);
 
 Finder tableText(String s) => inTable(find.text(s));
+
+/// The rows whose ⋮ offers Correct.
+final Finder correct = inPage(
+  find.byWidgetPredicate((w) => w is DashRowMenu && w.acts.isNotEmpty),
+);
+
+/// Correct, from the ⋮ of the [index]th row that offers it.
+Future<void> openCorrect(DashHarness h, [int index = 0]) async {
+  await h.tap(
+    find.descendant(
+      of: correct.at(index),
+      matching: find.byType(DashIconButton),
+    ),
+  );
+  await h.tap(find.text(h.t('staff.correct')).last);
+}
+
+/// September (paid) as the top bar's period.
+Future<void> showSeptember(DashHarness h) async {
+  await h.container
+      .read(scopeProvider.notifier)
+      .setCustomDays(DateTime(2026, 9), DateTime(2026, 9, 30));
+  await h.settle();
+}
 
 /// The open dialog / sheet (the last `DashSurface`).
 Finder surface() => find.byType(DashSurface).last;

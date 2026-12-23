@@ -8,6 +8,7 @@ import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../menu_support.dart';
 import 'schedule_support.dart';
 
 const List<(DashSize, String, bool)> _states = [
@@ -159,9 +160,7 @@ void main() {
         locale: lang,
         dark: dark,
       );
-      await h.tap(
-        inPage(find.widgetWithText(DashButton, h.t('dawam.coverageTitle'))),
-      );
+      await pageAct(h, h.t('dawam.coverageTitle'));
       await shootPage(h, 'cards');
     });
 

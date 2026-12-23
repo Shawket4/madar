@@ -84,9 +84,12 @@ void registerApprovalsMocks(MockServer server, MockDb db) {
       where: (s) {
         final a = s['requester_id'] as String?;
         if (teamOrgOfEmployee(db, a) != req.orgId) return false;
-        // Either side at the caller's branches (`in_scope` OR).
-        return teamSeesEmployee(req, db, a) ||
-            teamSeesEmployee(req, db, s['peer_id'] as String?);
+        // Either side at the caller's branches (`in_scope` OR), and at the
+        // branch asked for.
+        final b = s['peer_id'] as String?;
+        final at = req.q('branch_id');
+        return (teamSeesEmployee(req, db, a) || teamSeesEmployee(req, db, b)) &&
+            (teamWorksAt(db, at, a) || teamWorksAt(db, at, b));
       },
       sort: '-created_at',
     );

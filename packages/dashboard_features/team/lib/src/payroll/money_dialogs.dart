@@ -32,7 +32,7 @@ import 'payroll_logic.dart';
 // ── the frame ───────────────────────────────────────────────────────────
 
 Future<bool> _show(BuildContext context, Widget dialog) async =>
-    (await showDashDialog<bool>(context, builder: (_) => dialog)) ?? false;
+    (await DashDialog.show<bool>(context, builder: (_) => dialog)) ?? false;
 
 /// The shared save flow of every money form (`FormDialog`).
 mixin _MoneyForm<W extends ConsumerStatefulWidget> on ConsumerState<W> {
@@ -104,38 +104,32 @@ mixin _MoneyForm<W extends ConsumerStatefulWidget> on ConsumerState<W> {
     String? saveLabel,
     bool destructive = false,
   }) {
-    final tr = ref.watch(tProvider);
-    return DashSurface(
+    ref.watch(tProvider);
+    return DashDialog(
       title: title,
       description: description,
+      actions: DashDialogActions(
+        label: saveLabel,
+        busy: busy,
+        destructive: destructive,
+        onSave: onSave,
+      ),
       // Focusing a field starts an edit: a refresh never wipes a number
       // typed but not settled yet (fields settle on blur).
-      body: Focus(
-        canRequestFocus: false,
-        skipTraversal: true,
-        onFocusChange: (focused) => edited = edited || focused,
-        child: Form(
-          key: formKey,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            spacing: Space.md,
-            children: fields,
+      children: [
+        Focus(
+          canRequestFocus: false,
+          skipTraversal: true,
+          onFocusChange: (focused) => edited = edited || focused,
+          child: Form(
+            key: formKey,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              spacing: Space.md,
+              children: fields,
+            ),
           ),
-        ),
-      ),
-      actions: [
-        DashButton(
-          label: tr('common.cancel'),
-          variant: DashButtonVariant.ghost,
-          onPressed: () => Navigator.of(context).pop(false),
-        ),
-        DashButton(
-          label: saveLabel ?? tr('common.save'),
-          variant: destructive
-              ? DashButtonVariant.destructive
-              : DashButtonVariant.primary,
-          onPressed: busy ? null : onSave,
         ),
       ],
     );
@@ -756,9 +750,15 @@ Future<bool> showMarkPaidDialog(
   required String periodId,
   required MarkPaidPerson person,
   bool first = false,
+  String? month,
 }) => _show(
   context,
-  MarkPaidDialog(periodId: periodId, person: person, first: first),
+  MarkPaidDialog(
+    periodId: periodId,
+    person: person,
+    first: first,
+    month: month,
+  ),
 );
 
 class MarkPaidDialog extends ConsumerStatefulWidget {
@@ -766,12 +766,16 @@ class MarkPaidDialog extends ConsumerStatefulWidget {
     required this.periodId,
     required this.person,
     this.first = false,
+    this.month,
     super.key,
   });
 
   final String periodId;
   final MarkPaidPerson person;
   final bool first;
+
+  /// The older month on show; null = this one.
+  final String? month;
 
   @override
   ConsumerState<MarkPaidDialog> createState() => _MarkPaidDialogState();
@@ -799,7 +803,7 @@ class _MarkPaidDialogState extends ConsumerState<MarkPaidDialog>
     final f = ref.watch(formatProvider);
     // The person as the page's reads have them NOW (a refresh may land
     // while the dialog is open).
-    final s = ref.watch(payrollShownProvider);
+    final s = ref.watch(payrollShownProvider(widget.month));
     final row = s.period?.id == widget.periodId
         ? s.rows
               .where((r) => r.employeeId == widget.person.employeeId)
@@ -1120,7 +1124,7 @@ class _OverrideDialogState extends ConsumerState<OverrideDialog>
     if (!edited) {
       // The line's amount as the payslip has it NOW.
       var current = widget.current;
-      for (final r in ref.watch(payrollShownProvider).rows) {
+      for (final r in ref.watch(payrollShownProvider(null)).rows) {
         for (final l in payslipLines(r, f)) {
           if (l.deductionId == widget.deductionId) current = -l.amount;
         }
@@ -1208,7 +1212,15 @@ class _ReviewAdvanceDialogState extends ConsumerState<ReviewAdvanceDialog>
   @override
   Widget build(BuildContext context) {
     final t = ref.watch(tProvider);
-    for (final x in ref.watch(payrollAdvancesProvider).value ?? const []) {
+    for (final x
+        in ref
+                .watch(
+                  payrollAdvancesProvider(
+                    ref.watch(currentScopeProvider).branchId,
+                  ),
+                )
+                .value ??
+            const []) {
       if (x.id == widget.advance.id) _a = x;
     }
     if (!edited) {

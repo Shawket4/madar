@@ -33,6 +33,13 @@ bool teamSeesEmployee(MockRequest req, MockDb db, String? employeeId) {
   return ids.any(scoped.contains);
 }
 
+/// Whether [employeeId] works at [branchId] (the lists' `branch_id`: that
+/// branch's people); no branch asks nothing.
+bool teamWorksAt(MockDb db, String? branchId, String? employeeId) =>
+    branchId == null ||
+    ((teamEmployeeRow(db, employeeId)?['branch_ids'] as List?) ?? const [])
+        .contains(branchId);
+
 /// The org of [branchId].
 String? teamOrgOfBranch(MockDb db, String? branchId) => branchId == null
     ? null
@@ -69,29 +76,6 @@ void registerTeamReadMocks(MockServer server, MockDb db) {
           if (c != 0) return c;
           return compareJson(a['employee_name'], b['employee_name']);
         });
-    return MockResponse.ok(rows);
-  });
-
-  // ── departments (Employees, the employee profile) ─────────────────────
-  server.on('GET', '/staff/departments', (req) {
-    req.requireCap('hr.staff.read');
-    final staff = db['employees'].rows;
-    final rows = [
-      for (final d in db[TeamTables.departments].query(
-        filters: {'org_id': req.orgId},
-        sort: 'name',
-      ))
-        {
-          ...d,
-          'employee_count': staff
-              .where(
-                (e) =>
-                    e['department_id'] == d['id'] &&
-                    e['employment_status'] == 'active',
-              )
-              .length,
-        },
-    ];
     return MockResponse.ok(rows);
   });
 
@@ -145,7 +129,9 @@ void registerTeamReadMocks(MockServer server, MockDb db) {
     ]);
     final rows = db[TeamTables.adjustments].query(
       filters: {'employee_id': req.q('employee_id'), 'status': req.q('status')},
-      where: (r) => teamSeesEmployee(req, db, r['employee_id'] as String?),
+      where: (r) =>
+          teamSeesEmployee(req, db, r['employee_id'] as String?) &&
+          teamWorksAt(db, req.q('branch_id'), r['employee_id'] as String?),
       sort: '-created_at',
     );
     return MockResponse.ok(rows);
@@ -164,6 +150,8 @@ void registerTeamReadMocks(MockServer server, MockDb db) {
         final branch = r['branch_id'] as String?;
         if (teamOrgOfBranch(db, branch) != req.orgId) return false;
         if (branch != null && !req.persona.seesBranch(branch)) return false;
+        final at = req.q('branch_id');
+        if (at != null && branch != at) return false;
         final d = r['on_date']! as String;
         return d.compareTo(from) >= 0 && d.compareTo(to) <= 0;
       },
