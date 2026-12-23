@@ -551,7 +551,9 @@ void main() {
       await pickFilter(h, 'payouts-filter-type', 'Stock purchase');
       await pickFilter(h, 'payouts-filter-teller', 'Karim Adel');
       expect(listed(tester), ['po-milk']);
-      await h.go('$payoutsPath&branchId=${SeedIds.zamalek}');
+      // As the top bar does it: the filters in the address stay.
+      await h.container.read(scopeProvider.notifier).setBranch(SeedIds.zamalek);
+      await h.settle();
       final list = tester.widget<PayoutList>(find.byType(PayoutList));
       expect(list.filters.teller, isNull);
       expect(list.filters.type, 'stock_purchase');
@@ -569,8 +571,17 @@ void main() {
           .toUtc()
           .toIso8601String();
       await h.go(
-        '$payoutsPath&branchId=${SeedIds.zamalek}&preset=custom'
-        '&from=$from&to=$to',
+        h.location
+            .replace(
+              queryParameters: {
+                ...h.location.queryParameters,
+                'branchId': SeedIds.zamalek,
+                'preset': 'custom',
+                'from': from,
+                'to': to,
+              },
+            )
+            .toString(),
       );
       final after = tester.widget<PayoutList>(find.byType(PayoutList));
       expect(after.filters.item, isNull);
@@ -598,7 +609,7 @@ void main() {
       final period = '${f.fmtDate(scope.from)} to ${f.fmtDate(scope.to)}';
       for (final sheet in spec.sheets) {
         expect(sheet.title, sheet.name);
-        expect(sheet.subtitle, startsWith(period));
+        expect(sheet.subtitle, startsWith('All branches · $period'));
       }
       final byType = spec.sheets.first;
       expect(

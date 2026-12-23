@@ -152,7 +152,8 @@ void main() {
       ),
     );
     expect(find.byKey(const Key('comp-mismatch')), findsOneWidget);
-    expect(find.text(h.t('staffPool.sumMismatches')), findsOneWidget);
+    // The figure at the top, and the mark on the drink.
+    expect(find.text(h.t('staffPool.sumMismatches')), findsNWidgets(2));
   });
 
   testWidgets('no order link where nothing can open one', (tester) async {

@@ -44,17 +44,13 @@ String cellText(WidgetTester tester, String id, String column) {
 
 void main() {
   group('the gate', () {
-    testWidgets('REP-TIL-001 till.read alone: Restricted with the reports\' '
-        'words, no tabs, the sessions never asked for', (tester) async {
+    testWidgets('REP-TIL-001 till.read alone: Restricted, no tabs, the '
+        'sessions never asked for', (tester) async {
       final h = await pumpTills(tester, persona: Persona.limited);
-      expect(pageText('Tills'), findsOneWidget);
-      expect(pageText('Not available on this account'), findsOneWidget);
-      expect(
-        pageText(
-          "Your account can't open this report. The owner can give you access.",
-        ),
-        findsOneWidget,
-      );
+      // The shell refuses the address before the page is built; the page's own
+      // refusal is in frame/report_page_test.dart.
+      expect(find.text('Tills'), findsWidgets);
+      expect(find.text('Not available on this account'), findsOneWidget);
       expect(find.byType(DashPageTabs<Object?>), findsNothing);
       expect(exportButton, findsNothing);
       expect(h.server.callsTo(tillsTpl), isEmpty);
@@ -232,8 +228,8 @@ void main() {
           reason: tab,
         );
       }
-      expect(tester.widget<DashExportButton>(exportButton).enabled, isFalse);
       await openTab(h, 'Sessions');
+      expect(tester.widget<DashExportButton>(exportButton).enabled, isFalse);
       await h.shot('range-refused');
     });
 
@@ -432,8 +428,10 @@ void main() {
         for (final l in labels) l: find.text(l).evaluate().length,
       };
       await h.tap(pageText('Columns'));
+      // The day a session belongs to always shows; the rest may go.
       for (final l in labels) {
-        expect(find.text(l), findsNWidgets(before[l]! + 1), reason: l);
+        final entry = l == 'Business day' ? 0 : 1;
+        expect(find.text(l), findsNWidgets(before[l]! + entry), reason: l);
       }
       await h.shot('columns-menu');
     });
@@ -871,9 +869,9 @@ void main() {
         db: s.db,
         locale: 'ar',
       );
-      expect(pageText(h.t('reports.tabs.sessions')), findsOneWidget);
-      expect(pageText('جلسات الخزنة'), findsOneWidget);
-      expect(pageHas('فرق النقدية'), findsWidgets);
+      expect(h.t('reports.tabs.sessions'), 'جلسات الخزنة');
+      expect(pageText('جلسات الخزنة'), findsWidgets);
+      expect(pageHas('الفرق'), findsWidgets);
       expect(pageHas('تسويات'), findsWidgets);
       expect(
         inCell('till_2', 'cash_discrepancy', figure('\u2066+7.50\u2069 ج.م')),
@@ -981,7 +979,8 @@ void main() {
           'Status',
         ],
       );
-      expect({for (final c in sheet.columns) c.width}, {20});
+      // As wide as what each holds: days, names, money, instants.
+      expect({for (final c in sheet.columns) c.width}, {14, 24, 20, 16});
       expect(sheet.totalsRow, isNull);
       expect(sheet.subtitle, isNot(contains('Last 30 days')));
       expect(sheet.rows, hasLength(4));

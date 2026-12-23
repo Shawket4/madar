@@ -85,7 +85,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    await pickSegment(h, 'fin-basis', 'Snapshot');
+    await pickSegment(h, 'fin-basis', 'Costs when sold');
     expect(callsTo(h, ledgerRoute), hasLength(2));
   });
 
@@ -412,8 +412,8 @@ void main() {
     ]);
   });
 
-  testWidgets('REP-FIN-023 a page of rows (the device size, 25), no Columns '
-      'menu', (tester) async {
+  testWidgets('REP-FIN-023 a page of rows (the device size, 25); ten columns '
+      'have the kit\'s Columns button', (tester) async {
     final h = await pumpFin(tester);
     final n = served(h).rows.length;
     expect(n, greaterThan(50));
@@ -422,7 +422,7 @@ void main() {
       dashPagerPage(tester, of: ledgerTable),
       'Page 1 of ${(n / 25).ceil()}',
     );
-    expect(inLedger(find.text('Columns')), findsNothing);
+    expect(inLedger(find.text('Columns')), findsOneWidget);
   });
 
   testWidgets('REP-FIN-024 empty: "Nothing flagged" with Flagged only, else '
@@ -519,17 +519,18 @@ void main() {
           'Cost',
           'Margin',
           'Margin %',
+          'Share %',
           'Flags',
         ],
       );
-      expect([for (final c in sheet.columns) c.width].take(3), [28, 10, 12]);
+      expect([for (final c in sheet.columns) c.width].take(3), [28, 24, 24]);
       expect(sheet.rows, hasLength(rows.length));
       final first = rows.first;
       expect(sheet.rows.first[0], first.itemName);
       expect(sheet.rows.first[1], first.sizeLabel);
       expect(sheet.rows.first[2], h.t('insights.class.${first.class_}'));
       expect(sheet.rows.first[7], (first.marginPct! * 10).round() / 10);
-      expect(sheet.rows.first[8], first.flags.map((f) => f.kind).join(', '));
+      expect(sheet.rows.first[9], first.flags.map((f) => f.kind).join(', '));
       expect(
         h.files.saved.single.filename,
         'Madar-Menu-profitability-${stamp(h)}.xlsx',
@@ -559,7 +560,8 @@ void main() {
       await h.flushTimers();
       expect(
         h.files.saved.single.filename,
-        'Madar-${h.t('insights.profitability.title')}-${stamp(h)}.xlsx',
+        'Madar-${h.t('insights.profitability.title').replaceAll(' ', '-')}-'
+        '${stamp(h)}.xlsx',
       );
     });
 

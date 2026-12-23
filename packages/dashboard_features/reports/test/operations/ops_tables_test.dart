@@ -208,9 +208,9 @@ void main() {
       'filter (web b448fd9)', (tester) async {
     await pumpOps(tester, path: opsTablesPath, branchId: SeedIds.heliopolis);
     expect(inPage(find.byType(DashEmbeddedPages)), findsNothing);
-    // The page's own header only: one title, one period line.
+    // The page's own header only: one title; the period is the top bar's.
     expect(inPage(find.byType(DashPageHeader)), findsOneWidget);
-    expect(pageText('Last 30 days'), findsOneWidget);
+    expect(pageText('Last 30 days'), findsNothing);
     final card = inPage(find.byType(TableCard));
     expect(card, findsOneWidget);
     expect(
@@ -340,7 +340,7 @@ void main() {
       [
         'Turns',
         'Covers',
-        'Table revenue',
+        'Sales',
         'Sales per table',
         'Sales per cover',
         'Average stay',
@@ -584,10 +584,7 @@ void main() {
     expect(chart.labels, [for (final r in top) r.table]);
     expect(chart.values, [for (final r in top) r.tableRevenue.toDouble()]);
     final f = h.container.read(formatProvider);
-    expect(
-      chart.tooltip(0),
-      'Table revenue: ${f.fmtMoney(top.first.tableRevenue)}',
-    );
+    expect(chart.tooltip(0), 'Sales: ${f.fmtMoney(top.first.tableRevenue)}');
     expect(chart.formatAxis(120000), f.fmtMoneyCompact(120000));
   });
 
@@ -604,7 +601,7 @@ void main() {
         'Turns',
         'Turns / day',
         'Covers',
-        'Table revenue',
+        'Sales',
         'Sales per cover',
         'Average stay',
       ],
@@ -630,7 +627,7 @@ void main() {
       find.descendant(
         of: _table,
         matching: find.text(
-          fmtDwell(r.avgDwellMinutes, h.container.read(tProvider)),
+          dashFigure(fmtDwell(r.avgDwellMinutes, h.container.read(tProvider))),
         ),
       ),
       findsWidgets,
@@ -694,7 +691,9 @@ void main() {
   });
 
   testWidgets('REP-OPS-021 / REP-ALL-016 / 017 ten rows a page with Previous '
-      '/ Next; the Columns menu lists only "Table"', (tester) async {
+      '/ Next; the Columns menu lists every column but the name', (
+    tester,
+  ) async {
     DashHarness.pageSizeForTest = 10;
     final h = await pumpOps(tester, path: opsTablesPath);
     final rows = _rows(tester);
@@ -710,18 +709,17 @@ void main() {
       find.descendant(of: _table, matching: find.bySemanticsLabel('Previous')),
     );
     expect(dashPagerPage(tester, of: _table), 'Page 1 of $pages');
-    // The Columns menu: one more "Table" (its only entry), no other label.
+    // The Columns menu: the row's name always shows, the rest may go.
     final tables = find.text('Table').evaluate().length;
     final sections = find.text('Section').evaluate().length;
+    final header = find.descendant(of: _table, matching: find.text('SECTION'));
+    expect(header, findsOneWidget);
     await h.tap(find.descendant(of: _table, matching: find.text('Columns')));
-    expect(find.text('Table'), findsNWidgets(tables + 1));
-    expect(find.text('Section'), findsNWidgets(sections));
+    expect(find.text('Table'), findsNWidgets(tables));
+    expect(find.text('Section'), findsNWidgets(sections + 1));
     await h.shot('operations/tables-columns');
-    await h.tap(find.text('Table').last);
-    expect(
-      find.descendant(of: _table, matching: find.text(rows.first.table)),
-      findsNothing,
-    );
+    await h.tap(find.text('Section').last);
+    expect(header, findsNothing);
   });
 
   testWidgets('REP-ALL-016 phone: no Columns menu', (tester) async {

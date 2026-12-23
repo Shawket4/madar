@@ -314,7 +314,7 @@ void main() {
     await openTab(h, 'Overview');
     await tester.tap(
       find.descendant(
-        of: find.byType(DashPageTabs<String>),
+        of: find.byType(DashPageTabs<Object?>),
         matching: find.text('Items'),
       ),
     );

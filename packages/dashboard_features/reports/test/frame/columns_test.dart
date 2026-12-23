@@ -52,9 +52,14 @@ void main() {
   test('not known stays blank in the file, "—" on screen, and sorts last', () {
     const none = (name: 'Omar', day: '', minutes: null);
     expect(sheetOf('Report', _cols, [none]).rawRows().single[2], isNull);
+    expect(_cols[1].read(_f, none), '—');
+    expect(tableColumns(_f, _cols)[1].sortValue!(none), isNull);
+  });
+
+  test('a search matches the value, never its formatted words', () {
     final day = tableColumns(_f, _cols)[1];
-    expect(day.text!(none), '—');
-    expect(day.sortValue!(none), isNull);
+    expect(day.text!(_sara), '2026-09-18');
+    expect(day.text!((name: 'Omar', day: '', minutes: null)), isEmpty);
   });
 
   test('writes plain text: no invisible direction marks (AT-2)', () {

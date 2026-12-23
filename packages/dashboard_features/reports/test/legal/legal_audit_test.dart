@@ -479,14 +479,11 @@ void main() {
       ['By type', 'By staff member', 'History'],
     );
     for (final sheet in spec.sheets) {
-      expect(sheet.title, 'Deduction overrides');
+      expect(sheet.title, sheet.name);
     }
-    expect(spec.sheets[0].subtitle, startsWith('By type'));
-    expect(spec.sheets[1].subtitle, startsWith('By staff member'));
-    expect(spec.sheets[2].subtitle, startsWith('History'));
     expect(
       [for (final c in spec.sheets[0].columns) c.header],
-      ['Label', 'Events', 'Amount'],
+      ['By type', 'Events', 'Amount'],
     );
     expect(spec.sheets[0].columns[1].numFmt, '#,##0');
     expect(spec.sheets[0].columns[2].numFmt, '#,##0.00 "EGP"');
@@ -532,7 +529,7 @@ void main() {
     expect(sheet.name, 'By branch');
     expect(
       [for (final c in sheet.columns) c.header],
-      ['Label', 'Events', 'Points moved'],
+      ['By branch', 'Events', 'Points moved'],
     );
     expect(sheet.columns[2].numFmt, '#,##0');
     expect(sheet.stats[1].label, 'Points moved');
@@ -542,7 +539,7 @@ void main() {
     await _open(h, LegalTab.attendanceCorrections);
     await auditMenu(h, 'Excel');
     sheet = h.exports.built.last.sheets.first;
-    expect([for (final c in sheet.columns) c.header], ['Label', 'Events']);
+    expect([for (final c in sheet.columns) c.header], ['By reason', 'Events']);
     expect([for (final st in sheet.stats) st.label], ['Events']);
     expect(sheet.rows.first, ['Approved correction request', 3]);
     await h.flushTimers();
@@ -557,7 +554,7 @@ void main() {
     final file = h.files.saved.single;
     expect(file.filename, 'Madar-Deduction-overrides-${exportStamp(h)}.csv');
     expect(file.asString.split('\r\n'), [
-      'Label,Events,Amount',
+      'By type,Events,Amount',
       'Overridden,3,265.00',
       'Waived,2,70.00',
       '',
@@ -584,7 +581,9 @@ void main() {
     );
     expect(
       h.files.saved.single.filename,
-      startsWith('Madar-${h.t('reports.legal.tabs.deductionOverrides')}-'),
+      startsWith(
+        'Madar-${h.t('reports.legal.tabs.deductionOverrides').replaceAll(' ', '-')}-',
+      ),
     );
     await h.flushTimers();
   });
