@@ -4,10 +4,9 @@
 import 'package:dashboard_admin/src/area_seed.dart';
 import 'package:dashboard_admin/src/mock/orgs_mock.dart';
 import 'package:dashboard_api/dashboard_api.dart';
-import 'package:dashboard_api/mock.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'support.dart';
+import '../support.dart';
 
 Future<ApiException> _refused(Future<Object?> call) async {
   try {
@@ -25,14 +24,14 @@ void main() {
   late MockDb db;
   late DashboardApi api;
   setUp(() {
-    final s = branchesServer();
+    final s = AdminBackend();
     db = s.db;
     api = DashboardApi(s.server);
   });
 
   test('ADM-BRA-039 GET: selling branches by default, the warehouses with '
       'include_warehouses, one kind with kind=', () async {
-    addLocation(db);
+    AdminBackend.locate(db);
     final selling = await api.branches.listBranches(orgId: SeedIds.sabahOrg);
     expect(selling.map((b) => b.name), [
       'Heliopolis',
@@ -67,9 +66,13 @@ void main() {
 
   test('ADM-BRA-039 max_warehouses: null is no limit; at the limit a create '
       'or a switch is 409 WAREHOUSE_LIMIT', () async {
-    addLocation(db);
-    addLocation(db, name: 'Badr Warehouse');
-    final kiosk = addLocation(db, name: 'Abbasiya Kiosk', kind: 'branch');
+    AdminBackend.locate(db);
+    AdminBackend.locate(db, name: 'Badr Warehouse');
+    final kiosk = AdminBackend.locate(
+      db,
+      name: 'Abbasiya Kiosk',
+      kind: 'branch',
+    );
     maxWarehouses(db, 2);
     final e = await _refused(
       api.branches.createBranch(body: _new('Ain Sokhna', BranchKind.warehouse)),
@@ -98,7 +101,11 @@ void main() {
 
   test('ADM-BRA-039 a switch while selling: 409 BRANCH_STILL_SELLING naming '
       'each step; a retired device does not count', () async {
-    final kiosk = addLocation(db, name: 'Abbasiya Kiosk', kind: 'branch');
+    final kiosk = AdminBackend.locate(
+      db,
+      name: 'Abbasiya Kiosk',
+      kind: 'branch',
+    );
     final id = kiosk['id']! as String;
     db['tills'].insert({
       'id': db.newId('tills'),
@@ -169,7 +176,7 @@ void main() {
 
   test('ADM-BRA-033 a PATCH without kind leaves it; a same-kind PATCH runs '
       'no checks', () async {
-    final w = addLocation(db);
+    final w = AdminBackend.locate(db);
     maxWarehouses(db, 0);
     final id = w['id']! as String;
     final b = await api.branches.patchBranch(
@@ -237,7 +244,7 @@ void main() {
 
   test("serve pick: a change to the business's rule shows at once on every "
       'branch that follows it, never on one with its own', () async {
-    final s = branchesServer();
+    final s = AdminBackend();
     registerOrgsMocks(s.server, s.db);
     final api = DashboardApi(s.server);
     await api.branches.patchBranch(
@@ -303,7 +310,7 @@ void main() {
   test(
     'ADM-BRA-017 a reader may not write: 403 on create, edit, delete',
     () async {
-      final s = branchesServer(persona: Persona.limited);
+      final s = AdminBackend(persona: Persona.limited);
       final reader = DashboardApi(s.server);
       for (final call in <Future<Object?> Function()>[
         () => reader.branches.createBranch(body: _new('Sheikh Zayed')),

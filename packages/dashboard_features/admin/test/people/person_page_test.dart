@@ -1,4 +1,6 @@
 // `/people/:personId` (the web's person-page.test.tsx).
+import 'package:dashboard_admin/src/users/users_data.dart'
+    show usersListProvider;
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -88,7 +90,7 @@ void main() {
       b.user('mariam')['has_password'] = false;
       await h.tapText('Discard');
       await h.go('/people');
-      h.container.invalidateAll();
+      h.container.invalidate(usersListProvider);
       await h.go(person(_mariam));
       await h.enterText(byKey('person-email'), '');
       await h.tapText('Save');

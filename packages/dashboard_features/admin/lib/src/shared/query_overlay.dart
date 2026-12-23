@@ -1,5 +1,6 @@
 /// A dialog or a panel the address holds (`?new=branch`, `?versions=true`): it
-/// opens when the address asks for it, and closing it takes that out again.
+/// opens when the address asks for it, closing it takes that out again, and it closes when the address
+/// moves on.
 library;
 
 import 'package:flutter/widgets.dart';
@@ -36,6 +37,7 @@ class QueryOverlay extends StatefulWidget {
 
 class _QueryOverlayState extends State<QueryOverlay> {
   bool _open = false;
+  NavigatorState? _navigator;
 
   @override
   Widget build(BuildContext context) {
@@ -44,8 +46,10 @@ class _QueryOverlayState extends State<QueryOverlay> {
       _open = true;
       WidgetsBinding.instance.addPostFrameCallback((_) async {
         if (!context.mounted) return;
+        _navigator = Navigator.of(context, rootNavigator: true);
         final to = await widget.open(context, value);
         _open = false;
+        _navigator = null;
         if (!context.mounted) return;
         if (to != null) {
           context.go(to);
@@ -56,6 +60,15 @@ class _QueryOverlayState extends State<QueryOverlay> {
           });
         }
       });
+    }
+    // The address moved on (Back, a link): it closes with it.
+    if (value == null) {
+      if (_navigator case final navigator?) {
+        _navigator = null;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (navigator.mounted) navigator.maybePop();
+        });
+      }
     }
     return widget.child;
   }

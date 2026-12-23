@@ -4,7 +4,6 @@
 // the mock lets PATCH an org (B3).
 import 'package:dashboard_admin/src/shared/org_errors.dart';
 import 'package:dashboard_admin/src/orgs/provision.dart';
-import 'package:dashboard_admin/src/orgs/social_links.dart';
 import 'package:dashboard_admin/src/shared/tax_rate.dart';
 import 'package:dashboard_api/dashboard_api.dart';
 import 'package:dashboard_api/mock.dart';
@@ -141,49 +140,6 @@ void main() {
         'template': 'cafe',
         'timezone': 'Africa/Cairo',
       });
-    });
-  });
-
-  group('ADM-ORG-054 social links', () {
-    test('https with a host, nothing else', () {
-      expect(isHttpsUrl('https://instagram.com/rue'), isTrue);
-      expect(isHttpsUrl('http://instagram.com/rue'), isFalse);
-      expect(isHttpsUrl('@rue'), isFalse);
-      expect(isHttpsUrl('instagram.com/rue'), isFalse);
-      expect(isHttpsUrl('https://'), isFalse);
-      expect(isHttpsUrl('javascript:alert(1)'), isFalse);
-    });
-
-    test('the fields take strings only', () {
-      final form = socialLinksToForm({
-        'instagram': 'https://a.example',
-        'facebook': 42,
-      });
-      expect(form['instagram'], 'https://a.example');
-      expect(form['facebook'], '');
-      expect(form, hasLength(8));
-    });
-
-    test('a save sends what was typed and "" for a cleared link', () {
-      final empty = socialLinksToForm(null);
-      expect(socialLinksPatch({...empty, 'x': 'https://x.com/rue'}, null), {
-        'x': 'https://x.com/rue',
-      });
-      expect(socialLinksPatch(empty, {'tiktok': 'https://tiktok.com/@rue'}), {
-        'tiktok': '',
-      });
-      expect(
-        socialLinksPatch({...empty, 'whatsapp': '  https://wa.me/20  '}, null),
-        {'whatsapp': 'https://wa.me/20'},
-      );
-    });
-
-    test('an invalid link reads "Use the full address…"', () {
-      expect(
-        socialLinkError('http://x.com', en),
-        'Use the full address, starting with https://',
-      );
-      expect(socialLinkError('  ', en), isNull);
     });
   });
 

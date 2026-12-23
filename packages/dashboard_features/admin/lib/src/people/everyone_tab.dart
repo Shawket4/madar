@@ -430,13 +430,7 @@ class _NameCell extends ConsumerWidget {
                 ),
                 (under, DashType.small.copyWith(color: c.textSecondary)),
               ])
-                MadarClippedText(
-                  s,
-                  textDirection: dashTextDirectionOf(s),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: style,
-                ),
+                DashDataText(s, maxLines: 1, style: style),
             ],
           ),
         ),

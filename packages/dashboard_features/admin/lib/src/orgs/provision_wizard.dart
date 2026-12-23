@@ -141,54 +141,30 @@ class _ProvisionWizardState extends ConsumerState<ProvisionWizard> {
     final t = ref.watch(tProvider);
     final titles = _stepTitles(t);
     final last = _step == provisionStepCount - 1;
-    return DashSurface(
+    return DashDialog(
       title: t('orgs.newTitle'),
       description:
           '${t('orgs.wizard.stepOf', args: {'current': _step + 1, 'total': provisionStepCount})}'
           ' · ${titles[_step]}',
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        spacing: Space.lg,
-        children: [
-          _Progress(
-            titles: titles,
-            step: _step,
-            label: t('orgs.wizard.progress'),
-          ),
-          ...switch (_step) {
-            0 => _business(context, t),
-            1 => _branch(t),
-            _ => _owner(context, t),
-          },
-        ],
+      actions: DashDialogActions(
+        saveKey: ValueKey(last ? 'wizard-create' : 'wizard-next'),
+        label: t(last ? 'common.create' : 'common.next'),
+        busy: _busy,
+        onSave: last ? _create : _next,
+        onCancel: _step == 0 ? null : _back,
+        cancelLabel: _step == 0 ? null : t('common.back'),
       ),
-      actions: [
-        if (_step == 0)
-          DashButton(
-            label: t('common.cancel'),
-            variant: DashButtonVariant.outline,
-            onPressed: _busy ? null : () => Navigator.of(context).maybePop(),
-          )
-        else
-          DashButton(
-            label: t('common.back'),
-            variant: DashButtonVariant.outline,
-            onPressed: _busy ? null : _back,
-          ),
-        if (!last)
-          DashButton(
-            key: const ValueKey('wizard-next'),
-            label: t('common.next'),
-            onPressed: _next,
-          )
-        else
-          DashButton(
-            key: const ValueKey('wizard-create'),
-            label: t('common.create'),
-            loading: _busy,
-            onPressed: _create,
-          ),
+      children: [
+        _Progress(
+          titles: titles,
+          step: _step,
+          label: t('orgs.wizard.progress'),
+        ),
+        ...switch (_step) {
+          0 => _business(context, t),
+          1 => _branch(t),
+          _ => _owner(context, t),
+        },
       ],
     );
   }

@@ -4,7 +4,7 @@ library;
 
 import 'package:dashboard_api/dashboard_api.dart'
     show Branch, Department, Employee, LinkableUser, UserAccess, UserPublic;
-import 'package:dashboard_core/dashboard_core.dart';
+import 'package:dashboard_core/dashboard_core.dart' hide joinPeople;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../shared/capability_catalog.dart' show bilingual;
@@ -144,9 +144,7 @@ final peopleProvider = Provider.autoDispose<People>((ref) {
   final asked = <String, UserAccess>{
     if (can.access)
       for (final id in rolesToAsk(accounts, roles))
-        if (ref.watch(userAccessProvider((id: id, branchId: null))).value
-            case final a?)
-          id: a,
+        id: ?ref.watch(userAccessProvider((id: id, branchId: null))).value,
   };
   List<_Held>? held(UserPublic a) {
     final own = a.roles;

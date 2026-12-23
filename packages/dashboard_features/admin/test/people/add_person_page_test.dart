@@ -50,12 +50,7 @@ void main() {
 
   testWidgets('a branch manager names the branch', (tester) async {
     final b = AdminBackend(persona: Persona.manager);
-    final h = await pumpAdmin(
-      tester,
-      _new,
-      persona: Persona.manager,
-      backend: b,
-    );
+    await pumpAdmin(tester, _new, persona: Persona.manager, backend: b);
     expect(byKey('works-at-all'), findsNothing);
   });
 

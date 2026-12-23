@@ -313,11 +313,9 @@ class _NameCell extends ConsumerWidget {
                 spacing: Space.sm,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  MadarClippedText(
+                  DashDataText(
                     branch.name,
-                    textDirection: dashTextDirectionOf(branch.name),
                     maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                     style: DashType.bodyStrong.copyWith(color: c.textPrimary),
                   ),
                   if (kind != BranchKind.branch)
@@ -329,11 +327,9 @@ class _NameCell extends ConsumerWidget {
                 ],
               ),
               if (hasText(address))
-                MadarClippedText(
+                DashDataText(
                   address!,
-                  textDirection: dashTextDirectionOf(address),
                   maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   style: DashType.small.copyWith(color: c.textSecondary),
                 ),
             ],

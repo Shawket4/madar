@@ -1,27 +1,15 @@
-// Shared set-up for the Roles & Permissions tests: the real app shell with
-// the Roles page, on the seeded mock server (core seed + admin seed + the
-// Users handlers, which answer `GET /authz/roles`, + this unit's handlers).
-//
-// The tests mount an area holding only `/access/roles` (and a blank page
-// with a link to it, for the prefetch test) so they run on their own while
-// the other admin units are built in parallel; the page, its dialogs and its
-// handlers are exactly the ones `adminArea` wires in.
+// Shared set-up for the Roles tests: the real app shell on People's Roles
+// tab, on the seeded mock server.
 import 'package:dashboard_admin/dashboard_admin.dart';
-import 'package:dashboard_admin/src/area_seed.dart';
-import 'package:dashboard_admin/src/mock/roles_mock.dart';
-import 'package:dashboard_admin/src/mock/users_mock.dart';
 import 'package:dashboard_admin/src/shared/org_errors.dart';
-import 'package:dashboard_admin/src/roles/roles_data.dart';
 import 'package:dashboard_admin/src/roles/roles_page.dart';
 import 'package:dashboard_api/dashboard_api.dart' show ApiException, MyAuthz;
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart';
-import 'package:dashboard_core/shell.dart' show PrefetchOnIntent;
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:go_router/go_router.dart';
 
 export 'package:dashboard_core/testing.dart' show DashHarness, DashSize;
 
@@ -30,10 +18,6 @@ const rolesRoute = '/authz/roles';
 const roleRoute = '/authz/roles/{id}';
 const grantsRoute = '/authz/roles/{id}/grants';
 const policyRoute = '/authz/policy';
-
-/// A page with a link to Roles & Permissions on it (the Access tabs do not
-/// prefetch; whatever row points at the page does).
-const linkPath = '/blank';
 
 /// The admin area's handlers this page needs.
 void registerRolesArea(MockServer server, MockDb db) =>
