@@ -108,10 +108,13 @@ class DashCardPicture extends StatelessWidget {
     return Opacity(
       opacity: 0.45,
       child: ColorFiltered(
-        colorFilter: const ColorFilter.mode(
-          Color(0xFF808080),
-          BlendMode.saturation,
-        ),
+        // Grey by luminance: only what is drawn, never the empty ground.
+        colorFilter: const ColorFilter.matrix(<double>[
+          0.2126, 0.7152, 0.0722, 0, 0, //
+          0.2126, 0.7152, 0.0722, 0, 0, //
+          0.2126, 0.7152, 0.0722, 0, 0, //
+          0, 0, 0, 1, 0, //
+        ]),
         child: child,
       ),
     );
