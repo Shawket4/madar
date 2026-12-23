@@ -90,7 +90,6 @@ class OpenNowSection extends ConsumerWidget {
     final c = context.madarColors;
     final tills = openNow.value ?? const <Till>[];
     final n = notice;
-    final wide = MediaQuery.sizeOf(context).width >= DashBreakpoints.sm;
     Widget content;
     if (openNow.awaitingFirst) {
       content = const DashSkeleton(
@@ -114,74 +113,83 @@ class OpenNowSection extends ConsumerWidget {
         description: t('tills.noOpenHint'),
       );
     } else {
-      content = DashListCard(
-        key: const ValueKey('open-now-list'),
-        children: [
-          for (final s in tills)
-            Row(
-              children: [
-                Expanded(
-                  child: DashListRow(
-                    key: ValueKey('open-now-${s.id}'),
-                    leading: _OpenGlyph(color: c),
-                    title: s.tellerName,
-                    meta: [
-                      if (showBranch) s.branchName,
-                      s.deviceCode,
-                      s.deviceLabel,
-                      fmt.fmtDuration(s.openedAt),
-                    ].where((p) => p != null && p.isNotEmpty).join(' · '),
-                    wrapMeta: !wide,
-                    // Wide: the badges, then the float last so the figures line
-                    // up down the list; a phone has no room for the badges.
-                    trailing: wide
-                        ? Row(
-                            mainAxisSize: MainAxisSize.min,
-                            spacing: Space.md,
-                            children: [
-                              Wrap(
-                                spacing: Space.xs + DashMetrics.hair,
-                                runSpacing: Space.xs,
-                                alignment: WrapAlignment.end,
+      content = LayoutBuilder(
+        builder: (context, box) {
+          // The list's own room, not the window's: beside the sidebar on an
+          // upright tablet it is a phone's.
+          final wide = box.maxWidth >= DashBreakpoints.sm;
+          return DashListCard(
+            key: const ValueKey('open-now-list'),
+            children: [
+              for (final s in tills)
+                Row(
+                  children: [
+                    Expanded(
+                      child: DashListRow(
+                        key: ValueKey('open-now-${s.id}'),
+                        leading: _OpenGlyph(color: c),
+                        title: s.tellerName,
+                        meta: [
+                          if (showBranch) s.branchName,
+                          s.deviceCode,
+                          s.deviceLabel,
+                          fmt.fmtDuration(s.openedAt),
+                        ].where((p) => p != null && p.isNotEmpty).join(' · '),
+                        wrapMeta: !wide,
+                        // Wide: the badges, then the float last so the figures line
+                        // up down the list; a phone has no room for the badges.
+                        trailing: wide
+                            ? Row(
+                                mainAxisSize: MainAxisSize.min,
+                                spacing: Space.md,
                                 children: [
-                                  if (VerificationBadge.shows(s.verification))
-                                    VerificationBadge(
-                                      verification: s.verification,
+                                  Wrap(
+                                    spacing: Space.xs + DashMetrics.hair,
+                                    runSpacing: Space.xs,
+                                    alignment: WrapAlignment.end,
+                                    children: [
+                                      if (VerificationBadge.shows(
+                                        s.verification,
+                                      ))
+                                        VerificationBadge(
+                                          verification: s.verification,
+                                        ),
+                                      // No link to the other till here (SELL-TIL-011).
+                                      if (s.openedWhileAnotherOpen)
+                                        FlagBadge(till: s),
+                                    ],
+                                  ),
+                                  Text(
+                                    dashFigure(fmt.fmtMoney(s.openingCash)),
+                                    maxLines: 1,
+                                    softWrap: false,
+                                    style: DashType.monoStrong.copyWith(
+                                      fontSize: 14,
+                                      color: c.textPrimary,
                                     ),
-                                  // No link to the other till here (SELL-TIL-011).
-                                  if (s.openedWhileAnotherOpen)
-                                    FlagBadge(till: s),
+                                  ),
                                 ],
-                              ),
-                              Text(
-                                dashFigure(fmt.fmtMoney(s.openingCash)),
-                                maxLines: 1,
-                                softWrap: false,
-                                style: DashType.monoStrong.copyWith(
-                                  fontSize: 14,
-                                  color: c.textPrimary,
-                                ),
-                              ),
-                            ],
-                          )
-                        : null,
-                    value: wide ? null : fmt.fmtMoney(s.openingCash),
-                    numericValue: true,
-                    onTap: () => onOpen(s.id),
-                    onIntent: () => warmTillReport(ref, s.id),
-                  ),
+                              )
+                            : null,
+                        value: wide ? null : fmt.fmtMoney(s.openingCash),
+                        numericValue: true,
+                        onTap: () => onOpen(s.id),
+                        onIntent: () => warmTillReport(ref, s.id),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsetsDirectional.only(end: Space.sm),
+                      child: DashRowMenu(
+                        key: ValueKey('open-now-actions-${s.id}'),
+                        name: s.tellerName,
+                        acts: acts(s),
+                      ),
+                    ),
+                  ],
                 ),
-                Padding(
-                  padding: const EdgeInsetsDirectional.only(end: Space.sm),
-                  child: DashRowMenu(
-                    key: ValueKey('open-now-actions-${s.id}'),
-                    name: s.tellerName,
-                    acts: acts(s),
-                  ),
-                ),
-              ],
-            ),
-        ],
+            ],
+          );
+        },
       );
     }
     return Column(

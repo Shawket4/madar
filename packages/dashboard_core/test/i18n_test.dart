@@ -239,8 +239,9 @@ void main() {
     });
 
     test('an Arabic text short of a plural form stays Arabic', () {
+      final s = _synced();
       for (final n in [2, 3, 11, 26, 100]) {
-        final said = strings.translate(
+        final said = s.translate(
           'ar',
           'modeling.bases.deleteReach',
           count: n,
