@@ -15,38 +15,33 @@ import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'pm_data.dart';
-
-/// The dialog's width (`sm:max-w-[480px]`).
-const double pmDialogWidth = 480;
 
 /// Opens the editor for [method] (null = a new one); [host] is the page,
 /// which shows the result's toast should the dialog already be gone.
 Future<void> showPaymentMethodDialog(
   BuildContext host,
-  OrgPaymentMethod? method,
-) => showDashDialog<void>(
+  OrgPaymentMethod? method, {
+  required List<String> taken,
+}) => DashDialog.show<void>(
   host,
-  width: pmDialogWidth,
-  builder: (_) => PaymentMethodDialog(method: method, host: host),
+  builder: (_) => PaymentMethodDialog(method: method, taken: taken, host: host),
 );
 
-/// Typing into the identifier: lowercase, `a-z0-9_` only.
-class _Identifier extends TextInputFormatter {
-  @override
-  TextEditingValue formatEditUpdate(
-    TextEditingValue oldValue,
-    TextEditingValue newValue,
-  ) => newValue.copyWith(text: sanitizeIdentifier(newValue.text));
-}
-
 class PaymentMethodDialog extends ConsumerStatefulWidget {
-  const PaymentMethodDialog({required this.method, this.host, super.key});
+  const PaymentMethodDialog({
+    required this.method,
+    required this.taken,
+    this.host,
+    super.key,
+  });
 
   final OrgPaymentMethod? method;
+
+  /// Every method's key: a new one gets a key of its own.
+  final List<String> taken;
   final BuildContext? host;
 
   @override
@@ -56,7 +51,6 @@ class PaymentMethodDialog extends ConsumerStatefulWidget {
 class _PmDialogState extends ConsumerState<PaymentMethodDialog> {
   final _form = GlobalKey<FormState>();
   late OrgPaymentMethod? _m = widget.method;
-  late String _name;
   late String _labelEn;
   late String _labelAr;
   late String _icon;
@@ -77,7 +71,6 @@ class _PmDialogState extends ConsumerState<PaymentMethodDialog> {
 
   void _seed(OrgPaymentMethod? m) {
     final tr = m == null ? const <String, String>{} : pmTranslations(m);
-    _name = m?.name ?? '';
     _labelEn = tr['en'] ?? '';
     _labelAr = tr['ar'] ?? '';
     _icon = (m?.icon.isNotEmpty ?? false) ? m!.icon : 'money';
@@ -93,8 +86,10 @@ class _PmDialogState extends ConsumerState<PaymentMethodDialog> {
   });
   bool _saving = false;
 
-  /// Identifiers never change once created (and a system method's never).
-  bool get _locked => _m != null;
+  /// Partner sharing is a paid-plan setting: on Free the switch is not
+  /// offered and the field is never sent.
+  bool get _partners =>
+      planHasFeature(ref.read(planFeaturesProvider), 'online');
 
   Future<void> _save() async {
     if (_saving) return;
@@ -111,25 +106,25 @@ class _PmDialogState extends ConsumerState<PaymentMethodDialog> {
         await api.updatePaymentMethod(
           id: m.id,
           body: UpdatePaymentMethodRequest(
-            name: _name,
+            name: m.name,
             labelTranslations: labels,
             color: _color,
             icon: _icon,
             isCash: _isCash,
             isActive: _isActive,
-            visibleInIntegrations: _visible,
+            visibleInIntegrations: _partners ? _visible : null,
           ),
         );
       } else {
         await api.createPaymentMethod(
           body: CreatePaymentMethodRequest(
-            name: _name,
+            name: keyFor(_labelEn, widget.taken),
             labelTranslations: labels,
             color: _color,
             icon: _icon,
             isCash: _isCash,
             isActive: _isActive,
-            visibleInIntegrations: _visible,
+            visibleInIntegrations: _partners ? _visible : null,
           ),
         );
       }
@@ -160,116 +155,104 @@ class _PmDialogState extends ConsumerState<PaymentMethodDialog> {
     }
     return Form(
       key: _form,
-      child: DashSurface(
-        title: t(_locked ? 'settings.pm.editTitle' : 'settings.pm.newTitle'),
+      child: DashDialog(
+        title: t(_m != null ? 'settings.pm.editTitle' : 'settings.pm.newTitle'),
         description: t('settings.paymentMethodsHint'),
-        body: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: Space.lg,
-          children: [
-            DashTextField(
-              key: const ValueKey('pm-id'),
-              label: t('settings.pm.id'),
-              value: _name,
-              mono: true,
-              enabled: !_locked,
-              textDirection: TextDirection.ltr,
-              placeholder: t('settings.pm.idPlaceholder'),
-              description: t(
-                _locked ? 'settings.pm.idLocked' : 'settings.pm.idHint',
+        actions: DashDialogActions(onSave: _save, busy: _saving),
+        children: [
+          // Two columns at every width, as the web's form.
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: Space.md,
+            children: [
+              Expanded(
+                child: DashTextField(
+                  key: const ValueKey('pm-label-en'),
+                  label: t('settings.pm.labelEn'),
+                  value: _labelEn,
+                  placeholder: t('settings.pm.labelEnPlaceholder'),
+                  onChanged: (v) => _edit(() => _labelEn = v),
+                  validator: (v) =>
+                      v.isEmpty ? t('common.requiredField') : null,
+                ),
               ),
-              inputFormatters: [_Identifier()],
-              onChanged: (v) => _edit(() => _name = v),
-              onSubmitted: (_) => _save(),
-              validator: (v) => v.isEmpty
-                  ? t('common.requiredField')
-                  : pmIdentifierPattern.hasMatch(v)
-                  ? null
-                  : t('settings.pm.idError'),
+              Expanded(
+                child: DashTextField(
+                  key: const ValueKey('pm-label-ar'),
+                  label: t('settings.pm.labelAr'),
+                  value: _labelAr,
+                  textDirection: TextDirection.rtl,
+                  placeholder: t('settings.pm.labelArPlaceholder'),
+                  onChanged: (v) => _edit(() => _labelAr = v),
+                ),
+              ),
+            ],
+          ),
+          if (_m case final m?)
+            Text.rich(
+              TextSpan(
+                text: '${t('settings.pm.id')}: ',
+                style: DashType.small.copyWith(
+                  color: context.madarColors.textSecondary,
+                ),
+                children: [TextSpan(text: m.name, style: DashType.mono)],
+              ),
+              key: const ValueKey('pm-id'),
             ),
-            // Two columns at every width, as the web's form.
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          DashSelectField<String>(
+            key: const ValueKey('pm-icon'),
+            label: t('settings.pm.icon'),
+            value: _icon,
+            options: [
+              for (final i in pmIcons)
+                DashOption(value: i.id, label: t(i.labelKey), icon: i.glyph),
+            ],
+            onChanged: (v) => _edit(() => _icon = v),
+          ),
+          DashFormField<String>(
+            label: t('settings.pm.color'),
+            value: _color,
+            builder: (context, _) => Wrap(
+              key: const ValueKey('pm-colors'),
+              spacing: Space.xs,
+              runSpacing: Space.xs,
+              children: [
+                for (final hex in pmColors)
+                  _Swatch(
+                    hex: hex,
+                    selected: _color == hex,
+                    onTap: () => _edit(() => _color = hex),
+                  ),
+              ],
+            ),
+          ),
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: Space.md,
               children: [
                 Expanded(
-                  child: DashTextField(
-                    key: const ValueKey('pm-label-en'),
-                    label: t('settings.pm.labelEn'),
-                    value: _labelEn,
-                    placeholder: t('settings.pm.labelEnPlaceholder'),
-                    onChanged: (v) => _edit(() => _labelEn = v),
-                    onSubmitted: (_) => _save(),
-                    validator: (v) =>
-                        v.isEmpty ? t('common.requiredField') : null,
+                  child: _SwitchCard(
+                    key: const ValueKey('pm-is-cash'),
+                    label: t('settings.pm.acceptsCash'),
+                    hint: t('settings.pm.acceptsCashHint'),
+                    value: _isCash,
+                    onChanged: (v) => _edit(() => _isCash = v),
                   ),
                 ),
                 Expanded(
-                  child: DashTextField(
-                    key: const ValueKey('pm-label-ar'),
-                    label: t('settings.pm.labelAr'),
-                    value: _labelAr,
-                    textDirection: TextDirection.rtl,
-                    placeholder: t('settings.pm.labelArPlaceholder'),
-                    onChanged: (v) => _edit(() => _labelAr = v),
-                    onSubmitted: (_) => _save(),
+                  child: _SwitchCard(
+                    key: const ValueKey('pm-is-active'),
+                    label: t('common.active'),
+                    hint: t('settings.pm.statusHint'),
+                    value: _isActive,
+                    onChanged: (v) => _edit(() => _isActive = v),
                   ),
                 ),
               ],
             ),
-            DashSelectField<String>(
-              key: const ValueKey('pm-icon'),
-              label: t('settings.pm.icon'),
-              value: _icon,
-              options: [
-                for (final i in pmIcons)
-                  DashOption(value: i.id, label: t(i.labelKey), icon: i.glyph),
-              ],
-              onChanged: (v) => _edit(() => _icon = v),
-            ),
-            DashFormField<String>(
-              label: t('settings.pm.color'),
-              value: _color,
-              builder: (context, _) => Wrap(
-                key: const ValueKey('pm-colors'),
-                spacing: Space.xs,
-                runSpacing: Space.xs,
-                children: [
-                  for (final hex in pmColors)
-                    _Swatch(
-                      hex: hex,
-                      selected: _color == hex,
-                      onTap: () => _edit(() => _color = hex),
-                    ),
-                ],
-              ),
-            ),
-            IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: Space.md,
-                children: [
-                  Expanded(
-                    child: _SwitchCard(
-                      key: const ValueKey('pm-is-cash'),
-                      label: t('settings.pm.acceptsCash'),
-                      hint: t('settings.pm.acceptsCashHint'),
-                      value: _isCash,
-                      onChanged: (v) => _edit(() => _isCash = v),
-                    ),
-                  ),
-                  Expanded(
-                    child: _SwitchCard(
-                      key: const ValueKey('pm-is-active'),
-                      label: t('common.active'),
-                      hint: t('settings.pm.statusHint'),
-                      value: _isActive,
-                      onChanged: (v) => _edit(() => _isActive = v),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+          ),
+          if (_partners)
             _SwitchCard(
               key: const ValueKey('pm-visible'),
               label: t('settings.pm.visibleInIntegrations'),
@@ -277,21 +260,6 @@ class _PmDialogState extends ConsumerState<PaymentMethodDialog> {
               value: _visible,
               onChanged: (v) => _edit(() => _visible = v),
             ),
-          ],
-        ),
-        actions: [
-          DashButton(
-            key: const ValueKey('pm-cancel'),
-            label: t('common.cancel'),
-            variant: DashButtonVariant.outline,
-            onPressed: () => Navigator.of(context).maybePop(),
-          ),
-          DashButton(
-            key: const ValueKey('pm-save'),
-            label: t('common.save'),
-            loading: _saving,
-            onPressed: _save,
-          ),
         ],
       ),
     );

@@ -42,18 +42,14 @@ const _targets = DashArea(
   key: 'targets',
   routes: [
     DashRoute(path: '/tills', builder: _tillsPage, prefetch: _warmTills),
-    DashRoute(
-      path: '/reports/financial',
-      builder: _finPage,
-      prefetch: _warmFin,
-    ),
+    DashRoute(path: '/reports/profit', builder: _finPage, prefetch: _warmFin),
   ],
 );
 
 void main() {
   for (final (label, path, to, branch) in [
     ('View all', '/?branchId=${SeedIds.maadi}', '/tills', _tillsTarget),
-    ('Menu profitability', '/', '/reports/financial', _finTarget),
+    ('Menu profitability', '/', '/reports/profit', _finTarget),
   ]) {
     testWidgets('OVW-HOME-048/092 resting on "$label" warms $to; the press '
         'opens it from the cache', (tester) async {

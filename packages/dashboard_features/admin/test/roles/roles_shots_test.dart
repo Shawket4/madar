@@ -34,7 +34,7 @@ void main() {
       (tester) async {
         final h = await pumpRoles(
           tester,
-          path: '$rolesPath?role=${RolesSeed.seniorCashier}',
+          path: '$rolesPath&role=${RolesSeed.seniorCashier}',
           size: v.size,
           locale: v.locale,
           dark: v.dark,
@@ -76,7 +76,7 @@ void main() {
     });
 
     testWidgets('shots: delete confirm and limits ($tag)', (tester) async {
-      final h = await open(tester, '?role=${RolesSeed.seniorCashier}');
+      final h = await open(tester, '&role=${RolesSeed.seniorCashier}');
       await h.tapKey(const ValueKey('role-delete'));
       expect(find.byType(DashConfirmDialog), findsOneWidget);
       await h.shot('roles/delete-confirm');
@@ -114,7 +114,6 @@ void main() {
             (_, db) => db['roles'].clear(),
             find.byType(DashEmptyState),
           ),
-          ('refused', Persona.limited, (_, _) {}, find.byType(DashEmptyState)),
         ];
     for (final (name, persona, edit, shows) in states) {
       testWidgets('shots: $name ($tag)', (tester) async {
@@ -135,7 +134,7 @@ void main() {
     }
 
     testWidgets('shots: the owner role ($tag)', (tester) async {
-      final h = await open(tester, '?role=${roleId('org_admin')}');
+      final h = await open(tester, '&role=${roleId('org_admin')}');
       expect(inHeader(h.t('access.ownerHoldsAll')), findsOneWidget);
       await h.shot('roles/owner-role');
     });

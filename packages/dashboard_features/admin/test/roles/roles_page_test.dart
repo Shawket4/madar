@@ -13,22 +13,13 @@ import 'support.dart';
 
 void main() {
   group('gate', () {
-    for (final persona in [Persona.limited, Persona.manager]) {
-      testWidgets('ADM-ROL-001 ${persona.name}: neither capability → the '
-          'Access tabs over a lock, roles never asked for', (tester) async {
-        final h = await pumpRoles(tester, persona: persona);
-        expect(onPage('Not available on this account'), findsOneWidget);
-        expect(
-          onPage('Only people who can see permissions can open this page.'),
-          findsOneWidget,
-        );
-        expect(onPage('Users'), findsOneWidget);
-        expect(onPage('Roles & Permissions'), findsWidgets);
-        expect(onPage('New role'), findsNothing);
-        expect(h.server.callsTo(rolesRoute), isEmpty);
-        expect(h.server.callsTo(policyRoute), isEmpty);
-      });
-    }
+    testWidgets('ADM-ROL-001 neither capability: no Roles tab, a link to it '
+        'opens Everyone, roles never asked for', (tester) async {
+      final h = await pumpRoles(tester, persona: Persona.manager);
+      expect(onPage('Roles'), findsNothing);
+      expect(onPage('New role'), findsNothing);
+      expect(h.server.callsTo(policyRoute), isEmpty);
+    });
 
     testWidgets('ADM-ROL-001 with only "See who can do what" the page opens '
         'read-only', (tester) async {
@@ -44,12 +35,9 @@ void main() {
   group('header and list', () {
     testWidgets('ADM-ROL-002 title, subtitle and "New role" with '
         'roles.manage', (tester) async {
-      await pumpRoles(tester);
-      expect(onPage('Roles & Permissions'), findsWidgets);
-      expect(
-        onPage("What each role may do. Change one person's access from Users."),
-        findsOneWidget,
-      );
+      final h = await pumpRoles(tester);
+      expect(onPage('Roles'), findsWidgets);
+      expect(onPage(h.t('access.rolesSubtitle')), findsOneWidget);
       expect(find.byKey(const ValueKey('roles-new')), findsOneWidget);
     });
 
@@ -59,7 +47,7 @@ void main() {
       signedInWithout(s.server, {'staff.roles.manage'});
       final h = await pumpRoles(
         tester,
-        path: '$rolesPath?role=${RolesSeed.seniorCashier}',
+        path: '$rolesPath&role=${RolesSeed.seniorCashier}',
         server: s.server,
         db: s.db,
       );
@@ -257,9 +245,9 @@ void main() {
 
     for (final (query, expected) in [
       ('', 'branch_manager'),
-      ('?role=${roleId('teller')}', 'teller'),
-      ('?role=gone', 'branch_manager'),
-      ('?user=abc', 'branch_manager'),
+      ('&role=${roleId('teller')}', 'teller'),
+      ('&role=gone', 'branch_manager'),
+      ('&user=abc', 'branch_manager'),
     ]) {
       testWidgets('ADM-ROL-008 default selection "$query" → $expected', (
         tester,
@@ -295,7 +283,7 @@ void main() {
   group('the selected role', () {
     testWidgets('ADM-ROL-009 a built-in role: name, "Works like …", "Built '
         'in"', (tester) async {
-      await pumpRoles(tester, path: '$rolesPath?role=${roleId('teller')}');
+      await pumpRoles(tester, path: '$rolesPath&role=${roleId('teller')}');
       expect(inHeader('Cashier'), findsOneWidget);
       expect(inHeader('Works like Cashier on older tablets'), findsOneWidget);
       expect(inHeader('Built in'), findsOneWidget);
@@ -305,7 +293,7 @@ void main() {
         'capability list, Rename still offered (ADM-ROL-023)', (tester) async {
       final h = await pumpRoles(
         tester,
-        path: '$rolesPath?role=${roleId('org_admin')}',
+        path: '$rolesPath&role=${roleId('org_admin')}',
       );
       expect(
         inHeader('The owner can do everything. This role cannot be changed.'),
@@ -325,7 +313,7 @@ void main() {
         'offered', (tester) async {
       final h = await pumpRoles(
         tester,
-        path: '$rolesPath?role=${RolesSeed.seniorCashier}',
+        path: '$rolesPath&role=${RolesSeed.seniorCashier}',
       );
       expect(inHeader('Senior cashier'), findsOneWidget);
       expect(inHeader('Built in'), findsNothing);
@@ -365,7 +353,7 @@ void main() {
       registerRolesArea(s.server, s.db); // members recounted
       final h = await pumpRoles(
         tester,
-        path: '$rolesPath?role=${RolesSeed.seniorCashier}',
+        path: '$rolesPath&role=${RolesSeed.seniorCashier}',
         server: s.server,
         db: s.db,
       );
@@ -385,11 +373,11 @@ void main() {
         'is dropped and the list asked again; no toast', (tester) async {
       final h = await pumpRoles(
         tester,
-        path: '$rolesPath?role=${RolesSeed.seniorCashier}',
+        path: '$rolesPath&role=${RolesSeed.seniorCashier}',
       );
       final lists = h.server.callsTo(rolesRoute).length;
       await h.tapKey(const ValueKey('role-delete'));
-      expect(inConfirm('Delete this role?'), findsOneWidget);
+      expect(inConfirm('Delete Senior cashier?'), findsOneWidget);
       expect(
         inConfirm('Nobody holds it. This cannot be undone.'),
         findsOneWidget,
@@ -411,7 +399,7 @@ void main() {
     testWidgets('ADM-ROL-011 Delete cancelled: nothing sent', (tester) async {
       final h = await pumpRoles(
         tester,
-        path: '$rolesPath?role=${RolesSeed.seniorCashier}',
+        path: '$rolesPath&role=${RolesSeed.seniorCashier}',
       );
       await h.tapKey(const ValueKey('role-delete'));
       await h.tap(inConfirm('Cancel'));
@@ -428,7 +416,7 @@ void main() {
       s.server.fail('DELETE', roleRoute, refusal);
       final h = await pumpRoles(
         tester,
-        path: '$rolesPath?role=${RolesSeed.seniorCashier}',
+        path: '$rolesPath&role=${RolesSeed.seniorCashier}',
         server: s.server,
         db: s.db,
       );
@@ -546,7 +534,7 @@ void main() {
         'Save sends granted with the limits', (tester) async {
       final h = await pumpRoles(
         tester,
-        path: '$rolesPath?role=${RolesSeed.seniorCashier}',
+        path: '$rolesPath&role=${RolesSeed.seniorCashier}',
       );
       // Not held → no Limit button.
       expect(
@@ -592,7 +580,7 @@ void main() {
         'refresh lands; once edited it keeps the typing', (tester) async {
       final h = await pumpRoles(
         tester,
-        path: '$rolesPath?role=${RolesSeed.seniorCashier}',
+        path: '$rolesPath&role=${RolesSeed.seniorCashier}',
       );
       final roles = h.db!['roles'];
       Future<void> refreshWith(int minor) async {

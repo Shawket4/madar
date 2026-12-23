@@ -23,7 +23,10 @@ import 'package:dashboard_api/dashboard_api.dart'
         UserPublic,
         UserRole;
 import 'package:dashboard_core/dashboard_core.dart';
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../integrations/credential_util.dart' show credentialSlug;
 
 /// The query-key paths (the web's Orval keys start with the path).
 abstract final class PmPaths {
@@ -146,13 +149,31 @@ const List<String> pmSystemMethods = [
 
 bool isSystemMethod(OrgPaymentMethod m) => pmSystemMethods.contains(m.name);
 
-/// What an identifier may be (`^[a-z0-9_]+$`).
-final RegExp pmIdentifierPattern = RegExp(r'^[a-z0-9_]+$');
+/// Talabat's tenders are a delivery channel, a paid-plan feature: a Free shop
+/// does not see them (the server refuses turning them on).
+List<OrgPaymentMethod> offeredMethods(
+  List<OrgPaymentMethod> all, {
+  required bool free,
+}) => [
+  for (final m in all)
+    if (!free || !m.name.startsWith('talabat_')) m,
+];
 
-/// What typing into the identifier becomes: lowercased, and every character
-/// outside `a-z0-9_` an underscore.
-String sanitizeIdentifier(String raw) =>
-    raw.toLowerCase().replaceAll(RegExp('[^a-z0-9_]'), '_');
+/// The key a new method is stored under, made from its name: "Visa Card" is
+/// `visa_card`. Orders, tills and accounting mappings hold it, so it is unique
+/// and never changes. A name with no Latin letters or digits gives `method`. A
+/// key starting `talabat_` would make it Talabat's own tender, so it never
+/// does.
+String keyFor(String name, Iterable<String> taken) {
+  final slug = credentialSlug(name).replaceAll('-', '_');
+  final words = slug.isEmpty ? 'method' : slug;
+  final base = words.startsWith('talabat_') ? 'pay_$words' : words;
+  var key = base;
+  for (var n = 2; taken.contains(key) || pmSystemMethods.contains(key); n++) {
+    key = '${base}_$n';
+  }
+  return key;
+}
 
 /// The method's label translations as a plain map.
 Map<String, String> pmTranslations(OrgPaymentMethod m) {
@@ -203,4 +224,14 @@ List<UserPublic> availabilityTellers(List<UserPublic> users, String branchId) =>
           u,
     ];
 
-/// React Query's `isLoading`: the first load, nothing to show yet.
+/// Restricted to nothing: the server refuses it (`EMPTY_ALLOW_LIST`).
+bool isEmptyList(AllowList v) => v.restricted && v.paymentMethodIds.isEmpty;
+
+/// What the server keeps: no restriction has no list.
+AllowList wireList(AllowList v) =>
+    v.restricted ? v : const AllowList(restricted: false, paymentMethodIds: []);
+
+bool sameList(AllowList a, AllowList b) =>
+    a.restricted == b.restricted &&
+    (!a.restricted ||
+        setEquals(a.paymentMethodIds.toSet(), b.paymentMethodIds.toSet()));

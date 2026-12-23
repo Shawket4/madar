@@ -248,6 +248,7 @@ void main() {
           expect(ours.everyday, w['everyday'] ?? false, reason: ours.to);
           expect(ours.words?.key, (w['words'] as Map?)?['key']);
           expect(ours.add?.to, (w['add'] as Map?)?['to']);
+          expect(ours.site, w['site']);
           expect(ours.superAdminOnly, w['superAdminOnly'] ?? false);
           expect(ours.setup, w['setup'] ?? false);
           expect(ours.icon, icons[w['icon']]);
@@ -383,8 +384,11 @@ void main() {
           'Sales, Profit, Tills, Stock & purchasing, People, Tax & audit, '
               'Ask Basira',
         ),
-        // The two Rewards pages this app has.
-        ('Rewards', 'Overview, Programme'),
+        // The Rewards pages this app has, and the way to the rest.
+        (
+          'Rewards',
+          'Overview, Members, Programme, Automations, Rewards by Madar',
+        ),
         ('Shop', 'People, Branches, Settings, Shop health'),
       ]);
       final to = navLeaves().map((l) => l.to).toList();
@@ -793,6 +797,7 @@ void main() {
       ('/reports/loyalty', '/rewards', null),
       ('/settings/loyalty', '/rewards/programme', 'programme'),
       ('/settings/loyalty?tab=overview', '/rewards', null),
+      ('/settings/loyalty?tab=members', '/rewards/members', null),
       ('/access', '/people', 'everyone'),
       ('/access/users', '/people', 'everyone'),
       ('/access/users?edit=new', '/people/new', null),

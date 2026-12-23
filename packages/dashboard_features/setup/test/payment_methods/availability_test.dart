@@ -26,33 +26,19 @@ Future<DashHarness> _open(
   DashSize size = DashSize.desktop,
   String locale = 'en',
   ({MockServer server, MockDb db})? backend,
-}) async {
-  final h = await pumpPm(
-    tester,
-    query: query ?? zamalek,
-    persona: persona,
-    size: size,
-    locale: locale,
-    backend: backend,
-  );
-  await h.tap(
-    inPage(
-      find.descendant(
-        of: find.byKey(const ValueKey('pm-tabs')),
-        matching: find.text(h.t('paymentMethods.availability.title')),
-      ),
-    ),
-  );
-  return h;
-}
+}) => pumpPm(
+  tester,
+  query:
+      '${query ?? zamalek}${(query ?? zamalek).isEmpty ? '?' : '&'}tab=availability',
+  persona: persona,
+  size: size,
+  locale: locale,
+  backend: backend,
+);
 
 Finder _switch(String key) => inEditor(key, find.byType(DashSwitch));
-Finder _save(String key) => inEditor(key, find.byType(DashButton));
 Finder _choice(String key, String method) =>
     inEditor(key, find.byKey(ValueKey('allow-choice-${pmId(method)}')));
-
-DashButton _saveButton(WidgetTester tester, String key) =>
-    tester.widget(_save(key));
 
 /// The method names [key] offers, in order.
 List<String> _offered(WidgetTester tester, String key) => [
@@ -67,25 +53,112 @@ List<String> _ticked(WidgetTester tester, String key) => [
 ];
 
 void main() {
-  group('states', () {
-    testWidgets('SET-PAY-022 no branch: "Select a branch" with the hint; the '
-        'people are read, the availability is not', (tester) async {
+  group('one form', () {
+    testWidgets('no branch: asks which one, and reads nothing of a branch', (
+      tester,
+    ) async {
       final h = await _open(tester, query: '');
       expect(
-        inPage(find.text('Select a branch to view its tills')),
-        findsOneWidget,
-      );
-      expect(
-        inPage(find.text(h.t('paymentMethods.availability.pickBranchHint'))),
+        inPage(find.text(h.t('paymentMethods.availability.pickBranch'))),
         findsOneWidget,
       );
       expect(h.server.callsTo(PmRoutes.availability), isEmpty);
       expect(h.server.callsTo(PmRoutes.devices), isEmpty);
-      expect(h.server.callsTo(PmRoutes.users).single.query, {
-        'org_id': [SeedIds.sabahOrg],
-      });
     });
 
+    testWidgets("one Save sends every changed list, the branch's first, and "
+        'only those', (tester) async {
+      final h = await _open(tester);
+      final k = _user('mariam');
+      expect(saveButton, findsNothing);
+      await h.tap(_switch(k));
+      await h.tap(_choice(k, 'card'));
+      await h.tap(_choice(_branch, 'instapay'));
+      await h.tap(saveButton);
+      await h.expectToast('Saved');
+      expect(
+        [
+          for (final c in h.server.calls)
+            if (c.method == 'PUT') c.path,
+        ],
+        [
+          '/payment-methods/availability/branches/${SeedIds.zamalek}',
+          '/payment-methods/availability/users/${SeedIds.user('mariam')}',
+        ],
+      );
+      expect(saveButton, findsNothing);
+    });
+
+    testWidgets('a change put back is no change', (tester) async {
+      final h = await _open(tester);
+      await h.tap(_choice(_branch, 'mixed'));
+      expect(saveButton, findsOneWidget);
+      await h.tap(_choice(_branch, 'mixed'));
+      expect(saveButton, findsNothing);
+    });
+
+    testWidgets('refuses a restriction with nothing ticked, and says where', (
+      tester,
+    ) async {
+      final h = await _open(tester);
+      final k = _user('karim');
+      final words = find.text(h.t('paymentMethods.availability.emptyList'));
+      await h.tap(_switch(k));
+      expect(words, findsNothing);
+      await h.tap(saveButton);
+      expect(inEditor(k, words), findsOneWidget);
+      expect(inEditor(_branch, words), findsNothing);
+      expect(h.server.callsTo(PmRoutes.user), isEmpty);
+      await h.tap(_choice(k, 'cash'));
+      expect(words, findsNothing);
+    });
+
+    testWidgets("a refusal says the server's words and keeps what was not "
+        'saved', (tester) async {
+      final m = setupMockServer();
+      final refusal = MockResponse.error(500, 'Database is resting');
+      m.server.fail('PUT', PmRoutes.user, refusal);
+      final h = await _open(tester, backend: m);
+      final k = _user('mariam');
+      await h.tap(_choice(_branch, 'instapay'));
+      await h.tap(_switch(k));
+      await h.tap(_choice(k, 'card'));
+      await h.tap(saveButton);
+      await h.expectToast(h.refusalWords(refusal));
+      expect(inEditor(k, find.text('1 selected')), findsOneWidget);
+      // The branch's went through: only the teller's is sent again.
+      await h.tap(saveButton);
+      expect(h.server.callsTo(PmRoutes.branch), hasLength(1));
+      expect(h.server.callsTo(PmRoutes.user), hasLength(2));
+      await h.flushTimers();
+    });
+
+    testWidgets('a live change is read again and leaves unsaved changes '
+        'alone', (tester) async {
+      final m = setupMockServer();
+      final h = await _open(tester, backend: m);
+      final k = _user('mariam');
+      await h.tap(_switch(k));
+      m.db[PmSeed.availabilityTable].insert({
+        'owner': 'user',
+        'owner_id': SeedIds.user('youssef'),
+        'payment_method_id': pmId('card'),
+        'org_id': SeedIds.sabahOrg,
+      }, timestamps: false);
+      h.realtime.current!.emit(
+        'payment_methods.availability_changed',
+        data: '{"branch_id":"${SeedIds.zamalek}"}',
+      );
+      await h.settle();
+      expect(
+        inEditor(_user('youssef'), find.text('2 selected')),
+        findsOneWidget,
+      );
+      expect(inEditor(k, find.text('0 selected')), findsOneWidget);
+    });
+  });
+
+  group('states', () {
     testWidgets('SET-PAY-023 loading: three card skeletons', (tester) async {
       final m = setupMockServer();
       final gate = m.server.hold('GET', PmRoutes.availability);
@@ -143,14 +216,7 @@ void main() {
       m.server.fail('GET', PmRoutes.list, boom, times: null);
       h.container.invalidate(paymentMethodsProvider);
       await h.settle();
-      await h.tap(
-        inPage(
-          find.descendant(
-            of: find.byKey(const ValueKey('pm-tabs')),
-            matching: find.text('Availability'),
-          ),
-        ),
-      );
+      await h.tap(pageTab('By branch'));
       expect(
         inPage(find.text("Couldn't load payment method availability")),
         findsOneWidget,
@@ -335,38 +401,14 @@ void main() {
       expect(_ticked(tester, _branch), isNot(contains('Cash')));
     });
 
-    testWidgets('SET-PAY-030 SET-PAY-040 restricted with nothing ticked: '
-        'refused after Save, nothing sent', (tester) async {
-      final h = await _open(tester);
-      final k = _user('karim');
-      await h.tap(_switch(k));
-      expect(inEditor(k, find.text('0 selected')), findsOneWidget);
-      expect(
-        inEditor(k, find.text('Pick at least one method, or allow all.')),
-        findsNothing,
-      );
-      await h.tap(_save(k));
-      expect(
-        inEditor(k, find.text('Pick at least one method, or allow all.')),
-        findsOneWidget,
-      );
-      expect(h.server.callsTo(PmRoutes.user), isEmpty);
-      await h.tap(_choice(k, 'cash'));
-      expect(
-        inEditor(k, find.text('Pick at least one method, or allow all.')),
-        findsNothing,
-      );
-    });
-
     testWidgets('SET-PAY-031 branch Save: disabled until changed, sends the '
         'ticked list, toasts and refetches', (tester) async {
       final h = await _open(tester);
-      expect(_saveButton(tester, _branch).onPressed, isNull);
+      expect(saveButton, findsNothing);
       await h.tap(_choice(_branch, 'instapay'));
-      expect(_saveButton(tester, _branch).onPressed, isNotNull);
       final seen = watchInvalidations(h);
       final reads = h.server.callsTo(PmRoutes.availability).length;
-      await h.tap(_save(_branch));
+      await h.tap(saveButton);
       final put = h.server.callsTo(PmRoutes.branch).single;
       expect(
         put.path,
@@ -386,7 +428,7 @@ void main() {
       ]);
       expect(h.server.callsTo(PmRoutes.availability).length, reads + 1);
       expect(inEditor(_branch, find.text('3 selected')), findsOneWidget);
-      expect(_saveButton(tester, _branch).onPressed, isNull);
+      expect(saveButton, findsNothing);
       // InstaPay is no longer the branch's: the narrower editors drop it.
       await h.tap(_switch(_user('karim')));
       expect(_offered(tester, _user('karim')), [
@@ -401,7 +443,7 @@ void main() {
       final h = await _open(tester);
       await h.tap(_switch(_branch));
       expect(inEditor(_branch, find.text('No restriction')), findsOneWidget);
-      await h.tap(_save(_branch));
+      await h.tap(saveButton);
       expect(h.server.callsTo(PmRoutes.branch).single.body, {
         'restricted': false,
         'payment_method_ids': <String>[],
@@ -413,61 +455,12 @@ void main() {
       expect(_offered(tester, _user('karim')), hasLength(6));
     });
 
-    testWidgets('SET-PAY-031 every Save spins while any availability write '
-        'runs', (tester) async {
-      final m = setupMockServer();
-      final gate = m.server.hold('PUT', PmRoutes.branch);
-      final h = await _open(tester, backend: m);
-      await h.tap(_choice(_branch, 'instapay'));
-      await h.tap(_save(_branch));
-      expect(_saveButton(tester, _branch).loading, isTrue);
-      expect(_saveButton(tester, _user('karim')).loading, isTrue);
-      gate.release();
-      await h.settle();
-      await h.expectToast('Saved');
-      expect(_saveButton(tester, _branch).loading, isFalse);
-    });
-
-    testWidgets('SET-PAY-031 leaving the tab mid-save still refreshes', (
-      tester,
-    ) async {
-      final m = setupMockServer();
-      final gate = m.server.hold('PUT', PmRoutes.branch);
-      final h = await _open(tester, backend: m);
-      await h.tap(_choice(_branch, 'instapay'));
-      await h.tap(_save(_branch));
-      await h.tap(
-        inPage(
-          find.descendant(
-            of: find.byKey(const ValueKey('pm-tabs')),
-            matching: find.text('Payment Methods'),
-          ),
-        ),
-      );
-      final lists = h.server.callsTo(PmRoutes.list).length;
-      gate.release();
-      await h.settle();
-      expect(h.server.callsTo(PmRoutes.list).length, lists + 1);
-    });
-
-    testWidgets('SET-PAY-031 SET-PAY-037 a refused write toasts the '
-        "server's words (manager)", (tester) async {
-      final h = await _open(tester, persona: Persona.manager);
-      await h.tap(_choice(_branch, 'instapay'));
-      await h.tap(_save(_branch));
-      await h.expectToast(
-        h.refusalWords(MockResponse.denied('payment_methods.edit')),
-      );
-      // The editor keeps what was typed.
-      expect(inEditor(_branch, find.text('3 selected')), findsOneWidget);
-    });
-
     testWidgets('SET-PAY-032 a teller\'s Save', (tester) async {
       final h = await _open(tester);
       final k = _user('mariam');
       await h.tap(_switch(k));
       await h.tap(_choice(k, 'card'));
-      await h.tap(_save(k));
+      await h.tap(saveButton);
       final put = h.server.callsTo(PmRoutes.user).single;
       expect(
         put.path,
@@ -485,7 +478,7 @@ void main() {
       final h = await _open(tester);
       final k = _device('T2');
       await h.tap(_switch(k));
-      await h.tap(_save(k));
+      await h.tap(saveButton);
       final put = h.server.callsTo(PmRoutes.device).single;
       expect(
         put.path,
@@ -494,36 +487,6 @@ void main() {
       expect(put.body, {'restricted': false, 'payment_method_ids': <String>[]});
       await h.expectToast('Saved');
       expect(inEditor(k, find.text('No restriction')), findsOneWidget);
-    });
-
-    testWidgets('SET-PAY-034 SET-PAY-036 a live change refetches the list '
-        'and the availability and resets the editors', (tester) async {
-      final m = setupMockServer();
-      final h = await _open(tester, backend: m);
-      final k = _user('mariam');
-      await h.tap(_switch(k));
-      expect(inEditor(k, find.text('0 selected')), findsOneWidget);
-      // Someone else restricts Youssef meanwhile.
-      m.db[PmSeed.availabilityTable].insert({
-        'owner': 'user',
-        'owner_id': SeedIds.user('youssef'),
-        'payment_method_id': pmId('card'),
-        'org_id': SeedIds.sabahOrg,
-      }, timestamps: false);
-      final lists = h.server.callsTo(PmRoutes.list).length;
-      final reads = h.server.callsTo(PmRoutes.availability).length;
-      h.realtime.current!.emit(
-        'payment_methods.availability_changed',
-        data: '{"branch_id":"${SeedIds.zamalek}"}',
-      );
-      await h.settle();
-      expect(h.server.callsTo(PmRoutes.list).length, lists + 1);
-      expect(h.server.callsTo(PmRoutes.availability).length, reads + 1);
-      expect(inEditor(k, find.text('No restriction')), findsOneWidget);
-      expect(
-        inEditor(_user('youssef'), find.text('2 selected')),
-        findsOneWidget,
-      );
     });
 
     testWidgets('SET-PAY-035 switching the header branch reloads the tab for '

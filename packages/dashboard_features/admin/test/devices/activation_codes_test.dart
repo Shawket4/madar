@@ -1,7 +1,6 @@
 // `/devices`, the Activation codes section and the New code dialog, driven
 // through the real app shell (inventory rows ADM-DEV-014..019).
 import 'package:dashboard_admin/src/area_seed.dart';
-import 'package:dashboard_api/dashboard_api.dart' show DeviceKind;
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';
@@ -9,9 +8,8 @@ import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support.dart' show act;
 import 'support.dart';
-
-final _zamalek = atBranch(SeedIds.zamalek);
 
 /// The codes section (the devices table repeats words like "Name").
 Finder inCodes(Finder f) => find.descendant(
@@ -28,11 +26,16 @@ Finder placeholder() => find.descendant(
 int _codeReads(DashHarness h) =>
     h.server.callsTo(DevicesRoutes.codes, method: 'GET').length;
 
+/// The dialog's own New code button, whatever the language.
+final _submit = find
+    .descendant(of: find.byType(DashDialog), matching: find.byType(DashButton))
+    .last;
+
 void main() {
   group('the section', () {
     testWidgets('ADM-DEV-014 with branches.edit: key icon, title, subtitle, '
         'New code; the branch\'s codes read', (tester) async {
-      final h = await pumpDevices(tester, query: _zamalek);
+      final h = await pumpDevices(tester);
       expect(inCodes(find.text('Activation codes')), findsOneWidget);
       expect(
         inCodes(
@@ -50,7 +53,7 @@ void main() {
 
     testWidgets('ADM-DEV-015 newest first; grouped LTR codes, free bold, the '
         'rest struck; status pills; Expires / used', (tester) async {
-      final h = await pumpDevices(tester, query: _zamalek);
+      final h = await pumpDevices(tester);
       final shown = [
         for (final e in tester.widgetList<Text>(codeCells())) e.data,
       ];
@@ -115,7 +118,7 @@ void main() {
         }, timestamps: false);
       }
       DashHarness.pageSizeForTest = 10;
-      await pumpDevices(tester, query: _zamalek, backend: backend);
+      await pumpDevices(tester, backend: backend);
       expect(codeCells(), findsNWidgets(10));
       expect(
         dashPagerPage(tester, of: find.byKey(const ValueKey('codes-table'))),
@@ -130,7 +133,7 @@ void main() {
     ) async {
       final backend = DevicesBackend();
       final gate = backend.server.hold('GET', DevicesRoutes.codes);
-      final h = await pumpDevices(tester, query: _zamalek, backend: backend);
+      final h = await pumpDevices(tester, backend: backend);
       expect(codeCells(), findsNothing);
       expect(find.text('No codes yet'), findsNothing);
       expect(inCodes(find.byType(DashSkeleton)), findsWidgets);
@@ -148,7 +151,7 @@ void main() {
         DevicesRoutes.codes,
         MockResponse.error(500, 'Internal error'),
       );
-      final h = await pumpDevices(tester, query: _zamalek, backend: backend);
+      final h = await pumpDevices(tester, backend: backend);
       expect(inCodes(find.byType(DashErrorState)), findsOneWidget);
       expect(find.text('No codes yet'), findsNothing);
       final devices = h.server.callsTo(DevicesRoutes.devices).length;
@@ -171,7 +174,7 @@ void main() {
     testWidgets('ADM-DEV-016 no codes: the empty state', (tester) async {
       final backend = DevicesBackend();
       backend.codes.removeWhere((c) => c['branch_id'] == SeedIds.zamalek);
-      await pumpDevices(tester, query: _zamalek, backend: backend);
+      await pumpDevices(tester, backend: backend);
       expect(inCodes(find.text('No codes yet')), findsOneWidget);
       expect(
         inCodes(
@@ -189,11 +192,10 @@ void main() {
         'the code is withdrawn and the list refetched, no toast', (
       tester,
     ) async {
-      final h = await pumpDevices(tester, query: _zamalek);
-      final withdraw = inCodes(find.text('Withdraw'));
-      expect(withdraw, findsOneWidget);
-      await h.tap(withdraw);
-      expect(top('Withdraw this code?'), findsOneWidget);
+      final h = await pumpDevices(tester);
+      expect(inCodes(find.byType(DashIconButton)), findsOneWidget);
+      await act(h, 'Actions for 40721958', 'Withdraw');
+      expect(find.textContaining('Withdraw the code for'), findsOneWidget);
       expect(
         find.text('A tablet can no longer be activated with it.'),
         findsOneWidget,
@@ -205,7 +207,7 @@ void main() {
         '/devices/activation-codes/${mockUuid('activation-code:40721958')}/revoke',
       );
       expect(_codeReads(h), 2);
-      expect(inCodes(find.text('Withdraw')), findsNothing);
+      expect(inCodes(find.byType(DashIconButton)), findsNothing);
       expect(
         inCodes(
           find.byWidgetPredicate(
@@ -221,11 +223,11 @@ void main() {
     });
 
     testWidgets('ADM-DEV-017 Cancel asks nothing', (tester) async {
-      final h = await pumpDevices(tester, query: _zamalek);
-      await h.tap(inCodes(find.text('Withdraw')));
+      final h = await pumpDevices(tester);
+      await act(h, 'Actions for 40721958', 'Withdraw');
       await h.tap(top('Cancel'));
       expect(h.server.callsTo(DevicesRoutes.revoke), isEmpty);
-      expect(inCodes(find.text('Withdraw')), findsOneWidget);
+      expect(inCodes(find.byType(DashIconButton)), findsOneWidget);
     });
 
     testWidgets('ADM-DEV-017 a refusal toasts its words', (tester) async {
@@ -235,8 +237,8 @@ void main() {
         code: 'ACTIVATION_CODE_USED',
       );
       backend.server.fail('POST', DevicesRoutes.revoke, refusal);
-      final h = await pumpDevices(tester, query: _zamalek, backend: backend);
-      await h.tap(inCodes(find.text('Withdraw')));
+      final h = await pumpDevices(tester, backend: backend);
+      await act(h, 'Actions for 40721958', 'Withdraw');
       await h.tap(top('Withdraw'));
       await h.expectToast(wordsFor(h, refusal));
       expect(_codeReads(h), 1);
@@ -245,15 +247,14 @@ void main() {
 
   group('New code', () {
     testWidgets('ADM-DEV-018 the dialog: hint, name (placeholder, max 120), '
-        'no type (the app says what it is), Cancel / New code', (tester) async {
-      final h = await pumpDevices(tester, query: _zamalek);
+        'a till or the Rewards counter, Cancel / New code', (tester) async {
+      final h = await pumpDevices(tester);
       await h.tap(find.byKey(const ValueKey('issue-code')));
       expect(top('New activation code'), findsOneWidget);
       expect(find.textContaining('Activate with a code'), findsOneWidget);
-      expect(top('Tablet name (optional)'), findsOneWidget);
+      expect(top('Device name (optional)'), findsOneWidget);
       expect(placeholder(), findsOneWidget);
-      expect(find.byType(DashSelectField<DeviceKind>), findsNothing);
-      expect(top('Type'), findsNothing);
+      expect(top('A till or a kitchen screen'), findsOneWidget);
       await h.enterText(find.byKey(const ValueKey('code-label')), 'x' * 130);
       expect(
         tester
@@ -277,13 +278,13 @@ void main() {
         'dialog shows the code; the list refetched; Done closes', (
       tester,
     ) async {
-      final h = await pumpDevices(tester, query: _zamalek);
+      final h = await pumpDevices(tester);
       await h.tap(find.byKey(const ValueKey('issue-code')));
       await h.enterText(
         find.byKey(const ValueKey('code-label')),
         '  Bar tablet ',
       );
-      await h.tap(find.byKey(const ValueKey('issue-submit')));
+      await h.tap(_submit);
       final call = h.server.callsTo(DevicesRoutes.codes, method: 'POST').single;
       expect(call.body, {'branch_id': SeedIds.zamalek, 'label': 'Bar tablet'});
       final issued = b(h).rows.firstWhere((r) => r['label'] == 'Bar tablet');
@@ -305,11 +306,31 @@ void main() {
       expect(placeholder(), findsOneWidget);
     });
 
+    testWidgets("the Rewards counter's code says so, and shows under it", (
+      tester,
+    ) async {
+      final h = await pumpDevices(tester);
+      await h.tap(find.byKey(const ValueKey('issue-code')));
+      await h.tap(
+        find.descendant(
+          of: find.byKey(const ValueKey('code-use')),
+          matching: find.byType(DashSelectTrigger),
+        ),
+      );
+      await h.tap(top('The Rewards counter').last);
+      expect(find.textContaining('open Rewards by Madar'), findsOneWidget);
+      await h.tap(_submit);
+      final call = h.server.callsTo(DevicesRoutes.codes, method: 'POST').single;
+      expect(call.body, containsPair('kind', 'rewards'));
+      await h.tap(top('Done'));
+      expect(inCodes(find.text('Rewards counter')), findsOneWidget);
+    });
+
     testWidgets('ADM-DEV-019 a blank name is sent as null', (tester) async {
-      final h = await pumpDevices(tester, query: _zamalek);
+      final h = await pumpDevices(tester);
       await h.tap(find.byKey(const ValueKey('issue-code')));
       await h.enterText(find.byKey(const ValueKey('code-label')), '   ');
-      await h.tap(find.byKey(const ValueKey('issue-submit')));
+      await h.tap(_submit);
       final call = h.server.callsTo(DevicesRoutes.codes, method: 'POST').single;
       expect(call.body, {'branch_id': SeedIds.zamalek, 'label': null});
     });
@@ -318,11 +339,10 @@ void main() {
         'the form', (tester) async {
       final backend = DevicesBackend();
       final gate = backend.server.hold('POST', DevicesRoutes.codes);
-      final h = await pumpDevices(tester, query: _zamalek, backend: backend);
+      final h = await pumpDevices(tester, backend: backend);
       await h.tap(find.byKey(const ValueKey('issue-code')));
-      await h.tap(find.byKey(const ValueKey('issue-submit')));
-      final submit = find.byKey(const ValueKey('issue-submit'));
-      expect(tester.widget<DashButton>(submit).loading, isTrue);
+      await h.tap(_submit);
+      expect(tester.widget<DashButton>(_submit).loading, isTrue);
       gate.release();
       await h.settle();
       expect(find.byKey(const ValueKey('issued-code')), findsOneWidget);
@@ -331,20 +351,20 @@ void main() {
       final refusal = MockResponse.denied('branches.edit');
       backend.server.fail('POST', DevicesRoutes.codes, refusal);
       await h.tap(find.byKey(const ValueKey('issue-code')));
-      await h.tap(find.byKey(const ValueKey('issue-submit')));
+      await h.tap(_submit);
       await h.expectToast(wordsFor(h, refusal));
       expect(top('New activation code'), findsOneWidget);
       expect(find.byKey(const ValueKey('issued-code')), findsNothing);
-      expect(tester.widget<DashButton>(submit).loading, isFalse);
+      expect(tester.widget<DashButton>(_submit).loading, isFalse);
     });
 
     testWidgets('ADM-DEV-019 in Arabic: the dialog and the code read right', (
       tester,
     ) async {
-      final h = await pumpDevices(tester, query: _zamalek, locale: 'ar');
+      final h = await pumpDevices(tester, locale: 'ar');
       await h.tap(find.byKey(const ValueKey('issue-code')));
       expect(top(h.t('devices.activation.issueTitle')), findsOneWidget);
-      await h.tap(find.byKey(const ValueKey('issue-submit')));
+      await h.tap(_submit);
       expect(find.byKey(const ValueKey('issued-code')), findsOneWidget);
       expect(top(h.t('common.done')), findsOneWidget);
     });

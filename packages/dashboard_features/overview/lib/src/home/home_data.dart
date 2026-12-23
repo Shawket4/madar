@@ -77,6 +77,12 @@ String timezoneLabel(String zone, Translator t) {
   return t('common.timezoneLabel', args: {'city': city});
 }
 
+/// The period in words: its preset, or the days picked (one day is one day).
+String periodWords(Scope scope, Translator t, DashFormat fmt) =>
+    scope.preset == ScopePreset.custom
+    ? {fmt.fmtDate(scope.from), fmt.fmtDate(scope.to)}.join(' – ')
+    : t(scope.preset.labelKey);
+
 /// The reads the KPI strip, payment mix, branch performance and subtitle
 /// share, and what the client derives from them.
 class HomeData {
@@ -109,16 +115,16 @@ class HomeData {
 
   List<BranchComparison> get branches => comparison.value?.branches ?? const [];
 
-  /// Branch sales when a branch is picked and they loaded; otherwise the
-  /// comparison's sums (also when branch sales failed: the web's fallback).
+  /// The picked branch's, or every branch added up. A branch still loading or
+  /// failed is never stood in for by the whole shop.
   HomeKpis get kpis {
-    final d = branchSales.value;
-    if (branchPicked && d != null) {
+    if (branchPicked) {
+      final d = branchSales.value;
       return HomeKpis(
-        revenue: d.totalRevenue,
-        orders: d.totalOrders,
-        voided: d.voidedOrders,
-        tips: d.totalTips ?? 0,
+        revenue: d?.totalRevenue ?? 0,
+        orders: d?.totalOrders ?? 0,
+        voided: d?.voidedOrders ?? 0,
+        tips: d?.totalTips ?? 0,
       );
     }
     var k = const HomeKpis();
@@ -136,11 +142,14 @@ class HomeData {
   bool get kpiLoading =>
       branchPicked ? branchSales.awaitingFirst : comparison.awaitingFirst;
 
-  /// The payment mix's read failed (branch sales, or the comparison).
-  bool get paymentsFailed =>
-      branchPicked ? _failed(branchSales) : _failed(comparison);
+  AsyncValue<Object?> get _figures => branchPicked ? branchSales : comparison;
 
-  static bool _failed(AsyncValue<Object?> q) => q.hasError && !q.retrying;
+  /// The figures' read (and the payment mix's) failed.
+  bool get figuresFailed => _figures.hasError && !_figures.retrying;
+
+  void retryFigures(WidgetRef ref) => branchPicked
+      ? ref.invalidate(homeBranchSalesProvider(scope.branchRange))
+      : ref.invalidate(homeComparisonProvider(scope.orgRange));
 
   List<HomePayment> get payments => paymentSlices(
     branchPicked
@@ -149,15 +158,4 @@ class HomeData {
   );
 
   List<HomeRankedBranch> get rankedBranches => rankBranches(branches);
-
-  /// "All branches", the picked branch's name from the comparison, else
-  /// "Branch".
-  String branchLabel(Translator t) {
-    final id = scope.branchId;
-    if (id == null) return t('scope.allBranches');
-    for (final b in branches) {
-      if (b.branchId == id) return b.branchName;
-    }
-    return t('scope.branch');
-  }
 }

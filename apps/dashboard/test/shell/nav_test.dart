@@ -227,6 +227,14 @@ void main() {
       expect(labelled(RegExp('^Sell:')), findsNothing);
     });
 
+    testWidgets('Rewards by Madar opens its own site, from the sidebar and '
+        'the palette', (tester) async {
+      final h = await pumpShell(tester);
+      await h.tap(navText('Rewards by Madar'));
+      expect(h.location.path, '/');
+      expect(h.openedLinks.single.host, 'rewards.madar-pos.cloud');
+    });
+
     testWidgets('Arabic: the button speaks Arabic; tills and work shifts are '
         'two words', (tester) async {
       final h = await pumpShell(tester, locale: 'ar');

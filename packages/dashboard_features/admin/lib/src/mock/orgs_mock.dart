@@ -84,6 +84,8 @@ void registerOrgsMocks(MockServer server, MockDb db) {
     return row;
   }
 
+  final addons = <Object?, Set<String>>{};
+
   bool knownZone(String tz) => mockTimezones.contains(tz);
 
   // GET /orgs — every organization, by name (`require_super_admin`).
@@ -91,7 +93,11 @@ void registerOrgsMocks(MockServer server, MockDb db) {
     req.requirePlatform();
     return MockResponse.ok([
       for (final o in orgs.query(
-        where: (o) => o['deleted_at'] == null,
+        where: (o) =>
+            o['deleted_at'] == null &&
+            (req.q('plan') == null || o['plan'] == req.q('plan')) &&
+            (req.q('signup_source') == null ||
+                o['signup_source'] == req.q('signup_source')),
         sort: 'name',
       ))
         _public(o),
@@ -209,6 +215,7 @@ void registerOrgsMocks(MockServer server, MockDb db) {
         'kitchen_chit_print',
         // What a till shows after closing (owner-editable, absent keeps).
         'till_close_report',
+        'plan',
       ])
         if (body[f] != null) f: body[f],
       if (tz is String && tz.isNotEmpty) 'timezone': tz,
@@ -217,10 +224,51 @@ void registerOrgsMocks(MockServer server, MockDb db) {
       // Warehouses: null = unlimited, absent = unchanged (the web never sends it).
       if (body.containsKey('max_warehouses'))
         'max_warehouses': body['max_warehouses'],
+      if (body.containsKey('max_factories'))
+        'max_factories': body['max_factories'],
     };
     final updated = orgs.update(id, patch);
     return MockResponse.ok(_public(updated));
   });
+
+  // GET /orgs/{id}/plan: what the plan allows and what the shop has past it,
+  // with its add-ons; PUT and DELETE .../addons/{feature} sell and end one.
+  Map<String, Object?> planOf(MockRow o) {
+    final free = o['plan'] == 'free';
+    final branches = db['branches']
+        .query(where: (b) => b['org_id'] == o['id'] && b['is_active'] == true)
+        .length;
+    return {
+      'org_id': o['id'],
+      'plan': o['plan'],
+      'signup_source': o['signup_source'],
+      'branch_limit': free ? 1 : null,
+      'live_branches': branches,
+      'over_branch_limit': free && branches > 1,
+      'inactive_tills': free && branches > 1 ? branches : 0,
+      'branches': const <Object?>[],
+      'entitlements': const <String, Object?>{},
+      'addons': addons[o['id']]?.toList() ?? const <String>[],
+    };
+  }
+
+  server
+    ..on('GET', '/orgs/{id}/plan', (req) {
+      req.requireSameOrg(req.param('id'));
+      return MockResponse.ok(planOf(live(req, req.param('id'))));
+    })
+    ..on('PUT', '/orgs/{id}/addons/{feature}', (req) {
+      req.requirePlatform();
+      final org = live(req, req.param('id'));
+      addons.putIfAbsent(org['id'], () => {}).add(req.param('feature'));
+      return MockResponse.ok(planOf(org));
+    })
+    ..on('DELETE', '/orgs/{id}/addons/{feature}', (req) {
+      req.requirePlatform();
+      final org = live(req, req.param('id'));
+      addons[org['id']]?.remove(req.param('feature'));
+      return MockResponse.ok(planOf(org));
+    });
 
   // PUT /orgs/{id}/logo — a super admin, or a member for their own org. The
   // asset worker finishes at once here: the stored address is the picture

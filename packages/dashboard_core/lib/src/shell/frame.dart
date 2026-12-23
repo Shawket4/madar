@@ -1,6 +1,6 @@
 /// The app frame (`routes/_app/route.tsx`): on a window at least 760 wide
-/// the web's layout — the ink sidebar, the ink header, the page, the foot —
-/// and below that the phone's: an ink app bar, the page, and a bottom bar of
+/// the web's layout — the ink sidebar, the top bar, the page, the foot —
+/// and below that the phone's: an app bar, the page, and a bottom bar of
 /// Home, Orders, Reports and More (the full sidebar as a drawer).
 ///
 /// The frame also holds what the web's layout holds once for every page: the
@@ -193,7 +193,7 @@ class _DashShellState extends ConsumerState<DashShell> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        DashHeader(paperContext: context),
+                        const DashHeader(),
                         const DashOfflineBanner(),
                         Expanded(
                           child: _PageWithFoot(
@@ -225,33 +225,38 @@ class _DashShellState extends ConsumerState<DashShell> {
 
   Widget _phone(BuildContext context, String path) {
     final c = context.madarColors;
-    return Scaffold(
-      key: _scaffold,
-      backgroundColor: c.bg,
-      drawerScrimColor: c.scrim,
-      drawer: Drawer(
-        width: SidebarMetrics.drawerWidth,
-        backgroundColor: c.chrome,
-        shape: const RoundedRectangleBorder(),
-        child: DashSidebar(
-          path: path,
-          drawer: true,
-          onNavigate: () => _scaffold.currentState?.closeDrawer(),
-        ),
-      ),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          DashPhoneBar(paperContext: context),
-          const DashOfflineBanner(),
-          Expanded(
-            child: _PageSlot(refresh: _refresh, child: widget.child),
+    // The status bar sits on the paper app bar.
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
+      child: Scaffold(
+        key: _scaffold,
+        backgroundColor: c.bg,
+        drawerScrimColor: c.scrim,
+        drawer: Drawer(
+          width: SidebarMetrics.drawerWidth,
+          backgroundColor: c.chrome,
+          shape: const RoundedRectangleBorder(),
+          child: DashSidebar(
+            path: path,
+            drawer: true,
+            onNavigate: () => _scaffold.currentState?.closeDrawer(),
           ),
-        ],
-      ),
-      bottomNavigationBar: DashBottomBar(
-        path: path,
-        onMore: () => _scaffold.currentState?.openDrawer(),
+        ),
+        body: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const DashPhoneBar(),
+            const DashOfflineBanner(),
+            Expanded(
+              child: _PageSlot(refresh: _refresh, child: widget.child),
+            ),
+          ],
+        ),
+        bottomNavigationBar: DashBottomBar(
+          path: path,
+          onMore: () => _scaffold.currentState?.openDrawer(),
+        ),
       ),
     );
   }
