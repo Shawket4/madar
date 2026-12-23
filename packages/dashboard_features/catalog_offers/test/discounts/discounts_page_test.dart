@@ -219,7 +219,9 @@ void main() {
       expect(h.files.saved, isEmpty);
     });
 
-    testWidgets('OFFR-DSC-040 Export writes the discounts the filters show', (tester) async {
+    testWidgets('OFFR-DSC-040 Export writes the discounts the filters show', (
+      tester,
+    ) async {
       final h = await pumpDiscounts(tester);
       await type(h, 'staff');
       expect(inTable(find.text('Corporate: Vodafone')), findsNothing);
@@ -239,9 +241,7 @@ void main() {
     });
 
     testWidgets('OFFR-DSC-009 search: by name, back to page 1; nothing found '
-        'says so', (
-      tester,
-    ) async {
+        'says so', (tester) async {
       final s = discountsServer();
       addPromos(s.db, 6);
       DashHarness.pageSizeForTest = 10;
@@ -265,7 +265,9 @@ void main() {
     });
 
     testWidgets('OFFR-DSC-041 search: case-insensitive, trimmed, by the '
-        'Arabic name too, never the status; Esc and × empty it', (tester) async {
+        'Arabic name too, never the status; Esc and × empty it', (
+      tester,
+    ) async {
       final h = await pumpDiscounts(tester);
       await type(h, 'STAFF');
       expect(inTable(find.text('Staff Meal')), findsOneWidget);
@@ -346,9 +348,7 @@ void main() {
       final gate = s.server.hold('PATCH', itemRoute);
       await h.tap(statusOf('Staff Meal'));
       expect(
-        tester
-            .widget<DashSwitch>(statusOf('Staff Meal'))
-            .enabled,
+        tester.widget<DashSwitch>(statusOf('Staff Meal')).enabled,
         isFalse,
         reason: 'disabled while its request runs',
       );
@@ -569,9 +569,7 @@ void main() {
         MockResponse.error(500, 'Database unavailable'),
         times: null,
       );
-      h.container.read(realtimeBusProvider).invalidate(const [
-        '/discounts',
-      ]);
+      h.container.read(realtimeBusProvider).invalidate(const ['/discounts']);
       await h.settle();
       expect(inPage(find.text("Couldn't load this")), findsOneWidget);
       expect(inTable(find.text('Staff Meal')), findsNothing);

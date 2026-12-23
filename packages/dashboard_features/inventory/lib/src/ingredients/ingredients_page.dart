@@ -148,7 +148,11 @@ class _ItemsTabState extends ConsumerState<_ItemsTab> with DashRememberedState {
           type: ExcelColumnType.money,
           width: 14,
         ),
-        xcol(t('inventory.catalog.unit'), (it) => f.fmtUnit(it.unit), width: 10),
+        xcol(
+          t('inventory.catalog.unit'),
+          (it) => f.fmtUnit(it.unit),
+          width: 10,
+        ),
         xcol(
           t('inventory.catalog.supplier'),
           (it) => it.supplierName ?? '—',
@@ -475,7 +479,9 @@ class IngredientsTable extends ConsumerWidget {
             cell: (context, it) {
               final s = stock[it.id];
               if (s?.parMin == null) return dash();
-              return Text(dashFigure('${f.fmtNumber(s!.parMin)} ${f.fmtUnit(s.unit)}'));
+              return Text(
+                dashFigure('${f.fmtNumber(s!.parMin)} ${f.fmtUnit(s.unit)}'),
+              );
             },
             numeric: true,
             width: _figureWidth + Space.lg,

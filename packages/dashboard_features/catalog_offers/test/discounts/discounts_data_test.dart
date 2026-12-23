@@ -112,10 +112,7 @@ void main() {
 
   test('the supplement words exist in English and Arabic', () {
     Map<String, Object?> read(String lang) =>
-        (json.decode(
-                  File('assets/i18n/$lang.json').readAsStringSync(),
-                )
-                as Map)
+        (json.decode(File('assets/i18n/$lang.json').readAsStringSync()) as Map)
             .cast<String, Object?>();
     final en = read('en');
     final ar = read('ar');

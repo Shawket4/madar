@@ -256,9 +256,7 @@ class OpenBillsLine extends ConsumerWidget {
         ? t(
             'tills.openBillsNotice',
             count: n.openBillsCount,
-            args: {
-              'since': fmt.fmtDateTime(n.since),
-            },
+            args: {'since': fmt.fmtDateTime(n.since)},
           )
         : t('tills.openBillsCount', args: {'count': n.openBillsCount});
     return Padding(

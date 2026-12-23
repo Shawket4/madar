@@ -46,16 +46,19 @@ void main() {
       expect(inPage(find.text('No deals yet')), findsNothing);
     });
 
-    testWidgets('OFFR-DEA-003 header: "Offers", the tabs, and the tab\'s sentence', (
+    testWidgets(
+      'OFFR-DEA-003 header: "Offers", the tabs, and the tab\'s sentence',
+      (tester) async {
+        final h = await pumpDeals(tester);
+        expect(inPage(find.text('Offers')), findsOneWidget);
+        expect(inPage(find.text('Deals')), findsOneWidget);
+        expect(inPage(find.text(h.t(OfferTab.deals.hintKey))), findsOneWidget);
+      },
+    );
+
+    testWidgets('OFFR-DEA-004 "New deal" opens an empty one on its own page', (
       tester,
     ) async {
-      final h = await pumpDeals(tester);
-      expect(inPage(find.text('Offers')), findsOneWidget);
-      expect(inPage(find.text('Deals')), findsOneWidget);
-      expect(inPage(find.text(h.t(OfferTab.deals.hintKey))), findsOneWidget);
-    });
-
-    testWidgets('OFFR-DEA-004 "New deal" opens an empty one on its own page', (tester) async {
       final h = await pumpDeals(tester);
       await h.tap(inPage(find.text('New deal')).first);
       expect(h.location.path, '/offers/deals/new');
@@ -692,10 +695,11 @@ void main() {
         final before = asked();
         await h.tap(f);
         expect(opened, findsOneWidget);
-        expect(
-          [for (final c in h.server.calls.where((c) => c.method == 'GET').skip(before)) c.template],
-          isEmpty,
-        );
+        expect([
+          for (final c
+              in h.server.calls.where((c) => c.method == 'GET').skip(before))
+            c.template,
+        ], isEmpty);
       });
     }
 

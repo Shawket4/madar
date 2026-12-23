@@ -438,7 +438,10 @@ class _TwoLineAccount extends StatelessWidget {
           style: DashType.body.copyWith(color: c.textPrimary),
         ),
         if (under.isNotEmpty)
-          DashDataText(under, style: DashType.small.copyWith(color: c.textSecondary)),
+          DashDataText(
+            under,
+            style: DashType.small.copyWith(color: c.textSecondary),
+          ),
       ],
     );
   }

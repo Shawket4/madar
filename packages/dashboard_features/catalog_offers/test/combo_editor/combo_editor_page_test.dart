@@ -330,9 +330,7 @@ void main() {
       await h.settle();
       expect(
         tester.getTopLeft(check).dy,
-        greaterThan(
-          tester.getBottomLeft(_link('Branch prices and on/off')).dy,
-        ),
+        greaterThan(tester.getBottomLeft(_link('Branch prices and on/off')).dy),
       );
     });
   });

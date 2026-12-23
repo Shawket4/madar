@@ -321,7 +321,9 @@ void main() {
       expect(h.location.path, '/offers/combos/${comboId('coffee-cookie')}');
     });
 
-    testWidgets('OFFR-CMB-018 the menu\'s Open opens that combo', (tester) async {
+    testWidgets('OFFR-CMB-018 the menu\'s Open opens that combo', (
+      tester,
+    ) async {
       final h = await pumpCombos(tester);
       h.allowUnmatched = true;
       await rowAct(h, _kids, 'Open');

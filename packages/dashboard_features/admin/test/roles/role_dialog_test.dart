@@ -210,9 +210,7 @@ void main() {
   });
 
   testWidgets('ADM-ROL-024 while it saves, Save spins and the dialog stays; '
-      'then the new role is selected', (
-    tester,
-  ) async {
+      'then the new role is selected', (tester) async {
     final s = rolesServer();
     final gate = s.server.hold('POST', rolesRoute);
     final h = await _openNew(tester, server: s.server, db: s.db);

@@ -146,7 +146,9 @@ class BrandPage extends ConsumerWidget {
             Align(
               alignment: AlignmentDirectional.centerStart,
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: BrandMetrics.cardWidth),
+                constraints: const BoxConstraints(
+                  maxWidth: BrandMetrics.cardWidth,
+                ),
                 child: BrandCardFace(
                   brand: resolveCardBrand(org, programName: t('nav.loyalty')),
                   balance: 3,

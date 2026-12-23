@@ -379,7 +379,9 @@ void main() {
     expect(inTable(find.text('Staff Meal')), findsOneWidget);
   });
 
-  testWidgets('OFFR-DSC-038 phone: the names stack; saved from there', (tester) async {
+  testWidgets('OFFR-DSC-038 phone: the names stack; saved from there', (
+    tester,
+  ) async {
     final h = await pumpDiscounts(tester, path: _new, size: DashSize.phone);
     final en = tester.getTopLeft(dialogField('Discount name'));
     final ar = tester.getTopLeft(dialogField('Discount name (ع)'));

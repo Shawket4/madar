@@ -653,7 +653,10 @@ class IngredientBuying extends ConsumerWidget {
           ),
           _number(
             'ingredient-pack-size',
-            t('inventory.catalog.packSizeIn', args: {'unit': f.fmtUnit(v.unit)}),
+            t(
+              'inventory.catalog.packSizeIn',
+              args: {'unit': f.fmtUnit(v.unit)},
+            ),
             v.packSize,
             (x) => onChange(v.copyWith(packSize: x)),
             enabled: enabled,

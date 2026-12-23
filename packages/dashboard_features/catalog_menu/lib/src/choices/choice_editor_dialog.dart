@@ -30,7 +30,8 @@ import 'step_used_on.dart';
 /// Pointing at what opens the editor: the lists its steps share.
 void warmChoiceEditor(WidgetRef ref) {
   final org = ref.read(orgIdProvider);
-  if (org == null || !planHasFeature(ref.read(planFeaturesProvider), 'inventory')) {
+  if (org == null ||
+      !planHasFeature(ref.read(planFeaturesProvider), 'inventory')) {
     return;
   }
   ref

@@ -76,10 +76,11 @@ void main() {
       if (path == '/offers?tab=combos') {
         expect(find.byType(CombosTab), findsOneWidget);
       }
-      expect(
-        [for (final c in h.server.calls.where((c) => c.method == 'GET').skip(warmed)) c.template],
-        isEmpty,
-      );
+      expect([
+        for (final c
+            in h.server.calls.where((c) => c.method == 'GET').skip(warmed))
+          c.template,
+      ], isEmpty);
       // The press's own pointer-down warms again (from the cache).
       expect(
         _prefetched.toSet(),

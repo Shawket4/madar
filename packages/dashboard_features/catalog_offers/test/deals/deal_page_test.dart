@@ -713,51 +713,54 @@ void main() {
       );
     });
 
-    testWidgets('OFFR-DEA-045 update: PUT the deal with its own sort, then a '
-        'PUT per branch left out, then a DELETE per branch back; "Changes saved"', (tester) async {
-      final h = await pumpDeals(tester, path: _edit('coffee-cookie-free'));
-      await typeInto(h, 'Name', 'Buy 2 coffees, get a free cookie');
-      await flip(h, 'Zamalek');
-      await flip(h, 'New Cairo');
-      await flip(h, 'Heliopolis');
-      await tapInDialog(h, 'Save');
+    testWidgets(
+      'OFFR-DEA-045 update: PUT the deal with its own sort, then a '
+      'PUT per branch left out, then a DELETE per branch back; "Changes saved"',
+      (tester) async {
+        final h = await pumpDeals(tester, path: _edit('coffee-cookie-free'));
+        await typeInto(h, 'Name', 'Buy 2 coffees, get a free cookie');
+        await flip(h, 'Zamalek');
+        await flip(h, 'New Cairo');
+        await flip(h, 'Heliopolis');
+        await tapInDialog(h, 'Save');
 
-      final id = dealId('coffee-cookie-free');
-      final writes = [
-        for (final c in h.server.calls)
-          if (c.method != 'GET') '${c.method} ${c.path} ${c.body ?? ''}',
-      ];
-      expect(writes, [
-        'PUT /deals/$id ${h.server.calls.firstWhere((c) => c.method == 'PUT').body}',
-        'PUT /deals/$id/branches/${SeedIds.newCairo} {is_active: false}',
-        'PUT /deals/$id/branches/${SeedIds.heliopolis} {is_active: false}',
-        'DELETE /deals/$id/branches/${SeedIds.zamalek} ',
-      ]);
-      final body = bodiesTo(h, 'PUT', itemRoute).single;
-      expect(body['name'], 'Buy 2 coffees, get a free cookie');
-      expect(body['sort'], 1);
-      expect(body['kind'], 'buy_get');
-      expect(body['qty'], 2);
-      expect(body['price'], isNull);
-      expect(body['max_per_order'], 2);
-      expect(body['pool'], [
-        {
-          'menu_item_id': null,
-          'category_id': OffersSeed.category('hot'),
-          'size_label': null,
-        },
-      ]);
-      await h.expectToast('Changes saved');
-      expect(saveBar, findsNothing);
-      await h.go(dealsPath);
-      expect(
-        inRow(
-          'Buy 2 coffees, get a free cookie',
-          find.text('2 branch exceptions'),
-        ),
-        findsOneWidget,
-      );
-    });
+        final id = dealId('coffee-cookie-free');
+        final writes = [
+          for (final c in h.server.calls)
+            if (c.method != 'GET') '${c.method} ${c.path} ${c.body ?? ''}',
+        ];
+        expect(writes, [
+          'PUT /deals/$id ${h.server.calls.firstWhere((c) => c.method == 'PUT').body}',
+          'PUT /deals/$id/branches/${SeedIds.newCairo} {is_active: false}',
+          'PUT /deals/$id/branches/${SeedIds.heliopolis} {is_active: false}',
+          'DELETE /deals/$id/branches/${SeedIds.zamalek} ',
+        ]);
+        final body = bodiesTo(h, 'PUT', itemRoute).single;
+        expect(body['name'], 'Buy 2 coffees, get a free cookie');
+        expect(body['sort'], 1);
+        expect(body['kind'], 'buy_get');
+        expect(body['qty'], 2);
+        expect(body['price'], isNull);
+        expect(body['max_per_order'], 2);
+        expect(body['pool'], [
+          {
+            'menu_item_id': null,
+            'category_id': OffersSeed.category('hot'),
+            'size_label': null,
+          },
+        ]);
+        await h.expectToast('Changes saved');
+        expect(saveBar, findsNothing);
+        await h.go(dealsPath);
+        expect(
+          inRow(
+            'Buy 2 coffees, get a free cookie',
+            find.text('2 branch exceptions'),
+          ),
+          findsOneWidget,
+        );
+      },
+    );
 
     testWidgets('OFFR-DEA-045 nothing changed in the branches: the deal '
         'alone', (tester) async {

@@ -243,7 +243,6 @@ void registerWasteMocks(MockServer server, MockDb db) {
     return MockResponse.created(out);
   });
 
-
   server.on('GET', '/reports/branches/{branch_id}/waste-report', (req) {
     req.requireCap('inventory.read');
     final id = req.param('branch_id');

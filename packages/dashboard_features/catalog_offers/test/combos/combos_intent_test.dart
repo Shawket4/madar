@@ -60,15 +60,13 @@ void main() {
       final warmed = asked();
       await h.tap(f.first);
       expect(opened(), findsWidgets);
-      expect(
-        [
-          for (final c in h.server.calls.where(
-            (c) => c.method == 'GET' && !shared.contains(c.template),
-          ).skip(warmed))
-            c.template,
-        ],
-        isEmpty,
-      );
+      expect([
+        for (final c
+            in h.server.calls
+                .where((c) => c.method == 'GET' && !shared.contains(c.template))
+                .skip(warmed))
+          c.template,
+      ], isEmpty);
     });
   }
 }

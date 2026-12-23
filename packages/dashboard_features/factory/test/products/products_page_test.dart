@@ -32,12 +32,7 @@ void main() {
   testWidgets('saving a changed recipe makes the next version, not an edit '
       'of this one', (tester) async {
     final s = factoryServer();
-    final h = await pumpFactory(
-      tester,
-      path: path,
-      server: s.server,
-      db: s.db,
-    );
+    final h = await pumpFactory(tester, path: path, server: s.server, db: s.db);
     await h.tap(_inTable(find.text('Carrot cake')));
     await h.enterText(_key('recipe-qty-${FactoryIds.flour}'), '4');
     await h.tap(_key('recipe-save'));
@@ -58,12 +53,7 @@ void main() {
   testWidgets('without production.boms.edit it is only read', (tester) async {
     final s = factoryServer();
     grantWithout(s.server, Persona.owner, {Cap.productionBomsEdit});
-    final h = await pumpFactory(
-      tester,
-      path: path,
-      server: s.server,
-      db: s.db,
-    );
+    final h = await pumpFactory(tester, path: path, server: s.server, db: s.db);
     expect(_key('products-new'), findsNothing);
     expect(find.byType(DashPageMenu), findsNothing);
     await h.tap(_inTable(find.text('Carrot cake')));
