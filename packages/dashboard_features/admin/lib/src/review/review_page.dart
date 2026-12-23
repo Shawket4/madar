@@ -147,7 +147,7 @@ class _ReviewPageState extends ConsumerState<ReviewPage>
         ),
       ),
       // The web's header checkbox; the kit's table header takes no widget.
-      if (canReview && !phone)
+      if (canReview && !phone && !q.failedFirst)
         _ToolbarBox(
           onTap: open.isEmpty
               ? null

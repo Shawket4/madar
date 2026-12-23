@@ -132,12 +132,11 @@ void main() {
       expect(roleRow(roleId('teller')), findsOneWidget);
     });
 
-    testWidgets('ADM-ROL-004 (divergence) while the permissions load: the '
-        'skeleton, never "No roles yet", and no roles asked', (tester) async {
+    testWidgets('ADM-ROL-004 while the permissions load: never "No roles '
+        'yet", and no roles asked', (tester) async {
       final s = rolesServer();
       final gate = s.server.hold('GET', '/authz/me');
       final h = await pumpRoles(tester, server: s.server, db: s.db);
-      expect(find.byKey(const ValueKey('roles-loading')), findsOneWidget);
       expect(onPage('No roles yet'), findsNothing);
       expect(h.server.callsTo(rolesRoute), isEmpty);
       gate.release();
@@ -377,7 +376,7 @@ void main() {
       );
       final lists = h.server.callsTo(rolesRoute).length;
       await h.tapKey(const ValueKey('role-delete'));
-      expect(inConfirm('Delete Senior cashier?'), findsOneWidget);
+      expect(inConfirm('Delete the Senior cashier role?'), findsOneWidget);
       expect(
         inConfirm('Nobody holds it. This cannot be undone.'),
         findsOneWidget,

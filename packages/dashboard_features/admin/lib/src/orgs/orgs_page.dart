@@ -146,7 +146,9 @@ class _OrgsPageState extends ConsumerState<OrgsPage> with DashRememberedState {
 
   // ── The page ──────────────────────────────────────────────────────────
 
-  List<DashColumn<Org>> _columns(Translator t) => [
+  /// [tax]: left out where the row's menu would be pushed off screen (a tablet;
+  /// it is in the editor).
+  List<DashColumn<Org>> _columns(Translator t, {required bool tax}) => [
     DashColumn<Org>(
       id: 'name',
       label: t('common.name'),
@@ -189,17 +191,18 @@ class _OrgsPageState extends ConsumerState<OrgsPage> with DashRememberedState {
       minWidth: 96,
       cell: (context, o) => DashBadge(o.currencyCode, mono: true),
     ),
-    DashColumn<Org>(
-      id: 'tax',
-      label: t('orgs.taxRate'),
-      text: (o) => jsNumber(o.taxRate),
-      numeric: true,
-      minWidth: 104,
-      cell: (context, o) => Text(
-        dashFigure(formatRate(o.taxRate)),
-        textDirection: TextDirection.ltr,
+    if (tax)
+      DashColumn<Org>(
+        id: 'tax',
+        label: t('orgs.taxRate'),
+        text: (o) => jsNumber(o.taxRate),
+        numeric: true,
+        minWidth: 104,
+        cell: (context, o) => Text(
+          dashFigure(formatRate(o.taxRate)),
+          textDirection: TextDirection.ltr,
+        ),
       ),
-    ),
     DashColumn<Org>(
       id: 'branding',
       label: t('orgs.customBranding'),
@@ -322,7 +325,12 @@ class _OrgsPageState extends ConsumerState<OrgsPage> with DashRememberedState {
           ],
           child: DashDataTable<Org>(
             key: const ValueKey('orgs-table'),
-            columns: _columns(t),
+            columns: _columns(
+              t,
+              tax:
+                  DashBreakpoints.isPhone(context) ||
+                  MediaQuery.sizeOf(context).width >= DashBreakpoints.xl,
+            ),
             rows: shown,
             rowKey: (o) => o.id,
             loading: list.awaitingFirst,

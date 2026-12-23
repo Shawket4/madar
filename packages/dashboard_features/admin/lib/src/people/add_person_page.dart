@@ -72,6 +72,9 @@ class _AddPersonPageState extends ConsumerState<AddPersonPage> {
   String _gender = '';
   String _salary = '';
   bool _dirty = false;
+
+  /// Saved, and on the way to their page: nothing typed is left to lose.
+  bool _done = false;
   bool _tried = false;
   bool _busy = false;
   String? _failed;
@@ -217,8 +220,13 @@ class _AddPersonPageState extends ConsumerState<AddPersonPage> {
       // The next page must find them.
       invalidatePeople(bus);
       if (!mounted) return;
+      setState(() => _done = true);
       DashToast.success(context, t(app ? 'people.addedApp' : 'people.added'));
       final id = userId ?? staffId;
+      // The save bar learns that nothing is left to lose when it is next drawn;
+      // leaving before that would ask.
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted) return;
       context.go(
         scopedLocation(id == null ? '/people' : '/people/$id', context.pageUri),
       );
@@ -615,7 +623,7 @@ class _AddPersonPageState extends ConsumerState<AddPersonPage> {
                 ),
               DashSaveBar(
                 isNew: true,
-                dirty: _dirty || locked,
+                dirty: !_done && (_dirty || locked),
                 busy: _busy,
                 error: _failed,
                 label: t(existing ? 'people.addToStaff' : 'people.add'),

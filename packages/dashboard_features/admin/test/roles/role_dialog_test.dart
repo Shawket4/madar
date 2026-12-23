@@ -209,8 +209,8 @@ void main() {
     expect(inHeader('Owner & founder'), findsOneWidget);
   });
 
-  testWidgets('ADM-ROL-024 Save is disabled while it saves (no spinner); '
-      'Cancel stays enabled and closing mid-save still selects the role', (
+  testWidgets('ADM-ROL-024 while it saves, Save spins and the dialog stays; '
+      'then the new role is selected', (
     tester,
   ) async {
     final s = rolesServer();
@@ -222,12 +222,12 @@ void main() {
     final save = tester.widget<DashButton>(
       find.byKey(const ValueKey('role-submit')),
     );
-    expect(save.onPressed, isNull);
-    expect(save.loading, isFalse);
+    expect(save.loading, isTrue);
     await h.tap(inSurface('Cancel'));
-    expect(find.byType(RoleDialog), findsNothing);
+    expect(find.byType(RoleDialog), findsOne);
     gate.release();
     await h.settle();
+    expect(find.byType(RoleDialog), findsNothing);
     final created = s.db['roles'].rows.firstWhere(
       (r) => r['name_en'] == 'Shift lead',
     );

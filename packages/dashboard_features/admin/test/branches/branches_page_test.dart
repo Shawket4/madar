@@ -44,20 +44,20 @@ void main() {
     expect(h.location.queryParameters, {'new': 'branch'});
     await h.tap(top('Create'));
     expect(find.text('This field is required'), findsOne);
-    await h.enterText(byKey('new-branch-name'), ' Garden City ');
+    await h.enterText(byKey('new-branch-name'), ' Shorouk ');
     await h.tap(top('Create'));
-    await h.expectToast('Garden City added');
+    await h.expectToast('Shorouk added');
     final sent = b.sent('/branches', method: 'POST');
-    expect(sent['name'], 'Garden City');
+    expect(sent['name'], 'Shorouk');
     expect(sent['kind'], 'branch');
     expect(sent, isNot(contains('timezone')));
-    final id = b.branch('Garden City')['id'];
+    final id = b.branch('Shorouk')['id'];
     expect(
       h.location.path,
       '/branches/$id',
-      reason: '${b.branch('Garden City')}',
+      reason: '${b.branch('Shorouk')}',
     );
-    expect(find.text('Garden City'), findsWidgets);
+    expect(find.text('Shorouk'), findsWidgets);
   });
 
   testWidgets('Cancel takes ?new= out of the address', (tester) async {

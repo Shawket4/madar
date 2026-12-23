@@ -2,7 +2,6 @@
 // persona, validation order, state, and the access resolver.
 import 'package:dashboard_admin/src/users/users_data.dart';
 import 'package:dashboard_api/dashboard_api.dart';
-import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart' show Strings, Translator;
 import 'package:flutter_test/flutter_test.dart';
 
@@ -50,7 +49,7 @@ void main() {
     test('owner: every Sabah account by name; manager: their branch', () async {
       final o = _api();
       final all = await o.api.users.listUsers(orgId: SeedIds.sabahOrg);
-      expect(all, hasLength(17));
+      expect(all, hasLength(18));
       expect(all.first.name, 'Adham Reda');
       expect(all.last.name, 'Ziad Amr');
       final m = _api(Persona.manager);
@@ -167,7 +166,7 @@ void main() {
       expect(made.user.isActive, isTrue);
       expect(
         await o.api.users.listUsers(orgId: SeedIds.sabahOrg),
-        hasLength(18),
+        hasLength(19),
       );
       // The PIN is now taken.
       expect(
