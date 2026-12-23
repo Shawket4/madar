@@ -65,7 +65,12 @@ final visibleNavProvider = Provider<VisibleNav>((ref) {
   final features = ref.watch(planFeaturesProvider);
   return VisibleNav(
     groups: visibleNavGroups(ref.watch(navLeafVisibleProvider)),
-    settings: visibleSettings(s.authz, modules, features: features),
+    settings: visibleSettings(
+      s.authz,
+      modules,
+      features: features,
+      plan: ref.watch(planNameProvider),
+    ),
     authz: s.authz,
     modules: modules,
     features: features,

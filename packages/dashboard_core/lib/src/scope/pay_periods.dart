@@ -1,7 +1,6 @@
 /// This and last pay period, for the top bar's dates (`pay-periods.ts`).
 library;
 
-import 'package:dashboard_core/src/api_provider.dart';
 import 'package:dashboard_core/src/authz/authz_providers.dart';
 import 'package:dashboard_core/src/data/query_cache.dart';
 import 'package:dashboard_core/src/format/tz.dart';
@@ -44,7 +43,7 @@ final _periodStartDayProvider = FutureProvider<int?>((ref) async {
         ),
       );
   if (!on) return null;
-  final s = await ref.watch(apiProvider).staff.getAttendanceSettings();
+  final s = await ref.watch(staffAttendanceSettingsProvider.future);
   return s.periodStartDay;
 }, retry: (_, _) => null);
 

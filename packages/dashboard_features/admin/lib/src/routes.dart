@@ -80,6 +80,7 @@ const List<DashRoute> adminRoutes = [
     builder: _people,
     titleKey: 'people.title',
     titleFallback: 'People',
+    whoKey: 'people.noAccess',
     rememberQuery: ['role', 'dept', 'status', 'q'],
     prefetch: _prefetchPeople,
   ),
@@ -89,6 +90,7 @@ const List<DashRoute> adminRoutes = [
     builder: _addPerson,
     titleKey: 'people.add',
     titleFallback: 'Add person',
+    whoKey: 'people.noAdd',
     prefetch: _prefetchPeopleLists,
   ),
   DashRoute(
@@ -96,6 +98,7 @@ const List<DashRoute> adminRoutes = [
     builder: _person,
     titleKey: 'people.title',
     titleFallback: 'People',
+    whoKey: 'people.noAccess',
     prefetch: _prefetchPeopleLists,
   ),
 ];

@@ -29,6 +29,22 @@ final planFeaturesProvider =
       PlanFeaturesNotifier.new,
     );
 
+/// The plan's name (`free` or `paid`), or null while unknown, which reads as
+/// Paid. Only for what a Free shop alone is offered (Settings > Plan): what a
+/// plan has is [planFeaturesProvider].
+class PlanNameNotifier extends Notifier<String?> {
+  @override
+  String? build() => null;
+
+  // As above.
+  // ignore: use_setters_to_change_properties
+  void set(String? plan) => state = plan;
+}
+
+final planNameProvider = NotifierProvider<PlanNameNotifier, String?>(
+  PlanNameNotifier.new,
+);
+
 /// Does the plan have the page at [path]? [features] null = unknown = yes.
 bool planHasPath(Set<String>? features, String path) {
   if (features == null) return true;

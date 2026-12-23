@@ -5,7 +5,6 @@ library;
 
 import 'package:dashboard_api/dashboard_api.dart' show Branch;
 import 'package:dashboard_core/dashboard_core.dart';
-import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -93,14 +92,9 @@ class BranchTabClosed extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final t = ref.watch(tProvider);
     final module = tab.module;
     if (module != null && !ref.watch(orgModulesProvider).has(module)) {
-      return DashEmptyState(
-        icon: 'layers',
-        title: t('dawam.moduleOffTitle'),
-        description: t('dawam.modulePosOff'),
-      );
+      return ModuleOff(module: module);
     }
     return Padding(
       padding: const EdgeInsets.only(top: Space.sm),

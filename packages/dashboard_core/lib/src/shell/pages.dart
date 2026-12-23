@@ -103,7 +103,16 @@ class _PageGate extends ConsumerWidget {
       return a.error == null ? const SizedBox.shrink() : const AuthzLoadError();
     }
     final allowed = route.platformOnly ? a.platform : a.canAny(caps);
-    return allowed ? child : Restricted(title: title);
+    if (allowed) return child;
+    final t = ref.watch(tProvider);
+    // Madar's own pages keep "managed by Madar"; any other page is the
+    // owner's to give.
+    return Restricted(
+      title: title,
+      who: route.platformOnly
+          ? null
+          : t(route.whoKey ?? 'common.restrictedAsk'),
+    );
   }
 }
 

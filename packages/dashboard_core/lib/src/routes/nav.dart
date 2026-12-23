@@ -145,6 +145,7 @@ class SettingsNavLeaf extends NavGate {
     this.tabs = const [],
     this.allCaps,
     this.superAdminOnly = false,
+    this.freeOnly = false,
   });
 
   final String to;
@@ -162,6 +163,9 @@ class SettingsNavLeaf extends NavGate {
   /// bookings.edit and delivery.settings.edit, sweep CUST-B8).
   final List<String>? allCaps;
   final bool superAdminOnly;
+
+  /// Listed for a shop on the Free plan only (`freeOnly`).
+  final bool freeOnly;
 }
 
 /// A titled group of settings panes (`SettingsGroup`).
@@ -519,14 +523,16 @@ String? featureOfPath(String pathname) =>
 /// The settings panes this person may see, in an org with these modules on
 /// (`visibleSettings`). Until the modules are known, pass an empty list:
 /// none of the module panes shows. [features] is the plan's (null = unknown =
-/// every pane): a pane of a feature the plan lacks is not listed.
+/// every pane): a pane of a feature the plan lacks is not listed. [plan] is
+/// its name (`free`, `paid`); null = unknown = Paid.
 List<SettingsNavGroup> visibleSettings(
   Authz authz,
   List<String> modules, {
   Set<String>? features,
+  String? plan,
 }) => [
   for (final g in settingsNav)
-    if (_visibleItems(g, authz, modules, features) case final items
+    if (_visibleItems(g, authz, modules, features, plan) case final items
         when items.isNotEmpty)
       SettingsNavGroup(
         labelKey: g.labelKey,
@@ -540,9 +546,10 @@ List<SettingsNavLeaf> _visibleItems(
   Authz authz,
   List<String> modules,
   Set<String>? features,
+  String? plan,
 ) => [
   for (final i in g.items)
-    if (_settingVisible(i, authz, modules, features)) i,
+    if (_settingVisible(i, authz, modules, features, plan)) i,
 ];
 
 bool _settingVisible(
@@ -550,7 +557,9 @@ bool _settingVisible(
   Authz authz,
   List<String> modules,
   Set<String>? features,
+  String? plan,
 ) {
+  if (i.freeOnly && plan != 'free') return false;
   // Until the modules are known the caller passes an empty list.
   if (i.superAdminOnly) return authz.platform;
   final all = i.allCaps;

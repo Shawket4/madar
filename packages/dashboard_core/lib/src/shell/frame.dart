@@ -28,6 +28,7 @@ import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -295,6 +296,33 @@ class _PageWithFootState extends State<_PageWithFoot> {
   final _foot = GlobalKey();
   bool _shown = true;
 
+  /// The foot's height as last laid out, while it was shown.
+  double _footHeight = 0;
+
+  void _measure() =>
+      _footHeight = _foot.currentContext?.size?.height ?? _footHeight;
+
+  /// A scroll can speak in the middle of layout (its content got shorter
+  /// than where it stood): no size may be read then and nothing rebuilt.
+  bool get _layingOut =>
+      SchedulerBinding.instance.schedulerPhase ==
+      SchedulerPhase.persistentCallbacks;
+
+  void _show(bool shown) {
+    if (!_layingOut) return setState(() => _shown = shown);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && shown != _shown) setState(() => _shown = shown);
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _measure();
+    });
+  }
+
   @override
   void didUpdateWidget(_PageWithFoot old) {
     super.didUpdateWidget(old);
@@ -311,9 +339,9 @@ class _PageWithFootState extends State<_PageWithFoot> {
     if (m == null || m.axis != Axis.vertical) return false;
     // Showing the foot takes its height from the page, which then has that
     // much more to scroll: it hides only past that, or it would flicker.
-    final footHeight = _foot.currentContext?.size?.height ?? 0;
-    final shown = _shown ? m.extentAfter <= footHeight + 1 : m.extentAfter < 1;
-    if (shown != _shown) setState(() => _shown = shown);
+    if (!_layingOut) _measure();
+    final shown = _shown ? m.extentAfter <= _footHeight + 1 : m.extentAfter < 1;
+    if (shown != _shown) _show(shown);
     return false;
   }
 

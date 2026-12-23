@@ -37,14 +37,6 @@ class OrderSheetOpener {
   final void Function(WidgetRef ref, String orderId) warm;
 }
 
-/// Team's Add employee dialog ("Make employee" with [userId] preset).
-class AddEmployeeOpener {
-  const AddEmployeeOpener({required this.open, required this.warm});
-
-  final Future<void> Function(BuildContext context, {String? userId}) open;
-  final void Function(WidgetRef ref) warm;
-}
-
 /// A till's report in its side panel (the sell area's; the Tills page opens
 /// the same one), from a row of Reports > Tills.
 class TillReportOpener {
@@ -103,14 +95,12 @@ class AreaOpeners {
   const AreaOpeners({
     this.customerSheet,
     this.orderSheet,
-    this.addEmployee,
     this.tillReport,
     this.payoutFix,
   });
 
   final CustomerSheetOpener? customerSheet;
   final OrderSheetOpener? orderSheet;
-  final AddEmployeeOpener? addEmployee;
   final TillReportOpener? tillReport;
   final PayoutFixOpener? payoutFix;
 }

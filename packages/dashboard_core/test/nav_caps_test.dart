@@ -284,6 +284,7 @@ void main() {
           expect(o.descKey, w['descKey']);
           expect(o.desc, w['desc']);
           expect(o.superAdminOnly, w['superAdminOnly'] ?? false);
+          expect(o.freeOnly, w['freeOnly'] ?? false);
         }
       }
     });
@@ -652,11 +653,13 @@ void main() {
       List<String> modules, {
       Authz? who,
       Set<String>? features,
+      String? plan,
     }) => [
       for (final g in visibleSettings(
         who ?? owner,
         modules,
         features: features,
+        plan: plan,
       ))
         for (final i in g.items) i.to,
     ];
@@ -720,6 +723,17 @@ void main() {
         '/settings', '/settings/links-qr', '/settings/payment-methods', //
         '/settings/till-rules',
       ]);
+    });
+
+    test('Plan is a Free shop\'s alone', () {
+      expect(
+        paths(['pos'], features: const {'floor'}, plan: 'free'),
+        contains('/settings/plan'),
+      );
+      for (final plan in ['paid', null]) {
+        expect(paths(['pos'], plan: plan), isNot(contains('/settings/plan')));
+      }
+      expect(paths(['dawam'], plan: 'free'), isNot(contains('/settings/plan')));
     });
 
     test('WhatsApp is platform-only', () {

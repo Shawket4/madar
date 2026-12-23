@@ -7,6 +7,7 @@ import 'dart:async';
 import 'package:dashboard_api/dashboard_api.dart' show ApiException;
 import 'package:dashboard_core/src/authz/authz_providers.dart';
 import 'package:dashboard_core/src/authz/plan_gate.dart';
+import 'package:dashboard_core/src/generated/capabilities.dart' show OrgModule;
 import 'package:dashboard_core/src/i18n/i18n_providers.dart';
 import 'package:dashboard_core/src/routes/nav.dart';
 import 'package:dashboard_core/src/shell/shell_prefs.dart'
@@ -153,30 +154,38 @@ class ModuleGate extends ConsumerWidget {
       );
     }
     if (!mods.known) return const SizedBox.shrink();
-    if (!mods.has(needs)) {
-      return Padding(
-        padding: const EdgeInsetsDirectional.all(Space.xl),
-        child: EmptyState(
-          icon: 'layers',
-          title: t(
-            'dawam.moduleOffTitle',
-            defaultValue: "Not part of this business's plan",
-          ),
-          message: needs == 'dawam'
-              ? t(
-                  'dawam.moduleDawamOff',
-                  defaultValue:
-                      'Dawam by Madar is switched off for this business. Ask Madar to switch it on.',
-                )
-              : t(
-                  'dawam.modulePosOff',
-                  defaultValue:
-                      'Madar POS is switched off for this business. Ask Madar to switch it on.',
-                ),
-        ),
-      );
-    }
+    if (!mods.has(needs)) return ModuleOff(module: needs);
     return child;
+  }
+}
+
+/// Why a page, or one of its tabs, is closed to a whole shop: its [module] is
+/// switched off (the web's `NotInPlan`). It is nobody's right, so it never
+/// says to ask the owner. One set of words, for the route gate and for the
+/// pages whose tabs belong to different modules.
+class ModuleOff extends ConsumerWidget {
+  const ModuleOff({required this.module, super.key});
+
+  /// An [OrgModule] word.
+  final String module;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = ref.watch(tProvider);
+    return Padding(
+      padding: const EdgeInsetsDirectional.all(Space.xl),
+      child: EmptyState(
+        icon: 'layers',
+        title: t('dawam.moduleOffTitle'),
+        message: t(switch (module) {
+          OrgModule.dawam => 'dawam.moduleDawamOff',
+          OrgModule.factory => 'org.moduleFactoryOff',
+          OrgModule.payables => 'org.modulePayablesOff',
+          OrgModule.accounting => 'org.moduleAccountingOff',
+          _ => 'dawam.modulePosOff',
+        }),
+      ),
+    );
   }
 }
 

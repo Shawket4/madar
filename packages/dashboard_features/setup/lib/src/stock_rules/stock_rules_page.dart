@@ -38,7 +38,7 @@ class StockRulesPage extends ConsumerWidget {
       modules: mods.modules,
       features: features,
     );
-    final closed = known ? _closed(t, mods, features, asked) : null;
+    final closed = known ? _closed(mods, features, asked) : null;
     final tab = tabs.contains(asked) ? asked : tabs.firstOrNull;
     if (known && closed == null && tab == null) {
       return Restricted(title: title, who: t('servePick.noAccess'));
@@ -88,7 +88,6 @@ class StockRulesPage extends ConsumerWidget {
   /// The shop's plan or modules lack the tab a link asked for, or every tab:
   /// said as that, never as somebody's rights.
   static Widget? _closed(
-    Translator t,
     OrgModulesState mods,
     Set<String>? features,
     StockRulesTab? asked,
@@ -102,15 +101,9 @@ class StockRulesPage extends ConsumerWidget {
       _ => !payables,
     };
     if (off) {
-      return DashEmptyState(
+      return ModuleOff(
         key: const ValueKey('stock-rules-module-off'),
-        icon: 'layers',
-        title: t('dawam.moduleOffTitle'),
-        description: t(
-          needsPos || asked == null
-              ? 'dawam.modulePosOff'
-              : 'org.modulePayablesOff',
-        ),
+        module: needsPos || asked == null ? OrgModule.pos : OrgModule.payables,
       );
     }
     return planHasFeature(features, 'inventory')

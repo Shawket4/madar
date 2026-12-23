@@ -119,6 +119,28 @@ void main() {
       expect(find.text(_en('dawam.moduleDawamOff')), findsOneWidget);
     });
 
+    // The web's `NotInPlan`: each module by its own name.
+    for (final (path, key) in const [
+      ('/factory', 'org.moduleFactoryOff'),
+      ('/accounting', 'org.moduleAccountingOff'),
+      ('/settings/accounting', 'org.moduleAccountingOff'),
+      ('/orders', 'dawam.modulePosOff'),
+    ]) {
+      testWidgets('$path with every module off says $key', (tester) async {
+        final rig = CoreRig();
+        rig.server.on(
+          'GET',
+          '/orgs/{id}/modules',
+          (req) => MockResponse.json(200, {
+            'org_id': req.param('id'),
+            'modules': <String>[],
+          }),
+        );
+        await pumpCore(tester, rig, ModuleGate(path: path, child: _page));
+        expect(find.text(_en(key)), findsOneWidget);
+      });
+    }
+
     testWidgets('ADM-APP-076: pages of a switched-on module open', (
       tester,
     ) async {

@@ -52,10 +52,12 @@ class SettingsShell extends ConsumerWidget {
     Authz authz,
     OrgModulesState mods, {
     Set<String>? features,
+    String? plan,
   }) => visibleSettings(
     authz,
     mods.known ? mods.modules : const [],
     features: features,
+    plan: plan,
   );
 
   @override
@@ -68,6 +70,7 @@ class SettingsShell extends ConsumerWidget {
       ref.watch(authzProvider),
       ref.watch(orgModulesProvider),
       features: ref.watch(planFeaturesProvider),
+      plan: ref.watch(planNameProvider),
     );
     SettingsNavLeaf? current;
     for (final g in groups) {

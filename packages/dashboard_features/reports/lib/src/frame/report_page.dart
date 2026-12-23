@@ -11,7 +11,6 @@ import 'dart:async';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/shell.dart' show publicBrandProvider;
 import 'package:dashboard_kit/dashboard_kit.dart';
-import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -256,19 +255,7 @@ class ReportClosed extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final feature = closed.feature;
     if (feature != null) return PlanLocked(feature: feature);
-    final t = ref.watch(tProvider);
-    return Padding(
-      padding: const EdgeInsets.all(Space.xl),
-      child: DashEmptyState(
-        icon: 'blocks',
-        title: t('dawam.moduleOffTitle'),
-        description: t(switch (closed.module) {
-          OrgModule.dawam => 'dawam.moduleDawamOff',
-          OrgModule.payables => 'org.modulePayablesOff',
-          _ => 'dawam.modulePosOff',
-        }),
-      ),
-    );
+    return ModuleOff(module: closed.module ?? OrgModule.pos);
   }
 }
 

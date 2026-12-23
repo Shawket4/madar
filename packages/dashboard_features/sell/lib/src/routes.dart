@@ -25,6 +25,7 @@ const List<DashRoute> sellRoutes = [
     builder: OrdersPage.route,
     titleKey: 'nav.orders',
     titleFallback: 'Orders',
+    whoKey: 'orderFlow.noAccess',
     module: OrgModule.pos,
     prefetch: OrdersPage.prefetch,
     // "All orders" or "In progress" (`/order-flow` is redirected there).
@@ -64,6 +65,7 @@ const List<DashRoute> sellRoutes = [
     prefetch: CustomersPage.prefetch,
     titleKey: 'customers.title',
     titleFallback: 'Customers',
+    whoKey: 'customers.noAccess',
     module: OrgModule.pos,
   ),
   // One customer. No module here: Members opens it too, in a shop that has
@@ -74,5 +76,6 @@ const List<DashRoute> sellRoutes = [
     prefetch: CustomerPage.prefetch,
     titleKey: 'customers.customer',
     titleFallback: 'Customer',
+    whoKey: 'customers.noAccess',
   ),
 ];
