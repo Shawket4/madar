@@ -126,8 +126,9 @@ class Org {
   /// for contrast (`branding::is_mark`). NULL until it has been looked at.
   final bool? brandLogoIsMark;
 
-  /// Charge the prices set per channel online (D7): branch_channel > branch
-  /// > channel > catalogue. Off by default. Tills never read it. Additive.
+  /// DEPRECATED: always `true` (owner, 2026-12-22). Prices set per channel
+  /// are charged online: branch_channel > branch > channel > catalogue. It
+  /// was a switch; tills never read it.
   final bool? chargeChannelPrices;
 
   final String currencyCode;

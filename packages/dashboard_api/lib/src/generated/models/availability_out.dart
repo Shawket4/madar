@@ -4,7 +4,12 @@ part of '../models.dart';
 
 @immutable
 class AvailabilityOut {
-  const AvailabilityOut({required this.branches, required this.orgActive});
+  const AvailabilityOut({
+    required this.branches,
+    this.channels,
+    required this.orgActive,
+    this.explicitNulls = const {},
+  });
 
   factory AvailabilityOut.fromJson(Map<String, Object?> json) =>
       AvailabilityOut(
@@ -17,15 +22,34 @@ class AvailabilityOut {
             BranchAvailabilityOut.fromJson,
           ),
         ),
+        channels: decListN<ChannelOverrideOut>(
+          json['channels'],
+          'AvailabilityOut.channels',
+          (e) => decObject(
+            e,
+            'AvailabilityOut.channels[]',
+            ChannelOverrideOut.fromJson,
+          ),
+        ),
         orgActive: decBool(json['org_active'], 'AvailabilityOut.org_active'),
       );
 
   final List<BranchAvailabilityOut> branches;
 
+  /// The business-wide prices per channel (every branch that has none of its
+  /// own). Additive.
+  final List<ChannelOverrideOut>? channels;
+
   final bool orgActive;
+
+  /// Wire names of optional fields to send as an explicit `null` when unset
+  /// (a PATCH that clears a value). Unset optional fields are omitted.
+  final Set<String> explicitNulls;
 
   Map<String, Object?> toJson() => <String, Object?>{
     'branches': branches.map((e) => e.toJson()).toList(),
+    if (channels != null || explicitNulls.contains('channels'))
+      'channels': channels?.map((e) => e.toJson()).toList(),
     'org_active': orgActive,
   };
 

@@ -20,6 +20,9 @@ class _Bridge implements MadarBridge {
   dynamic noSuchMethod(Invocation invocation) {
     final name = invocation.memberName;
     final args = invocation.namedArguments;
+    // Nobody here may fix a pay-out (an older server says nothing).
+    if (name == #refreshPayoutFixes) return Future<bool>.value(false);
+    if (name == #currentTill) return Future<TillView?>.value();
     if (name == #tr) return args[#key];
     if (name == #listCashMovements) {
       return Future<List<CashMovementView>>.value(const []);

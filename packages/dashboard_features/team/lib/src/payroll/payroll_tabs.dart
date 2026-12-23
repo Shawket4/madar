@@ -396,7 +396,10 @@ class ExpensesTab extends ConsumerWidget {
     final authz = ref.watch(authzProvider);
     final canLog = authz.can(Cap.hrExpenseAdvancesLog);
     // The owner corrects a till tag here: the POS has no correction screen.
-    final canCorrectTag = authz.canEverywhere(Cap.hrPayrollRun);
+    final canCorrectTag = authz.may(
+      Act.hrExpenseAdvancesCorrect,
+      olderServer: authz.canEverywhere(Cap.hrPayrollRun),
+    );
     final branchId = ref.watch(scopeProvider.select((s) => s.branchId));
     final read = payrollExpensesProvider(branchId);
     final q = ref.watch(read);

@@ -180,10 +180,16 @@
   },
   "add_cash_movement": {
    "amount": 7,
+   "can_fix_amount": true,
+   "can_fix_labels": true,
+   "cancel_reason": "text",
+   "cancelled": true,
    "client_ref": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "corrects_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "created_at": "2026-10-08T07:00:00.000Z",
    "device_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "edited": true,
+   "fixes_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "kind": "text",
    "moved_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -192,8 +198,20 @@
    "payout_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "payout_item_name": "text",
    "payout_type": "text",
+   "replaced": true,
    "shift_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "till_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+  },
+  "add_note": {
+   "at": "2026-10-08T07:00:00.000Z",
+   "body": "text",
+   "by_user_name": "text",
+   "channel": "instagram",
+   "from_stage": "new",
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "kind": "imported",
+   "prospect_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "to_stage": "new"
   },
   "add_round": {
    "bill": {
@@ -337,6 +355,10 @@
    "sizes_seen": 7,
    "sizes_with_manual_packaging": 7,
    "sizes_with_rule": 7
+  },
+  "approve_batch": {
+   "approved": 7,
+   "demos_queued": 7
   },
   "approve_purchase_order": {
    "alternative_group_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -613,6 +635,7 @@
    "reversed_by_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "reverses_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "reverses_ref": "text",
+   "single_payment": true,
    "status": "draft",
    "subtotal": 7,
    "supplier_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -828,17 +851,25 @@
     "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "branch_name": "text",
     "business_date": "2026-10-08",
+    "can_fix_amount": true,
+    "can_fix_labels": true,
+    "cancel_reason": "text",
+    "cancelled": true,
     "corrected": true,
     "created_at": "2026-10-08T07:00:00.000Z",
+    "edited": true,
     "expense_advance": true,
+    "fixes_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "note": "text",
     "payout_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "payout_item_name": "text",
     "payout_type": "text",
+    "replaced": true,
     "teller_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "teller_name": "text",
-    "till_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+    "till_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "till_open": true
    }
   ],
   "branch_payouts": {
@@ -1129,6 +1160,8 @@
     "closed_at": "2026-10-08T07:00:00.000Z",
     "closing_cash_declared": 7,
     "closing_cash_system": 7,
+    "device_name": "text",
+    "flagged": true,
     "net_cash_payment": 7,
     "net_sales": 7,
     "opened_at": "2026-10-08T07:00:00.000Z",
@@ -1701,6 +1734,7 @@
    "reversed_by_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "reverses_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "reverses_ref": "text",
+   "single_payment": true,
    "status": "draft",
    "subtotal": 7,
    "supplier_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -2321,6 +2355,11 @@
    "status": "requested",
    "value": 7
   },
+  "collector_token": {
+   "expires_at": "2026-10-08T07:00:00.000Z",
+   "session_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "token": "text"
+  },
   "combo_economics": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "cost_default": 7,
@@ -2754,6 +2793,8 @@
    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "is_active": true,
    "kind": "branch",
+   "kitchen_chit_print": "auto_after_receipt",
+   "kitchen_chit_print_effective": "auto_after_receipt",
    "latitude": 1.5,
    "longitude": 1.5,
    "name": "text",
@@ -4638,6 +4679,7 @@
    "reversed_by_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "reverses_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "reverses_ref": "text",
+   "single_payment": true,
    "status": "draft",
    "subtotal": 7,
    "supplier_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -4816,12 +4858,24 @@
    "user": {
     "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "email": "text",
+    "has_password": true,
+    "has_pin": true,
     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "is_active": true,
     "name": "text",
     "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "phone": "text",
     "role": "super_admin",
+    "roles": [
+     {
+      "all_branches": true,
+      "branch_ids": [],
+      "kind": "text",
+      "name_ar": "text",
+      "name_en": "text",
+      "role_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+     }
+    ],
     "till_close_report": "show"
    }
   },
@@ -5414,6 +5468,70 @@
     "stops_source": "text"
    }
   ],
+  "delete_demo": {
+   "address": "text",
+   "area": "october_zayed",
+   "batch_approved_at": "2026-10-08T07:00:00.000Z",
+   "batch_week": "2026-10-08",
+   "branch_count": 7,
+   "channel": "instagram",
+   "converted_org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "created_at": "2026-10-08T07:00:00.000Z",
+   "demo_org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "demo_org_slug": "text",
+   "demo_status": "none",
+   "draft_message": "text",
+   "fit_reasons": [
+    "text"
+   ],
+   "fit_score": 7,
+   "followups": [
+    {
+     "day": 7,
+     "draft": "text"
+    }
+   ],
+   "google_place_id": "text",
+   "has_menu": true,
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "instagram": "text",
+   "instagram_source": "text",
+   "last_event_at": "2026-10-08T07:00:00.000Z",
+   "lat": 1.5,
+   "lng": 1.5,
+   "lost_reason": "text",
+   "maps_url": "text",
+   "name": "text",
+   "name_ar": "text",
+   "next_follow_up": "2026-10-08",
+   "notes": "text",
+   "phone": "text",
+   "price_level": "text",
+   "rating": 1.5,
+   "research": {
+    "angle": "text",
+    "evidence": [
+     "text"
+    ],
+    "facts": {
+     "a": 1
+    },
+    "features": [
+     "text"
+    ],
+    "sources": [
+     "text"
+    ]
+   },
+   "review_count": 7,
+   "stage": "new",
+   "talabat_top_items": [
+    "text"
+   ],
+   "talabat_url": "text",
+   "updated_at": "2026-10-08T07:00:00.000Z",
+   "website": "text"
+  },
   "delete_loyalty_tap_stand": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "enabled": true,
@@ -5520,12 +5638,24 @@
    "user": {
     "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "email": "text",
+    "has_password": true,
+    "has_pin": true,
     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "is_active": true,
     "name": "text",
     "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "phone": "text",
     "role": "super_admin",
+    "roles": [
+     {
+      "all_branches": true,
+      "branch_ids": [],
+      "kind": "text",
+      "name_ar": "text",
+      "name_en": "text",
+      "role_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+     }
+    ],
     "till_close_report": "show"
    }
   },
@@ -5737,6 +5867,12 @@
      {
       "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
       "channels": [],
+      "sizes": []
+     }
+    ],
+    "channels": [
+     {
+      "channel": "text",
       "sizes": []
      }
     ],
@@ -6168,6 +6304,76 @@
    "total_items": 7,
    "variance_threshold_pct": 1.5
   },
+  "fix_payout": {
+   "edit": {
+    "action": "text",
+    "edited_at": "2026-10-08T07:00:00.000Z",
+    "edited_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "edited_by_name": "text",
+    "from_movement_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "new_amount": 7,
+    "new_note": "text",
+    "new_payout_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "new_payout_item_name": "text",
+    "new_payout_type": "text",
+    "old_amount": 7,
+    "old_note": "text",
+    "old_payout_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "old_payout_item_name": "text",
+    "old_payout_type": "text",
+    "reason": "text",
+    "to_movement_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+   },
+   "movement": {
+    "amount": 7,
+    "can_fix_amount": true,
+    "can_fix_labels": true,
+    "cancel_reason": "text",
+    "cancelled": true,
+    "client_ref": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "corrects_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "created_at": "2026-10-08T07:00:00.000Z",
+    "device_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "edited": true,
+    "fixes_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "kind": "text",
+    "moved_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "moved_by_name": "text",
+    "note": "text",
+    "payout_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "payout_item_name": "text",
+    "payout_type": "text",
+    "replaced": true,
+    "shift_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "till_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+   },
+   "reversal": {
+    "amount": 7,
+    "can_fix_amount": true,
+    "can_fix_labels": true,
+    "cancel_reason": "text",
+    "cancelled": true,
+    "client_ref": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "corrects_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "created_at": "2026-10-08T07:00:00.000Z",
+    "device_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "edited": true,
+    "fixes_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "kind": "text",
+    "moved_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "moved_by_name": "text",
+    "note": "text",
+    "payout_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "payout_item_name": "text",
+    "payout_type": "text",
+    "replaced": true,
+    "shift_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "till_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+   }
+  },
   "force_close_shift": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "branch_name": "text",
@@ -6258,6 +6464,31 @@
    "target_section_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "target_table_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "updated_at": "2026-10-08T07:00:00.000Z"
+  },
+  "funnel": {
+   "by_area": [
+    {
+     "area": "october_zayed",
+     "contacted": 7,
+     "paying": 7,
+     "total": 7
+    }
+   ],
+   "totals": {
+    "key": 7
+   },
+   "weeks": [
+    {
+     "contacted": 7,
+     "demo": 7,
+     "lost": 7,
+     "paying": 7,
+     "picked": 7,
+     "replied": 7,
+     "trial": 7,
+     "week": "2026-10-08"
+    }
+   ]
   },
   "generate_period": [
    {
@@ -6484,6 +6715,8 @@
    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "is_active": true,
    "kind": "branch",
+   "kitchen_chit_print": "auto_after_receipt",
+   "kitchen_chit_print_effective": "auto_after_receipt",
    "latitude": 1.5,
    "longitude": 1.5,
    "name": "text",
@@ -7806,6 +8039,14 @@
    "birthday_message_ar": "text",
    "birthday_reward_amount": 7,
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "branches_with_own": [
+    {
+     "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "earning": true,
+     "rewards": true,
+     "rules": true
+    }
+   ],
    "default_reward_cost": 7,
    "earn_include_tax": true,
    "earn_on_discounted": true,
@@ -7829,6 +8070,7 @@
   },
   "get_loyalty_stats": {
    "active_members": 7,
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "daily": [
     {
      "active": 7,
@@ -8125,6 +8367,9 @@
    }
   ],
   "get_my_authz": {
+   "acts": [
+    "text"
+   ],
    "ask_manager": [
     "text"
    ],
@@ -8760,6 +9005,79 @@
     "unit": "text"
    }
   ],
+  "get_prospect": {
+   "events": [
+    {
+     "at": "2026-10-08T07:00:00.000Z",
+     "body": "text",
+     "by_user_name": "text",
+     "channel": "instagram",
+     "from_stage": "new",
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "kind": "imported",
+     "prospect_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "to_stage": "new"
+    }
+   ],
+   "prospect": {
+    "address": "text",
+    "area": "october_zayed",
+    "batch_approved_at": "2026-10-08T07:00:00.000Z",
+    "batch_week": "2026-10-08",
+    "branch_count": 7,
+    "channel": "instagram",
+    "converted_org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "created_at": "2026-10-08T07:00:00.000Z",
+    "demo_org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "demo_org_slug": "text",
+    "demo_status": "none",
+    "draft_message": "text",
+    "fit_reasons": [
+     "text"
+    ],
+    "fit_score": 7,
+    "followups": [
+     {
+      "day": 7,
+      "draft": "text"
+     }
+    ],
+    "google_place_id": "text",
+    "has_menu": true,
+    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "instagram": "text",
+    "instagram_source": "text",
+    "last_event_at": "2026-10-08T07:00:00.000Z",
+    "lat": 1.5,
+    "lng": 1.5,
+    "lost_reason": "text",
+    "maps_url": "text",
+    "name": "text",
+    "name_ar": "text",
+    "next_follow_up": "2026-10-08",
+    "notes": "text",
+    "phone": "text",
+    "price_level": "text",
+    "rating": 1.5,
+    "research": {
+     "angle": "text",
+     "evidence": [],
+     "facts": {
+      "a": 1
+     },
+     "features": [],
+     "sources": []
+    },
+    "review_count": 7,
+    "stage": "new",
+    "talabat_top_items": [
+     "text"
+    ],
+    "talabat_url": "text",
+    "updated_at": "2026-10-08T07:00:00.000Z",
+    "website": "text"
+   }
+  },
   "get_public_booking": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "branch_name": "text",
@@ -9060,16 +9378,23 @@
    "cash_movements": [
     {
      "amount": 7,
+     "can_fix_amount": true,
+     "can_fix_labels": true,
+     "cancel_reason": "text",
+     "cancelled": true,
      "corrects_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "corrects_kind": "text",
      "created_at": "2026-10-08T07:00:00.000Z",
+     "edited": true,
+     "fixes_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "kind": "text",
      "moved_by_name": "text",
      "note": "text",
      "payout_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "payout_item_name": "text",
-     "payout_type": "text"
+     "payout_type": "text",
+     "replaced": true
     }
    ],
    "cash_movements_in": 7,
@@ -9258,6 +9583,12 @@
       "sizes": []
      }
     ],
+    "channels": [
+     {
+      "channel": "text",
+      "sizes": []
+     }
+    ],
     "org_active": true
    },
    "catalog_revision": 7,
@@ -9417,6 +9748,7 @@
    "reversed_by_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "reverses_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "reverses_ref": "text",
+   "single_payment": true,
    "status": "draft",
    "subtotal": 7,
    "supplier_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -9551,16 +9883,23 @@
    "cash_movements": [
     {
      "amount": 7,
+     "can_fix_amount": true,
+     "can_fix_labels": true,
+     "cancel_reason": "text",
+     "cancelled": true,
      "corrects_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "corrects_kind": "text",
      "created_at": "2026-10-08T07:00:00.000Z",
+     "edited": true,
+     "fixes_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "kind": "text",
      "moved_by_name": "text",
      "note": "text",
      "payout_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "payout_item_name": "text",
-     "payout_type": "text"
+     "payout_type": "text",
+     "replaced": true
     }
    ],
    "cash_movements_in": 7,
@@ -9804,12 +10143,24 @@
   "get_user": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "email": "text",
+   "has_password": true,
+   "has_pin": true,
    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "is_active": true,
    "name": "text",
    "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "phone": "text",
    "role": "super_admin",
+   "roles": [
+    {
+     "all_branches": true,
+     "branch_ids": [],
+     "kind": "text",
+     "name_ar": "text",
+     "name_en": "text",
+     "role_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+    }
+   ],
    "till_close_report": "show"
   },
   "get_user_permissions": [
@@ -9961,6 +10312,7 @@
    "reversed_by_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "reverses_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "reverses_ref": "text",
+   "single_payment": true,
    "status": "draft",
    "subtotal": 7,
    "supplier_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -9973,6 +10325,11 @@
    "customer_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "status": "text",
    "tap_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+  },
+  "import_prospects": {
+   "created": 7,
+   "skipped": 7,
+   "updated": 7
   },
   "in_transit": {
    "lines": 7,
@@ -10027,10 +10384,16 @@
   ],
   "legacy_add_shift_cash_movement": {
    "amount": 7,
+   "can_fix_amount": true,
+   "can_fix_labels": true,
+   "cancel_reason": "text",
+   "cancelled": true,
    "client_ref": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "corrects_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "created_at": "2026-10-08T07:00:00.000Z",
    "device_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "edited": true,
+   "fixes_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "kind": "text",
    "moved_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -10039,6 +10402,7 @@
    "payout_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "payout_item_name": "text",
    "payout_type": "text",
+   "replaced": true,
    "shift_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "till_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
   },
@@ -10489,6 +10853,8 @@
     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "is_active": true,
     "kind": "branch",
+    "kitchen_chit_print": "auto_after_receipt",
+    "kitchen_chit_print_effective": "auto_after_receipt",
     "latitude": 1.5,
     "longitude": 1.5,
     "name": "text",
@@ -10522,10 +10888,16 @@
   "list_cash_movements": [
    {
     "amount": 7,
+    "can_fix_amount": true,
+    "can_fix_labels": true,
+    "cancel_reason": "text",
+    "cancelled": true,
     "client_ref": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "corrects_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "created_at": "2026-10-08T07:00:00.000Z",
     "device_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "edited": true,
+    "fixes_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "kind": "text",
     "moved_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -10534,6 +10906,7 @@
     "payout_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "payout_item_name": "text",
     "payout_type": "text",
+    "replaced": true,
     "shift_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "till_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
    }
@@ -12151,6 +12524,52 @@
     "versions": 7
    }
   ],
+  "list_prospects": {
+   "prospects": [
+    {
+     "address": "text",
+     "area": "october_zayed",
+     "batch_approved_at": "2026-10-08T07:00:00.000Z",
+     "batch_week": "2026-10-08",
+     "branch_count": 7,
+     "channel": "instagram",
+     "converted_org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "created_at": "2026-10-08T07:00:00.000Z",
+     "demo_org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "demo_org_slug": "text",
+     "demo_status": "none",
+     "draft_message": "text",
+     "fit_reasons": [],
+     "fit_score": 7,
+     "followups": [],
+     "google_place_id": "text",
+     "has_menu": true,
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "instagram": "text",
+     "instagram_source": "text",
+     "last_event_at": "2026-10-08T07:00:00.000Z",
+     "lat": 1.5,
+     "lng": 1.5,
+     "lost_reason": "text",
+     "maps_url": "text",
+     "name": "text",
+     "name_ar": "text",
+     "next_follow_up": "2026-10-08",
+     "notes": "text",
+     "phone": "text",
+     "price_level": "text",
+     "rating": 1.5,
+     "research": {},
+     "review_count": 7,
+     "stage": "new",
+     "talabat_top_items": [],
+     "talabat_url": "text",
+     "updated_at": "2026-10-08T07:00:00.000Z",
+     "website": "text"
+    }
+   ],
+   "total": 7
+  },
   "list_purchase_last_prices": [
    {
     "ordered_at": "2026-10-08T07:00:00.000Z",
@@ -12563,6 +12982,18 @@
     "used_before": 7
    }
   ],
+  "list_staff_pool_branch_settings": [
+   {
+    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "daily_allowance": 7,
+    "eligible_item_ids": [
+     "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+    ],
+    "enabled": true,
+    "inherited": true,
+    "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+   }
+  ],
   "list_stations": [
    {
     "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -12666,6 +13097,7 @@
      "reversed_by_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "reverses_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "reverses_ref": "text",
+     "single_payment": true,
      "status": "draft",
      "subtotal": 7,
      "supplier_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -13020,12 +13452,24 @@
    {
     "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "email": "text",
+    "has_password": true,
+    "has_pin": true,
     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "is_active": true,
     "name": "text",
     "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "phone": "text",
     "role": "super_admin",
+    "roles": [
+     {
+      "all_branches": true,
+      "branch_ids": [],
+      "kind": "text",
+      "name_ar": "text",
+      "name_en": "text",
+      "role_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+     }
+    ],
     "till_close_report": "show"
    }
   ],
@@ -13173,12 +13617,24 @@
    "user": {
     "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "email": "text",
+    "has_password": true,
+    "has_pin": true,
     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "is_active": true,
     "name": "text",
     "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "phone": "text",
     "role": "super_admin",
+    "roles": [
+     {
+      "all_branches": true,
+      "branch_ids": [],
+      "kind": "text",
+      "name_ar": "text",
+      "name_en": "text",
+      "role_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+     }
+    ],
     "till_close_report": "show"
    }
   },
@@ -14009,12 +14465,24 @@
    "user": {
     "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "email": "text",
+    "has_password": true,
+    "has_pin": true,
     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "is_active": true,
     "name": "text",
     "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "phone": "text",
     "role": "super_admin",
+    "roles": [
+     {
+      "all_branches": true,
+      "branch_ids": [],
+      "kind": "text",
+      "name_ar": "text",
+      "name_en": "text",
+      "role_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+     }
+    ],
     "till_close_report": "show"
    }
   },
@@ -14094,6 +14562,17 @@
     }
    ],
    "resolved_from": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+  },
+  "message_opened": {
+   "at": "2026-10-08T07:00:00.000Z",
+   "body": "text",
+   "by_user_name": "text",
+   "channel": "instagram",
+   "from_stage": "new",
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "kind": "imported",
+   "prospect_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "to_stage": "new"
   },
   "mint_credential": {
    "device_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -15409,6 +15888,8 @@
    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "is_active": true,
    "kind": "branch",
+   "kitchen_chit_print": "auto_after_receipt",
+   "kitchen_chit_print_effective": "auto_after_receipt",
    "latitude": 1.5,
    "longitude": 1.5,
    "name": "text",
@@ -15506,6 +15987,70 @@
    "replaces_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "sort": 7
   },
+  "patch_prospect": {
+   "address": "text",
+   "area": "october_zayed",
+   "batch_approved_at": "2026-10-08T07:00:00.000Z",
+   "batch_week": "2026-10-08",
+   "branch_count": 7,
+   "channel": "instagram",
+   "converted_org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "created_at": "2026-10-08T07:00:00.000Z",
+   "demo_org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "demo_org_slug": "text",
+   "demo_status": "none",
+   "draft_message": "text",
+   "fit_reasons": [
+    "text"
+   ],
+   "fit_score": 7,
+   "followups": [
+    {
+     "day": 7,
+     "draft": "text"
+    }
+   ],
+   "google_place_id": "text",
+   "has_menu": true,
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "instagram": "text",
+   "instagram_source": "text",
+   "last_event_at": "2026-10-08T07:00:00.000Z",
+   "lat": 1.5,
+   "lng": 1.5,
+   "lost_reason": "text",
+   "maps_url": "text",
+   "name": "text",
+   "name_ar": "text",
+   "next_follow_up": "2026-10-08",
+   "notes": "text",
+   "phone": "text",
+   "price_level": "text",
+   "rating": 1.5,
+   "research": {
+    "angle": "text",
+    "evidence": [
+     "text"
+    ],
+    "facts": {
+     "a": 1
+    },
+    "features": [
+     "text"
+    ],
+    "sources": [
+     "text"
+    ]
+   },
+   "review_count": 7,
+   "stage": "new",
+   "talabat_top_items": [
+    "text"
+   ],
+   "talabat_url": "text",
+   "updated_at": "2026-10-08T07:00:00.000Z",
+   "website": "text"
+  },
   "patch_rule": {
    "created_at": "2026-10-08T07:00:00.000Z",
    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -15528,6 +16073,28 @@
    "sort": 7,
    "updated_at": "2026-10-08T07:00:00.000Z"
   },
+  "payout_history": [
+   {
+    "action": "text",
+    "edited_at": "2026-10-08T07:00:00.000Z",
+    "edited_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "edited_by_name": "text",
+    "from_movement_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "new_amount": 7,
+    "new_note": "text",
+    "new_payout_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "new_payout_item_name": "text",
+    "new_payout_type": "text",
+    "old_amount": 7,
+    "old_note": "text",
+    "old_payout_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "old_payout_item_name": "text",
+    "old_payout_type": "text",
+    "reason": "text",
+    "to_movement_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+   }
+  ],
   "payroll_history": [
    {
     "advances_piastres": 7,
@@ -15545,6 +16112,9 @@
     "status": "text"
    }
   ],
+  "pick_batch": {
+   "picked": 7
+  },
   "ping": {
    "charge_phone": true,
    "distance_meters": 1.5,
@@ -15695,6 +16265,7 @@
    "reversed_by_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "reverses_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "reverses_ref": "text",
+   "single_payment": true,
    "status": "draft",
    "subtotal": 7,
    "supplier_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -17242,6 +17813,7 @@
    "reversed_by_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "reverses_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "reverses_ref": "text",
+   "single_payment": true,
    "status": "draft",
    "subtotal": 7,
    "supplier_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -17773,6 +18345,14 @@
    "birthday_message_ar": "text",
    "birthday_reward_amount": 7,
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "branches_with_own": [
+    {
+     "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "earning": true,
+     "rewards": true,
+     "rules": true
+    }
+   ],
    "default_reward_cost": 7,
    "earn_include_tax": true,
    "earn_on_discounted": true,
@@ -17835,6 +18415,10 @@
    ],
    "builtin_default_pct": 1.5,
    "org_default_pct": 1.5
+  },
+  "put_menu": {
+   "images": 7,
+   "items": 7
   },
   "put_menu_display": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -17939,6 +18523,12 @@
      {
       "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
       "channels": [],
+      "sizes": []
+     }
+    ],
+    "channels": [
+     {
+      "channel": "text",
       "sizes": []
      }
     ],
@@ -18189,6 +18779,12 @@
      {
       "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
       "channels": [],
+      "sizes": []
+     }
+    ],
+    "channels": [
+     {
+      "channel": "text",
       "sizes": []
      }
     ],
@@ -19204,6 +19800,9 @@
    "target_pct": 1.5,
    "target_source": "text"
   },
+  "request_demo": {
+   "status": "text"
+  },
   "reset_credential_seen": {
    "app_version": "text",
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -19432,6 +20031,7 @@
     "reversed_by_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "reverses_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "reverses_ref": "text",
+    "single_payment": true,
     "status": "draft",
     "subtotal": 7,
     "supplier_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -19514,6 +20114,7 @@
     "reversed_by_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "reverses_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "reverses_ref": "text",
+    "single_payment": true,
     "status": "draft",
     "subtotal": 7,
     "supplier_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -20563,12 +21164,24 @@
    "user": {
     "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "email": "text",
+    "has_password": true,
+    "has_pin": true,
     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "is_active": true,
     "name": "text",
     "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "phone": "text",
     "role": "super_admin",
+    "roles": [
+     {
+      "all_branches": true,
+      "branch_ids": [],
+      "kind": "text",
+      "name_ar": "text",
+      "name_en": "text",
+      "role_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+     }
+    ],
     "till_close_report": "show"
    }
   },
@@ -21299,6 +21912,8 @@
    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "is_active": true,
    "kind": "branch",
+   "kitchen_chit_print": "auto_after_receipt",
+   "kitchen_chit_print_effective": "auto_after_receipt",
    "latitude": 1.5,
    "longitude": 1.5,
    "name": "text",
@@ -22161,6 +22776,7 @@
    "reversed_by_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "reverses_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "reverses_ref": "text",
+   "single_payment": true,
    "status": "draft",
    "subtotal": 7,
    "supplier_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -22287,12 +22903,24 @@
   "update_user": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "email": "text",
+   "has_password": true,
+   "has_pin": true,
    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "is_active": true,
    "name": "text",
    "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "phone": "text",
    "role": "super_admin",
+   "roles": [
+    {
+     "all_branches": true,
+     "branch_ids": [],
+     "kind": "text",
+     "name_ar": "text",
+     "name_en": "text",
+     "role_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+    }
+   ],
    "till_close_report": "show"
   },
   "update_work_shift": {
@@ -24009,6 +24637,12 @@
      "sizes": []
     }
    ],
+   "channels": [
+    {
+     "channel": "text",
+     "sizes": []
+    }
+   ],
    "org_active": true
   },
   "AvailabilityResponse": {
@@ -24243,6 +24877,8 @@
    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "is_active": true,
    "kind": "branch",
+   "kitchen_chit_print": "auto_after_receipt",
+   "kitchen_chit_print_effective": "auto_after_receipt",
    "latitude": 1.5,
    "longitude": 1.5,
    "name": "text",
@@ -24436,6 +25072,12 @@
      "size_label": "text"
     }
    ]
+  },
+  "BranchOwnLoyalty": {
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "earning": true,
+   "rewards": true,
+   "rules": true
   },
   "BranchPerson": {
    "employee_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -25632,10 +26274,16 @@
   },
   "CashMovement": {
    "amount": 7,
+   "can_fix_amount": true,
+   "can_fix_labels": true,
+   "cancel_reason": "text",
+   "cancelled": true,
    "client_ref": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "corrects_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "created_at": "2026-10-08T07:00:00.000Z",
    "device_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "edited": true,
+   "fixes_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "kind": "text",
    "moved_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -25644,6 +26292,7 @@
    "payout_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "payout_item_name": "text",
    "payout_type": "text",
+   "replaced": true,
    "shift_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "till_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
   },
@@ -25662,16 +26311,23 @@
   },
   "CashMovementSummaryRow": {
    "amount": 7,
+   "can_fix_amount": true,
+   "can_fix_labels": true,
+   "cancel_reason": "text",
+   "cancelled": true,
    "corrects_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "corrects_kind": "text",
    "created_at": "2026-10-08T07:00:00.000Z",
+   "edited": true,
+   "fixes_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "kind": "text",
    "moved_by_name": "text",
    "note": "text",
    "payout_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "payout_item_name": "text",
-   "payout_type": "text"
+   "payout_type": "text",
+   "replaced": true
   },
   "CatalogSyncResponse": {
    "catalog_revision": 7,
@@ -27756,6 +28412,7 @@
    "note": "text",
    "payment_term_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "return_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "single_payment": true,
    "supplier_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "supplier_number": "text",
    "total": 7
@@ -27830,12 +28487,24 @@
    "user": {
     "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "email": "text",
+    "has_password": true,
+    "has_pin": true,
     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "is_active": true,
     "name": "text",
     "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "phone": "text",
     "role": "super_admin",
+    "roles": [
+     {
+      "all_branches": true,
+      "branch_ids": [],
+      "kind": "text",
+      "name_ar": "text",
+      "name_en": "text",
+      "role_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+     }
+    ],
     "till_close_report": "show"
    }
   },
@@ -28821,6 +29490,50 @@
    "name_translations": {
     "a": 1
    }
+  },
+  "DemoCategory": {
+   "items": [
+    {
+     "description": "text",
+     "description_ar": "text",
+     "name": "text",
+     "name_ar": "text",
+     "price": 1.5,
+     "sizes": []
+    }
+   ],
+   "name": "text",
+   "name_ar": "text"
+  },
+  "DemoImage": {
+   "item": "text",
+   "url": "text"
+  },
+  "DemoItem": {
+   "description": "text",
+   "description_ar": "text",
+   "name": "text",
+   "name_ar": "text",
+   "price": 1.5,
+   "sizes": [
+    {
+     "label": "text",
+     "price": 1.5
+    }
+   ]
+  },
+  "DemoMenu": {
+   "categories": [
+    {
+     "items": [],
+     "name": "text",
+     "name_ar": "text"
+    }
+   ]
+  },
+  "DemoSize": {
+   "label": "text",
+   "price": 1.5
   },
   "Department": {
    "created_at": "2026-10-08T07:00:00.000Z",
@@ -31487,12 +32200,24 @@
    "user": {
     "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "email": "text",
+    "has_password": true,
+    "has_pin": true,
     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "is_active": true,
     "name": "text",
     "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "phone": "text",
     "role": "super_admin",
+    "roles": [
+     {
+      "all_branches": true,
+      "branch_ids": [],
+      "kind": "text",
+      "name_ar": "text",
+      "name_en": "text",
+      "role_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+     }
+    ],
     "till_close_report": "show"
    }
   },
@@ -31583,6 +32308,14 @@
    "birthday_message_ar": "text",
    "birthday_reward_amount": 7,
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "branches_with_own": [
+    {
+     "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "earning": true,
+     "rewards": true,
+     "rules": true
+    }
+   ],
    "default_reward_cost": 7,
    "earn_include_tax": true,
    "earn_on_discounted": true,
@@ -31856,12 +32589,24 @@
    "user": {
     "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "email": "text",
+    "has_password": true,
+    "has_pin": true,
     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "is_active": true,
     "name": "text",
     "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "phone": "text",
     "role": "super_admin",
+    "roles": [
+     {
+      "all_branches": true,
+      "branch_ids": [],
+      "kind": "text",
+      "name_ar": "text",
+      "name_en": "text",
+      "role_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+     }
+    ],
     "till_close_report": "show"
    }
   },
@@ -32857,6 +33602,9 @@
    "timezone": "text"
   },
   "MyAuthz": {
+   "acts": [
+    "text"
+   ],
    "ask_manager": [
     "text"
    ],
@@ -34742,6 +35490,39 @@
    "name": "text",
    "sort": 7
   },
+  "PatchProspect": {
+   "branch_count": 7,
+   "converted_org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "demo_org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "draft_message": "text",
+   "followups": [
+    {
+     "day": 7,
+     "draft": "text"
+    }
+   ],
+   "instagram": "text",
+   "lost_reason": "text",
+   "next_follow_up": "2026-10-08",
+   "notes": "text",
+   "phone": "text",
+   "research": {
+    "angle": "text",
+    "evidence": [
+     "text"
+    ],
+    "facts": {
+     "a": 1
+    },
+    "features": [
+     "text"
+    ],
+    "sources": [
+     "text"
+    ]
+   },
+   "stage": "new"
+  },
   "PatchRecipeBaseRequest": {
    "is_active": true,
    "name": "text",
@@ -34879,6 +35660,104 @@
    "count": 7,
    "payout_type": "text"
   },
+  "PayoutEdit": {
+   "action": "text",
+   "edited_at": "2026-10-08T07:00:00.000Z",
+   "edited_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "edited_by_name": "text",
+   "from_movement_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "new_amount": 7,
+   "new_note": "text",
+   "new_payout_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "new_payout_item_name": "text",
+   "new_payout_type": "text",
+   "old_amount": 7,
+   "old_note": "text",
+   "old_payout_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "old_payout_item_name": "text",
+   "old_payout_type": "text",
+   "reason": "text",
+   "to_movement_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+  },
+  "PayoutFixRequest": {
+   "amount": 7,
+   "cancel_reason": "text",
+   "client_ref": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "note": "text",
+   "payout_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "payout_type": "expense"
+  },
+  "PayoutFixResult": {
+   "edit": {
+    "action": "text",
+    "edited_at": "2026-10-08T07:00:00.000Z",
+    "edited_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "edited_by_name": "text",
+    "from_movement_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "new_amount": 7,
+    "new_note": "text",
+    "new_payout_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "new_payout_item_name": "text",
+    "new_payout_type": "text",
+    "old_amount": 7,
+    "old_note": "text",
+    "old_payout_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "old_payout_item_name": "text",
+    "old_payout_type": "text",
+    "reason": "text",
+    "to_movement_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+   },
+   "movement": {
+    "amount": 7,
+    "can_fix_amount": true,
+    "can_fix_labels": true,
+    "cancel_reason": "text",
+    "cancelled": true,
+    "client_ref": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "corrects_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "created_at": "2026-10-08T07:00:00.000Z",
+    "device_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "edited": true,
+    "fixes_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "kind": "text",
+    "moved_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "moved_by_name": "text",
+    "note": "text",
+    "payout_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "payout_item_name": "text",
+    "payout_type": "text",
+    "replaced": true,
+    "shift_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "till_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+   },
+   "reversal": {
+    "amount": 7,
+    "can_fix_amount": true,
+    "can_fix_labels": true,
+    "cancel_reason": "text",
+    "cancelled": true,
+    "client_ref": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "corrects_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "created_at": "2026-10-08T07:00:00.000Z",
+    "device_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "edited": true,
+    "fixes_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "kind": "text",
+    "moved_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "moved_by_name": "text",
+    "note": "text",
+    "payout_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "payout_item_name": "text",
+    "payout_type": "text",
+    "replaced": true,
+    "shift_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "till_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+   }
+  },
   "PayoutItemTotal": {
    "amount": 7,
    "count": 7,
@@ -34891,17 +35770,25 @@
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "branch_name": "text",
    "business_date": "2026-10-08",
+   "can_fix_amount": true,
+   "can_fix_labels": true,
+   "cancel_reason": "text",
+   "cancelled": true,
    "corrected": true,
    "created_at": "2026-10-08T07:00:00.000Z",
+   "edited": true,
    "expense_advance": true,
+   "fixes_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "note": "text",
    "payout_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "payout_item_name": "text",
    "payout_type": "text",
+   "replaced": true,
    "teller_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "teller_name": "text",
-   "till_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+   "till_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "till_open": true
   },
   "PayoutTellerTotal": {
    "amount": 7,
@@ -36304,6 +37191,411 @@
    ],
    "to": "2026-10-08"
   },
+  "Prospect": {
+   "address": "text",
+   "area": "october_zayed",
+   "batch_approved_at": "2026-10-08T07:00:00.000Z",
+   "batch_week": "2026-10-08",
+   "branch_count": 7,
+   "channel": "instagram",
+   "converted_org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "created_at": "2026-10-08T07:00:00.000Z",
+   "demo_org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "demo_org_slug": "text",
+   "demo_status": "none",
+   "draft_message": "text",
+   "fit_reasons": [
+    "text"
+   ],
+   "fit_score": 7,
+   "followups": [
+    {
+     "day": 7,
+     "draft": "text"
+    }
+   ],
+   "google_place_id": "text",
+   "has_menu": true,
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "instagram": "text",
+   "instagram_source": "text",
+   "last_event_at": "2026-10-08T07:00:00.000Z",
+   "lat": 1.5,
+   "lng": 1.5,
+   "lost_reason": "text",
+   "maps_url": "text",
+   "name": "text",
+   "name_ar": "text",
+   "next_follow_up": "2026-10-08",
+   "notes": "text",
+   "phone": "text",
+   "price_level": "text",
+   "rating": 1.5,
+   "research": {
+    "angle": "text",
+    "evidence": [
+     "text"
+    ],
+    "facts": {
+     "a": 1
+    },
+    "features": [
+     "text"
+    ],
+    "sources": [
+     "text"
+    ]
+   },
+   "review_count": 7,
+   "stage": "new",
+   "talabat_top_items": [
+    "text"
+   ],
+   "talabat_url": "text",
+   "updated_at": "2026-10-08T07:00:00.000Z",
+   "website": "text"
+  },
+  "ProspectApproveRequest": {
+   "batch_week": "2026-10-08"
+  },
+  "ProspectApproveResult": {
+   "approved": 7,
+   "demos_queued": 7
+  },
+  "ProspectArea": "october_zayed",
+  "ProspectBatchPick": {
+   "channel": "instagram",
+   "draft_message": "text",
+   "followups": [
+    {
+     "day": 7,
+     "draft": "text"
+    }
+   ],
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "instagram": "text",
+   "instagram_source": "text",
+   "research": {
+    "angle": "text",
+    "evidence": [
+     "text"
+    ],
+    "facts": {
+     "a": 1
+    },
+    "features": [
+     "text"
+    ],
+    "sources": [
+     "text"
+    ]
+   }
+  },
+  "ProspectBatchRequest": {
+   "batch_week": "2026-10-08",
+   "picks": [
+    {
+     "channel": "instagram",
+     "draft_message": "text",
+     "followups": [],
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "instagram": "text",
+     "instagram_source": "text",
+     "research": {}
+    }
+   ]
+  },
+  "ProspectBatchResult": {
+   "picked": 7
+  },
+  "ProspectChannel": "instagram",
+  "ProspectCollectorToken": {
+   "expires_at": "2026-10-08T07:00:00.000Z",
+   "session_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "token": "text"
+  },
+  "ProspectCollectorTokenRequest": {
+   "label": "text"
+  },
+  "ProspectDemoQueued": {
+   "status": "text"
+  },
+  "ProspectDemoStatus": "none",
+  "ProspectDetail": {
+   "events": [
+    {
+     "at": "2026-10-08T07:00:00.000Z",
+     "body": "text",
+     "by_user_name": "text",
+     "channel": "instagram",
+     "from_stage": "new",
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "kind": "imported",
+     "prospect_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "to_stage": "new"
+    }
+   ],
+   "prospect": {
+    "address": "text",
+    "area": "october_zayed",
+    "batch_approved_at": "2026-10-08T07:00:00.000Z",
+    "batch_week": "2026-10-08",
+    "branch_count": 7,
+    "channel": "instagram",
+    "converted_org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "created_at": "2026-10-08T07:00:00.000Z",
+    "demo_org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "demo_org_slug": "text",
+    "demo_status": "none",
+    "draft_message": "text",
+    "fit_reasons": [
+     "text"
+    ],
+    "fit_score": 7,
+    "followups": [
+     {
+      "day": 7,
+      "draft": "text"
+     }
+    ],
+    "google_place_id": "text",
+    "has_menu": true,
+    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "instagram": "text",
+    "instagram_source": "text",
+    "last_event_at": "2026-10-08T07:00:00.000Z",
+    "lat": 1.5,
+    "lng": 1.5,
+    "lost_reason": "text",
+    "maps_url": "text",
+    "name": "text",
+    "name_ar": "text",
+    "next_follow_up": "2026-10-08",
+    "notes": "text",
+    "phone": "text",
+    "price_level": "text",
+    "rating": 1.5,
+    "research": {
+     "angle": "text",
+     "evidence": [],
+     "facts": {
+      "a": 1
+     },
+     "features": [],
+     "sources": []
+    },
+    "review_count": 7,
+    "stage": "new",
+    "talabat_top_items": [
+     "text"
+    ],
+    "talabat_url": "text",
+    "updated_at": "2026-10-08T07:00:00.000Z",
+    "website": "text"
+   }
+  },
+  "ProspectEvent": {
+   "at": "2026-10-08T07:00:00.000Z",
+   "body": "text",
+   "by_user_name": "text",
+   "channel": "instagram",
+   "from_stage": "new",
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "kind": "imported",
+   "prospect_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "to_stage": "new"
+  },
+  "ProspectEventKind": "imported",
+  "ProspectFollowup": {
+   "day": 7,
+   "draft": "text"
+  },
+  "ProspectFunnel": {
+   "by_area": [
+    {
+     "area": "october_zayed",
+     "contacted": 7,
+     "paying": 7,
+     "total": 7
+    }
+   ],
+   "totals": {
+    "key": 7
+   },
+   "weeks": [
+    {
+     "contacted": 7,
+     "demo": 7,
+     "lost": 7,
+     "paying": 7,
+     "picked": 7,
+     "replied": 7,
+     "trial": 7,
+     "week": "2026-10-08"
+    }
+   ]
+  },
+  "ProspectFunnelArea": {
+   "area": "october_zayed",
+   "contacted": 7,
+   "paying": 7,
+   "total": 7
+  },
+  "ProspectFunnelWeek": {
+   "contacted": 7,
+   "demo": 7,
+   "lost": 7,
+   "paying": 7,
+   "picked": 7,
+   "replied": 7,
+   "trial": 7,
+   "week": "2026-10-08"
+  },
+  "ProspectImportRequest": {
+   "prospects": [
+    {
+     "address": "text",
+     "area": "october_zayed",
+     "branch_count": 7,
+     "fit_reasons": [],
+     "fit_score": 7,
+     "google_place_id": "text",
+     "instagram": "text",
+     "instagram_source": "text",
+     "lat": 1.5,
+     "lng": 1.5,
+     "maps_url": "text",
+     "name": "text",
+     "name_ar": "text",
+     "phone": "text",
+     "price_level": "text",
+     "rating": 1.5,
+     "review_count": 7,
+     "talabat_top_items": [],
+     "talabat_url": "text",
+     "website": "text"
+    }
+   ]
+  },
+  "ProspectImportResult": {
+   "created": 7,
+   "skipped": 7,
+   "updated": 7
+  },
+  "ProspectImportRow": {
+   "address": "text",
+   "area": "october_zayed",
+   "branch_count": 7,
+   "fit_reasons": [
+    "text"
+   ],
+   "fit_score": 7,
+   "google_place_id": "text",
+   "instagram": "text",
+   "instagram_source": "text",
+   "lat": 1.5,
+   "lng": 1.5,
+   "maps_url": "text",
+   "name": "text",
+   "name_ar": "text",
+   "phone": "text",
+   "price_level": "text",
+   "rating": 1.5,
+   "review_count": 7,
+   "talabat_top_items": [
+    "text"
+   ],
+   "talabat_url": "text",
+   "website": "text"
+  },
+  "ProspectMenuRequest": {
+   "images": [
+    {
+     "item": "text",
+     "url": "text"
+    }
+   ],
+   "menu": {
+    "categories": [
+     {
+      "name": "text"
+     }
+    ]
+   },
+   "source_url": "text"
+  },
+  "ProspectMenuResult": {
+   "images": 7,
+   "items": 7
+  },
+  "ProspectMessageOpenedRequest": {
+   "channel": "instagram"
+  },
+  "ProspectNoteRequest": {
+   "body": "text"
+  },
+  "ProspectPage": {
+   "prospects": [
+    {
+     "address": "text",
+     "area": "october_zayed",
+     "batch_approved_at": "2026-10-08T07:00:00.000Z",
+     "batch_week": "2026-10-08",
+     "branch_count": 7,
+     "channel": "instagram",
+     "converted_org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "created_at": "2026-10-08T07:00:00.000Z",
+     "demo_org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "demo_org_slug": "text",
+     "demo_status": "none",
+     "draft_message": "text",
+     "fit_reasons": [],
+     "fit_score": 7,
+     "followups": [],
+     "google_place_id": "text",
+     "has_menu": true,
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "instagram": "text",
+     "instagram_source": "text",
+     "last_event_at": "2026-10-08T07:00:00.000Z",
+     "lat": 1.5,
+     "lng": 1.5,
+     "lost_reason": "text",
+     "maps_url": "text",
+     "name": "text",
+     "name_ar": "text",
+     "next_follow_up": "2026-10-08",
+     "notes": "text",
+     "phone": "text",
+     "price_level": "text",
+     "rating": 1.5,
+     "research": {},
+     "review_count": 7,
+     "stage": "new",
+     "talabat_top_items": [],
+     "talabat_url": "text",
+     "updated_at": "2026-10-08T07:00:00.000Z",
+     "website": "text"
+    }
+   ],
+   "total": 7
+  },
+  "ProspectResearch": {
+   "angle": "text",
+   "evidence": [
+    "text"
+   ],
+   "facts": {
+    "a": 1
+   },
+   "features": [
+    "text"
+   ],
+   "sources": [
+    "text"
+   ]
+  },
+  "ProspectStage": "new",
   "ProvisionBranch": {
    "address": "text",
    "name": "text",
@@ -38510,6 +39802,7 @@
     "reversed_by_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "reverses_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "reverses_ref": "text",
+    "single_payment": true,
     "status": "draft",
     "subtotal": 7,
     "supplier_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -38592,6 +39885,7 @@
     "reversed_by_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "reverses_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "reverses_ref": "text",
+    "single_payment": true,
     "status": "draft",
     "subtotal": 7,
     "supplier_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -38663,6 +39957,7 @@
   },
   "RewardsStats": {
    "active_members": 7,
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "daily": [
     {
      "active": 7,
@@ -39520,16 +40815,23 @@
    "cash_movements": [
     {
      "amount": 7,
+     "can_fix_amount": true,
+     "can_fix_labels": true,
+     "cancel_reason": "text",
+     "cancelled": true,
      "corrects_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "corrects_kind": "text",
      "created_at": "2026-10-08T07:00:00.000Z",
+     "edited": true,
+     "fixes_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "kind": "text",
      "moved_by_name": "text",
      "note": "text",
      "payout_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "payout_item_name": "text",
-     "payout_type": "text"
+     "payout_type": "text",
+     "replaced": true
     }
    ],
    "cash_movements_in": 7,
@@ -39765,12 +41067,24 @@
    "user": {
     "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "email": "text",
+    "has_password": true,
+    "has_pin": true,
     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "is_active": true,
     "name": "text",
     "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "phone": "text",
     "role": "super_admin",
+    "roles": [
+     {
+      "all_branches": true,
+      "branch_ids": [],
+      "kind": "text",
+      "name_ar": "text",
+      "name_en": "text",
+      "role_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+     }
+    ],
     "till_close_report": "show"
    }
   },
@@ -40513,6 +41827,12 @@
       "sizes": []
      }
     ],
+    "channels": [
+     {
+      "channel": "text",
+      "sizes": []
+     }
+    ],
     "org_active": true
    },
    "catalog_revision": 7,
@@ -40692,6 +42012,7 @@
    "reversed_by_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "reverses_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "reverses_ref": "text",
+   "single_payment": true,
    "status": "draft",
    "subtotal": 7,
    "supplier_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -40784,6 +42105,7 @@
    "reversed_by_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "reverses_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "reverses_ref": "text",
+   "single_payment": true,
    "status": "draft",
    "subtotal": 7,
    "supplier_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -40844,6 +42166,7 @@
      "reversed_by_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "reverses_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "reverses_ref": "text",
+     "single_payment": true,
      "status": "draft",
      "subtotal": 7,
      "supplier_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -41689,16 +43012,23 @@
    "cash_movements": [
     {
      "amount": 7,
+     "can_fix_amount": true,
+     "can_fix_labels": true,
+     "cancel_reason": "text",
+     "cancelled": true,
      "corrects_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "corrects_kind": "text",
      "created_at": "2026-10-08T07:00:00.000Z",
+     "edited": true,
+     "fixes_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "kind": "text",
      "moved_by_name": "text",
      "note": "text",
      "payout_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "payout_item_name": "text",
-     "payout_type": "text"
+     "payout_type": "text",
+     "replaced": true
     }
    ],
    "cash_movements_in": 7,
@@ -41779,16 +43109,23 @@
    "cash_movements": [
     {
      "amount": 7,
+     "can_fix_amount": true,
+     "can_fix_labels": true,
+     "cancel_reason": "text",
+     "cancelled": true,
      "corrects_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "corrects_kind": "text",
      "created_at": "2026-10-08T07:00:00.000Z",
+     "edited": true,
+     "fixes_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "kind": "text",
      "moved_by_name": "text",
      "note": "text",
      "payout_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "payout_item_name": "text",
-     "payout_type": "text"
+     "payout_type": "text",
+     "replaced": true
     }
    ],
    "cash_movements_in": 7,
@@ -41925,6 +43262,8 @@
    "closed_at": "2026-10-08T07:00:00.000Z",
    "closing_cash_declared": 7,
    "closing_cash_system": 7,
+   "device_name": "text",
+   "flagged": true,
    "net_cash_payment": 7,
    "net_sales": 7,
    "opened_at": "2026-10-08T07:00:00.000Z",
@@ -42302,6 +43641,7 @@
    "geo_radius_meters": 7,
    "is_active": true,
    "kind": "branch",
+   "kitchen_chit_print": "auto_after_receipt",
    "latitude": 1.5,
    "longitude": 1.5,
    "name": "text",
@@ -42331,6 +43671,7 @@
    "description": "text",
    "is_active": true,
    "name": "text",
+   "null_clears": true,
    "pack_size": 1.5,
    "pack_unit": "text",
    "supplier_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -42454,6 +43795,7 @@
    "size_label": "text"
   },
   "UpdateOrgRequest": {
+   "brand_card_image": "text",
    "charge_channel_prices": true,
    "currency_code": "text",
    "custom_branding": true,
@@ -42557,6 +43899,7 @@
    "is_active": true,
    "is_default": true,
    "name": "text",
+   "null_clears": true,
    "printer_brand": "star",
    "printer_ip": "text",
    "printer_port": 7,
@@ -42586,6 +43929,7 @@
    "note": "text",
    "payment_term_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "return_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "single_payment": true,
    "supplier_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "supplier_number": "text",
    "total": 7
@@ -42619,6 +43963,7 @@
    "end_till_sessions": true,
    "is_active": true,
    "name": "text",
+   "null_clears": true,
    "password": "text",
    "phone": "text",
    "pin": "text",
@@ -42835,15 +44180,37 @@
   "UserPublic": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "email": "text",
+   "has_password": true,
+   "has_pin": true,
    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "is_active": true,
    "name": "text",
    "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "phone": "text",
    "role": "super_admin",
+   "roles": [
+    {
+     "all_branches": true,
+     "branch_ids": [],
+     "kind": "text",
+     "name_ar": "text",
+     "name_en": "text",
+     "role_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+    }
+   ],
    "till_close_report": "show"
   },
   "UserRole": "super_admin",
+  "UserRoleHeld": {
+   "all_branches": true,
+   "branch_ids": [
+    "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+   ],
+   "kind": "text",
+   "name_ar": "text",
+   "name_en": "text",
+   "role_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+  },
   "ValuationRow": {
    "cost_missing": true,
    "cost_per_unit": 7,

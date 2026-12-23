@@ -10,7 +10,8 @@
 /// - `POST /kitchen/stations` (201): a blank name is 400; an unknown branch
 ///   404; `is_default` takes the flag from the branch's other stations.
 /// - `PATCH /kitchen/stations/{id}`: 404 when gone; a blank name 400; the
-///   printer fields change when sent (an explicit null clears them).
+///   printer fields change when sent (with `null_clears`, a null clears
+///   them; without it a null changes nothing).
 /// - `DELETE /kitchen/stations/{id}` (204): a soft delete; its routes stay
 ///   (the KDS ignores a deleted station's routes, as the backend's do).
 /// - `GET /kitchen/routes?branch_id`, `PUT|DELETE /kitchen/routes/category`,
@@ -329,14 +330,15 @@ void registerKitchenMocks(MockServer server, MockDb db) {
       clearDefault(branchId, except: existing['id']! as String);
     }
     final b = req.bodyAs(UpdateStationRequest.fromJson);
+    bool sent(String k) =>
+        body.containsKey(k) && (body[k] != null || body['null_clears'] == true);
     return MockResponse.ok(
       stations().update(existing['id']! as String, {
         if (name is String) 'name': name.trim(),
         'sort_order': ?b.sortOrder,
-        if (body.containsKey('printer_brand'))
-          'printer_brand': b.printerBrand?.value,
-        if (body.containsKey('printer_ip')) 'printer_ip': b.printerIp,
-        if (body.containsKey('printer_port')) 'printer_port': b.printerPort,
+        if (sent('printer_brand')) 'printer_brand': b.printerBrand?.value,
+        if (sent('printer_ip')) 'printer_ip': b.printerIp,
+        if (sent('printer_port')) 'printer_port': b.printerPort,
         'is_default': ?b.isDefault,
         'is_active': ?b.isActive,
       }),

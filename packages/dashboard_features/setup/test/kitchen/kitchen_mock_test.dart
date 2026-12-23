@@ -97,8 +97,8 @@ void main() {
     expect(defaults, ['Grill']);
   });
 
-  test('update: only what is sent changes; an explicit null clears the '
-      'printer; a deleted station is 404', () async {
+  test('update: only what is sent changes; a null clears the printer only '
+      'with null_clears; a deleted station is 404', () async {
     final bar = stationId('zamalek', 'bar');
     final s = await api.updateStation(
       id: bar,
@@ -106,11 +106,15 @@ void main() {
     );
     expect(s.isActive, isFalse);
     expect(s.printerBrand, PrinterBrand.epson);
+    const nulls = {'printer_brand', 'printer_ip', 'printer_port'};
+    final kept = await api.updateStation(
+      id: bar,
+      body: const UpdateStationRequest(explicitNulls: nulls),
+    );
+    expect(kept.printerBrand, PrinterBrand.epson);
     final cleared = await api.updateStation(
       id: bar,
-      body: const UpdateStationRequest(
-        explicitNulls: {'printer_brand', 'printer_ip', 'printer_port'},
-      ),
+      body: const UpdateStationRequest(nullClears: true, explicitNulls: nulls),
     );
     expect(cleared.printerBrand, isNull);
     expect(cleared.printerIp, isNull);

@@ -964,6 +964,8 @@ mod tests {
             }],
             cash_movements: vec![
                 crate::till::TillReportCashLine {
+                    id: String::new(),
+                    payout: None,
                     amount_minor: 3000,
                     note: "float".into(),
                     moved_by_name: "Mona".into(),
@@ -972,6 +974,8 @@ mod tests {
                     payout_item_name: None,
                 },
                 crate::till::TillReportCashLine {
+                    id: String::new(),
+                    payout: None,
                     amount_minor: -2000,
                     note: "".into(),
                     moved_by_name: "Mona".into(),
@@ -2231,6 +2235,8 @@ mod tests {
     fn layout_till_report_blank_note_movement_labels_by_name() {
         let mut rep = empty_report();
         rep.cash_movements = vec![crate::till::TillReportCashLine {
+            id: String::new(),
+            payout: None,
             amount_minor: 500,
             note: "   ".into(),
             moved_by_name: "Mona".into(),

@@ -4259,6 +4259,1387 @@
         ]
       }
     },
+    "/admin/prospects": {
+      "get": {
+        "tags": [
+          "prospects"
+        ],
+        "summary": "The pipeline, best fit first.",
+        "operationId": "list_prospects",
+        "parameters": [
+          {
+            "name": "stage",
+            "in": "query",
+            "description": "A stage (`new`, `picked`, …).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "area",
+            "in": "query",
+            "description": "An area (`october_zayed`, `new_cairo`, `maadi`, `central`).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "batch_week",
+            "in": "query",
+            "description": "A week's Saturday, `YYYY-MM-DD`.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          },
+          {
+            "name": "due",
+            "in": "query",
+            "description": "`true`: only rows whose next follow-up is today (Cairo) or earlier.",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Matches the name (English or Arabic).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Default 50, at most 500.",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of prospects",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProspectPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/prospects/batch": {
+      "post": {
+        "tags": [
+          "prospects"
+        ],
+        "summary": "The week's batch: each pick still in `new` moves to `picked` with its\ndraft (others are skipped).",
+        "operationId": "pick_batch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProspectBatchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "How many were picked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProspectBatchResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/prospects/batch/approve": {
+      "post": {
+        "tags": [
+          "prospects"
+        ],
+        "summary": "Approve a week's batch: stamps its picked rows (the collector then makes\ntheir demo shops).",
+        "operationId": "approve_batch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProspectApproveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "How many were approved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProspectApproveResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/prospects/collector-token": {
+      "post": {
+        "tags": [
+          "prospects"
+        ],
+        "summary": "Mint the collector's token: a `service` session of the calling super admin,\n90 days, whose token reaches only `/admin/prospects*` (JwtMiddleware\nrefuses it anywhere else, and it cannot mint another).",
+        "operationId": "collector_token",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProspectCollectorTokenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The scoped token and its session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProspectCollectorToken"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/prospects/funnel": {
+      "get": {
+        "tags": [
+          "prospects"
+        ],
+        "summary": "The weekly funnel: per week (Saturday, Cairo), how many prospects entered\neach stage, from the `stage_changed` events; plus by area, and the current\nstage totals.",
+        "operationId": "funnel",
+        "parameters": [
+          {
+            "name": "weeks",
+            "in": "query",
+            "description": "Default 12, at most 52.",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The funnel",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProspectFunnel"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/prospects/import": {
+      "post": {
+        "tags": [
+          "prospects"
+        ],
+        "summary": "The collector's list: upsert by Google place id, else Talabat link. An\nupdate writes only the fields sent non-null and never the pipeline's\n(stage, notes, follow-up, draft, batch, demo, converted).",
+        "operationId": "import_prospects",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProspectImportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "What the import did",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProspectImportResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/prospects/{id}": {
+      "get": {
+        "tags": [
+          "prospects"
+        ],
+        "summary": "One prospect with its history, newest first.",
+        "operationId": "get_prospect",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Prospect id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The prospect and its events",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProspectDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "prospects"
+        ],
+        "summary": "Move a prospect, or edit what the owner keeps on it.",
+        "operationId": "patch_prospect",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Prospect id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchProspect"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The prospect as saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Prospect"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/prospects/{id}/demo": {
+      "post": {
+        "tags": [
+          "prospects"
+        ],
+        "summary": "Make the demo shop now: the first one, or a retry after a failure.",
+        "operationId": "request_demo",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Prospect id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Queued; the shop is made in the background",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProspectDemoQueued"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "prospects"
+        ],
+        "summary": "Put the demo shop away (once the real shop is live): the org is\nsoft-deleted, the link cleared, `demo_deleted` written.",
+        "operationId": "delete_demo",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Prospect id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The prospect, without its demo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Prospect"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/prospects/{id}/menu": {
+      "put": {
+        "tags": [
+          "prospects"
+        ],
+        "summary": "Store a café's Talabat menu (and its photos' CDN URLs) for its demo shop.\nReplaces the one stored before.",
+        "operationId": "put_menu",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Prospect id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProspectMenuRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProspectMenuResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/prospects/{id}/message-opened": {
+      "post": {
+        "tags": [
+          "prospects"
+        ],
+        "summary": "The owner opened Instagram or WhatsApp to send the draft (logged only: the\nserver never sends anything).",
+        "operationId": "message_opened",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Prospect id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProspectMessageOpenedRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The message_opened event",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProspectEvent"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/prospects/{id}/notes": {
+      "post": {
+        "tags": [
+          "prospects"
+        ],
+        "summary": "Add a note to a prospect's history.",
+        "operationId": "add_note",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Prospect id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProspectNoteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The note event",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProspectEvent"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
     "/admin/sessions": {
       "get": {
         "tags": [
@@ -4306,7 +5687,7 @@
           {
             "name": "kind",
             "in": "query",
-            "description": "`password` | `pin` | `device` | `signup` | `demo` | `legacy`.",
+            "description": "`password` | `pin` | `device` | `signup` | `demo` | `legacy` | `service`.",
             "required": false,
             "schema": {
               "type": [
@@ -17969,7 +19350,8 @@
           {
             "name": "branch_id",
             "in": "query",
-            "required": true,
+            "description": "Left out: the business-wide rows of the channel, their `branch_id` the\nnil UUID (\"every branch\", as the reports say it).",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -19179,6 +20561,15 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "include_rewards",
+            "in": "query",
+            "description": "`true`: Rewards counters too (`kind` = `rewards`). Left out, they are\nnot listed: an older app cannot read the word.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -19277,6 +20668,15 @@
             "schema": {
               "type": "string",
               "format": "uuid"
+            }
+          },
+          {
+            "name": "include_rewards",
+            "in": "query",
+            "description": "`true`: Rewards counters too (`kind` = `rewards`). Left out, they are\nnot listed: an older app cannot read the word.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           }
         ],
@@ -32938,6 +34338,16 @@
               "type": "string",
               "format": "date-time"
             }
+          },
+          {
+            "name": "branch_id",
+            "in": "query",
+            "description": "One branch's: what was earned, taken and who came, there. Members,\ncards, new members and messages belong to the business and stay whole\n(a member joins the programme, not a branch).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         ],
         "responses": {
@@ -41067,6 +42477,16 @@
             }
           },
           {
+            "name": "customer_id",
+            "in": "query",
+            "description": "One customer's orders. Additive.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
             "name": "include_items",
             "in": "query",
             "description": "When true, each order in `data` embeds its full line items\n(addons/optionals) — the response shape becomes\n[PaginatedOrdersFull]. Lets offline-first clients cache complete\norders in one round trip instead of fetching each order separately.",
@@ -41349,6 +42769,16 @@
             "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "customer_id",
+            "in": "query",
+            "description": "One customer's orders (as the list). Additive.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
             }
           },
           {
@@ -44836,6 +46266,17 @@
           "menu"
         ],
         "operationId": "create_rule",
+        "parameters": [
+          {
+            "name": "dry_run",
+            "in": "query",
+            "description": "`true`: change nothing, and answer what saving this AND applying the\nrules would (an `ApplyPackagingRulesResult`, 200).",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -44931,6 +46372,17 @@
           "menu"
         ],
         "operationId": "apply_rules",
+        "parameters": [
+          {
+            "name": "dry_run",
+            "in": "query",
+            "description": "`true`: change nothing, and answer what saving this AND applying the\nrules would (an `ApplyPackagingRulesResult`, 200).",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Every item size in the org re-expanded against the current rules and bases",
@@ -45026,6 +46478,15 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "dry_run",
+            "in": "query",
+            "description": "`true`: change nothing, and answer what saving this AND applying the\nrules would (an `ApplyPackagingRulesResult`, 200).",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -45113,6 +46574,15 @@
             "schema": {
               "type": "string",
               "format": "uuid"
+            }
+          },
+          {
+            "name": "dry_run",
+            "in": "query",
+            "description": "`true`: change nothing, and answer what saving this AND applying the\nrules would (an `ApplyPackagingRulesResult`, 200).",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           }
         ],
@@ -71720,6 +73190,95 @@
         ]
       }
     },
+    "/staff-pool/settings/branches": {
+      "get": {
+        "tags": [
+          "staff_pool"
+        ],
+        "summary": "The branches with settings of their own, and those settings: \"branches that\ndiffer\" under the business rule. A branch not listed follows the business.",
+        "operationId": "list_staff_pool_branch_settings",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StaffPoolSettings"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
     "/staff-pool/today": {
       "get": {
         "tags": [
@@ -71833,6 +73392,16 @@
         ],
         "operationId": "list_adjustments",
         "parameters": [
+          {
+            "name": "branch_id",
+            "in": "query",
+            "description": "One branch's people only (403 for a branch the caller does not run).\nLeft out: every branch they do.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
           {
             "name": "employee_id",
             "in": "query",
@@ -78967,6 +80536,16 @@
         "operationId": "list_open_shifts",
         "parameters": [
           {
+            "name": "branch_id",
+            "in": "query",
+            "description": "One branch's people only (403 for a branch the caller does not run).\nLeft out: every branch they do.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
             "name": "from",
             "in": "query",
             "required": true,
@@ -79559,6 +81138,16 @@
         "operationId": "list_advances",
         "parameters": [
           {
+            "name": "branch_id",
+            "in": "query",
+            "description": "One branch's people only (403 for a branch the caller does not run).\nLeft out: every branch they do.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
             "name": "employee_id",
             "in": "query",
             "required": false,
@@ -79879,6 +81468,16 @@
         "operationId": "list_bonuses",
         "parameters": [
           {
+            "name": "branch_id",
+            "in": "query",
+            "description": "One branch's people only (403 for a branch the caller does not run).\nLeft out: every branch they do.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
             "name": "employee_id",
             "in": "query",
             "required": false,
@@ -80171,6 +81770,16 @@
         ],
         "operationId": "list_deductions",
         "parameters": [
+          {
+            "name": "branch_id",
+            "in": "query",
+            "description": "One branch's people only (403 for a branch the caller does not run).\nLeft out: every branch they do.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
           {
             "name": "employee_id",
             "in": "query",
@@ -81953,6 +83562,16 @@
         ],
         "operationId": "list_requests",
         "parameters": [
+          {
+            "name": "branch_id",
+            "in": "query",
+            "description": "One branch's people only (403 for a branch the caller does not run).\nLeft out: every branch they do.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
           {
             "name": "employee_id",
             "in": "query",
@@ -84056,6 +85675,16 @@
         ],
         "operationId": "list_swaps",
         "parameters": [
+          {
+            "name": "branch_id",
+            "in": "query",
+            "description": "One branch's people only (403 for a branch the caller does not run).\nLeft out: every branch they do.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
           {
             "name": "status",
             "in": "query",
@@ -86822,6 +88451,233 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CashMovement"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
+    "/tills/{till_id}/cash-movements/{movement_id}/fix": {
+      "post": {
+        "tags": [
+          "tills"
+        ],
+        "operationId": "fix_payout",
+        "parameters": [
+          {
+            "name": "till_id",
+            "in": "path",
+            "description": "Till ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "movement_id",
+            "in": "path",
+            "description": "The pay-out",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayoutFixRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The pay-out as it now stands, its reversal when cash moved, and the history row",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayoutFixResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
+    "/tills/{till_id}/cash-movements/{movement_id}/history": {
+      "get": {
+        "tags": [
+          "tills"
+        ],
+        "operationId": "payout_history",
+        "parameters": [
+          {
+            "name": "till_id",
+            "in": "path",
+            "description": "Till ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "movement_id",
+            "in": "path",
+            "description": "Any pay-out of the chain",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every fix and cancel of this pay-out, oldest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PayoutEdit"
+                  }
                 }
               }
             }
@@ -92259,6 +94115,13 @@
               "$ref": "#/components/schemas/BranchAvailabilityOut"
             }
           },
+          "channels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChannelOverrideOut"
+            },
+            "description": "The business-wide prices per channel (every branch that has none of its\nown). Additive."
+          },
           "org_active": {
             "type": "boolean"
           }
@@ -93095,6 +94958,21 @@
             "$ref": "#/components/schemas/BranchKind",
             "description": "`branch` sells; `warehouse` only holds stock (WAREHOUSE_DESIGN.md); `factory`\nholds stock and makes goods. Neither sells."
           },
+          "kitchen_chit_print": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/KitchenChitPrint",
+                "description": "This branch's own rule for when a till prints kitchen chits. `null`\ninherits the organisation's (`Org::kitchen_chit_print`). Additive."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kitchen_chit_print_effective": {
+            "$ref": "#/components/schemas/KitchenChitPrint",
+            "description": "The rule that applies here: the branch's own, else the\norganisation's. Additive."
+          },
           "latitude": {
             "type": [
               "number",
@@ -93814,6 +95692,34 @@
               "$ref": "#/components/schemas/BranchSizeOverrideInput"
             },
             "description": "Per-size branch prices. `null`/omitted → leave existing size overrides untouched;\na list → REPLACE the item's size overrides with exactly that set (empty clears them)."
+          }
+        }
+      },
+      "BranchOwnLoyalty": {
+        "type": "object",
+        "description": "What a branch keeps of its own instead of following the business.",
+        "required": [
+          "branch_id",
+          "rules",
+          "earning",
+          "rewards"
+        ],
+        "properties": {
+          "branch_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "earning": {
+            "type": "boolean",
+            "description": "Its own list of what earns."
+          },
+          "rewards": {
+            "type": "boolean",
+            "description": "Its own list of rewards."
+          },
+          "rules": {
+            "type": "boolean",
+            "description": "Its own programme settings."
           }
         }
       },
@@ -96078,6 +97984,32 @@
             "type": "integer",
             "format": "int64"
           },
+          "can_fix_amount": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "On a pay-out in that list: may THIS caller fix the amount (or cancel\nit), and its type and note? The till report says the same, but an open\ntill's report is kept from a cashier who may not see its figures."
+          },
+          "can_fix_labels": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "cancel_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cancelled": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "`true` when it was cancelled (it never happened). Sent only then."
+          },
           "client_ref": {
             "type": [
               "string",
@@ -96102,6 +98034,21 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "edited": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "It has a history (`GET …/cash-movements/{id}/history`)."
+          },
+          "fixes_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "This pay-out replaces one whose amount was wrong: the FIRST of the\nchain (`GET …/cash-movements/{id}/history` tells it). Sent only then."
           },
           "id": {
             "type": "string",
@@ -96141,6 +98088,13 @@
               "null"
             ],
             "description": "A pay-out's type (`PayoutType`'s words); `null` = Unspecified. A plain\nstring, like `kind`, so a word added later never breaks a decode.\nAdditive."
+          },
+          "replaced": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "In `GET /tills/{id}/cash-movements` only, as on\n[`CashMovementSummaryRow`]: its amount was fixed, a newer row stands."
           },
           "shift_id": {
             "type": "string",
@@ -96259,6 +98213,31 @@
             "type": "integer",
             "format": "int64"
           },
+          "can_fix_amount": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "On a pay-out, in `GET /tills/{id}/report`: may THIS caller fix the\namount (or cancel it), and its type and note?"
+          },
+          "can_fix_labels": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "cancel_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cancelled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "corrects_id": {
             "type": [
               "string",
@@ -96275,6 +98254,21 @@
           "created_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "edited": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "It has a history (`GET …/cash-movements/{id}/history`)."
+          },
+          "fixes_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "As on [`CashMovement`]; sent only when true of the row."
           },
           "id": {
             "type": "string",
@@ -96309,6 +98303,13 @@
               "null"
             ],
             "description": "A pay-out's type (`PayoutType`'s words); `null` = Unspecified. A label:\nno figure of the report reads it. Additive."
+          },
+          "replaced": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Its amount was fixed: a newer row stands for it."
           }
         }
       },
@@ -99597,7 +101598,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/DeviceKind",
-                "description": "`pos` (default) | `kds` | `waiter`"
+                "description": "`pos` (default) | `kds` | `waiter` | `rewards` (a Rewards counter)"
               },
               {
                 "type": "null"
@@ -102298,6 +104299,13 @@
             ],
             "format": "uuid",
             "description": "Debit note: prefills the lines when `lines` is empty."
+          },
+          "single_payment": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "`true`: one payment on the due date (else the document date), whatever\nthe order's or the supplier's terms; not together with `payment_term_id`."
           },
           "supplier_id": {
             "type": "string",
@@ -105194,6 +107202,120 @@
           }
         }
       },
+      "DemoCategory": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DemoItem"
+            }
+          },
+          "name": {
+            "type": "string"
+          },
+          "name_ar": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "DemoImage": {
+        "type": "object",
+        "description": "One photo: the item's name as in the menu, and its Talabat CDN URL.",
+        "required": [
+          "item",
+          "url"
+        ],
+        "properties": {
+          "item": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
+      "DemoItem": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description_ar": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "name_ar": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "price": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "EGP. Optional when `sizes` are given (the smallest is the base price)."
+          },
+          "sizes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DemoSize"
+            }
+          }
+        }
+      },
+      "DemoMenu": {
+        "type": "object",
+        "description": "A menu as `madar-admin-cli menu apply` reads it. Prices are EGP.",
+        "required": [
+          "categories"
+        ],
+        "properties": {
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DemoCategory"
+            }
+          }
+        }
+      },
+      "DemoSize": {
+        "type": "object",
+        "required": [
+          "label",
+          "price"
+        ],
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "price": {
+            "type": "number",
+            "format": "double",
+            "description": "EGP."
+          }
+        }
+      },
       "Department": {
         "type": "object",
         "required": [
@@ -105397,11 +107519,12 @@
       },
       "DeviceKind": {
         "type": "string",
-        "description": "OpenAPI-only vocabulary for `devices.kind` (CHECK `kind IN ('pos','kds','waiter')`).\nThe struct fields stay `String`, so the wire strings are unchanged.",
+        "description": "OpenAPI-only vocabulary for `devices.kind` (CHECK `kind IN ('pos','kds','waiter','rewards')`).\nThe struct fields stay `String`, so the wire strings are unchanged.",
         "enum": [
           "pos",
           "kds",
-          "waiter"
+          "waiter",
+          "rewards"
         ]
       },
       "DiagBranch": {
@@ -107313,6 +109436,7 @@
           "ADDON_ON_PAID",
           "ADJUSTMENT_KIND_INVALID",
           "ADJUSTMENT_NOT_FOUND",
+          "ADVANCE_NOTE_TOO_LONG",
           "ADVANCE_NOT_FOUND",
           "ADVANCE_OVER_CAP",
           "ALLOCATION_NOT_OPEN",
@@ -107353,6 +109477,7 @@
           "BOOKING_SEATED_TABLE_TAKEN",
           "BOOKING_SEATED_TOO_SMALL",
           "BRANCHES_REQUIRED",
+          "BRANCH_IN_USE",
           "BRANCH_NOT_FOUND",
           "BRANCH_NO_LOCATION",
           "BRANCH_OTHER_ORG",
@@ -107502,6 +109627,7 @@
           "LOYALTY_WINDOW_BEFORE_SALE",
           "LOYALTY_WINDOW_CLOSED",
           "LOYALTY_WINDOW_FUTURE",
+          "MADAR_ONLY",
           "MANAGER_ACCOUNT_NEEDED",
           "MANAGER_REQUEST_ABOVE",
           "MARGIN_BELOW_MIN",
@@ -107570,6 +109696,9 @@
           "PAYMENT_METHOD_UNAVAILABLE",
           "PAYMENT_NOT_DRAFT",
           "PAYMENT_NOT_POSTED",
+          "PAYOUT_FROM_SUPPLIER_PAYMENT",
+          "PAYOUT_NOT_YOURS",
+          "PAYOUT_TILL_CLOSED",
           "PAYROLL_NOT_APPROVED",
           "PAYROLL_PAID_NO_REOPEN",
           "PAYSLIP_ALREADY_PAID",
@@ -107612,6 +109741,13 @@
           "PRODUCTION_VOID_WINDOW",
           "PRODUCTION_WRONG_STATUS",
           "PRODUCTION_ZERO_OUTPUT",
+          "PROSPECT_BAD_AREA",
+          "PROSPECT_BAD_CHANNEL",
+          "PROSPECT_BAD_STAGE",
+          "PROSPECT_IMAGE_HOST",
+          "PROSPECT_LOST_REASON",
+          "PROSPECT_NO_MENU",
+          "PROSPECT_RESEARCH_TOO_LARGE",
           "PUNCH_DIRECTION_CHANGED",
           "PUNCH_IN_FUTURE",
           "PUNCH_TOO_OLD",
@@ -107643,6 +109779,7 @@
           "RULE_LINE_ORPHANED",
           "SALARY_MISSING",
           "SECTION_HAS_OPEN_TICKETS",
+          "SECTION_IS_DEFAULT",
           "SESSION_NONE",
           "SESSION_REVOKED",
           "SETTING_OUT_OF_RANGE",
@@ -114031,6 +116168,17 @@
             "format": "uuid",
             "description": "`null` = the org-wide default. A branch id = that branch's override."
           },
+          "branches_with_own": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/BranchOwnLoyalty",
+              "readOnly": true
+            },
+            "description": "Read only, on the business's own settings: the branches a change here\ndoes not reach, and which part each keeps of its own. Additive."
+          },
           "default_reward_cost": {
             "type": "integer",
             "format": "int32",
@@ -116510,6 +118658,16 @@
           "limits"
         ],
         "properties": {
+          "acts": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The special acts this person may do (`madar-policy`: the owner's own,\nor Madar's), by key. Never something a role gives. `/authz/me` only;\nabsent elsewhere, and a till never reads it."
+          },
           "ask_manager": {
             "type": "array",
             "items": {
@@ -119550,7 +121708,7 @@
           },
           "charge_channel_prices": {
             "type": "boolean",
-            "description": "Charge the prices set per channel online (D7): branch_channel > branch\n> channel > catalogue. Off by default. Tills never read it. Additive."
+            "description": "DEPRECATED: always `true` (owner, 2026-12-22). Prices set per channel\nare charged online: branch_channel > branch > channel > catalogue. It\nwas a switch; tills never read it."
           },
           "currency_code": {
             "type": "string",
@@ -120844,6 +123002,105 @@
           }
         }
       },
+      "PatchProspect": {
+        "type": "object",
+        "description": "Any of these; an absent field is left as it is. A stage change writes a\n`stage_changed` event in the same transaction (`lost` needs a\n`lost_reason`); other changes write `edited` (`demo_created` /\n`demo_deleted` for the demo shop link).",
+        "properties": {
+          "branch_count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The collector may set it. Null clears."
+          },
+          "converted_org_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "demo_org_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "draft_message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "followups": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ProspectFollowup"
+            },
+            "description": "Replaced whole; null clears. At most 5."
+          },
+          "instagram": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A handle (`@` and an instagram.com link are accepted)."
+          },
+          "lost_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "next_follow_up": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "`YYYY-MM-DD`; null clears it."
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Any common form; stored canonical."
+          },
+          "research": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProspectResearch",
+                "description": "Replaced whole; null clears. At most 16 KB."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "stage": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProspectStage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "PatchRecipeBaseRequest": {
         "type": "object",
         "properties": {
@@ -121280,6 +123537,194 @@
           }
         }
       },
+      "PayoutEdit": {
+        "type": "object",
+        "description": "One fix or cancel. Amounts are positive: the cash that left.",
+        "required": [
+          "id",
+          "action",
+          "edited_by",
+          "edited_by_name",
+          "edited_at",
+          "from_movement_id",
+          "to_movement_id",
+          "old_amount",
+          "new_amount",
+          "old_note",
+          "new_note"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "description": "`fix` | `cancel`"
+          },
+          "edited_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "edited_by": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "edited_by_name": {
+            "type": "string"
+          },
+          "from_movement_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The pay-out as it was, and the one that stands after it: the same\nunless the amount changed."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "new_amount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "0 when cancelled."
+          },
+          "new_note": {
+            "type": "string"
+          },
+          "new_payout_item_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "new_payout_item_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "new_payout_type": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "old_amount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "old_note": {
+            "type": "string"
+          },
+          "old_payout_item_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "old_payout_item_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "old_payout_type": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it was cancelled."
+          },
+          "to_movement_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "PayoutFixRequest": {
+        "type": "object",
+        "description": "Send only what changes. `cancel_reason` stands alone.",
+        "properties": {
+          "amount": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The cash that really left, positive (as the pay-outs report shows it)."
+          },
+          "cancel_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Cancels the pay-out: it never happened. Says why."
+          },
+          "client_ref": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "A resend with the same one answers the first result."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "payout_item_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The inventory item a stock purchase bought; `null` clears it."
+          },
+          "payout_type": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PayoutType",
+                "description": "`null` = Unspecified; left out = unchanged."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "PayoutFixResult": {
+        "type": "object",
+        "required": [
+          "movement",
+          "edit"
+        ],
+        "properties": {
+          "edit": {
+            "$ref": "#/components/schemas/PayoutEdit"
+          },
+          "movement": {
+            "$ref": "#/components/schemas/CashMovement",
+            "description": "The pay-out as it stands: a new one when the amount changed, the\ncancelled one when it was cancelled."
+          },
+          "reversal": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CashMovement",
+                "description": "The exact reversal, when the amount changed or it was cancelled."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "PayoutItemTotal": {
         "type": "object",
         "description": "Stock purchases by the inventory item they name. `item_id: null` = no item\nnamed.",
@@ -121350,6 +123795,24 @@
             "format": "date",
             "description": "The till's business date (the day it opened, branch zone)."
           },
+          "can_fix_amount": {
+            "type": "boolean",
+            "description": "May THIS caller fix the amount or cancel it, now?"
+          },
+          "can_fix_labels": {
+            "type": "boolean",
+            "description": "May THIS caller change its type and note?"
+          },
+          "cancel_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cancelled": {
+            "type": "boolean",
+            "description": "Cancelled: it never happened, and why."
+          },
           "corrected": {
             "type": "boolean",
             "description": "A correction reversed it: it is out of every total."
@@ -121358,9 +123821,21 @@
             "type": "string",
             "format": "date-time"
           },
+          "edited": {
+            "type": "boolean",
+            "description": "It has a history (`GET /tills/{id}/cash-movements/{id}/history`)."
+          },
           "expense_advance": {
             "type": "boolean",
             "description": "Handed to an employee as a Dawam expense advance."
+          },
+          "fixes_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The first pay-out of the chain this one replaces."
           },
           "id": {
             "type": "string",
@@ -121389,6 +123864,10 @@
             ],
             "description": "`null` = Unspecified."
           },
+          "replaced": {
+            "type": "boolean",
+            "description": "Its amount was fixed: a newer row stands for it. Additive, as all below."
+          },
           "teller_id": {
             "type": "string",
             "format": "uuid",
@@ -121400,6 +123879,9 @@
           "till_id": {
             "type": "string",
             "format": "uuid"
+          },
+          "till_open": {
+            "type": "boolean"
           }
         }
       },
@@ -125930,6 +128412,1030 @@
             "description": "Last day."
           }
         }
+      },
+      "Prospect": {
+        "type": "object",
+        "description": "One café in the pipeline.",
+        "required": [
+          "id",
+          "name",
+          "area",
+          "talabat_top_items",
+          "fit_score",
+          "fit_reasons",
+          "stage",
+          "has_menu",
+          "demo_status",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "address": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "area": {
+            "$ref": "#/components/schemas/ProspectArea"
+          },
+          "batch_approved_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "batch_week": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The Saturday of the week it was picked."
+          },
+          "branch_count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "How many branches the brand has (the size filter)."
+          },
+          "channel": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProspectChannel",
+                "description": "Instagram when a handle is set, else WhatsApp when the phone is an\nEgyptian mobile, else null; a batch pick may name it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "converted_org_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "demo_org_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "demo_org_slug": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The demo shop's slug (joined)."
+          },
+          "demo_status": {
+            "$ref": "#/components/schemas/ProspectDemoStatus",
+            "description": "The demo shop: `none` | `queued` | `ready` | `failed`."
+          },
+          "draft_message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fit_reasons": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "fit_score": {
+            "type": "integer",
+            "format": "int32",
+            "description": "0–100."
+          },
+          "followups": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ProspectFollowup"
+            },
+            "description": "Follow-up drafts, at most 5."
+          },
+          "google_place_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "has_menu": {
+            "type": "boolean",
+            "description": "A Talabat menu is stored (`PUT /admin/prospects/{id}/menu`)."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "instagram": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The handle, without `@`."
+          },
+          "instagram_source": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`google_website` | `web_search` | `manual`."
+          },
+          "last_event_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The newest event's time."
+          },
+          "lat": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "lng": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "lost_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "maps_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "name_ar": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "next_follow_up": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Canonical, with `+` (`+201001234567`): the house digits (`src/phone.rs`)."
+          },
+          "price_level": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rating": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "research": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProspectResearch",
+                "description": "The collector's research for a personalised pitch, as it sent it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "review_count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "stage": {
+            "$ref": "#/components/schemas/ProspectStage"
+          },
+          "talabat_top_items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "talabat_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "website": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ProspectApproveRequest": {
+        "type": "object",
+        "required": [
+          "batch_week"
+        ],
+        "properties": {
+          "batch_week": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "ProspectApproveResult": {
+        "type": "object",
+        "required": [
+          "approved",
+          "demos_queued"
+        ],
+        "properties": {
+          "approved": {
+            "type": "integer",
+            "format": "int64",
+            "description": "That week's picked rows stamped now (already approved ones are not\ncounted again).",
+            "minimum": 0
+          },
+          "demos_queued": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Of those, the ones with a stored menu and no demo: their demo shops are\nbeing made in the background.",
+            "minimum": 0
+          }
+        }
+      },
+      "ProspectArea": {
+        "type": "string",
+        "description": "Where a café is: the four sales areas.",
+        "enum": [
+          "october_zayed",
+          "new_cairo",
+          "maadi",
+          "central"
+        ]
+      },
+      "ProspectBatchPick": {
+        "type": "object",
+        "required": [
+          "id",
+          "draft_message"
+        ],
+        "properties": {
+          "channel": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProspectChannel",
+                "description": "Absent: derived from the handle and phone."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "draft_message": {
+            "type": "string"
+          },
+          "followups": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ProspectFollowup"
+            },
+            "description": "Follow-up drafts (at most 5); absent keeps what is stored."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "instagram": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "instagram_source": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where `instagram` came from; `web_search` when absent."
+          },
+          "research": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProspectResearch",
+                "description": "The pitch research (at most 16 KB); absent keeps what is stored."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "ProspectBatchRequest": {
+        "type": "object",
+        "required": [
+          "batch_week",
+          "picks"
+        ],
+        "properties": {
+          "batch_week": {
+            "type": "string",
+            "format": "date",
+            "description": "The week's Saturday."
+          },
+          "picks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProspectBatchPick"
+            }
+          }
+        }
+      },
+      "ProspectBatchResult": {
+        "type": "object",
+        "required": [
+          "picked"
+        ],
+        "properties": {
+          "picked": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Rows moved to `picked` (only rows in `new` are).",
+            "minimum": 0
+          }
+        }
+      },
+      "ProspectChannel": {
+        "type": "string",
+        "description": "How the owner reaches a café. Both are sent by hand from his own apps.",
+        "enum": [
+          "instagram",
+          "whatsapp"
+        ]
+      },
+      "ProspectCollectorToken": {
+        "type": "object",
+        "description": "A service token for the collector: limited to `/admin/prospects*`, 90\ndays, revoked like any session (`/admin/sessions/{id}/revoke`).",
+        "required": [
+          "token",
+          "session_id",
+          "expires_at"
+        ],
+        "properties": {
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "session_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "token": {
+            "type": "string"
+          }
+        }
+      },
+      "ProspectCollectorTokenRequest": {
+        "type": "object",
+        "required": [
+          "label"
+        ],
+        "properties": {
+          "label": {
+            "type": "string",
+            "description": "What the token is for (kept on the session as its client)."
+          }
+        }
+      },
+      "ProspectDemoQueued": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "description": "`queued`."
+          }
+        }
+      },
+      "ProspectDemoStatus": {
+        "type": "string",
+        "description": "Where a prospect's demo shop stands.",
+        "enum": [
+          "none",
+          "queued",
+          "ready",
+          "failed"
+        ]
+      },
+      "ProspectDetail": {
+        "type": "object",
+        "required": [
+          "prospect",
+          "events"
+        ],
+        "properties": {
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProspectEvent"
+            },
+            "description": "Newest first."
+          },
+          "prospect": {
+            "$ref": "#/components/schemas/Prospect"
+          }
+        }
+      },
+      "ProspectEvent": {
+        "type": "object",
+        "description": "One entry of a prospect's history.",
+        "required": [
+          "id",
+          "prospect_id",
+          "at",
+          "kind"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "body": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "by_user_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "channel": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProspectChannel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "from_stage": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProspectStage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ProspectEventKind"
+          },
+          "prospect_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "to_stage": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProspectStage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "ProspectEventKind": {
+        "type": "string",
+        "description": "What a prospect event records.",
+        "enum": [
+          "imported",
+          "stage_changed",
+          "note",
+          "message_opened",
+          "demo_created",
+          "demo_deleted",
+          "edited"
+        ]
+      },
+      "ProspectFollowup": {
+        "type": "object",
+        "description": "A follow-up draft, sent `day` days after the first message.",
+        "required": [
+          "day",
+          "draft"
+        ],
+        "properties": {
+          "day": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "draft": {
+            "type": "string",
+            "description": "At most 1000 characters."
+          }
+        }
+      },
+      "ProspectFunnel": {
+        "type": "object",
+        "required": [
+          "weeks",
+          "by_area",
+          "totals"
+        ],
+        "properties": {
+          "by_area": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProspectFunnelArea"
+            }
+          },
+          "totals": {
+            "type": "object",
+            "description": "Prospects in each stage now, every stage named.",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "weeks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProspectFunnelWeek"
+            },
+            "description": "Oldest first; the last is this week."
+          }
+        }
+      },
+      "ProspectFunnelArea": {
+        "type": "object",
+        "required": [
+          "area",
+          "total",
+          "contacted",
+          "paying"
+        ],
+        "properties": {
+          "area": {
+            "$ref": "#/components/schemas/ProspectArea"
+          },
+          "contacted": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Those that ever reached `contacted` or a later stage."
+          },
+          "paying": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Those paying now."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Every prospect in the area."
+          }
+        }
+      },
+      "ProspectFunnelWeek": {
+        "type": "object",
+        "description": "Prospects that ENTERED each stage during the week (from `stage_changed`\nevents), not the stage they are in now.",
+        "required": [
+          "week",
+          "picked",
+          "contacted",
+          "replied",
+          "demo",
+          "trial",
+          "paying",
+          "lost"
+        ],
+        "properties": {
+          "contacted": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "demo": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "lost": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "paying": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "picked": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "replied": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "trial": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "week": {
+            "type": "string",
+            "format": "date",
+            "description": "The week's Saturday."
+          }
+        }
+      },
+      "ProspectImportRequest": {
+        "type": "object",
+        "required": [
+          "prospects"
+        ],
+        "properties": {
+          "prospects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProspectImportRow"
+            },
+            "description": "At most 500."
+          }
+        }
+      },
+      "ProspectImportResult": {
+        "type": "object",
+        "required": [
+          "created",
+          "updated",
+          "skipped"
+        ],
+        "properties": {
+          "created": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "skipped": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Rows with neither a place id nor a Talabat link whose name already\nexists in their area.",
+            "minimum": 0
+          },
+          "updated": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "ProspectImportRow": {
+        "type": "object",
+        "description": "One café from the collector: the Prospect fields from `name` through\n`fit_reasons`, never the pipeline's. `channel` is derived.",
+        "required": [
+          "name",
+          "area"
+        ],
+        "properties": {
+          "address": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "area": {
+            "$ref": "#/components/schemas/ProspectArea"
+          },
+          "branch_count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Overwrites when sent non-null."
+          },
+          "fit_reasons": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "fit_score": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "google_place_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "instagram": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "instagram_source": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lat": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "lng": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "maps_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "name_ar": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "price_level": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rating": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "review_count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "talabat_top_items": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "talabat_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "website": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ProspectMenuRequest": {
+        "type": "object",
+        "description": "A café's Talabat menu for its demo shop, replaced whole.",
+        "required": [
+          "menu"
+        ],
+        "properties": {
+          "images": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DemoImage"
+            },
+            "description": "Photos: each on `https://talabat.dhmedia.io` (400 PROSPECT_IMAGE_HOST\notherwise), naming an item of the menu."
+          },
+          "menu": {
+            "$ref": "#/components/schemas/DemoMenu",
+            "description": "madar-admin-cli's menu.json shape (prices in EGP)."
+          },
+          "source_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The Talabat page it came from."
+          }
+        }
+      },
+      "ProspectMenuResult": {
+        "type": "object",
+        "required": [
+          "items",
+          "images"
+        ],
+        "properties": {
+          "images": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "items": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "ProspectMessageOpenedRequest": {
+        "type": "object",
+        "required": [
+          "channel"
+        ],
+        "properties": {
+          "channel": {
+            "$ref": "#/components/schemas/ProspectChannel"
+          }
+        }
+      },
+      "ProspectNoteRequest": {
+        "type": "object",
+        "required": [
+          "body"
+        ],
+        "properties": {
+          "body": {
+            "type": "string"
+          }
+        }
+      },
+      "ProspectPage": {
+        "type": "object",
+        "required": [
+          "prospects",
+          "total"
+        ],
+        "properties": {
+          "prospects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Prospect"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Every row the filters match, ignoring the page."
+          }
+        }
+      },
+      "ProspectResearch": {
+        "type": "object",
+        "description": "The pitch research's shape (documentation: it is stored as given, any\nJSON object up to 16 KB).",
+        "properties": {
+          "angle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "evidence": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "facts": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "features": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "sources": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ProspectStage": {
+        "type": "string",
+        "description": "A prospect's place in the pipeline: `new` → `picked` (in a week's batch) →\n`contacted` → `replied` → `demo` → `trial` → `paying`; `lost` (with a\nreason) and `not_a_fit` from any stage.",
+        "enum": [
+          "new",
+          "picked",
+          "contacted",
+          "replied",
+          "demo",
+          "trial",
+          "paying",
+          "lost",
+          "not_a_fit"
+        ]
       },
       "ProvisionBranch": {
         "type": "object",
@@ -132235,6 +135741,14 @@
             "type": "integer",
             "format": "int64"
           },
+          "branch_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The branch the figures were narrowed to; `null` = every branch."
+          },
           "daily": {
             "type": "array",
             "items": {
@@ -138253,6 +141767,10 @@
               "null"
             ]
           },
+          "single_payment": {
+            "type": "boolean",
+            "description": "One payment on the due date (else the document date), whatever the\norder's or the supplier's terms. Additive."
+          },
           "status": {
             "$ref": "#/components/schemas/DocStatus"
           },
@@ -138507,6 +142025,10 @@
               "string",
               "null"
             ]
+          },
+          "single_payment": {
+            "type": "boolean",
+            "description": "One payment on the due date (else the document date), whatever the\norder's or the supplier's terms. Additive."
           },
           "status": {
             "$ref": "#/components/schemas/DocStatus"
@@ -141273,6 +144795,17 @@
             "format": "int64",
             "description": "What the system expected at close. `null` while the till is open."
           },
+          "device_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The tablet it was opened on: its name, else its code. Additive, as below."
+          },
+          "flagged": {
+            "type": "boolean",
+            "description": "Worth a look: opened while the person had another open, or its counted\nmoney was disputed (the Tills list's own `flagged` filter)."
+          },
           "net_cash_payment": {
             "type": "integer",
             "format": "int64",
@@ -142846,6 +146379,17 @@
               }
             ]
           },
+          "kitchen_chit_print": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/KitchenChitPrint",
+                "description": "When a till here prints kitchen chits. Absent leaves it as it is; an\nexplicit `null` returns the branch to the business's rule; a value\noverrides it. Saved alone, without the branch plan."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "latitude": {
             "type": [
               "number",
@@ -143050,6 +146594,10 @@
               "null"
             ]
           },
+          "null_clears": {
+            "type": "boolean",
+            "description": "`true`: an explicit `null` below empties that field. Without it a\n`null` changes nothing, because older dashboards send one for every\nblank box. A field left out never changes."
+          },
           "pack_size": {
             "type": [
               "number",
@@ -143082,7 +146630,8 @@
               "number",
               "null"
             ],
-            "format": "double"
+            "format": "double",
+            "description": "Emptied = 100%: recipes are rebased as for any other change."
           }
         }
       },
@@ -143593,12 +147142,19 @@
       "UpdateOrgRequest": {
         "type": "object",
         "properties": {
+          "brand_card_image": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`null` clears the card photo; absent leaves it unchanged. Clear only,\nlike `logo_url`: a new photo is `PUT /orgs/{id}/card-image`."
+          },
           "charge_channel_prices": {
             "type": [
               "boolean",
               "null"
             ],
-            "description": "Charge channel prices online (see [`Org`]); absent keeps it. Same path\nand permission as `serve_pick`."
+            "description": "DEPRECATED: accepted and ignored (see [`Org`])."
           },
           "currency_code": {
             "type": [
@@ -144104,10 +147660,15 @@
               "null"
             ]
           },
+          "null_clears": {
+            "type": "boolean",
+            "description": "The caller means its `null`s: they empty the printer fields."
+          },
           "printer_brand": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/PrinterBrand"
+                "$ref": "#/components/schemas/PrinterBrand",
+                "description": "The three printer fields: with `null_clears`, `null` = no printer.\nWithout it `null` = unchanged: older dashboards send all three as `null`\non every save of a section whose printer has no brand. Left out =\nunchanged."
               },
               {
                 "type": "null"
@@ -144202,6 +147763,13 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "single_payment": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "`true`: one payment, dropping the term. `false`: back to the order's or\nthe supplier's terms. A `payment_term_id` alone switches it off. Left\nout: unchanged."
           },
           "supplier_id": {
             "type": [
@@ -144334,7 +147902,8 @@
               "string",
               "null"
             ],
-            "format": "email"
+            "format": "email",
+            "description": "Emptied only for someone who signs in with a PIN: admins, managers and\nproduction staff need one."
           },
           "end_till_sessions": {
             "type": [
@@ -144354,6 +147923,10 @@
               "string",
               "null"
             ]
+          },
+          "null_clears": {
+            "type": "boolean",
+            "description": "`true`: an explicit `null` for `email` or `phone` empties it. Without it\na `null` changes nothing, as older dashboards mean by it."
           },
           "password": {
             "type": [
@@ -145072,6 +148645,20 @@
             ],
             "example": "ahmad@madar.com"
           },
+          "has_password": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Is a password set?"
+          },
+          "has_pin": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Can they sign in at a till with a PIN: is one set?"
+          },
           "id": {
             "type": "string",
             "format": "uuid",
@@ -145103,6 +148690,16 @@
           "role": {
             "$ref": "#/components/schemas/UserRole"
           },
+          "roles": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/UserRoleHeld"
+            },
+            "description": "The roles they hold now, the shop's own names. Filled as\n`till_close_report` is, and absent everywhere else. Additive, as the\ntwo below."
+          },
           "till_close_report": {
             "oneOf": [
               {
@@ -145127,6 +148724,44 @@
           "kitchen",
           "production"
         ]
+      },
+      "UserRoleHeld": {
+        "type": "object",
+        "description": "One role a person holds, and where.",
+        "required": [
+          "role_id",
+          "name_en",
+          "name_ar",
+          "kind",
+          "all_branches",
+          "branch_ids"
+        ],
+        "properties": {
+          "all_branches": {
+            "type": "boolean"
+          },
+          "branch_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "kind": {
+            "type": "string",
+            "description": "`org_admin`, `branch_manager`, `teller`, `waiter`, `kitchen`, …"
+          },
+          "name_ar": {
+            "type": "string"
+          },
+          "name_en": {
+            "type": "string"
+          },
+          "role_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
       },
       "ValuationRow": {
         "type": "object",
@@ -146684,6 +150319,10 @@
     {
       "name": "push",
       "description": "Push-notification device registration (FCM), shared by every app; `app` names which one (e.g. `dawam`)."
+    },
+    {
+      "name": "prospects",
+      "description": "Super admin: the café sales pipeline. Cafés imported by the collector, moved by hand through the stages (every move an event), the week's batch and its approval, and the weekly funnel computed from the events. Nothing here sends a message."
     }
   ]
 }

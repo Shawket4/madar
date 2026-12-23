@@ -6,6 +6,7 @@ part of '../models.dart';
 class RewardsStats {
   const RewardsStats({
     required this.activeMembers,
+    this.branchId,
     required this.daily,
     required this.earned,
     required this.from,
@@ -19,6 +20,7 @@ class RewardsStats {
     required this.redemptions,
     required this.stampUnit,
     required this.to,
+    this.explicitNulls = const {},
   });
 
   factory RewardsStats.fromJson(Map<String, Object?> json) => RewardsStats(
@@ -26,6 +28,7 @@ class RewardsStats {
       json['active_members'],
       'RewardsStats.active_members',
     ),
+    branchId: decStringN(json['branch_id'], 'RewardsStats.branch_id'),
     daily: decList<StatsDay>(
       json['daily'],
       'RewardsStats.daily',
@@ -53,6 +56,9 @@ class RewardsStats {
   );
 
   final int activeMembers;
+
+  /// The branch the figures were narrowed to; `null` = every branch.
+  final String? branchId;
 
   final List<StatsDay> daily;
 
@@ -84,8 +90,14 @@ class RewardsStats {
 
   final String to;
 
+  /// Wire names of optional fields to send as an explicit `null` when unset
+  /// (a PATCH that clears a value). Unset optional fields are omitted.
+  final Set<String> explicitNulls;
+
   Map<String, Object?> toJson() => <String, Object?>{
     'active_members': activeMembers,
+    if (branchId != null || explicitNulls.contains('branch_id'))
+      'branch_id': branchId,
     'daily': daily.map((e) => e.toJson()).toList(),
     'earned': earned,
     'from': from,

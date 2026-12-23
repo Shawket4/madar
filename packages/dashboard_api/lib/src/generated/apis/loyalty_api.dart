@@ -774,7 +774,11 @@ class LoyaltyApi {
   }
 
   /// `GET /loyalty/stats` (get_loyalty_stats)
-  Future<RewardsStats> getLoyaltyStats({DateTime? from, DateTime? to}) async {
+  Future<RewardsStats> getLoyaltyStats({
+    DateTime? from,
+    DateTime? to,
+    String? branchId,
+  }) async {
     final response = await _transport.send(
       ApiRequest(
         method: 'GET',
@@ -782,6 +786,7 @@ class LoyaltyApi {
         query: {
           if (from != null) 'from': [queryValue(from)],
           if (to != null) 'to': [queryValue(to)],
+          if (branchId != null) 'branch_id': [queryValue(branchId)],
         },
       ),
     );

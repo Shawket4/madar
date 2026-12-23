@@ -2,7 +2,7 @@
 // ignore_for_file: type=lint
 part of '../models.dart';
 
-/// OpenAPI-only vocabulary for `devices.kind` (CHECK `kind IN ('pos','kds','waiter')`).
+/// OpenAPI-only vocabulary for `devices.kind` (CHECK `kind IN ('pos','kds','waiter','rewards')`).
 /// The struct fields stay `String`, so the wire strings are unchanged.
 /// Unknown values from a newer server are kept (`isKnown` is false).
 @immutable
@@ -19,8 +19,9 @@ final class DeviceKind {
   static const pos = DeviceKind._('pos');
   static const kds = DeviceKind._('kds');
   static const waiter = DeviceKind._('waiter');
+  static const rewards = DeviceKind._('rewards');
 
-  static const List<DeviceKind> values = [pos, kds, waiter];
+  static const List<DeviceKind> values = [pos, kds, waiter, rewards];
 
   final String value;
 

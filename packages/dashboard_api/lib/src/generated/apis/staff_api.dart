@@ -10,6 +10,7 @@ class StaffApi {
 
   /// `GET /staff/adjustments` (list_adjustments)
   Future<List<Adjustment>> listAdjustments({
+    String? branchId,
     String? employeeId,
     String? status,
   }) async {
@@ -18,6 +19,7 @@ class StaffApi {
         method: 'GET',
         path: '/staff/adjustments',
         query: {
+          if (branchId != null) 'branch_id': [queryValue(branchId)],
           if (employeeId != null) 'employee_id': [queryValue(employeeId)],
           if (status != null) 'status': [queryValue(status)],
         },
@@ -1389,12 +1391,14 @@ class StaffApi {
   Future<List<OpenShift>> listOpenShifts({
     required String from,
     required String to,
+    String? branchId,
   }) async {
     final response = await _transport.send(
       ApiRequest(
         method: 'GET',
         path: '/staff/open-shifts',
         query: {
+          if (branchId != null) 'branch_id': [queryValue(branchId)],
           'from': [queryValue(from)],
           'to': [queryValue(to)],
         },
@@ -1502,6 +1506,7 @@ class StaffApi {
 
   /// `GET /staff/payroll/advances` (list_advances)
   Future<List<SalaryAdvance>> listAdvances({
+    String? branchId,
     String? employeeId,
     String? from,
     String? to,
@@ -1511,6 +1516,7 @@ class StaffApi {
         method: 'GET',
         path: '/staff/payroll/advances',
         query: {
+          if (branchId != null) 'branch_id': [queryValue(branchId)],
           if (employeeId != null) 'employee_id': [queryValue(employeeId)],
           if (from != null) 'from': [queryValue(from)],
           if (to != null) 'to': [queryValue(to)],
@@ -1581,6 +1587,7 @@ class StaffApi {
 
   /// `GET /staff/payroll/bonuses` (list_bonuses)
   Future<List<PayrollAdjustment>> listBonuses({
+    String? branchId,
     String? employeeId,
     String? from,
     String? to,
@@ -1590,6 +1597,7 @@ class StaffApi {
         method: 'GET',
         path: '/staff/payroll/bonuses',
         query: {
+          if (branchId != null) 'branch_id': [queryValue(branchId)],
           if (employeeId != null) 'employee_id': [queryValue(employeeId)],
           if (from != null) 'from': [queryValue(from)],
           if (to != null) 'to': [queryValue(to)],
@@ -1633,6 +1641,7 @@ class StaffApi {
 
   /// `GET /staff/payroll/deductions` (list_deductions)
   Future<List<PayrollAdjustment>> listDeductions({
+    String? branchId,
     String? employeeId,
     String? from,
     String? to,
@@ -1642,6 +1651,7 @@ class StaffApi {
         method: 'GET',
         path: '/staff/payroll/deductions',
         query: {
+          if (branchId != null) 'branch_id': [queryValue(branchId)],
           if (employeeId != null) 'employee_id': [queryValue(employeeId)],
           if (from != null) 'from': [queryValue(from)],
           if (to != null) 'to': [queryValue(to)],
@@ -1997,6 +2007,7 @@ class StaffApi {
 
   /// `GET /staff/requests` (list_requests)
   Future<List<StaffRequest>> listRequests({
+    String? branchId,
     String? employeeId,
     String? kind,
     String? status,
@@ -2008,6 +2019,7 @@ class StaffApi {
         method: 'GET',
         path: '/staff/requests',
         query: {
+          if (branchId != null) 'branch_id': [queryValue(branchId)],
           if (employeeId != null) 'employee_id': [queryValue(employeeId)],
           if (kind != null) 'kind': [queryValue(kind)],
           if (status != null) 'status': [queryValue(status)],
@@ -2403,12 +2415,13 @@ class StaffApi {
   }
 
   /// `GET /staff/swaps` (list_swaps)
-  Future<List<Swap>> listSwaps({String? status}) async {
+  Future<List<Swap>> listSwaps({String? branchId, String? status}) async {
     final response = await _transport.send(
       ApiRequest(
         method: 'GET',
         path: '/staff/swaps',
         query: {
+          if (branchId != null) 'branch_id': [queryValue(branchId)],
           if (status != null) 'status': [queryValue(status)],
         },
       ),

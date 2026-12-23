@@ -5,6 +5,7 @@
 library;
 
 import 'package:dashboard_api/dashboard_api.dart' show LimitsView, MyAuthz;
+import 'package:dashboard_core/src/generated/acts.dart';
 import 'package:dashboard_core/src/generated/capabilities.dart';
 
 /// The checker built from an answer (`authzFrom`). Pure, so it is tested
@@ -19,11 +20,13 @@ class Authz {
     required Set<String> ask,
     required Set<String>? everywhere,
     required Map<String, LimitsView> limits,
+    Set<String>? acts,
     this.error,
     this.source,
   }) : _held = held,
        _ask = ask,
        _everywhere = everywhere,
+       _acts = acts,
        _limits = limits;
 
   /// From an `/authz/me` answer; null = nothing known yet (holds nothing).
@@ -38,6 +41,7 @@ class Authz {
       ask: {...?me?.askManager},
       everywhere: me?.everywhere == null ? null : {...me!.everywhere!},
       limits: me?.limits ?? const {},
+      acts: me?.acts?.toSet(),
       error: error,
       source: me,
     );
@@ -66,6 +70,7 @@ class Authz {
   final Set<String> _held;
   final Set<String> _ask;
   final Set<String>? _everywhere;
+  final Set<String>? _acts;
   final Map<String, LimitsView> _limits;
 
   /// The last load's failure, when there is no answer to show.
@@ -86,6 +91,12 @@ class Authz {
 
   /// Not held, but the owner lets this person ask a manager.
   bool canAsk(String cap) => !can(cap) && _ask.contains(cap);
+
+  /// A special act: what only the owner, or only Madar, may do (the rule
+  /// book, `madar-policy`). The server lists the ones this person may; an
+  /// older server lists none, and [olderServer] (the check it makes) answers.
+  bool may(Act act, {required bool olderServer}) =>
+      platform || (_acts?.contains(act.key) ?? olderServer);
 
   LimitsView? limitsOf(String cap) => platform ? null : _limits[cap];
 

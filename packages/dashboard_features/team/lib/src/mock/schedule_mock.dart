@@ -279,7 +279,7 @@ void registerScheduleMocks(MockServer server, MockDb db) {
 
   // ── public holidays (owner decision D3) ──────────────────────────────
   server.on('PUT', '/staff/holidays/{date}', (req) {
-    if (!(req.persona.can('hr.rules.edit') && req.persona.branchIds == null)) {
+    if (!req.persona.isOwner) {
       req.fail(
         MockResponse.error(
           403,

@@ -16,6 +16,7 @@ import 'dart:async';
 
 import 'package:app_core/app_core.dart';
 import 'package:design_system/design_system.dart';
+import 'package:feature_till/src/payout_fix_sheet.dart';
 import 'package:feature_till/src/till_providers.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -104,6 +105,9 @@ class _CashInOutPanelState extends ConsumerState<CashInOutPanel> {
     final payoutType = ref.watch(
       cashMovementsProvider.select((s) => s.payoutType),
     );
+    final payoutItemName = ref.watch(
+      cashMovementsProvider.select((s) => s.payoutItemName),
+    );
     final notifier = ref.read(cashMovementsProvider.notifier);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -139,9 +143,16 @@ class _CashInOutPanelState extends ConsumerState<CashInOutPanel> {
               ),
               // What it was for comes before the note: the chips say the
               // kind of spend, the note the detail.
-              if (asksType) const _PayoutTypeChips(),
+              if (asksType)
+                PayoutTypeChips(
+                  picked: payoutType,
+                  onPick: notifier.setPayoutType,
+                ),
               if (asksType && payoutType == 'stock_purchase')
-                const _PayoutItemPicker(),
+                PayoutItemPicker(
+                  name: payoutItemName,
+                  onPick: notifier.setPayoutItem,
+                ),
               MadarField(
                 controller: _note,
                 placeholder: t('cash.note_hint'),
@@ -181,17 +192,26 @@ class _CashInOutPanelState extends ConsumerState<CashInOutPanel> {
   }
 }
 
-/// What the pay-out was for (owner, 2026-12-12): five chips, none picked
-/// until the teller picks one, so the analytics never hold a guess. A label
-/// only: the drawer figures do not read it.
-class _PayoutTypeChips extends ConsumerWidget {
-  const _PayoutTypeChips();
+/// What a pay-out was for (owner, 2026-12-12): five chips, none picked until
+/// the teller picks one, so the analytics never hold a guess. A label only:
+/// the drawer figures do not read it.
+class PayoutTypeChips extends ConsumerWidget {
+  /// Creates the chips.
+  const PayoutTypeChips({
+    required this.picked,
+    required this.onPick,
+    super.key,
+  });
+
+  /// The picked type's key, or null.
+  final String? picked;
+
+  /// Told the tapped type's key.
+  final ValueChanged<String> onPick;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final bridge = ref.bridge;
-    final picked = ref.watch(cashMovementsProvider.select((s) => s.payoutType));
-    final notifier = ref.read(cashMovementsProvider.notifier);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: Space.sm,
@@ -205,7 +225,7 @@ class _PayoutTypeChips extends ConsumerWidget {
               MadarChip(
                 label: type.label,
                 selected: type.key == picked,
-                onTap: () => notifier.setPayoutType(type.key),
+                onTap: () => onPick(type.key),
               ),
           ],
         ),
@@ -216,18 +236,24 @@ class _PayoutTypeChips extends ConsumerWidget {
 
 /// Optional, for a stock purchase: which inventory item was bought (a
 /// shipment paid at the door too). A label: nothing is added to stock.
-class _PayoutItemPicker extends ConsumerWidget {
-  const _PayoutItemPicker();
+class PayoutItemPicker extends ConsumerWidget {
+  /// Creates the picker's row.
+  const PayoutItemPicker({required this.name, required this.onPick, super.key});
 
-  Future<void> _pick(BuildContext context, WidgetRef ref) async {
-    final notifier = ref.read(cashMovementsProvider.notifier);
+  /// The picked item's name, or null.
+  final String? name;
+
+  /// Told the picked item, or nulls for "not named".
+  final void Function(String? id, String? name) onPick;
+
+  Future<void> _pick(BuildContext context) async {
     final picked = await showMadarSheet<PayoutItemView?>(
       context,
       builder: (context) => const _PayoutItemSheet(),
     );
     // Dismissed: keep what was there. "Not named" pops an empty id.
     if (picked == null) return;
-    notifier.setPayoutItem(
+    onPick(
       picked.id.isEmpty ? null : picked.id,
       picked.id.isEmpty ? null : picked.name,
     );
@@ -236,15 +262,12 @@ class _PayoutItemPicker extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final bridge = ref.bridge;
-    final name = ref.watch(
-      cashMovementsProvider.select((s) => s.payoutItemName),
-    );
     return MadarRow(
       title: bridge.tr(key: 'cash.payout_item'),
       subtitle: bridge.tr(key: 'cash.payout_item_hint'),
       glyph: MadarGlyph.bag,
       value: Text(name ?? bridge.tr(key: 'cash.payout_item_none')),
-      onTap: () => unawaited(_pick(context, ref)),
+      onTap: () => unawaited(_pick(context)),
     );
   }
 }
@@ -478,11 +501,14 @@ class CashLedger extends ConsumerWidget {
             MadarListRow.ledger(
               title: cashMovementTitle(bridge, m),
               meta: [
+                ?m.payout?.status,
                 m.movedByName,
                 MadarFormat.isolate(bridge.formatStamp(rfc3339: m.createdAt)),
               ].join(' · '),
               minor: m.amountMinor,
               currency: currency,
+              struck: m.payout?.struck ?? false,
+              trailing: PayoutFixButton.maybe(m.payout),
             ),
           ],
         ],
@@ -529,6 +555,7 @@ class CashLedger extends ConsumerWidget {
                 ),
         ),
         body,
+        PayoutFixNote([for (final m in shown) ?m.payout]),
       ],
     );
   }

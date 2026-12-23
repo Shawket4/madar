@@ -17,6 +17,7 @@ class CreateSupplierDoc {
     this.note,
     this.paymentTermId,
     this.returnId,
+    this.singlePayment,
     required this.supplierId,
     this.supplierNumber,
     this.total,
@@ -47,6 +48,10 @@ class CreateSupplierDoc {
       'CreateSupplierDoc.payment_term_id',
     ),
     returnId: decStringN(json['return_id'], 'CreateSupplierDoc.return_id'),
+    singlePayment: decBoolN(
+      json['single_payment'],
+      'CreateSupplierDoc.single_payment',
+    ),
     supplierId: decString(json['supplier_id'], 'CreateSupplierDoc.supplier_id'),
     supplierNumber: decStringN(
       json['supplier_number'],
@@ -80,6 +85,10 @@ class CreateSupplierDoc {
   /// Debit note: prefills the lines when `lines` is empty.
   final String? returnId;
 
+  /// `true`: one payment on the due date (else the document date), whatever
+  /// the order's or the supplier's terms; not together with `payment_term_id`.
+  final bool? singlePayment;
+
   final String supplierId;
 
   final String? supplierNumber;
@@ -112,6 +121,8 @@ class CreateSupplierDoc {
       'payment_term_id': paymentTermId,
     if (returnId != null || explicitNulls.contains('return_id'))
       'return_id': returnId,
+    if (singlePayment != null || explicitNulls.contains('single_payment'))
+      'single_payment': singlePayment,
     'supplier_id': supplierId,
     if (supplierNumber != null || explicitNulls.contains('supplier_number'))
       'supplier_number': supplierNumber,

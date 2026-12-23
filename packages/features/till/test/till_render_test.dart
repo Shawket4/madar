@@ -453,6 +453,8 @@ class _FakeBridge implements MadarBridge {
       );
     }
     final open = till?.isOpen ?? false;
+    // Nobody here may fix a pay-out (an older server says nothing).
+    if (name == #refreshPayoutFixes) return Future<bool>.value(false);
     if (name == #tr) {
       final key = invocation.namedArguments[#key] as String? ?? '';
       return (arabic ? _ar[key] : _en[key]) ?? key;

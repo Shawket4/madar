@@ -126,6 +126,7 @@ pub(crate) mod parity;
 #[cfg(test)]
 mod parked_tests;
 pub mod pay_out;
+pub mod payout_fix;
 pub mod phone;
 pub mod plan;
 pub(crate) mod pump;
@@ -326,6 +327,9 @@ pub(crate) const RATE_LIMITED: &str = "RATE_LIMITED";
 
 /// The one refusal for a code that does not bind (see `activate_device`).
 pub(crate) const ACTIVATION_CODE_INVALID_DETAIL: &str = "activation code not valid";
+
+/// The backend's code for a code typed in the wrong app (`activate_device`).
+const ACTIVATION_CODE_OTHER_APP: &str = "ACTIVATION_CODE_OTHER_APP";
 
 fn activation_code_invalid() -> CoreError {
     CoreError::Validation {
@@ -9725,6 +9729,14 @@ impl MadarCore {
         let key = match code.as_str() {
             "ORG_SUSPENDED" => "login.org_suspended",
             "OWNER_PIN_NEEDS_UPDATE" => "login.owner_needs_update",
+            "PRODUCTION_APP_ONLY" => "login.production_only",
+            // The shop removed this till: nobody signs in on it until a new
+            // code sets it up again, so it goes back to set-up. Nothing it
+            // holds is touched: what is still queued goes out after that.
+            "DEVICE_RETIRED" => {
+                let _ = device::update(&self.store, |c| c.reconfiguring = true);
+                "login.device_retired"
+            }
             // The device's binding may be what is wrong, not the person: the
             // dashboard moved the tablet and nothing told it.
             "PIN_WRONG_BRANCH" if self.device_moved_elsewhere().await => {
@@ -9930,6 +9942,25 @@ impl MadarCore {
         let text = match self.api.post_json("/auth/activate-device", &body).await {
             Ok(t) => t,
             Err(CoreError::Server { status: 404, .. }) => return Err(activation_code_invalid()),
+            // A code made for a place the other app fills: say which app to
+            // type it in. The code stays free.
+            Err(CoreError::Server { status, code, .. }) if code == ACTIVATION_CODE_OTHER_APP => {
+                let kitchen = self
+                    .config
+                    .app_version
+                    .as_deref()
+                    .is_some_and(|v| v.starts_with("kds/"));
+                let key = if kitchen {
+                    "err.activation_code_for_till"
+                } else {
+                    "err.activation_code_for_kitchen"
+                };
+                return Err(CoreError::Server {
+                    status,
+                    code,
+                    detail: i18n::tr(&self.current_locale(), key),
+                });
+            }
             Err(e) => return Err(e),
         };
         let v: serde_json::Value =
@@ -14421,6 +14452,156 @@ mod tests {
             bad.activate_device("123".into()).await,
             Err(CoreError::Validation { .. })
         ));
+    }
+
+    /// A code made for the other app says which app to type it in, in the
+    /// device's language, and binds nothing.
+    #[tokio::test]
+    async fn a_code_for_the_other_app_says_which_one() {
+        for (locale, app, words) in [
+            ("en", "pos/0.31.0", "Madar Kitchen"),
+            ("ar", "pos/0.31.0", "مطبخ مدار"),
+            ("en", "kds/0.2.0", "for a till"),
+            ("ar", "kds/0.2.0", "لنقطة بيع"),
+        ] {
+            let stub = crate::testkit::Stub::start(|_| {
+                Some(
+                    crate::testkit::StubResponse::json(
+                        409,
+                        serde_json::json!({ "error": "x", "code": "ACTIVATION_CODE_OTHER_APP" }),
+                    )
+                    .on_auth(),
+                )
+            })
+            .await;
+            let core = MadarCore::new(MadarConfig {
+                base_url: stub.base.clone(),
+                environment: "dev".into(),
+                db_path: String::new(),
+                locale: locale.into(),
+                app_version: Some(app.into()),
+            })
+            .unwrap();
+            match core.activate_device("40721958".into()).await {
+                Err(CoreError::Server { detail, .. }) => {
+                    assert!(detail.contains(words), "{app} {locale}: {detail}")
+                }
+                other => panic!("{other:?}"),
+            }
+            assert!(core.device_config().branch_id.is_none());
+        }
+    }
+
+    /// A factory person has nothing on a till: the sign-in says where their
+    /// work is, in the till's language, and nobody is signed in.
+    #[tokio::test]
+    async fn a_production_person_never_lands_on_a_till() {
+        for (locale, words) in [("en", "Production by Madar"), ("ar", "إنتاج مدار")] {
+            let stub = crate::testkit::Stub::start(|r| {
+                r.path.ends_with("/login").then(|| {
+                    crate::testkit::StubResponse::json(
+                        403,
+                        serde_json::json!({ "error": "use the other app",
+                                            "code": "PRODUCTION_APP_ONLY" }),
+                    )
+                    .on_auth()
+                })
+            })
+            .await;
+            let core = MadarCore::new(MadarConfig {
+                base_url: stub.base.clone(),
+                environment: "dev".into(),
+                db_path: String::new(),
+                locale: locale.into(),
+                app_version: Some("pos/0.30.0".into()),
+            })
+            .unwrap();
+            core.set_device_branch(crate::testkit::BRANCH.into(), Some("Maadi".into()))
+                .unwrap();
+            let refused = core
+                .sign_in(session::LoginRequest {
+                    mode: session::LoginMode::Pin,
+                    name: None,
+                    pin: Some("1234".into()),
+                    branch_id: Some(crate::testkit::BRANCH.into()),
+                    email: None,
+                    password: None,
+                    org_id: None,
+                })
+                .await;
+            match refused {
+                Err(CoreError::Forbidden { resource, action }) => {
+                    assert_eq!(resource, "PRODUCTION_APP_ONLY");
+                    assert!(action.contains(words), "{action}");
+                }
+                other => panic!("{other:?}"),
+            }
+            assert!(!core.is_authenticated());
+            assert_eq!(core.app_route(), AppRoute::Login);
+        }
+    }
+
+    /// The shop removed this till: the sign-in says so and the till goes back
+    /// to set-up (its binding is kept, nothing is wiped); a new code brings it
+    /// back.
+    #[tokio::test]
+    async fn a_retired_till_goes_back_to_set_up() {
+        for (locale, words) in [("en", "new code"), ("ar", "رمزًا جديدًا")] {
+            let stub = crate::testkit::Stub::start(|r| {
+                let answer = if r.path.ends_with("/activate-device") {
+                    crate::testkit::StubResponse::json(
+                        200,
+                        serde_json::json!({ "branch_id": crate::testkit::BRANCH, "branch_name": "Maadi",
+                                            "device_token": "tok" }),
+                    )
+                } else if r.path.ends_with("/login") {
+                    crate::testkit::StubResponse::json(
+                        403,
+                        serde_json::json!({ "error": "removed", "code": "DEVICE_RETIRED" }),
+                    )
+                } else {
+                    return None;
+                };
+                Some(answer.on_auth())
+            })
+            .await;
+            let core = MadarCore::new(MadarConfig {
+                base_url: stub.base.clone(),
+                environment: "dev".into(),
+                db_path: String::new(),
+                locale: locale.into(),
+                app_version: Some("pos/0.31.0".into()),
+            })
+            .unwrap();
+            core.set_device_branch(crate::testkit::BRANCH.into(), Some("Maadi".into()))
+                .unwrap();
+            assert_eq!(core.app_route(), AppRoute::Login);
+            let refused = core
+                .sign_in(session::LoginRequest {
+                    mode: session::LoginMode::Pin,
+                    name: None,
+                    pin: Some("1234".into()),
+                    branch_id: Some(crate::testkit::BRANCH.into()),
+                    email: None,
+                    password: None,
+                    org_id: None,
+                })
+                .await;
+            match refused {
+                Err(CoreError::Forbidden { resource, action }) => {
+                    assert_eq!(resource, "DEVICE_RETIRED");
+                    assert!(action.contains(words), "{action}");
+                }
+                other => panic!("{other:?}"),
+            }
+            assert_eq!(core.app_route(), AppRoute::DeviceSetup);
+            assert_eq!(
+                core.device_config().branch_id.as_deref(),
+                Some(crate::testkit::BRANCH)
+            );
+            core.activate_device("40721958".into()).await.unwrap();
+            assert_eq!(core.app_route(), AppRoute::Login, "set up again");
+        }
     }
 
     /// sign_in falls back to an offline unlock when the network is unreachable

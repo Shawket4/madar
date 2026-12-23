@@ -1464,7 +1464,7 @@ void registerPayrollMocks(MockServer server, MockDb db) {
 
   /// `expense_for_correction`: the owner's, with a reason, in an open month.
   MockRow forCorrection(MockRequest req, String id, Object? reason) {
-    if (!_everywhere(req, 'hr.payroll.run')) {
+    if (!req.persona.isOwner) {
       req.fail(
         MockResponse.error(
           403,

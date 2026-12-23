@@ -734,6 +734,8 @@ class _FakeBridge implements MadarBridge {
       );
     }
     // ── words, locale, time ────────────────────────────────────────────────
+    // Nobody here may fix a pay-out (an older server says nothing).
+    if (name == #refreshPayoutFixes) return Future<bool>.value(false);
     if (name == #tr) {
       final key = invocation.namedArguments[#key] as String? ?? '';
       return (rtl ? _ar[key] : null) ?? _en[key] ?? key;

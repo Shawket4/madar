@@ -1,0 +1,8 @@
+{
+  "notes": {
+    "en": "Signing out now clears the PIN, so the next person always types their own. Fix or cancel a pay-out on the till: open it from the cash list or the till report and change its amount, type or note, or cancel it with a reason. The first entry stays visible, struck through, with who changed it. A cashier can fix only their own pay-outs, while their till is open. A manager can fix anyone's; once the till is closed, only the type and note. It needs an internet connection. A tablet removed from the dashboard now says so and asks for a new code.",
+    "ar": "تسجيل الخروج بقى يمسح الرقم السري، فكل واحد لازم يكتب رقمه بنفسه. تصحيح أو إلغاء المسحوبات من الكاشير: افتح السحب من قايمة النقدية أو من تقرير الوردية وغيّر المبلغ أو النوع أو الملاحظة، أو الغيه مع كتابة السبب. التسجيل الأول بيفضل ظاهر ومشطوب، ومكتوب مين غيّره. الكاشير يصحّح مسحوباته هو بس، وورديته مفتوحة. والمدير يصحّح مسحوبات أي حد، وبعد قفل الوردية النوع والملاحظة بس. محتاج إنترنت. والتابلت اللي اتشال من لوحة التحكم بيقول كده ويطلب كود جديد."
+  },
+  "min_supported_version": null,
+  "mandatory": false
+}

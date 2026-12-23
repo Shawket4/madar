@@ -122,6 +122,8 @@ class _StationDialogState extends ConsumerState<StationDialog> {
             printerBrand: brand,
             printerIp: ip,
             printerPort: port,
+            // The nulls are meant: "No printer" takes the printer off.
+            nullClears: true,
             explicitNulls: nulls,
           ),
         );

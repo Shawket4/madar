@@ -249,6 +249,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  PayoutFields dco_decode_box_autoadd_payout_fields(dynamic raw);
+
+  @protected
+  PayoutStateView dco_decode_box_autoadd_payout_state_view(dynamic raw);
+
+  @protected
   ProfileLineView dco_decode_box_autoadd_profile_line_view(dynamic raw);
 
   @protected
@@ -830,6 +836,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   List<PaymentMethodView> dco_decode_list_payment_method_view(dynamic raw);
 
   @protected
+  List<PayoutChangeView> dco_decode_list_payout_change_view(dynamic raw);
+
+  @protected
+  List<PayoutEditView> dco_decode_list_payout_edit_view(dynamic raw);
+
+  @protected
   List<PayoutItemView> dco_decode_list_payout_item_view(dynamic raw);
 
   @protected
@@ -1165,6 +1177,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  PayoutStateView? dco_decode_opt_box_autoadd_payout_state_view(dynamic raw);
+
+  @protected
   ProfileLineView? dco_decode_opt_box_autoadd_profile_line_view(dynamic raw);
 
   @protected
@@ -1229,7 +1244,22 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   PaymentMethodView dco_decode_payment_method_view(dynamic raw);
 
   @protected
+  PayoutChangeView dco_decode_payout_change_view(dynamic raw);
+
+  @protected
+  PayoutEditView dco_decode_payout_edit_view(dynamic raw);
+
+  @protected
+  PayoutFields dco_decode_payout_fields(dynamic raw);
+
+  @protected
+  PayoutFixOutcome dco_decode_payout_fix_outcome(dynamic raw);
+
+  @protected
   PayoutItemView dco_decode_payout_item_view(dynamic raw);
+
+  @protected
+  PayoutStateView dco_decode_payout_state_view(dynamic raw);
 
   @protected
   PayoutTypeView dco_decode_payout_type_view(dynamic raw);
@@ -1759,6 +1789,16 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   OpenBillsNoticeView sse_decode_box_autoadd_open_bills_notice_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PayoutFields sse_decode_box_autoadd_payout_fields(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PayoutStateView sse_decode_box_autoadd_payout_state_view(
     SseDeserializer deserializer,
   );
 
@@ -2548,6 +2588,16 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  List<PayoutChangeView> sse_decode_list_payout_change_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<PayoutEditView> sse_decode_list_payout_edit_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<PayoutItemView> sse_decode_list_payout_item_view(
     SseDeserializer deserializer,
   );
@@ -3015,6 +3065,11 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  PayoutStateView? sse_decode_opt_box_autoadd_payout_state_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   ProfileLineView? sse_decode_opt_box_autoadd_profile_line_view(
     SseDeserializer deserializer,
   );
@@ -3095,7 +3150,22 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  PayoutChangeView sse_decode_payout_change_view(SseDeserializer deserializer);
+
+  @protected
+  PayoutEditView sse_decode_payout_edit_view(SseDeserializer deserializer);
+
+  @protected
+  PayoutFields sse_decode_payout_fields(SseDeserializer deserializer);
+
+  @protected
+  PayoutFixOutcome sse_decode_payout_fix_outcome(SseDeserializer deserializer);
+
+  @protected
   PayoutItemView sse_decode_payout_item_view(SseDeserializer deserializer);
+
+  @protected
+  PayoutStateView sse_decode_payout_state_view(SseDeserializer deserializer);
 
   @protected
   PayoutTypeView sse_decode_payout_type_view(SseDeserializer deserializer);
@@ -3747,6 +3817,18 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   @protected
   void sse_encode_box_autoadd_open_bills_notice_view(
     OpenBillsNoticeView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_payout_fields(
+    PayoutFields self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_payout_state_view(
+    PayoutStateView self,
     SseSerializer serializer,
   );
 
@@ -4750,6 +4832,18 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  void sse_encode_list_payout_change_view(
+    List<PayoutChangeView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_payout_edit_view(
+    List<PayoutEditView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_payout_item_view(
     List<PayoutItemView> self,
     SseSerializer serializer,
@@ -5341,6 +5435,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_payout_state_view(
+    PayoutStateView? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_profile_line_view(
     ProfileLineView? self,
     SseSerializer serializer,
@@ -5449,8 +5549,35 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  void sse_encode_payout_change_view(
+    PayoutChangeView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_payout_edit_view(
+    PayoutEditView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_payout_fields(PayoutFields self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_payout_fix_outcome(
+    PayoutFixOutcome self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_payout_item_view(
     PayoutItemView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_payout_state_view(
+    PayoutStateView self,
     SseSerializer serializer,
   );
 

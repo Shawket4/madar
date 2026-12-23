@@ -86,9 +86,18 @@ void registerInvSettingsMocks(MockServer server, MockDb db) {
     });
   });
 
+  // The company's stock rules are the owner's (`stock.rules.edit`).
   server.on('PUT', '/inventory/orgs/{org_id}/settings', (req) {
-    req.requireCap('inventory.adjust');
     final orgId = org(req);
+    if (!req.persona.isOwner) {
+      req.fail(
+        MockResponse.error(
+          403,
+          "Only the owner changes the company's stock rules.",
+          code: 'OWNER_ONLY',
+        ),
+      );
+    }
     final b = req.json;
     final pct = b['stocktake_variance_threshold_pct'];
     if (pct is! num || pct < 0 || pct > 100) {

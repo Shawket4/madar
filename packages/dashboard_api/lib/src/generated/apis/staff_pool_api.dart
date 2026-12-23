@@ -153,6 +153,29 @@ class StaffPoolApi {
     );
   }
 
+  /// The branches with settings of their own, and those settings: "branches that
+  /// differ" under the business rule. A branch not listed follows the business.
+  ///
+  /// `GET /staff-pool/settings/branches` (list_staff_pool_branch_settings)
+  Future<List<StaffPoolSettings>> listStaffPoolBranchSettings() async {
+    final response = await _transport.send(
+      ApiRequest(method: 'GET', path: '/staff-pool/settings/branches'),
+    );
+    return decodeResponse(
+      response,
+      'list_staff_pool_branch_settings',
+      (json) => decList<StaffPoolSettings>(
+        json,
+        'list_staff_pool_branch_settings',
+        (e) => decObject(
+          e,
+          'list_staff_pool_branch_settings[]',
+          StaffPoolSettings.fromJson,
+        ),
+      ),
+    );
+  }
+
   /// `GET /staff-pool/today` (get_staff_pool_today)
   Future<StaffPoolToday> getStaffPoolToday({
     required String branchId,

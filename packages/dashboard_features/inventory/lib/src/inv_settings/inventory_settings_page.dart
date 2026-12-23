@@ -3,8 +3,10 @@
 /// variance tolerance and its ingredient categories (add, rename, packaging,
 /// delete with a reassign target).
 ///
-/// Only the packaging switch is gated in page (`inventory.adjust`); Save,
-/// rename, delete and add are the server's to refuse (INV-SET-023).
+/// The tolerance and the transfer rules are the company's stock rules: the
+/// owner's (`stock.rules.edit`), read only for everyone else. The packaging
+/// switch is gated in page (`inventory.adjust`); rename, delete and add are
+/// the server's to refuse (INV-SET-023).
 library;
 
 import 'package:dashboard_api/dashboard_api.dart'
@@ -219,6 +221,10 @@ class _InventorySettingsPageState extends ConsumerState<InventorySettingsPage> {
     final canAdjust = ref.watch(
       authzProvider.select((a) => a.can(Cap.inventoryAdjust)),
     );
+    // An older server lets anyone who opens this page save.
+    final canRules = ref.watch(
+      authzProvider.select((a) => a.may(Act.stockRulesEdit, olderServer: true)),
+    );
     final server = settings.value?.stocktakeVarianceThresholdPct;
     final pct = _pct ?? (server == null ? '' : jsNumberString(server));
 
@@ -248,7 +254,9 @@ class _InventorySettingsPageState extends ConsumerState<InventorySettingsPage> {
                       key: const ValueKey('inv-settings-pct'),
                       value: pct,
                       semanticLabel: t('inventory.settings.percent'),
-                      enabled: !(settings.awaitingFirst || settings.hasError),
+                      enabled:
+                          canRules &&
+                          !(settings.awaitingFirst || settings.hasError),
                       invalid: invalid,
                       keyboardType: const TextInputType.numberWithOptions(
                         decimal: true,
@@ -269,21 +277,28 @@ class _InventorySettingsPageState extends ConsumerState<InventorySettingsPage> {
                   ),
                 ),
               ),
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: DashButton(
-                  key: const ValueKey('inv-settings-save'),
-                  label: t('common.save'),
-                  loading: _busy,
-                  onPressed: settings.awaitingFirst || pct.isEmpty
-                      ? null
-                      : () => _save(orgId, pct),
-                ),
-              ),
+              if (canRules)
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: DashButton(
+                    key: const ValueKey('inv-settings-save'),
+                    label: t('common.save'),
+                    loading: _busy,
+                    onPressed: settings.awaitingFirst || pct.isEmpty
+                        ? null
+                        : () => _save(orgId, pct),
+                  ),
+                )
+              else
+                const StockRulesOwnerNote(),
             ],
           ),
           if (settings.value case final loaded?)
-            TransfersSettingsCard(orgId: orgId, server: loaded),
+            TransfersSettingsCard(
+              orgId: orgId,
+              server: loaded,
+              canEdit: canRules,
+            ),
           _card(
             key: const ValueKey('inv-settings-categories'),
             header: DashSectionHeader(

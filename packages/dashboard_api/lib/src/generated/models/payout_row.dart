@@ -11,17 +11,25 @@ class PayoutRow {
     required this.branchId,
     required this.branchName,
     required this.businessDate,
+    this.canFixAmount,
+    this.canFixLabels,
+    this.cancelReason,
+    this.cancelled,
     required this.corrected,
     required this.createdAt,
+    this.edited,
     required this.expenseAdvance,
+    this.fixesId,
     required this.id,
     required this.note,
     this.payoutItemId,
     this.payoutItemName,
     this.payoutType,
+    this.replaced,
     required this.tellerId,
     required this.tellerName,
     required this.tillId,
+    this.tillOpen,
     this.explicitNulls = const {},
   });
 
@@ -31,12 +39,18 @@ class PayoutRow {
     branchId: decString(json['branch_id'], 'PayoutRow.branch_id'),
     branchName: decString(json['branch_name'], 'PayoutRow.branch_name'),
     businessDate: decString(json['business_date'], 'PayoutRow.business_date'),
+    canFixAmount: decBoolN(json['can_fix_amount'], 'PayoutRow.can_fix_amount'),
+    canFixLabels: decBoolN(json['can_fix_labels'], 'PayoutRow.can_fix_labels'),
+    cancelReason: decStringN(json['cancel_reason'], 'PayoutRow.cancel_reason'),
+    cancelled: decBoolN(json['cancelled'], 'PayoutRow.cancelled'),
     corrected: decBool(json['corrected'], 'PayoutRow.corrected'),
     createdAt: decDateTime(json['created_at'], 'PayoutRow.created_at'),
+    edited: decBoolN(json['edited'], 'PayoutRow.edited'),
     expenseAdvance: decBool(
       json['expense_advance'],
       'PayoutRow.expense_advance',
     ),
+    fixesId: decStringN(json['fixes_id'], 'PayoutRow.fixes_id'),
     id: decString(json['id'], 'PayoutRow.id'),
     note: decString(json['note'], 'PayoutRow.note'),
     payoutItemId: decStringN(
@@ -48,9 +62,11 @@ class PayoutRow {
       'PayoutRow.payout_item_name',
     ),
     payoutType: decStringN(json['payout_type'], 'PayoutRow.payout_type'),
+    replaced: decBoolN(json['replaced'], 'PayoutRow.replaced'),
     tellerId: decString(json['teller_id'], 'PayoutRow.teller_id'),
     tellerName: decString(json['teller_name'], 'PayoutRow.teller_name'),
     tillId: decString(json['till_id'], 'PayoutRow.till_id'),
+    tillOpen: decBoolN(json['till_open'], 'PayoutRow.till_open'),
   );
 
   /// Positive: the cash that left.
@@ -65,13 +81,30 @@ class PayoutRow {
   /// The till's business date (the day it opened, branch zone).
   final String businessDate;
 
+  /// May THIS caller fix the amount or cancel it, now?
+  final bool? canFixAmount;
+
+  /// May THIS caller change its type and note?
+  final bool? canFixLabels;
+
+  final String? cancelReason;
+
+  /// Cancelled: it never happened, and why.
+  final bool? cancelled;
+
   /// A correction reversed it: it is out of every total.
   final bool corrected;
 
   final DateTime createdAt;
 
+  /// It has a history (`GET /tills/{id}/cash-movements/{id}/history`).
+  final bool? edited;
+
   /// Handed to an employee as a Dawam expense advance.
   final bool expenseAdvance;
+
+  /// The first pay-out of the chain this one replaces.
+  final String? fixesId;
 
   final String id;
 
@@ -84,12 +117,17 @@ class PayoutRow {
   /// `null` = Unspecified.
   final String? payoutType;
 
+  /// Its amount was fixed: a newer row stands for it. Additive, as all below.
+  final bool? replaced;
+
   /// Who recorded it.
   final String tellerId;
 
   final String tellerName;
 
   final String tillId;
+
+  final bool? tillOpen;
 
   /// Wire names of optional fields to send as an explicit `null` when unset
   /// (a PATCH that clears a value). Unset optional fields are omitted.
@@ -101,9 +139,20 @@ class PayoutRow {
     'branch_id': branchId,
     'branch_name': branchName,
     'business_date': businessDate,
+    if (canFixAmount != null || explicitNulls.contains('can_fix_amount'))
+      'can_fix_amount': canFixAmount,
+    if (canFixLabels != null || explicitNulls.contains('can_fix_labels'))
+      'can_fix_labels': canFixLabels,
+    if (cancelReason != null || explicitNulls.contains('cancel_reason'))
+      'cancel_reason': cancelReason,
+    if (cancelled != null || explicitNulls.contains('cancelled'))
+      'cancelled': cancelled,
     'corrected': corrected,
     'created_at': encDateTime(createdAt),
+    if (edited != null || explicitNulls.contains('edited')) 'edited': edited,
     'expense_advance': expenseAdvance,
+    if (fixesId != null || explicitNulls.contains('fixes_id'))
+      'fixes_id': fixesId,
     'id': id,
     'note': note,
     if (payoutItemId != null || explicitNulls.contains('payout_item_id'))
@@ -112,9 +161,13 @@ class PayoutRow {
       'payout_item_name': payoutItemName,
     if (payoutType != null || explicitNulls.contains('payout_type'))
       'payout_type': payoutType,
+    if (replaced != null || explicitNulls.contains('replaced'))
+      'replaced': replaced,
     'teller_id': tellerId,
     'teller_name': tellerName,
     'till_id': tillId,
+    if (tillOpen != null || explicitNulls.contains('till_open'))
+      'till_open': tillOpen,
   };
 
   @override

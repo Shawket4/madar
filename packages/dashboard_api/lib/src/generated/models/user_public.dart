@@ -7,12 +7,15 @@ class UserPublic {
   const UserPublic({
     this.branchId,
     this.email,
+    this.hasPassword,
+    this.hasPin,
     required this.id,
     required this.isActive,
     required this.name,
     this.orgId,
     this.phone,
     required this.role,
+    this.roles,
     this.tillCloseReport,
     this.explicitNulls = const {},
   });
@@ -20,12 +23,19 @@ class UserPublic {
   factory UserPublic.fromJson(Map<String, Object?> json) => UserPublic(
     branchId: decStringN(json['branch_id'], 'UserPublic.branch_id'),
     email: decStringN(json['email'], 'UserPublic.email'),
+    hasPassword: decBoolN(json['has_password'], 'UserPublic.has_password'),
+    hasPin: decBoolN(json['has_pin'], 'UserPublic.has_pin'),
     id: decString(json['id'], 'UserPublic.id'),
     isActive: decBool(json['is_active'], 'UserPublic.is_active'),
     name: decString(json['name'], 'UserPublic.name'),
     orgId: decStringN(json['org_id'], 'UserPublic.org_id'),
     phone: decStringN(json['phone'], 'UserPublic.phone'),
     role: decEnum(json['role'], 'UserPublic.role', UserRole.fromJson),
+    roles: decListN<UserRoleHeld>(
+      json['roles'],
+      'UserPublic.roles',
+      (e) => decObject(e, 'UserPublic.roles[]', UserRoleHeld.fromJson),
+    ),
     tillCloseReport: decEnumN(
       json['till_close_report'],
       'UserPublic.till_close_report',
@@ -36,6 +46,12 @@ class UserPublic {
   final String? branchId;
 
   final String? email;
+
+  /// Is a password set?
+  final bool? hasPassword;
+
+  /// Can they sign in at a till with a PIN: is one set?
+  final bool? hasPin;
 
   final String id;
 
@@ -49,6 +65,11 @@ class UserPublic {
 
   final UserRole role;
 
+  /// The roles they hold now, the shop's own names. Filled as
+  /// `till_close_report` is, and absent everywhere else. Additive, as the
+  /// two below.
+  final List<UserRoleHeld>? roles;
+
   final TillCloseReport? tillCloseReport;
 
   /// Wire names of optional fields to send as an explicit `null` when unset
@@ -59,12 +80,17 @@ class UserPublic {
     if (branchId != null || explicitNulls.contains('branch_id'))
       'branch_id': branchId,
     if (email != null || explicitNulls.contains('email')) 'email': email,
+    if (hasPassword != null || explicitNulls.contains('has_password'))
+      'has_password': hasPassword,
+    if (hasPin != null || explicitNulls.contains('has_pin')) 'has_pin': hasPin,
     'id': id,
     'is_active': isActive,
     'name': name,
     if (orgId != null || explicitNulls.contains('org_id')) 'org_id': orgId,
     if (phone != null || explicitNulls.contains('phone')) 'phone': phone,
     'role': role.toJson(),
+    if (roles != null || explicitNulls.contains('roles'))
+      'roles': roles?.map((e) => e.toJson()).toList(),
     if (tillCloseReport != null || explicitNulls.contains('till_close_report'))
       'till_close_report': tillCloseReport?.toJson(),
   };

@@ -207,6 +207,7 @@ pub(crate) fn cash_movements(store: &Store, till_id: &str) -> CoreResult<Vec<Cas
                     created_at: s(&v, "created_at").unwrap_or("").to_string(),
                     payout_type,
                     payout_item_name,
+                    payout: None,
                 }
             })
             .collect();
@@ -349,6 +350,8 @@ pub(crate) fn till_report_rows(
                 let (payout_type, payout_item_name) =
                     f.payout_labels.get(&m.id).cloned().unwrap_or_default();
                 TillReportCashLine {
+                    id: m.id.clone(),
+                    payout: None,
                     amount_minor: m.amount,
                     note: m.note.clone(),
                     moved_by_name: m.moved_by_name.clone(),

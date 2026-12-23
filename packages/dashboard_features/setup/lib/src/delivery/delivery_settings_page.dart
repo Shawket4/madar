@@ -17,7 +17,6 @@ import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'channel_prices_card.dart';
 import 'delivery_data.dart';
 
 class DeliverySettingsPage extends ConsumerWidget {
@@ -31,19 +30,10 @@ class DeliverySettingsPage extends ConsumerWidget {
       title: t('delivery.settingsTitle'),
       subtitle: t('delivery.settingsSubtitle'),
       width: DashPageWidth.reading,
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: Space.lg,
-        children: [
-          // D7: the org-wide "charge channel prices online" switch.
-          const ChannelPricesSection(),
-          if (branchId == null)
-            DashEmptyState(icon: 'store', title: t('delivery.pickBranch'))
+      body: branchId == null
+          ? DashEmptyState(icon: 'store', title: t('delivery.pickBranch'))
           // A new branch is a new form (the web's `key={branchId}`).
-          else
-            DeliverySettingsForm(key: ValueKey(branchId), branchId: branchId),
-        ],
-      ),
+          : DeliverySettingsForm(key: ValueKey(branchId), branchId: branchId),
     );
   }
 }

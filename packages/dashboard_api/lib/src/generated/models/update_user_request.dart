@@ -9,6 +9,7 @@ class UpdateUserRequest {
     this.endTillSessions,
     this.isActive,
     this.name,
+    this.nullClears,
     this.password,
     this.phone,
     this.pin,
@@ -17,30 +18,30 @@ class UpdateUserRequest {
     this.explicitNulls = const {},
   });
 
-  factory UpdateUserRequest.fromJson(Map<String, Object?> json) =>
-      UpdateUserRequest(
-        email: decStringN(json['email'], 'UpdateUserRequest.email'),
-        endTillSessions: decBoolN(
-          json['end_till_sessions'],
-          'UpdateUserRequest.end_till_sessions',
-        ),
-        isActive: decBoolN(json['is_active'], 'UpdateUserRequest.is_active'),
-        name: decStringN(json['name'], 'UpdateUserRequest.name'),
-        password: decStringN(json['password'], 'UpdateUserRequest.password'),
-        phone: decStringN(json['phone'], 'UpdateUserRequest.phone'),
-        pin: decStringN(json['pin'], 'UpdateUserRequest.pin'),
-        role: decEnumN(
-          json['role'],
-          'UpdateUserRequest.role',
-          UserRole.fromJson,
-        ),
-        tillCloseReport: decEnumN(
-          json['till_close_report'],
-          'UpdateUserRequest.till_close_report',
-          TillCloseReport.fromJson,
-        ),
-      );
+  factory UpdateUserRequest.fromJson(
+    Map<String, Object?> json,
+  ) => UpdateUserRequest(
+    email: decStringN(json['email'], 'UpdateUserRequest.email'),
+    endTillSessions: decBoolN(
+      json['end_till_sessions'],
+      'UpdateUserRequest.end_till_sessions',
+    ),
+    isActive: decBoolN(json['is_active'], 'UpdateUserRequest.is_active'),
+    name: decStringN(json['name'], 'UpdateUserRequest.name'),
+    nullClears: decBoolN(json['null_clears'], 'UpdateUserRequest.null_clears'),
+    password: decStringN(json['password'], 'UpdateUserRequest.password'),
+    phone: decStringN(json['phone'], 'UpdateUserRequest.phone'),
+    pin: decStringN(json['pin'], 'UpdateUserRequest.pin'),
+    role: decEnumN(json['role'], 'UpdateUserRequest.role', UserRole.fromJson),
+    tillCloseReport: decEnumN(
+      json['till_close_report'],
+      'UpdateUserRequest.till_close_report',
+      TillCloseReport.fromJson,
+    ),
+  );
 
+  /// Emptied only for someone who signs in with a PIN: admins, managers and
+  /// production staff need one.
   final String? email;
 
   /// With `password`: also end the person's till sessions (PIN sign-ins and
@@ -51,6 +52,10 @@ class UpdateUserRequest {
   final bool? isActive;
 
   final String? name;
+
+  /// `true`: an explicit `null` for `email` or `phone` empties it. Without it
+  /// a `null` changes nothing, as older dashboards mean by it.
+  final bool? nullClears;
 
   /// Plain-text new password, at least 8 characters (`PASSWORD_TOO_SHORT`).
   /// Server-side bcrypt-hashed. A new password ends the person's dashboard
@@ -79,6 +84,8 @@ class UpdateUserRequest {
     if (isActive != null || explicitNulls.contains('is_active'))
       'is_active': isActive,
     if (name != null || explicitNulls.contains('name')) 'name': name,
+    if (nullClears != null || explicitNulls.contains('null_clears'))
+      'null_clears': nullClears,
     if (password != null || explicitNulls.contains('password'))
       'password': password,
     if (phone != null || explicitNulls.contains('phone')) 'phone': phone,

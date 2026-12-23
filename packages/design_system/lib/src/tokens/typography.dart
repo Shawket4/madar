@@ -150,3 +150,9 @@ abstract final class MadarType {
   /// The live clock on the home screen.
   static final TextStyle numDisplay = _mono(46, FontWeight.w700);
 }
+
+/// A figure or a name that no longer stands: kept, with a line through it.
+extension MadarStruck on TextStyle {
+  /// The same style, struck through.
+  TextStyle get struck => copyWith(decoration: TextDecoration.lineThrough);
+}

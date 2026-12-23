@@ -8,6 +8,7 @@ class UpdateStationRequest {
     this.isActive,
     this.isDefault,
     this.name,
+    this.nullClears,
     this.printerBrand,
     this.printerIp,
     this.printerPort,
@@ -21,6 +22,10 @@ class UpdateStationRequest {
     isActive: decBoolN(json['is_active'], 'UpdateStationRequest.is_active'),
     isDefault: decBoolN(json['is_default'], 'UpdateStationRequest.is_default'),
     name: decStringN(json['name'], 'UpdateStationRequest.name'),
+    nullClears: decBoolN(
+      json['null_clears'],
+      'UpdateStationRequest.null_clears',
+    ),
     printerBrand: decEnumN(
       json['printer_brand'],
       'UpdateStationRequest.printer_brand',
@@ -43,6 +48,9 @@ class UpdateStationRequest {
 
   final String? name;
 
+  /// The caller means its `null`s: they empty the printer fields.
+  final bool? nullClears;
+
   final PrinterBrand? printerBrand;
 
   final String? printerIp;
@@ -61,6 +69,8 @@ class UpdateStationRequest {
     if (isDefault != null || explicitNulls.contains('is_default'))
       'is_default': isDefault,
     if (name != null || explicitNulls.contains('name')) 'name': name,
+    if (nullClears != null || explicitNulls.contains('null_clears'))
+      'null_clears': nullClears,
     if (printerBrand != null || explicitNulls.contains('printer_brand'))
       'printer_brand': printerBrand?.toJson(),
     if (printerIp != null || explicitNulls.contains('printer_ip'))

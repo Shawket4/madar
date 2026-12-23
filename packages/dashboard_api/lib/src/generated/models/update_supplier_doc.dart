@@ -15,6 +15,7 @@ class UpdateSupplierDoc {
     this.note,
     this.paymentTermId,
     this.returnId,
+    this.singlePayment,
     this.supplierId,
     this.supplierNumber,
     this.total,
@@ -43,6 +44,10 @@ class UpdateSupplierDoc {
           'UpdateSupplierDoc.payment_term_id',
         ),
         returnId: decStringN(json['return_id'], 'UpdateSupplierDoc.return_id'),
+        singlePayment: decBoolN(
+          json['single_payment'],
+          'UpdateSupplierDoc.single_payment',
+        ),
         supplierId: decStringN(
           json['supplier_id'],
           'UpdateSupplierDoc.supplier_id',
@@ -72,6 +77,11 @@ class UpdateSupplierDoc {
 
   final String? returnId;
 
+  /// `true`: one payment, dropping the term. `false`: back to the order's or
+  /// the supplier's terms. A `payment_term_id` alone switches it off. Left
+  /// out: unchanged.
+  final bool? singlePayment;
+
   final String? supplierId;
 
   final String? supplierNumber;
@@ -100,6 +110,8 @@ class UpdateSupplierDoc {
       'payment_term_id': paymentTermId,
     if (returnId != null || explicitNulls.contains('return_id'))
       'return_id': returnId,
+    if (singlePayment != null || explicitNulls.contains('single_payment'))
+      'single_payment': singlePayment,
     if (supplierId != null || explicitNulls.contains('supplier_id'))
       'supplier_id': supplierId,
     if (supplierNumber != null || explicitNulls.contains('supplier_number'))

@@ -6,6 +6,7 @@ part of '../models.dart';
 @immutable
 class MyAuthz {
   const MyAuthz({
+    this.acts,
     required this.askManager,
     this.branchId,
     required this.capabilities,
@@ -21,6 +22,11 @@ class MyAuthz {
   });
 
   factory MyAuthz.fromJson(Map<String, Object?> json) => MyAuthz(
+    acts: decListN<String>(
+      json['acts'],
+      'MyAuthz.acts',
+      (e) => decString(e, 'MyAuthz.acts[]'),
+    ),
     askManager: decList<String>(
       json['ask_manager'],
       'MyAuthz.ask_manager',
@@ -53,6 +59,11 @@ class MyAuthz {
     specVersion: decInt(json['spec_version'], 'MyAuthz.spec_version'),
     userId: decString(json['user_id'], 'MyAuthz.user_id'),
   );
+
+  /// The special acts this person may do (`madar-policy`: the owner's own,
+  /// or Madar's), by key. Never something a role gives. `/authz/me` only;
+  /// absent elsewhere, and a till never reads it.
+  final List<String>? acts;
 
   /// Capabilities not held that show "ask a manager" instead of nothing.
   final List<String> askManager;
@@ -88,6 +99,7 @@ class MyAuthz {
   final Set<String> explicitNulls;
 
   Map<String, Object?> toJson() => <String, Object?>{
+    if (acts != null || explicitNulls.contains('acts')) 'acts': acts,
     'ask_manager': askManager,
     if (branchId != null || explicitNulls.contains('branch_id'))
       'branch_id': branchId,

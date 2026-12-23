@@ -15,6 +15,7 @@ class LoyaltySettings {
     this.birthdayMessageAr,
     this.birthdayRewardAmount,
     this.branchId,
+    this.branchesWithOwn,
     required this.defaultRewardCost,
     required this.earnIncludeTax,
     required this.earnOnDiscounted,
@@ -74,6 +75,15 @@ class LoyaltySettings {
           'LoyaltySettings.birthday_reward_amount',
         ),
         branchId: decStringN(json['branch_id'], 'LoyaltySettings.branch_id'),
+        branchesWithOwn: decListN<BranchOwnLoyalty>(
+          json['branches_with_own'],
+          'LoyaltySettings.branches_with_own',
+          (e) => decObject(
+            e,
+            'LoyaltySettings.branches_with_own[]',
+            BranchOwnLoyalty.fromJson,
+          ),
+        ),
         defaultRewardCost: decInt(
           json['default_reward_cost'],
           'LoyaltySettings.default_reward_cost',
@@ -203,6 +213,10 @@ class LoyaltySettings {
 
   /// `null` = the org-wide default. A branch id = that branch's override.
   final String? branchId;
+
+  /// Read only, on the business's own settings: the branches a change here
+  /// does not reach, and which part each keeps of its own. Additive.
+  final List<BranchOwnLoyalty>? branchesWithOwn;
 
   /// The cost offered by default when an admin adds a reward, in whatever this
   /// scope collects. Each reward may override it, so one catalogue holds
@@ -361,6 +375,8 @@ class LoyaltySettings {
       'birthday_reward_amount': birthdayRewardAmount,
     if (branchId != null || explicitNulls.contains('branch_id'))
       'branch_id': branchId,
+    if (branchesWithOwn != null || explicitNulls.contains('branches_with_own'))
+      'branches_with_own': branchesWithOwn?.map((e) => e.toJson()).toList(),
     'default_reward_cost': defaultRewardCost,
     'earn_include_tax': earnIncludeTax,
     'earn_on_discounted': earnOnDiscounted,

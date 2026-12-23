@@ -94,6 +94,10 @@ class CashMovementView {
   /// A stock purchase's inventory item, by name.
   final String? payoutItemName;
 
+  /// How a pay-out stands and whether it may be fixed here; none for any
+  /// other movement.
+  final PayoutStateView? payout;
+
   const CashMovementView({
     required this.id,
     required this.kind,
@@ -103,6 +107,7 @@ class CashMovementView {
     required this.createdAt,
     this.payoutType,
     this.payoutItemName,
+    this.payout,
   });
 
   @override
@@ -114,7 +119,8 @@ class CashMovementView {
       movedByName.hashCode ^
       createdAt.hashCode ^
       payoutType.hashCode ^
-      payoutItemName.hashCode;
+      payoutItemName.hashCode ^
+      payout.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -128,7 +134,8 @@ class CashMovementView {
           movedByName == other.movedByName &&
           createdAt == other.createdAt &&
           payoutType == other.payoutType &&
-          payoutItemName == other.payoutItemName;
+          payoutItemName == other.payoutItemName &&
+          payout == other.payout;
 }
 
 /// What a till close warns about before it counts anything.
@@ -410,6 +417,125 @@ class OpenTillOutcome {
           alreadyOpen == other.alreadyOpen;
 }
 
+/// One thing a fix changed, worded and formatted.
+class PayoutChangeView {
+  final String label;
+  final String from;
+  final String to;
+
+  const PayoutChangeView({
+    required this.label,
+    required this.from,
+    required this.to,
+  });
+
+  @override
+  int get hashCode => label.hashCode ^ from.hashCode ^ to.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PayoutChangeView &&
+          runtimeType == other.runtimeType &&
+          label == other.label &&
+          from == other.from &&
+          to == other.to;
+}
+
+/// One line of a pay-out's history.
+class PayoutEditView {
+  final String id;
+  final String editedByName;
+  final String editedAt;
+
+  /// `Cancelled: <reason>`, when it was cancelled.
+  final String? cancelled;
+  final List<PayoutChangeView> changes;
+
+  const PayoutEditView({
+    required this.id,
+    required this.editedByName,
+    required this.editedAt,
+    this.cancelled,
+    required this.changes,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      editedByName.hashCode ^
+      editedAt.hashCode ^
+      cancelled.hashCode ^
+      changes.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PayoutEditView &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          editedByName == other.editedByName &&
+          editedAt == other.editedAt &&
+          cancelled == other.cancelled &&
+          changes == other.changes;
+}
+
+/// What a person can change on a pay-out. The amount is positive.
+class PayoutFields {
+  final PlatformInt64 amountMinor;
+  final String? payoutType;
+  final String? payoutItemId;
+  final String? payoutItemName;
+  final String note;
+
+  const PayoutFields({
+    required this.amountMinor,
+    this.payoutType,
+    this.payoutItemId,
+    this.payoutItemName,
+    required this.note,
+  });
+
+  @override
+  int get hashCode =>
+      amountMinor.hashCode ^
+      payoutType.hashCode ^
+      payoutItemId.hashCode ^
+      payoutItemName.hashCode ^
+      note.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PayoutFields &&
+          runtimeType == other.runtimeType &&
+          amountMinor == other.amountMinor &&
+          payoutType == other.payoutType &&
+          payoutItemId == other.payoutItemId &&
+          payoutItemName == other.payoutItemName &&
+          note == other.note;
+}
+
+/// How a fix or cancel ended. Not `done`: what was on screen is old; the
+/// message says why and the list has been asked for again.
+class PayoutFixOutcome {
+  final bool done;
+  final String message;
+
+  const PayoutFixOutcome({required this.done, required this.message});
+
+  @override
+  int get hashCode => done.hashCode ^ message.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PayoutFixOutcome &&
+          runtimeType == other.runtimeType &&
+          done == other.done &&
+          message == other.message;
+}
+
 /// An inventory item a stock purchase may name (a label: no stock moves).
 class PayoutItemView {
   final String id;
@@ -433,6 +559,74 @@ class PayoutItemView {
           id == other.id &&
           name == other.name &&
           unit == other.unit;
+}
+
+/// A listed pay-out as it stands, and whether this person may fix it now.
+class PayoutStateView {
+  final String tillId;
+
+  /// The server's id; empty while it waits to be sent.
+  final String movementId;
+  final PayoutFields fields;
+
+  /// Fixed or cancelled: listed, struck through.
+  final bool struck;
+
+  /// Why it is struck through, worded.
+  final String? status;
+
+  /// It has a history to show.
+  final bool edited;
+
+  /// `ready` | `offline` | `unsent` | `none`.
+  final String offer;
+  final bool canFixAmount;
+  final bool canFixLabels;
+
+  /// Why the amount can't change while the rest can, worded.
+  final String? amountLock;
+
+  const PayoutStateView({
+    required this.tillId,
+    required this.movementId,
+    required this.fields,
+    required this.struck,
+    this.status,
+    required this.edited,
+    required this.offer,
+    required this.canFixAmount,
+    required this.canFixLabels,
+    this.amountLock,
+  });
+
+  @override
+  int get hashCode =>
+      tillId.hashCode ^
+      movementId.hashCode ^
+      fields.hashCode ^
+      struck.hashCode ^
+      status.hashCode ^
+      edited.hashCode ^
+      offer.hashCode ^
+      canFixAmount.hashCode ^
+      canFixLabels.hashCode ^
+      amountLock.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PayoutStateView &&
+          runtimeType == other.runtimeType &&
+          tillId == other.tillId &&
+          movementId == other.movementId &&
+          fields == other.fields &&
+          struck == other.struck &&
+          status == other.status &&
+          edited == other.edited &&
+          offer == other.offer &&
+          canFixAmount == other.canFixAmount &&
+          canFixLabels == other.canFixLabels &&
+          amountLock == other.amountLock;
 }
 
 /// A pay-out type the cash sheet offers, worded.
@@ -685,6 +879,7 @@ class TillPunchView {
 }
 
 class TillReportCashLine {
+  final String id;
   final PlatformInt64 amountMinor;
   final String note;
   final String movedByName;
@@ -692,35 +887,44 @@ class TillReportCashLine {
   final String? payoutType;
   final String? payoutItemName;
 
+  /// How a pay-out stands and whether it may be fixed here.
+  final PayoutStateView? payout;
+
   const TillReportCashLine({
+    required this.id,
     required this.amountMinor,
     required this.note,
     required this.movedByName,
     required this.createdAt,
     this.payoutType,
     this.payoutItemName,
+    this.payout,
   });
 
   @override
   int get hashCode =>
+      id.hashCode ^
       amountMinor.hashCode ^
       note.hashCode ^
       movedByName.hashCode ^
       createdAt.hashCode ^
       payoutType.hashCode ^
-      payoutItemName.hashCode;
+      payoutItemName.hashCode ^
+      payout.hashCode;
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is TillReportCashLine &&
           runtimeType == other.runtimeType &&
+          id == other.id &&
           amountMinor == other.amountMinor &&
           note == other.note &&
           movedByName == other.movedByName &&
           createdAt == other.createdAt &&
           payoutType == other.payoutType &&
-          payoutItemName == other.payoutItemName;
+          payoutItemName == other.payoutItemName &&
+          payout == other.payout;
 }
 
 class TillReportPaymentLine {

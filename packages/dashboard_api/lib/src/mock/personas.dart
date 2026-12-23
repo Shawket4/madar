@@ -7,6 +7,16 @@ library;
 import '../generated/mock_capabilities.dart';
 import 'seed_ids.dart';
 
+/// The special acts only an owner has (`madar-policy`; `/authz/me` `acts`).
+/// dashboard_core's `acts_test.dart` checks them against the generated ones.
+const List<String> ownerActs = [
+  'stock.rules.edit',
+  'hr.holidays.decide',
+  'hr.expense_advances.correct',
+  'devices.key_check.reset',
+  'plan.active_till.choose',
+];
+
 /// Read-only access to a few pages: the `limited` persona's capabilities.
 const List<String> limitedCapabilities = [
   'branches.read',

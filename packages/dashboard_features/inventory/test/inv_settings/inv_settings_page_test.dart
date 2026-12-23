@@ -400,11 +400,16 @@ void main() {
     );
   });
 
-  testWidgets('INV-SET-023 a manager (inventory.adjust, no items.create / '
-      'items.delete) sees every control enabled', (tester) async {
+  testWidgets('INV-SET-023 a manager reads the stock rules (the owner\'s) and '
+      'works the categories', (tester) async {
     final h = await pumpSettings(tester, persona: Persona.manager);
-    expect(_pctEnabled(tester), isTrue);
-    expect(_enabled(tester, _save), isTrue);
+    expect(_pctEnabled(tester), isFalse);
+    expect(_save, findsNothing);
+    expect(byKey('inv-settings-transfers-save'), findsNothing);
+    expect(
+      find.text("Only the owner changes the company's stock rules."),
+      findsNWidgets(2),
+    );
     expect(
       tester.widget<DashSwitch>(inRow('milk', find.byType(DashSwitch))).enabled,
       isTrue,
