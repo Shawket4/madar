@@ -170,23 +170,18 @@ class SalesOverTimeTab extends ConsumerWidget {
     }
 
     final discounts = t('reports.sales.discounts');
-    String title(
-      (String, String) hour,
-      (String, String) day,
-      (String, String) time,
-    ) {
-      final (key, words) = switch (gran) {
+    String title(String hour, String day, String time) => t(
+      'reports.sales.${switch (gran) {
         'peak_hours' => hour,
         'peak_days' => day,
         _ => time,
-      };
-      return t('reports.sales.$key', defaultValue: words);
-    }
+      }}',
+    );
 
     final salesTitle = title(
-      ('byHour', 'Sales by hour'),
-      ('byWeekday', 'Sales by day of the week'),
-      ('overTime', 'Sales over time'),
+      'byHour',
+      'byWeekday',
+      'overTime',
     );
 
     Widget card(String titleText, WidgetBuilder chart, Key key) =>
@@ -222,9 +217,9 @@ class SalesOverTimeTab extends ConsumerWidget {
     );
     final ordersCard = card(
       title(
-        ('ordersByHour', 'Orders by hour'),
-        ('ordersByWeekday', 'Orders by day of the week'),
-        ('ordersOverTime', 'Orders over time'),
+        'ordersByHour',
+        'ordersByWeekday',
+        'ordersOverTime',
       ),
       (context) => FinChart(
         key: const ValueKey('fin-orders-chart'),
@@ -247,9 +242,9 @@ class SalesOverTimeTab extends ConsumerWidget {
     );
     final discountsCard = card(
       title(
-        ('discountsByHour', 'Discounts by hour'),
-        ('discountsByWeekday', 'Discounts by day of the week'),
-        ('discountsOverTime', 'Discounts over time'),
+        'discountsByHour',
+        'discountsByWeekday',
+        'discountsOverTime',
       ),
       (context) => FinChart(
         key: const ValueKey('fin-discounts-chart'),
