@@ -1,33 +1,24 @@
-/// The team area's pages (`/staff/setup`, `/staff/employees`,
-/// `/staff/attendance`, `/staff/shifts`, `/staff/team`, `/staff/approvals`,
-/// `/staff/schedule`, `/staff/requests`, `/staff/payroll`, `/staff/reports`,
-/// `/staff/rules`), every one in module `dawam`.
+/// The team area's pages: `/staff/attendance`, `/staff/requests`,
+/// `/staff/schedule`, `/staff/payroll`, `/staff/setup` (until it is finished)
+/// and the attendance and pay rules (`/settings/attendance`), every one in
+/// module `dawam`. The addresses that were pages of their own before are the
+/// shell's generated redirects.
 ///
-/// Capabilities as the web: its `/staff/*` routes carry NO guard
-/// (`routes/_app/staff/*.tsx`), so none is set here. The sidebar and the
-/// command palette show each leaf by the generated nav's capabilities
-/// (TEAM-ALL-002/003/004). Seven pages refuse in-page with their OWN title
-/// and `who` words (`TeamPageGate`, TEAM-ALL-007): Set-up, Team, Approvals,
-/// Schedule, Payroll, Reports and Rules; Employees, Attendance, Work shifts
-/// and Requests have no in-page guard and let their reads 403 into each
-/// list's error state.
+/// No capability is set here: each page asks for its own rights and says who
+/// may open it (`TeamPageGate`), and shows only the tabs the person may use.
 library;
 
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 
-import 'approvals/approvals_page.dart';
 import 'attendance/attendance_page.dart';
-import 'employees/employees_page.dart';
+import 'moved.dart';
 import 'payroll/payroll_page.dart';
 import 'prefetch.dart';
 import 'requests/requests_page.dart';
-import 'rules/rules_page.dart';
+import 'rules/rules_pane.dart';
 import 'schedule/schedule_page.dart';
-import 'shifts/shifts_page.dart';
-import 'team_board/team_board_page.dart';
-import 'team_reports/team_reports_page.dart';
 import 'team_setup/team_setup_page.dart';
 
 const List<DashRoute> teamRoutes = [
@@ -35,6 +26,7 @@ const List<DashRoute> teamRoutes = [
     path: '/staff/setup',
     titleKey: 'nav.staffSetup',
     titleFallback: 'Set-up',
+    whoKey: 'dawam.setupNoAccess',
     module: OrgModule.dawam,
     // The nav shows it only while the checklist is incomplete; the page
     // itself opens for whoever holds `hr.rules.edit`.
@@ -43,83 +35,55 @@ const List<DashRoute> teamRoutes = [
     prefetch: prefetchTeamSetup,
   ),
   DashRoute(
-    path: '/staff/employees',
-    titleKey: 'nav.employees',
-    titleFallback: 'Employees',
-    module: OrgModule.dawam,
-    builder: _employeesPage,
-    prefetch: prefetchEmployees,
-  ),
-  DashRoute(
     path: '/staff/attendance',
-    titleKey: 'nav.attendance',
+    titleKey: 'staff.attendance',
     titleFallback: 'Attendance',
+    whoKey: 'staff.attendanceNoAccess',
     module: OrgModule.dawam,
     builder: _attendancePage,
     prefetch: prefetchAttendance,
-  ),
-  DashRoute(
-    path: '/staff/shifts',
-    titleKey: 'nav.workShifts',
-    titleFallback: 'Work shifts',
-    module: OrgModule.dawam,
-    builder: _workShiftsPage,
-    prefetch: prefetchWorkShifts,
-  ),
-  DashRoute(
-    path: '/staff/team',
-    titleKey: 'nav.team',
-    titleFallback: 'Team',
-    module: OrgModule.dawam,
-    builder: _teamBoardPage,
-    prefetch: prefetchTeamBoard,
-  ),
-  DashRoute(
-    path: '/staff/approvals',
-    titleKey: 'nav.approvals',
-    titleFallback: 'Approvals',
-    module: OrgModule.dawam,
-    builder: _approvalsPage,
-    prefetch: prefetchApprovals,
-  ),
-  DashRoute(
-    path: '/staff/schedule',
-    titleKey: 'nav.schedule',
-    titleFallback: 'Schedule',
-    module: OrgModule.dawam,
-    builder: _schedulePage,
-    prefetch: prefetchSchedule,
+    rememberQuery: attendanceQuery,
+    redirect: attendanceMoved,
   ),
   DashRoute(
     path: '/staff/requests',
-    titleKey: 'nav.requests',
+    titleKey: 'staff.requests',
     titleFallback: 'Requests',
+    whoKey: 'dawam.approvalsNoAccess',
     module: OrgModule.dawam,
-    builder: _requestsInboxPage,
+    builder: _requestsPage,
     prefetch: prefetchRequests,
+    rememberQuery: requestsQuery,
+    redirect: requestsMoved,
+  ),
+  DashRoute(
+    path: '/staff/schedule',
+    titleKey: 'dawam.schedule',
+    titleFallback: 'Schedule',
+    whoKey: 'dawam.scheduleNoAccess',
+    module: OrgModule.dawam,
+    builder: _schedulePage,
+    prefetch: prefetchSchedule,
+    rememberQuery: scheduleQuery,
   ),
   DashRoute(
     path: '/staff/payroll',
-    titleKey: 'nav.payroll',
+    titleKey: 'dawam.payroll',
     titleFallback: 'Payroll',
+    whoKey: 'dawam.payrollNoAccess',
     module: OrgModule.dawam,
     builder: _payrollPage,
     prefetch: prefetchPayroll,
+    rememberQuery: payrollQuery,
   ),
+  // The shell puts every `/settings` page in the settings frame.
   DashRoute(
-    path: '/staff/reports',
-    titleKey: 'nav.staffReports',
-    titleFallback: 'Reports',
-    module: OrgModule.dawam,
-    builder: _staffReportsPage,
-    prefetch: prefetchStaffReports,
-  ),
-  DashRoute(
-    path: '/staff/rules',
+    path: '/settings/attendance',
     titleKey: 'nav.attendanceRules',
     titleFallback: 'Attendance rules',
+    whoKey: 'staff.rulesNoAccess',
     module: OrgModule.dawam,
-    builder: _attendanceRulesPage,
+    builder: _staffRulesPane,
     prefetch: prefetchRules,
   ),
 ];
@@ -128,23 +92,13 @@ const List<DashRoute> teamRoutes = [
 // area) stay `const`.
 Widget _teamSetupPage(BuildContext context, GoRouterState state) =>
     const TeamSetupPage();
-Widget _employeesPage(BuildContext context, GoRouterState state) =>
-    const EmployeesPage();
 Widget _attendancePage(BuildContext context, GoRouterState state) =>
     const AttendancePage();
-Widget _workShiftsPage(BuildContext context, GoRouterState state) =>
-    const WorkShiftsPage();
-Widget _teamBoardPage(BuildContext context, GoRouterState state) =>
-    const TeamBoardPage();
-Widget _approvalsPage(BuildContext context, GoRouterState state) =>
-    const ApprovalsPage();
+Widget _requestsPage(BuildContext context, GoRouterState state) =>
+    const RequestsPage();
 Widget _schedulePage(BuildContext context, GoRouterState state) =>
     const SchedulePage();
-Widget _requestsInboxPage(BuildContext context, GoRouterState state) =>
-    const RequestsInboxPage();
 Widget _payrollPage(BuildContext context, GoRouterState state) =>
     const PayrollPage();
-Widget _staffReportsPage(BuildContext context, GoRouterState state) =>
-    const StaffReportsPage();
-Widget _attendanceRulesPage(BuildContext context, GoRouterState state) =>
-    const AttendanceRulesPage();
+Widget _staffRulesPane(BuildContext context, GoRouterState state) =>
+    StaffRulesPane(branchId: state.uri.queryParameters['for']);

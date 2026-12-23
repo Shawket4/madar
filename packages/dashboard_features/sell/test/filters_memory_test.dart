@@ -65,12 +65,8 @@ void main() {
 
   testWidgets('bookings: the status filter comes back', (tester) async {
     final h = await _pump(tester, '/bookings');
-    await h.tap(
-      find.descendant(
-        of: find.byKey(const ValueKey('bookings-filter')),
-        matching: find.text('No-show'),
-      ),
-    );
+    await h.tapKey(const ValueKey('bookings-filter'));
+    await h.tap(find.text('No-show').last);
     Finder nothing() => find.descendant(
       of: find.byType(BookingsPage),
       matching: find.text('Nothing matches this filter'),

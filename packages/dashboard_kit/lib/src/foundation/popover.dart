@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 
 import 'press.dart';
 import 'tokens.dart';
+import 'window_motion.dart';
 
 /// Opens and closes a [DashPopover] from outside (a trigger, a test).
 class DashPopoverController extends ChangeNotifier {
@@ -91,17 +92,37 @@ class DashPopover extends StatefulWidget {
   State<DashPopover> createState() => _DashPopoverState();
 }
 
-class _DashPopoverState extends State<DashPopover> {
+class _DashPopoverState extends State<DashPopover>
+    with SingleTickerProviderStateMixin {
   final _portal = OverlayPortalController();
   final _link = LayerLink();
   final _scope = FocusScopeNode(debugLabel: 'DashPopover');
+
+  /// Its coming and going ([DashDropAway]).
+  late final AnimationController _shown;
+
+  /// The side it opened on, known once it is laid out.
+  final _side = _Side();
+
+  /// The card as it last was: it leaves as it stood, whatever its choice
+  /// changed on the page behind it.
+  Widget? _last;
   DashPopoverController? _own;
   DashPopoverController get _c =>
       widget.controller ?? (_own ??= DashPopoverController());
 
+  /// Open, or opening; false from the moment it starts to leave.
+  bool _open = false;
+
   @override
   void initState() {
     super.initState();
+    _shown = AnimationController(vsync: this)
+      ..addStatusListener((s) {
+        if (!s.isDismissed || _open || !_portal.isShowing) return;
+        _portal.hide();
+        _last = null;
+      });
     _c.addListener(_sync);
   }
 
@@ -118,22 +139,30 @@ class _DashPopoverState extends State<DashPopover> {
   void dispose() {
     _c.removeListener(_sync);
     _own?.dispose();
+    _shown.dispose();
     _scope.dispose();
     super.dispose();
   }
 
   void _sync() {
     if (!mounted) return;
-    if (_c.isOpen && !_portal.isShowing) {
+    final motion = _side.motion;
+    _shown
+      ..duration = motion.openFor(context)
+      ..reverseDuration = motion.closeFor(context);
+    if (_c.isOpen && !_open) {
+      _open = true;
       _portal.show();
-    } else if (!_c.isOpen && _portal.isShowing) {
+      _shown.forward();
+    } else if (!_c.isOpen && _open) {
+      _open = false;
       // Hand focus back now: a card that still holds it when it is torn
       // down next frame pulls focus to the page, away from a dialog its
       // choice just opened (whose Escape then goes nowhere).
       if (_scope.hasFocus) {
         _scope.unfocus(disposition: UnfocusDisposition.previouslyFocusedChild);
       }
-      _portal.hide();
+      _shown.reverse();
       widget.onClose?.call();
     }
     setState(() {});
@@ -151,7 +180,19 @@ class _DashPopoverState extends State<DashPopover> {
     );
   }
 
+  /// Leaving, it is a picture: it takes no tap, no focus and no reader.
   Widget _overlay(BuildContext context) {
+    if (_open || _last == null) _last = _window(context);
+    return IgnorePointer(
+      ignoring: !_open,
+      child: ExcludeSemantics(
+        excluding: !_open,
+        child: ExcludeFocus(excluding: !_open, child: _last!),
+      ),
+    );
+  }
+
+  Widget _window(BuildContext context) {
     final box = this.context.findRenderObject() as RenderBox?;
     if (box == null || !box.hasSize) return const SizedBox.shrink();
     final screen = MediaQuery.sizeOf(context);
@@ -272,12 +313,24 @@ class _DashPopoverState extends State<DashPopover> {
             above: above,
             below: below,
             margin: margin,
-            child: card,
+            side: _side,
+            child: DashDropAway(
+              shown: _shown,
+              motion: () => _side.motion,
+              child: card,
+            ),
           ),
         ),
       ],
     );
   }
+}
+
+/// Which side of its trigger a card is on.
+class _Side {
+  bool above = false;
+  DashWindowMotion get motion =>
+      above ? DashWindowMotion.menuAbove : DashWindowMotion.menuBelow;
 }
 
 /// Puts the card under the trigger when it fits, else over it when it fits
@@ -290,6 +343,7 @@ class _Placement extends SingleChildRenderObjectWidget {
     required this.above,
     required this.below,
     required this.margin,
+    required this.side,
     super.child,
   });
 
@@ -302,6 +356,9 @@ class _Placement extends SingleChildRenderObjectWidget {
   final double above;
   final double below;
   final double margin;
+
+  /// Told where the card went.
+  final _Side side;
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
@@ -330,6 +387,7 @@ class _RenderPlacement extends RenderShiftedBox {
     final h = card.size.height;
     final up =
         h > _spec.below && (h <= _spec.above || _spec.above > _spec.below);
+    _spec.side.above = up;
     (card.parentData! as BoxParentData).offset = Offset(
       0,
       up ? _spec.top - _spec.margin - h : _spec.bottom + _spec.margin,

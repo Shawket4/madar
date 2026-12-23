@@ -1,7 +1,7 @@
 /// `/settings/whatsapp` WhatsApp, platform admins only (`features/whatsapp/whatsapp-page.tsx`, SET-WA rows).
 ///
 /// Rendered inside the settings shell (`routes.dart`), so its
-/// [DashPageScaffold] draws as a pane. The connection card shows the
+/// [DashListPage] draws as a pane. The connection card shows the
 /// gateway's link state (not configured, unreachable, linked, a pairing QR,
 /// not linked) and the pause card mutes sending. The status is polled every
 /// 2.5 s while the app is in front, and again on coming back to it.
@@ -18,7 +18,6 @@ import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../shared/scope.dart' show SetupRefusalPane;
 import 'whatsapp_providers.dart';
 
 /// The web's fixed sizes.
@@ -124,12 +123,12 @@ class _WhatsappPageState extends ConsumerState<WhatsappPage> {
 
   Future<void> _unlink() async {
     final t = ref.read(tProvider);
-    final ok = await showDashConfirm(
+    final ok = await dashConfirm(
       context,
       title: t('whatsapp.unlinkTitle'),
-      description: t('whatsapp.unlinkHint'),
-      confirmLabel: t('whatsapp.unlink'),
-      destructive: true,
+      text: t('whatsapp.unlinkHint'),
+      verb: t('whatsapp.unlink'),
+      danger: true,
     );
     if (!ok || !mounted) return;
     final s = await _mutate(
@@ -162,21 +161,28 @@ class _WhatsappPageState extends ConsumerState<WhatsappPage> {
     final superAdmin =
         ref.watch(currentSessionProvider.select((s) => s?.isPlatform)) ?? false;
     if (!superAdmin) {
-      return SetupRefusalPane(
-        key: const ValueKey('whatsapp-forbidden'),
-        title: title,
-        stateTitle: t('whatsapp.forbidden'),
-        icon: 'message-circle',
+      return DashPageScope(
+        branch: false,
+        dates: false,
+        child: DashListPage(
+          key: const ValueKey('whatsapp-forbidden'),
+          title: title,
+          child: DashEmptyState(
+            icon: 'message-circle',
+            title: t('whatsapp.forbidden'),
+          ),
+        ),
       );
     }
     final q = ref.watch(whatsappStatusProvider);
     final status = q.value;
-    return DashPageScaffold(
-      title: title,
-      subtitle: t('whatsapp.subtitle'),
-      width: DashPageWidth.reading,
-      actions: [
-        DashButton(
+    return DashPageScope(
+      branch: false,
+      dates: false,
+      child: DashListPage(
+        title: title,
+        description: t('whatsapp.subtitle'),
+        primary: DashButton(
           key: const ValueKey('whatsapp-refresh'),
           label: t('common.refresh'),
           icon: 'refresh-cw',
@@ -185,74 +191,74 @@ class _WhatsappPageState extends ConsumerState<WhatsappPage> {
           loading: q.isLoading,
           onPressed: () => ref.invalidate(whatsappStatusProvider),
         ),
-      ],
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: Space.md,
-        children: [
-          DashCard(
-            key: const ValueKey('whatsapp-connection'),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: Space.lg,
-              children: [
-                _CardHead(
-                  icon: 'message-circle',
-                  title: t('whatsapp.connection'),
-                  hint: Text.rich(
-                    TextSpan(
-                      children: [
-                        TextSpan(text: '${t('whatsapp.session')}: '),
-                        TextSpan(
-                          text: status?.session ?? '—',
-                          style: DashType.mono.copyWith(
-                            fontSize: DashType.small.fontSize,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  trailing: _StatusBadge(
-                    status: q.awaitingFirst ? null : status,
-                  ),
-                ),
-                _connectionBody(t, q),
-              ],
-            ),
-          ),
-          if (status?.configured ?? false)
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: Space.md,
+          children: [
             DashCard(
-              key: const ValueKey('whatsapp-pause'),
-              child: _CardHead(
-                icon: 'pause-circle',
-                title: t('whatsapp.pauseTitle'),
-                hint: ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    maxWidth: WhatsappMetrics.narrow,
-                  ),
-                  child: Text(t('whatsapp.pauseHint')),
-                ),
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: Space.sm,
-                  children: [
-                    if (status!.paused)
-                      DashStatusPill(
-                        label: t('whatsapp.paused'),
-                        tone: DashTone.warning,
+              key: const ValueKey('whatsapp-connection'),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: Space.lg,
+                children: [
+                  _CardHead(
+                    icon: 'message-circle',
+                    title: t('whatsapp.connection'),
+                    hint: Text.rich(
+                      TextSpan(
+                        children: [
+                          TextSpan(text: '${t('whatsapp.session')}: '),
+                          TextSpan(
+                            text: status?.session ?? '—',
+                            style: DashType.mono.copyWith(
+                              fontSize: DashType.small.fontSize,
+                            ),
+                          ),
+                        ],
                       ),
-                    DashSwitch(
-                      key: const ValueKey('whatsapp-pause-switch'),
-                      value: status.paused,
-                      semanticLabel: t('whatsapp.pauseTitle'),
-                      enabled: !_pausing,
-                      onChanged: _pause,
                     ),
-                  ],
-                ),
+                    trailing: _StatusBadge(
+                      status: q.awaitingFirst ? null : status,
+                    ),
+                  ),
+                  _connectionBody(t, q),
+                ],
               ),
             ),
-        ],
+            if (status?.configured ?? false)
+              DashCard(
+                key: const ValueKey('whatsapp-pause'),
+                child: _CardHead(
+                  icon: 'pause-circle',
+                  title: t('whatsapp.pauseTitle'),
+                  hint: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      maxWidth: WhatsappMetrics.narrow,
+                    ),
+                    child: Text(t('whatsapp.pauseHint')),
+                  ),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: Space.sm,
+                    children: [
+                      if (status!.paused)
+                        DashStatusPill(
+                          label: t('whatsapp.paused'),
+                          tone: DashTone.warning,
+                        ),
+                      DashSwitch(
+                        key: const ValueKey('whatsapp-pause-switch'),
+                        value: status.paused,
+                        semanticLabel: t('whatsapp.pauseTitle'),
+                        enabled: !_pausing,
+                        onChanged: _pause,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

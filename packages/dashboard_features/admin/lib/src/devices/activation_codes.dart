@@ -5,7 +5,11 @@
 library;
 
 import 'package:dashboard_api/dashboard_api.dart'
-    show ActivationCode, ActivationCodeState, CreateActivationCodeRequest;
+    show
+        ActivationCode,
+        ActivationCodeState,
+        CreateActivationCodeRequest,
+        DeviceKind;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
@@ -41,12 +45,16 @@ class ActivationCodesSection extends ConsumerWidget {
     ActivationCode code,
   ) async {
     final t = ref.read(tProvider);
-    final ok = await showDashConfirm(
+    final label = code.label;
+    final ok = await dashConfirm(
       context,
-      title: t('devices.activation.revokeTitle'),
-      description: t('devices.activation.revokeBody'),
-      confirmLabel: t('devices.activation.revoke'),
-      destructive: true,
+      title: t(
+        'devices.activation.revokeTitle',
+        args: {'name': label == null || label.isEmpty ? code.code : label},
+      ),
+      text: t('devices.activation.revokeBody'),
+      verb: t('devices.activation.revoke'),
+      danger: true,
     );
     if (!ok || !context.mounted) return;
     final api = ref.read(apiProvider);
@@ -80,14 +88,6 @@ class ActivationCodesSection extends ConsumerWidget {
           DashSectionHeader(
             title: t('devices.activation.title'),
             description: t('devices.activation.subtitle'),
-            icon: 'key-round',
-            trailing: DashButton(
-              key: const ValueKey('issue-code'),
-              label: t('devices.activation.issue'),
-              icon: 'plus',
-              size: DashButtonSize.compact,
-              onPressed: () => showIssueCodeDialog(context, branchId),
-            ),
           ),
           DashDataTable<ActivationCode>(
             key: const ValueKey('codes-table'),
@@ -98,16 +98,19 @@ class ActivationCodesSection extends ConsumerWidget {
             retrying: q.isLoading,
             onRetry: () => ref.invalidate(activationCodesProvider(branchId)),
             hideViewOptions: true,
-            rowActionsWidth: DashMetrics.target * 2, // "Withdraw" uncut
-            rowActions: (context, r) => r.state == ActivationCodeState.free
-                ? DashButton(
-                    key: ValueKey('revoke-${r.id}'),
+            rowActions: (context, r) => DashRowMenu(
+              key: ValueKey('code-menu-${r.id}'),
+              name: r.code,
+              acts: [
+                if (r.state == ActivationCodeState.free)
+                  DashAct(
                     label: t('devices.activation.revoke'),
-                    variant: DashButtonVariant.ghost,
-                    size: DashButtonSize.compact,
-                    onPressed: () => _revoke(context, ref, r),
-                  )
-                : const SizedBox.shrink(),
+                    icon: 'ban',
+                    danger: true,
+                    run: () => _revoke(context, ref, r),
+                  ),
+              ],
+            ),
             empty: DashEmptyState(
               icon: 'key-round',
               title: t('devices.activation.empty'),
@@ -143,15 +146,25 @@ class ActivationCodesSection extends ConsumerWidget {
                 label: t('devices.label'),
                 text: (r) => r.label ?? '',
                 minWidth: 96,
-                cell: (context, r) => r.label == null
-                    ? const DevicesDash()
-                    : MadarClippedText(
+                cell: (context, r) => Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (r.label == null)
+                      const DevicesDash()
+                    else
+                      DashDataText(
                         r.label!,
-                        textDirection: dashTextDirectionOf(r.label!),
                         maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
                         style: DashType.body.copyWith(color: c.textPrimary),
                       ),
+                    if (r.kind == DeviceKind.rewards)
+                      Text(
+                        t('devices.kinds.rewards'),
+                        style: DashType.small.copyWith(color: c.textSecondary),
+                      ),
+                  ],
+                ),
               ),
               DashColumn<ActivationCode>(
                 id: 'state',
@@ -185,21 +198,47 @@ class ActivationCodesSection extends ConsumerWidget {
   }
 }
 
-/// Opens the New code dialog for [branchId].
-Future<void> showIssueCodeDialog(BuildContext host, String branchId) =>
-    showDashDialog<void>(
-      host,
-      builder: (_) => IssueCodeDialog(branchId: branchId, host: host),
-    );
-
-/// The New activation code dialog: a name, then the issued code itself, large,
-/// with Done. No type to pick: the app the code is typed in says what the
-/// device is.
-class IssueCodeDialog extends ConsumerStatefulWidget {
-  const IssueCodeDialog({required this.branchId, this.host, super.key});
+/// The one way a tablet, a till or a Rewards counter joins a branch. Nothing
+/// for someone who can't issue codes. [compact]: beside a section's title.
+class NewCodeButton extends ConsumerWidget {
+  const NewCodeButton({
+    required this.branchId,
+    this.compact = false,
+    super.key,
+  });
 
   final String branchId;
-  final BuildContext? host;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!ref.watch(authzProvider.select((a) => a.can(Cap.branchesEdit)))) {
+      return const SizedBox.shrink();
+    }
+    return DashButton(
+      key: const ValueKey('issue-code'),
+      label: ref.watch(tProvider)('devices.activation.issue'),
+      icon: 'plus',
+      size: compact ? DashButtonSize.compact : DashButtonSize.regular,
+      onPressed: () => showIssueCodeDialog(context, branchId),
+    );
+  }
+}
+
+/// Opens the New code dialog for [branchId].
+Future<void> showIssueCodeDialog(BuildContext host, String branchId) =>
+    DashDialog.show<void>(
+      host,
+      builder: (_) => IssueCodeDialog(branchId: branchId),
+    );
+
+/// The New activation code dialog: what it is for, a name, then the issued
+/// code itself, large, with Done. A tablet's app says what it is, so nobody is
+/// asked; the Rewards counter is a web page, so its code has to say it.
+class IssueCodeDialog extends ConsumerStatefulWidget {
+  const IssueCodeDialog({required this.branchId, super.key});
+
+  final String branchId;
 
   @override
   ConsumerState<IssueCodeDialog> createState() => _IssueCodeDialogState();
@@ -207,36 +246,33 @@ class IssueCodeDialog extends ConsumerStatefulWidget {
 
 class _IssueCodeDialogState extends ConsumerState<IssueCodeDialog> {
   String _label = '';
+  bool _counter = false;
   bool _busy = false;
   ActivationCode? _issued;
 
   Future<void> _issue() async {
     if (_busy) return;
     final t = ref.read(tProvider);
-    final api = ref.read(apiProvider);
     final invalidate = ref.devicesInvalidate;
     final label = _label.trim();
     setState(() => _busy = true);
     try {
-      final code = await api.devices.createCode(
-        body: CreateActivationCodeRequest(
-          branchId: widget.branchId,
-          label: label.isEmpty ? null : label,
-          explicitNulls: label.isEmpty ? const {'label'} : const {},
-        ),
-      );
+      final code = await ref
+          .read(apiProvider)
+          .devices
+          .createCode(
+            body: CreateActivationCodeRequest(
+              branchId: widget.branchId,
+              label: label.isEmpty ? null : label,
+              kind: _counter ? DeviceKind.rewards : null,
+              explicitNulls: label.isEmpty ? const {'label'} : const {},
+            ),
+          );
       invalidate.codesChanged();
-      if (mounted) {
-        setState(() {
-          _busy = false;
-          _issued = code;
-        });
-      }
+      _issued = code;
     } on Object catch (e) {
-      final at = mounted ? context : widget.host;
-      if (at != null && at.mounted) {
-        DashToast.error(at, orgErrorWords(e, t));
-      }
+      if (mounted) DashToast.error(context, orgErrorWords(e, t));
+    } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
@@ -245,71 +281,74 @@ class _IssueCodeDialogState extends ConsumerState<IssueCodeDialog> {
   Widget build(BuildContext context) {
     final t = ref.watch(tProvider);
     final c = context.madarColors;
+    final rewards = planHasFeature(ref.watch(planFeaturesProvider), 'loyalty');
     final issued = _issued;
-    final close = DashButton(
-      key: const ValueKey('issue-cancel'),
-      label: t('common.cancel'),
-      variant: DashButtonVariant.outline,
-      onPressed: () => Navigator.of(context).maybePop(),
-    );
-    return DashSurface(
+    return DashDialog(
       title: t('devices.activation.issueTitle'),
-      description: t('devices.activation.issueHint'),
-      body: issued != null
-          ? Container(
-              key: const ValueKey('issued-code'),
-              padding: const EdgeInsets.symmetric(vertical: Space.card),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: c.muted,
-                borderRadius: BorderRadius.circular(Radii.sm),
-                border: Border.all(color: c.border),
-              ),
-              child: Semantics(
-                liveRegion: true,
-                child: Text(
-                  groupActivationCode(issued.code),
-                  textDirection: TextDirection.ltr,
-                  textAlign: TextAlign.center,
-                  style: DashType.statFigure(DashType.pageTitle.fontSize!)
-                      .copyWith(
-                        color: c.textPrimary,
-                        letterSpacing: DashType.pageTitle.fontSize! * 0.2,
-                      ),
-                ),
-              ),
-            )
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: Space.lg,
-              children: [
-                DashTextField(
-                  key: const ValueKey('code-label'),
-                  label: t('devices.activation.labelField'),
-                  placeholder: t('devices.activation.labelPlaceholder'),
-                  value: _label,
-                  maxLength: 120,
-                  autofocus: true,
-                  onChanged: (v) => setState(() => _label = v),
-                  onSubmitted: (_) => _issue(),
-                ),
-              ],
-            ),
+      description: t(
+        _counter
+            ? 'devices.activation.issueHintRewards'
+            : 'devices.activation.issueHint',
+      ),
       actions: issued != null
+          ? DashDialogActions.close(cancelLabel: t('common.done'))
+          : DashDialogActions(
+              label: t('devices.activation.issue'),
+              busy: _busy,
+              onSave: _issue,
+            ),
+      children: issued != null
           ? [
-              DashButton(
-                key: const ValueKey('issue-done'),
-                label: t('common.done'),
-                onPressed: () => Navigator.of(context).maybePop(),
+              Container(
+                key: const ValueKey('issued-code'),
+                padding: const EdgeInsets.symmetric(vertical: Space.card),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: c.muted,
+                  borderRadius: BorderRadius.circular(Radii.sm),
+                  border: Border.all(color: c.border),
+                ),
+                child: Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    groupActivationCode(issued.code),
+                    textDirection: TextDirection.ltr,
+                    textAlign: TextAlign.center,
+                    style: DashType.statFigure(DashType.pageTitle.fontSize!)
+                        .copyWith(
+                          color: c.textPrimary,
+                          letterSpacing: DashType.pageTitle.fontSize! * 0.2,
+                        ),
+                  ),
+                ),
               ),
             ]
           : [
-              close,
-              DashButton(
-                key: const ValueKey('issue-submit'),
-                label: t('devices.activation.issue'),
-                loading: _busy,
-                onPressed: _issue,
+              if (rewards)
+                DashSelectField<bool>(
+                  key: const ValueKey('code-use'),
+                  label: t('devices.activation.use'),
+                  value: _counter,
+                  options: [
+                    DashOption(
+                      value: false,
+                      label: t('devices.activation.useTablet'),
+                    ),
+                    DashOption(
+                      value: true,
+                      label: t('devices.activation.useRewards'),
+                    ),
+                  ],
+                  onChanged: (v) => setState(() => _counter = v),
+                ),
+              DashTextField(
+                key: const ValueKey('code-label'),
+                label: t('devices.activation.labelField'),
+                placeholder: t('devices.activation.labelPlaceholder'),
+                value: _label,
+                maxLength: 120,
+                autofocus: true,
+                onChanged: (v) => setState(() => _label = v),
               ),
             ],
     );

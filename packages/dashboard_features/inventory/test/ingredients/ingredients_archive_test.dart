@@ -10,8 +10,10 @@ import 'package:dashboard_inventory/src/ingredients/archive_dialog.dart';
 import 'package:dashboard_inventory/src/ingredients/ingredients_data.dart';
 import 'package:dashboard_inventory/src/shared/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:dashboard_inventory/src/ingredients/ingredient_usage.dart';
 
 import 'support.dart';
+import '../dialog_buttons.dart';
 
 const String archiveRoute = '/inventory/orgs/{org_id}/catalog/{id}/archive';
 const String unarchiveRoute = '/inventory/orgs/{org_id}/catalog/{id}/unarchive';
@@ -330,9 +332,8 @@ void main() {
         db: s.db,
         branch: SeedIds.zamalek,
       );
-      await openDrawer(h, 'Oat Milk');
-      expect(inDrawer(byKey('ingredient-drawer-unarchive')), findsNothing);
-      await h.tap(inDrawer(byKey('ingredient-drawer-archive')));
+      await openIngredient(h, 'Oat Milk');
+      await recordAct(h, h.t('inventory.archive.action'));
       expect(archiveDialog, findsOneWidget);
       expect(inArchive(find.text('Archive Oat Milk?')), findsOneWidget);
       expect(
@@ -347,11 +348,13 @@ void main() {
       expect(inArchive(byKey('archive-stock')), findsOneWidget);
       expect(inArchive(find.text('Stock on hand')), findsOneWidget);
       expect(h.server.callsTo(usageRoute), hasLength(1));
-      await h.tap(inArchive(byKey('archive-confirm')));
+      await h.tap(inArchive(dialogSave));
       expect(lastBody(h, archiveRoute, 'POST'), {'confirm': true});
       await h.expectToast('Oat Milk archived');
       expect(archiveDialog, findsNothing);
       expect(s.db[InvTables.ingredients].find(oat)!['archived_at'], isNotNull);
+      expect(inRecord(byKey('archived-badge')), findsOneWidget);
+      await h.go(ingredientsPath);
       await search(h, 'Oat');
       expect(cellText('Oat Milk'), findsNothing);
       await h.tap(inPage(find.text('Archived')).first);
@@ -363,8 +366,8 @@ void main() {
       final s = ingredientsServer();
       addUnused(s.db);
       final h = await pumpIngredients(tester, server: s.server, db: s.db);
-      await openDrawer(h, 'Rose Water');
-      await h.tap(inDrawer(byKey('ingredient-drawer-archive')));
+      await openIngredient(h, 'Rose Water');
+      await recordAct(h, h.t('inventory.archive.action'));
       expect(
         inArchive(find.text('Nothing uses it and no branch holds any.')),
         findsOneWidget,
@@ -372,39 +375,40 @@ void main() {
       expect(inArchive(byKey('archive-usages')), findsNothing);
     });
 
-    testWidgets('unarchive from the drawer: badge in its header, toast, back '
-        'in Active', (tester) async {
+    testWidgets('unarchive from its page: badge, toast, back in Active', (
+      tester,
+    ) async {
       final s = ingredientsServer();
       final h = await pumpIngredients(tester, server: s.server, db: s.db);
       await h.tap(inPage(find.text('Archived')).first);
-      await openDrawer(h, 'Soy Milk');
-      expect(inDrawer(byKey('archived-badge')), findsOneWidget);
-      expect(inDrawer(byKey('ingredient-drawer-archive')), findsNothing);
-      await h.tap(inDrawer(byKey('ingredient-drawer-unarchive')));
+      await openIngredient(h, 'Soy Milk');
+      expect(inRecord(byKey('archived-badge')), findsOneWidget);
+      await recordAct(h, 'Unarchive');
       await h.expectToast('Soy Milk is active again');
       expect(h.server.callsTo(unarchiveRoute), hasLength(1));
       expect(s.db[InvTables.ingredients].find(soy)!['archived_at'], isNull);
-      expect(cellText('Soy Milk'), findsNothing);
+      expect(inRecord(byKey('archived-badge')), findsNothing);
+      await h.go(ingredientsPath);
       await h.tap(inPage(find.text('Active')).first);
       await search(h, 'Soy');
       expect(cellText('Soy Milk'), findsOneWidget);
     });
 
     testWidgets('create on an archived name: the toast offers Unarchive, '
-        'which brings that one back', (tester) async {
+        'which brings that one back; the form stays', (tester) async {
       final s = ingredientsServer();
       final h = await pumpIngredients(tester, server: s.server, db: s.db);
       await openCreate(h);
       await h.enterText(inDialog(byKey('ingredient-name')), 'Soy Milk');
-      await h.tap(inDialog(byKey('ingredient-save')));
+      await h.tap(inDialog(dialogSave));
       expect(
-        textHas('An archived ingredient already has this name.'),
+        inDialog(textHas('An archived ingredient already has this name.')),
         findsOneWidget,
       );
       expect(dialog, findsOneWidget);
       await h.tap(find.text('Unarchive').last);
       await h.expectToast('Soy Milk is active again');
-      expect(dialog, findsNothing);
+      expect(dialog, findsOneWidget);
       expect(s.db[InvTables.ingredients].find(soy)!['archived_at'], isNull);
       await h.flushTimers();
     });
@@ -417,8 +421,8 @@ void main() {
         locale: 'ar',
         branch: SeedIds.zamalek,
       );
-      await openDrawer(h, 'Oat Milk');
-      await h.tap(inDrawer(byKey('ingredient-drawer-archive')));
+      await openIngredient(h, 'Oat Milk');
+      await recordAct(h, h.t('inventory.archive.action'));
       expect(inArchive(find.text('أرشفة Oat Milk؟')), findsOneWidget);
       expect(
         inArchive(
@@ -456,11 +460,11 @@ void main() {
         'purchase_unit': 'l',
       });
       final h = await pumpIngredients(tester, server: s.server, db: s.db);
-      await openDrawer(h, 'Oat Milk');
-      await h.tap(inDrawer(byKey('ingredient-drawer-archive')));
+      await openIngredient(h, 'Oat Milk');
+      await recordAct(h, h.t('inventory.archive.action'));
       expect(inArchive(find.text('Still used in')), findsOneWidget);
       expect(inArchive(textHas('Open purchase orders · ')), findsOneWidget);
-      expect(inArchive(byKey('archive-kind-purchase_order')), findsOneWidget);
+      expect(inArchive(byKey('usage-kind-purchase_order')), findsOneWidget);
     });
   });
 }

@@ -1,27 +1,28 @@
 /// The inventory area's pages (`/inventory/today`, `/inventory/counts`,
 /// `/inventory/ingredients`, `/inventory/purchasing`, `/inventory/waste`,
-/// `/inventory/transfers`, `/inventory/settings`) with the web's capabilities
-/// (any-of, from the generated nav: `nav.ts:164-170`) and module (`pos`).
-///
-/// Release D2 (the `payables` module, S8): `/inventory/payables` and
-/// `/reports/purchasing`, whose pages live in this package (`src/payables/`).
+/// `/inventory/transfers`) with the web's capabilities (any-of, from the
+/// generated nav) and module (`pos`); an order, a supplier and an ingredient
+/// each have a page of their own. `/inventory/payables` (the `payables`
+/// module) lives here too (`src/payables/`).
 ///
 /// The legacy paths (`/inventory`, `/inventory/items`, `/inventory/reports`)
 /// are the shell's redirects (INV-ALL-007).
 library;
 
+import 'package:dashboard_api/dashboard_api.dart' show Branch;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 
 import 'counts/counts_page.dart';
+import 'ingredients/ingredient_page.dart';
 import 'ingredients/ingredients_page.dart';
-import 'inv_settings/inventory_settings_page.dart';
 import 'payables/payables_page.dart';
 import 'payables/payables_prefetch.dart';
-import 'payables/reports/purchasing_reports_page.dart';
+import 'purchasing/order_page.dart';
 import 'purchasing/purchasing_data.dart';
 import 'purchasing/purchasing_page.dart';
+import 'purchasing/supplier_page.dart';
 import 'shared/inventory_data.dart';
 import 'today/today_page.dart';
 import 'today/today_providers.dart';
@@ -45,14 +46,49 @@ Widget _waste(BuildContext context, GoRouterState state) => const WastePage();
 Widget _transfers(BuildContext context, GoRouterState state) =>
     const TransfersPage();
 
-Widget _settings(BuildContext context, GoRouterState state) =>
-    const InventorySettingsPage();
+Widget _ingredient(BuildContext context, GoRouterState state) =>
+    IngredientPage(ingredientId: state.pathParameters['ingredientId']!);
+
+Widget _order(BuildContext context, GoRouterState state) =>
+    OrderPage(orderId: state.pathParameters['orderId']!);
+
+Widget _supplier(BuildContext context, GoRouterState state) =>
+    SupplierPage(supplierId: state.pathParameters['supplierId']!);
 
 Widget _payables(BuildContext context, GoRouterState state) =>
     const PayablesPage();
 
-Widget _purchasingReports(BuildContext context, GoRouterState state) =>
-    const PurchasingReportsPage();
+/// The tabs Bills & payments had before: debit notes, the schedule and aging
+/// are second views, a statement is on its supplier's page, payment terms are
+/// a setting (web `payables/search.ts`).
+String? oldPayablesTab(Uri uri) {
+  final q = Map<String, String>.of(uri.queryParameters);
+  final supplier = q['supplier'];
+  String at(String path, Map<String, String> query) =>
+      Uri(path: path, queryParameters: query).toString();
+  switch (q['tab']) {
+    case 'debitNotes':
+      return at(uri.path, {...q, 'tab': 'bills', 'view': 'debitNotes'});
+    case 'schedule':
+      return at(uri.path, {...q, 'tab': 'payments', 'view': 'schedule'});
+    case 'aging':
+      return at(uri.path, {...q, 'tab': 'balances', 'view': 'aging'});
+    case 'statement' when supplier != null && supplier.isNotEmpty:
+      return at(
+        '/inventory/suppliers/$supplier',
+        {...q, 'tab': 'statement'}..remove('supplier'),
+      );
+    case 'statement':
+      return at(uri.path, {...q, 'tab': 'balances'});
+    case 'terms':
+      return at('/settings/stock', {'tab': 'terms'});
+    default:
+      return null;
+  }
+}
+
+String? _oldPayables(BuildContext context, GoRouterState state) =>
+    oldPayablesTab(state.uri);
 
 const List<DashRoute> inventoryRoutes = [
   DashRoute(
@@ -81,6 +117,16 @@ const List<DashRoute> inventoryRoutes = [
     caps: [Cap.inventoryRead],
     module: OrgModule.pos,
     prefetch: _prefetchIngredients,
+    rememberQuery: ['tab'],
+  ),
+  DashRoute(
+    path: '/inventory/ingredients/:ingredientId',
+    builder: _ingredient,
+    titleKey: 'nav.ingredients',
+    titleFallback: 'Ingredients',
+    caps: [Cap.inventoryRead],
+    module: OrgModule.pos,
+    prefetch: _prefetchIngredient,
   ),
   DashRoute(
     path: '/inventory/purchasing',
@@ -90,6 +136,25 @@ const List<DashRoute> inventoryRoutes = [
     caps: [Cap.purchasingOrdersRead, Cap.purchasingSuppliersRead],
     module: OrgModule.pos,
     prefetch: _prefetchPurchasing,
+    rememberQuery: ['tab', 'view'],
+  ),
+  DashRoute(
+    path: '/inventory/purchasing/:orderId',
+    builder: _order,
+    titleKey: 'nav.invPurchasing',
+    titleFallback: 'Purchasing',
+    caps: [Cap.purchasingOrdersRead],
+    module: OrgModule.pos,
+    prefetch: _prefetchOrder,
+  ),
+  DashRoute(
+    path: '/inventory/suppliers/:supplierId',
+    builder: _supplier,
+    titleKey: 'nav.invPurchasing',
+    titleFallback: 'Purchasing',
+    caps: [Cap.purchasingSuppliersRead],
+    module: OrgModule.pos,
+    prefetch: _prefetchSupplier,
   ),
   DashRoute(
     path: '/inventory/waste',
@@ -108,21 +173,14 @@ const List<DashRoute> inventoryRoutes = [
     caps: [Cap.inventoryTransfersRead],
     module: OrgModule.pos,
     prefetch: _prefetchTransfers,
-  ),
-  DashRoute(
-    path: '/inventory/settings',
-    builder: _settings,
-    titleKey: 'nav.invSettings',
-    titleFallback: 'Settings',
-    caps: [Cap.inventoryAdjust],
-    module: OrgModule.pos,
-    prefetch: _prefetchSettings,
+    rememberQuery: ['tab'],
   ),
   DashRoute(
     path: '/inventory/payables',
     builder: _payables,
+    redirect: _oldPayables,
     titleKey: 'nav.invPayables',
-    titleFallback: 'Payables',
+    titleFallback: 'Bills & payments',
     caps: [
       Cap.purchasingBillsRead,
       Cap.purchasingPaymentsRead,
@@ -130,31 +188,13 @@ const List<DashRoute> inventoryRoutes = [
     ],
     module: OrgModule.payables,
     prefetch: prefetchPayables,
-  ),
-  DashRoute(
-    path: '/reports/purchasing',
-    builder: _purchasingReports,
-    titleKey: 'nav.reportsPurchasing',
-    titleFallback: 'Purchasing',
-    caps: [Cap.purchasingOrdersRead, Cap.purchasingBillsRead],
-    module: OrgModule.payables,
-    prefetch: prefetchPurchasingReports,
+    rememberQuery: ['tab', 'view', 'supplier'],
   ),
 ];
 
-/// The web's `prefetchRoute('/inventory/settings')` warms the org's
-/// settings; the categories (the page's other first read) are warmed too.
-void _prefetchSettings(DashPrefetcher warm, Scope s) {
-  final orgId = s.orgId;
-  if (orgId == null) return;
-  warm(inventorySettingsProvider(orgId));
-  warm(ingredientCategoriesProvider(orgId));
-}
-
-/// The web's `prefetchRoute('/inventory/today')` (`TodayData.watch`): the
-/// branch's valuation, low stock, stock and waste, or the org roll-up; the
-/// suppliers, catalog and the orders due by the end of today either way;
-/// the branch's counts too.
+/// What Today reads (`TodayData.watch`): the branch's valuation, low stock,
+/// stock and waste, or the org roll-up; the orders due by the end of today
+/// either way; the branch's counts too.
 void _prefetchToday(DashPrefetcher warm, Scope s) {
   final orgId = s.orgId;
   final b = s.branchId;
@@ -169,7 +209,7 @@ void _prefetchToday(DashPrefetcher warm, Scope s) {
   }
   if (b != null) warm(stocktakesProvider(b));
   if (orgId != null) {
-    warm(inventorySuppliersProvider(orgId));
+    // The Receive dialog marks archived ingredients from it.
     warm(inventoryCatalogProvider(orgId));
     // Keyed by the end of today in the shop's zone: the same key all day.
     final bounds = warm.read(todayBoundsProvider);
@@ -177,15 +217,15 @@ void _prefetchToday(DashPrefetcher warm, Scope s) {
   }
 }
 
-/// The web's `prefetchRoute('/inventory/counts')`: the picked branch's
-/// counts list (the page's first key; nothing with All branches).
+/// The web's `prefetchRoute('/inventory/counts')`: the counts list, the
+/// picked branch's or every branch's (the page's first key).
 void _prefetchCounts(DashPrefetcher warm, Scope s) {
-  final b = s.branchId;
-  if (b != null) warm(stocktakesProvider(b));
+  if (s.orgId != null) warm(stocktakesProvider(s.scopeBranchId));
 }
 
 /// The web's `prefetchRoute('/inventory/purchasing')`, with the page's own
-/// first key (the all-branches id with All branches, every status).
+/// first key (the all-branches id with All branches, every status). The
+/// suppliers and the catalog are for its next tabs and New order.
 void _prefetchPurchasing(DashPrefetcher warm, Scope s) {
   final orgId = s.orgId;
   if (orgId == null) return;
@@ -194,9 +234,39 @@ void _prefetchPurchasing(DashPrefetcher warm, Scope s) {
   warm(purchaseOrdersProvider((branchId: s.scopeBranchId, status: null)));
 }
 
-/// The web's `prefetchRoute('/inventory/ingredients')` (also
-/// `/inventory/items`): the org catalog, the org's branches and, with a
-/// branch, its stock and its counts — the keys the page watches.
+/// An order's page: the order, its deliveries, and the ingredients' units.
+void _prefetchOrder(DashPrefetcher warm, Scope s) {
+  final id = warm.params['orderId'];
+  if (id == null) return;
+  warm(purchaseOrderProvider(id));
+  warm(poReceiptsProvider(id));
+  if (s.orgId case final orgId?) warm(inventoryCatalogProvider(orgId));
+}
+
+/// A supplier's page: they are a row of the shop's list; the Orders tab, when
+/// the link asks for it, reads the orders.
+void _prefetchSupplier(DashPrefetcher warm, Scope s) {
+  if (s.orgId case final orgId?) warm(inventorySuppliersProvider(orgId));
+  if (warm.query['tab'] == 'orders') {
+    warm(purchaseOrdersProvider((branchId: s.scopeBranchId, status: null)));
+  }
+}
+
+/// An ingredient's page: its row of the catalog, what its form picks from, and
+/// its level at every place that is open.
+void _prefetchIngredient(DashPrefetcher warm, Scope s) {
+  _prefetchIngredients(warm, s);
+  final orgId = s.orgId;
+  if (orgId == null) return;
+  warm(ingredientCategoriesProvider(orgId));
+  warm(inventorySuppliersProvider(orgId));
+  for (final b in warm.read(branchesProvider).value ?? const <Branch>[]) {
+    if (b.isActive) warm(branchStockProvider(b.id));
+  }
+}
+
+/// The web's `prefetchRoute('/inventory/ingredients')`: the org catalog, the
+/// org's branches and, with a branch, its stock — the keys the page watches.
 void _prefetchIngredients(DashPrefetcher warm, Scope s) {
   if (s.orgId != null) {
     warm(inventoryCatalogProvider(s.orgId!));
@@ -204,21 +274,20 @@ void _prefetchIngredients(DashPrefetcher warm, Scope s) {
   }
   if (s.branchId != null) {
     warm(branchStockProvider(s.branchId!));
-    warm(stocktakesProvider(s.branchId!));
   }
 }
 
-/// The web's `prefetchRoute('/inventory/waste')`: with a branch picked, its
-/// log and the period's waste by reason (nothing with All branches).
+/// The web's `prefetchRoute('/inventory/waste')`: the log and the period's
+/// waste by reason, the picked branch's or every branch's.
 void _prefetchWaste(DashPrefetcher warm, Scope s) {
-  if (s.branchId == null) return;
-  warm(wasteLogProvider((branchId: s.branchId!, limit: wasteWindow)));
+  if (s.orgId == null) return;
+  warm(wasteLogProvider((branchId: s.scopeBranchId, limit: wasteWindow)));
   warm(wasteReportProvider(s.wasteRange));
 }
 
 /// The web's `prefetchRoute('/inventory/transfers')`: the org's branches
-/// (and, with the cap, the places a transfer can go) and, with a location
-/// picked, its first list (both ways, every status) and the person's rights
+/// (and, with the cap, the places a transfer can go), the first list (both
+/// ways, every status) and, with a location picked, the person's rights
 /// there.
 void _prefetchTransfers(DashPrefetcher warm, Scope s) {
   final orgId = s.orgId;
@@ -231,10 +300,10 @@ void _prefetchTransfers(DashPrefetcher warm, Scope s) {
     if (warm.read(authzProvider).can(Cap.inventoryTransfersCreate)) {
       warm(transferLocationsProvider(orgId));
     }
+    warm(transfersProvider(s.transfersKey()));
   }
   final b = s.branchId;
   if (b != null) {
-    warm(transfersProvider(s.transfersKey()));
     // Whether this person may send from here.
     warm(authzAtProvider(b));
   }

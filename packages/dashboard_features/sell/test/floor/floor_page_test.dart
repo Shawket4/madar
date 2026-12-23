@@ -9,7 +9,13 @@ import 'dart:convert';
 import 'package:dashboard_api/dashboard_api.dart' hide Column;
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart'
-    show DashAsyncState, orgIdProvider, transportProvider, webRetry;
+    show
+        Cap,
+        Restricted,
+        DashAsyncState,
+        orgIdProvider,
+        transportProvider,
+        webRetry;
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_sell/src/area_seed.dart';
@@ -24,6 +30,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../orders/orders_support.dart' show dropCaps;
 import 'floor_support.dart';
 
 String _id(String label, [String branch = 'heliopolis']) =>
@@ -123,10 +130,7 @@ void main() {
     ) async {
       final h = await pumpFloor(tester, allBranches: true);
       expect(floorText('Floor'), findsOneWidget);
-      expect(
-        floorText('Select a branch in the top bar to see its floor'),
-        findsOneWidget,
-      );
+      expect(floorText("Which branch's floor?"), findsOneWidget);
       expect(h.server.callsTo(tablesPath), isEmpty);
       expect(h.server.callsTo(sectionsPath), isEmpty);
     });
@@ -229,7 +233,8 @@ void main() {
     });
 
     testWidgets(
-      'SELL-FLR-004/088 failed reads stay silent: empty, never an error panel',
+      'SELL-FLR-004/088 a floor that did not load says so, with Retry; it is '
+      'never an empty one',
       (tester) async {
         final s = floorServer();
         for (final p in [
@@ -241,14 +246,16 @@ void main() {
           s.server.fail('GET', p, MockResponse.error(500, 'boom'), times: null);
         }
         final h = await pumpFloor(tester, s: s);
-        expect(
-          floorText('No tables in this area yet. Unlock to add some.'),
-          findsOneWidget,
-        );
-        expect(floorText('No one is waiting to move tables.'), findsOneWidget);
+        expect(floorText("Couldn't load the floor"), findsOneWidget);
+        expect(floorText(h.t('floor.empty')), findsNothing);
+        expect(floorText('No one is waiting to move tables.'), findsNothing);
         expect(floorText('Main hall'), findsNothing);
         expect(floorText('All'), findsOneWidget);
-        expect(inFloor(find.byType(DashErrorState)), findsNothing);
+        expect(
+          find.byKey(const ValueKey('floor-transfers-failed')),
+          findsOneWidget,
+        );
+        expect(inFloor(find.textContaining('seats free')), findsNothing);
         await h.shot('floor/failed');
       },
     );
@@ -303,7 +310,7 @@ void main() {
           for (final c in chips) tester.getCenter(floorText(c).first).dx,
         ];
         expect(xs, orderedEquals([...xs]..sort()));
-        expect(floorText('Unassigned'), findsNothing);
+        expect(floorText('No area'), findsNothing);
         await h.tap(floorText('Terrace'));
         // The same plane, its active tables only (T9 is inactive).
         expect(tableBox('T7'), findsOneWidget);
@@ -319,7 +326,7 @@ void main() {
       'SELL-FLR-007 Zamalek has a table without an area: Unassigned',
       (tester) async {
         final h = await pumpFloor(tester, branchId: SeedIds.zamalek);
-        await h.tap(floorText('Unassigned'));
+        await h.tap(floorText('No area'));
         expect(tableBox('Bar 1', branch: 'zamalek'), findsOneWidget);
         expect(tableBox('T1', branch: 'zamalek'), findsNothing);
       },
@@ -345,10 +352,10 @@ void main() {
       'SELL-FLR-009/012/013/014 + Area: required name, created, made the active chip',
       (tester) async {
         final h = await pumpFloor(tester);
-        expect(floorText('Area'), findsNothing);
+        expect(floorText('New area'), findsNothing);
         await _edit(h);
-        await h.tap(floorText('Area'));
-        expect(find.text('New section'), findsOneWidget);
+        await h.tap(floorText('New area'));
+        expect(find.text(h.t('floor.sectionHint')), findsOneWidget);
         expect(find.text(h.t('floor.sectionHint')), findsOneWidget);
         await h.shot('floor/section-dialog');
         await h.tapText('Save');
@@ -365,8 +372,8 @@ void main() {
           'name': 'Rooftop',
           'ordering': 2,
         });
-        await h.expectToast('Section created');
-        expect(find.text('New section'), findsNothing);
+        await h.expectToast(h.t('floor.sectionCreated'));
+        expect(find.text(h.t('floor.sectionHint')), findsNothing);
         // The new area is the filter now: empty, ready for tables.
         expect(
           floorText('No tables here yet — add one to start the plan.'),
@@ -381,12 +388,12 @@ void main() {
       (tester) async {
         final h = await pumpFloor(tester);
         await _edit(h);
-        expect(find.bySemanticsLabel('Area actions'), findsNothing);
+        expect(find.byKey(const ValueKey('floor-area-menu')), findsNothing);
         await h.tap(floorText('Terrace'));
-        await h.tap(find.bySemanticsLabel('Area actions'));
+        await h.tap(find.byKey(const ValueKey('floor-area-menu')));
         await h.shot('floor/area-menu');
         await h.tapText('Rename');
-        expect(find.text('Section settings'), findsOneWidget);
+        expect(find.text(h.t('floor.sectionSettings')), findsOneWidget);
         expect(find.text(h.t('floor.sectionHint')), findsOneWidget);
         final field = find.byKey(const ValueKey('floor-section-name'));
         expect(
@@ -403,7 +410,7 @@ void main() {
           '/floor/sections/${SellIds.section('heliopolis', 'terrace')}',
         );
         expect(_body(patch), {'name': 'Garden terrace'});
-        await h.expectToast('Section updated');
+        await h.expectToast(h.t('floor.sectionUpdated'));
         expect(
           floorText('Garden terrace'),
           findsNWidgets(2),
@@ -418,7 +425,7 @@ void main() {
         final h = await pumpFloor(tester, s: s);
         await _edit(h);
         await h.tap(floorText('Terrace'));
-        await h.tap(find.bySemanticsLabel('Area actions'));
+        await h.tap(find.byKey(const ValueKey('floor-area-menu')));
         await h.tapText('Rename');
         final field = find.byKey(const ValueKey('floor-section-name'));
         final row = s.db[SellTables.floorSections].find(
@@ -448,12 +455,12 @@ void main() {
         final h = await pumpFloor(tester);
         await _edit(h);
         await h.tap(floorText('Terrace'));
-        await h.tap(find.bySemanticsLabel('Area actions'));
+        await h.tap(find.byKey(const ValueKey('floor-area-menu')));
         await h.tapText('Delete');
         expect(find.text('Delete “Terrace”?'), findsOneWidget);
         expect(
           find.text(
-            'Its 3 table(s) move to Unassigned — nothing is deleted and no order is affected.',
+            'Its 3 table(s) stay on the plan with no area. Nothing is deleted and no order is affected.',
           ),
           findsOneWidget,
         );
@@ -473,7 +480,7 @@ void main() {
         );
         // Back to All; the moved tables now make an Unassigned chip.
         expect(floorText('Terrace'), findsNothing);
-        expect(floorText('Unassigned'), findsOneWidget);
+        expect(floorText('No area'), findsOneWidget);
         expect(tableBox('T1'), findsOneWidget);
       },
     );
@@ -494,7 +501,7 @@ void main() {
       final h = await pumpFloor(tester, s: s);
       await _edit(h);
       await h.tap(floorText('Rooftop'));
-      await h.tap(find.bySemanticsLabel('Area actions'));
+      await h.tap(find.byKey(const ValueKey('floor-area-menu')));
       await h.tapText('Delete');
       expect(
         find.text('The area is removed. It holds no tables.'),
@@ -513,7 +520,7 @@ void main() {
         final s = floorServer();
         s.db[SellTables.floorTables].find(_id('T9'))!['section_id'] = null;
         final h = await pumpFloor(tester, s: s);
-        await h.tap(floorText('Unassigned'));
+        await h.tap(floorText('No area'));
         expect(
           floorText('No tables in this area yet. Unlock to add some.'),
           findsOneWidget,
@@ -558,13 +565,13 @@ void main() {
         expect(on('Space evenly across'), isFalse);
         await _shiftTap(h, tableBox('T4'));
         expect(on('Space evenly across'), isTrue);
-        // The app's fonts lack ⌥ and ⌘: the keys by name.
+        // The app's fonts lack ⌥ and ⌘: the keys by name; the line only
+        // where there is room for it.
         expect(
-          floorText(
-            'Drag to move · Alt ignores the grid · Ctrl/Cmd+C/V · pinch to zoom',
-          ),
-          findsOneWidget,
+          h.t('floor.hint'),
+          'Drag to move · Alt ignores the grid · Ctrl/Cmd+C/V · pinch to zoom',
         );
+        expect(floorText(h.t('floor.hint')), findsNothing);
         await h.shot('floor/toolbar');
       },
     );
@@ -659,7 +666,7 @@ void main() {
         expect(
           find.descendant(
             of: find.byKey(const ValueKey('floor-add-section')),
-            matching: find.text('No section'),
+            matching: find.text('No area'),
           ),
           findsOneWidget,
         );
@@ -1360,7 +1367,7 @@ void main() {
     );
 
     testWidgets(
-      'SELL-FLR-085 locked: ⌘Z still undoes and saves, the indicator hidden; ⌘C copies',
+      'SELL-FLR-085 locked means locked: ⌘Z moves nothing; ⌘C still copies',
       (tester) async {
         final clip = FakeClipboard(tester);
         final h = await pumpFloor(tester);
@@ -1372,11 +1379,10 @@ void main() {
         await pressMod(h, LogicalKeyboardKey.keyZ);
         expect(floorText('Saving…'), findsNothing);
         await letSave(h);
-        expect(h.server.callsTo(layoutPath), hasLength(2));
-        expect(_saved(h, 'T1')['pos_x'], 40.0);
+        expect(h.server.callsTo(layoutPath), hasLength(1));
         await press(h, LogicalKeyboardKey.arrowRight); // no nudge while locked
         await letSave(h);
-        expect(h.server.callsTo(layoutPath), hasLength(2));
+        expect(h.server.callsTo(layoutPath), hasLength(1));
         await pressMod(h, LogicalKeyboardKey.keyC);
         await h.expectToast('1 copied');
         expect(clip.text, contains('"T1"'));
@@ -1411,7 +1417,7 @@ void main() {
       final h = await pumpFloor(tester, branchId: SeedIds.zamalek);
       await _edit(h);
       await h.tap(tableBox('Bar 1', branch: 'zamalek'));
-      expect(_inspector(find.text('Unassigned')), findsOneWidget);
+      expect(_inspector(find.text('No area')), findsOneWidget);
     });
 
     testWidgets(
@@ -1632,7 +1638,7 @@ void main() {
     );
 
     testWidgets(
-      'SELL-FLR-084 locked again: the inspector stays; shape and rotation lock, the label still saves',
+      'SELL-FLR-084 locked again: the inspector stays; shape, rotation, label and seats all lock',
       (tester) async {
         final h = await pumpFloor(tester);
         await _edit(h);
@@ -1646,16 +1652,20 @@ void main() {
           isEmpty,
         );
         expect(_inspector(find.text('0°')), findsOneWidget);
-        await h.enterText(
-          find.byKey(ValueKey('floor-label-${_id('T4')}')),
-          'Corner',
-        );
-        await tester.testTextInput.receiveAction(TextInputAction.done);
-        await h.settle();
-        expect(
-          _body(h.server.callsTo('/floor/tables/{id}', method: 'PATCH').single),
-          {'label': 'Corner'},
-        );
+        for (final field in ['label', 'seats']) {
+          expect(
+            tester
+                .widget<EditableText>(
+                  find.descendant(
+                    of: find.byKey(ValueKey('floor-$field-${_id('T4')}')),
+                    matching: find.byType(EditableText),
+                  ),
+                )
+                .readOnly,
+            isTrue,
+            reason: field,
+          );
+        }
         await h.shot('floor/locked-inspector');
       },
     );
@@ -2008,30 +2018,27 @@ void main() {
       },
     );
 
+    testWidgets('someone who may only look is offered no unlock, by button or '
+        'key', (tester) async {
+      final s = floorServer();
+      dropCaps(s.server, {Cap.floorLayoutEdit});
+      final h = await pumpFloor(tester, s: s);
+      expect(find.byKey(const ValueKey('floor-lock')), findsNothing);
+      expect(floorText(h.t('floor.lockedReadOnly')), findsOneWidget);
+      await pressMod(h, LogicalKeyboardKey.keyE);
+      expect(floorText('Add table'), findsNothing);
+    });
+
     testWidgets(
-      'SELL-FLR-083 without the floor caps the page still opens, empty, and says nothing more',
+      'SELL-FLR-083 without the floor caps the shell says so; nothing is read',
       (tester) async {
         final h = await pumpFloor(
           tester,
           persona: Persona.limited,
           branchId: SeedIds.maadi,
         );
-        expect(
-          floorText('No tables in this area yet. Unlock to add some.'),
-          findsOneWidget,
-        );
-        expect(floorText('No one is waiting to move tables.'), findsOneWidget);
-        expect(inFloor(find.byType(DashErrorState)), findsNothing);
-        // The edit controls are offered; the server refuses each write.
-        await _edit(h);
-        await h.tap(inFloor(find.widgetWithText(DashButton, 'Add table')).last);
-        await h.tap(
-          find.descendant(
-            of: find.byType(DashSurface),
-            matching: find.text('Add table'),
-          ),
-        );
-        await h.expectToast(deniedWords(h));
+        expect(find.byType(Restricted), findsOneWidget);
+        expect(h.server.callsTo(tablesPath), isEmpty);
       },
     );
 

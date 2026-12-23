@@ -6,6 +6,7 @@ import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_setup/src/payment_methods/payment_methods_page.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support.dart';
@@ -29,6 +30,7 @@ Future<DashHarness> pumpPm(
   String locale = 'en',
   bool dark = false,
   ({MockServer server, MockDb db})? backend,
+  List<Override> overrides = const [],
 }) => pumpSetup(
   tester,
   path: '$pmPath$query',
@@ -38,6 +40,7 @@ Future<DashHarness> pumpPm(
   dark: dark,
   server: backend?.server,
   db: backend?.db,
+  overrides: overrides,
 );
 
 /// [matching] inside the page (not the shell's sidebar or rail).
@@ -47,11 +50,12 @@ Finder inPage(Finder matching) =>
 /// [text] where a tap would land (the open dialog over the page).
 Finder top(String text) => find.text(text).hitTestable();
 
-/// The stat card labelled [label].
-DashStatCard stat(WidgetTester tester, String label) => tester.widget(
-  inPage(
-    find.byWidgetPredicate((w) => w is DashStatCard && w.label == label),
-  ).first,
+/// The page's tab named [text].
+Finder pageTab(String text) => inPage(
+  find.descendant(
+    of: find.byWidgetPredicate((w) => w is DashPageTabs),
+    matching: find.text(text),
+  ),
 );
 
 /// The id of the method named [name] (the core seed's rule).

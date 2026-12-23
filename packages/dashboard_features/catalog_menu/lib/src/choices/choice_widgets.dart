@@ -11,7 +11,7 @@ import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../groups/groups_providers.dart' show groupOrgItemsProvider;
+import '../combined/combined_providers.dart' show combinedMenuItemsProvider;
 import '../shared/menu_providers.dart';
 import 'choice_draft.dart';
 import 'choices_providers.dart';
@@ -291,7 +291,7 @@ extension ChoiceReads on WidgetRef {
 
   List<MenuItem> orgItems(String? orgId) => orgId == null
       ? const []
-      : watch(groupOrgItemsProvider(orgId)).value ?? const [];
+      : watch(combinedMenuItemsProvider(orgId)).value ?? const [];
 
   List<Branch> branches() => watch(branchesProvider).value ?? const [];
 

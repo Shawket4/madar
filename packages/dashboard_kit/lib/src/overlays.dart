@@ -1,10 +1,12 @@
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 
+import 'data_text.dart';
 import 'buttons.dart';
 import 'foundation/l10n.dart';
 import 'foundation/press.dart';
 import 'foundation/tokens.dart';
+import 'foundation/window_motion.dart';
 
 /// How a [DashSurface] is being shown.
 enum DashSurfaceMode {
@@ -97,9 +99,11 @@ class DashSurface extends StatelessWidget {
 
     Widget titleLine = Semantics(
       header: true,
-      child: Text(
+      child: DashDataText(
         title,
-        textAlign: phoneDialog ? TextAlign.center : null,
+        align: phoneDialog
+            ? AlignmentDirectional.center
+            : AlignmentDirectional.centerStart,
         style:
             (mode == DashSurfaceMode.panel
                     ? DashType.sectionTitle
@@ -151,9 +155,11 @@ class DashSurface extends StatelessWidget {
                 children: [
                   titleLine,
                   if (description != null)
-                    Text(
+                    DashDataText(
                       description!,
-                      textAlign: phoneDialog ? TextAlign.center : null,
+                      align: phoneDialog
+                          ? AlignmentDirectional.center
+                          : AlignmentDirectional.centerStart,
                       style: DashType.body.copyWith(color: c.textSecondary),
                     ),
                 ],
@@ -242,15 +248,6 @@ class DashSurface extends StatelessWidget {
   }
 }
 
-/// The dialog entry point by its web name: `DashDialog.show(context, ...)`.
-abstract final class DashDialog {
-  static Future<T?> show<T>(
-    BuildContext context, {
-    required WidgetBuilder builder,
-    double width = DashMetrics.dialog,
-  }) => showDashDialog<T>(context, builder: builder, width: width);
-}
-
 /// The end-side panel by its name: `DashSidePanel.show(context, ...)`.
 abstract final class DashSidePanel {
   static Future<T?> show<T>(
@@ -278,14 +275,13 @@ Future<T?> showDashDialog<T>(
   bool barrierDismissible = true,
 }) {
   final c = context.madarColors;
-  return showGeneralDialog<T>(
-    context: context,
-    useRootNavigator: true,
+  return showDashWindow<T>(
+    context,
+    motion: DashWindowMotion.dialog,
     barrierDismissible: barrierDismissible,
     barrierLabel: context.dashStrings.close,
     barrierColor: c.scrim,
-    transitionDuration: DashMotion.of(context, DashMotion.base),
-    pageBuilder: (ctx, a, b) => SafeArea(
+    builder: (ctx) => SafeArea(
       child: Center(
         child: Padding(
           padding: const EdgeInsets.all(
@@ -313,16 +309,6 @@ Future<T?> showDashDialog<T>(
         ),
       ),
     ),
-    transitionBuilder: (ctx, anim, _, child) {
-      final curved = CurvedAnimation(parent: anim, curve: DashMotion.ease);
-      return FadeTransition(
-        opacity: curved,
-        child: ScaleTransition(
-          scale: Tween(begin: 0.95, end: 1.0).animate(curved),
-          child: child,
-        ),
-      );
-    },
   );
 }
 
@@ -336,14 +322,13 @@ Future<T?> showDashSidePanel<T>(
   bool barrierDismissible = true,
 }) {
   final c = context.madarColors;
-  return showGeneralDialog<T>(
-    context: context,
-    useRootNavigator: true,
+  return showDashWindow<T>(
+    context,
+    motion: DashWindowMotion.panel(context),
     barrierDismissible: barrierDismissible,
     barrierLabel: context.dashStrings.close,
     barrierColor: c.scrim,
-    transitionDuration: DashMotion.of(context, DashMotion.slow),
-    pageBuilder: (ctx, a, b) {
+    builder: (ctx) {
       final screen = MediaQuery.sizeOf(ctx).width;
       return Align(
         alignment: AlignmentDirectional.centerEnd,
@@ -369,17 +354,6 @@ Future<T?> showDashSidePanel<T>(
         ),
       );
     },
-    transitionBuilder: (ctx, anim, _, child) {
-      final rtl = Directionality.of(ctx) == TextDirection.rtl;
-      final curved = CurvedAnimation(parent: anim, curve: DashMotion.ease);
-      return SlideTransition(
-        position: Tween(
-          begin: Offset(rtl ? -1 : 1, 0),
-          end: Offset.zero,
-        ).animate(curved),
-        child: child,
-      );
-    },
   );
 }
 
@@ -402,14 +376,12 @@ Future<bool> showDashConfirm(
   bool destructive = false,
 }) async {
   final c = context.madarColors;
-  final r = await showGeneralDialog<bool>(
-    context: context,
-    useRootNavigator: true,
-    barrierDismissible: true,
+  final r = await showDashWindow<bool>(
+    context,
+    motion: DashWindowMotion.dialog,
     barrierLabel: context.dashStrings.cancel,
     barrierColor: c.scrim,
-    transitionDuration: DashMotion.of(context, DashMotion.base),
-    pageBuilder: (ctx, a, b) => SafeArea(
+    builder: (ctx) => SafeArea(
       child: Center(
         child: Padding(
           padding: const EdgeInsets.all(
@@ -431,16 +403,6 @@ Future<bool> showDashConfirm(
         ),
       ),
     ),
-    transitionBuilder: (ctx, anim, _, child) {
-      final curved = CurvedAnimation(parent: anim, curve: DashMotion.ease);
-      return FadeTransition(
-        opacity: curved,
-        child: ScaleTransition(
-          scale: Tween(begin: 0.95, end: 1.0).animate(curved),
-          child: child,
-        ),
-      );
-    },
   );
   return r ?? false;
 }
@@ -518,16 +480,20 @@ class DashConfirmDialog extends StatelessWidget {
       children: [
         Semantics(
           header: true,
-          child: Text(
+          child: DashDataText(
             title,
-            textAlign: wide ? TextAlign.start : TextAlign.center,
+            align: wide
+                ? AlignmentDirectional.centerStart
+                : AlignmentDirectional.center,
             style: DashType.paneTitle.copyWith(color: c.textPrimary),
           ),
         ),
         if (description != null)
-          Text(
+          DashDataText(
             description!,
-            textAlign: wide ? TextAlign.start : TextAlign.center,
+            align: wide
+                ? AlignmentDirectional.centerStart
+                : AlignmentDirectional.center,
             style: DashType.body.copyWith(color: c.textSecondary),
           ),
       ],
@@ -559,21 +525,25 @@ class DashConfirmDialog extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: Space.lg,
         children: [
-          if (wide)
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: Space.lg,
-              children: [
-                ?disc,
-                Expanded(child: words),
-              ],
-            )
-          else
-            Column(
-              mainAxisSize: MainAxisSize.min,
-              spacing: Space.md,
-              children: [?disc, words],
+          // Long words (a save that lists each change) scroll; the buttons stay.
+          Flexible(
+            child: SingleChildScrollView(
+              child: wide
+                  ? Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: Space.lg,
+                      children: [
+                        ?disc,
+                        Expanded(child: words),
+                      ],
+                    )
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: Space.md,
+                      children: [?disc, words],
+                    ),
             ),
+          ),
           if (wide)
             // A Wrap: two long labels (the large-export dialog's, in
             // Arabic) take a second line instead of overflowing.

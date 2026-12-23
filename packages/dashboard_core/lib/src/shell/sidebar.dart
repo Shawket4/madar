@@ -1,8 +1,8 @@
-/// The ink sidebar (`app-sidebar.tsx`): the shop's mark, then the nav groups
-/// this person sees — a group past four entries folds the rest behind "N
-/// more", a parent opens to its children (open at first when the page is one
-/// of them), the most specific leaf is the active one. On a wide window it
-/// folds to an icon rail; on a phone it is the drawer behind "More".
+/// The ink sidebar (`app-sidebar.tsx`): Madar's mark, then every page this
+/// person may open, group by group: the everyday ones in view, the rest behind
+/// "N more" on the group's heading line (remembered on this device); the page
+/// on screen always shows. On a wide window it folds to an icon rail; on a
+/// phone it is the drawer behind "More".
 library;
 
 import 'package:dashboard_core/src/i18n/i18n_providers.dart';
@@ -14,6 +14,7 @@ import 'package:dashboard_core/src/shell/shell_nav.dart';
 import 'package:dashboard_core/src/shell/shell_prefs.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -24,7 +25,20 @@ abstract final class SidebarMetrics {
   static const double width = 256;
   static const double drawerWidth = 288;
   static const double rail = DashMetrics.target + Space.md;
-  static const double row = DashMetrics.target;
+
+  /// A row's height: 28 under a mouse, so a full shop fits a laptop's screen;
+  /// a full target under a finger.
+  static double get row => _mouse ? 28 : DashMetrics.target;
+
+  /// A group's heading line, "N more" on it.
+  static double get heading => _mouse ? 24 : DashMetrics.target;
+
+  static bool get _mouse => switch (defaultTargetPlatform) {
+    TargetPlatform.macOS ||
+    TargetPlatform.windows ||
+    TargetPlatform.linux => true,
+    _ => false,
+  };
 }
 
 /// The sidebar's hairlines and washes, from the chrome tokens.
@@ -58,12 +72,6 @@ class DashSidebar extends ConsumerStatefulWidget {
 }
 
 class _DashSidebarState extends ConsumerState<DashSidebar> {
-  /// Parents opened or closed by hand (`Collapsible` state), by label key.
-  final Map<String, bool> _open = {};
-
-  /// Groups expanded past the fold by hand (`manuallyExpanded`).
-  final Set<String> _expanded = {};
-
   /// The active row, scrolled into view when the page changes (a deep link
   /// to a page low in the list never leaves its row out of sight).
   final GlobalKey _activeKey = GlobalKey();
@@ -94,15 +102,11 @@ class _DashSidebarState extends ConsumerState<DashSidebar> {
     context.go(to);
   }
 
-  bool _parentOpen(NavParent p) =>
-      _open.putIfAbsent(p.labelKey, () => widget.path.startsWith(p.basePath));
-
   @override
   Widget build(BuildContext context) {
     final c = context.madarColors;
     final t = ref.watch(tProvider);
-    final visible = ref.watch(navLeafVisibleProvider);
-    final groups = visibleNavGroups(visible);
+    final groups = ref.watch(visibleNavProvider).groups;
     final rail = widget.collapsed && !widget.drawer;
     _reveal();
     final width = widget.drawer
@@ -142,7 +146,7 @@ class _DashSidebarState extends ConsumerState<DashSidebar> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      for (final g in groups) ..._group(context, g, rail),
+                      for (final g in groups) _group(context, g, rail),
                     ],
                   ),
                 ),
@@ -155,173 +159,173 @@ class _DashSidebarState extends ConsumerState<DashSidebar> {
     );
   }
 
-  List<Widget> _group(BuildContext context, VisibleNavGroup g, bool rail) {
+  /// A heading with "N more" on its line, the everyday pages, and the folded
+  /// ones below them.
+  Widget _group(BuildContext context, NavGroup g, bool rail) {
     final t = ref.read(tProvider);
     final c = context.madarColors;
-    final entries = g.entries;
-    final overflow = entries.length > navGroupCollapseThreshold;
-    final hidden = overflow
-        ? entries.sublist(navGroupCollapseThreshold)
-        : const <NavEntry>[];
-    final activeHidden = hidden.any(
-      (e) => entryPaths(
-        e,
-      ).any((p) => widget.path == p || widget.path.startsWith('$p/')),
-    );
-    final expanded =
-        !overflow || _expanded.contains(g.group.labelKey) || activeHidden;
-    final shown = expanded
-        ? entries
-        : entries.sublist(0, navGroupCollapseThreshold);
-    return [
-      if (!rail)
-        Padding(
-          padding: const EdgeInsetsDirectional.fromSTEB(
-            Space.sm,
-            Space.sm,
-            Space.sm,
-            Space.xs,
-          ),
-          child: Semantics(
-            header: true,
-            child: Text(
-              t(g.group.labelKey, defaultValue: g.group.fallback),
-              style: DashType.smallMedium.copyWith(color: c.onChromeMuted),
-            ),
-          ),
-        )
-      else
-        const SizedBox(height: Space.xs),
-      for (final e in shown) _entry(context, e, rail),
-      if (overflow)
-        _NavRow(
-          icon: 'chevron-down',
-          iconTurned: expanded,
-          label: expanded
-              ? t('nav.showLess', defaultValue: 'Show less')
-              : t(
-                  'nav.showMoreCount',
-                  count: entries.length - navGroupCollapseThreshold,
-                  defaultValue: '{{count}} more',
-                ),
-          rail: rail,
-          muted: true,
-          tooltip: expanded
-              ? t('nav.showLess', defaultValue: 'Show less')
-              : t('nav.showMore', defaultValue: 'Show more'),
-          onTap: () => setState(() {
-            if (!_expanded.remove(g.group.labelKey)) {
-              _expanded.add(g.group.labelKey);
-            }
-          }),
+    final (:rows, :folded, :more) = sidebarSection(g, widget.path);
+    final open = ref.watch(navOpenProvider).contains(g.labelKey);
+    final name = t(g.labelKey, defaultValue: g.fallback);
+    final heading = Padding(
+      padding: const EdgeInsetsDirectional.only(start: Space.sm),
+      child: Semantics(
+        header: true,
+        child: MadarClippedText(
+          name,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: DashType.smallMedium.copyWith(color: c.onChromeMuted),
         ),
-    ];
+      ),
+    );
+    final button = more == 0
+        ? null
+        : _MoreButton(
+            group: name,
+            label: open
+                ? t('nav.showLess', defaultValue: 'Show less')
+                : t(
+                    'nav.showMoreCount',
+                    count: more,
+                    defaultValue: '{{count}} more',
+                  ),
+            open: open,
+            rail: rail,
+            onTap: () => ref.read(navOpenProvider.notifier).toggle(g.labelKey),
+          );
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: DashMetrics.hair),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (!g.bare)
+            SizedBox(
+              height: rail && button == null
+                  ? Space.sm
+                  : SidebarMetrics.heading,
+              child: rail
+                  ? button
+                  : Row(
+                      children: [
+                        Expanded(child: heading),
+                        ?button,
+                      ],
+                    ),
+            ),
+          for (final l in rows) _entry(l, rail),
+          if (folded.isNotEmpty)
+            _Unfold(
+              children: [
+                for (final l in folded)
+                  if (open || more == 0 || navActive(l.to, widget.path))
+                    _entry(l, rail),
+              ],
+            ),
+        ],
+      ),
+    );
   }
 
-  Widget _entry(BuildContext context, NavEntry e, bool rail) {
-    final t = ref.read(tProvider);
-    final visible = ref.read(navLeafVisibleProvider);
-    final label = t(e.labelKey, defaultValue: e.fallback);
-    switch (e) {
-      case NavLeaf(:final to):
-        final active = navActive(to, widget.path);
-        return PrefetchOnIntent(
-          to: to,
-          child: _NavRow(
-            key: active ? _activeKey : null,
-            icon: e.icon,
-            label: label,
-            rail: rail,
-            active: active,
-            onTap: () => _go(to),
-          ),
-        );
-      case NavParent():
-        final open = _parentOpen(e);
-        final children = e.children.where(visible).toList();
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            PrefetchOnIntent(
-              to: e.basePath,
-              child: _NavRow(
-                icon: e.icon,
-                label: label,
-                rail: rail,
-                active: widget.path.startsWith(e.basePath),
-                expanded: open,
-                trailing: rail ? null : _Chevron(open: open),
-                onTap: () {
-                  if (rail) {
-                    // An icon on the folded rail cannot show its children:
-                    // unfold and open the group (the web's rail hides them).
-                    _open[e.labelKey] = true;
-                    ref.read(sidebarCollapsedProvider.notifier).set(false);
-                    return;
-                  }
-                  setState(() => _open[e.labelKey] = !open);
-                },
-              ),
-            ),
-            if (open && !rail)
-              Container(
-                margin: const EdgeInsetsDirectional.only(
-                  start: Space.md + DashMetrics.hair,
-                  top: DashMetrics.hair,
-                  bottom: DashMetrics.hair,
-                ),
-                padding: const EdgeInsetsDirectional.only(start: Space.sm),
-                decoration: BoxDecoration(
-                  border: BorderDirectional(
-                    start: BorderSide(color: context.madarColors.sidebarBorder),
-                  ),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (final child in children)
-                      PrefetchOnIntent(
-                        to: child.to,
-                        child: _NavRow(
-                          key: navActive(child.to, widget.path)
-                              ? _activeKey
-                              : null,
-                          icon: child.icon,
-                          label: t(
-                            child.labelKey,
-                            defaultValue: child.fallback,
-                          ),
-                          rail: false,
-                          active: navActive(child.to, widget.path),
-                          onTap: () => _go(child.to),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-          ],
-        );
-    }
+  Widget _entry(NavLeaf l, bool rail) {
+    final active = navActive(l.to, widget.path);
+    final site = l.site != null;
+    final row = _NavRow(
+      key: active ? _activeKey : null,
+      icon: l.icon,
+      label: ref.read(tProvider)(l.labelKey, defaultValue: l.fallback),
+      rail: rail,
+      active: active,
+      external: site,
+      onTap: () => openLeaf(ref, l, _go),
+    );
+    return site
+        ? row
+        : PrefetchOnIntent(key: ValueKey(l.to), to: l.to, child: row);
   }
 }
 
-class _Chevron extends StatelessWidget {
-  const _Chevron({required this.open});
-  final bool open;
+/// The folded rows, sliding in and out; at once under reduced motion (an
+/// [AnimatedSize] of no duration dirties itself while it lays out).
+class _Unfold extends StatelessWidget {
+  const _Unfold({required this.children});
+  final List<Widget> children;
 
   @override
   Widget build(BuildContext context) {
-    final rtl = Directionality.of(context) == TextDirection.rtl;
-    // chevron-right, turned a quarter toward the reader when open.
-    final turns = open ? (rtl ? -0.25 : 0.25) : 0.0;
-    return AnimatedRotation(
-      turns: turns,
-      duration: DashMotion.of(context, DashMotion.base),
-      child: DashIcon(
-        DashIcon.forward(context),
-        size: IconSize.sm,
-        color: context.madarColors.onChromeMuted,
+    final rows = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: children,
+    );
+    final d = DashMotion.of(context, DashMotion.base);
+    if (d == Duration.zero) return rows;
+    return AnimatedSize(
+      duration: d,
+      alignment: AlignmentDirectional.topStart,
+      child: rows,
+    );
+  }
+}
+
+/// "N more" / "Show less", on its group's heading line; the chevron alone on
+/// the rail. Named with its group for a screen reader.
+class _MoreButton extends StatelessWidget {
+  const _MoreButton({
+    required this.group,
+    required this.label,
+    required this.open,
+    required this.rail,
+    required this.onTap,
+  });
+
+  final String group;
+  final String label;
+  final bool open;
+  final bool rail;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.madarColors;
+    return DashPressable(
+      onTap: onTap,
+      expanded: open,
+      pressScale: false,
+      semanticLabel: '$group: $label',
+      tooltip: rail ? '$group: $label' : null,
+      excludeChildSemantics: true,
+      builder: (context, s) => Container(
+        padding: const EdgeInsetsDirectional.symmetric(horizontal: Space.sm),
+        decoration: BoxDecoration(
+          color: s.highlighted ? c.chromeAlt : null,
+          borderRadius: BorderRadius.circular(Radii.xs),
+          border: s.focused
+              ? Border.all(color: c.onChromeMuted, width: 2)
+              : null,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          spacing: Space.xs,
+          children: [
+            if (!rail)
+              Text(
+                label,
+                style: DashType.small.copyWith(color: c.onChromeMuted),
+              ),
+            AnimatedRotation(
+              turns: open ? 0.5 : 0,
+              duration: DashMotion.of(context, DashMotion.base),
+              child: DashIcon(
+                'chevron-down',
+                size: IconSize.xs,
+                color: c.onChromeMuted,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -337,92 +341,74 @@ class _NavRow extends StatelessWidget {
     required this.rail,
     required this.onTap,
     this.active = false,
-    this.muted = false,
-    this.expanded,
-    this.trailing,
-    this.iconTurned = false,
-    this.tooltip,
+    this.external = false,
   });
 
   final String icon;
   final String label;
   final bool rail;
   final bool active;
-  final bool muted;
-  final bool? expanded;
-  final Widget? trailing;
-  final bool iconTurned;
-  final VoidCallback onTap;
 
-  /// The rail's tooltip, when not the label.
-  final String? tooltip;
+  /// Opens outside this app.
+  final bool external;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final c = context.madarColors;
-    final fg = muted ? c.onChromeMuted : c.onChrome;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: DashMetrics.hair),
-      child: DashPressable(
-        onTap: onTap,
-        selected: active,
-        expanded: expanded,
-        pressScale: false,
-        semanticLabel: label,
-        tooltip: rail ? tooltip ?? label : null,
-        excludeChildSemantics: true,
-        builder: (context, s) {
-          final bg = active
-              ? c.chromeRaised
-              : s.highlighted
-              ? c.chromeAlt
-              : null;
-          final glyph = AnimatedRotation(
-            turns: iconTurned ? 0.5 : 0,
-            duration: DashMotion.of(context, DashMotion.base),
-            child: DashIcon(
-              icon,
-              size: IconSize.sm,
-              color: active ? c.brand : (muted ? c.onChromeMuted : fg),
-            ),
-          );
-          return Container(
-            height: SidebarMetrics.row,
-            padding: EdgeInsetsDirectional.symmetric(
-              horizontal: rail ? 0 : Space.sm,
-            ),
-            decoration: BoxDecoration(
-              color: bg,
-              borderRadius: BorderRadius.circular(Radii.xs),
-              border: s.focused
-                  ? Border.all(color: c.onChromeMuted, width: 2)
-                  : null,
-            ),
-            child: rail
-                ? Center(child: glyph)
-                : Row(
-                    spacing: Space.sm,
-                    children: [
-                      glyph,
-                      Expanded(
-                        child: MadarClippedText(
-                          label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: DashType.body.copyWith(
-                            color: fg,
-                            fontWeight: active
-                                ? FontWeight.w600
-                                : FontWeight.w400,
-                          ),
+    return DashPressable(
+      onTap: onTap,
+      selected: active,
+      pressScale: false,
+      semanticLabel: label,
+      tooltip: rail ? label : null,
+      excludeChildSemantics: true,
+      builder: (context, s) {
+        final bg = active
+            ? c.chromeRaised
+            : s.highlighted
+            ? c.chromeAlt
+            : null;
+        final glyph = DashIcon(
+          icon,
+          size: IconSize.sm,
+          color: active ? MadarColors.dark.brand : c.onChrome,
+        );
+        return Container(
+          height: SidebarMetrics.row,
+          padding: EdgeInsetsDirectional.symmetric(
+            horizontal: rail ? 0 : Space.sm,
+          ),
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: BorderRadius.circular(Radii.xs),
+            border: s.focused
+                ? Border.all(color: c.onChromeMuted, width: 2)
+                : null,
+          ),
+          child: rail
+              ? Center(child: glyph)
+              : Row(
+                  spacing: Space.sm,
+                  children: [
+                    glyph,
+                    Expanded(
+                      child: MadarClippedText(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: DashType.body.copyWith(
+                          color: c.onChrome,
+                          fontWeight: active
+                              ? FontWeight.w600
+                              : FontWeight.w400,
                         ),
                       ),
-                      ?trailing,
-                    ],
-                  ),
-          );
-        },
-      ),
+                    ),
+                  ],
+                ),
+        );
+      },
     );
   }
 }

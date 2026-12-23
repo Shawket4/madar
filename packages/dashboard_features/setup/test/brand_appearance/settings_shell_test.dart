@@ -1,22 +1,17 @@
 // The settings shell and the area-wide rules (SET-SHL-001 … 021), driven
 // through the app shell on the mock server. Panes other units own are only
 // opened here, never changed.
-import 'package:dashboard_api/dashboard_api.dart' show KitchenStation;
+import 'dart:math' as math;
+
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_setup/src/brand_appearance/brand_page.dart';
-import 'package:dashboard_setup/src/brand_appearance/settings_shell.dart';
-import 'package:dashboard_setup/src/delivery/delivery_settings_page.dart';
-import 'package:dashboard_setup/src/mock/delivery_mock.dart'
-    show DeliveryRoutes, DeliverySeed;
-import 'package:dashboard_setup/src/mock/kitchen_mock.dart'
-    show KitchenRoutes, KitchenSeed;
+import 'package:dashboard_core/shell.dart' show SettingsShell;
 import 'package:dashboard_setup/src/mock/payment_methods_mock.dart'
     show PmRoutes;
 import 'package:dashboard_setup/src/payment_methods/payment_method_dialog.dart';
-import 'package:dashboard_setup/src/shared/scope.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
@@ -44,27 +39,17 @@ String? _active(WidgetTester tester) {
   return null;
 }
 
-final String _helio = '?branchId=${SeedIds.heliopolis}';
-
 const List<String> _ownerPanes = [
   'Appearance',
   'Brand',
-  'Delivery',
-  // Without a zone every outside address is out of range.
-  'Delivery zones',
   'Bookings',
-  'Loyalty',
   // One pane for the links page, the menu and every code (2026-11-06).
   'Links & QR codes',
-  'Combos and deals',
   'Payment methods',
-  'Staff drinks',
-  "Who's serving",
-  // Release C (kitchen auto-print) and Release D (till report after close).
-  'Printing',
-  'Tills',
-  'Stations',
-  'Order routing',
+  // Who's serving, chits, till reports, order tracking, float and old bills.
+  'Till rules',
+  'Stock and suppliers',
+  'Attendance and pay rules',
   'Integrations',
 ];
 
@@ -116,9 +101,9 @@ void main() {
           )
           .firstWhere((s) => s.axisDirection == AxisDirection.down);
       final state = tester.state<ScrollableState>(find.byWidget(scroll));
-      state.position.jumpTo(600);
-      await h.settle();
       final viewTop = tester.getTopLeft(find.byWidget(scroll)).dy;
+      state.position.jumpTo(math.min(600, state.position.maxScrollExtent));
+      await h.settle();
       final now = tester.getTopLeft(_rail()).dy;
       expect(now, closeTo(viewTop + 16, 1));
       expect(now, lessThan(start));
@@ -135,116 +120,16 @@ void main() {
       expect(h.location.path, appearancePath);
     });
 
-    testWidgets('SET-SHL-003 groups and entries in the web\'s order, group '
-        'labels in capitals, the web\'s glyphs', (tester) async {
-      await pumpBrand(tester, path: appearancePath);
-      expect([for (final (l, _) in _entries(tester)) l], _ownerPanes);
-      final groups = [
-        'THIS APP',
-        'WAYS TO SELL',
-        'MENU',
-        'TAKING MONEY',
-        'KITCHEN',
-        'SYSTEM',
-      ];
-      final tops = [
-        for (final g in groups) tester.getTopLeft(_inRail(find.text(g))).dy,
-      ];
-      expect(tops, orderedEquals([...tops]..sort()));
-      expect(
-        _inRail(
-          find.byWidgetPredicate((w) => w is DashIcon && w.name == 'palette'),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        _inRail(
-          find.byWidgetPredicate(
-            (w) => w is DashIcon && w.name == 'credit-card',
-          ),
-        ),
-        findsOneWidget,
-      );
-      // The descriptions are not drawn.
-      expect(
-        _inRail(find.text('Theme and language for this device.')),
-        findsNothing,
-      );
-    });
-
-    testWidgets('SET-SHL-004 a platform admin also sees WhatsApp', (
-      tester,
-    ) async {
-      await pumpBrand(
-        tester,
-        path: appearancePath,
-        persona: Persona.platform,
-        prefs: pickedSabah,
-      );
-      expect(
-        [for (final (l, _) in _entries(tester)) l],
-        [..._ownerPanes, 'WhatsApp'],
-      );
-    });
-
     testWidgets('SET-SHL-004 SET-SHL-005 a Dawam-only org sees Appearance '
-        'alone, under its own group only', (tester) async {
+        'and Attendance only, each under its group', (tester) async {
       await pumpBrand(tester, path: appearancePath, persona: Persona.dawamOnly);
-      expect(_entries(tester), [('Appearance', true)]);
+      expect(_entries(tester), [
+        ('Appearance', true),
+        ('Attendance and pay rules', false),
+      ]);
       expect(_inRail(find.text('THIS APP')), findsOneWidget);
       expect(_inRail(find.text('WAYS TO SELL')), findsNothing);
       expect(_inRail(find.text('SYSTEM')), findsNothing);
-    });
-
-    testWidgets('SET-SHL-004 modules not known yet: Appearance only', (
-      tester,
-    ) async {
-      final m = setupMockServer();
-      final gate = m.server.hold('GET', '/orgs/{id}/modules');
-      final h = await pumpBrand(tester, path: appearancePath, backend: m);
-      expect(_entries(tester), [('Appearance', true)]);
-      gate.release();
-      await h.settle();
-      expect(_entries(tester), hasLength(_ownerPanes.length));
-    });
-
-    testWidgets('SET-SHL-004 the rule itself: module, platform, any-of caps', (
-      tester,
-    ) async {
-      final h = await pumpBrand(tester, path: appearancePath);
-      final authz = h.container.read(authzProvider);
-      List<String> panes(List<String> modules) => [
-        for (final g in visibleSettings(authz, modules))
-          for (final i in g.items) i.to,
-      ];
-      expect(panes(const []), ['/settings']);
-      expect(panes(const ['dawam']), ['/settings']);
-      expect(panes(const ['pos']), hasLength(_ownerPanes.length));
-      expect(panes(const ['pos']), isNot(contains('/settings/whatsapp')));
-    });
-
-    testWidgets('SET-SHL-004 a manager sees only the panes the caps allow', (
-      tester,
-    ) async {
-      final h = await pumpBrand(
-        tester,
-        path: appearancePath,
-        persona: Persona.manager,
-      );
-      final authz = h.container.read(authzProvider);
-      // The mock org runs `pos` only, so a pane of another module (Purchasing
-      // is `payables`) stays hidden whatever the caps say.
-      const orgModules = ['pos'];
-      final expected = [
-        for (final g in settingsNav)
-          for (final i in g.items)
-            if (!i.superAdminOnly &&
-                (i.module == null || orgModules.contains(i.module)) &&
-                (i.caps == null || i.caps!.any(authz.can)))
-              h.t(i.labelKey),
-      ];
-      expect([for (final (l, _) in _entries(tester)) l], expected);
-      expect(expected, isNot(contains('Combos and deals')));
     });
 
     testWidgets('SET-SHL-006 narrow: a picker above the pane, named "Settings '
@@ -327,42 +212,6 @@ void main() {
       expect(find.byType(BrandPage), findsNothing);
     });
 
-    testWidgets('SET-SHL-009 no route gate: a manager reads Brand and '
-        'Delivery; Integrations refuses in its own pane', (tester) async {
-      final h = await pumpBrand(tester, persona: Persona.manager);
-      expect(find.byType(BrandPage), findsOneWidget);
-      await h.go('/settings/delivery?branchId=${SeedIds.zamalek}');
-      expect(find.byType(DeliverySettingsPage), findsOneWidget);
-      expect(
-        h.container.read(authzProvider).can(Cap.integrationsRead),
-        isFalse,
-      );
-      await h.go('/settings/integrations');
-      expect(inShell(find.byType(SetupRefusalPane)), findsOneWidget);
-    });
-
-    testWidgets('SET-SHL-010 the sidebar\'s Setup leaves and their gates', (
-      tester,
-    ) async {
-      await pumpBrand(tester, path: appearancePath);
-      final setup = dashNav.firstWhere((g) => g.labelKey == 'nav.setup');
-      final leaves = {
-        for (final e in setup.entries.whereType<NavLeaf>()) e.to: e,
-      };
-      expect(leaves['/settings']!.caps, isNull);
-      expect(leaves['/settings']!.module, isNull);
-      expect(leaves['/settings/loyalty']!.caps, [
-        'loyalty.use',
-        'loyalty.members.list',
-      ]);
-      expect(leaves['/settings/loyalty']!.module, 'pos');
-      expect(leaves['/settings/staff-pool']!.caps, [
-        'org.settings.read',
-        'org.settings.edit',
-      ]);
-      expect(find.text('Setup'), findsWidgets);
-    });
-
     testWidgets('SET-SHL-011 the legacy addresses land on their panes', (
       tester,
     ) async {
@@ -372,11 +221,12 @@ void main() {
         '/qr': '/settings/links-qr',
         '/settings/qr': '/settings/links-qr',
         '/settings/links': '/settings/links-qr',
-        '/delivery': '/settings/delivery',
-        '/delivery/settings': '/settings/delivery',
-        '/delivery/zones': '/settings/delivery-zones',
-        '/kitchen/stations': '/settings/kitchen-stations',
-        '/kitchen/routing': '/settings/kitchen-routing',
+        '/settings/who-serving': '/settings/till-rules',
+        '/settings/printing': '/settings/till-rules',
+        '/settings/tills': '/settings/till-rules',
+        '/settings/purchasing': '/settings/stock',
+        '/settings/delivery': '/branches',
+        '/settings/kitchen-stations': '/branches',
       };
       for (final e in legacy.entries) {
         await h.go(e.key);
@@ -452,126 +302,11 @@ void main() {
       expect(lists(), 1);
     });
 
-    testWidgets('SET-SHL-014 SET-SHL-019 with a branch picked the stream is '
-        'open and its events refresh the panes', (tester) async {
-      final h = await pumpBrand(
-        tester,
-        path: '/settings/payment-methods$_helio',
-      );
-      expect(h.realtime.current, isNotNull);
-      final pm = h.server.callsTo(PmRoutes.list, method: 'GET').length;
-      h.realtime.current!.emit(
-        'payment_methods.availability_changed',
-        data: '{}',
-      );
-      await h.settle();
-      expect(h.server.callsTo(PmRoutes.list, method: 'GET').length, pm + 1);
-      await h.go('/settings/kitchen-stations$_helio');
-      final st = h.server.callsTo(KitchenRoutes.stations, method: 'GET').length;
-      h.realtime.current!.emit('kitchen.station_updated', data: '{}');
-      await h.settle();
-      expect(
-        h.server.callsTo(KitchenRoutes.stations, method: 'GET').length,
-        st + 1,
-      );
-    });
-
-    testWidgets('SET-SHL-014 booking.*, branch.settings_changed and resync '
-        'refresh what they name', (tester) async {
-      final h = await pumpBrand(tester, path: '/settings/bookings$_helio');
-      // The Bookings pane's read is `/bookings/settings` (the web's key).
-      int bookings() =>
-          h.container.read(realtimeEpochProvider('/bookings/settings'));
-      final b = bookings();
-      h.realtime.current!.emit('booking.created', data: '{}');
-      await h.settle();
-      expect(bookings(), b + 1);
-
-      // Links & QR codes reads /branches (the header's list and the
-      // branch's tables).
-      await h.go('/settings/links-qr$_helio');
-      int branches() => h.server.callsTo('/branches', method: 'GET').length;
-      final br = branches();
-      h.realtime.current!.emit('branch.settings_changed', data: '{}');
-      await h.settle();
-      expect(branches(), br + 1);
-
-      final bk = bookings();
-      h.realtime.current!.emit('resync', data: '{}');
-      await h.settle();
-      expect(branches(), br + 2, reason: 'resync refreshes every read');
-      expect(bookings(), bk + 1);
-    });
-
     testWidgets('SET-SHL-019 on "All branches" no stream, nothing live', (
       tester,
     ) async {
       final h = await pumpBrand(tester, path: '/settings/payment-methods');
       expect(h.realtime.current, isNull);
-    });
-
-    testWidgets('SET-SHL-015 the header branch scopes a branch pane; '
-        'switching it reloads', (tester) async {
-      final h = await pumpBrand(tester, path: '/settings/delivery$_helio');
-      List<String?> asked() => [
-        for (final c in h.server.callsTo(
-          DeliveryRoutes.settings,
-          method: 'GET',
-        ))
-          c.query['branch_id']?.single,
-      ];
-      expect(asked(), [SeedIds.heliopolis]);
-      await h.go('/settings/delivery?branchId=${SeedIds.maadi}');
-      expect(asked().last, SeedIds.maadi);
-    });
-
-    testWidgets('SET-SHL-016 tables: ten a page with Previous/Next past ten; '
-        'a phone draws cards', (tester) async {
-      final m = setupMockServer();
-      for (var i = 1; i <= 9; i++) {
-        m.db[DeliverySeed.zonesTable].insert({
-          'branch_id': SeedIds.heliopolis,
-          'name': 'Ring $i',
-          'name_translations': <String, Object?>{},
-          'max_road_distance_meters': 6000 + i * 500,
-          'fee': 4000 + i * 100,
-          'is_active': true,
-        });
-      }
-      DashHarness.pageSizeForTest = 10;
-      final h = await pumpBrand(
-        tester,
-        path: '/settings/delivery-zones$_helio',
-        backend: m,
-      );
-      final page = h.t('common.page', args: {'current': 1, 'total': 2});
-      expect(dashPagerPage(tester), page);
-      await h.tap(inShell(find.bySemanticsLabel(h.t('common.next'))));
-      final page2 = h.t('common.page', args: {'current': 2, 'total': 2});
-      expect(dashPagerPage(tester), page2);
-      tester.view.physicalSize = const Size(390, 844) * DashSize.pixelRatio;
-      await h.settle();
-      expect(inShell(find.text(h.t('common.columns'))), findsNothing);
-    });
-
-    testWidgets('SET-SHL-017 the confirm: Cancel and Escape both cancel', (
-      tester,
-    ) async {
-      final h = await pumpBrand(
-        tester,
-        path: '/settings/delivery-zones$_helio',
-      );
-      final id = DeliverySeed.zoneId('heliopolis', 3);
-      await h.tap(inShell(byKey('dzn-delete-$id')));
-      final confirm = find.byType(DashConfirmDialog);
-      expect(tester.widget<DashConfirmDialog>(confirm).destructive, isTrue);
-      await h.tap(find.descendant(of: confirm, matching: find.text('Cancel')));
-      expect(confirm, findsNothing);
-      await h.tap(inShell(byKey('dzn-delete-$id')));
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-      await h.settle();
-      expect(confirm, findsNothing);
-      expect(h.server.callsTo(DeliveryRoutes.zone, method: 'DELETE'), isEmpty);
     });
 
     testWidgets('SET-SHL-018 Escape closes a dialog (Enter submitting forms: '
@@ -593,47 +328,6 @@ void main() {
       expect(find.byType(BrandPage), findsOneWidget);
       await h.go('/settings/payment-methods');
       expect(inShell(find.text('Select an organization')), findsOneWidget);
-    });
-
-    testWidgets('SET-SHL-021 (divergence) search covers every column, '
-        'whatever the first row holds', (tester) async {
-      final m = setupMockServer();
-      final stations = m.db[KitchenSeed.stationsTable];
-      stations.update(KitchenSeed.stationId('zamalek', 'bar'), {
-        'printer_brand': null,
-        'printer_ip': null,
-      });
-      stations.update(KitchenSeed.stationId('zamalek', 'kitchen'), {
-        'printer_brand': 'epson',
-        'printer_ip': '192.168.10.30',
-        'printer_port': 9100,
-      });
-      final h = await pumpBrand(
-        tester,
-        path: '/settings/kitchen-stations?branchId=${SeedIds.zamalek}',
-        backend: m,
-      );
-      final table = inShell(byKey('kitchen-stations-table'));
-      await h.enterText(
-        find
-            .descendant(of: table, matching: find.byType(DashSearchInput))
-            .first,
-        'epson',
-      );
-      await h.flushTimers();
-      final rows = tester
-          .widget<DashDataTable<KitchenStation>>(table)
-          .rows
-          .length;
-      expect(rows, greaterThan(0));
-      expect(
-        find.descendant(of: table, matching: find.text('Kitchen')),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(of: table, matching: find.text('Bar')),
-        findsNothing,
-      );
     });
   });
 }

@@ -110,9 +110,7 @@ void main() {
       await _shootPage(h, BrandPage, 'brand/tier-off');
     });
 
-    testWidgets('brand upload refused and links invalid, ${size.name} $lang', (
-      tester,
-    ) async {
+    testWidgets('brand upload refused, ${size.name} $lang', (tester) async {
       final m = setupMockServer(persona: Persona.platform);
       m.server.fail(
         'PUT',
@@ -130,23 +128,7 @@ void main() {
       );
       queueImage(h);
       await h.tap(inKey('brand-card-image', find.text(h.t('uploader.choose'))));
-      final fields = find.descendant(
-        of: inBrand(byKey('brand-links-${SeedIds.sabahOrg}')),
-        matching: find.byType(EditableText),
-      );
-      await h.enterText(fields.at(7), 'http://sabah.coffee');
-      await h.tap(byKey('brand-links-save'));
       await _shootPage(h, BrandPage, 'brand/errors');
-      await h.flushTimers();
-    });
-
-    testWidgets('brand address copied, ${size.name} $lang', (tester) async {
-      FakeClipboard(tester);
-      final h = await pumpBrand(tester, size: size, locale: lang, dark: dark);
-      await tester.ensureVisible(byKey('brand-address'));
-      await h.settle();
-      await h.tap(byKey('brand-copy-menu'));
-      await h.shot('brand/copied');
       await h.flushTimers();
     });
   }

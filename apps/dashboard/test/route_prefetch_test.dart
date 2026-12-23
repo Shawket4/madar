@@ -34,9 +34,20 @@ import 'package:madar_dashboard/boot/mock.dart' show mockLatency;
 
 /// A record for each templated route, from the seed.
 final Map<String, String> samples = {
+  '/branches/:branchId': '/branches/${SeedIds.zamalek}',
+  '/people/:personId': '/people/${SeedIds.manager}',
+  '/customers/:customerId': '/customers/${MockSeed.customerId(0)}',
   '/menu/items/:itemId': '/menu/items/${MockSeed.menuItemId('latte')}',
-  '/menu/combos/:comboId':
-      '/menu/combos/${mockUuid('combo:morning-croissant')}',
+  '/offers/combos/:comboId':
+      '/offers/combos/${mockUuid('combo:morning-croissant')}',
+  '/inventory/ingredients/:ingredientId':
+      '/inventory/ingredients/${mockUuid('ingredient:full-cream')}',
+  '/inventory/purchasing/:orderId':
+      '/inventory/purchasing/${mockUuid('purchase-order:po-1040')}',
+  '/inventory/suppliers/:supplierId':
+      '/inventory/suppliers/${mockUuid('supplier:metro')}',
+  '/factory/orders/:orderId': '/factory/orders/${mockUuid('fac:order:13')}',
+  '/offers/deals/:dealId': '/offers/deals/${mockUuid('deal:juice-trio')}',
 };
 
 /// Pages with nothing a prefetch can warm, and why. A page listed here that
@@ -52,6 +63,9 @@ const Map<String, String> nothingToWarm = {
 /// other page asks the server NOTHING once warmed: the providers warmed are
 /// every one the page watches on mount, with the same arguments.
 const Map<String, String> partialHit = {
+  '/customers/:customerId':
+      "the loyalty card, asked for once the customer's answer says they have "
+      'one, as on the web',
   '/menu/items/:itemId':
       'the step animations: one file per step, named by the step library '
       'answer (assets, fetched once it lands)',
@@ -65,8 +79,6 @@ const Map<String, String> partialHit = {
       "the factory's orders, keyed by the factory the locations answer picks",
   '/factory/products':
       "the products' costs at the factory the locations answer picks",
-  '/factory/plan':
-      "the factory's plan, keyed by the factory the locations answer picks",
   '/factory/reports': "the reports at the factory the locations answer picks",
 };
 
@@ -137,6 +149,12 @@ Future<List<_Row>> _walk(
     h.router.go('/settings');
     await wait();
     h.container.read(queryCacheProvider).clear();
+    // The top bar's own reads (its branches, the pay period's start): read
+    // again here, not whenever the walk's clock finds them a minute old, on
+    // whatever page that is.
+    h.container
+      ..invalidate(branchesProvider)
+      ..invalidate(staffAttendanceSettingsProvider);
     await wait();
   }
 
@@ -309,6 +327,17 @@ void main() {
       ],
       isEmpty,
       reason: table,
+    );
+    expect(
+      [
+        for (final r in rows)
+          if (!partialHit.containsKey(r.path) &&
+              !nothingToWarm.containsKey(r.path) &&
+              r.notWarmed.isNotEmpty)
+            '${r.path}: ${r.notWarmed.join(', ')}',
+      ],
+      isEmpty,
+      reason: 'a warmed page still asks on open\n$table',
     );
   });
 }

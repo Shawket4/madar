@@ -3,9 +3,9 @@
 // another page and back — the same list (`DashRememberedState`).
 import 'package:dashboard_catalog_offers/dashboard_catalog_offers.dart';
 import 'package:dashboard_catalog_offers/src/area_seed.dart';
-import 'package:dashboard_catalog_offers/src/combo_editor/combo_editor_page.dart';
-import 'package:dashboard_catalog_offers/src/combos/combos_page.dart';
-import 'package:dashboard_catalog_offers/src/discounts/discounts_page.dart';
+import 'package:dashboard_catalog_offers/src/combo_editor/combo_page.dart';
+import 'package:dashboard_catalog_offers/src/combos/combos_tab.dart';
+import 'package:dashboard_catalog_offers/src/discounts/discounts_tab.dart';
 import 'package:dashboard_catalog_offers/src/shared/menu_options.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
@@ -23,10 +23,10 @@ Finder option(String label) => find.descendant(
 );
 
 void expectCombosFiltered(DashHarness h, WidgetTester tester) {
-  expect(h.location.path, combos.combosPath);
-  expect(find.byType(CombosPage), findsOneWidget);
+  expect(h.location.path, '/offers');
+  expect(find.byType(CombosTab), findsOneWidget);
   expect(find.bySemanticsLabel('Category: Breakfast'), findsWidgets);
-  expect(find.bySemanticsLabel('Status: Active'), findsWidgets);
+  expect(combos.statusPicked(tester), 'Active');
   final q = lastCombosQuery(h);
   expect(q['category_id'], [OffersSeed.category('breakfast')]);
   expect(q['is_active'], ['true']);
@@ -36,8 +36,7 @@ void expectCombosFiltered(DashHarness h, WidgetTester tester) {
 Future<void> filterCombos(DashHarness h) async {
   await h.tap(combos.filterSelect('Category'));
   await h.tap(option('Breakfast'));
-  await h.tap(combos.filterSelect('Status'));
-  await h.tap(option('Active'));
+  await h.tap(combos.status('Active'));
 }
 
 void main() {
@@ -48,8 +47,8 @@ void main() {
     await filterCombos(h);
     expectCombosFiltered(h, tester);
     await h.tap(combos.rowOf('Brunch for Two'));
-    expect(find.byType(ComboEditorPage), findsOneWidget);
-    await h.tap(find.bySemanticsLabel(h.t('common.back')).first);
+    expect(find.byType(ComboPage), findsOneWidget);
+    await h.tap(find.bySemanticsLabel('Back to Combos'));
     expectCombosFiltered(h, tester);
   });
 
@@ -70,7 +69,7 @@ void main() {
     final s = combos.combosServer();
     final h = await combos.pumpCombos(tester, seeded: s);
     await filterCombos(h);
-    await h.go('/menu/deals');
+    await h.go('/offers?tab=deals');
     final cat = s.db
         .table(OffersTables.categories)
         .rows
@@ -80,7 +79,7 @@ void main() {
     await h.go(combos.combosPath);
     expect(find.bySemanticsLabel('Category: All categories'), findsWidgets);
     expect(lastCombosQuery(h).containsKey('category_id'), isFalse);
-    expect(find.bySemanticsLabel('Status: Active'), findsWidgets);
+    expect(combos.statusPicked(tester), 'Active');
   });
 
   testWidgets('discounts: the search and the page come back', (tester) async {
@@ -96,19 +95,21 @@ void main() {
     );
     await h.tap(discounts.inPage(find.bySemanticsLabel('Next')));
     expect(discounts.inTable(find.text('Staff Meal')), findsOneWidget);
-    await h.go('/menu/deals');
+    await h.go('/offers?tab=deals');
     await h.go(discounts.discountsPath);
-    expect(find.byType(DiscountsPage), findsOneWidget);
+    expect(find.byType(DiscountsTab), findsOneWidget);
     expect(discounts.inTable(find.text('Staff Meal')), findsOneWidget);
 
-    await h.enterText(discounts.inPage(find.byType(DashSearchInput)), 'FIXED');
+    await h.enterText(discounts.inPage(find.byType(DashSearchInput)), 'late');
+    await tester.pump(const Duration(milliseconds: 350));
+    await h.settle();
     expect(discounts.inTable(find.text('Staff Meal')), findsNothing);
-    await h.go('/menu/combos');
+    await h.go('/offers?tab=combos');
     await h.go(discounts.discountsPath);
     final box = tester.widget<DashSearchInput>(
       discounts.inPage(find.byType(DashSearchInput)),
     );
-    expect(box.value, 'FIXED');
+    expect(box.value, 'late');
     expect(discounts.inTable(find.text('Late Order Apology')), findsOneWidget);
     expect(discounts.inTable(find.text('Staff Meal')), findsNothing);
     // The `?edit` dialog is not a filter: it never comes back by itself.

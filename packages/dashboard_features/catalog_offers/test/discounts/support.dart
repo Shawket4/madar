@@ -8,8 +8,7 @@ import 'package:dashboard_catalog_offers/dashboard_catalog_offers.dart';
 import 'package:dashboard_catalog_offers/src/area_seed.dart';
 import 'package:dashboard_catalog_offers/src/discounts/discount_dialog.dart';
 import 'package:dashboard_catalog_offers/src/discounts/discounts_data.dart';
-import 'package:dashboard_catalog_offers/src/discounts/discounts_page.dart';
-import 'package:dashboard_catalog_offers/src/mock/discounts_mock.dart';
+import 'package:dashboard_catalog_offers/src/discounts/discounts_tab.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
@@ -17,7 +16,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 export 'package:dashboard_core/testing.dart' show DashHarness, DashSize;
 
-const String discountsPath = '/discounts';
+const String discountsPath = '/offers?tab=discounts';
 const String listRoute = '/discounts';
 const String itemRoute = '/discounts/{id}';
 
@@ -26,27 +25,11 @@ String discountId(String key) => OffersSeed.discountId(key);
 
 /// The area seed and this unit's handlers.
 void registerDiscountsArea(MockServer server, MockDb db) {
-  OffersSeed.loadInto(db);
-  registerDiscountsMocks(server, db);
+  registerCatalogOffersMocks(server, db);
 }
 
-/// The offers area with only `/discounts` (the real route entry) and its
-/// handlers, so these tests stand on their own while the area's other units
-/// are built beside them.
-final DashArea discountsArea = DashArea(
-  key: 'catalog_offers',
-  routes: [
-    for (final r in catalogOffersRoutes)
-      if (r.path == discountsPath) r,
-  ],
-  registerMocks: registerDiscountsArea,
-  i18nSupplements: const [
-    'packages/dashboard_catalog_offers/assets/i18n/en.json',
-    'packages/dashboard_catalog_offers/assets/i18n/ar.json',
-    'packages/dashboard_catalog_offers/assets/i18n/discounts.en.json',
-    'packages/dashboard_catalog_offers/assets/i18n/discounts.ar.json',
-  ],
-);
+/// The area as the shell mounts it.
+final DashArea discountsArea = catalogOffersArea;
 
 /// A seeded server ([persona] signs in); edit [db] before pumping.
 ({MockServer server, MockDb db}) discountsServer({
@@ -82,7 +65,7 @@ Future<DashHarness> pumpDiscounts(
 );
 
 /// The page.
-Finder get page => find.byType(DiscountsPage);
+Finder get page => find.byType(DiscountsTab);
 
 /// The open dialog (or full-screen sheet).
 Finder get dialog => find.byType(DiscountDialog);

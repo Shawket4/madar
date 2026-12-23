@@ -74,8 +74,9 @@ String initials([String name = '']) => name
     .map((w) => w[0].toUpperCase())
     .join();
 
-/// Display unit: `l` -> `L`, everything else as given; null -> ''.
-String fmtUnit(String? unit) {
+/// A unit's Latin symbol: `l` -> `L`, everything else as given; null -> ''.
+/// What a page shows is `DashFormat.fmtUnit`, in the reader's language.
+String unitCode(String? unit) {
   const map = {'g': 'g', 'kg': 'kg', 'ml': 'ml', 'l': 'L', 'pcs': 'pcs'};
   if (unit == null || unit.isEmpty) return '';
   return map[unit] ?? unit;
@@ -107,9 +108,29 @@ class DashFormat {
 
   final DateTime Function()? _clock;
 
+  /// [unit] in the reader's language ("جم", "لتر"), as the web says it. A named
+  /// pack ("sack") is the shop's own word and stays.
+  String fmtUnit(String? unit) {
+    const ar = {'g': 'جم', 'kg': 'كجم', 'ml': 'مل', 'l': 'لتر', 'pcs': 'قطعة'};
+    return (lang == 'ar' ? ar[unit] : null) ?? unitCode(unit);
+  }
+
+  /// A formatted [figure] and its unit. Beside an Arabic unit the figure is
+  /// isolated, as in Arabic money: its minus stays in front of it and the
+  /// unit reads after it.
+  String withUnit(String figure, String? unit) {
+    final u = fmtUnit(unit);
+    if (u.isEmpty) return figure;
+    return u == unitCode(unit) ? '$figure $u' : '${ltr(figure)} $u';
+  }
+
   DateTime get _now => (_clock ?? DateTime.now)();
 
   bool get isArabic => lang.startsWith('ar');
+
+  /// The arrow from a start to an end, the way the language reads: the start
+  /// sits on the right in Arabic, so its arrow points left.
+  String get arrow => isArabic ? '←' : '→';
 
   /// `en-GB` / `ar-EG`, the web's `getLocale()`.
   String get icuLocale => isArabic ? 'ar-EG' : 'en-GB';
@@ -295,6 +316,13 @@ class DashFormat {
     final e = end == null ? _now : parseJsDate(end);
     if (s == null || e == null) return '—';
     return fmtElapsedMs(e.millisecondsSinceEpoch - s.millisecondsSinceEpoch);
+  }
+
+  /// `2026-12-22`: the day an instant falls on in the active zone, for file
+  /// names.
+  String isoDay(Object iso) {
+    final d = parseJsDate(iso);
+    return d == null ? '' : _dayKey(d);
   }
 
   String _dayKey(DateTime instant) {

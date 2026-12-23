@@ -10,7 +10,6 @@ library;
 
 import 'package:dashboard_api/dashboard_api.dart'
     show
-        EntryKind,
         EntryStatus,
         JournalEntry,
         JournalLine,
@@ -26,12 +25,12 @@ import '../entry/manual_entry_dialog.dart';
 import '../shared/accounting_data.dart';
 import '../shared/accounting_format.dart';
 import '../shared/accounting_widgets.dart';
-import 'journal_page.dart' show entrySourceText;
+import 'journal_page.dart' show entrySourceText, movedPastLock;
 import 'reverse_dialog.dart';
 
 /// Opens the sheet on the entry [entryId].
 Future<void> showEntrySheet(BuildContext context, {required String entryId}) =>
-    showDashSidePanel<void>(
+    DashSidePanel.show<void>(
       context,
       width: 680,
       builder: (_) => EntrySheet(entryId: entryId),
@@ -79,7 +78,7 @@ class EntrySheet extends ConsumerWidget {
             .read(apiProvider)
             .accounting
             .postJournalEntry(id: e.id, body: const PostJournalEntry()),
-        'accounting.entry.posted',
+        'accounting.journal.toast.posted',
         'Entry posted.',
       );
 
@@ -89,27 +88,32 @@ class EntrySheet extends ConsumerWidget {
     JournalEntry e,
   ) async {
     final t = ref.read(tProvider);
-    final ok = await showDashConfirm(
+    final ok = await dashConfirm(
       context,
-      title: t.a('accounting.entry.deleteTitle', 'Delete this draft?'),
-      description: t.a(
-        'accounting.entry.deleteBody',
-        'The draft is removed. Nothing was booked.',
+      title: t.a(
+        'accounting.journal.confirmDelete',
+        'Delete the draft of {{amount}}?',
+        args: {'amount': ref.read(formatProvider).fmtMoney(e.total)},
       ),
-      confirmLabel: t.a('common.delete', 'Delete'),
-      destructive: true,
+      text: t.a(
+        'accounting.journal.confirmDeleteBody',
+        'It was never posted, so the books don’t change.',
+      ),
+      verb: t.a('common.delete', 'Delete'),
+      danger: true,
     );
     if (!ok || !context.mounted) return;
     await _act(
       context,
       ref,
       () => ref.read(apiProvider).accounting.deleteJournalEntry(id: e.id),
-      'accounting.entry.deleted',
+      'accounting.journal.toast.deleted',
       'Draft deleted.',
       close: true,
     );
   }
 
+  /// Reverses the entry, then shows the reversal.
   Future<void> _reverse(
     BuildContext context,
     WidgetRef ref,
@@ -117,19 +121,31 @@ class EntrySheet extends ConsumerWidget {
   ) async {
     final answer = await showReverseDialog(context, entryRef: e.ref ?? e.id);
     if (answer == null || !context.mounted) return;
+    String? reversalId;
     await _act(
       context,
       ref,
-      () => ref
-          .read(apiProvider)
-          .accounting
-          .reverseJournalEntry(
-            id: e.id,
-            body: ReverseJournalEntry(date: answer.date, reason: answer.reason),
-          ),
-      'accounting.entry.reversed',
+      () async {
+        final r = await ref
+            .read(apiProvider)
+            .accounting
+            .reverseJournalEntry(
+              id: e.id,
+              body: ReverseJournalEntry(
+                date: answer.date,
+                reason: answer.reason,
+              ),
+            );
+        reversalId = r.id;
+        return r;
+      },
+      'accounting.journal.toast.reversed',
       'Entry reversed.',
     );
+    final id = reversalId;
+    if (id != null && context.mounted) {
+      await showEntrySheet(context, entryId: id);
+    }
   }
 
   Future<void> _edit(
@@ -183,37 +199,20 @@ class EntrySheet extends ConsumerWidget {
         authz.can(Cap.accountingEntriesPost);
     final c = context.madarColors;
 
-    final debit = e.lines.fold<int>(0, (n, l) => n + l.debit);
-    final credit = e.lines.fold<int>(0, (n, l) => n + l.credit);
-
     final facts = <(String, Widget)>[
-      (t.a('accounting.common.date', 'Date'), Text(f.fmtDate(e.date))),
-      if (e.eventDate != null && e.eventDate != e.date)
-        (
-          t.a('accounting.entry.eventDate', 'Business date'),
-          Text(f.fmtDate(e.eventDate)),
-        ),
-      (t.a('accounting.common.source', 'Source'), Text(entrySourceText(t, e))),
-      if (e.branchName != null)
-        (t.a('accounting.common.branch', 'Branch'), Text(e.branchName!)),
       if (e.createdByName != null)
         (
-          t.a('accounting.entry.createdBy', 'Written by'),
+          t.a('accounting.journal.createdBy', 'Written by'),
           Text(e.createdByName!),
         ),
-      if (e.postedAt != null)
+      if (e.postedByName != null)
         (
-          t.a('accounting.entry.postedOn', 'Posted'),
-          Text(
-            [
-              f.fmtDateTime(e.postedAt),
-              if (e.postedByName != null) e.postedByName!,
-            ].join(' · '),
-          ),
+          t.a('accounting.journal.postedBy', 'Posted by'),
+          Text(e.postedByName!),
         ),
       if (e.reversesId != null)
         (
-          t.a('accounting.entry.reverses', 'Reverses'),
+          t.a('accounting.journal.reverses', 'Reverses'),
           _EntryLink(
             key: const ValueKey('entry-reverses'),
             text: e.reversesRef ?? e.reversesId!,
@@ -222,7 +221,7 @@ class EntrySheet extends ConsumerWidget {
         ),
       if (e.reversedById != null)
         (
-          t.a('accounting.entry.reversedBy', 'Reversed by'),
+          t.a('accounting.journal.reversedBy', 'Reversed by'),
           _EntryLink(
             key: const ValueKey('entry-reversed-by'),
             text: e.reversedByRef ?? e.reversedById!,
@@ -240,15 +239,12 @@ class EntrySheet extends ConsumerWidget {
           StatusPill(kindLabel(t, e.kind), kindTone(e.kind)),
         ],
       ),
-      description: e.memo,
+      description: [
+        f.fmtDate(e.date),
+        for (final x in [entrySourceText(t, e), e.branchName ?? ''])
+          if (x.isNotEmpty) x,
+      ].join(' · '),
       wrapActions: true,
-      footerLeading: fromDocument
-          ? Text(
-              key: const ValueKey('entry-from-document'),
-              t.a('accounting.entry.fromDocument', 'From a document'),
-              style: DashType.small.copyWith(color: c.textSecondary),
-            )
-          : null,
       actions: [
         if (canEdit)
           DashButton(
@@ -267,14 +263,14 @@ class EntrySheet extends ConsumerWidget {
         if (canReverse)
           DashButton(
             key: const ValueKey('entry-reverse'),
-            label: t.a('accounting.entry.reverse', 'Reverse'),
+            label: t.a('accounting.journal.reverse', 'Reverse'),
             variant: DashButtonVariant.outlineDanger,
             onPressed: busy ? null : () => _reverse(context, ref, e),
           ),
         if (canPost)
           DashButton(
             key: const ValueKey('entry-post'),
-            label: t.a('accounting.entry.post', 'Post'),
+            label: t.a('accounting.journal.post', 'Post'),
             loading: busy,
             onPressed: () => _post(context, ref, e),
           ),
@@ -283,147 +279,169 @@ class EntrySheet extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: Space.lg,
         children: [
-          _FactsGrid(entries: facts),
-          _LinesTable(lines: e.lines, t: t),
-          DashCard(
-            padding: const EdgeInsets.symmetric(
-              horizontal: Space.lg,
-              vertical: Space.sm,
+          if ((e.memo ?? '').isNotEmpty)
+            Text(e.memo!, style: DashType.body.copyWith(color: c.textPrimary)),
+          if (movedPastLock(e))
+            Text(
+              key: const ValueKey('entry-moved-past-lock'),
+              t.a(
+                'accounting.journal.movedPastLockBody',
+                'It happened on {{date}}, which is locked, so it is booked on {{booked}}.',
+                args: {
+                  'date': f.fmtDate(e.eventDate),
+                  'booked': f.fmtDate(e.date),
+                },
+              ),
+              style: DashType.small.copyWith(color: c.textSecondary),
             ),
-            child: Column(
-              children: [
-                DashSummaryLine(
-                  key: const ValueKey('entry-total-debit'),
-                  label: t.a('accounting.entry.totalDebit', 'Total debit'),
-                  value: f.fmtMoney(debit),
-                ),
-                DashSummaryLine(
-                  key: const ValueKey('entry-total-credit'),
-                  label: t.a('accounting.entry.totalCredit', 'Total credit'),
-                  value: f.fmtMoney(credit),
-                ),
-                Divider(height: 1, color: c.borderLight),
-                DashSummaryLine(
-                  key: const ValueKey('entry-balanced'),
-                  label: debit == credit
-                      ? t.a('accounting.entry.balanced', 'Debits equal credits')
-                      : t.a('accounting.entry.difference', 'Difference'),
-                  value: f.fmtMoney((debit - credit).abs()),
-                  emphasis: true,
-                ),
-              ],
+          if (facts.isNotEmpty) _FactsGrid(entries: facts),
+          EntryLines(entry: e),
+          if (fromDocument)
+            Text(
+              key: const ValueKey('entry-from-document'),
+              t.a(
+                'accounting.journal.fromDocument',
+                'From a document. It is posted automatically: correct the document, not this entry.',
+              ),
+              style: DashType.small.copyWith(color: c.textSecondary),
             ),
-          ),
-          if (e.kind == EntryKind.reversal && e.memo == null)
-            const SizedBox.shrink(),
         ],
       ),
     );
   }
 }
 
-/// The entry's lines: account, what it is about, debit and credit.
-class _LinesTable extends ConsumerWidget {
-  const _LinesTable({required this.lines, required this.t});
+/// The entry's lines (account, branch, supplier, label, debit, credit) with
+/// the totals. The branch and supplier columns show when a line has one.
+class EntryLines extends ConsumerWidget {
+  const EntryLines({required this.entry, super.key});
 
-  final List<JournalLine> lines;
-  final Translator t;
+  final JournalEntry entry;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final c = context.madarColors;
-    Widget head(String text, {bool end = false}) => Align(
-      alignment: end
-          ? AlignmentDirectional.centerEnd
-          : AlignmentDirectional.centerStart,
-      child: Text(
-        text,
-        style: DashType.small.copyWith(
-          color: c.textSecondary,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
-    );
-    Widget row(JournalLine l) {
-      final sub = [
-        if (l.label != null && l.label!.isNotEmpty) l.label!,
-        if (l.branchName != null) l.branchName!,
-        if (l.supplierName != null) l.supplierName!,
-      ].join(' · ');
-      return Container(
-        key: ValueKey('entry-line-${l.id}'),
-        padding: const EdgeInsets.symmetric(vertical: Space.sm),
-        decoration: BoxDecoration(
-          border: Border(bottom: BorderSide(color: c.borderLight)),
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              flex: 4,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '${l.accountCode} · ${l.accountName}',
-                    style: DashType.body.copyWith(color: c.textPrimary),
-                  ),
-                  if (sub.isNotEmpty)
-                    Text(
-                      sub,
-                      style: DashType.small.copyWith(color: c.textSecondary),
-                    ),
-                ],
+    final t = ref.watch(tProvider);
+    final f = ref.watch(formatProvider);
+    final lines = entry.lines;
+    final showBranch = lines.any((l) => (l.branchName ?? '').isNotEmpty);
+    final showSupplier = lines.any((l) => (l.supplierName ?? '').isNotEmpty);
+    // A posted entry balances (the database refuses otherwise), so its credit
+    // total is its debit total; a draft may not.
+    final credit = entry.status == EntryStatus.draft
+        ? lines.fold<int>(0, (n, l) => n + l.credit)
+        : entry.total;
+    DashSheetColumn figures(String label) =>
+        DashSheetColumn(label, figures: true, minWidth: Space.xxl * 3);
+    final debit = t.a('accounting.common.debit', 'Debit');
+    final credits = t.a('accounting.common.credit', 'Credit');
+    // Two money columns don't fit a phone: there the debits come first, then
+    // the credits, each with its total and the rest under its account.
+    if (DashBreakpoints.isPhone(context)) {
+      List<DashSheetRow> group(
+        String name,
+        int total,
+        int Function(JournalLine l) of,
+      ) => [
+        DashSheetRow.group(name),
+        for (final l in lines)
+          if (of(l) != 0)
+            DashSheetRow([
+              _TwoLineAccount(
+                '${l.accountCode} ${l.accountName}',
+                [
+                  l.branchName,
+                  l.supplierName,
+                  l.label,
+                ].nonNulls.where((w) => w.isNotEmpty).join(' · '),
               ),
-            ),
-            Expanded(
-              flex: 2,
-              child: Align(
-                alignment: AlignmentDirectional.centerEnd,
-                child: MoneyFigure(l.debit, dashZero: true),
-              ),
-            ),
-            Expanded(
-              flex: 2,
-              child: Align(
-                alignment: AlignmentDirectional.centerEnd,
-                child: MoneyFigure(l.credit, dashZero: true),
-              ),
-            ),
-          ],
-        ),
+              f.fmtMoney(of(l)),
+            ]),
+        DashSheetRow.total([
+          t.a('accounting.common.total', 'Total'),
+          f.fmtMoney(total),
+        ]),
+      ];
+      return DashSheetTable(
+        key: const ValueKey('entry-lines'),
+        compact: true,
+        columns: [
+          DashSheetColumn(t.a('accounting.common.account', 'Account')),
+          figures(t.a('accounting.statements.amount', 'Amount')),
+        ],
+        rows: [
+          ...group(debit, entry.total, (l) => l.debit),
+          ...group(credits, credit, (l) => l.credit),
+        ],
       );
     }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Container(
-          padding: const EdgeInsets.only(bottom: Space.xs),
-          decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: c.border)),
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                flex: 4,
-                child: head(t.a('accounting.common.account', 'Account')),
-              ),
-              Expanded(
-                flex: 2,
-                child: head(t.a('accounting.common.debit', 'Debit'), end: true),
-              ),
-              Expanded(
-                flex: 2,
-                child: head(
-                  t.a('accounting.common.credit', 'Credit'),
-                  end: true,
-                ),
-              ),
-            ],
-          ),
+    return DashSheetTable(
+      key: const ValueKey('entry-lines'),
+      compact: true,
+      columns: [
+        DashSheetColumn(
+          t.a('accounting.common.account', 'Account'),
+          minWidth: Space.xxl * 5,
         ),
-        for (final l in lines) row(l),
+        if (showBranch)
+          DashSheetColumn(
+            t.a('accounting.common.branch', 'Branch'),
+            minWidth: Space.xxl * 3 + Space.lg,
+          ),
+        if (showSupplier)
+          DashSheetColumn(
+            t.a('accounting.common.supplier', 'Supplier'),
+            minWidth: Space.xxl * 3 + Space.lg,
+          ),
+        DashSheetColumn(t.a('accounting.journal.col.label', 'Label')),
+        figures(debit),
+        figures(credits),
+      ],
+      rows: [
+        for (final l in lines)
+          DashSheetRow([
+            '${l.accountCode} ${l.accountName}',
+            if (showBranch) l.branchName ?? '',
+            if (showSupplier) l.supplierName ?? '',
+            l.label ?? '',
+            side(f, l.debit),
+            side(f, l.credit),
+          ]),
+        DashSheetRow.total([
+          t.a('accounting.common.total', 'Total'),
+          if (showBranch) null,
+          if (showSupplier) null,
+          null,
+          f.fmtMoney(entry.total),
+          f.fmtMoney(credit),
+        ]),
+      ],
+    );
+  }
+}
+
+/// An account, and under it where the line belongs.
+class _TwoLineAccount extends StatelessWidget {
+  const _TwoLineAccount(this.account, this.under);
+
+  final String account;
+  final String under;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.madarColors;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        DashDataText(
+          account,
+          style: DashType.body.copyWith(color: c.textPrimary),
+        ),
+        if (under.isNotEmpty)
+          DashDataText(
+            under,
+            style: DashType.small.copyWith(color: c.textSecondary),
+          ),
       ],
     );
   }

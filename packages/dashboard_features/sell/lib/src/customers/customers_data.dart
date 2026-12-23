@@ -178,6 +178,43 @@ String loyaltyAmount(
     '${fmt == null ? amount : fmt.fmtNumber(amount)} '
     '${loyaltyUnit(t, mode, amount)}';
 
+/// The card's stamp tracks and what track 1 counts (`stamp_unit`).
+final loyaltyTracksProvider = FutureProvider.autoDispose<TracksView>((ref) {
+  ref.webCache();
+  ref.watch(realtimeEpochProvider('/loyalty/tracks'));
+  return ref.watch(apiProvider).loyalty.getLoyaltyTracks();
+});
+
+/// What a stamp card counts ("item", "order", "stamp"), or null: not known,
+/// or not theirs to read.
+String? watchStampUnit(WidgetRef ref) =>
+    ref.watch(peopleAccessProvider.select((a) => a.canReadProgram))
+    ? ref.watch(loyaltyTracksProvider).value?.stampUnit
+    : null;
+
+/// `unitLabel`: "items", "stamps", else [loyaltyUnit].
+String heldUnit(Translator t, String unit, [num? count]) => switch (unit) {
+  'item' => t('loyalty.unitItems', count: count ?? 2),
+  'stamp' => t('loyalty.unitStamps', count: count ?? 2),
+  'points' => loyaltyUnit(t, 'points', count),
+  _ => loyaltyUnit(t, 'visits', count),
+};
+
+/// `heldLabel`: one balance, in the word its programme counts by. Until the
+/// unit is known: orders.
+String heldLabel(Translator t, String mode, String? unit, [num? count]) =>
+    mode == 'visits' && unit != null
+    ? heldUnit(t, unit, count)
+    : loyaltyUnit(t, mode, count);
+
+/// `GET /loyalty/members/{id}/wallet`: their card in the wallets.
+final memberWalletProvider = FutureProvider.autoDispose
+    .family<MemberWallet, String>((ref, id) {
+      ref.webCache();
+      ref.watch(realtimeEpochProvider('/loyalty/members/$id/wallet'));
+      return ref.watch(apiProvider).loyalty.getLoyaltyMemberWallet(id: id);
+    });
+
 /// One row of the people list (`PersonRow` from a customer).
 @immutable
 class PersonRow {
@@ -472,6 +509,13 @@ final customerAddressesProvider = FutureProvider.autoDispose
 /// The arguments of [customerBookingsProvider].
 typedef CustomerBookingsQuery = ({String id, int limit, int offset});
 
+/// One page (0-based) of a customer's bookings: a row more than [size] says
+/// whether a next page exists.
+CustomerBookingsQuery customerBookingsKey(String id, int page, int size) {
+  final w = DashPaging.window(page + 1, size);
+  return (id: id, limit: w.limit, offset: w.offset);
+}
+
 /// `GET /customers/{id}/bookings?limit&offset`
 /// (`useListCustomerBookings`).
 final customerBookingsProvider = FutureProvider.autoDispose
@@ -482,4 +526,29 @@ final customerBookingsProvider = FutureProvider.autoDispose
           .watch(apiProvider)
           .customers
           .listCustomerBookings(id: k.id, limit: k.limit, offset: k.offset);
+    });
+
+/// A row or a name that opens a person: what their page reads first (their
+/// card follows, once the customer says there is one).
+void warmCustomer(WidgetRef ref, String id) {
+  final access = ref.read(peopleAccessProvider);
+  if (access.canViewCustomers) {
+    ref.warm(customerDetailProvider(id));
+  } else if (access.canViewMember) {
+    ref.warm(loyaltyMemberProvider((id: id, branchId: null)));
+  }
+}
+
+/// A customer's orders at every branch, past the latest 50 their own record
+/// carries. An older server ignores `customer_id`: see the page.
+typedef CustomerOrdersQuery = ({String id, int page, int size});
+
+final customerOrdersProvider = FutureProvider.autoDispose
+    .family<PaginatedOrders, CustomerOrdersQuery>((ref, k) {
+      ref.webCache();
+      ref.watch(realtimeEpochProvider('/orders'));
+      return ref
+          .watch(apiProvider)
+          .orders
+          .listOrders(customerId: k.id, page: k.page, perPage: k.size);
     });

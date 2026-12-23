@@ -41,9 +41,10 @@ class OnHand extends ConsumerWidget {
     final f = ref.watch(formatProvider);
     final below = isBelowZero(qty);
     final base = style ?? DashType.body;
+    final words = qtyWithUnit(f, qty, unit);
     final text = Text(
-      qtyWithUnit(f, qty, unit),
-      textDirection: TextDirection.ltr,
+      words,
+      textDirection: dashFigureDirection(words),
       style: below
           ? base.copyWith(
               color: negativeColor(context),
@@ -57,6 +58,10 @@ class OnHand extends ConsumerWidget {
     );
     if (!below || !pill) return text;
     return Wrap(
+      // Under each other, both sit at the edge the column reads from.
+      alignment: DefaultTextStyle.of(context).textAlign == TextAlign.end
+          ? WrapAlignment.end
+          : WrapAlignment.start,
       spacing: Space.xs + DashMetrics.hair,
       runSpacing: Space.xs,
       crossAxisAlignment: WrapCrossAlignment.center,

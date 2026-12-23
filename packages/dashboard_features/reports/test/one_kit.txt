@@ -1,0 +1,3 @@
+dialog | lib/src/basira/basira_page.dart | the list of conversations, which is a column of the page on a wide screen
+frame | lib/src/basira/basira_page.dart | a chat fills the window under the shared header; its composer stays at the bottom
+table | lib/src/basira/basira_result.dart | a heatmap: cells of colour, not rows of a list

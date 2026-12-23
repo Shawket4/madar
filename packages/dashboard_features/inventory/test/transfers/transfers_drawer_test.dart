@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:dashboard_inventory/src/transfers/dispatch_dialog.dart';
 
 import 'support.dart';
+import '../dialog_buttons.dart';
 
 /// The step buttons the drawer offers, in order.
 List<String> _steps(WidgetTester tester) {
@@ -290,7 +291,7 @@ void main() {
     await h.tap(inDrawer(byKey('transfer-step-dispatch')));
     expect(find.byType(DispatchDialog), findsOneWidget);
     final lists = h.server.callsTo(listRoute).length;
-    await h.tap(find.byKey(const ValueKey('dispatch-submit')));
+    await h.tap(dialogSave);
     expect(
       h.server.callsTo(stepRoute('dispatch')).single.path,
       '/inventory/transfers/${doc(s.db, 't7')['id']}/dispatch',
@@ -314,7 +315,7 @@ void main() {
     final h = await pumpTransfers(tester, server: s.server, db: s.db);
     await openRow(h, 'TR-7');
     await h.tap(inDrawer(byKey('transfer-step-dispatch')));
-    await h.tap(find.byKey(const ValueKey('dispatch-submit')));
+    await h.tap(dialogSave);
     await h.expectToast(
       h.refusalWords(
         MockResponse.conflict(
@@ -330,10 +331,10 @@ void main() {
   testWidgets('INV-TRF-009 the drawer stays open after a step moves the '
       'transfer out of the current tab', (tester) async {
     final h = await pumpTransfers(tester);
-    await h.tap(inPage(find.text('Being prepared')));
+    await pickStatus(h, 'Being prepared');
     await openRow(h, 'TR-7');
     await h.tap(inDrawer(byKey('transfer-step-dispatch')));
-    await h.tap(find.byKey(const ValueKey('dispatch-submit')));
+    await h.tap(dialogSave);
     await h.expectToast('Transfer sent');
     expect(drawer, findsOneWidget);
     expect(inDrawer(find.text('TR-7')), findsOneWidget);
@@ -354,7 +355,7 @@ void main() {
     await h.tap(inDrawer(byKey('transfer-step-edit')));
     expect(inDialog(find.text('Edit transfer')), findsOneWidget);
     await h.enterText(inDialog(byKey('transfer-qty-0')), '6');
-    await h.tap(inDialog(byKey('transfer-save')));
+    await h.tap(transferSave);
     await h.expectToast('Draft saved');
     expect(inDrawer(find.text('6 pcs')), findsOneWidget);
   });
@@ -411,7 +412,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    DashButton submit() => tester.widget(inReceive(byKey('receive-submit')));
+    DashButton submit() => tester.widget(inReceive(dialogSave));
     expect(submit().onPressed, isNotNull);
     await h.enterText(inReceive(byKey('receive-qty-$cro')), '7.5');
     expect(inReceive(find.text('Short by 2.5')), findsOneWidget);
@@ -434,7 +435,7 @@ void main() {
     // Not a number: Receive is off.
     await h.enterText(inReceive(byKey('receive-qty-$cro')), '');
     expect(submit().onPressed, isNull);
-    await h.tap(inReceive(byKey('receive-cancel')));
+    await h.tap(inReceive(dialogCancel));
     expect(receiveDialog, findsNothing);
     expect(h.server.callsTo(stepRoute('receive')), isEmpty);
   });
@@ -464,13 +465,13 @@ void main() {
           code: 'OVER_RECEIVE_NEEDS_NOTE',
         ),
       );
-      await h.tap(inReceive(byKey('receive-submit')));
+      await h.tap(inReceive(dialogSave));
       await h.expectToast('More arrived than was sent. Add a note saying why.');
       expect(receiveDialog, findsOneWidget);
     }
     await h.enterText(inReceive(byKey('receive-qty-$cro')), '9');
     await h.enterText(inReceive(byKey('receive-note-$cro')), ' One fell ');
-    await h.tap(inReceive(byKey('receive-submit')));
+    await h.tap(inReceive(dialogSave));
     final body = h.server.callsTo(stepRoute('receive')).last.body! as Map;
     final sent = (body['lines']! as List).cast<Map>();
     expect(sent, hasLength(2));
@@ -500,8 +501,7 @@ void main() {
     expect(inClose(find.text('Decline TR-6?')), findsOneWidget);
     expect(inClose(find.text('Zamalek sees your reason.')), findsOneWidget);
     expect(inClose(find.text('Reason')), findsOneWidget);
-    DashButton submit() =>
-        tester.widget(inClose(byKey('transfer-close-submit')));
+    DashButton submit() => tester.widget(inClose(dialogSave));
     expect(submit().onPressed, isNull);
     expect(submit().variant, DashButtonVariant.destructive);
     await h.enterText(inClose(byKey('transfer-close-reason')), '  ');
@@ -510,7 +510,7 @@ void main() {
       inClose(byKey('transfer-close-reason')),
       ' We are short too ',
     );
-    await h.tap(inClose(byKey('transfer-close-submit')));
+    await h.tap(inClose(dialogSave));
     expect(h.server.callsTo(stepRoute('decline')).single.body, {
       'note': 'We are short too',
     });
@@ -535,12 +535,12 @@ void main() {
     expect(inClose(find.text('Cancel TR-6?')), findsOneWidget);
     expect(inClose(find.text('Nothing has moved yet.')), findsOneWidget);
     expect(inClose(find.text('(Optional)')), findsOneWidget);
-    await h.tap(inClose(byKey('transfer-close-back')));
+    await h.tap(dialogCancel);
     expect(closeDialog, findsNothing);
     await h.tap(find.byTooltip('Close').last);
     await openRow(h, 'TR-7');
     await h.tap(inDrawer(byKey('transfer-step-cancel')));
-    await h.tap(inClose(byKey('transfer-close-submit')));
+    await h.tap(inClose(dialogSave));
     expect(h.server.callsTo(stepRoute('cancel')).single.body, {'note': null});
     await h.expectToast('Transfer cancelled');
   });
@@ -557,7 +557,7 @@ void main() {
       inClose(find.text('The stock goes back on hand at Maadi.')),
       findsOneWidget,
     );
-    await h.tap(inClose(byKey('transfer-close-submit')));
+    await h.tap(inClose(dialogSave));
     await h.expectToast('Transfer cancelled');
     expect(onHand(s.db, SeedIds.maadi, 'croissant'), before);
   });
@@ -574,7 +574,7 @@ void main() {
     );
     s.server.fail('POST', stepRoute('cancel'), stale);
     final lists = h.server.callsTo(listRoute).length;
-    await h.tap(inClose(byKey('transfer-close-submit')));
+    await h.tap(inClose(dialogSave));
     await h.expectToast(h.refusalWords(stale));
     expect(closeDialog, findsOneWidget);
     expect(h.server.callsTo(listRoute).length, greaterThan(lists));
@@ -590,7 +590,7 @@ void main() {
     final boom = MockResponse.error(500, 'Database unavailable');
     s.server.fail('POST', stepRoute('dispatch'), boom);
     final lists = h.server.callsTo(listRoute).length;
-    await h.tap(find.byKey(const ValueKey('dispatch-submit')));
+    await h.tap(dialogSave);
     await h.expectToast(h.refusalWords(boom));
     expect(h.server.callsTo(listRoute), hasLength(lists));
     expect(_step(tester, 'dispatch').loading, isFalse);
@@ -602,7 +602,7 @@ void main() {
     await openRow(h, 'TR-7');
     final gate = s.server.hold('POST', stepRoute('dispatch'));
     await h.tap(inDrawer(byKey('transfer-step-dispatch')));
-    await h.tap(find.byKey(const ValueKey('dispatch-submit')));
+    await h.tap(dialogSave);
     expect(_step(tester, 'cancel').onPressed, isNull);
     expect(_step(tester, 'edit').onPressed, isNull);
     expect(_step(tester, 'dispatch').loading, isTrue);

@@ -8,9 +8,9 @@ import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_reports/src/area_seed.dart';
 import 'package:dashboard_reports/src/mock/operations_mock.dart';
-import 'package:dashboard_reports/src/operations/ops_charts.dart';
-import 'package:dashboard_reports/src/operations/ops_overview.dart';
-import 'package:dashboard_reports/src/operations/ops_support.dart';
+import 'package:dashboard_reports/src/frame/charts.dart';
+import 'package:dashboard_reports/src/sales/overview_tab.dart';
+import 'package:dashboard_reports/src/frame/support.dart';
 import 'package:design_system/design_system.dart';
 import 'package:dashboard_core/mock.dart' show MemoryPreferences;
 import 'package:flutter/widgets.dart';
@@ -73,7 +73,7 @@ Future<DashHarness> _overview(
     branchId: branchId,
     prefs: prefs,
   );
-  await openTab(h, h.t('reports.operations.tabs.overview'));
+  await openTab(h, h.t('reports.tabs.overview'));
   return h;
 }
 
@@ -119,7 +119,7 @@ void main() {
     );
     expect(
       [for (final c in cards) c.label],
-      ['Revenue', 'Tax', 'Orders', 'Items Sold', 'Avg Order', 'Order voided'],
+      ['Sales', 'Tax', 'Orders', 'Items sold', 'Average bill', 'Voided'],
     );
     expect(
       [for (final c in cards) c.icon],
@@ -149,7 +149,7 @@ void main() {
     expect(pageText('1 item excluded'), findsNothing);
   });
 
-  testWidgets('REP-OPS-041 no orders: Avg Order is 0', (tester) async {
+  testWidgets('REP-OPS-041 no orders: the average bill is 0', (tester) async {
     final h = await _overview(tester);
     await h.container
         .read(scopeProvider.notifier)
@@ -362,7 +362,7 @@ void main() {
       [for (final e in methods) h.t('payments.${e.key}')],
     );
     final f = h.container.read(formatProvider);
-    final card = chartCard('Revenue by Payment Method');
+    final card = chartCard('How it was paid');
     for (final e in methods) {
       expect(
         find.descendant(
@@ -397,14 +397,14 @@ void main() {
     expect(chart.values, [for (final c in cats.take(10)) c.revenue.toDouble()]);
     final f = h.container.read(formatProvider);
     expect(chart.formatAxis(150000), f.fmtMoneyCompact(150000));
-    expect(chart.tooltip(0), 'Revenue: ${f.fmtMoney(cats.first.revenue)}');
+    expect(chart.tooltip(0), 'Item sales: ${f.fmtMoney(cats.first.revenue)}');
   });
 
   testWidgets('REP-OPS-045 Top Items by Quantity Sold: ten rows with rank, '
       'name, "n sold" and revenue', (tester) async {
     final h = await _overview(tester);
     final d = _expected(h, SeedIds.sabahBranches);
-    final card = chartCard('Top Items by Quantity Sold');
+    final card = chartCard('Most sold items');
     final f = h.container.read(formatProvider);
     final top = d.topItems.take(10).toList();
     expect(top, hasLength(10));
@@ -553,9 +553,8 @@ void main() {
     tester,
   ) async {
     final s = opsServer();
-    final h = await pumpOps(tester, server: s.server, db: s.db);
     final gate = s.server.hold('GET', salesRoute);
-    await openTab(h, 'Overview');
+    final h = await pumpOps(tester, server: s.server, db: s.db);
     expect(inPage(find.text('—')), findsNothing);
     expect(
       find.descendant(of: _serviceMode, matching: find.byType(DashSkeleton)),
@@ -619,16 +618,16 @@ void main() {
           find.descendant(of: finder, matching: find.byType(DashProgressBar)),
         );
         expect(bar.value, r.share);
-        expect(bar.semanticLabel, contains('share of revenue'));
+        expect(bar.semanticLabel, contains('share of sales'));
       }
       // Between the chart grid and Top Items.
       expect(
         tester.getTopLeft(_serviceMode).dy,
-        greaterThan(tester.getTopLeft(chartCard('By Category')).dy),
+        greaterThan(tester.getTopLeft(chartCard('Item sales by category')).dy),
       );
       expect(
         tester.getTopLeft(_serviceMode).dy,
-        lessThan(tester.getTopLeft(chartCard('Top Items by Quantity Sold')).dy),
+        lessThan(tester.getTopLeft(chartCard('Most sold items')).dy),
       );
     });
 
@@ -693,9 +692,8 @@ void main() {
   testWidgets('REP-OPS-043…045 loading: chart skeletons and five top-item '
       'rows; KPI skeletons', (tester) async {
     final s = opsServer();
-    final h = await pumpOps(tester, server: s.server, db: s.db);
     final gate = s.server.hold('GET', salesRoute);
-    await openTab(h, 'Overview');
+    final h = await pumpOps(tester, server: s.server, db: s.db);
     for (final c in tester.widgetList<DashStatCard>(
       inPage(find.byType(DashStatCard)),
     )) {
@@ -703,14 +701,14 @@ void main() {
     }
     expect(
       find.descendant(
-        of: chartCard('Top Items by Quantity Sold'),
+        of: chartCard('Most sold items'),
         matching: find.byType(DashSkeleton),
       ),
       findsNWidgets(5),
     );
     expect(
       find.descendant(
-        of: chartCard('By Category'),
+        of: chartCard('Item sales by category'),
         matching: find.byType(DashSkeleton),
       ),
       findsOneWidget,
@@ -758,7 +756,7 @@ void main() {
     final chart = tester.widget<OpsBarChart>(
       inPage(find.byKey(const ValueKey('ops-by-category'))),
     );
-    expect(chart.tooltip(0), startsWith('${h.t('dashboard.revenue')}: '));
+    expect(chart.tooltip(0), startsWith('${h.t('reports.names.itemSales')}: '));
     expect(chart.tooltip(0), isNot(contains('revenue')));
   });
 
@@ -766,8 +764,8 @@ void main() {
     tester,
   ) async {
     final h = await _overview(tester, size: DashSize.phone);
-    final pay = tester.getRect(chartCard('Revenue by Payment Method'));
-    final cat = tester.getRect(chartCard('By Category'));
+    final pay = tester.getRect(chartCard('How it was paid'));
+    final cat = tester.getRect(chartCard('Item sales by category'));
     expect(cat.top, greaterThan(pay.bottom - 1));
     final revenue = tester.getRect(find.byKey(const ValueKey('revenue')));
     final tax = tester.getRect(find.byKey(const ValueKey('tax')));
@@ -779,9 +777,9 @@ void main() {
 
   for (final (size, rows) in [
     (DashSize.desktop, 1),
-    // The web's lg:grid-cols-6 holds at a 1024 window (the kit strip counts
-    // columns by the window, as the web's media queries do).
-    (DashSize.tablet, 1),
+    // Beside the sidebar of a 1024 window six in a row would cut their
+    // labels: three across.
+    (DashSize.tablet, 2),
     (DashSize.phone, 3),
   ]) {
     testWidgets('REP-ALL-023 KPI cards: six in $rows row(s) on '
@@ -828,13 +826,10 @@ void main() {
       matching: find.byType(DashPressable),
     );
     expect(press, findsOneWidget);
-    expect(
-      tester.widget<DashPressable>(press).semanticLabel,
-      'Revenue: $exact',
-    );
+    expect(tester.widget<DashPressable>(press).semanticLabel, 'Sales: $exact');
     await h.tap(press);
     expect(find.text(exact), findsOneWidget);
-    expect(find.text('REVENUE'), findsOneWidget);
+    expect(find.text('SALES'), findsOneWidget);
     await h.shot('operations/kpi-popover');
   });
 
@@ -842,8 +837,8 @@ void main() {
     tester,
   ) async {
     await _overview(tester);
-    final pay = tester.getRect(chartCard('Revenue by Payment Method'));
-    final cat = tester.getRect(chartCard('By Category'));
+    final pay = tester.getRect(chartCard('How it was paid'));
+    final cat = tester.getRect(chartCard('Item sales by category'));
     expect(cat.top, pay.top);
     expect(cat.height, pay.height);
   });

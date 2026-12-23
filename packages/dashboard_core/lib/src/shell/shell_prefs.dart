@@ -91,6 +91,31 @@ final sidebarCollapsedProvider =
       SidebarCollapsedNotifier.new,
     );
 
+/// The sidebar groups opened with "N more" on this device, by label key (the
+/// web's `madar.nav.open`).
+const String navOpenPrefKey = 'madar.nav.open';
+
+class NavOpenNotifier extends Notifier<Set<String>> {
+  @override
+  Set<String> build() {
+    final kept = ref.watch(preferencesProvider).getJson(navOpenPrefKey);
+    return kept is List ? kept.whereType<String>().toSet() : const {};
+  }
+
+  Future<void> toggle(String group) async {
+    state = state.contains(group)
+        ? ({...state}..remove(group))
+        : {...state, group};
+    await ref
+        .read(preferencesProvider)
+        .setJson(navOpenPrefKey, state.toList()..sort());
+  }
+}
+
+final navOpenProvider = NotifierProvider<NavOpenNotifier, Set<String>>(
+  NavOpenNotifier.new,
+);
+
 /// Opens a web address outside the app (the legal documents). The app
 /// overrides it with the platform's browser; tests record.
 final linkOpenerProvider = Provider<Future<void> Function(Uri uri)>(

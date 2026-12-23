@@ -7,7 +7,7 @@ import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/testing.dart' show DashSize;
 import 'package:dashboard_kit/dashboard_kit.dart' show DashBadge;
 import 'package:dashboard_setup/src/area_seed.dart';
-import 'package:dashboard_setup/src/brand_appearance/settings_shell.dart';
+import 'package:dashboard_core/shell.dart' show SettingsShell;
 import 'package:dashboard_setup/src/mock/support.dart';
 import 'package:dashboard_setup/src/shared/qr_preview_dialog.dart';
 import 'package:dashboard_setup/src/shared/social_links.dart';
@@ -127,21 +127,20 @@ void main() {
   ) async {
     final h = await pumpSetup(
       tester,
-      path: '/settings/loyalty',
+      path: '/settings/brand',
       size: DashSize.phone,
       locale: 'ar',
     );
     expect(find.text(h.t('nav.settings')), findsWidgets);
-    expect(find.text(h.t('loyalty.subtitle')), findsOneWidget);
+    expect(find.text(h.t('settings.brandDesc')), findsOneWidget);
     // The picker shows the current pane.
-    expect(find.text(h.t('nav.loyalty')), findsWidgets);
+    expect(find.text(h.t('settings.brand')), findsWidgets);
     await h.shot('shared/shell-phone');
   });
 
   testWidgets('the area supplements load (English)', (tester) async {
     final h = await pumpSetup(tester);
     expect(h.t('qr.copyLink'), 'Copy link');
-    expect(h.t('kitchen.routedTo'), 'Routed to');
     expect(h.t('legal.retention'), 'Data retention');
     expect(h.t('integrations.hintReadOnly'), startsWith('Partners with'));
   });
@@ -149,7 +148,6 @@ void main() {
   testWidgets('the area supplements load (Arabic)', (tester) async {
     final h = await pumpSetup(tester, locale: 'ar');
     expect(h.t('qr.copyLink'), 'نسخ الرابط');
-    expect(h.t('kitchen.routedTo'), 'يُوجَّه إلى');
     expect(h.t('legal.retention'), 'الاحتفاظ بالبيانات');
   });
 }

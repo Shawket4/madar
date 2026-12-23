@@ -208,9 +208,9 @@ void main() {
       return lines.single.value;
     }
 
-    expect(line('till-summary', 'Orders'), '${paid.length}');
+    expect(line('till-summary', h.t('dashboard.orders')), '${paid.length}');
     expect(
-      line('till-summary', 'Revenue'),
+      line('till-summary', h.t('dashboard.revenue')),
       fmt.fmtMoney(sum(paid, 'total_amount')),
     );
     expect(
@@ -218,7 +218,7 @@ void main() {
       fmt.fmtMoney(sum(paid, 'discount_amount')),
     );
     expect(line('till-summary', 'Tax'), fmt.fmtMoney(sum(paid, 'tax_amount')));
-    expect(line('till-summary', 'Order voided'), '${voided.length}');
+    expect(line('till-summary', h.t('orders.voided')), '${voided.length}');
     expect(line('till-payments', 'Tips'), fmt.fmtMoney(2500));
     expect(line('till-payments', 'of which cash'), fmt.fmtMoney(2500));
     expect(
@@ -230,6 +230,21 @@ void main() {
     expect(payments, contains('Net payments'));
     expect(payments, matches(RegExp(r'Card \(\d+\)')));
     expect(h.server.callsTo(tillSummary), hasLength(1));
+  });
+
+  testWidgets('SELL-TIL-048 the sales figures failed: said, with Retry', (
+    tester,
+  ) async {
+    final s = tillsServer();
+    s.server.fail(
+      'GET',
+      tillSummary,
+      MockResponse.error(500, 'Database error: gone'),
+      times: null,
+    );
+    await _report(tester, TillIds.helioMorning, server: s.server, db: s.db);
+    expect(_section('till-summary-error'), findsOneWidget);
+    expect(_section('till-payments'), findsOneWidget);
   });
 
   testWidgets('SELL-TIL-049 no payments: "No results found"', (tester) async {
@@ -406,21 +421,22 @@ void main() {
     expect(totals.first.returned, 0);
   });
 
-  testWidgets('SELL-TIL-053 a refused stock read: its own words', (
-    tester,
-  ) async {
-    // Hana (limited) may read tills but not stock.
-    await _report(
-      tester,
-      TillIds.maadiMorning,
-      branchId: SeedIds.maadi,
-      persona: Persona.limited,
-    );
-    expect(
-      _texts(tester, _section('deductions-error')),
-      "Couldn't load the stock used by this till.",
-    );
-  });
+  testWidgets(
+    'SELL-TIL-053 without the stock right the report has no such section '
+    'and asks nothing',
+    (tester) async {
+      // Hana (limited) may read tills but not stock.
+      final h = await _report(
+        tester,
+        TillIds.maadiMorning,
+        branchId: SeedIds.maadi,
+        persona: Persona.limited,
+      );
+      expect(_section('deductions-error'), findsNothing);
+      expect(_section('till-deductions'), findsNothing);
+      expect(h.server.callsTo('/reports/tills/{tillId}/deductions'), isEmpty);
+    },
+  );
 
   testWidgets('SELL-TIL-054/062 Cash movements: note (or the direction), who '
       '· when, signed money', (tester) async {
@@ -589,7 +605,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    for (final header in ['Name', 'Orders', 'Total', 'Tips']) {
+    for (final header in ['TELLER', 'ORDERS', 'TOTAL', 'TIPS']) {
       expect(
         find.descendant(
           of: _section('till-by-person'),

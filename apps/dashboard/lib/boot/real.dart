@@ -143,17 +143,16 @@ Future<(ProviderContainer, UpdateEngine)> bootReal() async {
   return (container, updates);
 }
 
-/// Keeps [planFeaturesProvider] on the organisation's plan: what the core
+/// Keeps [planFeaturesProvider] and [planNameProvider] on the organisation's plan: what the core
 /// holds at once (sign-in and the cached session carry it), then the server's
 /// word (`/auth/me`), so an upgrade shows without signing in again. Signed
 /// out, the plan is unknown and nothing is hidden. Best-effort: a failed read
 /// keeps the last answer, and an unknown plan is Paid.
 void _followPlan(ProviderContainer container, MadarBridge bridge) {
   void apply() {
-    final signedIn = bridge.isAuthenticated();
-    container
-        .read(planFeaturesProvider.notifier)
-        .set(signedIn ? bridge.entitlements().features.toSet() : null);
+    final e = bridge.isAuthenticated() ? bridge.entitlements() : null;
+    container.read(planFeaturesProvider.notifier).set(e?.features.toSet());
+    container.read(planNameProvider.notifier).set(e?.plan);
   }
 
   Future<void> refresh() async {

@@ -1,12 +1,7 @@
 /// Stock counts (`/inventory/counts`; the INV-CNT rows; web
-/// `src/features/inventory/counts-page.tsx`): the front door of inventory. A
-/// branch is counted from the org catalog alone; the first finalized count
-/// is what brings its numbers to life.
-///
-/// No control here is gated by capability (INV-CNT-059): Start, the editor's
-/// autosave, Cancel and Finalize are offered to whoever reaches the page and
-/// a refusal comes back as the server's words in a toast. Counts has no
-/// no-organization guard (INV-ALL-027).
+/// `counts-page.tsx`): the front door of inventory. A branch is counted from
+/// the org catalog alone; the first finalized count is what brings its
+/// numbers to life.
 library;
 
 import 'package:dashboard_api/dashboard_api.dart' show Stocktake;
@@ -37,7 +32,7 @@ class _CountsPageState extends ConsumerState<CountsPage> {
   bool _exporting = false;
 
   /// The scope dialog, reset every time it opens (INV-CNT-061).
-  Future<void> _start(String branchId) => showDashDialog<void>(
+  Future<void> _start(String branchId) => DashDialog.show<void>(
     context,
     builder: (_) =>
         StartCountDialog(branchId: branchId, orgId: ref.read(orgIdProvider)),
@@ -116,7 +111,6 @@ class _CountsPageState extends ConsumerState<CountsPage> {
   @override
   Widget build(BuildContext context) {
     final t = ref.watch(tProvider);
-    final c = context.madarColors;
     final scope = ref.watch(currentScopeProvider);
     final branchId = scope.branchId;
     final listKey = scope.scopeBranchId;
@@ -134,61 +128,66 @@ class _CountsPageState extends ConsumerState<CountsPage> {
         !q.awaitingFirst &&
         needsFirstCount(q.value?.map((s) => s.status));
 
-    return DashPageScaffold(
-      title: t('inventory.stocktakes.title'),
-      subtitle: t('inventory.stocktakes.subtitle'),
-      actions: [
-        DashExportButton(
+    return DashPageScope(
+      branch: true,
+      dates: false,
+      child: DashListPage(
+        title: t('inventory.stocktakes.title'),
+        description: t('inventory.stocktakes.subtitle'),
+        exportButton: DashExportButton(
           key: const ValueKey('counts-export'),
           loading: _exporting,
           enabled: history.isNotEmpty,
           rowCount: history.length,
           onExport: (_) => _export(history),
         ),
-        if (canStart && branchId != null && open == null)
-          DashButton(
-            key: const ValueKey('counts-start'),
-            label: t('inventory.stocktakes.start'),
-            icon: 'plus-circle',
-            onPressed: () => _start(branchId),
-            onIntent: _warmStart,
-          ),
-      ],
-      filters: branchId == null
-          ? Text(
-              t('inventory.stocktakes.pickBranchToCount'),
-              style: DashType.body.copyWith(color: c.textSecondary),
-            )
-          : null,
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: Space.xl,
-        children: [
-          if (firstRun)
-            _FirstRunCard(
-              onStart: canStart ? () => _start(branchId) : null,
-              onIntent: _warmStart,
+        primary: canStart && branchId != null && open == null && !firstRun
+            ? DashButton(
+                key: const ValueKey('counts-start'),
+                label: t('inventory.stocktakes.start'),
+                icon: 'plus',
+                onPressed: () => _start(branchId),
+                onIntent: _warmStart,
+              )
+            : null,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: Space.xl,
+          children: [
+            if (canStart && branchId == null)
+              DashCard(
+                child: DashPickBranch(
+                  compact: true,
+                  title: t('inventory.stocktakes.pickBranchToCount'),
+                  hint: t('inventory.stocktakes.everyBranchBelow'),
+                ),
+              ),
+            if (firstRun)
+              _FirstRunCard(
+                onStart: canStart ? () => _start(branchId) : null,
+                onIntent: _warmStart,
+              ),
+            if (branchId != null && open != null)
+              CountEditor(
+                key: ValueKey('count-editor-${open.id}'),
+                stocktakeId: open.id,
+                onFinalized: (id) {
+                  if (mounted) _report(id);
+                },
+              ),
+            CountsHistoryTable(
+              rows: branchId != null ? history : (q.value ?? const []),
+              allBranches: branchId == null,
+              loading: q.awaitingFirst,
+              // Kept while Retry runs, as React Query keeps `error` (no false
+              // "No counts yet" in between); never during automatic retries.
+              errorText: q.errorText(t),
+              onRetry: () => ref.invalidate(stocktakesProvider(listKey)),
+              retrying: q.isLoading,
+              onReport: _report,
             ),
-          if (branchId != null && open != null)
-            CountEditor(
-              key: ValueKey('count-editor-${open.id}'),
-              stocktakeId: open.id,
-              onFinalized: (id) {
-                if (mounted) _report(id);
-              },
-            ),
-          CountsHistoryTable(
-            rows: branchId != null ? history : (q.value ?? const []),
-            allBranches: branchId == null,
-            loading: q.awaitingFirst,
-            // Kept while Retry runs, as React Query keeps `error` (no false
-            // "No counts yet" in between); never during automatic retries.
-            errorText: q.errorText(t),
-            onRetry: () => ref.invalidate(stocktakesProvider(listKey)),
-            retrying: q.isLoading,
-            onReport: _report,
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -291,10 +290,9 @@ class CountsHistoryTable extends ConsumerWidget {
       errorMessage: errorText,
       onRetry: onRetry,
       retrying: retrying,
-      // Only a finalized count opens; the others are still focusable.
-      onRowTap: (s) {
-        if (s.status == 'finalized') onReport(s.id);
-      },
+      onRowTap: (s) => onReport(s.id),
+      // Only a finalized count opens.
+      rowTappable: (s) => s.status == 'finalized',
       onRowIntent: (s) {
         if (s.status == 'finalized') ref.warm(varianceReportProvider(s.id));
       },

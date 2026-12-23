@@ -7,10 +7,10 @@ import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_team/src/schedule/coverage_card.dart';
 import 'package:dashboard_team/src/schedule/fairness_card.dart';
-import 'package:dashboard_team/src/shared/refresh_button.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../menu_support.dart';
 import 'schedule_support.dart';
 
 /// Opens [name]'s day [day] (0 = Saturday) of this week.
@@ -442,7 +442,7 @@ void main() {
     Persona persona = Persona.owner,
   }) async {
     final h = await pumpSchedule(tester, s: s, persona: persona);
-    await h.tap(inPage(find.widgetWithText(DashButton, 'Coverage needs')));
+    await pageAct(h, 'Coverage needs');
     return h;
   }
 
@@ -551,7 +551,7 @@ void main() {
     await h.enterText(find.byKey(const ValueKey('coverage-6-10')), '3');
     final cov = calls(h, coverageT).length;
     final sg = calls(h, suggestionsT).length;
-    await h.tap(find.byKey(const Key('coverage-save')));
+    await h.tap(inPage(find.widgetWithText(DashButton, 'Save')));
     final put = calls(h, coverageT, 'PUT').single;
     expect(bodyOf(put), {
       'branch_id': SeedIds.zamalek,
@@ -584,7 +584,7 @@ void main() {
     s.server.fail('PUT', coverageT, MockResponse.error(400, 'Bad band'));
     final h = await openCoverage(tester, s: s);
     await h.enterText(find.byKey(const ValueKey('coverage-0-9')), '2');
-    await h.tap(find.byKey(const Key('coverage-save')));
+    await h.tap(inPage(find.widgetWithText(DashButton, 'Save')));
     await h.expectToast(h.refusalWords(MockResponse.error(400, 'Bad band')));
     expect(cellAt(tester, 0, 9).value, '2');
   });
@@ -602,14 +602,13 @@ void main() {
           'staff': staff,
           'department_id': null,
         }, timestamps: false);
-    final refresh = inPage(find.byType(DawamRefreshButton));
     expect(cellAt(tester, 6, 9).value, '');
     need(6, '09:00:00', '10:00:00', 2);
-    await h.tap(refresh);
+    await pageRefresh(h);
     expect(cellAt(tester, 6, 9).value, '2');
     await h.enterText(find.byKey(const ValueKey('coverage-0-9')), '3');
     need(1, '09:00:00', '10:00:00', 4);
-    await h.tap(refresh);
+    await pageRefresh(h);
     expect(cellAt(tester, 1, 9).value, '');
     expect(cellAt(tester, 0, 9).value, '3');
   });
@@ -805,7 +804,7 @@ void main() {
       'Shifts',
       'Night shifts',
     ]) {
-      expect(inFair(find.text(w)), findsWidgets, reason: w);
+      expect(inFair(find.text(w.toUpperCase())), findsWidgets, reason: w);
     }
     expect(inFair(find.text('Female')), findsOneWidget);
     expect(inFair(find.text('Male')), findsOneWidget);
@@ -874,7 +873,7 @@ void main() {
     await h.scrollUntilVisible(find.byType(FairnessCard));
     final table = find.byKey(const Key('fairness-branches'));
     Finder inTable(Finder f) => find.descendant(of: table, matching: f);
-    expect(inTable(find.text('Branch')), findsOneWidget);
+    expect(inTable(find.text('BRANCH')), findsOneWidget);
     expect(inTable(find.text('Zamalek')), findsOneWidget);
     expect(inTable(plainHas('3/10')), findsWidgets);
     expect(inTable(find.text('Learning paused')), findsOneWidget);

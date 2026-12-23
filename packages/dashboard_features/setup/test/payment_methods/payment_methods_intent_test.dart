@@ -21,12 +21,7 @@ void main() {
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
     await mouse.addPointer(location: Offset.zero);
     addTearDown(mouse.removePointer);
-    final tab = inPage(
-      find.descendant(
-        of: find.byKey(const ValueKey('pm-tabs')),
-        matching: find.text(h.t('paymentMethods.availability.title')),
-      ),
-    );
+    final tab = pageTab(h.t('settings.pm.byBranch'));
     expect(reads(), (0, 0, 0));
     await mouse.moveTo(tester.getCenter(tab));
     await tester.pump(const Duration(milliseconds: 90));

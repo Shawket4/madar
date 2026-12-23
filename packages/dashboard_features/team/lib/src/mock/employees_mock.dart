@@ -1,80 +1,19 @@
-/// The mock backend of the Employees incl. the Excel import (`/staff/employees`, TEAM-EMP and TEAM-ALL rows) unit: the
-/// endpoints this unit OWNS (register them here and nowhere else):
+/// The mock of the two staff-record calls these pages make: the list (names, a
+/// person's own request, the set-up check) and a create per imported row. The
+/// records' other calls are People's (the admin area's mock, which answers
+/// these two as well when the whole app runs on the mock).
 ///
-/// - `GET|POST /staff/employees` (GET replaces the core's)
-/// - `GET /staff/employees/linkable`
-/// - `GET|PUT|DELETE /staff/employees/{employee_id}`
-/// - `DELETE /staff/employees/{employee_id}/device`
-/// - `GET|POST /staff/departments` (the list is shared: team_reads_mock.dart)
-/// - `PATCH|DELETE /staff/departments/{id}`
+/// - `GET|POST /staff/employees`
 ///
-/// As MadarRust `src/staff/directory.rs` and `dawam/presence.rs`
-/// (`revoke_device`): the capability gate, the caller's branches
-/// (`access::in_scope`), salary redaction per caller (`hr.payroll.read`),
-/// pay written only by someone holding `hr.payroll.edit` at every branch,
-/// org-wide department acts, the 400/404/409 refusals in the backend's
-/// words, and the phone sign-in rules (a new number, app access off or a
-/// status other than active signs the phone out, RO-10).
+/// As MadarRust `src/staff/directory.rs`: the capability gate, the caller's
+/// branches, salary redaction per caller (`hr.payroll.read`), pay written only
+/// by someone holding `hr.payroll.edit` at every branch, and the 400/404/409
+/// refusals in the backend's words.
 library;
 
 import 'package:dashboard_api/mock.dart';
 
 import '../area_seed.dart';
-
-/// A few people signed in to the staff app on their phone (the backend's
-/// `staff_devices`), so the phone column and "Sign the phone out" have rows.
-const Map<String, (String, String)> _devices = {
-  'mariam': ('Samsung Galaxy A54', '2026-09-02T07:41:00Z'),
-  'ali': ('iPhone 13', '2026-08-20T06:55:00Z'),
-  'malak': ('OPPO A78', '2026-09-14T05:30:00Z'),
-  'seif': ('Redmi Note 12', '2026-07-30T04:12:00Z'),
-};
-
-/// Madar users who are not employees yet: the Add dialog's "Madar user"
-/// list (every seeded Sabah user already is one).
-final List<Map<String, Object?>> _linkableUsers = [
-  {
-    'id': mockUuid('user:mostafa-kamal'),
-    'name': 'Mostafa Kamal',
-    'email': 'mostafa@sabah.test',
-    'phone': '+201110010101',
-    'role': 'teller',
-    'org_id': SeedIds.sabahOrg,
-    'branch_id': SeedIds.heliopolis,
-    'is_active': true,
-  },
-  {
-    'id': mockUuid('user:nadia-farouk'),
-    'name': 'Nadia Farouk',
-    'email': 'nadia@sabah.test',
-    'phone': null,
-    'role': 'waiter',
-    'org_id': SeedIds.sabahOrg,
-    'branch_id': SeedIds.zamalek,
-    'is_active': true,
-  },
-];
-
-const String _loaded = '_employees_seed';
-
-/// Adds this unit's rows on top of the core and area seeds (once per db).
-void loadEmployeesSeed(MockDb db) {
-  if (db.hasTable(_loaded)) return;
-  db.table(_loaded);
-  for (final e in _devices.entries) {
-    final row = db['employees'].find(SeedIds.employee(e.key));
-    if (row == null) continue;
-    row
-      ..['device_model'] = e.value.$1
-      ..['device_since'] = e.value.$2
-      ..['device_last_seen'] = '2026-10-08T06:58:00Z';
-  }
-  for (final u in _linkableUsers) {
-    if (db['users'].find(u['id']! as String) == null) {
-      db['users'].insert(u, timestamps: false);
-    }
-  }
-}
 
 // ── rules shared by the handlers ──────────────────────────────────────────
 
@@ -110,19 +49,6 @@ MockRow _asRead(MockRequest req, MockRow e) {
       'advance_cap_piastres': null,
     },
   };
-}
-
-/// The employee [id] in the caller's org that the caller may act on
-/// (`access::subject` + `require_for`): 404 outside the org, 403 outside the
-/// caller's branches.
-MockRow _subject(MockRequest req, MockDb db, String id, String cap) {
-  final e = db['employees'].find(id);
-  if (e == null || e['org_id'] != req.orgId) req.notFound('Employee not found');
-  final scoped = req.persona.branchIds;
-  if (scoped != null && !_branchesOf(e).any(scoped.contains)) {
-    req.fail(MockResponse.denied(cap));
-  }
-  return e;
 }
 
 String _validateStatus(MockRequest req, String status) {
@@ -221,14 +147,6 @@ String? _departmentName(MockRequest req, MockDb db, String? id) {
   return d['name'] as String?;
 }
 
-/// RO-4: every phone signed out at once.
-void _revokeDevices(MockRow e) {
-  e
-    ..['device_model'] = null
-    ..['device_since'] = null
-    ..['device_last_seen'] = null;
-}
-
 List<String> _dedup(Iterable<String> ids) {
   final seen = <String>{};
   return [
@@ -243,8 +161,6 @@ int _byName(MockRow a, MockRow b) =>
 // ── handlers ──────────────────────────────────────────────────────────────
 
 void registerEmployeesMocks(MockServer server, MockDb db) {
-  loadEmployeesSeed(db);
-
   server.on('GET', '/staff/employees', (req) {
     final branchId = req.q('branch_id');
     req.requireCap('hr.staff.read', branchId: branchId);
@@ -271,40 +187,6 @@ void registerEmployeesMocks(MockServer server, MockDb db) {
       searchFields: const ['name', 'employee_code', 'job_title'],
     )..sort(_byName);
     return MockResponse.ok([for (final e in rows) _asRead(req, e)]);
-  });
-
-  server.on('GET', '/staff/employees/linkable', (req) {
-    req.requireCap('hr.staff.create');
-    final employed = {
-      for (final e in db['employees'].rows)
-        if (e['user_id'] != null) e['user_id'],
-    };
-    final scoped = req.persona.branchIds;
-    final rows = db['users'].where(
-      (u) =>
-          u['org_id'] == req.orgId &&
-          u['is_active'] == true &&
-          u['deleted_at'] == null &&
-          u['role'] != 'super_admin' &&
-          !employed.contains(u['id']) &&
-          (scoped == null || scoped.contains(u['branch_id'])),
-    )..sort(_byName);
-    return MockResponse.ok([
-      for (final u in rows)
-        {
-          'user_id': u['id'],
-          'name': u['name'],
-          'role': u['role'],
-          'phone': u['phone'],
-          'email': u['email'],
-        },
-    ]);
-  });
-
-  server.on('GET', '/staff/employees/{employee_id}', (req) {
-    req.requireCap('hr.staff.read');
-    final e = _subject(req, db, req.param('employee_id'), 'hr.staff.read');
-    return MockResponse.ok(_asRead(req, e));
   });
 
   server.on('POST', '/staff/employees', (req) {
@@ -405,236 +287,5 @@ void registerEmployeesMocks(MockServer server, MockDb db) {
       'updated_at': now,
     });
     return MockResponse.json(201, _asRead(req, row));
-  });
-
-  server.on('PUT', '/staff/employees/{employee_id}', (req) {
-    req.requireCap('hr.staff.edit');
-    final id = req.param('employee_id');
-    final e = _subject(req, db, id, 'hr.staff.edit');
-    final b = req.json;
-    final status = _validateStatus(
-      req,
-      b['employment_status'] as String? ?? 'active',
-    );
-    final termination = b['termination_date'] as String?;
-    if (status == 'terminated' && termination == null) {
-      req.badRequest('A terminated employee needs a termination date');
-    }
-    if (status != 'terminated' && termination != null) {
-      req.badRequest('Only a terminated employee may carry a termination date');
-    }
-    final departmentId = b['department_id'] as String?;
-    final departmentName = _departmentName(req, db, departmentId);
-
-    final oldKey = e['phone'] is String
-        ? _canonical(e['phone']! as String)
-        : null;
-    final oldApp = e['app_access'] == true;
-    // Omitted keeps the number; "" clears it; anything else must be a phone.
-    final phoneSent = b['phone'] != null;
-    final phone = phoneSent ? _cleanPhone(req, b['phone']) : null;
-    final newKey = phoneSent ? phone?.substring(1) : oldKey;
-    final appAccess =
-        (b['app_access'] as bool? ?? oldApp) && status != 'terminated';
-    if (appAccess && newKey == null) {
-      req.badRequest('The staff app needs their WhatsApp number.');
-    }
-    final signInChanged = newKey != oldKey || appAccess != oldApp;
-    if (appAccess && phone != null && _phoneTaken(db, req.orgId!, phone, id)) {
-      _phoneTakenRefusal(req, phone);
-    }
-
-    final wanted = b['branch_ids'] == null
-        ? null
-        : _dedup((b['branch_ids']! as List).cast<String>());
-    if (wanted != null) {
-      if (wanted.isEmpty) {
-        req.badRequest('An employee works at one branch at least');
-      }
-      _checkBranches(req, db, wanted);
-      final had = _branchesOf(e);
-      _requireAt(req, 'hr.staff.edit', [
-        for (final x in wanted)
-          if (!had.contains(x)) x,
-        for (final x in had)
-          if (!wanted.contains(x)) x,
-      ]);
-    }
-
-    final salary = b['base_salary_piastres'] as num?;
-    if (salary != null && salary < 0) {
-      req.badRequest('Salary cannot be negative');
-    }
-    // A branch manager saving a job title cannot award a raise.
-    final mayPay = _everywhere(req, 'hr.payroll.edit');
-    final name = b['name'] == null ? null : _blank(b['name']);
-    if (b['name'] != null && name == null) req.badRequest('name is required');
-    final payMethod = _blank(b['pay_method']) ?? e['pay_method'] as String?;
-
-    e
-      ..['name'] = name ?? e['name']
-      ..['phone'] = phoneSent ? phone : e['phone']
-      ..['app_access'] = appAccess
-      ..['department_id'] = departmentId
-      ..['department_name'] = departmentName
-      ..['employee_code'] = _blank(b['employee_code'])
-      ..['job_title'] = _blank(b['job_title'])
-      ..['hire_date'] = b['hire_date']
-      ..['termination_date'] = termination
-      ..['employment_status'] = status
-      ..['national_id'] = _blank(b['national_id'])
-      ..['photo_url'] = _blank(b['photo_url'])
-      ..['emergency_contact_name'] = _blank(b['emergency_contact_name'])
-      ..['emergency_contact_phone'] = _blank(b['emergency_contact_phone'])
-      ..['notes'] = _blank(b['notes'])
-      ..['pay_method'] = payMethod
-      ..['updated_at'] = req.now.toIso8601String();
-    if (mayPay && salary != null) e['base_salary_piastres'] = salary.toInt();
-    e['salary_set'] = e['base_salary_piastres'] != null;
-    if (mayPay && b['on_payroll'] is bool) e['on_payroll'] = b['on_payroll'];
-    // Sent (even null) replaces; omitted keeps.
-    if (b.containsKey('gender')) e['gender'] = _blank(b['gender']);
-    // A cash payee has no account.
-    if (payMethod == 'cash') {
-      e['pay_account'] = null;
-    } else if (b.containsKey('pay_account')) {
-      e['pay_account'] = _blank(b['pay_account']);
-    }
-    if (wanted != null) e['branch_ids'] = wanted;
-    if (signInChanged || status != 'active') _revokeDevices(e);
-    return MockResponse.ok(_asRead(req, e));
-  });
-
-  server.on('DELETE', '/staff/employees/{employee_id}', (req) {
-    req.requireCap('hr.staff.delete');
-    final e = _subject(req, db, req.param('employee_id'), 'hr.staff.delete');
-    // Never a delete: attendance and payslips outlive the employment (AT-6).
-    if (e['employment_status'] != 'terminated') {
-      final today = MockClock.cairoDate(req.now);
-      final hired = e['hire_date'] as String?;
-      e
-        ..['employment_status'] = 'terminated'
-        ..['app_access'] = false
-        ..['termination_date'] = hired != null && hired.compareTo(today) > 0
-            ? hired
-            : today
-        ..['updated_at'] = req.now.toIso8601String();
-    }
-    _revokeDevices(e);
-    return MockResponse.empty();
-  });
-
-  server.on('DELETE', '/staff/employees/{employee_id}/device', (req) {
-    req.requireCap('hr.staff.edit');
-    _revokeDevices(
-      _subject(req, db, req.param('employee_id'), 'hr.staff.edit'),
-    );
-    return MockResponse.empty();
-  });
-
-  // ── departments ──────────────────────────────────────────────────────
-
-  MockRow departmentAsRead(MockRow d) {
-    final manager = d['manager_user_id'] == null
-        ? null
-        : db['users'].find(d['manager_user_id']! as String);
-    return {
-      ...d,
-      'manager_name': manager?['name'] ?? d['manager_name'],
-      // Live people: everyone not terminated.
-      'employee_count': db['employees'].rows
-          .where(
-            (e) =>
-                e['department_id'] == d['id'] &&
-                e['employment_status'] != 'terminated',
-          )
-          .length,
-    };
-  }
-
-  server.on('GET', '/staff/departments', (req) {
-    req.requireCap('hr.staff.read');
-    final rows = db[TeamTables.departments].where(
-      (d) => d['org_id'] == req.orgId,
-    )..sort(_byName);
-    return MockResponse.ok([for (final d in rows) departmentAsRead(d)]);
-  });
-
-  String departmentName(MockRequest req) {
-    final name = _blank(req.json['name']);
-    if (name == null) req.badRequest('Department name is required');
-    final manager = req.json['manager_user_id'] as String?;
-    if (manager != null) {
-      final u = db['users'].find(manager);
-      if (u == null || u['org_id'] != req.orgId) req.notFound('User not found');
-    }
-    return name;
-  }
-
-  void requireEverywhere(MockRequest req, String cap) {
-    if (!_everywhere(req, cap)) req.fail(MockResponse.denied(cap));
-  }
-
-  server.on('POST', '/staff/departments', (req) {
-    requireEverywhere(req, 'hr.staff.create');
-    final name = departmentName(req);
-    final now = req.now.toIso8601String();
-    final row = db[TeamTables.departments].insert({
-      'id': db.newId(TeamTables.departments),
-      'org_id': req.orgId,
-      'name': name,
-      'manager_user_id': req.json['manager_user_id'],
-      'manager_name': null,
-      'employee_count': 0,
-      'created_at': now,
-      'updated_at': now,
-    });
-    return MockResponse.json(201, {
-      ...row,
-      'manager_name': null,
-      'employee_count': 0,
-    });
-  });
-
-  server.on('PATCH', '/staff/departments/{id}', (req) {
-    requireEverywhere(req, 'hr.staff.edit');
-    final name = departmentName(req);
-    final d = db[TeamTables.departments].find(req.param('id'));
-    if (d == null || d['org_id'] != req.orgId) {
-      req.notFound('Department not found');
-    }
-    d
-      ..['name'] = name
-      ..['manager_user_id'] = req.json['manager_user_id']
-      ..['updated_at'] = req.now.toIso8601String();
-    for (final e in db['employees'].rows) {
-      if (e['department_id'] == d['id']) e['department_name'] = name;
-    }
-    return MockResponse.ok({...d, 'manager_name': null, 'employee_count': 0});
-  });
-
-  server.on('DELETE', '/staff/departments/{id}', (req) {
-    requireEverywhere(req, 'hr.staff.delete');
-    final id = req.param('id');
-    final occupied = db['employees'].rows
-        .where(
-          (e) =>
-              e['department_id'] == id &&
-              e['org_id'] == req.orgId &&
-              e['employment_status'] != 'terminated',
-        )
-        .length;
-    if (occupied > 0) {
-      req.badRequest(
-        '$occupied employee(s) are still in this department — move them '
-        'first',
-      );
-    }
-    final d = db[TeamTables.departments].find(id);
-    if (d == null || d['org_id'] != req.orgId) {
-      req.notFound('Department not found');
-    }
-    db[TeamTables.departments].delete(id);
-    return MockResponse.empty();
   });
 }

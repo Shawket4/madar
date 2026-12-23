@@ -4,6 +4,7 @@
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/shell.dart' show sidebarCollapsedProvider;
 import 'package:dashboard_core/testing.dart';
+import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter/widgets.dart' show Offset, Size, ValueKey;
 import 'package:flutter_test/flutter_test.dart';
 
@@ -26,7 +27,6 @@ void main() {
           'links-socials',
           'links-visit',
           'links-preview-0',
-          'menu-display-section',
         ]) {
           await _scrollTo(h, byKey(key));
           await h.shot('default-$key');
@@ -83,7 +83,7 @@ void main() {
             .first,
       );
       await h.shot('new-link');
-      await h.tap(byKey('links-save'));
+      await h.tap(find.widgetWithText(DashButton, h.t('common.save')));
       await h.shot('fix-links-toast');
       await h.flushTimers();
     });

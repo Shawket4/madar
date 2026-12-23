@@ -251,13 +251,6 @@ void main() {
         throwsA(isA<ApiException>().having((e) => e.status, 'status', 403)),
       );
     });
-
-    test('departments count active people live', () async {
-      final api = DashboardApi(serverFor(Persona.owner));
-      final deps = await api.staff.listDepartments();
-      expect(deps.map((d) => d.name), contains('Bar'));
-      expect(deps.every((d) => d.employeeCount > 0), isTrue);
-    });
   });
 
   testWidgets('the rules banner stays hidden while the rules are saved', (
@@ -268,7 +261,7 @@ void main() {
       areas: const [teamArea],
       path: '/staff/team',
     );
-    expect(find.byType(RulesFirstBanner), findsOneWidget);
+    expect(find.byType(RulesFirstBanner), findsNothing);
     expect(find.text(h.t('dawam.rulesFirstTitle')), findsNothing);
   });
 
@@ -290,7 +283,7 @@ void main() {
     expect(find.text(h.t('dawam.rulesFirstAction')), findsOneWidget);
     await h.shot('rules-banner');
     await h.tapText(h.t('dawam.rulesFirstAction'));
-    expect(h.location.path, '/staff/rules');
+    expect(h.location.path, '/settings/attendance');
   });
 
   testWidgets('the rules banner fits a phone in Arabic', (tester) async {

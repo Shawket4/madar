@@ -13,7 +13,9 @@ import 'package:dashboard_api/dashboard_api.dart'
         OrderFull,
         OrderItemAddon,
         OrderItemFull,
-        OrgIngredient;
+        OrderRefunds,
+        OrgIngredient,
+        RefundFull;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/shell.dart' show linkOpenerProvider;
 import 'package:dashboard_kit/dashboard_kit.dart';
@@ -21,10 +23,9 @@ import 'package:design_system/design_system.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../customers/customer_sheet.dart';
 import '../shared/customer_link.dart';
+import '../shared/error_text.dart';
 import '../shared/phone.dart';
-import '../shared/sheets.dart' show customerSheetOpener;
 import '../order_flow/order_flow_steps.dart';
 import 'order_lines.dart';
 import 'orders_providers.dart';
@@ -39,39 +40,26 @@ const double orderSheetWidth = 448;
 /// - [onVoid]: only the Orders page passes it (SELL-ORD-090); the sheet then
 ///   offers "Void order" on a completed order, closes, and hands the order
 ///   back to open the void dialog (SELL-ORD-038).
-/// - [onSwitchOrder]: choosing another of the member's orders from the member
-///   sheet opened inside this one (SELL-ORD-060).
 Future<void> showOrderSheet(
   BuildContext context, {
   required String orderId,
   ValueChanged<OrderFull>? onVoid,
-  ValueChanged<String>? onSwitchOrder,
 }) => showDashSidePanel<void>(
   context,
   width: orderSheetWidth,
-  builder: (context) => OrderSheet(
-    orderId: orderId,
-    onVoid: onVoid,
-    onSwitchOrder: onSwitchOrder,
-  ),
+  builder: (context) => OrderSheet(orderId: orderId, onVoid: onVoid),
 );
 
 /// The sheet's content.
 class OrderSheet extends ConsumerWidget {
-  const OrderSheet({
-    required this.orderId,
-    this.onVoid,
-    this.onSwitchOrder,
-    super.key,
-  });
+  const OrderSheet({required this.orderId, this.onVoid, super.key});
 
   final String orderId;
   final ValueChanged<OrderFull>? onVoid;
-  final ValueChanged<String>? onSwitchOrder;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final t = ref.watch(tProvider);
+    final t = ref.watch(paymentTProvider);
     final fmt = ref.watch(formatProvider);
     final c = context.madarColors;
     final authz = ref.watch(authzProvider);
@@ -84,14 +72,8 @@ class OrderSheet extends ConsumerWidget {
       now: ref.read(clockProvider)(),
     );
     final canViewCustomers = authz.can(Cap.customersView);
-    // A member is a customer under the same id: open for someone who may
-    // read either side of them (`canOpenPerson`).
-    final canViewMember = authz.canAny(const [
-      Cap.customersView,
-      Cap.loyaltyMembersList,
-      Cap.loyaltyRead,
-    ]);
-    final order = ref.watch(orderDetailProvider(orderId)).value;
+    final q = ref.watch(orderDetailProvider(orderId));
+    final order = q.value;
     final orgId = ref.watch(orgIdProvider);
     final catalog = watchIfOrders(
       ref,
@@ -113,15 +95,12 @@ class OrderSheet extends ConsumerWidget {
       () => orderOwnerProvider(customerId!),
     ).value;
 
-    void openMember(String id) => showCustomerSheet(
-      context,
-      customerId: id,
-      readOnly: true,
-      // The member sheet closes itself first; another of their orders
-      // replaces this one, this same order just comes back.
-      onOpenOrder: (picked) {
-        if (picked != orderId) onSwitchOrder?.call(picked);
-      },
+    // Money given back is not on the order itself: a part refund leaves it
+    // "Completed".
+    final refunds = watchIfOrders(
+      ref,
+      order != null && order.status != 'voided' && authz.can(Cap.refundsRead),
+      () => orderRefundsProvider(orderId),
     );
 
     final full =
@@ -190,12 +169,13 @@ class OrderSheet extends ConsumerWidget {
                       ),
                   ],
                 ),
-                Text(
-                  order == null
-                      ? t('common.loading')
-                      : fmt.fmtDateTimeFull(order.createdAt),
-                  style: DashType.body.copyWith(color: c.textSecondary),
-                ),
+                if (order != null || !q.failedFirst)
+                  Text(
+                    order == null
+                        ? t('common.loading')
+                        : fmt.fmtDateTimeFull(order.createdAt),
+                    style: DashType.body.copyWith(color: c.textSecondary),
+                  ),
               ],
             ),
           ),
@@ -227,9 +207,16 @@ class OrderSheet extends ConsumerWidget {
     );
 
     final Widget body;
-    if (order == null) {
-      // While loading — and, as on the web, when the read fails (a bad or
-      // foreign `?order=`): only Close works (SELL-ORD-087).
+    if (order == null && q.failedFirst) {
+      // A bad or foreign `?order=`, or no connection: said, with a retry.
+      body = DashErrorState(
+        key: const ValueKey('order-sheet-error'),
+        title: t('orders.loadFailed'),
+        message: sellErrorText(q.error, t),
+        onRetry: () => ref.invalidate(orderDetailProvider(orderId)),
+        retrying: q.isLoading,
+      );
+    } else if (order == null) {
       body = const Column(
         key: ValueKey('order-sheet-skeleton'),
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -247,9 +234,7 @@ class OrderSheet extends ConsumerWidget {
         catalog: catalog,
         deliveryOrder: deliveryOrder,
         ownerName: owner?.customer.name,
-        canViewCustomers: canViewCustomers,
-        canViewMember: canViewMember,
-        openMember: openMember,
+        refunds: refunds,
       );
     }
     return Column(
@@ -271,11 +256,6 @@ class OrderSheet extends ConsumerWidget {
 /// line end ("−30.00 ج.م" stays whole in Arabic).
 String nbsp(String s) => s.replaceAll(' ', '\u00A0');
 
-/// "In-mall" / "Outside" (the order's own words for its channel).
-String channelLabel(Translator t, String channel) => channel == 'in_mall'
-    ? t('delivery.channelInMall')
-    : t('orders.deliveryOutside');
-
 /// A translated key, or [raw] when the tables have none (the web's
 /// `t(key, raw)`).
 String orTranslated(Translator t, String key, String raw) =>
@@ -290,7 +270,7 @@ class OrderStatusPill extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final t = ref.watch(tProvider);
+    final t = ref.watch(paymentTProvider);
     return DashStatusPill(
       small: small,
       tone: orderStatusTone(status),
@@ -306,7 +286,7 @@ DashTone orderStatusTone(String status) => switch (status) {
   _ => DashTone.success,
 };
 
-/// A delivery order's channel: a muted badge with the store / bike glyph.
+/// A delivery order's channel: a muted badge with its glyph.
 class DeliveryChannelBadge extends StatelessWidget {
   const DeliveryChannelBadge({
     required this.channel,
@@ -334,7 +314,7 @@ class DeliveryChannelBadge extends StatelessWidget {
         spacing: Space.xs,
         children: [
           DashIcon(
-            channel == 'in_mall' ? 'store' : 'bike',
+            channelIcon(channel),
             size: IconSize.xs,
             color: c.textSecondary,
           ),
@@ -354,28 +334,22 @@ class _OrderBody extends ConsumerWidget {
     required this.catalog,
     required this.deliveryOrder,
     required this.ownerName,
-    required this.canViewCustomers,
-    required this.canViewMember,
-    required this.openMember,
+    required this.refunds,
   });
 
   final OrderFull order;
   final List<OrgIngredient>? catalog;
   final DeliveryOrder? deliveryOrder;
   final String? ownerName;
-  final bool canViewCustomers;
-  final bool canViewMember;
-  final ValueChanged<String> openMember;
+  final AsyncValue<OrderRefunds?> refunds;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final t = ref.watch(tProvider);
+    final t = ref.watch(paymentTProvider);
     final fmt = ref.watch(formatProvider);
     final c = context.madarColors;
     final o = order;
     final voided = o.status == 'voided';
-    // What [openMember]'s sheet reads first, for this viewer's access.
-    void warmMember(String id) => customerSheetOpener.warm(ref, id);
     final rewards = orderRewards(o);
     final legs = o.paymentLegs;
     final delivery = o.delivery;
@@ -399,31 +373,30 @@ class _OrderBody extends ConsumerWidget {
           );
 
     final info = <Widget>[
-      if (rewards.memberId != null &&
-          rewards.memberName != null &&
-          canViewMember)
+      if (rewards.memberId != null && rewards.memberName != null)
         _Row(
           label: t('orders.loyaltyMember'),
           child: CustomerLink(
             key: const ValueKey('order-sheet-member'),
             name: rewards.memberName!,
             customerId: rewards.memberId,
-            control: CustomerLinkControl(
-              canOpen: true,
-              open: openMember,
-              warm: warmMember,
-            ),
+            card: true,
             style: DashType.bodyMedium,
           ),
         )
       else if (rewards.memberId != null)
         _Row.text(
           label: t('orders.loyaltyMember'),
-          value: rewards.memberName ?? t('orders.loyaltyMemberForgotten'),
+          value: t('orders.loyaltyMemberForgotten'),
         ),
       _Row.text(
         label: t('common.date'),
         value: fmt.fmtDateTimeFull(o.createdAt),
+      ),
+      _Row.text(
+        key: const ValueKey('order-sheet-service'),
+        label: t('orders.service'),
+        value: t('orders.serviceMode.${serviceModeOf(o.serviceMode)}'),
       ),
       // Who sold: the person picked at checkout, else whoever was signed in;
       // the signed-in person (the drawer's) shows when they differ.
@@ -449,11 +422,6 @@ class _OrderBody extends ConsumerWidget {
             key: const ValueKey('order-sheet-customer'),
             name: o.customerName!,
             customerId: o.customerId,
-            control: CustomerLinkControl(
-              canOpen: canViewCustomers,
-              open: openMember,
-              warm: warmMember,
-            ),
             style: DashType.bodyMedium,
           ),
         ),
@@ -515,7 +483,12 @@ class _OrderBody extends ConsumerWidget {
           ),
         _Card(
           key: const ValueKey('order-sheet-summary'),
-          child: _Summary(order: o, rewards: rewards, muted: muted),
+          child: _Summary(
+            order: o,
+            rewards: rewards,
+            refunds: refunds,
+            muted: muted,
+          ),
         ),
       ],
     );
@@ -671,7 +644,7 @@ class _DeliveryInfo extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final t = ref.watch(tProvider);
+    final t = ref.watch(paymentTProvider);
     final fmt = ref.watch(formatProvider);
     final c = context.madarColors;
     final d = order.delivery!;
@@ -778,7 +751,7 @@ class _ContactNote extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final t = ref.watch(tProvider);
+    final t = ref.watch(paymentTProvider);
     final c = context.madarColors;
     final strong = DashType.smallMedium.copyWith(color: c.textPrimary);
     final contact = [
@@ -856,7 +829,7 @@ class _DeliveryTimeline extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final t = ref.watch(tProvider);
+    final t = ref.watch(paymentTProvider);
     final fmt = ref.watch(formatProvider);
     final c = context.madarColors;
     final current = _steps.indexWhere((s) => s.$1 == order.status);
@@ -1025,7 +998,7 @@ class _Items extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final t = ref.watch(tProvider);
+    final t = ref.watch(paymentTProvider);
     final c = context.madarColors;
     final costPerUnit = {
       for (final i in catalog ?? const <OrgIngredient>[])
@@ -1065,7 +1038,7 @@ class _ComboHeader extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final t = ref.watch(tProvider);
+    final t = ref.watch(paymentTProvider);
     final fmt = ref.watch(formatProvider);
     final lang = ref.watch(localeProvider);
     final c = context.madarColors;
@@ -1159,7 +1132,7 @@ class _LineState extends ConsumerState<_Line> {
 
   @override
   Widget build(BuildContext context) {
-    final t = ref.watch(tProvider);
+    final t = ref.watch(paymentTProvider);
     final fmt = ref.watch(formatProvider);
     final lang = ref.watch(localeProvider);
     final c = context.madarColors;
@@ -1529,7 +1502,7 @@ class _LineState extends ConsumerState<_Line> {
                       children: [
                         Expanded(
                           child: Text(
-                            '${d.ingredientName}: ${ltr('${fmt.fmtNumber(d.quantity, const NumberOptions(maximumFractionDigits: 3))} ${fmtUnit(d.unit)}')}',
+                            '${d.ingredientName}: ${dashFigure('${fmt.fmtNumber(d.quantity, const NumberOptions(maximumFractionDigits: 3))} ${fmt.fmtUnit(d.unit)}')}',
                             style: small,
                           ),
                         ),
@@ -1555,16 +1528,18 @@ class _Summary extends ConsumerWidget {
   const _Summary({
     required this.order,
     required this.rewards,
+    required this.refunds,
     required this.muted,
   });
 
   final OrderFull order;
   final OrderRewards rewards;
+  final AsyncValue<OrderRefunds?> refunds;
   final TextStyle muted;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final t = ref.watch(tProvider);
+    final t = ref.watch(paymentTProvider);
     final fmt = ref.watch(formatProvider);
     final lang = ref.watch(localeProvider);
     final c = context.madarColors;
@@ -1573,7 +1548,9 @@ class _Summary extends ConsumerWidget {
     final deals = dealsOf(o);
     final dealsTotal = orderDealsTotal(deals);
     final attribution = o.discountAmount > 0 ? discountAttribution(t, o) : null;
-    final cogs = orderCogs(o);
+    final back = refunds.value?.refunds ?? const <RefundFull>[];
+    final givenBack = back.fold(0, (sum, r) => sum + r.amount);
+    final cogs = orderCogs(o, refunds: back);
     final small = DashType.small.copyWith(color: c.textSecondary);
     final figure = DashType.mono.copyWith(
       fontSize: DashType.small.fontSize,
@@ -1675,6 +1652,37 @@ class _Summary extends ConsumerWidget {
               ),
             ),
         ],
+        for (final r in back) ...[
+          DashSummaryLine(
+            key: ValueKey('order-refund:${r.id}'),
+            label: t('orders.givenBack'),
+            value: fmt.fmtMoney(-r.amount),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(bottom: Space.xs),
+            child: Text(
+              [
+                orTranslated(t, 'orders.voidReasons.${r.reason}', r.reason),
+                if ((r.note ?? '').isNotEmpty) r.note!,
+                r.issuedByName,
+                MadarFormat.isolate(fmt.fmtDateTimeFull(r.issuedAt)),
+              ].join(' · '),
+              style: small,
+            ),
+          ),
+        ],
+        if (givenBack > 0)
+          _TotalLine(
+            label: t('orders.afterRefunds'),
+            value: fmt.fmtMoney(o.totalAmount - givenBack),
+          ),
+        // Not knowing is not "nothing given back".
+        if (refunds.hasError && refunds.value == null)
+          Text(
+            sellErrorText(refunds.error, t),
+            key: const ValueKey('order-refunds-error'),
+            style: small,
+          ),
         if (o.items.isNotEmpty)
           Container(
             key: const ValueKey('order-sheet-cogs'),
@@ -1728,7 +1736,7 @@ class _TotalLine extends StatelessWidget {
   const _TotalLine({
     required this.label,
     required this.value,
-    required this.struck,
+    this.struck = false,
   });
 
   final String label;

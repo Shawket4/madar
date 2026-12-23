@@ -51,6 +51,7 @@ class TeamSetupData {
     this.shifts,
     this.settings,
     this.error,
+    this.fetching = false,
   });
 
   final List<Branch>? branches;
@@ -62,6 +63,9 @@ class TeamSetupData {
 
   /// The first read that failed with no data to show.
   final Object? error;
+
+  /// Any of the four is being asked.
+  final bool fetching;
 
   /// `setupProgress(d)`: each step from real data, never a ticked box
   /// (TEAM-SET-006).
@@ -88,11 +92,18 @@ final teamSetupDataProvider = Provider.autoDispose<TeamSetupData>((ref) {
   ];
   final failed = reads.where((r) => r.failedFirst);
   return TeamSetupData(
-    branches: ref.watch(branchesProvider).value,
+    // A closed branch has nobody clocking in, so it never keeps the set-up
+    // unfinished.
+    branches: ref
+        .watch(branchesProvider)
+        .value
+        ?.where((b) => b.isActive)
+        .toList(),
     employees: ref.watch(setupActiveEmployeesProvider).value,
     shifts: ref.watch(setupWorkShiftsProvider).value,
     settings: ref.watch(setupAttendanceSettingsProvider).value,
     error: failed.isEmpty ? null : failed.first.error,
+    fetching: anyFetching(reads),
   );
 });
 

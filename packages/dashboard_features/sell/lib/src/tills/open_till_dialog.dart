@@ -16,7 +16,7 @@ import '../shared/error_text.dart';
 Future<void> showOpenTillDialog(
   BuildContext context, {
   required String branchId,
-}) => showDashDialog<void>(
+}) => DashDialog.show<void>(
   context,
   builder: (_) => OpenTillDialog(branchId: branchId),
 );
@@ -89,31 +89,26 @@ class _OpenTillDialogState extends ConsumerState<OpenTillDialog> {
             .value
             ?.suggestedOpeningCash ??
         0;
-    return DashSurface(
+    return DashDialog(
       title: t('tills.openShift'),
       description: t('tills.openDesc'),
-      body: DashTextField(
-        key: const ValueKey('opening-cash'),
-        label: t('tills.openingCash'),
-        value: _cash,
-        onChanged: (v) => setState(() => _typed = v),
-        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-        textDirection: TextDirection.ltr,
-        mono: true,
-        description: _suggested > 0
-            ? '${t('tills.suggested')}: ${fmt.fmtMoney(_suggested)}'
-            : null,
+      actions: DashDialogActions(
+        label: t('tills.openShift'),
+        busy: _pending,
+        onSave: _amount == null ? null : _submit,
       ),
-      actions: [
-        DashButton(
-          label: t('common.cancel'),
-          variant: DashButtonVariant.outline,
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        DashButton(
-          label: t('tills.openShift'),
-          loading: _pending,
-          onPressed: _amount == null ? null : _submit,
+      children: [
+        DashTextField(
+          key: const ValueKey('opening-cash'),
+          label: t('tills.openingCash'),
+          value: _cash,
+          onChanged: (v) => setState(() => _typed = v),
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          textDirection: TextDirection.ltr,
+          mono: true,
+          description: _suggested > 0
+              ? '${t('tills.suggested')}: ${fmt.fmtMoney(_suggested)}'
+              : null,
         ),
       ],
     );

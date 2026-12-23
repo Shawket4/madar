@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
 import 'display.dart';
+import 'data_text.dart';
 import 'foundation/l10n.dart';
 import 'foundation/popover.dart';
 import 'foundation/press.dart';
@@ -412,10 +413,9 @@ class DashStatCard extends StatelessWidget {
                 const SizedBox(width: Space.xs + 2),
               ],
               Expanded(
-                child: MadarClippedText(
+                child: DashDataText(
                   label,
                   maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   style: DashType.meta.copyWith(
                     color: c.textSecondary,
                     fontWeight: FontWeight.w500,
@@ -436,8 +436,8 @@ class DashStatCard extends StatelessWidget {
         if (trend == null && hint == null && reserveFooter)
           const SizedBox(height: footerHeight),
         if (trend != null || hint != null)
-          SizedBox(
-            height: footerHeight,
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: footerHeight),
             child: Row(
               spacing: Space.sm,
               children: [
@@ -474,7 +474,7 @@ class DashStatCard extends StatelessWidget {
                   Expanded(
                     child: MadarClippedText(
                       hint!,
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: DashType.small.copyWith(color: c.textSecondary),
                     ),
@@ -572,10 +572,15 @@ class DashLedgerStrip extends StatelessWidget {
   final List<DashLedgerItem> items;
   final bool? dense;
 
-  int _columns(double window) {
+  /// Five or six across only where each card has this much: beside the
+  /// sidebar on a tablet they would cut their labels.
+  static const double _denseMin = 144;
+
+  int _columns(double window, double width, double gap) {
     final n = items.length;
     if (window < DashBreakpoints.sm) return math.min(2, n);
-    final lg = window >= DashBreakpoints.lg;
+    final fits = n < 5 || n > 6 || (width - gap * (n - 1)) / n >= _denseMin;
+    final lg = window >= DashBreakpoints.lg && fits;
     return switch (n) {
       1 => 1,
       2 => 2,
@@ -588,11 +593,14 @@ class DashLedgerStrip extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      LayoutBuilder(builder: (context, box) => _grid(context, box.maxWidth));
+
+  Widget _grid(BuildContext context, double width) {
     final isDense = dense ?? items.length >= 5;
     final window = MediaQuery.sizeOf(context).width;
-    final cols = _columns(window);
     final gap = window >= DashBreakpoints.sm ? Space.lg : Space.md;
+    final cols = _columns(window, width, gap);
     final rows = <Widget>[];
     for (var i = 0; i < items.length; i += cols) {
       final slice = items.sublist(i, math.min(i + cols, items.length));
@@ -601,7 +609,7 @@ class DashLedgerStrip extends StatelessWidget {
       rows.add(
         // Stretched to the row's tallest card (the web's grid cells), in
         // one layout pass: no intrinsic pass over the cards first.
-        _EqualHeightRow(
+        DashEqualHeightRow(
           slots: cols,
           gap: gap,
           textDirection: Directionality.of(context),
@@ -754,12 +762,13 @@ class DashAnimatedFigure extends StatelessWidget {
 /// shorter one again, at the tallest height. An [IntrinsicHeight] over a
 /// stretched [Row] did the same with an intrinsic pass over every card
 /// first, on every layout.
-class _EqualHeightRow extends MultiChildRenderObjectWidget {
-  const _EqualHeightRow({
+class DashEqualHeightRow extends MultiChildRenderObjectWidget {
+  const DashEqualHeightRow({
     required this.slots,
     required this.gap,
     required this.textDirection,
     required super.children,
+    super.key,
   });
 
   final int slots;
@@ -768,7 +777,7 @@ class _EqualHeightRow extends MultiChildRenderObjectWidget {
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderEqualHeightRow(
+      RenderDashEqualHeightRow(
         slots: slots,
         gap: gap,
         textDirection: textDirection,
@@ -777,7 +786,7 @@ class _EqualHeightRow extends MultiChildRenderObjectWidget {
   @override
   void updateRenderObject(
     BuildContext context,
-    _RenderEqualHeightRow renderObject,
+    RenderDashEqualHeightRow renderObject,
   ) {
     renderObject
       ..slots = slots
@@ -788,11 +797,11 @@ class _EqualHeightRow extends MultiChildRenderObjectWidget {
 
 class _EqualHeightRowParentData extends ContainerBoxParentData<RenderBox> {}
 
-class _RenderEqualHeightRow extends RenderBox
+class RenderDashEqualHeightRow extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, _EqualHeightRowParentData>,
         RenderBoxContainerDefaultsMixin<RenderBox, _EqualHeightRowParentData> {
-  _RenderEqualHeightRow({
+  RenderDashEqualHeightRow({
     required int slots,
     required double gap,
     required TextDirection textDirection,
@@ -906,4 +915,13 @@ class _RenderEqualHeightRow extends RenderBox
   @override
   bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
       defaultHitTestChildren(result, position: position);
+}
+
+/// The one strip of numbers of a page about numbers (the web's `Figures`).
+class DashFigures extends StatelessWidget {
+  const DashFigures({required this.items, super.key});
+  final List<DashLedgerItem> items;
+
+  @override
+  Widget build(BuildContext context) => DashLedgerStrip(items: items);
 }

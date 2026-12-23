@@ -1,6 +1,7 @@
 // Shared set-up for the Ingredients tests: the real app shell with the
 // inventory area on the seeded mock server, the route templates the page
-// calls, and finders scoped to the page, its dialog and its drawer.
+// calls, and finders scoped to the list, the New dialog and an ingredient's
+// page.
 import 'dart:convert';
 
 import 'package:dashboard_api/mock.dart';
@@ -9,11 +10,13 @@ import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_inventory/dashboard_inventory.dart';
 import 'package:dashboard_inventory/src/area_seed.dart';
 import 'package:dashboard_inventory/src/ingredients/ingredient_dialog.dart';
-import 'package:dashboard_inventory/src/ingredients/ingredient_drawer.dart';
+import 'package:dashboard_inventory/src/ingredients/ingredient_page.dart';
 import 'package:dashboard_inventory/src/ingredients/ingredients_page.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../dialog_buttons.dart';
 
 const String ingredientsPath = '/inventory/ingredients';
 
@@ -83,12 +86,14 @@ Map<String, String> sabahPicked() => {
 
 Finder get page => find.byType(IngredientsPage);
 Finder get dialog => find.byType(IngredientDialog);
-Finder get drawer => find.byType(IngredientDrawer);
+
+/// An ingredient's own page.
+Finder get record => find.byType(IngredientPage);
 Finder get table => find.byKey(const ValueKey('ingredients-table'));
 
 Finder inPage(Finder f) => find.descendant(of: page, matching: f);
 Finder inDialog(Finder f) => find.descendant(of: dialog, matching: f);
-Finder inDrawer(Finder f) => find.descendant(of: drawer, matching: f);
+Finder inRecord(Finder f) => find.descendant(of: record, matching: f);
 Finder inTable(Finder f) => find.descendant(of: table, matching: f);
 
 Finder byKey(String key) => find.byKey(ValueKey(key));
@@ -115,15 +120,38 @@ Finder cellText(String s) => inTable(
 
 /// Types into the table's search box.
 Future<void> search(DashHarness h, String text) =>
-    h.enterText(inPage(find.byType(DashSearchInput)), text);
+    h.enterText(inPage(find.byType(EditableText)).first, text);
 
-/// Opens the drawer of the ingredient named [name] (searching for it so it
-/// is on the first page).
-Future<void> openDrawer(DashHarness h, String name) async {
+/// Opens the page of the ingredient named [name] (searching for it so it is
+/// on the first page), on its [tab] ("Stock", "Used in").
+Future<void> openIngredient(DashHarness h, String name, {String? tab}) async {
   await search(h, name);
   await h.tap(cellText(name));
-  expect(drawer, findsOneWidget);
+  expect(record, findsOneWidget);
+  if (tab != null) await h.tap(inRecord(find.text(tab)).first);
 }
+
+/// Save of the open form: the New dialog's, else the page's bar.
+Finder get formSave => dialog.evaluate().isNotEmpty
+    ? dialogSave
+    : find.ancestor(
+        of: find.text('Save').hitTestable(),
+        matching: find.byType(DashButton),
+      );
+
+/// The ingredient's [act] in the page's menu.
+Future<void> recordAct(DashHarness h, String act) async {
+  await h.tap(find.byType(DashPageMenu));
+  await h.tap(find.text(act).last);
+}
+
+/// The text inside the field keyed [key] of the open form.
+String fieldText(WidgetTester tester, String key) => tester
+    .widget<EditableText>(
+      find.descendant(of: byKey(key), matching: find.byType(EditableText)),
+    )
+    .controller
+    .text;
 
 /// Opens the New ingredient dialog.
 Future<void> openCreate(DashHarness h) async {
@@ -132,8 +160,17 @@ Future<void> openCreate(DashHarness h) async {
 }
 
 /// Picks [label] in the select keyed [key] inside the dialog.
-Future<void> pick(DashHarness h, String key, String label) async {
-  await h.tap(inDialog(byKey(key)));
+Future<void> pick(DashHarness h, String key, String label) =>
+    pickIn(h, dialog, key, label);
+
+/// Picks [label] in the select keyed [key] inside [form].
+Future<void> pickIn(
+  DashHarness h,
+  Finder form,
+  String key,
+  String label,
+) async {
+  await h.tap(find.descendant(of: form, matching: byKey(key)));
   await h.tap(find.text(label).last);
 }
 

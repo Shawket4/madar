@@ -1,7 +1,6 @@
 /// The Reorder tab (INV-PUR-022…027): what a place should buy, one group per
-/// (place, default supplier), each with "Create draft PO". Read only while
-/// the tab is open. Works under All branches too (the nil UUID), with a
-/// Place column. Counts open orders and transfers on the way: a line they
+/// (place, default supplier), each with "Order these". Read only while
+/// the tab is open. Works under All branches too (the group names its place). Counts open orders and transfers on the way: a line they
 /// already cover says "Nothing to order" (Release D, §4.9).
 library;
 
@@ -13,21 +12,17 @@ import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../shared/inventory_export.dart';
 import '../shared/inventory_labels.dart';
 import '../shared/on_hand.dart';
+import '../shared/page_parts.dart';
 import 'purchase_order_dialog.dart';
 import 'purchasing_data.dart';
 
 class ReorderTab extends ConsumerWidget {
-  const ReorderTab({
-    required this.branchId,
-    this.allBranches = false,
-    super.key,
-  });
+  const ReorderTab({required this.frame, super.key});
 
-  /// The place, or [allBranchesId] under All branches.
-  final String branchId;
-  final bool allBranches;
+  final TabFrame frame;
 
   List<DashColumn<ReorderLine>> _columns(
     Translator t,
@@ -36,8 +31,8 @@ class ReorderTab extends ConsumerWidget {
   ) {
     final c = context.madarColors;
     Widget figure(String text, {bool strong = false, Color? color}) => Text(
-      dashFigure(text),
-      textDirection: TextDirection.ltr,
+      text,
+      textDirection: dashFigureDirection(text),
       style: (strong ? DashType.monoStrong : DashType.mono).copyWith(
         color: color ?? c.textPrimary,
       ),
@@ -76,14 +71,6 @@ class ReorderTab extends ConsumerWidget {
         phone: DashPhoneRole.title,
         minWidth: Space.xxl * 5,
       ),
-      if (allBranches)
-        DashColumn(
-          id: 'place',
-          label: t('inventory.purchasing.place'),
-          text: (l) => l.branchName,
-          minWidth: Space.xxl * 4,
-          searchable: false,
-        ),
       DashColumn(
         id: 'on_hand',
         label: t('inventory.catalog.onHand'),
@@ -97,7 +84,7 @@ class ReorderTab extends ConsumerWidget {
       ),
       DashColumn(
         id: 'par_min',
-        label: t('inventory.purchasing.minimum'),
+        label: t('inventory.catalog.parMin'),
         text: (l) => qtyWithUnit(f, l.parMin, l.unit),
         cell: (context, l) => figure(qtyWithUnit(f, l.parMin, l.unit)),
         numeric: true,
@@ -138,16 +125,14 @@ class ReorderTab extends ConsumerWidget {
         label: t('inventory.purchasing.suggested'),
         text: (l) => _suggestedText(t, f, l),
         cell: (context, l) => l.covered
-            ? Tooltip(
-                message: t('inventory.purchasing.coveredHint'),
-                child: Text(
-                  t('inventory.purchasing.nothingToOrder'),
-                  style: DashType.small.copyWith(color: c.textSecondary),
-                ),
+            ? Text(
+                t('inventory.purchasing.nothingToOrder'),
+                style: DashType.small.copyWith(color: c.textSecondary),
               )
             : figure(_suggestedText(t, f, l), strong: true),
         numeric: true,
-        minWidth: Space.xxl * 4,
+        // "9,350 ml · 9.35 carton" on one line.
+        minWidth: Space.xxl * 7,
       ),
     ];
   }
@@ -188,13 +173,73 @@ class ReorderTab extends ConsumerWidget {
         ],
       );
 
+  static Future<void> _export(
+    BuildContext context,
+    WidgetRef ref,
+    List<ReorderLine> lines,
+  ) {
+    final t = ref.read(tProvider);
+    final f = ref.read(formatProvider);
+    ExcelColumn<ReorderLine> qty(
+      String header,
+      num Function(ReorderLine l) get, {
+      double width = 12,
+    }) => xcol(header, get, type: ExcelColumnType.number, width: width);
+    return exportRows<ReorderLine>(
+      context,
+      ref,
+      filename: 'Madar-Reorder',
+      title: t('inventory.purchasing.reorder'),
+      rows: lines,
+      columns: [
+        xcol(t('inventory.catalog.name'), (l) => l.ingredientName, width: 26),
+        xcol(t('inventory.purchasing.place'), (l) => l.branchName, width: 20),
+        qty(t('inventory.catalog.onHand'), (l) => l.onHand),
+        qty(t('inventory.catalog.parMin'), (l) => l.parMin, width: 14),
+        qty(t('inventory.purchasing.onOrder'), (l) => l.onOrder),
+        qty(t('inventory.purchasing.inTransit'), (l) => l.inTransit),
+        qty(
+          t('inventory.purchasing.suggested'),
+          (l) => l.covered ? 0 : l.suggestedQty,
+          width: 14,
+        ),
+        xcol(t('inventory.catalog.unit'), (l) => f.fmtUnit(l.unit), width: 10),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(tProvider);
-    final f = ref.watch(formatProvider);
+    final scoped = ref.watch(currentScopeProvider.select((s) => s.branchId));
+    final branchId = scoped ?? allBranchesId;
     final async = ref.watch(reorderSuggestionsProvider(branchId));
+    final lines = [
+      for (final g in async.value ?? const <ReorderSuggestion>[]) ...g.lines,
+    ];
+    return frame(
+      TabParts(
+        exportButton: DashExportButton(
+          key: const ValueKey('reorder-export'),
+          enabled: lines.isNotEmpty,
+          rowCount: lines.length,
+          onExport: (_) => _export(context, ref, lines),
+        ),
+        child: _body(context, ref, t, async, branchId, scoped == null),
+      ),
+    );
+  }
+
+  Widget _body(
+    BuildContext context,
+    WidgetRef ref,
+    Translator t,
+    AsyncValue<List<ReorderSuggestion>> async,
+    String branchId,
+    bool allBranches,
+  ) {
+    final f = ref.watch(formatProvider);
     final columns = _columns(t, f, context);
-    // purchase_orders:create (FDASH-W2-8).
     final canCreatePo = ref.watch(
       authzProvider.select((a) => a.can(Cap.purchasingOrdersCreate)),
     );
@@ -222,7 +267,6 @@ class ReorderTab extends ConsumerWidget {
             rows: const [],
             rowKey: (l) => l.orgIngredientId,
             loading: true,
-            hideViewOptions: true,
           ),
         ],
       );
@@ -240,6 +284,14 @@ class ReorderTab extends ConsumerWidget {
       mainAxisSize: MainAxisSize.min,
       spacing: Space.xxl,
       children: [
+        if (groups.any((g) => g.lines.any((l) => l.covered)))
+          Text(
+            t('inventory.purchasing.coveredHint'),
+            key: const ValueKey('reorder-covered-hint'),
+            style: DashType.body.copyWith(
+              color: context.madarColors.textSecondary,
+            ),
+          ),
         for (final (i, g) in groups.indexed)
           Column(
             key: ValueKey(
@@ -254,12 +306,12 @@ class ReorderTab extends ConsumerWidget {
                     ? '${g.branchName} · ${g.supplierName ?? t('inventory.purchasing.noSupplier')}'
                     : g.supplierName ?? t('inventory.purchasing.noSupplier'),
                 count: g.lines.length,
-                trailing: !canCreatePo
+                trailing: !canCreatePo || prefillOf(g).lines.isEmpty
                     ? null
                     : DashButton(
                         key: ValueKey('reorder-create-$i'),
-                        label: t('inventory.purchasing.createDraftPo'),
-                        icon: 'plus-circle',
+                        label: t('inventory.purchasing.orderThese'),
+                        icon: 'plus',
                         size: DashButtonSize.compact,
                         onPressed: () => showPurchaseOrderDialog(
                           context,
@@ -269,10 +321,9 @@ class ReorderTab extends ConsumerWidget {
                       ),
               ),
               DashDataTable<ReorderLine>(
-                columns: _columns(t, f, context),
+                columns: columns,
                 rows: g.lines,
                 rowKey: (l) => l.orgIngredientId,
-                hideViewOptions: true,
               ),
             ],
           ),

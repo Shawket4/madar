@@ -9,6 +9,7 @@ import 'package:dashboard_sell/src/bookings/bookings_page.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/sell_harness.dart';
 import 'support.dart';
 
 /// Shoots the page top to bottom: `<name>-1`, `<name>-2`, …
@@ -71,7 +72,7 @@ void main() {
     testWidgets('new booking, $tag', (tester) async {
       final h = await pumpBookings(tester, size: size, locale: lang);
       await h.tap(find.byKey(const ValueKey('bookings-new')));
-      await h.tap(find.byKey(const ValueKey('booking-submit')));
+      await h.tap(dialogButton(h.t('bookings.confirmBooking')));
       await h.shot('bookings/dialog-new');
     });
 
@@ -83,12 +84,6 @@ void main() {
         path: '/bookings?booking=${heliBooking(5)}',
       );
       await h.shot('bookings/dialog-edit');
-    });
-
-    testWidgets('settings, $tag', (tester) async {
-      final h = await pumpBookings(tester, size: size, locale: lang);
-      await h.tap(find.byKey(const ValueKey('bookings-settings')));
-      await h.shot('bookings/dialog-settings');
     });
 
     testWidgets('empty day, $tag', (tester) async {

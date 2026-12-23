@@ -35,33 +35,24 @@ List<String> _refs(WidgetTester tester) {
 
 void main() {
   testWidgets('INV-TRF-001 header: Transfers, Export then New transfer; the '
-      'status tabs and the direction control below', (tester) async {
+      'status and the direction below', (tester) async {
     final h = await pumpTransfers(tester, branch: SeedIds.zamalek);
     expect(inPage(find.text('Transfers')), findsWidgets);
     expect(inPage(byKey('transfers-export')), findsOneWidget);
     expect(inPage(byKey('transfers-new')), findsOneWidget);
     expect(inPage(find.text('New transfer')), findsOneWidget);
-    expect(inPage(byKey('transfers-replenish')), findsNothing);
+    expect(inPage(find.byType(DashPageMenu)), findsNothing);
     final exportX = tester.getCenter(inPage(byKey('transfers-export'))).dx;
     final newX = tester.getCenter(inPage(byKey('transfers-new'))).dx;
     expect(exportX, lessThan(newX));
+    expect(inPage(byKey('transfers-status')), findsOneWidget);
     for (final w in ['Both ways', 'Incoming', 'Outgoing']) {
       expect(
-        find
-                .descendant(
-                  of: find.byType(DashSegmentedControl<String>).first,
-                  matching: find.text(w),
-                )
-                .evaluate()
-                .isNotEmpty ||
-            find
-                .descendant(
-                  of: find.byType(DashSegmentedControl<String?>),
-                  matching: find.text(w),
-                )
-                .evaluate()
-                .isNotEmpty,
-        isTrue,
+        find.descendant(
+          of: inPage(byKey('transfers-direction')),
+          matching: find.text(w),
+        ),
+        findsOneWidget,
         reason: w,
       );
     }
@@ -190,7 +181,7 @@ void main() {
   testWidgets('INV-TRF-005 a status tab re-reads with status=; Differences '
       'hides the direction control', (tester) async {
     final h = await pumpTransfers(tester, branch: SeedIds.zamalek);
-    await h.tap(inPage(find.textContaining('Requests')));
+    await pickStatus(h, 'Requests');
     expect(
       h.server.callsTo(listRoute).last.query,
       win({
@@ -198,7 +189,7 @@ void main() {
       }),
     );
     expect(_refs(tester), ['TR-6']);
-    await h.tap(inPage(find.text('All')));
+    await pickStatus(h, 'All statuses');
     expect(_refs(tester), _zamalek);
     await h.tap(inPage(find.text('Differences')));
     expect(inPage(byKey('transfers-direction')), findsNothing);
@@ -216,7 +207,7 @@ void main() {
       }),
     );
     expect(_refs(tester), ['TR-3']);
-    await h.tap(inPage(find.text('Received')));
+    await pickStatus(h, 'Received');
     expect(
       h.server.callsTo(listRoute).last.query,
       win({
@@ -238,7 +229,7 @@ void main() {
       'as an export; one row per line', (tester) async {
     final h = await pumpTransfers(tester, branch: SeedIds.zamalek);
     await h.tap(inPage(find.text('Incoming')));
-    await h.tap(inPage(find.textContaining('Requests')));
+    await pickStatus(h, 'Requests');
     final before = h.server.callsTo(listRoute).length;
     await h.exportVia('Excel', inPage(byKey('transfers-export')));
     final walk = h.server.callsTo(listRoute).skip(before).toList();
@@ -283,8 +274,8 @@ void main() {
     expect(h.files.saved.single.filename, 'Madar-Transfers-2026-10-08.xlsx');
   });
 
-  testWidgets('INV-TRF-007 Export is off on Differences and on an empty '
-      'list; a failing walk toasts the server\'s words', (tester) async {
+  testWidgets('INV-TRF-007 Export is not on Differences, and off on an '
+      'empty list; a failing walk toasts the server\'s words', (tester) async {
     final s = transfersServer();
     final h = await pumpTransfers(
       tester,
@@ -294,11 +285,17 @@ void main() {
     );
     DashExportButton exportButton() =>
         tester.widget(inPage(byKey('transfers-export')));
-    await h.tap(inPage(find.text('Being prepared')));
+    await pickStatus(h, 'Being prepared');
     expect(exportButton().enabled, isFalse, reason: 'no drafts at Zamalek');
     await h.tap(inPage(find.text('Differences')));
-    expect(exportButton().enabled, isFalse);
-    await h.tap(inPage(find.text('All')));
+    expect(inPage(byKey('transfers-export')), findsNothing);
+    await h.tap(
+      find.descendant(
+        of: find.byWidgetPredicate((w) => w is DashPageTabs),
+        matching: find.text('Transfers'),
+      ),
+    );
+    await pickStatus(h, 'All statuses');
     expect(exportButton().enabled, isTrue);
     final boom = MockResponse.error(500, 'Export throttled');
     s.server.fail('GET', listRoute, boom);
@@ -393,7 +390,7 @@ void main() {
 
   testWidgets('INV-TRF-010 empty: "No transfers found"', (tester) async {
     final h = await pumpTransfers(tester, branch: SeedIds.heliopolis);
-    await h.tap(inPage(find.text('Received')));
+    await pickStatus(h, 'Received');
     expect(inTable(find.text('No transfers found')), findsOneWidget);
   });
 
@@ -574,14 +571,14 @@ void main() {
     expectPhonePanel(tester);
   });
 
-  testWidgets('INV-TRF-012 the Columns menu lists the five columns', (
+  testWidgets('INV-TRF-012 five columns; too few for a Columns menu', (
     tester,
   ) async {
-    final h = await pumpTransfers(tester, branch: SeedIds.zamalek);
-    await h.tap(inTable(find.text('Columns')));
-    for (final c in ['Ref', 'Date', 'Direction', 'Items', 'Status']) {
-      expect(find.text(c).hitTestable(), findsWidgets, reason: c);
+    await pumpTransfers(tester, branch: SeedIds.zamalek);
+    for (final c in ['REF', 'DATE', 'DIRECTION', 'ITEMS', 'STATUS']) {
+      expect(inTable(find.text(c)), findsOneWidget, reason: c);
     }
+    expect(find.text('Columns'), findsNothing);
   });
 
   testWidgets('INV-TRF-003 New transfer opens the dialog in send mode from '
@@ -647,13 +644,7 @@ void main() {
           .where((c) => c.query['branch_id']?.single == centralStore),
       isNotEmpty,
     );
-    expect(inPage(byKey('transfers-replenish')), findsOneWidget);
-    expect(inPage(find.text('Replenish a branch')), findsOneWidget);
-    final replenishX = tester
-        .getCenter(inPage(byKey('transfers-replenish')))
-        .dx;
-    final newX = tester.getCenter(inPage(byKey('transfers-new'))).dx;
-    expect(replenishX, lessThan(newX));
+    expect(inPage(find.byType(DashPageMenu)), findsOneWidget);
   });
 
   testWidgets('INV-TRF-004 / INV-TRF-041 no Replenish at a selling branch, '
@@ -667,7 +658,7 @@ void main() {
       db: s.db,
       branch: centralStore,
     );
-    expect(inPage(byKey('transfers-replenish')), findsNothing);
+    expect(inPage(find.byType(DashPageMenu)), findsNothing);
     expect(inPage(byKey('transfers-new')), findsOneWidget);
   });
 
@@ -683,7 +674,7 @@ void main() {
       branch: centralStore,
     );
     expect(inPage(byKey('transfers-new')), findsNothing);
-    expect(inPage(byKey('transfers-replenish')), findsNothing);
+    expect(inPage(find.byType(DashPageMenu)), findsNothing);
     expect(h.server.callsTo(locationsRoute), isEmpty);
     expect(_refs(tester), isEmpty);
   });

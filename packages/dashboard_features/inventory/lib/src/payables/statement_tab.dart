@@ -15,8 +15,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../purchasing/purchasing_data.dart' show poReference;
-import '../shared/inventory_data.dart';
 import '../shared/inventory_export.dart';
+import '../shared/page_parts.dart';
 import 'payables_data.dart';
 import 'payables_format.dart';
 import 'payables_logic.dart';
@@ -135,50 +135,25 @@ ExcelConfig statementExcel(
   );
 }
 
+/// A supplier's statement over the top bar's period: every bill, payment and
+/// credit with its running balance. The branch in the top bar narrows it to
+/// what was delivered there.
 class StatementTab extends ConsumerStatefulWidget {
-  const StatementTab({required this.orgId, super.key});
+  const StatementTab({
+    required this.supplierId,
+    required this.frame,
+    super.key,
+  });
 
-  final String orgId;
+  final String supplierId;
+  final TabFrame frame;
 
   @override
   ConsumerState<StatementTab> createState() => _StatementTabState();
 }
 
 class _StatementTabState extends ConsumerState<StatementTab> {
-  String? _supplierId;
-  String? _from;
-  String? _to;
-  String? _branchId;
-  bool _exporting = false;
-
-  /// The PDF in Arabic, whatever language the dashboard is in: the supplier's
-  /// copy.
-  Future<void> _exportArabicPdf(SupplierStatement s) async {
-    final t = ref.read(tProvider);
-    final logo = exportLogoUrl(ref.read(publicBrandProvider).value);
-    final exporter = DashExporter(
-      exports: ref.read(exportGatewayProvider),
-      files: ref.read(fileGatewayProvider),
-      pdf: ref.read(pdfGatewayProvider),
-      exportFormat: DashExportFormat.pdf,
-      format: ref.read(formatProvider).copyWith(lang: 'ar'),
-      t: Translator(ref.read(stringsProvider), 'ar'),
-      clock: ref.read(clockProvider),
-    );
-    final config = statementExcel(
-      Translator(ref.read(stringsProvider), 'ar'),
-      s,
-      logoUrl: logo,
-    );
-    setState(() => _exporting = true);
-    final toast = DashToast.loading(context, t('excel.generating'));
-    final outcome = await exporter.exportFile(config);
-    toast.update(
-      outcome is ExportDone ? DashToastKind.success : DashToastKind.error,
-      outcome.message(t),
-    );
-    if (mounted) setState(() => _exporting = false);
-  }
+  bool _sending = false;
 
   /// The Arabic PDF, shared with the system share sheet; saved when the
   /// platform cannot share.
@@ -201,7 +176,7 @@ class _StatementTabState extends ConsumerState<StatementTab> {
       s,
       logoUrl: exportLogoUrl(ref.read(publicBrandProvider).value),
     );
-    setState(() => _exporting = true);
+    setState(() => _sending = true);
     try {
       for (final doc in pdfParts(exporter.printDoc(config))) {
         final bytes = await printer.renderPdf(doc);
@@ -215,291 +190,143 @@ class _StatementTabState extends ConsumerState<StatementTab> {
     } on Object catch (e) {
       if (mounted) DashToast.error(context, errorMessage(e, t));
     } finally {
-      if (mounted) setState(() => _exporting = false);
+      if (mounted) setState(() => _sending = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final t = ref.watch(tProvider);
-    final f = ref.watch(formatProvider);
-    final today = context.dashFormats.today();
-    final from = _from ?? ymd(DateTime(today.year, today.month, 1));
-    final to = _to ?? ymd(today);
-    final suppliers = ref.watch(inventorySuppliersProvider(widget.orgId));
-    final branches = ref.watch(activeBranchesProvider) ?? const [];
-    final sid = _supplierId;
-    final key = sid == null
-        ? null
-        : (supplierId: sid, from: from, to: to, branchId: _branchId);
-    final async = key == null
-        ? null
-        : ref.watch(supplierStatementProvider(key));
-    final s = async?.value;
-
-    final filters = Wrap(
-      spacing: Space.md,
-      runSpacing: Space.sm,
-      crossAxisAlignment: WrapCrossAlignment.end,
-      children: [
-        SizedBox(
-          width: 240,
-          child: DashSelectField<String>(
-            key: const ValueKey('statement-supplier'),
-            label: t('payables.col.supplier'),
-            placeholder: t('payables.statement.pickSupplier'),
-            searchable: true,
-            options: [
-              for (final x in suppliers.value ?? const [])
-                DashOption(value: x.id, label: x.name),
-            ],
-            value: _supplierId,
-            onChanged: (v) => setState(() => _supplierId = v),
-          ),
-        ),
-        DashDateRangeField(
-          key: const ValueKey('statement-range'),
-          from: parseYmd(from),
-          to: parseYmd(to),
-          fromLabel: t('payables.field.from'),
-          toLabel: t('payables.field.to'),
-          onChanged: (a, b) => setState(() {
-            if (a != null) _from = ymd(a);
-            if (b != null) _to = ymd(b);
-          }),
-        ),
-        SizedBox(
-          width: 220,
-          child: DashSelectField<String?>(
-            key: const ValueKey('statement-place'),
-            label: t('payables.col.place'),
-            options: [
-              DashOption<String?>(
-                value: null,
-                label: t('payables.statement.allPlaces'),
-              ),
-              for (final b in branches)
-                DashOption<String?>(value: b.id, label: b.name),
-            ],
-            value: _branchId,
-            onChanged: (v) => setState(() => _branchId = v),
-          ),
-        ),
-        if (s != null) ...[
-          DashExportButton(
-            key: const ValueKey('statement-export'),
-            loading: _exporting,
-            enabled: true,
-            onExport: (_) async {
-              setState(() => _exporting = true);
-              await inventoryExportExcel(
-                context,
-                ref,
-                statementExcel(
-                  t,
-                  s,
-                  logoUrl: exportLogoUrl(ref.read(publicBrandProvider).value),
-                ),
-              );
-              if (mounted) setState(() => _exporting = false);
-            },
-          ),
-          DashButton(
-            key: const ValueKey('statement-export-pdf-ar'),
-            label: t('payables.action.exportPdf'),
-            icon: 'download',
-            variant: DashButtonVariant.outline,
-            loading: _exporting,
-            onPressed: () => _exportArabicPdf(s),
-          ),
-          DashButton(
-            key: const ValueKey('statement-send'),
-            label: t('payables.action.sendToSupplier'),
-            icon: 'send',
-            variant: DashButtonVariant.outline,
-            loading: _exporting,
-            onPressed: () => _sendToSupplier(s),
-          ),
-        ],
-      ],
+    final branchId = ref.watch(currentScopeProvider.select((s) => s.branchId));
+    final days = ref.watch(scopeDaysProvider);
+    final key = (
+      supplierId: widget.supplierId,
+      from: days.from,
+      to: days.to,
+      branchId: branchId,
     );
-
-    Widget body;
-    if (key == null) {
-      body = DashEmptyState(
-        icon: 'file-text',
-        title: t('payables.statement.pickSupplier'),
-      );
-    } else if (s == null) {
-      body = async!.hasError && !async.isLoading
-          ? DashErrorState(
-              message: errorMessage(async.error, t),
-              onRetry: () => ref.invalidate(supplierStatementProvider(key)),
-              retrying: async.isLoading,
-            )
-          : const DashSkeleton(height: Space.xxl * 6);
-    } else {
-      body = _StatementBody(s: s, f: f, t: t);
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: Space.lg,
-      children: [filters, body],
+    final async = ref.watch(supplierStatementProvider(key));
+    final s = async.value;
+    return widget.frame(
+      TabParts(
+        exportButton: DashExportButton(
+          key: const ValueKey('statement-export'),
+          rowCount: s?.lines.length,
+          enabled: s != null,
+          onExport: (_) => inventoryExportExcel(
+            context,
+            ref,
+            statementExcel(
+              t,
+              s!,
+              logoUrl: exportLogoUrl(ref.read(publicBrandProvider).value),
+            ),
+          ),
+        ),
+        primary: DashButton(
+          key: const ValueKey('statement-send'),
+          label: t('payables.action.sendToSupplier'),
+          icon: 'send',
+          variant: DashButtonVariant.outline,
+          loading: _sending,
+          onPressed: s == null ? null : () => _sendToSupplier(s),
+        ),
+        child: async.failedFirst
+            ? DashErrorState(
+                message: errorMessage(async.error, t),
+                onRetry: () => ref.invalidate(supplierStatementProvider(key)),
+                retrying: async.isLoading,
+              )
+            : s == null
+            ? const DashSkeleton(height: Space.xxl * 8, radius: Radii.card)
+            : StatementTable(statement: s),
+      ),
     );
   }
 }
 
-class _StatementBody extends StatelessWidget {
-  const _StatementBody({required this.s, required this.f, required this.t});
+class StatementTable extends ConsumerWidget {
+  const StatementTable({required this.statement, super.key});
 
-  final SupplierStatement s;
-  final DashFormat f;
-  final Translator t;
+  final SupplierStatement statement;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = ref.watch(tProvider);
+    final f = ref.watch(formatProvider);
     final c = context.madarColors;
+    final s = statement;
     final totals = statementTotals(
       openingBalance: s.openingBalance,
       totalDebit: s.totalDebit,
       totalCredit: s.totalCredit,
       closingBalance: s.closingBalance,
     );
-    Widget cell(
-      String text, {
-      bool end = false,
-      bool strong = false,
-      bool mono = true,
-    }) => Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: Space.sm,
-        vertical: Space.sm,
-      ),
-      child: Text(
-        text,
-        textAlign: end ? TextAlign.end : TextAlign.start,
-        style:
-            (strong
-                    ? DashType.monoMedium
-                    : mono
-                    ? DashType.mono
-                    : DashType.body)
-                .copyWith(color: c.textPrimary),
-      ),
-    );
-    Widget head(String text, {bool end = false, String? hint}) => Padding(
-      padding: const EdgeInsets.all(Space.sm),
-      child: Column(
-        crossAxisAlignment: end
-            ? CrossAxisAlignment.end
-            : CrossAxisAlignment.start,
-        children: [
-          Text(text, style: DashType.small.copyWith(color: c.textPrimary)),
-          if (hint != null)
-            Text(hint, style: DashType.small.copyWith(color: c.textSecondary)),
-        ],
-      ),
-    );
-    String money(int v) => f.fmtMoney(v, currency: false);
-
-    final rows = <TableRow>[
-      TableRow(
-        children: [
-          head(t('payables.col.date')),
-          head(t('payables.col.document')),
-          head(t('payables.col.deliveredTo')),
-          head(
-            t('payables.col.debit'),
-            end: true,
-            hint: t('payables.col.debitHint'),
-          ),
-          head(
-            t('payables.col.credit'),
-            end: true,
-            hint: t('payables.col.creditHint'),
-          ),
-          head(
-            t('payables.col.balance'),
-            end: true,
-            hint: t('payables.col.balanceHint'),
-          ),
-        ],
-      ),
-      TableRow(
-        key: const ValueKey('statement-opening'),
-        children: [
-          cell(f.fmtDate(s.from)),
-          cell(t('payables.statement.openingRow'), mono: false),
-          cell('—'),
-          cell(''),
-          cell(''),
-          cell(money(s.openingBalance), end: true),
-        ],
-      ),
-      for (final l in s.lines)
-        TableRow(
-          children: [
-            cell(f.fmtDate(l.date)),
-            cell(statementDocText(t, l), mono: false),
-            cell(
-              l.deliveredTo.isEmpty ? '—' : l.deliveredTo.join(', '),
-              mono: false,
-            ),
-            cell(l.debit == 0 ? '' : money(l.debit), end: true),
-            cell(l.credit == 0 ? '' : money(l.credit), end: true),
-            cell(money(l.balance), end: true),
-          ],
-        ),
-      TableRow(
-        key: const ValueKey('statement-totals'),
-        children: [
-          cell(''),
-          cell(t('payables.statement.totalsRow'), strong: true, mono: false),
-          cell(''),
-          cell(money(s.totalDebit), end: true, strong: true),
-          cell(money(s.totalCredit), end: true, strong: true),
-          cell(f.fmtMoney(s.closingBalance), end: true, strong: true),
-        ],
-      ),
-    ];
-
+    String some(int v) => v == 0 ? '' : f.fmtMoney(v);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
       spacing: Space.md,
       children: [
-        Text(
-          '${s.supplierName} · ${f.fmtDate(s.from)} – ${f.fmtDate(s.to)}'
-          '${s.supplierTaxId == null ? '' : ' · ${t('payables.statement.taxId')} ${s.supplierTaxId}'}',
-          style: DashType.bodyMedium.copyWith(color: c.textPrimary),
-        ),
-        DashCard(
-          padding: EdgeInsets.zero,
-          clip: true,
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minWidth: 900),
-              child: Table(
-                columnWidths: const {
-                  0: FixedColumnWidth(110),
-                  1: FlexColumnWidth(3),
-                  2: FlexColumnWidth(1.4),
-                  3: FixedColumnWidth(130),
-                  4: FixedColumnWidth(130),
-                  5: FixedColumnWidth(140),
-                },
-                border: TableBorder(
-                  horizontalInside: BorderSide(color: c.hairline),
-                ),
-                children: rows,
-              ),
-            ),
+        if (s.supplierTaxId != null)
+          Text(
+            '${t('payables.statement.taxId')} ${s.supplierTaxId}',
+            style: DashType.body.copyWith(color: c.textSecondary),
           ),
+        DashSheetTable(
+          key: const ValueKey('statement-table'),
+          columns: [
+            DashSheetColumn(t('payables.col.date'), minWidth: 110),
+            DashSheetColumn(t('payables.col.document'), minWidth: 260),
+            DashSheetColumn(t('payables.col.deliveredTo'), minWidth: 140),
+            DashSheetColumn(
+              '${t('payables.col.debit')} (${t('payables.col.debitHint')})',
+              figures: true,
+              minWidth: 120,
+            ),
+            DashSheetColumn(
+              '${t('payables.col.credit')} (${t('payables.col.creditHint')})',
+              figures: true,
+              minWidth: 120,
+            ),
+            DashSheetColumn(
+              t('payables.col.balance'),
+              figures: true,
+              minWidth: 120,
+            ),
+          ],
+          rows: [
+            DashSheetRow([
+              f.fmtDate(s.from),
+              t('payables.statement.openingRow'),
+              null,
+              null,
+              null,
+              f.fmtMoney(s.openingBalance),
+            ], key: const ValueKey('statement-opening')),
+            for (final l in s.lines)
+              DashSheetRow([
+                f.fmtDate(l.date),
+                statementDocText(t, l),
+                l.deliveredTo.join(', '),
+                some(l.debit),
+                some(l.credit),
+                f.fmtMoney(l.balance),
+              ]),
+            DashSheetRow.total([
+              null,
+              t('payables.statement.totalsRow'),
+              null,
+              f.fmtMoney(totals.debit),
+              f.fmtMoney(totals.credit),
+              f.fmtMoney(totals.closing),
+            ], key: const ValueKey('statement-totals')),
+          ],
         ),
         Text(
           t('payables.statement.formula', args: formulaArgs(f, totals)),
           key: const ValueKey('statement-formula'),
-          style: DashType.small.copyWith(color: c.textSecondary),
+          style: DashType.body.copyWith(color: c.textSecondary),
         ),
       ],
     );

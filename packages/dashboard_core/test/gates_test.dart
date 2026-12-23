@@ -25,14 +25,15 @@ void main() {
             tester,
             rig,
             Builder(
-              builder: (context) => Restricted(title: context.t('nav.devices')),
+              builder: (context) =>
+                  Restricted(title: context.t('nav.branches')),
             ),
             lang: lang,
             dark: dark,
             size: size,
           );
           final words = lang == 'en' ? _en : _ar;
-          expect(find.text(words('nav.devices')), findsOneWidget);
+          expect(find.text(words('nav.branches')), findsOneWidget);
           expect(find.text(words('common.restrictedTitle')), findsOneWidget);
           expect(find.text(words('common.restrictedBody')), findsOneWidget);
           await shot(
@@ -118,6 +119,28 @@ void main() {
       );
       expect(find.text(_en('dawam.moduleDawamOff')), findsOneWidget);
     });
+
+    // The web's `NotInPlan`: each module by its own name.
+    for (final (path, key) in const [
+      ('/factory', 'org.moduleFactoryOff'),
+      ('/accounting', 'org.moduleAccountingOff'),
+      ('/settings/accounting', 'org.moduleAccountingOff'),
+      ('/orders', 'dawam.modulePosOff'),
+    ]) {
+      testWidgets('$path with every module off says $key', (tester) async {
+        final rig = CoreRig();
+        rig.server.on(
+          'GET',
+          '/orgs/{id}/modules',
+          (req) => MockResponse.json(200, {
+            'org_id': req.param('id'),
+            'modules': <String>[],
+          }),
+        );
+        await pumpCore(tester, rig, ModuleGate(path: path, child: _page));
+        expect(find.text(_en(key)), findsOneWidget);
+      });
+    }
 
     testWidgets('ADM-APP-076: pages of a switched-on module open', (
       tester,
@@ -328,10 +351,12 @@ void main() {
       'PAYSLIP_ALREADY_PAID',
       'TRANSFER_CHANGED',
       'TRANSFER_STEP_NOT_OPEN',
+      'CASH_ALREADY_CORRECTED',
+      'PAYOUT_TILL_CLOSED',
     ]) {
       expect(isStaleRefusal(refusal(code)), isTrue, reason: code);
     }
-    expect(staleRefusalCodes, hasLength(17));
+    expect(staleRefusalCodes, hasLength(19));
     expect(isStaleRefusal(refusal('INSUFFICIENT_STOCK')), isFalse);
     expect(isStaleRefusal(refusal(null)), isFalse);
     expect(isStaleRefusal(StateError('ALREADY_DECIDED')), isFalse);

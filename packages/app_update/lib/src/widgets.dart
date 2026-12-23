@@ -42,9 +42,12 @@ String _statusLine(UpdateStatus s, String Function(String) t) {
 /// for updates", "Restart now" when it is safe, and the beta switch.
 class UpdateSettingsSection extends StatelessWidget {
   /// The section for [controller], or the [UpdateScope]'s when omitted.
-  const UpdateSettingsSection({this.controller, super.key});
+  const UpdateSettingsSection({this.controller, this.titled = true, super.key});
 
   final UpdateController? controller;
+
+  /// Whether it carries its own heading (off inside a dialog of that name).
+  final bool titled;
 
   @override
   Widget build(BuildContext context) {
@@ -64,7 +67,7 @@ class UpdateSettingsSection extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: Space.sm,
           children: [
-            MadarSectionHeader(text: t('update.title')),
+            if (titled) MadarSectionHeader(text: t('update.title')),
             MadarCard.column(
               children: [
                 Text(

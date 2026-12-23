@@ -91,11 +91,11 @@ class _QrOutputPanelState extends ConsumerState<QrOutputPanel> {
   Widget build(BuildContext context) {
     final t = ref.watch(tProvider);
     final c = context.madarColors;
-    final branding = planHasFeature(
-      ref.watch(planFeaturesProvider),
-      'branding',
-    );
-    // The same read the links editor makes; never on Free.
+    final branding =
+        planHasFeature(ref.watch(planFeaturesProvider), 'branding') &&
+        ref.watch(authzProvider.select((a) => a.can(Cap.orgSettingsRead)));
+    // The same read the links editor makes; never on Free, nor for someone
+    // the server would refuse it.
     final links = branding ? ref.watch(linksPageProvider(widget.orgId)) : null;
     final decided = links == null || !links.awaitingFirst;
     final linksCode = qrLinksHasAddress(links?.value);

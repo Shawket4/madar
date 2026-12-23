@@ -4,7 +4,7 @@ import 'package:dashboard_api/dashboard_api.dart';
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart' show settingsNav;
 import 'package:dashboard_setup/src/brand_appearance/brand_data.dart';
-import 'package:dashboard_setup/src/brand_appearance/settings_shell.dart';
+import 'package:dashboard_core/shell.dart' show SettingsShell;
 import 'package:dashboard_setup/src/mock/brand_appearance_mock.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -141,7 +141,7 @@ void main() {
     test('Appearance only on the index', () {
       final items = settingsNav.expand((g) => g.items).toList();
       final home = items.first;
-      final brand = items[1];
+      final brand = items.firstWhere((i) => i.to == '/settings/brand');
       expect(SettingsShell.isActive(home, '/settings'), isTrue);
       expect(SettingsShell.isActive(home, '/settings/brand'), isFalse);
       expect(SettingsShell.isActive(brand, '/settings/brand'), isTrue);

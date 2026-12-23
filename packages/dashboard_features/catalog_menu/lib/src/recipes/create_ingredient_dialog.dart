@@ -28,7 +28,7 @@ Future<OrgIngredient?> showCreateIngredientDialog(
   BuildContext context, {
   required String orgId,
   ValueChanged<OrgIngredient>? onCreated,
-}) => showDashDialog<OrgIngredient>(
+}) => DashDialog.show<OrgIngredient>(
   context,
   builder: (_) => CreateIngredientDialog(
     orgId: orgId,
@@ -162,84 +162,69 @@ class _CreateIngredientDialogState
     _categoryId ??= defaultIngredientCategory(categories)?.id;
     final canSave = _name.trim().isNotEmpty;
 
-    return DashSurface(
+    return DashDialog(
       title: t('recipes.createIngredient'),
       description: t('recipes.subtitle'),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: Space.md,
-        children: [
-          DashTextField(
-            label: t('inventory.catalog.name'),
-            value: _name,
-            autofocus: true,
-            onChanged: (v) => setState(() => _name = v),
-          ),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: Space.md,
-            children: [
-              Expanded(
-                child: DashSelectField<String>(
-                  label: t('inventory.catalog.category'),
-                  placeholder: categoriesLoading
-                      ? t('common.loading')
-                      : t('inventory.catalog.category'),
-                  // Nothing to pick until the read lands (never an empty
-                  // "no results" list while it loads or after it failed).
-                  enabled: categories.isNotEmpty,
-                  value: _categoryId,
-                  options: [
-                    for (final c in categories)
-                      DashOption(value: c.id, label: c.name),
-                  ],
-                  onChanged: (v) => setState(() => _categoryId = v),
-                ),
-              ),
-              Expanded(
-                child: DashSelectField<String>(
-                  label: t('inventory.catalog.unit'),
-                  value: _unit,
-                  options: [
-                    for (final u in ingredientUnits)
-                      DashOption(value: u, label: unitWord(t, u)),
-                  ],
-                  onChanged: (v) => setState(() => _unit = v),
-                ),
-              ),
-            ],
-          ),
-          if (categoriesFailed)
-            RecipeLoadError(
-              title: t('inventory.settings.categoriesFailed'),
-              message: errorMessage(categoriesQ.error, t),
-              retrying: categoriesQ.isLoading,
-              onRetry: () =>
-                  ref.invalidate(ingredientCategoriesProvider(widget.orgId)),
-            ),
-          DashTextField(
-            label: t('inventory.catalog.costPerUnit'),
-            value: _cost,
-            placeholder: '—',
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            onChanged: (v) => setState(
-              () => _cost = cleanDecimal(
-                DashTime.latinDigits(v).replaceAll('٫', '.'),
-              ),
-            ),
-          ),
-        ],
-      ),
-      actions: [
-        DashButton(
-          label: t('common.cancel'),
-          variant: DashButtonVariant.outline,
-          onPressed: () => Navigator.of(context).maybePop(),
+      actions: DashDialogActions(onSave: canSave ? _submit : null, busy: _busy),
+      children: [
+        DashTextField(
+          label: t('inventory.catalog.name'),
+          value: _name,
+          autofocus: true,
+          onChanged: (v) => setState(() => _name = v),
         ),
-        DashButton(
-          label: t('common.save'),
-          loading: _busy,
-          onPressed: canSave ? _submit : null,
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: Space.md,
+          children: [
+            Expanded(
+              child: DashSelectField<String>(
+                label: t('inventory.catalog.category'),
+                placeholder: categoriesLoading
+                    ? t('common.loading')
+                    : t('inventory.catalog.category'),
+                // Nothing to pick until the read lands (never an empty
+                // "no results" list while it loads or after it failed).
+                enabled: categories.isNotEmpty,
+                value: _categoryId,
+                options: [
+                  for (final c in categories)
+                    DashOption(value: c.id, label: c.name),
+                ],
+                onChanged: (v) => setState(() => _categoryId = v),
+              ),
+            ),
+            Expanded(
+              child: DashSelectField<String>(
+                label: t('inventory.catalog.unit'),
+                value: _unit,
+                options: [
+                  for (final u in ingredientUnits)
+                    DashOption(value: u, label: unitWord(t, u)),
+                ],
+                onChanged: (v) => setState(() => _unit = v),
+              ),
+            ),
+          ],
+        ),
+        if (categoriesFailed)
+          RecipeLoadError(
+            title: t('inventory.settings.categoriesFailed'),
+            message: errorMessage(categoriesQ.error, t),
+            retrying: categoriesQ.isLoading,
+            onRetry: () =>
+                ref.invalidate(ingredientCategoriesProvider(widget.orgId)),
+          ),
+        DashTextField(
+          label: t('inventory.catalog.costPerUnit'),
+          value: _cost,
+          placeholder: '—',
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          onChanged: (v) => setState(
+            () => _cost = cleanDecimal(
+              DashTime.latinDigits(v).replaceAll('٫', '.'),
+            ),
+          ),
         ),
       ],
     );

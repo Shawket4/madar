@@ -317,7 +317,9 @@ final setupDataProvider = Provider<SetupData>((ref) {
   final r = ref.watch(_setupRulesProvider);
   final failed = [b, e, s, r].where((q) => q.hasError && !q.hasValue);
   return SetupData(
-    branches: b.value,
+    // A closed branch has nobody clocking in: it never keeps the set-up open
+    // (the Set-up page counts the same).
+    branches: b.value?.where((x) => x.isActive).toList(),
     activeEmployeeStatuses: e.value,
     shiftsActive: s.value,
     rulesKnown: r.value != null,

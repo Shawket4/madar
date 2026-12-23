@@ -461,7 +461,7 @@ class _DashPaginationState extends State<DashPagination> {
 }
 
 /// The pager of a server-paged list that draws its own rows (a card list, a
-/// matrix; [DashDataTable] and [DashEditableCardGrid] do this themselves):
+/// matrix; [DashDataTable] does this itself):
 /// what the endpoint counted becomes the shared view at the device's rows
 /// per page. Nothing is drawn for a short single page. Pages are 0-based
 /// here, as in the table's props. Draw it once the read has settled: a page

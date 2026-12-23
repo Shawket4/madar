@@ -371,6 +371,34 @@ void main() {
     });
 
     test(
+      'a closed branch nobody pinned does not keep the set-up open',
+      () async {
+        for (final active in [true, false]) {
+          final r = Rig(as: Persona.dawamOnly);
+          addTearDown(r.dispose);
+          final nakhla = r.db['branches'].where(
+            (b) => b['org_id'] == SeedIds.nakhlaOrg,
+          );
+          for (final b in nakhla) {
+            b['latitude'] = 30.0;
+            b['longitude'] = 31.0;
+          }
+          r.db['branches'].insert({
+            ...nakhla.first,
+            'id': mockUuid('branch:closed-or-not'),
+            'name': 'Old shop',
+            'latitude': null,
+            'longitude': null,
+            'is_active': active,
+          });
+          await r.ready();
+          final done = r.c.read(setupProgressProvider).done[SetupStep.branches];
+          expect(done, !active, reason: 'open: $active');
+        }
+      },
+    );
+
+    test(
       'the Dawam set-up checklist is read from real data (setup.ts)',
       () async {
         final r = Rig(as: Persona.dawamOnly);
@@ -618,6 +646,15 @@ void main() {
       // id is the server's "no selection" (`header_branch_id` drops it).
       final r = Rig(as: Persona.manager);
       addTearDown(r.dispose);
+      // Two branches are theirs (the seed gives one).
+      r.server.on(
+        'GET',
+        '/branches',
+        (req) => MockResponse.ok([
+          r.db['branches'].get(SeedIds.maadi),
+          r.db['branches'].get(SeedIds.zamalek),
+        ]),
+      );
       await r.ready();
       expect(r.c.read(currentSessionProvider)!.user.branchId, isNotNull);
       expect(r.c.read(scopeProvider).branchId, isNull);
@@ -649,10 +686,19 @@ void main() {
           await r.c.read(selectedOrgProvider.notifier).select(SeedIds.sabahOrg);
           await settle();
         }
-        expect(r.c.read(scopeProvider).branchId, isNull);
-        expect(r.gw.branchId, anyOf(isNull, allBranchesId));
+        // Whoever works at one branch and isn't the owner is on it.
+        final only = r.c.read(onlyBranchProvider);
+        expect(only, anyOf(isNull, p.homeBranchId));
+        if (p == Persona.manager) expect(only, isNotNull);
+        if (p.branchIds == null) expect(only, isNull);
+        expect(r.c.read(scopeProvider).branchId, only);
+        expect(r.gw.branchId, only ?? anyOf(isNull, allBranchesId));
         for (final call in r.gw.scopeCalls) {
-          expect(call.branchId, anyOf(isNull, allBranchesId), reason: '$call');
+          expect(
+            call.branchId,
+            anyOf(isNull, allBranchesId, only),
+            reason: '$call',
+          );
         }
       });
     }

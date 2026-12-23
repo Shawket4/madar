@@ -44,10 +44,12 @@ void main() {
       expect(navActive('/orders', '/orders/'), isTrue);
     });
     test('ADM-APP-036: the most specific leaf wins', () {
-      expect(navActive('/reports/staff', '/reports/staff-pool'), isFalse);
-      expect(navActive('/reports/staff-pool', '/reports/staff-pool'), isTrue);
-      expect(navActive('/settings', '/settings/loyalty'), isFalse);
-      expect(navActive('/settings/loyalty', '/settings/loyalty'), isTrue);
+      expect(navActive('/rewards', '/rewards/programme'), isFalse);
+      expect(navActive('/rewards/programme', '/rewards/programme'), isTrue);
+      expect(
+        navActive('/inventory/purchasing', '/inventory/payables'),
+        isFalse,
+      );
       expect(navActive('/settings', '/settings/brand'), isTrue);
     });
   });
@@ -78,24 +80,10 @@ void main() {
     ) async {
       final h = await pumpShell(tester, persona: Persona.limited);
       expect(visibleLeaves(h), {
-        '/',
-        '/orders',
-        '/tills',
-        '/order-flow',
-        '/customers',
-        '/menu/items',
-        '/menu/combined',
-        '/menu/groups',
-        '/menu/combos',
-        '/menu/deals',
-        '/menu/bases',
-        '/menu/packaging',
-        '/basira',
-        '/reports/operations',
-        '/reports/financial',
-        '/reports/order-flow',
-        '/settings',
-        '/branches',
+        '/', '/orders', '/tills', '/customers', //
+        '/menu/items', '/menu/groups', '/offers', '/menu/recipe-setup',
+        '/reports/sales', '/reports/profit', '/reports/people', '/basira',
+        '/settings', '/branches',
       });
       expect(text('Floor'), findsNothing);
     });
@@ -109,7 +97,9 @@ void main() {
       expect(v, isNot(contains('/orgs')));
       for (final l in navLeaves()) {
         final caps = l.caps;
-        if (caps != null && !l.setup && !l.superAdminOnly) {
+        // A page whose tabs belong to several modules asks tab by tab.
+        final byTab = l.tabs.isNotEmpty && l.module == null;
+        if (caps != null && !l.setup && !l.superAdminOnly && !byTab) {
           if (off.contains(l.to)) {
             expect(v.contains(l.to), isFalse, reason: '${l.to}: module off');
             continue;
@@ -129,7 +119,7 @@ void main() {
       }
       expect(
         v,
-        containsAll(['/staff/employees', '/staff/team', '/reports/staff']),
+        containsAll(['/people', '/staff/attendance', '/reports/people']),
       );
       expect(v, containsAll(['/reports/legal', '/settings', '/branches']));
       expect(text('Orders'), findsNothing);
@@ -182,37 +172,77 @@ void main() {
   });
 
   group('the sidebar', () {
-    testWidgets('ADM-APP-034: a group past four folds the rest behind "N '
-        'more"', (tester) async {
-      final h = await pumpShell(tester);
-      expect(text('Customers'), findsNothing);
-      // Sell folds In progress and Customers; Setup folds its fifth entry.
-      expect(text('2 more'), findsOneWidget);
-      expect(text('1 more'), findsOneWidget);
-      await tester.tap(text('2 more'));
-      await tester.pumpAndSettle();
-      expect(text('Customers'), findsOneWidget);
-      expect(text('Show less'), findsWidgets);
-      await h.tapText('Show less');
-      expect(text('Customers'), findsNothing);
-    });
+    List<String> rows(WidgetTester tester) => [
+      for (final w in tester.widgetList<PrefetchOnIntent>(
+        find.descendant(
+          of: find.byType(DashSidebar),
+          matching: find.byType(PrefetchOnIntent),
+        ),
+      ))
+        w.to,
+    ];
 
-    testWidgets('ADM-APP-034: the page in a folded entry keeps its group '
-        'open', (tester) async {
-      await pumpShell(tester, path: '/customers');
-      expect(text('Customers'), findsWidgets);
-    });
-
-    testWidgets('ADM-APP-035: a parent opens to its children; open at '
-        'first on its page', (tester) async {
+    testWidgets("ADM-APP-034: each group's everyday pages, the rest under "
+        '"N more"; opened below them, folded again, remembered', (
+      tester,
+    ) async {
       var h = await pumpShell(tester);
-      expect(text('Choices'), findsNothing);
-      await h.tapText('Menu');
-      expect(text('Choices'), findsOneWidget);
-      h = await pumpShell(tester, path: '/menu/groups');
-      expect(text('Choices'), findsWidgets);
-      await h.tapText('Items');
-      expect(h.location.path, '/menu/items');
+      expect(
+        rows(tester),
+        containsAll([
+          '/orders', '/customers', '/offers', '/inventory/counts', //
+          '/staff/payroll', '/reports/profit', '/setup',
+        ]),
+      );
+      for (final p in ['/floor', '/bookings', '/reports/legal', '/basira']) {
+        expect(rows(tester), isNot(contains(p)));
+      }
+      expect(labelled('Reports: 4 more'), findsOneWidget);
+      expect(labelled(RegExp('^(Home|Staff|Shop):')), findsNothing);
+      await h.shot('frame/sidebar');
+
+      await h.tap(labelled('Sell: 2 more'));
+      expect(rows(tester).skip(1).take(5), [
+        '/orders', '/tills', '/customers', '/floor', '/bookings', //
+      ]);
+      expect(rows(tester), isNot(contains('/inventory/transfers')));
+      expect(h.prefs.values[navOpenPrefKey], '["nav.sell"]');
+      h = await pumpShell(tester, prefs: Map.of(h.prefs.values));
+      expect(rows(tester), contains('/bookings'));
+      await h.tap(labelled('Sell: Show less'));
+      expect(rows(tester), isNot(contains('/bookings')));
+      // A kept value that is no list folds everything instead of failing.
+      await pumpShell(tester, prefs: {navOpenPrefKey: '{broken'});
+      expect(rows(tester), isNot(contains('/floor')));
+    });
+
+    testWidgets('ADM-APP-034: the page on screen shows when its group is '
+        'folded; one page left over shows too', (tester) async {
+      await pumpShell(tester, path: '/reports/legal');
+      expect(rows(tester), contains('/reports/legal'));
+      expect(rows(tester), isNot(contains('/basira')));
+      expect(labelled('Reports: 3 more'), findsOneWidget);
+      await pumpShell(tester, path: '/floor');
+      expect(rows(tester), containsAll(['/floor', '/bookings']));
+      expect(labelled(RegExp('^Sell:')), findsNothing);
+    });
+
+    testWidgets('Rewards by Madar opens its own site, from the sidebar and '
+        'the palette', (tester) async {
+      final h = await pumpShell(tester);
+      await h.tap(navText('Rewards by Madar'));
+      expect(h.location.path, '/');
+      expect(h.openedLinks.single.host, 'rewards.madar-pos.cloud');
+    });
+
+    testWidgets('Arabic: the button speaks Arabic; tills and work shifts are '
+        'two words', (tester) async {
+      final h = await pumpShell(tester, locale: 'ar');
+      expect(navText('خزن الكاشير'), findsWidgets);
+      expect(navText('الورديات'), findsNothing);
+      await h.shot('frame/sidebar');
+      await h.tap(labelled(RegExp(r'أخرى$')).first);
+      expect(labelled(RegExp(r'عرض أقل$')), findsOneWidget);
     });
 
     testWidgets('ADM-APP-037: a leaf navigates', (tester) async {
@@ -222,7 +252,7 @@ void main() {
     });
 
     testWidgets('ADM-APP-027 ADM-APP-038: the rail: folds to icons, '
-        'remembered, a parent unfolds it', (tester) async {
+        'remembered, the folded pages one press away', (tester) async {
       final h = await pumpShell(tester);
       await h.tap(labelled('Toggle Sidebar'));
       expect(h.prefs.values[sidebarPrefKey], 'true');
@@ -234,12 +264,12 @@ void main() {
         ),
         findsOneWidget,
       );
-      // On the rail the fold's row says what it does (its words are hidden).
-      expect(find.byTooltip('Show more'), findsWidgets);
+      // On the rail the button is its chevron, named with its group.
+      expect(find.byTooltip('Stock: 2 more'), findsOneWidget);
       await h.shot('frame/rail');
-      await h.tap(labelled('Menu'));
-      expect(h.container.read(sidebarCollapsedProvider), isFalse);
-      expect(text('Choices'), findsOneWidget);
+      await h.tap(labelled('Stock: 2 more'));
+      expect(rows(tester), contains('/inventory/transfers'));
+      expect(h.container.read(sidebarCollapsedProvider), isTrue);
     });
 
     testWidgets('ADM-APP-036: a deep link brings its row into sight', (
@@ -255,10 +285,10 @@ void main() {
                 .first,
           )
           .position;
-      await pumpShell(tester, path: '/settings/staff-pool');
+      await pumpShell(tester, path: '/setup');
       final box = tester.getRect(find.byType(DashSidebar));
       expect(sidebarScroll().pixels, greaterThan(0));
-      final row = tester.getRect(navText('Staff drinks').first);
+      final row = tester.getRect(navText('Shop health').first);
       expect(row.bottom, lessThanOrEqualTo(box.bottom));
       expect(row.top, greaterThanOrEqualTo(box.top));
     });

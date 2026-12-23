@@ -1,11 +1,9 @@
-/// The Availability tab (web `availability-tab.tsx`, SET-PAY-022..040): the
-/// org's methods → the branch's subset → per teller → per device; a charge
-/// offers the intersection. Needs a branch in the header.
+/// Payment methods › By branch (web `availability-tab.tsx`): what one branch
+/// may take, then each teller and device inside it; a charge offers the
+/// intersection. One form with one Save, for the top bar's branch.
 ///
-/// Reads: the methods list, `GET /users?org_id=` (org-wide, filtered here),
-/// the branch's availability and its devices. The tellers and devices reads
-/// each have their own skeleton and failure with Retry (SET-PAY-039), so a
-/// slow or failed read never says there is nobody.
+/// The tellers and devices reads each have their own skeleton and failure with
+/// Retry (SET-PAY-039), so a slow or failed read never says there is nobody.
 library;
 
 import 'package:dashboard_api/dashboard_api.dart'
@@ -17,41 +15,107 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'allow_list_editor.dart';
-import 'payment_methods_page.dart' show PmGrid;
 import 'pm_data.dart';
 
 /// The skeleton cards' height (`h-28`).
 const double _skeletonHeight = Space.xxl * 3 + Space.lg;
 
-class AvailabilityTab extends ConsumerStatefulWidget {
+class AvailabilityTab extends ConsumerWidget {
   const AvailabilityTab({super.key});
 
   @override
-  ConsumerState<AvailabilityTab> createState() => _AvailabilityTabState();
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = ref.watch(tProvider);
+    final branchId = ref.watch(currentScopeProvider.select((s) => s.branchId));
+    return branchId == null
+        ? DashPickBranch(
+            key: const ValueKey('pm-pick-branch'),
+            title: t('paymentMethods.availability.pickBranch'),
+            hint: t('paymentMethods.availability.pickBranchHint'),
+          )
+        // Another branch is another form: nothing typed for one may be saved
+        // on the other.
+        : _BranchForm(key: ValueKey(branchId), branchId: branchId);
+  }
 }
 
-class _AvailabilityTabState extends ConsumerState<AvailabilityTab> {
-  /// Writes in flight (`usePutAvailability().isPending`): every editor's
-  /// Save spins while any of them saves.
-  int _pending = 0;
+/// Whose list a draft is.
+typedef _Owner = ({PmOwner owner, String id});
 
-  Future<void> _save(PmOwner owner, String id, AllowList data) async {
+class _BranchForm extends ConsumerStatefulWidget {
+  const _BranchForm({required this.branchId, super.key});
+
+  final String branchId;
+
+  @override
+  ConsumerState<_BranchForm> createState() => _BranchFormState();
+}
+
+class _BranchFormState extends ConsumerState<_BranchForm> {
+  Map<_Owner, AllowList> _drafts = const {};
+  bool _busy = false;
+
+  /// Save was pressed with a restriction that allows nothing.
+  bool _refused = false;
+
+  void _discard() => setState(() {
+    _drafts = const {};
+    _refused = false;
+  });
+
+  /// One Save, one request per changed list, the branch's first (the others
+  /// narrow it). What a refusal stops stays to be saved.
+  Future<void> _save(Map<_Owner, AllowList> changed) async {
+    if (changed.values.any(isEmptyList)) {
+      setState(() => _refused = true);
+      return;
+    }
     final t = ref.read(tProvider);
     final api = ref.read(apiProvider).paymentMethods;
     final bus = ref.read(realtimeBusProvider);
-    setState(() => _pending++);
+    final container = ProviderScope.containerOf(context, listen: false);
+    setState(() => _busy = true);
+    Object? failure;
     try {
-      await switch (owner) {
-        PmOwner.branches => api.putBranchAvailability(branchId: id, body: data),
-        PmOwner.users => api.putUserAvailability(userId: id, body: data),
-        PmOwner.devices => api.putDeviceAvailability(deviceId: id, body: data),
-      };
-      invalidatePaymentMethods(bus);
-      if (mounted) DashToast.success(context, t('common.saved'));
+      for (final scope in PmOwner.values) {
+        for (final MapEntry(:key, :value) in changed.entries) {
+          if (key.owner != scope) continue;
+          final body = wireList(value);
+          await switch (scope) {
+            PmOwner.branches => api.putBranchAvailability(
+              branchId: key.id,
+              body: body,
+            ),
+            PmOwner.users => api.putUserAvailability(
+              userId: key.id,
+              body: body,
+            ),
+            PmOwner.devices => api.putDeviceAvailability(
+              deviceId: key.id,
+              body: body,
+            ),
+          };
+        }
+      }
     } on Object catch (e) {
-      if (mounted) DashToast.error(context, errorMessage(e, t));
-    } finally {
-      if (mounted) setState(() => _pending--);
+      failure = e;
+    }
+    invalidatePaymentMethods(bus);
+    await container
+        .read(pmAvailabilityProvider(widget.branchId).future)
+        .then((_) {}, onError: (_) {});
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      if (failure == null) {
+        _drafts = const {};
+        _refused = false;
+      }
+    });
+    if (failure == null) {
+      DashToast.success(context, t('common.saved'));
+    } else {
+      DashToast.error(context, errorMessage(failure, t));
     }
   }
 
@@ -60,19 +124,9 @@ class _AvailabilityTabState extends ConsumerState<AvailabilityTab> {
     final t = ref.watch(tProvider);
     final lang = ref.watch(localeProvider);
     final orgId = ref.watch(orgIdProvider);
-    final branchId = ref.watch(currentScopeProvider.select((s) => s.branchId));
-    // The web's hooks run before its branch check: the list and the people
-    // are read even with "All branches".
+    final branchId = widget.branchId;
     final methodsQ = ref.watch(paymentMethodsProvider);
     final usersQ = orgId == null ? null : ref.watch(pmUsersProvider(orgId));
-    if (branchId == null) {
-      return DashEmptyState(
-        key: const ValueKey('pm-pick-branch'),
-        icon: 'store',
-        title: t('tills.pickBranch'),
-        description: t('paymentMethods.availability.pickBranchHint'),
-      );
-    }
     final availability = ref.watch(pmAvailabilityProvider(branchId));
     final devicesQ = ref.watch(pmDevicesProvider(branchId));
 
@@ -112,7 +166,28 @@ class _AvailabilityTabState extends ConsumerState<AvailabilityTab> {
           in methodsQ.value ?? const <OrgPaymentMethod>[])
         if (m.isActive) (id: m.id, name: labelOf(m, lang)),
     ];
-    final branchList = allowListFor(av, PmOwner.branches, branchId);
+    AllowList saved(_Owner o) => allowListFor(av, o.owner, o.id);
+    AllowList listOf(_Owner o) => _drafts[o] ?? saved(o);
+    final changed = {
+      for (final MapEntry(:key, :value) in _drafts.entries)
+        if (!sameList(value, saved(key))) key: value,
+    };
+    Widget editor(
+      String key,
+      _Owner owner, {
+      required String title,
+      required List<PmChoice> methods,
+      bool mono = false,
+    }) => AllowListEditor(
+      key: ValueKey(key),
+      title: title,
+      mono: mono,
+      methods: methods,
+      value: listOf(owner),
+      showEmpty: _refused,
+      onChange: (v) => setState(() => _drafts = {..._drafts, owner: v}),
+    );
+    final branchList = listOf((owner: PmOwner.branches, id: branchId));
     // Tellers and devices narrow the branch's set, never widen it.
     final branchMethods = branchList.restricted
         ? [
@@ -125,16 +200,10 @@ class _AvailabilityTabState extends ConsumerState<AvailabilityTab> {
       for (final Device d in devicesQ.value ?? const <Device>[])
         if (d.retiredAt == null) d,
     ];
-    final pending = _pending > 0;
     final wide = MediaQuery.sizeOf(context).width >= DashBreakpoints.lg;
 
-    Widget grid(List<Widget> editors) => wide
-        ? PmGrid(columns: 2, children: editors)
-        : Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: Space.md,
-            children: editors,
-          );
+    Widget grid(List<Widget> editors) =>
+        _Editors(columns: wide ? 2 : 1, children: editors);
 
     return Column(
       key: const ValueKey('pm-availability'),
@@ -147,14 +216,11 @@ class _AvailabilityTabState extends ConsumerState<AvailabilityTab> {
             title: t('paymentMethods.availability.branch'),
             description: t('paymentMethods.availability.branchHint'),
           ),
-          child: AllowListEditor(
-            key: const ValueKey('allow-list-branch'),
+          child: editor(
+            'allow-list-branch',
+            (owner: PmOwner.branches, id: branchId),
             title: t('paymentMethods.availability.branch'),
-            value: branchList,
-            source: av,
             methods: all,
-            pending: pending,
-            onSave: (v) => _save(PmOwner.branches, branchId, v),
           ),
         ),
         _Section(
@@ -178,14 +244,11 @@ class _AvailabilityTabState extends ConsumerState<AvailabilityTab> {
                     )
                   : grid([
                       for (final u in tellers)
-                        AllowListEditor(
-                          key: ValueKey('allow-list-user-${u.id}'),
+                        editor(
+                          'allow-list-user-${u.id}',
+                          (owner: PmOwner.users, id: u.id),
                           title: u.name,
-                          value: allowListFor(av, PmOwner.users, u.id),
-                          source: av,
                           methods: branchMethods,
-                          pending: pending,
-                          onSave: (v) => _save(PmOwner.users, u.id, v),
                         ),
                     ])),
         ),
@@ -210,19 +273,25 @@ class _AvailabilityTabState extends ConsumerState<AvailabilityTab> {
                     )
                   : grid([
                       for (final d in devices)
-                        AllowListEditor(
-                          key: ValueKey('allow-list-device-${d.id}'),
+                        editor(
+                          'allow-list-device-${d.id}',
+                          (owner: PmOwner.devices, id: d.id),
                           title: (d.label ?? '').isEmpty
                               ? d.code
                               : '${d.code} · ${d.label}',
                           mono: true,
-                          value: allowListFor(av, PmOwner.devices, d.id),
-                          source: av,
                           methods: branchMethods,
-                          pending: pending,
-                          onSave: (v) => _save(PmOwner.devices, d.id, v),
                         ),
                     ])),
+        ),
+        DashSaveBar(
+          dirty: changed.isNotEmpty,
+          busy: _busy,
+          onSave: () => _save(changed),
+          onDiscard: _discard,
+          error: _refused && changed.values.any(isEmptyList)
+              ? t('paymentMethods.availability.emptyList')
+              : null,
         ),
       ],
     );
@@ -262,5 +331,34 @@ class _Section extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     spacing: Space.md,
     children: [header, child],
+  );
+}
+
+/// The editors, [columns] a row.
+class _Editors extends StatelessWidget {
+  const _Editors({required this.columns, required this.children});
+
+  final int columns;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: Space.md,
+    children: [
+      for (var i = 0; i < children.length; i += columns)
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: Space.md,
+          children: [
+            for (var j = i; j < i + columns; j++)
+              Expanded(
+                child: j < children.length
+                    ? children[j]
+                    : const SizedBox.shrink(),
+              ),
+          ],
+        ),
+    ],
   );
 }

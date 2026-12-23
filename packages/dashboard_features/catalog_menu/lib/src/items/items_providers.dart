@@ -7,6 +7,7 @@ import 'package:dashboard_api/dashboard_api.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../combined/combined_providers.dart' show prefetchCombined;
 import '../shared/menu_providers.dart';
 import '../shared/menu_queries.dart';
 
@@ -38,15 +39,6 @@ final menuCatalogProvider = FutureProvider.autoDispose
           );
     });
 
-/// `GET /costing/addon-items?org_id`: the add-ons' cost rollup (read only
-/// while the Add-ons tab is open), fresh for 60 s (`COST_STALE`).
-final addonCostsProvider = FutureProvider.autoDispose
-    .family<List<AddonCost>, String>((ref, orgId) {
-      ref.webCache(staleTime: const Duration(seconds: 60));
-      watchMenuPath(ref, MenuPaths.costingAddons);
-      return ref.watch(apiProvider).costing.listAddonCosts(orgId: orgId);
-    });
-
 /// `GET /branch-menu-overrides?branch_id` (one branch scoped).
 final branchMenuOverridesProvider = FutureProvider.autoDispose
     .family<List<BranchMenuOverride>, String>((ref, branchId) {
@@ -58,29 +50,18 @@ final branchMenuOverridesProvider = FutureProvider.autoDispose
           .listBranchMenuOverrides(branchId: branchId);
     });
 
-/// `GET /branch-addon-overrides?branch_id` (one branch scoped).
-final branchAddonOverridesProvider = FutureProvider.autoDispose
-    .family<List<BranchAddonOverride>, String>((ref, branchId) {
-      ref.webCache();
-      watchMenuPath(ref, MenuPaths.branchAddonOverrides);
-      return ref
-          .watch(apiProvider)
-          .menu
-          .listBranchAddonOverrides(branchId: branchId);
-    });
-
 /// The catalog page the page opens on (and the route warms).
 CatalogQuery firstCatalogPage(String orgId) =>
     (orgId: orgId, categoryId: null, search: null, hasRecipe: null, page: 1);
 
-/// The web's `prefetchRoute('/menu/items')`: catalog page 1 (24 per page),
-/// the categories and the add-ons, with the page's own keys; with a branch
-/// picked, its item overrides (the grid's branch prices).
+/// The route's prefetch: catalog page 1 and the categories, with the page's own
+/// keys; with a branch picked, its item overrides. On the Categories tab, the
+/// combined ones under them too.
 void prefetchMenuItems(DashPrefetcher warm, Scope s) {
   final org = s.orgId;
   if (org == null) return;
-  warm(menuCatalogProvider(firstCatalogPage(org)));
   warm(menuCategoriesProvider(org));
-  warm(addonItemsProvider(org));
+  if (warm.query['tab'] == 'categories') return prefetchCombined(warm, s);
+  warm(menuCatalogProvider(firstCatalogPage(org)));
   if (s.branchId case final b?) warm(branchMenuOverridesProvider(b));
 }

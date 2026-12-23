@@ -1,1 +1,12 @@
-{}
+{
+  "factory.labels.madeOn": "Made on",
+  "factory.labels.print": "Print labels",
+  "factory.labels.title": "Batch labels",
+  "factory.labels.useBy": "Use by",
+  "factory.order.shortfallOf": "Shortfall of {{ref}}",
+  "factory.products.itemCategory": "Category",
+  "factory.products.itemName": "Name",
+  "factory.products.itemUnit": "Unit",
+  "factory.products.saved": "Recipe saved",
+  "units.days": "days"
+}

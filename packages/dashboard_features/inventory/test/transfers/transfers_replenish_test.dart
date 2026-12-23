@@ -10,6 +10,7 @@ import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support.dart';
+import '../dialog_buttons.dart';
 
 final String _oat = InvIds.ingredient('oat');
 
@@ -30,7 +31,7 @@ Future<({DashHarness h, MockServer server, MockDb db})> _open(
     size: size,
     locale: locale,
   );
-  await h.tap(inPage(byKey('transfers-replenish')));
+  await openReplenish(h);
   return (h: h, server: s.server, db: s.db);
 }
 
@@ -61,9 +62,7 @@ void main() {
       expect(option(b), findsWidgets, reason: b);
     }
     expect(option('Central Store'), findsNothing);
-    final review = tester.widget<DashButton>(
-      inReplenish(byKey('replenish-review')),
-    );
+    final review = tester.widget<DashButton>(dialogSave);
     expect(review.label, 'Review transfer (0)');
     expect(review.onPressed, isNull);
   });
@@ -211,11 +210,8 @@ void main() {
       branchId: SeedIds.zamalek,
     );
     final n = rows.where((x) => x.suggested > 0).length;
-    expect(
-      tester.widget<DashButton>(inReplenish(byKey('replenish-review'))).label,
-      'Review transfer ($n)',
-    );
-    await r.h.tap(inReplenish(byKey('replenish-review')));
+    expect(tester.widget<DashButton>(dialogSave).label, 'Review transfer ($n)');
+    await r.h.tap(dialogSave);
     expect(replenishDialog, findsNothing);
     expect(dialog, findsOneWidget);
     expect(
@@ -249,7 +245,7 @@ void main() {
 
   testWidgets('INV-TRF-040 Cancel closes without reading on', (tester) async {
     final r = await _open(tester);
-    await r.h.tap(inReplenish(byKey('replenish-cancel')));
+    await r.h.tap(inReplenish(dialogCancel));
     expect(replenishDialog, findsNothing);
     expect(dialog, findsNothing);
   });

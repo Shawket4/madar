@@ -104,6 +104,7 @@ class StepOptions extends ConsumerWidget {
                             en: o.name,
                             ar: o.nameAr ?? '',
                             maxLength: 80,
+                            autofocus: o.id == ctl.newOption,
                             enKey: ValueKey('choice-option-name-$i'),
                             arKey: ValueKey('choice-option-name-ar-$i'),
                             onEn: (v) =>

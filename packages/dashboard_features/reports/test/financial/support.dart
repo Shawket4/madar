@@ -1,19 +1,19 @@
 // Shared set-up for the Financial tests: the real app shell with the
 // reports area, on the seeded mock server.
+import 'package:dashboard_reports/dashboard_reports.dart';
+import 'package:dashboard_reports/src/frame/report_page.dart';
 import 'package:dashboard_api/dashboard_api.dart'
     show MarginLedgerReport, MyAuthz;
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
-import 'package:dashboard_reports/dashboard_reports.dart';
-import 'package:dashboard_reports/src/financial/fin_data.dart';
-import 'package:dashboard_reports/src/financial/financial_page.dart';
+import 'package:dashboard_reports/src/profit/profit_reads.dart';
 import 'package:dashboard_reports/src/mock/financial_mock.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-const String finPath = '/reports/financial';
+const String finPath = '/reports/profit';
 
 // The endpoint templates the page reads.
 const String ledgerRoute = '/insights/branches/{branch_id}/menu-margin';
@@ -96,7 +96,7 @@ Future<DashHarness> pumpFin(
 }
 
 /// The page under test.
-Finder get finPage => find.byType(FinancialReportPage);
+Finder get finPage => find.byType(ReportPage);
 
 /// [f] inside the page.
 Finder inPage(Finder f) => find.descendant(of: finPage, matching: f);
@@ -110,7 +110,7 @@ Finder pageHas(String s) => inPage(find.textContaining(s, findRichText: true));
 /// Opens the page tab labelled [label].
 Future<void> openTab(DashHarness h, String label) => h.tap(
   find.descendant(
-    of: find.byKey(const ValueKey('fin-tabs')),
+    of: find.byType(DashPageTabs<Object?>),
     matching: find.text(label),
   ),
 );
@@ -118,7 +118,7 @@ Future<void> openTab(DashHarness h, String label) => h.tap(
 /// Opens the profitability tab labelled [label] (Ledger, Repricing, …).
 Future<void> openInner(DashHarness h, String label) => h.tap(
   find.descendant(
-    of: find.byKey(const ValueKey('fin-inner-tabs')),
+    of: find.byType(DashPageTabs<Object?>),
     matching: find.text(label),
   ),
 );

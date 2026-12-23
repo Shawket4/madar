@@ -2,7 +2,6 @@
 // shell on the seeded mock server, a server whose `/authz/me` grants a chosen
 // set of capabilities, and finders scoped to the page, the sheet and the
 // dialog on top (the shell builds every sidebar row; pages share words).
-import 'dart:async';
 import 'dart:convert';
 
 import 'package:dashboard_api/mock.dart';
@@ -11,9 +10,9 @@ import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_sell/src/area_seed.dart';
 import 'package:dashboard_sell/src/mock/customers_mock.dart';
-import 'package:dashboard_sell/src/customers/customer_sheet.dart';
+import 'package:dashboard_sell/src/customers/customer_page.dart';
 import 'package:dashboard_sell/src/customers/customers_page.dart';
-import 'package:dashboard_sell/src/orders/order_sheet.dart';
+import 'package:dashboard_sell/src/shared/customer_link.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -33,6 +32,13 @@ const DashArea customersTestArea = DashArea(
       titleKey: 'customers.title',
       titleFallback: 'Customers',
       module: OrgModule.pos,
+    ),
+    DashRoute(
+      path: '/customers/:customerId',
+      builder: CustomerPage.route,
+      prefetch: CustomerPage.prefetch,
+      titleKey: 'customers.customer',
+      titleFallback: 'Customer',
     ),
     DashRoute(
       path: '/bookings',
@@ -136,9 +142,9 @@ Future<DashHarness> pumpCustomers(
 Finder inPage(Finder f) =>
     find.descendant(of: find.byType(CustomersPage), matching: f);
 
-/// [f] inside the open customer sheet.
+/// [f] inside the open customer's page.
 Finder inSheet(Finder f) =>
-    find.descendant(of: find.byType(CustomerSheet), matching: f);
+    find.descendant(of: find.byType(CustomerPage), matching: f);
 
 /// [f] inside the top-most dialog / surface (the last [DashSurface]).
 Finder inDialog(Finder f) =>
@@ -147,7 +153,7 @@ Finder inDialog(Finder f) =>
 /// [text] on the page.
 Finder pageText(String text) => inPage(find.text(text));
 
-/// [text] in the sheet.
+/// [text] on the customer's page.
 Finder sheetText(String text) => inSheet(find.text(text));
 
 /// Text widgets whose text contains [s] (spans included).
@@ -181,29 +187,15 @@ Finder optionText(String text) => find.descendant(
 Finder pageButton(String label) =>
     inPage(find.byWidgetPredicate((w) => w is DashButton && w.label == label));
 
-/// Opens [id]'s sheet the way a customer link does (or the page, when
-/// [readOnly] is false), from whatever page is showing.
-Future<void> openSheet(
-  DashHarness h,
-  String id, {
-  bool readOnly = false,
-}) async {
-  final page = find.byType(CustomersPage);
-  final at = page.evaluate().isNotEmpty ? page : find.byType(Restricted);
-  final context = h.tester.element(at);
-  unawaited(
-    showCustomerSheet(
-      context,
-      customerId: id,
-      readOnly: readOnly,
-      onOpenOrder: (o) => showOrderSheet(context, orderId: o),
-    ),
-  );
-  await h.settle();
-}
+/// Opens [id]'s page by its address, on [tab], from whatever page is showing.
+Future<void> openCustomer(DashHarness h, String id, {String? tab}) =>
+    h.go(customerPath(id, tab: tab));
 
-/// Opens Nada's sheet from the list and settles.
-Future<void> openNada(DashHarness h) => h.tap(rowOf('Nada Kamal'));
+/// Opens Nada's page from the list, on [tab], and settles.
+Future<void> openNada(DashHarness h, {String? tab}) async {
+  await h.tap(rowOf('Nada Kamal'));
+  if (tab != null) await openCustomer(h, nadaId, tab: tab);
+}
 
 /// The seed customer named [name].
 MockRow customerNamed(MockDb db, String name) =>
@@ -232,3 +224,9 @@ MockRow firstShown(MockDb db, bool Function(MockRow c) test) {
 
 /// The first non-member on screen, with a name nobody else has.
 MockRow nonMember(MockDb db) => firstShown(db, (c) => c['is_member'] != true);
+
+/// Picks [label] in the open person's ⋮ menu.
+Future<void> pickPersonAct(DashHarness h, String label) async {
+  await h.tap(inSheet(find.byType(DashPageMenu)));
+  await h.tap(find.text(label).last);
+}

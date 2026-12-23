@@ -1,10 +1,8 @@
-// The pricing page's "Named stops" section (P3): for the branch in the top
-// bar, each dose group's named stops as its dials show them and where they
-// come from; the branch's own list (`PUT /branch-dose-stops/{bid}/{gid}`)
-// and "Reset to the organisation's" (`DELETE`); how many drinks keep their
-// own list there too; nothing at all for an org with no dose group, nor on
-// today's production server, from before named stops (review S1: its 404
-// is silent).
+// Pricing's "Named stops" tab: for the branch in the top bar, each dose's named
+// stops as its dials show them and where they come from. The branch's own list
+// (`PUT /branch-dose-stops/{bid}/{gid}`) and going back (`DELETE`) are drafts
+// of the page, written by its one Save. No tab for a shop with no dose, for all
+// branches, nor on a server from before named stops (its 404 is silent).
 //
 // Seed facts: Zamalek is the branch picked by default; Sweetness is on the
 // Turkish coffee. No seeded group is a dose: a test makes one.
@@ -14,10 +12,10 @@ import 'package:dashboard_catalog_menu/src/mock/dose_mock.dart'
     show registerDoseServerBeforeStops;
 import 'package:dashboard_catalog_menu/src/pricing/branch_dose_stops.dart';
 import 'package:dashboard_core/testing.dart';
-import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support.dart' show button, onSaveBar, saveBar;
 import 'support.dart';
 
 const String branchStopsT = '/branch-dose-stops';
@@ -25,12 +23,17 @@ const String branchStopT = '/branch-dose-stops/{bid}/{gid}';
 
 final String sweetness = MenuSeedIds.group('sweetness');
 final String zamalek = SeedIds.zamalek;
-final String prefix = 'dose-stops-branch-$zamalek-$sweetness';
+final String prefix = 'dose-stops-branch-$sweetness';
+
+const String stopsPath = '$pricingPath?tab=stops';
+
+Finder tab(DashHarness h) => find.text(h.t('menu.dose.stops.title'));
 
 Finder k(String suffix) => find.byKey(ValueKey('$prefix-$suffix'));
 
-Finder source(String words) =>
-    find.descendant(of: k('source'), matching: find.text(words));
+Finder source(String words) => find.byWidgetPredicate(
+  (w) => w is Text && w.key == ValueKey('$prefix-source') && w.data == words,
+);
 
 /// Sweetness as the sugar dial with the organisation's Mazboot.
 ({MockServer server, MockDb db}) sugarPricing({
@@ -58,32 +61,32 @@ Finder source(String words) =>
 Map<String, Object?> body(MockCall c) => (c.body! as Map).cast();
 
 void main() {
-  testWidgets('DOSE-BR-001 an org with no dose group: no section', (
+  testWidgets('DOSE-BR-001 a shop with no dose has no such tab', (
     tester,
   ) async {
     final h = await pumpPricing(tester);
     expect(h.server.callsTo(branchStopsT), isNotEmpty);
-    expect(find.byKey(BranchDoseStopsSection.sectionKey), findsNothing);
+    expect(tab(h), findsNothing);
+    expect(find.byType(BranchDoseStopsPanel), findsNothing);
   });
 
   testWidgets("DOSE-BR-002 the organisation's stops at this branch; the "
-      'branch takes its own, then resets', (tester) async {
+      "branch takes its own with the page's Save, then goes back", (
+    tester,
+  ) async {
     final h = await pumpPricing(tester, seeded: sugarPricing());
-    expect(find.byKey(BranchDoseStopsSection.sectionKey), findsOneWidget);
-    expect(
-      find.text(
-        "What this branch's dials show for drinks without their own stops.",
-      ),
-      findsOneWidget,
-    );
-    expect(source('From the organisation'), findsOneWidget);
+    await h.tap(tab(h).first);
+    expect(source(h.t('menu.dose.stops.fromOrg')), findsOneWidget);
     expect(find.text('Sweetness'), findsWidgets);
+    expect(saveBar, findsNothing);
     await h.tap(k('own'));
     await h.tap(k('add'));
     await h.enterText(k('label-1'), 'Sada');
     await h.enterText(k('amount-1'), '0');
-    await h.shot('menu-pricing/dose-stops-branch');
-    await h.tap(k('save'));
+    // Nothing is written before Save.
+    expect(h.server.callsTo(branchStopT), isEmpty);
+    await h.tap(onSaveBar(h.t('common.save')));
+    await h.settle();
     final put = h.server.callsTo(branchStopT).single;
     expect(
       (put.method, put.path),
@@ -96,11 +99,13 @@ void main() {
       ],
     });
     await h.flushTimers();
-    expect(source('This branch'), findsOneWidget);
+    expect(source(h.t('menu.dose.stops.fromBranch')), findsOneWidget);
     await h.tap(k('reset'));
+    await h.tap(onSaveBar(h.t('common.save')));
+    await h.settle();
     expect(h.server.callsTo(branchStopT).last.method, 'DELETE');
     await h.flushTimers();
-    expect(source('From the organisation'), findsOneWidget);
+    expect(source(h.t('menu.dose.stops.fromOrg')), findsOneWidget);
   });
 
   testWidgets('DOSE-BR-003 drinks with their own list are counted: theirs '
@@ -112,37 +117,42 @@ void main() {
       'group_id': sweetness,
       'stops': const <Object?>[],
     });
-    await pumpPricing(tester, seeded: s);
+    final h = await pumpPricing(tester, seeded: s, path: stopsPath);
     expect(
-      find.text('1 drink keeps its own stops, at this branch too.'),
+      find.textContaining(h.t('menu.dose.stops.drinksWithOwn', count: 1)),
       findsOneWidget,
     );
   });
 
-  testWidgets('DOSE-BR-004 a manager reads, changes nothing', (tester) async {
+  testWidgets('DOSE-BR-004 without menu.items.edit: not theirs to open', (
+    tester,
+  ) async {
     await pumpPricing(
       tester,
       persona: Persona.manager,
       seeded: sugarPricing(persona: Persona.manager),
+      path: stopsPath,
     );
-    expect(source('From the organisation'), findsOneWidget);
+    // The page asks for `menu.items.edit`, as on the web.
+    expect(find.text('Not available on this account'), findsOneWidget);
     expect(k('own'), findsNothing);
   });
 
-  testWidgets('DOSE-BR-005 the server refuses the list: its words', (
-    tester,
-  ) async {
+  testWidgets('DOSE-BR-005 the server refuses the list: its words, and what '
+      'was typed stays', (tester) async {
     final s = sugarPricing();
     final refused = MockResponse.badRequest(
       'Two stops cannot sit on the same amount',
       code: 'DOSE_STOP_INVALID',
     );
     s.server.fail('PUT', branchStopT, refused);
-    final h = await pumpPricing(tester, seeded: s);
+    final h = await pumpPricing(tester, seeded: s, path: stopsPath);
     await h.tap(k('own'));
-    await h.tap(k('save'));
+    await h.tap(onSaveBar(h.t('common.save')));
+    await h.settle();
     expect(find.text(h.refusalWords(refused)), findsWidgets);
-    expect(tester.widget<DashButton>(k('save')).loading, isFalse);
+    expect(saveBar, findsOneWidget);
+    expect(k('label-0'), findsOneWidget);
     await h.flushTimers();
   });
 
@@ -152,19 +162,19 @@ void main() {
       seeded: sugarPricing(),
       size: DashSize.phone,
       locale: 'ar',
+      path: stopsPath,
     );
-    expect(source('من المؤسسة'), findsOneWidget);
+    expect(source(h.t('menu.dose.stops.fromOrg')), findsOneWidget);
     await h.shot('menu-pricing/dose-stops-branch');
   });
 
   testWidgets('DOSE-BR-007 a server from before named stops: its 404 is '
-      'silent, no error and no Retry', (tester) async {
+      'silent, no tab', (tester) async {
     final s = sugarPricing();
     registerDoseServerBeforeStops(s.server, s.db);
     final h = await pumpPricing(tester, seeded: s);
     expect(h.server.callsTo(branchStopsT), isNotEmpty);
-    expect(find.byKey(BranchDoseStopsSection.sectionKey), findsNothing);
-    expect(find.widgetWithText(DashButton, h.t('common.retry')), findsNothing);
+    expect(tab(h), findsNothing);
     expect(find.text(h.t('errors.notFound')), findsNothing);
   });
 
@@ -173,15 +183,20 @@ void main() {
   ) async {
     final s = sugarPricing();
     s.server.fail('GET', branchStopsT, MockResponse.error(500, 'boom'));
-    final h = await pumpPricing(tester, seeded: s);
-    expect(find.byKey(BranchDoseStopsSection.sectionKey), findsOneWidget);
-    final retry = find.descendant(
-      of: find.byKey(BranchDoseStopsSection.sectionKey),
-      matching: find.widgetWithText(DashButton, h.t('common.retry')),
-    );
-    expect(retry, findsOneWidget);
-    await h.tap(retry);
+    final h = await pumpPricing(tester, seeded: s, path: stopsPath);
+    await h.tap(button(h.t('common.retry')));
     await h.flushTimers();
-    expect(source('From the organisation'), findsOneWidget);
+    expect(source(h.t('menu.dose.stops.fromOrg')), findsOneWidget);
+  });
+
+  testWidgets('DOSE-BR-009 all branches: the stops are a branch\'s, no tab', (
+    tester,
+  ) async {
+    final h = await pumpPricing(
+      tester,
+      seeded: sugarPricing(),
+      allBranches: true,
+    );
+    expect(tab(h), findsNothing);
   });
 }

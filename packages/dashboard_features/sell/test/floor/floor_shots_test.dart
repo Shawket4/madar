@@ -89,7 +89,7 @@ void main() {
       final h = await pumpFloor(tester, size: size, locale: lang);
       await _edit(h);
       await h.tap(floorText('Terrace').first);
-      await h.tap(find.bySemanticsLabel(h.t('floor.sectionActions')));
+      await h.tap(find.byKey(const ValueKey('floor-area-menu')));
       await h.shot('floor/area-menu');
       await h.tap(find.text(h.t('common.delete')).last);
       await h.shot('floor/delete-area');

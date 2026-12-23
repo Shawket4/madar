@@ -3,8 +3,8 @@
 import 'package:dashboard_api/dashboard_api.dart' hide Column;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
-import 'package:dashboard_reports/src/financial/fin_data.dart';
-import 'package:dashboard_reports/src/financial/fin_quadrant.dart';
+import 'package:dashboard_reports/src/profit/profit_reads.dart';
+import 'package:dashboard_reports/src/profit/quadrant.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support.dart';
@@ -269,7 +269,7 @@ void main() {
         ('Margin per unit', true),
         ('Popularity', true),
         ('Qty', false),
-        ('Revenue', false),
+        ('Item sales', false),
         ('Margin', false),
       ],
     );

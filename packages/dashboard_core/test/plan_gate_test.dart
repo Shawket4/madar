@@ -31,8 +31,8 @@ List<String> _shown(Set<String>? features) => [
 void main() {
   test('a path belongs to the longest listed feature prefix', () {
     expect(featureOfPath('/inventory/counts'), 'inventory');
-    expect(featureOfPath('/reports/inventory'), 'inventory');
-    expect(featureOfPath('/settings/delivery-zones'), 'online');
+    expect(featureOfPath('/menu/recipe-setup'), 'inventory');
+    expect(featureOfPath('/settings/integrations'), 'online');
     expect(featureOfPath('/settings/brand'), 'branding');
     expect(featureOfPath('/floor/'), 'floor');
     // On every plan.
@@ -43,12 +43,12 @@ void main() {
       '/customers',
       '/menu/items',
       '/menu/pricing',
-      '/discounts',
-      '/reports/financial',
-      '/reports/operations',
+      '/offers',
+      '/reports/profit',
+      '/reports/stock',
       '/settings',
       '/settings/payment-methods',
-      '/access/users',
+      '/people',
     ]) {
       expect(featureOfPath(p), isNull, reason: p);
     }
@@ -62,13 +62,10 @@ void main() {
       '/inventory/today',
       '/inventory/counts',
       '/inventory/purchasing',
-      '/reports/inventory',
-      '/staff/team',
-      '/settings/loyalty',
-      '/settings/delivery',
-      '/settings/brand',
-      '/settings/bookings',
-      '/settings/kitchen-stations',
+      '/menu/recipe-setup',
+      '/staff/attendance',
+      '/rewards',
+      '/rewards/programme',
     ]) {
       expect(free, isNot(contains(gone)), reason: gone);
     }
@@ -78,9 +75,10 @@ void main() {
       '/tills',
       '/customers',
       '/menu/items',
-      '/discounts',
-      '/reports/financial',
-      '/reports/operations',
+      '/offers',
+      '/reports/profit',
+      '/reports/sales',
+      '/people',
       '/floor',
     ]) {
       expect(free, contains(kept), reason: kept);
@@ -106,11 +104,10 @@ void main() {
     final free = panes(_free);
     for (final gone in [
       '/settings/brand',
-      '/settings/delivery',
       '/settings/bookings',
-      '/settings/loyalty',
-      '/settings/kitchen-stations',
-      '/settings/kitchen-routing',
+      '/settings/stock',
+      '/settings/attendance',
+      '/settings/integrations',
     ]) {
       expect(free, isNot(contains(gone)), reason: gone);
     }
@@ -137,32 +134,8 @@ void main() {
       expect(featureOfPath(p), isNull, reason: p);
       expect(planHasPath(_free, p), isTrue, reason: p);
     }
-    expect(
-      {for (final r in featureRoutes) r.$1: r.$2},
-      {
-        '/inventory': 'inventory',
-        '/reports/inventory': 'inventory',
-        '/menu/bases': 'inventory',
-        '/menu/packaging': 'inventory',
-        '/settings/loyalty': 'loyalty',
-        '/reports/loyalty': 'loyalty',
-        '/delivery': 'online',
-        '/settings/delivery': 'online',
-        '/settings/delivery-zones': 'online',
-        '/bookings': 'bookings',
-        '/settings/bookings': 'bookings',
-        '/floor': 'floor',
-        '/kitchen': 'kitchen',
-        '/settings/kitchen-stations': 'kitchen',
-        '/settings/kitchen-routing': 'kitchen',
-        '/staff': 'dawam',
-        '/reports/staff': 'dawam',
-        '/settings/brand': 'branding',
-        '/basira': 'basira',
-      },
-    );
     for (final r in featureRoutes) {
-      if (r.$2 == 'floor') continue; // Free's own feature here.
+      if (_free.contains(r.$2)) continue; // Free's own feature here.
       expect(planHasPath(_free, r.$1), isFalse, reason: r.$1);
     }
   });

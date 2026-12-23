@@ -40,17 +40,14 @@ void main() {
 
   testWidgets('the Add-ons tab and its search come back', (tester) async {
     final h = await pumpPricing(tester);
-    await h.tap(pageText('Choices'));
-    await h.tap(pageText('All options'));
+    await h.tap(pageText('Choices & add-ons'));
+    await h.tap(pageText('All add-ons'));
     await _search(tester, 'oat');
     await h.settle();
     expect(h.server.callsTo(addonCatalogT).last.query['search'], ['oat']);
     await h.go('/menu/groups');
     await h.go(pricingPath);
-    final seg = tester.widget<DashSegmentedControl<String>>(
-      inPage(find.byType(DashSegmentedControl<String>)),
-    );
-    expect(seg.value, 'addons');
+    expect(h.location.queryParameters['tab'], 'addons');
     expect(_shownSearch(tester), 'oat');
   });
 }

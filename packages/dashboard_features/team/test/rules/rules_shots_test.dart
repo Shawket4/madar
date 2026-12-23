@@ -59,11 +59,8 @@ void main() {
       await typeIn(h, RulesKeys.tierFrom(1), '20');
       await typeIn(h, RulesKeys.workingDays, '0');
       await shootPage(h, 'errors');
-      await pickIn(
-        h,
-        RulesKeys.scope,
-        h.t('staff.rulesBranchOwn', args: {'name': 'Zamalek'}),
-      );
+      await h.tap(discardButton(h));
+      await openBranch(h, 'Zamalek');
       await h.tap(
         find.bySemanticsLabel(
           h.t('staff.rulesInherit', args: {'rule': h.t('dawam.limitDay')}),
@@ -71,7 +68,7 @@ void main() {
       );
       await typeIn(h, RulesKeys.workingDays, '24');
       await shootPage(h, 'branch');
-      await tapKey(h, RulesKeys.save);
+      await h.tap(saveButton(h));
       await h.shot('rules/confirm');
       await h.tap(find.text(h.t('common.cancel')).last);
       await tapKey(h, RulesKeys.follow);

@@ -1295,7 +1295,9 @@ void registerPayrollMocks(MockServer server, MockDb db) {
     req.requireAnyCap(const ['hr.payroll.read', 'hr.advances.decide']);
     final rows = advances.query(
       filters: {'org_id': req.orgId, 'employee_id': req.q('employee_id')},
-      where: (r) => teamSeesEmployee(req, db, r['employee_id'] as String?),
+      where: (r) =>
+          teamSeesEmployee(req, db, r['employee_id'] as String?) &&
+          teamWorksAt(db, req.q('branch_id'), r['employee_id'] as String?),
       sort: '-created_at',
     );
     return MockResponse.ok([for (final a in rows) _advanceOut(req, db, a)]);

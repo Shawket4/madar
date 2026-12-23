@@ -10,13 +10,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'rules_support.dart';
 
 void main() {
-  testWidgets('resting on a scope option warms its rules; picking it asks '
+  testWidgets('resting on a branch warms its rules; picking it asks '
       'nothing more', (tester) async {
     final h = await pumpRules(tester);
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
     await mouse.addPointer(location: Offset.zero);
     addTearDown(mouse.removePointer);
-    await h.tap(find.byKey(RulesKeys.scope));
+    await tapKey(h, RulesKeys.addBranch);
     final option = find.text('Maadi').hitTestable().last;
     final before = settingsGets(h);
     await mouse.moveTo(tester.getCenter(option));
@@ -28,7 +28,7 @@ void main() {
     });
     await h.tap(option);
     expect(settingsGets(h), before + 1);
-    expect(pageText("This branch's own rules"), findsOneWidget);
+    expect(pageText("Maadi's own rules"), findsOneWidget);
   });
 
   testWidgets('Add a rung and a rung\'s kind ask nothing', (tester) async {

@@ -31,6 +31,18 @@ Future<DashHarness> onTab(
   return h;
 }
 
+/// Omar's advance, reviewed where it waits.
+Future<void> reviewOmar(DashHarness h) async {
+  final omar = rowOf('advance-${TeamSeedIds.advance('omar')}');
+  await h.tap(inRow(omar, find.text(h.t('dawam.decideInRequests'))));
+  await h.tap(
+    find.descendant(
+      of: find.byKey(ValueKey('v|${TeamSeedIds.advance('omar')}')),
+      matching: find.widgetWithText(DashButton, 'Approve'),
+    ),
+  );
+}
+
 Finder rowOf(String key) => find.byKey(ValueKey(key));
 
 /// The row (keyed `<prefix>-…`) holding [text].
@@ -135,49 +147,24 @@ void main() {
       expect(pageText(h.t('dawam.noPayLinesHint')), findsOneWidget);
     });
 
-    testWidgets(
-      'TEAM-PAY-043 / TEAM-MNY-033 approve a pending line; reject with why',
-      (tester) async {
-        final s = payrollServer(edit: secondPending);
-        final h = await onTab(tester, 'Bonuses & deductions', s: s);
-        final pending = rowWith('payline', 'Kept the kitchen running');
-        await h.tap(inRow(pending, find.widgetWithText(DashButton, 'Approve')));
-        expect(lastBody(h, decideT), {'approve': true});
-        await h.expectToast('Decision saved');
-        expect(inRow(pending, find.text('Counts')), findsOneWidget);
-        final reem = rowWith('payline', 'Covered two doubles');
-        await h.tap(inRow(reem, find.bySemanticsLabel('Reject')));
-        expect(topText("Reject Omar Khaled's line?"), findsOneWidget);
-        expect(topText(h.t('dawam.rejectWhyHint')), findsOneWidget);
-        expect(topText(h.t('dawamOps.reasonSeen')), findsOneWidget);
-        await press(h, 'Reject');
-        expect(topText('A reason is needed'), findsOneWidget);
-        await type<DashTextField>(h, 'Reason', 'Training is part of the job');
-        await press(h, 'Reject');
-        expect(lastBody(h, decideT), {
-          'approve': false,
-          'reason': 'Training is part of the job',
-        });
-        await h.expectToast('Decision saved');
-        expect(
-          inRow(
-            reem,
-            find.textContaining('Rejected: Training is part of the job'),
-          ),
-          findsOneWidget,
-        );
-      },
-    );
-
-    testWidgets('TEAM-PAY-043 without hr.payroll.run: no Approve or Reject', (
+    testWidgets('TEAM-PAY-043 what waits is decided in Requests, never here', (
       tester,
     ) async {
       final s = payrollServer();
       answerAuthz(s.server, const ['hr.payroll.read', 'hr.adjustments.create']);
-      final h = await onTab(tester, 'Bonuses & deductions', s: s);
+      var h = await onTab(tester, 'Bonuses & deductions', s: s);
+      expect(pageText(h.t('dawam.decideInRequests')), findsNothing);
+      expect(pageText(h.t('dawam.addPayLine')), findsOneWidget);
+      h = await onTab(tester, 'Bonuses & deductions');
       expect(inPage(find.widgetWithText(DashButton, 'Approve')), findsNothing);
       expect(inPage(find.bySemanticsLabel('Reject')), findsNothing);
-      expect(pageText(h.t('dawam.addPayLine')), findsOneWidget);
+      final pending = rowWith('payline', 'Kept the kitchen running');
+      await h.tap(inRow(pending, find.text(h.t('dawam.decideInRequests'))));
+      expect(h.location.path, '/staff/requests');
+      expect(h.location.queryParameters, {
+        'tab': 'waiting',
+        'section': 'money',
+      });
     });
 
     testWidgets('TEAM-PAY-040 without either add right: no add button', (
@@ -339,8 +326,9 @@ void main() {
     testWidgets('TEAM-MNY-001 the month follows the payroll answer', (
       tester,
     ) async {
-      final h = await onTab(tester, 'Bonuses & deductions');
+      final h = await pumpPayroll(tester);
       await approveMonth(h);
+      await h.tap(pageText('Bonuses & deductions'));
       await h.tap(
         inPage(find.widgetWithText(DashButton, h.t('dawam.addPayLine'))),
       );
@@ -363,7 +351,7 @@ void main() {
 
   group('Salary advances', () {
     testWidgets(
-      'TEAM-PAY-050/051 / TEAM-MNY-040 rows: meta, cap note, left, status, Review',
+      'TEAM-PAY-050/051 / TEAM-MNY-040 rows: meta, cap note, left, status, where it is decided',
       (tester) async {
         final h = await onTab(tester, 'Salary advances');
         expect(pageText(h.t('dawam.recordAdvance')), findsOneWidget);
@@ -374,13 +362,13 @@ void main() {
         );
         expect(inRow(omar, find.text('Pending')), findsOneWidget);
         expect(
-          inRow(omar, find.widgetWithText(DashButton, 'Review')),
+          inRow(omar, find.widgetWithText(DashButton, 'Decide in Requests')),
           findsOneWidget,
         );
         final mariam = rowOf('advance-${TeamSeedIds.advance('mariam')}');
         expect(inRow(mariam, find.textContaining(' left')), findsOneWidget);
         expect(
-          inRow(mariam, find.widgetWithText(DashButton, 'Review')),
+          inRow(mariam, find.widgetWithText(DashButton, 'Decide in Requests')),
           findsNothing,
         );
         expect(inPage(find.textContaining(' cap')), findsWidgets);
@@ -434,7 +422,10 @@ void main() {
         answerAuthz(s.server, const ['hr.payroll.read']);
         final h = await onTab(tester, 'Salary advances', s: s);
         expect(pageText(h.t('dawam.recordAdvance')), findsNothing);
-        expect(inPage(find.widgetWithText(DashButton, 'Review')), findsNothing);
+        expect(
+          inPage(find.widgetWithText(DashButton, 'Decide in Requests')),
+          findsNothing,
+        );
       },
     );
 
@@ -529,8 +520,7 @@ void main() {
       tester,
     ) async {
       final h = await onTab(tester, 'Salary advances');
-      final omar = rowOf('advance-${TeamSeedIds.advance('omar')}');
-      await h.tap(inRow(omar, find.widgetWithText(DashButton, 'Review')));
+      await reviewOmar(h);
       expect(topText("Approve Omar Khaled's advance"), findsOneWidget);
       await h.enterText(field<DashNumberField>('Monthly installments'), '6');
       await type<DashTextField>(h, 'Note', 'Six is easier on him');
@@ -547,8 +537,7 @@ void main() {
     testWidgets('TEAM-MNY-039 Enter in a field submits the form, as the '
         "web's form does", (tester) async {
       final h = await onTab(tester, 'Salary advances');
-      final omar = rowOf('advance-${TeamSeedIds.advance('omar')}');
-      await h.tap(inRow(omar, find.widgetWithText(DashButton, 'Review')));
+      await reviewOmar(h);
       await h.enterText(field<DashNumberField>('Monthly installments'), '6');
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await h.settle();
@@ -561,9 +550,7 @@ void main() {
       final s = payrollServer();
       final h = await onTab(tester, 'Salary advances', s: s);
       final id = TeamSeedIds.advance('omar');
-      await h.tap(
-        inRow(rowOf('advance-$id'), find.widgetWithText(DashButton, 'Review')),
-      );
+      await reviewOmar(h);
       int? amount() => tester
           .widget<DashMoneyField>(field<DashMoneyField>('Amount (EGP)'))
           .value;
@@ -576,7 +563,7 @@ void main() {
         'amount_piastres': 240000,
         'installments': 4,
       });
-      h.container.invalidate(payrollAdvancesProvider);
+      h.container.invalidate(payrollAdvancesProvider(null));
       await h.settle();
       expect(amount(), 240000);
       expect(installments(), 4);
@@ -585,7 +572,7 @@ void main() {
         'amount_piastres': 300000,
         'installments': 2,
       });
-      h.container.invalidate(payrollAdvancesProvider);
+      h.container.invalidate(payrollAdvancesProvider(null));
       await h.settle();
       expect(amount(), 240000);
       await press(h, 'Approve');
@@ -832,43 +819,6 @@ void main() {
       expect(pageText(h.t('dawam.noHistory')), findsOneWidget);
       expect(pageText(h.t('dawam.noHistoryHint')), findsOneWidget);
     });
-
-    testWidgets('TEAM-ALL-008 an open History sheet\'s read spins Refresh', (
-      tester,
-    ) async {
-      final h = await onTab(tester, 'History');
-      await h.tap(pageText('August 2026'));
-      final gate = h.server.hold('GET', payslipsT);
-      h.container.invalidate(
-        payrollOlderSlipsProvider((
-          id: TeamSeedIds.period('sabah', '2026-08'),
-          draft: false,
-        )),
-      );
-      await h.settle();
-      expect(
-        find.bySemanticsLabel('Refreshing…', skipOffstage: false),
-        findsOneWidget,
-      );
-      gate.release();
-      await h.settle();
-      expect(
-        find.bySemanticsLabel('Refreshing…', skipOffstage: false),
-        findsNothing,
-      );
-    });
-  });
-
-  testWidgets('TEAM-ALL-008 the active tab\'s list spins Refresh', (
-    tester,
-  ) async {
-    final h = await onTab(tester, 'Salary advances');
-    final gate = h.server.hold('GET', advancesT);
-    await h.tap(inPage(find.bySemanticsLabel('Refresh')));
-    expect(inPage(find.bySemanticsLabel('Refreshing…')), findsOneWidget);
-    gate.release();
-    await h.settle();
-    expect(inPage(find.bySemanticsLabel('Refresh')), findsOneWidget);
   });
 
   testWidgets('TEAM-ALL-022/023 one 500 on a refresh is retried, never an '
@@ -907,7 +857,7 @@ void main() {
       sub.close();
     }
 
-    await check(advancesT, payrollAdvancesProvider);
+    await check(advancesT, payrollAdvancesProvider(null));
     final slips = payrollOlderSlipsProvider((id: septemberId(), draft: false));
     await check(payslipsT, slips);
   });

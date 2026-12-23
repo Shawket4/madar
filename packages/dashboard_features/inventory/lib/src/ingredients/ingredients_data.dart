@@ -1,4 +1,4 @@
-/// Ingredients' own read (the drawer's stock history) and what the web
+/// Ingredients' own read (one ingredient's stock history) and what the web
 /// computes in the browser for the page, its dialog and its drawer
 /// (`items-page.tsx`, `item-dialog.tsx`, `item-drawer.tsx`), as pure
 /// functions.
@@ -17,13 +17,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../shared/inventory_lib.dart' show jsNumberString;
 
-/// The drawer's history: which branch, which ingredient.
+/// One ingredient's history: which branch, which ingredient.
 typedef IngredientMovementsKey = ({String branchId, String ingredientId});
 
 /// `GET /inventory/branches/{branch_id}/movements?org_ingredient_id=&per_page=50`
 /// (listMovements): the latest 50 movements of one ingredient at a branch,
-/// newest first. Read only while the drawer is open with a branch
-/// (INV-ING-048).
+/// newest first (INV-ING-048).
 final ingredientMovementsProvider = FutureProvider.autoDispose
     .family<List<StockMovement>, IngredientMovementsKey>((ref, k) {
       ref.webCache();
@@ -121,10 +120,10 @@ String costFieldText(double? piastres) =>
 /// A stored number as its field shows it (`String(n)`), blank for null.
 String numberFieldText(num? n) => n == null ? '' : jsNumberString(n);
 
-/// The drawer's cost line (INV-ING-033): the label is "Branch cost" when the
+/// The Stock tab's cost line (INV-ING-033): the label is "Branch cost" when the
 /// branch row has activity and its own cost, else "Standard cost"; the
 /// figure is the branch row's cost whenever it has one, else the catalog's.
-({bool branchLabel, double? cost}) drawerCost(
+({bool branchLabel, double? cost}) ingredientCost(
   OrgIngredient item,
   BranchStockRow? row,
 ) => (

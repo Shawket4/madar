@@ -8,6 +8,7 @@ import 'package:dashboard_sell/src/shared/phone.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/sell_harness.dart';
 import 'support.dart';
 
 /// 18:00 Cairo today, the slot most tests choose.
@@ -237,7 +238,7 @@ void main() {
     tester,
   ) async {
     final h = await _openNew(tester);
-    await h.tap(_k('booking-submit'));
+    await h.tap(dialogButton('Confirm booking'));
     expect(inDialog(find.text('Guest name is required')), findsOneWidget);
     expect(
       inDialog(find.text("Enter the guest's phone number")),
@@ -245,7 +246,7 @@ void main() {
     );
     expect(h.server.callsTo('/bookings', method: 'POST'), isEmpty);
     await _guest(h, phone: '12345');
-    await h.tap(_k('booking-submit'));
+    await h.tap(dialogButton('Confirm booking'));
     expect(inDialog(find.text('Enter a valid phone number')), findsOneWidget);
     expect(h.server.callsTo('/bookings', method: 'POST'), isEmpty);
   });
@@ -253,7 +254,7 @@ void main() {
   testWidgets('SELL-BKG-046 the phone refusal in Arabic', (tester) async {
     final h = await _openNew(tester, locale: 'ar');
     await _guest(h, phone: '12345');
-    await h.tap(_k('booking-submit'));
+    await h.tap(dialogButton(h.t('bookings.confirmBooking')));
     expect(inDialog(find.text('أدخل رقم هاتف صحيح')), findsOneWidget);
   });
 
@@ -262,11 +263,11 @@ void main() {
   ) async {
     final h = await _openNew(tester);
     await _guest(h, phone: '٠١٠٠١٢٣٤٥٦٧');
-    await h.tap(_k('booking-submit'));
+    await h.tap(dialogButton('Confirm booking'));
     expect(inDialog(find.text('Pick a time')), findsOneWidget);
     await h.tap(_k('slot-$_six'));
     await h.enterText(_k('booking-party'), '');
-    await h.tap(_k('booking-submit'));
+    await h.tap(dialogButton('Confirm booking'));
     expect(
       inDialog(find.text('Party size must be at least 1')),
       findsOneWidget,
@@ -301,7 +302,7 @@ void main() {
     expect(
       inDialog(
         find.text(
-          'The smallest table that seats the party is picked; two tables in one section when needed.',
+          'The smallest table that seats the party is picked; two tables in one area when needed.',
         ),
       ),
       findsOneWidget,
@@ -337,7 +338,7 @@ void main() {
       final days = h.server.callsTo(dayTemplate).length;
       await _guest(h, name: '  Sara ', phone: '0100 123-4567');
       await h.tap(_k('slot-$_six'));
-      await h.tap(_k('booking-submit'));
+      await h.tap(dialogButton('Confirm booking'));
       expect(h.server.callsTo('/bookings', method: 'POST').single.body, {
         // One key per act across retries (sweep T4).
         'client_ref': isA<String>(),
@@ -371,7 +372,7 @@ void main() {
     await h.tap(_switch('Choose tables myself'));
     await h.tap(_k('booking-table-${SellIds.table('heliopolis', 'T7')}'));
     await h.tap(_switch('Send WhatsApp confirmation'));
-    await h.tap(_k('booking-submit'));
+    await h.tap(dialogButton('Confirm booking'));
     final body =
         h.server.callsTo('/bookings', method: 'POST').single.body! as Map;
     expect(body['duration_minutes'], 120);
@@ -386,7 +387,7 @@ void main() {
   ) async {
     final h = await _openEdit(tester, n: 4);
     await h.enterText(_k('booking-party'), '3');
-    await h.tap(_k('booking-submit'));
+    await h.tap(dialogButton('Save'));
     final call = h.server.callsTo('/bookings/{id}', method: 'PATCH').single;
     final b = stored(h.db!).firstWhere((x) => x.id == heliBooking(4));
     expect(call.path, '/bookings/${heliBooking(4)}');
@@ -412,7 +413,7 @@ void main() {
       await _guest(h);
       await h.enterText(_k('booking-party'), '40');
       await h.tap(_k('slot-$_six'));
-      await h.tap(_k('booking-submit'));
+      await h.tap(dialogButton('Confirm booking'));
       expect(
         inDialog(find.text('No table seats 40 at that time')),
         findsOneWidget,
@@ -429,7 +430,7 @@ void main() {
     final h = await _openNew(tester, s: s);
     await _guest(h);
     await h.tap(_k('slot-$_six'));
-    await h.tap(_k('booking-submit'));
+    await h.tap(dialogButton('Confirm booking'));
     expect(
       inDialog(find.text("You don't have permission to perform this action.")),
       findsOneWidget,
@@ -438,7 +439,7 @@ void main() {
 
   testWidgets('SELL-BKG-058 Cancel closes without a word sent', (tester) async {
     final h = await _openNew(tester);
-    await h.tap(_k('booking-cancel'));
+    await h.tap(dialogButton('Cancel'));
     expect(find.byType(BookingDialog), findsNothing);
     expect(h.server.callsTo('/bookings', method: 'POST'), isEmpty);
   });

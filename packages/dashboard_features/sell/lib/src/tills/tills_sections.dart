@@ -1,5 +1,5 @@
-/// The parts of `/tills` (the web's `tills-page.tsx` `kpis`, `OpenNowStrip`,
-/// `OpenBillsLine`, `TillFilters`, `TillsTable`): SELL-TIL-003–026.
+/// The parts of `/tills` (the web's `open-now.tsx`, `tills-table.tsx`):
+/// SELL-TIL-003–026.
 library;
 
 import 'package:dashboard_api/dashboard_api.dart'
@@ -9,28 +9,18 @@ import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import 'till_badges.dart';
 import 'tills_data.dart';
 import '../shared/error_text.dart';
 
-/// The four KPIs (SELL-TIL-009), a branch selected only.
-class TillsKpis extends ConsumerWidget {
-  const TillsKpis({
-    required this.openNow,
-    required this.notice,
-    required this.flaggedCount,
-    required this.flaggedLoading,
-    super.key,
-  });
+/// The page's figures, for one branch: open now, open bills, old bills.
+class TillsFigures extends ConsumerWidget {
+  const TillsFigures({required this.openNow, required this.notice, super.key});
 
   final AsyncValue<List<Till>> openNow;
   final AsyncValue<OpenBillsNotice> notice;
-
-  /// Flagged tills under the filters, across every page (the server's
-  /// `total` of the flagged-only list), never a count of the page on screen.
-  final int flaggedCount;
-  final bool flaggedLoading;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -40,8 +30,7 @@ class TillsKpis extends ConsumerWidget {
     final n = notice.value;
     final bills = n?.openBillsCount ?? 0;
     final old = n?.oldBillsCount ?? 0;
-    final flagged = flaggedCount;
-    return DashLedgerStrip(
+    return DashFigures(
       key: const ValueKey('tills-kpis'),
       items: [
         DashLedgerItem(
@@ -68,32 +57,31 @@ class TillsKpis extends ConsumerWidget {
           tone: old > 0 ? DashTone.warning : DashTone.neutral,
           loading: notice.awaitingFirst,
         ),
-        DashLedgerItem(
-          key: 'flagged',
-          label: t('tills.flaggedKpi'),
-          value: flagged,
-          tone: flagged > 0 ? DashTone.warning : DashTone.neutral,
-          loading: flaggedLoading,
-        ),
       ],
     );
   }
 }
 
-/// "Open now" (SELL-TIL-010–012, -060): the branch's open tills, live.
+/// "Open now" (SELL-TIL-010–012, -060): the open tills, live. Every branch in
+/// scope: each row names its own. A failed load says so: it is never "No open
+/// till".
 class OpenNowSection extends ConsumerWidget {
   const OpenNowSection({
     required this.openNow,
     required this.notice,
+    required this.showBranch,
     required this.onOpen,
     required this.onRetry,
+    required this.acts,
     super.key,
   });
 
   final AsyncValue<List<Till>> openNow;
   final OpenBillsNotice? notice;
+  final bool showBranch;
   final ValueChanged<String> onOpen;
   final VoidCallback onRetry;
+  final List<DashAct> Function(Till till) acts;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -102,7 +90,6 @@ class OpenNowSection extends ConsumerWidget {
     final c = context.madarColors;
     final tills = openNow.value ?? const <Till>[];
     final n = notice;
-    final wide = MediaQuery.sizeOf(context).width >= DashBreakpoints.sm;
     Widget content;
     if (openNow.awaitingFirst) {
       content = const DashSkeleton(
@@ -113,6 +100,7 @@ class OpenNowSection extends ConsumerWidget {
     } else if (openNow.failedFirst) {
       content = DashErrorState(
         key: const ValueKey('open-now-error'),
+        title: t('tills.openFailed'),
         message: sellErrorText(openNow.error, t),
         onRetry: onRetry,
         retrying: openNow.isLoading,
@@ -125,55 +113,83 @@ class OpenNowSection extends ConsumerWidget {
         description: t('tills.noOpenHint'),
       );
     } else {
-      content = DashListCard(
-        key: const ValueKey('open-now-list'),
-        children: [
-          for (final s in tills)
-            DashListRow(
-              key: ValueKey('open-now-${s.id}'),
-              leading: _OpenGlyph(color: c),
-              title: s.tellerName,
-              meta: [
-                s.deviceCode,
-                s.deviceLabel,
-                fmt.fmtDuration(s.openedAt),
-              ].where((p) => p != null && p.isNotEmpty).join(' · '),
-              // Wide: the badges, then the float last so the figures line
-              // up down the list; a phone has no room for the badges.
-              trailing: wide
-                  ? Row(
-                      mainAxisSize: MainAxisSize.min,
-                      spacing: Space.md,
-                      children: [
-                        Wrap(
-                          spacing: Space.xs + DashMetrics.hair,
-                          runSpacing: Space.xs,
-                          alignment: WrapAlignment.end,
-                          children: [
-                            if (VerificationBadge.shows(s.verification))
-                              VerificationBadge(verification: s.verification),
-                            // No link to the other till here (SELL-TIL-011).
-                            if (s.openedWhileAnotherOpen) FlagBadge(till: s),
-                          ],
-                        ),
-                        Text(
-                          dashFigure(fmt.fmtMoney(s.openingCash)),
-                          maxLines: 1,
-                          softWrap: false,
-                          style: DashType.monoStrong.copyWith(
-                            fontSize: 14,
-                            color: c.textPrimary,
-                          ),
-                        ),
-                      ],
-                    )
-                  : null,
-              value: wide ? null : fmt.fmtMoney(s.openingCash),
-              numericValue: true,
-              onTap: () => onOpen(s.id),
-              onIntent: () => warmTillReport(ref, s.id),
-            ),
-        ],
+      content = LayoutBuilder(
+        builder: (context, box) {
+          // The list's own room, not the window's: beside the sidebar on an
+          // upright tablet it is a phone's.
+          final wide = box.maxWidth >= DashBreakpoints.sm;
+          return DashListCard(
+            key: const ValueKey('open-now-list'),
+            children: [
+              for (final s in tills)
+                Row(
+                  children: [
+                    Expanded(
+                      child: DashListRow(
+                        key: ValueKey('open-now-${s.id}'),
+                        leading: _OpenGlyph(color: c),
+                        title: s.tellerName,
+                        meta: [
+                          if (showBranch) s.branchName,
+                          s.deviceCode,
+                          s.deviceLabel,
+                          fmt.fmtDuration(s.openedAt),
+                        ].where((p) => p != null && p.isNotEmpty).join(' · '),
+                        wrapMeta: !wide,
+                        // Wide: the badges, then the float last so the figures line
+                        // up down the list; a phone has no room for the badges.
+                        trailing: wide
+                            ? Row(
+                                mainAxisSize: MainAxisSize.min,
+                                spacing: Space.md,
+                                children: [
+                                  Wrap(
+                                    spacing: Space.xs + DashMetrics.hair,
+                                    runSpacing: Space.xs,
+                                    alignment: WrapAlignment.end,
+                                    children: [
+                                      if (VerificationBadge.shows(
+                                        s.verification,
+                                      ))
+                                        VerificationBadge(
+                                          verification: s.verification,
+                                        ),
+                                      // No link to the other till here (SELL-TIL-011).
+                                      if (s.openedWhileAnotherOpen)
+                                        FlagBadge(till: s),
+                                    ],
+                                  ),
+                                  Text(
+                                    dashFigure(fmt.fmtMoney(s.openingCash)),
+                                    maxLines: 1,
+                                    softWrap: false,
+                                    style: DashType.monoStrong.copyWith(
+                                      fontSize: 14,
+                                      color: c.textPrimary,
+                                    ),
+                                  ),
+                                ],
+                              )
+                            : null,
+                        value: wide ? null : fmt.fmtMoney(s.openingCash),
+                        numericValue: true,
+                        onTap: () => onOpen(s.id),
+                        onIntent: () => warmTillReport(ref, s.id),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsetsDirectional.only(end: Space.sm),
+                      child: DashRowMenu(
+                        key: ValueKey('open-now-actions-${s.id}'),
+                        name: s.tellerName,
+                        acts: acts(s),
+                      ),
+                    ),
+                  ],
+                ),
+            ],
+          );
+        },
       );
     }
     return Column(
@@ -187,7 +203,7 @@ class OpenNowSection extends ConsumerWidget {
           children: [
             DashSectionHeader(
               title: t('tills.openNow'),
-              count: tills.length,
+              count: openNow.value?.length,
               countTone: tills.isNotEmpty ? DashTone.success : null,
             ),
             if (n != null && n.openBillsCount > 0) OpenBillsLine(notice: n),
@@ -239,10 +255,8 @@ class OpenBillsLine extends ConsumerWidget {
     final words = n.since != null
         ? t(
             'tills.openBillsNotice',
-            args: {
-              'count': n.openBillsCount,
-              'since': fmt.fmtDateTime(n.since),
-            },
+            count: n.openBillsCount,
+            args: {'since': fmt.fmtDateTime(n.since)},
           )
         : t('tills.openBillsCount', args: {'count': n.openBillsCount});
     return Padding(
@@ -321,9 +335,12 @@ class TillFilters extends ConsumerWidget {
         return '—';
       });
     }
-    return DashFilterBar(
+    return Wrap(
       key: const ValueKey('tills-filters'),
-      filters: [
+      spacing: Space.sm,
+      runSpacing: Space.sm,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
         DashFilterSelect<String>(
           key: const ValueKey('filter-status'),
           label: t('common.status'),
@@ -372,17 +389,6 @@ class TillFilters extends ConsumerWidget {
         DashIntent(
           onIntent: onIntent == null
               ? null
-              : () => onIntent!({'today': search.today ? null : 'true'}),
-          child: DashFilterToggle(
-            key: const ValueKey('filter-today'),
-            label: t('tills.filters.today'),
-            value: search.today,
-            onChanged: (v) => onChange({'today': v ? 'true' : null}),
-          ),
-        ),
-        DashIntent(
-          onIntent: onIntent == null
-              ? null
               : () => onIntent!({'flagged': search.flagged ? null : 'true'}),
           child: DashFilterToggle(
             key: const ValueKey('filter-flagged'),
@@ -396,9 +402,10 @@ class TillFilters extends ConsumerWidget {
   }
 }
 
-/// "All tills" and its table (SELL-TIL-013–026).
-class AllTillsSection extends ConsumerWidget {
-  const AllTillsSection({
+/// The sessions of the top bar's period and their filters (SELL-TIL-013–026).
+/// The record with every column and the export is Reports › Tills.
+class SessionsSection extends ConsumerWidget {
+  const SessionsSection({
     required this.list,
     required this.rows,
     required this.pageIndex,
@@ -409,7 +416,8 @@ class AllTillsSection extends ConsumerWidget {
     this.onPageIntent,
     required this.onOpenReport,
     required this.onRetry,
-    required this.menu,
+    required this.acts,
+    required this.filters,
     super.key,
   });
 
@@ -427,13 +435,19 @@ class AllTillsSection extends ConsumerWidget {
   final bool showBranch;
   final ValueChanged<String> onOpenReport;
   final VoidCallback onRetry;
-  final List<DashMenuItem> Function(Till till) menu;
+  final List<DashAct> Function(Till till) acts;
+
+  /// The [TillFilters], over the table they narrow.
+  final Widget filters;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(tProvider);
     final fmt = ref.watch(formatProvider);
     final c = context.madarColors;
+    final canReport = ref.watch(
+      authzStateProvider.select((a) => a.can(Cap.tillReadBranch)),
+    );
     final muted = DashType.body.copyWith(color: c.textSecondary);
 
     final columns = <DashColumn<Till>>[
@@ -459,7 +473,7 @@ class AllTillsSection extends ConsumerWidget {
               // Each stamp in its own direction (`<bdi>`).
               s.closedAt == null
                   ? MadarFormat.isolate(fmt.fmtDateTime(s.openedAt))
-                  : '${MadarFormat.isolate(fmt.fmtDateTime(s.openedAt))} → '
+                  : '${MadarFormat.isolate(fmt.fmtDateTime(s.openedAt))} ${fmt.arrow} '
                         '${MadarFormat.isolate(fmt.fmtDateTime(s.closedAt))}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -579,9 +593,19 @@ class AllTillsSection extends ConsumerWidget {
       spacing: Space.md,
       children: [
         DashSectionHeader(
-          title: t('tills.history'),
-          count: total ?? rows.length,
+          title: t('tills.recent'),
+          count: total,
+          trailing: canReport
+              ? DashButton(
+                  key: const ValueKey('tills-full-report'),
+                  label: t('tills.fullReport'),
+                  variant: DashButtonVariant.link,
+                  to: '/reports/tills',
+                  onPressed: () => context.go('/reports/tills'),
+                )
+              : null,
         ),
+        filters,
         DashDataTable<Till>(
           key: const ValueKey('tills-table'),
           columns: columns,
@@ -603,14 +627,10 @@ class AllTillsSection extends ConsumerWidget {
           onPageChanged: onPageChanged,
           onPageIntent: onPageIntent,
           hideViewOptions: true,
-          rowActions: (context, s) => DashMenu(
-            items: menu(s),
-            builder: (context, ctl) => DashIconButton(
-              key: ValueKey('till-actions-${s.id}'),
-              icon: 'more-horizontal',
-              semanticLabel: t('common.actions'),
-              onPressed: ctl.toggle,
-            ),
+          rowActions: (context, s) => DashRowMenu(
+            key: ValueKey('till-actions-${s.id}'),
+            name: s.tellerName,
+            acts: acts(s),
           ),
           empty: DashEmptyState(
             key: const ValueKey('tills-empty'),

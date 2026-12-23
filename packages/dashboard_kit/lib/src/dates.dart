@@ -573,7 +573,8 @@ class _DashDateRangePickerState extends State<DashDateRangePicker> {
       return t.custom;
     }
     if (widget.from != null && widget.to != null) {
-      return '${f.date(widget.from)} → ${f.date(widget.to)}';
+      final arrow = Directionality.of(context) == TextDirection.rtl ? '←' : '→';
+      return '${f.date(widget.from)} $arrow ${f.date(widget.to)}';
     }
     return t.custom;
   }

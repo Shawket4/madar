@@ -9,8 +9,6 @@ import 'package:dashboard_core/dashboard_core.dart';
 
 import '../shared/inventory_data.dart';
 import 'payables_data.dart';
-import 'payables_logic.dart' show ymd;
-import 'reports/purchasing_reports_page.dart' show purchasesReportProvider;
 
 /// `/inventory/payables`: the suppliers (every tab's picker) and, for someone
 /// who reads bills, the Bills tab's first page (the page opens on Bills; the
@@ -34,23 +32,6 @@ void prefetchPayables(DashPrefetcher warm, Scope s) {
       q: null,
       limit: warm.read(pageSizeProvider),
       offset: 0,
-    )),
-  );
-}
-
-/// `/reports/purchasing`: the page opens on Purchases for this month to
-/// today, on the shop's calendar.
-void prefetchPurchasingReports(DashPrefetcher warm, Scope s) {
-  final orgId = s.orgId;
-  if (orgId == null) return;
-  final today = warm.read(dashKitFormatsProvider).today();
-  warm(
-    purchasesReportProvider((
-      orgId: orgId,
-      from: ymd(DateTime(today.year, today.month, 1)),
-      to: ymd(today),
-      branchId: s.branchId,
-      supplierId: null,
     )),
   );
 }

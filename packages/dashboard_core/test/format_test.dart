@@ -81,7 +81,7 @@ Object? _run(Map<String, Object?> v) {
     case 'initials':
       return initials(a[0]! as String);
     case 'fmtUnit':
-      return fmtUnit(a[0] as String?);
+      return f.fmtUnit(a[0] as String?);
     case 'rateOf':
       final d = a[0]! as Map;
       return rateOf(
@@ -113,6 +113,18 @@ Object? _run(Map<String, Object?> v) {
 }
 
 void main() {
+  test('a unit is said in the reader\'s language, a named pack as it is', () {
+    const ar = DashFormat(lang: 'ar');
+    expect(ar.fmtUnit('g'), 'جم');
+    expect(ar.fmtUnit('l'), 'لتر');
+    expect(ar.fmtUnit('sack'), 'sack');
+    expect(ar.fmtUnit(null), '');
+    expect(const DashFormat().fmtUnit('l'), 'L');
+    // The minus stays with its figure, and the unit reads after it.
+    expect(ar.withUnit('−50', 'pcs'), '\u2066−50\u2069 قطعة');
+    expect(const DashFormat().withUnit('−50', 'pcs'), '−50 pcs');
+  });
+
   group('money (POS shape)', () {
     test('English: label first, grouped, two decimals, true minus', () {
       final f = _f('en');

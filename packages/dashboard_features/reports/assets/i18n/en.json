@@ -1,1 +1,10 @@
-{}
+{
+  "analytics.serviceModeOrders": "{{orders}} orders",
+  "analytics.share": "Share",
+  "analytics.sortedAscending": "sorted ascending",
+  "analytics.sortedDescending": "sorted descending",
+  "basira.failed": "That question could not be answered",
+  "basira.title": "Basira",
+  "customers.loadFailed": "Couldn't load this customer",
+  "customers.recentOrders": "Recent orders"
+}

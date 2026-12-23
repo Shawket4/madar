@@ -4,7 +4,7 @@ import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_sell/src/customers/adjust_dialog.dart';
-import 'package:dashboard_sell/src/customers/customer_sheet.dart';
+import 'package:dashboard_sell/src/customers/customer_page.dart';
 import 'package:dashboard_sell/src/customers/google_object_dialog.dart';
 import 'package:dashboard_sell/src/customers/leave_dialog.dart';
 import 'package:flutter/services.dart';
@@ -21,7 +21,7 @@ Finder button(String label) =>
     find.byWidgetPredicate((w) => w is DashButton && w.label == label).last;
 
 Future<void> openAdjust(DashHarness h) async {
-  await openNada(h);
+  await openNada(h, tab: 'card');
   await h.tap(sheetText('Adjust balance'));
 }
 
@@ -182,7 +182,7 @@ void main() {
         h.server.callsTo('/loyalty/members/{id}').length,
         greaterThan(reads),
       );
-      expect(sheetText('8 orders'), findsOneWidget);
+      expect(inSheet(textHas('Balance 8 ')), findsOneWidget);
       expect(sheetText('“Stamps missed on 3 Oct”'), findsOneWidget);
       await h.flushTimers();
     });
@@ -246,7 +246,7 @@ void main() {
     testWidgets('SELL-CUS-047 the alert, then removed: toast, the sheet '
         'stays, no longer a member', (tester) async {
       final h = await pumpCustomers(tester);
-      await openNada(h);
+      await openNada(h, tab: 'card');
       await h.tap(sheetText('Remove from loyalty programme'));
       expect(find.byType(LeaveProgrammeDialog), findsOneWidget);
       expect(
@@ -267,7 +267,7 @@ void main() {
       );
       await h.expectToast('Removed from the loyalty programme', keep: true);
       expect(find.byType(LeaveProgrammeDialog), findsNothing);
-      expect(find.byType(CustomerSheet), findsOneWidget);
+      expect(find.byType(CustomerPage), findsOneWidget);
       expect(sheetText('Loyalty'), findsNothing);
       expect(sheetText('Member'), findsNothing);
       await h.flushTimers();
@@ -277,7 +277,7 @@ void main() {
       tester,
     ) async {
       final h = await pumpCustomers(tester);
-      await openNada(h);
+      await openNada(h, tab: 'card');
       await h.tap(sheetText('Remove from loyalty programme'));
       final gate = h.server.hold('DELETE', '/loyalty/members/{id}');
       await h.tap(button('Remove from programme'));
@@ -299,7 +299,7 @@ void main() {
       tester,
     ) async {
       final h = await pumpCustomers(tester);
-      await openNada(h);
+      await openNada(h, tab: 'card');
       await h.tap(sheetText('Remove from loyalty programme'));
       await h.tap(button('Cancel'));
       expect(find.byType(LeaveProgrammeDialog), findsNothing);
@@ -324,11 +324,11 @@ void main() {
       final s = customersServer();
       grantOnly(s.server, ['loyalty.members.list', 'loyalty.members.delete']);
       final h = await pumpCustomers(tester, server: s.server, db: s.db);
-      await openSheet(h, nadaId);
+      await openCustomer(h, nadaId, tab: 'card');
       await h.tap(sheetText('Remove from loyalty programme'));
       await h.tap(button('Remove from programme'));
       await h.expectToast('Removed from the loyalty programme', keep: true);
-      expect(find.byType(CustomerSheet), findsNothing);
+      expect(find.byType(CustomerPage), findsNothing);
       await h.flushTimers();
     });
   });
@@ -338,7 +338,7 @@ void main() {
       tester,
     ) async {
       final h = await pumpCustomers(tester, persona: Persona.platform);
-      await openNada(h);
+      await openNada(h, tab: 'card');
       await h.tap(sheetText('Google Wallet object'));
       expect(find.byType(GoogleObjectDialog), findsOneWidget);
       expect(
@@ -368,7 +368,7 @@ void main() {
         bad,
         times: null,
       );
-      await openNada(h);
+      await openNada(h, tab: 'card');
       await h.tap(sheetText('Google Wallet object'));
       expect(find.text(h.refusalWords(bad)), findsOneWidget);
     });

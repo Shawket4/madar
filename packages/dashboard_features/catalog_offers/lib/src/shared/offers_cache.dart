@@ -17,6 +17,8 @@ abstract final class OffersPaths {
   static const String menuItems = '/menu-items';
   static const String categories = '/categories';
   static const String branches = '/branches';
+  static const String comboSettings = '/settings/combos';
+  static const String staffPoolSettings = '/staff-pool/settings';
 }
 
 /// Every prefix `invalidateCombos()` refreshes (`features/combos/util.ts`).

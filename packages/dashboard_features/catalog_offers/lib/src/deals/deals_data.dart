@@ -21,14 +21,6 @@ final dealsProvider = FutureProvider.autoDispose<List<DealRule>>((ref) {
   return ref.watch(apiProvider).menu.listDeals();
 });
 
-/// [dealsProvider] as the page watches it and the open dialog listens to it.
-/// The dialog listens here, never to [dealsProvider] itself: a new listener
-/// there counts as a page mount (`ref.webCache()`) and would refetch a list
-/// older than 30 s, where the web's dialog adds no observer.
-final dealsViewProvider = Provider.autoDispose<AsyncValue<List<DealRule>>>(
-  (ref) => ref.watch(dealsProvider),
-);
-
 /// The list as the page shows it: by `sort`, then by name A→Z
 /// (`localeCompare`, as [compareNames] folds it).
 List<DealRule> sortedDeals(Iterable<DealRule> deals) => deals.sorted((a, b) {
@@ -37,7 +29,7 @@ List<DealRule> sortedDeals(Iterable<DealRule> deals) => deals.sorted((a, b) {
 });
 
 /// A failed deal write in words. A `DEAL_INVALID {field}` refusal names the
-/// field in the dialog's own words ("Check the deal's "Percent off"."); any
+/// field in the page's own words ("Check the deal's "Percent off"."); any
 /// other failure reads as the transport words it ([errorMessage]).
 String dealErrorText(Object? error, Translator t) {
   if (error is ApiException && error.code == 'DEAL_INVALID') {
@@ -55,8 +47,8 @@ String dealErrorText(Object? error, Translator t) {
   return errorMessage(error, t);
 }
 
-/// The route's prefetch (`/menu/deals`): the deals and the pick lists the
-/// page names them with (the full menu items and the categories).
+/// What the Deals tab and a deal's page read: the deals and the pick lists they
+/// name them with (the full menu items and the categories).
 void prefetchDeals(DashPrefetcher warm, Scope s) {
   warm(dealsProvider);
   warm(offersMenuItemsProvider);

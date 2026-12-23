@@ -35,7 +35,7 @@ import '../shared/staff_query.dart';
 import '../shared/team_format.dart';
 import '../shared/week.dart';
 import 'schedule_data.dart';
-import 'schedule_grid.dart';
+import 'week_grid.dart';
 import 'schedule_providers.dart';
 
 /// Opens the day editor on [person]'s [date] of the week [key] reads.
@@ -44,7 +44,7 @@ Future<void> showDayEditor(
   required RosterKey key,
   required RosterPerson person,
   required String date,
-}) => showDashDialog<void>(
+}) => DashDialog.show<void>(
   context,
   // Wider than the web's 512: the kit's time list is as wide as its field
   // and its length hints ("8 h 30 min · next day") need the room.
@@ -154,7 +154,7 @@ class _DayEditorState extends ConsumerState<DayEditor> {
         'dawamOps.dayOffHint',
         args: {'shifts': shifts.map((s) => s.shiftName).join(sep)},
       );
-      final ok = await showDashConfirm(
+      final ok = await dashConfirm(
         context,
         title: t(
           'dawamOps.dayOffTitle',
@@ -163,8 +163,8 @@ class _DayEditorState extends ConsumerState<DayEditor> {
             'date': f.fmtDate(widget.date),
           },
         ),
-        description: published ? '$hint ${t('dawamOps.toldPublished')}' : hint,
-        confirmLabel: t('dawam.dayOff'),
+        text: published ? '$hint ${t('dawamOps.toldPublished')}' : hint,
+        verb: t('dawam.dayOff'),
       );
       if (!ok || !mounted) return;
     }
@@ -574,7 +574,7 @@ class _DayEditorState extends ConsumerState<DayEditor> {
     );
 
     final hint = t('dawam.dayEditorHint');
-    return DashSurface(
+    return DashDialog(
       // The name isolated: a Latin name in Arabic would pull the date's
       // digits into its own run.
       title: t(
@@ -585,35 +585,31 @@ class _DayEditorState extends ConsumerState<DayEditor> {
         },
       ),
       description: published ? '$hint ${t('dawamOps.toldPublished')}' : hint,
-      body: body,
-      actions: [
-        if (ownSet)
-          DashButton(
-            label: t('dawam.backToPattern'),
-            icon: 'rotate-ccw',
-            variant: DashButtonVariant.outline,
-            onPressed: _busy
-                ? null
-                : () => _run(
-                    () => api.staff.resetDay(
-                      employeeId: _employee,
-                      onDate: date,
-                      branchId: _branch,
-                    ),
-                    t('dawam.backToPatternDone'),
-                  ),
-          )
-        else
-          Center(
-            widthFactor: 1,
-            child: Text(t('dawam.followsPattern'), style: muted),
-          ),
-        DashButton(
+      actions: DashDialogActions.close(
+        start: ownSet
+            ? DashButton(
+                label: t('dawam.backToPattern'),
+                icon: 'rotate-ccw',
+                variant: DashButtonVariant.outline,
+                onPressed: _busy
+                    ? null
+                    : () => _run(
+                        () => api.staff.resetDay(
+                          employeeId: _employee,
+                          onDate: date,
+                          branchId: _branch,
+                        ),
+                        t('dawam.backToPatternDone'),
+                      ),
+              )
+            : Text(t('dawam.followsPattern'), style: muted),
+        second: DashButton(
           label: t('dawam.dayOff'),
           variant: DashButtonVariant.outline,
           onPressed: _busy ? null : () => _dayOff(shifts, published),
         ),
-      ],
+      ),
+      children: [body],
     );
   }
 }

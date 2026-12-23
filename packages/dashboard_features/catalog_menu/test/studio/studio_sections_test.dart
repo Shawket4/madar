@@ -141,7 +141,7 @@ void main() {
       expect(studioLabel(h.t('uploader.choose')), findsOneWidget);
       expect(saveBar, findsOneWidget);
       expect(h.server.callsTo(itemT, method: 'PATCH'), isEmpty);
-      await h.tap(inSaveBar(h.t('menu.studio.discard')));
+      await h.tap(inSaveBar(h.t('kit.discard')));
       expect(
         inSection(
           h.t('menu.studio.basics.title'),
@@ -225,7 +225,7 @@ void main() {
       await h.enterText(
         find
             .descendant(
-              of: find.byType(DashSurface),
+              of: find.byType(DashDialog),
               matching: find.byType(EditableText),
             )
             .first,
@@ -251,7 +251,7 @@ void main() {
       await h.tap(
         inSection(
           h.t('menu.studio.basics.title'),
-          find.bySemanticsLabel(h.t('common.active')),
+          find.bySemanticsLabel(h.t('menu.onSale')),
         ).first,
       );
       await tapSave(h);
@@ -539,7 +539,7 @@ void main() {
         await h.tap(studioText(h.t('menu.studio.steps.addFromLibrary')));
         await h.tap(
           find.descendant(
-            of: find.byType(DashSurface),
+            of: find.byType(DashDialog),
             matching: find.text(h.t('menu.studio.steps.addCustom')),
           ),
         );
@@ -559,7 +559,7 @@ void main() {
           'your own" at the start, Close at the end', (tester) async {
         final h = await pumpStudio(tester, locale: locale);
         await h.tap(studioText(h.t('menu.studio.steps.addFromLibrary')));
-        final surface = find.byType(DashSurface);
+        final surface = find.byType(DashDialog);
         final write = tester.getRect(
           find.descendant(
             of: surface,
@@ -599,7 +599,7 @@ void main() {
       await h.tap(studioText(h.t('menu.studio.steps.addFromLibrary')));
       expect(
         find.descendant(
-          of: find.byType(DashSurface),
+          of: find.byType(DashDialog),
           matching: find.byType(DashSkeleton),
         ),
         findsNWidgets(6),
@@ -691,16 +691,13 @@ void main() {
         findsWidgets,
       );
       expect(
-        find.descendant(
-          of: milk,
-          matching: find.text(h.t('menu.studio.modifiers.single')),
-        ),
+        find.descendant(of: milk, matching: find.text('One at most')),
         findsOneWidget,
       );
       expect(
         find.descendant(
           of: groupCard('extras'),
-          matching: find.text(h.t('menu.studio.modifiers.multi')),
+          matching: find.text('Any number'),
         ),
         findsOneWidget,
       );
@@ -710,22 +707,19 @@ void main() {
       tester,
     ) async {
       final h = await pumpStudio(tester, key: 'v60');
-      expect(studioText(h.t('menu.studio.modifiers.empty')), findsOneWidget);
+      expect(studioText(h.t('menu.studio.choices.empty')), findsOneWidget);
     });
 
-    testWidgets('MENU-STUDIO-077 "Edit group" opens its editor', (
-      tester,
-    ) async {
+    testWidgets('MENU-STUDIO-077 "Edit choice" opens it here', (tester) async {
       final h = await pumpStudio(tester);
-      h.allowUnmatched = true;
       await h.tap(
         find.descendant(
           of: groupCard('milk'),
-          matching: find.text(h.t('menu.groups.editGroup')),
+          matching: find.text(h.t('choices.edit')),
         ),
       );
-      expect(h.location.path, '/menu/groups');
-      expect(h.location.queryParameters, {'edit': MenuSeedIds.group('milk')});
+      expect(find.byType(ChoiceEditorDialog), findsOneWidget);
+      expect(h.location.path, '/menu/items/$_latte');
       await previewSettles(h);
     });
 
@@ -733,12 +727,7 @@ void main() {
       tester,
     ) async {
       final h = await pumpStudio(tester);
-      await h.tap(
-        find.descendant(
-          of: groupCard('milk'),
-          matching: find.bySemanticsLabel(h.t('menu.studio.modifiers.detach')),
-        ),
-      );
+      await h.tap(find.descendant(of: groupCard('milk'), matching: takeOff(h)));
       expect(groupCard('milk'), findsNothing);
       expect(saveBar, findsOneWidget);
     });
@@ -755,6 +744,34 @@ void main() {
       expect(saveBar, findsOneWidget);
       await h.tap(chip);
       expect(saveBar, findsNothing);
+    });
+
+    testWidgets('in Arabic a choice and its options read in Arabic', (
+      tester,
+    ) async {
+      final h = await pumpStudio(tester, locale: 'ar');
+      final milk = MenuSeedIds.group('milk');
+      final list = await h.container
+          .read(apiProvider)
+          .menu
+          .listGroups(orgId: SeedIds.sabahOrg);
+      final group = list.firstWhere((g) => g.id == milk);
+      String ar(Object? tr) => (tr! as Map)['ar'] as String;
+      final card = find.byKey(ValueKey('studio-group-$milk'));
+      expect(card, findsOneWidget);
+      Finder inCard(String text) =>
+          find.descendant(of: card, matching: find.text(text));
+      expect(inCard(ar(group.nameTranslations)), findsWidgets);
+      expect(inCard(group.name), findsNothing);
+      final named = [
+        for (final o in group.options)
+          if (o.isActive && o.nameTranslations != null) o,
+      ];
+      expect(named, isNotEmpty);
+      for (final o in named) {
+        expect(inCard(ar(o.nameTranslations)), findsWidgets, reason: o.name);
+        expect(inCard(o.name), findsNothing);
+      }
     });
 
     testWidgets('MENU-STUDIO-079 a group with no options says so', (
@@ -783,10 +800,7 @@ void main() {
         'sort': 9,
       }, timestamps: false);
       final h = await pumpStudio(tester, seeded: s);
-      expect(
-        studioText(h.t('menu.studio.modifiers.noOptions')),
-        findsOneWidget,
-      );
+      expect(studioText(h.t('menu.studio.choices.noOptions')), findsOneWidget);
     });
 
     testWidgets('MENU-STUDIO-080 each option\'s recipe and cost, read-only', (
@@ -832,29 +846,25 @@ void main() {
       );
     });
 
-    testWidgets('MENU-STUDIO-081 Required, Min, Max (blank = ∞)', (
+    testWidgets('MENU-STUDIO-081 how many the customer picks on this item', (
       tester,
     ) async {
       final h = await pumpStudio(tester);
+      await pickRule(h, 'Extras', 'Between');
       final card = groupCard('extras');
-      final max = find.descendant(
-        of: card,
-        matching: find.bySemanticsLabel(h.t('menu.studio.modifiers.max')),
-      );
-      await h.enterText(max, '');
-      expect(
+      await h.enterText(
         find.descendant(
           of: card,
-          matching: find.text(h.t('menu.studio.modifiers.unlimited')),
+          matching: find.bySemanticsLabel(h.t('choices.options.least')),
         ),
-        findsOneWidget,
+        '2',
       );
       await h.enterText(
         find.descendant(
           of: card,
-          matching: find.bySemanticsLabel(h.t('menu.studio.modifiers.min')),
+          matching: find.bySemanticsLabel(h.t('choices.options.most')),
         ),
-        '2',
+        '3',
       );
       await tapSave(h);
       final groups = (lastBody(h, 'PUT', groupsT)['groups']! as List)
@@ -863,12 +873,12 @@ void main() {
         (g) => g['group_id'] == MenuSeedIds.group('extras'),
       );
       expect(e['min_override'], 2);
-      expect(e['max_override'], isNull);
+      expect(e['max_override'], 3);
       await h.flushTimers();
     });
 
-    testWidgets('M0 Min above Max: an inline error, Save disabled, nothing '
-        'written; fixed, it saves', (tester) async {
+    testWidgets('M0 Min above Max: an inline error, nothing written; '
+        'fixed, it saves', (tester) async {
       final h = await pumpStudio(tester);
       final card = groupCard('extras');
       Finder count(String key) =>
@@ -877,20 +887,20 @@ void main() {
         ValueKey('studio-min-over-max-${MenuSeedIds.group('extras')}'),
       );
       expect(error, findsNothing);
-      await h.enterText(count('menu.studio.modifiers.max'), '1');
-      await h.enterText(count('menu.studio.modifiers.min'), '3');
+      await pickRule(h, 'Extras', 'Between');
+      await h.enterText(count('choices.options.least'), '3');
+      await h.enterText(count('choices.options.most'), '1');
       expect(error, findsOneWidget);
       expect(
         find.descendant(
           of: card,
-          matching: find.text("Min can't be higher than Max."),
+          matching: find.text(h.t('choices.problem.pick_min_above_max')),
         ),
         findsOneWidget,
       );
       await tapSave(h);
       expect(h.server.callsTo(groupsT, method: 'PUT'), isEmpty);
-      // A blank Max is unlimited: never "below" the Min.
-      await h.enterText(count('menu.studio.modifiers.max'), '');
+      await h.enterText(count('choices.options.most'), '4');
       expect(error, findsNothing);
       await tapSave(h);
       expect(h.server.callsTo(groupsT, method: 'PUT'), hasLength(1));
@@ -905,7 +915,7 @@ void main() {
         {'name': 'Marshmallows', 'price': 1500, 'is_active': true},
       ]);
       final h = await pumpStudio(tester, key: 'v60', seeded: s);
-      await h.tap(studioText(h.t('menu.studio.modifiers.attach')));
+      await h.tap(studioText(h.t('menu.studio.choices.add')));
       expect(option('Milk'), findsWidgets);
       expect(option('Extras'), findsOneWidget);
       // Another item's own options are not offered.
@@ -920,78 +930,30 @@ void main() {
       await h.flushTimers();
     });
 
-    testWidgets('MENU-STUDIO-083 "New group" opens the choice editor; '
-        'closing it refreshes the studio', (tester) async {
+    testWidgets('MENU-STUDIO-083 "New choice" opens the choice editor; '
+        'closing it with nothing saved asks nothing', (tester) async {
       final h = await pumpStudio(tester);
-      await h.tap(studioText(h.t('menu.groups.new')));
+      await h.tap(studioText(h.t('choices.new')));
       expect(find.byType(ChoiceEditorDialog), findsOneWidget);
       final before = h.server.callsTo(studioT).length;
       await previewSettles(h);
-      await h.tap(find.byKey(const ValueKey('choice-cancel')));
-      expect(h.server.callsTo(studioT).length, before + 1);
+      await h.tap(find.text(h.t('choices.actions.cancel')).last);
+      expect(h.server.callsTo(studioT).length, before);
     });
 
-    testWidgets('MENU-STUDIO-084 refusal (manager): no Edit / New group', (
-      tester,
-    ) async {
+    testWidgets('MENU-STUDIO-084 somebody who may not edit: no Edit, no New '
+        'choice, nothing to take off', (tester) async {
       final h = await pumpStudio(tester, persona: Persona.manager);
-      expect(studioText(h.t('menu.groups.editGroup')), findsNothing);
-      expect(studioText(h.t('menu.groups.new')), findsNothing);
-      expect(studioLabel(h.t('menu.studio.modifiers.detach')), findsWidgets);
+      expect(studioText(h.t('choices.edit')), findsNothing);
+      expect(studioText(h.t('choices.new')), findsNothing);
+      expect(takeOff(h), findsNothing);
     });
   });
 
   group('MENU-STUDIO-085..089, 112 options', () {
-    testWidgets('MENU-STUDIO-085/088/112 no options: only the dashed add; a '
-        'new row', (tester) async {
-      final h = await pumpStudio(tester);
-      expect(optionRow(0), findsNothing);
-      await h.tap(studioText(h.t('menu.studio.options.add')));
-      final row = optionRow(0);
-      expect(
-        find.descendant(
-          of: row,
-          matching: find.text(h.t('menu.studio.options.namePh')),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: row,
-          matching: find.text('${h.t('common.price')} (EGP)'),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        editableIn(
-          tester,
-          find.descendant(
-            of: row,
-            matching: find.bySemanticsLabel('${h.t('common.price')} (EGP)'),
-          ),
-        ).controller.text,
-        '0',
-      );
-      expect(
-        find.descendant(
-          of: row,
-          matching: find.text(h.t('menu.studio.options.noDeduction')),
-        ),
-        findsOneWidget,
-      );
-      await h.tap(
-        find.descendant(
-          of: row,
-          matching: find.bySemanticsLabel(h.t('common.remove')),
-        ),
-      );
-      expect(optionRow(0), findsNothing);
-    });
-
     testWidgets('MENU-STUDIO-085 Arabic: the price label names the currency '
         'in Arabic', (tester) async {
-      final h = await pumpStudio(tester, locale: 'ar');
-      await h.tap(studioText(h.t('menu.studio.options.add')));
+      final h = await pumpStudio(tester, locale: 'ar', seeded: withOwnOption());
       final label = '${h.t('common.price')} (ج.م)';
       expect(
         find.descendant(of: optionRow(0), matching: find.text(label)),
@@ -1017,8 +979,12 @@ void main() {
     ]) {
       testWidgets('MENU-STUDIO-085 layout (${size.name}, $locale): Name '
           'stretches, the trash sits at the row\'s end', (tester) async {
-        final h = await pumpStudio(tester, size: size, locale: locale);
-        await h.tap(studioText(h.t('menu.studio.options.add')));
+        final h = await pumpStudio(
+          tester,
+          size: size,
+          locale: locale,
+          seeded: withOwnOption(),
+        );
         final row = tester.getRect(optionRow(0));
         Rect rect(Finder f) => tester.getRect(
           find.descendant(of: optionRow(0), matching: f).first,
@@ -1045,8 +1011,7 @@ void main() {
     testWidgets('MENU-STUDIO-086/087 deducts: pick, quantity, cost, clear', (
       tester,
     ) async {
-      final h = await pumpStudio(tester);
-      await h.tap(studioText(h.t('menu.studio.options.add')));
+      final h = await pumpStudio(tester, seeded: withOwnOption());
       final row = optionRow(0);
       await h.enterText(
         find.descendant(
@@ -1206,17 +1171,6 @@ void main() {
         find.descendant(of: row, matching: find.text(h.t('common.clear'))),
         findsNothing,
       );
-      expect(studioText(h.t('menu.studio.options.add')), findsNothing);
-      expect(studioText(h.t('menu.studio.options.empty')), findsNothing);
-    });
-
-    testWidgets('MENU-STUDIO-112 gated and empty: "No options yet", no add', (
-      tester,
-    ) async {
-      final h = await pumpStudio(tester, persona: Persona.manager);
-      expect(optionRow(0), findsNothing);
-      expect(studioText(h.t('menu.studio.options.empty')), findsOneWidget);
-      expect(studioText(h.t('menu.studio.options.add')), findsNothing);
     });
   });
 
@@ -1224,13 +1178,13 @@ void main() {
     final h = await pumpStudio(tester);
     await h.tap(studioText(h.t('menu.studio.steps.addFromLibrary')));
     final tiles = find.descendant(
-      of: find.byType(DashSurface),
+      of: find.byType(DashDialog),
       matching: find.byType(StepPreview),
     );
     expect(tiles, findsWidgets);
     for (final l in tester.widgetList<Lottie>(
       find.descendant(
-        of: find.byType(DashSurface),
+        of: find.byType(DashDialog),
         matching: find.byType(Lottie),
       ),
     )) {

@@ -1,42 +1,24 @@
 // Shared set-up for the Pay-outs tests: the real app shell with this unit's
 // page only, on the seeded mock server, and helpers that put pay-outs on the
 // seed's tills.
+import 'package:dashboard_reports/dashboard_reports.dart';
+import 'package:dashboard_reports/src/frame/report_page.dart';
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
-import 'package:dashboard_reports/src/mock/payouts_mock.dart';
 import 'package:dashboard_reports/src/mock/tills_report_mock.dart'
     show tillMovementsTable;
-import 'package:dashboard_reports/src/payouts/payouts_page.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-const payoutsPath = '/reports/payouts';
+const payoutsPath = '/reports/tills?tab=payouts';
 const payoutsTpl = '/reports/branches/{branch_id}/payouts';
 const payoutRowsTpl = '/reports/branches/{branch_id}/payouts/rows';
 
 /// This unit's page exactly as the area's `routes.dart` mounts it, with this
 /// unit's mock handlers and words only.
-const DashArea payoutsArea = DashArea(
-  key: 'reports',
-  routes: [
-    DashRoute(
-      path: payoutsPath,
-      builder: payoutsPageBuilder,
-      titleKey: 'nav.reportsPayouts',
-      titleFallback: 'Pay-outs',
-      module: OrgModule.pos,
-    ),
-  ],
-  registerMocks: registerPayoutsMocks,
-  i18nSupplements: [
-    'packages/dashboard_reports/assets/i18n/en.json',
-    'packages/dashboard_reports/assets/i18n/ar.json',
-    'packages/dashboard_reports/assets/i18n/payouts.en.json',
-    'packages/dashboard_reports/assets/i18n/payouts.ar.json',
-  ],
-);
+const DashArea payoutsArea = reportsArea;
 
 /// A seeded server with the core's handlers and this unit's.
 ({MockServer server, MockDb db}) payoutsServer({
@@ -45,7 +27,7 @@ const DashArea payoutsArea = DashArea(
   final db = MockDb.seeded();
   final server = MockServer(persona: persona, clock: db.clock);
   registerCoreMocks(server, db);
-  registerPayoutsMocks(server, db);
+  registerReportsMocks(server, db);
   return (server: server, db: db);
 }
 
@@ -259,7 +241,7 @@ void seedPayouts(MockDb db) {
   addMove(db, old, id: 'po-prev-none', amount: -6000, note: 'Last month');
 }
 
-Finder get payoutsPage => find.byType(PayoutsPage);
+Finder get payoutsPage => find.byType(ReportPage);
 
 /// [f] inside the page.
 Finder inPage(Finder f) => find.descendant(of: payoutsPage, matching: f);

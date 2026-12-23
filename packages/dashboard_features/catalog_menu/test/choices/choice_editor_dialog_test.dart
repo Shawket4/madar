@@ -19,10 +19,10 @@ void main() {
 
     // 1. What kind: the name; Next waits for the name.
     await previewSettles(h);
-    expect(canPress(tester, 'choice-next'), isFalse);
+    expect(canPress(h, 'choice-next'), isFalse);
     await typeIn(h, 'choice-name', 'Syrups');
     await previewSettles(h);
-    expect(canPress(tester, 'choice-next'), isTrue);
+    expect(canPress(h, 'choice-next'), isTrue);
     await press(h, 'choice-next');
 
     // 2. The choices.
@@ -89,13 +89,13 @@ void main() {
     expect(find.text(h.t('choices.edit')), findsWidgets);
     // Nothing changed: no dots, Save waits for a change.
     expect(find.byWidgetPredicate(_isDot), findsNothing);
-    expect(canPress(tester, 'choice-save'), isFalse);
+    expect(canPress(h, 'choice-save'), isFalse);
     await press(h, 'choice-review-edit-kind');
     expect(byKey('choice-name'), findsOneWidget);
     await typeIn(h, 'choice-name', 'Milks');
     await previewSettles(h);
     expect(byKey('choice-dot-kind-changed'), findsOneWidget);
-    expect(canPress(tester, 'choice-save'), isTrue);
+    expect(canPress(h, 'choice-save'), isTrue);
   });
 
   testWidgets('Next is blocked by a blocking problem of the current step', (
@@ -104,7 +104,7 @@ void main() {
     final h = await pumpChoices(tester);
     await previewSettles(h);
     expect(byKey('choice-problem-name_required'), findsOneWidget);
-    expect(canPress(tester, 'choice-next'), isFalse);
+    expect(canPress(h, 'choice-next'), isFalse);
     await typeIn(h, 'choice-name', 'Toppings');
     await previewSettles(h);
     expect(byKey('choice-problem-name_required'), findsNothing);
@@ -112,7 +112,7 @@ void main() {
     // The options step has its own blocking problem (a nameless row).
     await previewSettles(h);
     expect(byKey('choice-problem-option_name_required'), findsOneWidget);
-    expect(canPress(tester, 'choice-next'), isFalse);
+    expect(canPress(h, 'choice-next'), isFalse);
   });
 
   testWidgets('a refused save (422) puts the dot on the right step', (

@@ -7,60 +7,30 @@ library;
 import 'package:dashboard_api/dashboard_api.dart' show AuditBreakdownEntry;
 import 'package:dashboard_core/dashboard_core.dart';
 
+import '../tabs.dart';
+
 /// The ten tabs, in the web's order (`leg:31-38`).
 enum LegalTab {
-  tax('tax', 'reports.legal.tabs.tax', OrgModule.pos),
-  refunds('refunds', 'reports.legal.tabs.refunds', OrgModule.pos),
-  voids('voids', 'reports.legal.tabs.voids', OrgModule.pos),
-  discounts('discounts', 'reports.legal.tabs.discounts', OrgModule.pos),
-  waivers('waivers', 'reports.legal.tabs.waivers', OrgModule.pos),
-  priceOverrides(
-    'priceOverrides',
-    'reports.legal.tabs.priceOverrides',
-    OrgModule.pos,
-  ),
-  manualDeductions(
-    'manualDeductions',
-    'reports.legal.tabs.manualDeductions',
-    OrgModule.dawam,
-    Cap.hrPayrollRead,
-  ),
-  deductionOverrides(
-    'deductionOverrides',
-    'reports.legal.tabs.deductionOverrides',
-    OrgModule.dawam,
-    Cap.hrPayrollRead,
-  ),
-  loyaltyAdjustments(
-    'loyaltyAdjustments',
-    'reports.legal.tabs.loyaltyAdjustments',
-    OrgModule.pos,
-  ),
-  attendanceCorrections(
-    'attendanceCorrections',
-    'reports.legal.tabs.attendanceCorrections',
-    OrgModule.dawam,
-    Cap.hrAttendanceRead,
-  );
+  tax('tax'),
+  refunds('refunds'),
+  voids('voids'),
+  discounts('discounts'),
+  waivers('waivers'),
+  priceOverrides('price_overrides'),
+  manualDeductions('manual_deductions'),
+  deductionOverrides('deduction_overrides'),
+  loyaltyAdjustments('loyalty_adjustments'),
+  attendanceCorrections('attendance_corrections');
 
-  const LegalTab(this.id, this.labelKey, this.module, [this.extraCap]);
+  const LegalTab(this.id);
 
-  /// The [DashRouteTab.id].
+  /// The [ReportTab.id] (its right and module are in `tabs.dart`).
   final String id;
-  final String labelKey;
 
-  /// The module the tab reports on (`TAB_MODULE`, `leg:50-61`).
-  final String module;
+  static LegalTab byId(String id) => values.firstWhere((t) => t.id == id);
 
-  /// What the tab needs beyond `reports.legal` (`EXTRA_CAP`, `leg:42-46`).
-  final String? extraCap;
-
-  static LegalTab? byId(String id) {
-    for (final t in values) {
-      if (t.id == id) return t;
-    }
-    return null;
-  }
+  /// The tab's words.
+  String get labelKey => Report.legal.tab(id)!.labelKey;
 
   /// The audit endpoint's path segment (`/reports/orgs/{orgId}/<segment>`).
   String get segment => switch (this) {
@@ -95,17 +65,6 @@ enum LegalTab {
   };
 }
 
-/// The tabs this person sees, in order (`legalTabs`, `leg:64-66`): the
-/// tab's module is on and, where it needs one, the extra capability is
-/// held. Until the org's modules are known there are none (REP-LEG-037).
-List<LegalTab> visibleLegalTabs(Authz authz, OrgModulesState modules) => [
-  if (modules.known)
-    for (final t in LegalTab.values)
-      if (modules.has(t.module) &&
-          (t.extraCap == null || authz.can(t.extraCap!)))
-        t,
-];
-
 /// What an audit's amount measures: money (default), loyalty points, or
 /// nothing (attendance corrections).
 enum AuditAmount { money, points, none }
@@ -123,7 +82,15 @@ const Map<String, String> _reasonCodeKeys = {
 /// Labels the server writes with no code (`aud:48-49`: Deduction overrides'
 /// by-type rows), plus `unspecified`, the Loyalty adjustments audit's word
 /// for an adjustment made away from any branch (divergence REP-LEG-022b).
-const Set<String> _uncodedServerWords = {'waived', 'overridden', 'unspecified'};
+const Set<String> _uncodedServerWords = {
+  'waived',
+  'overridden',
+  'unspecified',
+  'customer_request',
+  'wrong_order',
+  'quality_issue',
+  'other',
+};
 
 /// The discount type a manual (unnamed) discount carries as its by-discount
 /// code (`discounts-audit`: `COALESCE(d.name, o.discount_type)`), worded

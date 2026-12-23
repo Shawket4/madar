@@ -299,7 +299,3 @@ String? wasteReceivedLate({
 /// shown as such.
 bool isBelowZero(num? onHand) =>
     onHand != null && onHand.isFinite && onHand < 0;
-
-/// More than the source holds (waste and transfer dialogs).
-bool exceedsOnHand(num? quantity, num? onHand) =>
-    quantity != null && onHand != null && quantity > onHand;

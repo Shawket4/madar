@@ -24,13 +24,14 @@ import 'bookings_util.dart';
 import '../shared/error_text.dart';
 
 /// Opens the dialog: [booking] present = edit it; absent = a new one on
-/// [date] (the page's day).
-Future<void> showBookingDialog(
+/// [date] (the page's day). Resolves with the day it was booked for or moved
+/// to, or null when nothing was saved.
+Future<String?> showBookingDialog(
   BuildContext context, {
   required String branchId,
   required String date,
   BookingView? booking,
-}) => showDashDialog<void>(
+}) => DashDialog.show<String>(
   context,
   width: DashMetrics.dialogWide,
   builder: (context) =>
@@ -277,7 +278,7 @@ class _BookingDialogState extends ConsumerState<BookingDialog> {
         context,
         _editing ? t('bookings.updated') : t('bookings.created'),
       );
-      Navigator.of(context).pop();
+      Navigator.of(context).pop(_day);
     } on Object catch (e) {
       // The server's words on the dialog's own line, not a toast.
       if (mounted) setState(() => _error = sellErrorText(e, t));
@@ -545,124 +546,117 @@ class _BookingDialogState extends ConsumerState<BookingDialog> {
       ),
     );
 
-    return DashSurface(
+    return DashDialog(
       title: _editing ? t('bookings.editTitle') : t('bookings.newTitle'),
       description: _editing ? t('bookings.editHint') : t('bookings.newHint'),
-      actions: [
-        DashButton(
-          key: const ValueKey('booking-cancel'),
-          label: t('common.cancel'),
-          variant: DashButtonVariant.outline,
-          onPressed: () => Navigator.of(context).maybePop(),
-        ),
-        DashButton(
-          key: const ValueKey('booking-submit'),
-          label: _editing ? t('common.save') : t('bookings.confirmBooking'),
-          loading: _busy,
-          onPressed: _submit,
+      actions: DashDialogActions(
+        label: _editing ? t('common.save') : t('bookings.confirmBooking'),
+        busy: _busy,
+        onSave: _submit,
+      ),
+      children: [
+        Form(
+          key: _form,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: Space.lg,
+            children: [
+              pair(
+                DashDateFormField(
+                  key: const ValueKey('booking-date'),
+                  label: t('bookings.date'),
+                  value: dashParseYmd(_day),
+                  today: dashParseYmd(today),
+                  disablePast: !_editing,
+                  onChanged: (d) => setState(() {
+                    _day = dashYmd(d);
+                    _startsAt = null;
+                  }),
+                ),
+                DashTextField(
+                  key: const ValueKey('booking-party'),
+                  label: t('bookings.party'),
+                  value: _party,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: digits,
+                  onChanged: (v) => setState(() => _party = v),
+                ),
+              ),
+              timeSection,
+              pair(
+                DashTextField(
+                  key: const ValueKey('booking-name'),
+                  label: t('bookings.guestName'),
+                  value: _name,
+                  validator: (v) => _nameError(v, t),
+                  onChanged: (v) => setState(() => _name = v),
+                ),
+                DashTextField(
+                  key: const ValueKey('booking-phone'),
+                  label: t('bookings.phone'),
+                  value: _phone,
+                  placeholder: '01x xxxx xxxx',
+                  keyboardType: TextInputType.phone,
+                  textDirection: TextDirection.ltr,
+                  validator: (v) => _phoneError(v, t),
+                  onChanged: (v) => setState(() => _phone = v),
+                ),
+              ),
+              pair(
+                DashFormField<String>(
+                  label: t('bookings.section'),
+                  builder: (context, _) => DashSelect<String>(
+                    key: const ValueKey('booking-section'),
+                    value: _sectionId ?? '',
+                    searchable: true,
+                    semanticLabel: t('bookings.section'),
+                    placeholder: t('bookings.anySection'),
+                    options: [
+                      DashOption(value: '', label: t('bookings.anySection')),
+                      for (final s in sections)
+                        DashOption(value: s.id, label: s.name),
+                    ],
+                    onChanged: (v) =>
+                        setState(() => _sectionId = v.isEmpty ? null : v),
+                    onOptionIntent: (v) {
+                      final k = _availKey(v.isEmpty ? null : v);
+                      if (k != null) ref.warm(bookingAvailabilityProvider(k));
+                    },
+                  ),
+                ),
+                DashTextField(
+                  key: const ValueKey('booking-duration'),
+                  label: t('bookings.duration'),
+                  value: _duration,
+                  placeholder: '${settings?.defaultDurationMinutes ?? 90}',
+                  keyboardType: TextInputType.number,
+                  inputFormatters: digits,
+                  onChanged: (v) => setState(() => _duration = v),
+                ),
+              ),
+              DashTextAreaField(
+                key: const ValueKey('booking-notes'),
+                label: t('bookings.notes'),
+                value: _notes,
+                placeholder: t('bookings.notesPlaceholder'),
+                minLines: 2,
+                maxLines: 4,
+                onChanged: (v) => setState(() => _notes = v),
+              ),
+              tablesBox,
+              if (_error != null)
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    _error!,
+                    key: const ValueKey('booking-error'),
+                    style: DashType.body.copyWith(color: c.errorText),
+                  ),
+                ),
+            ],
+          ),
         ),
       ],
-      body: Form(
-        key: _form,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: Space.lg,
-          children: [
-            pair(
-              DashDateFormField(
-                key: const ValueKey('booking-date'),
-                label: t('bookings.date'),
-                value: dashParseYmd(_day),
-                today: dashParseYmd(today),
-                disablePast: !_editing,
-                onChanged: (d) => setState(() {
-                  _day = dashYmd(d);
-                  _startsAt = null;
-                }),
-              ),
-              DashTextField(
-                key: const ValueKey('booking-party'),
-                label: t('bookings.party'),
-                value: _party,
-                keyboardType: TextInputType.number,
-                inputFormatters: digits,
-                onChanged: (v) => setState(() => _party = v),
-              ),
-            ),
-            timeSection,
-            pair(
-              DashTextField(
-                key: const ValueKey('booking-name'),
-                label: t('bookings.guestName'),
-                value: _name,
-                validator: (v) => _nameError(v, t),
-                onChanged: (v) => setState(() => _name = v),
-              ),
-              DashTextField(
-                key: const ValueKey('booking-phone'),
-                label: t('bookings.phone'),
-                value: _phone,
-                placeholder: '01x xxxx xxxx',
-                keyboardType: TextInputType.phone,
-                textDirection: TextDirection.ltr,
-                validator: (v) => _phoneError(v, t),
-                onChanged: (v) => setState(() => _phone = v),
-              ),
-            ),
-            pair(
-              DashFormField<String>(
-                label: t('bookings.section'),
-                builder: (context, _) => DashSelect<String>(
-                  key: const ValueKey('booking-section'),
-                  value: _sectionId ?? '',
-                  searchable: true,
-                  semanticLabel: t('bookings.section'),
-                  placeholder: t('bookings.anySection'),
-                  options: [
-                    DashOption(value: '', label: t('bookings.anySection')),
-                    for (final s in sections)
-                      DashOption(value: s.id, label: s.name),
-                  ],
-                  onChanged: (v) =>
-                      setState(() => _sectionId = v.isEmpty ? null : v),
-                  onOptionIntent: (v) {
-                    final k = _availKey(v.isEmpty ? null : v);
-                    if (k != null) ref.warm(bookingAvailabilityProvider(k));
-                  },
-                ),
-              ),
-              DashTextField(
-                key: const ValueKey('booking-duration'),
-                label: t('bookings.duration'),
-                value: _duration,
-                placeholder: '${settings?.defaultDurationMinutes ?? 90}',
-                keyboardType: TextInputType.number,
-                inputFormatters: digits,
-                onChanged: (v) => setState(() => _duration = v),
-              ),
-            ),
-            DashTextAreaField(
-              key: const ValueKey('booking-notes'),
-              label: t('bookings.notes'),
-              value: _notes,
-              placeholder: t('bookings.notesPlaceholder'),
-              minLines: 2,
-              maxLines: 4,
-              onChanged: (v) => setState(() => _notes = v),
-            ),
-            tablesBox,
-            if (_error != null)
-              Semantics(
-                liveRegion: true,
-                child: Text(
-                  _error!,
-                  key: const ValueKey('booking-error'),
-                  style: DashType.body.copyWith(color: c.errorText),
-                ),
-              ),
-          ],
-        ),
-      ),
     );
   }
 }

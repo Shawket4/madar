@@ -1,11 +1,6 @@
-/// Today (`/inventory/today`, the INV-TOD rows; web
-/// `src/features/inventory/today-page.tsx`): the morning briefing — the
-/// first-run nudge, four KPIs, what is running low (with a purchase order a
-/// tap away), what arrives today and what was thrown away today.
-///
-/// No in-page capability checks (INV-TOD-033): Create PO, Receive and Log
-/// waste are offered to whoever reaches the page; a refusal comes back as
-/// the server's words in the dialog's toast.
+/// Stock today (`/inventory/today`; web `today-page.tsx`): the figures, then
+/// what runs low, what arrives and what was wasted. It orders nothing:
+/// Purchasing ▸ Reorder does.
 library;
 
 import 'package:dashboard_core/dashboard_core.dart';
@@ -30,32 +25,40 @@ class TodayPage extends ConsumerWidget {
     final branchId = ref.watch(scopeProvider.select((s) => s.branchId));
     final data = TodayData.watch(ref, orgId: orgId, branchId: branchId);
     final wide = MediaQuery.sizeOf(context).width >= DashBreakpoints.lg;
-    final arriving = TodayArrivingSection(data: data);
-    final waste = TodayWasteSection(data: data);
-    return DashPageScaffold(
-      title: t('inventory.today.title'),
-      subtitle: t('inventory.today.subtitle'),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: Space.xl,
-        children: [
-          if (data.firstRun) const TodayFirstRunCard(),
-          TodayKpiStrip(data: data),
-          TodayLowStockSection(data: data),
-          if (wide)
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: Space.xl,
-              children: [
-                Expanded(child: arriving),
-                Expanded(child: waste),
-              ],
-            )
-          else ...[
-            arriving,
-            waste,
+    final sections = [
+      if (data.orders != null) TodayArrivingSection(data: data),
+      if (data.seesWaste) TodayWasteSection(data: data),
+    ];
+    return DashPageScope(
+      branch: true,
+      dates: false,
+      child: DashListPage(
+        title: t('inventory.today.title'),
+        description: t('inventory.today.subtitle'),
+        exportButton: DashExportButton(
+          key: const ValueKey('today-export'),
+          fileLabel: t('inventory.today.lowStock'),
+          rowCount: data.lowRows.length,
+          enabled: data.lowRows.isNotEmpty,
+          onExport: (_) => exportLowStock(context, ref, data.lowRows),
+        ),
+        figures: TodayKpiStrip(data: data),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: Space.xl,
+          children: [
+            if (data.firstRun) const TodayFirstRunCard(),
+            TodayLowStockSection(data: data),
+            if (wide && sections.length == 2)
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: Space.xl,
+                children: [for (final s in sections) Expanded(child: s)],
+              )
+            else
+              ...sections,
           ],
-        ],
+        ),
       ),
     );
   }

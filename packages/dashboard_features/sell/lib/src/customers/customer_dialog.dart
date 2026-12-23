@@ -24,7 +24,7 @@ Future<CustomerDetail?> showCustomerDialog(
   BuildContext context, {
   Customer? customer,
   ValueChanged<CustomerDetail>? onSaved,
-}) => showDashDialog<CustomerDetail>(
+}) => DashDialog.show<CustomerDetail>(
   context,
   builder: (_) =>
       CustomerDialog(customer: customer, onSaved: onSaved, host: context),
@@ -175,81 +175,76 @@ class _CustomerDialogState extends ConsumerState<CustomerDialog> {
         _notes = fresh.customer.notes ?? '';
       }
     }
-    return DashSurface(
+    return DashDialog(
       title: _editing ? t('customers.editTitle') : t('customers.addTitle'),
       description: t('customers.formHint'),
-      actions: [
-        DashButton(
-          label: t('common.cancel'),
-          variant: DashButtonVariant.outline,
-          onPressed: () => Navigator.of(context).maybePop(),
-        ),
-        DashButton(
-          label: _editing ? t('common.save') : t('customers.add'),
-          loading: _pending,
-          onPressed: _submit,
+      actions: DashDialogActions(
+        label: _editing ? t('common.save') : t('customers.add'),
+        busy: _pending,
+        onSave: _submit,
+      ),
+      children: [
+        Form(
+          key: _form,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: Space.lg,
+            children: [
+              DashTextField(
+                key: const ValueKey('customer-name'),
+                label: t('customers.name'),
+                value: _name,
+                maxLength: customerNameMax,
+                onChanged: (v) => setState(() {
+                  _name = v;
+                  _dirty = true;
+                }),
+                validator: (v) => _nameError(v, t),
+              ),
+              DashFormField<String>(
+                key: const ValueKey('customer-phone'),
+                label: t('customers.phone'),
+                optionalText: optional,
+                value: _phone,
+                errorText: _phoneServerError,
+                validator: (v) => _phoneError(v, t),
+                builder: (context, invalid) => DashTextInput(
+                  value: _phone,
+                  focusNode: _phoneFocus,
+                  semanticLabel: t('customers.phone'),
+                  keyboardType: TextInputType.phone,
+                  textDirection: TextDirection.ltr,
+                  mono: true,
+                  invalid: invalid,
+                  onChanged: (v) => setState(() {
+                    _phone = v;
+                    _phoneServerError = null;
+                    _dirty = true;
+                  }),
+                ),
+              ),
+              DashFormField<String>(
+                key: const ValueKey('customer-notes'),
+                label: t('customers.notes'),
+                optionalText: optional,
+                value: _notes,
+                validator: (v) => _notesError(v, t),
+                builder: (context, invalid) => DashTextInput(
+                  value: _notes,
+                  semanticLabel: t('customers.notes'),
+                  minLines: 3,
+                  maxLines: 6,
+                  invalid: invalid,
+                  onChanged: (v) => setState(() {
+                    _notes = v;
+                    _dirty = true;
+                  }),
+                ),
+              ),
+            ],
+          ),
         ),
       ],
-      body: Form(
-        key: _form,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: Space.lg,
-          children: [
-            DashTextField(
-              key: const ValueKey('customer-name'),
-              label: t('customers.name'),
-              value: _name,
-              maxLength: customerNameMax,
-              onChanged: (v) => setState(() {
-                _name = v;
-                _dirty = true;
-              }),
-              validator: (v) => _nameError(v, t),
-            ),
-            DashFormField<String>(
-              key: const ValueKey('customer-phone'),
-              label: t('customers.phone'),
-              optionalText: optional,
-              value: _phone,
-              errorText: _phoneServerError,
-              validator: (v) => _phoneError(v, t),
-              builder: (context, invalid) => DashTextInput(
-                value: _phone,
-                focusNode: _phoneFocus,
-                semanticLabel: t('customers.phone'),
-                keyboardType: TextInputType.phone,
-                textDirection: TextDirection.ltr,
-                mono: true,
-                invalid: invalid,
-                onChanged: (v) => setState(() {
-                  _phone = v;
-                  _phoneServerError = null;
-                  _dirty = true;
-                }),
-              ),
-            ),
-            DashFormField<String>(
-              key: const ValueKey('customer-notes'),
-              label: t('customers.notes'),
-              optionalText: optional,
-              value: _notes,
-              validator: (v) => _notesError(v, t),
-              builder: (context, invalid) => DashTextInput(
-                value: _notes,
-                semanticLabel: t('customers.notes'),
-                minLines: 3,
-                maxLines: 6,
-                invalid: invalid,
-                onChanged: (v) => setState(() {
-                  _notes = v;
-                  _dirty = true;
-                }),
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

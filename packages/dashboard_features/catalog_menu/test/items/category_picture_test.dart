@@ -12,6 +12,7 @@ import 'package:dashboard_catalog_menu/src/shared/asset_jobs.dart';
 import 'package:dashboard_catalog_menu/src/mock/category_picture_mock.dart';
 import 'package:dashboard_catalog_menu/src/shared/category_image_field.dart';
 import 'package:dashboard_catalog_menu/src/shared/category_picture.dart';
+import 'package:dashboard_catalog_menu/src/shared/sortable.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
@@ -41,7 +42,7 @@ Future<DashHarness> _open(
     locale: locale,
     persona: persona,
   );
-  await openTab(h, 'categories');
+  await openCategories(h);
   return h;
 }
 
@@ -50,6 +51,12 @@ Future<void> _edit(DashHarness h, String title) async {
   await openCardMenu(h, title);
   await pickMenu(h, h.t('common.edit'));
 }
+
+/// [f] in the row of the category called [name].
+Finder inRow(String name, Finder f) => find.descendant(
+  of: find.byWidgetPredicate((w) => w is MenuSortableRow && w.name == name),
+  matching: f,
+);
 
 Finder get _field => find.byType(CategoryImageField);
 Finder _inField(Finder f) => find.descendant(of: _field, matching: f);
@@ -232,34 +239,28 @@ void main() {
         });
       await _open(tester, seeded: s);
       // The library's art for a match.
-      expect(inCard('Bakery', find.byType(MadarCategoryArt)), findsOneWidget);
+      expect(inRow('Bakery', find.byType(MadarCategoryArt)), findsOneWidget);
       // The shop's own picture.
       expect(
         _photoUrl(
           tester,
-          inCard('Fresh Juice', find.byKey(CategoryPicture.photoKey)),
+          inRow('Fresh Juice', find.byKey(CategoryPicture.photoKey)),
         ),
         'https://cdn.madar.test/own.webp',
       );
       // No picture: the tag, as before.
-      expect(inCard('Breakfast', find.byType(MadarCategoryArt)), findsNothing);
+      expect(inRow('Breakfast', find.byType(MadarCategoryArt)), findsNothing);
       expect(
-        inCard('Breakfast', find.byKey(CategoryPicture.photoKey)),
+        inRow('Breakfast', find.byKey(CategoryPicture.photoKey)),
         findsNothing,
       );
       expect(
-        inCard(
+        inRow(
           'Breakfast',
           find.byWidgetPredicate((w) => w is DashIcon && w.name == 'tag'),
         ),
         findsOneWidget,
       );
-    });
-
-    testWidgets('MENU-ITEMS-117 the reorder list shows it too', (tester) async {
-      final h = await _open(tester);
-      await h.tapText('Reorder');
-      expect(find.byType(MadarCategoryArt), findsNWidgets(7));
     });
   });
 
@@ -271,7 +272,8 @@ void main() {
         final h = await _open(tester);
         await _edit(h, 'Bakery');
         expect(_libraryGrid, findsNothing);
-        expect(callsOf(h, 'GET', _library), isEmpty);
+        // Read once: the combined categories under the list draw from it too.
+        expect(callsOf(h, 'GET', _library), hasLength(1));
         await h.tap(_inField(find.text('Choose from the library')));
         expect(callsOf(h, 'GET', _library), hasLength(1));
         expect(_libraryGrid, findsOneWidget);
@@ -352,7 +354,7 @@ void main() {
       final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
       await mouse.addPointer(location: Offset.zero);
       addTearDown(mouse.removePointer);
-      expect(callsOf(h, 'GET', _library), isEmpty);
+      expect(callsOf(h, 'GET', _library), hasLength(1));
       final choose = _inField(find.text('Choose from the library'));
       await mouse.moveTo(tester.getCenter(choose.hitTestable()));
       await h.settle();
@@ -590,10 +592,10 @@ void main() {
       'reads it again',
       (tester) async {
         final s = itemsServer();
-        final h = await _open(tester, seeded: s);
-        await _edit(h, 'Bakery');
         final refusal = MockResponse.error(500, 'boom');
         s.server.fail('GET', _library, refusal, times: null);
+        final h = await _open(tester, seeded: s);
+        await _edit(h, 'Bakery');
         await h.tap(_inField(find.text('Choose from the library')));
         expect(_libraryGrid, findsNothing);
         expect(_inField(find.text(h.refusalWords(refusal))), findsOneWidget);
@@ -618,9 +620,9 @@ void main() {
           times: null,
         );
         final h = await _open(tester, seeded: s);
-        expect(inCard('Bakery', find.byType(MadarCategoryArt)), findsNothing);
+        expect(inRow('Bakery', find.byType(MadarCategoryArt)), findsNothing);
         expect(
-          inCard(
+          inRow(
             'Bakery',
             find.byWidgetPredicate((w) => w is DashIcon && w.name == 'tag'),
           ),
@@ -629,10 +631,10 @@ void main() {
         expect(_artReads(h, 'bakery'), 1);
         // Away and back: the drawing is asked for again, and shows.
         s.server.clearFailures();
-        await openTab(h, 'items');
-        await openTab(h, 'categories');
+        await h.go(itemsPath);
+        await openCategories(h);
         expect(_artReads(h, 'bakery'), 2);
-        expect(inCard('Bakery', find.byType(MadarCategoryArt)), findsOneWidget);
+        expect(inRow('Bakery', find.byType(MadarCategoryArt)), findsOneWidget);
       },
     );
 
@@ -657,11 +659,11 @@ void main() {
       expect(find.byType(MadarCategoryArt), findsNothing);
       expect(callsOf(h, 'GET', _art), isEmpty);
       expect(
-        _photoUrl(tester, inCard('Fresh Juice', find.byType(Image))),
+        _photoUrl(tester, inRow('Fresh Juice', find.byType(Image))),
         'https://cdn.madar.test/own.webp',
       );
       expect(
-        inCard(
+        inRow(
           'Bakery',
           find.byWidgetPredicate((w) => w is DashIcon && w.name == 'tag'),
         ),

@@ -39,6 +39,7 @@ Map<String, String> picked(String orgId) => {
 
 Future<DashHarness> pumpLinks(
   WidgetTester tester, {
+  String tab = 'links',
   Persona? persona = Persona.owner,
   DashSize size = DashSize.desktop,
   String locale = 'en',
@@ -48,7 +49,7 @@ Future<DashHarness> pumpLinks(
   List<Override> overrides = const [],
 }) => pumpSetup(
   tester,
-  path: linksPath,
+  path: tab == 'links' ? linksPath : '$linksPath?tab=$tab',
   persona: persona,
   size: size,
   locale: locale,

@@ -133,14 +133,16 @@ class MenuInvalidator {
     studio(itemId);
   }
 
-  /// `invalidatePricingOverrides()`: the four override list reads and every
-  /// item's studio.
+  /// `invalidatePricingOverrides()`: the four override list reads, every
+  /// item's studio and the choices.
   void pricingOverrides() => bus.invalidate(const [
     MenuPaths.branchMenuOverrides,
     MenuPaths.branchAddonOverrides,
     MenuPaths.channelOverrides,
     MenuPaths.channelAddonOverrides,
     MenuPaths.anyStudio,
+    // The choices hold their add-ons' prices for all branches.
+    MenuPaths.choices,
   ]);
 
   /// Any other prefixes (a page's own list after a write, e.g.

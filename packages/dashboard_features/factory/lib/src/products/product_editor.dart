@@ -446,7 +446,7 @@ class _EditorBody extends ConsumerWidget {
         '{{kind}} · {{unit}} · recipe per batch',
         args: {
           'kind': t.f('factory.kind.finished', 'Finished product'),
-          'unit': fmtUnit(product.unit),
+          'unit': f.fmtUnit(product.unit),
         },
       ),
       body: Column(
@@ -460,7 +460,7 @@ class _EditorBody extends ConsumerWidget {
               Expanded(
                 child: DashFormField<String>(
                   label: t.f('factory.products.batchMakes', 'One batch makes'),
-                  description: fmtUnit(product.unit),
+                  description: f.fmtUnit(product.unit),
                   builder: (context, invalid) => FactoryNumberInput(
                     key: const ValueKey('recipe-out'),
                     value: s.outQty,
@@ -513,20 +513,16 @@ class _EditorBody extends ConsumerWidget {
           MiniTable(
             key: const ValueKey('recipe-lines'),
             columns: [
-              MiniColumn(
-                t.f('factory.products.ingredient', 'Ingredient'),
-                flex: 2.4,
-              ),
+              MiniColumn(t.f('factory.products.ingredient', 'Ingredient')),
               MiniColumn(
                 t.f('factory.products.perBatch', 'Per batch'),
-                flex: 1.4,
                 numeric: true,
               ),
               MiniColumn(
                 t.f('factory.products.batchCost', 'Batch cost'),
                 numeric: true,
               ),
-              const MiniColumn('', flex: 0.4),
+              const MiniColumn(''),
             ],
             rows: [
               for (final l in s.lines)
@@ -536,7 +532,7 @@ class _EditorBody extends ConsumerWidget {
                     l.name,
                     l.unitCost == null
                         ? null
-                        : '${f.fmtMoney(l.unitCost)} / ${fmtUnit(l.unit)} ${t.f('factory.products.atFactory', 'at the factory', args: {'unit': fmtUnit(l.unit)})}',
+                        : '${f.fmtMoney(l.unitCost)} / ${f.fmtUnit(l.unit)} ${t.f('factory.products.atFactory', 'at the factory', args: {'unit': f.fmtUnit(l.unit)})}',
                   ),
                   SizedBox(
                     width: Space.xxl * 2 + Space.lg,
@@ -591,7 +587,7 @@ class _EditorBody extends ConsumerWidget {
                     DashOption(
                       value: i.id,
                       label: i.name,
-                      hint: fmtUnit(i.unit),
+                      hint: f.fmtUnit(i.unit),
                       keywords: i.categoryName,
                     ),
               ],

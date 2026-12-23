@@ -10,8 +10,9 @@ import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../requests/history_data.dart' show isolate;
+import '../shared/decide_in_requests.dart';
 import '../shared/refresh_toast.dart';
-import '../shared/staff_query.dart';
 import '../shared/team_format.dart';
 import '../shared/team_util.dart';
 import 'money_dialogs.dart';
@@ -123,53 +124,13 @@ Widget _figure(BuildContext context, String text) => Text(
 
 // ── Bonuses & deductions ────────────────────────────────────────────────
 
-class PayLinesTab extends ConsumerStatefulWidget {
-  const PayLinesTab({super.key});
+class PayLinesTab extends ConsumerWidget {
+  const PayLinesTab({required this.branchId, super.key});
+
+  final String? branchId;
 
   @override
-  ConsumerState<PayLinesTab> createState() => _PayLinesTabState();
-}
-
-class _PayLinesTabState extends ConsumerState<PayLinesTab> {
-  /// TEAM-PAY-043: approve in one tap.
-  Future<void> _approve(Adjustment a) async {
-    final t = ref.read(tProvider);
-    final f = ref.read(formatProvider);
-    final staff = ref.read(staffRevisionsProvider.notifier);
-    try {
-      await ref
-          .read(apiProvider)
-          .staff
-          .decideAdjustment(
-            kind: a.kind,
-            id: a.id,
-            body: const DecidePay(approve: true),
-          );
-    } on Object catch (e) {
-      if (mounted) DashToast.error(context, dawamErrorMessage(e, t, f));
-      return;
-    }
-    staff.invalidateStaff();
-    if (mounted) DashToast.success(context, t('staff.decisionSaved'));
-  }
-
-  void _reject(Adjustment a) {
-    final t = ref.read(tProvider);
-    final api = ref.read(apiProvider).staff;
-    showRejectDialog(
-      context,
-      title: t('dawam.rejectLineTitle', args: {'name': a.employeeName}),
-      description: t('dawam.rejectWhyHint'),
-      onReject: (reason) => api.decideAdjustment(
-        kind: a.kind,
-        id: a.id,
-        body: DecidePay(approve: false, reason: reason),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(tProvider);
     final f = ref.watch(formatProvider);
     final authz = ref.watch(authzProvider);
@@ -179,39 +140,25 @@ class _PayLinesTabState extends ConsumerState<PayLinesTab> {
     ]);
     final owner = authz.can(Cap.hrPayrollRun);
     final today = teamTodayIsoOf(ref);
-    final q = ref.watch(payrollAdjustmentsProvider);
-    listenStaffRefreshFailure(ref, context, payrollAdjustmentsProvider);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: Space.md,
-      children: [
-        if (canAdjust)
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: DashButton(
-              label: t('dawam.addPayLine'),
-              icon: 'plus',
-              onPressed: () => showAdjustmentDialog(context),
-            ),
-          ),
-        _states<Adjustment>(
-          ref,
-          q,
-          errorKey: 'dawam.payLinesLoadError',
-          onRetry: () => ref.invalidate(payrollAdjustmentsProvider),
-          empty: DashEmptyState(
-            icon: 'receipt-text',
-            title: t('dawam.noPayLines'),
-            description: t('dawam.noPayLinesHint'),
-          ),
-          rows: (rows) => DashListCard(
-            children: [
-              for (final a in rows)
-                _lineRow(context, t, f, a, today, owner, canAdjust),
-            ],
-          ),
-        ),
-      ],
+    final read = payrollAdjustmentsProvider(branchId);
+    final q = ref.watch(read);
+    listenStaffRefreshFailure(ref, context, read);
+    return _states<Adjustment>(
+      ref,
+      q,
+      errorKey: 'dawam.payLinesLoadError',
+      onRetry: () => ref.invalidate(read),
+      empty: DashEmptyState(
+        icon: 'receipt-text',
+        title: t('dawam.noPayLines'),
+        description: t('dawam.noPayLinesHint'),
+      ),
+      rows: (rows) => DashListCard(
+        children: [
+          for (final a in rows)
+            _lineRow(context, t, f, a, today, owner, canAdjust),
+        ],
+      ),
     );
   }
 
@@ -240,7 +187,7 @@ class _PayLinesTabState extends ConsumerState<PayLinesTab> {
       title: a.employeeName,
       badges: [
         DashBadge(a.kind == 'bonus' ? t('dawam.bonus') : t('dawam.deduction')),
-        if (rule != null) DashBadge(t(rule)),
+        if (rule != null) DashBadge(t(rule), outline: true),
         if (a.recurring)
           DashBadge(
             stopped
@@ -248,10 +195,11 @@ class _PayLinesTabState extends ConsumerState<PayLinesTab> {
                 : endsOn != null
                 ? t('dawam.monthlyUntil', args: {'date': f.fmtDate(endsOn)})
                 : t('dawam.monthly'),
+            outline: true,
           ),
       ],
       meta: [
-        reasonText(t, a.reasonCode, a.reasonVars, a.reason),
+        isolate(reasonText(t, a.reasonCode, a.reasonVars, a.reason)) ?? '',
         f.fmtDate(a.effectiveDate),
         if (a.status == 'rejected' && (a.decisionNote ?? '').isNotEmpty)
           t('dawam.rejectedWhy', args: {'reason': a.decisionNote}),
@@ -263,19 +211,8 @@ class _PayLinesTabState extends ConsumerState<PayLinesTab> {
           small: true,
           label: t('dawam.adj_${a.status}', defaultValue: a.status),
         ),
-        if (owner && a.status == 'pending') ...[
-          DashButton(
-            label: t('common.approve'),
-            variant: DashButtonVariant.outline,
-            size: DashButtonSize.compact,
-            onPressed: () => _approve(a),
-          ),
-          DashIconButton(
-            icon: 'x',
-            semanticLabel: t('common.reject'),
-            onPressed: () => _reject(a),
-          ),
-        ],
+        if (owner && a.status == 'pending')
+          const DecideInRequests(section: 'money'),
         if (canAdjust &&
             a.recurring &&
             endsOn == null &&
@@ -299,7 +236,9 @@ String fmtPercentOf(double v) =>
 // ── Salary advances ─────────────────────────────────────────────────────
 
 class AdvancesTab extends ConsumerWidget {
-  const AdvancesTab({super.key});
+  const AdvancesTab({required this.branchId, super.key});
+
+  final String? branchId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -309,26 +248,18 @@ class AdvancesTab extends ConsumerWidget {
     final canAdvance = authz.can(Cap.hrAdvancesDecide);
     // The owner may pass the cap and sees its figures (D7).
     final mayPassCap = authz.canEverywhere(Cap.hrPayrollRun);
-    final q = ref.watch(payrollAdvancesProvider);
-    listenStaffRefreshFailure(ref, context, payrollAdvancesProvider);
+    final read = payrollAdvancesProvider(branchId);
+    final q = ref.watch(read);
+    listenStaffRefreshFailure(ref, context, read);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: Space.md,
       children: [
-        if (canAdvance)
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: DashButton(
-              label: t('dawam.recordAdvance'),
-              icon: 'plus',
-              onPressed: () => showRecordAdvanceDialog(context),
-            ),
-          ),
         _states<SalaryAdvance>(
           ref,
           q,
           errorKey: 'dawam.advancesLoadError',
-          onRetry: () => ref.invalidate(payrollAdvancesProvider),
+          onRetry: () => ref.invalidate(read),
           empty: DashEmptyState(
             icon: 'hand-coins',
             title: t('dawam.noAdvances'),
@@ -346,7 +277,7 @@ class AdvancesTab extends ConsumerWidget {
                       count: a.installments,
                       args: {'amount': f.fmtMoney(a.amountPiastres)},
                     ),
-                    ?a.reason,
+                    ?isolate(a.reason),
                   ].where((s) => s.isNotEmpty).join(' · '),
                   trailing: [
                     if (a.status == 'pending' || a.status == 'approved')
@@ -367,13 +298,7 @@ class AdvancesTab extends ConsumerWidget {
                       label: t('staff.req_${a.status}', defaultValue: a.status),
                     ),
                     if (canAdvance && a.status == 'pending')
-                      DashButton(
-                        label: t('dawam.review'),
-                        variant: DashButtonVariant.outline,
-                        size: DashButtonSize.compact,
-                        onPressed: () =>
-                            showReviewAdvanceDialog(context, advance: a),
-                      ),
+                      const DecideInRequests(section: 'money'),
                   ],
                 ),
             ],
@@ -387,20 +312,21 @@ class AdvancesTab extends ConsumerWidget {
 // ── Expense advances ────────────────────────────────────────────────────
 
 class ExpensesTab extends ConsumerWidget {
-  const ExpensesTab({super.key});
+  const ExpensesTab({required this.branchId, super.key});
+
+  /// The expense's own branch (AV-9); null = every branch.
+  final String? branchId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(tProvider);
     final f = ref.watch(formatProvider);
     final authz = ref.watch(authzProvider);
-    final canLog = authz.can(Cap.hrExpenseAdvancesLog);
     // The owner corrects a till tag here: the POS has no correction screen.
     final canCorrectTag = authz.may(
       Act.hrExpenseAdvancesCorrect,
       olderServer: authz.canEverywhere(Cap.hrPayrollRun),
     );
-    final branchId = ref.watch(scopeProvider.select((s) => s.branchId));
     final read = payrollExpensesProvider(branchId);
     final q = ref.watch(read);
     listenStaffRefreshFailure(ref, context, read);
@@ -408,23 +334,6 @@ class ExpensesTab extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: Space.md,
       children: [
-        if (canLog)
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: DashButton(
-              label: t('dawam.logExpense'),
-              icon: 'plus',
-              // The dialog's branch list.
-              onIntent: () => ref.warm(branchesProvider),
-              onPressed: () => showExpenseAdvanceDialog(context),
-            ),
-          ),
-        Text(
-          t('dawam.expenseNever'),
-          style: DashType.small.copyWith(
-            color: context.madarColors.textSecondary,
-          ),
-        ),
         _states<ExpenseAdvance>(
           ref,
           q,
@@ -442,7 +351,7 @@ class ExpensesTab extends ConsumerWidget {
                   key: ValueKey('expense-${x.id}'),
                   title: x.employeeName,
                   meta: [
-                    x.purpose,
+                    isolate(x.purpose) ?? '',
                     f.fmtDate(x.givenOn),
                     t('dawam.via_${x.via}', defaultValue: x.via),
                     ?x.handedByName,
@@ -470,32 +379,36 @@ class ExpensesTab extends ConsumerWidget {
 // ── History ─────────────────────────────────────────────────────────────
 
 class HistoryTab extends ConsumerWidget {
-  const HistoryTab({super.key});
+  const HistoryTab({required this.onOpenMonth, super.key});
 
-  /// A settled month's sheet; its read joins the page's Refresh spinner
-  /// while it is open.
-  Future<void> _openHistory(
-    BuildContext context,
-    WidgetRef ref,
-    PayrollPeriod p,
-  ) async {
-    ref.read(payrollViewProvider.notifier).showHistory(p.id);
-    await showDashSidePanel<void>(
-      context,
-      builder: (_) => HistorySheet(period: p),
-    );
-    if (context.mounted) {
-      ref.read(payrollViewProvider.notifier).showHistory(null);
-    }
-  }
+  /// A month still to settle opens in the page with its actions.
+  final ValueChanged<String> onOpenMonth;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(tProvider);
     final f = ref.watch(formatProvider);
-    final periods =
-        ref.watch(payrollShownProvider).current?.history ??
-        const <PayrollPeriod>[];
+    // The months come with the current run: a skeleton until it answers, and
+    // a failure says so, never "no earlier months".
+    final shown = ref.watch(payrollShownProvider(null));
+    final q = shown.currentRead;
+    listenStaffRefreshFailure(ref, context, payrollCurrentProvider);
+    if (q.failedFirst) {
+      return DashErrorState(
+        title: t('dawam.payrollLoadError'),
+        message: dawamErrorMessage(q.error, t, f),
+        retryLabel: t('common.retry'),
+        retrying: q.isLoading,
+        onRetry: () => ref.invalidate(payrollCurrentProvider),
+      );
+    }
+    if (q.awaitingFirst) {
+      return const DashSkeleton(
+        height: PayrollMetrics.tabSkeleton,
+        radius: Radii.card,
+      );
+    }
+    final periods = shown.current?.history ?? const <PayrollPeriod>[];
     if (periods.isEmpty) {
       return DashEmptyState(
         icon: 'history',
@@ -514,7 +427,7 @@ class HistoryTab extends ConsumerWidget {
               variant: DashListRowVariant.nav,
               title: p.name,
               meta:
-                  '${f.fmtDate(p.startDate)} → ${f.fmtDate(p.endDate)}'
+                  '${f.fmtDate(p.startDate)} ${f.arrow} ${f.fmtDate(p.endDate)}'
                   '${unsettled ? ' · ${t('dawam.notFullyPaid')}' : ''}',
               trailing: Wrap(
                 spacing: Space.sm,
@@ -535,8 +448,11 @@ class HistoryTab extends ConsumerWidget {
                     ),
               // A month still to settle opens in the page with its actions.
               onTap: () => unsettled
-                  ? ref.read(payrollViewProvider.notifier).openMonth(p.id)
-                  : _openHistory(context, ref, p),
+                  ? onOpenMonth(p.id)
+                  : showDashSidePanel<void>(
+                      context,
+                      builder: (_) => HistorySheet(period: p),
+                    ),
             );
           }(),
       ],
@@ -557,7 +473,7 @@ class HistorySheet extends ConsumerWidget {
     // The month's frozen payslips: the page's own read of the address.
     final read = payrollOlderSlipsProvider((id: period.id, draft: false));
     final q = ref.watch(read);
-    final people = ref.watch(payrollShownProvider).people;
+    final people = ref.watch(payrollShownProvider(null)).people;
     final Widget body;
     if (q.failedFirst) {
       body = DashErrorState(

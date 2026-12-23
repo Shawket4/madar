@@ -107,7 +107,7 @@ class _BasiraPageState extends ConsumerState<BasiraPage> {
   }
 
   Future<void> _rename(wire.ConversationSummary c) async {
-    final title = await showDashDialog<String>(
+    final title = await DashDialog.show<String>(
       context,
       width: BasiraMetrics.renameDialog,
       builder: (context) => _RenameDialog(initial: c.title),
@@ -117,12 +117,12 @@ class _BasiraPageState extends ConsumerState<BasiraPage> {
 
   Future<void> _delete(wire.ConversationSummary c) async {
     final t = ref.read(tProvider);
-    final ok = await showDashConfirm(
+    final ok = await dashConfirm(
       context,
-      title: t('basira.deleteTitle'),
-      description: t('basira.deleteBody'),
-      confirmLabel: t('common.delete'),
-      destructive: true,
+      title: t('basira.deleteTitle', args: {'name': c.title}),
+      text: t('basira.deleteBody'),
+      verb: t('common.delete'),
+      danger: true,
     );
     if (!ok) return;
     final wasOpen = c.id == ref.read(basiraProvider).activeId;
@@ -182,8 +182,8 @@ class _BasiraPageState extends ConsumerState<BasiraPage> {
         border: Border(bottom: BorderSide(color: c.hairline)),
       ),
       child: DashPageHeader(
-        title: title == null ? t('basira.title') : ownDirection(title),
-        subtitle: t('basira.subtitle'),
+        title: t('nav.basiraAsk'),
+        subtitle: title == null ? t('basira.subtitle') : ownDirection(title),
         actions: [
           if (!pinned) ...[
             DashButton(
@@ -204,7 +204,7 @@ class _BasiraPageState extends ConsumerState<BasiraPage> {
       ),
     );
 
-    return ColoredBox(
+    final page = ColoredBox(
       color: c.bg,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -245,6 +245,8 @@ class _BasiraPageState extends ConsumerState<BasiraPage> {
         ],
       ),
     );
+    // A question is asked at the picked branch and names its own dates.
+    return DashPageScope(branch: true, dates: false, child: page);
   }
 
   Widget _transcript(double width, double gutter) {
@@ -252,6 +254,11 @@ class _BasiraPageState extends ConsumerState<BasiraPage> {
     final Widget content;
     if (s.loadingThread) {
       content = const _ThreadSkeleton();
+    } else if (s.failedThread case final failed?) {
+      content = DashErrorState(
+        title: ref.watch(tProvider)('basira.threadFailed'),
+        onRetry: () => _c.open(failed),
+      );
     } else if (s.exchanges.isEmpty) {
       content = _Welcome(onPick: _send);
     } else {
@@ -293,15 +300,12 @@ Future<void> showBasiraRail(
   BuildContext context, {
   required WidgetBuilder builder,
 }) {
-  final c = context.madarColors;
-  return showGeneralDialog<void>(
-    context: context,
-    useRootNavigator: true,
-    barrierDismissible: true,
+  return showDashWindow<void>(
+    context,
+    motion: DashWindowMotion.panel(context, atEnd: false),
     barrierLabel: context.dashStrings.close,
-    barrierColor: c.scrim,
-    transitionDuration: DashMotion.of(context, DashMotion.slow),
-    pageBuilder: (ctx, a, b) {
+    barrierColor: context.madarColors.scrim,
+    builder: (ctx) {
       final screen = MediaQuery.sizeOf(ctx).width;
       return Align(
         alignment: AlignmentDirectional.centerStart,
@@ -320,16 +324,6 @@ Future<void> showBasiraRail(
             child: SafeArea(child: _RailSheet(builder: builder)),
           ),
         ),
-      );
-    },
-    transitionBuilder: (ctx, anim, _, child) {
-      final rtl = Directionality.of(ctx) == TextDirection.rtl;
-      return SlideTransition(
-        position: Tween(
-          begin: Offset(rtl ? 1 : -1, 0),
-          end: Offset.zero,
-        ).animate(CurvedAnimation(parent: anim, curve: DashMotion.ease)),
-        child: child,
       );
     },
   );
@@ -418,6 +412,12 @@ class BasiraConversationList extends ConsumerWidget {
             const DashSkeleton(height: DashMetrics.target),
         ],
       );
+    } else if (s.listError != null) {
+      list = DashErrorState(
+        framed: false,
+        title: t('basira.listFailed'),
+        onRetry: () => ref.read(basiraProvider.notifier).refreshList(),
+      );
     } else if (s.conversations.isEmpty) {
       list = Padding(
         padding: const EdgeInsetsDirectional.only(
@@ -463,7 +463,7 @@ class BasiraConversationList extends ConsumerWidget {
   }
 }
 
-class _ConversationItem extends ConsumerStatefulWidget {
+class _ConversationItem extends ConsumerWidget {
   const _ConversationItem({
     required this.conversation,
     required this.active,
@@ -480,145 +480,96 @@ class _ConversationItem extends ConsumerStatefulWidget {
   final VoidCallback onDelete;
 
   @override
-  ConsumerState<_ConversationItem> createState() => _ConversationItemState();
-}
-
-class _ConversationItemState extends ConsumerState<_ConversationItem> {
-  bool _hovered = false;
-  bool _focused = false;
-  final DashPopoverController _menu = DashPopoverController();
-
-  @override
-  void initState() {
-    super.initState();
-    _menu.addListener(_changed);
-  }
-
-  void _changed() => setState(() {});
-
-  @override
-  void dispose() {
-    _menu
-      ..removeListener(_changed)
-      ..dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(tProvider);
     final fmt = ref.watch(formatProvider);
     final c = context.madarColors;
-    final conv = widget.conversation;
+    final conv = conversation;
     final last = conv.lastTurnAt;
     final meta =
         '${t('basira.turnCount', count: conv.turnCount)}'
         '${last == null ? '' : ' · ${fmt.fmtDate(last)}'}';
-    // On hover at 1280 and up; always on narrower windows and touch.
-    final hoverOnly =
-        MediaQuery.sizeOf(context).width >= DashBreakpoints.xl &&
-        defaultTargetPlatform != TargetPlatform.android &&
-        defaultTargetPlatform != TargetPlatform.iOS;
-    final showMenu = !hoverOnly || _hovered || _focused || _menu.isOpen;
-    return MouseRegion(
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: Stack(
-        children: [
-          DashIntent(
-            onIntent: () => ref.read(basiraProvider.notifier).warmOpen(conv.id),
-            child: DashPressable(
-              onTap: widget.onOpen,
-              selected: widget.active,
-              semanticLabel: '${conv.title}, $meta',
-              excludeChildSemantics: true,
-              pressScale: false,
-              builder: (context, s) => Container(
-                padding: const EdgeInsetsDirectional.fromSTEB(
-                  BasiraMetrics.snug,
-                  Space.sm,
-                  Space.xxl + Space.xs,
-                  Space.sm,
-                ),
-                decoration: BoxDecoration(
-                  color: widget.active
-                      ? c.muted
-                      : (s.highlighted ? c.muted.withValues(alpha: 0.6) : null),
-                  borderRadius: BorderRadius.circular(Radii.xs),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    // The title's own direction, so a cut English title in
-                    // the Arabic rail ends in its ellipsis (REP-BAS-007).
-                    MadarClippedText(
-                      conv.title,
-                      textDirection: dashTextDirectionOf(conv.title),
-                      textAlign: t.isRtl ? TextAlign.right : TextAlign.left,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: DashType.meta.copyWith(
-                        fontWeight: FontWeight.w500,
-                        color: widget.active || s.highlighted
-                            ? c.textPrimary
-                            : c.textSecondary,
-                      ),
-                    ),
-                    const SizedBox(height: DashMetrics.hair),
-                    MadarClippedText(
-                      meta,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: DashType.small.copyWith(
-                        fontSize: BasiraMetrics.caption,
-                        color: c.textMuted,
-                      ),
-                    ),
-                  ],
-                ),
+    return Stack(
+      children: [
+        DashIntent(
+          onIntent: () => ref.read(basiraProvider.notifier).warmOpen(conv.id),
+          child: DashPressable(
+            onTap: onOpen,
+            selected: active,
+            semanticLabel: '${conv.title}, $meta',
+            excludeChildSemantics: true,
+            pressScale: false,
+            builder: (context, s) => Container(
+              padding: const EdgeInsetsDirectional.fromSTEB(
+                BasiraMetrics.snug,
+                Space.sm,
+                // The menu's own room: it never covers the title.
+                DashMetrics.target,
+                Space.sm,
               ),
-            ),
-          ),
-          PositionedDirectional(
-            end: Space.xs,
-            top: 0,
-            bottom: 0,
-            child: Center(
-              child: Focus(
-                canRequestFocus: false,
-                skipTraversal: true,
-                onFocusChange: (f) => setState(() => _focused = f),
-                child: Opacity(
-                  opacity: showMenu ? 1 : 0,
-                  alwaysIncludeSemantics: true,
-                  child: DashMenu(
-                    controller: _menu,
-                    items: [
-                      DashMenuItem(
-                        label: t('common.rename'),
-                        icon: 'pencil',
-                        onSelected: widget.onRename,
-                      ),
-                      DashMenuItem(
-                        label: t('common.delete'),
-                        icon: 'trash-2',
-                        destructive: true,
-                        onSelected: widget.onDelete,
-                      ),
-                    ],
-                    builder: (context, m) => DashIconButton(
-                      icon: 'more-horizontal',
-                      semanticLabel: t('common.more'),
-                      iconSize: IconSize.xs,
-                      onPressed: m.toggle,
+              decoration: BoxDecoration(
+                color: active
+                    ? c.muted
+                    : (s.highlighted ? c.muted.withValues(alpha: 0.6) : null),
+                borderRadius: BorderRadius.circular(Radii.xs),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // The title's own direction, so a cut English title in
+                  // the Arabic rail ends in its ellipsis (REP-BAS-007).
+                  MadarClippedText(
+                    conv.title,
+                    textDirection: dashTextDirectionOf(conv.title),
+                    textAlign: t.isRtl ? TextAlign.right : TextAlign.left,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: DashType.meta.copyWith(
+                      fontWeight: FontWeight.w500,
+                      color: active || s.highlighted
+                          ? c.textPrimary
+                          : c.textSecondary,
                     ),
                   ),
-                ),
+                  const SizedBox(height: DashMetrics.hair),
+                  MadarClippedText(
+                    meta,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: DashType.small.copyWith(
+                      fontSize: BasiraMetrics.caption,
+                      color: c.textMuted,
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
-        ],
-      ),
+        ),
+        PositionedDirectional(
+          end: 0,
+          top: 0,
+          bottom: 0,
+          child: Center(
+            child: DashRowMenu(
+              name: conv.title,
+              acts: [
+                DashAct(
+                  label: t('common.rename'),
+                  icon: 'pencil',
+                  run: onRename,
+                ),
+                DashAct(
+                  label: t('common.delete'),
+                  icon: 'trash-2',
+                  run: onDelete,
+                  danger: true,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -1102,26 +1053,18 @@ class _RenameDialogState extends ConsumerState<_RenameDialog> {
   @override
   Widget build(BuildContext context) {
     final t = ref.watch(tProvider);
-    return DashSurface(
+    return DashDialog(
       title: t('basira.renamePrompt'),
-      body: DashTextInput(
-        value: _value,
-        autofocus: true,
-        semanticLabel: t('basira.renamePrompt'),
-        selectAllOnFocus: false,
-        textInputAction: TextInputAction.done,
-        onChanged: (v) => setState(() => _value = v),
-        onSubmitted: (_) => _save(),
-      ),
-      actions: [
-        DashButton(
-          label: t('common.cancel'),
-          variant: DashButtonVariant.ghost,
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        DashButton(
-          label: t('common.save'),
-          onPressed: _value.trim().isEmpty ? null : _save,
+      actions: DashDialogActions(onSave: _value.trim().isEmpty ? null : _save),
+      children: [
+        DashTextInput(
+          value: _value,
+          autofocus: true,
+          semanticLabel: t('basira.renamePrompt'),
+          selectAllOnFocus: false,
+          textInputAction: TextInputAction.done,
+          onChanged: (v) => setState(() => _value = v),
+          onSubmitted: (_) => _save(),
         ),
       ],
     );

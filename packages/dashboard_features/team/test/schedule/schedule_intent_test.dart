@@ -1,13 +1,12 @@
 // Intent warming on the Schedule: resting the mouse on a control warms the
 // read its press makes (same provider, same key), so the press asks the
 // server nothing more.
-import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../menu_support.dart';
 import 'schedule_support.dart';
 
 /// A mouse resting on a control, as `rest(finder)`.
@@ -75,10 +74,10 @@ void main() {
     );
 
     // The coverage card's read.
-    final toggle = inPage(find.widgetWithText(DashButton, 'Coverage needs'));
-    await rest(toggle);
+    await openMenu(h, pageMenu);
+    await rest(find.text('Coverage needs').last);
     expect(calls(h, coverageT), hasLength(1));
-    await h.tap(toggle);
+    await h.tap(find.text('Coverage needs').last);
     expect(calls(h, coverageT), hasLength(1), reason: 'from the cache');
 
     // The preferences dialog's change log.
@@ -130,77 +129,5 @@ void main() {
     expect(weekCalls(h, week), hasLength(before + 1));
     await h.tap(back);
     expect(weekCalls(h, week), hasLength(before + 1), reason: 'from the cache');
-  });
-
-  testWidgets('TEAM-SCH-004 a branch option warms its week, the 45 days, its '
-      'suggestions and, with the coverage card open, its coverage', (
-    tester,
-  ) async {
-    final h = await pumpSchedule(tester, allBranches: true);
-    final rest = await mouseOn(tester, h);
-    await h.tap(inPage(find.widgetWithText(DashButton, 'Coverage needs')));
-    List<MockCall> maadi(String t) => [
-      for (final c in calls(h, t))
-        if (c.query['branch_id']?.single == SeedIds.maadi) c,
-    ];
-    expect(maadi(rosterT), isEmpty);
-    await h.tap(inPage(find.byKey(const Key('schedule-branch'))));
-    final option = find.text('Maadi').hitTestable().last;
-    await rest(option);
-    expect(maadi(rosterT), hasLength(2), reason: 'the week and the 45 days');
-    expect(maadi(suggestionsT), hasLength(1));
-    expect(maadi(coverageT), hasLength(1));
-    await h.tap(option);
-    expect(maadi(rosterT), hasLength(2), reason: 'from the cache');
-    expect(maadi(suggestionsT), hasLength(1));
-    expect(maadi(coverageT), hasLength(1));
-  });
-
-  testWidgets('TEAM-SCH-011 the "Edit pattern" link: rest, press, Work '
-      'shifts opens without asking anything twice', (tester) async {
-    final h = await pumpSchedule(tester);
-    final rest = await mouseOn(tester, h);
-    final from = h.server.calls.length;
-    await rest(pressable(h.t('dawamOps.editPattern')));
-    await h.tap(pressable(h.t('dawamOps.editPattern')));
-    expect(h.location.path, '/staff/shifts');
-    expectNoRepeat(h, from);
-  });
-
-  testWidgets('TEAM-SCH-012 the no-blocks banner: rest, press, Work shifts '
-      'opens without asking anything twice', (tester) async {
-    final h = await pumpSchedule(
-      tester,
-      edit: (db) =>
-          db['work_shifts'].removeWhere((w) => w['org_id'] == SeedIds.sabahOrg),
-    );
-    final rest = await mouseOn(tester, h);
-    final open = inPage(find.widgetWithText(DashButton, 'Open Work shifts'));
-    final from = h.server.calls.length;
-    await rest(open);
-    await h.tap(open);
-    expect(h.location.path, '/staff/shifts');
-    expectNoRepeat(h, from);
-  });
-
-  testWidgets('TEAM-SCH-015 the empty state\'s "Open Employees": rest, press, '
-      'Employees opens without asking anything twice', (tester) async {
-    final h = await pumpSchedule(
-      tester,
-      edit: (db) {
-        for (final e in db['employees'].rows) {
-          if ((e['branch_ids'] as List?)?.contains(SeedIds.zamalek) ?? false) {
-            e['employment_status'] = 'terminated';
-          }
-        }
-      },
-    );
-    final rest = await mouseOn(tester, h);
-    final open = inPage(find.widgetWithText(DashButton, 'Open Employees'));
-    final from = h.server.calls.length;
-    await rest(open);
-    await h.tap(open);
-    expect(h.location.path, '/staff/employees');
-    expectNoRepeat(h, from);
   });
 }

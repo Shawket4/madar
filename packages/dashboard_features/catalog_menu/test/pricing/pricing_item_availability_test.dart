@@ -5,9 +5,9 @@
 import 'package:dashboard_catalog_menu/src/area_seed.dart';
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/testing.dart';
-import 'package:dashboard_catalog_menu/src/shared/unsaved_bar.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support.dart' show saveBar;
 import 'support.dart';
 
 const _item = 'Iced Latte';
@@ -47,14 +47,9 @@ List<List<Object?>> _sent(DashHarness h, String method) => [
 ];
 
 Future<void> _save(DashHarness h) async {
-  await h.tap(
-    find.descendant(
-      of: find.byType(MenuUnsavedBar),
-      matching: find.text('Save'),
-    ),
-  );
+  await h.tap(find.descendant(of: saveBar, matching: find.text('Save')));
   await h.flushTimers();
-  expect(find.byType(MenuUnsavedBar), findsNothing);
+  expect(saveBar, findsNothing);
 }
 
 const _hiddenInStore = [null];

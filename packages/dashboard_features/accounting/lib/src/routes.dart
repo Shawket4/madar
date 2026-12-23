@@ -12,7 +12,7 @@ import 'journal/journal_page.dart';
 import 'accounts/accounts_data.dart' show accountsListProvider;
 import 'ledger/ledger_page.dart';
 import 'shared/accounting_data.dart';
-import 'shared/accounting_format.dart' show monthStart, ymd;
+import 'shared/page_parts.dart' show scopeDaysProvider;
 import 'statements/statements_page.dart';
 
 Widget _journal(BuildContext c, GoRouterState s) => const JournalPage();
@@ -29,6 +29,7 @@ const List<DashRoute> accountingRoutes = [
   ),
   DashRoute(
     path: '/accounting/journal',
+    rememberQuery: ['tab', 'source', 'kind', 'status', 'q', 'page'],
     builder: _journal,
     titleKey: 'nav.accJournal',
     titleFallback: 'Journal',
@@ -38,6 +39,7 @@ const List<DashRoute> accountingRoutes = [
   ),
   DashRoute(
     path: '/accounting/ledger',
+    rememberQuery: ['account'],
     builder: _ledger,
     titleKey: 'nav.accLedger',
     titleFallback: 'General ledger',
@@ -47,6 +49,7 @@ const List<DashRoute> accountingRoutes = [
   ),
   DashRoute(
     path: '/accounting/statements',
+    rememberQuery: ['tab', 'compare', 'cfrom', 'cto', 'byBranch'],
     builder: _statements,
     titleKey: 'nav.accStatements',
     titleFallback: 'Financial statements',
@@ -56,6 +59,7 @@ const List<DashRoute> accountingRoutes = [
   ),
   DashRoute(
     path: '/accounting/accounts',
+    rememberQuery: ['show', 'q'],
     builder: _accounts,
     titleKey: 'nav.accAccounts',
     titleFallback: 'Chart of accounts',
@@ -81,29 +85,22 @@ void _prefetchAccounts(DashPrefetcher warm, Scope s) {
   if (orgId != null) warm(accountsProvider(orgId));
 }
 
-/// The business day as the pages read it.
-DateTime _today(DashPrefetcher warm) {
-  final p = warm.read(formatProvider).businessDate().split('-').map(int.parse);
-  final [y, m, d] = p.toList();
-  return DateTime(y, m, d);
-}
-
-/// The settings and the journal's first page (the default 30 days).
+/// The settings and the journal's first page.
 void _prefetchJournal(DashPrefetcher warm, Scope s) {
   _prefetchSettings(warm, s);
   final orgId = s.orgId;
   if (orgId == null) return;
-  final range = journalRange(null, null, _today(warm));
+  final days = warm.read(scopeDaysProvider);
   final size = warm.read(pageSizeProvider);
   warm(
     journalEntriesProvider((
       orgId: orgId,
-      from: range.from,
-      to: range.to,
+      from: days.from,
+      to: days.to,
       sourceType: null,
       kind: null,
       status: null,
-      branchId: null,
+      branchId: s.branchId,
       q: null,
       limit: size,
       offset: 0,
@@ -111,18 +108,18 @@ void _prefetchJournal(DashPrefetcher warm, Scope s) {
   );
 }
 
-/// The settings and the trial balance of the month so far.
+/// The settings and the trial balance.
 void _prefetchStatements(DashPrefetcher warm, Scope s) {
   _prefetchSettings(warm, s);
   final orgId = s.orgId;
   if (orgId == null) return;
-  final today = _today(warm);
+  final days = warm.read(scopeDaysProvider);
   warm(
     trialBalanceProvider((
       orgId: orgId,
-      from: monthStart(today),
-      to: ymd(today),
-      branchId: null,
+      from: days.from,
+      to: days.to,
+      branchId: s.branchId,
     )),
   );
 }

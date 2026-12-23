@@ -1,9 +1,6 @@
-/// `/access/review` Review (ADM-REV-001..017): offline acts the permission
+/// People, Review (the web's `review-page.tsx`): offline acts the permission
 /// check did not back and PINs tried at the wrong branch; "Show reviewed",
-/// mark one reviewed, pick several and resolve them in bulk. No page gate on
-/// the web: without `approvals.review` the read is refused and the table
-/// shows its error state (ADM-REV-004). Web: `features/access/{review-page,
-/// flag-detail}.tsx`.
+/// mark one reviewed, or pick several.
 library;
 
 import 'package:dashboard_api/dashboard_api.dart'
@@ -14,15 +11,15 @@ import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../shared/access_tabs.dart';
 import '../shared/capability_catalog.dart';
 import '../shared/org_errors.dart' show orgErrorWords;
 import 'review_data.dart';
 
 class ReviewPage extends ConsumerStatefulWidget {
-  const ReviewPage({super.key});
+  const ReviewPage({required this.title, required this.tabs, super.key});
 
-  static const String path = AccessPaths.review;
+  final String title;
+  final DashTabRow tabs;
 
   @override
   ConsumerState<ReviewPage> createState() => _ReviewPageState();
@@ -134,47 +131,43 @@ class _ReviewPageState extends ConsumerState<ReviewPage>
     ];
     final allPicked = open.isNotEmpty && chosen.length == open.length;
 
-    final toolbar = Wrap(
-      spacing: Space.sm,
-      runSpacing: Space.sm,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        DashIntent(
-          // The switch's press reads the other list: warm it.
-          onIntent: () => ref.warm(reviewFlagsProvider(!_showReviewed)),
-          child: _ToolbarBox(
-            onTap: () => setState(() => _showReviewed = !_showReviewed),
-            control: DashSwitch(
-              key: const ValueKey('review-show-reviewed'),
-              value: _showReviewed,
-              semanticLabel: t('access.review.showReviewed'),
-              onChanged: (v) => setState(() => _showReviewed = v),
-            ),
-            label: t('access.review.showReviewed'),
+    final filters = <Widget>[
+      DashIntent(
+        // The switch's press reads the other list: warm it.
+        onIntent: () => ref.warm(reviewFlagsProvider(!_showReviewed)),
+        child: _ToolbarBox(
+          onTap: () => setState(() => _showReviewed = !_showReviewed),
+          control: DashSwitch(
+            key: const ValueKey('review-show-reviewed'),
+            value: _showReviewed,
+            semanticLabel: t('access.review.showReviewed'),
+            onChanged: (v) => setState(() => _showReviewed = v),
           ),
+          label: t('access.review.showReviewed'),
         ),
-        // The web's header checkbox; the kit's table header takes no widget.
-        if (canReview && !phone)
-          _ToolbarBox(
-            onTap: open.isEmpty
-                ? null
-                : () => setState(
-                    () =>
-                        _picked = allPicked ? {} : {for (final f in open) f.id},
-                  ),
-            control: DashCheckbox(
-              key: const ValueKey('review-select-all'),
-              value: allPicked,
-              enabled: open.isNotEmpty,
-              semanticLabel: t('access.review.selectAll'),
-              onChanged: (v) => setState(
-                () => _picked = v ? {for (final f in open) f.id} : {},
-              ),
-            ),
-            label: t('access.review.selectAll'),
+      ),
+      // The web's header checkbox; the kit's table header takes no widget.
+      if (canReview && !phone && !q.failedFirst)
+        _ToolbarBox(
+          onTap: open.isEmpty
+              ? null
+              : () => setState(
+                  () => _picked = allPicked ? {} : {for (final f in open) f.id},
+                ),
+          control: DashCheckbox(
+            key: const ValueKey('review-select-all'),
+            value: allPicked,
+            enabled: open.isNotEmpty,
+            semanticLabel: t('access.review.selectAll'),
+            onChanged: (v) =>
+                setState(() => _picked = v ? {for (final f in open) f.id} : {}),
           ),
-        if (canReview && chosen.isNotEmpty)
-          Wrap(
+          label: t('access.review.selectAll'),
+        ),
+    ];
+    final bulk = !canReview || chosen.isEmpty
+        ? null
+        : Wrap(
             key: const ValueKey('review-bulk-bar'),
             spacing: Space.sm,
             runSpacing: Space.sm,
@@ -214,15 +207,14 @@ class _ReviewPageState extends ConsumerState<ReviewPage>
                 onPressed: () => setState(() => _picked = {}),
               ),
             ],
-          ),
-      ],
-    );
+          );
 
-    return DashPageScaffold(
-      title: t('access.review.title'),
-      subtitle: t('access.review.subtitle'),
-      tabs: const AccessSectionTabs(),
-      body: DashDataTable<ReplayFlag>(
+    return DashListPage(
+      title: widget.title,
+      description: t('access.review.subtitle'),
+      tabs: widget.tabs,
+      filters: filters,
+      child: DashDataTable<ReplayFlag>(
         rows: rows,
         rowKey: (f) => f.id,
         loading: q.awaitingFirst,
@@ -230,7 +222,7 @@ class _ReviewPageState extends ConsumerState<ReviewPage>
         retrying: q.isLoading,
         onRetry: () => ref.invalidate(reviewFlagsProvider(_showReviewed)),
         hideViewOptions: true,
-        toolbar: toolbar,
+        toolbar: bulk,
         rowSemanticLabel: (f) => f.authorName ?? '—',
         empty: DashEmptyState(
           icon: 'shield-check',
@@ -282,11 +274,9 @@ class _ReviewPageState extends ConsumerState<ReviewPage>
             flex: 2,
             minWidth: 140,
             text: (f) => f.authorName ?? '—',
-            cell: (context, f) => MadarClippedText(
+            cell: (context, f) => DashDataText(
               f.authorName ?? '—',
-              textDirection: dashTextDirectionOf(f.authorName ?? '—'),
               maxLines: 1,
-              overflow: TextOverflow.ellipsis,
               style: DashType.bodyMedium.copyWith(color: c.textPrimary),
             ),
           ),

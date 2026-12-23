@@ -275,9 +275,9 @@ String _orElse(String? a, String b) => a == null || a.isEmpty ? b : a;
 /// The library picker: resolves with the step to append (a preset, or an
 /// empty written step), or null when closed.
 Future<StepDraft?> showStepPicker(BuildContext context) =>
-    showDashDialog<StepDraft>(
+    DashDialog.show<StepDraft>(
       context,
-      width: DashMetrics.dialogWide + Space.xxl * 3,
+      size: DashDialogSize.lg,
       builder: (_) => const _StepPicker(),
     );
 
@@ -376,31 +376,18 @@ class _StepPicker extends ConsumerWidget {
       ]);
     }
 
-    return DashSurface(
+    return DashDialog(
       title: t('menu.studio.steps.pickTitle'),
       description: t('menu.studio.steps.pickDesc'),
-      body: body,
-      // The web's `justify-between`: "Write your own" at the start, Close
-      // at the end.
-      actions: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            DashButton(
-              label: t('menu.studio.steps.addCustom'),
-              icon: 'pencil',
-              variant: DashButtonVariant.ghost,
-              onPressed: () =>
-                  Navigator.of(context).pop(const StepDraft.custom()),
-            ),
-            DashButton(
-              label: t('common.close'),
-              variant: DashButtonVariant.outline,
-              onPressed: () => Navigator.of(context).maybePop(),
-            ),
-          ],
+      actions: DashDialogActions.close(
+        start: DashButton(
+          label: t('menu.studio.steps.addCustom'),
+          icon: 'pencil',
+          variant: DashButtonVariant.ghost,
+          onPressed: () => Navigator.of(context).pop(const StepDraft.custom()),
         ),
-      ],
+      ),
+      children: [body],
     );
   }
 }

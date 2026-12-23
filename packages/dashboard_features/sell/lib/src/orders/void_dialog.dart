@@ -34,7 +34,7 @@ Future<void> showVoidDialog(
   required String orderId,
   required String ref,
   required VoidDraft draft,
-}) => showDashDialog<void>(
+}) => DashDialog.show<void>(
   context,
   builder: (_) =>
       VoidOrderDialog(orderId: orderId, orderRef: ref, draft: draft),
@@ -103,66 +103,54 @@ class _VoidOrderDialogState extends ConsumerState<VoidOrderDialog> {
   Widget build(BuildContext context) {
     final t = ref.watch(tProvider);
     final c = context.madarColors;
-    return DashSurface(
+    return DashDialog(
       title: '${t('orders.voidTitle')} ${widget.orderRef}',
       description: t('orders.voidDesc'),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: Space.lg,
-        children: [
-          DashSelectField<String>(
-            key: const ValueKey('void-reason'),
-            label: t('orders.voidReason'),
-            value: d.reason,
-            options: [
-              for (final r in voidReasons)
-                DashOption(value: r, label: t('orders.voidReasons.$r')),
-            ],
-            onChanged: (v) => setState(() => d.reason = v),
-          ),
-          DashFormField<String>(
-            key: const ValueKey('void-note'),
-            label: t('orders.voidNote'),
-            requiredMark: d.reason == 'other',
-            errorText: _noteMissing ? t('orders.voidNoteRequired') : null,
-            value: d.note,
-            builder: (context, invalid) => DashTextInput(
-              value: d.note,
-              placeholder: t('orders.voidNotePh'),
-              semanticLabel: t('orders.voidNote'),
-              invalid: invalid,
-              minLines: 3,
-              maxLines: 3,
-              onChanged: (v) => setState(() => d.note = v),
-            ),
-          ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: Space.md),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(Radii.control),
-              border: Border.all(color: c.hairline),
-            ),
-            child: DashSwitchField(
-              key: const ValueKey('void-restore'),
-              label: t('orders.restoreInventory'),
-              value: d.restore,
-              onChanged: (v) => setState(() => d.restore = v),
-            ),
-          ),
-        ],
+      actions: DashDialogActions(
+        label: t('orders.void'),
+        busy: _busy,
+        destructive: true,
+        onSave: _noteMissing ? null : _submit,
       ),
-      actions: [
-        DashButton(
-          label: t('common.cancel'),
-          variant: DashButtonVariant.outline,
-          onPressed: () => Navigator.of(context).pop(),
+      children: [
+        DashSelectField<String>(
+          key: const ValueKey('void-reason'),
+          label: t('orders.voidReason'),
+          value: d.reason,
+          options: [
+            for (final r in voidReasons)
+              DashOption(value: r, label: t('orders.voidReasons.$r')),
+          ],
+          onChanged: (v) => setState(() => d.reason = v),
         ),
-        DashButton(
-          key: const ValueKey('void-submit'),
-          label: t('orders.void'),
-          variant: DashButtonVariant.destructive,
-          loading: _busy,
-          onPressed: _noteMissing ? null : _submit,
+        DashFormField<String>(
+          key: const ValueKey('void-note'),
+          label: t('orders.voidNote'),
+          requiredMark: d.reason == 'other',
+          errorText: _noteMissing ? t('orders.voidNoteRequired') : null,
+          value: d.note,
+          builder: (context, invalid) => DashTextInput(
+            value: d.note,
+            placeholder: t('orders.voidNotePh'),
+            semanticLabel: t('orders.voidNote'),
+            invalid: invalid,
+            minLines: 3,
+            maxLines: 3,
+            onChanged: (v) => setState(() => d.note = v),
+          ),
+        ),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: Space.md),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(Radii.control),
+            border: Border.all(color: c.hairline),
+          ),
+          child: DashSwitchField(
+            key: const ValueKey('void-restore'),
+            label: t('orders.restoreInventory'),
+            value: d.restore,
+            onChanged: (v) => setState(() => d.restore = v),
+          ),
         ),
       ],
     );

@@ -51,89 +51,95 @@ class AppearancePage extends ConsumerWidget {
       ],
     );
 
-    return DashPageScaffold(
-      title: t('settings.appearance'),
-      subtitle: t('settings.appearanceDesc'),
-      width: DashPageWidth.reading,
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: Space.xxl,
-        children: [
-          group(null, [
-            DashListRow(
-              key: const ValueKey('app-theme'),
-              icon: theme.icon,
-              title: t('settings.themeHint'),
-              trailing: iconsOnly
-                  ? Semantics(
-                      container: true,
-                      label: t('settings.themeHint'),
-                      child: _GlyphSegments(
+    return DashPageScope(
+      branch: false,
+      dates: false,
+      child: DashListPage(
+        title: t('settings.appearance'),
+        description: t('settings.appearanceDesc'),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: Space.xxl,
+          children: [
+            group(null, [
+              DashListRow(
+                key: const ValueKey('app-theme'),
+                icon: theme.icon,
+                title: t('settings.themeHint'),
+                trailing: iconsOnly
+                    ? Semantics(
+                        container: true,
+                        label: t('settings.themeHint'),
+                        child: _GlyphSegments(
+                          options: themes,
+                          value: theme,
+                          onChanged: setTheme,
+                        ),
+                      )
+                    : DashSegmentedControl<ThemePref>(
                         options: themes,
                         value: theme,
                         onChanged: setTheme,
+                        semanticLabel: t('settings.themeHint'),
                       ),
-                    )
-                  : DashSegmentedControl<ThemePref>(
-                      options: themes,
-                      value: theme,
-                      onChanged: setTheme,
-                      semanticLabel: t('settings.themeHint'),
-                    ),
-            ),
-            DashListRow(
-              key: const ValueKey('app-language'),
-              icon: 'languages',
-              title: t('nav.language'),
-              trailing: DashSegmentedControl<String>(
-                // The language names are written in their own language.
-                options: const [
-                  DashOption(value: 'en', label: 'English'),
-                  DashOption(value: 'ar', label: 'العربية'),
-                ],
-                value: lang,
-                onChanged: (v) => ref.read(localeProvider.notifier).set(v),
-                semanticLabel: t('nav.language'),
               ),
-            ),
-          ]),
-          if (user != null)
-            group(t('settings.account'), [
               DashListRow(
-                key: const ValueKey('app-account'),
-                leading: _Initials(initials(user.name)),
-                title: user.name,
-                meta: user.email ?? '—',
-                trailing: user.role.isEmpty
-                    ? null
-                    : DashStatusPill(
-                        label: t('roles.${user.role}', defaultValue: user.role),
-                      ),
+                key: const ValueKey('app-language'),
+                icon: 'languages',
+                title: t('nav.language'),
+                trailing: DashSegmentedControl<String>(
+                  // The language names are written in their own language.
+                  options: const [
+                    DashOption(value: 'en', label: 'English'),
+                    DashOption(value: 'ar', label: 'العربية'),
+                  ],
+                  value: lang,
+                  onChanged: (v) => ref.read(localeProvider.notifier).set(v),
+                  semanticLabel: t('nav.language'),
+                ),
               ),
             ]),
-          group(t('settings.about'), [
-            for (final (key, url) in appearanceLegal)
-              DashListRow(
-                key: ValueKey('app-$key'),
-                icon: 'file-text',
-                title: t(key),
-                trailing: DashIcon(
-                  'external-link',
-                  size: IconSize.sm,
-                  color: c.textMuted,
+            if (user != null)
+              group(t('settings.account'), [
+                DashListRow(
+                  key: const ValueKey('app-account'),
+                  leading: _Initials(initials(user.name)),
+                  title: user.name,
+                  meta: user.email ?? '—',
+                  trailing: user.role.isEmpty
+                      ? null
+                      : DashStatusPill(
+                          label: t(
+                            'roles.${user.role}',
+                            defaultValue: user.role,
+                          ),
+                        ),
                 ),
-                onTap: () => ref.read(linkOpenerProvider)(Uri.parse(url)),
+              ]),
+            group(t('settings.about'), [
+              for (final (key, url) in appearanceLegal)
+                DashListRow(
+                  key: ValueKey('app-$key'),
+                  icon: 'file-text',
+                  title: t(key),
+                  trailing: DashIcon(
+                    'external-link',
+                    size: IconSize.sm,
+                    color: c.textMuted,
+                  ),
+                  onTap: () => ref.read(linkOpenerProvider)(Uri.parse(url)),
+                ),
+              DashListRow(
+                key: const ValueKey('app-version'),
+                leading: const _AppTile(),
+                title: t('app.name'),
+                meta: '© 2026 Madar',
+                value: 'v1.0.0',
+                numericValue: true,
               ),
-            DashListRow(
-              key: const ValueKey('app-version'),
-              leading: const _AppTile(),
-              title: t('app.name'),
-              meta: '© 2026 Madar',
-              value: 'v1.0.0',
-              numericValue: true,
-            ),
-          ]),
-        ],
+            ]),
+          ],
+        ),
       ),
     );
   }

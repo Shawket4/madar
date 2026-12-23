@@ -2,7 +2,6 @@ import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_kit/testing.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// A page with one button that runs [open] with a context under the app.
@@ -388,53 +387,6 @@ void main() {
       expect(find.text('Voided'), findsOneWidget);
       expect(DashStatusPill.toneFor('VOIDED'), DashTone.danger);
       expect(DashStatusPill.toneFor('mystery'), DashTone.neutral);
-    });
-  });
-
-  group('editable cards', () {
-    testWidgets('tap a value, type, Enter commits the patch; Escape cancels', (
-      tester,
-    ) async {
-      final patches = <Map<String, Object?>>[];
-      await pumpDashApp(
-        tester,
-        Scaffold(
-          body: SingleChildScrollView(
-            child: DashEditableCardGrid<String>(
-              rows: const ['Latte'],
-              rowKey: (r) => r,
-              titleField: DashEditableField(
-                key: 'name',
-                label: 'Name',
-                getValue: (r) => r,
-              ),
-              fields: [
-                DashEditableField(
-                  key: 'price',
-                  label: 'Price',
-                  type: DashEditableType.money,
-                  getValue: (r) => 4500,
-                ),
-              ],
-              onCommit: (row, patch) async => patches.add(patch),
-            ),
-          ),
-        ),
-      );
-      await tester.tap(find.text('EGP 45.00'));
-      await tester.pump();
-      await tester.enterText(find.byType(TextField), '47.5');
-      await tester.testTextInput.receiveAction(TextInputAction.done);
-      await tester.pump();
-      expect(patches, [
-        {'price': 4750},
-      ]);
-      await tester.tap(find.text('Latte'));
-      await tester.pump();
-      await tester.enterText(find.byType(TextField), 'Flat White');
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-      await tester.pump();
-      expect(patches.length, 1);
     });
   });
 }

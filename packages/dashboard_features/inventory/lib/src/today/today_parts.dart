@@ -20,13 +20,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../purchasing/purchase_order_dialog.dart';
 import '../purchasing/purchasing_data.dart' show purchaseOrderProvider;
 import '../purchasing/receive_dialog.dart';
 import '../shared/inventory_data.dart';
 import '../shared/inventory_labels.dart';
 import '../shared/inventory_lib.dart';
 import '../shared/on_hand.dart';
+import '../shared/inventory_export.dart';
+import '../shared/page_parts.dart';
 import '../waste/waste_dialog.dart';
 import 'today_providers.dart';
 
@@ -44,6 +45,9 @@ class TodayData {
     required this.stock,
     required this.stocktakes,
     required this.waste,
+    required this.canReceive,
+    required this.seesWaste,
+    required this.canRecordWaste,
     required this.bounds,
     required this.now,
     required this.retryLowStock,
@@ -53,8 +57,7 @@ class TodayData {
 
   /// Reads what the web reads: branch-scoped endpoints with a branch picked,
   /// the org's roll-ups with all branches; branch stock, counts and waste
-  /// only for a branch; orders, suppliers and the catalog always (the last
-  /// two warm the purchase-order dialog, as the web passes them in).
+  /// only for a branch.
   factory TodayData.watch(
     WidgetRef ref, {
     required String orgId,
@@ -62,9 +65,12 @@ class TodayData {
   }) {
     final bounds = ref.watch(todayBoundsProvider);
     final ordersKey = (orgId: orgId, expectedBefore: bounds.endIso);
-    ref.watch(inventorySuppliersProvider(orgId));
-    ref.watch(inventoryCatalogProvider(orgId));
     final b = branchId;
+    // Each block is its own right: without it, it is not on the page and not
+    // read (never a failed read, nor a "none today" nobody checked).
+    final a = ref.watch(authzProvider);
+    final seesOrders = a.can(Cap.purchasingOrdersRead);
+    final seesWaste = a.can(Cap.inventoryWasteRead);
     return TodayData._(
       orgId: orgId,
       branchId: b,
@@ -74,10 +80,15 @@ class TodayData {
       lowStock: b != null
           ? ref.watch(todayBranchLowStockProvider(b))
           : ref.watch(todayOrgLowStockProvider(orgId)),
-      orders: ref.watch(todayOrdersProvider(ordersKey)),
+      orders: seesOrders ? ref.watch(todayOrdersProvider(ordersKey)) : null,
+      canReceive: a.can(Cap.purchasingOrdersEdit),
+      seesWaste: seesWaste,
+      canRecordWaste: a.can(Cap.inventoryWasteRecord),
       stock: b == null ? null : ref.watch(branchStockProvider(b)),
-      stocktakes: b == null ? null : ref.watch(stocktakesProvider(b)),
-      waste: b == null ? null : ref.watch(todayWasteProvider(b)),
+      stocktakes: b == null || !a.can(Cap.inventoryCountsRead)
+          ? null
+          : ref.watch(stocktakesProvider(b)),
+      waste: b == null || !seesWaste ? null : ref.watch(todayWasteProvider(b)),
       bounds: bounds,
       now: ref.watch(clockProvider)(),
       retryLowStock: () => b != null
@@ -96,7 +107,12 @@ class TodayData {
   final String? branchId;
   final AsyncValue<InventoryValuationReport> valuation;
   final AsyncValue<List<LowStockRow>> lowStock;
-  final AsyncValue<List<PurchaseOrder>> orders;
+
+  /// Null: this person does not see orders.
+  final AsyncValue<List<PurchaseOrder>>? orders;
+  final bool canReceive;
+  final bool seesWaste;
+  final bool canRecordWaste;
   final AsyncValue<List<BranchStockRow>>? stock;
   final AsyncValue<List<Stocktake>>? stocktakes;
   final AsyncValue<List<StockMovement>>? waste;
@@ -114,8 +130,12 @@ class TodayData {
   /// Rows at or under zero (`on_hand <= 0`).
   int get criticalCount => lowRows.where((r) => r.onHand <= 0).length;
 
-  /// Orders on their way by the end of today, every branch of the org.
-  List<PurchaseOrder> get arriving => arrivingOrders(orders.value ?? const []);
+  /// Orders on their way by the end of today. The endpoint answers the whole
+  /// business: with a branch picked, only what is coming to it.
+  List<PurchaseOrder> get arriving => [
+    for (final p in arrivingOrders(orders?.value ?? const []))
+      if (branchId == null || p.branchId == branchId) p,
+  ];
 
   /// Waste the server received today at the picked branch.
   List<StockMovement> get todaysWaste =>
@@ -177,7 +197,7 @@ class TodayFirstRunCard extends ConsumerWidget {
       label: t('inventory.today.startFirstCount'),
       icon: 'clipboard-list',
       expand: narrow,
-      onPressed: () => context.go('/inventory/counts'),
+      onPressed: () => context.go(context.scopedTo('/inventory/counts')),
       to: '/inventory/counts',
     );
     return DashCard(
@@ -201,8 +221,7 @@ class TodayFirstRunCard extends ConsumerWidget {
 // ── KPIs ────────────────────────────────────────────────────────────────────
 
 /// Stock value · Low stock · Deliveries · Counts due (INV-TOD-006…010). A
-/// failed read never shows here: its figure reads as zero (the sections
-/// below carry the errors, INV-TOD-037).
+/// failed read shows "—", never a zero nobody checked.
 class TodayKpiStrip extends ConsumerWidget {
   const TodayKpiStrip({required this.data, super.key});
 
@@ -214,13 +233,14 @@ class TodayKpiStrip extends ConsumerWidget {
     final v = data.valuation.value;
     final due = data.countsDueCount;
     // The kit staggers the cards in (the web's listItem): the one animate-in.
-    return DashLedgerStrip(
+    return DashFigures(
       items: [
         DashLedgerItem(
           key: 'value',
           label: t('inventory.today.stockValue'),
           icon: 'wallet',
           value: v?.totalValue ?? 0,
+          valueText: data.valuation.failedFirst ? '—' : null,
           format: DashStatFormat.money,
           loading: data.valuation.awaitingFirst,
           hint: v == null
@@ -233,25 +253,30 @@ class TodayKpiStrip extends ConsumerWidget {
           icon: 'alert-triangle',
           tone: DashTone.warning,
           value: data.lowRows.length,
+          valueText: data.lowStock.failedFirst ? '—' : null,
           format: DashStatFormat.number,
           loading: data.lowStock.awaitingFirst,
           hint: t('inventory.today.critical', count: data.criticalCount),
         ),
-        DashLedgerItem(
-          key: 'deliveries',
-          label: t('inventory.today.deliveries'),
-          icon: 'truck',
-          value: data.arriving.length,
-          format: DashStatFormat.number,
-          loading: data.orders.awaitingFirst,
-          hint: t('inventory.today.arrivingToday'),
-        ),
+        if (data.orders case final orders?)
+          DashLedgerItem(
+            key: 'deliveries',
+            label: t('inventory.today.deliveries'),
+            icon: 'truck',
+            value: data.arriving.length,
+            valueText: orders.failedFirst ? '—' : null,
+            format: DashStatFormat.number,
+            loading: orders.awaitingFirst,
+            hint: t('inventory.today.arrivingToday'),
+          ),
         DashLedgerItem(
           key: 'counts',
           label: t('inventory.today.countsDue'),
           icon: 'calendar-clock',
           value: due,
-          valueText: due == null ? '—' : null,
+          valueText: due == null || (data.stock?.failedFirst ?? false)
+              ? '—'
+              : null,
           format: DashStatFormat.number,
           loading: !data.allBranches && (data.stock?.awaitingFirst ?? false),
           hint: t('inventory.today.countsOverdue'),
@@ -269,9 +294,6 @@ class TodayLowStockSection extends ConsumerWidget {
 
   final TodayData data;
 
-  /// Room for the row's "Create PO" button.
-  static const double actionsWidth = Space.xxl * 5 + Space.lg;
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(tProvider);
@@ -287,15 +309,20 @@ class TodayLowStockSection extends ConsumerWidget {
           icon: 'alert-triangle',
           title: t('inventory.today.lowStockHeading'),
           count: hideCount ? null : data.lowRows.length,
-          trailing: DashButton(
-            key: const ValueKey('today-view-all'),
-            label: t('inventory.today.viewAll'),
-            variant: DashButtonVariant.ghost,
-            size: DashButtonSize.compact,
-            trailingIcon: DashIcon.forward(context),
-            onPressed: () => context.go('/inventory/ingredients'),
-            to: '/inventory/ingredients',
-          ),
+          trailing: data.orders != null && data.lowRows.isNotEmpty
+              ? DashButton(
+                  key: const ValueKey('today-reorder'),
+                  label: t('inventory.today.openReorder'),
+                  variant: DashButtonVariant.outline,
+                  size: DashButtonSize.compact,
+                  trailingIcon: DashIcon.forward(context),
+                  onPressed: () => context.go(
+                    context.scopedTo('/inventory/purchasing', {
+                      'tab': 'reorder',
+                    }),
+                  ),
+                )
+              : null,
         ),
         DashDataTable<LowStockRow>(
           key: const ValueKey('today-low-stock'),
@@ -305,16 +332,8 @@ class TodayLowStockSection extends ConsumerWidget {
           errorMessage: low.errorText(t),
           onRetry: data.retryLowStock,
           retrying: low.isLoading,
-          hideViewOptions: true,
-          rowActionsWidth: actionsWidth,
-          rowActions: (context, r) => DashButton(
-            key: ValueKey('today-create-po-${lowStockRowKey(r)}'),
-            label: t('inventory.today.createPo'),
-            icon: 'shopping-cart',
-            variant: DashButtonVariant.outline,
-            size: DashButtonSize.compact,
-            onPressed: () => openReorderPo(context, r),
-          ),
+          onRowTap: (r) =>
+              ref.openRecord(context, ingredientPath(r.orgIngredientId)),
           empty: DashEmptyState(
             icon: 'package-check',
             title: data.firstRun
@@ -346,7 +365,7 @@ class TodayLowStockSection extends ConsumerWidget {
             ),
             DashColumn<LowStockRow>(
               id: 'par',
-              label: t('inventory.today.reorderPoint'),
+              label: t('inventory.catalog.parMin'),
               numeric: true,
               text: (r) => qtyWithUnit(f, r.parMin, r.unit),
             ),
@@ -356,10 +375,23 @@ class TodayLowStockSection extends ConsumerWidget {
               numeric: true,
               // Optional on the wire (`#[serde(default)]`): an older server omits it.
               text: (r) => qtyWithUnit(f, r.onOrder ?? 0, r.unit),
+              cell: (context, r) => Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(dashFigure(qtyWithUnit(f, r.onOrder ?? 0, r.unit))),
+                  if ((r.inTransit ?? 0) > 0)
+                    Text(
+                      '${t('inventory.purchasing.inTransit')}: '
+                      '${qtyWithUnit(f, r.inTransit!, r.unit)}',
+                      style: DashType.small.copyWith(color: c.textSecondary),
+                    ),
+                ],
+              ),
             ),
             DashColumn<LowStockRow>(
               id: 'suggested',
-              label: t('inventory.today.suggested'),
+              label: t('inventory.purchasing.suggested'),
               numeric: true,
               text: (r) => qtyWithUnit(f, r.suggestedQty, r.unit),
             ),
@@ -391,30 +423,46 @@ class TodayLowStockSection extends ConsumerWidget {
 /// with all branches (INV-TOD-035).
 String lowStockRowKey(LowStockRow r) => '${r.branchId}-${r.orgIngredientId}';
 
-/// "Create PO" on a low-stock row (INV-TOD-013): a new purchase order FOR
-/// THE ROW'S BRANCH (with all branches too), the ingredient's default
-/// supplier picked and one line of `max(1, ceil(suggested))` stock units.
-Future<void> openReorderPo(BuildContext context, LowStockRow r) async {
-  await showPurchaseOrderDialog(
+/// The low-stock list as a file.
+Future<void> exportLowStock(
+  BuildContext context,
+  WidgetRef ref,
+  List<LowStockRow> rows,
+) {
+  final t = ref.read(tProvider);
+  final f = ref.read(formatProvider);
+  ExcelColumn<LowStockRow> qty(
+    String header,
+    num Function(LowStockRow r) get, {
+    double width = 12,
+  }) => xcol(header, get, type: ExcelColumnType.number, width: width);
+  return exportRows<LowStockRow>(
     context,
-    branchId: r.branchId,
-    prefill: PurchaseOrderPrefill(
-      supplierId: r.supplierId,
-      // Already covered by open orders or transfers on the way (the netted
-      // suggestion is 0): nothing is prefilled.
-      lines: [
-        if (r.suggestedQty > 0)
-          PurchaseOrderPrefillLine(
-            orgIngredientId: r.orgIngredientId,
-            quantity: reorderQuantity(r.suggestedQty).toDouble(),
-          ),
-      ],
-    ),
+    ref,
+    filename: 'Madar-LowStock',
+    title: t('inventory.today.lowStock'),
+    rows: rows,
+    columns: [
+      xcol(t('inventory.catalog.name'), (r) => r.ingredientName, width: 28),
+      xcol(t('inventory.reports.branchName'), (r) => r.branchName, width: 20),
+      qty(t('inventory.today.onHand'), (r) => r.onHand),
+      qty(t('inventory.catalog.parMin'), (r) => r.parMin, width: 14),
+      qty(t('inventory.today.onOrder'), (r) => r.onOrder ?? 0),
+      qty(t('inventory.purchasing.inTransit'), (r) => r.inTransit ?? 0),
+      qty(
+        t('inventory.purchasing.suggested'),
+        (r) => r.suggestedQty,
+        width: 14,
+      ),
+      xcol(t('inventory.catalog.unit'), (r) => f.fmtUnit(r.unit), width: 10),
+      xcol(
+        t('inventory.catalog.supplier'),
+        (r) => r.supplierName ?? '',
+        width: 22,
+      ),
+    ],
   );
 }
-
-/// `Math.max(1, Math.ceil(suggested_qty))`.
-int reorderQuantity(double suggested) => math.max(1, suggested.ceil());
 
 class _NameCell extends ConsumerWidget {
   const _NameCell({required this.row});
@@ -470,6 +518,7 @@ class TodayArrivingSection extends ConsumerWidget {
     final t = ref.watch(tProvider);
     final f = ref.watch(formatProvider);
     final q = data.orders;
+    if (q == null) return const SizedBox.shrink();
     final Widget body;
     if (q.failedFirst) {
       body = DashErrorState(
@@ -491,16 +540,19 @@ class TodayArrivingSection extends ConsumerWidget {
               icon: 'truck',
               title: '${orderLabel(p)} · ${p.supplierName ?? '—'}',
               meta: ltr(f.fmtDate(p.expectedAt)),
-              trailing: DashButton(
-                key: ValueKey('today-receive-${p.id}'),
-                label: t('inventory.today.receive'),
-                icon: 'package-check',
-                variant: DashButtonVariant.outline,
-                size: DashButtonSize.compact,
-                onPressed: () =>
-                    showReceiveDialog(context, purchaseOrderId: p.id),
-                onIntent: () => ref.warm(purchaseOrderProvider(p.id)),
-              ),
+              onTap: () => ref.openRecord(context, orderPath(p.id)),
+              trailing: !data.canReceive
+                  ? null
+                  : DashButton(
+                      key: ValueKey('today-receive-${p.id}'),
+                      label: t('inventory.today.receive'),
+                      icon: 'package-check',
+                      variant: DashButtonVariant.outline,
+                      size: DashButtonSize.compact,
+                      onPressed: () =>
+                          showReceiveDialog(context, purchaseOrderId: p.id),
+                      onIntent: () => ref.warm(purchaseOrderProvider(p.id)),
+                    ),
             ),
         ],
       );
@@ -551,7 +603,12 @@ class TodayWasteSection extends ConsumerWidget {
     final q = data.waste;
     final Widget body;
     if (branchId == null || q == null) {
-      body = TodayQuietEmpty(title: t('inventory.pickBranch'));
+      body = DashCard(
+        child: DashPickBranch(
+          compact: true,
+          title: t('inventory.today.pickBranchWaste'),
+        ),
+      );
     } else if (q.failedFirst) {
       body = DashErrorState(
         title: t('inventory.today.wasteFailed'),
@@ -588,16 +645,17 @@ class TodayWasteSection extends ConsumerWidget {
         DashSectionHeader(
           icon: 'trash-2',
           title: t('inventory.today.todaysWaste'),
-          trailing: DashButton(
-            key: const ValueKey('today-log-waste'),
-            label: t('inventory.today.logWaste'),
-            icon: 'trash-2',
-            variant: DashButtonVariant.outline,
-            size: DashButtonSize.compact,
-            onPressed: branchId == null
-                ? null
-                : () => showRecordWasteDialog(context, branchId: branchId),
-          ),
+          trailing: branchId == null || !data.canRecordWaste
+              ? const SizedBox(height: DashMetrics.target)
+              : DashButton(
+                  key: const ValueKey('today-log-waste'),
+                  label: t('inventory.waste.record'),
+                  icon: 'trash-2',
+                  variant: DashButtonVariant.outline,
+                  size: DashButtonSize.compact,
+                  onPressed: () =>
+                      showRecordWasteDialog(context, branchId: branchId),
+                ),
         ),
         body,
       ],

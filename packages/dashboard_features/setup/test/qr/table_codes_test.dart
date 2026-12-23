@@ -26,10 +26,7 @@ void main() {
     expect(inQr(find.text('For each table')), findsOneWidget);
     expect(inTables(find.text('Table codes')), findsOneWidget);
     expect(inTables(find.text(h.t('qr.tables.description'))), findsOneWidget);
-    expect(
-      inTables(find.text('Choose a branch to see its tables.')),
-      findsOneWidget,
-    );
+    expect(inTables(find.text("Which branch's tables?")), findsOneWidget);
     expect(h.server.callsTo(QrRoutes.tables), isEmpty);
   });
 

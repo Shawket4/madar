@@ -1,13 +1,8 @@
-/// One owner's allow-list (web `allow-list-editor.tsx`, SET-PAY-028..034,
-/// -040): off = no restriction (inherits the wider scope); on = only the
-/// ticked methods. Save is enabled once something changed; a restricted
-/// list with nothing ticked is refused in place after a Save attempt
-/// ("Pick at least one method, or allow all."), mirroring the server's
-/// `EMPTY_ALLOW_LIST`. The editor goes back to the server's values whenever
-/// the availability read answers again (a save, a live event, a refetch).
+/// One owner's allow-list (web `allow-list-editor.tsx`): off = no restriction
+/// (inherits the wider scope); on = only the ticked methods. The page holds
+/// the value and has the one Save.
 library;
 
-import 'package:collection/collection.dart';
 import 'package:dashboard_api/dashboard_api.dart' show AllowList;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
@@ -15,99 +10,60 @@ import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'pm_data.dart';
+
 /// A method an editor offers: its id and its name in the active language.
 typedef PmChoice = ({String id, String name});
 
-class AllowListEditor extends ConsumerStatefulWidget {
+class AllowListEditor extends ConsumerWidget {
   const AllowListEditor({
     required this.title,
     required this.value,
-    required this.source,
     required this.methods,
-    required this.onSave,
-    this.pending = false,
+    required this.onChange,
     this.mono = false,
+    this.showEmpty = false,
     super.key,
   });
 
   final String title;
-
-  /// The server's list for this owner.
   final AllowList value;
-
-  /// The availability answer [value] came from: a new answer resets the
-  /// editor to the server's values.
-  final Object? source;
   final List<PmChoice> methods;
-  final bool pending;
-  final ValueChanged<AllowList> onSave;
+  final ValueChanged<AllowList> onChange;
 
   /// The title is a device code.
   final bool mono;
 
-  @override
-  ConsumerState<AllowListEditor> createState() => _AllowListEditorState();
-}
-
-class _AllowListEditorState extends ConsumerState<AllowListEditor> {
-  late bool _restricted;
-  late List<String> _ids;
-  bool _submitted = false;
+  /// Save was refused: say it when the list is empty.
+  final bool showEmpty;
 
   @override
-  void initState() {
-    super.initState();
-    _reset();
-  }
-
-  void _reset() {
-    _restricted = widget.value.restricted;
-    _ids = [...widget.value.paymentMethodIds];
-    _submitted = false;
-  }
-
-  @override
-  void didUpdateWidget(AllowListEditor old) {
-    super.didUpdateWidget(old);
-    if (!identical(old.source, widget.source)) _reset();
-  }
-
-  bool get _dirty =>
-      _restricted != widget.value.restricted ||
-      !const ListEquality<String>().equals(_ids, widget.value.paymentMethodIds);
-
-  bool get _invalid => _submitted && _restricted && _ids.isEmpty;
-
-  void _save() {
-    setState(() => _submitted = true);
-    if (_restricted && _ids.isEmpty) return;
-    widget.onSave(
-      _restricted
-          ? AllowList(restricted: true, paymentMethodIds: [..._ids])
-          : const AllowList(restricted: false, paymentMethodIds: []),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(tProvider);
+    final restricted = value.restricted;
+    final ids = value.paymentMethodIds;
+    void restrict(bool on) =>
+        onChange(AllowList(restricted: on, paymentMethodIds: ids));
     final c = context.madarColors;
     final twoColumns = MediaQuery.sizeOf(context).width >= DashBreakpoints.sm;
     final pad = twoColumns ? Space.card : Space.lg;
     final choices = [
-      for (final m in widget.methods)
+      for (final m in methods)
         _Choice(
           key: ValueKey('allow-choice-${m.id}'),
           name: m.name,
-          checked: _ids.contains(m.id),
-          onChanged: (on) => setState(() {
-            _ids = on
-                ? [..._ids, m.id]
-                : [
-                    for (final x in _ids)
-                      if (x != m.id) x,
-                  ];
-          }),
+          checked: ids.contains(m.id),
+          onChanged: (on) => onChange(
+            AllowList(
+              restricted: true,
+              paymentMethodIds: on
+                  ? [...ids, m.id]
+                  : [
+                      for (final x in ids)
+                        if (x != m.id) x,
+                    ],
+            ),
+          ),
         ),
     ];
     return Container(
@@ -131,11 +87,11 @@ class _AllowListEditorState extends ConsumerState<AllowListEditor> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     MadarClippedText(
-                      widget.title,
+                      title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style:
-                          (widget.mono
+                          (mono
                                   ? DashType.monoStrong
                                   : DashType.bodyMedium.copyWith(
                                       fontWeight: FontWeight.w600,
@@ -143,10 +99,10 @@ class _AllowListEditorState extends ConsumerState<AllowListEditor> {
                               .copyWith(color: c.textPrimary),
                     ),
                     Text(
-                      _restricted
+                      restricted
                           ? t(
                               'paymentMethods.availability.selectedCount',
-                              count: _ids.length,
+                              count: ids.length,
                             )
                           : t('paymentMethods.availability.inherits'),
                       style: DashType.small.copyWith(color: c.textSecondary),
@@ -157,9 +113,9 @@ class _AllowListEditorState extends ConsumerState<AllowListEditor> {
               // The words are the switch's label: a tap on them toggles too.
               DashPressable(
                 key: const ValueKey('allow-restrict'),
-                onTap: () => setState(() => _restricted = !_restricted),
+                onTap: () => restrict(!restricted),
                 isButton: false,
-                checked: _restricted,
+                checked: restricted,
                 semanticLabel: t('paymentMethods.availability.restrict'),
                 excludeChildSemantics: true,
                 pressScale: false,
@@ -169,23 +125,23 @@ class _AllowListEditorState extends ConsumerState<AllowListEditor> {
                   children: [
                     Text(
                       t(
-                        _restricted
+                        restricted
                             ? 'paymentMethods.availability.onlySelected'
                             : 'paymentMethods.availability.allMethods',
                       ),
                       style: DashType.body.copyWith(color: c.textSecondary),
                     ),
                     DashSwitch(
-                      value: _restricted,
+                      value: restricted,
                       semanticLabel: t('paymentMethods.availability.restrict'),
-                      onChanged: (v) => setState(() => _restricted = v),
+                      onChanged: restrict,
                     ),
                   ],
                 ),
               ),
             ],
           ),
-          if (_restricted)
+          if (restricted)
             Container(
               padding: const EdgeInsets.only(top: Space.md),
               decoration: BoxDecoration(
@@ -199,7 +155,7 @@ class _AllowListEditorState extends ConsumerState<AllowListEditor> {
                       children: choices,
                     ),
             ),
-          if (_invalid)
+          if (showEmpty && isEmptyList(value))
             Semantics(
               liveRegion: true,
               child: Text(
@@ -207,15 +163,6 @@ class _AllowListEditorState extends ConsumerState<AllowListEditor> {
                 style: DashType.small.copyWith(color: c.danger),
               ),
             ),
-          Align(
-            alignment: AlignmentDirectional.centerEnd,
-            child: DashButton(
-              label: t('common.save'),
-              size: DashButtonSize.compact,
-              loading: widget.pending,
-              onPressed: _dirty ? _save : null,
-            ),
-          ),
         ],
       ),
     );

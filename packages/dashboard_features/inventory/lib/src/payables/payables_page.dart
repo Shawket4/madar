@@ -1,45 +1,34 @@
-/// `/inventory/payables` (web `features/payables`): what the business owes
-/// its suppliers. Bills, debit notes and payments are documents; the payment
-/// schedule, balances, statement and aging are worked out from them (never
-/// typed in); payment terms say when a bill falls due.
+/// `/inventory/payables` "Bills & payments" (web `payables-page.tsx`): what
+/// the business owes its suppliers. Bills (and debit notes), Payments (and
+/// what falls due), Balances (and by age). One supplier's statement is on
+/// that supplier's page, and payment terms are a setting.
 ///
-/// A tab shows only to someone who can read what it holds. The tab is kept
-/// across visits (`DashRememberedState`), never in the URL.
+/// A tab shows only to someone who can read what it holds. The open tab and
+/// view are in the address (`?tab=`, `?view=`); `?forOrder=` opens New bill
+/// with that order ticked, once.
 library;
 
+import 'package:dashboard_api/dashboard_api.dart' show DocKind;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../shared/inventory_data.dart' show inventorySuppliersProvider;
 import '../shared/no_org.dart';
+import '../shared/page_parts.dart';
 import 'aging_tab.dart';
 import 'balances_tab.dart';
-import 'bill_dialog.dart';
-import 'bill_from_orders_dialog.dart';
 import 'bills_tab.dart';
-import 'debit_note_dialog.dart';
-import 'debit_notes_tab.dart';
-import 'opening_balance_dialog.dart';
-import 'payment_dialog.dart';
+import 'docs_table.dart';
 import 'payments_tab.dart';
 import 'schedule_tab.dart';
-import 'statement_tab.dart';
-import 'term_dialog.dart';
-import 'terms_tab.dart';
 
-/// The page's tabs, in the visuals' order.
-enum PayablesView {
-  bills,
-  debitNotes,
-  payments,
-  schedule,
-  balances,
-  statement,
-  aging,
-  terms,
-}
+/// Each tab's second list, by its `?view=`.
+const Map<String, String> _otherView = {
+  'bills': 'debitNotes',
+  'payments': 'schedule',
+  'balances': 'aging',
+};
 
 class PayablesPage extends ConsumerStatefulWidget {
   const PayablesPage({super.key});
@@ -48,125 +37,30 @@ class PayablesPage extends ConsumerStatefulWidget {
   ConsumerState<PayablesPage> createState() => _PayablesPageState();
 }
 
-class _PayablesPageState extends ConsumerState<PayablesPage>
-    with DashRememberedState {
-  PayablesView _view = PayablesView.bills;
+class _PayablesPageState extends ConsumerState<PayablesPage> {
+  /// One frame whichever tab is open: the tab row keeps its place.
+  final _frame = GlobalKey();
 
   @override
-  String get memoryKey => 'inventory.payables';
-
-  @override
-  Map<String, Object?> get rememberedValues => {'view': _view.name};
-
-  @override
-  void restoreRemembered(DashMemo m) {
-    _view = m.enumOr('view', PayablesView.values, PayablesView.bills);
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final order = context.pageParam('forOrder');
+    if (order != null) _billFor(order);
   }
 
-  /// The tabs this person may open.
-  List<PayablesView> _visible(Authz a) => [
-    if (a.can(Cap.purchasingBillsRead)) ...[
-      PayablesView.bills,
-      PayablesView.debitNotes,
-    ],
-    if (a.can(Cap.purchasingPaymentsRead)) ...[
-      PayablesView.payments,
-      PayablesView.schedule,
-    ],
-    if (a.can(Cap.purchasingStatementsRead)) ...[
-      PayablesView.balances,
-      PayablesView.statement,
-      PayablesView.aging,
-    ],
-    if (a.can(Cap.purchasingBillsRead) || a.can(Cap.purchasingSuppliersRead))
-      PayablesView.terms,
-  ];
-
-  String _tabLabel(Translator t, PayablesView v) => switch (v) {
-    PayablesView.bills => t('payables.tabs.bills'),
-    PayablesView.debitNotes => t('payables.tabs.debitNotes'),
-    PayablesView.payments => t('payables.tabs.payments'),
-    PayablesView.schedule => t('payables.tabs.schedule'),
-    PayablesView.balances => t('payables.tabs.balances'),
-    PayablesView.statement => t('payables.tabs.statement'),
-    PayablesView.aging => t('payables.tabs.aging'),
-    PayablesView.terms => t('payables.tabs.terms'),
-  };
-
-  List<Widget> _actions(
-    Translator t,
-    String orgId,
-    PayablesView view,
-    Authz a,
-  ) {
-    final canCreateDoc = a.can(Cap.purchasingBillsCreate);
-    return switch (view) {
-      PayablesView.bills => [
-        if (canCreateDoc)
-          DashButton(
-            key: const ValueKey('payables-bill-from-orders'),
-            label: t('payables.action.billFromOrders'),
-            icon: 'file-text',
-            variant: DashButtonVariant.outline,
-            onPressed: () => showBillFromOrdersDialog(context, orgId: orgId),
-          ),
-        if (canCreateDoc)
-          DashButton(
-            key: const ValueKey('payables-opening'),
-            label: t('payables.action.openingBalance'),
-            icon: 'scale',
-            variant: DashButtonVariant.outline,
-            onPressed: () => showOpeningBalanceDialog(context, orgId: orgId),
-          ),
-        if (canCreateDoc)
-          DashButton(
-            key: const ValueKey('payables-new-bill'),
-            label: t('payables.action.createBill'),
-            icon: 'plus-circle',
-            onPressed: () => showBillDialog(context, orgId: orgId),
-          ),
-      ],
-      PayablesView.debitNotes => [
-        if (canCreateDoc)
-          DashButton(
-            key: const ValueKey('payables-new-debit-note'),
-            label: t('payables.action.newDebitNote'),
-            icon: 'plus-circle',
-            onPressed: () => showDebitNoteDialog(context, orgId: orgId),
-          ),
-      ],
-      PayablesView.payments => [
-        if (a.can(Cap.purchasingPaymentsCreate))
-          DashButton(
-            key: const ValueKey('payables-new-payment'),
-            label: t('payables.action.newPayment'),
-            icon: 'plus-circle',
-            onPressed: () => showPaymentDialog(context, orgId: orgId),
-          ),
-      ],
-      PayablesView.terms => [
-        if (a.can(Cap.purchasingBillsPost))
-          DashButton(
-            key: const ValueKey('payables-new-term'),
-            label: t('payables.action.newTerm'),
-            icon: 'plus-circle',
-            onPressed: () => showTermDialog(context, orgId: orgId),
-          ),
-      ],
-      _ => const [],
-    };
-  }
-
-  Widget _body(String orgId, PayablesView view) => switch (view) {
-    PayablesView.bills => BillsTab(orgId: orgId),
-    PayablesView.debitNotes => DebitNotesTab(orgId: orgId),
-    PayablesView.payments => PaymentsTab(orgId: orgId),
-    PayablesView.schedule => ScheduleTab(orgId: orgId),
-    PayablesView.balances => BalancesTab(orgId: orgId),
-    PayablesView.statement => StatementTab(orgId: orgId),
-    PayablesView.aging => AgingTab(orgId: orgId),
-    PayablesView.terms => TermsTab(orgId: orgId),
-  };
+  /// "Create the bill" on an order: opens the form on it once, and forgets
+  /// the ask.
+  void _billFor(String orderId) =>
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || context.pageParam('forOrder') != orderId) return;
+        context.setPageParams({'forOrder': null});
+        final orgId = ref.read(orgIdProvider);
+        if (orgId == null ||
+            !ref.read(authzProvider).can(Cap.purchasingBillsCreate)) {
+          return;
+        }
+        startNewBill(context, ref, orgId: orgId, orderId: orderId);
+      });
 
   @override
   Widget build(BuildContext context) {
@@ -175,35 +69,93 @@ class _PayablesPageState extends ConsumerState<PayablesPage>
     if (orgId == null) {
       return InventoryNoOrgPage(title: t('payables.title'), icon: 'hand-coins');
     }
-    final authz = ref.watch(authzProvider);
-    final tabs = _visible(authz);
-    if (authz.ready && tabs.isEmpty) {
-      return DashPageScaffold(
-        title: t('payables.title'),
-        body: DashEmptyState(
-          key: const ValueKey('payables-no-access'),
-          icon: 'hand-coins',
-          title: t('payables.noAccess'),
-        ),
-      );
-    }
-    // The tab is kept, but never one this person cannot read.
-    final view = tabs.contains(_view)
-        ? _view
-        : (tabs.isEmpty ? _view : tabs.first);
-    // The pickers of the dialogs read the suppliers; one cache for all.
-    ref.watch(inventorySuppliersProvider(orgId));
+    final a = ref.watch(authzProvider);
+    final can = {
+      'bills': a.can(Cap.purchasingBillsRead),
+      'payments': a.can(Cap.purchasingPaymentsRead),
+      'balances': a.can(Cap.purchasingStatementsRead),
+    };
+    // Never a tab this person cannot read.
+    final wanted = context.pageParam('tab');
+    final tab = can[wanted] ?? false
+        ? wanted!
+        : can.entries.where((e) => e.value).firstOrNull?.key ?? 'bills';
+    final other = _otherView[tab]!;
+    final second = context.pageParam('view') == other;
 
-    return DashPageScaffold(
-      title: t('payables.title'),
-      actions: _actions(t, orgId, view, authz),
-      tabs: DashPageTabs<PayablesView>(
-        key: const ValueKey('payables-tabs'),
-        tabs: [for (final v in tabs) DashTab(value: v, label: _tabLabel(t, v))],
-        value: view,
-        onChanged: (v) => setState(() => _view = v),
+    final pills = [
+      DashSegmentedControl<bool>(
+        key: const ValueKey('payables-view'),
+        semanticLabel: t('inventory.purchasing.show'),
+        options: [
+          for (final (value, key) in switch (tab) {
+            'bills' => const [
+              (false, 'payables.tabs.bills'),
+              (true, 'payables.tabs.debitNotes'),
+            ],
+            'payments' => const [
+              (false, 'payables.tabs.payments'),
+              (true, 'payables.tabs.scheduleShort'),
+            ],
+            _ => const [
+              (false, 'payables.tabs.bySupplier'),
+              (true, 'payables.tabs.aging'),
+            ],
+          })
+            DashOption(value: value, label: t(key)),
+        ],
+        value: second,
+        onChanged: (v) => context.setPageParams({'view': v ? other : null}),
       ),
-      body: _body(orgId, view),
+    ];
+
+    Widget frame(TabParts p) => DashListPage(
+      key: _frame,
+      title: t('payables.title'),
+      description: t('payables.subtitle'),
+      exportButton: p.exportButton,
+      primary: p.primary,
+      more: p.more,
+      tabs: DashTabs<String>(
+        value: tab,
+        onChange: (v) => context.setPageParams({'tab': v, 'view': null}),
+        items: [
+          for (final k in can.keys)
+            DashTab(value: k, label: t('payables.tabs.$k'), hidden: !can[k]!),
+        ],
+      ),
+      search: p.search,
+      filters: p.filters,
+      figures: p.figures,
+      child: p.child,
+    );
+
+    return DashPageScope(
+      branch: true,
+      // The period names the day the ages are counted on, and the
+      // accountant's ledger file.
+      dates: tab == 'balances',
+      child: switch ((tab, second)) {
+        ('bills', _) => BillsTab(
+          key: ValueKey('bills-$second'),
+          orgId: orgId,
+          kind: second ? DocKind.debitNote : DocKind.bill,
+          frame: frame,
+          pills: pills,
+        ),
+        ('payments', false) => PaymentsTab(
+          orgId: orgId,
+          frame: frame,
+          pills: pills,
+        ),
+        ('payments', true) => ScheduleTab(
+          orgId: orgId,
+          frame: frame,
+          pills: pills,
+        ),
+        (_, false) => BalancesTab(orgId: orgId, frame: frame, pills: pills),
+        (_, true) => AgingTab(orgId: orgId, frame: frame, pills: pills),
+      },
     );
   }
 }

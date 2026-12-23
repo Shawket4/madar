@@ -6,11 +6,14 @@
 import 'package:dashboard_api/mock.dart' show SeedIds;
 import 'package:dashboard_core/shell.dart';
 import 'package:dashboard_core/testing.dart';
+import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support.dart';
+import '../dialog_buttons.dart';
+import '../sidebar_fold.dart';
 
 Future<TestGesture> _mouse(WidgetTester tester) async {
   final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
@@ -36,6 +39,7 @@ void main() {
   );
 
   Future<void> hoverSidebar(DashHarness h, TestGesture mouse) async {
+    await unfoldSidebar(h, row);
     await h.tester.scrollUntilVisible(
       row,
       200,
@@ -72,12 +76,12 @@ void main() {
     expect(inTable(find.text('TR-6')), findsOneWidget);
   });
 
-  testWidgets('INV-TRF-002 (prefetch) All branches warms no list, as the '
-      'web; the page reads it once', (tester) async {
+  testWidgets('INV-TRF-002 (prefetch) All branches warms their one list, '
+      'as the web; the page reads nothing again', (tester) async {
     final h = await pumpTransfers(tester, path: '/inventory/counts');
     final mouse = await _mouse(tester);
     await hoverSidebar(h, mouse);
-    expect(_gets(h, listRoute), 0);
+    expect(_gets(h, listRoute), 1);
     await h.tap(row);
     expect(_gets(h, listRoute), 1);
     expect(
@@ -86,14 +90,12 @@ void main() {
     );
   });
 
-  testWidgets('INV-TRF-005 (intent) resting on a status tab warms its list; '
+  testWidgets('INV-TRF-005 (intent) resting on a status warms its list; '
       'the press reads nothing again', (tester) async {
     final h = await pumpTransfers(tester, branch: SeedIds.zamalek);
     final mouse = await _mouse(tester);
-    final tab = find.descendant(
-      of: inPage(byKey('transfers-status')),
-      matching: find.textContaining('Requests'),
-    );
+    await h.tap(inPage(byKey('transfers-status')));
+    final tab = statusOption('Requests');
     await _hover(h, mouse, tab);
     expect(_gets(h, listRoute), 2);
     expect(
@@ -189,7 +191,7 @@ void main() {
       db: s.db,
       branch: centralStore,
     );
-    await h.tap(inPage(byKey('transfers-replenish')));
+    await openReplenish(h);
     await h.tap(triggerIn(replenishDialog, 'replenish-branch'));
     final mouse = await _mouse(tester);
     await _hover(h, mouse, option('Zamalek').last);
@@ -213,9 +215,11 @@ void main() {
       branch: centralStore,
     );
     final mouse = await _mouse(tester);
-    await _hover(h, mouse, inPage(byKey('transfers-replenish')));
+    await h.tap(find.byType(DashPageMenu));
+    final item = find.text(h.t('inventory.transfers.replenish')).last;
+    await _hover(h, mouse, item);
     expect(_gets(h, replenishRoute), 1);
-    await h.tap(inPage(byKey('transfers-replenish')));
+    await h.tap(item);
     expect(_gets(h, replenishRoute), 1);
   });
 
@@ -294,8 +298,8 @@ void main() {
     expect(_gets(h, stockRoute), n + 1);
   });
 
-  testWidgets('INV-TRF-040 (intent) resting on Review transfer warms the '
-      'store\'s stock; the transfer dialog opens on it', (tester) async {
+  testWidgets('INV-TRF-040 Review transfer opens the transfer from the store, '
+      'whose stock is read once', (tester) async {
     final s = transfersServer();
     withWarehouse(s.db);
     final h = await pumpTransfers(
@@ -304,18 +308,15 @@ void main() {
       db: s.db,
       branch: centralStore,
     );
-    await h.tap(inPage(byKey('transfers-replenish')));
+    await openReplenish(h);
     await pick(h, 'replenish-branch', 'Zamalek', scope: replenishDialog);
     final n = _gets(h, stockRoute);
-    final mouse = await _mouse(tester);
-    await _hover(h, mouse, inReplenish(byKey('replenish-review')));
+    await h.tap(dialogSave);
+    expect(dialog, findsOneWidget);
     expect(_gets(h, stockRoute), n + 1);
     expect(
       h.server.callsTo(stockRoute).last.path,
       '/inventory/branches/$centralStore/stock',
     );
-    await h.tap(inReplenish(byKey('replenish-review')));
-    expect(dialog, findsOneWidget);
-    expect(_gets(h, stockRoute), n + 1);
   });
 }

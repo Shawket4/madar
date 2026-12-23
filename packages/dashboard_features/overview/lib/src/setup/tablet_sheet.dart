@@ -16,9 +16,9 @@ import '../apps/app_tiles.dart';
 import '../apps/apps.dart';
 
 Future<void> showConnectTablet(BuildContext context, ReadinessCheck check) =>
-    showDashDialog<void>(
+    DashDialog.show<void>(
       context,
-      width: DashMetrics.dialogWide,
+      size: DashDialogSize.lg,
       builder: (_) => ConnectTabletSheet(check: check),
     );
 
@@ -37,66 +37,63 @@ class ConnectTabletSheet extends ConsumerWidget {
     final muted = DashType.meta.copyWith(color: c.textSecondary);
     final router = GoRouter.of(context);
 
-    Future<void> openDevices() async {
+    // Where its activation codes are: a tab of the branch's own page.
+    final devices = branch == null
+        ? '/branches?tab=devices'
+        : '/branches/${branch.entityId}?tab=devices';
+    void openDevices() {
       Navigator.of(context).pop();
-      if (branch != null) {
-        await ref.read(scopeProvider.notifier).setBranch(branch.entityId);
-      }
-      router.go('/devices');
+      router.go(devices);
     }
 
-    return DashSurface(
+    return DashDialog(
       title: t('setup.tablet.title'),
       description: branch != null
           ? t('setup.tablet.subtitle', args: {'branch': branch.name})
           : t('setup.tablet.subtitleAny'),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: Space.xl,
-        children: [
-          _Step(
-            n: 1,
-            title: t('setup.tablet.install'),
-            child: Wrap(
-              spacing: Space.lg,
-              runSpacing: Space.md,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                const AppQr(MadarApp.cashier, size: 128),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 260),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: Space.md,
-                    children: [
-                      Text(t('setup.tablet.scan'), style: muted),
-                      const StoreBadges(MadarApp.cashier),
-                    ],
-                  ),
+      children: [
+        _Step(
+          n: 1,
+          title: t('setup.tablet.install'),
+          child: Wrap(
+            spacing: Space.lg,
+            runSpacing: Space.md,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              const AppQr(MadarApp.cashier, size: 128),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 260),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: Space.md,
+                  children: [
+                    Text(t('setup.tablet.scan'), style: muted),
+                    const StoreBadges(MadarApp.cashier),
+                  ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-          _Step(
-            n: 2,
-            title: t('setup.tablet.code'),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: Space.md,
-              children: [
-                Text(t('setup.tablet.codeHintDevices'), style: muted),
-                DashButton(
-                  label: t('setup.tablet.openDevices'),
-                  icon: 'tablet',
-                  size: DashButtonSize.compact,
-                  to: '/devices',
-                  onPressed: openDevices,
-                ),
-              ],
-            ),
+        ),
+        _Step(
+          n: 2,
+          title: t('setup.tablet.code'),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: Space.md,
+            children: [
+              Text(t('setup.tablet.codeHintDevices'), style: muted),
+              DashButton(
+                label: t('setup.tablet.openDevices'),
+                icon: 'tablet',
+                size: DashButtonSize.compact,
+                to: devices,
+                onPressed: openDevices,
+              ),
+            ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

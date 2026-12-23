@@ -69,7 +69,7 @@ String monthEnd(String iso) {
 String monthLabel(DashFormat f, String start, String end) =>
     start.endsWith('-01') && end == monthEnd(start)
     ? f.fmtPeriod('${start}T12:00:00Z', PeriodGranularity.monthly)
-    : '${f.fmtDate(start)} → ${f.fmtDate(end)}';
+    : '${f.fmtDate(start)} ${f.arrow} ${f.fmtDate(end)}';
 
 /// The first month that can still take a pay line (`firstOpenMonth`, owner
 /// decision 27): the open period's month while it is a draft, else the

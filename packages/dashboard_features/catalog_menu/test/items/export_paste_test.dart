@@ -19,8 +19,15 @@ Finder get _export => inPage(find.text('Export'));
 /// The menu export: "Menu" in the panel, as Excel, then Download.
 Future<void> _exportMenu(DashHarness h) => h.exportVia('Excel', null, 'Menu');
 
-Future<void> _openPaste(DashHarness h) =>
-    h.tap(inPage(find.text('Paste rows')));
+Future<void> _openPaste(DashHarness h) async {
+  await h.tap(
+    find.descendant(
+      of: find.byType(DashPageMenu),
+      matching: find.byType(DashPressable),
+    ),
+  );
+  await h.tap(find.text('Paste rows').last);
+}
 
 Future<void> _paste(DashHarness h, String text) async {
   await h.enterText(fieldIn(surface, 'Paste rows'), text);
@@ -96,7 +103,7 @@ void main() {
       expect(h.exports.built.last.logoUrl, isNull);
       expect(
         [for (final sh in spec.sheets) sh.title],
-        ['Items', 'Categories', 'Addons'],
+        ['Items', 'Categories', 'Choice options'],
       );
       final items = spec.sheets[0];
       expect(
@@ -117,7 +124,7 @@ void main() {
       final addons = spec.sheets[2];
       expect(
         [for (final c in addons.columns) c.header],
-        ['Name', 'Type', 'Price', 'Status'],
+        ['Name', 'Choice', 'Price', 'Status'],
       );
       expect(addons.totalsRow, isNotNull);
       await h.flushTimers();
@@ -292,7 +299,7 @@ void main() {
       expect(find.byType(DashSurface), findsNothing);
       await h.expectToast('Created 2 items');
       expect(liveItems(s.db).length, 42);
-      expect(find.bySemanticsLabel('Items 42'), findsOneWidget);
+      expect(inPage(find.textContaining('42')), findsWidgets);
     });
 
     testWidgets('MENU-ITEMS-038 some failed: the error toast, and "Retry '

@@ -12,188 +12,33 @@
 /// - [ModelingDisclosure]: the `<details>` "Used by" toggle.
 library;
 
+import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 
-/// The web's `h-40` loading block.
-const double _skeletonHeight = Space.xxl * 5;
-
-/// The rows in one bordered card with hairlines between them (`divide-y
-/// rounded-lg border`).
-class ModelingList extends StatelessWidget {
-  const ModelingList({required this.children, super.key});
-
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) => DashListCard(children: children);
-}
-
-/// One row: the name (one line) and an "Inactive" pill when off, the muted
-/// sub-line, and — for a person who may edit — Edit and Delete.
-class ModelingRow extends StatelessWidget {
-  const ModelingRow({
-    required this.name,
-    required this.subtitle,
-    required this.active,
-    required this.inactiveLabel,
-    this.truncateSubtitle = false,
-    this.onEdit,
-    this.onEditIntent,
-    this.onDelete,
-    this.editLabel,
-    this.deleteLabel,
-    super.key,
-  });
+/// A name, with "Off" beside one that is switched off.
+class NameWithState extends StatelessWidget {
+  const NameWithState({required this.name, required this.active, super.key});
 
   final String name;
-  final String subtitle;
   final bool active;
-  final String inactiveLabel;
-
-  /// One line with an ellipsis (rules) instead of wrapping (bases).
-  final bool truncateSubtitle;
-
-  /// Null hides the row actions (no `menu.items.edit`).
-  final VoidCallback? onEdit;
-
-  /// About to press Edit: warm the editor's reads.
-  final VoidCallback? onEditIntent;
-  final VoidCallback? onDelete;
-  final String? editLabel;
-  final String? deleteLabel;
 
   @override
-  Widget build(BuildContext context) {
-    final c = context.madarColors;
-    final meta = DashType.meta.copyWith(color: c.textSecondary);
-    return ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: DashMetrics.listRow),
-      child: Padding(
-        padding: const EdgeInsetsDirectional.only(
-          start: Space.lg,
-          end: Space.sm,
-          top: Space.sm,
-          bottom: Space.sm,
-        ),
-        child: Row(
-          spacing: Space.md,
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                spacing: DashMetrics.hair,
-                children: [
-                  Row(
-                    spacing: Space.sm,
-                    children: [
-                      Flexible(
-                        child: MadarClippedText(
-                          name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: DashType.bodyMedium.copyWith(
-                            color: c.textPrimary,
-                          ),
-                        ),
-                      ),
-                      if (!active)
-                        DashStatusPill(label: inactiveLabel, small: true),
-                    ],
-                  ),
-                  if (truncateSubtitle)
-                    MadarClippedText(
-                      subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: meta,
-                    )
-                  else
-                    Text(subtitle, style: meta),
-                ],
-              ),
-            ),
-            if (onEdit != null)
-              DashIconButton(
-                icon: 'pencil',
-                semanticLabel: editLabel ?? context.dashStrings.edit,
-                onPressed: onEdit,
-                onIntent: onEditIntent,
-              ),
-            if (onDelete != null)
-              DashIconButton(
-                icon: 'trash-2',
-                color: c.danger,
-                semanticLabel: deleteLabel ?? context.dashStrings.delete,
-                onPressed: onDelete,
-              ),
-          ],
+  Widget build(BuildContext context) => Wrap(
+    spacing: Space.sm,
+    runSpacing: Space.xs,
+    crossAxisAlignment: WrapCrossAlignment.center,
+    children: [
+      Text(
+        name,
+        style: DashType.bodyStrong.copyWith(
+          color: context.madarColors.textPrimary,
         ),
       ),
-    );
-  }
-}
-
-/// The list's loading block (`Skeleton h-40 w-full rounded-lg`).
-class ModelingSkeleton extends StatelessWidget {
-  const ModelingSkeleton({super.key});
-
-  @override
-  Widget build(BuildContext context) => const DashSkeleton(
-    width: double.infinity,
-    height: _skeletonHeight,
-    radius: Radii.control,
+      if (!active) DashStatusPill(label: context.t('menu.off'), small: true),
+    ],
   );
-}
-
-/// The web's `Alert` (default variant): a bordered box with a title and a
-/// description under it.
-class ModelingAlert extends StatelessWidget {
-  const ModelingAlert({
-    required this.title,
-    required this.description,
-    super.key,
-  });
-
-  final String title;
-  final String description;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.madarColors;
-    return Semantics(
-      liveRegion: true,
-      container: true,
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.symmetric(
-          horizontal: Space.lg,
-          vertical: Space.md,
-        ),
-        decoration: BoxDecoration(
-          color: c.card,
-          borderRadius: BorderRadius.circular(Radii.control),
-          border: Border.all(color: c.hairline),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: DashMetrics.hair,
-          children: [
-            Text(
-              title,
-              style: DashType.bodyMedium.copyWith(color: c.textPrimary),
-            ),
-            Text(
-              description,
-              style: DashType.body.copyWith(color: c.textPrimary),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 }
 
 /// The web's `BilingualField` for a name: English then Arabic (typed

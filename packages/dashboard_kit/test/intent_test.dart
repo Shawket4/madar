@@ -208,7 +208,7 @@ void main() {
     expect(warmed, ['tab:b', 'seg:y', 'menu']);
   });
 
-  testWidgets('batch 1 hooks: back, add, date, quick range, '
+  testWidgets('batch 1 hooks: back, date, quick range, '
       'select field option', (tester) async {
     final warmed = <String>[];
     await pumpDashApp(
@@ -227,20 +227,6 @@ void main() {
                 ],
                 rows: const ['Alpha'],
                 rowKey: (s) => s,
-              ),
-              DashEditableCardGrid<String>(
-                rows: const [],
-                rowKey: (r) => r,
-                titleField: DashEditableField(
-                  key: 'name',
-                  label: 'Name',
-                  getValue: (r) => r,
-                ),
-                fields: const [],
-                onCommit: (row, patch) async {},
-                onAdd: () {},
-                addLabel: 'Add item',
-                onAddIntent: () => warmed.add('add'),
               ),
               SizedBox(
                 width: 300,
@@ -287,13 +273,12 @@ void main() {
     }
 
     await rest(find.bySemanticsLabel('Back'));
-    await rest(find.text('Add item'));
     await rest(find.bySemanticsLabel(RegExp('^Day')));
     await rest(find.text('This month'));
     await tester.tap(find.text('Zamalek'));
     await tester.pumpAndSettle();
     await rest(find.text('Maadi'));
-    expect(warmed, ['back', 'add', 'date', 'quick:10/1', 'option:m']);
+    expect(warmed, ['back', 'date', 'quick:10/1', 'option:m']);
   });
 
   group('to: the page a press opens, through DashRouteIntent', () {

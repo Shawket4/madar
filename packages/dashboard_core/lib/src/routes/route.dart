@@ -71,6 +71,7 @@ class DashRoute {
     this.prefetch,
     this.rememberQuery = const [],
     this.branchQuery = const [],
+    this.whoKey,
   });
 
   /// go_router path. Top-level routes are absolute (`/orders`); children are
@@ -87,6 +88,10 @@ class DashRoute {
   /// Any-of capabilities, the same as the web's page/nav gate. Empty =
   /// everyone signed in.
   final List<String> caps;
+
+  /// The words that say who the page is for, shown when it refuses this
+  /// person (`<Restricted who>`); null = the owner can give them access.
+  final String? whoKey;
 
   /// The org module the page belongs to (`pos`/`dawam`); the shell's
   /// `ModuleGate` also derives it from the path.

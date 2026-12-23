@@ -177,7 +177,7 @@ void main() {
       '{name_en, name_ar}; closes and selects it', (tester) async {
     final h = await pumpRoles(
       tester,
-      path: '$rolesPath?role=${roleId('waiter')}',
+      path: '$rolesPath&role=${roleId('waiter')}',
     );
     await h.tapKey(const ValueKey('role-rename'));
     expect(inSurface('Rename role'), findsOneWidget);
@@ -201,7 +201,7 @@ void main() {
   testWidgets('ADM-ROL-018 the owner role can be renamed', (tester) async {
     final h = await pumpRoles(
       tester,
-      path: '$rolesPath?role=${roleId('org_admin')}',
+      path: '$rolesPath&role=${roleId('org_admin')}',
     );
     await h.tapKey(const ValueKey('role-rename'));
     await _type(h, 'role-name-en', 'Owner & founder');
@@ -209,10 +209,8 @@ void main() {
     expect(inHeader('Owner & founder'), findsOneWidget);
   });
 
-  testWidgets('ADM-ROL-024 Save is disabled while it saves (no spinner); '
-      'Cancel stays enabled and closing mid-save still selects the role', (
-    tester,
-  ) async {
+  testWidgets('ADM-ROL-024 while it saves, Save spins and the dialog stays; '
+      'then the new role is selected', (tester) async {
     final s = rolesServer();
     final gate = s.server.hold('POST', rolesRoute);
     final h = await _openNew(tester, server: s.server, db: s.db);
@@ -222,12 +220,12 @@ void main() {
     final save = tester.widget<DashButton>(
       find.byKey(const ValueKey('role-submit')),
     );
-    expect(save.onPressed, isNull);
-    expect(save.loading, isFalse);
+    expect(save.loading, isTrue);
     await h.tap(inSurface('Cancel'));
-    expect(find.byType(RoleDialog), findsNothing);
+    expect(find.byType(RoleDialog), findsOne);
     gate.release();
     await h.settle();
+    expect(find.byType(RoleDialog), findsNothing);
     final created = s.db['roles'].rows.firstWhere(
       (r) => r['name_en'] == 'Shift lead',
     );
@@ -288,7 +286,7 @@ void main() {
       'until it is typed into', (tester) async {
     final h = await pumpRoles(
       tester,
-      path: '$rolesPath?role=${roleId('waiter')}',
+      path: '$rolesPath&role=${roleId('waiter')}',
     );
     await h.tapKey(const ValueKey('role-rename'));
     h.db!['roles'].find(roleId('waiter'))!['name_en'] = 'Server';

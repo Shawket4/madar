@@ -8,6 +8,7 @@ import 'package:dashboard_sell/src/tills/till_report_sheet.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/sell_harness.dart';
 import 'tills_support.dart';
 
 const _modes = [('en', false), ('ar', true)];
@@ -222,6 +223,35 @@ void main() {
       await h.shot('tills/cash-movement-stock-purchase');
     });
 
+    testWidgets('fix a pay-out, cancel it, its history, $tag', (tester) async {
+      final h = await pumpTills(
+        tester,
+        size: size,
+        locale: lang,
+        query: 'report=${TillIds.helioMorning}',
+      );
+      final milk = h.db![TillTables.movements].rows.firstWhere(
+        (m) => m['kind'] == 'pay_out' && m['till_id'] == TillIds.helioMorning,
+      );
+      final fix = find.byKey(ValueKey('payout-fix:${milk['id']}'));
+      await tester.ensureVisible(fix);
+      await h.settle();
+      await h.shot('tills/report-movements');
+      await h.tap(fix);
+      await h.shot('tills/payout-fix');
+      await h.tapKey(const ValueKey('payout-cancel-open'));
+      await h.shot('tills/payout-cancel');
+      await h.tap(dialogButton(h.t('common.back')));
+      await h.enterText(find.byKey(const ValueKey('payout-fix-amount')), '150');
+      await h.tap(dialogButton(h.t('common.save')));
+      final now = h.db![TillTables.movements].rows.firstWhere(
+        (m) => m['fixes_id'] == milk['id'],
+      );
+      await h.tapKey(ValueKey('payout-fix:${now['id']}'));
+      await h.shot('tills/payout-history');
+      await h.flushTimers();
+    });
+
     testWidgets('close till dialog, $tag', (tester) async {
       final s = _ownerServer();
       closeOthers(s.db, SeedIds.heliopolis, TillIds.helioMorning);
@@ -235,7 +265,7 @@ void main() {
       );
       await openRowMenu(h, TillIds.helioMorning);
       await pickMenu(h, h.t('tills.closeTill'));
-      await h.tap(find.byKey(const ValueKey('close-till-submit')));
+      await h.tap(dialogButton(h.t('tills.closeTill')));
       final rows = find.byWidgetPredicate(
         (w) =>
             w.key is ValueKey<String> &&
@@ -259,7 +289,7 @@ void main() {
           ),
         );
       }
-      await h.tap(find.byKey(const ValueKey('close-till-submit')));
+      await h.tap(dialogButton(h.t('tills.closeTill')));
       await h.shot('tills/last-till-warning');
       await h.flushTimers();
     });

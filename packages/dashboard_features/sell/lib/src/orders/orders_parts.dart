@@ -152,6 +152,8 @@ class _ExcludeListState extends ConsumerState<_ExcludeList> {
                   child: Text(
                     menu.awaitingFirst
                         ? t('common.loading')
+                        : menu.failedFirst
+                        ? errorMessage(menu.error, t)
                         : t('common.noResults'),
                     textAlign: TextAlign.center,
                     style: DashType.body.copyWith(color: c.textSecondary),

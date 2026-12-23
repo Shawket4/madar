@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/sell_harness.dart';
 import 'tills_support.dart';
 
 /// Calls to [route] for till [id].
@@ -95,7 +96,7 @@ void main() {
     await _rest(h, mouse, find.text('Close till').last);
     expect(_for(h, tillClosePreview, id), 1);
     await pickMenu(h, 'Close till');
-    expect(find.byKey(const ValueKey('close-till-submit')), findsOneWidget);
+    expect(dialogButton(h.t('tills.closeTill')), findsOneWidget);
     expect(_for(h, tillClosePreview, id), 1);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await h.settle();

@@ -7,6 +7,7 @@ import 'dart:async';
 import 'package:dashboard_api/dashboard_api.dart' show ApiException;
 import 'package:dashboard_core/src/authz/authz_providers.dart';
 import 'package:dashboard_core/src/authz/plan_gate.dart';
+import 'package:dashboard_core/src/generated/capabilities.dart' show OrgModule;
 import 'package:dashboard_core/src/i18n/i18n_providers.dart';
 import 'package:dashboard_core/src/routes/nav.dart';
 import 'package:dashboard_core/src/shell/shell_prefs.dart'
@@ -18,7 +19,8 @@ import 'package:dashboard_kit/dashboard_kit.dart'
         DashButtonSize,
         DashButtonVariant,
         DashErrorState,
-        DashType;
+        DashType,
+        DashPageScope;
 import 'package:design_system/design_system.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -43,6 +45,8 @@ const Set<String> staleRefusalCodes = {
   'PAYSLIP_ALREADY_PAID',
   // A stock transfer moved on under this person (another side acted first).
   'TRANSFER_CHANGED', 'TRANSFER_STEP_NOT_OPEN',
+  // A pay-out somebody else fixed first, or whose till has closed since.
+  'CASH_ALREADY_CORRECTED', 'PAYOUT_TILL_CLOSED',
 };
 
 /// Whether [error] is a stale refusal (`isStaleRefusal`).
@@ -79,29 +83,34 @@ class Restricted extends ConsumerWidget {
                 'This is managed by Madar. Get in touch if you need a change here.',
           ),
     );
-    return Semantics(
-      container: true,
-      child: Padding(
-        padding: const EdgeInsetsDirectional.all(Space.xl),
-        child: LayoutBuilder(
-          builder: (context, box) => Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: box.hasBoundedHeight
-                ? MainAxisSize.max
-                : MainAxisSize.min,
-            children: [
-              Semantics(
-                header: true,
-                child: Text(
-                  title,
-                  style: MadarType.h2.copyWith(color: colors.textPrimary),
+    // Nothing here is by branch or by date: the top bar shows neither.
+    return DashPageScope(
+      branch: false,
+      dates: false,
+      child: Semantics(
+        container: true,
+        child: Padding(
+          padding: const EdgeInsetsDirectional.all(Space.xl),
+          child: LayoutBuilder(
+            builder: (context, box) => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: box.hasBoundedHeight
+                  ? MainAxisSize.max
+                  : MainAxisSize.min,
+              children: [
+                Semantics(
+                  header: true,
+                  child: Text(
+                    title,
+                    style: MadarType.h2.copyWith(color: colors.textPrimary),
+                  ),
                 ),
-              ),
-              const SizedBox(height: Space.lg),
-              // Fills the page when there is one; in a scroll view it sits
-              // under the title.
-              if (box.hasBoundedHeight) Expanded(child: state) else state,
-            ],
+                const SizedBox(height: Space.lg),
+                // Fills the page when there is one; in a scroll view it sits
+                // under the title.
+                if (box.hasBoundedHeight) Expanded(child: state) else state,
+              ],
+            ),
           ),
         ),
       ),
@@ -151,30 +160,42 @@ class ModuleGate extends ConsumerWidget {
       );
     }
     if (!mods.known) return const SizedBox.shrink();
-    if (!mods.has(needs)) {
-      return Padding(
+    if (!mods.has(needs)) return ModuleOff(module: needs);
+    return child;
+  }
+}
+
+/// Why a page, or one of its tabs, is closed to a whole shop: its [module] is
+/// switched off (the web's `NotInPlan`). It is nobody's right, so it never
+/// says to ask the owner. One set of words, for the route gate and for the
+/// pages whose tabs belong to different modules.
+class ModuleOff extends ConsumerWidget {
+  const ModuleOff({required this.module, super.key});
+
+  /// An [OrgModule] word.
+  final String module;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = ref.watch(tProvider);
+    return DashPageScope(
+      branch: false,
+      dates: false,
+      child: Padding(
         padding: const EdgeInsetsDirectional.all(Space.xl),
         child: EmptyState(
           icon: 'layers',
-          title: t(
-            'dawam.moduleOffTitle',
-            defaultValue: "Not part of this business's plan",
-          ),
-          message: needs == 'dawam'
-              ? t(
-                  'dawam.moduleDawamOff',
-                  defaultValue:
-                      'Dawam by Madar is switched off for this business. Ask Madar to switch it on.',
-                )
-              : t(
-                  'dawam.modulePosOff',
-                  defaultValue:
-                      'Madar POS is switched off for this business. Ask Madar to switch it on.',
-                ),
+          title: t('dawam.moduleOffTitle'),
+          message: t(switch (module) {
+            OrgModule.dawam => 'dawam.moduleDawamOff',
+            OrgModule.factory => 'org.moduleFactoryOff',
+            OrgModule.payables => 'org.modulePayablesOff',
+            OrgModule.accounting => 'org.moduleAccountingOff',
+            _ => 'dawam.modulePosOff',
+          }),
         ),
-      );
-    }
-    return child;
+      ),
+    );
   }
 }
 

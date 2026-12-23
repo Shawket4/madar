@@ -1,10 +1,13 @@
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 
+import 'data_text.dart';
 import 'buttons.dart';
+import 'display.dart' show DashSkeleton;
 import 'foundation/l10n.dart';
 import 'foundation/press.dart';
 import 'foundation/tokens.dart';
+import 'kit/foot.dart';
 
 /// How wide a page's content may grow (the web's `PageWidth`).
 enum DashPageWidth {
@@ -184,9 +187,13 @@ class DashPageScaffold extends StatelessWidget {
     this.subtitle,
     this.subtitleWidget,
     this.actions = const [],
+    this.menu,
+    this.status,
+    this.titleLoading = false,
     this.onBack,
     this.onBackIntent,
     this.backTo,
+    this.backLabel,
     this.tabs,
     this.filters,
     this.phoneBody,
@@ -206,6 +213,16 @@ class DashPageScaffold extends StatelessWidget {
   /// Header actions, end side (buttons, an export).
   final List<Widget> actions;
 
+  /// The page's ⋮ menu: after the actions, or alone at the end of the title's
+  /// row, also on a phone.
+  final Widget? menu;
+
+  /// Beside the title (a [DashStatusPill]).
+  final Widget? status;
+
+  /// The name is not known yet: a bar in its place.
+  final bool titleLoading;
+
   /// A pushed page's back button.
   final VoidCallback? onBack;
 
@@ -216,6 +233,9 @@ class DashPageScaffold extends StatelessWidget {
   /// The location back returns to (the page this one sits under, the
   /// breadcrumb): warmed on intent ([DashIntent.to]).
   final String? backTo;
+
+  /// What a screen reader calls Back ("Back to Branches"); else "Back".
+  final String? backLabel;
 
   /// A [DashSectionTabs] or [DashPageTabs] strip under the title.
   final Widget? tabs;
@@ -256,9 +276,13 @@ class DashPageScaffold extends StatelessWidget {
           subtitle: subtitle,
           subtitleWidget: subtitleWidget,
           actions: actions,
+          menu: menu,
+          status: status,
+          titleLoading: titleLoading,
           onBack: onBack,
           onBackIntent: onBackIntent,
           backTo: backTo,
+          backLabel: backLabel,
           tabs: tabs,
           filters: filters,
           // A page that owns its height has nothing to pull.
@@ -282,19 +306,23 @@ class DashPageScaffold extends StatelessWidget {
           // The page does not scroll: a panel's scroll in it stays here, or
           // the shell would read it as the page's (its foot would come and
           // go under the panel's end).
-          return NotificationListener<Notification>(
-            onNotification: (n) =>
-                n is ScrollNotification || n is ScrollMetricsNotification,
-            child: Padding(
-              padding: pad,
-              child: capped(
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    header,
-                    const SizedBox(height: Space.xl),
-                    Expanded(child: content),
-                  ],
+          return _foot(
+            embedded: embedded,
+            gutter: gutter,
+            child: NotificationListener<Notification>(
+              onNotification: (n) =>
+                  n is ScrollNotification || n is ScrollMetricsNotification,
+              child: Padding(
+                padding: pad,
+                child: capped(
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      header,
+                      const SizedBox(height: Space.xl),
+                      Expanded(child: content),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -333,12 +361,20 @@ class DashPageScaffold extends StatelessWidget {
         } else if (shellRefresh != null) {
           scroll = _Pull(controller: shellRefresh, child: scroll);
         }
-        return scroll;
+        return _foot(embedded: embedded, gutter: gutter, child: scroll);
       },
     );
     // The web's page fadeIn; an embedded page shows in its host at once.
     return embedded ? page : DashEntrance(child: page);
   }
+
+  /// The place a [DashSaveBar] in this page takes, under what scrolls. An
+  /// embedded page's bar goes to its host's.
+  Widget _foot({
+    required bool embedded,
+    required double gutter,
+    required Widget child,
+  }) => embedded ? child : DashFootHost(gutter: gutter, child: child);
 }
 
 /// The page's scroll, kept in the page's [PageStorage] bucket (the shell
@@ -492,9 +528,13 @@ class DashPageHeader extends StatelessWidget {
     this.subtitle,
     this.subtitleWidget,
     this.actions = const [],
+    this.menu,
+    this.status,
+    this.titleLoading = false,
     this.onBack,
     this.onBackIntent,
     this.backTo,
+    this.backLabel,
     this.tabs,
     this.filters,
     this.refreshAction = true,
@@ -505,6 +545,17 @@ class DashPageHeader extends StatelessWidget {
   final String? subtitle;
   final Widget? subtitleWidget;
   final List<Widget> actions;
+
+  /// The page's ⋮ menu: after the actions, or alone at the end of the title's
+  /// row, also on a phone.
+  final Widget? menu;
+
+  /// Beside the title (a [DashStatusPill]).
+  final Widget? status;
+
+  /// The name is not known yet: a bar in its place.
+  final bool titleLoading;
+
   final VoidCallback? onBack;
 
   /// Back is about to be pressed: warm the page it returns to.
@@ -512,6 +563,7 @@ class DashPageHeader extends StatelessWidget {
 
   /// The location back returns to, warmed on intent ([DashIntent.to]).
   final String? backTo;
+  final String? backLabel;
   final Widget? tabs;
   final Widget? filters;
 
@@ -526,59 +578,87 @@ class DashPageHeader extends StatelessWidget {
     final refresh = refreshAction && !embedded
         ? DashPageRefresh.maybeOf(context)
         : null;
+    // A menu alone stays on the title's row; beside buttons it ends theirs.
+    final menuAlone = menu != null && this.actions.isEmpty;
     final actions = [
       ...this.actions,
       if (refresh != null) _RefreshAction(controller: refresh),
+      if (!menuAlone) ?menu,
     ];
     final phone = DashBreakpoints.isPhone(context);
     final sub =
         subtitleWidget ??
         (subtitle == null
             ? null
-            : Text(
+            : DashDataText(
                 subtitle!,
                 style: DashType.body.copyWith(color: c.textSecondary),
               ));
     final below = [?tabs, ?filters];
 
     if (embedded) {
+      final paneTitle = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Wrap(
+            spacing: Space.sm,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Semantics(
+                header: true,
+                child: DashDataText(
+                  title,
+                  style: DashType.paneTitle.copyWith(color: c.textPrimary),
+                ),
+              ),
+              ?status,
+            ],
+          ),
+          if (sub != null)
+            Padding(
+              padding: const EdgeInsets.only(top: Space.xs),
+              child: sub,
+            ),
+        ],
+      );
+      final paneActions = actions.isEmpty && !menuAlone
+          ? null
+          : Wrap(
+              spacing: Space.sm,
+              runSpacing: Space.sm,
+              children: [...actions, if (menuAlone) menu!],
+            );
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         spacing: Space.md,
         children: [
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.start,
-            spacing: Space.lg,
-            runSpacing: Space.sm,
-            children: [
-              Column(
+          // Beside the title, however long its description runs; under it
+          // only on a phone.
+          if (phone)
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.start,
+              spacing: Space.lg,
+              runSpacing: Space.sm,
+              children: [paneTitle, ?paneActions],
+            )
+          else
+            LayoutBuilder(
+              builder: (context, box) => Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
+                spacing: Space.lg,
                 children: [
-                  Semantics(
-                    header: true,
-                    child: Text(
-                      title,
-                      style: DashType.paneTitle.copyWith(color: c.textPrimary),
-                    ),
-                  ),
-                  if (sub != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: Space.xs),
-                      child: sub,
+                  Expanded(child: paneTitle),
+                  if (paneActions != null)
+                    ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: box.maxWidth * 0.6),
+                      child: paneActions,
                     ),
                 ],
               ),
-              if (actions.isNotEmpty)
-                Wrap(
-                  spacing: Space.sm,
-                  runSpacing: Space.sm,
-                  children: actions,
-                ),
-            ],
-          ),
+            ),
           ...below,
         ],
       );
@@ -590,18 +670,38 @@ class DashPageHeader extends StatelessWidget {
       children: [
         SizedBox(
           height: DashMetrics.headerRow,
-          child: Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: Semantics(
-              header: true,
-              child: MadarClippedText(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: (phone ? DashType.pageTitlePhone : DashType.pageTitle)
-                    .copyWith(color: c.textPrimary),
+          child: Row(
+            children: [
+              Expanded(
+                child: Row(
+                  spacing: Space.sm + DashMetrics.hair,
+                  children: [
+                    if (titleLoading)
+                      const DashSkeleton(
+                        width: DashMetrics.menu,
+                        height: Space.xxl,
+                      )
+                    else
+                      Flexible(
+                        child: Semantics(
+                          header: true,
+                          child: DashDataText(
+                            title,
+                            maxLines: 1,
+                            style:
+                                (phone
+                                        ? DashType.pageTitlePhone
+                                        : DashType.pageTitle)
+                                    .copyWith(color: c.textPrimary),
+                          ),
+                        ),
+                      ),
+                    ?status,
+                  ],
+                ),
               ),
-            ),
+              if (menuAlone) menu!,
+            ],
           ),
         ),
         if (sub != null)
@@ -620,7 +720,7 @@ class DashPageHeader extends StatelessWidget {
               child: Center(
                 child: DashIconButton(
                   icon: DashIcon.backward(context),
-                  semanticLabel: context.dashStrings.back,
+                  semanticLabel: backLabel ?? context.dashStrings.back,
                   variant: DashButtonVariant.outline,
                   iconSize: IconSize.lg,
                   onPressed: onBack,
@@ -694,11 +794,16 @@ class DashTab<T> {
     required this.label,
     this.count,
     this.enabled = true,
+    this.hidden = false,
     this.icon,
     this.to,
   });
   final T value;
   final String label;
+
+  /// Left out of a page's row ([DashTabs]): not this person's, not this
+  /// shop's.
+  final bool hidden;
 
   /// The location this tab opens, when it is a route of its own: its page
   /// is warmed on intent ([DashIntent.to]).

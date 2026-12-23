@@ -3,13 +3,12 @@
 // "Other"; saving is the page's own (the same override writes as the flat
 // "All options" list).
 //
-// The mock server seeds one choice, "Milk" (options Full cream, Skimmed,
-// Oat: their own ids), and the add-on catalogue (oat, almond, ... under the
-// seed's ids), so the catalogue's options sit under "Other".
+// The mock server lists every choice, so "Other" is there only for the add-ons
+// of an item's own choice ([_withOwn]).
+import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_catalog_menu/src/mock/choices_mock.dart'
     show ChoicesBackend;
 import 'package:dashboard_catalog_menu/src/pricing/pricing_model.dart';
-import 'package:dashboard_catalog_menu/src/shared/unsaved_bar.dart';
 import 'package:dashboard_catalog_menu/src/choices/choice_draft.dart'
     show ChoiceDraft, DraftOption;
 import 'package:dashboard_core/testing.dart';
@@ -17,30 +16,45 @@ import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support.dart' show saveBar;
 import 'support.dart';
 
 final String _oat = optionId('milk', 'oat');
 
 Finder _group(String key) => find.byKey(ValueKey('pricing-choice-$key'));
 
-Finder get _bar => find.byType(MenuUnsavedBar);
+Finder get _bar => saveBar;
 
 Future<void> _save(DashHarness h) =>
     h.tap(find.descendant(of: _bar, matching: find.text('Save')));
 
-Future<void> _addonsTab(DashHarness h) => h.tap(pageText('Choices'));
+Future<void> _addonsTab(DashHarness h) => h.tap(pageText('Choices & add-ons'));
 
 List<Map<String, Object?>> _puts(DashHarness h) => [
   for (final c in h.server.callsTo(overrideT, method: 'PUT'))
     (c.body! as Map).cast<String, Object?>(),
 ];
 
+/// A server where Extras is one item's own choice: no shared one holds its
+/// add-ons.
+({MockServer server, MockDb db}) _withOwn() {
+  final s = pricingServer();
+  s.server.on('GET', '/choices', (req) {
+    final b = ChoicesBackend(s.db);
+    return MockResponse.ok([
+      for (final d in b.all())
+        if (d['name'] != 'Extras') b.summary(d),
+    ]);
+  });
+  return s;
+}
+
 void main() {
   group('By choice', () {
     testWidgets('is the default: the choice first, then "Other"', (
       tester,
     ) async {
-      final h = await pumpPricing(tester);
+      final h = await pumpPricing(tester, seeded: _withOwn());
       await _addonsTab(h);
       final milk = _group(ChoicesBackend.milkId);
       final other = _group(byChoiceOtherKey);
@@ -60,7 +74,7 @@ void main() {
     testWidgets('an option sits under its choice, the rest under Other', (
       tester,
     ) async {
-      final h = await pumpPricing(tester);
+      final h = await pumpPricing(tester, seeded: _withOwn());
       await _addonsTab(h);
       expect(
         find.descendant(
@@ -69,11 +83,18 @@ void main() {
         ),
         findsOneWidget,
       );
-      await reveal(h, cellOf(_oat, 'in_store'));
+      expect(
+        find.descendant(
+          of: _group(ChoicesBackend.milkId),
+          matching: cellOf(_oat, 'in_store'),
+        ),
+        findsOneWidget,
+      );
+      await reveal(h, pageText('Vanilla syrup'));
       expect(
         find.descendant(
           of: _group(byChoiceOtherKey),
-          matching: cellOf(_oat, 'in_store'),
+          matching: find.text('Vanilla syrup'),
         ),
         findsOneWidget,
       );
@@ -92,7 +113,7 @@ void main() {
       expect(grouped['scope'], 'branch');
       expect(grouped['price'], 2700);
 
-      await h.tap(pageText('All options'));
+      await h.tap(pageText('All add-ons'));
       await typePrice(h, _oat, 'in_store', '28');
       await _save(h);
       final flat = _puts(h).last;
@@ -111,9 +132,9 @@ void main() {
     });
 
     testWidgets('the view comes back with the page', (tester) async {
-      final h = await pumpPricing(tester);
+      final h = await pumpPricing(tester, seeded: _withOwn());
       await _addonsTab(h);
-      await h.tap(pageText('All options'));
+      await h.tap(pageText('All add-ons'));
       expect(_group(byChoiceOtherKey), findsNothing);
       await h.go('/menu/groups');
       await h.go(pricingPath);

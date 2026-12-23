@@ -1,6 +1,5 @@
 // The items page's browser-side rules (items_data.dart) as plain functions.
-import 'package:dashboard_api/dashboard_api.dart'
-    show AddonItem, Category, GroupOut;
+import 'package:dashboard_api/dashboard_api.dart' show Category;
 import 'package:dashboard_catalog_menu/src/items/items_data.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -16,38 +15,6 @@ Category _cat(String id, String name) => Category(
   createdAt: _t0,
   updatedAt: _t0,
 );
-
-AddonItem _addon(
-  String id,
-  String name,
-  String type, [
-  Map<String, Object?> tr = const {},
-]) => AddonItem(
-  id: id,
-  orgId: 'org',
-  name: name,
-  nameTranslations: tr,
-  addonType: type,
-  defaultPrice: 0,
-  isActive: true,
-  createdAt: _t0,
-  updatedAt: _t0,
-);
-
-GroupOut _group(String id, String name, String? legacy) => GroupOut.fromJson({
-  'id': id,
-  'org_id': 'org',
-  'name': name,
-  'name_translations': const <String, Object?>{},
-  'selection_type': 'multi',
-  'min_selections': 0,
-  'is_required': false,
-  'is_active': true,
-  'sort': 0,
-  'effect': 'adds',
-  'legacy_addon_type': legacy,
-  'options': const <Object?>[],
-});
 
 void main() {
   test('normalizeSearch: case, Latin accents, Arabic tashkeel, trim', () {
@@ -155,76 +122,5 @@ void main() {
     expect(most, 4);
     expect(r.ok.toSet(), {1, 3, 5});
     expect(r.failed.toSet(), {2, 4, 6});
-  });
-
-  test('selectionKey ignores order', () {
-    expect(selectionKey(['b', 'a']), selectionKey(['a', 'b']));
-    expect(selectionKey(<String>[]), '');
-  });
-
-  test('addonAttachments: by type → group (legacy type, else name), '
-      'first-seen order; unknown types dropped', () {
-    final addons = [
-      _addon('oat', 'Oat', 'milk_type'),
-      _addon('shot', 'Shot', 'extra'),
-      _addon('soy', 'Soy', 'milk_type'),
-      _addon('x', 'X', 'nowhere'),
-    ];
-    final groups = [
-      _group('g-milk', 'Milk', 'milk_type'),
-      _group('g-extra', 'extra', null),
-    ];
-    final out = addonAttachments(['shot', 'oat', 'soy', 'x'], addons, groups);
-    expect(
-      [for (final g in out) g.toJson()],
-      [
-        {
-          'group_id': 'g-extra',
-          'sort': 0,
-          'included_option_ids': ['shot'],
-        },
-        {
-          'group_id': 'g-milk',
-          'sort': 1,
-          'included_option_ids': ['oat', 'soy'],
-        },
-      ],
-    );
-  });
-
-  test('addonPickerGroups: name filter, by type in first-seen order', () {
-    final addons = [
-      _addon('oat', 'Oat milk', 'milk_type'),
-      _addon('shot', 'Extra shot', 'extra'),
-      _addon('soy', 'Soy milk', 'milk_type'),
-    ];
-    final g = addonPickerGroups(addons, 'MILK', 'en');
-    expect(g.map((e) => e.$1), ['milk_type']);
-    expect(g.single.$2.map((a) => a.id), ['oat', 'soy']);
-    expect(addonPickerGroups(addons, '', 'en').map((e) => e.$1), [
-      'milk_type',
-      'extra',
-    ]);
-  });
-
-  test('MENU-ITEMS-090 (divergence) addonPickerGroups matches the name the '
-      'chips show in Arabic, and still the raw one', () {
-    final addons = [
-      _addon('oat', 'Oat milk', 'milk_type', {'ar': 'حليب الشوفان'}),
-      _addon('shot', 'Extra shot', 'extra', {'ar': 'شوت إضافي'}),
-    ];
-    String ids(String q, String lang) => [
-      for (final (_, items) in addonPickerGroups(addons, q, lang))
-        for (final a in items) a.id,
-    ].join(',');
-    expect(ids('الشوفان', 'ar'), 'oat');
-    expect(ids('shot', 'ar'), 'shot');
-    expect(ids('الشوفان', 'en'), '', reason: 'English shows no Arabic');
-  });
-
-  test('egpTextToPiastres', () {
-    expect(egpTextToPiastres('12.5'), 1250);
-    expect(egpTextToPiastres(''), isNull);
-    expect(egpTextToPiastres('0'), 0);
   });
 }

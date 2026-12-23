@@ -44,7 +44,7 @@ Future<StockTransfer?> showTransferDialog(
   String? defaultSourceId,
   String? defaultDestinationId,
   List<TransferLineInput>? prefillLines,
-}) => showDashDialog<StockTransfer>(
+}) => DashDialog.show<StockTransfer>(
   context,
   builder: (_) => TransferDialog(
     mode: mode,
@@ -326,7 +326,7 @@ class _TransferDialogState extends ConsumerState<TransferDialog> {
                   value: i.id,
                   label: i.name,
                   keywords: i.categoryName,
-                  hint: fmtUnit(i.unit),
+                  hint: f.fmtUnit(i.unit),
                 ),
             ]
           : [
@@ -452,7 +452,7 @@ class _TransferDialogState extends ConsumerState<TransferDialog> {
       ),
     );
 
-    return DashSurface(
+    return DashDialog(
       key: const ValueKey('transfer-dialog'),
       title: title,
       description: _mode == TransferDialogMode.accept
@@ -464,248 +464,233 @@ class _TransferDialogState extends ConsumerState<TransferDialog> {
           : offerFlow
           ? t('inventory.transfers.offerHint')
           : t('inventory.transfers.sendHint'),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        spacing: Space.md,
-        children: [
-          if (isNew)
-            DashSegmentedControl<bool>(
-              key: const ValueKey('transfer-mode'),
-              value: asRequest,
-              enabled: _made == null,
-              expand: true,
-              options: [
-                DashOption(
-                  value: false,
-                  label: offerFlow
-                      ? t('inventory.transfers.modeOffer')
-                      : t('inventory.transfers.modeSend'),
-                ),
-                DashOption(
-                  value: true,
-                  label: t('inventory.transfers.modeRequest'),
-                ),
-              ],
-              // Asking reads the catalogue; sending reads the new source's
-              // stock (the ends swap).
-              onIntent: (v) {
-                if (v) {
-                  if (orgId != null) ref.warm(inventoryCatalogProvider(orgId));
-                } else if (dst.isNotEmpty) {
-                  ref.warm(branchStockProvider(dst));
-                }
-              },
-              onChanged: (v) => setState(() {
-                _asRequest = v;
-                // Your side swaps ends: sending to X becomes asking X.
-                _sourceId = dst;
-                _destId = src;
-              }),
+      actions: asRequest || _mode == TransferDialogMode.edit || offerFlow
+          ? DashDialogActions(
+              label: asRequest && isNew
+                  ? t('inventory.transfers.sendRequest')
+                  : offerFlow
+                  ? t('inventory.transfers.sendOffer')
+                  : _mode == TransferDialogMode.accept
+                  ? t('inventory.transfers.accept')
+                  : null,
+              busy: _busy,
+              onSave: valid ? () => _run(send: false, quick: false) : null,
+            )
+          : DashDialogActions(
+              label: quick
+                  ? t('inventory.transfers.sendAndReceive')
+                  : t('inventory.transfers.sendNow'),
+              busy: _busy,
+              onSave: valid && !short
+                  ? () => _run(send: true, quick: quick)
+                  : null,
+              second: DashButton(
+                key: const ValueKey('transfer-save-draft'),
+                label: t('inventory.transfers.saveDraft'),
+                variant: DashButtonVariant.outline,
+                loading: _busy,
+                onPressed: valid ? () => _run(send: false, quick: false) : null,
+              ),
             ),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            spacing: Space.sm,
-            children: [
-              Expanded(
-                child: select(
-                  'transfer-source',
-                  t('inventory.transfers.from'),
-                  src,
-                  sourceList,
-                  (v) => _sourceId = v,
-                ),
+      children: [
+        if (isNew)
+          DashSegmentedControl<bool>(
+            key: const ValueKey('transfer-mode'),
+            value: asRequest,
+            enabled: _made == null,
+            expand: true,
+            options: [
+              DashOption(
+                value: false,
+                label: offerFlow
+                    ? t('inventory.transfers.modeOffer')
+                    : t('inventory.transfers.modeSend'),
               ),
-              Padding(
-                padding: const EdgeInsets.only(bottom: Space.md),
-                child: DashIcon(
-                  DashIcon.arrowForward(context),
-                  size: IconSize.sm,
-                  color: c.textMuted,
-                ),
-              ),
-              Expanded(
-                child: select(
-                  'transfer-destination',
-                  t('inventory.transfers.to'),
-                  dst,
-                  destList,
-                  (v) => _destId = v,
-                ),
+              DashOption(
+                value: true,
+                label: t('inventory.transfers.modeRequest'),
               ),
             ],
+            // Asking reads the catalogue; sending reads the new source's
+            // stock (the ends swap).
+            onIntent: (v) {
+              if (v) {
+                if (orgId != null) ref.warm(inventoryCatalogProvider(orgId));
+              } else if (dst.isNotEmpty) {
+                ref.warm(branchStockProvider(dst));
+              }
+            },
+            onChanged: (v) => setState(() {
+              _asRequest = v;
+              // Your side swaps ends: sending to X becomes asking X.
+              _sourceId = dst;
+              _destId = src;
+            }),
           ),
-          if (same)
-            Text(
-              t('inventory.transfers.sameBranch'),
-              key: const ValueKey('transfer-same-branch'),
-              style: warn,
-            ),
-          if (isNew &&
-              src.isNotEmpty &&
-              dst.isNotEmpty &&
-              !same &&
-              sideReady &&
-              !(asRequest ? canAsk : canSend))
-            Text(
-              asRequest
-                  ? t('inventory.transfers.notAtDestination')
-                  : t('inventory.transfers.notAtSource'),
-              key: const ValueKey('transfer-side-check'),
-              style: muted,
-            ),
-          if (stock != null && stock.failedFirst)
-            _StockFailed(
-              text: errorMessage(stock.error, t),
-              retrying: stock.isLoading,
-              onRetry: () => ref.invalidate(branchStockProvider(src)),
-            ),
-          DashFormField<String>(
-            label: t('inventory.transfers.items'),
-            builder: (context, _) => Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              spacing: Space.sm,
-              children: [
-                for (final (i, l) in _lines.indexed)
-                  if (fixedLines)
-                    Text(
-                      '${widget.transfer?.lines.firstWhereOrNull((x) => x.orgIngredientId == l.ingredientId)?.ingredientName ?? ''}'
-                      ' · ${l.qty}',
-                      key: ValueKey('transfer-fixed-line-${l.key}'),
-                    )
-                  else
-                    _LineRow(
-                      key: ValueKey('transfer-line-${l.key}'),
-                      index: i,
-                      line: l,
-                      options: options,
-                      enabled: src.isNotEmpty,
-                      emptyText: stock == null
-                          ? null
-                          : stock.awaitingFirst
-                          ? t('common.loading')
-                          : options.isEmpty && !stock.failedFirst
-                          ? t('inventory.transfers.nothingToSend')
-                          : null,
-                      hint: stockOf(l) == null || sourceName == null
-                          ? null
-                          : t(
-                              'inventory.transfers.onHandHint',
-                              args: {
-                                'branch': sourceName,
-                                'qty': f.fmtNumber(stockOf(l)!.onHand),
-                                'unit': fmtUnit(stockOf(l)!.unit),
-                              },
-                            ),
-                      over: over(l),
-                      unit:
-                          stockOf(l)?.unit ??
-                          (l.ingredientId == null
-                              ? null
-                              : unitById[l.ingredientId]),
-                      canRemove: _lines.length > 1,
-                      onPick: (id) => setState(() => l.ingredientId = id),
-                      onQty: (v) => setState(() => l.qty = v),
-                      onRemove: () => setState(() => _lines.remove(l)),
-                    ),
-                if (dupes)
-                  Text(
-                    t('inventory.transfers.duplicateItem'),
-                    key: const ValueKey('transfer-duplicate'),
-                    style: warn,
-                  ),
-                if (!fixedLines)
-                  Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: DashButton(
-                      key: const ValueKey('transfer-add-line'),
-                      label: t('inventory.transfers.addItem'),
-                      icon: 'plus',
-                      variant: DashButtonVariant.outline,
-                      size: DashButtonSize.compact,
-                      onPressed: src.isEmpty
-                          ? null
-                          : () => setState(
-                              () => _lines.add(_Line(++_keys, null, '')),
-                            ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          if (_mode != TransferDialogMode.accept)
-            DashFormField<String>(
-              label: t('inventory.transfers.note'),
-              optionalText: '(${t('common.optional')})',
-              builder: (context, _) => DashTextInput(
-                key: const ValueKey('transfer-note-input'),
-                value: _note,
-                semanticLabel: t('inventory.transfers.note'),
-                minLines: 2,
-                maxLines: 4,
-                onChanged: (v) => setState(() => _note = v),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          spacing: Space.sm,
+          children: [
+            Expanded(
+              child: select(
+                'transfer-source',
+                t('inventory.transfers.from'),
+                src,
+                sourceList,
+                (v) => _sourceId = v,
               ),
             ),
-          if (!asRequest &&
-              _mode != TransferDialogMode.edit &&
-              quickReceive &&
-              !offerFlow)
-            Container(
-              key: const ValueKey('transfer-receive-now'),
-              padding: const EdgeInsets.all(Space.md),
-              decoration: BoxDecoration(
-                color: c.surfaceAlt,
-                borderRadius: BorderRadius.circular(Radii.md),
-              ),
-              child: DashCheckboxField(
-                value: _receiveNow,
-                label: t('inventory.transfers.receiveNow'),
-                description: t('inventory.transfers.receiveNowHint'),
-                onChanged: (v) => setState(() => _receiveNow = v),
+            Padding(
+              padding: const EdgeInsets.only(bottom: Space.md),
+              child: DashIcon(
+                DashIcon.arrowForward(context),
+                size: IconSize.sm,
+                color: c.textMuted,
               ),
             ),
-        ],
-      ),
-      actions: [
-        DashButton(
-          key: const ValueKey('transfer-cancel'),
-          label: t('common.cancel'),
-          variant: DashButtonVariant.outline,
-          onPressed: () => Navigator.of(context).pop(),
+            Expanded(
+              child: select(
+                'transfer-destination',
+                t('inventory.transfers.to'),
+                dst,
+                destList,
+                (v) => _destId = v,
+              ),
+            ),
+          ],
         ),
-        if (asRequest || _mode == TransferDialogMode.edit || offerFlow)
-          DashButton(
-            key: const ValueKey('transfer-save'),
-            label: asRequest && isNew
-                ? t('inventory.transfers.sendRequest')
-                : offerFlow
-                ? t('inventory.transfers.sendOffer')
-                : _mode == TransferDialogMode.accept
-                ? t('inventory.transfers.accept')
-                : t('common.save'),
-            loading: _busy,
-            onPressed: valid ? () => _run(send: false, quick: false) : null,
-          )
-        else ...[
-          DashButton(
-            key: const ValueKey('transfer-save-draft'),
-            label: t('inventory.transfers.saveDraft'),
-            variant: DashButtonVariant.outline,
-            loading: _busy,
-            onPressed: valid ? () => _run(send: false, quick: false) : null,
+        if (same)
+          Text(
+            t('inventory.transfers.sameBranch'),
+            key: const ValueKey('transfer-same-branch'),
+            style: warn,
           ),
-          DashButton(
-            key: const ValueKey('transfer-send'),
-            label: quick
-                ? t('inventory.transfers.sendAndReceive')
-                : t('inventory.transfers.sendNow'),
-            loading: _busy,
-            onPressed: valid && !short
-                ? () => _run(send: true, quick: quick)
-                : null,
+        if (isNew &&
+            src.isNotEmpty &&
+            dst.isNotEmpty &&
+            !same &&
+            sideReady &&
+            !(asRequest ? canAsk : canSend))
+          Text(
+            asRequest
+                ? t('inventory.transfers.notAtDestination')
+                : t('inventory.transfers.notAtSource'),
+            key: const ValueKey('transfer-side-check'),
+            style: muted,
           ),
-        ],
+        if (stock != null && stock.failedFirst)
+          _StockFailed(
+            text: errorMessage(stock.error, t),
+            retrying: stock.isLoading,
+            onRetry: () => ref.invalidate(branchStockProvider(src)),
+          ),
+        DashFormField<String>(
+          label: t('inventory.transfers.items'),
+          builder: (context, _) => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            spacing: Space.sm,
+            children: [
+              for (final (i, l) in _lines.indexed)
+                if (fixedLines)
+                  Text(
+                    '${widget.transfer?.lines.firstWhereOrNull((x) => x.orgIngredientId == l.ingredientId)?.ingredientName ?? ''}'
+                    ' · ${l.qty}',
+                    key: ValueKey('transfer-fixed-line-${l.key}'),
+                  )
+                else
+                  _LineRow(
+                    key: ValueKey('transfer-line-${l.key}'),
+                    index: i,
+                    line: l,
+                    options: options,
+                    enabled: src.isNotEmpty,
+                    emptyText: stock == null
+                        ? null
+                        : stock.awaitingFirst
+                        ? t('common.loading')
+                        : options.isEmpty && !stock.failedFirst
+                        ? t('inventory.transfers.nothingToSend')
+                        : null,
+                    hint: stockOf(l) == null || sourceName == null
+                        ? null
+                        : t(
+                            over(l)
+                                ? 'inventory.transfers.onHandShort'
+                                : 'inventory.transfers.onHandHint',
+                            args: {
+                              'branch': sourceName,
+                              'qty': f.fmtNumber(stockOf(l)!.onHand),
+                              'unit': f.fmtUnit(stockOf(l)!.unit),
+                            },
+                          ),
+                    over: over(l),
+                    unit:
+                        stockOf(l)?.unit ??
+                        (l.ingredientId == null
+                            ? null
+                            : unitById[l.ingredientId]),
+                    canRemove: _lines.length > 1,
+                    onPick: (id) => setState(() => l.ingredientId = id),
+                    onQty: (v) => setState(() => l.qty = v),
+                    onRemove: () => setState(() => _lines.remove(l)),
+                  ),
+              if (dupes)
+                Text(
+                  t('inventory.transfers.duplicateItem'),
+                  key: const ValueKey('transfer-duplicate'),
+                  style: warn,
+                ),
+              if (!fixedLines)
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: DashButton(
+                    key: const ValueKey('transfer-add-line'),
+                    label: t('inventory.transfers.addItem'),
+                    icon: 'plus',
+                    variant: DashButtonVariant.outline,
+                    size: DashButtonSize.compact,
+                    onPressed: src.isEmpty
+                        ? null
+                        : () => setState(
+                            () => _lines.add(_Line(++_keys, null, '')),
+                          ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        if (_mode != TransferDialogMode.accept)
+          DashFormField<String>(
+            label: t('inventory.transfers.note'),
+            optionalText: '(${t('common.optional')})',
+            builder: (context, _) => DashTextInput(
+              key: const ValueKey('transfer-note-input'),
+              value: _note,
+              semanticLabel: t('inventory.transfers.note'),
+              minLines: 2,
+              maxLines: 4,
+              onChanged: (v) => setState(() => _note = v),
+            ),
+          ),
+        if (!asRequest &&
+            _mode != TransferDialogMode.edit &&
+            quickReceive &&
+            !offerFlow)
+          Container(
+            key: const ValueKey('transfer-receive-now'),
+            padding: const EdgeInsets.all(Space.md),
+            decoration: BoxDecoration(
+              color: c.surfaceAlt,
+              borderRadius: BorderRadius.circular(Radii.md),
+            ),
+            child: DashCheckboxField(
+              value: _receiveNow,
+              label: t('inventory.transfers.receiveNow'),
+              description: t('inventory.transfers.receiveNowHint'),
+              onChanged: (v) => setState(() => _receiveNow = v),
+            ),
+          ),
       ],
     );
   }
@@ -746,6 +731,7 @@ class _LineRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(tProvider);
+    final f = ref.watch(formatProvider);
     final c = context.madarColors;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -787,7 +773,7 @@ class _LineRow extends ConsumerWidget {
             key: ValueKey('transfer-qty-$index'),
             value: line.qty,
             placeholder: unit != null
-                ? fmtUnit(unit)
+                ? f.fmtUnit(unit)
                 : t('inventory.transfers.quantity'),
             semanticLabel: t('inventory.transfers.quantity'),
             onChanged: onQty,

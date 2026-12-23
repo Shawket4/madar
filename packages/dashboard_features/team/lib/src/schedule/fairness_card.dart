@@ -37,44 +37,12 @@ class FairnessCard extends ConsumerWidget {
     final muted = DashType.body.copyWith(color: c.textSecondary);
     final error = DashType.body.copyWith(color: c.errorText);
     final head = DashType.smallStrong.copyWith(color: c.textSecondary);
-    final cell = DashType.body.copyWith(color: c.textPrimary);
     String gender(String? g) => g == 'm'
         ? t('dawam.gender_m')
         : g == 'f'
         ? t('dawam.gender_f')
         : t('dawam.notSet');
 
-    TableRow headRow(List<String> labels) => TableRow(
-      children: [
-        for (final (i, l) in labels.indexed)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: Space.xs),
-            child: Text(
-              l,
-              textAlign: i == 0 ? TextAlign.start : TextAlign.end,
-              style: head,
-            ),
-          ),
-      ],
-    );
-    TableRow bodyRow(List<Widget> cells) => TableRow(
-      decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: c.hairline)),
-      ),
-      children: [
-        for (final (i, w) in cells.indexed)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: Space.xs + 2),
-            child: Align(
-              alignment: i == 0
-                  ? AlignmentDirectional.centerStart
-                  : AlignmentDirectional.centerEnd,
-              child: w,
-            ),
-          ),
-      ],
-    );
-    Widget n(Object v) => Text(ltr('$v'), style: cell);
     Widget sectionTitle(String s) =>
         Semantics(header: true, child: Text(s, style: head));
 
@@ -85,25 +53,28 @@ class FairnessCard extends ConsumerWidget {
       figures = [const DashSkeleton(height: _skeleton)];
     } else {
       figures = [
-        Table(
+        DashSheetTable(
           key: const Key('fairness-genders'),
-          columnWidths: const {0: FlexColumnWidth(1.4)},
-          defaultVerticalAlignment: TableCellVerticalAlignment.middle,
-          children: [
-            headRow([
-              t('dawam.gender'),
-              t('dawam.people'),
-              t('dawam.willing'),
-              t('dawam.shifts'),
-              t('dawam.nightShifts'),
-            ]),
+          compact: true,
+          bare: true,
+          columns: [
+            DashSheetColumn(t('dawam.gender')),
+            for (final k in const [
+              'dawam.people',
+              'dawam.willing',
+              'dawam.shifts',
+              'dawam.nightShifts',
+            ])
+              DashSheetColumn(t(k), figures: true),
+          ],
+          rows: [
             for (final r in v.rows)
-              bodyRow([
-                Text(gender(r.gender), style: cell),
-                n(r.people),
-                n(r.willing),
-                n(r.shifts),
-                n(r.nightShifts),
+              DashSheetRow([
+                gender(r.gender),
+                '${r.people}',
+                '${r.willing}',
+                '${r.shifts}',
+                '${r.nightShifts}',
               ]),
           ],
         ),
@@ -123,56 +94,52 @@ class FairnessCard extends ConsumerWidget {
             spacing: Space.xs + 2,
             children: [
               sectionTitle(t('dawam.byBranch')),
-              Semantics(
-                container: true,
-                label: t('dawam.byBranch'),
-                explicitChildNodes: true,
-                child: Table(
-                  key: const Key('fairness-branches'),
-                  columnWidths: const {
-                    0: FlexColumnWidth(1.4),
-                    4: FlexColumnWidth(1.6),
-                  },
-                  defaultVerticalAlignment: TableCellVerticalAlignment.middle,
-                  children: [
-                    headRow([
-                      t('dawam.branch'),
-                      t('dawam.gapPoints'),
-                      t('dawam.accepted'),
-                      t('dawam.byDefaultDecided'),
-                      '',
-                    ]),
-                    for (final b in v.branches)
-                      bodyRow([
-                        Text(b.branchName, style: cell),
-                        n(b.gapPoints),
-                        n('${b.accepted}/${b.decided}'),
-                        n(b.byDefaultDecided),
-                        Semantics(
-                          label: t('dawam.state'),
-                          child: Wrap(
-                            alignment: WrapAlignment.end,
-                            spacing: Space.xs,
-                            runSpacing: Space.xs,
-                            children: [
-                              if (b.flagged)
-                                DashStatusPill(
-                                  label: t('dawam.flagged'),
-                                  tone: DashTone.danger,
-                                  small: true,
-                                ),
-                              if (b.learningFrozen)
-                                DashStatusPill(
-                                  label: t('dawam.frozen'),
-                                  tone: DashTone.warning,
-                                  small: true,
-                                ),
-                            ],
-                          ),
+              DashSheetTable(
+                key: const Key('fairness-branches'),
+                compact: true,
+                bare: true,
+                semanticLabel: t('dawam.byBranch'),
+                columns: [
+                  DashSheetColumn(t('dawam.branch')),
+                  for (final k in const [
+                    'dawam.gapPoints',
+                    'dawam.accepted',
+                    'dawam.byDefaultDecided',
+                  ])
+                    DashSheetColumn(t(k), figures: true),
+                  const DashSheetColumn(''),
+                ],
+                rows: [
+                  for (final b in v.branches)
+                    DashSheetRow([
+                      b.branchName,
+                      '${b.gapPoints}',
+                      '${b.accepted}/${b.decided}',
+                      '${b.byDefaultDecided}',
+                      Semantics(
+                        label: t('dawam.state'),
+                        child: Wrap(
+                          alignment: WrapAlignment.end,
+                          spacing: Space.xs,
+                          runSpacing: Space.xs,
+                          children: [
+                            if (b.flagged)
+                              DashStatusPill(
+                                label: t('dawam.flagged'),
+                                tone: DashTone.danger,
+                                small: true,
+                              ),
+                            if (b.learningFrozen)
+                              DashStatusPill(
+                                label: t('dawam.frozen'),
+                                tone: DashTone.warning,
+                                small: true,
+                              ),
+                          ],
                         ),
-                      ]),
-                  ],
-                ),
+                      ),
+                    ]),
+                ],
               ),
             ],
           ),

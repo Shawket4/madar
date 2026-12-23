@@ -680,18 +680,6 @@ Widget _displayBoard(L l) => Builder(
                     ),
                   ],
                 ),
-                DashItemCostCell(
-                  onFixMissing: () {},
-                  skus: [
-                    DashSkuCost(sizeLabel: l.small, cost: 1450, price: 6000),
-                    DashSkuCost(
-                      sizeLabel: l.large,
-                      cost: 2380,
-                      price: 5800,
-                      costMissing: true,
-                    ),
-                  ],
-                ),
               ],
             ),
           ),
@@ -739,42 +727,6 @@ Widget _displayBoard(L l) => Builder(
             description: l.noOrders,
           ),
           DashErrorState(message: l.network, onRetry: () {}),
-          DashEditableCardGrid<Order>(
-            rows: orders.take(4).toList(),
-            rowKey: (o) => o.ref,
-            searchText: (o) => o.customer,
-            searchPlaceholder: l.searchOrders,
-            onAdd: () {},
-            onExport: () {},
-            onPasteRows: (_) async {},
-            bulkActions: (context, sel, clear) => const SizedBox.shrink(),
-            actions: (o) => [DashMenuItem(label: l.print, onSelected: () {})],
-            titleField: DashEditableField(
-              key: 'customer',
-              label: l.customer,
-              getValue: (o) => customerOf(l, o),
-            ),
-            fields: [
-              DashEditableField(
-                key: 'total',
-                label: l.total,
-                type: DashEditableType.money,
-                getValue: (o) => o.total,
-              ),
-              DashEditableField(
-                key: 'ref',
-                label: l.ref,
-                getValue: (o) => '#${o.ref}',
-              ),
-              DashEditableField(
-                key: 'active',
-                label: l.active,
-                type: DashEditableType.boolean,
-                getValue: (o) => o.status == 0,
-              ),
-            ],
-            onCommit: (row, patch) async {},
-          ),
         ],
       ),
     );

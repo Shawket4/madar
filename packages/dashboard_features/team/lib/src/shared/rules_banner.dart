@@ -1,5 +1,5 @@
 /// The rules-first banner (`dawam/rules-banner.tsx`, TEAM-ALL-016), mounted
-/// on Team, Schedule and Payroll. Until the business saves its rules the API
+/// on Attendance, Schedule and Payroll. Until the business saves its rules the API
 /// refuses every punch (`RULES_NOT_SET`), so the page says so and sends the
 /// owner to the one page that fixes it: the set-up checklist when more than
 /// the rules is known missing (fewer than 3 steps done), else the rules.
@@ -17,16 +17,19 @@ import 'package:go_router/go_router.dart';
 
 import 'setup_data.dart';
 
+/// Whether the banner shows. A page leaves it out of its column otherwise, so
+/// nothing takes the gap of a banner that isn't there.
+final rulesFirstProvider = Provider.autoDispose<bool>((ref) {
+  final settings = ref.watch(teamSetupDataProvider).settings;
+  return settings != null && settings.rulesSavedAt == null;
+});
+
 class RulesFirstBanner extends ConsumerWidget {
   const RulesFirstBanner({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final data = ref.watch(teamSetupDataProvider);
-    final settings = data.settings;
-    if (settings == null || settings.rulesSavedAt != null) {
-      return const SizedBox.shrink();
-    }
     final t = ref.watch(tProvider);
     final c = context.madarColors;
     final p = data.progress;
@@ -47,7 +50,7 @@ class RulesFirstBanner extends ConsumerWidget {
         ),
       ],
     );
-    final target = more ? '/staff/setup' : '/staff/rules';
+    final target = more ? '/staff/setup' : '/settings/attendance';
     final action = DashButton(
       label: more ? t('dawam.setupFinish') : t('dawam.rulesFirstAction'),
       onPressed: () => context.go(target),

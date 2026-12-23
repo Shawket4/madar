@@ -1,130 +1,125 @@
-/// The bill dialog: a new bill typed from the supplier's invoice, or a draft
-/// being edited. Saving makes (or changes) a DRAFT; posting is the sheet's
-/// button, so a bill can be checked against its orders first.
-///
-/// A line is typed as the invoice's own total before VAT: the unit price is
-/// worked out by the server, never the other way round.
+/// Edit a draft bill, or write a debit note (the same form). A new bill
+/// starts from the supplier's orders instead (`new_bill_dialog.dart`). An
+/// order's line keeps its item: only its quantity, total and VAT are what the
+/// invoice says. Saving makes (or changes) a DRAFT; the sheet posts it.
 library;
 
 import 'package:dashboard_api/dashboard_api.dart'
-    show CreateSupplierDoc, DocKind, SupplierDocFull, UpdateSupplierDoc;
+    show
+        CreateSupplierDoc,
+        DocKind,
+        DocStatus,
+        OrgIngredient,
+        Supplier,
+        SupplierDocFull,
+        UpdateSupplierDoc;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../purchasing/supplier_form.dart' show FieldPair;
 import '../shared/inventory_data.dart';
 import 'doc_form.dart';
 import 'payables_data.dart';
 import 'payables_logic.dart';
+import 'term_select.dart';
 
-/// Opens the dialog for [orgId]: a new bill, or [doc] (a draft) to edit; true
-/// once saved.
-Future<bool?> showBillDialog(
+/// What a debit note starts from: the bill it is against, or only a supplier
+/// ([billId] null).
+typedef NoteAgainst = ({String? billId, String supplierId, String? branchId});
+
+/// Opens [doc] (a draft bill or debit note) to edit, or a new debit note
+/// ([against]). The saved document, null when closed without saving.
+Future<SupplierDocFull?> showDocDialog(
   BuildContext context, {
   required String orgId,
   SupplierDocFull? doc,
-}) => showDashDialog<bool>(
+  NoteAgainst? against,
+}) => DashDialog.show<SupplierDocFull>(
   context,
-  width: 640,
-  builder: (_) => BillDialog(orgId: orgId, doc: doc),
+  size: DashDialogSize.lg,
+  builder: (_) => DocDialog(orgId: orgId, doc: doc, against: against),
 );
 
-class BillDialog extends ConsumerStatefulWidget {
-  const BillDialog({required this.orgId, this.doc, super.key});
+class DocDialog extends ConsumerStatefulWidget {
+  const DocDialog({required this.orgId, this.doc, this.against, super.key});
 
   final String orgId;
   final SupplierDocFull? doc;
+  final NoteAgainst? against;
 
   @override
-  ConsumerState<BillDialog> createState() => _BillDialogState();
+  ConsumerState<DocDialog> createState() => _DocDialogState();
 }
 
-class _BillDialogState extends ConsumerState<BillDialog> {
-  /// One `client_ref` per new bill across tries: a save whose answer never
-  /// came is that bill, never a second one.
+class _DocDialogState extends ConsumerState<DocDialog> {
+  static const String _onAccount = '';
+
+  /// One `client_ref` per new note across tries.
   final _keys = AttemptKeys();
-  String? _supplierId;
-  String? _branchId;
-  String _number = '';
-  String _note = '';
-  String? _termId;
-  late String _date;
-  final List<DocLineDraft> _lines = [];
+  late final SupplierDocFull? _doc = widget.doc;
+  late final bool _bill = _doc != null && _doc.kind != DocKind.debitNote;
+  late String? _supplierId = _doc?.supplierId ?? widget.against?.supplierId;
+  late String _number = _doc?.supplierNumber ?? '';
+  late String? _date = _doc?.docDate;
+  late String _term = termOf(_doc);
+  late String _applies =
+      _doc?.appliesToDocId ?? widget.against?.billId ?? _onAccount;
+
+  /// A debit note for a bill follows that bill's branch.
+  late bool _branchPicked = _doc != null || widget.against?.branchId != null;
+  late String? _branchId = _doc != null
+      ? _doc.branchId
+      : widget.against?.branchId;
+  late final List<DocLineDraft> _lines = [
+    for (final l in _doc?.lines ?? const []) DocLineDraft.from(l),
+  ];
   bool _busy = false;
   String? _refusal;
-  bool _branchPicked = false;
-  bool _filled = false;
 
-  bool get _editing => widget.doc != null;
-
-  void _fill(String today) {
-    if (_filled) return;
-    _filled = true;
-    final d = widget.doc;
-    if (d == null) {
-      _date = today;
-      _lines.add(DocLineDraft());
-      return;
-    }
-    _supplierId = d.supplierId;
-    _branchId = d.branchId;
-    _branchPicked = true;
-    _number = d.supplierNumber ?? '';
-    _note = d.note ?? '';
-    _termId = d.paymentTermId;
-    _date = d.docDate;
-    _lines.addAll([for (final l in d.lines) DocLineDraft.from(l)]);
-    if (_lines.isEmpty) _lines.add(DocLineDraft());
+  @override
+  void initState() {
+    super.initState();
+    if (_lines.isEmpty && !_bill) _lines.add(DocLineDraft.item());
   }
 
-  /// The branch tag in force: the person's pick, else the default for them.
-  String? _effBranch() {
-    if (_branchPicked) return _branchId;
-    return defaultBranchTag(
-      orgWide: isOrgWide(ref.read(authzProvider)),
-      scopeBranchId: ref.read(currentScopeProvider).branchId,
-      branchIds: [
-        for (final b in ref.read(activeBranchesProvider) ?? const []) b.id,
-      ],
-    );
-  }
-
-  bool get _valid =>
-      _supplierId != null &&
-      _lines.every(
-        (l) => l.valid || (l.subtotal == null && l.description.isEmpty),
-      ) &&
-      _lines.any((l) => l.valid);
-
-  Future<void> _save() async {
-    if (!_valid) return;
+  Future<void> _save(String date, String? branchId) async {
     final t = ref.read(tProvider);
     final api = ref.read(apiProvider).payables;
     final bus = ref.read(realtimeBusProvider);
-    final lines = [
+    final started = [
       for (final l in _lines)
-        if (l.valid) l.toInput(),
+        if (l.started) l,
     ];
-    setState(() => _busy = true);
+    final lines = [for (final l in started) l.toInput(t)];
+    final number = _number.trim().isEmpty ? null : _number.trim();
+    final applies = _applies == _onAccount ? null : _applies;
+    setState(() {
+      _busy = true;
+      _refusal = null;
+    });
     try {
-      if (_editing) {
-        await api.updateSupplierDoc(
-          id: widget.doc!.id,
+      final SupplierDocFull saved;
+      if (_doc != null) {
+        final term = _bill ? termBody(_term, termOf(_doc)) : null;
+        saved = await api.updateSupplierDoc(
+          id: _doc.id,
           body: UpdateSupplierDoc(
             supplierId: _supplierId,
-            branchId: _effBranch(),
-            supplierNumber: _number.trim().isEmpty ? null : _number.trim(),
-            docDate: _date,
-            paymentTermId: _termId,
+            branchId: branchId,
+            supplierNumber: number,
+            docDate: date,
+            paymentTermId: term?.termId,
+            singlePayment: term?.single,
+            appliesToDocId: _bill ? null : applies,
             lines: lines,
-            note: _note.trim().isEmpty ? null : _note.trim(),
             explicitNulls: {
-              if (_effBranch() == null) 'branch_id',
-              if (_termId == null) 'payment_term_id',
-              if (_number.trim().isEmpty) 'supplier_number',
-              if (_note.trim().isEmpty) 'note',
+              if (branchId == null) 'branch_id',
+              if (number == null) 'supplier_number',
+              if (!_bill && applies == null) 'applies_to_doc_id',
+              ...?term?.nulls,
             },
           ),
         );
@@ -132,33 +127,22 @@ class _BillDialogState extends ConsumerState<BillDialog> {
         final act = {
           'org': widget.orgId,
           'supplier': _supplierId,
-          'branch': _effBranch(),
-          'number': _number.trim(),
-          'date': _date,
-          'term': _termId,
-          'lines': [
-            for (final l in _lines)
-              [
-                l.itemId,
-                l.category,
-                l.description,
-                l.qty,
-                l.subtotal,
-                l.vatPercent,
-              ],
-          ],
+          'branch': branchId,
+          'number': number,
+          'date': date,
+          'applies': applies,
+          'lines': [for (final l in started) l.act],
         };
-        await api.createSupplierDoc(
+        saved = await api.createSupplierDoc(
           orgId: widget.orgId,
           body: CreateSupplierDoc(
-            kind: DocKind.bill,
+            kind: DocKind.debitNote,
             supplierId: _supplierId!,
-            branchId: _effBranch(),
-            supplierNumber: _number.trim().isEmpty ? null : _number.trim(),
-            docDate: _date,
-            paymentTermId: _termId,
+            branchId: branchId,
+            supplierNumber: number,
+            docDate: date,
+            appliesToDocId: applies,
             lines: lines,
-            note: _note.trim().isEmpty ? null : _note.trim(),
             clientRef: _keys.keyFor(act),
           ),
         );
@@ -166,10 +150,15 @@ class _BillDialogState extends ConsumerState<BillDialog> {
       }
       bus.invalidate(payablesPathFamilies);
       if (!mounted) return;
-      DashToast.success(context, t('payables.toast.saved'));
-      Navigator.of(context).pop(true);
+      if (!_bill || termTaken(_term, saved)) {
+        DashToast.success(context, t('payables.toast.saved'));
+      } else {
+        DashToast.warning(context, t('payables.toast.termKept'));
+      }
+      Navigator.of(context).pop(saved);
     } on Object catch (e) {
       if (!mounted) return;
+      // Said in the dialog too, which stays open to fix it.
       setState(() {
         _busy = false;
         _refusal = errorMessage(e, t);
@@ -183,152 +172,171 @@ class _BillDialogState extends ConsumerState<BillDialog> {
     final t = ref.watch(tProvider);
     final f = ref.watch(formatProvider);
     final c = context.madarColors;
-    _fill(ymd(context.dashFormats.today()));
-    final suppliers = ref.watch(inventorySuppliersProvider(widget.orgId));
-    final catalog = ref.watch(inventoryCatalogProvider(widget.orgId));
-    final terms = ref.watch(paymentTermsProvider(widget.orgId));
+    final suppliers =
+        ref.watch(inventorySuppliersProvider(widget.orgId)).value ??
+        const <Supplier>[];
+    final catalog =
+        ref.watch(inventoryCatalogProvider(widget.orgId)).value ??
+        const <OrgIngredient>[];
     final branches = ref.watch(activeBranchesProvider) ?? const [];
+    final orgWide = isOrgWide(ref.watch(authzProvider));
+    final branchId = _branchPicked
+        ? _branchId
+        : defaultBranchTag(
+            orgWide: orgWide,
+            scopeBranchId: ref.watch(
+              currentScopeProvider.select((s) => s.branchId),
+            ),
+            branchIds: [for (final b in branches) b.id],
+          );
+    final date = _date ?? ymd(context.dashFormats.today());
+    final supplierId = _supplierId;
+    final bills = _bill || supplierId == null
+        ? null
+        : ref.watch(
+            supplierDocsProvider((
+              orgId: widget.orgId,
+              kind: DocKind.bill,
+              status: DocStatus.posted,
+              supplierId: supplierId,
+              branchId: null,
+              payState: null,
+              onHold: null,
+              from: null,
+              to: null,
+              q: null,
+              limit: 200,
+              offset: 0,
+            )),
+          );
+    final started = _lines.where((l) => l.started);
+    final ready =
+        supplierId != null &&
+        started.isNotEmpty &&
+        started.every((l) => l.ready);
     final totals = draftTotals(_lines);
+    final supplierTerm = suppliers
+        .where((s) => s.id == supplierId)
+        .firstOrNull
+        ?.paymentTermId;
 
-    return DashSurface(
-      title: _editing ? widget.doc!.ref : t('payables.action.createBill'),
-      description: t('payables.tabs.bills'),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        spacing: Space.md,
-        children: [
+    return DashDialog(
+      title: _doc != null
+          ? t('payables.action.editDoc', args: {'ref': _doc.ref})
+          : t('payables.action.newDebitNote'),
+      description: t('payables.draftHint'),
+      actions: DashDialogActions(
+        label: t('payables.action.saveDraft'),
+        busy: _busy,
+        onSave: ready ? () => _save(date, branchId) : null,
+      ),
+      children: [
+        FieldPair(
           DashSelectField<String>(
-            key: const ValueKey('bill-supplier'),
+            key: const ValueKey('doc-supplier'),
             label: t('payables.col.supplier'),
             placeholder: t('payables.statement.pickSupplier'),
             searchable: true,
-            requiredMark: true,
+            enabled: _doc == null,
             options: [
-              for (final s in activeSuppliers(suppliers.value ?? const []))
-                DashOption(value: s.id, label: s.name),
+              for (final s in suppliers)
+                if (s.isActive || s.id == supplierId)
+                  DashOption(value: s.id, label: s.name),
             ],
-            value: _supplierId,
-            onChanged: (v) => setState(() => _supplierId = v),
-          ),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: Space.md,
-            children: [
-              Expanded(
-                child: DashTextField(
-                  key: const ValueKey('bill-number'),
-                  label: t('payables.field.supplierNumber'),
-                  value: _number,
-                  mono: true,
-                  textDirection: TextDirection.ltr,
-                  onChanged: (v) => setState(() => _number = v),
-                ),
-              ),
-              Expanded(
-                child: DashDateFormField(
-                  key: const ValueKey('bill-date'),
-                  label: t('payables.field.billDate'),
-                  value: parseYmd(_date),
-                  onChanged: (d) => setState(() => _date = ymd(d)),
-                ),
-              ),
-            ],
-          ),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: Space.md,
-            children: [
-              Expanded(
-                child: DashSelectField<String?>(
-                  key: const ValueKey('bill-branch'),
-                  label: t('payables.field.branch'),
-                  options: branchTagOptions(
-                    t,
-                    branches,
-                    orgWide: isOrgWide(ref.watch(authzProvider)),
-                  ),
-                  value: _effBranch(),
-                  onChanged: (v) => setState(() {
-                    _branchId = v;
-                    _branchPicked = true;
-                  }),
-                ),
-              ),
-              Expanded(
-                child: DashSelectField<String?>(
-                  key: const ValueKey('bill-term'),
-                  label: t('payables.field.paymentTerm'),
-                  options: [
-                    DashOption<String?>(
-                      value: null,
-                      label: t('payables.field.noTerm'),
-                    ),
-                    for (final term in terms.value ?? const [])
-                      if (term.isActive || term.id == _termId)
-                        DashOption<String?>(value: term.id, label: term.name),
-                  ],
-                  value: _termId,
-                  onChanged: (v) => setState(() => _termId = v),
-                ),
-              ),
-            ],
-          ),
-          DocLinesEditor(
-            lines: _lines,
-            items: catalog.value ?? const [],
-            t: t,
-            keyPrefix: 'bill-line',
-            onChanged: () => setState(() {}),
+            value: supplierId,
+            onChanged: (v) => setState(() {
+              _supplierId = v;
+              _applies = _onAccount;
+            }),
           ),
           DashTextField(
-            key: const ValueKey('bill-note'),
-            label: t('payables.field.note'),
-            value: _note,
-            onChanged: (v) => setState(() => _note = v),
+            key: const ValueKey('doc-number'),
+            label: t('payables.field.supplierNumber'),
+            value: _number,
+            textDirection: TextDirection.ltr,
+            onChanged: (v) => setState(() => _number = v),
           ),
-          DialogRefusal(_refusal),
-          Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: Space.lg,
-              vertical: Space.sm,
-            ),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(Radii.sm),
-              border: Border.all(color: c.hairline),
-            ),
-            child: Column(
-              children: [
-                DashSummaryLine(
-                  label: t('payables.field.subtotal'),
-                  value: f.fmtMoney(totals.subtotal),
-                ),
-                DashSummaryLine(
-                  label: t('payables.field.vat'),
-                  value: f.fmtMoney(totals.vat),
-                ),
-                DashSummaryLine(
-                  label: t('payables.field.billTotal'),
-                  value: f.fmtMoney(totals.subtotal + totals.vat),
-                  emphasis: true,
-                ),
-              ],
-            ),
+        ),
+        FieldPair(
+          DashDateFormField(
+            key: const ValueKey('doc-date'),
+            label: _bill
+                ? t('payables.field.billDate')
+                : t('payables.field.docDate'),
+            value: parseYmd(date),
+            onChanged: (d) => setState(() => _date = ymd(d)),
           ),
-        ],
-      ),
-      actions: [
-        DashButton(
-          label: t('common.cancel'),
-          variant: DashButtonVariant.outline,
-          onPressed: () => Navigator.of(context).pop(false),
+          BranchTagField(
+            branches: branches,
+            orgWide: orgWide,
+            value: branchId,
+            onChanged: (v) => setState(() {
+              _branchId = v;
+              _branchPicked = true;
+            }),
+          ),
         ),
-        DashButton(
-          key: const ValueKey('bill-save'),
-          label: t('payables.action.saveDraft'),
-          loading: _busy,
-          onPressed: _valid ? _save : null,
+        if (_bill)
+          TermSelect(
+            orgId: widget.orgId,
+            value: _term,
+            onChanged: (v) => setState(() => _term = v),
+            inherited: supplierTerm == null
+                ? null
+                : (id: supplierTerm, fromOrder: false),
+          )
+        else
+          DashSelectField<String>(
+            key: const ValueKey('doc-applies'),
+            label: t('payables.field.appliesTo'),
+            enabled: supplierId != null,
+            options: [
+              DashOption(
+                value: _onAccount,
+                label: t('payables.pay.onAccountOnly'),
+              ),
+              for (final b in bills?.value?.items ?? const [])
+                DashOption(
+                  value: b.id,
+                  label: '${b.ref} · ${f.fmtMoney(b.residual)}',
+                ),
+            ],
+            value: _applies,
+            onChanged: (v) => setState(() => _applies = v),
+          ),
+        DocLinesEditor(
+          lines: _lines,
+          items: catalog,
+          t: t,
+          addsItems: !_bill,
+          onChanged: () => setState(() {}),
         ),
+        Container(
+          padding: const EdgeInsets.only(top: Space.sm),
+          decoration: BoxDecoration(
+            border: Border(top: BorderSide(color: c.hairline)),
+          ),
+          child: Column(
+            children: [
+              DashSummaryLine(
+                label: t('payables.field.subtotal'),
+                value: f.fmtMoney(totals.subtotal),
+              ),
+              DashSummaryLine(
+                label: t('payables.field.vat'),
+                value: f.fmtMoney(totals.vat),
+              ),
+              DashSummaryLine(
+                label: _bill
+                    ? t('payables.field.billTotal')
+                    : t('payables.field.docTotal'),
+                value: f.fmtMoney(totals.total),
+                emphasis: true,
+              ),
+            ],
+          ),
+        ),
+        if (_refusal != null) DialogRefusal(_refusal),
       ],
     );
   }

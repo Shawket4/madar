@@ -54,7 +54,6 @@ class DashKitStrings {
   String get columns => _('common.columns');
   String get actions => _('common.actions');
   String get details => _('common.details');
-  String get loadMore => _('common.loadMore');
   String get previous => _('common.previous');
   String get next => _('common.next');
   String page(Object current, Object total) =>
@@ -94,7 +93,6 @@ class DashKitStrings {
   String get searchPlaceholder => _('common.searchPlaceholder');
   String get select => _('common.select');
   String get filters => _('common.filters');
-  String get export => _('common.export');
 
   /// The Export button's own words (`common.exportMenu`): the format is
   /// chosen in its panel. Also the page's file, when it offers several.
@@ -117,12 +115,9 @@ class DashKitStrings {
   String get from => _('common.from');
   String get to => _('common.to');
   String get loading => _('common.loading');
-  String get none => _('common.none');
   String get all => _('common.all');
   String get on => _('common.on');
   String get off => _('common.off');
-  String get selectAllRows => _('common.selectAll');
-  String get deselectAll => _('common.deselectAll');
   String get selectTimezone => _('common.selectTimezone');
   String get searchTimezone => _('common.searchTimezone');
   String get listSeparator => _('common.listSeparator');
@@ -200,8 +195,23 @@ class DashKitStrings {
   String get selectRow => _('grid.selectRow');
   String selectedCount(int count) => _('grid.selectedCount', {'count': count});
 
-  // ── menu.* ───────────────────────────────────────────────────────────
-  String get costMissingFix => _('menu.costMissingFix');
+  // ── kit.* (the page kit) ─────────────────────────────────────────────
+  String actionsFor(String name) => _('common.actionsFor', {'name': name});
+  String get leaveTitle => _('kit.leaveTitle');
+  String get leaveBody => _('kit.leaveBody');
+  String get leave => _('kit.leave');
+  String get stay => _('kit.stay');
+  String get unsavedChanges => _('kit.saveBar');
+  String get discard => _('kit.discard');
+  String get branchesThatDiffer => _('kit.branchesThatDiffer');
+  String get noneDiffer => _('kit.noneDiffer');
+  String get addBranch => _('kit.addBranch');
+  String followBusiness(String branch) =>
+      _('kit.followBusiness', {'branch': branch});
+  String backTo(String page) => _('kit.backTo', {'page': page});
+  String get pickBranchSets => _('kit.pickBranch.sets');
+  String get pickBranchNone => _('kit.pickBranch.none');
+  String get pickBranchLoadError => _('kit.pickBranch.loadError');
 }
 
 /// madar-time's `DEFAULT_ZONE_NAME`: the zone a business is in when nothing

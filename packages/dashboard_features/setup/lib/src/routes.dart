@@ -1,62 +1,49 @@
-/// The setup area's pages (`/settings`, `/settings/brand`,
-/// `/settings/links-qr`, `/settings/delivery`, `/settings/delivery-zones`,
-/// `/settings/bookings`, `/settings/loyalty`, `/settings/combos`,
-/// `/settings/payment-methods`, `/settings/staff-pool`,
-/// `/settings/who-serving`, `/settings/printing`, `/settings/tills`, `/settings/kitchen-stations`, `/settings/kitchen-routing`,
-/// `/settings/integrations`, `/settings/whatsapp`, Release D2's
-/// `/settings/purchasing` (module `payables`) and Release D3's
-/// `/settings/accounting` (module `accounting`)), each inside the settings
-/// shell (the web's `routes/_app/settings/route.tsx` layout).
+/// The setup area's pages: Settings (`/settings…`), each pane inside the
+/// settings rail, which the shell draws around every `/settings` page, and
+/// Rewards (`/rewards…`). A setting has one home here; what belongs to one
+/// branch (its devices, kitchen sections and delivery) is on that branch's
+/// page, and an address that was a pane of its own before is the shell's
+/// redirect.
 ///
-/// Gates, as the web's route files have them: NONE at the route. The
-/// settings rail hides what a person may not use (the generated
-/// `settingsNav`, in the shell), but a typed URL always renders the pane
-/// (SET-SHL-009): most panes let their reads 403 into their own error
-/// state; Combos, Staff drinks, Who's serving, Integrations and WhatsApp
-/// refuse in the pane with their own words. A route-level `caps` would show the generic
-/// `Restricted` instead, so none is set. Modules: every pane but
-/// Appearance and WhatsApp belongs to `pos` (the shell's `ModuleGate` reads
-/// it from the path). The old `/settings/links`, `/settings/qr` and `/qr`
-/// are the generated legacy redirects to `/settings/links-qr` (the core's
-/// router), not routes here.
+/// Gates, as the web's route files have them: NONE at the route. The rail
+/// hides what a person may not use (the generated `settingsNav`), and a typed
+/// URL renders the pane, which says itself who may open it. Modules: the
+/// shell's `ModuleGate` reads them from the path.
 library;
 
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 
+import 'booking_settings/booking_settings_data.dart';
 import 'booking_settings/booking_settings_page.dart';
 import 'brand_appearance/appearance_page.dart';
+import 'brand_appearance/brand_data.dart' show orgBrandProvider;
 import 'brand_appearance/brand_page.dart';
-import 'brand_appearance/settings_shell.dart';
-import 'combo_settings/combo_settings_data.dart' show comboSettingsProvider;
+import 'accounting_settings/accounting_settings_data.dart'
+    show prefetchAccountingSettings;
 import 'accounting_settings/accounting_settings_page.dart';
-import 'purchasing_settings/purchasing_settings_page.dart';
-import 'purchasing_settings/purchasing_settings_prefetch.dart';
-import 'combo_settings/combo_settings_page.dart';
-import 'delivery/delivery_data.dart';
-import 'delivery/delivery_settings_page.dart';
-import 'delivery/delivery_zones_page.dart';
 import 'integrations/integrations_data.dart'
     show integrationCredentialsProvider;
 import 'integrations/integrations_page.dart';
-import 'kitchen/kitchen_data.dart';
-import 'kitchen/kitchen_routing_page.dart';
-import 'kitchen/kitchen_stations_page.dart';
 import 'links/links_providers.dart';
 import 'links_qr/links_qr_page.dart';
-import 'loyalty/loyalty_data.dart' show loyaltySettingsProvider;
-import 'loyalty/loyalty_page.dart';
-import 'loyalty/tap_data.dart' show tapSettingsWarmProvider;
 import 'payment_methods/payment_methods_page.dart';
 import 'payment_methods/pm_data.dart' show paymentMethodsProvider;
-import 'printing/printing_page.dart';
+import 'plan/plan_page.dart';
 import 'qr/qr_output.dart' show qrOutputProvider;
 import 'qr/qr_output_panel.dart' show qrLinksHasAddress, qrSampleKey;
 import 'qr/qr_providers.dart' show qrCodeProvider, qrTablesProvider;
-import 'serve_pick/who_serving_page.dart';
-import 'till_close/tills_page.dart';
-import 'staff_pool/staff_pool_settings_page.dart';
+import 'rewards/automations_page.dart';
+import 'rewards/members_page.dart';
+import 'rewards/overview_page.dart';
+import 'rewards/overview_reads.dart';
+import 'rewards/programme_page.dart';
+import 'rewards/rewards_data.dart';
+import 'stock_rules/stock_rules_data.dart' show prefetchStockRules;
+import 'stock_rules/stock_rules_page.dart';
+import 'till_rules/till_rules_data.dart' show prefetchTillRules;
+import 'till_rules/till_rules_page.dart';
 import 'whatsapp/whatsapp_page.dart';
 
 const List<DashRoute> setupRoutes = [
@@ -66,16 +53,26 @@ const List<DashRoute> setupRoutes = [
     titleKey: 'settings.appearance',
     titleFallback: 'Appearance',
   ),
+  // A Free shop's own page; the rail lists it for them.
+  DashRoute(
+    path: PlanPage.path,
+    builder: _plan,
+    titleKey: 'settings.plan',
+    titleFallback: 'Plan',
+    prefetch: prefetchPlan,
+  ),
   DashRoute(
     path: '/settings/brand',
     builder: _brand,
     titleKey: 'settings.brand',
     titleFallback: 'Brand',
+    whoKey: 'servePick.noAccess',
     module: OrgModule.pos,
     prefetch: prefetchBrand,
   ),
   DashRoute(
     path: '/settings/links-qr',
+    rememberQuery: ['tab'],
     builder: _linksQr,
     titleKey: 'settings.linksAndQr',
     titleFallback: 'Links & QR codes',
@@ -83,100 +80,32 @@ const List<DashRoute> setupRoutes = [
     prefetch: _prefetchLinksQr,
   ),
   DashRoute(
-    path: '/settings/delivery',
-    builder: _delivery,
-    titleKey: 'nav.delivery',
-    titleFallback: 'Delivery',
-    module: OrgModule.pos,
-    prefetch: _prefetchDelivery,
-  ),
-  DashRoute(
-    path: '/settings/delivery-zones',
-    builder: _deliveryZones,
-    titleKey: 'nav.deliveryZones',
-    titleFallback: 'Zone rings',
-    module: OrgModule.pos,
-    prefetch: _prefetchDeliveryZones,
-  ),
-  DashRoute(
     path: '/settings/bookings',
     builder: _bookings,
     titleKey: 'nav.bookings',
     titleFallback: 'Bookings',
+    whoKey: 'bookings.rulesNoAccess',
     module: OrgModule.pos,
     prefetch: _prefetchBookings,
   ),
   DashRoute(
-    path: '/settings/loyalty',
-    builder: _loyalty,
-    titleKey: 'nav.loyalty',
-    titleFallback: 'Loyalty',
-    module: OrgModule.pos,
-    prefetch: _prefetchLoyalty,
-  ),
-  DashRoute(
-    path: '/settings/combos',
-    builder: _combos,
-    titleKey: 'nav.combosSettings',
-    titleFallback: 'Combos and deals',
-    module: OrgModule.pos,
-    prefetch: _prefetchCombos,
-  ),
-  DashRoute(
     path: '/settings/payment-methods',
+    rememberQuery: ['tab'],
     builder: _paymentMethods,
     titleKey: 'nav.paymentMethods',
     titleFallback: 'Payment methods',
+    whoKey: 'servePick.noAccess',
     module: OrgModule.pos,
     prefetch: _prefetchPaymentMethods,
   ),
   DashRoute(
-    path: '/settings/staff-pool',
-    builder: _staffPool,
-    titleKey: 'nav.staffPool',
-    titleFallback: 'Staff drinks',
+    path: TillRulesPage.path,
+    builder: _tillRules,
+    titleKey: 'nav.settingsTillRules',
+    titleFallback: 'Till rules',
+    whoKey: 'servePick.noAccess',
     module: OrgModule.pos,
-    prefetch: prefetchStaffPool,
-  ),
-  DashRoute(
-    path: WhoServingPage.path,
-    builder: _whoServing,
-    titleKey: 'settings.whoServing',
-    titleFallback: "Who's serving",
-    module: OrgModule.pos,
-    prefetch: prefetchWhoServing,
-  ),
-  DashRoute(
-    path: PrintingPage.path,
-    builder: _printing,
-    titleKey: 'settings.printing',
-    titleFallback: 'Printing',
-    module: OrgModule.pos,
-    prefetch: prefetchPrinting,
-  ),
-  DashRoute(
-    path: TillsPage.path,
-    builder: _tills,
-    titleKey: 'tillClose.nav',
-    titleFallback: 'Tills',
-    module: OrgModule.pos,
-    prefetch: prefetchTills,
-  ),
-  DashRoute(
-    path: '/settings/kitchen-stations',
-    builder: _kitchenStations,
-    titleKey: 'nav.kitchenStations',
-    titleFallback: 'Stations',
-    module: OrgModule.pos,
-    prefetch: _prefetchKitchenStations,
-  ),
-  DashRoute(
-    path: '/settings/kitchen-routing',
-    builder: _kitchenRouting,
-    titleKey: 'nav.kitchenRouting',
-    titleFallback: 'Order routing',
-    module: OrgModule.pos,
-    prefetch: _prefetchKitchenRouting,
+    prefetch: prefetchTillRules,
   ),
   DashRoute(
     path: '/settings/integrations',
@@ -193,64 +122,98 @@ const List<DashRoute> setupRoutes = [
     titleFallback: 'WhatsApp',
     prefetch: prefetchWhatsapp,
   ),
-  // Release D2: PO approval and supplier bill rules (S9–S12). The page is the
-  // payables area's; no route caps, as for every pane here (it refuses itself).
+  // Its tabs belong to different modules, so none here: the page says which
+  // one is off.
   DashRoute(
-    path: '/settings/purchasing',
-    builder: _purchasingSettings,
-    titleKey: 'nav.settingsPurchasing',
-    titleFallback: 'Purchasing',
-    module: OrgModule.payables,
-    prefetch: prefetchPurchasingSettings,
+    path: StockRulesPage.path,
+    rememberQuery: ['tab'],
+    builder: _stockRules,
+    titleKey: 'nav.settingsStock',
+    titleFallback: 'Stock and suppliers',
+    whoKey: 'servePick.noAccess',
+    prefetch: prefetchStockRules,
   ),
-  // Release D3: the books' start and lock dates, account mapping and the
-  // documents not posted. The page is the accounting area's.
   DashRoute(
     path: '/settings/accounting',
+    rememberQuery: ['tab'],
     builder: _accountingSettings,
     titleKey: 'nav.settingsAccounting',
     titleFallback: 'Accounting',
+    whoKey: 'servePick.noAccess',
     module: OrgModule.accounting,
-    prefetch: _prefetchAccountingSettings,
+    prefetch: prefetchAccountingSettings,
+  ),
+  // ── Rewards: what this app has of the loyalty programme. The card, the
+  // stamp tracks and the messages are in Rewards by Madar. ──
+  DashRoute(
+    path: '/rewards',
+    builder: _rewardsOverview,
+    titleKey: 'nav.rewardsOverview',
+    titleFallback: 'Overview',
+    whoKey: 'rewards.common.noAccess',
+    module: OrgModule.pos,
+    prefetch: _prefetchRewardsOverview,
+  ),
+  DashRoute(
+    path: '/rewards/members',
+    builder: _rewardsMembers,
+    titleKey: 'nav.rewardsMembers',
+    titleFallback: 'Members',
+    whoKey: 'rewards.members.restricted',
+    module: OrgModule.pos,
+    prefetch: _prefetchMembers,
+  ),
+  DashRoute(
+    path: '/rewards/programme',
+    builder: _rewardsProgramme,
+    titleKey: 'nav.rewardsProgramme',
+    titleFallback: 'Programme',
+    whoKey: 'rewards.common.noAccess',
+    module: OrgModule.pos,
+    prefetch: _prefetchProgramme,
+    rememberQuery: ['tab'],
+  ),
+  DashRoute(
+    path: '/rewards/automations',
+    builder: _rewardsAutomations,
+    titleKey: 'nav.rewardsAutomations',
+    titleFallback: 'Automations',
+    whoKey: 'rewards.common.noAccess',
+    module: OrgModule.pos,
+    prefetch: _prefetchAutomations,
   ),
 ];
 
-Widget _shell(GoRouterState s, Widget pane) =>
-    SettingsShell(path: s.uri.path, child: pane);
+Widget _appearance(BuildContext c, GoRouterState s) => const AppearancePage();
 
-Widget _appearance(BuildContext c, GoRouterState s) =>
-    _shell(s, const AppearancePage());
+Widget _plan(BuildContext c, GoRouterState s) => const PlanPage();
 
-Widget _brand(BuildContext c, GoRouterState s) => _shell(s, const BrandPage());
+Widget _brand(BuildContext c, GoRouterState s) => const BrandPage();
 
-Widget _purchasingSettings(BuildContext c, GoRouterState s) =>
-    _shell(s, const PurchasingSettingsPage());
+Widget _stockRules(BuildContext c, GoRouterState s) => const StockRulesPage();
 
 Widget _accountingSettings(BuildContext c, GoRouterState s) =>
-    _shell(s, const AccountingSettingsPage());
+    const AccountingSettingsPage();
 
-Widget _linksQr(BuildContext c, GoRouterState s) => _shell(
-  s,
-  LinksQrPage(section: LinksQrSection.parse(s.uri.queryParameters['section'])),
-);
-
-Widget _delivery(BuildContext c, GoRouterState s) =>
-    _shell(s, const DeliverySettingsPage());
-
-Widget _deliveryZones(BuildContext c, GoRouterState s) =>
-    _shell(s, const DeliveryZonesPage());
+Widget _linksQr(BuildContext c, GoRouterState s) => const LinksQrPage();
 
 Widget _bookings(BuildContext c, GoRouterState s) =>
-    _shell(s, const BookingSettingsPage());
+    const BookingSettingsPage();
 
-Widget _loyalty(BuildContext c, GoRouterState s) =>
-    _shell(s, const LoyaltyPage());
+Widget _rewardsOverview(BuildContext c, GoRouterState s) =>
+    const RewardsOverviewPage();
 
-Widget _combos(BuildContext c, GoRouterState s) =>
-    _shell(s, const ComboSettingsPage());
+Widget _rewardsMembers(BuildContext c, GoRouterState s) =>
+    const RewardsMembersPage();
+
+Widget _rewardsProgramme(BuildContext c, GoRouterState s) =>
+    ProgrammePage(tab: s.uri.queryParameters['tab']);
+
+Widget _rewardsAutomations(BuildContext c, GoRouterState s) =>
+    const AutomationsPage();
 
 Widget _paymentMethods(BuildContext c, GoRouterState s) =>
-    _shell(s, PaymentMethodsPage(edit: s.uri.queryParameters['edit']));
+    PaymentMethodsPage(edit: s.uri.queryParameters['edit']);
 
 /// The web's `prefetchRoute('/settings/payment-methods')`: the list, with an
 /// org in scope (SET-SHL-013, SET-PAY-038).
@@ -258,28 +221,12 @@ void _prefetchPaymentMethods(DashPrefetcher warm, Scope s) {
   if (s.orgId != null) warm(paymentMethodsProvider);
 }
 
-Widget _staffPool(BuildContext c, GoRouterState s) =>
-    _shell(s, const StaffPoolSettingsPage());
-
-Widget _whoServing(BuildContext c, GoRouterState s) =>
-    _shell(s, const WhoServingPage());
-
-Widget _printing(BuildContext c, GoRouterState s) =>
-    _shell(s, const PrintingPage());
-
-Widget _tills(BuildContext c, GoRouterState s) => _shell(s, const TillsPage());
-
-Widget _kitchenStations(BuildContext c, GoRouterState s) =>
-    _shell(s, const KitchenStationsPage());
-
-Widget _kitchenRouting(BuildContext c, GoRouterState s) =>
-    _shell(s, const KitchenRoutingPage());
+Widget _tillRules(BuildContext c, GoRouterState s) => const TillRulesPage();
 
 Widget _integrations(BuildContext c, GoRouterState s) =>
-    _shell(s, IntegrationsPage(edit: s.uri.queryParameters['edit']));
+    IntegrationsPage(edit: s.uri.queryParameters['edit']);
 
-Widget _whatsapp(BuildContext c, GoRouterState s) =>
-    _shell(s, const WhatsappPage());
+Widget _whatsapp(BuildContext c, GoRouterState s) => const WhatsappPage();
 
 // What each pane watches on mount, with the same arguments (the org and the
 // branch in scope), so a hover, focus or touch on its rail row (or any link
@@ -308,10 +255,14 @@ void _prefetchLinksQr(DashPrefetcher warm, Scope s) {
       ),
     ),
   );
-  warm(menuDisplayProvider(orgId));
-  if (planHasFeature(features, 'branding')) {
+  // The links page and the menu are the business's settings.
+  final settings = warm.read(authzProvider).can(Cap.orgSettingsRead);
+  if (settings) warm(menuDisplayProvider(orgId));
+  if (settings && planHasFeature(features, 'branding')) {
     final page = linksPageProvider(orgId);
     warm(page);
+    // The shop's name in its other addresses.
+    warm(orgBrandProvider(orgId));
     warm(publicLinksProvider(orgId));
     warm
         .read(page.future)
@@ -329,67 +280,49 @@ void _prefetchLinksQr(DashPrefetcher warm, Scope s) {
   }
 }
 
-/// The branch's delivery settings and the org's discounts (the form's
-/// discount picker); nothing with All branches (the pane asks for one).
-void _prefetchDelivery(DashPrefetcher warm, Scope s) {
-  final b = s.branchId;
-  if (b == null) return;
-  warm(deliverySettingsProvider(b));
-  if (s.orgId != null) warm(deliveryDiscountsProvider(s.orgId!));
-}
-
-/// The org's branches (one rules card per selling branch); each branch's
-/// rules are read only when its dialog opens.
+/// The booking rules of the top bar's branch.
 void _prefetchBookings(DashPrefetcher warm, Scope s) {
-  if (s.orgId != null) warm(branchesProvider);
-}
-
-/// The books' settings (the page's first read).
-void _prefetchAccountingSettings(DashPrefetcher warm, Scope s) {
-  final orgId = s.orgId;
-  if (orgId == null) return;
-  warm(accountingSettingsProvider(orgId));
-  warm(accountingMappingProvider(orgId));
-  warm(accountingMappingAccountsProvider(orgId));
-  warm(accountingUnpostedProvider(orgId));
-}
-
-/// The branch's zone rings.
-void _prefetchDeliveryZones(DashPrefetcher warm, Scope s) {
   final b = s.branchId;
-  if (b != null) warm(deliveryZonesProvider(b));
+  if (b != null && mayEditBookingRules(warm.read(authzProvider))) {
+    warm(bookingRulesProvider(b));
+  }
 }
 
-/// The default Programme tab: the branch's (or, with All branches, the
-/// org's) programme.
-void _prefetchLoyalty(DashPrefetcher warm, Scope s) {
+/// Overview's strip, for whoever sees it.
+void _prefetchRewardsOverview(DashPrefetcher warm, Scope s) {
+  final access = warm.read(loyaltyAccessProvider);
+  if (s.orgId == null || !access.canListMembers) return;
+  warm(behaviorProvider(s.rewardsRange));
+  warm(statsProvider(s.rewardsRange));
+  warm(campaignsProvider(s.rewardsRange));
+  warm(owedProvider(s.rewardsRange));
+  warm(recentMessagesProvider);
+  if (access.canReadProgram) {
+    warm(analyticsProvider(s.rewardsRange));
+    warm(loyaltyTracksProvider);
+  }
+}
+
+/// How the programme counts. The list itself is a query sent as a POST, which
+/// a prefetch never does.
+void _prefetchMembers(DashPrefetcher warm, Scope s) {
+  final access = warm.read(loyaltyAccessProvider);
+  if (s.orgId != null && access.canListMembers && access.canReadProgram) {
+    warm(loyaltyTracksProvider);
+  }
+}
+
+/// The rules and the two lists, the branch's or (All branches) the business's.
+void _prefetchProgramme(DashPrefetcher warm, Scope s) {
+  _prefetchAutomations(warm, s);
+  if (s.orgId == null) return;
+  warm(rewardItemsProvider(s.branchId));
+  warm(earningItemsProvider(s.branchId));
+  warm(loyaltyMenuProvider(s.orgId!));
+}
+
+void _prefetchAutomations(DashPrefetcher warm, Scope s) {
   if (s.orgId != null) warm(loyaltySettingsProvider(s.branchId));
-  // The branch's tap stands, for who may set them up.
-  final b = s.branchId;
-  if (b != null) warm(tapSettingsWarmProvider(b));
-}
-
-/// The org's combo settings.
-void _prefetchCombos(DashPrefetcher warm, Scope s) {
-  if (s.orgId != null) warm(comboSettingsProvider(s.orgId));
-}
-
-/// The branch's stations and its routing mode.
-void _prefetchKitchenStations(DashPrefetcher warm, Scope s) {
-  final b = s.branchId;
-  if (b == null) return;
-  warm(kitchenStationsProvider(b));
-  warm(kitchenRoutingModeProvider(b));
-}
-
-/// The default By category tab: the branch's stations and routes, the org's
-/// categories (the Per item catalog is read only on its own tab).
-void _prefetchKitchenRouting(DashPrefetcher warm, Scope s) {
-  final b = s.branchId;
-  if (b == null) return;
-  warm(kitchenStationsProvider(b));
-  warm(kitchenRoutesProvider(b));
-  if (s.orgId != null) warm(kitchenCategoriesProvider(s.orgId!));
 }
 
 /// The org's API credentials, for whoever the pane shows them to (it

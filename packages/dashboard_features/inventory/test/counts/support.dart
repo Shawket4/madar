@@ -17,6 +17,8 @@ import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../sheet_row.dart';
+
 const String countsPath = '/inventory/counts';
 
 // Route templates.
@@ -121,7 +123,7 @@ Finder editorRow(String key) =>
     inEditor(byKey('count-row-${InvIds.ingredient(key)}'));
 
 Finder inRow(String key, Finder f) =>
-    find.descendant(of: editorRow(key), matching: f);
+    inSheetRow('count-row-${InvIds.ingredient(key)}', f);
 
 /// The counted input of ingredient [key].
 Finder countInput(String key) =>

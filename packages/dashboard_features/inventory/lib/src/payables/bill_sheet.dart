@@ -27,10 +27,10 @@ import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../purchasing/purchasing_widgets.dart' show LabelValueGrid;
+import '../shared/page_parts.dart' show FactGrid;
+import '../shared/reason_dialog.dart';
 import 'allocations_dialog.dart';
 import 'bill_dialog.dart';
-import 'debit_note_dialog.dart';
 import 'payables_data.dart';
 import 'payables_format.dart';
 import 'payables_logic.dart';
@@ -70,7 +70,7 @@ class _BillSheetState extends ConsumerState<BillSheet> {
 
   /// Runs one step of the document (the server decides if it may), then
   /// refreshes everything payables shows.
-  Future<void> _act(
+  Future<bool> _act(
     Future<Object?> Function() call,
     String doneKey, {
     bool close = false,
@@ -81,18 +81,20 @@ class _BillSheetState extends ConsumerState<BillSheet> {
     try {
       await call();
       bus.invalidate(payablesPathFamilies);
-      if (!mounted) return;
+      if (!mounted) return true;
       DashToast.success(context, t(doneKey));
       setState(() => _busy = false);
       if (close) Navigator.of(context).pop();
+      return true;
     } on Object catch (e) {
-      if (!mounted) return;
+      if (!mounted) return false;
       setState(() => _busy = false);
       DashToast.error(context, errorMessage(e, t));
+      return false;
     }
   }
 
-  Future<void> _post(SupplierDocFull d, {required bool approve}) => _act(
+  Future<bool> _post(SupplierDocFull d, {required bool approve}) => _act(
     () => ref
         .read(apiProvider)
         .payables
@@ -105,14 +107,14 @@ class _BillSheetState extends ConsumerState<BillSheet> {
 
   Future<void> _cancelDraft(SupplierDocFull d) async {
     final t = ref.read(tProvider);
-    final ok = await showDashConfirm(
+    final sure = await dashConfirm(
       context,
-      title: t('payables.action.cancelDraft'),
-      description: t('payables.confirm.cancelDraft'),
-      confirmLabel: t('payables.action.cancelDraft'),
-      destructive: true,
+      title: t('payables.confirm.cancelDraft', args: {'name': d.ref}),
+      text: t('payables.confirm.cancelDraftBody'),
+      verb: t('payables.action.cancelDraft'),
+      danger: true,
     );
-    if (!ok || !mounted) return;
+    if (!sure || !mounted) return;
     await _act(
       () => ref.read(apiProvider).payables.cancelSupplierDoc(id: d.id),
       'payables.toast.saved',
@@ -120,53 +122,69 @@ class _BillSheetState extends ConsumerState<BillSheet> {
     );
   }
 
+  /// On hold, or off it, with an optional note.
   Future<void> _hold(SupplierDocFull d) async {
-    if (d.onHold) {
-      await _act(
+    final t = ref.read(tProvider);
+    final words = d.onHold
+        ? t('payables.action.releaseHold')
+        : t('payables.action.putOnHold');
+    await showReasonDialog(
+      context,
+      title: words,
+      label: t('payables.field.note'),
+      confirmLabel: words,
+      onConfirm: (note) => _act(
         () => ref
             .read(apiProvider)
             .payables
-            .holdSupplierDoc(id: d.id, body: HoldRequest(onHold: false)),
-        'payables.toast.saved',
-      );
-      return;
-    }
-    final note = await showDashDialog<String>(
-      context,
-      builder: (_) => const _NoteDialog(),
-    );
-    if (note == null || !mounted) return;
-    await _act(
-      () => ref
-          .read(apiProvider)
-          .payables
-          .holdSupplierDoc(
-            id: d.id,
-            body: HoldRequest(
-              onHold: true,
-              note: note.trim().isEmpty ? null : note.trim(),
+            .holdSupplierDoc(
+              id: d.id,
+              body: HoldRequest(
+                onHold: !d.onHold,
+                note: note.isEmpty ? null : note,
+              ),
             ),
-          ),
-      'payables.toast.saved',
+        'payables.toast.saved',
+      ),
     );
   }
 
+  /// The statement keeps the reason.
   Future<void> _reverse(SupplierDocFull d) async {
-    final reason = await showDashDialog<String>(
+    final t = ref.read(tProvider);
+    await showReasonDialog(
       context,
-      builder: (_) => _ReverseDialog(docRef: d.ref),
+      title: t('payables.confirm.reverseTitle', args: {'ref': d.ref}),
+      description: t('payables.confirm.reverseDoc'),
+      label: t('payables.field.reason'),
+      confirmLabel: t('payables.action.reverse'),
+      required: true,
+      destructive: true,
+      onConfirm: (reason) => _act(
+        () => ref
+            .read(apiProvider)
+            .payables
+            .reverseSupplierDoc(
+              id: d.id,
+              body: ReverseRequest(reason: reason),
+            ),
+        'payables.toast.reversed',
+      ),
     );
-    if (reason == null || !mounted) return;
-    await _act(
-      () => ref
-          .read(apiProvider)
-          .payables
-          .reverseSupplierDoc(
-            id: d.id,
-            body: ReverseRequest(reason: reason.trim()),
-          ),
-      'payables.toast.reversed',
+  }
+
+  /// A debit note against this bill; the new note takes this sheet's place.
+  Future<void> _addDebitNote(SupplierDocFull d) async {
+    final nav = Navigator.of(context);
+    final under = Navigator.of(context, rootNavigator: true).context;
+    final note = await showDocDialog(
+      context,
+      orgId: d.orgId,
+      against: (billId: d.id, supplierId: d.supplierId, branchId: d.branchId),
     );
+    if (note == null || !mounted) return;
+    nav.pop();
+    if (under.mounted) await showBillSheet(under, docId: note.id);
   }
 
   @override
@@ -207,6 +225,7 @@ class _BillSheetState extends ConsumerState<BillSheet> {
         isBill && d.lines.any((l) => l.purchaseOrderLineId != null);
     final matchAsync = hasMatch ? ref.watch(docMatchProvider(d.id)) : null;
     final match = matchAsync?.value;
+    final matchFailed = matchAsync?.failedFirst ?? false;
     // Never post before knowing whether the bill needs an approver.
     final matchPending = hasMatch && match == null;
     final mode = match == null
@@ -218,7 +237,10 @@ class _BillSheetState extends ConsumerState<BillSheet> {
     final c = context.madarColors;
 
     final facts = <(String, Widget)>[
-      (t('payables.field.billDate'), Text(f.fmtDate(d.docDate))),
+      (
+        isBill ? t('payables.field.billDate') : t('payables.field.date'),
+        Text(f.fmtDate(d.docDate)),
+      ),
       (t('payables.field.dueDate'), Text(_dueText(t, f, d))),
       if (d.deliveredTo.isNotEmpty)
         (t('payables.col.deliveredTo'), Text(d.deliveredTo.join(', '))),
@@ -271,17 +293,14 @@ class _BillSheetState extends ConsumerState<BillSheet> {
             variant: DashButtonVariant.outline,
             onPressed: _busy
                 ? null
-                : () => showBillDialog(context, orgId: d.orgId, doc: d),
+                : () => showDocDialog(context, orgId: d.orgId, doc: d),
           ),
         if (isPosted && isBill && canCreate)
           DashButton(
             key: const ValueKey('bill-add-debit-note'),
             label: t('payables.action.addDebitNote'),
             variant: DashButtonVariant.outline,
-            onPressed: _busy
-                ? null
-                : () =>
-                      showDebitNoteDialog(context, orgId: d.orgId, against: d),
+            onPressed: _busy ? null : () => _addDebitNote(d),
           ),
         if (isPosted &&
             canPost &&
@@ -343,7 +362,7 @@ class _BillSheetState extends ConsumerState<BillSheet> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: Space.lg,
         children: [
-          LabelValueGrid(entries: facts),
+          FactGrid(facts: facts),
           if (hasMatch && match != null)
             MatchPanel(
               key: const ValueKey('bill-match'),
@@ -351,6 +370,13 @@ class _BillSheetState extends ConsumerState<BillSheet> {
               supplierName: d.supplierName,
               supplierNumber: d.supplierNumber,
               showNeedsApproval: isDraft && mode == PostMode.blocked,
+            ),
+          if (matchFailed)
+            DashErrorState(
+              title: t('payables.match.failed'),
+              message: errorMessage(matchAsync!.error, t),
+              onRetry: () => ref.invalidate(docMatchProvider(d.id)),
+              retrying: matchAsync.isLoading,
             ),
           _LinesSection(doc: d, f: f, t: t),
           if (d.installments.isNotEmpty)
@@ -373,7 +399,9 @@ class _BillSheetState extends ConsumerState<BillSheet> {
                 ),
                 Divider(height: 1, color: c.hairline),
                 DashSummaryLine(
-                  label: t('payables.field.billTotal'),
+                  label: isBill
+                      ? t('payables.field.billTotal')
+                      : t('payables.field.total'),
                   value: f.fmtMoney(d.total),
                   emphasis: true,
                 ),
@@ -385,9 +413,9 @@ class _BillSheetState extends ConsumerState<BillSheet> {
               d.note!,
               style: DashType.body.copyWith(color: c.textSecondary),
             ),
-          if (isPosted && isBill)
+          if (isPosted && d.kind != DocKind.opening)
             Text(
-              t('payables.postedFinal'),
+              t(isBill ? 'payables.postedFinal' : 'payables.postedNoteFinal'),
               style: DashType.small.copyWith(color: c.textSecondary),
             ),
         ],
@@ -520,25 +548,6 @@ class _MatchLineCard extends StatelessWidget {
       control: control,
       supplier: supplierName,
     );
-    TextStyle head() => DashType.small.copyWith(color: c.textSecondary);
-    Widget cell(String text, {bool strong = false}) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: Space.xs),
-      child: Text(
-        text,
-        textAlign: TextAlign.end,
-        style: (strong ? DashType.monoMedium : DashType.mono).copyWith(
-          color: c.textPrimary,
-        ),
-      ),
-    );
-    Widget label(String text) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: Space.xs),
-      child: Text(text, style: DashType.body.copyWith(color: c.textSecondary)),
-    );
-    Widget header(String text) => Padding(
-      padding: const EdgeInsets.only(bottom: Space.xs),
-      child: Text(text, textAlign: TextAlign.end, style: head()),
-    );
     String qty(num n) => fmtQty(f, n);
     String price(num? p) => p == null ? '—' : fmtUnitPrice(f, p);
     String total(int? v) => v == null ? '—' : f.fmtMoney(v);
@@ -554,54 +563,36 @@ class _MatchLineCard extends StatelessWidget {
             style: DashType.bodyMedium.copyWith(color: c.textPrimary),
             textDirection: dashTextDirectionOf(line.itemName),
           ),
-          Table(
-            columnWidths: const {
-              0: FlexColumnWidth(1.2),
-              1: FlexColumnWidth(),
-              2: FlexColumnWidth(),
-              3: FlexColumnWidth(),
-            },
-            children: [
-              TableRow(
-                children: [
-                  const SizedBox.shrink(),
-                  header(t('payables.match.ordered')),
-                  header(t('payables.match.received')),
-                  header(t('payables.match.billed')),
-                ],
-              ),
-              TableRow(
-                children: [
-                  label(t('payables.match.quantity')),
-                  cell(qty(line.orderedQty)),
-                  cell(qty(line.receivedQty)),
-                  cell(qty(line.billedQty)),
-                ],
-              ),
-              TableRow(
-                children: [
-                  label(
-                    t(
-                      'payables.match.pricePer',
-                      args: {'unit': line.purchaseUnit},
-                    ),
-                  ),
-                  cell(price(line.poUnitPrice)),
-                  cell(price(line.receiptUnitPrice)),
-                  cell(price(line.billUnitPrice)),
-                ],
-              ),
-              TableRow(
-                children: [
-                  label(t('payables.match.lineTotal')),
-                  cell(total(line.poLineTotal), strong: true),
-                  cell(total(line.receiptLineTotal), strong: true),
-                  cell(total(line.billLineTotal), strong: true),
-                ],
-              ),
+          DashSheetTable(
+            bare: true,
+            compact: true,
+            columns: [
+              const DashSheetColumn(''),
+              DashSheetColumn(t('payables.match.ordered'), figures: true),
+              DashSheetColumn(t('payables.match.received'), figures: true),
+              DashSheetColumn(t('payables.match.billed'), figures: true),
+            ],
+            rows: [
+              DashSheetRow([
+                t('payables.match.quantity'),
+                qty(line.orderedQty),
+                qty(line.receivedQty),
+                qty(line.billedQty),
+              ]),
+              DashSheetRow([
+                t('payables.match.pricePer', args: {'unit': line.purchaseUnit}),
+                price(line.poUnitPrice),
+                price(line.receiptUnitPrice),
+                price(line.billUnitPrice),
+              ]),
+              DashSheetRow.total([
+                t('payables.match.lineTotal'),
+                total(line.poLineTotal),
+                total(line.receiptLineTotal),
+                total(line.billLineTotal),
+              ]),
             ],
           ),
-          Divider(height: 1, color: c.hairline),
           _Sentences(
             key: ValueKey('match-sentences-${line.docLineId}'),
             sentences: sentences,
@@ -809,92 +800,6 @@ class _AllocationsSection extends StatelessWidget {
           ),
           Divider(height: 1, color: c.hairline),
         ],
-      ],
-    );
-  }
-}
-
-// ── Small dialogs ──────────────────────────────────────────────────────────
-
-/// An optional note (why a bill is held).
-class _NoteDialog extends ConsumerStatefulWidget {
-  const _NoteDialog();
-
-  @override
-  ConsumerState<_NoteDialog> createState() => _NoteDialogState();
-}
-
-class _NoteDialogState extends ConsumerState<_NoteDialog> {
-  String _note = '';
-
-  @override
-  Widget build(BuildContext context) {
-    final t = ref.watch(tProvider);
-    return DashSurface(
-      title: t('payables.action.putOnHold'),
-      body: DashTextField(
-        key: const ValueKey('hold-note'),
-        label: t('payables.field.note'),
-        value: _note,
-        autofocus: true,
-        onChanged: (v) => setState(() => _note = v),
-      ),
-      actions: [
-        DashButton(
-          label: t('common.cancel'),
-          variant: DashButtonVariant.outline,
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        DashButton(
-          key: const ValueKey('hold-confirm'),
-          label: t('payables.action.putOnHold'),
-          onPressed: () => Navigator.of(context).pop(_note),
-        ),
-      ],
-    );
-  }
-}
-
-/// Reverse needs a reason (the statement keeps it).
-class _ReverseDialog extends ConsumerStatefulWidget {
-  const _ReverseDialog({required this.docRef});
-
-  final String docRef;
-
-  @override
-  ConsumerState<_ReverseDialog> createState() => _ReverseDialogState();
-}
-
-class _ReverseDialogState extends ConsumerState<_ReverseDialog> {
-  String _reason = '';
-
-  @override
-  Widget build(BuildContext context) {
-    final t = ref.watch(tProvider);
-    return DashSurface(
-      title: t('payables.confirm.reverseTitle', args: {'ref': widget.docRef}),
-      description: t('payables.confirm.reverseDoc'),
-      body: DashTextField(
-        key: const ValueKey('reverse-reason'),
-        label: t('payables.field.reason'),
-        value: _reason,
-        autofocus: true,
-        onChanged: (v) => setState(() => _reason = v),
-      ),
-      actions: [
-        DashButton(
-          label: t('common.cancel'),
-          variant: DashButtonVariant.outline,
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        DashButton(
-          key: const ValueKey('reverse-confirm'),
-          label: t('payables.action.reverse'),
-          variant: DashButtonVariant.destructive,
-          onPressed: _reason.trim().isEmpty
-              ? null
-              : () => Navigator.of(context).pop(_reason),
-        ),
       ],
     );
   }

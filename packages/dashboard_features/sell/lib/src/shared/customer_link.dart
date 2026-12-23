@@ -2,46 +2,43 @@
 /// a floor sitting, a booking (the web's `features/customers/customer-link.tsx`,
 /// SELL-ALL-015).
 ///
-/// It opens the customer when there is one to open (`customerId`) and the
-/// viewer may (`control.canOpen`, i.e. `customers.view`); otherwise it is
-/// plain text in its own direction. The name shown is the row's SNAPSHOT,
-/// never today's customer name. A tap on the link never reaches the row
-/// underneath (rows are often tappable themselves).
+/// It leads to the customer's page when there is one to open (`customerId`)
+/// and the viewer holds `customers.view`; otherwise it is plain text in its
+/// own direction. The name shown is the row's SNAPSHOT, never today's
+/// customer name. A tap on the link never reaches the row underneath (rows
+/// are often tappable themselves).
 library;
 
+import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
-/// Whether the viewer may open a customer at all, and how (`CustomerLinkControl`).
-/// Build one per surface with `customerSheetControl` (shared/sheets.dart).
-@immutable
-class CustomerLinkControl {
-  const CustomerLinkControl({
-    required this.canOpen,
-    required this.open,
-    this.warm,
-  });
+/// One customer's page, its tab named by the link.
+String customerPath(String id, {String? tab}) => Uri(
+  path: '/customers/$id',
+  queryParameters: tab == null ? null : {'tab': tab},
+).toString();
 
-  /// Nobody may open anyone (tests, a surface without customers).
-  static final CustomerLinkControl none = CustomerLinkControl(
-    canOpen: false,
-    open: (_) {},
-  );
-
-  /// The viewer holds `customers.view`.
-  final bool canOpen;
-  final void Function(String customerId) open;
-
-  /// Warms what [open] reads, on intent (a pointer resting on the name).
-  final void Function(String customerId)? warm;
+/// Opens [location] from anywhere on a page, closing the sheets over it
+/// first: they belong to the page being left.
+void leaveSheetsFor(BuildContext context, String location) {
+  final router = GoRouter.of(context);
+  // Every sheet and dialog is a pageless route over the router's pages.
+  Navigator.of(
+    context,
+    rootNavigator: true,
+  ).popUntil((route) => route.settings is Page);
+  router.go(location);
 }
 
-class CustomerLink extends StatelessWidget {
+class CustomerLink extends ConsumerWidget {
   const CustomerLink({
     required this.name,
-    required this.control,
     this.customerId,
+    this.card = false,
     this.style,
     this.maxLines = 1,
     super.key,
@@ -49,18 +46,28 @@ class CustomerLink extends StatelessWidget {
 
   final String name;
   final String? customerId;
-  final CustomerLinkControl control;
+
+  /// The name of a loyalty member: opens their card, for whoever may read
+  /// either side of them (a member is a customer under the same id).
+  final bool card;
 
   /// The plain text's style (the link keeps its size, in the link colour).
   final TextStyle? style;
   final int maxLines;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final c = context.madarColors;
     final base = style ?? DashType.body.copyWith(color: c.textPrimary);
     final id = customerId;
-    if (id == null || id.isEmpty || !control.canOpen) {
+    final canOpen = ref.watch(
+      authzStateProvider.select(
+        (a) =>
+            a.can(Cap.customersView) ||
+            card && a.canAny(const [Cap.loyaltyMembersList, Cap.loyaltyRead]),
+      ),
+    );
+    if (id == null || id.isEmpty || !canOpen) {
       return MadarClippedText(
         name,
         maxLines: maxLines,
@@ -69,9 +76,10 @@ class CustomerLink extends StatelessWidget {
         style: base,
       );
     }
+    final to = customerPath(id, tab: card ? 'card' : null);
     return DashPressable(
-      onTap: () => control.open(id),
-      onIntent: control.warm == null ? null : () => control.warm!(id),
+      onTap: () => leaveSheetsFor(context, to),
+      to: to,
       semanticLabel: name,
       excludeChildSemantics: true,
       pressScale: false,

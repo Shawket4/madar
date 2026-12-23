@@ -52,6 +52,28 @@ void main() {
     expect(_card(tester, 'items').top, greaterThan(_card(tester, 'rev').top));
   });
 
+  testWidgets('six figures beside the sidebar on a tablet sit three across', (
+    tester,
+  ) async {
+    Widget strip(double width) => Scaffold(
+      body: SizedBox(
+        width: width,
+        child: DashLedgerStrip(
+          items: [
+            for (var i = 0; i < 6; i++)
+              DashLedgerItem(key: '$i', label: 'Taxable sales', value: i),
+          ],
+        ),
+      ),
+    );
+    await pumpDashApp(tester, strip(704), size: DashSize.tablet);
+    expect(_card(tester, '2').top, _card(tester, '0').top);
+    expect(_card(tester, '3').top, greaterThan(_card(tester, '0').top));
+    // The desktop's page keeps them in one row.
+    await pumpDashApp(tester, strip(1120));
+    expect(_card(tester, '5').top, _card(tester, '0').top);
+  });
+
   testWidgets('cards in a row share one height (a skeleton, large text)', (
     tester,
   ) async {

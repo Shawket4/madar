@@ -1,6 +1,7 @@
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 
+import 'data_text.dart';
 import 'buttons.dart';
 import 'foundation/l10n.dart';
 import 'foundation/press.dart';
@@ -217,15 +218,15 @@ class _StateText extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         spacing: Space.xs,
         children: [
-          Text(
+          DashDataText(
             title,
-            textAlign: TextAlign.center,
+            align: AlignmentDirectional.center,
             style: DashType.sectionTitle.copyWith(color: c.textPrimary),
           ),
           if (message != null && message!.isNotEmpty)
-            Text(
+            DashDataText(
               message!,
-              textAlign: TextAlign.center,
+              align: AlignmentDirectional.center,
               style: DashType.body.copyWith(color: c.textSecondary),
             ),
         ],
@@ -453,10 +454,9 @@ class DashSectionHeader extends StatelessWidget {
                           color: c.textSecondary,
                         ),
                       Flexible(
-                        child: MadarClippedText(
+                        child: DashDataText(
                           title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                          maxLines: 2,
                           style: DashType.sectionTitle.copyWith(
                             color: c.textPrimary,
                           ),
@@ -486,7 +486,7 @@ class DashSectionHeader extends StatelessWidget {
                 if (description != null)
                   Padding(
                     padding: const EdgeInsets.only(top: DashMetrics.hair),
-                    child: Text(
+                    child: DashDataText(
                       description!,
                       style: DashType.body.copyWith(color: c.textSecondary),
                     ),
@@ -692,26 +692,24 @@ class DashListRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                MadarClippedText(
+                DashDataText(
                   title,
                   maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   style: DashType.bodyStrong.copyWith(color: titleColor),
                 ),
                 if (meta != null)
                   Padding(
                     padding: const EdgeInsets.only(top: DashMetrics.hair),
                     child: wrapMeta
-                        ? Text(
+                        ? DashDataText(
                             meta!,
                             style: DashType.meta.copyWith(
                               color: c.textSecondary,
                             ),
                           )
-                        : MadarClippedText(
+                        : DashDataText(
                             meta!,
                             maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
                             style: DashType.meta.copyWith(
                               color: c.textSecondary,
                             ),
@@ -725,6 +723,7 @@ class DashListRow extends StatelessWidget {
               numericValue ? dashFigure(value!) : value!,
               maxLines: 1,
               softWrap: false,
+              textDirection: numericValue ? null : dashTextDirectionOf(value!),
               style: numericValue
                   ? DashType.monoStrong.copyWith(
                       fontSize: 14,
@@ -808,7 +807,7 @@ class DashSummaryLine extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: Text(
+            child: DashDataText(
               label,
               style: (emphasis ? DashType.sectionTitle : DashType.body)
                   .copyWith(color: emphasis ? fg : c.textSecondary),

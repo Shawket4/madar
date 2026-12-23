@@ -1,6 +1,6 @@
 /// The menu export (`handleExport`): the Items sheet walks the grid's own
 /// catalog query (same category / search / recipe filter) 500 at a time;
-/// Categories and Add-ons are the full lists. One workbook,
+/// Categories and Choice options are the full lists. One workbook,
 /// `Madar-Menu-YYYY-MM-DD.xlsx`, branded with the org's own logo on the
 /// branding tier.
 library;
@@ -23,7 +23,6 @@ Future<void> exportMenu(
   WidgetRef ref, {
   required CatalogQuery query,
   required List<Category> categories,
-  required List<AddonItem> addons,
   DashExportPick pick = const DashExportPick(),
 }) async {
   final t = ref.read(tProvider);
@@ -39,7 +38,20 @@ Future<void> exportMenu(
   }
 
   final List<MenuItemWithCosts> items;
+  final List<AddonItem> options;
+  final choiceOf = <String, String>{};
   try {
+    // Read before the walk, so a refused read costs no pages.
+    final (read, groups) = await (
+      api.menu.listAddonItems(orgId: query.orgId),
+      api.menu.listGroups(orgId: query.orgId, includeInactive: true),
+    ).wait;
+    options = read;
+    for (final g in groups) {
+      for (final o in g.options) {
+        choiceOf[o.id] = name(g.name, g.nameTranslations);
+      }
+    }
     items = await fetchAllPages<MenuItemWithCosts>(
       idOf: (m) => m.id,
       run: ref.read(exportRunProvider.notifier),
@@ -63,7 +75,7 @@ Future<void> exportMenu(
     return;
   }
   if (!context.mounted) return;
-  if (items.isEmpty && categories.isEmpty && addons.isEmpty) {
+  if (items.isEmpty && categories.isEmpty && options.isEmpty) {
     DashToast.error(context, const ExportNothing().message(t));
     return;
   }
@@ -128,9 +140,9 @@ Future<void> exportMenu(
               ],
             ),
             ExcelSheet<AddonItem>(
-              name: t('menu.addons'),
-              title: t('menu.addons'),
-              rows: addons,
+              name: t('menu.optionsSheet'),
+              title: t('menu.optionsSheet'),
+              rows: options,
               totals: true,
               columns: [
                 ExcelColumn(
@@ -140,10 +152,10 @@ Future<void> exportMenu(
                   width: 24,
                 ),
                 ExcelColumn(
-                  header: t('menu.addonType'),
-                  accessor: (a) => a.addonType,
+                  header: t('menu.choice'),
+                  accessor: (a) => choiceOf[a.id] ?? '',
                   type: ExcelColumnType.text,
-                  width: 16,
+                  width: 20,
                 ),
                 ExcelColumn(
                   header: t('common.price'),

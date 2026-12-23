@@ -21,7 +21,6 @@
       "delete": "Delete",
       "edit": "Edit",
       "archive": "Archive",
-      "unarchive": "Restore",
       "archivedBadge": "Archived"
     },
     "entry": {

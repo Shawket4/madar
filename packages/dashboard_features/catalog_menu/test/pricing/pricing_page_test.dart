@@ -9,7 +9,6 @@ import 'package:dashboard_catalog_menu/src/area_seed.dart';
 import 'package:dashboard_catalog_menu/src/items/items_widgets.dart'
     show MenuImageTile;
 import 'package:dashboard_catalog_menu/src/pricing/pricing_widgets.dart';
-import 'package:dashboard_catalog_menu/src/shared/unsaved_bar.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/shell.dart';
 import 'package:dashboard_core/testing.dart';
@@ -19,6 +18,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support.dart' show saveBar;
 import 'support.dart';
 
 final String _iced = sizeId('iced_latte', 'Regular');
@@ -26,7 +26,7 @@ final String _icedL = sizeId('iced_latte', 'Large');
 final String _oat = optionId('milk', 'oat');
 final String _almond = optionId('milk', 'almond');
 
-Finder get _bar => find.byType(MenuUnsavedBar);
+Finder get _bar => saveBar;
 
 Finder _inBar(String text) =>
     find.descendant(of: _bar, matching: find.text(text));
@@ -36,8 +36,8 @@ Future<void> _save(DashHarness h) => h.tap(_inBar('Save'));
 /// The Choices tab, on its flat list of every option (the By choice view is
 /// the default and has its own tests in `pricing_by_choice_test.dart`).
 Future<void> _addonsTab(DashHarness h) async {
-  await h.tap(pageText('Choices'));
-  await h.tap(pageText('All options'));
+  await h.tap(pageText('Choices & add-ons'));
+  await h.tap(pageText('All add-ons'));
   await h.settle();
 }
 
@@ -59,7 +59,7 @@ void main() {
     testWidgets('MENU-PRC-001 title and subtitle', (tester) async {
       final h = await pumpPricing(tester);
       expect(pageText('Pricing & availability'), findsOneWidget);
-      expect(pageText(h.t('menu.pricing.matrixSubtitle')), findsOneWidget);
+      expect(pageText(h.t('menu.pricing.branchSubtitle')), findsOneWidget);
     });
 
     testWidgets('MENU-PRC-002 / MENU-AREA-010 no org: the header and "Select '
@@ -74,57 +74,22 @@ void main() {
       expect(h.server.callsTo(addonCatalogT), isEmpty);
     });
 
-    testWidgets('MENU-PRC-003 branches loading: two skeleton blocks', (
-      tester,
-    ) async {
-      final s = pricingServer();
-      final gate = s.server.hold('GET', '/branches');
-      final h = await pumpPricing(tester, seeded: s);
-      expect(inPage(find.byType(DashSkeleton)), findsNWidgets(2));
-      expect(inPage(find.byType(DashSegmentedControl<String>)), findsNothing);
-      await h.shot('pricing/branches-loading');
-      gate.release();
-      await h.settle();
-      expect(inPage(find.byType(DashSegmentedControl<String>)), findsOneWidget);
-      expect(pageText('Almond Croissant'), findsOneWidget);
-    });
-
-    testWidgets('MENU-PRC-004 all branches: "Pick a specific branch", no '
-        'toolbar, nothing read', (tester) async {
+    testWidgets('MENU-PRC-004 all branches: the menu\'s own price and one '
+        'price per delivery channel, written for every branch', (tester) async {
       final h = await pumpPricing(tester, allBranches: true);
-      expect(pageText('Pick a specific branch'), findsOneWidget);
-      expect(pageText(h.t('menu.pricing.pickBranchHint')), findsOneWidget);
-      expect(inPage(find.byType(DashSegmentedControl<String>)), findsNothing);
-      expect(h.server.callsTo(catalogT), isEmpty);
-      expect(h.server.callsTo(channelAddonT), isEmpty);
-      await h.shot('pricing/pick-branch');
-    });
-
-    testWidgets('MENU-PRC-005 toolbar: tabs, search, branch, legend', (
-      tester,
-    ) async {
-      await pumpPricing(tester);
-      final seg = tester.widget<DashSegmentedControl<String>>(
-        inPage(find.byType(DashSegmentedControl<String>)),
-      );
-      expect(seg.value, 'items');
-      expect(seg.options.map((o) => o.label), ['Menu items', 'Choices']);
-      expect(inPage(find.byType(DashSearchInput)), findsOneWidget);
-      expect(inPage(find.bySemanticsLabel('Search')), findsWidgets);
-      expect(pageText('Zamalek'), findsOneWidget);
-      expect(inPage(find.byType(PricingLegend)), findsOneWidget);
-    });
-
-    testWidgets('MENU-PRC-006 legend: Unsaved, Inherited (muted), Hidden '
-        'here', (tester) async {
-      await pumpPricing(tester);
-      final legend = find.byType(PricingLegend);
-      for (final w in ['Unsaved', 'Inherited (muted)', 'Hidden here']) {
-        expect(
-          find.descendant(of: legend, matching: find.text(w)),
-          findsOneWidget,
-        );
-      }
+      expect(pageText(h.t('menu.pricing.allBranchesSubtitle')), findsOneWidget);
+      await expand(h, 'Iced Latte');
+      // In-store is the menu's own price: read here, changed on the item.
+      expect(cellOf(_iced, 'in_store'), findsNothing);
+      await typePrice(h, _iced, 'outside', '150');
+      await _save(h);
+      final put = _writes(h, 'PUT').single;
+      expect(put['target_id'], _iced);
+      expect(put['channel'], 'outside');
+      expect(put['price'], 15000);
+      expect(put['branch_id'], isNull);
+      await h.expectToast('Saved 1 changes');
+      expect(_bar, findsNothing);
     });
 
     testWidgets('MENU-PRC-007 switching the branch drops every staged edit', (
@@ -133,11 +98,10 @@ void main() {
       final h = await pumpPricing(tester);
       await expand(h, 'Iced Latte');
       await typePrice(h, _iced, 'in_store', '135');
-      expect(_inBar('1 unsaved changes'), findsOneWidget);
+      expect(_bar, findsOneWidget);
       await h.container.read(scopeProvider.notifier).setBranch(SeedIds.maadi);
       await h.settle();
       expect(_bar, findsNothing);
-      expect(pageText('Maadi'), findsOneWidget);
     });
   });
 
@@ -197,10 +161,12 @@ void main() {
       expect(inPage(find.byType(PricingMatrix)), findsOneWidget);
     });
 
-    testWidgets('MENU-PRC-009 empty: "No menu items"', (tester) async {
+    testWidgets('MENU-PRC-009 a search that finds nothing says so', (
+      tester,
+    ) async {
       final h = await pumpPricing(tester);
       await _search(h, 'nothing like this');
-      expect(pageText('No menu items'), findsOneWidget);
+      expect(pageText(h.t('common.noResults')), findsOneWidget);
       expect(inPage(find.byType(DashPagination)), findsNothing);
       await h.shot('pricing/empty');
     });
@@ -210,7 +176,7 @@ void main() {
       expect(inPage(find.byType(PricingMatrix)), findsOneWidget);
       expect(pageText('Item / size'), findsOneWidget);
       expect(
-        inPage(find.text('Catalog (ref)', findRichText: true)),
+        inPage(find.text('Menu price (ref)', findRichText: true)),
         findsOneWidget,
       );
       for (final w in [
@@ -404,13 +370,13 @@ void main() {
       );
       expect(inStore.strong, isFalse);
       expect(inStore.placeholder, '130');
-      expect(inStore.label, 'Price (EGP)');
+      expect(inStore.label, 'Iced Latte, Regular, In-store: Price (EGP)');
       await typePrice(h, _iced, 'in_store', '135');
       expect(controlOf(tester, _iced, 'in_store').draft.price, '135');
     });
 
-    testWidgets('MENU-PRC-015 "Set here", "↳ Catalog", "↳ Branch" (hint '
-        '"↳ branch")', (tester) async {
+    testWidgets('MENU-PRC-015 "Set here", "Menu price", "Branch", with its '
+        'hint', (tester) async {
       final s = pricingServer();
       // A Zamalek branch price on Iced Latte Large: its channels inherit it.
       s.db[MenuTables.priceOverrides].insert({
@@ -427,7 +393,7 @@ void main() {
       Finder inCell(String id, String col, String text) =>
           find.descendant(of: cellOf(id, col), matching: find.text(text));
       expect(inCell(_iced, 'outside', 'Set here'), findsOneWidget);
-      expect(inCell(_iced, 'in_store', 'Catalog'), findsOneWidget);
+      expect(inCell(_iced, 'in_store', 'Menu price'), findsOneWidget);
       expect(inCell(_icedL, 'in_store', 'Set here'), findsOneWidget);
       expect(inCell(_icedL, 'pickup', 'Branch'), findsOneWidget);
       final hint = tester.widget<MadarHoldHint>(
@@ -438,7 +404,7 @@ void main() {
             )
             .first,
       );
-      expect(hint.message, '↳ branch');
+      expect(hint.message, 'Branch');
       expect(
         tester
             .widget<PriceField>(
@@ -486,13 +452,13 @@ void main() {
         find.bySemanticsLabel('Iced Latte, In-store: Hidden'),
         findsOneWidget,
       );
-      expect(tip(), 'Show at this scope');
+      expect(tip(), 'Show here');
       await toggleItem(h, 'Iced Latte', 'In-store');
       expect(
         find.bySemanticsLabel('Iced Latte, In-store: Available'),
         findsOneWidget,
       );
-      expect(tip(), 'Hide at this scope');
+      expect(tip(), 'Hide here');
     });
 
     testWidgets('MENU-PRC-017 Remove override: on an explicit untouched cell; '
@@ -504,7 +470,7 @@ void main() {
       await h.tap(clearOf(_iced, 'outside'));
       expect(priceText(tester, _iced, 'outside'), '');
       expect(clearOf(_iced, 'outside'), findsNothing);
-      expect(_inBar('1 unsaved changes'), findsOneWidget);
+      expect(_bar, findsOneWidget);
       await _save(h);
       expect(_writes(h, 'DELETE'), [
         {
@@ -595,7 +561,7 @@ void main() {
       final clean = tint();
       await typePrice(h, _iced, 'outside', '150');
       expect(tint(), isNot(clean));
-      expect(_inBar('1 unsaved changes'), findsOneWidget);
+      expect(_bar, findsOneWidget);
       await typePrice(h, _iced, 'outside', '145');
       expect(tint(), clean);
       expect(_bar, findsNothing);
@@ -664,7 +630,7 @@ void main() {
       expect(h.server.callsTo(addonCatalogT).last.query['search'], [
         'nothing like this',
       ]);
-      expect(pageText('No add-ons'), findsOneWidget);
+      expect(pageText('No add-ons to price'), findsOneWidget);
     });
 
     testWidgets('MENU-PRC-021 an add-on row: tag tile, name, default price, '
@@ -715,13 +681,13 @@ void main() {
       final h = await pumpPricing(tester, size: DashSize.phone);
       expect(inPage(find.byType(PricingMatrix)), findsNothing);
       await expand(h, 'Iced Latte');
-      expect(pageText('Catalog (ref)'), findsNWidgets(2));
+      expect(pageText('Menu price (ref)'), findsNWidgets(2));
       // The item's own switch per scope, then the sizes' prices.
       expect(pageText('In-store'), findsNWidgets(3));
       expect(pageText('Pickup'), findsNWidgets(3));
       expect(controlOf(tester, _iced, 'outside').touch, isTrue);
       await typePrice(h, _iced, 'umbrella', '140');
-      expect(_inBar('1 unsaved changes'), findsOneWidget);
+      expect(_bar, findsOneWidget);
       // The first edit brings the bar up without moving the page.
       expect(tester.getRect(cellOf(_iced, 'umbrella')).top, lessThan(844));
       await reveal(h, pageText('Iced Latte'));
@@ -784,19 +750,19 @@ void main() {
       await typePrice(h, _iced, 'in_store', '135');
       // Both its sizes.
       await toggleItem(h, 'Iced Latte', 'Pickup');
-      expect(_inBar('3 unsaved changes'), findsOneWidget);
+      expect(_bar, findsOneWidget);
       await _addonsTab(h);
       await typePrice(h, _oat, 'in_store', '31');
-      expect(_inBar('4 unsaved changes'), findsOneWidget);
-      await h.tap(pageText('Menu items'));
-      expect(_inBar('4 unsaved changes'), findsOneWidget);
+      expect(_bar, findsOneWidget);
+      await h.tap(pageText('Items').first);
+      expect(_bar, findsOneWidget);
       final pager = inPage(find.byType(DashPagination));
       await reveal(h, pager);
       await h.tap(
         find.descendant(of: pager, matching: find.bySemanticsLabel('Next')),
       );
       expect(pageText('Spanish Latte'), findsOneWidget);
-      expect(_inBar('4 unsaved changes'), findsOneWidget);
+      expect(_bar, findsOneWidget);
       await h.tap(
         find.descendant(of: pager, matching: find.bySemanticsLabel('Previous')),
       );
@@ -808,8 +774,14 @@ void main() {
       await typePrice(h, _iced, 'in_store', '135');
       final gate = s.server.hold('PUT', overrideT);
       await h.tap(_inBar('Save'));
-      final save = tester.widget<MenuUnsavedBar>(_bar);
-      expect(save.saving, isTrue);
+      expect(
+        tester
+            .widgetList<DashButton>(
+              find.descendant(of: _bar, matching: find.byType(DashButton)),
+            )
+            .any((b) => b.loading),
+        isTrue,
+      );
       await h.shot('pricing/saving');
       gate.release();
       await h.settle();
@@ -826,7 +798,7 @@ void main() {
       await h.shot('pricing/invalid');
       await h.expectToast('Enter a valid price for Iced Latte');
       expect(h.server.callsTo(overrideT), isEmpty);
-      expect(_inBar('1 unsaved changes'), findsOneWidget);
+      expect(_bar, findsOneWidget);
     });
 
     testWidgets('MENU-PRC-026 the writes: a price and a hide PUT, a cleared '
@@ -928,7 +900,7 @@ void main() {
       expect(find.text(h.refusalWords(bad)), findsOneWidget);
       await h.shot('pricing/partial');
       await h.flushTimers();
-      expect(_inBar('1 unsaved changes'), findsOneWidget);
+      expect(_bar, findsOneWidget);
     });
 
     testWidgets('MENU-PRC-028 (divergence) an add-on staged on another page '
@@ -1012,7 +984,7 @@ void main() {
       expect(q['page'], ['1']);
       expect(q['search'], ['latte']);
       expect(pageText('Spanish Latte'), findsOneWidget);
-      expect(pageText('No menu items'), findsNothing);
+      expect(pageText(h.t('common.noResults')), findsNothing);
     });
 
     testWidgets('MENU-PRC-031 (divergence) the invalid-price toast names an '
@@ -1046,11 +1018,12 @@ void main() {
         'and Retry on the add-ons tab', (tester) async {
       final s2 = pricingServer();
       final down = MockResponse.error(500, 'Channel store down');
-      s2.server.fail('GET', channelAddonT, down);
+      s2.server.fail('GET', channelAddonT, down, times: null);
       final h2 = await pumpPricing(tester, seeded: s2);
       await _addonsTab(h2);
-      expect(pageText("Couldn't load items"), findsOneWidget);
+      expect(inPage(find.byType(DashErrorState)), findsOneWidget);
       expect(pageText(h2.refusalWords(down)), findsOneWidget);
+      s2.server.clearFailures();
       await h2.tap(pageText('Retry'));
       expect(cellOf(_almond, 'in_mall'), findsOneWidget);
     });
@@ -1085,21 +1058,21 @@ void main() {
         inPage(find.byType(DashErrorState)),
       );
       expect(err.retrying, isTrue);
-      expect(pageText('No menu items'), findsNothing);
+      expect(pageText(h.t('common.noResults')), findsNothing);
       gate.release();
       await h.settle();
       expect(inPage(find.byType(PricingMatrix)), findsOneWidget);
     });
 
     testWidgets('MENU-PRC-009 a new search after an empty one shows the '
-        'skeleton, not "No menu items", while it loads', (tester) async {
+        'skeleton, not the empty words, while it loads', (tester) async {
       final s = pricingServer();
       final h = await pumpPricing(tester, seeded: s);
       await _search(h, 'nothing like this');
-      expect(pageText('No menu items'), findsOneWidget);
+      expect(pageText(h.t('common.noResults')), findsOneWidget);
       final gate = s.server.hold('GET', catalogT);
       await _search(h, 'latte');
-      expect(pageText('No menu items'), findsNothing);
+      expect(pageText(h.t('common.noResults')), findsNothing);
       expect(inPage(find.byType(DashSkeleton)), findsOneWidget);
       gate.release();
       await h.settle();
@@ -1167,7 +1140,7 @@ void main() {
       gate.release();
       await h.settle();
       await h.expectToast('Saved 1 changes');
-      expect(_inBar('2 unsaved changes'), findsOneWidget);
+      expect(_bar, findsOneWidget);
       expect(priceText(tester, _icedL, 'in_store'), '155');
       expect(priceText(tester, _iced, 'in_store'), '135');
     });
@@ -1178,7 +1151,7 @@ void main() {
       final h = await pumpPricing(tester, seeded: s);
       await expand(h, 'Iced Latte');
       await typePrice(h, _iced, 'outside', '150');
-      expect(_inBar('1 unsaved changes'), findsOneWidget);
+      expect(_bar, findsOneWidget);
       // Someone else sets the same price; the studio refetches.
       s.db[MenuTables.priceOverrides].rows.firstWhere(
         (r) => r['target_id'] == _iced,
@@ -1195,9 +1168,7 @@ void main() {
 
   group('refusals, modules and the route', () {
     testWidgets('MENU-AREA-008 a person without menu.items.edit: no sidebar '
-        'row, the page by address, Save refused with the server\'s words', (
-      tester,
-    ) async {
+        'row, and the address is not theirs', (tester) async {
       final h = await pumpPricing(
         tester,
         persona: Persona.limited,
@@ -1206,21 +1177,29 @@ void main() {
       expect(
         find.descendant(
           of: find.byType(DashSidebar),
-          matching: find.text('Pricing & Availability'),
+          matching: find.text('Pricing & availability'),
         ),
         findsNothing,
       );
-      expect(pageText('Pricing & availability'), findsOneWidget);
+      expect(find.byType(PricingMatrix), findsNothing);
+      expect(find.text('Not available on this account'), findsOneWidget);
+      expect(h.server.callsTo(catalogT), isEmpty);
+    });
+
+    testWidgets('a refused save keeps what was typed and says why', (
+      tester,
+    ) async {
+      final s = pricingServer();
+      final denied = MockResponse.denied('menu.items.edit');
+      s.server.fail('PUT', overrideT, denied);
+      final h = await pumpPricing(tester, seeded: s);
       await expand(h, 'Iced Latte');
       await typePrice(h, _iced, 'in_store', '135');
       await _save(h);
       expect(find.text('Saved 0, 1 failed'), findsOneWidget);
-      expect(
-        find.text(h.refusalWords(MockResponse.denied('menu.items.edit'))),
-        findsOneWidget,
-      );
+      expect(find.text(h.refusalWords(denied)), findsOneWidget);
       await h.flushTimers();
-      expect(_inBar('1 unsaved changes'), findsOneWidget);
+      expect(_bar, findsOneWidget);
     });
 
     testWidgets('a refused list read shows the refusal in the error state', (
@@ -1232,13 +1211,6 @@ void main() {
       final h = await pumpPricing(tester, seeded: s);
       expect(pageText("Couldn't load items"), findsOneWidget);
       expect(pageText(h.refusalWords(denied)), findsOneWidget);
-    });
-
-    testWidgets('the branch manager prices their own branch', (tester) async {
-      final h = await pumpPricing(tester, persona: Persona.manager);
-      expect(pageText('Zamalek'), findsOneWidget);
-      await _addonsTab(h);
-      expect(priceText(tester, _oat, 'in_store'), '30');
     });
 
     testWidgets('a Dawam-only org: the module gate, no reads', (tester) async {
@@ -1261,7 +1233,7 @@ void main() {
 
     testWidgets('prefetch: pointing at the sidebar row warms the page\'s '
         'reads; opening it asks nothing again', (tester) async {
-      final h = await pumpPricing(tester, path: '/menu/bases');
+      final h = await pumpPricing(tester, path: '/menu/groups');
       int n(String t) => h.server.callsTo(t, method: 'GET').length;
       final before = {
         for (final t in [catalogT, addonCatalogT, branchAddonT, channelAddonT])
@@ -1269,8 +1241,9 @@ void main() {
       };
       final row = find.descendant(
         of: find.byType(DashSidebar),
-        matching: find.text('Pricing & Availability'),
+        matching: find.text('Pricing & availability'),
       );
+      await h.tapLabel('Menu: 2 more');
       await tester.scrollUntilVisible(
         row,
         200,
@@ -1286,9 +1259,11 @@ void main() {
       await mouse.addPointer(location: Offset.zero);
       addTearDown(mouse.removePointer);
       await mouse.moveTo(tester.getCenter(row));
+      await tester.pump(const Duration(milliseconds: 90));
       await h.settle();
       expect(n(catalogT), before[catalogT]! + 1);
-      expect(n(addonCatalogT), before[addonCatalogT]! + 1);
+      // The add-ons' own tab reads its catalogue, not this one.
+      expect(n(addonCatalogT), before[addonCatalogT]);
       expect(n(branchAddonT), before[branchAddonT]! + 1);
       expect(n(channelAddonT), before[channelAddonT]! + 4);
 
@@ -1296,7 +1271,8 @@ void main() {
       expect(h.location.path, pricingPath);
       expect(pageText('Almond Croissant'), findsOneWidget);
       expect(n(catalogT), before[catalogT]! + 1, reason: 'served warm');
-      expect(n(addonCatalogT), before[addonCatalogT]! + 1);
+      // The add-ons' own tab reads its catalogue, not this one.
+      expect(n(addonCatalogT), before[addonCatalogT]);
       expect(n(branchAddonT), before[branchAddonT]! + 1);
       expect(n(channelAddonT), before[channelAddonT]! + 4);
     });

@@ -90,7 +90,13 @@ class QrCodesSection extends ConsumerWidget {
     // plan (the server answers 409 otherwise). The links editor offers its
     // code on the same condition, and so does this list. The read is the
     // editor's own; never on Free.
+    // Nor for someone who can't open the business's settings: they'd be
+    // refused, and it says nothing else here.
+    final settings = ref.watch(
+      authzProvider.select((a) => a.can(Cap.orgSettingsRead)),
+    );
     final hasAddress =
+        settings &&
         planHasFeature(features, 'branding') &&
         qrLinksHasAddress(ref.watch(linksPageProvider(orgId)).value);
     bool held(QrKind k) =>
@@ -138,6 +144,11 @@ class QrCodesSection extends ConsumerWidget {
         section(t('qr.section.org'), [for (final k in shopKinds) card(k)]),
         if (branchKinds.isNotEmpty)
           section(t('qr.section.branch'), [
+            if (branchId == null)
+              DashCard(
+                key: const ValueKey('qr-pick-branch'),
+                child: DashPickBranch(compact: true, title: t('qr.pickBranch')),
+              ),
             for (final k in branchKinds) card(k),
           ]),
         // Its own section: these are not ONE code but one per table, and a
@@ -236,11 +247,9 @@ class _QrKindCardState extends ConsumerState<QrKindCard> {
 
   QrKind get _kind => widget.kind;
 
-  bool get _available => switch (_kind.scope) {
-    QrScope.shop => true,
-    QrScope.org => widget.branchId == null,
-    QrScope.branch => widget.branchId != null,
-  };
+  /// The business's codes don't care which branch the top bar names.
+  bool get _available =>
+      _kind.scope != QrScope.branch || widget.branchId != null;
 
   String get _scopeKey =>
       _kind.scope == QrScope.branch ? (widget.branchId ?? '') : widget.orgId;
@@ -319,13 +328,6 @@ class _QrKindCardState extends ConsumerState<QrKindCard> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: Space.md,
       children: [
-        if (!_available)
-          Text(
-            _kind.scope == QrScope.org
-                ? t('qr.needsAllBranches')
-                : t('qr.needsBranch'),
-            style: DashType.body.copyWith(color: c.textSecondary),
-          ),
         if (inMall) _placeForm(),
         Align(
           alignment: AlignmentDirectional.centerStart,

@@ -1,37 +1,41 @@
-/// `/menu/pricing`: the pricing and availability matrix (MENU-PRC rows).
-/// Web: `features/menu/pricing/pricing-availability-page.tsx`.
+/// `/menu/pricing` Pricing & availability (the web's
+/// `features/menu/pricing/pricing-availability-page.tsx`): what each size and
+/// add-on costs and whether it is on sale, at the branch in the top bar and on
+/// each of its delivery channels; with All branches, what a channel charges at
+/// every branch that sets nothing of its own. The most specific price wins:
+/// branch and channel, then branch, then the channel at all branches, then the
+/// menu price.
 ///
-/// Every priceable target (an item's sizes, an add-on) × every scope of the
-/// ONE branch in the top bar (In-store and the four delivery channels). Edits
-/// are staged per cell and written together from the floating save bar.
-///
-/// Above the matrix, for an org with a dose group, the branch's named stops
-/// on each dose dial ([BranchDoseStopsSection]); they save on their own.
+/// `?tab=items|addons|stops`. Named stops belong to a branch, and only where
+/// the business has a dose. Everything typed is a draft, over all the tabs, and
+/// one Save writes it. `menu.items.edit` changes things; without it the page is
+/// for reading.
 library;
 
 import 'package:dashboard_api/dashboard_api.dart'
     show
-        Branch,
-        BranchAddonOverride,
-        ChannelAddonOverride,
+        BranchDoseStops,
         MenuItemWithCosts,
         PaginatedAddonItems,
         PaginatedMenuItems,
         SizeOut,
         StudioAggregate;
 import 'package:dashboard_core/dashboard_core.dart';
+import 'package:dashboard_core/shell.dart' show DashRoutePrefetch;
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../choices/choice_wire.dart' show ChoiceSummaryRow;
 import '../choices/choices_providers.dart';
+import '../dose/dose_model.dart' show amountText;
+import '../dose/dose_stops_level.dart';
 import '../items/items_providers.dart';
 import '../items/items_widgets.dart' show MenuImageTile;
 import '../shared/menu_queries.dart';
 import '../shared/menu_text.dart';
-import '../shared/unsaved_bar.dart';
 import '../studio/studio_providers.dart';
 import 'branch_dose_stops.dart';
 import 'pricing_model.dart';
@@ -39,7 +43,10 @@ import 'pricing_providers.dart';
 import 'pricing_widgets.dart';
 
 class PricingAvailabilityPage extends ConsumerStatefulWidget {
-  const PricingAvailabilityPage({super.key});
+  const PricingAvailabilityPage({this.tab, super.key});
+
+  /// `?tab=`: `items` (also null), `addons` or `stops`.
+  final String? tab;
 
   @override
   ConsumerState<PricingAvailabilityPage> createState() => _PricingPageState();
@@ -51,7 +58,6 @@ typedef _ItemEntry = ({String name, List<PricingTarget> targets});
 
 class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
     with DashRememberedState {
-  String _tab = 'items';
   int _itemsPage = 0;
   String _itemsSearch = '';
   int _addonsPage = 0;
@@ -61,7 +67,7 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
   /// list of every option (`all`).
   _PricingView _view = _PricingView.choice;
 
-  // ── memory: the tab, searches and pages come back with the page
+  // ── memory: the searches and pages come back with the page
   // (`DashRememberedState`); staged cells are not filters. ──
 
   @override
@@ -69,7 +75,6 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
 
   @override
   Map<String, Object?> get rememberedValues => {
-    'tab': _tab,
     'itemsPage': _itemsPage,
     'itemsSearch': _itemsSearch,
     'addonsPage': _addonsPage,
@@ -79,7 +84,6 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
 
   @override
   void restoreRemembered(DashMemo m) {
-    _tab = m.string('tab') == 'addons' ? 'addons' : 'items';
     _itemsPage = m.getOr('itemsPage', 0);
     _itemsSearch = m.getOr('itemsSearch', '');
     _addonsPage = m.getOr('addonsPage', 0);
@@ -98,6 +102,12 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
   /// too (MENU-PRC-028).
   final Map<String, ({String name, int price})> _addonRows = {};
   bool _saving = false;
+
+  /// The branch's named stops as typed, by dose.
+  BranchStopDrafts _stops = {};
+
+  /// A save was tried: say what is wrong with the stops.
+  bool _triedStops = false;
 
   /// The last lists that arrived, shown while the next page or search loads
   /// (`placeholderData: keepPreviousData`).
@@ -132,12 +142,21 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
   void _clear(PricingCol col, PricingTarget t) =>
       _stage(col, t, clearedDraft(t, t.resolve(col), _draftFor(col, t)));
 
-  void _discard() => setState(_drafts.clear);
+  void _discard() => setState(() {
+    _drafts.clear();
+    _stops = {};
+    _triedStops = false;
+  });
+
+  /// The branch picked in the top bar; null = all branches.
+  String? get _branchId => ref.read(currentScopeProvider).branchId;
+
+  List<PricingCol> get _cols => editableCols(_branchId);
+
+  bool get _canEdit => ref.read(authzProvider).can(Cap.menuItemsEdit);
 
   bool _anyDirty(Iterable<PricingTarget> targets) => targets.any(
-    (t) => pricingCols.any(
-      (c) => _drafts.containsKey(pricingCellKey(c, t.targetId)),
-    ),
+    (t) => _cols.any((c) => _drafts.containsKey(pricingCellKey(c, t.targetId))),
   );
 
   // ── reads ───────────────────────────────────────────────────────────────
@@ -154,43 +173,70 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
     _addonsPage + 1,
   );
 
-  /// The add-on override reads, by add-on id ([watch] in build, read in
-  /// Save).
-  ({
-    Map<String, BranchAddonOverride> branch,
-    Map<String, Map<String, ChannelAddonOverride>> channels,
-  })
-  _addonOverrides(String branchId, {bool watch = true}) {
+  /// The branch's own add-on rows ([watch] in build, read in Save): at the
+  /// branch, and on each channel. Nothing with All branches.
+  ({Map<String, RawOverride> branch, ChannelRows here}) _addonOverrides(
+    String? branchId, {
+    bool watch = true,
+  }) {
+    if (branchId == null) return (branch: const {}, here: const {});
     List<T> get<T>(FutureProvider<List<T>> p) =>
         (watch ? ref.watch(p) : ref.read(p)).value ?? <T>[];
-    final b = get(branchAddonOverridesProvider(branchId));
     return (
-      branch: {for (final o in b) o.addonItemId: o},
-      channels: {
+      branch: {
+        for (final o in get(branchAddonOverridesProvider(branchId)))
+          o.addonItemId: (price: o.priceOverride, isAvailable: o.isAvailable),
+      },
+      here: {
         for (final ch in pricingChannels)
           ch: {
             for (final o in get(
               channelAddonOverridesProvider((branchId: branchId, channel: ch)),
             ))
-              o.addonItemId: o,
+              o.addonItemId: (
+                price: o.priceOverride,
+                isAvailable: o.isAvailable,
+              ),
           },
       },
     );
   }
 
+  /// What the organisation says for each add-on at every branch; kept from the
+  /// last build for Save.
+  ChannelRows _everywhere = const {};
+
+  PricingTarget _addonTarget(
+    String id,
+    int price,
+    String? branchId,
+    ({Map<String, RawOverride> branch, ChannelRows here}) rows,
+  ) => optionTarget(
+    id,
+    price,
+    branchId: branchId,
+    branch: rows.branch,
+    here: rows.here,
+    everywhere: _everywhere,
+  );
+
   // ── save ────────────────────────────────────────────────────────────────
 
-  Future<void> _save(String branchId) async {
+  Future<void> _save(
+    String? branchId,
+    List<BranchDoseStops> changedStops,
+  ) async {
     final t = ref.read(tProvider);
     final ovr = _addonOverrides(branchId, watch: false);
     final pending = [
       for (final e in _items.values)
-        ...collectPending(e.targets, e.name, _drafts),
+        ...collectPending(e.targets, e.name, _drafts, _cols),
       for (final e in _addonRows.entries)
         ...collectPending(
-          [optionTarget(e.key, e.value.price, ovr.branch, ovr.channels)],
+          [_addonTarget(e.key, e.value.price, branchId, ovr)],
           e.value.name,
           _drafts,
+          _cols,
         ),
     ];
     // A staged cell a refresh made match the server again is no change: it
@@ -199,12 +245,26 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
     if (live.length != _drafts.length) {
       setState(() => _drafts.removeWhere((k, _) => !live.contains(k)));
     }
-    if (pending.isEmpty) return;
+    if (pending.isEmpty && changedStops.isEmpty) return;
     final bad = firstInvalidLabel(pending);
     if (bad != null) {
       DashToast.error(
         context,
         t('menu.pricing.invalidPriceFor', args: {'name': bad}),
+      );
+      return;
+    }
+    final badStops = badBranchStops(
+      changedStops,
+      _stops,
+      t,
+      amountText(ref.read(formatProvider)),
+    );
+    if (badStops != null) {
+      setState(() => _triedStops = true);
+      DashToast.error(
+        context,
+        t('menu.studio.validate.dose', args: {'name': badStops}),
       );
       return;
     }
@@ -214,6 +274,24 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
     // page closes meanwhile (the shell's navigator outlives it).
     final invalidate = ref.menuInvalidate;
     final toasts = Navigator.of(context).context;
+    for (final g in changedStops) {
+      try {
+        await writeStops(
+          api,
+          level: StopsLevel.branch,
+          ownerId: branchId!,
+          groupId: g.groupId,
+          draft: _stops[g.groupId]!,
+        );
+        invalidate.paths(const [MenuPaths.branchDoseStops]);
+        if (mounted) setState(() => _stops = {..._stops}..remove(g.groupId));
+      } on Object catch (e) {
+        // What was typed stays, for another try.
+        if (mounted) setState(() => _saving = false);
+        if (toasts.mounted) DashToast.error(toasts, errorMessage(e, t));
+        return;
+      }
+    }
     final results = await Future.wait([
       for (final cell in pending)
         () async {
@@ -239,6 +317,7 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
     if (mounted) {
       setState(() {
         _saving = false;
+        _triedStops = false;
         // Only what was written and not edited since goes: a cell typed
         // while the save ran stays staged (the web drops it).
         for (final r in results) {
@@ -251,14 +330,17 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
     if (failed.isEmpty) {
       DashToast.success(
         toasts,
-        t('menu.pricing.savedN', count: pending.length),
+        t('menu.pricing.savedN', count: pending.length + changedStops.length),
       );
     } else {
       DashToast.error(
         toasts,
         t(
           'menu.pricing.savedPartial',
-          args: {'ok': pending.length - failed.length, 'failed': failed.length},
+          args: {
+            'ok': pending.length + changedStops.length - failed.length,
+            'failed': failed.length,
+          },
         ),
         description: errorMessage(failed.first.error, t),
       );
@@ -273,167 +355,136 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
     final scope = ref.watch(currentScopeProvider);
     final org = scope.orgId;
     final branchId = scope.branchId;
-    // Another branch is another override set: staged edits go.
+    ref.watch(authzProvider.select((a) => a.can(Cap.menuItemsEdit)));
+    // Another branch is another set of rows: what was typed was for the last.
     ref.listen(
       currentScopeProvider.select((s) => s.branchId),
       (_, _) => _discard(),
     );
-
-    if (org == null) {
-      return DashPageScaffold(
-        title: t('menu.pricing.title'),
-        subtitle: t('menu.pricing.matrixSubtitle'),
-        body: DashEmptyState(icon: 'store', title: t('menu.pricing.pickOrg')),
-      );
-    }
-
-    final branches = ref.watch(branchesProvider);
-    final branchesLoading = branches.awaitingFirst;
-    final branch = branches.value?.where((b) => b.id == branchId).firstOrNull;
-    final phone = DashBreakpoints.isPhone(context);
-
-    Widget body;
-    Widget? toolbar;
-    if (branchesLoading) {
-      body = const Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: Space.md,
-        children: [
-          DashSkeleton(width: PricingMetrics.barSkeleton, height: Space.xxl),
-          DashSkeleton(height: PricingMetrics.skeleton, radius: Radii.xxl),
-        ],
-      );
-    } else if (branchId == null) {
-      body = DashEmptyState(
-        icon: 'store',
-        title: t('menu.pricing.pickBranchTitle'),
-        description: t('menu.pricing.pickBranchHint'),
-      );
-    } else {
-      // The items read fires on mount, whichever tab shows; the flat add-on
-      // page only while it is the view (the web's `enabled: on && !byChoice`).
-      ref.watch(menuCatalogProvider(_itemsKey(org)));
-      if (_view == _PricingView.all) {
-        ref.watch(pricingAddonCatalogProvider(_addonsKey(org)));
-      }
-      _addonOverrides(branchId);
-      body = Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          BranchDoseStopsSection(branchId: branchId),
-          if (_tab == 'items')
-            _itemsTab(t, org, branchId, phone)
-          else
-            _addonsTab(t, org, branchId, phone),
-        ],
-      );
-      toolbar = _toolbar(t, branch, phone);
-    }
-
-    final count = _drafts.length;
-    return MenuUnsavedBarHost(
-      bar: count == 0 || branchId == null
-          ? null
-          : MenuUnsavedBar(
-              countText: t('menu.pricing.unsavedN', count: count),
-              discardLabel: t('menu.pricing.discard'),
-              saveLabel: t('common.save'),
-              saving: _saving,
-              onDiscard: _discard,
-              onSave: () => _save(branchId),
-            ),
-      child: DashPageScaffold(
-        title: t('menu.pricing.title'),
-        subtitle: t('menu.pricing.matrixSubtitle'),
-        filters: toolbar,
-        body: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            body,
-            // Keeps the last row clear of the floating bar (`h-16`).
-            if (count > 0) const SizedBox(height: Space.xxl * 2),
-          ],
-        ),
-      ),
+    return DashPageScope(
+      branch: true,
+      dates: false,
+      child: org == null
+          ? DashListPage(
+              title: t('menu.pricing.title'),
+              child: DashEmptyState(
+                icon: 'store',
+                title: t('menu.pricing.pickOrg'),
+              ),
+            )
+          : _page(t, org, branchId),
     );
   }
 
-  Widget _toolbar(Translator t, Branch? branch, bool phone) {
-    final c = context.madarColors;
-    final items = _tab == 'items';
-    return Wrap(
-      alignment: WrapAlignment.spaceBetween,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      spacing: Space.md,
-      runSpacing: Space.md,
-      children: [
-        Wrap(
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: Space.md,
-          runSpacing: Space.md,
-          children: [
-            DashSegmentedControl<String>(
-              value: _tab,
-              onChanged: (v) => setState(() {
-                _tab = v;
-                _open.clear();
-              }),
-              options: [
-                DashOption(value: 'items', label: t('menu.pricing.menuItems')),
-                DashOption(
-                  value: 'addons',
-                  label: t('menu.pricing.addonItems'),
-                ),
-              ],
-            ),
-            if (!items)
-              DashSegmentedControl<_PricingView>(
-                value: _view,
-                semanticLabel: t('menu.pricing.byChoice.viewLabel'),
-                onChanged: (v) => setState(() => _view = v),
-                options: [
-                  DashOption(
-                    value: _PricingView.choice,
-                    label: t('menu.pricing.byChoice.byChoice'),
-                  ),
-                  DashOption(
-                    value: _PricingView.all,
-                    label: t('menu.pricing.byChoice.allOptions'),
-                  ),
-                ],
-              ),
-            DashSearchInput(
-              value: items ? _itemsSearch : _addonsSearch,
-              placeholder: t('common.search'),
-              debounce: DashSearchInput.listDelay,
-              width: phone ? null : Space.xxl * 8,
-              // A new search starts at page 1 (MENU-PRC-030).
-              onChanged: (q) => setState(() {
-                if (items) {
-                  _itemsSearch = q;
-                  _itemsPage = 0;
-                } else {
-                  _addonsSearch = q;
-                  _addonsPage = 0;
-                }
-              }),
-            ),
-            if (branch != null)
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                spacing: Space.xs + DashMetrics.hair,
-                children: [
-                  DashIcon('store', size: IconSize.xs, color: c.textSecondary),
-                  Text(
-                    branch.name,
-                    style: DashType.body.copyWith(color: c.textSecondary),
-                  ),
-                ],
-              ),
-          ],
+  Widget _page(Translator t, String org, String? branchId) {
+    final phone = DashBreakpoints.isPhone(context);
+    // Named stops belong to a branch, and only where the business has a dose
+    // (or the link asks for them).
+    final doses = branchId == null
+        ? const <BranchDoseStops>[]
+        : ref.watch(branchDoseStopsProvider(branchId)).value ??
+              const <BranchDoseStops>[];
+    final hasStops =
+        branchId != null && (doses.isNotEmpty || widget.tab == 'stops');
+    final tab = switch (widget.tab) {
+      'addons' => 'addons',
+      'stops' when hasStops => 'stops',
+      _ => 'items',
+    };
+    // The items read fires on mount, whichever tab shows.
+    ref.watch(menuCatalogProvider(_itemsKey(org)));
+    _addonOverrides(branchId);
+    final changedStops = changedBranchStops(doses, _stops);
+    String at(String v) => '/menu/pricing?tab=$v';
+
+    return DashListPage(
+      title: t('menu.pricing.title'),
+      description: t(
+        branchId == null
+            ? 'menu.pricing.allBranchesSubtitle'
+            : 'menu.pricing.branchSubtitle',
+      ),
+      tabs: DashTabs<String>(
+        value: tab,
+        onChange: (v) {
+          _open.clear();
+          context.go(at(v));
+        },
+        onIntent: (v) => ref.prefetchRoute(at(v)),
+        items: [
+          DashTab(value: 'items', label: t('nav.items')),
+          DashTab(value: 'addons', label: t('menu.groups.title')),
+          DashTab(
+            value: 'stops',
+            label: t('menu.dose.stops.title'),
+            hidden: !hasStops,
+          ),
+        ],
+      ),
+      search: switch (tab) {
+        'items' => DashSearch(
+          value: _itemsSearch,
+          placeholder: t('menu.searchItems'),
+          onChange: (q) => setState(() {
+            _itemsSearch = q;
+            _itemsPage = 0;
+          }),
         ),
-        const PricingLegend(),
+        'addons' => DashSearch(
+          value: _addonsSearch,
+          placeholder: t('menu.groups.search'),
+          onChange: (q) => setState(() {
+            _addonsSearch = q;
+            _addonsPage = 0;
+          }),
+        ),
+        _ => null,
+      },
+      filters: [
+        if (tab == 'addons' && branchId != null)
+          DashSegmentedControl<_PricingView>(
+            value: _view,
+            semanticLabel: t('menu.pricing.byChoice.viewLabel'),
+            onChanged: (v) => setState(() => _view = v),
+            options: [
+              DashOption(
+                value: _PricingView.choice,
+                label: t('menu.pricing.byChoice.byChoice'),
+              ),
+              DashOption(
+                value: _PricingView.all,
+                label: t('menu.pricing.byChoice.allOptions'),
+              ),
+            ],
+          ),
+        if (tab != 'stops') PricingLegend(branch: branchId != null),
       ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          switch (tab) {
+            'items' => _itemsTab(t, org, branchId, phone),
+            'addons' => _addonsTab(t, org, branchId, phone),
+            _ => BranchDoseStopsPanel(
+              branchId: branchId!,
+              drafts: _stops,
+              showIssues: _triedStops,
+              onDraft: (id, d) => setState(() {
+                _stops = {..._stops}..remove(id);
+                if (d != null) _stops[id] = d;
+              }),
+            ),
+          },
+          DashSaveBar(
+            // One form behind all the tabs.
+            acrossTabs: true,
+            dirty: _drafts.isNotEmpty || changedStops.isNotEmpty,
+            busy: _saving,
+            onSave: () => _save(branchId, changedStops),
+            onDiscard: _discard,
+          ),
+        ],
+      ),
     );
   }
 
@@ -456,7 +507,7 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
 
   // ── items tab ───────────────────────────────────────────────────────────
 
-  Widget _itemsTab(Translator t, String org, String branchId, bool phone) {
+  Widget _itemsTab(Translator t, String org, String? branchId, bool phone) {
     final key = _itemsKey(org);
     final q = ref.watch(menuCatalogProvider(key));
     if (q.value case final v?) _lastItems = v;
@@ -486,7 +537,9 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
     if (list.isEmpty) {
       content = DashEmptyState(
         icon: 'utensils-crossed',
-        title: t('menu.pricing.noItems'),
+        title: t(
+          _itemsSearch.isEmpty ? 'menu.pricing.noItems' : 'common.noResults',
+        ),
       );
     } else {
       final rows = [for (final m in list) _itemState(m, branchId)];
@@ -497,6 +550,7 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
               children: [for (final r in rows) _itemCard(t, r)],
             )
           : PricingMatrix(
+              cols: _cols.length,
               rows: (w, sticky) => [
                 _head(t, w, sticky, t('menu.pricing.itemColumn')),
                 for (final r in rows) ..._itemRows(t, r, w, sticky),
@@ -521,16 +575,26 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
   }
 
   /// One item's view: open or not, its studio read and its targets.
-  _ItemView _itemState(MenuItemWithCosts m, String branchId) {
+  _ItemView _itemState(MenuItemWithCosts m, String? branchId) {
     final name = _name(m.name, m.nameTranslations);
     final open = _open.contains(m.id);
     AsyncValue<StudioAggregate>? studio;
     List<(SizeOut, PricingTarget)>? sizes;
+    String? blank;
     if (open) {
       final q = ref.watch(menuStudioProvider(m.id));
       studio = q;
       if (q.value case final s?) {
-        sizes = sizeTargets(s, branchId);
+        sizes = sizeTargets(s, branchId, isCombo: m.kind == 'combo');
+        // Why an open item has nothing to set with All branches picked.
+        if (branchId == null) {
+          final t = ref.read(tProvider);
+          blank = m.kind == 'combo'
+              ? t('menu.pricing.comboOnePrice')
+              : s.availability.channels == null
+              ? t('menu.pricing.allBranchesLater')
+              : null;
+        }
         _items[m.id] = (name: name, targets: [for (final e in sizes) e.$2]);
       }
     }
@@ -540,6 +604,7 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
       open: open,
       studio: studio,
       sizes: sizes,
+      blank: blank,
       dirty: _anyDirty(_items[m.id]?.targets ?? const []),
     );
   }
@@ -584,7 +649,7 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
             style: style.copyWith(color: c.textMuted),
           ),
         ),
-        for (final col in pricingCols)
+        for (final col in _cols)
           MatrixCell(
             width: w.cell,
             topBorder: false,
@@ -603,11 +668,12 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
     MatrixWidths w,
     StickyRow sticky,
   ) {
-    final rest = matrixTotal(w) - w.first;
+    final rest = matrixTotal(w, _cols.length) - w.first;
     // Prices live per size; the open item's own cells hold its availability.
     final read = r.studio;
     final failed = read != null && read.hasError && !read.retrying;
-    final shownSizes = failed ? null : r.sizes;
+    // An item's switch for all branches is not something its menus read yet.
+    final shownSizes = failed || _branchId == null ? null : r.sizes;
     final head = sticky(
       MatrixCell(
         width: w.first,
@@ -625,7 +691,7 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
           ? [MatrixCell(width: rest, child: const SizedBox.shrink())]
           : [
               MatrixCell(width: w.catalog, child: const SizedBox.shrink()),
-              for (final col in pricingCols)
+              for (final col in _cols)
                 MatrixCell(
                   width: w.cell,
                   startBorder: true,
@@ -635,7 +701,7 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
             ],
     );
     if (!r.open) return [head];
-    final total = matrixTotal(w);
+    final total = matrixTotal(w, _cols.length);
     Widget message(Widget child) => MatrixCell(
       width: total,
       alignment: Alignment.center,
@@ -653,8 +719,9 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
     if (sizes == null) {
       return [head, message(const DashSkeleton(height: Space.xxl + Space.xs))];
     }
-    if (sizes.isEmpty) {
-      return [head, message(Text(t('menu.pricing.noSizes'), style: muted))];
+    if (r.blank ?? (sizes.isEmpty ? t('menu.pricing.noSizes') : null)
+        case final why?) {
+      return [head, message(Text(why, style: muted))];
     }
     final c = context.madarColors;
     return [
@@ -674,7 +741,12 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
             ),
           ),
           // A size row is faintly tinted (`bg-muted/10`).
-          _targetCells(w, target, tint: c.muted.withValues(alpha: 0.1)),
+          _targetCells(
+            w,
+            '${r.name}, ${sizeLabelText(size.label, t('recipes.oneSize'))}',
+            target,
+            tint: c.muted.withValues(alpha: 0.1),
+          ),
         ),
     ];
   }
@@ -703,6 +775,7 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
             !c.now.availExplicit && c.draft.available == c.now.availEffective,
       ),
       touch: touch,
+      enabled: _canEdit,
       onChanged: (v) {
         for (final c in cells) {
           _set(col, c.target, available: v);
@@ -715,6 +788,7 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
   /// row's [tint].
   List<Widget> _targetCells(
     MatrixWidths w,
+    String name,
     PricingTarget target, {
     Color? tint,
   }) {
@@ -732,8 +806,19 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
           ),
         ),
       ),
-      for (final col in pricingCols)
+      for (final col in _cols)
         () {
+          if (!target.hasPrice(col)) {
+            return MatrixCell(
+              width: w.cell,
+              startBorder: true,
+              color: tint,
+              child: Text(
+                '—',
+                style: DashType.body.copyWith(color: c.textSecondary),
+              ),
+            );
+          }
           final r = target.resolve(col);
           final d = _draftFor(col, target);
           return MatrixCell(
@@ -741,13 +826,14 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
             startBorder: true,
             alignment: AlignmentDirectional.topStart,
             color: isDirtyCell(d, r) ? c.hover : tint,
-            child: _control(col, target, r, d, touch: false),
+            child: _control(name, col, target, r, d, touch: false),
           );
         }(),
     ];
   }
 
   Widget _control(
+    String name,
     PricingCol col,
     PricingTarget target,
     ResolvedCell r,
@@ -759,6 +845,8 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
     draft: d,
     touch: touch,
     ownSwitch: target.ownSwitch,
+    name: '$name, ${ref.read(tProvider)(pricingColKey(col))}',
+    enabled: _canEdit,
     currencyLabel: ref.watch(formatProvider).currencyLabel(),
     onChange: ({price, available}) =>
         _set(col, target, price: price, available: available),
@@ -788,38 +876,40 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
           child: DashSkeleton(height: Space.xxl * 3),
         ),
       );
-    } else if (sizes.isEmpty) {
-      body = note(t('menu.pricing.noSizes'));
+    } else if (r.blank ?? (sizes.isEmpty ? t('menu.pricing.noSizes') : null)
+        case final why?) {
+      body = note(why);
     } else {
       body = Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _topLine(
-            Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: Space.md,
-                vertical: Space.xs,
-              ),
-              child: Column(
-                children: [
-                  for (final col in pricingCols)
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            t(pricingColKey(col)),
-                            style: DashType.bodyMedium.copyWith(
-                              color: c.textPrimary,
+          if (_branchId != null)
+            _topLine(
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: Space.md,
+                  vertical: Space.xs,
+                ),
+                child: Column(
+                  children: [
+                    for (final col in _cols)
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              t(pricingColKey(col)),
+                              style: DashType.bodyMedium.copyWith(
+                                color: c.textPrimary,
+                              ),
                             ),
                           ),
-                        ),
-                        _itemSwitch(t, r, col, touch: true),
-                      ],
-                    ),
-                ],
+                          _itemSwitch(t, r, col, touch: true),
+                        ],
+                      ),
+                  ],
+                ),
               ),
             ),
-          ),
           for (final (size, target) in sizes)
             _topLine(
               Column(
@@ -837,7 +927,11 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
                       active: size.isActive,
                     ),
                   ),
-                  _scopeList(t, target),
+                  _scopeList(
+                    t,
+                    '${r.name}, ${sizeLabelText(size.label, t('recipes.oneSize'))}',
+                    target,
+                  ),
                 ],
               ),
             ),
@@ -883,7 +977,7 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
   );
 
   /// `TargetScopeList`: the catalog line, then one row per scope.
-  Widget _scopeList(Translator t, PricingTarget target) {
+  Widget _scopeList(Translator t, String name, PricingTarget target) {
     final fmt = ref.watch(formatProvider);
     final c = context.madarColors;
     return Column(
@@ -922,60 +1016,88 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
             ),
           ),
         ),
-        for (final col in pricingCols)
-          () {
-            final r = target.resolve(col);
-            final d = _draftFor(col, target);
-            return _topLine(
-              Container(
-                color: isDirtyCell(d, r) ? c.hover : null,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: Space.md,
-                  vertical: Space.sm,
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: Space.md,
-                  children: [
-                    SizedBox(
-                      width: PricingMetrics.scopeLabel,
-                      child: Padding(
-                        padding: const EdgeInsets.only(top: Space.md),
-                        child: Text(
-                          t(pricingColKey(col)),
-                          style: DashType.bodyMedium.copyWith(
-                            color: c.textPrimary,
+        for (final col in _cols)
+          if (target.hasPrice(col))
+            () {
+              final r = target.resolve(col);
+              final d = _draftFor(col, target);
+              return _topLine(
+                Container(
+                  color: isDirtyCell(d, r) ? c.hover : null,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: Space.md,
+                    vertical: Space.sm,
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: Space.md,
+                    children: [
+                      SizedBox(
+                        width: PricingMetrics.scopeLabel,
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: Space.md),
+                          child: Text(
+                            t(pricingColKey(col)),
+                            style: DashType.bodyMedium.copyWith(
+                              color: c.textPrimary,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                    Expanded(child: _control(col, target, r, d, touch: true)),
-                  ],
+                      Expanded(
+                        child: _control(name, col, target, r, d, touch: true),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            );
-          }(),
+              );
+            }(),
       ],
     );
   }
 
   // ── add-ons tab ─────────────────────────────────────────────────────────
 
-  Widget _addonsTab(Translator t, String org, String branchId, bool phone) {
-    if (_view == _PricingView.choice) {
+  /// The branch's own add-on rows: one read for the branch, one per channel.
+  List<AsyncValue<Object?>> _overrideReads(String? branchId) => [
+    if (branchId != null) ...[
+      ref.watch(branchAddonOverridesProvider(branchId)),
+      for (final ch in pricingChannels)
+        ref.watch(
+          channelAddonOverridesProvider((branchId: branchId, channel: ch)),
+        ),
+    ],
+  ];
+
+  void _rereadOverrides(String? branchId) {
+    if (branchId == null) return;
+    ref.invalidate(branchAddonOverridesProvider(branchId));
+    for (final ch in pricingChannels) {
+      ref.invalidate(
+        channelAddonOverridesProvider((branchId: branchId, channel: ch)),
+      );
+    }
+  }
+
+  Widget _addonsTab(Translator t, String org, String? branchId, bool phone) {
+    // Every add-on in one flat list is a branch's view: what all branches
+    // charge is read from the choices.
+    if (branchId == null || _view == _PricingView.choice) {
       return _byChoiceTab(t, org, branchId, phone);
     }
     final key = _addonsKey(org);
     final q = ref.watch(pricingAddonCatalogProvider(key));
     if (q.value case final v?) _lastAddons = v;
     final data = q.value ?? _lastAddons;
-    final reads = [
-      ref.watch(branchAddonOverridesProvider(branchId)),
-      for (final ch in pricingChannels)
-        ref.watch(
-          channelAddonOverridesProvider((branchId: branchId, channel: ch)),
-        ),
+    final reads = _overrideReads(branchId);
+    // What the organisation says for each: held by its choices.
+    final choices = [
+      for (final s
+          in ref.watch(choicesListProvider((orgId: org, itemId: null))).value ??
+              const <ChoiceSummaryRow>[])
+        ?ref.watch(choiceProvider(s.id)).value,
     ];
+    _everywhere = allBranchesRows(choices);
     final ovr = _addonOverrides(branchId);
     // The channel reads gate the tab too (the web shows their cells as
     // inherited while they load or after they fail: MENU-PRC-032).
@@ -994,12 +1116,7 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
         retrying: all.any((r) => r.isLoading),
         onRetry: () {
           ref.invalidate(pricingAddonCatalogProvider(key));
-          ref.invalidate(branchAddonOverridesProvider(branchId));
-          for (final ch in pricingChannels) {
-            ref.invalidate(
-              channelAddonOverridesProvider((branchId: branchId, channel: ch)),
-            );
-          }
+          _rereadOverrides(branchId);
         },
       );
     }
@@ -1020,13 +1137,13 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
     }
     final Widget content;
     if (list.isEmpty) {
-      content = DashEmptyState(icon: 'tag', title: t('menu.pricing.noAddons'));
+      content = DashEmptyState(icon: 'tag', title: t('menu.pricing.noOptions'));
     } else {
       final rows = [
         for (final a in list)
           (
             name: _name(a.name, a.nameTranslations),
-            target: addonTarget(a, ovr.branch, ovr.channels),
+            target: _addonTarget(a.id, a.defaultPrice, branchId, ovr),
           ),
       ];
       content = _optionRows(t, rows, phone);
@@ -1091,14 +1208,18 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
                 _card(
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [head(r.name, r.target), _scopeList(t, r.target)],
+                    children: [
+                      head(r.name, r.target),
+                      _scopeList(t, r.name, r.target),
+                    ],
                   ),
                 ),
             ],
           )
         : PricingMatrix(
+            cols: _cols.length,
             rows: (w, sticky) => [
-              _head(t, w, sticky, t('menu.pricing.addonColumn')),
+              _head(t, w, sticky, t('menu.pricing.optionColumn')),
               for (final r in rows)
                 sticky(
                   MatrixCell(
@@ -1106,7 +1227,7 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
                     padding: EdgeInsets.zero,
                     child: head(r.name, r.target),
                   ),
-                  _targetCells(w, r.target),
+                  _targetCells(w, r.name, r.target),
                 ),
             ],
           );
@@ -1118,7 +1239,7 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
   /// list, each choice whole (its options in order) and one catalogue page of
   /// up to [pricingByChoiceCatalogCap] options: nothing here is paged and the
   /// search filters the rows shown. Saving is the page's own ([_save]).
-  Widget _byChoiceTab(Translator t, String org, String branchId, bool phone) {
+  Widget _byChoiceTab(Translator t, String org, String? branchId, bool phone) {
     final lang = ref.watch(localeProvider);
     final summaries = ref.watch(
       choicesListProvider((orgId: org, itemId: null)),
@@ -1128,21 +1249,9 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
       for (final s in summaries.value ?? const <ChoiceSummaryRow>[])
         ref.watch(choiceProvider(s.id)),
     ];
-    final reads = [
-      ref.watch(branchAddonOverridesProvider(branchId)),
-      for (final ch in pricingChannels)
-        ref.watch(
-          channelAddonOverridesProvider((branchId: branchId, channel: ch)),
-        ),
-    ];
+    final reads = _overrideReads(branchId);
     final ovr = _addonOverrides(branchId);
-    final all = <AsyncValue<Object?>>[
-      summaries,
-      catalogQ,
-      ...docQs,
-      reads.first,
-      ...reads.skip(1),
-    ];
+    final all = <AsyncValue<Object?>>[summaries, catalogQ, ...docQs, ...reads];
     final failed = [
       for (final r in all)
         if (r.failedFirst) r,
@@ -1159,12 +1268,7 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
           for (final s in summaries.value ?? const <ChoiceSummaryRow>[]) {
             ref.invalidate(choiceProvider(s.id));
           }
-          ref.invalidate(branchAddonOverridesProvider(branchId));
-          for (final ch in pricingChannels) {
-            ref.invalidate(
-              channelAddonOverridesProvider((branchId: branchId, channel: ch)),
-            );
-          }
+          _rereadOverrides(branchId);
         },
       );
     }
@@ -1178,8 +1282,10 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
       );
     }
     final catalogPage = catalogQ.requireValue;
+    final docs = [for (final q in docQs) q.requireValue];
+    _everywhere = allBranchesRows(docs);
     final groups = groupByChoice(
-      [for (final q in docQs) q.requireValue],
+      docs,
       [
         for (final a in catalogPage.data)
           (
@@ -1191,6 +1297,9 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
       lang,
       t('menu.pricing.byChoice.other'),
     );
+    // Not for all branches: nothing says what is stored for an add-on of no
+    // shared choice.
+    if (branchId == null) groups.removeWhere((g) => g.key == byChoiceOtherKey);
     // Every option listed (unfiltered), so Save covers a cell staged before
     // the search narrowed the rows.
     for (final g in groups) {
@@ -1199,7 +1308,7 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
       }
     }
     if (groups.isEmpty) {
-      return DashEmptyState(icon: 'tag', title: t('menu.pricing.noAddons'));
+      return DashEmptyState(icon: 'tag', title: t('menu.pricing.noOptions'));
     }
     final shown = filterByChoice(groups, _addonsSearch);
     final c = context.madarColors;
@@ -1235,12 +1344,7 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
                   for (final o in g.options)
                     (
                       name: o.name,
-                      target: optionTarget(
-                        o.id,
-                        o.price,
-                        ovr.branch,
-                        ovr.channels,
-                      ),
+                      target: _addonTarget(o.id, o.price, branchId, ovr),
                     ),
                 ], phone),
               ],
@@ -1259,5 +1363,6 @@ typedef _ItemView = ({
   bool open,
   AsyncValue<StudioAggregate>? studio,
   List<(SizeOut, PricingTarget)>? sizes,
+  String? blank,
   bool dirty,
 });

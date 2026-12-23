@@ -3,6 +3,7 @@
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_sell/src/customers/customers_page.dart';
+import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support.dart';
@@ -22,9 +23,16 @@ void main() {
       expect(pageText('Add customer'), shown(m.$1));
       await openNada(h);
       expect(sheetText('Edit'), shown(m.$2));
-      expect(sheetText('Merge into…'), shown(m.$3));
-      expect(sheetText('Erase customer'), shown(m.$4));
-      expect(sheetText('Loyalty'), shown(m.$5));
+      final menu = inSheet(find.byType(DashPageMenu));
+      final acts = [
+        if (menu.evaluate().isNotEmpty)
+          for (final a in tester.widget<DashPageMenu>(menu).acts) a.label,
+      ];
+      expect(acts.contains('Merge into…'), m.$3);
+      expect(acts.contains('Erase customer'), m.$4);
+      expect(sheetText('Card'), shown(m.$5));
+      if (!m.$5) return;
+      await h.tap(sheetText('Card'));
       expect(sheetText('Adjust balance'), shown(m.$6));
       expect(sheetText('Remove from loyalty programme'), shown(m.$7));
       expect(sheetText('Google Wallet object'), shown(m.$8));

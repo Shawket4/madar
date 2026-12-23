@@ -126,7 +126,7 @@ Map<String, String> landingQuery(
 /// Throttled per location and scope ([kRoutePrefetchThrottle]).
 void prefetchRouteIn(ProviderContainer container, String to) {
   final uri = Uri.parse(to);
-  final landed = resolveLegacyRedirect(uri) ?? uri;
+  final landed = container.read(movedAddressProvider)(uri) ?? uri;
   final path = normalizePath(landed.path);
   final hit = matchRoutePrefetch(
     container.read(_routePrefetchTableProvider),

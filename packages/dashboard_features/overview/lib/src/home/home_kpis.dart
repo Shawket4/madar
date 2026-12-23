@@ -24,10 +24,16 @@ class HomeKpiStrip extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(tProvider);
+    if (data.figuresFailed) {
+      return DashErrorState(
+        title: t('dashboard.figuresFailed'),
+        retryLabel: t('common.retry'),
+        onRetry: () => data.retryFigures(ref),
+      );
+    }
     final k = data.kpis;
     final loading = data.kpiLoading;
-    return DashLedgerStrip(
-      dense: true,
+    return DashFigures(
       items: [
         DashLedgerItem(
           key: 'revenue',
@@ -88,9 +94,17 @@ class HomeOpenTillsCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final q = ref.watch(homeOpenTillsProvider(branchId));
     if (q.awaitingFirst) return const HomeSkeleton(height: HomeMetrics.tills);
-    return HomeOpenTillsList(
-      tills: q.hasError && !q.retrying ? const [] : (q.value ?? const []),
-    );
+    // A failed load is not "No open till".
+    if (q.hasError && !q.hasValue) {
+      final t = ref.watch(tProvider);
+      return DashErrorState(
+        title: t('tills.openFailed'),
+        message: errorMessage(q.error!, t),
+        retryLabel: t('common.retry'),
+        onRetry: () => ref.invalidate(homeOpenTillsProvider(branchId)),
+      );
+    }
+    return HomeOpenTillsList(tills: q.value ?? const []);
   }
 }
 

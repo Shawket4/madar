@@ -6,10 +6,10 @@
 import 'package:dashboard_api/dashboard_api.dart';
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/testing.dart';
+import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_sell/dashboard_sell.dart';
 import 'package:dashboard_sell/src/area_seed.dart';
 import 'package:dashboard_sell/src/bookings/booking_dialog.dart';
-import 'package:dashboard_sell/src/bookings/booking_settings_dialog.dart';
 import 'package:dashboard_sell/src/bookings/bookings_page.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -74,10 +74,6 @@ Finder pageText(String text) => inPage(find.text(text));
 Finder inDialog(Finder f) =>
     find.descendant(of: find.byType(BookingDialog), matching: f);
 
-/// [f] inside the settings dialog.
-Finder inSettings(Finder f) =>
-    find.descendant(of: find.byType(BookingSettingsDialog), matching: f);
-
 /// Text widgets containing [s] (rich text included) under [of].
 Finder textIn(Finder of, String s) => find.descendant(
   of: of,
@@ -91,3 +87,14 @@ Finder actionsOf(String id) => find.byKey(ValueKey('booking-actions-$id'));
 List<BookingView> stored(MockDb db) => [
   for (final r in db[SellTables.bookings].rows) BookingView.fromJson(r),
 ];
+
+/// Picks [option] in the status filter.
+Future<void> pickFilter(DashHarness h, String option) async {
+  await h.tapKey(const ValueKey('bookings-filter'));
+  await h.tap(
+    find.descendant(
+      of: find.byWidgetPredicate((w) => w is DashOptionList),
+      matching: find.text(option),
+    ),
+  );
+}

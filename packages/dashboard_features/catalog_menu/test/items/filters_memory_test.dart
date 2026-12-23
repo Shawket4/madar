@@ -21,8 +21,7 @@ Future<void> filterAndOpenMango(DashHarness h) async {
   await pickOption(h, h.locale == 'ar' ? 'عصائر طازجة' : 'Fresh Juice');
   expect(inPage(find.text('Cortado')), findsNothing);
   final mango = h.locale == 'ar' ? 'عصير مانجو' : 'Mango Juice';
-  await openCardMenu(h, mango);
-  await pickMenu(h, h.t('menu.grid.fullEditor'));
+  await h.tap(inPage(find.text(mango)));
   expect(find.byType(MenuStudioPage), findsOneWidget);
   expect(h.location.path, startsWith('/menu/items/'));
 }
@@ -45,7 +44,11 @@ void main() {
   ) async {
     final h = await pumpItems(tester);
     await filterAndOpenMango(h);
-    await h.tap(find.bySemanticsLabel(h.t('common.back')).first);
+    await h.tap(
+      find.bySemanticsLabel(
+        h.t('kit.backTo', args: {'page': h.t('nav.items')}),
+      ),
+    );
     expectStillFiltered(h);
     expect(inPage(find.text('Mango Juice')), findsOneWidget);
   });
@@ -66,7 +69,13 @@ void main() {
   ) async {
     final h = await pumpItems(tester);
     await filterAndOpenMango(h);
-    await h.tap(studio.studioText(h.t('menu.grid.duplicate')));
+    await h.tap(
+      find.descendant(
+        of: find.byType(DashPageMenu),
+        matching: find.byType(DashPressable),
+      ),
+    );
+    await h.tap(find.text(h.t('menu.grid.duplicate')).last);
     expect(find.text(h.t('menu.studio.duplicateTitle')), findsOneWidget);
     await tester.binding.handlePopRoute();
     await h.settle();
@@ -85,7 +94,11 @@ void main() {
     await h.enterText(studio.fieldWithText('Mango Juice'), 'Mango Smoothie');
     await studio.tapSave(h);
     await h.expectToast(h.t('common.savedChanges'));
-    await h.tap(find.bySemanticsLabel(h.t('common.back')).first);
+    await h.tap(
+      find.bySemanticsLabel(
+        h.t('kit.backTo', args: {'page': h.t('nav.items')}),
+      ),
+    );
     expectStillFiltered(h);
     expect(inPage(find.text('Mango Smoothie')), findsOneWidget);
   });
@@ -95,7 +108,11 @@ void main() {
   ) async {
     final h = await pumpItems(tester, locale: 'ar');
     await filterAndOpenMango(h);
-    await h.tap(find.bySemanticsLabel(h.t('common.back')).first);
+    await h.tap(
+      find.bySemanticsLabel(
+        h.t('kit.backTo', args: {'page': h.t('nav.items')}),
+      ),
+    );
     expectStillFiltered(h, label: 'عصائر طازجة');
   });
 
@@ -109,26 +126,15 @@ void main() {
     await h.go('/menu/groups');
     await h.go(itemsPath);
     expect(lastCall(h, 'GET', catalogPath).query['page'], ['2']);
-    // Add-ons, searched.
-    await openTab(h, 'addons');
-    await h.enterText(
-      find.descendant(
-        of: find.byKey(const ValueKey('menu-grid-addons')),
-        matching: find.byType(DashSearchInput),
-      ),
-      'oat',
-    );
-    await h.settle();
+    // Categories, searched.
+    await openCategories(h);
+    await search(h, 'juice');
     await h.go('/menu/pricing');
-    await h.go(itemsPath);
-    expect(find.byKey(const ValueKey('menu-grid-addons')), findsOneWidget);
-    final search = tester.widget<DashSearchInput>(
-      find.descendant(
-        of: find.byKey(const ValueKey('menu-grid-addons')),
-        matching: find.byType(DashSearchInput),
-      ),
+    await h.go('$itemsPath?tab=categories');
+    final box = tester.widget<DashSearchInput>(
+      inPage(find.byType(DashSearchInput)),
     );
-    expect(search.value, 'oat');
+    expect(box.value, 'juice');
   });
 
   testWidgets('a remembered category that was deleted is dropped', (

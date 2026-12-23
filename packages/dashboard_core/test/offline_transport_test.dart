@@ -433,6 +433,44 @@ void main() {
         await t.send(keyed);
         expect(server.callsTo('/keyed'), hasLength(2));
       });
+
+      test(
+        'waste is keyed by its id: pressing again goes out at once',
+        () async {
+          server.on(
+            'POST',
+            '/inventory/waste',
+            (_) => MockResponse.created({}),
+          );
+          const waste = ApiRequest(
+            method: 'POST',
+            path: '/inventory/waste',
+            body: {'id': 'w1', 'quantity': 2},
+          );
+          server.loseAnswer('POST', '/inventory/waste');
+          await expectLater(t.send(waste), throwsA(isA<ApiException>()));
+          await t.send(waste);
+          expect(server.callsTo('/inventory/waste'), hasLength(2));
+          // An `id` elsewhere is no key.
+          const other = ApiRequest(
+            method: 'POST',
+            path: '/probe',
+            body: {'id': 'w1'},
+          );
+          server.loseAnswer('POST', '/probe');
+          await expectLater(t.send(other), throwsA(isA<ApiException>()));
+          await expectLater(
+            t.send(other),
+            throwsA(
+              isA<ApiException>().having(
+                (e) => e.code,
+                'code',
+                saveMaybeSavedCode,
+              ),
+            ),
+          );
+        },
+      );
     });
 
     group('a narrower range', () {

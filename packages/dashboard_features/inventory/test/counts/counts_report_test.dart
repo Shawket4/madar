@@ -11,6 +11,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../dialog_buttons.dart';
+import '../sheet_row.dart';
 import 'support.dart';
 
 const String _minus = '−';
@@ -18,11 +20,8 @@ const String _minus = '−';
 DashStatCard _kpi(WidgetTester tester, String key) =>
     tester.widget<DashStatCard>(inReport(find.byKey(ValueKey(key))));
 
-Finder _row(String key) =>
-    inReport(byKey('variance-row-${InvIds.ingredient(key)}'));
-
 Finder _inRow(String key, Finder f) =>
-    find.descendant(of: _row(key), matching: f);
+    inSheetRow('variance-row-${InvIds.ingredient(key)}', f);
 
 Future<DashHarness> _open(
   WidgetTester tester,
@@ -181,8 +180,9 @@ void main() {
   testWidgets('INV-CNT-054 read-only; closes with ✕, Escape or a tap '
       'outside', (tester) async {
     final h = await _open(tester, zamalekFull);
-    expect(inReport(find.byType(DashButton)), findsNothing);
-    await h.tap(inReport(find.bySemanticsLabel('Close')));
+    // One button, and it only closes.
+    expect(inReport(find.byType(DashButton)), findsOneWidget);
+    await h.tap(dialogCancel);
     expect(report, findsNothing);
     await h.tap(inTable(byKey('counts-report-$zamalekFull')));
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);

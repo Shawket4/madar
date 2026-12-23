@@ -191,7 +191,10 @@ void main() {
   });
 
   group('the synced web tables', () {
-    test('are exactly the web locales, flattened (parity)', () {
+    // Until every page is ported the tables also keep the words the web
+    // dropped (`sync_dashboard_i18n.py --union`); the plain sync ends that,
+    // and this goes back to "exactly the web's".
+    test('hold the web locales, flattened (parity)', () {
       final dir = Directory(_web);
       if (!dir.existsSync()) {
         markTestSkipped('web repo not on this machine');
@@ -202,8 +205,11 @@ void main() {
           json.decode(File('$_web/$lang.json').readAsStringSync()),
         );
         final ours = _asset(lang);
-        expect(ours.keys.toList(), web.keys.toList(), reason: '$lang keys');
-        expect(ours, web, reason: '$lang values');
+        expect(
+          {for (final k in web.keys) k: ours[k]},
+          web,
+          reason: '$lang values',
+        );
       }
     });
 
@@ -230,6 +236,14 @@ void main() {
         s.translate('en', 'common.copyright', args: {'year': 2026}),
         '© 2026 Madar. All rights reserved.',
       );
+    });
+
+    test('an Arabic text short of a plural form stays Arabic', () {
+      final s = _synced();
+      for (final n in [2, 3, 11, 26, 100]) {
+        final said = s.translate('ar', 'modeling.bases.deleteReach', count: n);
+        expect(said, contains('حجم'), reason: '$n: $said');
+      }
     });
 
     test('Arabic plurals of real keys answer in Arabic at every category', () {

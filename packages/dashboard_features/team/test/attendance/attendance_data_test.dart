@@ -1,6 +1,6 @@
 // The Attendance page's browser-side rules (`attendance_data.dart`).
 import 'package:dashboard_api/dashboard_api.dart';
-import 'package:dashboard_team/src/attendance/attendance_data.dart';
+import 'package:dashboard_team/src/attendance/records_data.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'attendance_support.dart';
@@ -97,5 +97,13 @@ void main() {
       absent: 0,
       overtime: 0,
     ));
+  });
+
+  test('a check-out typed as a time alone is on the check-in\'s day, or the '
+      'next one past midnight', () {
+    const day = '2026-09-22';
+    expect(checkOutDay('${day}T09:00', day, '17:00'), day);
+    expect(checkOutDay('${day}T22:00', day, '06:00'), '2026-09-23');
+    expect(checkOutDay('', day, '06:00'), day);
   });
 }

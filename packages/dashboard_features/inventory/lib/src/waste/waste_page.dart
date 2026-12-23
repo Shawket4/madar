@@ -1,9 +1,6 @@
-/// Waste log (`/inventory/waste`, the INV-WST rows; web
-/// `src/features/inventory/waste-page.tsx`): the scoped branch's waste log
-/// (or the org's, with All branches) beside the period's waste by reason.
-///
-/// Record waste needs a picked branch and `inventory.waste.record`; nothing
-/// else on the page is gated (INV-ALL-006).
+/// Waste log (`/inventory/waste`, the INV-WST rows; web `waste-page.tsx`):
+/// what was thrown away, here and on the tills: the period's figures (the
+/// total, then the reasons that cost most), then the log, newest first.
 library;
 
 import 'package:dashboard_api/dashboard_api.dart' show StockMovement;
@@ -19,6 +16,7 @@ import '../shared/inventory_data.dart';
 import '../shared/inventory_export.dart';
 import '../shared/inventory_labels.dart';
 import '../shared/inventory_lib.dart';
+import '../shared/page_parts.dart';
 import 'waste_data.dart';
 import 'waste_dialog.dart';
 
@@ -46,8 +44,19 @@ class WastePage extends ConsumerStatefulWidget {
   ConsumerState<WastePage> createState() => _WastePageState();
 }
 
-class _WastePageState extends ConsumerState<WastePage> {
+class _WastePageState extends ConsumerState<WastePage>
+    with DashRememberedState {
   bool _exporting = false;
+  String _q = '';
+
+  @override
+  String get memoryKey => 'inventory.waste';
+
+  @override
+  Map<String, Object?> get rememberedValues => {'q': _q};
+
+  @override
+  void restoreRemembered(DashMemo m) => _q = m.string('q') ?? '';
 
   /// How far "Load more" went, and the scope it went there in (another
   /// branch starts again from the first window).
@@ -81,6 +90,7 @@ class _WastePageState extends ConsumerState<WastePage> {
   }
 
   ExcelConfig _config(Translator t, List<StockMovement> rows) {
+    final f = ref.read(formatProvider);
     StockMovement m(Object? r) => r! as StockMovement;
     ExcelColumn<Object?> col(
       String header,
@@ -123,7 +133,7 @@ class _WastePageState extends ConsumerState<WastePage> {
             ),
             col(
               t('inventory.catalog.unit'),
-              (m) => fmtUnit(m.unit),
+              (m) => f.fmtUnit(m.unit),
               ExcelColumnType.text,
               10,
             ),
@@ -201,10 +211,20 @@ class _WastePageState extends ConsumerState<WastePage> {
         log.value ?? (widening ? _shown : null) ?? const <StockMovement>[];
     final hasMore =
         log.value != null && rows.length >= _limit && _limit < wasteWindowMax;
-    final wide = MediaQuery.sizeOf(context).width >= DashBreakpoints.lg;
 
     final table = WasteTable(
-      rows: rows,
+      rows: [
+        for (final m in rows)
+          if (matchesText(_q, [
+            m.ingredientName,
+            m.createdByName,
+            m.branchName,
+            m.wasteSubjectName,
+            if (m.reason != null) wasteReasonLabel(t, m.reason!),
+          ]))
+            m,
+      ],
+      filtered: _q.isNotEmpty,
       allBranches: scope.isAllBranches,
       loading: log.awaitingFirst && !widening,
       // Kept while Retry runs (no false "No waste recorded" in between).
@@ -221,41 +241,42 @@ class _WastePageState extends ConsumerState<WastePage> {
         ),
       ),
     );
-    final reasons = WasteByReason(range: scope.wasteRange);
+    // The value of waste is a stock figure: only for who may see stock.
+    final canValue = ref.watch(
+      authzProvider.select((a) => a.can(Cap.inventoryRead)),
+    );
 
-    return DashPageScaffold(
-      title: t('inventory.waste.title'),
-      actions: [
-        DashExportButton(
+    return DashPageScope(
+      branch: true,
+      dates: canValue,
+      child: DashListPage(
+        title: t('inventory.waste.title'),
+        description: t('inventory.waste.subtitle'),
+        exportButton: DashExportButton(
           key: const ValueKey('waste-export'),
           loading: _exporting,
           enabled: rows.isNotEmpty,
           onExport: (_) => _export(logKey),
         ),
-        if (branchId != null && canRecord)
-          DashButton(
-            key: const ValueKey('waste-record'),
-            label: t('inventory.waste.record'),
-            icon: 'trash-2',
-            // The dialog's read: the branch's stock.
-            onIntent: () => ref.warm(branchStockProvider(branchId)),
-            onPressed: () => showRecordWasteDialog(context, branchId: branchId),
-          ),
-      ],
-      body: wide
-          ? Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: Space.xl,
-              children: [
-                Expanded(flex: 2, child: table),
-                Expanded(child: reasons),
-              ],
-            )
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: Space.xl,
-              children: [table, reasons],
-            ),
+        primary: branchId != null && canRecord
+            ? DashButton(
+                key: const ValueKey('waste-record'),
+                label: t('inventory.waste.record'),
+                icon: 'trash-2',
+                // The dialog's read: the branch's stock.
+                onIntent: () => ref.warm(branchStockProvider(branchId)),
+                onPressed: () =>
+                    showRecordWasteDialog(context, branchId: branchId),
+              )
+            : null,
+        search: DashSearch(
+          value: _q,
+          onChange: (v) => setState(() => _q = v),
+          placeholder: t('inventory.waste.search'),
+        ),
+        figures: canValue ? WasteFigures(range: scope.wasteRange) : null,
+        child: table,
+      ),
     );
   }
 }
@@ -273,12 +294,16 @@ class WasteTable extends ConsumerWidget {
     required this.onRetry,
     this.retrying = false,
     this.more,
+    this.filtered = false,
     super.key,
   });
 
   /// The "Load more" footer (the log is a window from the newest).
   final DashRowWindow? more;
   final List<StockMovement> rows;
+
+  /// Rows were narrowed by the search: an empty table says nothing matches.
+  final bool filtered;
   final bool allBranches;
   final bool loading;
   final String? errorText;
@@ -332,11 +357,12 @@ class WasteTable extends ConsumerWidget {
       errorMessage: errorText,
       onRetry: onRetry,
       retrying: retrying,
-      searchPlaceholder: t('common.search'),
-      empty: DashEmptyState(
-        icon: 'trash-2',
-        title: t('inventory.waste.noWaste'),
-      ),
+      empty: filtered
+          ? null
+          : DashEmptyState(
+              icon: 'trash-2',
+              title: t('inventory.waste.noWaste'),
+            ),
       columns: [
         DashColumn(
           id: 'occurred_at',
@@ -471,83 +497,43 @@ class WasteTable extends ConsumerWidget {
   }
 }
 
-/// "By reason" (INV-WST-024…028): the period's waste value per reason and
-/// the total, with its own loading, error and empty states.
-class WasteByReason extends ConsumerWidget {
-  const WasteByReason({required this.range, super.key});
+/// The period's waste value: the total, then the three reasons that cost most
+/// (INV-WST-024…028). The whole split is in Reports.
+class WasteFigures extends ConsumerWidget {
+  const WasteFigures({required this.range, super.key});
 
   final WasteRange range;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(tProvider);
-    final f = ref.watch(formatProvider);
-    final c = context.madarColors;
     final q = ref.watch(wasteReportProvider(range));
-    final Widget body;
     if (q.failedFirst) {
-      body = DashErrorState(
+      return DashErrorState(
         title: t('inventory.waste.reportFailed'),
         retrying: q.isLoading,
         onRetry: () => ref.invalidate(wasteReportProvider(range)),
       );
-    } else if (q.awaitingFirst) {
-      body = DashCard(
-        key: const ValueKey('waste-reasons-loading'),
-        padding: const EdgeInsets.all(Space.card),
-        child: Column(
-          spacing: Space.md,
-          children: [
-            for (var i = 0; i < 4; i++)
-              const Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  DashSkeleton(width: Space.xxl * 3 + Space.lg),
-                  DashSkeleton(width: Space.xxl * 2),
-                ],
-              ),
-          ],
-        ),
-      );
-    } else {
-      final rows = q.value ?? const [];
-      final reasons = wasteByReason(rows);
-      body = reasons.isEmpty
-          ? DashEmptyState(title: t('inventory.waste.noReasonData'))
-          : DashCard(
-              key: const ValueKey('waste-reasons'),
-              padding: const EdgeInsets.symmetric(
-                horizontal: Space.card,
-                vertical: Space.md,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (final r in reasons)
-                    DashSummaryLine(
-                      label: wasteReasonLabel(t, r.reason),
-                      value: r.hasValue ? f.fmtMoney(r.value) : '—',
-                    ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: Space.sm),
-                    child: Divider(height: 1, thickness: 1, color: c.hairline),
-                  ),
-                  DashSummaryLine(
-                    emphasis: true,
-                    label: t('inventory.waste.totalPeriod'),
-                    value: f.fmtMoney(wasteTotal(rows)),
-                  ),
-                ],
-              ),
-            );
     }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      spacing: Space.md,
-      children: [
-        DashSectionHeader(title: t('inventory.waste.byReason')),
-        body,
+    final rows = q.value ?? const [];
+    return DashFigures(
+      key: const ValueKey('waste-figures'),
+      items: [
+        DashLedgerItem(
+          key: 'total',
+          label: t('inventory.waste.totalPeriod'),
+          value: wasteTotal(rows),
+          format: DashStatFormat.money,
+          loading: q.awaitingFirst,
+        ),
+        for (final r in wasteByReason(rows).take(3))
+          DashLedgerItem(
+            key: r.reason,
+            label: wasteReasonLabel(t, r.reason),
+            value: r.value,
+            valueText: r.hasValue ? null : '—',
+            format: DashStatFormat.money,
+          ),
       ],
     );
   }

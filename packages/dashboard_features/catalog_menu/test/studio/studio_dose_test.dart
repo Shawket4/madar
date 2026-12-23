@@ -13,9 +13,11 @@
 // options deduct nothing. No seeded group is a dose: a test makes one.
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_catalog_menu/src/area_seed.dart';
-import 'package:dashboard_catalog_menu/src/groups/group_usage_dialog.dart';
+import 'package:dashboard_catalog_menu/src/dose/dose_badge.dart';
 import 'package:dashboard_catalog_menu/src/mock/dose_mock.dart'
     show registerDoseServerBeforeStops;
+import 'package:dashboard_catalog_menu/src/studio/studio_choices.dart'
+    show PickRuleSelect;
 import 'package:dashboard_catalog_menu/src/studio/studio_dose.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
@@ -88,11 +90,6 @@ DashTextField mostOf(WidgetTester tester, String groupId, String label) =>
 Finder inBlock(String groupId, Finder f) =>
     find.descendant(of: block(groupId), matching: f);
 
-Finder saveAmounts(String groupId) => find.descendant(
-  of: block(groupId),
-  matching: find.widgetWithText(DashButton, 'Save amounts'),
-);
-
 Future<void> show(WidgetTester tester, Finder f) async {
   await tester.ensureVisible(f.first);
   await tester.pumpAndSettle();
@@ -107,7 +104,7 @@ void main() {
     expect(inStudio(find.byType(DoseBadge)), findsNothing);
   });
 
-  testWidgets('M0 a dose group hides Required, Min and Max', (tester) async {
+  testWidgets('M0 a dose group does not ask how many to pick', (tester) async {
     final h = await pumpStudio(
       tester,
       key: 'frappe',
@@ -115,15 +112,19 @@ void main() {
     );
     await show(tester, block(toppings));
     final card = find.byKey(ValueKey('studio-group-$toppings'));
-    for (final k in ['required', 'min', 'max']) {
-      expect(
-        find.descendant(
-          of: card,
-          matching: find.bySemanticsLabel(h.t('menu.studio.modifiers.$k')),
-        ),
-        findsNothing,
-      );
-    }
+    expect(card, findsOneWidget);
+    // How many a customer picks: the field every other choice has here.
+    expect(
+      find.descendant(
+        of: card,
+        matching: find.text(h.t('menu.studio.choices.howMany')),
+      ),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: card, matching: find.byType(PickRuleSelect)),
+      findsNothing,
+    );
   });
 
   testWidgets('DOSE-STU-002 a dose group: its mark, one field per saved '
@@ -156,7 +157,7 @@ void main() {
     expect(regular.placeholder, contains('16'));
     expect((large.label, large.value), ('Large', '18'));
     // Nothing typed yet: nothing to save.
-    expect(tester.widget<DashButton>(saveAmounts(toppings)).onPressed, isNull);
+    expect(saveBar, findsNothing);
     // Extras is not a dose: one block only.
     expect(find.byType(StudioDoseBySize), findsOneWidget);
     await h.shot('studio/dose-by-size');
@@ -169,8 +170,7 @@ void main() {
     await show(tester, block(toppings));
     await h.enterText(sizeField(toppings, 'Regular'), '14');
     await h.enterText(sizeField(toppings, 'Large'), '');
-    await show(tester, saveAmounts(toppings));
-    await h.tap(saveAmounts(toppings));
+    await tapSave(h);
     final put = lastCall(h, 'PUT', doseT);
     expect(put.path, '/menu-items/${item('frappe')}/doses/$toppings');
     expect(lastBody(h, 'PUT', doseT), {
@@ -184,7 +184,7 @@ void main() {
     expect(h.server.callsTo(dosesT), hasLength(2));
     expect(fieldOf(tester, toppings, 'Regular').value, '14');
     expect(fieldOf(tester, toppings, 'Large').value, '');
-    expect(tester.widget<DashButton>(saveAmounts(toppings)).onPressed, isNull);
+    expect(saveBar, findsNothing);
   });
 
   testWidgets("DOSE-STU-004 the rule's range and precision, said before the "
@@ -197,8 +197,7 @@ void main() {
     await show(tester, block(toppings));
     await h.enterText(sizeField(toppings, 'Regular'), '21');
     await h.enterText(sizeField(toppings, 'Large'), '17.5');
-    await show(tester, saveAmounts(toppings));
-    await h.tap(saveAmounts(toppings));
+    await tapSave(h);
     expect(
       find.descendant(
         of: block(toppings),
@@ -215,6 +214,7 @@ void main() {
     );
     expect(h.server.callsTo(doseT, method: 'PUT'), isEmpty);
     await h.shot('studio/dose-by-size-errors');
+    await h.flushTimers();
   });
 
   testWidgets('DOSE-STU-005 one decimal: halves are typed and saved', (
@@ -240,8 +240,7 @@ void main() {
     expect(fieldOf(tester, toppings, 'Large').value, '18.0');
     expect(fieldOf(tester, toppings, 'Regular').placeholder, contains('17.5'));
     await h.enterText(sizeField(toppings, 'Regular'), '14.5');
-    await show(tester, saveAmounts(toppings));
-    await h.tap(saveAmounts(toppings));
+    await tapSave(h);
     expect(lastBody(h, 'PUT', doseT), {
       'by_size': {'Regular': 14.5, 'Large': 18.0},
       'max_by_size': <String, Object?>{},
@@ -326,11 +325,10 @@ void main() {
     final h = await pumpStudio(tester, key: 'frappe', seeded: s);
     await show(tester, block(toppings));
     await h.enterText(sizeField(toppings, 'Regular'), '14');
-    await show(tester, saveAmounts(toppings));
-    await h.tap(saveAmounts(toppings));
-    expect(find.text(h.refusalWords(refused)), findsWidgets);
+    await tapSave(h);
+    expect(find.textContaining(h.refusalWords(refused)), findsWidgets);
     expect(fieldOf(tester, toppings, 'Regular').value, '14');
-    expect(tester.widget<DashButton>(saveAmounts(toppings)).loading, isFalse);
+    expect(saveBar, findsOneWidget);
     await h.flushTimers();
   });
 
@@ -370,7 +368,7 @@ void main() {
     // The starting amounts are untouched by it.
     expect(fieldOf(tester, toppings, 'Regular').value, '');
     expect(fieldOf(tester, toppings, 'Large').value, '18');
-    expect(tester.widget<DashButton>(saveAmounts(toppings)).onPressed, isNull);
+    expect(saveBar, findsNothing);
     await h.shot('studio/dose-most-by-size');
   });
 
@@ -394,8 +392,7 @@ void main() {
     await h.enterText(mostField(toppings, 'Regular'), '15');
     await h.enterText(mostField(toppings, 'Large'), '');
     await h.enterText(sizeField(toppings, 'Large'), '18');
-    await show(tester, saveAmounts(toppings));
-    await h.tap(saveAmounts(toppings));
+    await tapSave(h);
     expect(lastBody(h, 'PUT', doseT), {
       'by_size': {'Large': 18.0},
       'max_by_size': {'Regular': 15.0},
@@ -404,12 +401,11 @@ void main() {
     expect(mostOf(tester, toppings, 'Regular').value, '15');
     expect(mostOf(tester, toppings, 'Large').value, '');
     expect(fieldOf(tester, toppings, 'Large').value, '18');
-    expect(tester.widget<DashButton>(saveAmounts(toppings)).onPressed, isNull);
+    expect(saveBar, findsNothing);
 
     // Clearing the last ceiling sends an empty map: the stored one goes.
     await h.enterText(mostField(toppings, 'Regular'), '');
-    await show(tester, saveAmounts(toppings));
-    await h.tap(saveAmounts(toppings));
+    await tapSave(h);
     expect(lastBody(h, 'PUT', doseT), {
       'by_size': {'Large': 18.0},
       'max_by_size': <String, Object?>{},
@@ -433,8 +429,7 @@ void main() {
     await h.enterText(mostField(toppings, 'Regular'), '15');
     // Large has no start of its own: it starts at the default, 16.
     await h.enterText(mostField(toppings, 'Large'), '12');
-    await show(tester, saveAmounts(toppings));
-    await h.tap(saveAmounts(toppings));
+    await tapSave(h);
     const words = 'Starts above the most this size may be.';
     expect(fieldOf(tester, toppings, 'Regular').errorText, words);
     expect(mostOf(tester, toppings, 'Regular').errorText, isNull);
@@ -442,6 +437,7 @@ void main() {
     expect(mostOf(tester, toppings, 'Large').errorText, words);
     expect(h.server.callsTo(doseT, method: 'PUT'), isEmpty);
     await h.shot('studio/dose-most-errors');
+    await h.flushTimers();
   });
 
   testWidgets("DOSE-STU-015 a most outside the rule's range or precision is "
@@ -454,14 +450,14 @@ void main() {
     await show(tester, block(toppings));
     await h.enterText(mostField(toppings, 'Regular'), '21');
     await h.enterText(mostField(toppings, 'Large'), '17.5');
-    await show(tester, saveAmounts(toppings));
-    await h.tap(saveAmounts(toppings));
+    await tapSave(h);
     expect(
       mostOf(tester, toppings, 'Regular').errorText,
       contains('Must be between'),
     );
     expect(mostOf(tester, toppings, 'Large').errorText, 'Whole numbers only.');
     expect(h.server.callsTo(doseT, method: 'PUT'), isEmpty);
+    await h.flushTimers();
   });
 
   testWidgets('DOSE-STU-016 the preview dials a dose as an amount inside '
@@ -574,8 +570,7 @@ void main() {
       findsOneWidget,
     );
     await h.enterText(sizeField(toppings, 'Regular'), '14');
-    await show(tester, saveAmounts(toppings));
-    await h.tap(saveAmounts(toppings));
+    await tapSave(h);
     expect(lastBody(h, 'PUT', doseT), {
       'by_size': {'Regular': 14.0, 'Large': 18.0},
       'max_by_size': <String, Object?>{},

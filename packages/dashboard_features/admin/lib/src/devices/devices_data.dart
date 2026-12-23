@@ -1,8 +1,6 @@
-/// The Devices page's state and reads (web `features/devices/api.ts`,
-/// `devices-page.tsx` `validateDevicesSearch`):
+/// The reads of a branch's devices (web `features/devices/api.ts`):
 ///
-/// - [DevicesSearch]: the view, window and legacy switch held in the URL
-///   (ADM-DEV-002, -023, -024, -028);
+/// - [VersionsSearch]: the App versions panel's filters, held in the URL;
 /// - one provider per read, keyed like the web's React Query keys, each
 ///   watching `realtimeEpochProvider(<its path>)` so a prefix invalidation
 ///   (a change here, the server's `resync`) refetches it;
@@ -33,44 +31,32 @@ final RegExp deviceCodePattern = RegExp(r'^[A-Z0-9]{1,6}$');
 const List<int> clientWindowDays = [7, 14, 30, 90];
 const int defaultClientWindow = 14;
 
-/// The two views of the page.
-enum DevicesView { devices, clients }
+/// What the App versions panel holds in the address (`?versions=true&days=30&
+/// old=true`; the web's `versionsSearch`): the window, one of
+/// [clientWindowDays], and whether only apps that need an update show.
+class VersionsSearch {
+  const VersionsSearch({this.days = defaultClientWindow, this.old = false});
 
-/// The page's own URL params, validated as `validateDevicesSearch` does:
-/// `view` is `clients` or nothing, `days` one of [clientWindowDays] or
-/// nothing, `all` only the string `true`.
-class DevicesSearch {
-  const DevicesSearch({this.view, this.days, this.all});
-
-  factory DevicesSearch.parse(Map<String, String> q) {
+  factory VersionsSearch.parse(Map<String, String> q) {
     final days = int.tryParse(q['days'] ?? '');
-    return DevicesSearch(
-      view: q['view'] == 'clients' ? DevicesView.clients : null,
-      days: days != null && clientWindowDays.contains(days) ? days : null,
-      all: q['all'] == 'true' ? true : null,
+    return VersionsSearch(
+      days: days != null && clientWindowDays.contains(days)
+          ? days
+          : defaultClientWindow,
+      old: q['old'] == 'true',
     );
   }
 
-  final DevicesView? view;
-  final int? days;
-  final bool? all;
+  final int days;
+  final bool old;
 
-  DevicesView get effectiveView => view ?? DevicesView.devices;
-  int get effectiveDays => days ?? defaultClientWindow;
-  bool get legacyOnly => all != true;
+  Map<String, String?> toQuery() => {
+    'days': days == defaultClientWindow ? null : '$days',
+    'old': old ? 'true' : null,
+  };
 
-  @override
-  bool operator ==(Object other) =>
-      other is DevicesSearch &&
-      other.view == view &&
-      other.days == days &&
-      other.all == all;
-
-  @override
-  int get hashCode => Object.hash(view, days, all);
-
-  @override
-  String toString() => 'DevicesSearch(view: $view, days: $days, all: $all)';
+  ClientVersionsKey key(String? branchId) =>
+      (branchId: branchId, legacyOnly: old, days: days);
 }
 
 /// "4072 1958": an 8-character code in two groups, any other unchanged
@@ -83,7 +69,11 @@ final devicesListProvider = FutureProvider.autoDispose
     .family<List<Device>, String>((ref, branchId) {
       ref.webCache();
       ref.watch(realtimeEpochProvider(DevicesPaths.devices));
-      return ref.watch(apiProvider).devices.listDevices(branchId: branchId);
+      // Its Rewards counters too: only a branch's own page asks for them.
+      return ref
+          .watch(apiProvider)
+          .devices
+          .listDevices(branchId: branchId, includeRewards: true);
     });
 
 /// `GET /devices/activation-codes?branch_id=` (useActivationCodes) — only
@@ -92,7 +82,10 @@ final activationCodesProvider = FutureProvider.autoDispose
     .family<List<ActivationCode>, String>((ref, branchId) {
       ref.webCache();
       ref.watch(realtimeEpochProvider(DevicesPaths.codes));
-      return ref.watch(apiProvider).devices.listCodes(branchId: branchId);
+      return ref
+          .watch(apiProvider)
+          .devices
+          .listCodes(branchId: branchId, includeRewards: true);
     });
 
 /// The Client versions read's key: the branch (null = org-wide), the

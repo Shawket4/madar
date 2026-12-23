@@ -67,7 +67,8 @@ void main() {
       'ingredient', (tester) async {
     final h = await pumpIngredients(tester);
     expect(h.location.path, ingredientsPath);
-    expect(inPage(find.text('Ingredients')), findsOneWidget);
+    // The page's name, and its first tab's.
+    expect(inPage(find.text('Ingredients')), findsNWidgets(2));
     expect(
       inPage(
         find.text(
@@ -122,17 +123,14 @@ void main() {
     expect(h.server.callsTo(categoriesRoute), isEmpty);
   });
 
-  testWidgets('INV-ING-003 with Zamalek picked: its stock and its counts, '
-      'once each', (tester) async {
+  testWidgets('INV-ING-003 with Zamalek picked: its stock, once; the counts '
+      'are the ingredient page\'s', (tester) async {
     final h = await pumpIngredients(tester, branch: SeedIds.zamalek);
     expect(
       h.server.callsTo(stockRoute).single.path,
       '/inventory/branches/${SeedIds.zamalek}/stock',
     );
-    expect(
-      h.server.callsTo(stocktakesRoute).single.path,
-      '/stocktakes/branches/${SeedIds.zamalek}',
-    );
+    expect(h.server.callsTo(stocktakesRoute), isEmpty);
   });
 
   testWidgets('INV-ALL-008 a ?branchId= deep link reads that branch', (
@@ -261,7 +259,7 @@ void main() {
   });
 
   testWidgets('INV-ING-054 a filter that matches nothing shows "No '
-      'ingredients yet" and turns Export off; it is kept across All branches', (
+      'results found" and turns Export off; it is kept across All branches', (
     tester,
   ) async {
     final s = ingredientsServer();
@@ -278,8 +276,8 @@ void main() {
       branch: SeedIds.zamalek,
     );
     await h.tap(inPage(find.text('Low stock')));
-    expect(inPage(find.text('No ingredients yet')), findsOneWidget);
-    expect(inPage(find.text('No results found')), findsNothing);
+    expect(inPage(find.text('No results found')), findsOneWidget);
+    expect(inPage(find.text('No ingredients yet')), findsNothing);
     final export = tester.widget<DashExportButton>(
       inPage(find.byType(DashExportButton)),
     );
@@ -292,13 +290,11 @@ void main() {
 
     await h.container.read(scopeProvider.notifier).setBranch(SeedIds.zamalek);
     await h.settle();
-    expect(inPage(find.text('No ingredients yet')), findsOneWidget);
+    expect(inPage(find.text('No results found')), findsOneWidget);
   });
 
   testWidgets('INV-ING-007 / INV-ALL-021 / INV-ALL-025 search: name, '
-      'category, supplier and the raw cost; never the rendered words', (
-    tester,
-  ) async {
+      'category and supplier; never a figure', (tester) async {
     final s = ingredientsServer();
     final h = await pumpIngredients(tester, server: s.server, db: s.db);
     expect(
@@ -315,10 +311,8 @@ void main() {
     await search(h, 'sauces'); // the category "Syrups & Sauces"
     expect(shownNames(s.db), contains('Chocolate Sauce'));
     expect(shownNames(s.db), contains('Vanilla Syrup'));
-    await search(h, '4.5'); // Full Cream Milk's raw cost
-    expect(shownNames(s.db), ['Full Cream Milk']);
     await search(h, 'EGP');
-    expect(inPage(find.text('No ingredients yet')), findsOneWidget);
+    expect(inPage(find.text('No results found')), findsOneWidget);
   });
 
   testWidgets('INV-ALL-016 ten rows a page, Previous/Next, back to page 1 on '
@@ -392,7 +386,7 @@ void main() {
     expect(inTable(find.text('STANDARD COST')), findsOneWidget);
   });
 
-  testWidgets('INV-ING-010 / INV-ALL-020 a row opens the drawer; rows are '
+  testWidgets('INV-ING-010 / INV-ALL-020 a row opens its page; rows are '
       'focusable buttons', (tester) async {
     final sem = tester.ensureSemantics();
     final h = await pumpIngredients(tester, branch: SeedIds.zamalek);
@@ -401,8 +395,8 @@ void main() {
     final data = tester.getSemantics(row.first).getSemanticsData();
     expect(data.hasAction(SemanticsAction.tap), isTrue);
     await h.tap(inTable(find.text('Almond Milk')));
-    expect(drawer, findsOneWidget);
-    expect(inDrawer(find.text('Almond Milk')), findsOneWidget);
+    expect(record, findsOneWidget);
+    expect(inRecord(find.text('Almond Milk')), findsWidgets);
     sem.dispose();
   });
 
@@ -418,10 +412,10 @@ void main() {
       reached = focus != null && focus.rect.contains(cell);
     }
     expect(reached, isTrue, reason: 'Tab reaches the Almond Milk row');
-    expect(drawer, findsNothing);
+    expect(record, findsNothing);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await h.settle();
-    expect(inDrawer(find.text('Almond Milk')), findsOneWidget);
+    expect(inRecord(find.text('Almond Milk')), findsWidgets);
   });
 
   testWidgets('INV-ING-011 / INV-ALL-018 loading: skeleton rows, then the '
@@ -438,7 +432,7 @@ void main() {
   });
 
   testWidgets('INV-ING-011 / INV-ALL-018 / INV-ALL-026 error: "Couldn\'t load '
-      'this", the server\'s words, Retry refetches the catalog only', (
+      'this", the server\'s words, Retry reads the table\'s own two lists', (
     tester,
   ) async {
     final s = ingredientsServer();
@@ -461,7 +455,7 @@ void main() {
     s.server.clearFailures();
     await h.tap(inPage(find.text('Retry')));
     expect(inTable(find.text('Almond Milk')), findsOneWidget);
-    expect(h.server.callsTo(stockRoute).length, stockCalls);
+    expect(h.server.callsTo(stockRoute).length, stockCalls + 1);
   });
 
   testWidgets('INV-ING-011 / INV-ALL-018 empty catalog: "No ingredients '
@@ -606,7 +600,7 @@ void main() {
       expect(inTable(find.text(label)), findsWidgets, reason: label);
     }
     await h.tap(inTable(find.text('Almond Milk')));
-    expect(drawer, findsOneWidget);
+    expect(record, findsOneWidget);
   });
 
   group('INV-ING-005 / INV-ALL-012 / INV-ALL-013 export', () {
@@ -672,20 +666,13 @@ void main() {
       expect(litre, isEmpty, reason: 'no litre item in the seed');
     });
 
-    testWidgets('spinner while exporting; "Export failed" on a failure', (
-      tester,
-    ) async {
+    testWidgets('"Gathering data…" while exporting; "Export failed" '
+        'on a failure', (tester) async {
       final h = await pumpIngredients(tester);
       final hold = Completer<void>();
       h.exports.hold = hold.future;
       await h.exportVia('Excel', inPage(byKey('ingredients-export')));
       expect(find.text('Gathering data…'), findsOneWidget);
-      expect(
-        tester
-            .widget<DashExportButton>(inPage(find.byType(DashExportButton)))
-            .loading,
-        isTrue,
-      );
       hold.complete();
       h.exports.hold = null;
       await h.settle();

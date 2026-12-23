@@ -1309,15 +1309,19 @@ abstract final class InventorySeed {
   static Map<String, List<Map<String, Object?>>> get tables =>
       _built ??= _InvBuilder().build();
 
-  /// Copies the area's rows into [db]; a second call does nothing.
+  /// Copies the area's rows into [db]; a second call does nothing. In the
+  /// whole app the menu area has put ingredients of its own there first: this
+  /// area's go beside them, or its stock, counts and orders would name none.
   static void loadInto(MockDb db) {
-    if (db.hasTable(InvTables.ingredients) &&
-        !db[InvTables.ingredients].isEmpty) {
+    if (db.hasTable(InvTables.purchaseOrders) &&
+        !db[InvTables.purchaseOrders].isEmpty) {
       return;
     }
     for (final e in tables.entries) {
-      db.table(e.key).insertAll([
-        for (final r in e.value) _copy(r),
+      final table = db.table(e.key);
+      table.insertAll([
+        for (final r in e.value)
+          if (table.find(r['id']! as String) == null) _copy(r),
       ], timestamps: false);
     }
   }

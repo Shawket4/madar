@@ -7,7 +7,7 @@
 /// anyone else, so nobody else is shown a button that will only fail.
 ///
 /// Rendered inside the settings shell (`routes.dart`), so its
-/// [DashPageScaffold] draws as a pane: a section heading, no page gutter.
+/// [DashListPage] draws as a pane: a section heading, no page gutter.
 library;
 
 import 'dart:async';
@@ -19,9 +19,8 @@ import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
-import '../shared/scope.dart';
+import '../shared/page_query.dart';
 import 'credential_dialog.dart';
 import 'handoff_content.dart' show HandoffMode;
 import 'handoff_dialog.dart';
@@ -43,16 +42,9 @@ class _IntegrationsPageState extends ConsumerState<IntegrationsPage> {
   /// The issue dialog is up (opened from `?edit=new`).
   bool _dialogOpen = false;
 
-  /// `usePageSearch().update({edit})`: the param replaced in place, the
-  /// scope params kept.
-  void _setEdit(String? value) {
-    final uri = GoRouterState.of(context).uri;
-    final q = Map<String, String>.of(uri.queryParameters)..remove('edit');
-    if (value != null) q['edit'] = value;
-    context.go(
-      Uri(path: uri.path, queryParameters: q.isEmpty ? null : q).toString(),
-    );
-  }
+  void _setEdit(String? value) => context.setPageQuery({'edit': value});
+
+  String _q = '';
 
   /// Opens the issue dialog `?edit=new` asks for, once, for a platform admin
   /// only (anyone else typing it sees nothing, and the param stays, as on
@@ -65,9 +57,7 @@ class _IntegrationsPageState extends ConsumerState<IntegrationsPage> {
       final created = await showCredentialDialog(context);
       _dialogOpen = false;
       if (!mounted) return;
-      if (GoRouterState.of(context).uri.queryParameters['edit'] != null) {
-        _setEdit(null);
-      }
+      if (context.pageQuery['edit'] != null) _setEdit(null);
       if (created != null) {
         await showHandoffDialog(context, (
           credential: created,
@@ -84,12 +74,12 @@ class _IntegrationsPageState extends ConsumerState<IntegrationsPage> {
       DashToast.error(context, t('integrations.handoff.noSecureRandom'));
       return;
     }
-    final ok = await showDashConfirm(
+    final ok = await dashConfirm(
       context,
-      title: t('integrations.rotateTitle'),
-      description: t('integrations.rotateHint', args: {'name': c.name}),
-      confirmLabel: t('integrations.rotate'),
-      destructive: true,
+      title: t('integrations.rotateTitle', args: {'name': c.name}),
+      text: t('integrations.rotateHint', args: {'name': c.name}),
+      verb: t('integrations.rotate'),
+      danger: true,
     );
     if (!ok || !mounted) return;
     final api = ref.read(apiProvider);
@@ -112,12 +102,12 @@ class _IntegrationsPageState extends ConsumerState<IntegrationsPage> {
 
   Future<void> _revoke(CredentialSummary c) async {
     final t = ref.read(tProvider);
-    final ok = await showDashConfirm(
+    final ok = await dashConfirm(
       context,
-      title: t('integrations.revokeTitle'),
-      description: t('integrations.revokeHint', args: {'name': c.name}),
-      confirmLabel: t('integrations.revoke'),
-      destructive: true,
+      title: t('integrations.revokeTitle', args: {'name': c.name}),
+      text: t('integrations.revokeHint', args: {'name': c.name}),
+      verb: t('integrations.revoke'),
+      danger: true,
     );
     if (!ok || !mounted) return;
     final api = ref.read(apiProvider);
@@ -145,18 +135,12 @@ class _IntegrationsPageState extends ConsumerState<IntegrationsPage> {
           : const AuthzLoadError();
     }
     if (!authz.can(Cap.integrationsRead)) {
-      return SetupRefusalPane(
-        key: const ValueKey('integrations-restricted'),
-        title: title,
-        stateTitle: t('common.restrictedTitle'),
-        message: t('common.restrictedBody'),
-      );
+      return Restricted(title: title);
     }
     if (ref.watch(orgIdProvider) == null) {
-      return DashPageScaffold(
+      return DashListPage(
         title: title,
-        width: DashPageWidth.reading,
-        body: DashEmptyState(
+        child: DashEmptyState(
           key: const ValueKey('integrations-pick-org'),
           icon: 'plug',
           title: t('users.pickOrg'),
@@ -167,122 +151,56 @@ class _IntegrationsPageState extends ConsumerState<IntegrationsPage> {
     _syncDialog(platform: platform);
     final q = ref.watch(integrationCredentialsProvider);
     final rows = q.value ?? const <CredentialSummary>[];
-    return DashPageScaffold(
-      title: title,
-      subtitle: t(platform ? 'integrations.hint' : 'integrations.hintReadOnly'),
-      width: DashPageWidth.reading,
-      actions: [
-        if (platform)
-          DashButton(
-            key: const ValueKey('integrations-issue'),
-            label: t('integrations.issue'),
-            icon: 'plus',
-            // The dialog lists the org's branches.
-            onIntent: () => ref.warm(branchesProvider),
-            onPressed: () => _setEdit('new'),
-          ),
-      ],
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: Space.lg,
-        children: [
-          if (!q.failedFirst) _Stats(rows: rows, loading: q.awaitingFirst),
-          _CredentialsTable(
-            rows: rows,
-            loading: q.awaitingFirst,
-            errorText: q.failedFirst ? errorMessage(q.error, t) : null,
-            retrying: q.isLoading,
-            onRetry: () => ref.invalidate(integrationCredentialsProvider),
-            onRotate: platform ? _rotate : null,
-            onRevoke: platform ? _revoke : null,
-          ),
-        ],
+    final needle = _q.trim().toLowerCase();
+    return DashPageScope(
+      branch: false,
+      dates: false,
+      child: DashListPage(
+        title: title,
+        description: t(
+          platform ? 'integrations.hint' : 'integrations.hintReadOnly',
+        ),
+        primary: platform
+            ? DashButton(
+                key: const ValueKey('integrations-issue'),
+                label: t('integrations.issue'),
+                icon: 'plus',
+                // The dialog lists the org's branches.
+                onIntent: () => ref.warm(branchesProvider),
+                onPressed: () => _setEdit('new'),
+              )
+            : null,
+        search: DashSearch(
+          value: _q,
+          onChange: (v) => setState(() => _q = v),
+          placeholder: t('common.search'),
+          debounce: null,
+        ),
+        child: _CredentialsTable(
+          rows: [
+            for (final c in rows)
+              if ('${c.name} ${c.username} ${c.branchName}'
+                  .toLowerCase()
+                  .contains(needle))
+                c,
+          ],
+          searching: needle.isNotEmpty,
+          loading: q.awaitingFirst,
+          errorText: q.failedFirst ? errorMessage(q.error, t) : null,
+          retrying: q.isLoading,
+          onRetry: () => ref.invalidate(integrationCredentialsProvider),
+          onRotate: platform ? _rotate : null,
+          onRevoke: platform ? _revoke : null,
+        ),
       ),
     );
   }
-}
-
-/// Total, Active, Revoked: three columns at every width.
-class _Stats extends ConsumerWidget {
-  const _Stats({required this.rows, required this.loading});
-
-  final List<CredentialSummary> rows;
-  final bool loading;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final t = ref.watch(tProvider);
-    final active = rows.where((c) => !isRevoked(c)).length;
-    final cards = [
-      DashStatCard(
-        key: const ValueKey('integrations-total'),
-        label: t('common.total'),
-        value: rows.length,
-        loading: loading,
-      ),
-      DashStatCard(
-        key: const ValueKey('integrations-active'),
-        label: t('common.active'),
-        value: active,
-        loading: loading,
-      ),
-      DashStatCard(
-        key: const ValueKey('integrations-revoked'),
-        label: t('integrations.revokedStatus'),
-        value: rows.length - active,
-        loading: loading,
-      ),
-    ];
-    // ponytail: the kit's stat skeleton has fixed widths that overflow a
-    // phone's third of a row; a fluid one stands in there until the kit's
-    // fits (kit candidate).
-    return LayoutBuilder(
-      builder: (context, box) {
-        final narrow =
-            loading &&
-            (box.maxWidth - Space.md * 2) / cards.length < _statSkeletonFits;
-        return IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: Space.md,
-            children: [
-              for (final c in cards)
-                Expanded(child: narrow ? const _NarrowStatSkeleton() : c),
-            ],
-          ),
-        );
-      },
-    );
-  }
-}
-
-/// The narrowest card the kit's stat skeleton fits (its 96-wide figure
-/// bar inside the card's padding).
-const double _statSkeletonFits = 96 + Space.card * 2;
-
-/// A loading stat card whose bars follow the card's width.
-class _NarrowStatSkeleton extends StatelessWidget {
-  const _NarrowStatSkeleton();
-
-  @override
-  Widget build(BuildContext context) => const DashCard(
-    key: ValueKey('integrations-stat-skeleton'),
-    padding: EdgeInsets.all(Space.lg),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      spacing: Space.sm,
-      children: [
-        DashSkeleton(height: Space.card),
-        DashSkeleton(height: Space.xxl),
-      ],
-    ),
-  );
 }
 
 class _CredentialsTable extends ConsumerWidget {
   const _CredentialsTable({
     required this.rows,
+    required this.searching,
     required this.loading,
     required this.errorText,
     required this.retrying,
@@ -292,6 +210,9 @@ class _CredentialsTable extends ConsumerWidget {
   });
 
   final List<CredentialSummary> rows;
+
+  /// Nothing matched is not "none yet".
+  final bool searching;
   final bool loading;
   final String? errorText;
   final bool retrying;
@@ -315,38 +236,37 @@ class _CredentialsTable extends ConsumerWidget {
       errorMessage: errorText,
       retrying: retrying,
       onRetry: onRetry,
-      hideViewOptions: true,
-      searchPlaceholder: t('common.search'),
       rowSemanticLabel: (r) => r.name,
-      empty: DashEmptyState(
-        icon: 'key-round',
-        title: t('integrations.emptyTitle'),
-        description: t('integrations.emptyHint'),
-      ),
+      empty: searching
+          ? DashEmptyState(icon: 'search', title: t('common.noResults'))
+          : DashEmptyState(
+              icon: 'key-round',
+              title: t('integrations.emptyTitle'),
+              description: t('integrations.emptyHint'),
+            ),
       rowActions: rotate == null || revoke == null
           ? null
+          // A revoked credential is a permanent audit record: nothing left to
+          // do to it.
           : (context, r) => isRevoked(r)
-                // A revoked credential is a permanent audit record.
                 ? const SizedBox.shrink()
-                : Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      DashIconButton(
-                        key: ValueKey('integrations-rotate-${r.id}'),
+                : DashRowMenu(
+                    key: ValueKey('integrations-menu-${r.id}'),
+                    name: r.name,
+                    acts: [
+                      DashAct(
+                        label: t('integrations.rotate'),
                         icon: 'refresh-cw',
-                        semanticLabel: t('integrations.rotate'),
-                        onPressed: () => rotate(r),
+                        run: () => rotate(r),
                       ),
-                      DashIconButton(
-                        key: ValueKey('integrations-revoke-${r.id}'),
+                      DashAct(
+                        label: t('integrations.revoke'),
                         icon: 'trash-2',
-                        color: DashTone.danger.foreground(c),
-                        semanticLabel: t('integrations.revoke'),
-                        onPressed: () => revoke(r),
+                        danger: true,
+                        run: () => revoke(r),
                       ),
                     ],
                   ),
-      rowActionsWidth: (DashMetrics.target + Space.xs) * 2,
       columns: [
         DashColumn<CredentialSummary>(
           id: 'name',
@@ -354,7 +274,6 @@ class _CredentialsTable extends ConsumerWidget {
           phone: DashPhoneRole.title,
           flex: 2,
           minWidth: 180,
-          // Searched by the label only, not the username under it.
           text: (r) => r.name,
           cell: (context, r) => _LabelCell(credential: r),
         ),
@@ -367,8 +286,6 @@ class _CredentialsTable extends ConsumerWidget {
           id: 'last_used_at',
           label: t('integrations.lastUsed'),
           minWidth: 190,
-          // The raw timestamp, as TanStack searches it (SET-INT-007).
-          searchable: lastUsedSearchable(rows),
           text: (r) => r.lastUsedAt == null ? '' : isoString(r.lastUsedAt!),
           cell: (context, r) => Align(
             alignment: AlignmentDirectional.centerStart,

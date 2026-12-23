@@ -60,7 +60,7 @@ bool newProductValid(NewProductForm s) =>
 Future<ProductSeed?> showNewProductDialog(
   BuildContext context, {
   required String orgId,
-}) => showDashDialog<ProductSeed>(
+}) => DashDialog.show<ProductSeed>(
   context,
   builder: (_) => NewProductDialog(orgId: orgId),
 );
@@ -139,6 +139,7 @@ class NewProductDialog extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(tProvider);
+    final f = ref.watch(formatProvider);
     final s = ref.watch(newProductFormProvider(orgId));
     final cell = ref.read(newProductFormProvider(orgId).notifier);
     final catalog = [
@@ -163,98 +164,85 @@ class NewProductDialog extends ConsumerWidget {
       categoryId: cat ?? s.categoryId,
       busy: s.busy,
     );
-    return DashSurface(
+    return DashDialog(
       title: t.f('factory.products.new', 'New product'),
       description: t.f(
         'factory.products.newHint',
         'A product is an item in the catalog that the factory makes. Pick an existing item or create one.',
       ),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        spacing: Space.md,
-        children: [
-          DashSwitchField(
-            key: const ValueKey('new-product-create'),
-            value: s.create,
-            label: t.f('factory.products.createItem', 'Create a new item'),
-            onChanged: (v) => cell.set(copy(create: v)),
-          ),
-          if (!s.create)
-            DashSelectField<String>(
-              key: const ValueKey('new-product-item'),
-              label: t.f('factory.products.pickItem', 'Item'),
-              searchable: true,
-              searchPlaceholder: t('common.search'),
-              value: s.itemId,
-              options: [
-                for (final i in catalog)
-                  DashOption(
-                    value: i.id,
-                    label: i.name,
-                    hint: fmtUnit(i.unit),
-                    keywords: i.categoryName,
-                  ),
-              ],
-              onChanged: (v) => cell.set(copy(item: v)),
-            )
-          else ...[
-            DashFormField<String>(
-              label: t.f('factory.products.itemName', 'Name'),
-              builder: (context, _) => DashTextInput(
-                key: const ValueKey('new-product-name'),
-                value: s.name,
-                semanticLabel: t.f('factory.products.itemName', 'Name'),
-                onChanged: (v) => cell.set(copy(name: v)),
-              ),
-            ),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: Space.md,
-              children: [
-                Expanded(
-                  child: DashSelectField<String>(
-                    key: const ValueKey('new-product-unit'),
-                    label: t.f('factory.products.itemUnit', 'Unit'),
-                    value: s.unit,
-                    options: [
-                      for (final u in factoryUnits)
-                        DashOption(value: u, label: fmtUnit(u)),
-                    ],
-                    onChanged: (v) => cell.set(copy(unit: v)),
-                  ),
-                ),
-                Expanded(
-                  child: DashSelectField<String>(
-                    key: const ValueKey('new-product-category'),
-                    label: t.f('factory.products.itemCategory', 'Category'),
-                    value: s.categoryId,
-                    options: [
-                      for (final c in cats)
-                        DashOption(value: c.id, label: c.name),
-                    ],
-                    onChanged: (v) => cell.set(copy(cat: v)),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ],
+      actions: DashDialogActions(
+        label: t.f('factory.products.new', 'New product'),
+        busy: s.busy,
+        onSave: newProductValid(s)
+            ? () => _go(context, ref, cell, s, catalog)
+            : null,
       ),
-      actions: [
-        DashButton(
-          label: t.f('factory.create.cancel', 'Cancel'),
-          variant: DashButtonVariant.outline,
-          onPressed: () => Navigator.of(context).pop(),
+      children: [
+        DashSwitchField(
+          key: const ValueKey('new-product-create'),
+          value: s.create,
+          label: t.f('factory.products.createItem', 'Create a new item'),
+          onChanged: (v) => cell.set(copy(create: v)),
         ),
-        DashButton(
-          key: const ValueKey('new-product-go'),
-          label: t.f('factory.products.new', 'New product'),
-          loading: s.busy,
-          onPressed: newProductValid(s)
-              ? () => _go(context, ref, cell, s, catalog)
-              : null,
-        ),
+        if (!s.create)
+          DashSelectField<String>(
+            key: const ValueKey('new-product-item'),
+            label: t.f('factory.products.pickItem', 'Item'),
+            searchable: true,
+            searchPlaceholder: t('common.search'),
+            value: s.itemId,
+            options: [
+              for (final i in catalog)
+                DashOption(
+                  value: i.id,
+                  label: i.name,
+                  hint: f.fmtUnit(i.unit),
+                  keywords: i.categoryName,
+                ),
+            ],
+            onChanged: (v) => cell.set(copy(item: v)),
+          )
+        else ...[
+          DashFormField<String>(
+            label: t.f('factory.products.itemName', 'Name'),
+            builder: (context, _) => DashTextInput(
+              key: const ValueKey('new-product-name'),
+              value: s.name,
+              semanticLabel: t.f('factory.products.itemName', 'Name'),
+              onChanged: (v) => cell.set(copy(name: v)),
+            ),
+          ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: Space.md,
+            children: [
+              Expanded(
+                child: DashSelectField<String>(
+                  key: const ValueKey('new-product-unit'),
+                  label: t.f('factory.products.itemUnit', 'Unit'),
+                  value: s.unit,
+                  options: [
+                    for (final u in factoryUnits)
+                      DashOption(value: u, label: f.fmtUnit(u)),
+                  ],
+                  onChanged: (v) => cell.set(copy(unit: v)),
+                ),
+              ),
+              Expanded(
+                child: DashSelectField<String>(
+                  key: const ValueKey('new-product-category'),
+                  label: t.f('factory.products.itemCategory', 'Category'),
+                  value: s.categoryId,
+                  options: [
+                    for (final c in cats)
+                      DashOption(value: c.id, label: c.name),
+                  ],
+                  onChanged: (v) => cell.set(copy(cat: v)),
+                ),
+              ),
+            ],
+          ),
+        ],
       ],
     );
   }

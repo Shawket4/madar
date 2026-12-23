@@ -1,1 +1,10 @@
-{}
+{
+  "analytics.serviceModeOrders": "{{orders}} طلب",
+  "analytics.share": "النسبة",
+  "analytics.sortedAscending": "مرتّب تصاعديًا",
+  "analytics.sortedDescending": "مرتّب تنازليًا",
+  "basira.failed": "تعذّرت الإجابة عن هذا السؤال",
+  "basira.title": "بصيرة",
+  "customers.loadFailed": "تعذّر تحميل هذا العميل",
+  "customers.recentOrders": "أحدث الطلبات"
+}

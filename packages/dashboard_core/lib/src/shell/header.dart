@@ -1,10 +1,10 @@
-/// The ink header (`app-header.tsx`) and the phone's app bar: the sidebar
+/// The top bar (`app-header.tsx`) and the phone's app bar: the sidebar
 /// trigger, the command palette, the scope bar (`scope-bar.tsx`: the org
 /// picker for platform admins, the branch picker, the period picker), the
 /// theme and language toggles, and the user menu.
 ///
-/// The chrome is ink in both themes, so its controls are drawn with the dark
-/// palette (their menus open the same way); the work surface stays paper.
+/// Paper, as the page under it, on every width; the sidebar and the phone's
+/// bottom bar are the ink.
 library;
 
 import 'dart:async';
@@ -14,34 +14,24 @@ import 'package:dashboard_api/dashboard_api.dart' show BranchKind, Org;
 import 'package:dashboard_core/src/format/format.dart' show initials;
 import 'package:dashboard_core/src/format/tz.dart';
 import 'package:dashboard_core/src/i18n/i18n_providers.dart';
+import 'package:dashboard_core/src/scope/pay_periods.dart';
 import 'package:dashboard_core/src/scope/period.dart';
 import 'package:dashboard_core/src/scope/scope.dart';
 import 'package:dashboard_core/src/session/session.dart';
+import 'package:dashboard_core/src/shell/leave_guard.dart';
 import 'package:dashboard_core/src/shell/command_palette.dart';
 import 'package:dashboard_core/src/shell/shell_prefs.dart';
-import 'package:dashboard_core/src/shell/sidebar.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// The chrome's height (the web's `h-14`, the POS top bar).
+/// The top bar's height (the web's `h-14`).
 const double headerHeight = Metrics.buttonHeight;
 
-/// The controls on the chrome wear the dark palette in both themes.
-/// The chrome's dark theme over [child]; a card one of its buttons opens is
-/// drawn in [paper], the page's theme (the web's header dropdowns are).
-Widget onChrome(Widget child, {ThemeData? paper}) {
-  final dark = Theme(data: MadarTheme.dark(), child: child);
-  return paper == null ? dark : DashPopoverTheme(data: paper, child: dark);
-}
-
-/// The wide header.
+/// The wide header, on the page's own paper (the web's).
 class DashHeader extends ConsumerWidget {
-  const DashHeader({required this.paperContext, super.key});
-
-  /// A context outside the chrome's palette (sheets open paper from it).
-  final BuildContext paperContext;
+  const DashHeader({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -50,48 +40,43 @@ class DashHeader extends ConsumerWidget {
     return Container(
       height: headerHeight,
       decoration: BoxDecoration(
-        color: c.chrome,
-        border: Border(bottom: BorderSide(color: c.sidebarBorder)),
+        color: c.bg,
+        border: Border(bottom: BorderSide(color: c.hairline)),
       ),
       padding: const EdgeInsetsDirectional.symmetric(horizontal: Space.md),
-      child: onChrome(
-        paper: Theme.of(paperContext),
-        LayoutBuilder(
-          builder: (context, box) => Row(
-            spacing: Space.sm,
-            children: [
-              DashIconButton(
-                icon: 'panel-left',
-                semanticLabel: t('ui.sidebar.toggle'),
-                color: c.onChromeMuted,
-                onPressed: () =>
-                    ref.read(sidebarCollapsedProvider.notifier).toggle(),
-              ),
-              PaletteButton(
-                wide: box.maxWidth >= DashBreakpoints.lg - Space.xxl,
-              ),
-              Expanded(
-                child: Align(
-                  alignment: AlignmentDirectional.centerEnd,
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    reverse: true,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      spacing: Space.xs,
-                      children: const [
-                        DashScopeControls(),
-                        SizedBox(width: Space.xs),
-                        ThemeMenu(),
-                        LanguageToggle(),
-                        DashUserMenu(),
-                      ],
-                    ),
+      child: LayoutBuilder(
+        builder: (context, box) => Row(
+          spacing: Space.sm,
+          children: [
+            DashIconButton(
+              icon: 'panel-left',
+              semanticLabel: t('ui.sidebar.toggle'),
+              color: c.textPrimary,
+              onPressed: () =>
+                  ref.read(sidebarCollapsedProvider.notifier).toggle(),
+            ),
+            PaletteButton(wide: box.maxWidth >= DashBreakpoints.lg - Space.xxl),
+            Expanded(
+              child: Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  reverse: true,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: Space.xs,
+                    children: const [
+                      DashScopeControls(),
+                      SizedBox(width: Space.xs),
+                      ThemeMenu(),
+                      LanguageToggle(),
+                      DashUserMenu(),
+                    ],
                   ),
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -102,70 +87,78 @@ class DashHeader extends ConsumerWidget {
 /// toggles and the user menu (the web's mobile header, its sidebar trigger
 /// replaced by the bottom bar's More).
 class DashPhoneBar extends ConsumerWidget {
-  const DashPhoneBar({required this.paperContext, super.key});
-
-  final BuildContext paperContext;
+  const DashPhoneBar({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(tProvider);
+    final claims = ref.watch(pageScopeClaimsProvider);
+    final picksOrg = ref.watch(currentSessionProvider)?.isPlatform ?? false;
     final c = context.madarColors;
     return Container(
-      color: c.chrome,
+      color: c.bg,
       child: SafeArea(
         bottom: false,
         child: Container(
           height: headerHeight,
           decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: c.sidebarBorder)),
+            border: Border(bottom: BorderSide(color: c.hairline)),
           ),
           padding: const EdgeInsetsDirectional.only(
             start: Space.md,
             end: Space.xs,
           ),
-          child: onChrome(
-            paper: Theme.of(paperContext),
-            Row(
-              children: [
-                // The POS rail's living mark, as the sidebar leads with.
-                Semantics(
-                  label: t('app.name'),
-                  image: true,
-                  child: AnimatedBrandMark(
-                    symbolSize: Space.xxl - Space.xs,
-                    wordmark: false,
-                    ink: c.onChrome,
-                  ),
+          child: Row(
+            children: [
+              // The POS rail's living mark, as the sidebar leads with.
+              Semantics(
+                label: t('app.name'),
+                image: true,
+                child: AnimatedBrandMark(
+                  symbolSize: Space.xxl - Space.xs,
+                  wordmark: false,
+                  ink: c.textPrimary,
                 ),
-                const SizedBox(width: Space.xs),
-                DashIconButton(
-                  icon: 'search',
-                  semanticLabel: t('common.search'),
-                  color: c.onChromeMuted,
-                  onPressed: () => showDashCommandPalette(paperContext),
-                ),
-                const Spacer(),
-                // The web's phone header: the scope controls in a card that
-                // drops from the button (a popover, not a sheet).
-                DashPopover(
-                  align: DashPopoverAlign.end,
-                  maxHeight: 360,
-                  anchor: (context, ctl) => DashIconButton(
-                    icon: 'sliders-horizontal',
-                    semanticLabel: t('common.filters', defaultValue: 'Filters'),
-                    color: c.onChromeMuted,
-                    onPressed: ctl.toggle,
-                  ),
-                  content: (context, ctl) => const SingleChildScrollView(
-                    padding: EdgeInsets.all(Space.card),
-                    child: DashScopeControls(vertical: true),
-                  ),
-                ),
-                const ThemeMenu(),
-                const LanguageToggle(),
-                const DashUserMenu(),
-              ],
-            ),
+              ),
+              const SizedBox(width: Space.xs),
+              DashIconButton(
+                icon: 'search',
+                semanticLabel: t('common.search'),
+                color: c.textPrimary,
+                onPressed: () => showDashCommandPalette(context),
+              ),
+              const Spacer(),
+              // The web's phone header: the scope controls in a card that
+              // drops from the button (a popover, not a sheet).
+              // Madar's own staff pick the shop here too, so theirs stays on
+              // every page.
+              ListenableBuilder(
+                listenable: claims,
+                builder: (context, _) =>
+                    !claims.branch && !claims.dates && !picksOrg
+                    ? const SizedBox.shrink()
+                    : DashPopover(
+                        align: DashPopoverAlign.end,
+                        maxHeight: 360,
+                        anchor: (context, ctl) => DashIconButton(
+                          icon: 'sliders-horizontal',
+                          semanticLabel: t(
+                            'common.filters',
+                            defaultValue: 'Filters',
+                          ),
+                          color: c.textPrimary,
+                          onPressed: ctl.toggle,
+                        ),
+                        content: (context, ctl) => const SingleChildScrollView(
+                          padding: EdgeInsets.all(Space.card),
+                          child: DashScopeControls(vertical: true),
+                        ),
+                      ),
+              ),
+              const ThemeMenu(),
+              const LanguageToggle(),
+              const DashUserMenu(),
+            ],
           ),
         ),
       ),
@@ -247,6 +240,14 @@ class PaletteButton extends ConsumerWidget {
 /// The key the branch select uses for "all branches".
 const String _allBranches = '__all__';
 
+/// Which of the top bar's pickers the page on screen uses (its
+/// `DashPageScope`); a hidden one keeps its value.
+final pageScopeClaimsProvider = Provider<DashPageScopeClaims>((ref) {
+  final claims = DashPageScopeClaims();
+  ref.onDispose(claims.dispose);
+  return claims;
+});
+
 /// The scope bar's controls, in a row (the header) or a column (the phone's
 /// filters sheet).
 class DashScopeControls extends ConsumerWidget {
@@ -256,11 +257,18 @@ class DashScopeControls extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final children = <Widget>[
-      const DashOrgPicker(),
-      const DashBranchPicker(),
-      const DashPeriodPicker(),
-    ];
+    final claims = ref.watch(pageScopeClaimsProvider);
+    return ListenableBuilder(
+      listenable: claims,
+      builder: (context, _) => _controls([
+        const DashOrgPicker(),
+        if (claims.branch) const DashBranchPicker(),
+        if (claims.dates) const DashPeriodPicker(),
+      ]),
+    );
+  }
+
+  Widget _controls(List<Widget> children) {
     return vertical
         ? Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -338,6 +346,8 @@ class DashOrgPicker extends ConsumerWidget {
       // Nothing picked is why the page is empty: say so.
       active: selected == null,
       onChanged: (id) async {
+        final guards = ref.read(dashLeaveGuardsProvider);
+        if (!await guards.change(DashLeaving.branch)) return;
         final org = orgs.where((o) => o.id == id).firstOrNull;
         await ref
             .read(selectedOrgProvider.notifier)
@@ -422,9 +432,7 @@ class DashBranchPicker extends ConsumerWidget {
       expand: vertical,
       minWidth: DashMetrics.menu / 2 + Space.xxl,
       semanticLabel: label,
-      onChanged: (v) => ref
-          .read(scopeProvider.notifier)
-          .setBranch(v == _allBranches ? null : v),
+      onChanged: (v) => ref.pickBranch(v == _allBranches ? null : v),
     );
   }
 }
@@ -438,6 +446,13 @@ class DashPeriodPicker extends ConsumerWidget {
     final t = ref.watch(tProvider);
     final scope = ref.watch(currentScopeProvider);
     final now = ref.watch(clockProvider)();
+    final payPeriods = ref.watch(payPeriodsProvider);
+    // A range picked as a pay period reads as one.
+    final payPeriod = scope.preset == ScopePreset.custom
+        ? payPeriods
+              .where((p) => p.rangeIn(scope.timezone) == scope.range)
+              .firstOrNull
+        : null;
     DateTime day(DateTime instant) {
       final z = inZone(instant, scope.timezone);
       return DateTime(z.year, z.month, z.day);
@@ -445,18 +460,27 @@ class DashPeriodPicker extends ConsumerWidget {
 
     return DashDateRangePicker(
       expand: _VerticalScope.of(context),
-      preset: scope.preset.wire,
+      preset: payPeriod?.value ?? scope.preset.wire,
       presets: [
         for (final p in scopePresets)
           DashPeriodPreset(
             value: p.wire,
             label: t(p.labelKey, defaultValue: p.fallback),
           ),
+        for (final p in payPeriods)
+          DashPeriodPreset(value: p.value, label: t(p.labelKey)),
       ],
       from: day(scope.range.fromInstant),
       to: day(scope.range.toInstant),
       today: day(now),
       onSelectPreset: (wire) {
+        final period = payPeriods.where((p) => p.value == wire).firstOrNull;
+        if (period != null) {
+          ref
+              .read(scopeProvider.notifier)
+              .setCustomDays(period.first, period.last);
+          return;
+        }
         final p = ScopePreset.fromWire(wire);
         if (p != null) ref.read(scopeProvider.notifier).setPreset(p);
       },
@@ -470,7 +494,7 @@ class DashPeriodPicker extends ConsumerWidget {
 class ThemeMenu extends ConsumerWidget {
   const ThemeMenu({this.color, super.key});
 
-  /// The glyph's colour (the chrome's muted ink by default).
+  /// The glyph's colour (the paper's ink by default).
   final Color? color;
 
   @override
@@ -500,7 +524,7 @@ class ThemeMenu extends ConsumerWidget {
       builder: (context, ctl) => DashIconButton(
         icon: icon,
         semanticLabel: t('theme.toggle', defaultValue: 'Toggle theme'),
-        color: color ?? c.onChromeMuted,
+        color: color ?? c.textPrimary,
         onPressed: ctl.toggle,
       ),
     );
@@ -512,7 +536,7 @@ class ThemeMenu extends ConsumerWidget {
 class LanguageToggle extends ConsumerWidget {
   const LanguageToggle({this.color, super.key});
 
-  /// The mark's colour (the chrome's muted ink by default).
+  /// The mark's colour (the paper's ink by default).
   final Color? color;
 
   /// The other language's own mark, as the web draws it.
@@ -539,7 +563,7 @@ class LanguageToggle extends ConsumerWidget {
         ),
         child: Text(
           markFor(next),
-          style: DashType.smallStrong.copyWith(color: color ?? c.onChromeMuted),
+          style: DashType.smallStrong.copyWith(color: color ?? c.textPrimary),
         ),
       ),
     );
@@ -705,16 +729,11 @@ class _UserMenuBody extends ConsumerWidget {
 /// The updates section (version, Check for updates, the beta switch) in a
 /// dialog: the dashboard keeps its preferences in this menu.
 Future<void> _showUpdates(BuildContext context, UpdateController updates) =>
-    showDialog<void>(
-      context: context,
-      builder: (context) => Dialog(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 480),
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(Space.lg),
-            child: UpdateSettingsSection(controller: updates),
-          ),
-        ),
+    DashDialog.show<void>(
+      context,
+      builder: (_) => DashDialog(
+        title: updates.t('update.title'),
+        children: [UpdateSettingsSection(controller: updates, titled: false)],
       ),
     );
 

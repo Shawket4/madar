@@ -63,7 +63,7 @@ void main() {
       expect(chart.labels.last, '8 Oct');
       final total = chart.series.single.values.fold<double>(0, (s, v) => s + v);
       expect(total, SalesTotals(orders(h, _sabah)).revenue);
-      expect(chart.series.single.label, 'Revenue');
+      expect(chart.series.single.label, 'Sales');
       expect(chart.height, HomeMetrics.chart);
       expect(chart.formatY(123456), 'EGP 1.2K');
       expect(chart.formatValue!(123456), 'EGP 1,234.56');
@@ -96,12 +96,12 @@ void main() {
       final s = homeServer();
       s.server.fail('GET', _series, boom());
       final h = await pumpHome(tester, server: s.server, db: s.db);
-      expect(homeText("Couldn't load the revenue trend"), findsOneWidget);
+      expect(homeText("Couldn't load sales over time"), findsOneWidget);
       final before = h.server.callsTo(_series).length;
       await h.tap(
         find.descendant(
           of: find.ancestor(
-            of: homeText("Couldn't load the revenue trend"),
+            of: homeText("Couldn't load sales over time"),
             matching: find.byType(DashErrorState),
           ),
           matching: homeText('Retry'),
@@ -243,6 +243,45 @@ void main() {
       expect(homeText('instapay'), findsOneWidget);
     });
 
+    testWidgets("a method of the shop's own: its own word, a colour no other "
+        'slice has', (tester) async {
+      final s = homeServer();
+      s.server.on(
+        'GET',
+        '/payment-methods',
+        (req) => MockResponse.ok([
+          {
+            'id': '00000000-0000-4000-8000-0000000000aa',
+            'org_id': SeedIds.sabahOrg,
+            'name': 'instapay',
+            'label_translations': {'en': 'InstaPay', 'ar': 'إنستاباي'},
+            'color': '#7C3AED',
+            'icon': 'wallet',
+            'is_cash': false,
+            'is_active': true,
+            'visible_in_integrations': true,
+            'created_at': '2026-01-01T00:00:00Z',
+            'updated_at': '2026-01-01T00:00:00Z',
+          },
+        ]),
+      );
+      final o = s.db['orders'].rows.lastWhere(
+        (o) => o['status'] == 'completed',
+      );
+      o['payment_legs'] = [
+        {'method': 'instapay', 'amount': o['total_amount'], 'is_cash': false},
+      ];
+      await pumpHome(tester, server: s.server, db: s.db);
+      expect(homeText('InstaPay'), findsOneWidget);
+      expect(homeText('instapay'), findsNothing);
+      final colors = tester
+          .widget<DashDonutChart>(find.byType(DashDonutChart))
+          .slices
+          .map((s) => s.color)
+          .toList();
+      expect(colors.toSet(), hasLength(colors.length));
+    });
+
     testWidgets('OVW-HOME-070 method colours come from the theme', (
       tester,
     ) async {
@@ -276,7 +315,7 @@ void main() {
           findsOneWidget,
         );
         expect(
-          find.bySemanticsLabel('Revenue share for ${r.row.branchName}'),
+          find.bySemanticsLabel('Share of sales for ${r.row.branchName}'),
           findsOneWidget,
         );
       }
@@ -286,13 +325,13 @@ void main() {
       expect(bars.first.value, 100);
     });
 
-    testWidgets('OVW-HOME-073 a branch picked still ranks every branch', (
+    testWidgets('OVW-HOME-073 a branch picked: no branches side by side', (
       tester,
     ) async {
       await pumpHome(tester, path: '/?branchId=${SeedIds.maadi}');
       expect(
-        find.bySemanticsLabel(RegExp('^Revenue share for ')),
-        findsNWidgets(4),
+        find.bySemanticsLabel(RegExp('^Share of sales for ')),
+        findsNothing,
       );
     });
 
@@ -315,12 +354,12 @@ void main() {
       );
       expect(h.server.callsTo(_cmp).length, before + 1);
       expect(
-        find.bySemanticsLabel(RegExp('^Revenue share for ')),
+        find.bySemanticsLabel(RegExp('^Share of sales for ')),
         findsNWidgets(4),
       );
     });
 
-    testWidgets('OVW-HOME-076 no branches: the sentence', (tester) async {
+    testWidgets('OVW-HOME-076 no branches: no card of them', (tester) async {
       final s = homeServer();
       s.server.on(
         'GET',
@@ -331,7 +370,7 @@ void main() {
       await pumpHome(tester, server: s.server, db: s.db);
       expect(
         homeText('Sales for this period will appear here.'),
-        findsNWidgets(2),
+        findsOneWidget,
       );
     });
 
@@ -343,7 +382,7 @@ void main() {
       await pumpHome(tester, server: s.server, db: s.db);
       final bars = tester
           .widgetList<DashProgressBar>(find.byType(DashProgressBar))
-          .where((b) => b.semanticLabel == 'Revenue share for Zamalek');
+          .where((b) => b.semanticLabel == 'Share of sales for Zamalek');
       expect(bars.single.value, 2);
     });
 
@@ -523,7 +562,7 @@ void main() {
       final h = await pumpHome(tester);
       h.allowUnmatched = true;
       await h.tapText('Menu profitability');
-      expect(h.location.path, '/reports/financial');
+      expect(h.location.path, '/reports/profit');
       expect(h.location.queryParameters['tab'], 'profitability');
     });
 
@@ -614,7 +653,7 @@ void main() {
         tester
             .widgetList<DashStatCard>(
               find.byWidgetPredicate(
-                (w) => w is DashStatCard && w.label == 'Avg ticket',
+                (w) => w is DashStatCard && w.label == 'Average bill',
               ),
             )
             .last
@@ -624,9 +663,9 @@ void main() {
       expect(kpi(tester, 'Delivery fees').value, 0);
       expect(homeText('In-mall delivery'), findsOneWidget);
       expect(homeText('Outside delivery'), findsOneWidget);
-      // The other channels show their raw codes (the web's quirk).
-      expect(homeText('umbrella'), findsOneWidget);
-      expect(homeText('pickup'), findsOneWidget);
+      // Every channel by its name, as the web.
+      expect(homeText('Umbrella delivery'), findsOneWidget);
+      expect(homeText('Pickup'), findsOneWidget);
       expect(homeText('100%'), findsOneWidget);
       expect(homeText('0%'), findsNWidgets(3));
       expect(find.bySemanticsLabel('Revenue share'), findsNWidgets(4));
@@ -724,30 +763,31 @@ void main() {
       expect(h.realtime.connections, isEmpty);
     });
 
-    testWidgets('OVW-HOME-107 refused everywhere: zeros and error words', (
-      tester,
-    ) async {
-      final s = homeServer();
-      for (final t in [_sales, _series, _cmp, _delivery, _watch]) {
-        s.server.fail(
-          'GET',
-          t,
-          MockResponse.denied('orders.read'),
-          times: null,
-        );
-      }
-      await pumpHome(tester, server: s.server, db: s.db);
-      expect(kpi(tester, 'Revenue').value, 0);
-      for (final words in [
-        "Couldn't load the revenue trend",
-        "Couldn't load the payment mix",
-        "Couldn't load branch performance",
-        "Couldn't load margin watch",
-        "Couldn't load delivery sales",
-      ]) {
-        expect(homeText(words), findsOneWidget, reason: words);
-      }
-    });
+    testWidgets(
+      'OVW-HOME-107 refused everywhere: every part says so, no zeros',
+      (tester) async {
+        final s = homeServer();
+        for (final t in [_sales, _series, _cmp, _delivery, _watch]) {
+          s.server.fail(
+            'GET',
+            t,
+            MockResponse.denied('orders.read'),
+            times: null,
+          );
+        }
+        await pumpHome(tester, server: s.server, db: s.db);
+        for (final words in [
+          "Couldn't load the figures",
+          "Couldn't load sales over time",
+          "Couldn't load the payment mix",
+          "Couldn't load branch performance",
+          "Couldn't load margin watch",
+          "Couldn't load delivery sales",
+        ]) {
+          expect(homeText(words), findsOneWidget, reason: words);
+        }
+      },
+    );
 
     testWidgets('OVW-HOME-109 sections fade in, then settle', (tester) async {
       final h = await pumpHome(tester, reducedMotion: false);
@@ -782,7 +822,7 @@ void main() {
         final t = SalesTotals(orders(h, _sabah));
         // The figure on screen: Western digits, the currency after it in
         // Arabic, the number isolated left to right.
-        final label = rtl ? 'الإيرادات' : 'Revenue';
+        final label = rtl ? 'المبيعات' : 'Sales';
         final shown = tester
             .widget<Text>(
               find.descendant(
@@ -802,7 +842,7 @@ void main() {
         if (rtl) {
           expect(shown, startsWith('\u2066'));
           expect(shown, endsWith('ج.م'));
-          expect(homeText('اتجاه الإيرادات'), findsOneWidget);
+          expect(homeText('المبيعات عبر الوقت'), findsOneWidget);
         }
         // Arrows point toward the end of the line.
         final cta = tester.widget<DashButton>(
@@ -834,8 +874,8 @@ void main() {
       final before = h.server.calls.where((c) => !c.stream).length;
       await h.container.read(localeProvider.notifier).set('ar');
       await h.settle();
-      expect(homeText('اتجاه الإيرادات'), findsOneWidget);
-      expect(homeText('Revenue trend'), findsNothing);
+      expect(homeText('المبيعات عبر الوقت'), findsOneWidget);
+      expect(homeText('Sales over time'), findsNothing);
       final reports = h.server.calls
           .skip(before)
           .where(

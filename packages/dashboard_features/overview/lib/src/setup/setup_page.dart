@@ -59,14 +59,15 @@ class SetupPage extends ConsumerWidget {
     } else {
       body = _SetupBody(r: r, stage: stage!);
     }
-    return DashPageScaffold(
-      title: live ? t('setup.healthTitle') : t('setup.title'),
-      subtitle: live ? t('setup.healthSubtitle') : t('setup.subtitle'),
-      width: DashPageWidth.reading,
-      onRefresh: orgId == null
-          ? null
-          : () => ref.refresh(readinessProvider(orgId).future),
-      body: body,
+    return DashPageScope(
+      branch: false,
+      dates: false,
+      child: DashListPage(
+        title: live ? t('setup.healthTitle') : t('setup.title'),
+        description: live ? t('setup.healthSubtitle') : t('setup.subtitle'),
+        width: DashPageWidth.reading,
+        child: body,
+      ),
     );
   }
 }
@@ -81,10 +82,10 @@ class _SetupBody extends ConsumerWidget {
     final t = ref.watch(tProvider);
     final shop = ref.watch(currentOrgProvider).value?.name ?? '';
     final must = blockingChecks(r);
-    // Open advice first; what is already fine sits quietly underneath.
-    final worth = [
-      ...adviceChecks(r).where((c) => !c.ok),
-      ...adviceChecks(r).where((c) => c.ok),
+    final worth = adviceChecks(r);
+    final fine = [
+      for (final c in worth)
+        if (c.ok) c,
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -101,7 +102,11 @@ class _SetupBody extends ConsumerWidget {
         if (worth.isNotEmpty)
           _Section(
             title: t('setup.worthHeading'),
-            children: [for (final c in worth) CheckRow(check: c)],
+            children: [
+              for (final c in worth)
+                if (!c.ok) CheckRow(check: c),
+              if (fine.isNotEmpty) _AlreadyFine(checks: fine),
+            ],
           ),
       ],
     );
@@ -152,6 +157,48 @@ class _SetupBody extends ConsumerWidget {
   }
 }
 
+/// Advice that is already fine, as one quiet line: worth knowing, not worth a
+/// row each.
+class _AlreadyFine extends ConsumerWidget {
+  const _AlreadyFine({required this.checks});
+  final List<ReadinessCheck> checks;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = ref.watch(tProvider);
+    final c = context.madarColors;
+    final names = joinNames(
+      t,
+      [for (final c in checks) t.checkTitle(c.key)],
+      0,
+      limit: checks.length,
+    );
+    return Padding(
+      padding: const EdgeInsetsDirectional.symmetric(horizontal: Space.xs),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: Space.sm,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: DashMetrics.hair),
+            child: DashIcon(
+              'check',
+              size: IconSize.sm,
+              color: DashTone.success.foreground(c),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              t('setup.alreadyFine', args: {'names': names}),
+              style: DashType.body.copyWith(color: c.textSecondary),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _Section extends StatelessWidget {
   const _Section({required this.title, required this.children});
   final String title;
@@ -162,18 +209,7 @@ class _Section extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     spacing: Space.sm,
     children: [
-      Semantics(
-        header: true,
-        child: Text(
-          Directionality.of(context) == TextDirection.rtl
-              ? title
-              : title.toUpperCase(),
-          style: DashType.tableHeader.copyWith(
-            color: context.madarColors.textMuted,
-          ),
-        ),
-      ),
-      const SizedBox(height: Space.xs),
+      DashSectionHeader(title: title),
       for (final (i, row) in children.indexed)
         DashEntrance(
           delay: Duration(milliseconds: 40 * i),

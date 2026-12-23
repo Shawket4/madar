@@ -7,7 +7,7 @@ import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_team/src/area_seed.dart';
 import 'package:dashboard_team/src/payroll/payroll_data.dart';
 import 'package:dashboard_team/src/payroll/payroll_logic.dart';
-import 'package:dashboard_team/src/payroll/payslip_sheet.dart';
+import 'package:dashboard_team/src/payroll/payslip_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -19,7 +19,7 @@ const String overrideT = '/staff/payroll/deductions/{id}/override';
 const String deleteDeductionT = '/staff/payroll/deductions/{id}';
 
 Finder inSheet(Finder f) =>
-    find.descendant(of: find.byType(PayslipSheet), matching: f);
+    find.descendant(of: find.byType(PayslipDialog), matching: f);
 
 Finder sheetButton(String label) => inSheet(find.bySemanticsLabel(label));
 
@@ -287,7 +287,7 @@ void main() {
     final h = await pumpPayroll(tester, locale: 'ar');
     await openSlip(h, 'Ali Hassan');
     final row = h.container
-        .read(payrollShownProvider)
+        .read(payrollShownProvider(null))
         .rows
         .firstWhere((r) => r.name == 'Ali Hassan');
     final l = payslipLines(

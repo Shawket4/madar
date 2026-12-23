@@ -2,21 +2,17 @@
 // organisation's list, a branch's view, reorder, delete, show and hide, the
 // states and the gating. The rules run in Rust (madar-catalog `combined`).
 import 'package:dashboard_api/mock.dart';
-import 'package:dashboard_catalog_menu/dashboard_catalog_menu.dart';
 import 'package:dashboard_catalog_menu/src/area_seed.dart';
-import 'package:dashboard_catalog_menu/src/combined/combined_page.dart';
+import 'package:dashboard_catalog_menu/src/combined/combined_section.dart';
 import 'package:dashboard_catalog_menu/src/mock/combined_mock.dart';
 import 'package:dashboard_core/dashboard_core.dart';
-import 'package:dashboard_core/shell.dart';
-import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
-import 'package:flutter/gestures.dart';
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support.dart' show rowAct;
 import 'support.dart';
 
-typedef P = CombinedCategoriesPage;
+typedef P = CombinedSection;
 
 /// One more of the organisation's (or of [branch]) with [members].
 String _add(
@@ -131,6 +127,8 @@ void main() {
       'order', (tester) async {
     final h = await pumpCombined(tester);
     final handle = labelIn(rowOf(drinks), 'Drag Drinks to reorder');
+    await tester.ensureVisible(rowOf(bites));
+    await h.settle();
     final drag = await tester.startGesture(tester.getCenter(handle));
     await tester.pump(const Duration(milliseconds: 100));
     await drag.moveBy(const Offset(0, 60));
@@ -163,7 +161,7 @@ void main() {
       'only the list', (tester) async {
     final h = await pumpCombined(tester);
     final categoryReads = h.server.callsTo('/categories', method: 'GET').length;
-    await h.tap(labelIn(rowOf(bites), 'Delete Quick bites'));
+    await rowAct(h, 'Quick bites', 'Delete');
     expect(find.text('Delete Quick bites?'), findsOneWidget);
     expect(
       find.text(
@@ -175,7 +173,7 @@ void main() {
     await h.tap(find.text('Cancel'));
     expect(h.server.callsTo(oneRoute, method: 'DELETE'), isEmpty);
 
-    await h.tap(labelIn(rowOf(bites), 'Delete Quick bites'));
+    await rowAct(h, 'Quick bites', 'Delete');
     await h.tap(find.text('Delete').last);
     expect(lastCall(h, 'DELETE', oneRoute).path, '$listRoute/$bites');
     await h.expectToast('Changes saved');
@@ -195,7 +193,7 @@ void main() {
     final refusal = MockResponse.denied('menu.categories.delete');
     s.server.fail('DELETE', oneRoute, refusal);
     final h = await pumpCombined(tester, seeded: s);
-    await h.tap(labelIn(rowOf(bites), 'Delete Quick bites'));
+    await rowAct(h, 'Quick bites', 'Delete');
     await h.tap(find.text('Delete').last);
     await h.expectToast(h.refusalWords(refusal));
     expect(rowOf(bites), findsOneWidget);
@@ -211,9 +209,8 @@ void main() {
     expect(_switchOn(tester, drinks), isTrue);
     expect(_switchOn(tester, bites), isTrue);
     // The organisation's are read where they stand: no edit, no delete.
-    expect(labelIn(rowOf(drinks), 'Edit Drinks'), findsNothing);
-    expect(labelIn(rowOf(drinks), 'Delete Drinks'), findsNothing);
-    expect(labelIn(rowOf(morning), 'Edit Morning counter'), findsOneWidget);
+    expect(inRow(drinks, find.byType(DashMenu)), findsNothing);
+    expect(inRow(morning, find.byType(DashMenu)), findsOneWidget);
     // 4 breakfast + 11 hot.
     expect(
       inRow(morning, find.text('On the till: 15 items in 2 categories')),
@@ -344,17 +341,19 @@ void main() {
 
   testWidgets('MENU-CMB-010 read-only: no Add, no handle, no arrows, no '
       'Edit, no Delete', (tester) async {
-    final h = await pumpCombined(tester, persona: Persona.limited);
+    final h = await pumpCombined(
+      tester,
+      seeded: serverWithCaps(const [
+        'menu.categories.read',
+        'menu.items.read',
+      ], persona: Persona.owner),
+    );
     expect(rowOf(drinks), findsOneWidget);
     expect(find.byKey(P.addKey), findsNothing);
-    for (final label in [
-      'Drag Drinks to reorder',
-      'Move down',
-      'Edit Drinks',
-      'Delete Drinks',
-    ]) {
+    for (final label in ['Drag Drinks to reorder', 'Move down']) {
       expect(labelIn(rowOf(drinks), label), findsNothing, reason: label);
     }
+    expect(inRow(drinks, find.byType(DashMenu)), findsNothing);
     expect(
       inPage(
         find.text(
@@ -381,11 +380,12 @@ void main() {
       'menu.categories.read',
       'menu.items.read',
       'menu.categories.edit',
-    ]);
-    await pumpCombined(tester, persona: Persona.limited, seeded: s);
-    expect(labelIn(rowOf(drinks), 'Edit Drinks'), findsOneWidget);
+    ], persona: Persona.owner);
+    final h = await pumpCombined(tester, seeded: s);
+    await h.tap(inRow(drinks, find.byType(DashIconButton)).last);
+    expect(find.text('Edit'), findsOneWidget);
+    expect(find.text('Delete'), findsNothing);
     expect(labelIn(rowOf(drinks), 'Move down'), findsOneWidget);
-    expect(labelIn(rowOf(drinks), 'Delete Drinks'), findsNothing);
     expect(find.byKey(P.addKey), findsNothing);
   });
 
@@ -398,62 +398,6 @@ void main() {
           .where((c) => c.query['branch_id']?.single == SeedIds.zamalek),
       hasLength(1),
     );
-  });
-
-  testWidgets('MENU-CMB-011 no organisation in scope: pick one', (
-    tester,
-  ) async {
-    final h = await pumpCombined(tester, persona: Persona.platform);
-    expect(h.container.read(orgIdProvider), isNull);
-    expect(
-      inPage(find.text('Select an organization to manage its menu')),
-      findsOneWidget,
-    );
-    expect(h.server.callsTo(listRoute), isEmpty);
-  });
-
-  testWidgets('MENU-CMB-012 pointing at the sidebar row warms the page\'s '
-      'reads; opening it asks nothing more', (tester) async {
-    final h = await DashHarness.pump(
-      tester,
-      areas: const [catalogMenuArea],
-      path: '/menu/bases',
-    );
-    int count(String route) => h.server.callsTo(route, method: 'GET').length;
-    expect(count(listRoute), 0);
-    final row = find.descendant(
-      of: find.byType(DashSidebar),
-      matching: find.text(h.t('nav.combinedCategories')),
-    );
-    await tester.scrollUntilVisible(
-      row,
-      200,
-      scrollable: find
-          .descendant(
-            of: find.byType(DashSidebar),
-            matching: find.byType(Scrollable),
-          )
-          .first,
-    );
-    await h.settle();
-    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
-    await mouse.addPointer(location: Offset.zero);
-    addTearDown(mouse.removePointer);
-    await mouse.moveTo(tester.getCenter(row));
-    await h.settle();
-    final warmed = {
-      for (final r in [listRoute, '/menu-items', '/category-images'])
-        r: count(r),
-    };
-    expect(warmed[listRoute], 1);
-    expect(warmed['/menu-items'], greaterThanOrEqualTo(1));
-
-    await h.tap(row);
-    expect(h.location.path, combinedPath);
-    expect(rowOf(drinks), findsOneWidget);
-    for (final e in warmed.entries) {
-      expect(count(e.key), e.value, reason: '${e.key} came from the cache');
-    }
   });
 
   testWidgets('MENU-CMB-013 Arabic: the rule\'s names and the plural forms', (

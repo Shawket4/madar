@@ -9,7 +9,6 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'requests_support.dart';
 
-const String _salma = "My sister's wedding";
 const String _youssef = 'Renewing my national ID';
 
 void main() {
@@ -23,8 +22,6 @@ void main() {
           dark: dark,
         );
         await shootPage(h, 'default');
-        await h.tap(pageText(h.t('dawam.all')));
-        await shootPage(h, 'all');
       });
     }
   }
@@ -62,7 +59,7 @@ void main() {
         ),
       );
       await h.shot('requests/empty-pending');
-      await h.tap(pageText(h.t('staff.req_rejected')));
+      await pickStatus(h, h.t('staff.req_rejected'));
       await h.tap(pageText(h.t('staff.allKinds')));
       await h.tap(find.text(h.t('dawam.kindCorrection')).last);
       await h.shot('requests/empty-filtered');
@@ -82,13 +79,12 @@ void main() {
           ),
         ),
       );
+      await h.go(waitingPath);
       await h.tap(approveIn('Was sick'));
       await h.shot('requests/approve-pay');
       await h.tap(inSurface(find.text(h.t('common.cancel'))));
-      await h.tap(rejectIn(_salma));
-      await h.shot('requests/reject');
-      await h.tap(inSurface(find.text(h.t('common.cancel'))));
-      await h.tap(cancelIn(_youssef));
+      await h.go('/staff/requests?tab=history');
+      await cancelIn(h, _youssef);
       await h.tap(inSurface(find.text(h.t('staff.cancelRequest'))).last);
       await h.shot('requests/cancel-required');
       await h.tap(inSurface(find.text(h.t('common.back'))));

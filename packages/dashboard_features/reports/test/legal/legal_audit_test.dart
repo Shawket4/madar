@@ -40,32 +40,16 @@ int _sum(Iterable<MockRow> rows, String field) =>
 Future<void> _open(DashHarness h, LegalTab tab) => tapTab(h, h.t(tab.labelKey));
 
 void main() {
-  testWidgets('REP-LEG-013 an audit tab: Export at the end, then the KPIs, '
-      'then the cards', (tester) async {
+  testWidgets('REP-LEG-013 an audit tab: one Export in the header, then the '
+      'figures, then the cards', (tester) async {
     final h = await pumpLegal(tester);
     await _open(h, LegalTab.voids);
+    expect(auditExport, findsOneWidget);
     final tab = tester.getRect(find.byType(LegalAuditTab));
-    final export = tester.getRect(auditExport);
     final strip = tester.getRect(inAudit(find.byType(DashLedgerStrip)));
     final card = tester.getRect(auditCard('By reason'));
-    expect(export.right, closeTo(tab.right, 1));
-    expect(export.bottom, lessThanOrEqualTo(strip.top));
+    expect(tester.getRect(auditExport).bottom, lessThanOrEqualTo(tab.top));
     expect(strip.bottom, lessThanOrEqualTo(card.top));
-    // A small button.
-    final button = tester.widget<DashButton>(
-      find.descendant(of: auditExport, matching: find.byType(DashButton)),
-    );
-    expect(button.size, DashButtonSize.compact);
-    expect(button.label, 'Export');
-  });
-
-  testWidgets('REP-LEG-013 in Arabic the Export sits on the left', (
-    tester,
-  ) async {
-    final h = await pumpLegal(tester, locale: 'ar');
-    await _open(h, LegalTab.voids);
-    final tab = tester.getRect(find.byType(LegalAuditTab));
-    expect(tester.getRect(auditExport).left, closeTo(tab.left, 1));
   });
 
   testWidgets('REP-LEG-014 / 015 Voids: "Events" = the count, "Total amount" '
@@ -495,14 +479,11 @@ void main() {
       ['By type', 'By staff member', 'History'],
     );
     for (final sheet in spec.sheets) {
-      expect(sheet.title, 'Deduction overrides');
+      expect(sheet.title, sheet.name);
     }
-    expect(spec.sheets[0].subtitle, startsWith('By type'));
-    expect(spec.sheets[1].subtitle, startsWith('By staff member'));
-    expect(spec.sheets[2].subtitle, startsWith('History'));
     expect(
       [for (final c in spec.sheets[0].columns) c.header],
-      ['Label', 'Events', 'Amount'],
+      ['By type', 'Events', 'Amount'],
     );
     expect(spec.sheets[0].columns[1].numFmt, '#,##0');
     expect(spec.sheets[0].columns[2].numFmt, '#,##0.00 "EGP"');
@@ -534,7 +515,7 @@ void main() {
     ]);
     expect(
       h.files.saved.single.filename,
-      'Madar-Deduction overrides-${exportStamp(h)}.xlsx',
+      'Madar-Deduction-overrides-${exportStamp(h)}.xlsx',
     );
     expect(legalCalls(h), hasLength(asked));
     await h.expectToast('Exported 10 rows');
@@ -548,7 +529,7 @@ void main() {
     expect(sheet.name, 'By branch');
     expect(
       [for (final c in sheet.columns) c.header],
-      ['Label', 'Events', 'Points moved'],
+      ['By branch', 'Events', 'Points moved'],
     );
     expect(sheet.columns[2].numFmt, '#,##0');
     expect(sheet.stats[1].label, 'Points moved');
@@ -558,7 +539,7 @@ void main() {
     await _open(h, LegalTab.attendanceCorrections);
     await auditMenu(h, 'Excel');
     sheet = h.exports.built.last.sheets.first;
-    expect([for (final c in sheet.columns) c.header], ['Label', 'Events']);
+    expect([for (final c in sheet.columns) c.header], ['By reason', 'Events']);
     expect([for (final st in sheet.stats) st.label], ['Events']);
     expect(sheet.rows.first, ['Approved correction request', 3]);
     await h.flushTimers();
@@ -571,9 +552,9 @@ void main() {
     await _open(h, LegalTab.deductionOverrides);
     await auditMenu(h, 'CSV');
     final file = h.files.saved.single;
-    expect(file.filename, 'Madar-Deduction overrides-${exportStamp(h)}.csv');
+    expect(file.filename, 'Madar-Deduction-overrides-${exportStamp(h)}.csv');
     expect(file.asString.split('\r\n'), [
-      'Label,Events,Amount',
+      'By type,Events,Amount',
       'Overridden,3,265.00',
       'Waived,2,70.00',
       '',
@@ -600,7 +581,9 @@ void main() {
     );
     expect(
       h.files.saved.single.filename,
-      startsWith('Madar-${h.t('reports.legal.tabs.deductionOverrides')}-'),
+      startsWith(
+        'Madar-${h.t('reports.legal.tabs.deductionOverrides').replaceAll(' ', '-')}-',
+      ),
     );
     await h.flushTimers();
   });

@@ -1,0 +1,8 @@
+{
+  "notes": {
+    "en": "A new look, the same as the web dashboard. Every page is rebuilt on one set of parts, so lists, forms and exports work the same way everywhere. The side menu shows the pages you use every day, and the rest open under \"more\". Items are a grid of pictures with Choices & add-ons right beside them. Everything about a branch is on one page: details, devices, kitchen and delivery. People is one list with what each person can sign in to. Six reports replace the old ones, each with its own export. Settings are grouped by what they are for. Search finds any page by its name, old names too, and old links open the new pages. Windows close with a short slide.",
+    "ar": "شكل جديد زي داشبورد الويب بالظبط. كل صفحة اتعملت من جديد بنفس الأجزاء، فالقوائم والنماذج والتصدير شغالين بنفس الطريقة في كل مكان. القائمة الجانبية فيها الصفحات اللي بتستخدمها كل يوم، والباقي تحت «المزيد». الأصناف بقت شبكة صور، والاختيارات والإضافات جنبها على طول. كل حاجة تخص الفرع في صفحة واحدة: البيانات والأجهزة والمطبخ والتوصيل. والأشخاص قائمة واحدة فيها كل واحد بيقدر يدخل على إيه. ست تقارير بدل القديمة، وكل تقرير بتصديره. والإعدادات متجمعة حسب استخدامها. والبحث بيلاقي أي صفحة باسمها، حتى الأسماء القديمة، والروابط القديمة بتفتح الصفحات الجديدة. والشبابيك بتقفل بحركة خفيفة."
+  },
+  "min_supported_version": null,
+  "mandatory": false
+}

@@ -1,6 +1,6 @@
 /// The app frame (`routes/_app/route.tsx`): on a window at least 760 wide
-/// the web's layout — the ink sidebar, the ink header, the page, the foot —
-/// and below that the phone's: an ink app bar, the page, and a bottom bar of
+/// the web's layout — the ink sidebar, the top bar, the page, the foot —
+/// and below that the phone's: an app bar, the page, and a bottom bar of
 /// Home, Orders, Reports and More (the full sidebar as a drawer).
 ///
 /// The frame also holds what the web's layout holds once for every page: the
@@ -28,6 +28,7 @@ import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -53,6 +54,8 @@ bool isSidebarShortcut(KeyEvent event) {
   final k = HardwareKeyboard.instance;
   return k.isMetaPressed || k.isControlPressed;
 }
+
+final _day = RegExp(r'^\d{4}-\d{2}-\d{2}$');
 
 /// The frame around every signed-in page.
 class DashShell extends ConsumerStatefulWidget {
@@ -130,10 +133,12 @@ class _DashShellState extends ConsumerState<DashShell> {
       if (b != scope.branchId) notifier.setBranch(b);
     }
     final preset = ScopePreset.fromWire(q['preset']);
-    if (preset == ScopePreset.custom) {
-      final from = q['from'];
-      final to = q['to'];
-      if (from != null && to != null) notifier.setCustomRange(from, to);
+    final (from, to) = (q['from'] ?? '', q['to'] ?? '');
+    // An old report link's own dates: calendar days, not instants.
+    if (_day.hasMatch(from) && _day.hasMatch(to)) {
+      notifier.setCustomDays(DateTime.parse(from), DateTime.parse(to));
+    } else if (preset == ScopePreset.custom) {
+      if (from.isNotEmpty && to.isNotEmpty) notifier.setCustomRange(from, to);
     } else if (preset != null && preset != scope.preset) {
       notifier.setPreset(preset);
     }
@@ -148,7 +153,7 @@ class _DashShellState extends ConsumerState<DashShell> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) ref.read(shellPathProvider.notifier).show(uri.path);
       });
-      const keys = {'branchId', 'preset'};
+      const keys = {'branchId', 'preset', 'from'};
       if (uri.queryParameters.keys.any(keys.contains)) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) _applyScope(uri);
@@ -157,13 +162,16 @@ class _DashShellState extends ConsumerState<DashShell> {
     }
     final phone = DashBreakpoints.isPhone(context);
     final path = uri.path;
-    return Stack(
-      children: [
-        const _LiveUpdates(),
-        Positioned.fill(
-          child: phone ? _phone(context, path) : _wide(context, path),
-        ),
-      ],
+    return DashPageScopeHost(
+      claims: ref.watch(pageScopeClaimsProvider),
+      child: Stack(
+        children: [
+          const _LiveUpdates(),
+          Positioned.fill(
+            child: phone ? _phone(context, path) : _wide(context, path),
+          ),
+        ],
+      ),
     );
   }
 
@@ -186,7 +194,7 @@ class _DashShellState extends ConsumerState<DashShell> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        DashHeader(paperContext: context),
+                        const DashHeader(),
                         const DashOfflineBanner(),
                         Expanded(
                           child: _PageWithFoot(
@@ -218,33 +226,38 @@ class _DashShellState extends ConsumerState<DashShell> {
 
   Widget _phone(BuildContext context, String path) {
     final c = context.madarColors;
-    return Scaffold(
-      key: _scaffold,
-      backgroundColor: c.bg,
-      drawerScrimColor: c.scrim,
-      drawer: Drawer(
-        width: SidebarMetrics.drawerWidth,
-        backgroundColor: c.chrome,
-        shape: const RoundedRectangleBorder(),
-        child: DashSidebar(
-          path: path,
-          drawer: true,
-          onNavigate: () => _scaffold.currentState?.closeDrawer(),
-        ),
-      ),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          DashPhoneBar(paperContext: context),
-          const DashOfflineBanner(),
-          Expanded(
-            child: _PageSlot(refresh: _refresh, child: widget.child),
+    // The status bar sits on the paper app bar.
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
+      child: Scaffold(
+        key: _scaffold,
+        backgroundColor: c.bg,
+        drawerScrimColor: c.scrim,
+        drawer: Drawer(
+          width: SidebarMetrics.drawerWidth,
+          backgroundColor: c.chrome,
+          shape: const RoundedRectangleBorder(),
+          child: DashSidebar(
+            path: path,
+            drawer: true,
+            onNavigate: () => _scaffold.currentState?.closeDrawer(),
           ),
-        ],
-      ),
-      bottomNavigationBar: DashBottomBar(
-        path: path,
-        onMore: () => _scaffold.currentState?.openDrawer(),
+        ),
+        body: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const DashPhoneBar(),
+            const DashOfflineBanner(),
+            Expanded(
+              child: _PageSlot(refresh: _refresh, child: widget.child),
+            ),
+          ],
+        ),
+        bottomNavigationBar: DashBottomBar(
+          path: path,
+          onMore: () => _scaffold.currentState?.openDrawer(),
+        ),
       ),
     );
   }
@@ -283,6 +296,33 @@ class _PageWithFootState extends State<_PageWithFoot> {
   final _foot = GlobalKey();
   bool _shown = true;
 
+  /// The foot's height as last laid out, while it was shown.
+  double _footHeight = 0;
+
+  void _measure() =>
+      _footHeight = _foot.currentContext?.size?.height ?? _footHeight;
+
+  /// A scroll can speak in the middle of layout (its content got shorter
+  /// than where it stood): no size may be read then and nothing rebuilt.
+  bool get _layingOut =>
+      SchedulerBinding.instance.schedulerPhase ==
+      SchedulerPhase.persistentCallbacks;
+
+  void _show(bool shown) {
+    if (!_layingOut) return setState(() => _shown = shown);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && shown != _shown) setState(() => _shown = shown);
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _measure();
+    });
+  }
+
   @override
   void didUpdateWidget(_PageWithFoot old) {
     super.didUpdateWidget(old);
@@ -299,9 +339,9 @@ class _PageWithFootState extends State<_PageWithFoot> {
     if (m == null || m.axis != Axis.vertical) return false;
     // Showing the foot takes its height from the page, which then has that
     // much more to scroll: it hides only past that, or it would flicker.
-    final footHeight = _foot.currentContext?.size?.height ?? 0;
-    final shown = _shown ? m.extentAfter <= footHeight + 1 : m.extentAfter < 1;
-    if (shown != _shown) setState(() => _shown = shown);
+    if (!_layingOut) _measure();
+    final shown = _shown ? m.extentAfter <= _footHeight + 1 : m.extentAfter < 1;
+    if (shown != _shown) _show(shown);
     return false;
   }
 
@@ -482,7 +522,7 @@ class _BottomItem extends StatelessWidget {
             DashIcon(
               icon,
               size: IconSize.lg,
-              color: active ? c.brand : c.onChromeMuted,
+              color: active ? MadarColors.dark.brand : c.onChromeMuted,
             ),
             MadarClippedText(
               label,

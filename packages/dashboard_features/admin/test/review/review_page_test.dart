@@ -1,7 +1,7 @@
 // Driven tests for `/access/review` (ADM-REV-001..017), one or more per
 // inventory row, through the real shell on the mock server.
 import 'package:dashboard_admin/src/review/review_data.dart';
-import 'package:dashboard_admin/src/shared/access_tabs.dart';
+import 'package:dashboard_admin/src/review/review_page.dart';
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';
@@ -25,7 +25,7 @@ const _open = [
 const _reviewed = ['Farida Wael', 'Salma Nabil'];
 
 Finder _tab(String label) => find.descendant(
-  of: find.byType(AccessSectionTabs),
+  of: find.byWidgetPredicate((w) => w is DashTabRow || w is DashTabStrip),
   matching: find.text(label),
 );
 
@@ -38,19 +38,18 @@ void main() {
   ) async {
     await pumpReview(tester);
     expect(_tab('Review'), findsOneWidget);
-    expect(_tab('Users'), findsOneWidget);
-    expect(_tab('Roles & Permissions'), findsOneWidget);
+    expect(_tab('Everyone'), findsOneWidget);
+    expect(_tab('Roles'), findsOneWidget);
   });
 
-  testWidgets(
-    'ADM-REV-001 a manager (no approvals.review) sees no Review tab',
-    (tester) async {
-      final h = await pumpReview(tester, persona: Persona.manager);
-      expect(_tab('Users'), findsOneWidget);
-      expect(_tab('Review'), findsNothing);
-      expect(h.location.path, reviewPath);
-    },
-  );
+  testWidgets('ADM-REV-001 a manager (no approvals.review) sees no Review', (
+    tester,
+  ) async {
+    final h = await pumpReview(tester, persona: Persona.manager);
+    expect(find.text('Review'), findsNothing);
+    expect(find.byType(ReviewPage), findsNothing);
+    expect(flagReads(h), isEmpty);
+  });
 
   testWidgets('ADM-REV-002 header title and description', (tester) async {
     final h = await pumpReview(tester);
@@ -76,32 +75,30 @@ void main() {
   });
 
   group('ADM-REV-004 refusal', () {
-    testWidgets('without approvals.review the read is refused: error + Retry', (
-      tester,
-    ) async {
-      final h = await pumpReview(tester, persona: Persona.manager);
-      expect(
-        onPage(shown(h, MockResponse.denied('approvals.review'))),
-        findsOneWidget,
+    testWidgets('a refused read: its words and Retry', (tester) async {
+      final s = reviewServer();
+      s.server.fail(
+        'GET',
+        flagsRoute,
+        MockResponse.denied('approvals.review'),
+        times: null,
       );
+      final h = await pumpReview(tester, server: s.server, db: s.db);
       expect(onPage(h.t('errors.unauthorized')), findsOneWidget);
       expect(selectAll, findsNothing);
       expect(onPage('Mark reviewed'), findsNothing);
+      final asked = flagReads(h).length;
       await h.tap(onPage('Retry'));
-      expect(flagReads(h), hasLength(2), reason: 'Retry asks again');
+      expect(flagReads(h), hasLength(asked + 1), reason: 'Retry asks again');
     });
 
-    testWidgets('a list read without the grant shows no picks, no bulk bar, '
-        'no Mark reviewed', (tester) async {
+    testWidgets('without the right there is no Review tab, so no picks and '
+        'nothing asked', (tester) async {
       final s = reviewServer();
       signedInWithout(s.server, {'approvals.review'});
       final h = await pumpReview(tester, server: s.server, db: s.db);
-      expect(onPage('Hana Mostafa'), findsOneWidget);
-      expect(pick(1), findsNothing);
-      expect(selectAll, findsNothing);
-      expect(bulkBar, findsNothing);
-      expect(onPage('Mark reviewed'), findsNothing);
-      expect(h.server.callsTo(reviewRoute), isEmpty);
+      expect(find.byType(ReviewPage), findsNothing);
+      expect(flagReads(h), isEmpty);
     });
   });
 

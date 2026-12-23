@@ -8,7 +8,6 @@ import 'package:dashboard_catalog_menu/src/items/items_page.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const String itemsPath = '/menu/items';
@@ -61,41 +60,44 @@ Finder get page => find.byType(MenuItemsPage);
 /// [f] inside the page.
 Finder inPage(Finder f) => find.descendant(of: page, matching: f);
 
-/// The card whose title reads [title].
-Finder cardOf(String title) => find
-    .ancestor(
-      of: inPage(find.text(title)),
-      matching: find.byWidgetPredicate(
-        (w) => w.runtimeType.toString().startsWith('_EditableCard<'),
-      ),
-    )
-    .first;
-
-/// [f] inside the card titled [title].
-Finder inCard(String title, Finder f) =>
-    find.descendant(of: cardOf(title), matching: f);
-
 /// The control a screen reader calls [label] inside [scope].
 Finder labelIn(Finder scope, String label) =>
     find.descendant(of: scope, matching: find.bySemanticsLabel(label));
 
-/// The open dialog / sheet surface.
-Finder get surface => find.byType(DashSurface).last;
+/// The open dialog.
+Finder get surface => find.byType(DashDialog).last;
 
 /// [f] inside the open dialog.
 Finder inSurface(Finder f) => find.descendant(of: surface, matching: f);
 
-/// Opens the ⋯ menu of the card titled [title].
-Future<void> openCardMenu(DashHarness h, String title) =>
-    h.tap(labelIn(cardOf(title), h.t('common.moreActions')));
+/// Opens the ⋮ menu of the card or row called [title].
+Future<void> openCardMenu(DashHarness h, String title) => h.tap(
+  find.descendant(
+    of: find.byWidgetPredicate((w) => w is DashRowMenu && w.name == title),
+    matching: find.byType(DashIconButton),
+  ),
+);
 
 /// Picks [item] in the open ⋯ menu.
 Future<void> pickMenu(DashHarness h, String item) =>
     h.tap(find.text(item).last);
 
-/// Switches the page to [tab] (its segment).
-Future<void> openTab(DashHarness h, String tab) =>
-    h.tap(find.byKey(ValueKey('menu-tab-$tab')));
+/// Opens the Categories tab.
+Future<void> openCategories(DashHarness h) =>
+    h.tap(inPage(find.text(h.t('menu.categories'))).first);
+
+/// The confirm's button saying [text].
+Finder inConfirm(String text) => find.descendant(
+  of: find.byType(DashConfirmDialog),
+  matching: find.text(text),
+);
+
+/// Types into the page's search and waits its pause out.
+Future<void> search(DashHarness h, String text) async {
+  await h.enterText(inPage(find.byType(DashSearchInput)), text);
+  await h.tester.pump(const Duration(milliseconds: 350));
+  await h.settle();
+}
 
 /// The last recorded call to `method template`.
 MockCall lastCall(DashHarness h, String method, String template) =>

@@ -10,6 +10,8 @@ import 'src/routes.dart';
 export 'src/mock/register.dart' show registerSellMocks;
 export 'src/routes.dart' show sellRoutes;
 export 'src/shared/sheets.dart' show customerSheetOpener, orderSheetOpener;
+export 'src/tills/payout_fix_dialog.dart' show payoutFixOpener;
+export 'src/tills/till_report_sheet.dart' show tillReportOpener;
 
 /// The sell area as the shell mounts it.
 ///

@@ -365,13 +365,7 @@ void main() {
         expect(editableIn(tester, price(h, 'Regular')).controller.text, '115');
         await h.enterText(price(h, 'Regular'), '12,5x');
         expect(editableIn(tester, price(h, 'Regular')).controller.text, '12.5');
-        expect(
-          inSection(
-            h.t('menu.studio.sections.sizesTitle'),
-            find.text(h.t('menu.studio.unsaved')),
-          ),
-          findsOneWidget,
-        );
+        expect(saveBar, findsOneWidget);
       },
     );
 
@@ -732,19 +726,6 @@ void main() {
       await h.settle();
     });
 
-    testWidgets(
-      'MENU-STUDIO-051 disabled while sizes are dirty, with the note',
-      (tester) async {
-        final h = await pumpStudio(tester);
-        await h.enterText(price(h, 'Regular'), '116');
-        expect(studioText(h.t('modeling.base.saveFirst')), findsOneWidget);
-        final picker = tester.widget<DashSelect<String>>(
-          find.byKey(const ValueKey('studio-base-picker')),
-        );
-        expect(picker.enabled, isFalse);
-      },
-    );
-
     testWidgets('MENU-STUDIO-051 refusal (manager): the picker is disabled', (
       tester,
     ) async {
@@ -755,12 +736,14 @@ void main() {
       expect(picker.enabled, isFalse);
     });
 
-    testWidgets('MENU-STUDIO-052 apply a base to every saved size', (
-      tester,
-    ) async {
+    testWidgets('MENU-STUDIO-052 a base is picked like anything else: kept '
+        'until Save, then set on every size', (tester) async {
       final h = await pumpStudio(tester);
+      await h.enterText(price(h, 'Regular'), '116');
       await h.tap(find.byKey(const ValueKey('studio-base-picker')));
       await pickOption(h, 'Iced build');
+      expect(h.server.callsTo(baseT), isEmpty);
+      await tapSave(h);
       final calls = h.server.callsTo(baseT);
       expect(calls.map((c) => c.path), [
         '/menu-item-sizes/${MenuSeedIds.size('latte', 'Regular')}/base',
@@ -769,51 +752,48 @@ void main() {
       for (final c in calls) {
         expect(c.body, {'base_id': MenuSeedIds.base('iced_build')});
       }
-      await h.expectToast(h.t('modeling.base.applied', count: 2));
-      expect(h.server.callsTo(studioT), hasLength(2));
+      await h.expectToast(h.t('common.savedChanges'));
       expect(inStudio(rowHead('base', 'ice')), findsOneWidget);
       expect(inStudio(rowHead('base', 'house_blend')), findsNothing);
-      // Base lines never make the section dirty.
       expect(saveBar, findsNothing);
     });
 
-    testWidgets('MENU-STUDIO-052 Arabic: the applied toast in Arabic', (
-      tester,
-    ) async {
-      final h = await pumpStudio(tester, locale: 'ar');
-      await h.tap(find.byKey(const ValueKey('studio-base-picker')));
-      await pickOption(h, 'Iced build');
-      await h.expectToast(h.t('modeling.base.applied', count: 2));
-      expect(h.t('modeling.base.applied', count: 2), contains('القاعدة'));
-    });
-
-    testWidgets('MENU-STUDIO-052 None removes it; a refusal still refetches', (
-      tester,
-    ) async {
+    testWidgets('MENU-STUDIO-052 None removes it; a refusal says so and keeps '
+        'the pick', (tester) async {
       final s = studioServer();
       final h = await pumpStudio(tester, seeded: s);
-      await h.tap(find.byKey(const ValueKey('studio-base-picker')));
-      await pickOption(h, h.t('modeling.base.none'));
-      expect(lastBody(h, 'PUT', baseT), {'base_id': null});
-      await h.expectToast(h.t('modeling.base.cleared'));
-      expect(inStudio(rowHead('base', 'house_blend')), findsNothing);
       final refusal = MockResponse.badRequest(
         'Recipe base not found in this organization',
       );
       s.server.fail('PUT', baseT, refusal);
-      final before = h.server.callsTo(studioT).length;
       await h.tap(find.byKey(const ValueKey('studio-base-picker')));
-      await pickOption(h, 'Espresso shot');
-      await h.expectToast(h.refusalWords(refusal));
-      expect(h.server.callsTo(studioT).length, before + 1);
+      await pickOption(h, h.t('modeling.base.none'));
+      await tapSave(h);
+      await h.expectToast(
+        h.t(
+          'menu.studio.saveFailedIn',
+          args: {
+            'section': h.t(
+              'menu.studio.sectionRecipeFor',
+              args: {'label': 'Regular'},
+            ),
+            'error': h.refusalWords(refusal),
+          },
+        ),
+      );
+      expect(saveBar, findsOneWidget);
+      await tapSave(h);
+      expect(lastBody(h, 'PUT', baseT), {'base_id': null});
+      await h.expectToast(h.t('common.savedChanges'));
+      expect(inStudio(rowHead('base', 'house_blend')), findsNothing);
     });
 
-    testWidgets('MENU-STUDIO-053 "Manage bases" opens /menu/bases', (
+    testWidgets('MENU-STUDIO-053 "Manage bases" opens Recipe setup', (
       tester,
     ) async {
       final h = await pumpStudio(tester);
       await h.tap(studioText(h.t('modeling.base.manage')));
-      expect(h.location.path, '/menu/bases');
+      expect(h.location.path, '/menu/recipe-setup');
     });
 
     testWidgets('MENU-STUDIO-054 "Recipe follows" + the source link; "Out of '
@@ -859,42 +839,44 @@ void main() {
       expect(studioText(h.t('modeling.linked.outOfSync')), findsNothing);
     });
 
-    testWidgets('MENU-STUDIO-055 Unlink: confirm, DELETE, toast, own lines', (
-      tester,
-    ) async {
+    testWidgets('MENU-STUDIO-055 Unlink: the lines are its own at once, and '
+        'Save breaks the link; Discard keeps it', (tester) async {
       final s = studioServer();
       linkCopy(s.db, 'iced_spanish', 'spanish');
       final h = await pumpStudio(tester, key: 'iced_spanish', seeded: s);
       await h.tap(studioText(h.t('modeling.linked.unlink')));
-      expect(find.text(h.t('modeling.linked.unlinkTitle')), findsOneWidget);
-      expect(
-        find.text(
-          h.t('modeling.linked.unlinkDesc', args: {'name': 'Spanish Latte'}),
-        ),
-        findsOneWidget,
-      );
-      await h.tap(find.text(h.t('modeling.linked.unlink')).last);
+      expect(cell(h, 'Full cream milk', 'Regular'), findsOneWidget);
+      expect(h.server.callsTo(linkT, method: 'DELETE'), isEmpty);
+      await h.tap(inSaveBar('Discard'));
+      expect(studioText(h.t('modeling.linked.follows')), findsOneWidget);
+
+      await h.tap(studioText(h.t('modeling.linked.unlink')));
+      await tapSave(h);
       expect(
         lastCall(h, 'DELETE', linkT).path,
         '/menu-items/${item('iced_spanish')}/recipe-link',
       );
-      await h.expectToast(h.t('modeling.linked.unlinked'));
+      await h.expectToast(h.t('common.savedChanges'));
       expect(cell(h, 'Full cream milk', 'Regular'), findsOneWidget);
       expect(studioText(h.t('modeling.linked.follows')), findsNothing);
     });
 
-    testWidgets('MENU-STUDIO-055 a refused unlink toasts the server', (
-      tester,
-    ) async {
+    testWidgets('MENU-STUDIO-055 a refused unlink says why; Save is still '
+        'offered', (tester) async {
       final s = studioServer();
       linkCopy(s.db, 'iced_spanish', 'spanish');
-      final refusal = MockResponse.denied('menu.items.edit');
-      s.server.fail('DELETE', linkT, refusal);
+      s.server.fail('DELETE', linkT, MockResponse.denied('menu.items.edit'));
       final h = await pumpStudio(tester, key: 'iced_spanish', seeded: s);
       await h.tap(studioText(h.t('modeling.linked.unlink')));
-      await h.tap(find.text(h.t('modeling.linked.unlink')).last);
-      await h.expectToast(h.refusalWords(refusal));
-      expect(studioText(h.t('modeling.linked.follows')), findsOneWidget);
+      await tapSave(h);
+      expect(
+        find.textContaining(
+          h.refusalWords(MockResponse.denied('menu.items.edit')),
+        ),
+        findsWidgets,
+      );
+      expect(saveBar, findsOneWidget);
+      await h.flushTimers();
     });
 
     testWidgets('MENU-STUDIO-056 a source lists its copies by name', (

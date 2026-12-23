@@ -327,7 +327,8 @@ class RuledBox extends StatelessWidget {
     return Container(
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(Radii.sm),
+        color: c.card,
+        borderRadius: BorderRadius.circular(Radii.card),
         border: Border.all(color: c.hairline),
       ),
       child: Column(

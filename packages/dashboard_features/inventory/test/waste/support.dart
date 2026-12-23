@@ -14,6 +14,7 @@ import 'package:dashboard_inventory/src/waste/waste_page.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import '../dialog_buttons.dart';
 
 const String wastePath = '/inventory/waste';
 
@@ -94,7 +95,7 @@ void grantOnly(MockServer s, Persona persona, List<String> caps) => s.on(
 
 Finder get page => find.byType(WastePage);
 Finder get table => find.byKey(const ValueKey('waste-table'));
-Finder get reasons => find.byType(WasteByReason);
+Finder get reasons => find.byKey(const ValueKey('waste-figures'));
 Finder get dialog => find.byType(RecordWasteDialog);
 
 Finder inPage(Finder f) => find.descendant(of: page, matching: f);
@@ -132,7 +133,7 @@ Future<void> pickSearch(DashHarness h, Finder select, String label) async {
 
 /// The Record waste (submit) button in the dialog.
 DashButton submitButton(WidgetTester tester) =>
-    tester.widget(inDialog(byKey('waste-submit')));
+    tester.widget(inDialog(dialogSave));
 
 /// The stock record of [branchId] × ingredient [key].
 MockRow? stockRow(MockDb db, String branchId, String key) =>
