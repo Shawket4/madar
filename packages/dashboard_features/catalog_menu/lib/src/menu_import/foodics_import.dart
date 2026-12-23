@@ -64,9 +64,9 @@ Future<void> _openFoodics(
 }) async {
   // The Setup page's readiness reads the menu too.
   final bus = ref.read(realtimeBusProvider);
-  await showDashDialog<void>(
+  await DashDialog.show<void>(
     context,
-    width: DashMetrics.dialogWide,
+    size: DashDialogSize.lg,
     builder: (_) => FoodicsImportDialog(
       orgId: orgId,
       replace: replace,
@@ -369,55 +369,43 @@ class _FoodicsImportDialogState extends ConsumerState<FoodicsImportDialog> {
     final ready =
         _parsed != null && _refusal == null && _check is _Ready && !_writing;
 
-    return DashSurface(
+    return DashDialog(
       title: _replace ? t('menuImport.replaceTitle') : t('menuImport.title'),
       description: t('menuImport.hint'),
-      wrapActions: true,
-      body: _parsed == null
-          ? _PickStep(reading: _reading, error: _readError, onPick: _pick)
-          : _Preview(
-              parsed: _parsed!,
-              names: _names,
-              refusal: _refusal,
-              check: _check,
-              replace: _replace,
-              canReplace: widget.canReplace,
-              onReplace: () {
-                setState(() => _replace = true);
-                _dryRun();
-              },
-              onOther: _writing ? null : () => setState(() => _parsed = null),
-              arabic: arabic,
-              confirm: _replace && _check is _Ready
-                  ? _Confirm(
-                      archived: (_check as _Ready).answer.archived,
-                      sentence: sentence,
-                      typed: _typed,
-                      ok: confirmed,
-                      onChanged: (v) => setState(() => _typed = v),
-                    )
-                  : null,
+      actions: _parsed == null
+          ? DashDialogActions.close(cancelLabel: t('common.cancel'))
+          : DashDialogActions(
+              label: t(_replace ? 'menuImport.replace.run' : 'menuImport.run'),
+              destructive: _replace,
+              busy: _writing,
+              onSave: ready && (!_replace || confirmed) ? _write : null,
             ),
-      actions: [
-        DashButton(
-          label: t('common.cancel'),
-          variant: DashButtonVariant.outline,
-          onPressed: () => Navigator.of(context).maybePop(),
-        ),
-        if (_parsed != null)
-          _replace
-              ? DashButton(
-                  label: t('menuImport.replace.run'),
-                  variant: DashButtonVariant.destructive,
-                  loading: _writing,
-                  onPressed: ready && confirmed ? _write : null,
-                )
-              : DashButton(
-                  label: t('menuImport.run'),
-                  icon: 'upload',
-                  loading: _writing,
-                  onPressed: ready ? _write : null,
-                ),
+      children: [
+        _parsed == null
+            ? _PickStep(reading: _reading, error: _readError, onPick: _pick)
+            : _Preview(
+                parsed: _parsed!,
+                names: _names,
+                refusal: _refusal,
+                check: _check,
+                replace: _replace,
+                canReplace: widget.canReplace,
+                onReplace: () {
+                  setState(() => _replace = true);
+                  _dryRun();
+                },
+                onOther: _writing ? null : () => setState(() => _parsed = null),
+                arabic: arabic,
+                confirm: _replace && _check is _Ready
+                    ? _Confirm(
+                        archived: (_check as _Ready).answer.archived,
+                        sentence: sentence,
+                        typed: _typed,
+                        ok: confirmed,
+                        onChanged: (v) => setState(() => _typed = v),
+                      )
+                    : null,
+              ),
       ],
     );
   }

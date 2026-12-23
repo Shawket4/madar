@@ -1,18 +1,21 @@
-/// `/menu/items/:itemId`: the Menu Studio, ONE scrollable editor for a menu
-/// item with a single dirty store and ONE batched save (MENU-STUDIO rows).
-/// Web: `features/menu/studio/menu-studio-page.tsx`.
+/// `/menu/items/:itemId`: one page for everything about an item (details, sizes
+/// and recipe, how it's made, its choices, the meal it joins), one store of
+/// drafts and ONE Save (the web's `features/menu/studio/menu-studio-page.tsx`).
+/// Nothing on the page writes by itself but a cost fixed on an ingredient.
 ///
-/// Save runs in order and stops at the first failing step, whose section the
-/// toast names; earlier steps stay saved (each re-baselines its section) and
-/// a retry re-runs only what is still dirty:
-/// validate → item (+ image) → sizes → each new / changed size's recipe →
-/// steps → modifiers → options → refresh + one toast.
+/// Save runs in an order that matters: item (and image), the recipe link, sizes,
+/// each size's base and own lines, steps, choices, doses, the item's own
+/// add-ons, the meal. Each part is no longer "changed" only once ITS write
+/// succeeds; one that fails says which part it was and stops, what was saved
+/// stands, and Save again runs only what is still left.
 ///
-/// Branch and channel pricing live on `/menu/pricing` (the header links
-/// there). "Make it a meal", the base picker, unlinking and a cost fix apply
-/// at once, outside the batched save. No realtime (MENU-AREA-009).
+/// Prices and availability per branch and channel live on Pricing &
+/// availability; the page's menu links there. The recipe parts are the paid
+/// plan's inventory: on Free they show locked and their endpoints are never
+/// called.
 library;
 
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:dashboard_api/dashboard_api.dart'
@@ -20,7 +23,10 @@ import 'package:dashboard_api/dashboard_api.dart'
         ApiFilePart,
         GroupOut,
         ItemDose,
+        MealLinkWrite,
+        MenuItemFull,
         OrgIngredient,
+        PutSizeBaseRequest,
         RecipeStepPreset,
         StudioAggregate,
         UploadImageMultipart;
@@ -31,16 +37,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../dose/dose_model.dart' show amountText;
+import '../items/items_data.dart' show duplicateSwitchedOff;
+import '../items/items_widgets.dart' show PriceTaxHint;
 import '../shared/grid_model.dart';
 import '../shared/menu_providers.dart';
 import '../shared/menu_queries.dart';
 import '../shared/menu_text.dart';
-import '../shared/unsaved_bar.dart';
 import 'studio_grid.dart';
+import 'studio_choices.dart';
+import 'studio_dose.dart';
 import 'studio_item_section.dart';
 import 'studio_meal.dart';
 import 'studio_model.dart';
-import 'studio_modifiers.dart';
 import 'studio_options.dart';
 import 'studio_preview.dart';
 import 'studio_providers.dart';
@@ -69,6 +78,20 @@ class _MenuStudioPageState extends ConsumerState<MenuStudioPage> {
   List<SizeBlock> _blocks = const [];
   List<AttachDraft> _attached = const [];
   List<OptionRow> _rows = const [];
+
+  /// What was typed on each dose, by its choice id.
+  Map<String, DoseDraft> _doses = const {};
+  MealDraft _meal = noMeal;
+
+  /// The recipe stops following another item's when saved.
+  bool _unlinking = false;
+
+  /// The link is gone but a later part failed: Save again must not drop it
+  /// twice.
+  bool _linkGone = false;
+
+  /// A save was tried: say what is wrong beside the fields.
+  bool _tried = false;
   List<StepDraft> _steps = const [];
   Pristine _pristine = const Pristine();
   bool _saving = false;
@@ -78,12 +101,17 @@ class _MenuStudioPageState extends ConsumerState<MenuStudioPage> {
   bool _scrolled = false;
   ProviderSubscription<AsyncValue<StudioAggregate>>? _sub;
 
+  /// The item's own read: what the aggregate leaves out (the Arabic
+  /// description, the kind and the meal).
+  MenuItemFull? _detail;
+  ProviderSubscription<AsyncValue<MenuItemFull>>? _detailSub;
+
   /// The step library, to tell a preset step's own note from the library's.
   List<RecipeStepPreset> _presets = const [];
   ProviderSubscription<AsyncValue<List<RecipeStepPreset>>>? _presetsSub;
 
   final Map<String, GlobalKey> _sections = {
-    for (final s in const ['item', 'sizes', 'steps', 'modifiers', 'options'])
+    for (final s in const ['item', 'sizes', 'steps', 'choices'])
       s: GlobalKey(debugLabel: 'studio-section-$s'),
   };
 
@@ -117,11 +145,26 @@ class _MenuStudioPageState extends ConsumerState<MenuStudioPage> {
   @override
   void dispose() {
     _sub?.close();
+    _detailSub?.close();
     _presetsSub?.close();
     super.dispose();
   }
 
   void _subscribe() {
+    _detailSub?.close();
+    _detail = null;
+    _detailSub = ref.listenManual<AsyncValue<MenuItemFull>>(
+      studioMenuItemProvider(widget.itemId),
+      (prev, next) {
+        final d = next.value;
+        if (d == null || identical(d, _detail) || !mounted) return;
+        _detail = d;
+        // It answered after the aggregate: the untouched parts follow it.
+        final s = ref.read(menuStudioProvider(widget.itemId)).value;
+        if (s != null && _loaded) setState(() => _seed(s, force: false));
+      },
+      fireImmediately: true,
+    );
     _sub?.close();
     _sub = ref.listenManual<AsyncValue<StudioAggregate>>(
       menuStudioProvider(widget.itemId),
@@ -145,19 +188,41 @@ class _MenuStudioPageState extends ConsumerState<MenuStudioPage> {
   bool get _sizesDirty => _loaded && sizesSig(_blocks) != _pristine.sizes;
   Set<String> get _recipeDirtyKeys =>
       _loaded ? changedSizeKeys(_blocks, _pristine.recipes) : const {};
-  bool get _sizesSectionDirty => _sizesDirty || _recipeDirtyKeys.isNotEmpty;
+  bool get _basesDirty => _loaded && basesSig(_blocks) != _pristine.bases;
+  bool get _recipeDirty =>
+      _sizesDirty || _basesDirty || _unlinking || _recipeDirtyKeys.isNotEmpty;
   bool get _stepsDirty => _loaded && stepsSig(_steps) != _pristine.steps;
   bool get _modifiersDirty =>
       _loaded && modifiersSig(_attached) != _pristine.modifiers;
   bool get _optionsDirty => _loaded && optionsSig(_rows) != _pristine.options;
 
-  int get _dirtyCount => [
-    _itemDirty,
-    _sizesSectionDirty,
-    _stepsDirty,
-    _modifiersDirty,
-    _optionsDirty,
-  ].where((d) => d).length;
+  bool get _mealDirty => _loaded && _meal != _pristine.meal;
+
+  /// The item's saved, active size labels, in menu order: a dose's starting
+  /// amount is kept per saved size label.
+  List<String> _savedSizes(StudioAggregate? s) => [
+    for (final z in [...?s?.sizes]..sort((a, b) => a.sort - b.sort))
+      if (z.isActive) z.label,
+  ];
+
+  /// The item's saved doses with what was typed on them, by choice id.
+  Map<String, DoseEdit> _doseEdits() {
+    final sizes = _savedSizes(
+      ref.read(menuStudioProvider(widget.itemId)).value,
+    );
+    return {
+      for (final d
+          in ref.read(itemDosesProvider(widget.itemId)).value ??
+              const <ItemDose>[])
+        d.groupId: DoseEdit(d, _doses[d.groupId] ?? const DoseDraft(), sizes),
+    };
+  }
+
+  /// The doses with something to write. One taken off the item has nothing.
+  List<DoseEdit> _changedDoses() => [
+    for (final e in _doseEdits().values)
+      if (e.changed && _attached.any((a) => a.groupId == e.dose.groupId)) e,
+  ];
 
   /// Seeds the drafts from the aggregate. A background refetch never
   /// clobbers a section with unsaved edits; [force] (a new item, Discard)
@@ -165,12 +230,20 @@ class _MenuStudioPageState extends ConsumerState<MenuStudioPage> {
   void _seed(StudioAggregate s, {required bool force}) {
     final keepItem = !force && _itemFieldsDirty;
     final keepImage = !force && _imageDirty;
-    final keepSizes = !force && _sizesSectionDirty;
+    final keepSizes = !force && _recipeDirty;
     final keepSteps = !force && _stepsDirty;
     final keepModifiers = !force && _modifiersDirty;
     final keepOptions = !force && _optionsDirty;
+    final keepMeal = !force && _mealDirty;
 
-    final item = toItemDraft(s);
+    final detail = _detail;
+    final item = toItemDraft(
+      s,
+      descriptionTranslations: detail?.descriptionTranslations,
+    );
+    final meal = detail?.meal == null
+        ? noMeal
+        : (comboId: detail!.meal!.comboId, slotId: detail.meal!.slotId);
     final blocks = toSizeBlocks(s);
     final steps = toStepDrafts(s, _presets);
     final attached = toAttachDrafts(s);
@@ -183,19 +256,30 @@ class _MenuStudioPageState extends ConsumerState<MenuStudioPage> {
       _pendingBytes = null;
       _imageRemoved = false;
     }
-    if (!keepSizes) _blocks = blocks;
+    if (!keepSizes) {
+      _blocks = blocks;
+      _unlinking = false;
+      _linkGone = false;
+    }
     if (!keepSteps) _steps = steps;
     if (!keepModifiers) _attached = attached;
     if (!keepOptions) _rows = rows;
+    if (!keepMeal) _meal = meal;
+    if (force) {
+      _doses = const {};
+      _tried = false;
+    }
     _pristine = _pristine.copyWith(
       item: keepItem ? null : item.sig,
       sizes: keepSizes ? null : sizesSig(blocks),
+      bases: keepSizes ? null : basesSig(blocks),
       recipes: keepSizes
           ? null
           : {for (final b in blocks) b.key: ownRecipeSig(b.lines)},
       steps: keepSteps ? null : stepsSig(steps),
       modifiers: keepModifiers ? null : modifiersSig(attached),
       options: keepOptions ? null : optionsSig(rows),
+      meal: keepMeal ? null : meal,
     );
     _seededFor = s.id;
   }
@@ -216,38 +300,30 @@ class _MenuStudioPageState extends ConsumerState<MenuStudioPage> {
 
   // ── actions ─────────────────────────────────────────────────────────────
 
-  /// Back (and the pricing link) keep the current search params.
-  Uri _keepingQuery(String path) {
-    final q = GoRouterState.of(context).uri.queryParameters;
-    return Uri(path: path, queryParameters: q.isEmpty ? null : q);
-  }
-
-  /// Back returns to the page the item was opened from (the menu, filters
-  /// and all — `DashListMemory`), else the menu.
-  void _goBack() => context.go(
-    ref.dashBackTarget(
-      '/menu/items/${widget.itemId}',
-      _keepingQuery('/menu/items').toString(),
-    ),
-  );
+  /// Back returns to the page the item was opened from (the menu, filters and
+  /// all, `DashListMemory`), else the menu.
+  String _backPath() =>
+      ref.dashBackTarget('/menu/items/${widget.itemId}', '/menu/items');
 
   Future<void> _duplicate() async {
     final t = ref.read(tProvider);
-    final ok = await showDashConfirm(
+    final ok = await dashConfirm(
       context,
       title: t('menu.studio.duplicateTitle'),
-      description: t('menu.studio.duplicateDesc'),
-      confirmLabel: t('menu.grid.duplicate'),
+      text: t('menu.studio.duplicateDesc'),
+      verb: t('menu.grid.duplicate'),
     );
     if (!ok || !mounted) return;
+    final invalidate = ref.menuInvalidate;
     try {
-      final created = await ref
-          .read(apiProvider)
-          .menu
-          .duplicateItem(id: widget.itemId);
+      final copy = await duplicateSwitchedOff(
+        ref.read(apiProvider),
+        widget.itemId,
+      );
+      invalidate.catalog();
       if (!mounted) return;
       DashToast.success(context, t('menu.studio.duplicated'));
-      final to = '/menu/items/${created.id}';
+      final to = '/menu/items/$copy';
       ref.dashOpenedFrom(context, to);
       context.go(to);
     } on Object catch (e) {
@@ -288,13 +364,34 @@ class _MenuStudioPageState extends ConsumerState<MenuStudioPage> {
   Future<void> _save() async {
     final s = ref.read(menuStudioProvider(widget.itemId)).value;
     if (s == null || _saving) return;
-    if (studioMinOverMax(_attached, _doseGroupIds())) return;
+    setState(() => _tried = true);
     final t = ref.read(tProvider);
     final item = _item;
     final blocks = _blocks;
     final steps = _steps;
     final attached = _attached;
     final rows = _rows;
+
+    if (studioMinOverMax(attached, _doseGroupIds())) {
+      DashToast.error(context, t('choices.problem.pick_min_above_max'));
+      return;
+    }
+    final changedDoses = _changedDoses();
+    final fmt = amountText(ref.read(formatProvider));
+    final badDose = changedDoses.where((d) => !d.holds(t, fmt)).firstOrNull;
+    if (badDose != null) {
+      DashToast.error(
+        context,
+        t('menu.studio.validate.dose', args: {'name': badDose.dose.groupName}),
+      );
+      return;
+    }
+    final meal = _meal;
+    final mealDirty = _mealDirty;
+    if (mealDirty && meal.comboId.isNotEmpty && meal.slotId.isEmpty) {
+      DashToast.error(context, t('combos.meal.pickSlot'));
+      return;
+    }
 
     final problem = validateStudio(
       item: item,
@@ -311,7 +408,8 @@ class _MenuStudioPageState extends ConsumerState<MenuStudioPage> {
     final itemDirty = _itemDirty;
     final imageRemoved = _imageRemoved;
     final pending = _pendingImage;
-    final sizesDirty = _sizesDirty;
+    final recipeChanged = _recipeDirty;
+    final unlinking = _unlinking;
     final recipeDirty = _recipeDirtyKeys;
     final stepsDirty = _stepsDirty;
     final modifiersDirty = _modifiersDirty;
@@ -319,7 +417,13 @@ class _MenuStudioPageState extends ConsumerState<MenuStudioPage> {
     final canEditSteps = ref.read(authzProvider).can(Cap.recipesEdit);
     // Item-only options save through PUT /menu-items/{id}/options.
     final canEditOptions = ref.read(authzProvider).can(Cap.menuItemsEdit);
-    final sourceItemId = s.recipeSourceItemId;
+    final canEditMeal = ref.read(authzProvider).can(Cap.menuCombosEdit);
+    final hasRecipes = planHasFeature(
+      ref.read(planFeaturesProvider),
+      'inventory',
+    );
+    final detailRead = _detail != null;
+    final sourceItemId = unlinking ? null : s.recipeSourceItemId;
     final api = ref.read(apiProvider);
     // Captured before the first await: the web's refresh runs even when the
     // page is left mid-save.
@@ -351,7 +455,11 @@ class _MenuStudioPageState extends ConsumerState<MenuStudioPage> {
           if (itemFieldsDirty || imageRemoved) {
             await api.menu.updateMenuItem(
               id: id,
-              body: itemPayload(item, imageRemoved: imageRemoved),
+              body: itemPayload(
+                item,
+                imageRemoved: imageRemoved,
+                descriptionArRead: detailRead,
+              ),
             );
           }
           if (pending != null) {
@@ -380,9 +488,21 @@ class _MenuStudioPageState extends ConsumerState<MenuStudioPage> {
         });
       }
 
-      // 2 · Sizes, whenever sizes OR a recipe changed: the aggregate it
-      // answers is the only source of a new size's id.
-      if (sizesDirty || recipeDirty.isNotEmpty) {
+      // 2 · The link goes first: a copy's sizes take no recipe of their own
+      // while it follows (409).
+      if (unlinking && !_linkGone) {
+        try {
+          await api.menu.deleteRecipeLink(id: id);
+        } on Object catch (e) {
+          fail(t('menu.studio.sections.sizesTitle'), e);
+          return;
+        }
+        update(() => _linkGone = true);
+      }
+
+      // 3 · Sizes, whenever anything of the recipe changed: the aggregate it
+      // answers is the only source of the ids it is written to.
+      if (recipeChanged) {
         final StudioAggregate agg;
         try {
           agg = await api.menu.putSizes(id: id, body: sizesPayload(blocks));
@@ -390,6 +510,7 @@ class _MenuStudioPageState extends ConsumerState<MenuStudioPage> {
           fail(t('menu.studio.sections.sizesTitle'), e);
           return;
         }
+        final rowOf = {for (final z in agg.sizes) z.label: z};
         final idByLabel = {for (final z in agg.sizes) z.label: z.id};
         // The columns now on another row than before this save: new ones,
         // and renamed ones (`putSizes` upserts by label, so a renamed size,
@@ -422,21 +543,32 @@ class _MenuStudioPageState extends ConsumerState<MenuStudioPage> {
           ];
         });
 
-        // 3 · Recipes: each changed column's own lines, and every column now
+        // Recipes: each changed column's base, then its own lines, and every column now
         // on another row (FDASH-W2-1, the web's WEB-16; review S1: decided
         // by the row, not by the label it was seeded with, so renaming back
         // writes too).
         for (final b in blocks) {
-          if (!moved.contains(b.key) && !recipeDirty.contains(b.key)) {
-            continue;
-          }
-          final sizeId = idByLabel[b.label.trim()];
-          if (sizeId == null) continue;
           // A linked copy's recipe belongs to its source (the server 409s).
-          if (sourceItemId != null) continue;
+          if (sourceItemId != null || !hasRecipes) break;
+          final row = rowOf[b.label.trim()];
+          if (row == null) continue;
+          final linesToo =
+              unlinking || moved.contains(b.key) || recipeDirty.contains(b.key);
           try {
+            if (row.baseId != b.baseId) {
+              await api.menu.putSizeBase(
+                sizeId: row.id,
+                body: PutSizeBaseRequest(
+                  baseId: b.baseId,
+                  explicitNulls: const {'base_id'},
+                ),
+              );
+            }
+            if (!linesToo) continue;
+            // Only its own lines: a base's and a rule's are expanded by the
+            // server.
             await api.menu.putSizeRecipe(
-              sizeId: sizeId,
+              sizeId: row.id,
               body: recipePayload(b.lines),
             );
           } on Object catch (e) {
@@ -455,10 +587,14 @@ class _MenuStudioPageState extends ConsumerState<MenuStudioPage> {
             ),
           );
         }
+        update(() {
+          _pristine = _pristine.copyWith(bases: basesSig(blocks));
+          _unlinking = false;
+        });
       }
 
       // 4 · Steps (part of the recipe: recipes.edit).
-      if (stepsDirty && canEditSteps) {
+      if (stepsDirty && canEditSteps && hasRecipes) {
         try {
           await api.recipes.putRecipeSteps(
             menuItemId: id,
@@ -488,18 +624,50 @@ class _MenuStudioPageState extends ConsumerState<MenuStudioPage> {
         );
       }
 
-      // 6 · Item-only options (menu.items.edit).
+      // 6 · Doses: where each dial starts per size, and the drink's own stops.
+      for (final d in changedDoses) {
+        try {
+          await d.write(api.menu, id);
+        } on Object catch (e) {
+          fail(d.dose.groupName, e);
+          return;
+        }
+      }
+      if (changedDoses.isNotEmpty) {
+        // Every branch's "N drinks keep their own stops" counts this drink.
+        invalidate.paths([MenuPaths.itemDoses(id), MenuPaths.branchDoseStops]);
+      }
+      update(() => _doses = const {});
+
+      // 7 · Item-only options (menu.items.edit).
       if (optionsDirty && canEditOptions) {
         try {
           await api.menu.putItemOptions(id: id, body: optionsPayload(rows));
         } on Object catch (e) {
-          fail(t('menu.studio.tabs.options'), e);
+          fail(t('menu.studio.options.title'), e);
           return;
         }
         update(() => _pristine = _pristine.copyWith(options: optionsSig(rows)));
       }
 
-      // 7 · Refresh + one toast; the refetch re-baselines every section.
+      // 8 · The meal it joins (menu.combos.edit).
+      if (mealDirty && canEditMeal) {
+        try {
+          await api.menu.putMeal(
+            id: id,
+            body: meal.comboId.isEmpty
+                ? const MealLinkWrite(explicitNulls: {'combo_id', 'slot_id'})
+                : MealLinkWrite(comboId: meal.comboId, slotId: meal.slotId),
+          );
+        } on Object catch (e) {
+          fail(t('combos.meal.title'), e);
+          return;
+        }
+        update(() => _pristine = _pristine.copyWith(meal: meal));
+      }
+
+      // 9 · Refresh + one toast; the refetch re-baselines every section.
+      update(() => _tried = false);
       invalidate
         ..studio(id)
         ..catalog();
@@ -511,236 +679,231 @@ class _MenuStudioPageState extends ConsumerState<MenuStudioPage> {
 
   // ── build ───────────────────────────────────────────────────────────────
 
+  void _showSection(String section) {
+    final ctx = _sections[section]?.currentContext;
+    if (ctx != null && ctx.mounted) {
+      Scrollable.ensureVisible(
+        ctx,
+        duration: DashMotion.of(ctx, DashMotion.base),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = ref.watch(tProvider);
     final q = ref.watch(menuStudioProvider(widget.itemId));
     final studio = q.value;
-
-    if (studio == null && !q.failedFirst) {
-      return DashPageScaffold(
-        title: '',
-        subtitleWidget: const DashSkeleton(
-          key: ValueKey('studio-title-skeleton'),
-          width: StudioMetrics.titleSkeleton,
-          height: Space.xl + Space.xs,
-        ),
-        width: DashPageWidth.reading,
-        onBack: _goBack,
-        backTo: _keepingQuery('/menu/items').toString(),
-        body: const StudioLoadingSkeleton(),
-      );
-    }
-    if (studio == null) {
-      return DashPageScaffold(
-        title: t('menu.studio.itemTitle'),
-        width: DashPageWidth.reading,
-        onBack: _goBack,
-        backTo: _keepingQuery('/menu/items').toString(),
-        body: DashErrorState(
-          title: t('menu.studio.loadError'),
-          message: errorMessage(q.error, t),
-          retryLabel: t('common.retry'),
-          retrying: q.isLoading,
-          onRetry: () => ref.invalidate(menuStudioProvider(widget.itemId)),
-        ),
-      );
-    }
-
     final lang = ref.watch(localeProvider);
-    final orgId = ref.watch(orgIdProvider);
     final authz = ref.watch(authzProvider);
-    final canPreview = authz.can(Cap.menuItemsRead);
-    final canEditSteps = authz.can(Cap.recipesEdit);
-    final canEditOptions = authz.can(Cap.menuItemsEdit);
-    final catalog = orgId == null
+    final canEdit = authz.can(Cap.menuItemsEdit);
+    final name = studio == null
+        ? ''
+        : translatedName(studio.name, studio.nameTranslations, lang);
+    // Watched so the Save state follows a dose read landing.
+    ref.watch(itemDosesProvider(widget.itemId));
+    final isCombo = _detail?.kind == 'combo';
+
+    return DashPageScope(
+      branch: false,
+      dates: false,
+      child: DashRecordPage(
+        back: DashBack(
+          to: _backPath(),
+          label: t('nav.items'),
+          onBack: () => context.go(_backPath()),
+        ),
+        title: name.isEmpty ? t('menu.studio.itemTitle') : name,
+        status: studio == null
+            ? null
+            : DashStatusPill(
+                label: t(studio.isActive ? 'menu.onSale' : 'menu.offSale'),
+                tone: studio.isActive ? DashTone.success : DashTone.neutral,
+                small: true,
+              ),
+        more: [
+          if (canEdit) ...[
+            DashAct(
+              label: t('menu.studio.pricingLink'),
+              icon: 'sliders-horizontal',
+              link: '/menu/pricing',
+            ),
+            if (!isCombo)
+              DashAct(
+                label: t('menu.grid.duplicate'),
+                icon: 'copy',
+                run: () => unawaited(_duplicate()),
+              ),
+          ],
+        ],
+        loading: studio == null,
+        error: studio == null && q.failedFirst ? q.error : null,
+        onRetry: () => ref.invalidate(menuStudioProvider(widget.itemId)),
+        retrying: q.isLoading,
+        child: studio == null
+            ? const SizedBox.shrink()
+            : _editor(t, studio, authz),
+      ),
+    );
+  }
+
+  Widget _editor(Translator t, StudioAggregate studio, Authz authz) {
+    final orgId = ref.watch(orgIdProvider);
+    final canEdit = authz.can(Cap.menuItemsEdit);
+    final hasRecipes = planHasFeature(
+      ref.watch(planFeaturesProvider),
+      'inventory',
+    );
+    final catalog = orgId == null || !hasRecipes
         ? const <OrgIngredient>[]
         : ref.watch(ingredientCatalogProvider(orgId)).value ??
               const <OrgIngredient>[];
-    final name = translatedName(studio.name, studio.nameTranslations, lang);
     final serverImage = studioImageUrl(studio);
-    // Any server picture counts, a processing one too (the web's
-    // `studioAsset || image_url`).
+    // Any server picture counts, a processing one too.
     final hasRemovable =
         _pendingImage != null ||
         ((serverImage != null || studio.image != null) && !_imageRemoved);
+    final dirty =
+        _itemDirty ||
+        _recipeDirty ||
+        _stepsDirty ||
+        _modifiersDirty ||
+        _optionsDirty ||
+        _mealDirty ||
+        _changedDoses().isNotEmpty;
 
-    final dirtyCount = _dirtyCount;
-    // Watched so the Save state follows a dose read landing.
-    if (orgId != null) {
-      ref.watch(modifierGroupsProvider((orgId: orgId, includeInactive: false)));
-    }
-    ref.watch(itemDosesProvider(widget.itemId));
-    final minOverMax = studioMinOverMax(_attached, _doseGroupIds());
-    final sections = <Widget>[
-      StudioSection(
-        key: _sections['item'],
-        first: true,
-        title: t('menu.studio.basics.title'),
-        description: t('menu.studio.basics.desc'),
-        dirty: _itemDirty,
-        child: StudioItemSection(
-          orgId: orgId,
-          item: _item,
-          onChanged: (v) => setState(() => _item = v),
-          imageUrl: _imageRemoved ? null : serverImage,
-          processing: !_imageRemoved && studioImageProcessing(studio),
-          pendingBytes: _pendingBytes,
-          uploaderKey: ValueKey('studio-image-$_imageEpoch'),
-          onPickImage: (f) => setState(() {
-            _pendingImage = f;
-            _pendingBytes = f.bytes;
-            _imageRemoved = false;
-          }),
-          onRemoveImage: hasRemovable
-              ? () => setState(() {
-                  if (_pendingImage != null) {
-                    _pendingImage = null;
-                    _pendingBytes = null;
-                  } else {
-                    _imageRemoved = true;
-                  }
-                  _imageEpoch++;
-                })
-              : null,
-        ),
-      ),
-      StudioSection(
-        key: _sections['sizes'],
-        title: t('menu.studio.sections.sizesTitle'),
-        description: t('menu.studio.sections.sizesDesc'),
-        dirty: _sizesSectionDirty,
-        child: StudioSizesSection(
-          itemId: widget.itemId,
-          orgId: orgId,
-          studio: studio,
-          blocks: _blocks,
-          recipeDirtyKeys: _recipeDirtyKeys,
-          catalog: catalog,
-          sizesSectionDirty: _sizesSectionDirty,
-          onChanged: (v) => setState(() => _blocks = v),
-        ),
-      ),
-      StudioSection(
-        key: _sections['steps'],
-        title: t('menu.studio.sections.stepsTitle'),
-        description: t('menu.studio.sections.stepsDesc'),
-        dirty: _stepsDirty,
-        child: StudioStepsSection(
-          steps: _steps,
-          readOnly: !canEditSteps,
-          onChanged: (v) => setState(() => _steps = v),
-        ),
-      ),
-      StudioSection(
-        key: _sections['modifiers'],
-        title: t('menu.studio.tabs.modifiers'),
-        description: t('menu.studio.modifiers.desc'),
-        dirty: _modifiersDirty,
-        child: StudioModifiersSection(
-          orgId: orgId,
-          itemId: widget.itemId,
-          attached: _attached,
-          onChanged: (v) => setState(() => _attached = v),
-          onGoToRecipe: () {
-            final ctx = _sections['sizes']?.currentContext;
-            if (ctx != null && ctx.mounted) {
-              Scrollable.ensureVisible(
-                ctx,
-                duration: DashMotion.of(ctx, DashMotion.base),
-              );
-            }
-          },
-        ),
-      ),
-      StudioSection(
-        key: _sections['options'],
-        title: t('menu.studio.tabs.options'),
-        description: t('menu.studio.options.desc'),
-        dirty: _optionsDirty,
-        child: StudioOptionsSection(
-          rows: _rows,
-          catalog: catalog,
-          readOnly: !canEditOptions,
-          onChanged: (v) => setState(() => _rows = v),
-        ),
-      ),
-      StudioSection(
-        title: t('combos.meal.title'),
-        description: t('combos.meal.desc'),
-        dirty: false,
-        child: StudioMealSection(
-          itemId: widget.itemId,
-          categoryId: studio.categoryId,
-        ),
-      ),
-      if (canPreview)
-        StudioSection(
-          title: t('modeling.preview.title'),
-          description: t('modeling.preview.desc'),
-          dirty: false,
-          child: StudioPreviewPanel(studio: studio),
-        ),
-    ];
-
-    return MenuUnsavedBarHost(
-      bar: dirtyCount == 0
-          ? null
-          : MenuUnsavedBar(
-              key: const ValueKey('studio-save-bar'),
-              countText: t('menu.studio.unsavedN', count: dirtyCount),
-              discardLabel: t('menu.studio.discard'),
-              saveLabel: t('common.save'),
-              saving: _saving,
-              canSave: !minOverMax,
-              onDiscard: _discard,
-              onSave: _save,
-            ),
-      child: DashPageScaffold(
-        title: name.isEmpty ? t('menu.studio.untitled') : name,
-        subtitleWidget: studio.isActive
-            ? null
-            : Padding(
-                padding: const EdgeInsets.only(top: Space.xs),
-                child: Wrap(
-                  children: [
-                    DashStatusPill(label: t('common.inactive'), small: true),
-                  ],
-                ),
-              ),
-        width: DashPageWidth.reading,
-        onBack: _goBack,
-        backTo: _keepingQuery('/menu/items').toString(),
-        actions: [
-          DashButton(
-            label: t('menu.studio.pricingLink'),
-            variant: DashButtonVariant.ghost,
-            size: DashButtonSize.compact,
-            trailingIcon: DashIcon.arrowForward(context),
-            to: _keepingQuery('/menu/pricing').toString(),
-            onPressed: () =>
-                context.go(_keepingQuery('/menu/pricing').toString()),
-          ),
-          DashButton(
-            label: t('menu.grid.duplicate'),
-            icon: 'copy',
-            variant: DashButtonVariant.outline,
-            size: DashButtonSize.compact,
-            onPressed: _duplicate,
-          ),
-        ],
-        body: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      spacing: Space.xl,
+      children: [
+        DashFormSection(
+          key: _sections['item'],
+          title: t('menu.studio.basics.title'),
+          hint: t('menu.studio.basics.desc'),
           children: [
-            for (final (i, s) in sections.indexed) ...[
-              if (i > 0) const StudioDivider(),
-              s,
-            ],
-            // Room under the last section for the floating save bar.
-            const SizedBox(height: StudioMetrics.saveBarRoom),
+            StudioItemSection(
+              orgId: orgId,
+              item: _item,
+              readOnly: !canEdit,
+              onChanged: (v) => setState(() => _item = v),
+              imageUrl: _imageRemoved ? null : serverImage,
+              processing: !_imageRemoved && studioImageProcessing(studio),
+              pendingBytes: _pendingBytes,
+              uploaderKey: ValueKey('studio-image-$_imageEpoch'),
+              onPickImage: (f) => setState(() {
+                _pendingImage = f;
+                _pendingBytes = f.bytes;
+                _imageRemoved = false;
+              }),
+              onRemoveImage: hasRemovable
+                  ? () => setState(() {
+                      if (_pendingImage != null) {
+                        _pendingImage = null;
+                        _pendingBytes = null;
+                      } else {
+                        _imageRemoved = true;
+                      }
+                      _imageEpoch++;
+                    })
+                  : null,
+            ),
           ],
         ),
-      ),
+        DashFormSection(
+          key: _sections['sizes'],
+          title: t('menu.studio.sections.sizesTitle'),
+          hint: t('menu.studio.sections.sizesDesc'),
+          children: [
+            const PriceTaxHint(),
+            StudioSizesSection(
+              itemId: widget.itemId,
+              orgId: orgId,
+              studio: studio,
+              blocks: _blocks,
+              recipeDirtyKeys: _recipeDirtyKeys,
+              catalog: catalog,
+              unlinking: _unlinking,
+              onUnlink: () => setState(() {
+                _unlinking = true;
+                _blocks = unlinked(_blocks);
+              }),
+              onChanged: (v) => setState(() => _blocks = v),
+            ),
+          ],
+        ),
+        // The steps are the recipe's: "No steps yet" would be wrong for
+        // someone who may not see them.
+        if (authz.can(Cap.recipesRead))
+          DashFormSection(
+            key: _sections['steps'],
+            title: t('menu.studio.sections.stepsTitle'),
+            hint: t('menu.studio.sections.stepsDesc'),
+            children: [
+              PaidFeatureLock(
+                feature: 'inventory',
+                title: t('menu.studio.sections.stepsTitle'),
+                child: StudioStepsSection(
+                  steps: _steps,
+                  readOnly: !authz.can(Cap.recipesEdit),
+                  onChanged: (v) => setState(() => _steps = v),
+                ),
+              ),
+            ],
+          ),
+        DashFormSection(
+          key: _sections['choices'],
+          title: t('menu.studio.tabs.modifiers'),
+          hint: t('menu.studio.choices.hint'),
+          children: [
+            StudioChoicesSection(
+              orgId: orgId,
+              itemId: widget.itemId,
+              attached: _attached,
+              onChanged: (v) => setState(() => _attached = v),
+              doses: _doseEdits(),
+              onDose: (id, d) => setState(() => _doses = {..._doses, id: d}),
+              showIssues: _tried,
+              onGoToRecipe: () => _showSection('sizes'),
+              ownOptions: _rows.isEmpty && !_optionsDirty
+                  ? null
+                  : StudioOptionsSection(
+                      rows: _rows,
+                      catalog: catalog,
+                      readOnly: !canEdit,
+                      onChanged: (v) => setState(() => _rows = v),
+                    ),
+            ),
+          ],
+        ),
+        DashFormSection(
+          title: t('combos.meal.title'),
+          hint: t('combos.meal.desc'),
+          children: [
+            StudioMealSection(
+              itemId: widget.itemId,
+              categoryId: studio.categoryId,
+              value: _meal,
+              onChanged: (v) {
+                if (mounted) setState(() => _meal = v);
+              },
+            ),
+          ],
+        ),
+        if (authz.can(Cap.menuItemsRead))
+          DashFormSection(
+            title: t('modeling.preview.title'),
+            hint: t('modeling.preview.desc'),
+            children: [StudioPreviewPanel(studio: studio)],
+          ),
+        DashSaveBar(
+          acrossTabs: true,
+          dirty: dirty,
+          busy: _saving,
+          onSave: () => unawaited(_save()),
+          onDiscard: _discard,
+        ),
+      ],
     );
   }
 }

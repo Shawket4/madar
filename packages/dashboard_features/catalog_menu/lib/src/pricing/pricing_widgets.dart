@@ -44,9 +44,14 @@ class PricingControl extends StatelessWidget {
     required this.currencyLabel,
     this.touch = false,
     this.ownSwitch = true,
+    this.enabled = true,
+    required this.name,
     super.key,
   });
 
+  /// What it prices ("Latte, Large, Pickup"), for a screen reader.
+  final String name;
+  final bool enabled;
   final ResolvedCell resolved;
   final DraftCell draft;
   final DraftPatch onChange;
@@ -63,9 +68,7 @@ class PricingControl extends StatelessWidget {
     final c = context.madarColors;
     final dirty = isDirtyCell(draft, resolved);
     final explicit = draft.price.trim().isNotEmpty;
-    final from = resolved.priceFromBranch
-        ? t('menu.pricing.fromBranch')
-        : t('menu.pricing.fromCatalog');
+    final from = t(resolved.priceFrom.labelKey);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
@@ -75,9 +78,11 @@ class PricingControl extends StatelessWidget {
           value: draft.price,
           onChanged: (v) => onChange(price: v),
           placeholder: pricePlaceholder(resolved.effectivePrice),
-          label: t('menu.pricing.priceAria', args: {'currency': currencyLabel}),
+          label:
+              '$name: ${t('menu.pricing.priceAria', args: {'currency': currencyLabel})}',
+          enabled: enabled,
           strong: explicit,
-          clearLabel: resolved.priceExplicit && !dirty
+          clearLabel: enabled && resolved.priceExplicit && !dirty
               ? t('menu.pricing.clearOverride')
               : null,
           onClear: onClear,
@@ -107,9 +112,7 @@ class PricingControl extends StatelessWidget {
                           ),
                           Flexible(
                             child: MadarClippedText(
-                              resolved.priceFromBranch
-                                  ? t('menu.pricing.branchPrice')
-                                  : t('menu.pricing.catalogPrice'),
+                              from,
                               maxLines: 1,
                               style: DashType.small.copyWith(
                                 color: c.textSecondary,
@@ -123,6 +126,8 @@ class PricingControl extends StatelessWidget {
             if (ownSwitch)
               AvailabilitySwitch(
                 key: const ValueKey('avail'),
+                label: name,
+                enabled: enabled,
                 available: draft.available,
                 inherited: !resolved.availExplicit && !dirty,
                 onChanged: (v) => onChange(available: v),
@@ -143,9 +148,11 @@ class AvailabilitySwitch extends StatelessWidget {
     required this.onChanged,
     this.touch = false,
     this.label,
+    this.enabled = true,
     super.key,
   });
 
+  final bool enabled;
   final bool available;
 
   /// Follows a wider scope: drawn quietly.
@@ -165,7 +172,8 @@ class AvailabilitySwitch extends StatelessWidget {
         : t('menu.pricing.hidden');
     final box = touch ? PricingMetrics.toggleTouch : PricingMetrics.toggleSmall;
     return DashPressable(
-      onTap: () => onChanged(!available),
+      onTap: enabled ? () => onChanged(!available) : null,
+      enabled: enabled,
       checked: available,
       semanticLabel: label == null ? state : '$label: $state',
       tooltip: available
@@ -220,9 +228,11 @@ class PriceField extends StatefulWidget {
     required this.onClear,
     this.strong = false,
     this.clearLabel,
+    this.enabled = true,
     super.key,
   });
 
+  final bool enabled;
   final String value;
   final ValueChanged<String> onChanged;
   final String placeholder;
@@ -270,6 +280,7 @@ class _PriceFieldState extends State<PriceField> {
     );
     final clear = widget.clearLabel;
     return DashFieldShell(
+      enabled: widget.enabled,
       focused: _focus.hasFocus,
       padding: EdgeInsetsDirectional.only(
         start: Space.sm + DashMetrics.hair,
@@ -310,6 +321,7 @@ class _PriceFieldState extends State<PriceField> {
         textField: true,
         child: TextField(
           controller: _controller,
+          enabled: widget.enabled,
           focusNode: _focus,
           onChanged: widget.onChanged,
           keyboardType: const TextInputType.numberWithOptions(
@@ -487,9 +499,11 @@ class PricingSizePill extends StatelessWidget {
 /// width shared in proportion (a `w-full` table).
 typedef MatrixWidths = ({double first, double catalog, double cell});
 
-MatrixWidths matrixWidths(double available) {
-  const min =
-      PricingMetrics.first + PricingMetrics.catalog + PricingMetrics.cell * 5;
+MatrixWidths matrixWidths(double available, int cols) {
+  final min =
+      PricingMetrics.first +
+      PricingMetrics.catalog +
+      PricingMetrics.cell * cols;
   final k = available > min ? available / min : 1.0;
   return (
     first: PricingMetrics.first * k,
@@ -498,12 +512,16 @@ MatrixWidths matrixWidths(double available) {
   );
 }
 
-double matrixTotal(MatrixWidths w) => w.first + w.catalog + w.cell * 5;
+double matrixTotal(MatrixWidths w, int cols) =>
+    w.first + w.catalog + w.cell * cols;
 
 /// The bordered card that scrolls sideways with its first column held in
 /// place (`Matrix`): every row gets [widths] and [sticky] to build with.
 class PricingMatrix extends StatefulWidget {
-  const PricingMatrix({required this.rows, super.key});
+  const PricingMatrix({required this.cols, required this.rows, super.key});
+
+  /// How many editable columns.
+  final int cols;
 
   /// Builds the rows (the head first).
   final List<Widget> Function(MatrixWidths widths, StickyRow sticky) rows;
@@ -563,7 +581,7 @@ class _PricingMatrixState extends State<PricingMatrix> {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final w = matrixWidths(constraints.maxWidth - 2);
+        final w = matrixWidths(constraints.maxWidth - 2, widget.cols);
         return Container(
           clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
@@ -577,7 +595,7 @@ class _PricingMatrixState extends State<PricingMatrix> {
               controller: _scroll,
               scrollDirection: Axis.horizontal,
               child: SizedBox(
-                width: matrixTotal(w),
+                width: matrixTotal(w, widget.cols),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: widget.rows(w, sticky),
@@ -637,7 +655,10 @@ class MatrixCell extends StatelessWidget {
 
 /// The legend: unsaved swatch, inherited, hidden here.
 class PricingLegend extends StatelessWidget {
-  const PricingLegend({super.key});
+  const PricingLegend({required this.branch, super.key});
+
+  /// One branch is picked: things can be hidden there.
+  final bool branch;
 
   @override
   Widget build(BuildContext context) {
@@ -676,10 +697,11 @@ class PricingLegend extends StatelessWidget {
           ),
           t('menu.pricing.legendInherited'),
         ),
-        entry(
-          DashIcon('eye-off', size: IconSize.xs, color: c.danger),
-          t('menu.pricing.legendHidden'),
-        ),
+        if (branch)
+          entry(
+            DashIcon('eye-off', size: IconSize.xs, color: c.danger),
+            t('menu.pricing.legendHidden'),
+          ),
       ],
     );
   }

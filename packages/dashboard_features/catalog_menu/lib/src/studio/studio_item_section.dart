@@ -36,9 +36,12 @@ class StudioItemSection extends ConsumerWidget {
     required this.onPickImage,
     this.processing = false,
     this.onRemoveImage,
+    this.readOnly = false,
     super.key,
   });
 
+  /// Seen without the right to edit.
+  final bool readOnly;
   final String? orgId;
   final ItemDraft item;
   final ValueChanged<ItemDraft> onChanged;
@@ -97,6 +100,7 @@ class StudioItemSection extends ConsumerWidget {
             ? _processing
             : imageUrl,
         hint: t('menu.imageHint'),
+        enabled: !readOnly,
         semanticLabel: t('uploader.choose'),
         onPick: () => _pick(ref),
         onUpload: (file) async {
@@ -138,6 +142,7 @@ class StudioItemSection extends ConsumerWidget {
               ],
               value: item.categoryId.isEmpty ? null : item.categoryId,
               searchable: true,
+              enabled: !readOnly,
               placeholder: t('menu.selectCategory'),
               semanticLabel: t('common.category'),
               searchPlaceholder: t('common.search'),
@@ -145,22 +150,26 @@ class StudioItemSection extends ConsumerWidget {
               onChanged: (v) => onChanged(item.copyWith(categoryId: v)),
             ),
           ),
-          DashIconButton(
-            icon: 'plus',
-            semanticLabel: t('menu.newCategory'),
-            variant: DashButtonVariant.outline,
-            onPressed: org == null
-                ? null
-                : () async {
-                    final created = await showCategoryDialog(
-                      context,
-                      orgId: org,
-                    );
-                    if (created != null) {
-                      onChanged(item.copyWith(categoryId: created.id));
-                    }
-                  },
-          ),
+          if (!readOnly &&
+              ref.watch(
+                authzProvider.select((a) => a.can(Cap.menuCategoriesCreate)),
+              ))
+            DashIconButton(
+              icon: 'plus',
+              semanticLabel: t('menu.newCategory'),
+              variant: DashButtonVariant.outline,
+              onPressed: org == null
+                  ? null
+                  : () async {
+                      final created = await showCategoryDialog(
+                        context,
+                        orgId: org,
+                      );
+                      if (created != null) {
+                        onChanged(item.copyWith(categoryId: created.id));
+                      }
+                    },
+            ),
         ],
       ),
     );
@@ -171,7 +180,8 @@ class StudioItemSection extends ConsumerWidget {
       children: [
         DashSwitch(
           value: item.isActive,
-          semanticLabel: t('common.active'),
+          enabled: !readOnly,
+          semanticLabel: t('menu.onSale'),
           onChanged: (v) => onChanged(item.copyWith(isActive: v)),
         ),
         Expanded(
@@ -182,7 +192,7 @@ class StudioItemSection extends ConsumerWidget {
               spacing: DashMetrics.hair,
               children: [
                 Text(
-                  t('common.active'),
+                  t('menu.onSale'),
                   style: DashType.bodyMedium.copyWith(color: c.textPrimary),
                 ),
                 StudioHint(t('menu.studio.basics.activeHint')),
@@ -199,6 +209,7 @@ class StudioItemSection extends ConsumerWidget {
       children: [
         DashBilingualField(
           label: t('common.name'),
+          enabled: !readOnly,
           en: item.name,
           ar: item.nameAr,
           onEnChanged: (v) => onChanged(item.copyWith(name: v)),
@@ -207,6 +218,7 @@ class StudioItemSection extends ConsumerWidget {
         DashBilingualField(
           label: t('common.description'),
           textarea: true,
+          enabled: !readOnly,
           en: item.description,
           ar: item.descriptionAr,
           onEnChanged: (v) => onChanged(item.copyWith(description: v)),

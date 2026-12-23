@@ -49,7 +49,7 @@ Widget _choices(BuildContext context, GoRouterState state) => ChoicesPage(
 );
 
 Widget _pricing(BuildContext context, GoRouterState state) =>
-    const PricingAvailabilityPage();
+    PricingAvailabilityPage(tab: state.uri.queryParameters['tab']);
 
 Widget _recipeSetup(BuildContext context, GoRouterState state) =>
     RecipeSetupPage(
@@ -94,6 +94,7 @@ const List<DashRoute> catalogMenuRoutes = [
     titleFallback: 'Pricing & availability',
     module: OrgModule.pos,
     prefetch: prefetchPricing,
+    rememberQuery: ['tab'],
   ),
   DashRoute(
     path: recipeSetupPath,

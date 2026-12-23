@@ -1,8 +1,8 @@
-/// Studio section 5, Options (the web's `section-options.tsx`): priced
-/// add-ons private to this item, each with an optional single-ingredient
-/// deduction. Rows are drafts the save replace-sets. Without
-/// `menu.items.edit` (what the save needs) they show and nothing edits
-/// (MENU-STUDIO-112).
+/// "Only on this item" (the web's `section-options.tsx`): the add-ons kept on
+/// this one item from before choices, each with an optional ingredient. The ones
+/// it has stay as they are and can be changed or removed; a new one is made as a
+/// choice private to the item. Drafts of the page's one Save. Without
+/// `menu.items.edit` they show and nothing edits.
 library;
 
 import 'package:dashboard_api/dashboard_api.dart' show OrgIngredient;
@@ -122,11 +122,11 @@ class StudioOptionsSection extends ConsumerWidget {
                       DashSwitch(
                         value: r.isActive,
                         enabled: !readOnly,
-                        semanticLabel: t('common.active'),
+                        semanticLabel: t('menu.onSale'),
                         onChanged: (v) => set(i, r.copyWith(isActive: v)),
                       ),
                       Text(
-                        t('common.active'),
+                        t('menu.onSale'),
                         style: DashType.body.copyWith(color: c.textPrimary),
                       ),
                     ],
@@ -260,17 +260,19 @@ class StudioOptionsSection extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: Space.md,
       children: [
-        if (readOnly && rows.isEmpty)
-          Text(
-            t('menu.studio.options.empty'),
-            style: DashType.body.copyWith(color: c.textSecondary),
-          ),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          spacing: DashMetrics.hair,
+          children: [
+            Text(
+              t('menu.studio.options.title'),
+              style: DashType.bodyMedium.copyWith(color: c.textPrimary),
+            ),
+            StudioHint(t('menu.studio.options.hint')),
+          ],
+        ),
         for (final (i, r) in rows.indexed) row(i, r),
-        if (!readOnly)
-          StudioDashedAdd(
-            label: t('menu.studio.options.add'),
-            onTap: () => onChanged([...rows, const OptionRow()]),
-          ),
       ],
     );
   }

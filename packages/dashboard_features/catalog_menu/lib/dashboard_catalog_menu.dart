@@ -2,8 +2,7 @@
 /// mock backend ([registerCatalogMenuMocks]) and its i18n supplements, as
 /// [catalogMenuArea].
 ///
-/// Also exported: the recipe builder, the create-ingredient dialog and the
-/// category dialog.
+/// Also exported: the create-ingredient dialog and the category dialog.
 library;
 
 import 'package:dashboard_core/dashboard_core.dart';
@@ -14,8 +13,6 @@ import 'src/routes.dart';
 export 'src/mock/register.dart' show registerCatalogMenuMocks;
 export 'src/recipes/create_ingredient_dialog.dart'
     show CreateIngredientDialog, showCreateIngredientDialog;
-export 'src/recipes/recipe_builder.dart'
-    show CleanRow, RecipeBuilder, RecipeRowInit, RemovedRow;
 export 'src/routes.dart' show catalogMenuRoutes;
 export 'src/shared/category_dialog.dart'
     show CategoryDialog, showCategoryDialog;

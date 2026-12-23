@@ -12,6 +12,7 @@ import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'choice_draft.dart';
@@ -45,7 +46,7 @@ Future<ChoiceDraft?> showChoiceEditorDialog(
     isPrivate: isPrivate,
     addOption: addOption,
   );
-  return showDashDialog<ChoiceDraft>(
+  return DashDialog.show<ChoiceDraft>(
     context,
     width: ChoiceEditorDialog.width,
     builder: (_) => ChoiceEditorDialog(
@@ -106,12 +107,12 @@ class _ChoiceEditorDialogState extends ConsumerState<ChoiceEditorDialog> {
 
     Future<void> close() async {
       if (s.dirty && !widget.readOnly) {
-        final ok = await showDashConfirm(
+        final ok = await dashConfirm(
           context,
           title: t('choices.actions.discardTitle'),
-          confirmLabel: t('choices.actions.discard'),
+          verb: t('choices.actions.discard'),
           cancelLabel: t('choices.actions.keepEditing'),
-          destructive: true,
+          danger: true,
         );
         if (!ok || !context.mounted) return;
       }
@@ -162,132 +163,112 @@ class _ChoiceEditorDialogState extends ConsumerState<ChoiceEditorDialog> {
 
     final rail = _Rail(editorKey: key, steps: steps, horizontal: phone);
     final showPane = s.ready && s.step != DraftStep.review;
-    final height = (MediaQuery.sizeOf(context).height * 0.72).clamp(
-      360.0,
-      760.0,
-    );
-
     final Widget body = phone
         ? Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: Space.xl,
             children: [
               rail,
-              const SizedBox(height: Space.md),
-              Expanded(
-                child: SingleChildScrollView(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    spacing: Space.xl,
-                    children: [
-                      content(),
-                      if (showPane) PreviewPane(editorKey: key),
-                    ],
-                  ),
-                ),
-              ),
+              content(),
+              if (showPane) PreviewPane(editorKey: key),
             ],
           )
         : Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: Space.xl,
             children: [
-              SizedBox(width: 180, child: rail),
-              Expanded(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsetsDirectional.only(end: Space.sm),
-                  child: content(),
-                ),
-              ),
+              SizedBox(width: _railWidth, child: rail),
+              Expanded(child: content()),
               if (showPane)
                 SizedBox(
-                  width: 300,
-                  child: SingleChildScrollView(
-                    child: PreviewPane(editorKey: key),
-                  ),
+                  width: _paneWidth,
+                  child: PreviewPane(editorKey: key),
                 ),
             ],
           );
 
+    Widget step(String at, String label, VoidCallback? run) => DashButton(
+      key: ValueKey('choice-$at'),
+      label: label,
+      variant: DashButtonVariant.outline,
+      onPressed: run,
+    );
+    final moves = Wrap(
+      spacing: Space.sm,
+      runSpacing: Space.sm,
+      children: [
+        if (i > 0) step('back', t('choices.actions.back'), ctl.back),
+        if (!last)
+          step(
+            'next',
+            t('choices.actions.next'),
+            s.ready && !ctl.nextBlocked ? ctl.next : null,
+          ),
+      ],
+    );
+
     return PopScope(
-      canPop: !s.dirty || s.saving,
+      canPop: !s.dirty || s.saving || widget.readOnly,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) close();
       },
-      child: DashSurface(
+      child: DashDialog(
         title: t(isNew ? 'choices.new' : 'choices.edit'),
-        scrollable: false,
-        onClose: close,
-        body: SizedBox(
-          height: height,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(child: body),
-              if (s.saveError != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: Space.sm),
-                  child: Row(
-                    key: const ValueKey('choice-save-error'),
-                    spacing: Space.sm,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          s.saveError!,
-                          style: DashType.small.copyWith(color: c.danger),
-                        ),
-                      ),
-                      if (s.changedElsewhere)
-                        DashButton(
-                          key: const ValueKey('choice-reload'),
-                          label: t('choices.errors.reload'),
-                          variant: DashButtonVariant.outline,
-                          size: DashButtonSize.compact,
-                          onPressed: ctl.load,
-                        ),
-                    ],
+        description: (s.draft?.name.trim().isEmpty ?? true)
+            ? null
+            : s.draft!.name,
+        actions: widget.readOnly
+            ? DashDialogActions.close(second: moves)
+            : DashDialogActions(
+                onCancel: close,
+                cancelLabel: t('choices.actions.cancel'),
+                second: moves,
+                label: t('choices.actions.save'),
+                busy: s.saving,
+                onSave: showSave && ctl.canSave && (isNew || s.dirty)
+                    ? save
+                    : null,
+              ),
+        children: [
+          if (s.saveError != null)
+            Row(
+              key: const ValueKey('choice-save-error'),
+              spacing: Space.sm,
+              children: [
+                Expanded(
+                  child: Text(
+                    s.saveError!,
+                    style: DashType.small.copyWith(color: c.errorText),
                   ),
                 ),
-            ],
+                if (s.changedElsewhere)
+                  DashButton(
+                    key: const ValueKey('choice-reload'),
+                    label: t('choices.errors.reload'),
+                    variant: DashButtonVariant.outline,
+                    size: DashButtonSize.compact,
+                    onPressed: ctl.load,
+                  ),
+              ],
+            ),
+          // Enter in a field of a step is not "Save the whole choice".
+          Focus(
+            canRequestFocus: false,
+            skipTraversal: true,
+            onKeyEvent: (_, e) =>
+                e.logicalKey == LogicalKeyboardKey.enter ||
+                    e.logicalKey == LogicalKeyboardKey.numpadEnter
+                ? KeyEventResult.skipRemainingHandlers
+                : KeyEventResult.ignored,
+            child: body,
           ),
-        ),
-        actions: [
-          DashButton(
-            key: const ValueKey('choice-cancel'),
-            label: t(
-              widget.readOnly ? 'common.close' : 'choices.actions.cancel',
-            ),
-            variant: DashButtonVariant.outline,
-            onPressed: close,
-          ),
-          if (i > 0)
-            DashButton(
-              key: const ValueKey('choice-back'),
-              label: t('choices.actions.back'),
-              variant: DashButtonVariant.outline,
-              onPressed: ctl.back,
-            ),
-          if (!last)
-            DashButton(
-              key: const ValueKey('choice-next'),
-              label: t('choices.actions.next'),
-              variant: showSave
-                  ? DashButtonVariant.outline
-                  : DashButtonVariant.primary,
-              onPressed: s.ready && !ctl.nextBlocked ? ctl.next : null,
-            ),
-          if (showSave)
-            DashButton(
-              key: const ValueKey('choice-save'),
-              label: s.saving
-                  ? t('choices.actions.saving')
-                  : t('choices.actions.save'),
-              loading: s.saving,
-              onPressed: ctl.canSave && (isNew || s.dirty) ? save : null,
-            ),
         ],
       ),
     );
   }
+
+  static const double _railWidth = 180;
+  static const double _paneWidth = 300;
 }
 
 /// The step rail: the steps in order with their dots.
