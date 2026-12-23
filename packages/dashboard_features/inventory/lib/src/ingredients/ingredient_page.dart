@@ -4,7 +4,12 @@
 library;
 
 import 'package:dashboard_api/dashboard_api.dart'
-    show Branch, CreateStocktakeRequest, OrgIngredient, StockMovement;
+    show
+        Branch,
+        CreateStocktakeRequest,
+        IngredientUsageRef,
+        OrgIngredient,
+        StockMovement;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
@@ -540,7 +545,10 @@ class _UsedIn extends ConsumerWidget {
     if (usage.awaitingFirst || factory.awaitingFirst) {
       return const DashSkeleton(height: Space.xxl * 5, radius: Radii.card);
     }
-    final usages = [...?usage.value?.usages, ...factory.value ?? const []];
+    final usages = <IngredientUsageRef>[
+      ...?usage.value?.usages,
+      ...?factory.value,
+    ];
     if (usages.isEmpty) {
       return DashEmptyState(
         key: const ValueKey('ingredient-used-nowhere'),

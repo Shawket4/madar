@@ -14,6 +14,7 @@ import 'package:rust_bridge_dashboard/rules.dart' as rules;
 
 import '../shared/inventory_labels.dart';
 import 'transfers_rules.dart';
+import '../shared/inventory_data.dart' show inventorySettingsProvider;
 
 /// The list's key: the location it reads (or the all-branches id), the
 /// direction and the status it sends (null = omitted).
