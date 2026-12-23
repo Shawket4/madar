@@ -80,6 +80,10 @@ class ExcelColumn<T> {
 
   /// The raw value: String, num, DateTime, bool or null.
   final Object? Function(T row) accessor;
+
+  /// [accessor] for a row of a sheet typed more loosely than this column:
+  /// calling it from outside fails on the function's type, not the row's.
+  Object? valueOf(Object? row) => accessor(row as T);
   final ExcelColumnType? type;
   final double? width;
 
@@ -176,7 +180,7 @@ class ExcelSheet<T> extends AnyExcelSheet {
 
   /// Each row's raw values, column by column (typed here, where `T` is known).
   List<List<Object?>> rawRows() => [
-    for (final r in rows) [for (final c in columns) c.accessor(r)],
+    for (final r in rows) [for (final c in columns) c.valueOf(r)],
   ];
 
   List<ExcelColumnType?> get columnTypes => [for (final c in columns) c.type];

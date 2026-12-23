@@ -49,6 +49,29 @@ void main() {
     expect(s.totals, isTrue);
   });
 
+  test('rows typed more loosely than the columns still make a sheet (the '
+      'Sales overview file failed on every press)', () {
+    final cols = <ReportColumn<(String, int)>>[
+      ReportColumn('name', 'Payment', (r) => r.$1),
+      ReportColumn('amount', 'Amount', (r) => r.$2, total: true),
+    ];
+    final rows = <(String, dynamic)>[('Card', 1200)];
+    // The type the page's own call was given: a list of any kind of sheet.
+    final sheets = <AnyExcelSheet>[
+      sheetOf<(String, dynamic)>('Paid', cols, rows),
+      ExcelSheet<(String, dynamic)>(
+        name: 'Paid',
+        title: 'Paid',
+        columns: <ExcelColumn<(String, int)>>[
+          ExcelColumn(header: 'Amount', accessor: (r) => r.$2),
+        ],
+        rows: rows,
+      ),
+    ];
+    expect((sheets[0] as ExcelSheet).rawRows().single, ['Card', 1200]);
+    expect((sheets[1] as ExcelSheet).rawRows().single, [1200]);
+  });
+
   test('not known stays blank in the file, "—" on screen, and sorts last', () {
     const none = (name: 'Omar', day: '', minutes: null);
     expect(sheetOf('Report', _cols, [none]).rawRows().single[2], isNull);

@@ -70,6 +70,11 @@ class ReportColumn<R> {
   final double? minWidth;
   final int? flex;
 
+  /// What the file carries for [row]. Read inside the class, where `R` is
+  /// known: rows typed more loosely than the columns (`(String, dynamic)`
+  /// beside `(String, int)`) threw when a sheet called [value] from outside.
+  Object? fileValue(Object? row) => (file?.value ?? value)(row as R);
+
   bool get numeric => switch (type) {
     ExcelColumnType.money ||
     ExcelColumnType.moneyRaw ||
@@ -227,7 +232,7 @@ ExcelSheet<R> sheetOf<R>(
       ExcelColumn<R>(
         header: c.file?.header ?? c.header,
         accessor: (r) {
-          final v = (c.file?.value ?? c.value)(r);
+          final v = c.fileValue(r);
           return v is String ? v.replaceAll(_marks, '') : v;
         },
         // A calendar day goes as it came: as a date it would be read as an

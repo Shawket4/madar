@@ -9,7 +9,7 @@
 library;
 
 import 'package:dashboard_api/dashboard_api.dart'
-    show BranchSalesReport, MenuItem, ServiceModeSales;
+    show BranchSalesReport, CategorySales, MenuItem, ServiceModeSales;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
@@ -75,7 +75,7 @@ class _SalesOverviewTabState extends ConsumerState<SalesOverviewTab> {
     final aov = d == null ? 0 : averageTicket(d.totalRevenue, d.totalOrders);
     final payments = opsPaymentSlices(d);
     final byCategory = [
-      for (final cat in d?.byCategory ?? const [])
+      for (final cat in d?.byCategory ?? const <CategorySales>[])
         (
           translatedName(
             cat.categoryName ?? '—',
