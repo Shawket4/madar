@@ -16,6 +16,7 @@ import 'package:dashboard_overview/src/home/home_parts.dart';
 import 'package:dashboard_overview/src/home/margin_watch.dart';
 import 'package:dashboard_overview/src/setup/setup_card.dart';
 import 'package:dashboard_overview/src/mock/home_figures.dart';
+import 'package:dashboard_overview/src/home/home_charts.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support.dart';

@@ -328,10 +328,12 @@ void main() {
       'PAYSLIP_ALREADY_PAID',
       'TRANSFER_CHANGED',
       'TRANSFER_STEP_NOT_OPEN',
+      'CASH_ALREADY_CORRECTED',
+      'PAYOUT_TILL_CLOSED',
     ]) {
       expect(isStaleRefusal(refusal(code)), isTrue, reason: code);
     }
-    expect(staleRefusalCodes, hasLength(17));
+    expect(staleRefusalCodes, hasLength(19));
     expect(isStaleRefusal(refusal('INSUFFICIENT_STOCK')), isFalse);
     expect(isStaleRefusal(refusal(null)), isFalse);
     expect(isStaleRefusal(StateError('ALREADY_DECIDED')), isFalse);
