@@ -5,14 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-const _phone = Size(390, 844);
-
-Future<void> _size(WidgetTester tester, Size size) async {
-  tester.view.physicalSize = size;
-  tester.view.devicePixelRatio = 1;
-  addTearDown(tester.view.reset);
-}
-
 /// Holds one value and rebuilds with it.
 class _Hold<T> extends StatefulWidget {
   const _Hold(this.initial, this.builder);
@@ -147,7 +139,6 @@ void main() {
       testWidgets('phone, $lang: a menu alone stays on the title row', (
         tester,
       ) async {
-        await _size(tester, _phone);
         await pumpDashApp(
           tester,
           Scaffold(
@@ -157,6 +148,7 @@ void main() {
               child: const SizedBox(),
             ),
           ),
+          size: DashSize.phone,
           lang: lang,
         );
         await tester.pumpAndSettle();
@@ -259,8 +251,11 @@ void main() {
       tester,
     ) async {
       final log = <String>[];
-      await _size(tester, _phone);
-      await pumpDashApp(tester, form(log: log.add, error: 'The name is taken'));
+      await pumpDashApp(
+        tester,
+        form(log: log.add, error: 'The name is taken'),
+        size: DashSize.phone,
+      );
       await tester.pumpAndSettle();
       expect(find.text('Save'), findsNothing);
       await tester.ensureVisible(find.text('Type'));
@@ -338,9 +333,8 @@ void main() {
       DashBranch(id: 'a', name: 'Zamalek'),
       DashBranch(id: 'b', name: 'Maadi'),
     ];
-    for (final size in [_phone, const Size(1440, 900)]) {
-      testWidgets('add, change, follow again at ${size.width}', (tester) async {
-        await _size(tester, size);
+    for (final size in [DashSize.phone, DashSize.desktop]) {
+      testWidgets('add, change, follow again at ${size.name}', (tester) async {
         Map<String, int> now = {};
         await pumpDashApp(
           tester,
@@ -359,6 +353,7 @@ void main() {
               ),
             ),
           ),
+          size: size,
         );
         expect(
           find.text('None. Every branch follows the rule above.'),
@@ -425,6 +420,38 @@ void main() {
       await tester.tap(find.text('Retry'));
       expect(retried, isTrue);
     });
+  });
+
+  testWidgets('the shell opens a menu link and Back, and offers its branches', (
+    tester,
+  ) async {
+    final went = <String>[];
+    await pumpDashApp(
+      tester,
+      DashKitHost(
+        onOpen: (_, to) => went.add(to),
+        branches: DashBranchChoices(
+          branches: const [DashBranch(id: 'a', name: 'Zamalek')],
+          onPick: went.add,
+        ),
+        child: const Scaffold(
+          body: DashRecordPage(
+            back: DashBack(to: '/people', label: 'People'),
+            title: 'Mona',
+            more: [DashAct(label: 'Her till', link: '/tills/1')],
+            child: DashPickBranch(title: "Which branch's week?"),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Back to People'));
+    await tester.tap(find.text('Zamalek'));
+    await tester.tap(find.bySemanticsLabel('More actions'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Her till'));
+    await tester.pumpAndSettle();
+    expect(went, ['/people', 'a', '/tills/1']);
   });
 
   group('dialog', () {
@@ -540,7 +567,6 @@ void main() {
       testWidgets('$lang, phone: groups, lines, totals; a row opens', (
         tester,
       ) async {
-        await _size(tester, _phone);
         var opened = 0;
         await pumpDashApp(
           tester,
@@ -562,6 +588,7 @@ void main() {
               ],
             ),
           ),
+          size: DashSize.phone,
           lang: lang,
         );
         await tester.pumpAndSettle();
@@ -576,7 +603,6 @@ void main() {
     testWidgets('wider than the page it slides, and cuts nothing', (
       tester,
     ) async {
-      await _size(tester, _phone);
       await pumpDashApp(
         tester,
         Scaffold(
@@ -590,6 +616,7 @@ void main() {
             ],
           ),
         ),
+        size: DashSize.phone,
       );
       expect(tester.takeException(), isNull);
       await tester.drag(find.byType(DashSheetTable), const Offset(-900, 0));
@@ -602,7 +629,6 @@ void main() {
     testWidgets('from seven columns, in the page row beside the search', (
       tester,
     ) async {
-      await _size(tester, const Size(1440, 900));
       Widget page(Widget child) => Scaffold(
         body: DashListPage(
           title: 'Orders',
@@ -687,14 +713,18 @@ void main() {
         );
 
     for (final (lang, size) in [
-      ('en', const Size(1440, 900)),
-      ('ar', _phone),
+      ('en', DashSize.desktop),
+      ('ar', DashSize.phone),
     ]) {
-      testWidgets('$lang ${size.width}: at least two across, the card opens, '
+      testWidgets('$lang ${size.name}: at least two across, the card opens, '
           'its controls do not', (tester) async {
-        await _size(tester, size);
         final opened = <String>[];
-        await pumpDashApp(tester, cards(onTap: opened.add), lang: lang);
+        await pumpDashApp(
+          tester,
+          cards(onTap: opened.add),
+          size: size,
+          lang: lang,
+        );
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
         expect(
