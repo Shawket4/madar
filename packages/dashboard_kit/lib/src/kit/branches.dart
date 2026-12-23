@@ -6,46 +6,7 @@ import '../display.dart';
 import '../foundation/l10n.dart';
 import '../foundation/popover.dart';
 import '../foundation/tokens.dart';
-
-/// A branch as the kit's parts name it.
-@immutable
-class DashBranch {
-  const DashBranch({required this.id, required this.name});
-  final String id;
-  final String name;
-}
-
-/// The branches the top bar offers on this page, and how to pick one (the
-/// web's `usePickableBranches`).
-@immutable
-class DashBranchChoices {
-  const DashBranchChoices({
-    this.branches = const [],
-    this.onPick,
-    this.loading = false,
-    this.errorMessage,
-    this.onRetry,
-    this.retrying = false,
-    this.single = false,
-  });
-
-  final List<DashBranch> branches;
-
-  /// Sets the top bar's branch.
-  final ValueChanged<String>? onPick;
-
-  /// The list, or what the person may do, is not known yet.
-  final bool loading;
-
-  /// The list failed and nothing is held, in words.
-  final String? errorMessage;
-  final VoidCallback? onRetry;
-  final bool retrying;
-
-  /// The person works at one branch (and isn't the owner): the top bar is
-  /// about to say it, so there is nothing to ask.
-  final bool single;
-}
+import 'host.dart';
 
 /// "Branches that differ", under a business rule: only those with something of
 /// their own are listed; a branch that isn't in [value] follows the business.
@@ -222,7 +183,7 @@ class DashBranchExceptions<T> extends StatelessWidget {
 class DashPickBranch extends StatelessWidget {
   const DashPickBranch({
     required this.title,
-    required this.choices,
+    this.choices,
     this.hint,
     this.compact = false,
     this.only,
@@ -232,7 +193,8 @@ class DashPickBranch extends StatelessWidget {
   /// What picking one shows, as a question: "Which branch's week?"
   final String title;
 
-  final DashBranchChoices choices;
+  /// Null: the branches the top bar offers ([DashKitHost]).
+  final DashBranchChoices? choices;
 
   /// One line more, only when the title doesn't say why.
   final String? hint;
@@ -247,6 +209,10 @@ class DashPickBranch extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.madarColors;
     final t = context.dashStrings;
+    final choices =
+        this.choices ??
+        DashKitHost.branchesOf(context) ??
+        const DashBranchChoices(loading: true);
     if (choices.errorMessage != null) {
       return DashErrorState(
         title: t.pickBranchLoadError,

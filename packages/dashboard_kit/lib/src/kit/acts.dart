@@ -5,9 +5,9 @@ import '../buttons.dart';
 import '../foundation/l10n.dart';
 import '../foundation/popover.dart';
 import '../foundation/tokens.dart';
+import 'host.dart';
 
-/// One act of a ⋮ menu. One that opens a page says where in [link], so the page
-/// is warmed before the press, and goes there in [run].
+/// One act of a ⋮ menu: something to do ([run]) or a page to open ([link]).
 /// Leave out what the person may not do: `[if (can) DashAct(...)]`.
 @immutable
 class DashAct {
@@ -21,8 +21,8 @@ class DashAct {
     this.enabled = true,
     this.onIntent,
   }) : assert(
-         run != null || blockedBecause != null || !enabled,
-         'an act does something',
+         (run == null) != (link == null) || blockedBecause != null || !enabled,
+         'an act runs something or opens a page',
        );
 
   final String label;
@@ -31,7 +31,7 @@ class DashAct {
   final String? icon;
   final VoidCallback? run;
 
-  /// The location [run] opens: its page is warmed on intent.
+  /// A location in the app, opened by the shell and warmed before the press.
   final String? link;
 
   /// Deletes, cancels or revokes: red, and always after the rest.
@@ -47,7 +47,7 @@ class DashAct {
 }
 
 /// [acts] as a menu's items: the red ones last, after a line.
-List<DashMenuItem> _items(List<DashAct> acts) {
+List<DashMenuItem> _items(BuildContext context, List<DashAct> acts) {
   DashMenuItem item(DashAct a) {
     final blocked = a.blockedBecause != null;
     return DashMenuItem(
@@ -58,7 +58,9 @@ List<DashMenuItem> _items(List<DashAct> acts) {
       description: a.blockedBecause,
       onIntent: a.onIntent,
       to: a.link,
-      onSelected: a.run,
+      onSelected: a.link == null
+          ? a.run
+          : () => DashKitHost.open(context, a.link!),
     );
   }
 
@@ -99,7 +101,7 @@ class DashRowMenu extends StatelessWidget {
     if (acts.isEmpty) return const SizedBox.shrink();
     return DashMenu(
       width: _menuWidth(acts),
-      items: _items(acts),
+      items: _items(context, acts),
       builder: (context, menu) => DashIconButton(
         icon: 'more-vertical',
         semanticLabel: context.dashStrings.actionsFor(name),
@@ -124,7 +126,7 @@ class DashPageMenu extends StatelessWidget {
     if (acts.isEmpty) return const SizedBox.shrink();
     return DashMenu(
       width: _menuWidth(acts),
-      items: _items(acts),
+      items: _items(context, acts),
       builder: (context, menu) => DashIconButton(
         icon: 'more-vertical',
         semanticLabel: context.dashStrings.moreActions,
