@@ -7,6 +7,7 @@ import 'package:app_update/app_update.dart';
 import 'package:dashboard_core/src/i18n/i18n_providers.dart';
 import 'package:dashboard_core/src/kit/kit_l10n.dart';
 import 'package:dashboard_core/src/session/session.dart';
+import 'package:dashboard_core/src/shell/kit_host.dart';
 import 'package:dashboard_core/src/shell/prefetch.dart';
 import 'package:dashboard_core/src/shell/router.dart';
 import 'package:dashboard_core/src/shell/shell_prefs.dart';
@@ -55,14 +56,17 @@ class DashApp extends ConsumerWidget {
             child: DashKitScope(
               // Every kit control given `to:` warms that page on intent.
               child: DashRoutePrefetchScope(
-                // The first text field's one-time setup, off the first
-                // visit to a page with a search.
-                child: DashInputWarmup(
-                  // The update prompt, and the mandatory screen (Windows
-                  // OTA builds only; nothing without an UpdateScope).
-                  child: UpdateOverlay.fromScope(
-                    context,
-                    _SessionGate(child: child ?? const SizedBox.shrink()),
+                // Where the kit's links go, and the top bar's branches.
+                child: DashShellKitHost(
+                  // The first text field's one-time setup, off the first
+                  // visit to a page with a search.
+                  child: DashInputWarmup(
+                    // The update prompt, and the mandatory screen (Windows
+                    // OTA builds only; nothing without an UpdateScope).
+                    child: UpdateOverlay.fromScope(
+                      context,
+                      _SessionGate(child: child ?? const SizedBox.shrink()),
+                    ),
                   ),
                 ),
               ),
