@@ -1,15 +1,10 @@
-/// `/discounts`: the discounts list, its export and the discount dialog
-/// (inventory OFFR-DSC rows; web `features/discounts/discounts-page.tsx`);
-/// `?edit=<id>|new` opens the dialog. The web gates nothing on this page
-/// (OFFR-DSC-003): New, Export, Edit, Delete and the status toggle show to
-/// whoever reaches it, and the server refuses.
+/// Offers › Discounts (the web's `features/discounts/discounts-tab.tsx`): the
+/// list, its export and the discount dialog (`?edit=<id>|new`).
 ///
-/// - The list is the whole of `GET /discounts` in the server's order (by
-///   name), ten a page in the client; a search or any change of the rows (a
-///   save, a delete, a toggle, a `resync`) puts it back on page 1
-///   (OFFR-ALL-015).
-/// - Four counts over the whole list; Export writes every discount, whatever
-///   the search shows.
+/// - `discounts.create`, `.edit` and `.delete` each open only their own act.
+///   Who can't edit reads the state as a pill, never a switch.
+/// - The list is the whole of `GET /discounts` in the server's order (by name),
+///   searched and paged here; Export writes the ones the filters show.
 library;
 
 import 'dart:convert';
@@ -22,42 +17,51 @@ import 'package:dashboard_core/shell.dart' show publicBrandProvider;
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../offers/offers_page.dart' show OffersFrame;
+import '../offers/offers_tabs.dart';
 import '../shared/offers_cache.dart';
 import '../shared/offers_format.dart' show translatedName;
 import 'discount_dialog.dart';
 import 'discounts_data.dart';
 
-class DiscountsPage extends ConsumerStatefulWidget {
-  const DiscountsPage({this.edit, super.key});
+class DiscountsTab extends ConsumerStatefulWidget {
+  const DiscountsTab({required this.frame, this.edit, super.key});
+
+  final OffersFrame frame;
 
   /// The `edit` search param: a discount id, `new`, or null.
   final String? edit;
 
   @override
-  ConsumerState<DiscountsPage> createState() => _DiscountsPageState();
+  ConsumerState<DiscountsTab> createState() => _DiscountsTabState();
 }
 
-class _DiscountsPageState extends ConsumerState<DiscountsPage>
+class _DiscountsTabState extends ConsumerState<DiscountsTab>
     with DashRememberedState {
   String _query = '';
+  OfferStatus _status = OfferStatus.all;
   int _page = 0;
 
   // ── memory: the search and the page come back with the page (the
   // `?edit` dialog does not: it is not a filter), `DashRememberedState`. ──
 
   @override
-  String get memoryKey => 'offers.discounts';
+  String get memoryKey => offersMemoryKey(OfferTab.discounts);
 
   @override
-  Map<String, Object?> get rememberedValues => {'query': _query, 'page': _page};
+  Map<String, Object?> get rememberedValues => {
+    'query': _query,
+    'status': _status.name,
+    'page': _page,
+  };
 
   @override
   void restoreRemembered(DashMemo m) {
     _query = m.getOr('query', '');
+    _status = m.enumOr('status', OfferStatus.values, OfferStatus.all);
     _page = m.getOr('page', 0);
   }
 
@@ -99,8 +103,9 @@ class _DiscountsPageState extends ConsumerState<DiscountsPage>
   }
 
   /// Opens (or closes) the dialog `?edit` names (`dlgOpen = edit === "new"
-  /// || !!editing`): `new` for anyone, an id once the list holds it.
+  /// || !!editing`): `new` for who may create, an id for who may edit once the list holds it.
   void _syncDialog(String orgId, String? edit, List<Discount>? discounts) {
+    final authz = ref.read(authzProvider);
     if (edit != _closedFor) _closedFor = null;
     final open = _dialogFor;
     if (open != null) {
@@ -121,8 +126,10 @@ class _DiscountsPageState extends ConsumerState<DiscountsPage>
     if (edit == null || edit == _closedFor) return;
     final Discount? discount;
     if (edit == 'new') {
+      if (!authz.can(Cap.discountsCreate)) return;
       discount = null;
     } else {
+      if (!authz.can(Cap.discountsEdit)) return;
       discount = discounts?.firstWhereOrNull((d) => d.id == edit);
       if (discount == null) return;
     }
@@ -198,7 +205,7 @@ class _DiscountsPageState extends ConsumerState<DiscountsPage>
     }
   }
 
-  /// OFFR-DSC-007/040: every discount, in list order, whatever the search.
+  /// The discounts the filters show, in list order.
   Future<void> _export(List<Discount> discounts) async {
     final t = ref.read(tProvider);
     String type(Discount d) => d.dtype == DiscountType.percentage
@@ -269,7 +276,11 @@ class _DiscountsPageState extends ConsumerState<DiscountsPage>
 
   // ── The table ────────────────────────────────────────────────────────────
 
-  List<DashColumn<Discount>> _columns(Translator t, DashFormat f) => [
+  List<DashColumn<Discount>> _columns(
+    Translator t,
+    DashFormat f, {
+    required bool canEdit,
+  }) => [
     DashColumn<Discount>(
       id: 'name',
       label: t('discounts.discountName'),
@@ -316,15 +327,18 @@ class _DiscountsPageState extends ConsumerState<DiscountsPage>
       id: 'status',
       label: t('common.status'),
       text: (d) => t(d.isActive ? 'common.active' : 'common.inactive'),
-      cell: (context, d) => _StatusToggle(
-        active: d.isActive,
-        pending: _toggling.contains(d.id),
-        label: t(d.isActive ? 'common.active' : 'common.inactive'),
-        semanticLabel: t(
-          d.isActive ? 'discounts.deactivate' : 'discounts.activate',
-        ),
-        onTap: () => _toggle(d),
-      ),
+      // One sign of the state: the switch, or the pill for who can't move it.
+      cell: (context, d) => canEdit
+          ? DashSwitch(
+              value: d.isActive,
+              enabled: !_toggling.contains(d.id),
+              semanticLabel: t('discounts.onOff', args: {'name': _name(d)}),
+              onChanged: (_) => _toggle(d),
+            )
+          : DashStatusPill(
+              label: t(d.isActive ? 'common.active' : 'common.inactive'),
+              tone: d.isActive ? DashTone.success : DashTone.neutral,
+            ),
       hideable: false,
       searchable: false,
       flex: 2,
@@ -337,12 +351,19 @@ class _DiscountsPageState extends ConsumerState<DiscountsPage>
     final t = ref.watch(tProvider);
     final f = ref.watch(formatProvider);
     final orgId = ref.watch(orgIdProvider);
+    final frame = widget.frame;
     if (orgId == null) {
-      return DashPageScaffold(
-        title: t('discounts.title'),
-        body: DashEmptyState(icon: 'tag', title: t('discounts.pickOrg')),
+      return DashListPage(
+        title: frame.title,
+        description: frame.description,
+        tabs: frame.tabs,
+        child: DashEmptyState(icon: 'tag', title: t('discounts.pickOrg')),
       );
     }
+    final authz = ref.watch(authzProvider);
+    final canCreate = authz.can(Cap.discountsCreate);
+    final canEdit = authz.can(Cap.discountsEdit);
+    final canDelete = authz.can(Cap.discountsDelete);
 
     final q = ref.watch(discountsProvider(orgId));
     void warmList() => ref.warm(discountsProvider(orgId));
@@ -358,7 +379,14 @@ class _DiscountsPageState extends ConsumerState<DiscountsPage>
     _rowsSeen = seen;
     final matching = [
       for (final d in discounts)
-        if (discountMatches(d, _query)) d,
+        if (matchesOffer(
+          name: d.name,
+          translations: d.nameTranslations,
+          isActive: d.isActive,
+          query: _query,
+          status: _status,
+        ))
+          d,
     ];
     final (rows: shown, pageIndex: page) = DashPaging.slice(
       matching,
@@ -368,147 +396,87 @@ class _DiscountsPageState extends ConsumerState<DiscountsPage>
 
     _syncDialog(orgId, widget.edit, q.hasValue ? discounts : null);
 
-    final phone = DashBreakpoints.isPhone(context);
-    final stats = _StatGrid(
-      loading: loading,
-      cards: [
-        (t('common.total'), discounts.length),
-        (t('common.active'), discounts.where((d) => d.isActive).length),
-        (
-          t('discounts.percentage'),
-          discounts.where((d) => d.dtype == DiscountType.percentage).length,
-        ),
-        (
-          t('discounts.fixed'),
-          discounts.where((d) => d.dtype == DiscountType.fixed).length,
-        ),
-      ],
+    final filtered = _query.trim().isNotEmpty || _status != OfferStatus.all;
+    Widget newDiscount() => DashButton(
+      label: t('discounts.new'),
+      icon: 'plus',
+      onPressed: () => _setEdit('new'),
     );
 
-    final search = CallbackShortcuts(
-      // `type="search"`: Esc empties it.
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.escape): () => setState(() {
-          _query = '';
-          _page = 0;
-        }),
-      },
-      child: DashSearchInput(
+    return DashListPage(
+      title: frame.title,
+      description: frame.description,
+      tabs: frame.tabs,
+      primary: canCreate ? newDiscount() : null,
+      exportButton: DashIntent(
+        // The export reads the brand for its header logo.
+        onIntent: () => ref.warm(publicBrandProvider),
+        child: DashExportButton(
+          onExport: (_) => _export(matching),
+          loading: _exporting,
+          enabled: matching.isNotEmpty,
+          rowCount: matching.length,
+        ),
+      ),
+      search: DashSearch(
         value: _query,
-        width: phone ? double.infinity : DashMetrics.searchWidth,
-        placeholder: t('common.search'),
-        onChanged: (v) => setState(() {
+        onChange: (v) => setState(() {
           _query = v;
           _page = 0;
         }),
+        placeholder: t('discounts.searchPlaceholder'),
       ),
-    );
-
-    final table = DashDataTable<Discount>(
-      columns: _columns(t, f),
-      rows: shown,
-      rowKey: (d) => d.id,
-      loading: loading,
-      errorMessage: error == null ? null : discountErrorText(error, t),
-      onRetry: () => ref.invalidate(discountsProvider(orgId)),
-      retrying: q.isLoading,
-      onRowTap: (d) => _setEdit(d.id),
-      // The dialog listens to the list: warm it so a stale one refetches now.
-      onRowIntent: (_) => warmList(),
-      rowSemanticLabel: _name,
-      toolbar: search,
-      rowActions: (context, d) => Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          DashIconButton(
-            icon: 'pencil',
-            semanticLabel: t('common.edit'),
-            onPressed: () => _setEdit(d.id),
-            onIntent: warmList,
-          ),
-          DashIconButton(
-            icon: 'trash-2',
-            semanticLabel: t('common.delete'),
-            color: context.madarColors.danger,
-            onPressed: () => _remove(d),
-          ),
-        ],
-      ),
-      rowActionsWidth: DashMetrics.target * 2 + Space.lg,
-      pageIndex: page,
-      total: matching.length,
-      onPageChanged: (p) => setState(() => _page = p),
-      // A search that matches nothing reads the same (OFFR-DSC-009).
-      empty: DashEmptyState(
-        icon: 'tag',
-        title: t('discounts.empty'),
-        description: t('discounts.emptyHint'),
-      ),
-    );
-
-    return DashPageScaffold(
-      title: t('discounts.title'),
-      subtitle: t('discounts.subtitle'),
-      actions: [
-        DashIntent(
-          // The export reads the brand for its header logo.
-          onIntent: () => ref.warm(publicBrandProvider),
-          child: DashExportButton(
-            onExport: (_) => _export(discounts),
-            loading: _exporting,
-            enabled: discounts.isNotEmpty,
-            rowCount: discounts.length,
-          ),
-        ),
-        DashButton(
-          label: t('discounts.new'),
-          icon: 'plus',
-          onPressed: () => _setEdit('new'),
+      filters: [
+        OfferStatusFilter(
+          value: _status,
+          onChanged: (v) => setState(() {
+            _status = v;
+            _page = 0;
+          }),
         ),
       ],
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        spacing: Space.xl,
-        children: [stats, table],
-      ),
-    );
-  }
-}
-
-/// The four counts: two a row, four from 1024 (`grid-cols-2 lg:grid-cols-4`).
-class _StatGrid extends StatelessWidget {
-  const _StatGrid({required this.loading, required this.cards});
-
-  final bool loading;
-  final List<(String, int)> cards;
-
-  @override
-  Widget build(BuildContext context) {
-    final cols = MediaQuery.sizeOf(context).width >= DashBreakpoints.lg ? 4 : 2;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      spacing: Space.md,
-      children: [
-        for (final row in cards.slices(cols))
-          IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: Space.md,
-              children: [
-                for (final (label, value) in row)
-                  Expanded(
-                    child: DashStatCard(
-                      label: label,
-                      value: value,
-                      loading: loading,
+      child: DashDataTable<Discount>(
+        columns: _columns(t, f, canEdit: canEdit),
+        rows: shown,
+        rowKey: (d) => d.id,
+        loading: loading,
+        errorMessage: error == null ? null : discountErrorText(error, t),
+        onRetry: () => ref.invalidate(discountsProvider(orgId)),
+        retrying: q.isLoading,
+        onRowTap: canEdit ? (d) => _setEdit(d.id) : null,
+        // The dialog listens to the list: warm it so a stale one refetches now.
+        onRowIntent: canEdit ? (_) => warmList() : null,
+        rowSemanticLabel: _name,
+        rowActions: canDelete
+            ? (context, d) => DashRowMenu(
+                name: _name(d),
+                acts: [
+                  if (canEdit)
+                    DashAct(
+                      label: t('common.edit'),
+                      icon: 'pencil',
+                      run: () => _setEdit(d.id),
+                      onIntent: warmList,
                     ),
+                  DashAct(
+                    label: t('common.delete'),
+                    icon: 'trash-2',
+                    danger: true,
+                    run: () => _remove(d),
                   ),
-              ],
-            ),
-          ),
-      ],
+                ],
+              )
+            : null,
+        pageIndex: page,
+        total: matching.length,
+        onPageChanged: (p) => setState(() => _page = p),
+        empty: DashEmptyState(
+          icon: 'tag',
+          title: t(filtered ? 'discounts.emptyFiltered' : 'discounts.empty'),
+          description: filtered ? null : t('discounts.emptyHint'),
+          action: canCreate && !filtered ? newDiscount() : null,
+        ),
+      ),
     );
   }
 }
@@ -560,48 +528,4 @@ class _DiscountName extends StatelessWidget {
       ],
     );
   }
-}
-
-/// The Status cell: the pill IS the button (OFFR-DSC-013); a tap flips the
-/// discount and never opens the row; disabled while its request runs.
-class _StatusToggle extends StatelessWidget {
-  const _StatusToggle({
-    required this.active,
-    required this.pending,
-    required this.label,
-    required this.semanticLabel,
-    required this.onTap,
-  });
-
-  final bool active;
-  final bool pending;
-  final String label;
-  final String semanticLabel;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => DashPressable(
-    onTap: pending ? null : onTap,
-    enabled: !pending,
-    semanticLabel: semanticLabel,
-    excludeChildSemantics: true,
-    pressScale: false,
-    builder: (context, s) => ConstrainedBox(
-      constraints: const BoxConstraints(
-        minHeight: DashMetrics.target,
-        minWidth: DashMetrics.target,
-      ),
-      child: Align(
-        alignment: AlignmentDirectional.centerStart,
-        widthFactor: 1,
-        child: Opacity(
-          opacity: pending ? 0.5 : 1,
-          child: DashStatusPill(
-            label: label,
-            tone: active ? DashTone.success : DashTone.neutral,
-          ),
-        ),
-      ),
-    ),
-  );
 }

@@ -1,6 +1,6 @@
-/// The small pieces the combo editor's sections share: a labelled field
-/// with its red line or quiet hint, the marker a failed Save scrolls to, and
-/// the number boxes' input rule.
+/// The small pieces the offers forms share: a labelled field with its red line
+/// or quiet hint, the marker a refused Save scrolls to, fields side by side,
+/// a bordered box and a list with lines between.
 library;
 
 import 'package:dashboard_kit/dashboard_kit.dart';
@@ -160,3 +160,102 @@ class FieldGrid extends StatelessWidget {
 /// Fields pair up from this column width (the web's `sm`, measured on the
 /// column the fields live in).
 const double fieldGridWidth = 480;
+
+/// A bordered box inside a section (`rounded-xl border p-3`).
+class BoxedField extends StatelessWidget {
+  const BoxedField({required this.child, super.key});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      borderRadius: BorderRadius.circular(Radii.control),
+      border: Border.all(color: context.madarColors.hairline),
+    ),
+    child: Padding(
+      padding: const EdgeInsetsDirectional.all(Space.md),
+      child: child,
+    ),
+  );
+}
+
+/// A label (and a quiet line) with its switch at the end.
+class SwitchLine extends StatelessWidget {
+  const SwitchLine({
+    required this.label,
+    required this.value,
+    required this.onChanged,
+    this.hint,
+    this.enabled = true,
+    super.key,
+  });
+
+  final String label;
+  final String? hint;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    spacing: Space.lg,
+    children: [
+      Expanded(
+        child: ExcludeSemantics(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                label,
+                style: DashType.bodyMedium.copyWith(
+                  color: context.madarColors.textPrimary,
+                ),
+              ),
+              if (hint != null) HintLine(hint!),
+            ],
+          ),
+        ),
+      ),
+      DashSwitch(
+        value: value,
+        semanticLabel: label,
+        enabled: enabled,
+        onChanged: onChanged,
+      ),
+    ],
+  );
+}
+
+/// A bordered list with a line between its rows (`divide-y rounded-xl border`).
+class DividedBox extends StatelessWidget {
+  const DividedBox({required this.children, super.key});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final line = BorderSide(color: context.madarColors.hairline);
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(Radii.control),
+        border: Border.fromBorderSide(line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final (i, w) in children.indexed)
+            if (i == 0)
+              w
+            else
+              DecoratedBox(
+                decoration: BoxDecoration(border: Border(top: line)),
+                child: w,
+              ),
+        ],
+      ),
+    );
+  }
+}

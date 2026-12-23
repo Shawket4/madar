@@ -14,6 +14,7 @@ import 'dart:convert';
 
 import 'package:dashboard_api/dashboard_api.dart';
 import 'package:dashboard_core/dashboard_core.dart';
+import 'package:dashboard_kit/dashboard_kit.dart' show DashBranch;
 import 'package:flutter/foundation.dart' show immutable;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -216,6 +217,14 @@ final menuOptionsProvider = Provider.autoDispose<MenuOptions>((ref) {
     ],
   );
 });
+
+/// The branches that sell, as the kit's "branches that differ" lists them.
+final sellingBranchesProvider = Provider.autoDispose<List<DashBranch>>(
+  (ref) => [
+    for (final b in ref.watch(branchesProvider).value ?? const [])
+      if (isSelling(b)) DashBranch(id: b.id, name: b.name),
+  ],
+);
 
 /// Whether any pick list is still on its first load.
 final menuOptionsLoadingProvider = Provider.autoDispose<bool>(

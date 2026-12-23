@@ -1,16 +1,15 @@
-/// `/menu/combos/:comboId`: the combo editor (the web's
-/// `combo-editor-page.tsx`, inventory OFFR-CED rows); `new` creates one.
-///
-/// One page, one Save (`POST /combos` or `PUT /combos/{id}`), the picked
-/// image uploaded after it:
+/// `/offers/combos/:comboId` (`new` for a new one): one page, one Save
+/// (`POST /combos` or `PUT /combos/{id}`), the picked image uploaded after it
+/// (the web's `features/combos/combo-page.tsx`):
 /// - General: image, names, price, category, descriptions, on/off;
 /// - Slots: what the customer picks, with extras and size rules;
 /// - Availability: optional windows (days, hours, dates, a branch);
-/// - Branches and channels: links to where those live;
+/// - Where it is sold: the one answer for every combo, and the way to branch
+///   prices and on/off in Pricing & availability;
 /// - Price check: live economics whose warnings never block a Save.
 ///
 /// Without `menu.combos.edit` the page is read-only: every control
-/// disabled, no Save, no Delete. The form is seeded once per combo: a
+/// disabled, no Save, no menu. The form is seeded once per combo: a
 /// background refetch never overwrites what is being typed.
 library;
 
@@ -26,86 +25,29 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../combos/combos_tab.dart' show comboLocation;
+import '../offers/offers_tabs.dart';
+import '../offers/sold_on.dart';
+import '../shared/form_parts.dart';
 import '../shared/menu_options.dart';
 import '../shared/offers_cache.dart';
-import '../shared/offers_page_gate.dart';
 import '../shared/windows_editor.dart';
 import 'combo_editor_providers.dart';
 import 'combo_form.dart';
 import 'economics_panel.dart';
-import 'editor_parts.dart';
 import 'slots_editor.dart';
 
-class ComboEditorPage extends ConsumerWidget {
-  const ComboEditorPage({required this.comboId, super.key});
+class ComboPage extends ConsumerStatefulWidget {
+  const ComboPage({required this.comboId, super.key});
 
   /// The combo's id, or `new`.
   final String comboId;
 
-  bool get isNew => comboId == 'new';
-
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final t = ref.watch(tProvider);
-    return OffersPageGate(
-      title: isNew ? t('combos.new') : t('combos.title'),
-      caps: const [Cap.menuItemsRead],
-      loading: const _EditorSkeleton(),
-      // A new combo (after "Create combo" the URL names it) starts afresh.
-      child: _ComboEditor(key: ValueKey(comboId), comboId: comboId),
-    );
-  }
+  ConsumerState<ComboPage> createState() => _ComboPageState();
 }
 
-/// The list the editor's Back, Delete and link rows lead to.
-const String _listPath = '/menu/combos';
-
-/// Where Back goes: the page the combo was opened from (the combos or the
-/// menu, filters and all — `DashListMemory`), else the combos.
-String _backPath(BuildContext context, WidgetRef ref) =>
-    ref.dashBackTarget(GoRouterState.of(context).uri.path, _listPath);
-
-/// The editor while the rights or the combo load.
-class _EditorSkeleton extends ConsumerWidget {
-  const _EditorSkeleton();
-
-  /// The title skeleton (`w-56`).
-  static const double _titleWidth = Space.xxl * 7;
-
-  /// The loading blocks (`h-44`, `h-72`).
-  static const double _top = Space.xxl * 5 + Space.lg;
-  static const double _bottom = Space.xxl * 9;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) => DashPageScaffold(
-    title: '',
-    onBack: () => context.go(_backPath(context, ref)),
-    backTo: _listPath,
-    subtitleWidget: const DashSkeleton(
-      width: _titleWidth,
-      height: Space.xl + Space.xs,
-    ),
-    body: const Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: Space.xl,
-      children: [
-        DashSkeleton(height: _top, radius: Radii.sheet),
-        DashSkeleton(height: _bottom, radius: Radii.sheet),
-      ],
-    ),
-  );
-}
-
-class _ComboEditor extends ConsumerStatefulWidget {
-  const _ComboEditor({required this.comboId, super.key});
-
-  final String comboId;
-
-  @override
-  ConsumerState<_ComboEditor> createState() => _ComboEditorState();
-}
-
-class _ComboEditorState extends ConsumerState<_ComboEditor> {
+class _ComboPageState extends ConsumerState<ComboPage> {
   bool get _isNew => widget.comboId == 'new';
 
   late ComboDraft _v = ComboDraft.empty();
@@ -162,7 +104,12 @@ class _ComboEditorState extends ConsumerState<_ComboEditor> {
   /// page, so a save finished after leaving still says how it went.
   BuildContext _toastContext() => Navigator.of(context).context;
 
-  void _goBack() => context.go(_backPath(context, ref));
+  /// Where Back goes: the list the combo was opened from (Offers or Items,
+  /// filters and all), else the combos.
+  String _backPath() => ref.dashBackTarget(
+    comboLocation(widget.comboId),
+    OfferTab.combos.location,
+  );
 
   Future<DashPickedFile?> _pickImage() async {
     final f = await ref.read(fileGatewayProvider).pickImage();
@@ -241,7 +188,7 @@ class _ComboEditorState extends ConsumerState<_ComboEditor> {
       // The web's query client refetches even if the page is gone.
       bus.invalidate(combosInvalidationPrefixes);
       if (isNew && mounted) {
-        final to = '$_listPath/${saved.id}';
+        final to = comboLocation(saved.id);
         ref.dashOpenedFrom(context, to);
         router.go(to);
       }
@@ -253,10 +200,15 @@ class _ComboEditorState extends ConsumerState<_ComboEditor> {
   }
 
   void _discard(Combo? loaded) {
-    if (loaded == null) return;
     _econTimer?.cancel();
     setState(() {
-      _seed(loaded);
+      if (loaded == null) {
+        _v = _base = ComboDraft.empty();
+        _pending = null;
+        _econBody = null;
+      } else {
+        _seed(loaded);
+      }
       _imageGen++;
       _submitted = false;
     });
@@ -264,25 +216,31 @@ class _ComboEditorState extends ConsumerState<_ComboEditor> {
 
   Future<void> _remove() async {
     final t = ref.read(tProvider);
-    final ok = await showDashConfirm(
+    final ok = await dashConfirm(
       context,
       title: t('combos.deleteTitle', args: {'name': _v.name}),
-      description: t('combos.deleteBody'),
-      confirmLabel: t('common.delete'),
-      destructive: true,
+      text: t('combos.deleteBody'),
+      verb: t('common.delete'),
+      danger: true,
     );
     if (!ok || !mounted) return;
     final api = ref.read(apiProvider);
     final bus = ref.read(realtimeBusProvider);
     final toast = _toastContext();
+    final router = GoRouter.of(context);
     try {
       await api.menu.deleteMenuItem(id: widget.comboId);
       // The web's query client refetches even if the page is gone.
       bus.invalidate(combosInvalidationPrefixes);
       if (toast.mounted) DashToast.success(toast, t('combos.deleted'));
       if (!mounted) return;
-      setState(() => _base = _v);
-      _goBack();
+      // The record is gone: nothing left to warn about losing.
+      setState(() {
+        _base = _v;
+        _pending = null;
+      });
+      await WidgetsBinding.instance.endOfFrame;
+      if (mounted) router.go(_backPath());
     } on Object catch (e) {
       if (toast.mounted) DashToast.error(toast, errorMessage(e, t));
     }
@@ -298,33 +256,14 @@ class _ComboEditorState extends ConsumerState<_ComboEditor> {
     final menu = ref.watch(menuOptionsProvider);
 
     Combo? loaded;
+    AsyncValue<Combo>? q;
     if (!_isNew) {
-      final q = ref.watch(comboProvider(widget.comboId));
+      q = ref.watch(comboProvider(widget.comboId));
       loaded = q.value;
-      // The web's `isError || !data`: a failed refresh replaces the form
-      // too; the error stays, its Retry spinning, until the answer lands.
-      final failed = q.hasError && !q.retrying;
-      if (q.awaitingFirst) {
-        return const _EditorSkeleton();
-      }
-      if (failed || loaded == null) {
-        return DashPageScaffold(
-          title: t('combos.title'),
-          onBack: _goBack,
-          backTo: _listPath,
-          body: DashErrorState(
-            title: t('combos.loadError'),
-            message: failed ? errorMessage(q.error, t) : null,
-            retryLabel: t('common.retry'),
-            retrying: q.isLoading,
-            onRetry: () => ref.invalidate(comboProvider(widget.comboId)),
-          ),
-        );
-      }
-      if (_seededFor != loaded.id) {
+      if (loaded != null && _seededFor != loaded.id) {
         _seed(loaded);
         _seen = loaded;
-      } else if (!identical(loaded, _seen)) {
+      } else if (loaded != null && !identical(loaded, _seen)) {
         // A refresh landed: an untouched form follows it (equal data never
         // re-seeds); anything typed is kept.
         _seen = loaded;
@@ -339,29 +278,25 @@ class _ComboEditorState extends ConsumerState<_ComboEditor> {
     final e = _submitted ? validateCombo(v) : const ComboErrors();
     final ro = !canEdit;
     final dirty = _pending != null || v.fingerprint() != _base.fingerprint();
-    final c = context.madarColors;
 
     final title = v.name.trim().isNotEmpty
         ? v.name.trim()
         : (_isNew ? t('combos.new') : t('combos.untitled'));
-    final pills = Padding(
-      padding: const EdgeInsetsDirectional.only(top: Space.xs),
-      child: Wrap(
-        spacing: Space.sm,
-        runSpacing: Space.xs,
-        children: [
-          DashStatusPill(
-            label: isFixedDraft(v.slots)
-                ? t('combos.fixedBundle')
-                : t('combos.mealDeal'),
-            tone: DashTone.info,
-            small: true,
+    final pills = Wrap(
+      spacing: Space.xs,
+      runSpacing: Space.xs,
+      children: [
+        DashStatusPill(
+          label: t(
+            isFixedDraft(v.slots) ? 'combos.fixedBundle' : 'combos.mealDeal',
           ),
-          if (!v.isActive)
-            DashStatusPill(label: t('common.inactive'), small: true),
-          if (ro) DashStatusPill(label: t('combos.readOnly'), small: true),
-        ],
-      ),
+          tone: DashTone.info,
+          small: true,
+        ),
+        if (!v.isActive)
+          DashStatusPill(label: t('common.inactive'), small: true),
+        if (ro) DashStatusPill(label: t('combos.readOnly'), small: true),
+      ],
     );
 
     void onSubmit() => unawaited(_submit());
@@ -464,30 +399,13 @@ class _ComboEditorState extends ConsumerState<_ComboEditor> {
             ),
           ],
         ),
-        _Boxed(
-          child: Row(
-            spacing: Space.lg,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      t('combos.active'),
-                      style: DashType.bodyMedium.copyWith(color: c.textPrimary),
-                    ),
-                    HintLine(t('combos.activeHint')),
-                  ],
-                ),
-              ),
-              DashSwitch(
-                value: v.isActive,
-                semanticLabel: t('combos.active'),
-                enabled: canEdit,
-                onChanged: (on) => _set(_v.copyWith(isActive: on)),
-              ),
-            ],
+        BoxedField(
+          child: SwitchLine(
+            label: t('combos.active'),
+            hint: t('combos.activeHint'),
+            value: v.isActive,
+            enabled: canEdit,
+            onChanged: (on) => _set(_v.copyWith(isActive: on)),
           ),
         ),
       ],
@@ -508,7 +426,7 @@ class _ComboEditorState extends ConsumerState<_ComboEditor> {
           : () async => setState(() => _pending = null),
     );
 
-    final general = _Section(
+    final general = DashFormSection(
       title: t('combos.sections.general'),
       child: LayoutBuilder(
         builder: (context, box) => box.maxWidth >= _imageBesideWidth
@@ -537,51 +455,46 @@ class _ComboEditorState extends ConsumerState<_ComboEditor> {
 
     final slots = _Section(
       title: t('combos.sections.slots'),
-      description: t('combos.sections.slotsDesc'),
-      child: SlotsEditor(
-        value: v.slots,
-        onChanged: (s) => _set(_v.copyWith(slots: s)),
-        menu: menu,
-        errors: e,
-        enabled: canEdit,
-        onSubmit: onSubmit,
-      ),
-    );
-
-    final availability = _Section(
-      title: t('combos.sections.availability'),
-      description: t('combos.sections.availabilityDesc'),
-      child: InvalidOr(
-        invalid: e.windows.any((w) => w != null && !w.isEmpty),
-        child: WindowsEditor(
-          value: v.windows,
-          onChanged: (w) => _set(_v.copyWith(windows: w)),
-          branches: [for (final b in menu.branches) (id: b.id, name: b.name)],
-          errors: e.windows,
+      hint: t('combos.sections.slotsDesc'),
+      children: [
+        SlotsEditor(
+          value: v.slots,
+          onChanged: (s) => _set(_v.copyWith(slots: s)),
+          menu: menu,
+          errors: e,
           enabled: canEdit,
+          onSubmit: onSubmit,
         ),
-      ),
+      ],
     );
 
-    final branches = _Section(
+    final availability = DashFormSection(
+      title: t('combos.sections.availability'),
+      hint: t('combos.sections.availabilityDesc'),
+      children: [
+        InvalidOr(
+          invalid: e.windows.any((w) => w != null && !w.isEmpty),
+          child: WindowsEditor(
+            value: v.windows,
+            onChanged: (w) => _set(_v.copyWith(windows: w)),
+            branches: [for (final b in menu.branches) (id: b.id, name: b.name)],
+            errors: e.windows,
+            enabled: canEdit,
+          ),
+        ),
+      ],
+    );
+
+    final where = DashFormSection(
       title: t('combos.sections.branches'),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        spacing: Space.md,
-        children: [
-          _LinkRow(
-            label: t('combos.branches.pricing'),
-            hint: t('combos.branches.pricingHint'),
-            to: '/menu/pricing',
-          ),
-          _LinkRow(
-            label: t('combos.branches.channels'),
-            hint: t('combos.branches.channelsHint'),
-            to: '/settings/combos',
-          ),
-        ],
-      ),
+      children: [
+        const SoldOnPanel(),
+        _LinkRow(
+          label: t('combos.branches.pricing'),
+          hint: t('combos.branches.pricingHint'),
+          to: '/menu/pricing',
+        ),
+      ],
     );
 
     final econBody = _econBody;
@@ -605,79 +518,65 @@ class _ComboEditorState extends ConsumerState<_ComboEditor> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       spacing: Space.xl,
-      children: [general, slots, availability, branches],
-    );
-    // Room for the floating save bar (`pb-24`).
-    const barRoom = SizedBox(height: Space.xxl * 3);
-    final wide = MediaQuery.sizeOf(context).width >= DashBreakpoints.lg;
-    final body = wide
-        ? Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: Space.xl,
-            children: [
-              Expanded(
-                child: SingleChildScrollView(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [sections, barRoom],
-                  ),
-                ),
-              ),
-              // The price check stays in view while the form scrolls.
-              SizedBox(
-                width: _asideWidth,
-                child: SingleChildScrollView(child: priceCheck),
-              ),
-            ],
-          )
-        : Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            spacing: Space.xl,
-            children: [sections, priceCheck, barRoom],
-          );
-
-    final page = DashPageScaffold(
-      title: title,
-      subtitleWidget: pills,
-      onBack: _goBack,
-      backTo: _listPath,
-      fillBody: wide,
-      actions: [
-        if (!_isNew && canEdit)
-          DashButton(
-            label: t('common.delete'),
-            icon: 'trash-2',
-            variant: DashButtonVariant.outlineDanger,
-            size: DashButtonSize.compact,
-            onPressed: () => unawaited(_remove()),
-          ),
-      ],
-      body: body,
-    );
-
-    if (!canEdit) return page;
-    return Stack(
       children: [
-        Positioned.fill(child: page),
-        PositionedDirectional(
-          start: Space.lg,
-          end: Space.lg,
-          bottom: Space.lg,
-          child: Center(
-            child: _SaveBar(
-              status: dirty
-                  ? t('combos.unsaved')
-                  : (_isNew ? t('combos.notSavedYet') : t('combos.allSaved')),
-              discardLabel: dirty && !_isNew ? t('combos.discard') : null,
-              onDiscard: _saving ? null : () => _discard(loaded),
-              saveLabel: _isNew ? t('combos.create') : t('common.save'),
-              saving: _saving,
-              onSave: _saving || (!dirty && !_isNew) ? null : onSubmit,
-            ),
+        general,
+        slots,
+        availability,
+        where,
+        if (canEdit)
+          DashSaveBar(
+            dirty: dirty,
+            busy: _saving,
+            onSave: onSubmit,
+            onDiscard: () => _discard(loaded),
+            isNew: _isNew,
+            label: _isNew ? t('combos.create') : null,
           ),
-        ),
       ],
+    );
+    final wide = MediaQuery.sizeOf(context).width >= DashBreakpoints.lg;
+
+    return DashPageScope(
+      // The price check reads the branch's prices.
+      branch: true,
+      dates: false,
+      child: DashRecordPage(
+        back: DashBack(
+          to: _backPath(),
+          label: t('offers.tabs.combos'),
+          onBack: () => context.go(_backPath()),
+        ),
+        title: title,
+        status: pills,
+        more: [
+          if (!_isNew && canEdit)
+            DashAct(
+              label: t('common.delete'),
+              icon: 'trash-2',
+              danger: true,
+              run: () => unawaited(_remove()),
+            ),
+        ],
+        loading: q != null && loaded == null,
+        error: loaded == null && (q?.failedFirst ?? false) ? q!.error : null,
+        onRetry: () => ref.invalidate(comboProvider(widget.comboId)),
+        retrying: q?.isLoading ?? false,
+        child: Flex(
+          direction: wide ? Axis.horizontal : Axis.vertical,
+          crossAxisAlignment: wide
+              ? CrossAxisAlignment.start
+              : CrossAxisAlignment.stretch,
+          mainAxisSize: wide ? MainAxisSize.max : MainAxisSize.min,
+          spacing: Space.xl,
+          children: [
+            if (wide) Expanded(child: sections) else sections,
+            if (wide)
+              SizedBox(width: _asideWidth, child: priceCheck)
+            else
+              priceCheck,
+          ],
+        ),
+      ),
     );
   }
 
@@ -720,71 +619,6 @@ String _mimeOf(String name) => switch (name.split('.').last.toLowerCase()) {
   'gif' => 'image/gif',
   _ => 'application/octet-stream',
 };
-
-/// A section: its heading, an optional description, its body.
-class _Section extends StatelessWidget {
-  const _Section({required this.title, required this.child, this.description});
-
-  final String title;
-  final String? description;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.madarColors;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      spacing: Space.lg,
-      children: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          spacing: DashMetrics.hair,
-          children: [
-            Semantics(
-              header: true,
-              child: Text(
-                title,
-                style: DashType.sectionTitle.copyWith(color: c.textPrimary),
-              ),
-            ),
-            if (description != null)
-              ConstrainedBox(
-                constraints: const BoxConstraints(
-                  maxWidth: DashMetrics.proseWide,
-                ),
-                child: Text(
-                  description!,
-                  style: DashType.body.copyWith(color: c.textSecondary),
-                ),
-              ),
-          ],
-        ),
-        child,
-      ],
-    );
-  }
-}
-
-/// A bordered box (`rounded-xl border p-3`).
-class _Boxed extends StatelessWidget {
-  const _Boxed({required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(
-      borderRadius: BorderRadius.circular(Radii.card),
-      border: Border.all(color: context.madarColors.hairline),
-    ),
-    child: Padding(
-      padding: const EdgeInsetsDirectional.all(Space.md),
-      child: child,
-    ),
-  );
-}
 
 /// A row that leads to another page: its name, a quiet line, an arrow.
 class _LinkRow extends ConsumerWidget {
@@ -836,73 +670,6 @@ class _LinkRow extends ConsumerWidget {
           ),
         );
       },
-    );
-  }
-}
-
-/// The floating pill at the foot of the page: the form's state, Discard
-/// (an existing combo with changes) and Save.
-class _SaveBar extends StatelessWidget {
-  const _SaveBar({
-    required this.status,
-    required this.discardLabel,
-    required this.onDiscard,
-    required this.saveLabel,
-    required this.saving,
-    required this.onSave,
-  });
-
-  final String status;
-  final String? discardLabel;
-  final VoidCallback? onDiscard;
-  final String saveLabel;
-  final bool saving;
-  final VoidCallback? onSave;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.madarColors;
-    return Container(
-      padding: const EdgeInsetsDirectional.symmetric(
-        horizontal: Space.lg,
-        vertical: Space.xs,
-      ),
-      decoration: BoxDecoration(
-        color: c.card,
-        borderRadius: BorderRadius.circular(Radii.pill),
-        border: Border.all(color: c.hairline),
-        boxShadow: DashShadows.popover(context),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        spacing: Space.md,
-        children: [
-          Flexible(
-            child: Semantics(
-              liveRegion: true,
-              child: MadarClippedText(
-                status,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: DashType.bodyMedium.copyWith(color: c.textPrimary),
-              ),
-            ),
-          ),
-          if (discardLabel != null)
-            DashButton(
-              label: discardLabel!,
-              variant: DashButtonVariant.ghost,
-              size: DashButtonSize.compact,
-              onPressed: onDiscard,
-            ),
-          DashButton(
-            label: saveLabel,
-            size: DashButtonSize.compact,
-            loading: saving,
-            onPressed: onSave,
-          ),
-        ],
-      ),
     );
   }
 }

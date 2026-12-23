@@ -1,21 +1,16 @@
-/// `/menu/deals` Deals (inventory OFFR-DEA-001..050; web
-/// `features/deals/deals-page.tsx`): mix and match ("any 2 bites for 90")
-/// and buy X get Y ("buy 2 coffees, get a cookie"), each its own small rule
-/// over the cart.
+/// Offers › Deals (the web's `features/deals/deals-tab.tsx`): mix and match
+/// ("any 2 bites for 90") and buy X get Y ("buy 2 coffees, get a cookie"). A
+/// deal is its own small rule over the cart, not a menu item. A row opens its
+/// page.
 ///
-/// - The route's gate is `menu.items.read` (the shell's Restricted "Deals"
-///   without it). `menu.deals.edit` adds New deal, the row's Edit and Delete,
-///   and Save in the dialog; without it a row opens the dialog read-only.
-/// - The list is the whole of `GET /deals`, by `sort` then name, ten a page
-///   in the client; any change of the rows (a save, a delete, a `resync`)
-///   puts it back on page 1 (OFFR-ALL-015).
-/// - `?edit=new` (with the right) or `?edit=<id>` (once the list holds it)
-///   opens the dialog; closing it removes `edit` (OFFR-DEA-022, 023).
+/// - The tab needs `menu.items.read`; `menu.deals.edit` adds New deal and the
+///   row's menu.
+/// - The list is the whole of `GET /deals`, by `sort` then name, searched and
+///   paged here; a change of the rows puts it back on page 1.
 library;
 
 import 'dart:convert';
 
-import 'package:collection/collection.dart';
 import 'package:dashboard_api/dashboard_api.dart' show DealRule;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
@@ -24,117 +19,59 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../offers/offers_page.dart' show OffersFrame;
+import '../offers/offers_tabs.dart';
+import '../offers/sold_on.dart';
 import '../shared/menu_options.dart';
 import '../shared/offers_cache.dart';
 import '../shared/offers_format.dart';
-import 'deal_dialog.dart';
+import 'deal_page.dart' show dealLocation;
 import 'deals_data.dart';
 import 'deals_format.dart';
 
-class DealsPage extends ConsumerStatefulWidget {
-  const DealsPage({this.edit, super.key});
+class DealsTab extends ConsumerStatefulWidget {
+  const DealsTab({required this.frame, super.key});
 
-  /// The `edit` search param: a deal id, `new`, or null.
-  final String? edit;
+  final OffersFrame frame;
 
   @override
-  ConsumerState<DealsPage> createState() => _DealsPageState();
+  ConsumerState<DealsTab> createState() => _DealsTabState();
 }
 
-class _DealsPageState extends ConsumerState<DealsPage>
-    with DashRememberedState {
+class _DealsTabState extends ConsumerState<DealsTab> with DashRememberedState {
+  String _q = '';
+  OfferStatus _status = OfferStatus.all;
   int _page = 0;
-
-  // ── memory: the page shown comes back with the page (the `?edit` dialog
-  // does not: it is not a filter), `DashRememberedState`. ──
-
-  @override
-  String get memoryKey => 'menu.deals';
-
-  @override
-  Map<String, Object?> get rememberedValues => {'page': _page};
-
-  @override
-  void restoreRemembered(DashMemo m) => _page = m.getOr('page', 0);
   String? _rowsSeen;
 
-  /// The dialog `?edit` opened is up, and for which value.
-  String? _dialogFor;
-  ValueNotifier<bool>? _dialogOpen;
-
-  /// The `?edit` value whose dialog just closed: not opened again while the
-  /// URL still carries it (its removal is on its way).
-  String? _closedFor;
+  bool get _filtered => _q.trim().isNotEmpty || _status != OfferStatus.all;
 
   @override
-  void dispose() {
-    _dialogOpen?.dispose();
-    super.dispose();
+  String get memoryKey => offersMemoryKey(OfferTab.deals);
+
+  @override
+  Map<String, Object?> get rememberedValues => {
+    'q': _q,
+    'status': _status.name,
+    'page': _page,
+  };
+
+  @override
+  void restoreRemembered(DashMemo m) {
+    _q = m.getOr('q', '');
+    _status = m.enumOr('status', OfferStatus.values, OfferStatus.all);
+    _page = m.getOr('page', 0);
   }
 
-  // ── The URL ──────────────────────────────────────────────────────────────
+  void _filter(void Function() change) => setState(() {
+    change();
+    _page = 0;
+  });
 
-  /// `usePageSearch().update`: [edit] set (or removed, when null) on the
-  /// current location, in place.
-  void _setEdit(String? edit) {
-    final current = GoRouterState.of(context).uri;
-    final q = Map<String, String>.of(current.queryParameters);
-    if (edit == null) {
-      q.remove('edit');
-    } else {
-      q['edit'] = edit;
-    }
-    GoRouter.of(context).go(
-      Uri(path: current.path, queryParameters: q.isEmpty ? null : q).toString(),
-    );
-  }
-
-  /// Opens (or closes) the dialog `?edit` names (`dialogOpen = edit === "new"
-  /// ? canEdit : !!editing`).
-  void _syncDialog(String? edit, List<DealRule>? deals, bool canEdit) {
-    if (edit != _closedFor) _closedFor = null;
-    final open = _dialogFor;
-    if (open != null) {
-      final stillListed =
-          open == 'new' || deals == null || deals.any((d) => d.id == open);
-      if (edit != open || !stillListed) {
-        final signal = _dialogOpen;
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (signal != null && identical(signal, _dialogOpen)) {
-            signal.value = false;
-          }
-        });
-      }
-      return;
-    }
-    if (edit == null || edit == _closedFor) return;
-    final DealRule? deal;
-    if (edit == 'new') {
-      if (!canEdit) return;
-      deal = null;
-    } else {
-      deal = deals?.firstWhereOrNull((d) => d.id == edit);
-      if (deal == null) return;
-    }
-    _dialogFor = edit;
-    _dialogOpen?.dispose();
-    final signal = _dialogOpen = ValueNotifier(true);
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      if (!mounted) return;
-      await showDealDialog(
-        context,
-        deal: deal,
-        canEdit: canEdit,
-        toast: _toast,
-        open: signal,
-      );
-      if (!mounted) return;
-      _dialogFor = null;
-      _closedFor = edit;
-      if (GoRouterState.of(context).uri.queryParameters['edit'] != null) {
-        _setEdit(null);
-      }
-    });
+  void _open(String id) {
+    // Its Back returns here, with this list's filters (`DashListMemory`).
+    ref.dashOpenedFrom(context, dealLocation(id));
+    context.go(dealLocation(id));
   }
 
   void _toast(DashToastKind kind, String message) {
@@ -272,10 +209,21 @@ class _DealsPageState extends ConsumerState<DealsPage>
     final canEdit = ref.watch(
       authzProvider.select((a) => a.can(Cap.menuDealsEdit)),
     );
-    final q = ref.watch(dealsViewProvider);
+    final q = ref.watch(dealsProvider);
     final menu = ref.watch(menuOptionsProvider);
 
-    final deals = sortedDeals(q.value ?? const []);
+    final lang = ref.watch(localeProvider);
+    final deals = [
+      for (final d in sortedDeals(q.value ?? const []))
+        if (matchesOffer(
+          name: d.name,
+          translations: d.nameTranslations,
+          isActive: d.isActive,
+          query: _q,
+          status: _status,
+        ))
+          d,
+    ];
     // The skeleton until the first answer (its automatic retry included);
     // the error once the retries are spent, staying while Retry runs. A
     // failed refetch replaces the rows it had too (OFFR-ALL-012), so the
@@ -284,7 +232,9 @@ class _DealsPageState extends ConsumerState<DealsPage>
     final error = q.hasError && !q.retrying ? q.error : null;
 
     // Any change of the rows puts the table back on page 1.
-    final seen = jsonEncode([for (final d in deals) d.toJson()]);
+    final seen = jsonEncode([
+      for (final d in q.value ?? const <DealRule>[]) d.toJson(),
+    ]);
     if (_rowsSeen != null && seen != _rowsSeen) _page = 0;
     _rowsSeen = seen;
     final (rows: shown, pageIndex: page) = DashPaging.slice(
@@ -293,54 +243,67 @@ class _DealsPageState extends ConsumerState<DealsPage>
       size: ref.watch(pageSizeProvider),
     );
 
-    _syncDialog(widget.edit, q.hasValue ? deals : null, canEdit);
-
     Widget newDeal() => DashButton(
       label: t('deals.new'),
       icon: 'plus',
-      onPressed: () => _setEdit('new'),
+      onPressed: () => _open('new'),
+      to: dealLocation('new'),
     );
 
-    return DashPageScaffold(
-      title: t('deals.title'),
-      subtitle: t('deals.subtitle'),
-      actions: [if (canEdit) newDeal()],
-      body: DashDataTable<DealRule>(
+    final frame = widget.frame;
+    return DashListPage(
+      title: frame.title,
+      description: frame.description,
+      tabs: frame.tabs,
+      primary: canEdit ? newDeal() : null,
+      search: DashSearch(
+        value: _q,
+        onChange: (v) => _filter(() => _q = v),
+        placeholder: t('deals.searchPlaceholder'),
+      ),
+      filters: [
+        OfferStatusFilter(
+          value: _status,
+          onChanged: (v) => _filter(() => _status = v),
+        ),
+      ],
+      figures: const SoldOnPanel(),
+      child: DashDataTable<DealRule>(
         columns: _columns(t, f, menu),
         rows: shown,
         rowKey: (d) => d.id,
         loading: loading,
         errorMessage: error == null ? null : errorMessage(error, t),
         onRetry: () => ref.invalidate(dealsProvider),
-        onRowTap: (d) => _setEdit(d.id),
+        onRowTap: (d) => _open(d.id),
+        rowTo: (d) => dealLocation(d.id),
         rowSemanticLabel: (d) => d.name,
         rowActions: canEdit
-            ? (context, d) => Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  DashIconButton(
+            ? (context, d) => DashRowMenu(
+                name: translatedName(d.name, d.nameTranslations, lang),
+                acts: [
+                  DashAct(
+                    label: t('common.open'),
                     icon: 'pencil',
-                    semanticLabel: t('common.edit'),
-                    onPressed: () => _setEdit(d.id),
+                    run: () => _open(d.id),
                   ),
-                  DashIconButton(
+                  DashAct(
+                    label: t('common.delete'),
                     icon: 'trash-2',
-                    semanticLabel: t('common.delete'),
-                    color: context.madarColors.danger,
-                    onPressed: () => _remove(d),
+                    danger: true,
+                    run: () => _remove(d),
                   ),
                 ],
               )
             : null,
-        rowActionsWidth: DashMetrics.target * 2 + Space.lg,
         pageIndex: page,
         total: deals.length,
         onPageChanged: (p) => setState(() => _page = p),
         empty: DashEmptyState(
           icon: 'badge-percent',
-          title: t('deals.empty'),
-          description: t('deals.emptyHint'),
-          action: canEdit ? newDeal() : null,
+          title: t(_filtered ? 'deals.emptyFiltered' : 'deals.empty'),
+          description: _filtered ? null : t('deals.emptyHint'),
+          action: canEdit && !_filtered ? newDeal() : null,
         ),
       ),
     );

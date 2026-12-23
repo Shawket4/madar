@@ -9,6 +9,8 @@
 ///   (100 = free).
 library;
 
+import 'dart:convert';
+
 import 'package:dashboard_api/dashboard_api.dart'
     show DealPoolEntry, DealRule, DealWrite;
 import 'package:dashboard_core/dashboard_core.dart' show AttemptKeys;
@@ -98,7 +100,7 @@ enum BranchState {
   off,
 }
 
-/// Everything the dialog edits.
+/// Everything the page edits.
 @immutable
 class DealDraft {
   const DealDraft({
@@ -208,6 +210,26 @@ class DealDraft {
 
   /// The branch's switch in this form.
   BranchState branch(String id) => branches[id] ?? BranchState.inherit;
+
+  /// Everything as one comparable value (list keys left out; a branch that
+  /// follows the deal is the same as one not listed).
+  String fingerprint() => jsonEncode([
+    [name, nameAr, kind, qty, price, getQty, getPercent, maxPerOrder],
+    [isActive, useRewardPool],
+    for (final list in [pool, rewardPool])
+      [
+        for (final e in list)
+          [e.target.name, e.menuItemId, e.categoryId, e.sizeLabel],
+      ],
+    [
+      for (final w in windows)
+        [w.branchId, w.weekdays, w.startsAt, w.endsAt, w.validFrom, w.validTo],
+    ],
+    {
+      for (final id in branches.keys.toList()..sort())
+        if (branches[id] != BranchState.inherit) id: branches[id]!.name,
+    },
+  ]);
 
   /// The wire body (`dealToWire`), [sort] being the deal's own (or the
   /// number of deals listed, for a new one). Call only on a form that
