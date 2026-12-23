@@ -21,6 +21,7 @@ export 'src/foundation/l10n.dart';
 export 'src/foundation/popover.dart';
 export 'src/foundation/press.dart';
 export 'src/foundation/tokens.dart';
+export 'src/foundation/window_motion.dart';
 export 'src/kit/acts.dart';
 export 'src/kit/branches.dart';
 export 'src/kit/dialog.dart';

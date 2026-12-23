@@ -6,6 +6,7 @@ import 'buttons.dart';
 import 'foundation/l10n.dart';
 import 'foundation/press.dart';
 import 'foundation/tokens.dart';
+import 'foundation/window_motion.dart';
 
 /// How a [DashSurface] is being shown.
 enum DashSurfaceMode {
@@ -274,14 +275,13 @@ Future<T?> showDashDialog<T>(
   bool barrierDismissible = true,
 }) {
   final c = context.madarColors;
-  return showGeneralDialog<T>(
-    context: context,
-    useRootNavigator: true,
+  return showDashWindow<T>(
+    context,
+    motion: DashWindowMotion.dialog,
     barrierDismissible: barrierDismissible,
     barrierLabel: context.dashStrings.close,
     barrierColor: c.scrim,
-    transitionDuration: DashMotion.of(context, DashMotion.base),
-    pageBuilder: (ctx, a, b) => SafeArea(
+    builder: (ctx) => SafeArea(
       child: Center(
         child: Padding(
           padding: const EdgeInsets.all(
@@ -309,16 +309,6 @@ Future<T?> showDashDialog<T>(
         ),
       ),
     ),
-    transitionBuilder: (ctx, anim, _, child) {
-      final curved = CurvedAnimation(parent: anim, curve: DashMotion.ease);
-      return FadeTransition(
-        opacity: curved,
-        child: ScaleTransition(
-          scale: Tween(begin: 0.95, end: 1.0).animate(curved),
-          child: child,
-        ),
-      );
-    },
   );
 }
 
@@ -332,14 +322,13 @@ Future<T?> showDashSidePanel<T>(
   bool barrierDismissible = true,
 }) {
   final c = context.madarColors;
-  return showGeneralDialog<T>(
-    context: context,
-    useRootNavigator: true,
+  return showDashWindow<T>(
+    context,
+    motion: DashWindowMotion.panel(context),
     barrierDismissible: barrierDismissible,
     barrierLabel: context.dashStrings.close,
     barrierColor: c.scrim,
-    transitionDuration: DashMotion.of(context, DashMotion.slow),
-    pageBuilder: (ctx, a, b) {
+    builder: (ctx) {
       final screen = MediaQuery.sizeOf(ctx).width;
       return Align(
         alignment: AlignmentDirectional.centerEnd,
@@ -365,17 +354,6 @@ Future<T?> showDashSidePanel<T>(
         ),
       );
     },
-    transitionBuilder: (ctx, anim, _, child) {
-      final rtl = Directionality.of(ctx) == TextDirection.rtl;
-      final curved = CurvedAnimation(parent: anim, curve: DashMotion.ease);
-      return SlideTransition(
-        position: Tween(
-          begin: Offset(rtl ? -1 : 1, 0),
-          end: Offset.zero,
-        ).animate(curved),
-        child: child,
-      );
-    },
   );
 }
 
@@ -398,14 +376,12 @@ Future<bool> showDashConfirm(
   bool destructive = false,
 }) async {
   final c = context.madarColors;
-  final r = await showGeneralDialog<bool>(
-    context: context,
-    useRootNavigator: true,
-    barrierDismissible: true,
+  final r = await showDashWindow<bool>(
+    context,
+    motion: DashWindowMotion.dialog,
     barrierLabel: context.dashStrings.cancel,
     barrierColor: c.scrim,
-    transitionDuration: DashMotion.of(context, DashMotion.base),
-    pageBuilder: (ctx, a, b) => SafeArea(
+    builder: (ctx) => SafeArea(
       child: Center(
         child: Padding(
           padding: const EdgeInsets.all(
@@ -427,16 +403,6 @@ Future<bool> showDashConfirm(
         ),
       ),
     ),
-    transitionBuilder: (ctx, anim, _, child) {
-      final curved = CurvedAnimation(parent: anim, curve: DashMotion.ease);
-      return FadeTransition(
-        opacity: curved,
-        child: ScaleTransition(
-          scale: Tween(begin: 0.95, end: 1.0).animate(curved),
-          child: child,
-        ),
-      );
-    },
   );
   return r ?? false;
 }
