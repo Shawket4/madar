@@ -21,6 +21,8 @@
 /// nobody else does (the item names of the rule rows and picker).
 library;
 
+import 'dart:convert';
+
 import 'package:dashboard_api/mock.dart';
 
 import '../area_seed.dart';
@@ -171,9 +173,7 @@ void registerBasesMocks(MockServer server, MockDb db) {
     return MockResponse.ok([for (final r in rows) _ruleOut(data, r)]);
   });
 
-  // POST /packaging-rules → 201 PackagingRuleOut (not applied yet).
-  server.on('POST', '/packaging-rules', (req) {
-    req.requireCap(_edit);
+  MockResponse postRule(MockRequest req) {
     final org = _claimsOrg(req);
     final b = req.json;
     final name = _cleanName(req, b['name']);
@@ -200,12 +200,9 @@ void registerBasesMocks(MockServer server, MockDb db) {
       'updated_at': now,
     }, timestamps: false);
     return MockResponse.created(_ruleOut(data, row));
-  });
+  }
 
-  // PATCH /packaging-rules/{id}: a match key present replaces (null clears),
-  // absent keeps; `lines` present replaces them all.
-  server.on('PATCH', '/packaging-rules/{id}', (req) {
-    req.requireCap(_edit);
+  MockResponse patchRule(MockRequest req) {
     final row = _rule(req, db);
     final org = row['org_id'] as String;
     final b = req.json;
@@ -242,15 +239,62 @@ void registerBasesMocks(MockServer server, MockDb db) {
     if (b['is_active'] is bool) row['is_active'] = b['is_active'];
     if (lines != null) row['lines'] = lines;
     return MockResponse.ok(_ruleOut(data, row));
+  }
+
+  MockResponse deleteRule(MockRequest req) {
+    final row = _rule(req, db);
+    rules().delete(row['id'] as String);
+    return MockResponse.empty();
+  }
+
+  // `?dry_run=true` on a rule's write: change nothing, and answer what saving
+  // it AND applying the rules would (an ApplyPackagingRulesResult, 200).
+  MockResponse? dryRun(MockRequest req, void Function() change) {
+    if (req.qBool('dry_run') != true) return null;
+    const tables = [MenuTables.rules, MenuTables.recipeLines, MenuTables.sizes];
+    final before = {
+      for (final t in tables)
+        t: [
+          for (final r in db[t].rows)
+            (jsonDecode(jsonEncode(r)) as Map).cast<String, Object?>(),
+        ],
+    };
+    try {
+      change();
+      return MockResponse.ok({
+        ...data.applyRules(),
+        'sizes_with_rule': 0,
+        'catalog_revision': 0,
+      });
+    } finally {
+      for (final t in tables) {
+        db[t].removeWhere((_) => true);
+        before[t]!.forEach(db[t].put);
+      }
+    }
+  }
+
+  // POST /packaging-rules → 201 PackagingRuleOut (not applied yet).
+  server.on('POST', '/packaging-rules', (req) {
+    req.requireCap(_edit);
+    if (dryRun(req, () => postRule(req)) case final answer?) return answer;
+    return postRule(req);
+  });
+
+  // PATCH /packaging-rules/{id}: a match key present replaces (null clears),
+  // absent keeps; `lines` present replaces them all.
+  server.on('PATCH', '/packaging-rules/{id}', (req) {
+    req.requireCap(_edit);
+    if (dryRun(req, () => patchRule(req)) case final answer?) return answer;
+    return patchRule(req);
   });
 
   // DELETE /packaging-rules/{id} → 204 (its expanded lines stay until the
   // next apply).
   server.on('DELETE', '/packaging-rules/{id}', (req) {
     req.requireCap(_edit);
-    final row = _rule(req, db);
-    rules().delete(row['id'] as String);
-    return MockResponse.empty();
+    if (dryRun(req, () => deleteRule(req)) case final answer?) return answer;
+    return deleteRule(req);
   });
 
   // POST /packaging-rules/apply → ApplyPackagingRulesResult.

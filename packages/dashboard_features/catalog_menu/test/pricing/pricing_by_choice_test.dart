@@ -9,7 +9,6 @@
 import 'package:dashboard_catalog_menu/src/mock/choices_mock.dart'
     show ChoicesBackend;
 import 'package:dashboard_catalog_menu/src/pricing/pricing_model.dart';
-import 'package:dashboard_catalog_menu/src/shared/unsaved_bar.dart';
 import 'package:dashboard_catalog_menu/src/choices/choice_draft.dart'
     show ChoiceDraft, DraftOption;
 import 'package:dashboard_core/testing.dart';
@@ -17,13 +16,14 @@ import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support.dart' show saveBar;
 import 'support.dart';
 
 final String _oat = optionId('milk', 'oat');
 
 Finder _group(String key) => find.byKey(ValueKey('pricing-choice-$key'));
 
-Finder get _bar => find.byType(MenuUnsavedBar);
+Finder get _bar => saveBar;
 
 Future<void> _save(DashHarness h) =>
     h.tap(find.descendant(of: _bar, matching: find.text('Save')));

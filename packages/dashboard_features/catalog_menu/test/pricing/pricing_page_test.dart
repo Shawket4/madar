@@ -9,7 +9,6 @@ import 'package:dashboard_catalog_menu/src/area_seed.dart';
 import 'package:dashboard_catalog_menu/src/items/items_widgets.dart'
     show MenuImageTile;
 import 'package:dashboard_catalog_menu/src/pricing/pricing_widgets.dart';
-import 'package:dashboard_catalog_menu/src/shared/unsaved_bar.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/shell.dart';
 import 'package:dashboard_core/testing.dart';
@@ -19,6 +18,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support.dart' show saveBar;
 import 'support.dart';
 
 final String _iced = sizeId('iced_latte', 'Regular');
@@ -26,7 +26,7 @@ final String _icedL = sizeId('iced_latte', 'Large');
 final String _oat = optionId('milk', 'oat');
 final String _almond = optionId('milk', 'almond');
 
-Finder get _bar => find.byType(MenuUnsavedBar);
+Finder get _bar => saveBar;
 
 Finder _inBar(String text) =>
     find.descendant(of: _bar, matching: find.text(text));
@@ -808,8 +808,14 @@ void main() {
       await typePrice(h, _iced, 'in_store', '135');
       final gate = s.server.hold('PUT', overrideT);
       await h.tap(_inBar('Save'));
-      final save = tester.widget<MenuUnsavedBar>(_bar);
-      expect(save.saving, isTrue);
+      expect(
+        tester
+            .widgetList<DashButton>(
+              find.descendant(of: _bar, matching: find.byType(DashButton)),
+            )
+            .any((b) => b.loading),
+        isTrue,
+      );
       await h.shot('pricing/saving');
       gate.release();
       await h.settle();

@@ -2,13 +2,13 @@
 // refuses, what it sends, and the till preview, which is the Rust rule's.
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_catalog_menu/src/combined/combined_dialog.dart';
-import 'package:dashboard_catalog_menu/src/combined/combined_page.dart';
+import 'package:dashboard_catalog_menu/src/combined/combined_section.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support.dart';
 
-typedef P = CombinedCategoriesPage;
+typedef P = CombinedSection;
 typedef D = CombinedDialog;
 
 /// The preview's sections (category ids) top to bottom.
@@ -33,6 +33,11 @@ List<String> _previewOrder(WidgetTester tester) {
   return [for (final r in rows) r.$2];
 }
 
+Finder get _save => find.descendant(
+  of: find.byType(CombinedDialog),
+  matching: find.text('Save'),
+);
+
 void main() {
   testWidgets('MENU-CMB-014 New: refuses an empty form, previews what the '
       'till opens, saves in the picked order', (tester) async {
@@ -44,7 +49,7 @@ void main() {
       findsOneWidget,
     );
 
-    await h.tap(find.byKey(D.saveKey));
+    await h.tap(_save);
     expect(inDialog(find.text('Pick at least one category')), findsOneWidget);
     expect(inDialog(find.text(h.t('common.requiredField'))), findsOneWidget);
     expect(h.server.callsTo(listRoute, method: 'POST'), isEmpty);
@@ -60,7 +65,7 @@ void main() {
     );
     expect(find.byKey(D.memberAddKey(cat('dessert'))), findsNothing);
 
-    await h.tap(find.byKey(D.saveKey));
+    await h.tap(_save);
     final body = lastCall(h, 'POST', listRoute).body as Map;
     expect(body['org_id'], sabahOrg);
     expect(body['branch_id'], isNull);
@@ -78,7 +83,7 @@ void main() {
     await h.tap(inPage(find.text('Add for this branch')));
     await h.enterText(labelIn(dialog, 'Name'), 'Maadi counter');
     await h.tap(find.byKey(D.memberAddKey(cat('juice'))));
-    await h.tap(find.byKey(D.saveKey));
+    await h.tap(_save);
     final body = lastCall(h, 'POST', listRoute).body as Map;
     expect(body['branch_id'], SeedIds.maadi);
     expect(body['category_ids'], [cat('juice')]);
@@ -100,7 +105,7 @@ void main() {
     // A removed member can be added back.
     expect(find.byKey(D.memberAddKey(cat('iced'))), findsOneWidget);
 
-    await h.tap(find.byKey(D.saveKey));
+    await h.tap(_save);
     final call = lastCall(h, 'PATCH', oneRoute);
     expect(call.path, '$listRoute/$drinks');
     final body = call.body as Map;
@@ -121,7 +126,7 @@ void main() {
     s.server.fail('PATCH', oneRoute, refusal);
     final h = await pumpCombined(tester, seeded: s);
     await h.tap(labelIn(rowOf(drinks), 'Edit Drinks'));
-    await h.tap(find.byKey(D.saveKey));
+    await h.tap(_save);
     await h.expectToast(h.refusalWords(refusal));
     expect(dialog, findsOneWidget);
   });

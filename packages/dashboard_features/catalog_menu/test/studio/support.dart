@@ -8,11 +8,14 @@ import 'package:dashboard_catalog_menu/src/area_seed.dart';
 import 'package:dashboard_catalog_menu/src/mock/studio_mock.dart';
 import 'package:dashboard_catalog_menu/src/shared/menu_text.dart';
 import 'package:dashboard_catalog_menu/src/studio/menu_studio_page.dart';
-import 'package:dashboard_catalog_menu/src/studio/studio_widgets.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../support.dart' show saveBar;
+
+export '../support.dart' show saveBar;
 
 /// Route templates the studio calls.
 const String studioT = '/menu-items/{id}/studio';
@@ -248,9 +251,6 @@ const String oneSizeLabel = oneSize;
 
 // ── page helpers ───────────────────────────────────────────────────────────
 
-/// The floating save bar.
-final Finder saveBar = find.byKey(const ValueKey('studio-save-bar'));
-
 /// [text] inside the save bar.
 Finder inSaveBar(String text) =>
     find.descendant(of: saveBar, matching: find.text(text));
@@ -266,9 +266,11 @@ Finder fieldWithText(String text) => inStudio(
   find.byWidgetPredicate((w) => w is EditableText && w.controller.text == text),
 );
 
-/// The section whose heading is [title] (the StudioSection widget).
-Finder sectionOf(String title) =>
-    find.ancestor(of: studioText(title), matching: find.byType(StudioSection));
+/// The section whose heading is [title] (a [DashFormSection]).
+Finder sectionOf(String title) => find.ancestor(
+  of: studioText(title),
+  matching: find.byType(DashFormSection),
+);
 
 /// [f] inside the section titled [title].
 Finder inSection(String title, Finder f) =>

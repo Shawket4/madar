@@ -67,9 +67,8 @@ Future<DashHarness> pumpMenu(
 );
 
 /// The switch a screen reader calls [label].
-Finder switchOf(String label) => find.byWidgetPredicate(
-  (w) => w is DashSwitch && w.semanticLabel == label,
-);
+Finder switchOf(String label) =>
+    find.byWidgetPredicate((w) => w is DashSwitch && w.semanticLabel == label);
 
 /// The button saying [label].
 Finder button(String label) =>
@@ -85,3 +84,11 @@ Future<void> rowAct(DashHarness h, String name, String act) async {
   );
   await h.tap(find.text(act).last);
 }
+
+/// The page's save bar, there only while it shows.
+Finder get saveBar =>
+    find.byWidgetPredicate((w) => w.runtimeType.toString() == '_Bar');
+
+/// [text] on the save bar.
+Finder onSaveBar(String text) =>
+    find.descendant(of: saveBar, matching: find.text(text));

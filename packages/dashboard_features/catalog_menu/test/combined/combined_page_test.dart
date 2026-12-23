@@ -4,7 +4,7 @@
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_catalog_menu/dashboard_catalog_menu.dart';
 import 'package:dashboard_catalog_menu/src/area_seed.dart';
-import 'package:dashboard_catalog_menu/src/combined/combined_page.dart';
+import 'package:dashboard_catalog_menu/src/combined/combined_section.dart';
 import 'package:dashboard_catalog_menu/src/mock/combined_mock.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/shell.dart';
@@ -16,7 +16,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'support.dart';
 
-typedef P = CombinedCategoriesPage;
+typedef P = CombinedSection;
 
 /// One more of the organisation's (or of [branch]) with [members].
 String _add(
@@ -449,7 +449,7 @@ void main() {
     expect(warmed['/menu-items'], greaterThanOrEqualTo(1));
 
     await h.tap(row);
-    expect(h.location.path, combinedPath);
+    expect(h.location.path, '/menu/items');
     expect(rowOf(drinks), findsOneWidget);
     for (final e in warmed.entries) {
       expect(count(e.key), e.value, reason: '${e.key} came from the cache');

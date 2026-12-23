@@ -7,7 +7,6 @@ import 'package:dashboard_catalog_menu/src/studio/studio_grid.dart';
 import 'package:dashboard_catalog_menu/src/studio/studio_meal.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support.dart';
