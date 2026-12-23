@@ -269,7 +269,6 @@ class ReorderTab extends ConsumerWidget {
             rows: const [],
             rowKey: (l) => l.orgIngredientId,
             loading: true,
-            hideViewOptions: true,
           ),
         ],
       );
@@ -327,7 +326,6 @@ class ReorderTab extends ConsumerWidget {
                 columns: columns,
                 rows: g.lines,
                 rowKey: (l) => l.orgIngredientId,
-                hideViewOptions: true,
               ),
             ],
           ),

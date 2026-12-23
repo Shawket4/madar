@@ -24,110 +24,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../shared/inventory_data.dart';
+import '../shared/reason_dialog.dart';
 import 'purchase_order_dialog.dart';
 import 'purchasing_data.dart';
 import 'receive_dialog.dart';
-
-/// A small dialog asking for one note, then one step ([onConfirm]):
-/// [required] keeps the confirm button off until something is typed. It stays
-/// open (the note is not lost) when the step is refused; true once done.
-Future<bool> showPoNoteDialog(
-  BuildContext context, {
-  required String title,
-  required String label,
-  required String confirmLabel,
-  required Future<bool> Function(String note) onConfirm,
-  String? hint,
-  bool required = false,
-  bool destructive = false,
-}) async =>
-    await showDashDialog<bool>(
-      context,
-      width: DashMetrics.dialog,
-      builder: (_) => _NoteDialog(
-        title: title,
-        label: label,
-        confirmLabel: confirmLabel,
-        onConfirm: onConfirm,
-        hint: hint,
-        required: required,
-        destructive: destructive,
-      ),
-    ) ??
-    false;
-
-class _NoteDialog extends ConsumerStatefulWidget {
-  const _NoteDialog({
-    required this.title,
-    required this.label,
-    required this.confirmLabel,
-    required this.onConfirm,
-    required this.required,
-    required this.destructive,
-    this.hint,
-  });
-
-  final String title;
-  final String label;
-  final String confirmLabel;
-  final Future<bool> Function(String note) onConfirm;
-  final String? hint;
-  final bool required;
-  final bool destructive;
-
-  @override
-  ConsumerState<_NoteDialog> createState() => _NoteDialogState();
-}
-
-class _NoteDialogState extends ConsumerState<_NoteDialog> {
-  String _note = '';
-  bool _busy = false;
-
-  Future<void> _confirm() async {
-    setState(() => _busy = true);
-    final done = await widget.onConfirm(_note.trim());
-    if (!mounted) return;
-    if (done) {
-      Navigator.of(context).pop(true);
-    } else {
-      setState(() => _busy = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final t = ref.watch(tProvider);
-    final ok = !widget.required || _note.trim().isNotEmpty;
-    return DashSurface(
-      title: widget.title,
-      description: widget.hint,
-      body: DashTextAreaField(
-        key: const ValueKey('po-note'),
-        label: widget.label,
-        value: _note,
-        onChanged: (v) => setState(() => _note = v),
-        minLines: 2,
-        maxLines: 5,
-      ),
-      actions: [
-        DashButton(
-          label: t('common.cancel'),
-          variant: DashButtonVariant.outline,
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        DashButton(
-          key: const ValueKey('po-note-confirm'),
-          label: widget.confirmLabel,
-          variant: widget.destructive
-              ? DashButtonVariant.destructive
-              : DashButtonVariant.primary,
-          loading: _busy,
-          onPressed: ok ? _confirm : null,
-        ),
-      ],
-    );
-  }
-}
 
 /// What a person can do to an order.
 enum PoStep {
@@ -327,7 +227,7 @@ class PoActions {
   );
 
   /// "Send back with a note": the note is required.
-  Future<bool> reject(String id, String orderRef) => showPoNoteDialog(
+  Future<bool> reject(String id, String orderRef) => showReasonDialog(
     context,
     title: _t('inventory.purchasing.rejectTitle', args: {'ref': orderRef}),
     label: _t('inventory.purchasing.rejectNote'),
@@ -347,10 +247,10 @@ class PoActions {
   );
 
   /// "Close short": the reason is required.
-  Future<bool> closeShort(String id, String orderRef) => showPoNoteDialog(
+  Future<bool> closeShort(String id, String orderRef) => showReasonDialog(
     context,
     title: _t('inventory.purchasing.closeShortTitle', args: {'ref': orderRef}),
-    hint: _t('inventory.purchasing.closeShortHint'),
+    description: _t('inventory.purchasing.closeShortHint'),
     label: _t('inventory.purchasing.reason'),
     confirmLabel: _t('inventory.purchasing.closeShort'),
     required: true,
@@ -385,19 +285,19 @@ class PoActions {
       (_) => t('common.done'),
     );
     if (!ref.read(poPayablesProvider)) {
-      final sure = await showDashConfirm(
+      final sure = await dashConfirm(
         context,
         title: title,
-        description: what,
-        confirmLabel: verb,
-        destructive: true,
+        text: what,
+        verb: verb,
+        danger: true,
       );
       return sure && await send(const CancelPurchaseOrderRequest());
     }
-    return showPoNoteDialog(
+    return showReasonDialog(
       context,
       title: title,
-      hint: what,
+      description: what,
       label: t('inventory.purchasing.cancelNote'),
       confirmLabel: verb,
       destructive: true,

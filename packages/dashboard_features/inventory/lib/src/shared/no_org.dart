@@ -25,10 +25,10 @@ class InventoryNoOrgPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(tProvider);
-    return DashPageScaffold(
+    return DashListPage(
       title: title,
       width: width,
-      body: DashEmptyState(icon: icon, title: t('inventory.pickOrg')),
+      child: DashEmptyState(icon: icon, title: t('inventory.pickOrg')),
     );
   }
 }

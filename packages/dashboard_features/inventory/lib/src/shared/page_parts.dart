@@ -5,6 +5,7 @@ library;
 
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
+import 'package:design_system/design_system.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -109,3 +110,96 @@ final scopeDaysProvider = Provider<ScopeDays>((ref) {
     today: today,
   );
 });
+
+/// A record page's way back: where it was opened from, else [fallback].
+DashBack recordBack(
+  BuildContext context,
+  WidgetRef ref, {
+  required String path,
+  required String fallback,
+  required String label,
+}) {
+  final to = ref.dashBackTarget(path, context.scopedTo(fallback));
+  return DashBack(
+    to: to,
+    label: label,
+    onBack: () => GoRouter.of(context).go(to),
+  );
+}
+
+/// Two columns on a wide window (the record and its side facts, 2 : 1), one
+/// under the other below it.
+class RecordColumns extends StatelessWidget {
+  const RecordColumns({required this.main, required this.side, super.key});
+
+  final List<Widget> main;
+  final List<Widget> side;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget column(List<Widget> children) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      spacing: Space.xl,
+      children: children,
+    );
+    if (MediaQuery.sizeOf(context).width < DashBreakpoints.lg) {
+      return column([...main, ...side]);
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: Space.xl,
+      children: [
+        Expanded(flex: 2, child: column(main)),
+        Expanded(child: column(side)),
+      ],
+    );
+  }
+}
+
+/// A small caption over its value, two to a row.
+class FactGrid extends StatelessWidget {
+  const FactGrid({required this.facts, super.key});
+
+  final List<(String label, Widget value)> facts;
+
+  /// A plain text value.
+  static Widget text(BuildContext context, String value) => Text(
+    dashFigure(value),
+    style: DashType.body.copyWith(color: context.madarColors.textPrimary),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.madarColors;
+    Widget fact((String, Widget) e) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      spacing: DashMetrics.hair,
+      children: [
+        Text(e.$1, style: DashType.small.copyWith(color: c.textSecondary)),
+        e.$2,
+      ],
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      spacing: Space.md,
+      children: [
+        for (var i = 0; i < facts.length; i += 2)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: Space.md,
+            children: [
+              Expanded(child: fact(facts[i])),
+              Expanded(
+                child: i + 1 < facts.length
+                    ? fact(facts[i + 1])
+                    : const SizedBox.shrink(),
+              ),
+            ],
+          ),
+      ],
+    );
+  }
+}
