@@ -61,9 +61,9 @@ void main() {
       'the server)', (tester) async {
     final h = await pumpShell(tester, persona: Persona.manager);
     expect(text('All branches'), findsNothing);
-    // Every branch they work at, asked for explicitly; never the one branch
-    // sign-in returned (FDASH-W2-9).
-    expect(h.session.branchId, allBranchesId);
+    // They work at one branch: every page is about it.
+    expect(h.container.read(scopeProvider).branchId, SeedIds.zamalek);
+    expect(h.session.branchId, SeedIds.zamalek);
   });
 
   testWidgets('ADM-APP-052 ADM-APP-060 ADM-APP-061: the period: presets, '
@@ -77,6 +77,31 @@ void main() {
     final range = h.container.read(currentScopeProvider).range;
     expect(range.from, '2026-10-01T21:00:00.000Z');
     expect(range.to, '2026-10-08T20:59:59.999Z');
+  });
+
+  testWidgets('this and last pay period: the business\'s start day, for '
+      'whoever may see the rules', (tester) async {
+    final db = MockDb.seeded();
+    final settings = db['attendance_settings'];
+    for (final s in settings.query()) {
+      settings.update(s['id']! as String, {'period_start_day': 26});
+    }
+    final server = MockServer(clock: db.clock);
+    registerAppMocks(server, db);
+    final h = await pumpShell(tester, server: server, db: db);
+    await h.tapText('Last 30 days');
+    await h.shot('scope/pay-periods');
+    await h.tap(find.text('Last pay period').last);
+    // 8 October, a period from the 26th: 26 August to 25 September.
+    final range = h.container.read(currentScopeProvider).range;
+    expect(range.from, '2026-08-25T21:00:00.000Z');
+    expect(range.to, '2026-09-25T20:59:59.999Z');
+    // It reads as what was picked, not as "Custom".
+    expect(find.text('Last pay period'), findsOneWidget);
+
+    final manager = await pumpShell(tester, persona: Persona.limited);
+    await manager.tapText('Last 30 days');
+    expect(find.text('This pay period'), findsNothing);
   });
 
   testWidgets('ADM-APP-059 ADM-APP-060: a stored custom period restores as '
@@ -128,7 +153,7 @@ void main() {
     await h.tap(labelled('Account'));
     expect(text('Nour El-Sayed'), findsOneWidget);
     expect(text('nour@sabah.test'), findsOneWidget);
-    expect(text('Organization Admin'), findsOneWidget);
+    expect(text('Owner'), findsOneWidget);
     await h.shot('scope/user-menu');
     await h.tap(labelled('Switch language').last);
     expect(h.container.read(localeProvider), 'ar');

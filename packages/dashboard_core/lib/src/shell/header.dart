@@ -14,6 +14,7 @@ import 'package:dashboard_api/dashboard_api.dart' show BranchKind, Org;
 import 'package:dashboard_core/src/format/format.dart' show initials;
 import 'package:dashboard_core/src/format/tz.dart';
 import 'package:dashboard_core/src/i18n/i18n_providers.dart';
+import 'package:dashboard_core/src/scope/pay_periods.dart';
 import 'package:dashboard_core/src/scope/period.dart';
 import 'package:dashboard_core/src/scope/scope.dart';
 import 'package:dashboard_core/src/session/session.dart';
@@ -468,6 +469,13 @@ class DashPeriodPicker extends ConsumerWidget {
     final t = ref.watch(tProvider);
     final scope = ref.watch(currentScopeProvider);
     final now = ref.watch(clockProvider)();
+    final payPeriods = ref.watch(payPeriodsProvider);
+    // A range picked as a pay period reads as one.
+    final payPeriod = scope.preset == ScopePreset.custom
+        ? payPeriods
+              .where((p) => p.rangeIn(scope.timezone) == scope.range)
+              .firstOrNull
+        : null;
     DateTime day(DateTime instant) {
       final z = inZone(instant, scope.timezone);
       return DateTime(z.year, z.month, z.day);
@@ -475,18 +483,27 @@ class DashPeriodPicker extends ConsumerWidget {
 
     return DashDateRangePicker(
       expand: _VerticalScope.of(context),
-      preset: scope.preset.wire,
+      preset: payPeriod?.value ?? scope.preset.wire,
       presets: [
         for (final p in scopePresets)
           DashPeriodPreset(
             value: p.wire,
             label: t(p.labelKey, defaultValue: p.fallback),
           ),
+        for (final p in payPeriods)
+          DashPeriodPreset(value: p.value, label: t(p.labelKey)),
       ],
       from: day(scope.range.fromInstant),
       to: day(scope.range.toInstant),
       today: day(now),
       onSelectPreset: (wire) {
+        final period = payPeriods.where((p) => p.value == wire).firstOrNull;
+        if (period != null) {
+          ref
+              .read(scopeProvider.notifier)
+              .setCustomDays(period.first, period.last);
+          return;
+        }
         final p = ScopePreset.fromWire(wire);
         if (p != null) ref.read(scopeProvider.notifier).setPreset(p);
       },
