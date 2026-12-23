@@ -231,6 +231,10 @@ name = "network_budget"
 required-features = ["backend-tests"]
 
 [[test]]
+name = "payout_fix_backend"
+required-features = ["backend-tests"]
+
+[[test]]
 name = "offline_b_backend"
 required-features = ["backend-tests"]
 

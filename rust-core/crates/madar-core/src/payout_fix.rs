@@ -3,9 +3,9 @@
 //! by the server in one step, a wrong type, item or note is changed, one that
 //! never happened is cancelled with a reason; the history stays.
 //!
-//! **Who may** is the server's answer, never this device's guess: the till
-//! report's `can_fix_amount` / `can_fix_labels` on each pay-out, for the
-//! person signed in. The answer is kept beside the ledger, so the list still
+//! **Who may** is the server's answer, never this device's guess: the
+//! `can_fix_amount` / `can_fix_labels` it sends on each pay-out, in a till's
+//! list of cash movements and in its report, for the person signed in. The answer is kept beside the ledger, so the list still
 //! reads from this device alone. An older server says nothing about it, and
 //! then no Fix is offered anywhere.
 //!
@@ -33,6 +33,9 @@ const K_KEPT: &str = "payout_fix:kept";
 const K_ATTEMPTS: &str = "payout_fix:attempts";
 /// How many tills' answers are kept.
 const KEEP_TILLS: usize = 8;
+/// The two server reads whose rows say who may fix them (`/tills/{id}/…`).
+const LIST: &str = "cash-movements";
+const REPORT: &str = "report";
 /// The detail of the `Offline` a fix is refused with when it can't reach the
 /// server as the person signed in; the hosts word it (`cash.fix.offline`).
 pub(crate) const NEEDS_CONNECTION: &str = "fixing a pay-out needs a connection";
@@ -105,7 +108,7 @@ pub struct PayoutChangeView {
     pub to: String,
 }
 
-/// The server's word on one pay-out (the till report's row).
+/// The server's word on one pay-out (the list's row, or the report's).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 struct Said {
     #[serde(default)]
@@ -123,7 +126,7 @@ struct Said {
     /// Reversed by a correction, whatever made it.
     #[serde(default)]
     corrected: bool,
-    /// The row as the report had it, for a till whose rows this device does
+    /// The row as the server had it, for a till whose rows this device does
     /// not hold.
     #[serde(default)]
     row: Value,
@@ -453,13 +456,17 @@ impl MadarCore {
                 return Ok(false);
             }
         }
-        let path = format!("/tills/{till_id}/report");
-        let ask = self.api.send_json_raw(reqwest::Method::GET, &path, None);
-        let answer = tokio::time::timeout(crate::ledger_ops::FETCH_TIMEOUT, ask)
-            .await
-            .map_err(|_| CoreError::Transient {
-                detail: "the server did not answer in time".into(),
-            })?;
+        // A till this device does not hold is shown from the server's report,
+        // which says it on its own rows. Any other is asked by its list of
+        // cash movements: an open till's report is kept from a cashier who may
+        // not see its figures, and they fix their own pay-outs all the same.
+        let held = crate::ledger::views::till_complete(&self.store, till_id);
+        let mut answer = self
+            .ask_rows(till_id, if held { LIST } else { REPORT })
+            .await?;
+        if !held && matches!(answer, Err((_, Some((403, _))))) {
+            answer = self.ask_rows(till_id, LIST).await?;
+        }
         // Whoever asked may have signed out while the server answered.
         if self.signed_in_id().as_deref() != Some(&user_id) {
             return Ok(false);
@@ -468,9 +475,12 @@ impl MadarCore {
         let mut rows = HashMap::new();
         match answer {
             Ok(text) => {
-                let report: Value = serde_json::from_str(&text)?;
-                let list: Vec<Value> = report["cash_movements"]
-                    .as_array()
+                let answer: Value = serde_json::from_str(&text)?;
+                // The list is the rows themselves; the report holds them.
+                let rows_of = answer.as_array();
+                let is_report = rows_of.is_none();
+                let list: Vec<Value> = rows_of
+                    .or_else(|| answer["cash_movements"].as_array())
                     .cloned()
                     .unwrap_or_default();
                 let corrected: std::collections::HashSet<&str> =
@@ -494,17 +504,16 @@ impl MadarCore {
                 }
                 // Only a pay-out can tell an older server from a newer one.
                 kept.supported = said_so.or(kept.supported);
-                if !crate::ledger::views::till_complete(&self.store, till_id) {
-                    // The till is read from the server's report here, so the
+                if is_report {
+                    // The till is shown from the server's report here, so the
                     // newest one is what the list shows.
-                    if let Ok(r) = serde_json::from_value(report) {
+                    if let Ok(r) = serde_json::from_value(answer) {
                         crate::ledger::views::put_till_report(&self.store, till_id, &r)?;
                     }
                 }
             }
-            // The server would not say (an open till's report is kept from a
-            // person who may not see its figures): answered, with nothing to
-            // offer, so it is not asked again for every movement.
+            // The server would not say: answered, with nothing to offer, so it
+            // is not asked again for every movement.
             Err((_, Some((403, _)))) => {
                 for (_, sid, _) in Rows::load(&self.store, till_id)?.rows {
                     rows.extend(sid.map(|sid| (sid, Said::default())));
@@ -523,6 +532,22 @@ impl MadarCore {
         kept.save(&self.store)?;
         self.store.emit_changes([crate::changes::CASH_MOVEMENTS]);
         Ok(true)
+    }
+
+    /// One read of a till's rows, as the server sent it or refused it. An error
+    /// is no answer at all.
+    async fn ask_rows(
+        &self,
+        till_id: &str,
+        what: &str,
+    ) -> CoreResult<Result<String, (CoreError, Option<(u16, String)>)>> {
+        let path = format!("/tills/{till_id}/{what}");
+        let ask = self.api.send_json_raw(reqwest::Method::GET, &path, None);
+        tokio::time::timeout(crate::ledger_ops::FETCH_TIMEOUT, ask)
+            .await
+            .map_err(|_| CoreError::Transient {
+                detail: "the server did not answer in time".into(),
+            })
     }
 
     /// Whether Save has something to send.

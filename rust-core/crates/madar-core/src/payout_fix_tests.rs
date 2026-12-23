@@ -17,10 +17,12 @@ const MILK: &str = "00000000-0000-4000-8000-00000000f001";
 /// How the stub behaves; a test changes it as it goes.
 #[derive(Default)]
 struct Server {
-    /// Lines of the till report (`cash_movements`).
+    /// The till's cash movements, in the list and in the report.
     lines: Vec<Value>,
     /// The report is refused (an open till's figures).
     refuse_report: bool,
+    /// The list is refused too.
+    refuse_list: bool,
     /// Answers to the next fixes, first to last; `None` hangs up.
     fixes: Vec<Option<(u16, Value)>>,
     history: Vec<Value>,
@@ -38,6 +40,12 @@ fn answer(server: &Shared, r: &SeenRequest) -> Option<StubResponse> {
             200,
             json!({ "cash_movements": s.lines }),
         ));
+    }
+    if r.path.ends_with("/cash-movements") {
+        if s.refuse_list {
+            return Some(StubResponse::json(403, json!({ "error": "No" })));
+        }
+        return Some(StubResponse::json(200, json!(s.lines)));
     }
     if r.path.ends_with("/fix") {
         return Some(match s.fixes.remove(0) {
@@ -443,12 +451,47 @@ async fn a_refusal_is_worded_and_the_list_asked_again() {
     }
 }
 
-/// A person who may not see an open till's figures is refused its report, so
-/// the server never says what they may fix.
+/// A cashier who may not see an open till's figures is refused its report and
+/// still fixes their own pay-out: the list of movements says so.
 #[tokio::test]
-async fn a_refused_report_offers_nothing_and_is_not_asked_twice() {
+async fn a_blind_cashier_is_told_by_the_list() {
     let t = till_with_a_pay_out("en").await;
     t.server.lock().unwrap().refuse_report = true;
+    t.ask(vec![t.new_line(true, true)]).await;
+    assert_eq!(t.only().await.offer, "ready");
+    let asked = |what: &str| {
+        t.stub
+            .requests(&format!("/tills/{}/{what}", t.till))
+            .iter()
+            .filter(|r| r.path.ends_with(what))
+            .count()
+    };
+    assert_eq!((asked("cash-movements"), asked("report")), (1, 0));
+
+    // A till not held here is shown from the report; refused, the list says.
+    t.core
+        .store
+        .with_conn(|c| Ok(c.execute("UPDATE ledger_tills SET complete=0", [])?))
+        .unwrap();
+    t.ask(vec![t.new_line(false, true)]).await;
+    assert_eq!((asked("cash-movements"), asked("report")), (2, 1));
+    let listed = t.core.list_cash_movements().await.unwrap();
+    let p = listed[0].payout.clone().unwrap();
+    assert!(p.can_fix_labels && !p.can_fix_amount);
+
+    // Allowed, the report is enough.
+    t.server.lock().unwrap().refuse_report = false;
+    t.ask(vec![t.new_line(true, true)]).await;
+    assert_eq!(asked("cash-movements"), 2);
+}
+
+#[tokio::test]
+async fn a_refused_read_offers_nothing_and_is_not_asked_twice() {
+    let t = till_with_a_pay_out("en").await;
+    {
+        let mut s = t.server.lock().unwrap();
+        (s.refuse_report, s.refuse_list) = (true, true);
+    }
     t.core.refresh_payout_fixes(t.till.clone(), true).await;
     assert_eq!(t.only().await.offer, "none");
     let asked = t.stub.requests("/tills").len();
