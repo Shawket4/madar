@@ -25,6 +25,7 @@ import 'package:dashboard_core/dashboard_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 
+import 'booking_settings/booking_settings_data.dart';
 import 'booking_settings/booking_settings_page.dart';
 import 'brand_appearance/appearance_page.dart';
 import 'brand_appearance/brand_page.dart';
@@ -291,10 +292,12 @@ void _prefetchDelivery(DashPrefetcher warm, Scope s) {
   if (s.orgId != null) warm(deliveryDiscountsProvider(s.orgId!));
 }
 
-/// The org's branches (one rules card per selling branch); each branch's
-/// rules are read only when its dialog opens.
+/// The booking rules of the top bar's branch.
 void _prefetchBookings(DashPrefetcher warm, Scope s) {
-  if (s.orgId != null) warm(branchesProvider);
+  final b = s.branchId;
+  if (b != null && mayEditBookingRules(warm.read(authzProvider))) {
+    warm(bookingRulesProvider(b));
+  }
 }
 
 /// The books' settings (the page's first read).

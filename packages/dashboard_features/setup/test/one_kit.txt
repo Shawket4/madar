@@ -5,7 +5,6 @@ confirm | lib/src/kitchen/kitchen_stations_page.dart | PENDING
 confirm | lib/src/loyalty/program_pane.dart | PENDING
 confirm | lib/src/loyalty/tap_card.dart | PENDING
 confirm | lib/src/whatsapp/whatsapp_page.dart | PENDING
-dialog layout | lib/src/booking_settings/booking_rules_dialog.dart | PENDING
 dialog layout | lib/src/delivery/zone_dialog.dart | PENDING
 dialog layout | lib/src/integrations/credential_dialog.dart | PENDING
 dialog layout | lib/src/integrations/handoff_dialog.dart | PENDING
@@ -14,7 +13,6 @@ dialog layout | lib/src/loyalty/google_object_dialog.dart | PENDING
 dialog layout | lib/src/payment_methods/payment_method_dialog.dart | PENDING
 dialog layout | lib/src/qr/live_qr_dialog.dart | PENDING
 dialog layout | lib/src/shared/qr_preview_dialog.dart | PENDING
-dialog | lib/src/booking_settings/booking_rules_dialog.dart | PENDING
 dialog | lib/src/delivery/zone_dialog.dart | PENDING
 dialog | lib/src/integrations/credential_dialog.dart | PENDING
 dialog | lib/src/integrations/handoff_dialog.dart | PENDING
@@ -25,7 +23,6 @@ dialog | lib/src/payment_methods/payment_method_dialog.dart | PENDING
 dialog | lib/src/qr/live_qr_dialog.dart | PENDING
 dialog | lib/src/shared/qr_preview_dialog.dart | PENDING
 frame | lib/src/accounting_settings/accounting_settings_page.dart | PENDING
-frame | lib/src/booking_settings/booking_settings_page.dart | PENDING
 frame | lib/src/brand_appearance/appearance_page.dart | PENDING
 frame | lib/src/brand_appearance/brand_page.dart | PENDING
 frame | lib/src/brand_appearance/settings_shell.dart | PENDING
