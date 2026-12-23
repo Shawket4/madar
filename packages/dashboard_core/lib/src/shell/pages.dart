@@ -7,7 +7,8 @@ import 'package:dashboard_core/src/authz/authz_providers.dart';
 import 'package:dashboard_core/src/authz/gates.dart';
 import 'package:dashboard_core/src/i18n/i18n_providers.dart';
 import 'package:dashboard_core/src/memory/list_memory.dart';
-import 'package:dashboard_core/src/routes/nav.dart' show normalizePath;
+import 'package:dashboard_core/src/generated/nav.dart' show settingsNav;
+import 'package:dashboard_core/src/routes/nav.dart';
 import 'package:dashboard_core/src/routes/route.dart';
 import 'package:dashboard_core/src/scope/scope.dart' show orgIdProvider;
 import 'package:dashboard_core/src/shell/leave_guard.dart' show DashLeavePage;
@@ -17,17 +18,25 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-/// The title a route's page carries (for `Restricted` and the placeholder).
-String routeTitle(DashRoute route, Translator t) {
+/// The title a route's page carries (for `Restricted` and the placeholder):
+/// its own, else the nav's name for the page at [path].
+String routeTitle(DashRoute route, Translator t, {String? path}) {
   final key = route.titleKey;
-  if (key == null) return route.titleFallback ?? '';
-  return t(key, defaultValue: route.titleFallback);
+  if (key != null) return t(key, defaultValue: route.titleFallback);
+  if (route.titleFallback case final own?) return own;
+  for (final l in navLeaves()) {
+    if (l.to == path) return t(l.labelKey, defaultValue: l.fallback);
+  }
+  for (final p in settingsNav.expand((g) => g.items)) {
+    if (p.to == path) return t(p.labelKey, defaultValue: p.fallback);
+  }
+  return '';
 }
 
 /// Hosts one page: the module gate (a page of a switched-off module is not
 /// reachable by its path), then the page's own gate as the web's pages run
 /// it — `Restricted` once the person's permissions are known and lack every
-/// capability the page needs, nothing while they load, platform-only pages
+/// capability the page needs (its route's own, else the nav's for its address), nothing while they load, platform-only pages
 /// for platform admins only. A set-up-only page is a nav rule: the page
 /// itself opens for whoever holds its capabilities (the web's `SetupPage`).
 class DashRouteHost extends ConsumerWidget {
@@ -38,10 +47,13 @@ class DashRouteHost extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final title = routeTitle(route, ref.watch(tProvider));
+    final t = ref.watch(tProvider);
+    final path = normalizePath(state.uri.path);
+    final title = routeTitle(route, t, path: path);
     final builder = route.builder;
     Widget body = _PageGate(
       route: route,
+      path: path,
       title: title,
       child: Builder(
         builder: (context) => builder == null
@@ -55,9 +67,7 @@ class DashRouteHost extends ConsumerWidget {
     // another org starts a fresh one.
     ref.watch(orgIdProvider);
     body = PageStorage(
-      bucket: ref
-          .read(dashListMemoryProvider)
-          .bucketFor(normalizePath(state.uri.path)),
+      bucket: ref.read(dashListMemoryProvider).bucketFor(path),
       child: body,
     );
     return Material(
@@ -70,17 +80,19 @@ class DashRouteHost extends ConsumerWidget {
 class _PageGate extends ConsumerWidget {
   const _PageGate({
     required this.route,
+    required this.path,
     required this.title,
     required this.child,
   });
 
   final DashRoute route;
+  final String path;
   final String title;
   final Widget child;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final caps = route.caps;
+    final caps = route.caps.isNotEmpty ? route.caps : pageCaps(path);
     if (!route.platformOnly && caps.isEmpty) return child;
     final a = ref.watch(authzProvider);
     if (!a.ready) {

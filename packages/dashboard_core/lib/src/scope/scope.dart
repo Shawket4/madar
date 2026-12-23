@@ -145,13 +145,16 @@ final shellPathProvider = NotifierProvider<ShellPathNotifier, String>(
   ShellPathNotifier.new,
 );
 
-/// Whether a warehouse may be the scope: on Inventory pages alone.
+/// Whether a warehouse may be the scope: on Inventory and Factory pages alone.
 final warehouseScopeProvider = Provider<bool>(
   (ref) => ref.watch(shellPathProvider.select(_onInventory)),
 );
 
 bool _onInventory(String path) =>
-    path == '/inventory' || path.startsWith('/inventory/');
+    path == '/inventory' ||
+    path.startsWith('/inventory/') ||
+    path == '/factory' ||
+    path.startsWith('/factory/');
 
 /// The active ones, as the branch picker lists them: warehouses only on
 /// Inventory pages (`scope-bar.tsx`), selling branches everywhere else.

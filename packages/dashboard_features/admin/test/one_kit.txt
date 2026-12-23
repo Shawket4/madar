@@ -1,0 +1,34 @@
+confirm | lib/src/branch_setup/branch_setup_page.dart | PENDING
+confirm | lib/src/branches/branches_page.dart | PENDING
+confirm | lib/src/devices/activation_codes.dart | PENDING
+confirm | lib/src/orgs/orgs_page.dart | PENDING
+confirm | lib/src/roles/roles_page.dart | PENDING
+confirm | lib/src/users/users_page.dart | PENDING
+dialog layout | lib/src/branch_setup/dialogs.dart | PENDING
+dialog layout | lib/src/branches/branch_dialog.dart | PENDING
+dialog layout | lib/src/devices/activation_codes.dart | PENDING
+dialog layout | lib/src/devices/device_dialog.dart | PENDING
+dialog layout | lib/src/orgs/org_dialog.dart | PENDING
+dialog layout | lib/src/orgs/provision_wizard.dart | PENDING
+dialog layout | lib/src/roles/role_dialog.dart | PENDING
+dialog layout | lib/src/users/branch_access_dialog.dart | PENDING
+dialog layout | lib/src/users/user_dialog.dart | PENDING
+dialog | lib/src/branch_setup/branch_setup_page.dart | PENDING
+dialog | lib/src/branches/branch_dialog.dart | PENDING
+dialog | lib/src/devices/activation_codes.dart | PENDING
+dialog | lib/src/devices/device_dialog.dart | PENDING
+dialog | lib/src/orgs/org_dialog.dart | PENDING
+dialog | lib/src/orgs/provision_wizard.dart | PENDING
+dialog | lib/src/roles/role_dialog.dart | PENDING
+dialog | lib/src/users/branch_access_dialog.dart | PENDING
+dialog | lib/src/users/user_dialog.dart | PENDING
+frame | lib/src/branch_setup/branch_setup_page.dart | PENDING
+frame | lib/src/branches/branches_page.dart | PENDING
+frame | lib/src/devices/devices_page.dart | PENDING
+frame | lib/src/orgs/orgs_page.dart | PENDING
+frame | lib/src/review/review_page.dart | PENDING
+frame | lib/src/roles/roles_page.dart | PENDING
+frame | lib/src/shared/access_tabs.dart | PENDING
+frame | lib/src/shared/pick_org_state.dart | PENDING
+frame | lib/src/users/users_page.dart | PENDING
+save bar | lib/src/branch_setup/branch_setup_page.dart | PENDING

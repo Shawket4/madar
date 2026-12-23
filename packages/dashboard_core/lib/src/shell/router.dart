@@ -6,8 +6,10 @@ library;
 
 import 'dart:async';
 
+import 'package:dashboard_api/dashboard_api.dart' show Branch;
 import 'package:dashboard_core/src/authz/authz.dart' show isProductionOnly;
 import 'package:dashboard_core/src/authz/authz_providers.dart';
+import 'package:dashboard_core/src/generated/nav.dart' show settingsNav;
 import 'package:dashboard_core/src/memory/list_memory.dart';
 import 'package:dashboard_core/src/routes/nav.dart';
 import 'package:dashboard_core/src/routes/route.dart';
@@ -40,6 +42,80 @@ final dashRouterProvider = Provider<GoRouter>((ref) {
   return router;
 });
 
+/// The branch an old "the branch in the top bar" address opens: the picked
+/// one, else the shop's only selling one.
+String? _branchFor(Ref ref) {
+  if (ref.read(scopeProvider).branchId case final picked?) return picked;
+  final open = [
+    for (final b in ref.read(branchesProvider).value ?? const <Branch>[])
+      if (b.isActive && isSelling(b)) b.id,
+  ];
+  return open.length == 1 ? open.first : null;
+}
+
+/// Where an old address lands in this app, or null when it is a live page. An
+/// area that still registers the old address keeps it: taking its old route
+/// out is what turns the redirect on.
+final movedAddressProvider = Provider<Uri? Function(Uri uri)>((ref) {
+  final kept = {
+    for (final (path, _) in flattenRoutes(ref.watch(dashAreasProvider))) path,
+  };
+  return (uri) {
+    if (resolveLegacyRedirect(uri, kept: kept) == null) return null;
+    return resolveLegacyRedirect(uri, branchId: _branchFor(ref));
+  };
+});
+
+/// The pages opened from a list, which have no nav row of their own: the
+/// address and the page (in the nav) it is named after until it lands.
+const List<(String, String)> dashRecordPages = [
+  ('/customers/:customerId', '/customers'),
+  ('/menu/items/:itemId', '/menu/items'),
+  ('/offers/combos/:comboId', '/offers'),
+  ('/offers/deals/:dealId', '/offers'),
+  ('/inventory/ingredients/:ingredientId', '/inventory/ingredients'),
+  ('/inventory/purchasing/:orderId', '/inventory/purchasing'),
+  ('/inventory/suppliers/:supplierId', '/inventory/purchasing'),
+  ('/factory/orders/:orderId', '/factory/orders'),
+  ('/people/new', '/people'),
+  ('/people/:personId', '/people'),
+  ('/branches/:branchId', '/branches'),
+];
+
+/// Every address of the nav, the settings rail and [dashRecordPages] that no
+/// area answers yet, as a placeholder under its own name. An area registers
+/// its page at the address and the placeholder is gone.
+List<DashRoute> pendingRoutes(List<DashArea> areas) {
+  final served = {for (final (path, _) in flattenRoutes(areas)) path};
+  final leaves = navLeaves();
+  return [
+    for (final l in leaves)
+      if (!served.contains(l.to))
+        DashRoute(
+          path: l.to,
+          titleKey: l.labelKey,
+          titleFallback: l.fallback,
+          platformOnly: l.superAdminOnly,
+        ),
+    for (final p in settingsNav.expand((g) => g.items))
+      if (!served.contains(p.to) && !leaves.any((l) => l.to == p.to))
+        DashRoute(
+          path: p.to,
+          titleKey: p.labelKey,
+          titleFallback: p.fallback,
+          platformOnly: p.superAdminOnly,
+        ),
+    for (final (path, of) in dashRecordPages)
+      if (!served.contains(path))
+        if (leaves.firstWhere((l) => l.to == of) case final l)
+          DashRoute(
+            path: path,
+            titleKey: l.labelKey,
+            titleFallback: l.fallback,
+          ),
+  ];
+}
+
 /// The sign-in page's path.
 const String signInPath = '/login';
 
@@ -61,15 +137,16 @@ enum SessionStatus { loading, signedOut, signedIn }
 ///    bare `/login` after the person signed out themselves).
 /// 5. A person whose only role is Production ([productionOnly]) is sent to
 ///    [productionOnlyPath] from every page; nothing else is reachable.
-/// 6. A Dawam-only org's home is its team (`/staff/team`).
+/// 6. A Dawam-only org's home is its team (`/staff/attendance`).
 String? dashRedirect({
   required Uri uri,
   required SessionStatus session,
   SignOutReason? signedOutBecause,
   OrgModulesState modules = const OrgModulesState(),
   bool productionOnly = false,
+  Uri? Function(Uri uri) moved = resolveLegacyRedirect,
 }) {
-  final legacy = resolveLegacyRedirect(uri);
+  final legacy = moved(uri);
   if (legacy != null) return legacy.toString();
   final path = normalizePath(uri.path);
   if (path == signInPath) {
@@ -95,7 +172,7 @@ String? dashRedirect({
       modules.known &&
       !modules.has('pos') &&
       modules.has('dawam')) {
-    return '/staff/team';
+    return '/staff/attendance';
   }
   return null;
 }
@@ -250,10 +327,13 @@ GoRouter buildDashRouter(
         )
       : null;
 
+  final pages = [for (final a in areas) ...a.routes, ...pendingRoutes(areas)];
   final framed = <RouteBase>[
-    for (final area in areas)
-      for (final r in area.routes)
-        _goRoute(r, onExit: leave, remember: remember),
+    // A page by name (`/people/new`) before one by id (`/people/:personId`).
+    for (final byId in const [false, true])
+      for (final r in pages)
+        if (r.path.contains(':') == byId)
+          _goRoute(r, onExit: leave, remember: remember),
   ];
 
   return router = GoRouter(
@@ -267,6 +347,7 @@ GoRouter buildDashRouter(
         signedOutBecause: ref.read(sessionProvider.notifier).lastSignOutReason,
         modules: ref.read(orgModulesProvider),
         productionOnly: ref.read(authzProvider.select(isProductionOnly)),
+        moved: ref.read(movedAddressProvider),
       );
       return to ?? stay(state.uri);
     },
