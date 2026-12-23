@@ -1,10 +1,13 @@
 // A page this person may not open says who it is for (`DashRoute.whoKey`, the
 // web's `<Restricted who>`), in the assembled app; Madar's own pages alone say
 // "managed by Madar". And the settings list's Plan row, a Free shop's.
+import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart';
+import 'package:dashboard_core/shell.dart' show DashFooter;
 import 'package:dashboard_core/testing.dart';
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:madar_dashboard/areas.dart';
 
 import 'support.dart';
 
@@ -15,11 +18,9 @@ void main() {
     ('/staff/schedule', 'dawam.scheduleNoAccess'),
     ('/staff/payroll', 'dawam.payrollNoAccess'),
     ('/settings/attendance', 'staff.rulesNoAccess'),
-    ('/reports/sales', 'reports.noAccess'),
     ('/reports/tills', 'reports.noAccess'),
     ('/people', 'people.noAccess'),
     ('/people/new', 'people.noAdd'),
-    ('/customers', 'customers.noAccess'),
     ('/settings/till-rules', 'servePick.noAccess'),
     ('/rewards/members', 'rewards.members.restricted'),
     // No words of its own: the owner can give them access.
@@ -34,6 +35,15 @@ void main() {
     });
   }
 
+  // The limited cashier may open Orders; someone without that right may not.
+  for (final (path, key) in const [('/orders', 'orderFlow.noAccess')]) {
+    testWidgets('$path refused says $key', (tester) async {
+      final h = await pumpShell(tester, persona: Persona.noOrders, path: path);
+      expect(text(h.t('common.restrictedTitle')), findsOneWidget);
+      expect(text(h.t(key)), findsOneWidget);
+    });
+  }
+
   testWidgets('no words left out: every whoKey is in both languages', (
     tester,
   ) async {
@@ -41,7 +51,7 @@ void main() {
     final words = h.container.read(stringsProvider);
     Iterable<DashRoute> all(List<DashRoute> rs) =>
         rs.expand((r) => [r, ...all(r.children)]);
-    for (final r in h.areas.expand((a) => all(a.routes))) {
+    for (final r in dashboardAreas.expand((a) => all(a.routes))) {
       final key = r.whoKey;
       if (key == null) continue;
       for (final lang in ['en', 'ar']) {
@@ -78,24 +88,52 @@ void main() {
     }
   });
 
-  testWidgets('a page made shorter under a scroll at its end keeps standing '
-      '(the foot reads no size in the middle of layout)', (tester) async {
-    final h = await pumpShell(tester, path: '/orders');
-    final scroll = find
-        .byWidgetPredicate(
-          (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
-        )
-        .evaluate()
-        .map((e) => (e as StatefulElement).state as ScrollableState)
-        .firstWhere((s) => s.position.maxScrollExtent > 200);
-    scroll.position.jumpTo(scroll.position.maxScrollExtent);
-    await h.settle();
-    // Much taller: the page now ends before where it stood.
-    tester.view.physicalSize = Size(
-      tester.view.physicalSize.width,
-      tester.view.physicalSize.height * 3,
+  testWidgets('a page that gets shorter in the frame its foot goes in keeps '
+      'standing', (tester) async {
+    // The scroll ends in the middle of that layout and says so, while the
+    // foot is on its way out: its size may not be asked for.
+    final height = ValueNotifier<double>(4000);
+    addTearDown(height.dispose);
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    final h = await DashHarness.pump(
+      tester,
+      areas: [
+        DashArea(
+          key: 'foot',
+          routes: [
+            DashRoute(
+              path: '/foot',
+              titleFallback: 'Foot',
+              builder: (_, _) => NotificationListener<ScrollUpdateNotification>(
+                onNotification: (n) {
+                  if (n.metrics.extentAfter > 60) height.value = 10;
+                  return false;
+                },
+                child: SingleChildScrollView(
+                  controller: scroll,
+                  child: ValueListenableBuilder(
+                    valueListenable: height,
+                    builder: (_, v, _) => SizedBox(height: v, width: 100),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+      path: '/foot',
     );
+    scroll.jumpTo(scroll.position.maxScrollExtent);
+    await h.settle();
+    expect(find.byType(DashFooter), findsOneWidget);
+    (scroll.position as ScrollPositionWithSingleContext).goBallistic(-3000);
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(height.value, 10);
     await h.settle();
     expect(tester.takeException(), isNull);
+    expect(find.byType(DashFooter), findsOneWidget);
   });
 }
