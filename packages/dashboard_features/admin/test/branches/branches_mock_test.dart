@@ -20,6 +20,10 @@ Future<ApiException> _refused(Future<Object?> call) async {
 CreateBranchRequest _new(String name, [BranchKind? kind]) =>
     CreateBranchRequest(orgId: SeedIds.sabahOrg, name: name, kind: kind);
 
+/// Caps Sabah at [max] warehouses (`organizations.max_warehouses`).
+void maxWarehouses(MockDb db, int? max) =>
+    db['orgs'].get(SeedIds.sabahOrg)['max_warehouses'] = max;
+
 void main() {
   late MockDb db;
   late DashboardApi api;
