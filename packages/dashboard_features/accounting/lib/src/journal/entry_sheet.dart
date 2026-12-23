@@ -9,7 +9,12 @@
 library;
 
 import 'package:dashboard_api/dashboard_api.dart'
-    show EntryStatus, JournalEntry, PostJournalEntry, ReverseJournalEntry;
+    show
+        EntryStatus,
+        JournalEntry,
+        JournalLine,
+        PostJournalEntry,
+        ReverseJournalEntry;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
@@ -327,9 +332,48 @@ class EntryLines extends ConsumerWidget {
         : entry.total;
     DashSheetColumn figures(String label) =>
         DashSheetColumn(label, figures: true, minWidth: Space.xxl * 3);
-    // A phone shows the two sides without scrolling: the rest goes under the
-    // account's name.
-    final phone = DashBreakpoints.isPhone(context);
+    final debit = t.a('accounting.common.debit', 'Debit');
+    final credits = t.a('accounting.common.credit', 'Credit');
+    // Two money columns don't fit a phone: there the debits come first, then
+    // the credits, each with its total and the rest under its account.
+    if (DashBreakpoints.isPhone(context)) {
+      List<DashSheetRow> group(
+        String name,
+        int total,
+        int Function(JournalLine l) of,
+      ) => [
+        DashSheetRow.group(name),
+        for (final l in lines)
+          if (of(l) != 0)
+            DashSheetRow([
+              _TwoLineAccount(
+                '${l.accountCode} ${l.accountName}',
+                [
+                  l.branchName,
+                  l.supplierName,
+                  l.label,
+                ].nonNulls.where((w) => w.isNotEmpty).join(' · '),
+              ),
+              f.fmtMoney(of(l)),
+            ]),
+        DashSheetRow.total([
+          t.a('accounting.common.total', 'Total'),
+          f.fmtMoney(total),
+        ]),
+      ];
+      return DashSheetTable(
+        key: const ValueKey('entry-lines'),
+        compact: true,
+        columns: [
+          DashSheetColumn(t.a('accounting.common.account', 'Account')),
+          figures(t.a('accounting.statements.amount', 'Amount')),
+        ],
+        rows: [
+          ...group(debit, entry.total, (l) => l.debit),
+          ...group(credits, credit, (l) => l.credit),
+        ],
+      );
+    }
     return DashSheetTable(
       key: const ValueKey('entry-lines'),
       compact: true,
@@ -338,43 +382,35 @@ class EntryLines extends ConsumerWidget {
           t.a('accounting.common.account', 'Account'),
           minWidth: Space.xxl * 5,
         ),
-        if (!phone && showBranch)
+        if (showBranch)
           DashSheetColumn(
             t.a('accounting.common.branch', 'Branch'),
             minWidth: Space.xxl * 3 + Space.lg,
           ),
-        if (!phone && showSupplier)
+        if (showSupplier)
           DashSheetColumn(
             t.a('accounting.common.supplier', 'Supplier'),
             minWidth: Space.xxl * 3 + Space.lg,
           ),
-        if (!phone)
-          DashSheetColumn(t.a('accounting.journal.col.label', 'Label')),
-        figures(t.a('accounting.common.debit', 'Debit')),
-        figures(t.a('accounting.common.credit', 'Credit')),
+        DashSheetColumn(t.a('accounting.journal.col.label', 'Label')),
+        figures(debit),
+        figures(credits),
       ],
       rows: [
         for (final l in lines)
           DashSheetRow([
-            phone
-                ? _TwoLineAccount(
-                    '${l.accountCode} ${l.accountName}',
-                    [l.branchName, l.supplierName, l.label].nonNulls
-                        .where((w) => w.isNotEmpty)
-                        .join(' · '),
-                  )
-                : '${l.accountCode} ${l.accountName}',
-            if (!phone && showBranch) l.branchName ?? '',
-            if (!phone && showSupplier) l.supplierName ?? '',
-            if (!phone) l.label ?? '',
+            '${l.accountCode} ${l.accountName}',
+            if (showBranch) l.branchName ?? '',
+            if (showSupplier) l.supplierName ?? '',
+            l.label ?? '',
             side(f, l.debit),
             side(f, l.credit),
           ]),
         DashSheetRow.total([
           t.a('accounting.common.total', 'Total'),
-          if (!phone && showBranch) null,
-          if (!phone && showSupplier) null,
-          if (!phone) null,
+          if (showBranch) null,
+          if (showSupplier) null,
+          null,
           f.fmtMoney(entry.total),
           f.fmtMoney(credit),
         ]),
@@ -397,9 +433,12 @@ class _TwoLineAccount extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(account, style: DashType.body.copyWith(color: c.textPrimary)),
+        DashDataText(
+          account,
+          style: DashType.body.copyWith(color: c.textPrimary),
+        ),
         if (under.isNotEmpty)
-          Text(under, style: DashType.small.copyWith(color: c.textSecondary)),
+          DashDataText(under, style: DashType.small.copyWith(color: c.textSecondary)),
       ],
     );
   }

@@ -8,7 +8,6 @@ import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:flutter/services.dart';
-import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -65,27 +64,21 @@ void main() {
       expect(byKey('entry-reverse'), findsOneWidget);
     });
 
-    testWidgets('on a phone both sides show without scrolling, the branch '
-        'under its account', (tester) async {
+    testWidgets('on a phone: the debits, then the credits, with no sideways '
+        'scroll; the branch under its account', (tester) async {
       final h = await pumpAccounting(tester, size: DashSize.phone);
       await october(h);
       await h.go('/accounting/journal?q=October%20rent');
       await h.tap(find.text('JE-16').first);
-      final table = byKey('entry-lines');
-      final columns = tester.widget<DashSheetTable>(table).columns;
-      expect(columns.map((c) => c.label), ['Account', 'Debit', 'Credit']);
+      Finder inLines(Finder f) =>
+          find.descendant(of: byKey('entry-lines'), matching: f);
+      expect(inLines(find.text('Debit')), findsOneWidget);
+      expect(inLines(find.text('Credit')), findsOneWidget);
+      expect(inLines(find.text('Heliopolis')), findsOneWidget);
+      expect(inLines(find.text('EGP 12,000.00')), findsNWidgets(4));
       expect(
-        find.descendant(of: table, matching: find.text('Heliopolis')),
-        findsOneWidget,
-      );
-      final screen = tester.getRect(find.byType(DashSurfaceScope).last);
-      expect(
-        tester
-            .getRect(
-              find.descendant(of: table, matching: find.text('CREDIT')),
-            )
-            .right,
-        lessThanOrEqualTo(screen.right),
+        tester.getRect(inLines(find.text('AMOUNT'))).right,
+        lessThanOrEqualTo(DashSize.phone.size.width),
       );
     });
 

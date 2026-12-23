@@ -104,7 +104,11 @@ class _SupplierPageState extends ConsumerState<SupplierPage> {
         status: supplier != null && !supplier.isActive
             ? DashStatusPill(label: t('common.inactive'))
             : null,
-        subtitle: [?supplier?.contactName, ?supplier?.phone].join(' · '),
+        subtitle: [
+          ?supplier?.contactName,
+          // Its "+20" stays in front in Arabic.
+          if (supplier?.phone case final phone?) ltr(phone),
+        ].join(' · '),
         primary: buttons.isEmpty
             ? null
             : Wrap(spacing: Space.sm, runSpacing: Space.sm, children: buttons),
