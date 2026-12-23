@@ -1,5 +1,5 @@
-/// The admin area's pages (`/orgs`, `/branches`, `/devices`, `/access/users`,
-/// `/access/roles`, `/access/review`).
+/// The admin area's pages (`/orgs`, `/branches` and a branch's own page,
+/// `/access/users`, `/access/roles`, `/access/review`).
 ///
 /// Page gates are the web's own, which are NOT its nav gates: none of these
 /// web routes has a route guard or a `<Restricted>` wrapper, so whoever
@@ -7,19 +7,21 @@
 /// not read (Organizations ADM-ORG-004, Review ADM-REV-004, …); the nav's
 /// leaf rules (platform only, `branches.read`, …) live in the generated nav.
 /// The one page that gates itself, Roles & Permissions (ADM-ROL-001), does it
-/// inside the page so the Access tabs stay above the refusal. `/devices` is a
-/// POS page (the module gate also derives it from the path).
+/// inside the page so the Access tabs stay above the refusal. A
+/// branch's tabs gate themselves (`branch_tabs.dart`).
 library;
 
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 
-import 'branch_setup/branch_setup_page.dart';
-import 'branch_setup/branch_setup_providers.dart' show branchPlanProvider;
+import 'branches/branch_page.dart';
+import 'branches/branch_tabs.dart';
+import 'branches/branches_data.dart' show branchTimezonesProvider;
 import 'branches/branches_page.dart';
+import 'delivery/delivery_data.dart';
 import 'devices/devices_data.dart';
-import 'devices/devices_page.dart';
+import 'kitchen/kitchen_data.dart';
 import 'orgs/orgs_page.dart';
 import 'orgs/orgs_providers.dart';
 import 'review/review_data.dart' show reviewFlagsProvider;
@@ -34,11 +36,11 @@ Widget _orgs(BuildContext context, GoRouterState state) => const OrgsPage();
 Widget _branches(BuildContext context, GoRouterState state) =>
     const BranchesPage();
 
-Widget _branchSetup(BuildContext context, GoRouterState state) =>
-    const BranchSetupPage();
-
-Widget _devices(BuildContext context, GoRouterState state) =>
-    const DevicesPage();
+/// Another branch is another page: its form, its lists.
+Widget _branch(BuildContext context, GoRouterState state) {
+  final id = state.pathParameters['branchId']!;
+  return BranchPage(key: ValueKey(id), branchId: id);
+}
 
 Widget _users(BuildContext context, GoRouterState state) => const UsersPage();
 
@@ -64,26 +66,12 @@ const List<DashRoute> adminRoutes = [
     titleFallback: 'Branches',
     prefetch: _prefetchBranches,
   ),
-  // The branch builder (web `routes/_app/branch-setup.tsx`, ADM-BSU): no
-  // route guard; the nav shows it for `kitchen.stations.edit`. No
-  // `prefetchRoute` case on the web.
   DashRoute(
-    path: BranchSetupPage.path,
-    builder: _branchSetup,
-    titleKey: 'nav.branchSetup',
-    titleFallback: 'Branch setup',
-    module: OrgModule.pos,
-    prefetch: _prefetchBranchSetup,
-  ),
-  DashRoute(
-    path: DevicesPage.path,
-    builder: _devices,
-    titleKey: 'nav.devices',
-    titleFallback: 'Devices',
-    module: OrgModule.pos,
-    // The page's view and the clients window live in the URL.
-    rememberQuery: ['view', 'days', 'all'],
-    prefetch: _prefetchDevices,
+    path: BranchPage.path,
+    builder: _branch,
+    titleKey: 'nav.branches',
+    titleFallback: 'Branches',
+    prefetch: _prefetchBranch,
   ),
   DashRoute(
     path: UsersPage.path,
@@ -122,31 +110,32 @@ void _prefetchBranches(DashPrefetcher warm, Scope s) {
   if (s.orgId != null) warm(branchesProvider);
 }
 
-/// The builder's plan for the picked branch (the page shows a picker with
-/// All branches). The versions are read only while History is open.
-void _prefetchBranchSetup(DashPrefetcher warm, Scope s) {
-  final b = s.branchId;
-  if (b != null) warm.notifier(branchPlanProvider(b));
-}
-
-/// The page's view from the URL: the client versions (org-wide or the
-/// branch's, the URL's window), else the branch's devices and, for whoever
-/// may issue them, its setup codes.
-void _prefetchDevices(DashPrefetcher warm, Scope s) {
-  final search = DevicesSearch.parse(warm.query);
-  final b = s.branchId;
-  if (search.effectiveView == DevicesView.clients) {
-    warm(
-      clientVersionsProvider((
-        branchId: b,
-        legacyOnly: search.legacyOnly,
-        days: search.effectiveDays,
-      )),
-    );
-  } else if (b != null) {
-    warm(devicesListProvider(b));
-    if (warm.read(authzProvider).can(Cap.branchesEdit)) {
-      warm(activationCodesProvider(b));
-    }
+/// A branch's page: the list it is found in, and the reads of the tab the
+/// address asks for.
+void _prefetchBranch(DashPrefetcher warm, Scope s) {
+  final orgId = s.orgId;
+  if (orgId == null) return;
+  warm(branchesProvider);
+  final id = warm.params['branchId'];
+  if (id == null) return;
+  switch (BranchTab.of(warm.query['tab'])) {
+    case BranchTab.devices:
+      warm(devicesListProvider(id));
+      if (warm.read(authzProvider).can(Cap.branchesEdit)) {
+        warm(activationCodesProvider(id));
+      }
+    case BranchTab.kitchen:
+      warm(kitchenStationsProvider(id));
+      warm(kitchenRoutesProvider(id));
+      warm(kitchenRoutingModeProvider(id));
+      warm(kitchenPlanProvider(id));
+      warm(kitchenCategoriesProvider(orgId));
+      warm(kitchenItemsProvider(orgId));
+    case BranchTab.delivery:
+      warm(deliverySettingsProvider(id));
+      warm(deliveryZonesProvider(id));
+      warm(deliveryDiscountsProvider(orgId));
+    case BranchTab.details || null:
+      warm(branchTimezonesProvider);
   }
 }

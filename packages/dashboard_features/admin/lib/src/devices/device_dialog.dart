@@ -1,11 +1,9 @@
-/// The Edit device dialog (web `devices-page.tsx` `DeviceDialog`,
-/// ADM-DEV-010..013, -029): the code (mono, uppercase, at most 6), the
+/// The Edit device dialog (web `devices-tab.tsx` `DeviceDialog`): the code (mono, uppercase, at most 6), the
 /// name, the Retired switch; Save sends `{code, label, retired}`. The owner
 /// also sees the till's key check, with a reset (web `KeyCheck`).
 ///
 /// Page state, never the URL: a fresh dialog per open, filled from the
-/// device. Escape, a tap outside, the × and Cancel close it; Cancel stays
-/// enabled while saving. Below 760 wide it is a full-screen sheet.
+/// device.
 library;
 
 import 'package:dashboard_api/dashboard_api.dart'
@@ -23,7 +21,7 @@ import 'devices_data.dart';
 /// Opens the dialog for [device]; [host] is the page, which shows the
 /// result's toast should the dialog already be gone when the answer lands.
 Future<void> showDeviceDialog(BuildContext host, Device device) =>
-    showDashDialog<void>(
+    DashDialog.show<void>(
       host,
       builder: (_) => DeviceDialog(device: device, host: host),
     );
@@ -93,7 +91,6 @@ class _DeviceDialogState extends ConsumerState<DeviceDialog> {
   @override
   Widget build(BuildContext context) {
     final t = ref.watch(tProvider);
-    final c = context.madarColors;
     // Seeded from the cached list: a refresh that lands re-seeds the fields
     // until they are changed, so Save never writes back stale values.
     final branchId = widget.device.branchId;
@@ -111,116 +108,47 @@ class _DeviceDialogState extends ConsumerState<DeviceDialog> {
     }
     return Form(
       key: _form,
-      child: DashSurface(
+      child: DashDialog(
         title: t('devices.edit'),
         description: t('devices.editHint'),
-        body: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: Space.lg,
-          children: [
-            DashTextField(
-              key: const ValueKey('device-code'),
-              label: t('devices.code'),
-              value: _code,
-              mono: true,
-              maxLength: 6,
-              autofocus: true,
-              inputFormatters: [_Upper()],
-              onChanged: (v) => setState(() {
-                _code = v;
-                _edited = true;
-              }),
-              onSubmitted: (_) => _save(),
-              validator: (v) =>
-                  deviceCodePattern.hasMatch(v.trim().toUpperCase())
-                  ? null
-                  : t('devices.codeInvalid'),
-            ),
-            DashTextField(
-              key: const ValueKey('device-label'),
-              label: t('devices.label'),
-              value: _label,
-              onChanged: (v) => setState(() {
-                _label = v;
-                _edited = true;
-              }),
-              onSubmitted: (_) => _save(),
-            ),
-            // The whole row is the switch's label: a tap anywhere toggles.
-            DashPressable(
-              key: const ValueKey('device-retired'),
-              onTap: () => setState(() {
-                _retired = !_retired;
-                _edited = true;
-              }),
-              isButton: false,
-              checked: _retired,
-              semanticLabel: t('devices.retired'),
-              excludeChildSemantics: true,
-              pressScale: false,
-              builder: (context, s) => Container(
-                padding: const EdgeInsetsDirectional.fromSTEB(
-                  Space.md,
-                  Space.sm,
-                  Space.xs,
-                  Space.sm,
-                ),
-                decoration: BoxDecoration(
-                  color: s.highlighted ? c.hover : null,
-                  borderRadius: BorderRadius.circular(Radii.sm),
-                  border: Border.all(color: c.border),
-                ),
-                child: Row(
-                  spacing: Space.sm,
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            t('devices.retired'),
-                            style: DashType.bodyMedium.copyWith(
-                              color: c.textPrimary,
-                            ),
-                          ),
-                          Text(
-                            t('devices.retiredHint'),
-                            style: DashType.small.copyWith(
-                              color: c.textSecondary,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    DashSwitch(
-                      value: _retired,
-                      semanticLabel: t('devices.retired'),
-                      onChanged: (v) => setState(() {
-                        _retired = v;
-                        _edited = true;
-                      }),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            _KeyCheck(device: fresh ?? widget.device, host: widget.host),
-          ],
-        ),
-        actions: [
-          DashButton(
-            key: const ValueKey('device-cancel'),
-            label: t('common.cancel'),
-            variant: DashButtonVariant.outline,
-            onPressed: () => Navigator.of(context).maybePop(),
+        actions: DashDialogActions(busy: _saving, onSave: _save),
+        children: [
+          DashTextField(
+            key: const ValueKey('device-code'),
+            label: t('devices.code'),
+            value: _code,
+            mono: true,
+            maxLength: 6,
+            autofocus: true,
+            inputFormatters: [_Upper()],
+            onChanged: (v) => setState(() {
+              _code = v;
+              _edited = true;
+            }),
+            validator: (v) => deviceCodePattern.hasMatch(v.trim().toUpperCase())
+                ? null
+                : t('devices.codeInvalid'),
           ),
-          DashButton(
-            key: const ValueKey('device-save'),
-            label: t('common.save'),
-            loading: _saving,
-            onPressed: _save,
+          DashTextField(
+            key: const ValueKey('device-label'),
+            label: t('devices.label'),
+            value: _label,
+            onChanged: (v) => setState(() {
+              _label = v;
+              _edited = true;
+            }),
           ),
+          DashSwitchField(
+            key: const ValueKey('device-retired'),
+            label: t('devices.retired'),
+            description: t('devices.retiredHint'),
+            value: _retired,
+            onChanged: (v) => setState(() {
+              _retired = v;
+              _edited = true;
+            }),
+          ),
+          _KeyCheck(device: fresh ?? widget.device, host: widget.host),
         ],
       ),
     );
@@ -302,6 +230,7 @@ class _KeyCheckState extends ConsumerState<_KeyCheck> {
             key: const ValueKey('device-key-check-reset'),
             label: t('devices.keyCheck.reset'),
             variant: DashButtonVariant.outline,
+            size: DashButtonSize.compact,
             loading: _busy,
             onPressed: _reset,
           ),

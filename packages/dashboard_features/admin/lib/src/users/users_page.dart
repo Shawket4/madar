@@ -169,7 +169,6 @@ class _UsersPageState extends ConsumerState<UsersPage> {
         title: title,
         icon: 'users',
         message: t('users.pickOrg'),
-        tabs: const AccessSectionTabs(),
       );
     }
     // The export's logo (the shop's own on the branding tier).
