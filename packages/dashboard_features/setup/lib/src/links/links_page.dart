@@ -356,7 +356,7 @@ class _LinksEditorState extends ConsumerState<LinksEditor> {
           DashFormSection(
             key: const ValueKey('links-socials'),
             title: t('links.editor.socials'),
-            hint: t('links.editor.socialsHint'),
+            hint: t('orgs.socialLinksHint'),
             children: [
               SocialLinksFields(
                 values: _social,
@@ -617,21 +617,19 @@ class _LinksEditorState extends ConsumerState<LinksEditor> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        MadarClippedText(
+                        DashDataText(
                           title,
                           style: DashType.bodyMedium.copyWith(
                             color: c.textPrimary,
                           ),
                           maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
                         ),
-                        MadarClippedText(
+                        DashDataText(
                           linksRowSubtitle(it, status, t),
                           style: DashType.small.copyWith(
                             color: c.textSecondary,
                           ),
                           maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
                         ),
                       ],
                     ),

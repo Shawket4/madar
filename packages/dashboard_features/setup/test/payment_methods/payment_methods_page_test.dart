@@ -276,7 +276,14 @@ void main() {
           (w) => w is Text && w.data == h.t('nav.paymentMethods'),
         );
         expect(
-          find.descendant(of: find.byType(SettingsShell), matching: rail),
+          // The page's own title is not the rail's row.
+          find.descendant(
+            of: find.byType(SettingsShell),
+            matching: find.descendant(
+              of: find.byType(DashPressable),
+              matching: rail,
+            ),
+          ),
           shown ? findsOneWidget : findsNothing,
           reason: persona.name,
         );
@@ -292,6 +299,7 @@ void main() {
       expect(keyFor('فيزا', const []), 'method');
       expect(keyFor('Talabat Pay', const []), 'pay_talabat_pay');
       expect(keyFor('Crédit', const []), 'credit');
+      expect(keyFor('Cre\u0301dit É ½', const []), 'credit_e_1_2');
     });
 
     testWidgets('SET-PAY-011 a row tap opens its editor', (tester) async {
@@ -518,7 +526,15 @@ void main() {
 
     testWidgets("SET-PAY-019 a refused Save toasts the server's words and "
         'stays open', (tester) async {
-      final h = await pumpPm(tester, query: '?edit=new');
+      // The page makes a key nobody holds, so only somebody else's add in
+      // the same moment is refused.
+      final m = setupMockServer();
+      m.server.on(
+        'POST',
+        PmRoutes.list,
+        (_) => MockResponse.conflict(PmRefusals.nameTakenInOrg),
+      );
+      final h = await pumpPm(tester, query: '?edit=new', backend: m);
       await h.enterText(_inDialog(_key('pm-label-en')), 'Cash again');
       await h.tap(_inDialog(find.widgetWithText(DashButton, 'Save')));
       await h.expectToast(

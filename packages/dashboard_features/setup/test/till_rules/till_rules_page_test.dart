@@ -6,6 +6,7 @@ import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart' show Restricted;
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
+import 'package:dashboard_setup/src/shared/rule_choice.dart';
 import 'package:dashboard_setup/src/till_rules/till_rules_page.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -38,8 +39,8 @@ Future<DashHarness> _pump(WidgetTester tester, _Backend m) => pumpSetup(
   db: m.db,
 );
 
-DashRadioGroup<T> _choice<T>(WidgetTester tester, String wire) =>
-    tester.widget<DashRadioGroup<T>>(_key('choice-$wire'));
+RuleChoice<T> _choice<T>(WidgetTester tester, String wire) =>
+    tester.widget<RuleChoice<T>>(_key('choice-$wire'));
 
 String _name(_Backend m, String id) =>
     m.db['branches'].get(id)['name']! as String;
