@@ -37,12 +37,13 @@ class ConnectTabletSheet extends ConsumerWidget {
     final muted = DashType.meta.copyWith(color: c.textSecondary);
     final router = GoRouter.of(context);
 
-    Future<void> openDevices() async {
+    // Where its activation codes are: a tab of the branch's own page.
+    final devices = branch == null
+        ? '/branches?tab=devices'
+        : '/branches/${branch.entityId}?tab=devices';
+    void openDevices() {
       Navigator.of(context).pop();
-      if (branch != null) {
-        await ref.read(scopeProvider.notifier).setBranch(branch.entityId);
-      }
-      router.go('/devices');
+      router.go(devices);
     }
 
     return DashSurface(
@@ -89,7 +90,7 @@ class ConnectTabletSheet extends ConsumerWidget {
                   label: t('setup.tablet.openDevices'),
                   icon: 'tablet',
                   size: DashButtonSize.compact,
-                  to: '/devices',
+                  to: devices,
                   onPressed: openDevices,
                 ),
               ],

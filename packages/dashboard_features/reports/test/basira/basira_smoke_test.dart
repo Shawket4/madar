@@ -4,7 +4,7 @@ import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_reports/dashboard_reports.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-const _pages = [('Basira', '/basira', 'basira.title')];
+const _pages = [('Basira', '/basira', 'nav.basiraAsk')];
 
 const _looks = [(DashSize.desktop, 'en', false), (DashSize.phone, 'ar', true)];
 

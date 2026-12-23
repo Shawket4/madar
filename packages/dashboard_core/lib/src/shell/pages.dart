@@ -12,6 +12,7 @@ import 'package:dashboard_core/src/routes/nav.dart';
 import 'package:dashboard_core/src/routes/route.dart';
 import 'package:dashboard_core/src/scope/scope.dart' show orgIdProvider;
 import 'package:dashboard_core/src/shell/leave_guard.dart' show DashLeavePage;
+import 'package:dashboard_core/src/shell/settings_shell.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
@@ -61,6 +62,9 @@ class DashRouteHost extends ConsumerWidget {
             : builder(context, state),
       ),
     );
+    if (SettingsShell.covers(path)) {
+      body = SettingsShell(path: path, child: body);
+    }
     body = ModuleGate(path: state.uri.path, child: body);
     // The page's widgets (its scroll, its tables) keep their state in its
     // location's bucket, so they come back with it (`DashListMemory`);
