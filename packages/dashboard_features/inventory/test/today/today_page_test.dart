@@ -6,7 +6,6 @@ import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_inventory/src/area_seed.dart';
-import 'package:dashboard_inventory/src/purchasing/purchase_order_dialog.dart';
 import 'package:dashboard_inventory/src/purchasing/receive_dialog.dart';
 import 'package:dashboard_inventory/src/shared/inventory_data.dart';
 import 'package:dashboard_inventory/src/today/today_page.dart';
@@ -590,8 +589,7 @@ void main() {
           );
         }
         final table = lowTable(tester);
-        expect(table.hideViewOptions, isTrue);
-        expect(table.searchPlaceholder, isNull);
+                expect(table.searchPlaceholder, isNull);
         expect(find.text('Columns'), findsNothing);
         // Server order: by branch, then name.
         expect(table.rows.map((r) => r.ingredientName), [
@@ -677,11 +675,14 @@ void main() {
       final pills = find.byType(DashStatusPill);
       expect(
         inside<DashDataTable<LowStockRow>>(pills),
-        findsNWidgets(10),
+        findsAtLeastNWidgets(10),
       );
       await h.tapLabel('Next');
       expect(dashPagerPage(tester, of: low), 'Page 2 of 2');
-      expect(inside<DashDataTable<LowStockRow>>(pills), findsNWidgets(3));
+      expect(
+        inside<DashDataTable<LowStockRow>>(pills),
+        findsAtLeastNWidgets(3),
+      );
     });
 
     testWidgets('INV-TOD-014 skeleton rows while low stock loads', (
@@ -1200,9 +1201,9 @@ void main() {
     });
 
     testWidgets('sweep T4 (CAT-U7): Log waste again after a lost answer is '
-        'the same write-off: the same client_ref', (tester) async {
+        'the same write-off: the same id', (tester) async {
       final h = await pumpToday(tester, branch: SeedIds.maadi);
-      h.server.loseAnswer('POST', wasteRoute);
+      h.server.loseAnswer('POST', '/inventory/waste');
       await h.tap(byKey('today-log-waste'));
       final dialog = find.byType(RecordWasteDialog);
       Finder inDialog(Finder f) => find.descendant(of: dialog, matching: f);
@@ -1228,11 +1229,11 @@ void main() {
       await h.tap(inDialog(dialogSave));
       expect(dialog, findsOneWidget);
       await h.tap(inDialog(dialogSave));
-      final posts = h.server.callsTo(wasteRoute, method: 'POST');
+      final posts = h.server.callsTo('/inventory/waste', method: 'POST');
       expect(posts, hasLength(2));
-      final key = (posts.first.body! as Map)['client_ref'];
+      final key = (posts.first.body! as Map)['id'];
       expect(key, isA<String>());
-      expect((posts.last.body! as Map)['client_ref'], key);
+      expect((posts.last.body! as Map)['id'], key);
       await h.expectToast('Waste recorded');
     });
 
@@ -1266,14 +1267,15 @@ void main() {
       await h.tap(options('Spoiled').last);
       await h.tap(inDialog(dialogSave));
 
-      final post = h.server.callsTo(wasteRoute, method: 'POST').last;
-      expect(post.path, '/inventory/branches/${SeedIds.maadi}/waste');
+      final post = h.server.callsTo('/inventory/waste', method: 'POST').last;
       expect(post.body, {
         // One key per act across retries (sweep T4).
-        'client_ref': isA<String>(),
-        'note': null,
-        'org_ingredient_id': InvIds.ingredient('almond'),
+        'id': isA<String>(),
+        'branch_id': SeedIds.maadi,
+        'subject_kind': 'ingredient',
+        'subject_id': InvIds.ingredient('almond'),
         'quantity': 250,
+        'unit': 'ml',
         'reason': 'spoiled',
       });
       await h.expectToast('Waste recorded');

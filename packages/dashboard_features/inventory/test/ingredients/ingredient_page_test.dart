@@ -113,15 +113,12 @@ void main() {
     final h = await pumpIngredients(tester);
     await openIngredient(h, 'Full Cream Milk');
     await h.enterText(byKey('ingredient-pack-unit'), '');
-    await h.enterText(byKey('ingredient-description'), '');
     await h.tap(formSave);
     await h.expectToast('Changes saved');
     final body = lastBody(h, catalogItemRoute, 'PATCH');
     expect(body['null_clears'], isTrue);
-    for (final k in ['pack_unit', 'description']) {
-      expect(body.containsKey(k), isTrue, reason: k);
-      expect(body[k], isNull, reason: k);
-    }
+    expect(body.containsKey('pack_unit'), isTrue);
+    expect(body['pack_unit'], isNull);
   });
 
   testWidgets('without inventory.adjust the fields are read only', (

@@ -1,7 +1,6 @@
 // Factory ▸ Products: the list, a product's recipe, and who may change it.
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart' show Cap;
-import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_factory/src/mock/factory_mock.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter/widgets.dart';
@@ -32,7 +31,13 @@ void main() {
 
   testWidgets('saving a changed recipe makes the next version, not an edit '
       'of this one', (tester) async {
-    final h = await pumpFactory(tester, path: path);
+    final s = factoryServer();
+    final h = await pumpFactory(
+      tester,
+      path: path,
+      server: s.server,
+      db: s.db,
+    );
     await h.tap(_inTable(find.text('Carrot cake')));
     await h.enterText(_key('recipe-qty-${FactoryIds.flour}'), '4');
     await h.tap(_key('recipe-save'));

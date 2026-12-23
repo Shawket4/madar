@@ -192,7 +192,7 @@ AccountingView unpostedView(BuildContext context, WidgetRef ref, String orgId) {
           id: 'source',
           label: t.a('accounting.common.source', 'Source'),
           text: (d) => sourceLabel(t, d.sourceType),
-          minWidth: Space.xxl * 4,
+          minWidth: Space.xxl * 6,
         ),
         DashColumn(
           id: 'branch',
@@ -223,7 +223,7 @@ AccountingView unpostedView(BuildContext context, WidgetRef ref, String orgId) {
           text: (d) =>
               '${f.fmtDateTime(d.lastCheckedAt)} (${f.fmtNumber(d.attempts)})',
           sortValue: (d) => d.lastCheckedAt.millisecondsSinceEpoch,
-          minWidth: Space.xxl * 5,
+          minWidth: Space.xxl * 8,
         ),
       ],
       empty: DashEmptyState(

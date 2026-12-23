@@ -402,7 +402,7 @@ void main() {
       await h.enterText(inDialog(byKey('ingredient-name')), 'Soy Milk');
       await h.tap(inDialog(dialogSave));
       expect(
-        textHas('An archived ingredient already has this name.'),
+        inDialog(textHas('An archived ingredient already has this name.')),
         findsOneWidget,
       );
       expect(dialog, findsOneWidget);
@@ -464,7 +464,7 @@ void main() {
       await recordAct(h, h.t('inventory.archive.action'));
       expect(inArchive(find.text('Still used in')), findsOneWidget);
       expect(inArchive(textHas('Open purchase orders · ')), findsOneWidget);
-      expect(inArchive(byKey('archive-kind-purchase_order')), findsOneWidget);
+      expect(inArchive(byKey('usage-kind-purchase_order')), findsOneWidget);
     });
   });
 }

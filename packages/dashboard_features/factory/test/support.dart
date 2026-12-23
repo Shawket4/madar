@@ -32,5 +32,13 @@ Future<DashHarness> pumpFactory(
   final server = MockServer(persona: persona, clock: db.clock);
   registerCoreMocks(server, db);
   registerFactoryMocks(server, db);
+  // The dialogs also read the catalog and the factory's stock, which the
+  // inventory area answers in the app.
+  for (final route in const [
+    '/inventory/orgs/{org_id}/catalog',
+    '/inventory/branches/{branch_id}/stock',
+  ]) {
+    server.on('GET', route, (_) => MockResponse.ok(const <Object?>[]));
+  }
   return (server: server, db: db);
 }

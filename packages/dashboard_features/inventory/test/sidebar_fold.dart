@@ -1,5 +1,5 @@
 // The sidebar folds a group's less used pages behind "N more".
-import 'package:dashboard_core/dashboard_core.dart';
+import 'package:dashboard_core/shell.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:flutter_test/flutter_test.dart';
 

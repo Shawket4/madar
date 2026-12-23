@@ -36,7 +36,13 @@ void main() {
   });
 
   testWidgets('Make on a low product starts an order for it', (tester) async {
-    final h = await pumpFactory(tester, path: '/factory/today');
+    final s = factoryServer();
+    final h = await pumpFactory(
+      tester,
+      path: '/factory/today',
+      server: s.server,
+      db: s.db,
+    );
     await h.tap(_key('good-make-${FactoryIds.carrot}'));
     expect(
       find.descendant(

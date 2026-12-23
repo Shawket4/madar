@@ -7,6 +7,7 @@ import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_inventory/src/area_seed.dart';
 import 'package:dashboard_inventory/src/ingredients/categories_tab.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -88,7 +89,7 @@ void main() {
     testWidgets('Enter in the name saves too', (tester) async {
       final h = await _open(tester);
       await _new(h, 'Tea');
-      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await h.settle();
       expect(h.server.callsTo(categoriesRoute, method: 'POST').single.body, {
         'name': 'Tea',

@@ -93,6 +93,9 @@ void main() {
     expect(body['unit'], 'g');
     expect(body['cost_per_unit'], isNull);
     expect(body.containsKey('supplier_id'), isFalse);
+    // The new ingredient's own page opens.
+    expect(record, findsOneWidget);
+    await h.tap(backTo('Ingredients'));
     await search(h, 'Pistachio');
     expect(inTable(find.text('Nut Pastes')), findsOneWidget);
   });
@@ -212,6 +215,7 @@ void main() {
     await h.expectToast('Changes saved');
     expect(lastBody(h, catalogRoute, 'POST')['cost_per_unit'], 0.45);
 
+    await h.go(ingredientsPath);
     await openCreate(h);
     await h.tap(byKey('ingredient-more'));
     await h.enterText(inDialog(byKey('ingredient-name')), 'Rock Salt');
@@ -242,7 +246,7 @@ void main() {
   });
 
   testWidgets('INV-ING-023 / INV-ING-024 / INV-ING-025 the advanced fields: '
-      'trimmed text, numbers, blanks as null', (tester) async {
+      'trimmed text, numbers, blanks left out', (tester) async {
     final h = await pumpIngredients(tester);
     await openCreate(h);
     await h.tap(byKey('ingredient-more'));
@@ -259,8 +263,7 @@ void main() {
     expect(body['pack_unit'], 'bottle');
     expect(body['pack_size'], 250);
     expect(body['yield_pct'], 97.5);
-    expect(body.containsKey('density_g_per_ml'), isTrue);
-    expect(body['density_g_per_ml'], isNull);
+    expect(body.containsKey('density_g_per_ml'), isFalse);
   });
 
   testWidgets('INV-ING-026 / INV-ING-027 / INV-ING-050 reorder levels per '
@@ -296,14 +299,18 @@ void main() {
     )!;
     final puts = h.server.callsTo(parRoute, method: 'PUT');
     expect(
-      [for (final p in puts) p.path],
+      [for (final p in puts) (p.path, p.body)],
       [
-        '/inventory/branches/${SeedIds.maadi}/stock/${created['id']}/par',
-        '/inventory/branches/${SeedIds.zamalek}/stock/${created['id']}/par',
+        (
+          '/inventory/branches/${SeedIds.zamalek}/stock/${created['id']}/par',
+          {'par_min': 500, 'par_max': null},
+        ),
+        (
+          '/inventory/branches/${SeedIds.maadi}/stock/${created['id']}/par',
+          {'par_min': null, 'par_max': 1200},
+        ),
       ],
     );
-    expect(puts.first.body, {'par_min': null, 'par_max': 1200});
-    expect(puts.last.body, {'par_min': 500, 'par_max': null});
     final calls = h.server.calls.map((c) => c.template).toList();
     expect(calls.indexOf(catalogRoute) < calls.indexOf(parRoute), isTrue);
   });
@@ -483,10 +490,9 @@ void main() {
     await h.enterText(inDialog(byKey('ingredient-name')), 'Pistachio Paste');
     await h.tap(formSave);
     await h.expectToast('Changes saved');
-    expect(
-      [n(catalogRoute), n(stockRoute)],
-      [for (final b in before) b + 1],
-    );
+    // The new ingredient's page then reads each place's stock too.
+    expect(n(catalogRoute), before.first + 1);
+    expect(n(stockRoute), greaterThan(before.last));
     expect(n(branchesRoute), greaterThan(0));
   });
 

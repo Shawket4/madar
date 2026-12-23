@@ -15,7 +15,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support.dart';
 import '../dialog_buttons.dart';
 
-const String createRoute = '/inventory/branches/{branch_id}/waste';
+const String createRoute = '/inventory/waste';
 
 Finder get ingredientPicker => inDialog(
   find.descendant(
@@ -65,7 +65,7 @@ List<Object?> posted(DashHarness h) => [
 
 Object? _withoutKey(Object? body) {
   final m = Map<String, Object?>.of((body! as Map).cast<String, Object?>());
-  expect(m.remove('client_ref'), isA<String>());
+  expect(m.remove('id'), isA<String>(), reason: 'one key per act');
   return m;
 }
 
@@ -91,12 +91,12 @@ void main() {
     await pickSearch(h, ingredientPicker, 'Matcha Powder');
     // INV-WST-017
     expect(inDialog(find.text('80 g on hand')), findsOneWidget);
-    // INV-WST-018: more than on hand.
+    // INV-WST-018: more than on hand is said, not refused.
     await h.enterText(qtyField, '100');
-    expect(inDialog(find.text('More than on hand')), findsOneWidget);
-    expect(submitButton(tester).onPressed, isNull);
+    expect(inDialog(byKey('waste-below')), findsOneWidget);
+    expect(submitButton(tester).onPressed, isNotNull, reason: 'a warning');
     await h.enterText(qtyField, '20');
-    expect(inDialog(find.text('More than on hand')), findsNothing);
+    expect(inDialog(byKey('waste-below')), findsNothing);
     // INV-WST-019 / -020
     await pick(h, reasonPicker, 'Spoiled');
     await h.enterText(noteField, '  Dropped the tin  ');
@@ -107,15 +107,18 @@ void main() {
     // INV-WST-021
     expect(posted(h), [
       {
-        'note': 'Dropped the tin',
-        'org_ingredient_id': InvIds.ingredient('matcha'),
+        'branch_id': SeedIds.zamalek,
+        'subject_kind': 'ingredient',
+        'subject_id': InvIds.ingredient('matcha'),
         'quantity': 20,
+        'unit': 'g',
         'reason': 'spoiled',
+        'note': 'Dropped the tin',
       },
     ]);
     expect(
       h.server.callsTo(createRoute, method: 'POST').single.path,
-      '/inventory/branches/${SeedIds.zamalek}/waste',
+      '/inventory/waste',
     );
     await h.expectToast('Waste recorded');
     expect(dialog, findsNothing);
@@ -175,9 +178,11 @@ void main() {
     await h.tap(inDialog(dialogSave));
     expect(posted(h), [
       {
-        'note': null,
-        'org_ingredient_id': InvIds.ingredient('almond'),
+        'branch_id': SeedIds.zamalek,
+        'subject_kind': 'ingredient',
+        'subject_id': InvIds.ingredient('almond'),
         'quantity': 100,
+        'unit': 'ml',
         'reason': 'expired',
       },
     ]);
@@ -321,9 +326,11 @@ void main() {
     await h.tap(inDialog(dialogSave));
     expect(posted(h), [
       {
-        'note': null,
-        'org_ingredient_id': InvIds.ingredient('matcha'),
+        'branch_id': SeedIds.zamalek,
+        'subject_kind': 'ingredient',
+        'subject_id': InvIds.ingredient('matcha'),
         'quantity': 2.5,
+        'unit': 'g',
         'reason': 'expired',
       },
     ]);
@@ -356,30 +363,34 @@ void main() {
     await h.flushTimers();
   });
 
-  testWidgets('INV-WST-022 over on hand at the server: its words; the '
-      'dialog stays open with the input', (tester) async {
+  testWidgets('INV-WST-022 more than on hand is written off: the shelf goes '
+      'below zero until it is counted', (tester) async {
     final h = await openFromLog(tester);
     await pickSearch(h, ingredientPicker, 'Matcha Powder');
-    await h.enterText(qtyField, '20');
-    // Another till wasted most of it meanwhile.
-    stockRow(h.db!, SeedIds.zamalek, 'matcha')!['on_hand'] = 5.0;
-    await h.tap(inDialog(dialogSave));
-    await h.expectToast(
-      h.refusalWords(
-        MockResponse.badRequest('Only 5.000 on hand — cannot waste 20.000.'),
-      ),
-    );
-    expect(dialog, findsOneWidget);
-    expect(submitButton(tester).loading, isFalse);
+    await h.enterText(qtyField, '100');
     expect(
-      tester
-          .widget<DashTextInput>(
-            find.descendant(of: qtyField, matching: find.byType(DashTextInput)),
-          )
-          .value,
-      '20',
+      inDialog(
+        find.text(
+          'More than the books hold: stock goes below zero until it is '
+          'counted.',
+        ),
+      ),
+      findsOneWidget,
     );
-    expect(stockRow(h.db!, SeedIds.zamalek, 'matcha')!['on_hand'], 5.0);
+    await h.tap(inDialog(dialogSave));
+    await h.expectToast('Waste recorded');
+    expect(stockRow(h.db!, SeedIds.zamalek, 'matcha')!['on_hand'], -20);
+  });
+
+  testWidgets('a menu item is wasted whole: its own picker, no fractions', (
+    tester,
+  ) async {
+    final h = await openFromLog(tester);
+    h.allowUnmatched = true;
+    await h.tap(inDialog(find.text('Menu item')));
+    expect(inDialog(byKey('waste-item')), findsOneWidget);
+    expect(inDialog(byKey('waste-ingredient')), findsNothing);
+    expect(submitButton(tester).onPressed, isNull);
   });
 
   testWidgets('INV-WST-022 no real amount at the server: its words; the '
@@ -469,8 +480,7 @@ void main() {
     gate.release();
     await h.settle();
     expect(inDialog(find.text('Matcha Powder')), findsOneWidget);
-    expect(inDialog(find.text('More than on hand')), findsOneWidget);
-    expect(submitButton(tester).onPressed, isNull);
+    expect(inDialog(byKey('waste-below')), findsOneWidget);
     await h.enterText(qtyField, '30');
     await h.tap(inDialog(dialogSave));
     expect(await done, isTrue);
