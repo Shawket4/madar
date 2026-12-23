@@ -216,18 +216,12 @@ class _DashSidebarState extends ConsumerState<DashSidebar> {
             ),
           for (final l in rows) _entry(l, rail),
           if (folded.isNotEmpty)
-            AnimatedSize(
-              duration: DashMotion.of(context, DashMotion.base),
-              alignment: AlignmentDirectional.topStart,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  for (final l in folded)
-                    if (open || more == 0 || navActive(l.to, widget.path))
-                      _entry(l, rail),
-                ],
-              ),
+            _Unfold(
+              children: [
+                for (final l in folded)
+                  if (open || more == 0 || navActive(l.to, widget.path))
+                    _entry(l, rail),
+              ],
             ),
         ],
       ),
@@ -247,6 +241,29 @@ class _DashSidebarState extends ConsumerState<DashSidebar> {
         active: active,
         onTap: () => _go(l.to),
       ),
+    );
+  }
+}
+
+/// The folded rows, sliding in and out; at once under reduced motion (an
+/// [AnimatedSize] of no duration dirties itself while it lays out).
+class _Unfold extends StatelessWidget {
+  const _Unfold({required this.children});
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: children,
+    );
+    final d = DashMotion.of(context, DashMotion.base);
+    if (d == Duration.zero) return rows;
+    return AnimatedSize(
+      duration: d,
+      alignment: AlignmentDirectional.topStart,
+      child: rows,
     );
   }
 }

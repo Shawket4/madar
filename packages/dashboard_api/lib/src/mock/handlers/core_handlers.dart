@@ -260,6 +260,14 @@ void registerCoreMocks(MockServer server, MockDb db) {
     return MockResponse.ok(withServePick(db, b));
   });
 
+  // The top bar's pay periods read the start day (one of Dawam's rules).
+  server.on('GET', '/staff/attendance/settings', (req) {
+    req.requireAnyCap(const ['hr.rules.view', 'hr.rules.edit']);
+    return MockResponse.ok(
+      db['attendance_settings'].query(filters: {'org_id': req.orgId}).first,
+    );
+  });
+
   server.on('GET', '/timezones', (req) => MockResponse.ok(mockTimezones));
 
   // ── realtime ──────────────────────────────────────────────────────────

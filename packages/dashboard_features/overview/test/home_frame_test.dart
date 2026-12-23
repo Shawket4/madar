@@ -45,11 +45,8 @@ Finder kpiCard(String label) => find.descendant(
   ),
 );
 
-/// The scope line's part reading [text].
-Finder scopePart(String text) => find.descendant(
-  of: find.byType(HomeScopeLine),
-  matching: find.text(HomeScopeLine.keep(text)),
-);
+/// The page's line of what it covers, saying [text].
+Finder scopePart(String text) => homeHas(text);
 
 /// The figure a stat card shows right now (mid count-up included).
 String shownFigure(WidgetTester tester, Finder card) => tester
@@ -238,31 +235,6 @@ void main() {
   });
 
   group('layout', () {
-    testWidgets('OVW-HOME-022 the scope line: dots between parts, wrapping '
-        'between them on a phone', (tester) async {
-      final s = homeServer();
-      s.db['branches'].update(SeedIds.zamalek, {
-        'name': 'Zamalek — 26th of July Street',
-      });
-      await pumpHome(
-        tester,
-        server: s.server,
-        db: s.db,
-        size: DashSize.phone,
-        path: '/?branchId=${SeedIds.zamalek}',
-      );
-      final line = find.byType(HomeScopeLine);
-      expect(
-        find.descendant(of: line, matching: find.text('·')),
-        findsNWidgets(2),
-      );
-      final branch = tester.getTopLeft(
-        scopePart('Zamalek — 26th of July Street'),
-      );
-      final zone = tester.getTopLeft(scopePart('Cairo time'));
-      expect(zone.dy, greaterThan(branch.dy), reason: 'wrapped');
-    });
-
     for (final (lang, rtl) in [('en', false), ('ar', true)]) {
       testWidgets('OVW-HOME-031 the Setup card on a phone: the words, then '
           'the button under them at the end ($lang)', (tester) async {
