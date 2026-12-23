@@ -242,15 +242,6 @@ class DashSurface extends StatelessWidget {
   }
 }
 
-/// The dialog entry point by its web name: `DashDialog.show(context, ...)`.
-abstract final class DashDialog {
-  static Future<T?> show<T>(
-    BuildContext context, {
-    required WidgetBuilder builder,
-    double width = DashMetrics.dialog,
-  }) => showDashDialog<T>(context, builder: builder, width: width);
-}
-
 /// The end-side panel by its name: `DashSidePanel.show(context, ...)`.
 abstract final class DashSidePanel {
   static Future<T?> show<T>(
