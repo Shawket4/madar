@@ -38,11 +38,7 @@ class TillTimingTab extends ConsumerWidget {
 
     final title = t('reports.tills.byHour');
     final cols = <ReportColumn<TillHourBucket>>[
-      ReportColumn(
-        'hour',
-        t('reports.names.hour', defaultValue: 'Hour'),
-        (r) => f.fmtHour(r.hour),
-      ),
+      ReportColumn('hour', t('reports.names.hour'), (r) => f.fmtHour(r.hour)),
       ReportColumn(
         'opened',
         t('reports.tills.opened'),
@@ -65,7 +61,7 @@ class TillTimingTab extends ConsumerWidget {
           sheets: (_) => [sheetOf(title, cols, hours)],
           rowCount: rows.length,
         ),
-        DashLedgerStrip(
+        DashFigures(
           items: [
             DashLedgerItem(
               key: 'open',

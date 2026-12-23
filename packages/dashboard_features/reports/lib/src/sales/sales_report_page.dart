@@ -22,41 +22,41 @@ import 'speed_tab.dart';
 import 'tables_tab.dart';
 
 /// The route's page.
-Widget salesReportPageBuilder(BuildContext context, GoRouterState state) =>
-    ReportPage(
-      report: Report.sales,
-      uri: state.uri,
-      onTabIntent: _warmTab,
-      body: (context, tab, query) => switch (tab) {
-        'overview' => const SalesOverviewTab(),
-        'revenue' => SalesOverTimeTab(
-          gran:
-              query.oneOf('gran', salesGranularities) ??
-              defaultSalesGranularity,
-          onGran: (g) => query.set(context, {
-            'gran': g == defaultSalesGranularity ? null : g,
-          }),
-        ),
-        'channels' => const SalesChannelsTab(),
-        'items' => const SalesItemsTab(),
-        'combos' => SalesCombosTab(
-          kind: query['kind'] == BundleKind.deal.name
-              ? BundleKind.deal
-              : BundleKind.combo,
-          onKind: (k) => query.set(context, {
-            'kind': k == BundleKind.combo ? null : k.name,
-          }),
-        ),
-        'branches' => const SalesBranchesTab(),
-        'tables' => const SalesTablesTab(),
-        _ => const SalesSpeedTab(),
-      },
-    );
+Widget salesReportPageBuilder(
+  BuildContext context,
+  GoRouterState state,
+) => ReportPage(
+  report: Report.sales,
+  uri: state.uri,
+  onTabIntent: _warmTab,
+  body: (context, tab, query) => switch (tab) {
+    'overview' => const SalesOverviewTab(),
+    'revenue' => SalesOverTimeTab(
+      gran: query.oneOf('gran', salesGranularities) ?? defaultSalesGranularity,
+      onGran: (g) =>
+          query.set(context, {'gran': g == defaultSalesGranularity ? null : g}),
+    ),
+    'channels' => const SalesChannelsTab(),
+    'items' => const SalesItemsTab(),
+    'combos' => SalesCombosTab(
+      kind: query['kind'] == BundleKind.deal.name
+          ? BundleKind.deal
+          : BundleKind.combo,
+      onKind: (k) =>
+          query.set(context, {'kind': k == BundleKind.combo ? null : k.name}),
+    ),
+    'branches' => const SalesBranchesTab(),
+    'tables' => const SalesTablesTab(),
+    _ => const SalesSpeedTab(),
+  },
+);
 
 /// The Overview's read, for whoever sees it: the tab a bare link opens.
 void prefetchSalesReport(DashPrefetcher warm, Scope s) {
-  if (openReportTab(null, Report.sales.visible(warm.read(reportAccessProvider)))
-          ?.id !=
+  if (openReportTab(
+        null,
+        Report.sales.visible(warm.read(reportAccessProvider)),
+      )?.id !=
       'overview') {
     return;
   }
@@ -95,7 +95,9 @@ void _warmTab(WidgetRef ref, String tab) {
       if (s.orgId != null) ref.warm(opsBranchesProvider(s.opsOrgRange));
     case 'tables':
       ref.warm(
-        opsTablesProvider(s.opsTables(opsMetricsLocale(ref.read(localeProvider)))),
+        opsTablesProvider(
+          s.opsTables(opsMetricsLocale(ref.read(localeProvider))),
+        ),
       );
       if (s.branchId case final branch?) {
         ref.warm(opsFloorTablesProvider(branch));

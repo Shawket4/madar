@@ -30,7 +30,11 @@ class PurchasesTab extends ConsumerWidget {
       final q = ref.watch(purchasesProvider(ask));
       void retry() => ref.invalidate(purchasesProvider(ask));
       totals = ReportRows.of(q, supplierTotals, onRetry: retry);
-      lines = ReportRows.of(q, (rows) => rows, onRetry: retry);
+      lines = ReportRows.of(
+        q,
+        (List<PurchaseReportRow> rows) => rows,
+        onRetry: retry,
+      );
     } else {
       totals = ReportRows.of(
         ref.watch(supplierSpendProvider(at)),
@@ -111,7 +115,7 @@ class PurchasesTab extends ConsumerWidget {
     return ReportStack(
       children: [
         ReportExport(
-          title: t.reportTab('purchases', 'Purchases'),
+          title: t.reportTab('purchases'),
           sheets: (_) => [
             sheetOf(names[0], byMoney, totals.rows),
             if (lines != null) sheetOf(names[1], each, lines.rows),
@@ -120,7 +124,7 @@ class PurchasesTab extends ConsumerWidget {
           rowCount: lines == null ? totals.rows.length : lines.rows.length,
           enabled: totals.rows.isNotEmpty,
         ),
-        DashLedgerStrip(
+        DashFigures(
           items: figuresOf(
             [
               moneyFigure(
@@ -187,7 +191,7 @@ class SuppliersTab extends ConsumerWidget {
       type: ExcelColumnType.percent,
     );
     return ReportTableTab<SupplierLine>(
-      title: t.reportTab('suppliers', 'Supplier performance'),
+      title: t.reportTab('suppliers'),
       read: full
           ? ReportRows.of(
               ref.watch(supplierPerformanceProvider(ask)),
@@ -260,10 +264,10 @@ class OpenOrdersTab extends ConsumerWidget {
             ? r.purchaseOrderId.substring(0, 8)
             : r.purchaseOrderId);
     return ReportTableTab<OpenPoRow>(
-      title: t.reportTab('openOrders', 'Open orders'),
+      title: t.reportTab('openOrders'),
       read: ReportRows.of(
         ref.watch(openOrdersProvider(ask)),
-        (rows) => rows,
+        (List<OpenPoRow> rows) => rows,
         onRetry: () => ref.invalidate(openOrdersProvider(ask)),
       ),
       figures: (rows) => [
@@ -277,10 +281,14 @@ class OpenOrdersTab extends ConsumerWidget {
           t('payables.reports.orders'),
           {for (final r in rows) r.purchaseOrderId}.length,
         ),
-        countFigure('late', late, {
-          for (final r in rows)
-            if (r.late_) r.purchaseOrderId,
-        }.length),
+        countFigure(
+          'late',
+          late,
+          {
+            for (final r in rows)
+              if (r.late_) r.purchaseOrderId,
+          }.length,
+        ),
       ],
       cols: [
         ReportColumn('po', t('payables.col.ref'), refOf, title: true),
@@ -347,10 +355,10 @@ class DifferencesTab extends ConsumerWidget {
       text: (r) => f.fmtMoney(of(r), fractionDigits: 2, maxFractionDigits: 6),
     );
     return ReportTableTab<PpvRow>(
-      title: t.reportTab('differences', 'Order and bill prices'),
+      title: t.reportTab('differences'),
       read: ReportRows.of(
         ref.watch(differencesProvider(ask)),
-        (rows) => rows,
+        (List<PpvRow> rows) => rows,
         onRetry: () => ref.invalidate(differencesProvider(ask)),
       ),
       note: t('reports.stock.differencesNote'),
@@ -479,10 +487,10 @@ class ExceptionsTab extends ConsumerWidget {
     final t = ref.watch(tProvider);
     final f = ref.watch(formatProvider);
     return ReportTableTab<ExceptionRow>(
-      title: t.reportTab('exceptions', 'Match exceptions'),
+      title: t.reportTab('exceptions'),
       read: ReportRows.of(
         ref.watch(exceptionsProvider(ask)),
-        (data) => exceptionRows(t, f, data),
+        (MatchExceptions data) => exceptionRows(t, f, data),
         onRetry: () => ref.invalidate(exceptionsProvider(ask)),
       ),
       cols: [
@@ -521,10 +529,10 @@ class InputVatTab extends ConsumerWidget {
     final t = ref.watch(tProvider);
     final vat = t('payables.field.vat');
     return ReportTableTab<InputVatRow>(
-      title: t.reportTab('inputVat', 'Input VAT'),
+      title: t.reportTab('inputVat'),
       read: ReportRows.of(
         ref.watch(inputVatProvider(ask)),
-        (rows) => rows,
+        (List<InputVatRow> rows) => rows,
         onRetry: () => ref.invalidate(inputVatProvider(ask)),
       ),
       figures: (rows) => [

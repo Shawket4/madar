@@ -57,22 +57,16 @@ class ReportQuery {
         q[key] = value;
       }
     }
-    GoRouter.of(context).go(
-      Uri(path: uri.path, queryParameters: q.isEmpty ? null : q).toString(),
-    );
+    GoRouter.of(
+      context,
+    ).go(Uri(path: uri.path, queryParameters: q.isEmpty ? null : q).toString());
   }
 }
 
 /// The period in words: "01 Dec 2026 to 22 Dec 2026", or the one day.
 String periodWords(Translator t, DashFormat f, String from, String to) {
   final (a, b) = (f.fmtDate(from), f.fmtDate(to));
-  return a == b
-      ? a
-      : t(
-          'reports.frame.period',
-          args: {'from': a, 'to': b},
-          defaultValue: '{{from}} to {{to}}',
-        );
+  return a == b ? a : t('reports.frame.period', args: {'from': a, 'to': b});
 }
 
 /// What a report covers, in words, under its title and in its files: the
@@ -96,7 +90,7 @@ String scopeWords(WidgetRef ref, {bool branch = true, bool dates = true}) {
     if (dates)
       periodWords(t, f, scope.from, scope.to)
     else
-      t('reports.frame.now', defaultValue: 'as of now'),
+      t('reports.frame.now'),
   ].join(' · ');
 }
 

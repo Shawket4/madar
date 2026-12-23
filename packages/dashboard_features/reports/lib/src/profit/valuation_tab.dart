@@ -42,7 +42,7 @@ class ValuationTab extends ConsumerWidget {
     final most = rows.isEmpty ? 0 : rows.first.$2;
     final loading = q.awaitingFirst || catalog.awaitingFirst;
     final unknown = q.value?.unknownCostCount ?? 0;
-    final title = t.reportTab('valuation', 'Stock value');
+    final title = t.reportTab('valuation');
     final cols = <ReportColumn<(String, int)>>[
       ReportColumn(
         'category',
@@ -69,7 +69,7 @@ class ValuationTab extends ConsumerWidget {
       ),
       ReportColumn(
         'value',
-        t('inventory.reports.value', defaultValue: 'Value'),
+        t('inventory.reports.value'),
         (r) => r.$2,
         type: ExcelColumnType.money,
         total: true,
@@ -84,7 +84,7 @@ class ValuationTab extends ConsumerWidget {
           rowCount: rows.length,
           enabled: rows.isNotEmpty,
         ),
-        DashLedgerStrip(
+        DashFigures(
           items: figuresOf(
             [
               moneyFigure(

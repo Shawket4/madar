@@ -4,7 +4,8 @@
 /// are.
 library;
 
-import 'package:dashboard_core/dashboard_core.dart';
+import 'package:flutter/widgets.dart';
+import 'package:go_router/go_router.dart';
 
 import 'tabs.dart';
 
@@ -109,8 +110,6 @@ String? oldReportTarget(String path, [Map<String, String> query = const {}]) {
   ).toString();
 }
 
-/// The route of one old address.
-DashRoute oldReportRoute(String path) => DashRoute(
-  path: path,
-  redirect: (_, s) => oldReportTarget(path, s.uri.queryParameters),
-);
+/// The redirect of an old address's route.
+String? oldReportRedirect(BuildContext context, GoRouterState state) =>
+    oldReportTarget(state.uri.path, state.uri.queryParameters);

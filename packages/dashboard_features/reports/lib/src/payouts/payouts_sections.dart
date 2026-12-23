@@ -106,7 +106,7 @@ class PayoutTiles extends ConsumerWidget {
       args: {'count': f.fmtNumber(n)},
     );
     final total = r == null ? 0 : payoutTotal(r);
-    return DashLedgerStrip(
+    return DashFigures(
       key: const ValueKey('payouts-tiles'),
       items: [
         DashLedgerItem(

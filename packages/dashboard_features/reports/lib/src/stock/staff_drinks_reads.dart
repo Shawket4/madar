@@ -4,9 +4,11 @@
 library;
 
 import 'package:dashboard_api/dashboard_api.dart'
-    show OrderFull, StaffDrink, StaffDrinksSummary, StaffPoolToday;
+    show StaffDrink, StaffDrinksSummary, StaffPoolToday;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../shared/report_dates.dart';
 
 /// `{branch_id, business_date}`: the LAST day of the period.
 typedef PoolDayQuery = ({String branchId, String businessDate});
@@ -62,10 +64,6 @@ final staffDrinksSummaryProvider = FutureProvider.autoDispose
   final last = localDateParam(f, scope.to);
   return (
     today: (branchId: branchId, businessDate: last),
-    drinks: (
-      branchId: branchId,
-      from: localDateParam(f, scope.from),
-      to: last,
-    ),
+    drinks: (branchId: branchId, from: localDateParam(f, scope.from), to: last),
   );
 }

@@ -252,19 +252,16 @@ class _SalesItemsTabState extends ConsumerState<SalesItemsTab> {
       if (sales.failed) ref.invalidate(opsSalesProvider(salesKey));
     }
 
-    final sold = t('reports.operations.ranked.sold', defaultValue: 'Sold');
-    final share = t('reports.operations.ranked.share', defaultValue: 'Share');
-    final itemsTitle = t.reportTab('items', 'Items');
-    final addonsTitle = t('reports.sales.addons', defaultValue: 'Add-ons');
+    final sold = t('reports.operations.ranked.sold');
+    final share = t('reports.operations.ranked.share');
+    final itemsTitle = t.reportTab('items');
+    final addonsTitle = t('reports.sales.addons');
 
     // The tables are top-N cuts: the file asks again for the most the
     // endpoints give, so it is the period, not the leaderboard.
     Future<List<AnyExcelSheet>> sheets(DashExportPick pick) async {
       final api = ref.read(exportApiProvider).reports;
-      final (from, to) = (
-        DateTime.parse(scope.from),
-        DateTime.parse(scope.to),
-      );
+      final (from, to) = (DateTime.parse(scope.from), DateTime.parse(scope.to));
       final id = scope.scopeBranchId;
       final both = await Future.wait<List<Object>>([
         api.branchCombinedItemSales(
@@ -317,7 +314,7 @@ class _SalesItemsTabState extends ConsumerState<SalesItemsTab> {
         sheetOf<AddonSalesRow>(addonsTitle, [
           ReportColumn(
             'name',
-            t('reports.operations.ranked.addon', defaultValue: 'Add-on'),
+            t('reports.operations.ranked.addon'),
             (r) => translatedName(r.addonName, r.addonNameTranslations, lang),
             width: 32,
           ),

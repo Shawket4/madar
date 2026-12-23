@@ -15,9 +15,9 @@ import 'package:design_system/design_system.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../frame/frame.dart';
 import '../shared/report_shared.dart';
 import 'staff_drink_money.dart';
-import 'staff_drink_order_sheet.dart' show warmStaffDrinkOrder;
 
 /// "Latte · Large × 2": the size when sized, the quantity when more than one.
 String staffDrinkItemText(StaffDrink d) {
@@ -45,7 +45,7 @@ List<ReportColumn<StaffDrink>> staffDrinkColumns(
     final size? when size.isNotEmpty => '${d.itemName} · $size',
     _ => d.itemName,
   };
-  int? priced(StaffDrink d, int Function(StaffDrinkPriced m) of) =>
+  int? priced(StaffDrink d, int? Function(StaffDrinkPriced m) of) =>
       switch (staffDrinkMoney(d)) {
         final StaffDrinkPriced m => of(m),
         StaffDrinkUnpriced() => null,

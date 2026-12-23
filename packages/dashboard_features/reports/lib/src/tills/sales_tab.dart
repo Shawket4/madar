@@ -51,7 +51,7 @@ class TillSalesTab extends ConsumerWidget {
     final top = ranked.first.netSales;
     final shown = showAll ? ranked : ranked.take(tillsTopSessions).toList();
 
-    final title = t.reportTab('tillSales', 'Sales by till');
+    final title = t.reportTab('tillSales');
     final cols = <ReportColumn<TillSessionRow>>[
       ReportColumn('teller', t.nTeller, (r) => r.tellerName),
       ReportColumn('branch', t.nBranch, (r) => r.branchName),
@@ -89,7 +89,7 @@ class TillSalesTab extends ConsumerWidget {
           sheets: (_) => [sheetOf(title, cols, ranked)],
           rowCount: ranked.length,
         ),
-        DashLedgerStrip(
+        DashFigures(
           items: [
             DashLedgerItem(
               key: 'sales',

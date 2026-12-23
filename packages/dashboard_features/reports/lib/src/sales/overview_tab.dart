@@ -92,18 +92,12 @@ class _SalesOverviewTabState extends ConsumerState<SalesOverviewTab> {
     final refunded = d == null
         ? 0
         : payments.fold<int>(0, (s, p) => s + p.$2) - d.totalRevenue;
-    final overview = t.reportTab('overview', 'Overview');
-    final byPaymentTitle = t(
-      'reports.sales.byPayment',
-      defaultValue: 'How it was paid',
-    );
-    final byCategoryTitle = t(
-      'reports.sales.byCategory',
-      defaultValue: 'Item sales by category',
-    );
+    final overview = t.reportTab('overview');
+    final byPaymentTitle = t('reports.sales.byPayment');
+    final byCategoryTitle = t('reports.sales.byCategory');
 
     // A failed KPI reads "—", never 0 (as on the Tables tab).
-    final kpis = DashLedgerStrip(
+    final kpis = DashFigures(
       items: [
         for (final item in [
           DashLedgerItem(
@@ -175,8 +169,6 @@ class _SalesOverviewTabState extends ConsumerState<SalesOverviewTab> {
           ? t(
               'reports.sales.paidBeforeRefunds',
               args: {'amount': f.fmtMoney(refunded)},
-              defaultValue:
-                  'What customers paid, before {{amount}} was given back.',
             )
           : null,
       child: ChartBody(
@@ -263,15 +255,14 @@ class _SalesOverviewTabState extends ConsumerState<SalesOverviewTab> {
           values: [for (final (_, v) in topCategories) v.toDouble()],
           color: opsChartColor(c, 0),
           formatAxis: f.fmtMoneyCompact,
-          tooltip: (i) =>
-              '${t.nItemSales}: ${f.fmtMoney(topCategories[i].$2)}',
+          tooltip: (i) => '${t.nItemSales}: ${f.fmtMoney(topCategories[i].$2)}',
         ),
       ),
     );
 
     final top = (d?.topItems ?? const []).take(10).toList();
     final topCard = DashChartCard(
-      title: t('reports.sales.topItems', defaultValue: 'Most sold items'),
+      title: t('reports.sales.topItems'),
       child: ChartBody(
         height: null,
         loading: loading,
@@ -387,10 +378,7 @@ class _SalesOverviewTabState extends ConsumerState<SalesOverviewTab> {
             ], kpis.items),
             sheetOf(
               byPaymentTitle,
-              moneyCols(
-                t('reports.sales.payment', defaultValue: 'Payment'),
-                t.nAmount,
-              ),
+              moneyCols(t('reports.sales.payment'), t.nAmount),
               [for (final (m, v) in payments) (paymentMethodLabel(t, m), v)],
             ),
             sheetOf(

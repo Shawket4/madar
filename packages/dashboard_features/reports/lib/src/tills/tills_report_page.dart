@@ -72,9 +72,7 @@ class _SessionTabs extends ConsumerWidget {
       rows: q.value ?? const <TillSessionRow>[],
       loading: q.awaitingFirst,
       error: refused ? t('reports.tills.rangeRefused') : error,
-      onRetry: refused
-          ? null
-          : () => ref.invalidate(tillSessionsProvider(key)),
+      onRetry: refused ? null : () => ref.invalidate(tillSessionsProvider(key)),
       retrying: error != null && q.isLoading,
     );
     return switch (tab) {

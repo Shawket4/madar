@@ -76,7 +76,8 @@ class SalesOverTimeTab extends ConsumerWidget {
         : null;
     final AsyncValue<Object> q = ts ?? ph ?? pd!;
     void retry() {
-      if (ts != null) ref.invalidate(salesSeriesProvider(scope.opsSeries(gran)));
+      if (ts != null)
+        ref.invalidate(salesSeriesProvider(scope.opsSeries(gran)));
       if (ph != null) ref.invalidate(peakHoursProvider(scope.opsRange));
       if (pd != null) ref.invalidate(peakDaysProvider(scope.opsRange));
     }
@@ -168,7 +169,7 @@ class SalesOverTimeTab extends ConsumerWidget {
       ];
     }
 
-    final discounts = t('reports.sales.discounts', defaultValue: 'Discounts');
+    final discounts = t('reports.sales.discounts');
     String title(
       (String, String) hour,
       (String, String) day,
@@ -240,9 +241,7 @@ class SalesOverTimeTab extends ConsumerWidget {
         ),
         tooltip: isPeak
             ? (i) => peakTip(i, revenue: false)
-            : (i) => [
-                finTip(t.nOrders, f.fmtNumber(points[i].orders)),
-              ],
+            : (i) => [finTip(t.nOrders, f.fmtNumber(points[i].orders))],
       ),
       const ValueKey('fin-orders-card'),
     );
@@ -292,11 +291,7 @@ class SalesOverTimeTab extends ConsumerWidget {
         ),
     ];
     final cols = <ReportColumn<OverTimeLine>>[
-      ReportColumn(
-        'period',
-        t('analytics.granularity.$gran'),
-        (r) => r.label,
-      ),
+      ReportColumn('period', t('analytics.granularity.$gran'), (r) => r.label),
       ReportColumn(
         'sales',
         t.nSales,
@@ -341,7 +336,7 @@ class SalesOverTimeTab extends ConsumerWidget {
             scrollDirection: Axis.horizontal,
             child: DashSegmentedControl<String>(
               key: const ValueKey('sales-granularity'),
-              semanticLabel: t.reportTab('revenue', 'Over time'),
+              semanticLabel: t.reportTab('revenue'),
               value: gran,
               onChanged: onGran,
               onIntent: (g) => warmSalesOverTime(ref, g),

@@ -55,7 +55,7 @@ class SalesChannelsTab extends ConsumerWidget {
         type: ExcelColumnType.money,
       ),
     ];
-    final title = t.reportTab('channels', 'Channels');
+    final title = t.reportTab('channels');
     return ReportStack(
       children: [
         ReportExport(
@@ -65,7 +65,7 @@ class SalesChannelsTab extends ConsumerWidget {
           enabled: read.rows.isNotEmpty,
         ),
         DashChartCard(
-          title: t('reports.sales.byChannel', defaultValue: 'Sales by channel'),
+          title: t('reports.sales.byChannel'),
           child: ChartBody(
             loading: read.loading,
             failed: read.failed,

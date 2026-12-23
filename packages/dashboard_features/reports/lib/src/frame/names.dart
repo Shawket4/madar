@@ -5,29 +5,27 @@ import 'package:dashboard_core/dashboard_core.dart';
 /// item lines (no service, delivery or order discount), so the two never pass
 /// for each other.
 extension FigureNames on Translator {
-  String _n(String key, String fallback) =>
-      this('reports.names.$key', defaultValue: fallback);
+  String _n(String key) => this('reports.names.$key');
 
-  String get nSales => _n('sales', 'Sales');
-  String get nItemSales => _n('itemSales', 'Item sales');
-  String get nOrders => _n('orders', 'Orders');
-  String get nAverageBill => _n('averageBill', 'Average bill');
-  String get nDifference => _n('difference', 'Difference');
-  String get nCounted => _n('counted', 'Counted');
-  String get nExpected => _n('expected', 'Expected');
-  String get nVoided => _n('voided', 'Voided');
-  String get nTeller => _n('teller', 'Teller');
-  String get nWaiter => _n('waiter', 'Waiter');
-  String get nBranch => _n('branch', 'Branch');
-  String get nItem => _n('item', 'Item');
-  String get nCategory => _n('category', 'Category');
-  String get nSupplier => _n('supplier', 'Supplier');
-  String get nItemsSold => _n('itemsSold', 'Items sold');
-  String get nAmount => _n('amount', 'Amount');
-  String get nFigure => _n('figure', 'Figure');
-  String get nCount => _n('count', 'Count');
+  String get nSales => _n('sales');
+  String get nItemSales => _n('itemSales');
+  String get nOrders => _n('orders');
+  String get nAverageBill => _n('averageBill');
+  String get nDifference => _n('difference');
+  String get nCounted => _n('counted');
+  String get nExpected => _n('expected');
+  String get nVoided => _n('voided');
+  String get nTeller => _n('teller');
+  String get nWaiter => _n('waiter');
+  String get nBranch => _n('branch');
+  String get nItem => _n('item');
+  String get nCategory => _n('category');
+  String get nSupplier => _n('supplier');
+  String get nItemsSold => _n('itemsSold');
+  String get nAmount => _n('amount');
+  String get nFigure => _n('figure');
+  String get nCount => _n('count');
 
   /// A tab's own words.
-  String reportTab(String id, String fallback) =>
-      this('reports.tabs.$id', defaultValue: fallback);
+  String reportTab(String id) => this('reports.tabs.$id');
 }

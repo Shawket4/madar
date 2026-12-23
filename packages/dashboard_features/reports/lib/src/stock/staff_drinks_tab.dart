@@ -133,7 +133,7 @@ class StaffDrinksTab extends ConsumerWidget {
         ),
     ];
     final rows = drinks.value ?? const <StaffDrink>[];
-    final title = t.reportTab('staffDrinks', 'Staff drinks');
+    final title = t.reportTab('staffDrinks');
     final quiet = DashType.small.copyWith(color: c.textSecondary);
 
     return ReportStack(
@@ -144,7 +144,7 @@ class StaffDrinksTab extends ConsumerWidget {
           rowCount: rows.length,
           enabled: rows.isNotEmpty,
         ),
-        DashLedgerStrip(items: figures),
+        DashFigures(items: figures),
         if (summary.failed)
           Wrap(
             key: const ValueKey('staff-summary-failed'),
@@ -170,7 +170,7 @@ class StaffDrinksTab extends ConsumerWidget {
         ReportTable<StaffDrink>(
           read: ReportRows.of(
             drinks,
-            (rows) => rows,
+            (List<StaffDrink> rows) => rows,
             onRetry: () => ref.invalidate(staffDrinksProvider(keys.drinks)),
           ),
           cols: staffDrinkColumns(

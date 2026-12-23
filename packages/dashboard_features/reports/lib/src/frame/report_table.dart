@@ -84,23 +84,31 @@ List<DashLedgerItem> figuresOf(
       ),
 ];
 
-DashLedgerItem moneyFigure(String key, String label, num value, {String? hint}) =>
-    DashLedgerItem(
-      key: key,
-      label: label,
-      value: value,
-      format: DashStatFormat.money,
-      hint: hint,
-    );
+DashLedgerItem moneyFigure(
+  String key,
+  String label,
+  num value, {
+  String? hint,
+}) => DashLedgerItem(
+  key: key,
+  label: label,
+  value: value,
+  format: DashStatFormat.money,
+  hint: hint,
+);
 
-DashLedgerItem countFigure(String key, String label, num value, {String? hint}) =>
-    DashLedgerItem(
-      key: key,
-      label: label,
-      value: value,
-      format: DashStatFormat.number,
-      hint: hint,
-    );
+DashLedgerItem countFigure(
+  String key,
+  String label,
+  num value, {
+  String? hint,
+}) => DashLedgerItem(
+  key: key,
+  label: label,
+  value: value,
+  format: DashStatFormat.number,
+  hint: hint,
+);
 
 /// One quiet line under the figures: what they count, or leave out.
 class ReportNote extends StatelessWidget {
@@ -269,7 +277,7 @@ class ReportTableTab<R> extends StatelessWidget {
         enabled: read.rows.isNotEmpty && !read.failed,
       ),
       if (figures case final of?)
-        DashLedgerStrip(
+        DashFigures(
           items: figuresOf(
             of(read.rows),
             loading: read.loading,
@@ -308,9 +316,9 @@ class BarByNameCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(tProvider);
     final f = ref.watch(formatProvider);
-    final top = ([...rows]..sort((a, b) => b.$2.compareTo(a.$2)))
-        .take(10)
-        .toList();
+    final top = ([
+      ...rows,
+    ]..sort((a, b) => b.$2.compareTo(a.$2))).take(10).toList();
     return DashChartCard(
       title: title,
       child: ChartBody(

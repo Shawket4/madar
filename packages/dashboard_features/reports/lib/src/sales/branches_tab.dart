@@ -51,12 +51,12 @@ class SalesBranchesTab extends ConsumerWidget {
       // `void_rate_pct` is a percentage number (12.3 = 12.3%).
       ReportColumn(
         'void',
-        t('reports.sales.voidRate', defaultValue: 'Voided orders'),
+        t('reports.sales.voidRate'),
         (r) => r.voidRatePct / 100,
         type: ExcelColumnType.percent,
       ),
     ];
-    final title = t.reportTab('branches', 'Branches');
+    final title = t.reportTab('branches');
     return ReportStack(
       children: [
         ReportExport(
@@ -66,7 +66,7 @@ class SalesBranchesTab extends ConsumerWidget {
           enabled: read.rows.isNotEmpty,
         ),
         BarByNameCard(
-          title: t('reports.sales.byBranch', defaultValue: 'Sales by branch'),
+          title: t('reports.sales.byBranch'),
           rows: [for (final b in read.rows) (b.branchName, b.totalRevenue)],
           read: read,
         ),

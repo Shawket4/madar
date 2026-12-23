@@ -46,11 +46,7 @@ List<ReportColumn<SpeedRow>> speedColumns(Translator t, String first) {
     type: ExcelColumnType.number,
     text: (r) => flowDuration(t, of(r.figures)),
     file: ReportFileCell(
-      header: t(
-        'orderFlow.speed.inSeconds',
-        args: {'name': header},
-        defaultValue: '{{name}} (seconds)',
-      ),
+      header: t('orderFlow.speed.inSeconds', args: {'name': header}),
       value: (r) => of(r.figures),
     ),
   );
@@ -122,7 +118,7 @@ class SalesSpeedTab extends ConsumerWidget {
       (
         'person',
         t('orderFlow.speed.byPerson'),
-        t('reports.names.person', defaultValue: 'Person'),
+        t('reports.names.person'),
         [
           for (final g in report?.byPerson ?? const [])
             (
@@ -135,7 +131,7 @@ class SalesSpeedTab extends ConsumerWidget {
       (
         'hour',
         t('orderFlow.speed.byHour'),
-        t('reports.names.hour', defaultValue: 'Hour'),
+        t('reports.names.hour'),
         [
           for (final g in report?.byHour ?? const [])
             (key: '${g.hour}', label: f.fmtHour(g.hour), figures: g.figures),
@@ -144,7 +140,7 @@ class SalesSpeedTab extends ConsumerWidget {
       (
         'kind',
         t('orderFlow.speed.byKind'),
-        t('reports.names.type', defaultValue: 'Type'),
+        t('reports.names.type'),
         [
           for (final g in report?.byKind ?? const [])
             (key: g.kind, label: _kind(t, g.kind), figures: g.figures),
@@ -161,7 +157,7 @@ class SalesSpeedTab extends ConsumerWidget {
     return ReportStack(
       children: [
         ReportExport(
-          title: t.reportTab('speed', 'Order speed'),
+          title: t.reportTab('speed'),
           sheets: (_) => [
             for (final (_, title, first, rows) in sections)
               sheetOf(title, speedColumns(t, first), rows),
@@ -169,7 +165,7 @@ class SalesSpeedTab extends ConsumerWidget {
           sheetNames: [for (final (_, title, _, _) in sections) title],
           enabled: report != null,
         ),
-        DashLedgerStrip(
+        DashFigures(
           items: figuresOf(
             [
               countFigure(

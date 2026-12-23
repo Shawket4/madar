@@ -28,13 +28,8 @@ List<ReportColumn<TillSessionRow>> sessionColumns(Translator t, DashFormat f) {
     String header,
     int? Function(TillSessionRow r) of, {
     bool strong = false,
-  }) => ReportColumn(
-    id,
-    header,
-    of,
-    type: ExcelColumnType.money,
-    strong: strong,
-  );
+  }) =>
+      ReportColumn(id, header, of, type: ExcelColumnType.money, strong: strong);
   return [
     ReportColumn(
       'business_date',
@@ -124,7 +119,7 @@ class TillSessionsTab extends ConsumerWidget {
     final opener = ref.watch(areaOpenersProvider.select((o) => o.tillReport));
     final rows = load.rows;
     final cols = sessionColumns(t, f);
-    final title = t.reportTab('sessions', 'Sessions');
+    final title = t.reportTab('sessions');
     int off(bool Function(int d) test) =>
         rows.where((r) => test(r.cashDiscrepancy ?? 0)).length;
     return ReportStack(
@@ -135,7 +130,7 @@ class TillSessionsTab extends ConsumerWidget {
           rowCount: rows.length,
           enabled: rows.isNotEmpty,
         ),
-        DashLedgerStrip(
+        DashFigures(
           items: figuresOf(
             [
               countFigure('sessions', title, rows.length),
@@ -150,11 +145,7 @@ class TillSessionsTab extends ConsumerWidget {
                 rows.fold<int>(0, (s, r) => s + (r.cashDiscrepancy ?? 0)),
                 hint: t(
                   'reports.tills.shortOver',
-                  args: {
-                    'short': off((d) => d < 0),
-                    'over': off((d) => d > 0),
-                  },
-                  defaultValue: '{{short}} short, {{over}} over',
+                  args: {'short': off((d) => d < 0), 'over': off((d) => d > 0)},
                 ),
               ),
             ],

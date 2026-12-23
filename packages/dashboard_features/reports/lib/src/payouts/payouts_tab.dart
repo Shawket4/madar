@@ -93,7 +93,7 @@ class _PayoutsTabState extends ConsumerState<PayoutsTab> {
     return ReportStack(
       children: [
         ReportExport(
-          title: t.reportTab('payouts', 'Pay-outs'),
+          title: t.reportTab('payouts'),
           sheetNames: [typeTitle, listTitle],
           // The file's own size: every pay-out of the scope, whatever the
           // list on screen holds.
@@ -120,11 +120,7 @@ class _PayoutsTabState extends ConsumerState<PayoutsTab> {
                 payoutTypeColumns(t, withPrevious: hasPreviousPeriod(r)),
                 payoutExportTypeRows(r),
               ),
-              sheetOf(
-                listTitle,
-                payoutColumns(t, f, showBranch: true),
-                every,
-              ),
+              sheetOf(listTitle, payoutColumns(t, f, showBranch: true), every),
             ];
           },
         ),
@@ -186,10 +182,7 @@ Future<List<PayoutRow>> walkPayouts(
   Scope scope,
   PayoutsReport report,
 ) async {
-  final api = apiWithHeaders(
-    ref.read(transportProvider),
-    exportRequestHeaders,
-  );
+  final api = apiWithHeaders(ref.read(transportProvider), exportRequestHeaders);
   final expected = report.payoutRows;
   final seen = <String>{};
   final all = await fetchAllPages<PayoutRow>(

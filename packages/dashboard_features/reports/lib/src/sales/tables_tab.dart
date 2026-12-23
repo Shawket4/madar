@@ -247,7 +247,7 @@ class _SalesTablesTabState extends ConsumerState<SalesTablesTab>
 
     // One answer for the whole tab: a widget that failed fails every card.
     // A failed KPI reads "—", never 0.
-    final kpis = DashLedgerStrip(
+    final kpis = DashFigures(
       items: [
         for (final item in [
           DashLedgerItem(
@@ -351,8 +351,7 @@ class _SalesTablesTabState extends ConsumerState<SalesTablesTab>
           values: [for (final r in top) r.tableRevenue.toDouble()],
           color: opsChartColor(c, 0),
           formatAxis: f.fmtMoneyCompact,
-          tooltip: (i) =>
-              '${t.nSales}: ${f.fmtMoney(top[i].tableRevenue)}',
+          tooltip: (i) => '${t.nSales}: ${f.fmtMoney(top[i].tableRevenue)}',
         ),
       ),
     );
@@ -423,10 +422,7 @@ class _SalesTablesTabState extends ConsumerState<SalesTablesTab>
         type: ExcelColumnType.number,
         text: (r) => fmtDwell(r.avgDwellMinutes, t),
         file: ReportFileCell(
-          header: t(
-            'tablesInsights.avgDwellMinutes',
-            defaultValue: 'Average stay (minutes)',
-          ),
+          header: t('tablesInsights.avgDwellMinutes'),
           value: (r) => r.avgDwellMinutes,
         ),
       ),
@@ -446,7 +442,7 @@ class _SalesTablesTabState extends ConsumerState<SalesTablesTab>
       rowSemanticLabel: (r) => r.table,
       columns: tableColumns(f, cols),
     );
-    final title = t.reportTab('tables', 'Tables');
+    final title = t.reportTab('tables');
 
     return ReportStack(
       children: [

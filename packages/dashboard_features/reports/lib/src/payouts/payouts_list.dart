@@ -189,8 +189,10 @@ List<ReportColumn<PayoutRow>> payoutColumns(
       (r) => r.amount,
       type: ExcelColumnType.money,
       minWidth: 152,
-      cell: (_, r) =>
-          KeyedSubtree(key: payoutCellKey(r.id, 'amount'), child: _Amount(row: r)),
+      cell: (_, r) => KeyedSubtree(
+        key: payoutCellKey(r.id, 'amount'),
+        child: _Amount(row: r),
+      ),
     ),
     ReportColumn(
       'corrected',
@@ -336,10 +338,7 @@ class PayoutList extends ConsumerWidget {
       toolbarPadding: tableToolbarPadding(context),
       hideViewOptions: true,
       toolbar: toolbar,
-      columns: tableColumns(
-        f,
-        payoutColumns(t, f, showBranch: showBranch),
-      ),
+      columns: tableColumns(f, payoutColumns(t, f, showBranch: showBranch)),
       rows: shown,
       rowKey: (r) => r.id,
       rowActionsWidth: DashMetrics.target * 2,
@@ -348,7 +347,7 @@ class PayoutList extends ConsumerWidget {
           : (context, r) => canFixPayout(r)
                 ? DashButton(
                     key: ValueKey('payout-fix-${r.id}'),
-                    label: t('tills.fix.open', defaultValue: 'Fix'),
+                    label: t('tills.fix.open'),
                     variant: DashButtonVariant.outline,
                     size: DashButtonSize.compact,
                     onPressed: () => unawaited(fix(context, payoutToFix(r))),
@@ -425,7 +424,7 @@ class _Amount extends ConsumerWidget {
     if (!row.corrected) return figure;
     final cancelled = row.cancelled == true;
     final word = cancelled
-        ? t('reports.payouts.cancelled', defaultValue: 'Cancelled')
+        ? t('reports.payouts.cancelled')
         : t('reports.payouts.corrected');
     return Semantics(
       label: '$word $money',

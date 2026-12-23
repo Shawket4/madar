@@ -418,10 +418,7 @@ void main() {
       await h.settle();
       expect(tester.getRect(_lead), leadBox);
       // The card fits the screen: the page never scrolls sideways.
-      final card = find.ancestor(
-        of: _table,
-        matching: find.byType(TableCard),
-      );
+      final card = find.ancestor(of: _table, matching: find.byType(TableCard));
       expect(tester.getRect(card).right, lessThanOrEqualTo(screen.width));
       expect(tester.getRect(card).left, greaterThanOrEqualTo(0));
       expect(tester.takeException(), isNull);

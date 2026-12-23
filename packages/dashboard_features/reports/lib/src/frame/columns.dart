@@ -138,7 +138,8 @@ List<DashColumn<R>> tableColumns<R>(DashFormat f, List<ReportColumn<R>> cols) =>
             cell:
                 c.cell ??
                 (c.title || c.strong
-                    ? (context, r) => ReportStrong(c.read(f, r), mono: c.numeric)
+                    ? (context, r) =>
+                          ReportStrong(c.read(f, r), mono: c.numeric)
                     : null),
           ),
     ];
@@ -175,10 +176,12 @@ ExcelSheet<R> sheetOf<R>(
   List<ReportColumn<R>> cols,
   List<R> rows, {
   String? subtitle,
+  List<ExcelStat> stats = const [],
 }) => ExcelSheet<R>(
   name: name.length > 31 ? name.substring(0, 31) : name,
   title: name,
   subtitle: subtitle,
+  stats: stats,
   rows: rows,
   totals: cols.any((c) => c.total),
   columns: [

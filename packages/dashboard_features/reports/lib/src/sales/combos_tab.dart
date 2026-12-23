@@ -137,7 +137,7 @@ class SalesCombosTab extends ConsumerWidget {
           alignment: AlignmentDirectional.centerStart,
           child: DashSegmentedControl<BundleKind>(
             key: const ValueKey('combos-kind'),
-            semanticLabel: t.reportTab('combos', 'Combos & deals'),
+            semanticLabel: t.reportTab('combos'),
             value: kind,
             onChanged: onKind,
             onIntent: (k) =>
@@ -154,7 +154,7 @@ class SalesCombosTab extends ConsumerWidget {
             ],
           ),
         ),
-        DashLedgerStrip(
+        DashFigures(
           items: figuresOf(
             [
               countFigure('sold', sold, totals?.sold ?? 0),

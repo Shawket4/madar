@@ -9,6 +9,7 @@ library;
 import 'package:dashboard_api/dashboard_api.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show FutureProviderFamily;
 
 import '../shared/report_dates.dart';
 
@@ -69,7 +70,8 @@ FutureProviderFamily<T, StockKey> _stock<T>(
 
 final consumptionProvider = _stock<List<ConsumptionRow>>(
   'consumption',
-  branch: (api, id, a, b) => api.branchConsumption(branchId: id, from: a, to: b),
+  branch: (api, id, a, b) =>
+      api.branchConsumption(branchId: id, from: a, to: b),
   org: (api, id, a, b) => api.orgConsumption(orgId: id, from: a, to: b),
 );
 
@@ -181,9 +183,8 @@ final inputVatProvider = _purchasing<List<InputVatRow>>(
 
 /// Whether the shop has Suppliers and payables.
 final payablesOnProvider = Provider<bool>(
-  (ref) => ref.watch(
-    orgModulesProvider.select((m) => m.has(OrgModule.payables)),
-  ),
+  (ref) =>
+      ref.watch(orgModulesProvider.select((m) => m.has(OrgModule.payables))),
 );
 
 // ── one shape for the new and the older reports ─────────────────────────────

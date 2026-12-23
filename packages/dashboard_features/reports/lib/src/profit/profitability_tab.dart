@@ -134,7 +134,7 @@ class _ProfitabilityTabState extends ConsumerState<ProfitabilityTab> {
     final all = report?.rows ?? const <MarginLedgerRow>[];
     final rows = finFilterRows(all, klass: _class, flaggedOnly: _flagged);
     final cols = _columns(context, report, scope);
-    final title = t.reportTab('profitability', 'Menu profitability');
+    final title = t.reportTab('profitability');
     void retry() => ref.invalidate(finLedgerProvider(key));
 
     final marginShare = totals?.marginPct == null
@@ -180,8 +180,6 @@ class _ProfitabilityTabState extends ConsumerState<ProfitabilityTab> {
                       totals!.revenue - totals.revenueCostUnknown,
                     ),
                   },
-                  defaultValue:
-                      '{{pct}} of the {{amount}} sold with a known cost',
                 ),
           loading: loading,
         ),
@@ -207,10 +205,7 @@ class _ProfitabilityTabState extends ConsumerState<ProfitabilityTab> {
           children: [
             DashSegmentedControl<bool>(
               key: const ValueKey('fin-view'),
-              semanticLabel: t(
-                'insights.profitability.view',
-                defaultValue: 'View',
-              ),
+              semanticLabel: t('insights.profitability.view'),
               value: _quadrant,
               onChanged: (v) => _set({'view': v ? 'quadrant' : null}),
               options: [
@@ -226,10 +221,7 @@ class _ProfitabilityTabState extends ConsumerState<ProfitabilityTab> {
             ),
             DashSegmentedControl<bool>(
               key: const ValueKey('fin-basis'),
-              semanticLabel: t(
-                'insights.profitability.basis',
-                defaultValue: 'Costs',
-              ),
+              semanticLabel: t('insights.profitability.basis'),
               value: _current,
               onChanged: (v) => _set({'basis': v ? 'current' : null}),
               onIntent: (v) =>
@@ -270,18 +262,8 @@ class _ProfitabilityTabState extends ConsumerState<ProfitabilityTab> {
           enabled: rows.isNotEmpty,
         ),
         controls,
-        DashLedgerStrip(
-          items: [for (final i in strip) opsKpi(i, failed: failed)],
-        ),
-        ReportNote(
-          t(
-            'insights.profitability.itemSalesNote',
-            defaultValue:
-                'Item sales add up the items alone: without service or '
-                'delivery, and before refunds. Sales, on the other reports, is '
-                'what the orders came to.',
-          ),
-        ),
+        DashFigures(items: [for (final i in strip) opsKpi(i, failed: failed)]),
+        ReportNote(t('insights.profitability.itemSalesNote')),
         if (unknown > 0)
           Row(
             key: const ValueKey('fin-cost-unknown'),
@@ -411,13 +393,13 @@ class _ProfitabilityTabState extends ConsumerState<ProfitabilityTab> {
       ),
       ReportColumn(
         'size',
-        t('insights.columns.size', defaultValue: 'Size'),
+        t('insights.columns.size'),
         (r) => r.sizeLabel == 'one_size' ? null : r.sizeLabel,
         fileOnly: true,
       ),
       ReportColumn(
         'class',
-        t('insights.columns.class', defaultValue: 'Class'),
+        t('insights.columns.class'),
         (r) => r.class_ == null ? null : t('insights.class.${r.class_}'),
         fileOnly: true,
       ),

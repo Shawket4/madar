@@ -78,10 +78,10 @@ class ConsumptionTab extends ConsumerWidget {
     final f = ref.watch(formatProvider);
     final value = t('inventory.reports.consumedValue');
     return ReportTableTab<ConsumptionRow>(
-      title: t.reportTab('consumption', 'Consumption'),
+      title: t.reportTab('consumption'),
       read: ReportRows.of(
         ref.watch(consumptionProvider(at)),
-        (rows) => rows,
+        (List<ConsumptionRow> rows) => rows,
         onRetry: () => ref.invalidate(consumptionProvider(at)),
       ),
       figures: (rows) => _totals(t, value, [
@@ -117,10 +117,10 @@ class ShrinkageTab extends ConsumerWidget {
     final f = ref.watch(formatProvider);
     final value = t('reports.stock.shrinkageValue');
     return ReportTableTab<ShrinkageRow>(
-      title: t.reportTab('shrinkage', 'Shrinkage'),
+      title: t.reportTab('shrinkage'),
       read: ReportRows.of(
         ref.watch(shrinkageProvider(at)),
-        (rows) => rows,
+        (List<ShrinkageRow> rows) => rows,
         onRetry: () => ref.invalidate(shrinkageProvider(at)),
       ),
       figures: (rows) => _totals(t, value, [
@@ -163,10 +163,10 @@ class WasteTab extends ConsumerWidget {
     final f = ref.watch(formatProvider);
     final value = t('inventory.reports.wasteValue');
     return ReportTableTab<WasteReportRow>(
-      title: t.reportTab('waste', 'Waste'),
+      title: t.reportTab('waste'),
       read: ReportRows.of(
         ref.watch(wasteProvider(at)),
-        (rows) => rows,
+        (List<WasteReportRow> rows) => rows,
         onRetry: () => ref.invalidate(wasteProvider(at)),
       ),
       figures: (rows) => _totals(t, value, [
@@ -207,10 +207,10 @@ class PricesTab extends ConsumerWidget {
     final t = ref.watch(tProvider);
     final f = ref.watch(formatProvider);
     return ReportTableTab<MaterialCostTrendRow>(
-      title: t.reportTab('prices', 'Price changes'),
+      title: t.reportTab('prices'),
       read: ReportRows.of(
         ref.watch(costTrendProvider(at)),
-        (rows) => rows,
+        (List<MaterialCostTrendRow> rows) => rows,
         onRetry: () => ref.invalidate(costTrendProvider(at)),
       ),
       note: t('reports.stock.pricesNote'),

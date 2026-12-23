@@ -48,10 +48,7 @@ Future<void> runExcelExport(
     DashToast.error(context, const ExportNothing().message(t));
     return;
   }
-  final toast = DashToast.loading(
-    context,
-    t('excel.generating', defaultValue: 'Generating spreadsheet…'),
-  );
+  final toast = DashToast.loading(context, t('excel.generating'));
   final outcome = await ref.read(exporterProvider).exportFile(config);
   switch (outcome) {
     case ExportDone():
