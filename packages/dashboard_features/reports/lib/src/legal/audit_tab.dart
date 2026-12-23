@@ -169,7 +169,10 @@ class LegalAuditTab extends ConsumerWidget {
                 for (final k in kpis)
                   ExcelStat(
                     label: k.label,
-                    value: k.value ?? 0,
+                    // A pill holds pounds; the figure is in piastres.
+                    value: k.format == DashStatFormat.money
+                        ? (k.value ?? 0) / 100
+                        : k.value ?? 0,
                     type: k.format == DashStatFormat.money ? 'money' : 'number',
                   ),
               ],

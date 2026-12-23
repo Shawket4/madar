@@ -8,7 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../support/reports.dart';
 
-const _channels = '/reports/branches/{branchId}/channel-breakdown';
+const _channels = '/reports/branches/{branch_id}/channel-breakdown';
 const _tellers = '/reports/branches/{branchId}/tellers';
 const _waiters = '/reports/branches/{branchId}/waiters';
 const _branches = '/reports/orgs/{orgId}/comparison';

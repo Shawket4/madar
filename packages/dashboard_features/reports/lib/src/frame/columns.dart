@@ -152,7 +152,8 @@ List<DashColumn<R>> tableColumns<R>(
               ExcelColumnType.integer || ExcelColumnType.percent => 96,
               _ => c.title ? 160 : 120,
             },
-        text: (r) => c.read(f, r),
+        // What a search matches: the value itself, never its formatted words.
+        text: (r) => _searched(c.value(r)),
         // Null is "not known": those rows sink either way.
         sortValue: (r) => switch (c.value(r)) {
           final num n => n,
@@ -174,6 +175,12 @@ List<DashColumn<R>> tableColumns<R>(
         ),
       ),
 ];
+
+String _searched(Object? value) => switch (value) {
+  null => '',
+  final DateTime at => at.toIso8601String(),
+  final other => '$other'.replaceAll(_marks, ''),
+};
 
 /// The row's name, or the figure it is about.
 class ReportStrong extends StatelessWidget {

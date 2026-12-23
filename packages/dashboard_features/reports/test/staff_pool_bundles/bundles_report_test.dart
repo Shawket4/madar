@@ -175,13 +175,13 @@ void main() {
       final h = await pumpReports(tester, path: bundlesPath);
       final sales = salesOf(h.db!, 'combo');
       expect(statCard(tester, 'Sold').value, sales.length);
-      expect(statCard(tester, 'Sales').value, sum(sales, 'revenue'));
+      expect(statCard(tester, 'Item sales').value, sum(sales, 'revenue'));
       expect(
         statCard(tester, 'Saving given').value,
         sum(sales, 'list_value') - sum(sales, 'revenue'),
       );
       expect(statCard(tester, 'Sold').format, DashStatFormat.number);
-      expect(statCard(tester, 'Sales').format, DashStatFormat.money);
+      expect(statCard(tester, 'Item sales').format, DashStatFormat.money);
     });
 
     testWidgets('REP-BUN-006 no margin while a row\'s cost is unknown', (
@@ -220,7 +220,7 @@ void main() {
       // Family box's cost is unknown: no margin.
       expect(statCard(tester, 'Margin').valueText, '—');
       expect(statCard(tester, 'Sold').value, 15);
-      expect(statCard(tester, 'Sales').value, 270000);
+      expect(statCard(tester, 'Item sales').value, 270000);
       expect(statCard(tester, 'Saving given').value, 51000);
     });
 
@@ -254,7 +254,7 @@ void main() {
           'COMBO',
           'SOLD',
           'ORDERS',
-          'SALES',
+          'ITEM SALES',
           'SEPARATELY',
           'SAVING GIVEN',
           'COST',
@@ -363,7 +363,7 @@ void main() {
         server: s.server,
         db: s.db,
       );
-      expect(statCard(tester, 'Sales').loading, isTrue);
+      expect(statCard(tester, 'Item sales').loading, isTrue);
       expect(find.byType(DashSkeleton), findsWidgets);
       expect(find.text('Morning Croissant Combo'), findsNothing);
       await h.shot('loading');
@@ -766,14 +766,17 @@ void main() {
       final sheet = h.exports.built.single.sheets.single;
       expect(sheet.name, 'Combos');
       expect(sheet.title, 'Combos');
-      expect(sheet.subtitle, startsWith('09 Sept 2026 to 08 Oct 2026'));
+      expect(
+        sheet.subtitle,
+        startsWith('All branches · 09 Sept 2026 to 08 Oct 2026'),
+      );
       expect(
         [for (final c in sheet.columns) c.header],
         [
           'Combo',
           'Sold',
           'Orders',
-          'Sales',
+          'Item sales',
           'Separately',
           'Saving given',
           'Cost',

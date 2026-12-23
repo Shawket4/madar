@@ -189,7 +189,7 @@ void main() {
         'Refunded Tax',
         'Net Tax Due',
         'Service Charge',
-        'Revenue',
+        'Sales',
       ],
     );
     expect([
@@ -253,35 +253,36 @@ void main() {
         'Refunded Tax',
         'Net Tax Due',
         'Service Charge',
-        'Revenue',
+        'Sales',
       ],
     );
     expect(sheet.rows[0][1], want.taxable / 100);
     expect(sheet.rows[5][1], want.revenue / 100);
     expect(sheet.totalsRow, isNull);
-    expect(h.files.saved.single.filename, 'Tax-${_stamp(h)}.xlsx');
+    expect(h.files.saved.single.filename, 'Madar-Tax-${_stamp(h)}.xlsx');
     // Built from what is on screen: no request.
     expect(legalCalls(h), hasLength(asked));
     await h.expectToast('Exported 6 rows');
   });
 
-  testWidgets('REP-LEG-012 / REP-ALL-012 Tax to CSV: Tax-<date>.csv, pounds', (
-    tester,
-  ) async {
-    final s = legalServer();
-    final h = await pumpLegal(tester, server: s.server, db: s.db);
-    await _menu(h, 'CSV');
-    final file = h.files.saved.single;
-    expect(file.filename, 'Tax-${_stamp(h)}.csv');
-    // Every record ends in CRLF, the last too; money with two decimals.
-    final lines = file.asString.split('\r\n')..removeLast();
-    expect(lines.first, 'Figure,Amount');
-    expect(lines, hasLength(7));
-    expect(lines[2], startsWith('Tax Collected,'));
-    expect(lines[3], 'Refunded Tax,0.00');
-    expect(h.exports.built, isEmpty);
-    await h.expectToast('Exported 6 rows');
-  });
+  testWidgets(
+    'REP-LEG-012 / REP-ALL-012 Tax to CSV: Madar-Tax-<date>.csv, pounds',
+    (tester) async {
+      final s = legalServer();
+      final h = await pumpLegal(tester, server: s.server, db: s.db);
+      await _menu(h, 'CSV');
+      final file = h.files.saved.single;
+      expect(file.filename, 'Madar-Tax-${_stamp(h)}.csv');
+      // Every record ends in CRLF, the last too; money with two decimals.
+      final lines = file.asString.split('\r\n')..removeLast();
+      expect(lines.first, 'Figure,Amount');
+      expect(lines, hasLength(7));
+      expect(lines[2], startsWith('Tax Collected,'));
+      expect(lines[3], 'Refunded Tax,0.00');
+      expect(h.exports.built, isEmpty);
+      await h.expectToast('Exported 6 rows');
+    },
+  );
 
   testWidgets('REP-LEG-012 (divergence) the Arabic export is Arabic: its '
       'file, sheet and column names', (tester) async {
@@ -291,10 +292,10 @@ void main() {
     expect(sheet.name, 'الضريبة');
     expect(
       [for (final c in sheet.columns) c.header],
-      [h.t('reports.legal.taxColFigure'), h.t('reports.legal.colAmount')],
+      [h.t('reports.names.figure'), h.t('reports.names.amount')],
     );
     expect(sheet.columns.first.header, isNot('Figure'));
-    expect(h.files.saved.single.filename, startsWith('الضريبة-'));
+    expect(h.files.saved.single.filename, startsWith('Madar-الضريبة-'));
     await h.flushTimers();
   });
 

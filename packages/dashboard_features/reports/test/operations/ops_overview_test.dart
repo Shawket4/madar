@@ -553,9 +553,8 @@ void main() {
     tester,
   ) async {
     final s = opsServer();
-    final h = await pumpOps(tester, server: s.server, db: s.db);
     final gate = s.server.hold('GET', salesRoute);
-    await openTab(h, 'Overview');
+    final h = await pumpOps(tester, server: s.server, db: s.db);
     expect(inPage(find.text('—')), findsNothing);
     expect(
       find.descendant(of: _serviceMode, matching: find.byType(DashSkeleton)),
@@ -619,7 +618,7 @@ void main() {
           find.descendant(of: finder, matching: find.byType(DashProgressBar)),
         );
         expect(bar.value, r.share);
-        expect(bar.semanticLabel, contains('share of revenue'));
+        expect(bar.semanticLabel, contains('share of sales'));
       }
       // Between the chart grid and Top Items.
       expect(
@@ -693,9 +692,8 @@ void main() {
   testWidgets('REP-OPS-043…045 loading: chart skeletons and five top-item '
       'rows; KPI skeletons', (tester) async {
     final s = opsServer();
-    final h = await pumpOps(tester, server: s.server, db: s.db);
     final gate = s.server.hold('GET', salesRoute);
-    await openTab(h, 'Overview');
+    final h = await pumpOps(tester, server: s.server, db: s.db);
     for (final c in tester.widgetList<DashStatCard>(
       inPage(find.byType(DashStatCard)),
     )) {
@@ -831,7 +829,7 @@ void main() {
     expect(tester.widget<DashPressable>(press).semanticLabel, 'Sales: $exact');
     await h.tap(press);
     expect(find.text(exact), findsOneWidget);
-    expect(find.text('REVENUE'), findsOneWidget);
+    expect(find.text('SALES'), findsOneWidget);
     await h.shot('operations/kpi-popover');
   });
 
