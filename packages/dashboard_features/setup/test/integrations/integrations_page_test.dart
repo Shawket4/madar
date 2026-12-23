@@ -30,7 +30,7 @@ void main() {
       expect(
         find.descendant(
           of: pane,
-          matching: find.text(h.t('common.restrictedBody')),
+          matching: find.text(h.t('common.restrictedAsk')),
         ),
         findsOneWidget,
       );

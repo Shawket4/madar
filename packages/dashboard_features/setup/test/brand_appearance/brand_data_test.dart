@@ -141,7 +141,7 @@ void main() {
     test('Appearance only on the index', () {
       final items = settingsNav.expand((g) => g.items).toList();
       final home = items.first;
-      final brand = items[1];
+      final brand = items.firstWhere((i) => i.to == '/settings/brand');
       expect(SettingsShell.isActive(home, '/settings'), isTrue);
       expect(SettingsShell.isActive(home, '/settings/brand'), isFalse);
       expect(SettingsShell.isActive(brand, '/settings/brand'), isTrue);

@@ -48,8 +48,10 @@ Future<DashHarness> _pump(
   Persona persona = Persona.owner,
   DashSize size = DashSize.desktop,
   String locale = 'en',
+  void Function(MockServer server)? edit,
 }) {
   final m = setupMockServer(persona: persona);
+  edit?.call(m.server);
   m.server
     ..on('GET', _plan, (_) => MockResponse.ok(_state(plan: plan)))
     ..on('PUT', _active, (_) => MockResponse.ok(_state(plan: plan)));
@@ -97,10 +99,36 @@ void main() {
     });
   });
 
+  testWidgets("a manager who may not read the shop's settings is told who can "
+      'give them access', (tester) async {
+    final h = await _pump(tester, persona: Persona.manager);
+    expect(find.text(h.t('common.restrictedAsk')), findsOneWidget);
+  });
+
   testWidgets("somebody who isn't the owner sees it and can't switch", (
     tester,
   ) async {
-    final h = await _pump(tester, persona: Persona.manager);
+    // Whoever may read the shop's settings opens it; switching is the owner's.
+    final h = await _pump(
+      tester,
+      persona: Persona.manager,
+      edit: (server) => server.on('GET', '/authz/me', (req) {
+        final held = [...Persona.manager.capabilities, 'org.settings.read'];
+        return MockResponse.ok({
+          'user_id': req.persona.userId,
+          'branch_id': req.q('branch_id'),
+          'capabilities': held,
+          'everywhere': held,
+          'ask_manager': <String>[],
+          'limits': <String, Object?>{},
+          'owner': false,
+          'platform': false,
+          'role_kinds': req.persona.roleKinds,
+          'epoch': 1,
+          'spec_version': 2,
+        });
+      }),
+    );
     expect(_key('plan-owner-only'), findsOneWidget);
     expect(find.text(h.t('plan.pane.switch')), findsNothing);
   });
