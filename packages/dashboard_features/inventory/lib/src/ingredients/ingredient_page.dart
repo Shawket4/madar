@@ -426,7 +426,7 @@ class _StockTab extends ConsumerWidget {
                         ),
                       ),
                       TextSpan(
-                        text: ' ${fmtUnit(item.unit)}',
+                        text: ' ${f.fmtUnit(item.unit)}',
                         style: DashType.body.copyWith(color: c.textSecondary),
                       ),
                     ],
@@ -512,7 +512,7 @@ class _PlacesStock extends ConsumerWidget {
                 ),
               ),
               Text(
-                dashFigure('${f.fmtNumber(s.onHand)} ${fmtUnit(item.unit)}'),
+                dashFigure(qtyWithUnit(f, s.onHand, item.unit)),
                 style: DashType.mono.copyWith(
                   color: isBelowZero(s.onHand)
                       ? OnHand.negativeColor(context)
@@ -683,8 +683,13 @@ class _MovementRow extends ConsumerWidget {
             children: [
               Text(
                 dashFigure(
-                  '${f.fmtNumber(m.quantity, const NumberOptions(signDisplay: SignDisplay.exceptZero))} '
-                  '${fmtUnit(m.unit)}',
+                  f.withUnit(
+                    f.fmtNumber(
+                      m.quantity,
+                      const NumberOptions(signDisplay: SignDisplay.exceptZero),
+                    ),
+                    m.unit,
+                  ),
                 ),
                 key: ValueKey('movement-qty-${m.id}'),
                 style: DashType.mono.copyWith(color: tone.foreground(c)),

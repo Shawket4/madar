@@ -281,12 +281,9 @@ int? egpTextToPiastres(String s) {
 /// Piastres → the EGP text a field shows.
 String piastresToEgpText(int piastres) => costPiastresToEgpText(piastres);
 
-/// `1.5 kg`: a figure and its unit, the unit untranslated.
-String qtyWithUnit(DashFormat f, num qty, String? unit) {
-  final u = fmtUnit(unit);
-  final n = f.fmtNumber(qty);
-  return u.isEmpty ? n : '$n $u';
-}
+/// `1.5 kg`: a figure and its unit, in the reader's language.
+String qtyWithUnit(DashFormat f, num qty, String? unit) =>
+    f.withUnit(f.fmtNumber(qty), unit);
 
 /// A `YYYY-MM-DD` as a date in the language (no zone shift: noon UTC).
 String dayLabel(DashFormat f, String? ymd) {

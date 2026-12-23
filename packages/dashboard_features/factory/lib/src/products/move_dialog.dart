@@ -204,7 +204,7 @@ class MoveDialog extends ConsumerWidget {
       description: t.f(
         'factory.move.body',
         "Copies a menu item's recipe into a factory recipe. The menu item then takes 1 {{unit}} of the product, so branches sell what the factory makes.",
-        args: {'unit': fmtUnit(product?.unit ?? 'pcs')},
+        args: {'unit': f.fmtUnit(product?.unit ?? 'pcs')},
       ),
       actions: DashDialogActions(
         label: t.f('factory.move.confirm', 'Move to the factory'),
@@ -244,13 +244,13 @@ class MoveDialog extends ConsumerWidget {
           value: s.productId,
           options: [
             for (final p in products)
-              DashOption(value: p.id, label: p.name, hint: fmtUnit(p.unit)),
+              DashOption(value: p.id, label: p.name, hint: f.fmtUnit(p.unit)),
           ],
           onChanged: (v) => cell.set(copy(product: v)),
         ),
         DashFormField<String>(
           label: t.f('factory.move.batch', 'One batch makes'),
-          description: product == null ? null : fmtUnit(product.unit),
+          description: product == null ? null : f.fmtUnit(product.unit),
           builder: (context, _) => FactoryNumberInput(
             key: const ValueKey('move-batch'),
             value: s.batch,
@@ -297,7 +297,7 @@ class MoveDialog extends ConsumerWidget {
           label: t.f(
             'factory.move.replace',
             'Also change the menu recipe to 1 {{unit}} of the product',
-            args: {'unit': fmtUnit(product?.unit ?? 'pcs')},
+            args: {'unit': f.fmtUnit(product?.unit ?? 'pcs')},
           ),
           description: t.f(
             'factory.move.replaceHint',

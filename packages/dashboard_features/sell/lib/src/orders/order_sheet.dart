@@ -1503,7 +1503,7 @@ class _LineState extends ConsumerState<_Line> {
                       children: [
                         Expanded(
                           child: Text(
-                            '${d.ingredientName}: ${ltr('${fmt.fmtNumber(d.quantity, const NumberOptions(maximumFractionDigits: 3))} ${fmtUnit(d.unit)}')}',
+                            '${d.ingredientName}: ${dashFigure('${fmt.fmtNumber(d.quantity, const NumberOptions(maximumFractionDigits: 3))} ${fmt.fmtUnit(d.unit)}')}',
                             style: small,
                           ),
                         ),

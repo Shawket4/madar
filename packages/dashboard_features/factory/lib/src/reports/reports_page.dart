@@ -166,7 +166,7 @@ class ReportsPage extends ConsumerWidget {
     _Col<R> unitOf<R>(String Function(R r) get) => _Col(
       'unit',
       c('unit', 'Unit'),
-      (r) => fmtUnit(get(r)),
+      (r) => f.fmtUnit(get(r)),
       ExcelColumnType.text,
       fileOnly: true,
     );

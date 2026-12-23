@@ -113,6 +113,7 @@ class _TransfersPageState extends ConsumerState<TransfersPage>
   }
 
   ExcelConfig _config(Translator t, List<StockTransfer> rows) {
+    final f = ref.read(formatProvider);
     final flat = [
       for (final tr in rows)
         for (final l in tr.lines) (tr: tr, l: l),
@@ -186,7 +187,7 @@ class _TransfersPageState extends ConsumerState<TransfersPage>
             ),
             col(
               t('inventory.catalog.unit'),
-              (_, l) => fmtUnit(l.unit),
+              (_, l) => f.fmtUnit(l.unit),
               text,
               8,
             ),

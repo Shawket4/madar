@@ -304,7 +304,7 @@ class CompleteDialog extends ConsumerWidget {
               child: DashFormField<String>(
                 label: t.f('factory.complete.good', 'Good'),
                 description:
-                    '${f.fmtNumber(order.plannedQty)} ${fmtUnit(unit)}',
+                    '${f.fmtNumber(order.plannedQty)} ${f.fmtUnit(unit)}',
                 builder: (context, invalid) => FactoryNumberInput(
                   key: const ValueKey('complete-good'),
                   value: form.good,
@@ -398,7 +398,7 @@ class CompleteDialog extends ConsumerWidget {
             label: t.f(
               'factory.complete.unitCost',
               'Cost per {{unit}}',
-              args: {'unit': fmtUnit(unit)},
+              args: {'unit': f.fmtUnit(unit)},
             ),
             value: p.plannedUnitCost == null
                 ? f.fmtMoney(p.unitCost)

@@ -31,8 +31,8 @@ class ReorderTab extends ConsumerWidget {
   ) {
     final c = context.madarColors;
     Widget figure(String text, {bool strong = false, Color? color}) => Text(
-      dashFigure(text),
-      textDirection: TextDirection.ltr,
+      text,
+      textDirection: dashFigureDirection(text),
       style: (strong ? DashType.monoStrong : DashType.mono).copyWith(
         color: color ?? c.textPrimary,
       ),
@@ -179,6 +179,7 @@ class ReorderTab extends ConsumerWidget {
     List<ReorderLine> lines,
   ) {
     final t = ref.read(tProvider);
+    final f = ref.read(formatProvider);
     ExcelColumn<ReorderLine> qty(
       String header,
       num Function(ReorderLine l) get, {
@@ -202,7 +203,7 @@ class ReorderTab extends ConsumerWidget {
           (l) => l.covered ? 0 : l.suggestedQty,
           width: 14,
         ),
-        xcol(t('inventory.catalog.unit'), (l) => fmtUnit(l.unit), width: 10),
+        xcol(t('inventory.catalog.unit'), (l) => f.fmtUnit(l.unit), width: 10),
       ],
     );
   }

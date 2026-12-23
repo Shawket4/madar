@@ -86,6 +86,7 @@ class EditOrderDialog extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(tProvider);
+    final f = ref.watch(formatProvider);
     final key = editStart(order);
     final form = ref.watch(editFormProvider(key));
     final cell = ref.read(editFormProvider(key).notifier);
@@ -108,7 +109,7 @@ class EditOrderDialog extends ConsumerWidget {
             Expanded(
               child: DashFormField<String>(
                 label: t.f('factory.create.quantity', 'Quantity'),
-                description: fmtUnit(order.unit),
+                description: f.fmtUnit(order.unit),
                 builder: (context, _) => FactoryNumberInput(
                   key: const ValueKey('edit-qty'),
                   value: form.qty,
@@ -209,6 +210,7 @@ class AddInputDialog extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(tProvider);
+    final f = ref.watch(formatProvider);
     final form = ref.watch(addInputFormProvider(order.id));
     final cell = ref.read(addInputFormProvider(order.id).notifier);
     final catalog = ref.watch(factoryCatalogProvider(orgId)).value ?? const [];
@@ -241,7 +243,7 @@ class AddInputDialog extends ConsumerWidget {
                 DashOption(
                   value: i.id,
                   label: i.name,
-                  hint: fmtUnit(i.unit),
+                  hint: f.fmtUnit(i.unit),
                   keywords: i.categoryName,
                 ),
           ],
@@ -250,7 +252,7 @@ class AddInputDialog extends ConsumerWidget {
         ),
         DashFormField<String>(
           label: t.f('factory.order.used', 'Used'),
-          description: item == null ? null : fmtUnit(item.unit),
+          description: item == null ? null : f.fmtUnit(item.unit),
           builder: (context, _) => FactoryNumberInput(
             key: const ValueKey('add-input-qty'),
             value: form.qty,

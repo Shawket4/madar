@@ -140,6 +140,7 @@ class NewOrderDialog extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(tProvider);
+    final f = ref.watch(formatProvider);
     final c = context.madarColors;
     final key = (branchId: place.branchId, product: productId, today: today);
     final form = ref.watch(newOrderFormProvider(key));
@@ -234,7 +235,7 @@ class NewOrderDialog extends ConsumerWidget {
             Expanded(
               child: DashFormField<String>(
                 label: t.f('factory.create.quantity', 'Quantity'),
-                description: product == null ? null : fmtUnit(product.unit),
+                description: product == null ? null : f.fmtUnit(product.unit),
                 builder: (context, _) => FactoryNumberInput(
                   key: const ValueKey('order-qty'),
                   value: form.qty,

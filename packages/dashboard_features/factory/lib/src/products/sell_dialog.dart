@@ -152,6 +152,7 @@ class SellDialog extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(tProvider);
+    final f = ref.watch(formatProvider);
     final s = ref.watch(sellFormProvider(product));
     final cell = ref.read(sellFormProvider(product).notifier);
     final cats =
@@ -225,7 +226,7 @@ class SellDialog extends ConsumerWidget {
                 description: t.f(
                   'factory.sell.perSaleHint',
                   '1 for a whole {{unit}}, 0.125 for a slice of eight.',
-                  args: {'unit': fmtUnit(product.unit)},
+                  args: {'unit': f.fmtUnit(product.unit)},
                 ),
                 builder: (context, _) => FactoryNumberInput(
                   key: const ValueKey('sell-per-sale'),

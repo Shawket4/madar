@@ -430,6 +430,7 @@ Future<void> exportLowStock(
   List<LowStockRow> rows,
 ) {
   final t = ref.read(tProvider);
+  final f = ref.read(formatProvider);
   ExcelColumn<LowStockRow> qty(
     String header,
     num Function(LowStockRow r) get, {
@@ -453,7 +454,7 @@ Future<void> exportLowStock(
         (r) => r.suggestedQty,
         width: 14,
       ),
-      xcol(t('inventory.catalog.unit'), (r) => fmtUnit(r.unit), width: 10),
+      xcol(t('inventory.catalog.unit'), (r) => f.fmtUnit(r.unit), width: 10),
       xcol(
         t('inventory.catalog.supplier'),
         (r) => r.supplierName ?? '',

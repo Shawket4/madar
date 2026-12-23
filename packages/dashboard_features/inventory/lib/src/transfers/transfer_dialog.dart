@@ -326,7 +326,7 @@ class _TransferDialogState extends ConsumerState<TransferDialog> {
                   value: i.id,
                   label: i.name,
                   keywords: i.categoryName,
-                  hint: fmtUnit(i.unit),
+                  hint: f.fmtUnit(i.unit),
                 ),
             ]
           : [
@@ -621,7 +621,7 @@ class _TransferDialogState extends ConsumerState<TransferDialog> {
                             args: {
                               'branch': sourceName,
                               'qty': f.fmtNumber(stockOf(l)!.onHand),
-                              'unit': fmtUnit(stockOf(l)!.unit),
+                              'unit': f.fmtUnit(stockOf(l)!.unit),
                             },
                           ),
                     over: over(l),
@@ -731,6 +731,7 @@ class _LineRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(tProvider);
+    final f = ref.watch(formatProvider);
     final c = context.madarColors;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -772,7 +773,7 @@ class _LineRow extends ConsumerWidget {
             key: ValueKey('transfer-qty-$index'),
             value: line.qty,
             placeholder: unit != null
-                ? fmtUnit(unit)
+                ? f.fmtUnit(unit)
                 : t('inventory.transfers.quantity'),
             semanticLabel: t('inventory.transfers.quantity'),
             onChanged: onQty,

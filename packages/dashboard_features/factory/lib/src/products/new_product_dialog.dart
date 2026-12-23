@@ -139,6 +139,7 @@ class NewProductDialog extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(tProvider);
+    final f = ref.watch(formatProvider);
     final s = ref.watch(newProductFormProvider(orgId));
     final cell = ref.read(newProductFormProvider(orgId).notifier);
     final catalog = [
@@ -195,7 +196,7 @@ class NewProductDialog extends ConsumerWidget {
                 DashOption(
                   value: i.id,
                   label: i.name,
-                  hint: fmtUnit(i.unit),
+                  hint: f.fmtUnit(i.unit),
                   keywords: i.categoryName,
                 ),
             ],
@@ -222,7 +223,7 @@ class NewProductDialog extends ConsumerWidget {
                   value: s.unit,
                   options: [
                     for (final u in factoryUnits)
-                      DashOption(value: u, label: fmtUnit(u)),
+                      DashOption(value: u, label: f.fmtUnit(u)),
                   ],
                   onChanged: (v) => cell.set(copy(unit: v)),
                 ),

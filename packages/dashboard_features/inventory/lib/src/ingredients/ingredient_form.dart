@@ -483,6 +483,7 @@ class IngredientBasics extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(tProvider);
+    final f = ref.watch(formatProvider);
     final c = context.madarColors;
     final v = values;
     final cats =
@@ -577,7 +578,7 @@ class IngredientBasics extends ConsumerWidget {
         Text(
           t(
             'inventory.catalog.standardCostHint',
-            args: {'unit': fmtUnit(v.unit)},
+            args: {'unit': f.fmtUnit(v.unit)},
           ),
           style: DashType.small.copyWith(color: c.textSecondary),
         ),
@@ -604,6 +605,7 @@ class IngredientBuying extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(tProvider);
+    final f = ref.watch(formatProvider);
     final small = DashType.small.copyWith(
       color: context.madarColors.textSecondary,
     );
@@ -651,7 +653,7 @@ class IngredientBuying extends ConsumerWidget {
           ),
           _number(
             'ingredient-pack-size',
-            t('inventory.catalog.packSizeIn', args: {'unit': fmtUnit(v.unit)}),
+            t('inventory.catalog.packSizeIn', args: {'unit': f.fmtUnit(v.unit)}),
             v.packSize,
             (x) => onChange(v.copyWith(packSize: x)),
             enabled: enabled,
@@ -724,7 +726,8 @@ class IngredientLevels extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(tProvider);
-    final unit = fmtUnit(values.unit);
+    final f = ref.watch(formatProvider);
+    final unit = f.fmtUnit(values.unit);
     LevelText row(String id) => values.levels[id] ?? stored[id] ?? noLevel;
     Widget input(Branch b, {required bool min}) {
       final l = row(b.id);
@@ -751,8 +754,8 @@ class IngredientLevels extends ConsumerWidget {
       compact: true,
       columns: [
         DashSheetColumn(t('inventory.purchasing.place'), minWidth: 96),
-        DashSheetColumn('${t('inventory.catalog.parMin')} ($unit)', width: 116),
-        DashSheetColumn('${t('inventory.catalog.parMax')} ($unit)', width: 116),
+        DashSheetColumn('${t('inventory.catalog.parMin')} ($unit)', width: 150),
+        DashSheetColumn('${t('inventory.catalog.parMax')} ($unit)', width: 144),
       ],
       rows: [
         for (final b in branches)

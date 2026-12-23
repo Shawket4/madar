@@ -196,7 +196,7 @@ class _UsageBody extends ConsumerWidget {
                     Text(
                       dashFigure(
                         '${f.fmtNumber(s.onHand)} '
-                        '${fmtUnit(unit.isEmpty ? usage.unit : unit)}',
+                        '${f.fmtUnit(unit.isEmpty ? usage.unit : unit)}',
                       ),
                       style: DashType.mono.copyWith(color: c.textPrimary),
                     ),

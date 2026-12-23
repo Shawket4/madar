@@ -90,6 +90,7 @@ class _WastePageState extends ConsumerState<WastePage>
   }
 
   ExcelConfig _config(Translator t, List<StockMovement> rows) {
+    final f = ref.read(formatProvider);
     StockMovement m(Object? r) => r! as StockMovement;
     ExcelColumn<Object?> col(
       String header,
@@ -132,7 +133,7 @@ class _WastePageState extends ConsumerState<WastePage>
             ),
             col(
               t('inventory.catalog.unit'),
-              (m) => fmtUnit(m.unit),
+              (m) => f.fmtUnit(m.unit),
               ExcelColumnType.text,
               10,
             ),

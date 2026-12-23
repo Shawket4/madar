@@ -585,7 +585,7 @@ class _Delivery extends ConsumerWidget {
             'cost': f.fmtMoney(cost, maxFractionDigits: 6),
             'unit': unit == null
                 ? t('inventory.purchasing.unitWord')
-                : fmtUnit(unit),
+                : f.fmtUnit(unit),
           },
         );
 }

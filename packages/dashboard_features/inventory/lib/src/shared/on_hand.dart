@@ -41,9 +41,10 @@ class OnHand extends ConsumerWidget {
     final f = ref.watch(formatProvider);
     final below = isBelowZero(qty);
     final base = style ?? DashType.body;
+    final words = qtyWithUnit(f, qty, unit);
     final text = Text(
-      qtyWithUnit(f, qty, unit),
-      textDirection: TextDirection.ltr,
+      words,
+      textDirection: dashFigureDirection(words),
       style: below
           ? base.copyWith(
               color: negativeColor(context),

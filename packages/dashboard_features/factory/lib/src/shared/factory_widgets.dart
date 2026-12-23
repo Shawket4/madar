@@ -191,7 +191,7 @@ class FigureText extends StatelessWidget {
     text,
     maxLines: 1,
     softWrap: false,
-    textDirection: TextDirection.ltr,
+    textDirection: dashFigureDirection(text),
     style: DashType.body.copyWith(
       color: color ?? context.madarColors.textPrimary,
       fontWeight: bold ? FontWeight.w600 : null,

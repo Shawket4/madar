@@ -284,7 +284,7 @@ class _RecordWasteDialogState extends ConsumerState<RecordWasteDialog> {
                     'inventory.waste.onHandHint',
                     args: {
                       'qty': f.fmtNumber(selected.onHand),
-                      'unit': fmtUnit(selected.unit),
+                      'unit': f.fmtUnit(selected.unit),
                     },
                   ),
             options: [
@@ -320,7 +320,7 @@ class _RecordWasteDialogState extends ConsumerState<RecordWasteDialog> {
                 label: [
                   t('inventory.waste.quantity'),
                   if (!_menuItem && selected != null)
-                    '(${fmtUnit(selected.unit)})',
+                    '(${f.fmtUnit(selected.unit)})',
                 ].join(' '),
                 builder: (context, _) => Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -1109,7 +1109,7 @@ List<DeductionTotal> summarizeDeductions(List<DeductionLogRow> rows) {
 
 /// `qty`: rounded to 3 decimals with its unit.
 String deductionQty(DashFormat fmt, double n, String unit) =>
-    '${fmt.fmtNumber((n * 1000).round() / 1000)} ${fmtUnit(unit)}'.trim();
+    '${fmt.fmtNumber((n * 1000).round() / 1000)} ${fmt.fmtUnit(unit)}'.trim();
 
 /// The stock the till's orders took (SELL-TIL-053); nothing when none.
 class TillDeductions extends ConsumerWidget {

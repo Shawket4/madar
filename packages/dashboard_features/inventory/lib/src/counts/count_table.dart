@@ -7,7 +7,6 @@ import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart' show Bidi;
 
 import '../shared/inventory_labels.dart';
 import 'counts_data.dart';
@@ -54,9 +53,7 @@ class CountFigure extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Text(
     text,
-    textDirection: Bidi.startsWithRtl(text)
-        ? TextDirection.rtl
-        : TextDirection.ltr,
+    textDirection: dashFigureDirection(text),
     maxLines: 1,
     style: DashType.mono.copyWith(
       color: color ?? context.madarColors.textPrimary,

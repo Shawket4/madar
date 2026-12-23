@@ -41,12 +41,9 @@ String movementTypeLabel(Translator t, String type) =>
 
 /// A unit as a select offers it (`units.*`: translated, `l` → "L"/"لتر").
 String unitOptionLabel(Translator t, String unit) =>
-    t('units.$unit', defaultValue: fmtUnit(unit));
+    t('units.$unit', defaultValue: unitCode(unit));
 
-/// A figure and its unit as the tables show it: `fmtNumber(qty) fmtUnit(unit)`
+/// A figure and its unit as the tables show it: `fmtNumber(qty) f.fmtUnit(unit)`
 /// (the unit is NOT translated).
-String qtyWithUnit(DashFormat f, num qty, String? unit) {
-  final u = fmtUnit(unit);
-  final n = f.fmtNumber(qty);
-  return u.isEmpty ? n : '$n $u';
-}
+String qtyWithUnit(DashFormat f, num qty, String? unit) =>
+    f.withUnit(f.fmtNumber(qty), unit);
