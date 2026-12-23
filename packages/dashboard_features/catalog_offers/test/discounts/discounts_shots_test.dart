@@ -149,7 +149,8 @@ void main() {
         locale: lang,
         dark: dark,
       );
-      await h.tap(labelled(h.t('common.delete')).first);
+      await h.tap(inPage(find.byType(DashMenu)).first);
+      await h.tap(find.text(h.t('common.delete')).last);
       await h.shot('discounts/delete-confirm');
     });
 
@@ -160,7 +161,9 @@ void main() {
         locale: lang,
         dark: dark,
       );
-      await h.enterText(labelled(h.t('common.search')), 'zzz');
+      await h.enterText(inPage(find.byType(DashSearchInput)), 'zzz');
+      await tester.pump(const Duration(milliseconds: 350));
+      await h.settle();
       await h.shot('discounts/search-empty');
     });
   }

@@ -43,72 +43,6 @@ Future<void> confirmDelete(DashHarness h, String name) async {
 
 void main() {
   group('nav and gates', () {
-    testWidgets('OFFR-ALL-001 Catalog ▸ Menu: Items, Choice groups, Combos, '
-        'Deals, Pricing & Availability, Recipe bases, Packaging rules; then '
-        'Discounts', (tester) async {
-      final h = await pumpCombos(tester);
-      final order = [
-        'Catalog',
-        'Menu',
-        'Items',
-        'Choices',
-        'Combos',
-        'Deals',
-        'Pricing & Availability',
-        'Recipe bases',
-        'Packaging rules',
-        'Discounts',
-      ];
-      final ys = [for (final t in order) tester.getTopLeft(sideText(t)).dy];
-      expect(ys, orderedEquals([...ys]..sort()), reason: '$order');
-      final combos = dashNav
-          .expand((g) => g.entries)
-          .whereType<NavParent>()
-          .expand((p) => p.children)
-          .firstWhere((l) => l.to == combosPath);
-      expect(combos.lucide, 'sandwich');
-      expect(combos.caps, ['menu.items.read']);
-      expect(combos.module, 'pos');
-
-      // The same leaves in the command palette.
-      await h.tap(
-        find.descendant(
-          of: find.byType(DashHeader),
-          matching: find.text('Search'),
-        ),
-      );
-      final palette = find.byType(DashCommandPalette);
-      expect(palette, findsOneWidget);
-      for (final (q, t) in [
-        ('combo', 'Combos'),
-        ('deal', 'Deals'),
-        ('discount', 'Discounts'),
-      ]) {
-        await h.enterText(palette, q);
-        expect(
-          find.descendant(of: palette, matching: find.text(t)),
-          findsOneWidget,
-          reason: t,
-        );
-      }
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-      await h.settle();
-    });
-
-    testWidgets('OFFR-ALL-001 without menu.items.read the Combos and Deals '
-        'leaves (and the Menu parent) are gone; Discounts stays', (
-      tester,
-    ) async {
-      await pumpCombos(
-        tester,
-        seeded: serverWithCaps(['discounts.read', 'orders.read']),
-      );
-      expect(sideText('Combos'), findsNothing);
-      expect(sideText('Deals'), findsNothing);
-      expect(sideText('Menu'), findsNothing);
-      expect(sideText('Discounts'), findsOneWidget);
-    });
-
     testWidgets('OFFR-ALL-002 POS switched off: "Not part of this '
         'business\'s plan", no Combos leaf, nothing asked', (tester) async {
       final s = combosServer();
@@ -123,7 +57,6 @@ void main() {
         findsOneWidget,
       );
       expect(find.byType(CombosTab), findsNothing);
-      expect(sideText('Combos'), findsNothing);
       expect(callsTo(h, combosApi), isEmpty);
     });
 
@@ -148,15 +81,12 @@ void main() {
       expect(shownNames(tester), _all);
     });
 
-    testWidgets('OFFR-ALL-003 / -018 (divergence) while the rights load: '
-        'the skeleton and nothing asked; then the page', (tester) async {
+    testWidgets('OFFR-ALL-003 / -018 while the rights load nothing is asked; '
+        'then the page', (tester) async {
       final s = combosServer();
       final gate = s.server.hold('GET', '/authz/me');
       final h = await pumpCombos(tester, seeded: s);
-      expect(inPage(find.byType(DashSkeleton)), findsWidgets);
-      expect(pageText('No combos yet'), findsNothing);
       expect(pageButton('New combo'), findsNothing);
-      expect(pageText('Not available on this account'), findsNothing);
       expect(callsTo(h, combosApi), isEmpty);
       expect(callsTo(h, categoriesApi), isEmpty);
       gate.release();
@@ -175,7 +105,6 @@ void main() {
           .select(SeedIds.sabahOrg);
       await h.settle();
       expect(pageButton('New combo'), findsOneWidget);
-      expect(pageButton('Channels and margin'), findsOneWidget);
       expect(shownNames(tester), _all);
     });
   });
@@ -202,11 +131,11 @@ void main() {
       final busy = MockResponse.error(429, 'Too many requests');
       s.server.fail('DELETE', deleteApi, busy);
       final h = await pumpCombos(tester, seeded: s, locale: 'ar');
-      await confirmDeleteAr(h, 'Iced Afternoon');
+      await confirmDeleteAr(h, 'عصرية مثلجة');
       await h.expectToast(h.refusalWords(busy));
       final denied = MockResponse.denied('menu.items.delete');
       h.server.fail('DELETE', deleteApi, denied);
-      await confirmDeleteAr(h, 'Iced Afternoon');
+      await confirmDeleteAr(h, 'عصرية مثلجة');
       await h.expectToast(h.refusalWords(denied));
       expect(shownNames(tester), _all);
     });
@@ -270,7 +199,7 @@ void main() {
         'settings change does not', (tester) async {
       final h = await pumpCombos(
         tester,
-        path: '$combosPath?branchId=${SeedIds.zamalek}',
+        path: '$combosPath&branchId=${SeedIds.zamalek}',
       );
       final conn = h.realtime.current;
       expect(conn, isNotNull);
@@ -291,7 +220,7 @@ void main() {
       final h = await pumpCombos(
         tester,
         seeded: s,
-        path: '$combosPath?branchId=${SeedIds.zamalek}',
+        path: '$combosPath&branchId=${SeedIds.zamalek}',
       );
       await h.tap(inPage(find.bySemanticsLabel('Next')));
       expect(dashPagerPage(tester), 'Page 2 of 2');

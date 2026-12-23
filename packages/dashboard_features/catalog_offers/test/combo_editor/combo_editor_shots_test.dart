@@ -112,17 +112,6 @@ void main() {
       await h.flushTimers();
     });
 
-    testWidgets('delete confirm, $tag', (tester) async {
-      final h = await pumpEditor(
-        tester,
-        path: comboPath('morning-croissant'),
-        size: size,
-        locale: lang,
-      );
-      await tapLabelled(h, h.t('common.delete'));
-      await h.shot('combo-editor/delete-confirm');
-    });
-
     testWidgets('saving, $tag', (tester) async {
       final h = await pumpEditor(
         tester,

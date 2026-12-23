@@ -2,10 +2,11 @@
 // (MENU-ITEMS-056..071, MENU-AREA-013) driven through the real shell.
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_catalog_menu/src/area_seed.dart';
+import 'package:dashboard_catalog_menu/src/combined/combined_section.dart';
+import 'package:dashboard_catalog_menu/src/items/categories_tab.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
-import 'package:flutter/material.dart' show ReorderableListView;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -37,31 +38,32 @@ Future<DashHarness> _open(
     seeded: seeded,
     locale: locale,
   );
-  await openTab(h, 'categories');
+  await openCategories(h);
   return h;
 }
 
-Finder get _reorderList => find.byType(ReorderableListView);
+/// The row of the seeded category [key].
+Finder _row(String key) => find.byKey(ValueKey('category-row-${category(key)}'));
+
+Finder _inRow(String key, Finder f) =>
+    find.descendant(of: _row(key), matching: f);
+
+/// The list of categories (the combined ones have their own under it).
+Finder get _list => find.byType(CategoryList);
 
 void main() {
-  testWidgets('MENU-ITEMS-056 every category, in POS order', (tester) async {
+  testWidgets('MENU-ITEMS-056 a list, in the till\'s order', (tester) async {
     final h = await _open(tester);
     expect(lastCall(h, 'GET', _categories).query, {
       'org_id': [sabahOrg],
     });
     final tops = [
-      for (final n in [
-        'Hot Coffee',
-        'Iced Coffee',
-        'Tea & More',
-        'Fresh Juice',
-      ])
-        tester.getTopLeft(cardOf(n)),
+      for (final k in _seedOrder) tester.getTopLeft(_row(k)).dy,
     ];
-    expect(tops.sublist(0, 3).map((o) => o.dy).toSet(), hasLength(1));
-    expect(tops[0].dx, lessThan(tops[1].dx));
-    expect(tops[3].dy, greaterThan(tops[0].dy));
-    expect(inPage(find.text('Breakfast')), findsOneWidget);
+    expect(tops, orderedEquals([...tops]..sort()));
+    expect(inPage(find.text(h.t('menu.categoriesSubtitle'))), findsOneWidget);
+    // The combined ones are a section of this tab.
+    expect(find.byType(CombinedSection), findsOneWidget);
   });
 
   testWidgets('MENU-ITEMS-057 loading skeletons, then cards', (tester) async {
@@ -70,10 +72,10 @@ void main() {
     final h = await _open(tester, seeded: s);
     expect(
       find.descendant(
-        of: find.byKey(const ValueKey('menu-grid-categories')),
+        of: page,
         matching: find.byType(DashSkeleton),
       ),
-      findsNWidgets(8),
+      findsNWidgets(4),
     );
     gate.release();
     await h.settle();
@@ -113,48 +115,31 @@ void main() {
     tester,
   ) async {
     final h = await _open(tester, locale: 'ar');
-    await h.enterText(labelIn(page, h.t('common.search')), 'مخبوزات');
-    await tester.pump(const Duration(milliseconds: 350));
-    await h.settle();
+    await search(h, 'مخبوزات');
     expect(inPage(find.text('مخبوزات')), findsWidgets);
     expect(inPage(find.text('قهوة ساخنة')), findsNothing);
-    await h.enterText(labelIn(page, h.t('common.search')), 'iced');
-    await tester.pump(const Duration(milliseconds: 350));
-    await h.settle();
+    await search(h, 'iced');
     expect(inPage(find.text('قهوة مثلجة')), findsOneWidget);
   });
 
-  testWidgets('MENU-ITEMS-059 card: tile, title, Active; no footer', (
-    tester,
-  ) async {
-    await _open(tester);
-    final card = cardOf('Bakery');
-    expect(
-      find.descendant(of: card, matching: find.text('Active')),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(of: card, matching: find.text('Price')),
-      findsNothing,
-    );
-  });
-
-  testWidgets('MENU-ITEMS-060 inline rename', (tester) async {
+  testWidgets('MENU-ITEMS-061 the switch on the row', (tester) async {
     final h = await _open(tester);
-    await h.tap(labelIn(cardOf('Bakery'), 'Name: Bakery'));
-    await typeAndSubmit(h, fieldIn(page, 'Name'), 'Bakery & Pastry');
-    final call = lastCall(h, 'PATCH', _category);
-    expect(call.path, '/categories/${category('bakery')}');
-    expect(call.body, {'name': 'Bakery & Pastry'});
-    await h.expectToast('Changes saved');
-    expect(inPage(find.text('Bakery & Pastry')), findsOneWidget);
-  });
-
-  testWidgets('MENU-ITEMS-061 inline Active', (tester) async {
-    final h = await _open(tester);
-    await h.tap(switchIn(cardOf('Bakery'), 'Active'));
+    await h.tap(_inRow('bakery', find.byType(DashSwitch)));
     expect(lastCall(h, 'PATCH', _category).body, {'is_active': false});
     await h.expectToast('Changes saved');
+  });
+
+  testWidgets('without the rights: to look, nothing to change or move', (
+    tester,
+  ) async {
+    await _open(tester, persona: Persona.limited);
+    expect(find.text('New category'), findsNothing);
+    expect(_inRow('bakery', find.byType(DashMenu)), findsNothing);
+    expect(_inRow('bakery', find.bySemanticsLabel('Move down')), findsNothing);
+    expect(
+      tester.widget<DashSwitch>(_inRow('bakery', find.byType(DashSwitch))).enabled,
+      isFalse,
+    );
   });
 
   testWidgets('MENU-ITEMS-062 New category opens the dialog', (tester) async {
@@ -205,77 +190,12 @@ void main() {
     );
   });
 
-  testWidgets('MENU-ITEMS-065 Reorder shows with more than one category', (
-    tester,
-  ) async {
-    await _open(tester);
-    expect(inPage(find.text('Reorder')), findsOneWidget);
-  });
-
-  testWidgets('MENU-ITEMS-065 one category: no Reorder', (tester) async {
-    final s = itemsServer();
-    for (final k in _seedOrder.skip(1)) {
-      s.db[MenuTables.categories].update(category(k), {
-        'deleted_at': '2026-09-01T09:00:00Z',
-      });
-    }
-    await _open(tester, seeded: s);
-    expect(inPage(find.text('Reorder')), findsNothing);
-  });
-
-  testWidgets('MENU-ITEMS-066 reorder mode: Done, hint, rows, ends disabled', (
-    tester,
-  ) async {
-    final h = await _open(tester);
-    await h.tapText('Reorder');
-    expect(inPage(find.text('Done')), findsOneWidget);
-    expect(
-      inPage(
-        find.text(
-          'Drag to reorder — this is the order the POS shows categories in.',
-        ),
-      ),
-      findsOneWidget,
-    );
-    expect(
-      labelIn(_reorderList, 'Drag "Hot Coffee" to reorder'),
-      findsOneWidget,
-    );
-    DashIconButton btn(String name, String label) =>
-        tester.widget<DashIconButton>(
-          find
-              .ancestor(
-                of: find.descendant(
-                  of: find
-                      .ancestor(of: find.text(name), matching: find.byType(Row))
-                      .first,
-                  matching: find.bySemanticsLabel(label),
-                ),
-                matching: find.byType(DashIconButton),
-              )
-              .first,
-        );
-    expect(btn('Hot Coffee', 'Move up').onPressed, isNull);
-    expect(btn('Hot Coffee', 'Move down').onPressed, isNotNull);
-    expect(btn('Breakfast', 'Move down').onPressed, isNull);
-    await h.tapText('Done');
-    expect(find.byKey(const ValueKey('menu-grid-categories')), findsOneWidget);
-  });
-
   testWidgets('MENU-ITEMS-067 move down: optimistic, the whole order saved', (
     tester,
   ) async {
     final s = itemsServer();
     final h = await _open(tester, seeded: s);
-    await h.tapText('Reorder');
-    await h.tap(
-      find.descendant(
-        of: find
-            .ancestor(of: find.text('Hot Coffee'), matching: find.byType(Row))
-            .first,
-        matching: find.bySemanticsLabel('Move down'),
-      ),
-    );
+    await h.tap(_inRow('hot', find.bySemanticsLabel('Move down')));
     final call = lastCall(h, 'PUT', _order);
     expect(call.body, {
       'org_id': sabahOrg,
@@ -290,7 +210,7 @@ void main() {
       tester
           .getTopLeft(
             find.descendant(
-              of: _reorderList,
+              of: _list,
               matching: find.text('Iced Coffee'),
             ),
           )
@@ -299,7 +219,7 @@ void main() {
         tester
             .getTopLeft(
               find.descendant(
-                of: _reorderList,
+                of: _list,
                 matching: find.text('Hot Coffee'),
               ),
             )
@@ -310,17 +230,9 @@ void main() {
 
   testWidgets('MENU-ITEMS-067 by drag, with the handle', (tester) async {
     final h = await _open(tester);
-    await h.tapText('Reorder');
-    final handle = labelIn(_reorderList, 'Drag "Hot Coffee" to reorder');
+    final handle = labelIn(_list, 'Drag "Hot Coffee" to reorder');
     final rowHeight = tester
-        .getSize(
-          find
-              .ancestor(
-                of: find.text('Iced Coffee'),
-                matching: find.byType(Row),
-              )
-              .first,
-        )
+        .getSize(_row('iced'))
         .height;
     final g = await tester.startGesture(tester.getCenter(handle));
     await tester.pump(const Duration(milliseconds: 50));
@@ -345,7 +257,6 @@ void main() {
     );
     s.server.fail('PUT', _order, bad);
     final h = await _open(tester, seeded: s);
-    await h.tapText('Reorder');
     await h.tap(
       find.descendant(
         of: find
@@ -359,7 +270,7 @@ void main() {
       tester
           .getTopLeft(
             find.descendant(
-              of: _reorderList,
+              of: _list,
               matching: find.text('Hot Coffee'),
             ),
           )
@@ -368,7 +279,7 @@ void main() {
         tester
             .getTopLeft(
               find.descendant(
-                of: _reorderList,
+                of: _list,
                 matching: find.text('Iced Coffee'),
               ),
             )

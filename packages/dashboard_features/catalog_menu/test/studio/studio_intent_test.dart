@@ -77,11 +77,11 @@ void main() {
     await h.settle();
   });
 
-  testWidgets('MENU-STUDIO-083 intent: "New group" warms the editor\'s '
+  testWidgets('MENU-STUDIO-083 intent: "New choice" warms the editor\'s '
       'ingredient categories', (tester) async {
     final h = await pumpStudio(tester);
     expect(_get(h, _ingCategoriesT), 0);
-    final add = studioText(h.t('menu.groups.new'));
+    final add = studioText(h.t('choices.new'));
 
     await _rest(h, add);
     expect(_get(h, _ingCategoriesT), 1);
@@ -116,7 +116,7 @@ void main() {
   testWidgets('MENU-STUDIO-004 intent: Back warms the items page; going '
       'back reads no catalog page again', (tester) async {
     final h = await pumpStudio(tester);
-    final back = find.bySemanticsLabel('Back');
+    final back = find.bySemanticsLabel('Back to Items');
     final before = _get(h, _costingT);
 
     await _rest(h, back);
@@ -128,7 +128,7 @@ void main() {
     expect(_get(h, _costingT), warmed);
   });
 
-  testWidgets('MENU-STUDIO-005 intent: the pricing link warms the pricing '
+  testWidgets('MENU-STUDIO-005 intent: the menu\'s pricing warms the pricing '
       'page; opening it reads no catalog page again', (tester) async {
     // The pricing page reads a branch's overrides: a branch is in scope.
     final h = await pumpStudio(
@@ -140,7 +140,13 @@ void main() {
         }),
       },
     );
-    final link = studioText(h.t('menu.studio.pricingLink'));
+    await h.tap(
+      find.descendant(
+        of: find.byType(DashPageMenu),
+        matching: find.byType(DashPressable),
+      ),
+    );
+    final link = find.text(h.t('menu.studio.pricingLink')).last;
     final before = _get(h, _costingT);
 
     await _rest(h, link);

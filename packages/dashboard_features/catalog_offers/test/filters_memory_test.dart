@@ -36,8 +36,7 @@ void expectCombosFiltered(DashHarness h, WidgetTester tester) {
 Future<void> filterCombos(DashHarness h) async {
   await h.tap(combos.filterSelect('Category'));
   await h.tap(option('Breakfast'));
-  await h.tap(combos.filterSelect('Status'));
-  await h.tap(option('Active'));
+  await h.tap(combos.status('Active'));
 }
 
 void main() {
@@ -49,7 +48,7 @@ void main() {
     expectCombosFiltered(h, tester);
     await h.tap(combos.rowOf('Brunch for Two'));
     expect(find.byType(ComboPage), findsOneWidget);
-    await h.tap(find.bySemanticsLabel(h.t('common.back')).first);
+    await h.tap(find.bySemanticsLabel('Back to Combos'));
     expectCombosFiltered(h, tester);
   });
 
@@ -80,7 +79,7 @@ void main() {
     await h.go(combos.combosPath);
     expect(find.bySemanticsLabel('Category: All categories'), findsWidgets);
     expect(lastCombosQuery(h).containsKey('category_id'), isFalse);
-    expect(find.bySemanticsLabel('Status: Active'), findsWidgets);
+    expect(combos.statusPicked(tester), 'Active');
   });
 
   testWidgets('discounts: the search and the page come back', (tester) async {
@@ -102,6 +101,8 @@ void main() {
     expect(discounts.inTable(find.text('Staff Meal')), findsOneWidget);
 
     await h.enterText(discounts.inPage(find.byType(DashSearchInput)), 'FIXED');
+    await tester.pump(const Duration(milliseconds: 350));
+    await h.settle();
     expect(discounts.inTable(find.text('Staff Meal')), findsNothing);
     await h.go('/offers?tab=combos');
     await h.go(discounts.discountsPath);

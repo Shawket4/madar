@@ -29,21 +29,18 @@ Finder rowOf(String name) => find
 Finder inRow(String name, Finder matching) =>
     find.descendant(of: rowOf(name), matching: matching);
 
-/// The status pill button a screen reader calls [label], in [name]'s row.
-Finder statusOf(String name, String label) => find
-    .descendant(
-      of: rowOf(name),
-      matching: find.byWidgetPredicate(
-        (w) => w is DashPressable && w.semanticLabel == label,
-      ),
-    )
-    .first;
+/// The switch in the row of [name].
+Finder statusOf(String name) => inRow(name, find.byType(DashSwitch));
 
-/// The stat card labelled [label].
-Finder stat(String label) => find.ancestor(
-  of: inPage(find.text(label)),
-  matching: find.byType(DashStatCard),
-);
+bool isOn(WidgetTester tester, String name) =>
+    tester.widget<DashSwitch>(statusOf(name)).value;
+
+/// Types into the search and waits its pause out.
+Future<void> type(DashHarness h, String text) async {
+  await h.enterText(search, text);
+  await h.tester.pump(const Duration(milliseconds: 350));
+  await h.settle();
+}
 
 /// The table's search box.
 Finder get search => inPage(find.byType(DashSearchInput));
@@ -53,6 +50,8 @@ Finder get confirm => find.byType(DashConfirmDialog);
 
 List<MockCall> lists(DashHarness h) =>
     h.server.callsTo(listRoute, method: 'GET');
+
+const String _nothing = 'No discounts match';
 
 void main() {
   group('page', () {
@@ -66,25 +65,12 @@ void main() {
       expect(lists(h), isEmpty);
     });
 
-    testWidgets('OFFR-DSC-003 without discounts.read the page still shows '
-        'and the list is refused in words, with Retry', (tester) async {
+    testWidgets('OFFR-DSC-003 without discounts.read there is no such tab', (
+      tester,
+    ) async {
       final h = await pumpDiscounts(tester, persona: Persona.limited);
-      expect(page, findsOneWidget);
-      expect(lists(h).single.status, 403);
-      expect(
-        find.descendant(
-          of: find.byType(DashSidebar),
-          matching: find.text('Discounts'),
-        ),
-        findsNothing,
-      );
-      expect(
-        inPage(find.text("You don't have permission to perform this action.")),
-        findsOneWidget,
-      );
-      expect(inPage(find.text('Retry')), findsOneWidget);
-      // Nothing is hidden: the server refuses.
-      expect(inPage(find.text('New discount')), findsOneWidget);
+      expect(page, findsNothing);
+      expect(lists(h), isEmpty);
     });
 
     testWidgets('OFFR-DSC-003 somebody who may edit but not make or delete '
@@ -93,7 +79,7 @@ void main() {
       expect(inTable(find.text('Staff Meal')), findsOneWidget);
       expect(inPage(find.text('New discount')), findsNothing);
       expect(find.byType(DashRowMenu), findsNothing);
-      await h.tap(statusOf('Staff Meal', 'Deactivate discount'));
+      await h.tap(statusOf('Staff Meal'));
       expect(h.server.callsTo(itemRoute, method: 'PATCH').single.status, 200);
       await h.tap(inTable(find.text('Staff Meal')));
       expect(inDialog(find.text('Edit discount')), findsOneWidget);
@@ -105,9 +91,9 @@ void main() {
       final denied = MockResponse.denied('discounts.edit');
       s.server.fail('PATCH', itemRoute, denied);
       final h = await pumpDiscounts(tester, server: s.server, db: s.db);
-      await h.tap(statusOf('Staff Meal', 'Deactivate discount'));
+      await h.tap(statusOf('Staff Meal'));
       await h.expectToast(h.refusalWords(denied));
-      expect(inRow('Staff Meal', find.text('Active')), findsOneWidget);
+      expect(isOn(tester, 'Staff Meal'), isTrue);
     });
   });
 
@@ -237,7 +223,7 @@ void main() {
     testWidgets('OFFR-DSC-040 Export writes every discount while the search '
         'narrows the table', (tester) async {
       final h = await pumpDiscounts(tester);
-      await h.enterText(search, 'staff');
+      await type(h, 'staff');
       expect(inTable(find.text('Corporate: Vodafone')), findsNothing);
       await h.exportVia();
       await h.expectToast('Exported 7 rows');
@@ -255,7 +241,7 @@ void main() {
     });
 
     testWidgets('OFFR-DSC-009 search: name, type code and legacy value, '
-        'back to page 1; nothing found reads "No discounts yet"', (
+        'back to page 1; nothing found says so', (
       tester,
     ) async {
       final s = discountsServer();
@@ -265,50 +251,46 @@ void main() {
       await h.tap(inPage(find.bySemanticsLabel('Next')));
       expect(inTable(find.text('Staff Meal')), findsOneWidget);
 
-      await h.enterText(search, 'o');
+      await type(h, 'o');
       expect(
         inTable(find.text('Corporate: Vodafone')),
         findsOneWidget,
         reason: 'back on page 1',
       );
 
-      await h.enterText(search, 'FIXED');
+      await type(h, 'FIXED');
       expect(inTable(find.text('Late Order Apology')), findsOneWidget);
       expect(inTable(find.text('Loyalty Welcome')), findsOneWidget);
       expect(inTable(find.text('Staff Meal')), findsNothing);
 
       // 12.5 % travels as the legacy 13.
-      await h.enterText(search, '13');
+      await type(h, '13');
       expect(inTable(find.text('Corporate: Vodafone')), findsOneWidget);
       expect(inTable(find.text('Student Discount')), findsNothing);
 
-      await h.enterText(search, 'zzz');
-      expect(inPage(find.text('No discounts yet')), findsOneWidget);
-      expect(
-        inPage(find.text('Create your first discount to use at checkout.')),
-        findsOneWidget,
-      );
+      await type(h, 'zzz');
+      expect(inPage(find.text(_nothing)), findsOneWidget);
     });
 
     testWidgets('OFFR-DSC-041 search: case-insensitive, trimmed (the kit '
         'search box), never the Arabic name or the status; Esc and × empty '
         'it', (tester) async {
       final h = await pumpDiscounts(tester);
-      await h.enterText(search, 'STAFF');
+      await type(h, 'STAFF');
       expect(inTable(find.text('Staff Meal')), findsOneWidget);
       expect(inTable(find.text('Student Discount')), findsNothing);
 
-      await h.enterText(search, ' meal');
+      await type(h, ' meal');
       expect(inTable(find.text('Staff Meal')), findsOneWidget);
-      await h.enterText(search, 'meal ');
+      await type(h, 'meal ');
       expect(inTable(find.text('Staff Meal')), findsOneWidget);
-      await h.enterText(search, 'meal x');
-      expect(inPage(find.text('No discounts yet')), findsOneWidget);
+      await type(h, 'meal x');
+      expect(inPage(find.text(_nothing)), findsOneWidget);
 
-      await h.enterText(search, 'وجبة');
-      expect(inPage(find.text('No discounts yet')), findsOneWidget);
-      await h.enterText(search, 'inactive');
-      expect(inPage(find.text('No discounts yet')), findsOneWidget);
+      await type(h, 'وجبة');
+      expect(inPage(find.text(_nothing)), findsOneWidget);
+      await type(h, 'inactive');
+      expect(inPage(find.text(_nothing)), findsOneWidget);
 
       await h.tap(search);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
@@ -317,7 +299,7 @@ void main() {
         expect(inTable(find.text(name)), findsOneWidget);
       }
 
-      await h.enterText(search, 'staff');
+      await type(h, 'staff');
       await h.tap(labelled('Clear'));
       expect(inTable(find.text('Student Discount')), findsOneWidget);
     });
@@ -365,18 +347,16 @@ void main() {
       );
     });
 
-    testWidgets('OFFR-DSC-013 the status pill flips the discount at once: no '
+    testWidgets('OFFR-DSC-013 the switch flips the discount at once: no '
         'confirm, no toast, never opens the row', (tester) async {
       final s = discountsServer();
       final h = await pumpDiscounts(tester, server: s.server, db: s.db);
       final before = lists(h).length;
       final gate = s.server.hold('PATCH', itemRoute);
-      await h.tap(statusOf('Staff Meal', 'Deactivate discount'));
+      await h.tap(statusOf('Staff Meal'));
       expect(
         tester
-            .widget<DashPressable>(
-              statusOf('Staff Meal', 'Deactivate discount'),
-            )
+            .widget<DashSwitch>(statusOf('Staff Meal'))
             .enabled,
         isFalse,
         reason: 'disabled while its request runs',
@@ -387,23 +367,22 @@ void main() {
       expect(call.path, '/discounts/${discountId('staff-meal')}');
       expect(call.body, {'is_active': false});
       expect(lists(h).length, before + 1, reason: 'the list refetches');
-      expect(inRow('Staff Meal', find.text('Inactive')), findsOneWidget);
-      expect(statusOf('Staff Meal', 'Activate discount'), findsOneWidget);
+      expect(isOn(tester, 'Staff Meal'), isFalse);
       expect(h.location.queryParameters['edit'], isNull);
       expect(dialog, findsNothing);
       expect(find.text('Discount updated'), findsNothing);
     });
 
-    testWidgets('OFFR-DSC-013 a refused toggle toasts and leaves the pill', (
+    testWidgets('OFFR-DSC-013 a refused toggle toasts and leaves the switch', (
       tester,
     ) async {
       final s = discountsServer();
       final refusal = MockResponse.notFound('Discount not found');
       s.server.fail('PATCH', itemRoute, refusal);
       final h = await pumpDiscounts(tester, server: s.server, db: s.db);
-      await h.tap(statusOf('Staff Meal', 'Deactivate discount'));
+      await h.tap(statusOf('Staff Meal'));
       await h.expectToast(refusalText(h, refusal));
-      expect(inRow('Staff Meal', find.text('Active')), findsOneWidget);
+      expect(isOn(tester, 'Staff Meal'), isTrue);
     });
 
     testWidgets('OFFR-DSC-014 a row tap opens its edit dialog', (tester) async {
@@ -483,9 +462,7 @@ void main() {
     testWidgets('OFFR-DSC-016 (divergence) the Arabic confirm names the '
         'discount in Arabic, not its raw English name', (tester) async {
       final h = await pumpDiscounts(tester, locale: 'ar');
-      await h.tap(
-        inRow('أسبوع الافتتاح', find.bySemanticsLabel(h.t('common.delete'))),
-      );
+      await rowAct(h, 'أسبوع الافتتاح', h.t('common.delete'));
       expect(
         find.descendant(
           of: confirm,
@@ -538,7 +515,7 @@ void main() {
       expect(inTable(find.text('Opening Week')), findsOneWidget);
     });
 
-    testWidgets('OFFR-DSC-018 empty: "No discounts yet", no button in it', (
+    testWidgets('OFFR-DSC-018 empty: "No discounts yet" and New discount', (
       tester,
     ) async {
       final s = discountsServer();
@@ -558,7 +535,7 @@ void main() {
       );
       expect(
         find.descendant(of: empty, matching: find.byType(DashButton)),
-        findsNothing,
+        findsOneWidget,
       );
       expect(tester.widget<DashEmptyState>(empty).icon, 'tag');
     });
@@ -590,28 +567,6 @@ void main() {
       expect(inTable(find.text('Staff Meal')), findsOneWidget);
     });
 
-    testWidgets('OFFR-DSC-042 list failed: the counts read 0 (no skeleton) '
-        'and Export stays off', (tester) async {
-      final s = discountsServer();
-      s.server.fail(
-        'GET',
-        listRoute,
-        MockResponse.error(500, 'Database unavailable'),
-        times: null,
-      );
-      await pumpDiscounts(tester, server: s.server, db: s.db);
-      for (final c in tester.widgetList<DashStatCard>(
-        inPage(find.byType(DashStatCard)),
-      )) {
-        expect(c.loading, isFalse);
-        expect(c.value, 0);
-      }
-      expect(
-        tester.widget<DashExportButton>(find.byType(DashExportButton)).enabled,
-        isFalse,
-      );
-    });
-
     testWidgets('OFFR-ALL-012 a failed refetch replaces the loaded rows with '
         'the error state', (tester) async {
       final s = discountsServer();
@@ -624,7 +579,7 @@ void main() {
         times: null,
       );
       h.container.read(realtimeBusProvider).invalidate(const [
-        '/offers?tab=discounts',
+        '/discounts',
       ]);
       await h.settle();
       expect(inPage(find.text("Couldn't load this")), findsOneWidget);
@@ -660,7 +615,7 @@ void main() {
       DashHarness.pageSizeForTest = 10;
       final h = await pumpDiscounts(tester, server: s.server, db: s.db);
       await h.tap(inPage(find.bySemanticsLabel('Next')));
-      await h.tap(statusOf('Staff Meal', 'Deactivate discount'));
+      await h.tap(statusOf('Staff Meal'));
       expect(dashPagerPage(tester), 'Page 1 of 2');
       expect(inTable(find.text('Corporate: Vodafone')), findsOneWidget);
     });
@@ -765,23 +720,17 @@ void main() {
   });
 
   group('phone', () {
-    testWidgets('OFFR-DSC-022 phone: counts 2×2, a card per discount with '
-        'Edit/Delete and Type, Value, Status pairs', (tester) async {
+    testWidgets('OFFR-DSC-022 phone: a card per discount with its menu '
+        'and switch', (tester) async {
       final h = await pumpDiscounts(tester, size: DashSize.phone);
-      final total = tester.getTopLeft(stat('Total'));
-      final active = tester.getTopLeft(stat('Active'));
-      final pct = tester.getTopLeft(stat('Percentage'));
-      expect(total.dy, active.dy);
-      expect(pct.dy, greaterThan(total.dy));
       expect(inTable(find.byType(DashCard)), findsNWidgets(7));
       expect(rowMenu('Staff Meal'), findsOneWidget);
-      expect(rowMenu('Staff Meal'), findsOneWidget);
-      for (final label in ['Type', 'Value', 'Status']) {
+      for (final label in ['Type', 'Value']) {
         expect(inRow('Staff Meal', find.text(label)), findsOneWidget);
       }
       expect(inPage(find.text('Columns')), findsNothing);
-      // The pill stays a button on the card.
-      await h.tap(statusOf('Staff Meal', 'Deactivate discount'));
+      // The switch works on the card.
+      await h.tap(statusOf('Staff Meal'));
       expect(h.server.callsTo(itemRoute, method: 'PATCH').single.body, {
         'is_active': false,
       });

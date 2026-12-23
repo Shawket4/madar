@@ -158,6 +158,22 @@ Finder switchOf(String label) => inDialog(
 /// The confirm dialog.
 Finder get confirm => find.byType(DashConfirmDialog);
 
+/// Scrolls [f] to the middle of the page, clear of the save bar.
+Future<void> bring(DashHarness h, Finder f) async {
+  await Scrollable.ensureVisible(h.tester.element(f), alignment: 0.5);
+  await h.tester.pump();
+}
+
+/// Whether the deal is offered at [branch] (its switch on the page).
+bool soldAt(WidgetTester tester, String branch) =>
+    tester.widget<DashSwitch>(switchOf(branch)).value;
+
+/// Taps the page's switch called [label].
+Future<void> flip(DashHarness h, String label) async {
+  await bring(h, switchOf(label));
+  await h.tap(switchOf(label));
+}
+
 /// Types [text] into the dialog's field a screen reader calls [label].
 Future<void> typeInto(
   DashHarness h,
@@ -166,7 +182,7 @@ Future<void> typeInto(
   int index = 0,
 }) async {
   final field = labelled(label).at(index);
-  await h.tester.ensureVisible(field);
+  await bring(h, field);
   await h.enterText(field, text);
 }
 
@@ -183,7 +199,7 @@ Future<void> choose(
   String? search,
 }) async {
   final trigger = labelledSelect(label).at(index);
-  await h.tester.ensureVisible(trigger);
+  await bring(h, trigger);
   await h.tap(trigger);
   if (search != null) {
     await h.enterText(
@@ -197,8 +213,7 @@ Future<void> choose(
 /// Taps [text] inside the dialog (scrolled into view first).
 Future<void> tapInDialog(DashHarness h, String text) async {
   final f = inDialog(find.text(text)).first;
-  await h.tester.ensureVisible(f);
-  await h.tester.pump();
+  await bring(h, f);
   await h.tap(f);
 }
 

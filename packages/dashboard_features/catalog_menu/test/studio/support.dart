@@ -8,6 +8,7 @@ import 'package:dashboard_catalog_menu/src/area_seed.dart';
 import 'package:dashboard_catalog_menu/src/mock/studio_mock.dart';
 import 'package:dashboard_catalog_menu/src/shared/menu_text.dart';
 import 'package:dashboard_catalog_menu/src/studio/menu_studio_page.dart';
+import 'package:dashboard_catalog_menu/src/studio/studio_choices.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter/widgets.dart';
@@ -312,3 +313,50 @@ Finder studioPlain(String s) => inStudio(
         text.replaceAll(RegExp('[\u2066-\u2069]'), '').contains(s);
   }),
 );
+
+/// Opens the page's ⋮ menu and picks [act].
+Future<void> pageAct(DashHarness h, String act) async {
+  await h.tap(
+    find.descendant(
+      of: inStudio(find.byType(DashPageMenu)),
+      matching: find.byType(DashPressable),
+    ),
+  );
+  await h.tap(find.text(act).last);
+}
+
+/// A server where [itemKey] has one option of its own from before choices:
+/// "Extra foam", EGP 5.
+({MockServer server, MockDb db}) withOwnOption([String itemKey = 'latte']) {
+  final s = studioServer();
+  seedItemOptions(s, itemKey, [
+    {
+      'name': 'Extra foam',
+      'price': 500,
+      'is_active': true,
+      'recipe': <Object?>[],
+    },
+  ]);
+  return s;
+}
+
+/// The buttons that take a choice off the item.
+Finder takeOff(DashHarness h) => inStudio(
+  find.byWidgetPredicate(
+    (w) =>
+        w is DashIconButton &&
+        RegExp(r'^Take .* off this item$').hasMatch(w.semanticLabel ?? ''),
+  ),
+);
+
+/// Picks [rule] in "The customer picks" of the choice called [choice].
+Future<void> pickRule(DashHarness h, String choice, String rule) async {
+  await h.tap(
+    inStudio(
+      find.byWidgetPredicate(
+        (w) => w is PickRuleSelect && w.label.contains(choice),
+      ),
+    ),
+  );
+  await pickOption(h, rule);
+}

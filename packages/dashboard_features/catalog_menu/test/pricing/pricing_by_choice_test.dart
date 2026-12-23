@@ -28,7 +28,7 @@ Finder get _bar => saveBar;
 Future<void> _save(DashHarness h) =>
     h.tap(find.descendant(of: _bar, matching: find.text('Save')));
 
-Future<void> _addonsTab(DashHarness h) => h.tap(pageText('Choices'));
+Future<void> _addonsTab(DashHarness h) => h.tap(pageText('Choices & add-ons'));
 
 List<Map<String, Object?>> _puts(DashHarness h) => [
   for (final c in h.server.callsTo(overrideT, method: 'PUT'))
@@ -92,7 +92,7 @@ void main() {
       expect(grouped['scope'], 'branch');
       expect(grouped['price'], 2700);
 
-      await h.tap(pageText('All options'));
+      await h.tap(pageText('All add-ons'));
       await typePrice(h, _oat, 'in_store', '28');
       await _save(h);
       final flat = _puts(h).last;
@@ -113,7 +113,7 @@ void main() {
     testWidgets('the view comes back with the page', (tester) async {
       final h = await pumpPricing(tester);
       await _addonsTab(h);
-      await h.tap(pageText('All options'));
+      await h.tap(pageText('All add-ons'));
       expect(_group(byChoiceOtherKey), findsNothing);
       await h.go('/menu/groups');
       await h.go(pricingPath);

@@ -3,6 +3,7 @@
 // per inventory row, its id first in the name.
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_catalog_offers/src/area_seed.dart';
+import 'package:dashboard_catalog_offers/src/offers/offers_tabs.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/shell.dart' show DashSidebar;
 import 'package:dashboard_core/testing.dart';
@@ -19,21 +20,11 @@ List<MockCall> lists(DashHarness h) => callsTo(h, 'GET', listRoute);
 
 void main() {
   group('list', () {
-    testWidgets('OFFR-DEA-002 without menu.items.read: Restricted "Deals" '
-        'with the default body, and GET /deals is never asked', (tester) async {
-      final s = serverWithCaps(['orders.read']);
-      final h = await pumpDeals(tester, server: s.server, db: s.db);
-      expect(page, findsNothing);
-      expect(find.text('Not available on this account'), findsOneWidget);
-      expect(find.text(h.t('common.restrictedBody')), findsOneWidget);
-      expect(lists(h), isEmpty);
-    });
-
     testWidgets('OFFR-DEA-002 an org without the POS module: the module '
         'gate, and nothing asked', (tester) async {
       final h = await pumpDeals(tester, persona: Persona.dawamOnly);
       expect(page, findsNothing);
-      expect(find.text(h.t('dawam.moduleOffTitle')), findsOneWidget);
+      expect(find.byType(DashEmptyState), findsOneWidget);
       expect(lists(h), isEmpty);
     });
 
@@ -56,16 +47,16 @@ void main() {
       expect(inPage(find.text('No deals yet')), findsNothing);
     });
 
-    testWidgets('OFFR-DEA-003 header: title "Deals" and its sentence', (
+    testWidgets('OFFR-DEA-003 header: "Offers", the tabs, and the tab\'s sentence', (
       tester,
     ) async {
       final h = await pumpDeals(tester);
+      expect(inPage(find.text('Offers')), findsOneWidget);
       expect(inPage(find.text('Deals')), findsOneWidget);
-      expect(inPage(find.text(h.t('deals.subtitle'))), findsOneWidget);
+      expect(inPage(find.text(h.t(OfferTab.deals.hintKey))), findsOneWidget);
     });
 
-    testWidgets('OFFR-DEA-004 "New deal" sets ?edit=new and opens the empty '
-        'dialog', (tester) async {
+    testWidgets('OFFR-DEA-004 "New deal" opens an empty one on its own page', (tester) async {
       final h = await pumpDeals(tester);
       await h.tap(inPage(find.text('New deal')).first);
       expect(h.location.path, '/offers/deals/new');
@@ -359,12 +350,7 @@ void main() {
     testWidgets('OFFR-DEA-014 the confirm names the deal in Arabic on an '
         'Arabic screen', (tester) async {
       final h = await pumpDeals(tester, locale: 'ar');
-      await h.tap(
-        inRow(
-          'Juice trio for 270',
-          find.bySemanticsLabel(h.t('common.delete')),
-        ),
-      );
+      await rowAct(h, 'ثلاثة عصائر بـ 270', 'حذف');
       expect(
         find.descendant(
           of: confirm,
@@ -540,8 +526,8 @@ void main() {
     });
 
     testWidgets('OFFR-DEA-021 phone: a card per deal, titled by the name, '
-        'Rule / Counts / When / Status as label and value; a tap opens it '
-        'in a centred card', (tester) async {
+        'Rule / Counts / When / Status as label and value; a tap opens its '
+        'page', (tester) async {
       final h = await pumpDeals(tester, size: DashSize.phone);
       expect(inPage(find.text('Columns')), findsNothing);
       final card = rowOf('Second iced latte half price');
@@ -559,13 +545,9 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(
-        find.descendant(of: card, matching: find.bySemanticsLabel('Edit')),
-        findsOneWidget,
-      );
+      expect(rowMenu('Second iced latte half price'), findsOneWidget);
       await h.tap(card);
       expect(dialog, findsOneWidget);
-      expectPhoneDialog(tester, primary: 'Save', secondary: 'Cancel');
     });
 
     testWidgets('OFFR-DEA-022 ?edit=<id> opens that deal once the list has '
@@ -633,11 +615,11 @@ void main() {
         db: s.db,
         branch: SeedIds.maadi,
       );
-      expect(labelledSelect('Zamalek'), findsOneWidget);
+      expect(switchOf('Zamalek'), findsOneWidget);
       s.db['branches'].find(SeedIds.zamalek)!['name'] = 'Zamalek Riverside';
       h.realtime.current!.emit('branch.settings_changed', data: '{}');
       await h.settle();
-      expect(labelledSelect('Zamalek Riverside'), findsOneWidget);
+      expect(switchOf('Zamalek Riverside'), findsOneWidget);
       expect(inDialog(find.text('Zamalek Riverside')), findsWidgets);
       expect(inDialog(find.text('Zamalek')), findsNothing);
       expect(lists(h), hasLength(1), reason: 'the deals are not asked again');

@@ -184,7 +184,11 @@ class StopsOverride extends ConsumerWidget {
               t('menu.dose.stops.title'),
               style: DashType.bodyMedium.copyWith(color: c.textPrimary),
             ),
-            Text(t(stopsSourceKey(source)), style: quiet),
+            Text(
+              t(stopsSourceKey(source)),
+              key: ValueKey('$_prefix-source'),
+              style: quiet,
+            ),
           ],
         ),
         Text(

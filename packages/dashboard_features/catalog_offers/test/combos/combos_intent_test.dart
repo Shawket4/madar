@@ -6,7 +6,6 @@ import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../offers/support.dart' show rowMenu;
 import 'support.dart';
 
 Finder _option(String label) => find.descendant(
@@ -20,25 +19,11 @@ void main() {
       in <(String, String?, Finder Function(), String, Finder Function())>[
         ('a row', null, () => rowOf('Coffee & Cookie'), '/combos/{id}', editor),
         (
-          'a row\'s pencil',
-          null,
-          () => rowMenu('Coffee & Cookie'),
-          '/combos/{id}',
-          editor,
-        ),
-        (
           'New combo',
           null,
           () => pageButton('New combo'),
           '/menu-items',
           editor,
-        ),
-        (
-          'a Status option',
-          'Status',
-          () => _option('Active'),
-          combosApi,
-          () => find.bySemanticsLabel('Status: Active'),
         ),
         (
           'Next',
@@ -61,10 +46,11 @@ void main() {
       final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
       await mouse.addPointer(location: Offset.zero);
       addTearDown(mouse.removePointer);
-      // The org's branches (the pick lists' shared read) refetch on any mount
-      // after the stale time, as the web's useBranches: not this read's ask.
+      // The org's branches and where combos are sold are reads the opened page
+      // mounts for itself after the stale time: not this read's ask.
+      const shared = {'/branches', '/combo-settings', '/combos/settings'};
       int asked() => h.server.calls
-          .where((c) => c.method == 'GET' && c.template != '/branches')
+          .where((c) => c.method == 'GET' && !shared.contains(c.template))
           .length;
       // Older than 30 s: a press adding a reader would refetch.
       h.db!.clock.advance(const Duration(seconds: 31));

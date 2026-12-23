@@ -53,12 +53,27 @@ Future<void> previewSettles(DashHarness h) async {
   await h.settle();
 }
 
-/// Taps the keyed button.
-Future<void> press(DashHarness h, String key) => h.tap(byKey(key));
+/// The dialog's own buttons by what the tests call them; any other is keyed.
+Finder _pressed(DashHarness h, String key) {
+  final word = switch (key) {
+    'choice-save' => 'choices.actions.save',
+    'choice-cancel' => 'choices.actions.cancel',
+    _ => null,
+  };
+  return word == null
+      ? byKey(key)
+      : find.descendant(
+          of: dialog,
+          matching: find.widgetWithText(DashButton, h.t(word)),
+        );
+}
 
-/// Whether the keyed [DashButton] can be pressed.
-bool canPress(WidgetTester tester, String key) =>
-    tester.widget<DashButton>(byKey(key)).onPressed != null;
+/// Taps that button.
+Future<void> press(DashHarness h, String key) => h.tap(_pressed(h, key));
+
+/// Whether it can be pressed.
+bool canPress(DashHarness h, String key) =>
+    h.tester.widget<DashButton>(_pressed(h, key)).onPressed != null;
 
 List<MockCall> posts(DashHarness h) =>
     h.server.callsTo('/choices', method: 'POST');

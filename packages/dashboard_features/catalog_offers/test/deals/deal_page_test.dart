@@ -97,15 +97,7 @@ void main() {
       expect(inDialog(find.text('Always available')), findsOneWidget);
       expect(tester.widget<DashSwitch>(switchOf('Deal is on')).value, isTrue);
       for (final b in ['Heliopolis', 'Maadi', 'New Cairo', 'Zamalek']) {
-        expect(labelledSelect(b), findsOneWidget, reason: b);
-        expect(
-          find.descendant(
-            of: labelledSelect(b),
-            matching: find.text('Follow the deal'),
-          ),
-          findsOneWidget,
-          reason: b,
-        );
+        expect(soldAt(tester, b), isTrue, reason: b);
       }
 
       // Discard empties it again.
@@ -129,13 +121,8 @@ void main() {
       expect(field(tester, 'Most times per order').value, '2');
       expect(inPool(find.text('Hot Coffee')), findsOneWidget);
       expect(inPool(find.text('Chocolate Chip Cookie'), 1), findsOneWidget);
-      expect(
-        find.descendant(
-          of: labelledSelect('Zamalek'),
-          matching: find.text('Off here'),
-        ),
-        findsOneWidget,
-      );
+      expect(soldAt(tester, 'Zamalek'), isFalse);
+      expect(soldAt(tester, 'Maadi'), isTrue);
     });
   });
 
@@ -149,6 +136,7 @@ void main() {
       await typeInto(h, 'Name', 'Pastry pair');
       expect(inDialog(find.text('This field is required.')), findsNothing);
       expect(callsTo(h, 'POST', listRoute), isEmpty);
+      await h.flushTimers();
     });
 
     testWidgets('OFFR-DEA-027 Name (Arabic) is right to left and optional; '
@@ -217,6 +205,7 @@ void main() {
       await typeInto(h, 'Price', '0');
       expect(inDialog(find.text('Enter a price of 0 or more.')), findsNothing);
       expect(callsTo(h, 'POST', listRoute), isEmpty);
+      await h.flushTimers();
     });
 
     testWidgets('OFFR-DEA-030 Buy X get Y: Buy and Get 1 to 20, a percent '
@@ -242,13 +231,15 @@ void main() {
       expect(field(tester, 'Percent off').invalid, isTrue);
       expect(inDialog(find.text('100 = free')), findsNothing);
       expect(callsTo(h, 'POST', listRoute), isEmpty);
+      await h.flushTimers();
     });
 
     testWidgets('OFFR-DEA-031 the preview reads the rule as the list will', (
       tester,
     ) async {
       final h = await pumpDeals(tester, path: _new);
-      expect(inDialog(find.text('Any 2 for EGP 0.00')), findsOneWidget);
+      // Nothing until there is a price: never "for 0.00".
+      expect(inDialog(find.textContaining('Any 2 for')), findsNothing);
       await typeInto(h, 'Price', '90');
       expect(inDialog(find.text('Any 2 for EGP 90.00')), findsOneWidget);
       await typeInto(h, 'How many', '');
@@ -275,6 +266,7 @@ void main() {
         findsOneWidget,
       );
       expect(callsTo(h, 'POST', listRoute), isEmpty);
+      await h.flushTimers();
     });
 
     testWidgets('OFFR-DEA-033 an entry picks a category, or an item by name '
@@ -443,7 +435,7 @@ void main() {
       expect(pools, findsOneWidget);
       await tapInDialog(h, 'Category');
       await choose(h, 'Choose a category', 'Hot Coffee');
-      await h.tap(switchOf('Reward items'));
+      await flip(h, 'Reward items');
       expect(pools, findsNWidgets(2));
       // On, it starts as an empty list of its own.
       await tapInDialog(h, 'Create deal');
@@ -484,7 +476,7 @@ void main() {
       await tapInDialog(h, 'Buy X get Y');
       await tapInDialog(h, 'Category');
       await choose(h, 'Choose a category', 'Hot Coffee');
-      await h.tap(switchOf('Reward items'));
+      await flip(h, 'Reward items');
       // The separate list starts empty.
       expect(inPool(find.byType(DashSelect<String>), 1), findsNothing);
       await h.tap(inPool(find.text('Add an item'), 1));
@@ -558,34 +550,21 @@ void main() {
       await h.flushTimers();
     });
 
-    testWidgets('OFFR-DEA-040 Branches: one select per branch, named by it, '
-        'opening on the deal\'s exceptions', (tester) async {
+    testWidgets('OFFR-DEA-040 Branches: one switch per branch; off leaves it '
+        'out, on follows the deal', (tester) async {
       final h = await pumpDeals(tester, path: _edit('juice-trio'));
       expect(inDialog(find.text('Branches')), findsOneWidget);
       expect(inDialog(find.text(h.t('deals.branchesHint'))), findsOneWidget);
-      String state(String b) => (tester
-          .widget<Text>(
-            find
-                .descendant(of: labelledSelect(b), matching: find.byType(Text))
-                .first,
-          )
-          .data)!;
-      expect(state('Heliopolis'), 'On here');
-      expect(state('Maadi'), 'On here');
-      expect(state('New Cairo'), 'Follow the deal');
-      expect(state('Zamalek'), 'Follow the deal');
-      await h.tap(labelledSelect('Zamalek'));
-      for (final o in ['Follow the deal', 'On here', 'Off here']) {
-        expect(
-          find.descendant(of: optionList, matching: find.text(o)),
-          findsOneWidget,
-          reason: o,
-        );
+      for (final b in ['Heliopolis', 'Maadi', 'New Cairo', 'Zamalek']) {
+        expect(soldAt(tester, b), isTrue, reason: b);
       }
-      await h.tap(
-        find.descendant(of: optionList, matching: find.text('Off here')),
-      );
-      expect(state('Zamalek'), 'Off here');
+      await flip(h, 'Zamalek');
+      expect(soldAt(tester, 'Zamalek'), isFalse);
+      await tapInDialog(h, 'Save');
+      final put = callsTo(h, 'PUT', branchRoute).single;
+      expect(put.path, endsWith('/branches/${SeedIds.zamalek}'));
+      expect(put.body, {'is_active': false});
+      await h.expectToast('Changes saved');
     });
 
     testWidgets('OFFR-DEA-040 no branches: no Branches section', (
@@ -595,14 +574,13 @@ void main() {
       s.server.on('GET', '/branches', (req) => MockResponse.ok(<Object?>[]));
       await pumpDeals(tester, path: _new, server: s.server, db: s.db);
       expect(inDialog(find.text('Branches')), findsNothing);
-      expect(inDialog(find.text('Follow the deal')), findsNothing);
     });
 
     testWidgets('OFFR-DEA-041 "Deal is on" (on by default) goes out as '
         'is_active', (tester) async {
       final h = await pumpDeals(tester, path: _new);
       await fillNew(h);
-      await h.tap(switchOf('Deal is on'));
+      await flip(h, 'Deal is on');
       await tapInDialog(h, 'Create deal');
       expect(bodiesTo(h, 'POST', listRoute).single['is_active'], isFalse);
       await h.flushTimers();
@@ -708,7 +686,7 @@ void main() {
         'follow, on the new deal', (tester) async {
       final h = await pumpDeals(tester, path: _new);
       await fillNew(h);
-      await choose(h, 'Maadi', 'Off here');
+      await flip(h, 'Maadi');
       await tapInDialog(h, 'Create deal');
       final created = h.server.calls.firstWhere(
         (c) => c.method == 'POST' && c.template == listRoute,
@@ -733,13 +711,12 @@ void main() {
     });
 
     testWidgets('OFFR-DEA-045 update: PUT the deal with its own sort, then a '
-        'PUT per branch set on or off, then a DELETE per branch back to '
-        'follow; "Changes saved"', (tester) async {
+        'PUT per branch left out, then a DELETE per branch back; "Changes saved"', (tester) async {
       final h = await pumpDeals(tester, path: _edit('coffee-cookie-free'));
       await typeInto(h, 'Name', 'Buy 2 coffees, get a free cookie');
-      await choose(h, 'Zamalek', 'Follow the deal');
-      await choose(h, 'New Cairo', 'On here');
-      await choose(h, 'Heliopolis', 'Off here');
+      await flip(h, 'Zamalek');
+      await flip(h, 'New Cairo');
+      await flip(h, 'Heliopolis');
       await tapInDialog(h, 'Save');
 
       final id = dealId('coffee-cookie-free');
@@ -749,7 +726,7 @@ void main() {
       ];
       expect(writes, [
         'PUT /deals/$id ${h.server.calls.firstWhere((c) => c.method == 'PUT').body}',
-        'PUT /deals/$id/branches/${SeedIds.newCairo} {is_active: true}',
+        'PUT /deals/$id/branches/${SeedIds.newCairo} {is_active: false}',
         'PUT /deals/$id/branches/${SeedIds.heliopolis} {is_active: false}',
         'DELETE /deals/$id/branches/${SeedIds.zamalek} ',
       ]);
@@ -802,7 +779,7 @@ void main() {
         db: s.db,
       );
       await typeInto(h, 'Name', 'Changed');
-      await choose(h, 'Maadi', 'On here');
+      await flip(h, 'Maadi');
       await tapInDialog(h, 'Save');
       await h.expectToast(h.refusalWords(boom));
       expect(dialog, findsOneWidget);
@@ -873,20 +850,14 @@ void main() {
       final h = await pumpDeals(tester, path: _new, server: s.server, db: s.db);
       final lists = callsTo(h, 'GET', listRoute).length;
       await fillNew(h);
-      await choose(h, 'Maadi', 'Off here');
+      await flip(h, 'Maadi');
       await tapInDialog(h, 'Create deal');
       await h.expectToast(h.refusalWords(refusal));
       expect(dialog, findsOneWidget);
       expect(callsTo(h, 'POST', listRoute), hasLength(1));
       expect(callsTo(h, 'GET', listRoute).length, lists + 1);
       // What was typed stays (the refetch is what this save wrote).
-      expect(
-        find.descendant(
-          of: labelledSelect('Maadi'),
-          matching: find.text('Off here'),
-        ),
-        findsOneWidget,
-      );
+      expect(soldAt(tester, 'Maadi'), isFalse);
       // The second press: a PUT of the deal just created, then the branch.
       await tapInDialog(h, 'Create deal');
       expect(callsTo(h, 'POST', listRoute), hasLength(1));
@@ -1023,9 +994,9 @@ void main() {
         db: s.db,
       );
       final lists = callsTo(h, 'GET', listRoute).length;
-      await choose(h, 'Zamalek', 'Follow the deal');
-      await choose(h, 'New Cairo', 'On here');
-      await choose(h, 'Heliopolis', 'Off here');
+      await flip(h, 'Zamalek');
+      await flip(h, 'New Cairo');
+      await flip(h, 'Heliopolis');
       await tapInDialog(h, 'Save');
       expect(callsTo(h, 'PUT', itemRoute), hasLength(1));
       expect(callsTo(h, 'PUT', branchRoute), hasLength(1));
@@ -1034,12 +1005,9 @@ void main() {
       expect(dialog, findsOneWidget);
       expect(callsTo(h, 'GET', listRoute).length, lists + 1);
       expect(
-        find.descendant(
-          of: labelledSelect('Heliopolis'),
-          matching: find.text('Off here'),
-        ),
-        findsOneWidget,
-        reason: 'what was typed stays',
+        soldAt(tester, 'Heliopolis'),
+        isFalse,
+        reason: 'what was changed stays',
       );
     });
   });
@@ -1070,7 +1038,7 @@ void main() {
       final s = dealsServer();
       final h = await pumpDeals(tester, path: _new, server: s.server, db: s.db);
       await fillNew(h);
-      await choose(h, 'Zamalek', 'On here');
+      await flip(h, 'Zamalek');
       final gate = s.server.hold('POST', listRoute);
       final lists = callsTo(h, 'GET', listRoute).length;
       await tapInDialog(h, 'Create deal');

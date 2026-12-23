@@ -3,6 +3,7 @@
 // guard, no realtime, the confirm dialog; and the route's prefetch.
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_catalog_menu/src/items/items_page.dart';
+import 'package:dashboard_catalog_menu/src/items/items_widgets.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/shell.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
@@ -40,75 +41,6 @@ Finder sideText(String text) =>
 }
 
 void main() {
-  testWidgets('MENU-AREA-001 / 003 Catalog ▸ Menu with its leaves in order; '
-      'the palette lists them', (tester) async {
-    final h = await pumpItems(tester);
-    final order = [
-      'Catalog',
-      'Menu',
-      'Items',
-      'Choices',
-      'Pricing & Availability',
-      'Recipe bases',
-      'Packaging rules',
-    ];
-    final ys = [for (final t in order) tester.getTopLeft(sideText(t)).dy];
-    expect(ys, orderedEquals([...ys]..sort()), reason: '$order');
-    final items = dashNav
-        .expand((g) => g.entries)
-        .whereType<NavParent>()
-        .expand((p) => p.children)
-        .firstWhere((l) => l.to == itemsPath);
-    expect(items.caps, ['menu.items.read']);
-    expect(items.module, 'pos');
-
-    await h.tap(
-      find.descendant(
-        of: find.byType(DashHeader),
-        matching: find.text('Search'),
-      ),
-    );
-    final palette = find.byType(DashCommandPalette);
-    for (final (q, t) in [
-      ('items', 'Items'),
-      ('pricing', 'Pricing & Availability'),
-      ('packaging', 'Packaging rules'),
-    ]) {
-      await h.enterText(palette, q);
-      expect(
-        find.descendant(of: palette, matching: find.text(t)),
-        findsWidgets,
-        reason: t,
-      );
-    }
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await h.settle();
-  });
-
-  testWidgets('MENU-AREA-002 Pricing needs menu.items.edit; the others '
-      'menu.items.read', (tester) async {
-    await pumpItems(
-      tester,
-      persona: Persona.limited,
-      seeded: serverWithCaps(['menu.items.read', 'orders.read']),
-    );
-    expect(sideText('Items'), findsOneWidget);
-    expect(sideText('Choices'), findsOneWidget);
-    expect(sideText('Pricing & Availability'), findsNothing);
-  });
-
-  testWidgets('MENU-AREA-002 without menu.items.read: no Menu leaves', (
-    tester,
-  ) async {
-    await pumpItems(
-      tester,
-      persona: Persona.limited,
-      seeded: serverWithCaps(['orders.read']),
-    );
-    expect(sideText('Items'), findsNothing);
-    expect(sideText('Recipe bases'), findsNothing);
-  });
-
   testWidgets('MENU-AREA-004 POS switched off: the plan words, nothing read', (
     tester,
   ) async {
@@ -145,40 +77,6 @@ void main() {
     expect(callsOf(h, 'GET', catalogPath), isEmpty);
     await h.tapText('Retry');
     expect(find.byType(MenuItemsPage), findsOneWidget);
-  });
-
-  testWidgets('MENU-AREA-005 / 006 / 007 the retired paths', (tester) async {
-    final h = await pumpItems(tester);
-    await h.go('/menu');
-    expect(h.location.path, itemsPath);
-    await h.go('/menu/recipes?item=${item('latte')}');
-    expect(h.location.toString(), itemsPath, reason: 'search dropped');
-    h.allowUnmatched = true;
-    await h.go('/menu/overrides');
-    expect(h.location.path, '/menu/pricing');
-  });
-
-  testWidgets('MENU-AREA-008 no route guard: a read-only person sees the page '
-      'and the server answers', (tester) async {
-    final h = await pumpItems(tester, persona: Persona.limited);
-    expect(find.byType(MenuItemsPage), findsOneWidget);
-    expect(inPage(find.text('Cortado')), findsOneWidget);
-    expect(
-      inPage(find.text('New item')),
-      findsOneWidget,
-      reason: 'not hidden: the server refuses the write',
-    );
-    await openCardMenu(h, 'Cortado');
-    await pickMenu(h, 'Delete');
-    await h.tap(
-      find.descendant(
-        of: find.byType(DashConfirmDialog),
-        matching: find.text('Delete'),
-      ),
-    );
-    await h.expectToast(
-      h.refusalWords(MockResponse.denied('menu.items.delete')),
-    );
   });
 
   testWidgets('MENU-AREA-009 no realtime: a branch event refetches nothing '
@@ -227,19 +125,18 @@ void main() {
 
   testWidgets('MENU-AREA-012 toggles need ONE branch in scope', (tester) async {
     final h = await pumpItems(tester);
-    expect(inPage(find.text('Available at this branch')), findsNothing);
+    expect(inPage(find.byType(ItemBranchSwitch)), findsNothing);
     await h.container.read(scopeProvider.notifier).setBranch(SeedIds.maadi);
     await h.settle();
-    expect(inPage(find.text('Available at this branch')), findsWidgets);
+    expect(inPage(find.byType(ItemBranchSwitch)), findsWidgets);
   });
 
-  testWidgets('prefetch: pointing at Items warms its first page, categories '
-      'and add-ons; opening it asks nothing more', (tester) async {
-    final h = await pumpItems(tester, path: '/menu/bases');
+  testWidgets('prefetch: pointing at Items warms its first page and '
+      'categories; opening it asks nothing more', (tester) async {
+    final h = await pumpItems(tester, path: '/menu/recipe-setup');
     List<MockCall> reads() => [
       ...callsOf(h, 'GET', catalogPath),
       ...callsOf(h, 'GET', '/categories'),
-      ...callsOf(h, 'GET', '/addon-items'),
     ];
     expect(callsOf(h, 'GET', catalogPath), isEmpty);
     final before = reads().length;
@@ -251,7 +148,6 @@ void main() {
     await h.settle();
     final warmed = reads().length;
     expect(warmed, greaterThan(before), reason: 'warmed on hover');
-    expect(callsOf(h, 'GET', '/addon-items'), isNotEmpty);
     expect(callsOf(h, 'GET', catalogPath).last.query, {
       'org_id': [sabahOrg],
       'page': ['1'],

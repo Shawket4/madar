@@ -23,7 +23,7 @@ const String branchStopT = '/branch-dose-stops/{bid}/{gid}';
 
 final String sweetness = MenuSeedIds.group('sweetness');
 final String zamalek = SeedIds.zamalek;
-final String prefix = 'dose-stops-branch-$zamalek-$sweetness';
+final String prefix = 'dose-stops-branch-$sweetness';
 
 const String stopsPath = '$pricingPath?tab=stops';
 
@@ -31,8 +31,9 @@ Finder tab(DashHarness h) => find.text(h.t('menu.pricing.stopsTab'));
 
 Finder k(String suffix) => find.byKey(ValueKey('$prefix-$suffix'));
 
-Finder source(String words) =>
-    find.descendant(of: k('source'), matching: find.text(words));
+Finder source(String words) => find.byWidgetPredicate(
+  (w) => w is Text && w.key == ValueKey('$prefix-source') && w.data == words,
+);
 
 /// Sweetness as the sugar dial with the organisation's Mazboot.
 ({MockServer server, MockDb db}) sugarPricing({

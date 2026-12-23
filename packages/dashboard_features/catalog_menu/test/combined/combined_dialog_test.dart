@@ -6,6 +6,7 @@ import 'package:dashboard_catalog_menu/src/combined/combined_section.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support.dart' show rowAct;
 import 'support.dart';
 
 typedef P = CombinedSection;
@@ -94,7 +95,7 @@ void main() {
   testWidgets('MENU-CMB-015 Edit: opens with what is stored, reorders and '
       'removes members, sends the whole list', (tester) async {
     final h = await pumpCombined(tester);
-    await h.tap(labelIn(rowOf(drinks), 'Edit Drinks'));
+    await rowAct(h, 'Drinks', 'Edit');
     expect(inDialog(find.text('Edit combined category')), findsOneWidget);
     expect(_previewOrder(tester), [cat('hot'), cat('iced'), cat('tea')]);
 
@@ -125,7 +126,7 @@ void main() {
     final refusal = MockResponse.denied('menu.categories.edit');
     s.server.fail('PATCH', oneRoute, refusal);
     final h = await pumpCombined(tester, seeded: s);
-    await h.tap(labelIn(rowOf(drinks), 'Edit Drinks'));
+    await rowAct(h, 'Drinks', 'Edit');
     await h.tap(_save);
     await h.expectToast(h.refusalWords(refusal));
     expect(dialog, findsOneWidget);

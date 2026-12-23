@@ -35,7 +35,7 @@ class MenuSortableList extends StatelessWidget {
     children: [
       for (final w in children)
         Padding(
-          key: w.key,
+          key: ValueKey(('sortable', w.key)),
           padding: const EdgeInsets.only(bottom: Space.sm),
           child: w,
         ),

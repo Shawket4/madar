@@ -13,7 +13,6 @@ void main() {
   for (final (kind, target, opened)
       in <(String, Finder Function(), Future<void> Function(DashHarness))>[
         ('a row', () => inTable(find.text('Staff Meal')), editing),
-        ('a row\'s pencil', () => labelled('Edit', of: table).first, editing),
         (
           'Export',
           () => inPage(find.text('Export')),
