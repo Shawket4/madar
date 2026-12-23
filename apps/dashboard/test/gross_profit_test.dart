@@ -1,7 +1,8 @@
 // Every "Gross profit" the dashboard shows is the server's measure: profit
 // on the net revenue (total − tax − delivery fee), never on the total
 // (FDASH-W2-7; the web's WEB-13). The order sheet once counted the tax and
-// the delivery fee as profit; the staff-drink sale's sheet did the same.
+// the delivery fee as profit; so did the staff-drink sale's own sheet, gone
+// since (Reports opens the order sheet).
 //
 // This walks the dashboard's own code: a file that shows
 // `orders.grossProfit` computes it from `orderNetRevenue` (dashboard_core
@@ -35,7 +36,8 @@ void main() {
       }
     }
     expect(bad, isEmpty, reason: bad.join('\n'));
-    expect(shown, greaterThanOrEqualTo(2));
+    // The order sheet: every page that opens a sale opens this one.
+    expect(shown, greaterThan(0));
   });
 }
 
