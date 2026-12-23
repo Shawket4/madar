@@ -59,8 +59,7 @@ void main() {
     });
     expect(n(PurT.suppliers), 1, reason: 'served from the cache');
     expect(n(PurT.orders), 1, reason: 'served from the cache');
-    // Only a form needs the catalog.
-    expect(n(PurT.catalog), 0);
+    expect(n(PurT.catalog), 1, reason: 'ready for New order');
     expect(inOrders(find.text('PO-1042')), findsOneWidget);
   });
 

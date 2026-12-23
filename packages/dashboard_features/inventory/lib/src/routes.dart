@@ -205,6 +205,8 @@ void _prefetchToday(DashPrefetcher warm, Scope s) {
   }
   if (b != null) warm(stocktakesProvider(b));
   if (orgId != null) {
+    // The Receive dialog marks archived ingredients from it.
+    warm(inventoryCatalogProvider(orgId));
     // Keyed by the end of today in the shop's zone: the same key all day.
     final bounds = warm.read(todayBoundsProvider);
     warm(todayOrdersProvider((orgId: orgId, expectedBefore: bounds.endIso)));
@@ -219,17 +221,19 @@ void _prefetchCounts(DashPrefetcher warm, Scope s) {
 }
 
 /// The web's `prefetchRoute('/inventory/purchasing')`, with the page's own
-/// first key (the all-branches id with All branches, every status).
+/// first key (the all-branches id with All branches, every status). The
+/// suppliers and the catalog are for its next tabs and New order.
 void _prefetchPurchasing(DashPrefetcher warm, Scope s) {
   final orgId = s.orgId;
   if (orgId == null) return;
   warm(inventorySuppliersProvider(orgId));
+  warm(inventoryCatalogProvider(orgId));
   warm(purchaseOrdersProvider((branchId: s.scopeBranchId, status: null)));
 }
 
 /// The web's `prefetchRoute('/inventory/ingredients')` (also
 /// `/inventory/items`): the org catalog, the org's branches and, with a
-/// branch, its stock and its counts — the keys the page watches.
+/// branch, its stock — the keys the page watches.
 void _prefetchIngredients(DashPrefetcher warm, Scope s) {
   if (s.orgId != null) {
     warm(inventoryCatalogProvider(s.orgId!));
@@ -237,7 +241,6 @@ void _prefetchIngredients(DashPrefetcher warm, Scope s) {
   }
   if (s.branchId != null) {
     warm(branchStockProvider(s.branchId!));
-    warm(stocktakesProvider(s.branchId!));
   }
 }
 

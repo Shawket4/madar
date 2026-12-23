@@ -579,7 +579,8 @@ void main() {
           'BRANCH',
           'ON HAND',
           'REORDER POINT',
-          'ORDER',
+          'ON ORDER',
+          'SUGGESTED QTY',
           'SUPPLIER',
         ]) {
           expect(
@@ -673,16 +674,14 @@ void main() {
       final low = find.byType(DashDataTable<LowStockRow>);
       expect(lowTable(tester).rows, hasLength(13));
       expect(dashPagerPage(tester, of: low), 'Page 1 of 2');
+      final pills = find.byType(DashStatusPill);
       expect(
-        inside<DashDataTable<LowStockRow>>(find.text('Create PO')),
+        inside<DashDataTable<LowStockRow>>(pills),
         findsNWidgets(10),
       );
       await h.tapLabel('Next');
       expect(dashPagerPage(tester, of: low), 'Page 2 of 2');
-      expect(
-        inside<DashDataTable<LowStockRow>>(find.text('Create PO')),
-        findsNWidgets(3),
-      );
+      expect(inside<DashDataTable<LowStockRow>>(pills), findsNWidgets(3));
     });
 
     testWidgets('INV-TOD-014 skeleton rows while low stock loads', (
@@ -701,11 +700,10 @@ void main() {
         inside<DashDataTable<LowStockRow>>(find.byType(DashSkeleton)),
         findsWidgets,
       );
-      expect(find.text('Create PO'), findsNothing);
       gate.release();
       await h.settle();
       expect(lowTable(tester).loading, isFalse);
-      expect(find.text('Create PO'), findsNWidgets(5));
+      expect(lowTable(tester).rows, hasLength(5));
     });
 
     testWidgets('INV-TOD-015 a failed read: the words, the reason, Retry', (
@@ -744,7 +742,7 @@ void main() {
       await h.tap(find.descendant(of: err, matching: find.text('Retry')));
       expect(h.server.callsTo(branchLow).length, before + 1);
       expect(err, findsNothing);
-      expect(find.text('Create PO'), findsNWidgets(5));
+      expect(lowTable(tester).rows, hasLength(5));
     });
 
     testWidgets('INV-TOD-016 nothing low: "All good"', (tester) async {
@@ -818,12 +816,10 @@ void main() {
             .toList();
         final id1044 = InvIds.purchaseOrder('po-1044');
         expect(rows.map((r) => r.title), [
-          'PO-1041 · Delta Dairy',
           '${ltr('#${id1044.substring(0, 8)}')} · Delta Dairy',
           'PO-1042 · Nile Roasters',
         ]);
         expect(rows.map((r) => r.meta), [
-          ltr('07 Oct 2026'),
           ltr('08 Oct 2026'),
           ltr('08 Oct 2026'),
         ]);
@@ -909,7 +905,7 @@ void main() {
   });
 
   group("today's waste", () {
-    testWidgets('INV-TOD-022 Log waste opens the dialog for the branch', (
+    testWidgets('INV-TOD-022 Record waste opens the dialog for the branch', (
       tester,
     ) async {
       final h = await pumpToday(tester, branch: SeedIds.zamalek);
@@ -919,7 +915,7 @@ void main() {
       expect(header.title, "Today's waste");
       expect(header.icon, 'trash-2');
       final button = tester.widget<DashButton>(byKey('today-log-waste'));
-      expect(button.label, 'Log waste');
+      expect(button.label, 'Record waste');
       expect(button.icon, 'trash-2');
       expect(button.variant, DashButtonVariant.outline);
       expect(button.onPressed, isNotNull);
@@ -931,22 +927,18 @@ void main() {
       expect(dialog.presetIngredientId, isNull);
     });
 
-    testWidgets('INV-TOD-022 Log waste is disabled with all branches', (
+    testWidgets('INV-TOD-022 Record waste is not there with all '
+        'branches', (
       tester,
     ) async {
       await pumpToday(tester);
-      expect(
-        tester.widget<DashButton>(byKey('today-log-waste')).onPressed,
-        isNull,
-      );
+      expect(byKey('today-log-waste'), findsNothing);
     });
 
     testWidgets('INV-TOD-023 all branches: pick a branch', (tester) async {
       await pumpToday(tester);
       expect(
-        inside<TodayWasteSection>(
-          find.text('Select a branch to manage its stock'),
-        ),
+        inside<TodayWasteSection>(find.byType(DashPickBranch)),
         findsOneWidget,
       );
     });
@@ -1159,7 +1151,7 @@ void main() {
           db: s.db,
           branch: SeedIds.zamalek,
         );
-        expect(kpi(tester, 'Deliveries').value, 3);
+        expect(kpi(tester, 'Deliveries').value, 2);
         final lowCalls = h.server.callsTo(branchLow).length;
         final valCalls = h.server.callsTo(branchValuation).length;
         // What the purchase-order dialog leaves behind: a new order due today
@@ -1173,32 +1165,12 @@ void main() {
         );
         h.container.read(realtimeBusProvider).invalidate(inventoryPathFamilies);
         await h.settle();
-        expect(kpi(tester, 'Deliveries').value, 4);
+        expect(kpi(tester, 'Deliveries').value, 3);
         expect(textHas('PO-1045 · Metro Wholesale'), findsOneWidget);
         expect(h.server.callsTo(branchLow).length, lowCalls + 1);
         expect(h.server.callsTo(branchValuation).length, valCalls + 1);
       },
     );
-
-    testWidgets('INV-TOD-028 closing clears the prefill', (tester) async {
-      final h = await pumpToday(tester, branch: SeedIds.zamalek);
-      final oat = InvIds.ingredient('oat');
-      final matcha = InvIds.ingredient('matcha');
-      await h.tap(byKey('today-create-po-${SeedIds.zamalek}-$oat'));
-      expect(find.byType(PurchaseOrderDialog), findsOneWidget);
-      Navigator.of(
-        tester.element(find.byType(PurchaseOrderDialog)),
-        rootNavigator: true,
-      ).pop();
-      await h.settle();
-      expect(find.byType(PurchaseOrderDialog), findsNothing);
-      await h.tap(byKey('today-create-po-${SeedIds.zamalek}-$matcha'));
-      final dialog = tester.widget<PurchaseOrderDialog>(
-        find.byType(PurchaseOrderDialog),
-      );
-      expect(dialog.prefill!.lines.single.orgIngredientId, matcha);
-      expect(dialog.prefill!.lines.single.quantity, 320);
-    });
 
     testWidgets('INV-TOD-029 after a delivery is received, Today refreshes', (
       tester,
@@ -1337,11 +1309,8 @@ void main() {
       expect(kpi(tester, 'Low stock').value, 9);
       expect(kpi(tester, 'Counts due').valueText, '—');
       expect(find.text('Start by counting this branch'), findsNothing);
-      expect(find.text('Select a branch to manage its stock'), findsOneWidget);
-      expect(
-        tester.widget<DashButton>(byKey('today-log-waste')).onPressed,
-        isNull,
-      );
+      expect(find.byType(DashPickBranch), findsOneWidget);
+      expect(byKey('today-log-waste'), findsNothing);
     });
 
     testWidgets('INV-TOD-032 desktop: four KPIs across, lists side by side', (
@@ -1406,15 +1375,19 @@ void main() {
         final a = tester.getTopLeft(find.byType(TodayArrivingSection)).dy;
         final w = tester.getTopLeft(find.byType(TodayWasteSection)).dy;
         expect(low < a && a < w, isTrue);
-        // Rows are cards: no header row, Create PO on each card.
+        // Rows are cards: no header row; one opens its ingredient.
         expect(
           inside<DashDataTable<LowStockRow>>(find.text('NAME')),
           findsNothing,
         );
         expect(find.byType(DashCard), findsWidgets);
-        final oat = InvIds.ingredient('oat');
-        await h.tap(byKey('today-create-po-${SeedIds.zamalek}-$oat'));
-        expect(find.byType(PurchaseOrderDialog), findsOneWidget);
+        await h.tap(
+          inside<DashDataTable<LowStockRow>>(find.text('Oat Milk')),
+        );
+        expect(
+          h.location.path,
+          '/inventory/ingredients/${InvIds.ingredient('oat')}',
+        );
       },
     );
 
@@ -1439,7 +1412,7 @@ void main() {
         persona: Persona.manager,
         branch: SeedIds.zamalek,
       );
-      expect(find.text('Create PO'), findsNWidgets(5));
+      expect(byKey('today-reorder'), findsOneWidget);
       // The orders he may read: Zamalek's two due today.
       expect(find.text('Receive'), findsNWidgets(2));
       expect(
@@ -1500,7 +1473,7 @@ void main() {
         parMin: 3600,
         parMax: 8100,
       );
-      final h = await pumpToday(tester, server: s.server, db: s.db);
+      await pumpToday(tester, server: s.server, db: s.db);
       final oat = InvIds.ingredient('oat');
       final keys = lowTable(tester).rows.map(lowStockRowKey).toList();
       expect(
@@ -1508,12 +1481,6 @@ void main() {
         containsAll(['${SeedIds.maadi}-$oat', '${SeedIds.zamalek}-$oat']),
       );
       expect(keys.toSet(), hasLength(keys.length));
-      await h.tap(byKey('today-create-po-${SeedIds.maadi}-$oat'));
-      final dialog = tester.widget<PurchaseOrderDialog>(
-        find.byType(PurchaseOrderDialog),
-      );
-      expect(dialog.branchId, SeedIds.maadi);
-      expect(dialog.prefill!.lines.single.quantity, 7600);
     });
 
     testWidgets('INV-TOD-036 below zero: tinted, semibold, "Below zero"', (
@@ -1530,7 +1497,8 @@ void main() {
       expect(textHas('0 pcs'), findsWidgets);
     });
 
-    testWidgets('INV-TOD-037 failed reads read as zero on the KPIs', (
+    testWidgets('INV-TOD-037 failed reads read as "—" on the KPIs, never a '
+        'zero nobody checked', (
       tester,
     ) async {
       final s = todayServer();
@@ -1548,20 +1516,13 @@ void main() {
         db: s.db,
         branch: SeedIds.zamalek,
       );
-      expect(kpi(tester, 'Stock value').value, 0);
-      expect(kpi(tester, 'Stock value').hint, isNull);
-      expect(kpi(tester, 'Low stock').value, 0);
-      expect(kpi(tester, 'Low stock').hint, '0 critical');
-      expect(kpi(tester, 'Deliveries').value, 0);
-      expect(kpi(tester, 'Deliveries').hint, 'arriving today');
-      expect(kpi(tester, 'Counts due').value, 0);
-      expect(kpi(tester, 'Counts due').valueText, isNull);
       for (final label in [
         'Stock value',
         'Low stock',
         'Deliveries',
         'Counts due',
       ]) {
+        expect(kpi(tester, label).valueText, '—', reason: label);
         expect(
           find.descendant(
             of: find.byWidgetPredicate(

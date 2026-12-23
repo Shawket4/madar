@@ -485,9 +485,14 @@ void registerPayablesMock(MockServer server) {
 void _registerMocks(MockServer server, MockDb db) {
   registerInventoryMocks(server, db);
   registerPayablesMock(server);
+  final org = db['orgs'].get(SeedIds.sabahOrg);
+  db['orgs'].update(SeedIds.sabahOrg, {
+    'modules': [...?org['modules'] as List?, 'payables'],
+  });
 }
 
-/// The inventory area with its bills & payments answered too.
+/// The inventory area with its bills & payments answered too, for a business
+/// that has the module.
 final DashArea payablesArea = DashArea(
   key: inventoryArea.key,
   routes: inventoryArea.routes,

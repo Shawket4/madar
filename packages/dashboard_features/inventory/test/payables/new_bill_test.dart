@@ -12,6 +12,8 @@ import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'payables_mock.dart';
+
 PurchaseOrder _po(String id, {String status = 'received', int day = 1}) =>
     PurchaseOrder.fromJson({
       'id': id,
@@ -80,7 +82,7 @@ void main() {
   ) async {
     final h = await DashHarness.pump(
       tester,
-      areas: const [inventoryArea],
+      areas: [payablesArea],
       path: '/inventory/payables?forOrder=${InvIds.purchaseOrder('po-1039')}',
     );
     expect(find.byType(NewBillDialog), findsOneWidget);

@@ -58,7 +58,7 @@ void main() {
         find.descendant(of: tabStrip, matching: find.text('Returns')),
         findsNothing,
       );
-      expect(inOrders(find.text('ORDER TOTAL')), findsNothing);
+      expect(inOrders(find.text('TOTAL')), findsNothing);
       await h.tap(inPage(byKey('po-status-filter')));
       expect(find.text('To approve'), findsNothing);
     });
@@ -72,7 +72,7 @@ void main() {
       final h = await pumpPurchasing(tester, server: s.server, db: s.db);
       // Returns is the orders' second list, Price lists the suppliers'.
       expect(inPage(find.text('Returns')), findsOneWidget);
-      expect(inOrders(find.text('ORDER TOTAL')), findsOneWidget);
+      expect(inOrders(find.text('TOTAL')), findsOneWidget);
       expect(byKey('po-waiting'), findsOneWidget);
       expect(find.text('Waiting for you'), findsOneWidget);
 
@@ -95,7 +95,7 @@ void main() {
       expect(tester.widget<DashButton>(dialogSave).onPressed, isNull);
       await h.enterText(
         find.descendant(
-          of: byKey('po-note'),
+          of: byKey('reason-note'),
           matching: find.byType(EditableText),
         ),
         'Cheaper flour, please',

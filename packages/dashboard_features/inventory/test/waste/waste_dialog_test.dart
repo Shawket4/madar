@@ -82,7 +82,6 @@ void main() {
     expect(dialog, findsOneWidget);
     // INV-WST-014: the title, the reset fields, the default reason.
     expect(inDialog(find.text('Record waste')), findsNWidgets(2));
-    expect(inDialog(find.text('Waste log')), findsOneWidget);
     expect(inDialog(find.text('Pick an ingredient')), findsOneWidget);
     expect(inDialog(find.text('Expired')), findsOneWidget);
     expect(submitButton(tester).onPressed, isNull);
@@ -146,7 +145,7 @@ void main() {
     expect(inTable(find.text('Nour El-Sayed')), findsOneWidget);
   });
 
-  testWidgets('INV-ING-046 from the ingredient drawer: the ingredient '
+  testWidgets('INV-ING-046 from the ingredient\'s page: the ingredient '
       'preset; recorded end to end', (tester) async {
     final h = await pumpWaste(
       tester,
@@ -157,10 +156,7 @@ void main() {
         (stockRow(h.db!, SeedIds.zamalek, 'almond')!['on_hand']! as num)
             .toDouble();
     final ingredients = find.byKey(const ValueKey('ingredients-table'));
-    await h.enterText(
-      find.descendant(of: ingredients, matching: find.byType(DashSearchInput)),
-      'Almond Milk',
-    );
+    await h.enterText(find.byType(DashSearchInput).first, 'Almond Milk');
     await h.tap(
       find.descendant(
         of: ingredients,
@@ -243,7 +239,7 @@ void main() {
       findsNothing,
     );
     s.server.clearFailures();
-    await h.tap(inDialog(byKey('waste-stock-retry')));
+    await h.tap(inDialog(find.text('Retry')));
     expect(inDialog(find.text(h.refusalWords(boom))), findsNothing);
     await pickSearch(h, ingredientPicker, 'Matcha Powder');
     expect(inDialog(find.text('80 g on hand')), findsOneWidget);
@@ -334,8 +330,8 @@ void main() {
     await h.expectToast('Waste recorded');
   });
 
-  testWidgets('INV-WST-021 a spinner while saving; inventory and reports '
-      'refresh even when the dialog closed first', (tester) async {
+  testWidgets('INV-WST-021 a spinner while saving, and it stays open till '
+      'the answer; then the log and the figures read again', (tester) async {
     final s = wasteServer();
     final gate = s.server.hold('POST', createRoute);
     final h = await openFromLog(tester, server: s.server, db: s.db);
@@ -347,29 +343,17 @@ void main() {
     final reports = h.server.callsTo(reportRoute).length;
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await h.settle();
-    expect(dialog, findsNothing);
+    expect(dialog, findsOneWidget, reason: 'it is saving');
     gate.release();
     await h.settle();
+    expect(dialog, findsNothing);
     expect(h.server.callsTo(logRoute).length, logs + 1);
     expect(h.server.callsTo(reportRoute).length, reports + 1);
     expect(inTable(find.text('Matcha Powder')), findsNWidgets(2));
     // Expired: 162.50 + the new 10 g × 250 = 187.50, still the largest.
-    expect(
-      find.descendant(of: reasons, matching: find.byType(DashSummaryLine)),
-      findsNWidgets(6),
-    );
-    expect(
-      tester
-          .widgetList<DashSummaryLine>(
-            find.descendant(
-              of: reasons,
-              matching: find.byType(DashSummaryLine),
-            ),
-          )
-          .first
-          .value,
-      'EGP 187.50',
-    );
+    final largest = tester.widget<DashFigures>(reasons).items[1];
+    expect((largest.label, largest.value), ('Expired', 18750));
+    await h.flushTimers();
   });
 
   testWidgets('INV-WST-022 over on hand at the server: its words; the '

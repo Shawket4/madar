@@ -318,7 +318,12 @@ void main() {
         'the cancelled row nothing', (tester) async {
       final h = await pumpCounts(tester, branch: SeedIds.zamalek);
       Future<void> focusRow(String text) async {
-        Focus.of(tester.element(inTable(find.text(text)))).requestFocus();
+        final focus = Focus.maybeOf(
+          tester.element(inTable(find.text(text))),
+          createDependency: false,
+        );
+        // A row that opens nothing takes no focus.
+        focus?.requestFocus();
         await h.settle();
       }
 
@@ -332,25 +337,22 @@ void main() {
       expect(report, findsOneWidget);
     });
 
-    testWidgets('INV-CNT-058 the Columns menu lists the history columns', (
+    testWidgets('INV-CNT-058 the history columns; too few for a Columns '
+        'menu', (
       tester,
     ) async {
-      final h = await pumpCounts(tester);
-      await h.tap(inPage(find.text('Columns')));
+      await pumpCounts(tester);
       for (final c in [
-        'Started',
-        'Branch',
-        'Scope',
-        'By',
-        'Status',
-        'Finalized',
+        'STARTED',
+        'BRANCH',
+        'SCOPE',
+        'BY',
+        'STATUS',
+        'FINALIZED',
       ]) {
-        expect(find.text(c), findsWidgets, reason: c);
+        expect(inTable(find.text(c)), findsOneWidget, reason: c);
       }
-      // Hiding a column takes it off the table.
-      expect(inTable(find.text('BY')), findsOneWidget);
-      await h.tap(find.text('By').last);
-      expect(inTable(find.text('BY')), findsNothing);
+      expect(inPage(find.text('Columns')), findsNothing);
     });
   });
 
@@ -529,7 +531,7 @@ void main() {
     testWidgets('INV-CNT-059 manager: All branches lists only what the '
         'manager may see', (tester) async {
       final h = await pumpCounts(tester, persona: Persona.manager);
-      expect(inPage(find.text('Start a count')), findsNothing);
+      expect(inPage(find.byType(DashPickBranch)), findsNothing);
       expect(inTable(find.text('Karim Adel')), findsNWidgets(3));
       expect(inTable(find.text('Dina Fouad')), findsNothing);
       expect(

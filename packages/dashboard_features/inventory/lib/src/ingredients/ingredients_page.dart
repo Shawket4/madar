@@ -272,6 +272,15 @@ class _ItemsTabState extends ConsumerState<_ItemsTab> with DashRememberedState {
           },
           retrying: catalog.isLoading || (stock?.isLoading ?? false),
           onOpen: _open,
+          // Its stock history, when a branch is picked.
+          onIntent: branchId == null
+              ? null
+              : (it) => ref.warm(
+                  ingredientMovementsProvider((
+                    branchId: branchId,
+                    ingredientId: it.id,
+                  )),
+                ),
           acts: !a.can(Cap.inventoryAdjust)
               ? null
               : (it) => [
@@ -325,6 +334,7 @@ class IngredientsTable extends ConsumerWidget {
     required this.onRetry,
     this.retrying = false,
     required this.onOpen,
+    this.onIntent,
     required this.filtered,
     this.acts,
     super.key,
@@ -341,6 +351,7 @@ class IngredientsTable extends ConsumerWidget {
   final VoidCallback onRetry;
   final bool retrying;
   final ValueChanged<OrgIngredient> onOpen;
+  final ValueChanged<OrgIngredient>? onIntent;
 
   /// Rows were narrowed: an empty table says nothing matches.
   final bool filtered;
@@ -362,6 +373,7 @@ class IngredientsTable extends ConsumerWidget {
       onRetry: onRetry,
       retrying: retrying,
       onRowTap: onOpen,
+      onRowIntent: onIntent,
       rowActions: acts == null
           ? null
           : (context, it) => DashRowMenu(

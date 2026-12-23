@@ -117,10 +117,10 @@ void main() {
       // Today at Zamalek: 500 ml × 4.5 expired; the Latte's 3,326 + 1,980
       // spoiled; 4 × 900 damaged.
       expect(summary(h), [
+        ('Total this period', 'EGP 111.56'),
         ('Spoiled', 'EGP 53.06'),
         ('Damaged', 'EGP 36.00'),
         ('Expired', 'EGP 22.50'),
-        ('Total this period', 'EGP 111.56'),
       ]);
     });
   });
@@ -274,24 +274,21 @@ void main() {
   });
 
   group('search and paging', () {
-    testWidgets('INV-WST-012 search over the raw values (reason code, '
-        'signed quantity, recorder); the page\'s empty words on no match', (
+    testWidgets('INV-WST-012 search over the ingredient, the reason as '
+        'shown and the recorder; no match says so', (
       tester,
     ) async {
       final h = await pumpWaste(tester, branch: SeedIds.zamalek);
-      final search = inTable(find.byType(DashSearchInput));
+      final search = inPage(find.byType(DashSearchInput));
       await h.enterText(search, 'expired');
-      expect(logTable(tester).rows.length, zamalekOrder.length);
+      expect(logTable(tester).rows.length, 4);
       expect(inTable(find.text('Expired')), findsNWidgets(4));
       expect(inTable(find.text('Spoiled')), findsNothing);
-      await h.enterText(search, '-500');
-      expect(inTable(find.text('500 ml')), findsOneWidget);
-      expect(inTable(find.text('500 g')), findsOneWidget);
-      expect(inTable(find.text('4 pcs')), findsNothing);
       await h.enterText(search, 'mariam');
       expect(inTable(find.text('Mariam Fathy')), findsNWidgets(2));
-      await h.enterText(search, 'Till');
-      expect(inTable(find.text('No waste recorded')), findsOneWidget);
+      await h.enterText(search, '-500');
+      expect(inTable(find.text('No results found')), findsOneWidget);
+      expect(inTable(find.text('No waste recorded')), findsNothing);
     });
 
     testWidgets('INV-WST-012 paging past a full window widens it (never a '
@@ -472,13 +469,13 @@ void main() {
   });
 
   group('layout', () {
-    testWidgets('INV-WST-029 below 1024: stacked, the log first', (
+    testWidgets('INV-WST-029 phone: the figures, then the log', (
       tester,
     ) async {
       await pumpWaste(tester, branch: SeedIds.zamalek, size: DashSize.phone);
       expect(
-        tester.getTopLeft(reasons).dy,
-        greaterThan(tester.getBottomLeft(table).dy),
+        tester.getBottomLeft(reasons).dy,
+        lessThan(tester.getTopLeft(table).dy),
       );
     });
 
@@ -497,7 +494,7 @@ void main() {
       tester,
     ) async {
       final h = await pumpWaste(tester);
-      await h.tap(inTable(find.text('Columns')));
+      await h.tap(inPage(find.text('Columns')));
       for (final c in [
         'Date',
         'Branch',

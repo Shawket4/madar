@@ -6,6 +6,7 @@ import 'package:dashboard_inventory/src/area_seed.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../dialog_buttons.dart';
 import 'support.dart';
 
 DashButton saveButton(WidgetTester tester) =>
@@ -58,7 +59,9 @@ void main() {
     expect(saveButton(tester).onPressed, isNotNull);
     await h.tap(formSave);
     expect(
-      textHas('An ingredient with this name already exists in the catalog'),
+      inDialog(
+        textHas('An ingredient with this name already exists in the catalog'),
+      ),
       findsOneWidget,
     );
     expect(dialog, findsOneWidget);
@@ -171,9 +174,31 @@ void main() {
     expect(body['cost_per_unit'], 30);
     expect(body['category_id'], InvIds.category('dry_goods'));
     expect(body['supplier_id'], InvIds.supplier('metro'));
-    expect(body.containsKey('description'), isTrue);
+    // Not on the form: left as it is.
+    expect(body.containsKey('description'), isFalse);
+    await h.tap(backTo('Ingredients'));
     await search(h, 'Cocoa Powder 22%');
     expect(cellText('Cocoa Powder 22%'), findsOneWidget);
+  });
+
+  testWidgets('INV-ING-020 / INV-ALL-023 (divergence) a cost finer than a '
+      'hundredth of a piastre and an inactive supplier survive a rename', (
+    tester,
+  ) async {
+    final s = ingredientsServer();
+    final id = InvIds.ingredient('hibiscus');
+    s.db[InvTables.ingredients].update(id, {'cost_per_unit': 0.123456789});
+    final supplier = ingredientRow(s.db, 'hibiscus')['supplier_id'];
+    expect(supplier, InvIds.supplier('cairo-fresh'), reason: 'inactive');
+    final h = await pumpIngredients(tester, server: s.server, db: s.db);
+    await openIngredient(h, 'Dried Hibiscus');
+    await h.enterText(inRecord(byKey('ingredient-name')), 'Hibiscus, dried');
+    await h.tap(formSave);
+    await h.expectToast('Changes saved');
+    final body = lastBody(h, catalogItemRoute, 'PATCH');
+    expect(body['supplier_id'], supplier);
+    expect(body.containsKey('cost_per_unit'), isFalse);
+    expect(ingredientRow(s.db, 'hibiscus')['cost_per_unit'], 0.123456789);
   });
 
   testWidgets('INV-ING-020 (divergence) the cost keeps the hundredth of a '
@@ -223,10 +248,6 @@ void main() {
     await h.tap(byKey('ingredient-more'));
     await h.enterText(inDialog(byKey('ingredient-name')), '  Rose Water  ');
     await pick(h, 'ingredient-unit', 'ml');
-    await h.enterText(
-      inDialog(byKey('ingredient-description')),
-      '  Lebanese, food grade ',
-    );
     await h.enterText(inDialog(byKey('ingredient-pack-unit')), ' bottle ');
     await h.enterText(inDialog(byKey('ingredient-pack-size')), '250');
     await h.enterText(inDialog(byKey('ingredient-yield')), '97.5');
@@ -235,7 +256,6 @@ void main() {
     final body = lastBody(h, catalogRoute, 'POST');
     expect(body['name'], 'Rose Water');
     expect(body['unit'], 'ml');
-    expect(body['description'], 'Lebanese, food grade');
     expect(body['pack_unit'], 'bottle');
     expect(body['pack_size'], 250);
     expect(body['yield_pct'], 97.5);
@@ -252,16 +272,7 @@ void main() {
     final h = await pumpIngredients(tester, server: s.server, db: s.db);
     await openCreate(h);
     await h.tap(byKey('ingredient-more'));
-    expect(inDialog(find.text('Reorder levels per branch')), findsOneWidget);
-    expect(
-      inDialog(
-        find.text(
-          'Optional. Opening stock is not typed here — count it on the branch '
-          'and the ledger takes it from there.',
-        ),
-      ),
-      findsOneWidget,
-    );
+    expect(inDialog(byKey('ingredient-pars')), findsOneWidget);
     for (final b in [SeedIds.maadi, SeedIds.newCairo, SeedIds.zamalek]) {
       expect(inDialog(byKey('ingredient-par-min-$b')), findsOneWidget);
     }
@@ -327,7 +338,10 @@ void main() {
       MockResponse.badRequest('Unit must be one of: g, kg, ml, l, pcs'),
     );
     await h.tap(formSave);
-    expect(textHas('Unit must be one of: g, kg, ml, l, pcs'), findsOneWidget);
+    expect(
+      inDialog(textHas('Unit must be one of: g, kg, ml, l, pcs')),
+      findsOneWidget,
+    );
     expect(dialog, findsOneWidget);
     expect(saveButton(tester).loading, isFalse);
     expect(fieldText(tester, 'ingredient-name'), 'Pistachio Paste');
@@ -354,7 +368,7 @@ void main() {
     await pickIn(h, record, 'ingredient-unit', 'kg');
     await h.tap(formSave);
     expect(
-      textHas('A unit can only change within the same measure'),
+      inRecord(textHas('A unit can only change within the same measure')),
       findsOneWidget,
     );
     expect(record, findsOneWidget);
@@ -379,7 +393,10 @@ void main() {
     );
     final lists = h.server.callsTo(catalogRoute, method: 'GET').length;
     await h.tap(formSave);
-    expect(textHas('Par levels cannot be negative'), findsOneWidget);
+    expect(
+      inDialog(textHas('Par levels cannot be negative')),
+      findsOneWidget,
+    );
     expect(dialog, findsOneWidget);
     // The ingredient exists now: the list shows it.
     expect(h.server.callsTo(catalogRoute, method: 'GET').length, lists + 1);
@@ -450,38 +467,31 @@ void main() {
     expect(ingredientRow(s.db, 'oat')['cost_per_unit'], 12345);
   });
 
-  testWidgets('INV-ING-052 the manager is offered New ingredient; the server '
-      'refuses it (inventory.items.create)', (tester) async {
-    final h = await pumpIngredients(tester, persona: Persona.manager);
-    await openCreate(h);
-    await h.enterText(inDialog(byKey('ingredient-name')), 'Pistachio Paste');
-    await h.tap(formSave);
-    expect(
-      textHas(h.refusalWords(MockResponse.denied('inventory.items.create'))),
-      findsOneWidget,
-    );
-    expect(dialog, findsOneWidget);
-    await h.flushTimers();
+  testWidgets('INV-ING-052 a manager (no inventory.items.create) is not '
+      'offered New ingredient', (tester) async {
+    await pumpIngredients(tester, persona: Persona.manager);
+    expect(byKey('ingredients-new'), findsNothing);
+    expect(table, findsOneWidget);
   });
 
   testWidgets('INV-ALL-010 a save refreshes the inventory reads (catalog, '
-      'stock, counts)', (tester) async {
+      'stock)', (tester) async {
     final h = await pumpIngredients(tester, branch: SeedIds.zamalek);
     int n(String r) => h.server.callsTo(r, method: 'GET').length;
-    final before = [n(catalogRoute), n(stockRoute), n(stocktakesRoute)];
+    final before = [n(catalogRoute), n(stockRoute)];
     await openCreate(h);
     await h.enterText(inDialog(byKey('ingredient-name')), 'Pistachio Paste');
     await h.tap(formSave);
     await h.expectToast('Changes saved');
     expect(
-      [n(catalogRoute), n(stockRoute), n(stocktakesRoute)],
+      [n(catalogRoute), n(stockRoute)],
       [for (final b in before) b + 1],
     );
     expect(n(branchesRoute), greaterThan(0));
   });
 
   testWidgets('INV-ING-051 phone: the dialog is a centred card with its '
-      'field pairs side by side', (tester) async {
+      'fields one under the other', (tester) async {
     final h = await pumpIngredients(tester, size: DashSize.phone, locale: 'ar');
     await openCreate(h);
     expect(
@@ -495,6 +505,7 @@ void main() {
     );
     final cat = tester.getRect(inDialog(byKey('ingredient-category')));
     final unit = tester.getRect(inDialog(byKey('ingredient-unit')));
-    expect(cat.top, unit.top);
+    expect(cat.left, unit.left);
+    expect(unit.top, greaterThan(cat.bottom));
   });
 }

@@ -106,11 +106,11 @@ void main() {
   ) async {
     final h = await _open(tester);
     await h.tap(byKey('doc-line-0-item'));
-    await h.enterText(find.byType(DashOptionList<String?>), 'Skimmed');
+    await h.enterText(find.byType(DashOptionList<String>), 'Skimmed');
     await h.tap(
       find
           .descendant(
-            of: find.byType(DashOptionList<String?>),
+            of: find.byType(DashOptionList<String>),
             matching: find.textContaining('Skimmed'),
           )
           .hitTestable()

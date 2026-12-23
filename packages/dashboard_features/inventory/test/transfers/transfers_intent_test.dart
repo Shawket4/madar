@@ -298,8 +298,8 @@ void main() {
     expect(_gets(h, stockRoute), n + 1);
   });
 
-  testWidgets('INV-TRF-040 (intent) resting on Review transfer warms the '
-      'store\'s stock; the transfer dialog opens on it', (tester) async {
+  testWidgets('INV-TRF-040 Review transfer opens the transfer from the store, '
+      'whose stock is read once', (tester) async {
     final s = transfersServer();
     withWarehouse(s.db);
     final h = await pumpTransfers(
@@ -311,15 +311,12 @@ void main() {
     await openReplenish(h);
     await pick(h, 'replenish-branch', 'Zamalek', scope: replenishDialog);
     final n = _gets(h, stockRoute);
-    final mouse = await _mouse(tester);
-    await _hover(h, mouse, dialogSave);
+    await h.tap(dialogSave);
+    expect(dialog, findsOneWidget);
     expect(_gets(h, stockRoute), n + 1);
     expect(
       h.server.callsTo(stockRoute).last.path,
       '/inventory/branches/$centralStore/stock',
     );
-    await h.tap(dialogSave);
-    expect(dialog, findsOneWidget);
-    expect(_gets(h, stockRoute), n + 1);
   });
 }

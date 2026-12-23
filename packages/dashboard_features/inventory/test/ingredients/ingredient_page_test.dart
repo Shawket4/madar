@@ -167,10 +167,7 @@ void main() {
     final rec = stockRow(s.db, SeedIds.zamalek, 'oat')!;
     await openIngredient(h, 'Oat Milk', tab: 'Stock');
     final box = byKey('ingredient-on-hand');
-    expect(
-      find.descendant(of: box, matching: find.text('On hand')),
-      findsOneWidget,
-    );
+    expect(inRecord(find.text('On hand')), findsOneWidget);
     expect(
       find.descendant(
         of: box,
@@ -271,15 +268,11 @@ void main() {
     await h.flushTimers();
   });
 
-  testWidgets('INV-ING-056 counts list failed: Count this item posts and the '
-      'server\'s 409 is the toast', (tester) async {
+  testWidgets('INV-ING-056 the counts can\'t be read: a toast in words, and no '
+      'count is started blindly', (tester) async {
     final s = ingredientsServer();
-    s.server.fail(
-      'GET',
-      stocktakesRoute,
-      MockResponse.error(500, 'down'),
-      times: null,
-    );
+    final boom = MockResponse.error(500, 'down');
+    s.server.fail('GET', stocktakesRoute, boom, times: null);
     final h = await pumpIngredients(
       tester,
       server: s.server,
@@ -288,13 +281,9 @@ void main() {
     );
     await openIngredient(h, 'Sugar');
     await h.tap(inRecord(byKey('ingredient-count')));
-    expect(h.server.callsTo(stocktakesRoute, method: 'POST'), hasLength(1));
-    expect(
-      textHas('An open stocktake already exists for this branch'),
-      findsOneWidget,
-    );
+    await h.expectToast(h.refusalWords(boom));
+    expect(h.server.callsTo(stocktakesRoute, method: 'POST'), isEmpty);
     expect(record, findsOneWidget);
-    await h.flushTimers();
   });
 
   testWidgets('INV-ING-038 / INV-ING-048 stock history: the latest 50, '
