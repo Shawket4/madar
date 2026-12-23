@@ -4,7 +4,6 @@ import 'dart:typed_data';
 
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart' show Restricted;
-import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_setup/src/brand_appearance/brand_data.dart';
 import 'package:dashboard_setup/src/brand_appearance/card_face.dart';

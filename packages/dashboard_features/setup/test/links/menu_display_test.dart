@@ -9,6 +9,7 @@ import 'package:dashboard_setup/src/mock/links_mock.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support.dart';
 import 'support.dart';
 
 Future<void> _show(DashHarness h, Finder f) async {
