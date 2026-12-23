@@ -4,13 +4,13 @@
 //
 //   - src/config/nav.ts            NAV, the module-tagged extra routes
 //   - src/features/settings/settings-nav.ts   SETTINGS_NAV
-//   - the 29 redirect-only route files under src/routes/_app/**
+//   - the redirect-only route files under src/routes/_app/** (a `beforeLoad`, no `component`)
 //
 // esbuild (from MadarDashboard/node_modules) bundles each into a temp dir with
 // the Lucide icon imports stubbed to their names and TanStack Router's
-// createFileRoute/redirect stubbed to capture what a redirect does. A probe
-// query string is sent through each redirect to learn which parameters it
-// keeps.
+// createFileRoute/redirect stubbed to capture what a redirect does. Probe
+// addresses are sent through each redirect (bare, with a branch picked, with
+// each old tab) to learn which parameters it keeps and where each tab went.
 //
 //   node tool/gen_dashboard_nav.mjs [--web <dir>]     write lib/src/generated/nav.dart
 //   node tool/gen_dashboard_nav.mjs --json            print the evaluated web data (for the parity test)
@@ -33,111 +33,46 @@ const JSON_MODE = argv.includes("--json");
 const CHECK = argv.includes("--check");
 
 /**
- * Web pages the Flutter dashboard has no page for yet: left out of the
- * generated nav (sidebar leaves and settings panes, a path or everything under
- * it), its module routes, the redirects that land on them and the --json the
- * parity test reads, so the nav never offers a dead link. Remove an entry
+ * Web pages the Flutter dashboard has no page for: left out of the generated
+ * nav (sidebar rows and settings panes, a path or everything under it), its
+ * module and feature routes, the redirects that land on them and the --json
+ * the parity test reads, so the nav never offers a dead link. Remove an entry
  * when its page lands.
- *   /settings/plan  Settings > Plan (web 2026-10-13, Free plan); owner call 2026-10-19.
- *   /rewards        Rewards by Madar (web 656ef339, 2026-10-23): not ported yet.
- *   /admin/prospects  the café sales pipeline (web 2026-12-21, super admin): not ported yet.
- * Not listed: the web's external "Production by Madar" leaf (to /production, Factory group, 2026-12-20) exists
- * only when VITE_PRODUCTION_URL is set, and this generator evaluates nav.ts with an empty env, so it never sees
- * it. The Flutter factory pages carry that link themselves (nav.productionOpen).
+ *   /settings/plan  Settings > Plan (Free plan); owner call 2026-10-19.
+ *   /rewards/...    Rewards by Madar's member list, card designer, messages and automations: only its overview
+ *                   (the loyalty report) and its programme (the old Settings > Loyalty) are here.
+ *   /admin/prospects  the café sales pipeline (super admin).
+ * Production by Madar and Rewards by Madar have hosts of their own on the live web (VITE_PRODUCTION_URL,
+ * VITE_REWARDS_URL); this generator evaluates nav.ts with an empty env, so it sees their pages as pages.
  */
-const WEB_ONLY = ["/settings/plan", "/rewards", "/admin/prospects"];
+const WEB_ONLY = ["/settings/plan", "/rewards/members", "/rewards/card", "/rewards/notifications", "/rewards/automations", "/admin/prospects"];
 const webOnly = (p) => WEB_ONLY.some((w) => p === w || p.startsWith(`${w}/`));
 
-/**
- * Flutter pages the web has moved on from, kept in the Flutter nav where they
- * were until what replaced them is ported: each entry as the web last had it,
- * put back after `after` in its group, and its web redirect dropped (it would
- * land on a WEB_ONLY page). Remove an entry when its replacement lands.
- *   /settings/loyalty  the web moved Loyalty into Rewards by Madar (/rewards/*,
- *                      656ef339, 2026-10-23); Flutter keeps its Loyalty pane.
- */
-const FLUTTER_KEEPS = [
-  {
-    to: "/settings/loyalty",
-    nav: {
-      group: "nav.setup",
-      after: "/branch-setup",
-      leaf: { caps: ["loyalty.use", "loyalty.members.list"], module: "pos", to: "/settings/loyalty", labelKey: "nav.loyalty", fallback: "Loyalty", icon: "Star" },
-    },
-    settings: {
-      group: "settings.groupChannels",
-      after: "/settings/bookings",
-      item: {
-        to: "/settings/loyalty",
-        module: "pos",
-        caps: ["loyalty.use", "loyalty.members.list"],
-        labelKey: "nav.loyalty",
-        fallback: "Loyalty",
-        descKey: "settings.loyaltyDesc",
-        desc: "Points or stamps, the rewards they buy, and who has joined.",
-        icon: "Star",
-      },
-    },
-  },
-];
-const flutterKeeps = (p) => FLUTTER_KEEPS.some((k) => k.to === p);
-
-const navLeaves = (groups) => groups.flatMap((g) => g.entries.flatMap((e) => e.children ?? [e]));
-
-/** [items] with [item] put back after the one at [after] (which must exist). */
-function insertAfter(items, after, item, where) {
-  const at = items.findIndex((i) => i.to === after);
-  if (at < 0) throw new Error(`FLUTTER_KEEPS ${where}: no ${after} to put it after`);
-  return [...items.slice(0, at + 1), item, ...items.slice(at + 1)];
-}
-
-/** The web's evaluated nav with WEB_ONLY taken out and FLUTTER_KEEPS put back. */
+/** The web's evaluated nav with WEB_ONLY taken out. */
 function forFlutter(web) {
+  const leaves = web.nav.flatMap((g) => g.entries);
+  const panes = web.settings.flatMap((g) => g.items);
   for (const p of WEB_ONLY) {
-    const there =
-      web.settings.some((g) => g.items.some((i) => webOnly(i.to) && (i.to === p || i.to.startsWith(`${p}/`)))) ||
-      navLeaves(web.nav).some((l) => l.to === p || l.to.startsWith(`${p}/`));
-    if (!there) throw new Error(`WEB_ONLY ${p} is no longer a web page: drop it from the list`);
+    if (![...leaves, ...panes].some((l) => l.to === p || l.to.startsWith(`${p}/`))) throw new Error(`WEB_ONLY ${p} is no longer a web page: drop it from the list`);
   }
-  let nav = web.nav
-    .map((g) => ({
-      ...g,
-      entries: g.entries
-        .map((e) => (e.children ? { ...e, children: e.children.filter((c) => !webOnly(c.to)) } : e))
-        .filter((e) => (e.children ? e.children.length > 0 : !webOnly(e.to))),
-    }))
-    .filter((g) => g.entries.length > 0);
-  let settings = web.settings.map((g) => ({ ...g, items: g.items.filter((i) => !webOnly(i.to)) }));
-  for (const k of FLUTTER_KEEPS) {
-    if (navLeaves(web.nav).some((l) => l.to === k.to) || web.settings.some((g) => g.items.some((i) => i.to === k.to))) {
-      throw new Error(`FLUTTER_KEEPS ${k.to} is a web page again: drop it from the list`);
-    }
-    nav = nav.map((g) => (g.labelKey === k.nav.group ? { ...g, entries: insertAfter(g.entries, k.nav.after, k.nav.leaf, k.to) } : g));
-    settings = settings.map((g) =>
-      g.labelKey === k.settings.group ? { ...g, items: insertAfter(g.items, k.settings.after, k.settings.item, k.to) } : g,
-    );
-    if (!navLeaves(nav).some((l) => l.to === k.to)) throw new Error(`FLUTTER_KEEPS ${k.to}: no nav group ${k.nav.group}`);
-    if (!settings.some((g) => g.items.some((i) => i.to === k.to))) {
-      throw new Error(`FLUTTER_KEEPS ${k.to}: no settings group ${k.settings.group}`);
-    }
+  const nav = web.nav.map((g) => ({ ...g, entries: g.entries.filter((e) => !webOnly(e.to)) })).filter((g) => g.entries.length > 0);
+  const settings = web.settings.map((g) => ({ ...g, items: g.items.filter((i) => !webOnly(i.to)) })).filter((g) => g.items.length > 0);
+  // The web's MODULE_ROUTES and FEATURE_ROUTES rule (nav.ts), over the nav Flutter shows.
+  const routesOf = (key, groups, extra) => [...groups.flatMap((g) => g.entries).filter((l) => l[key] && l.to !== "/").map((l) => [l.to, l[key]]), ...extra];
+  for (const [key, extra, all] of [["module", web.extraModuleRoutes, web.moduleRoutes], ["feature", web.extraFeatureRoutes, web.featureRoutes]]) {
+    if (JSON.stringify(routesOf(key, web.nav, extra)) !== JSON.stringify(all)) throw new Error(`the web's ${key} routes rule changed: update routesOf in tool/gen_dashboard_nav.mjs`);
   }
-  const extraModuleRoutes = web.extraModuleRoutes.filter(([p]) => !webOnly(p));
-  // The web's MODULE_ROUTES rule (nav.ts), over the nav Flutter shows.
-  const moduleRoutesOf = (groups, extra) => [
-    ...navLeaves(groups)
-      .filter((l) => l.module && l.to !== "/")
-      .map((l) => [l.to, l.module]),
-    ...extra,
-  ];
-  if (JSON.stringify(moduleRoutesOf(web.nav, web.extraModuleRoutes)) !== JSON.stringify(web.moduleRoutes)) {
-    throw new Error("the web's MODULE_ROUTES rule changed: update moduleRoutesOf in tool/gen_dashboard_nav.mjs");
-  }
+  const here = (rs) => rs.filter(([p]) => !webOnly(p));
   return {
     nav,
     settings,
-    extraModuleRoutes,
-    moduleRoutes: moduleRoutesOf(nav, extraModuleRoutes),
-    redirects: web.redirects.filter((r) => !webOnly(r.to) && !flutterKeeps(r.from)),
+    extraModuleRoutes: here(web.extraModuleRoutes),
+    moduleRoutes: routesOf("module", nav, here(web.extraModuleRoutes)),
+    extraFeatureRoutes: here(web.extraFeatureRoutes),
+    featureRoutes: routesOf("feature", nav, here(web.extraFeatureRoutes)),
+    redirects: web.redirects
+      .filter((r) => !webOnly(r.to))
+      .map((r) => ({ ...r, cases: r.cases.filter((c) => !webOnly(c.to)) })),
   };
 }
 
@@ -153,6 +88,9 @@ const ICONS = {
   Armchair: "table",
   ArrowLeftRight: "arrow.up.arrow.down",
   BadgePercent: "percent",
+  Gauge: "bar-chart-3",
+  Gift: "gift",
+  Target: "target",
   Boxes: "shippingbox",
   Building2: "building.2",
   Factory: "factory",
@@ -239,7 +177,7 @@ const STUBS = {
 };
 
 /** Expose nav.ts's private route table to the generator (in the bundle only). */
-const NAV_EXTRA = `\nexport { EXTRA_MODULE_ROUTES as __EXTRA_MODULE_ROUTES, MODULE_ROUTES as __MODULE_ROUTES };\n`;
+const NAV_EXTRA = `\nexport { EXTRA_MODULE_ROUTES as __EXTRA_MODULE_ROUTES, MODULE_ROUTES as __MODULE_ROUTES, EXTRA_FEATURE_ROUTES as __EXTRA_FEATURE_ROUTES, FEATURE_ROUTES as __FEATURE_ROUTES };\n`;
 
 async function bundle(contents, tmp, name) {
   const outfile = join(tmp, `${name}.mjs`);
@@ -249,6 +187,8 @@ async function bundle(contents, tmp, name) {
     format: "esm",
     platform: "node",
     outfile,
+    // What the redirects' helpers import on the way (axios) requires Node's own modules.
+    banner: { js: 'import { createRequire as __nodeRequire } from "node:module"; const require = __nodeRequire(import.meta.url);' },
     logLevel: "error",
     // Vite's env object: nav.ts reads `env` (the Rewards host), whose schema
     // has a default for everything the nav needs.
@@ -283,60 +223,130 @@ function walk(dir, out = []) {
   return out.sort();
 }
 
-const PROBE = { user: "probe-user", edit: "probe-edit", branches: "probe-branches", branchId: "probe-branch", preset: "7d", zzz: "probe-other" };
+// ── The redirects, learnt by probing ─────────────────────────────────────
+
+const SCOPE = { branchId: "probe-branch", preset: "probe-preset", from: "probe-from", to: "probe-to" };
+/** Parameters no redirect decides by; `zzz` is one nobody knows, so it rides along only when everything does. */
+const INERT = { status: "p-status", dept: "p-dept", q: "p-q", role: "p-role", section: "p-section", for: "p-for", days: "p-days", report: "p-report", zzz: "p-zzz" };
+/** What a redirect may decide by, in the order it asks. */
+const DECIDES = ["access", "branches", "user", "view", "edit", "ptab", "tab"];
+/** Two at once, where the web reads both. */
+const PAIRS = [{ view: "clients", all: "true" }];
+
+const words = (file) => {
+  const text = readFileSync(file, "utf8");
+  const near = [...text.matchAll(/from "(@\/features\/[^"]*(?:redirect|old-link)[^"]*)"/g)].map((m) => readFileSync(resolveTs(join(WEB, "src", m[1].slice(2))), "utf8"));
+  return [...new Set([text, ...near].flatMap((t) => t.match(/[A-Za-z][\w-]*/g) ?? []))];
+};
+
+/** Where one probe lands: the page (`:name` for what the old address or a parameter fills), what rides along, what is set. */
+function land(route, path, search) {
+  const { opts } = route;
+  const names = [...path.matchAll(/\$(\w+)/g)].map((m) => m[1]);
+  const params = Object.fromEntries(names.map((n) => [n, `path-${n}`]));
+  // As the router does it: the route's own validated search over the shell's.
+  const scope = Object.fromEntries(Object.keys(SCOPE).filter((k) => k in search).map((k) => [k, search[k]]));
+  const seen = opts.validateSearch ? { ...scope, ...opts.validateSearch({ ...search }) } : { ...search };
+  let thrown;
+  try {
+    opts.beforeLoad({ search: seen, location: { href: "/probe", pathname: "/probe" }, params });
+  } catch (e) {
+    thrown = e;
+  }
+  if (!thrown || typeof thrown.to !== "string") throw new Error(`${path}: beforeLoad did not redirect${thrown ? `: ${thrown.stack ?? thrown}` : ""}`);
+  const own = typeof thrown.search === "function" ? thrown.search(seen) : (thrown.search ?? {});
+  const kept = [];
+  const set = {};
+  for (const [k, v] of Object.entries(own)) {
+    if (v === undefined || v === "") continue;
+    // A word the redirect decided by is its own answer, even when it says the same word again.
+    if (v === search[k] && !(k === "tab" && !String(v).startsWith("p-"))) kept.push(k);
+    else set[k] = String(v);
+  }
+  const given = thrown.params && typeof thrown.params === "object" ? thrown.params : params;
+  const fill = {}; // the new page's parameter -> the old address's, or `?key`
+  for (const n of [...thrown.to.matchAll(/\$(\w+)/g)].map((m) => m[1])) {
+    const v = given[n];
+    const fromPath = names.find((p) => params[p] === v);
+    const fromKey = Object.keys(search).find((k) => search[k] === v);
+    if (!fromPath && !fromKey) throw new Error(`${path}: nothing in the old address fills $${n} (${v})`);
+    fill[n] = fromPath ? fromPath : `?${fromKey}`;
+  }
+  return { to: thrown.to.replace(/\$(\w+)/g, ":$1"), fill, kept, set, replace: !!thrown.replace };
+}
+
+const same = (a, b) => JSON.stringify([a.to, a.fill, a.set]) === JSON.stringify([b.to, b.fill, b.set]);
+
+function learn(route, rel, vocabulary) {
+  const raw = route.path.replace(/^\/_app/, "").replace(/_(?=\.|\/|$)/g, "").replace(/\/$/, "") || "/";
+  const at = (extra, scope = SCOPE) => land(route, raw, { ...scope, ...INERT, ...extra });
+  const { branchId, ...noBranch } = SCOPE;
+  // A page about "the branch in the top bar": its own page with a branch, the list without one.
+  const describe = (extra) => {
+    const hit = at(extra);
+    const without = at(extra, noBranch);
+    return hit.fill.branchId === "?branchId" ? { ...hit, fill: {}, branch: true, setWithout: without.set, without: without.to } : hit;
+  };
+  const base = describe({});
+  // Which of the deciding parameters ride along when they decide nothing.
+  const rides = DECIDES.filter((k) => at({ [k]: `p-${k}` }).kept.includes(k));
+  const all = base.kept.includes("zzz");
+  const cases = [];
+  const add = (when, probe) => {
+    const hit = describe(probe);
+    if (!same(hit, base) && !cases.some((c) => same(c, hit) && JSON.stringify(c.when) === JSON.stringify(when))) cases.push({ when, ...hit });
+  };
+  for (const pair of PAIRS) if (Object.keys(pair).every((k) => vocabulary.includes(k))) add(pair, pair);
+  for (const key of DECIDES) {
+    const any = describe({ [key]: `p-${key}` });
+    for (const w of rides.includes(key) ? [] : vocabulary) {
+      if (!same(describe({ [key]: w }), any)) add({ [key]: w }, { [key]: w });
+    }
+    if (!same(any, base)) add({ [key]: "*" }, { [key]: `p-${key}` });
+  }
+  const known = [...Object.keys(SCOPE), ...Object.keys(INERT).filter((k) => k !== "zzz")];
+  const strip = (h) => {
+    const out = { to: h.to, set: h.set };
+    if (Object.keys(h.fill).length) out.fill = h.fill;
+    if (h.branch) Object.assign(out, { branch: true, without: h.without, setWithout: h.setWithout });
+    return out;
+  };
+  return {
+    from: raw.replace(/\$(\w+)/g, ":$1"),
+    ...strip(base),
+    query: all ? "all" : base.kept.length ? "keys" : "none",
+    keys: all ? [] : [...known.filter((k) => base.kept.includes(k)), ...rides],
+    // Everything rides along but these.
+    drop: all ? [...known.filter((k) => !base.kept.includes(k)), ...DECIDES.filter((k) => !rides.includes(k))] : [],
+    cases: cases.map((c) => ({ when: c.when, ...strip(c) })),
+    replace: base.replace,
+    source: rel,
+  };
+}
 
 async function evaluate() {
   const tmp = mkdtempSync(join(tmpdir(), "fdash-nav-"));
   try {
     const nav = await bundle(
-      `export { NAV, __EXTRA_MODULE_ROUTES, __MODULE_ROUTES } from "@/config/nav";
+      `export { NAV, __EXTRA_MODULE_ROUTES, __MODULE_ROUTES, __EXTRA_FEATURE_ROUTES, __FEATURE_ROUTES } from "@/config/nav";
        export { SETTINGS_NAV } from "@/features/settings/settings-nav";`,
       tmp,
       "nav",
     );
-
-    const routeFiles = walk(join(WEB, "src", "routes", "_app")).filter((f) => {
+    const routes = join(WEB, "src", "routes");
+    const files = walk(join(routes, "_app")).filter((f) => {
       const s = readFileSync(f, "utf8");
-      return /throw redirect\(/.test(s) && !/\bcomponent\s*:/.test(s);
+      return /\bbeforeLoad\b/.test(s) && !/\bcomponent\s*[:,]/.test(s) && !f.endsWith("route.tsx");
     });
-    const redirects = [];
-    let n = 0;
-    for (const f of routeFiles) {
-      const rel = relative(join(WEB, "src", "routes"), f).split("\\").join("/");
-      const m = await bundle(`export { Route } from ${JSON.stringify(f)};`, tmp, `route${n++}`);
-      const { path, opts } = m.Route;
-      const validated = opts.validateSearch ? opts.validateSearch({ ...PROBE }) : { ...PROBE };
-      let thrown;
-      try {
-        opts.beforeLoad({ search: validated, location: { href: "/probe", pathname: "/probe" }, params: {} });
-      } catch (e) {
-        thrown = e;
-      }
-      if (!thrown || typeof thrown.to !== "string") throw new Error(`${rel}: beforeLoad did not redirect`);
-      let query = "none";
-      let keys = [];
-      // A search value that is the probe's came through from the old URL; any
-      // other value is the redirect's own (`search: { section: "codes" }`).
-      const set = {};
-      if (thrown.search !== undefined) {
-        const given = Object.keys(thrown.search).filter((k) => thrown.search[k] !== undefined);
-        const kept = given.filter((k) => thrown.search[k] === validated[k]);
-        for (const k of given) if (!kept.includes(k)) set[k] = String(thrown.search[k]);
-        if (kept.length === Object.keys(PROBE).length) query = "all";
-        else if (kept.length) {
-          query = "keys";
-          keys = kept;
-        }
-      }
-      const from = path.replace(/^\/_app/, "").replace(/\/$/, "") || "/";
-      redirects.push({ from, to: thrown.to, query, keys, set, replace: !!thrown.replace, source: rel });
-    }
-    if (redirects.length !== 30) throw new Error(`expected the web's 30 redirect-only routes, found ${redirects.length}`);
+    const m = await bundle(files.map((f, i) => `export { Route as r${i} } from ${JSON.stringify(f)};`).join("\n"), tmp, "routes");
+    const redirects = files.map((f, i) => learn(m[`r${i}`], relative(routes, f).split("\\").join("/"), words(f)));
     return forFlutter({
       nav: nav.NAV,
       settings: nav.SETTINGS_NAV,
       extraModuleRoutes: nav.__EXTRA_MODULE_ROUTES,
       moduleRoutes: nav.__MODULE_ROUTES,
+      extraFeatureRoutes: nav.__EXTRA_FEATURE_ROUTES,
+      featureRoutes: nav.__FEATURE_ROUTES,
       redirects,
     });
   } finally {
@@ -353,19 +363,43 @@ function icon(name, where) {
   return mapped;
 }
 
+const gateParts = (g) => [
+  ...(g.caps ? [`caps: ${dlist(g.caps)}`] : []),
+  ...(g.module ? [`module: ${dstr(g.module)}`] : []),
+  ...(g.feature ? [`feature: ${dstr(g.feature)}`] : []),
+];
+const tabsPart = (l) =>
+  l.tabs ? [`tabs: <NavTab>[${l.tabs.map((t) => `NavTab(${[`value: ${dstr(t.value)}`, `labelKey: ${dstr(t.labelKey)}`, `fallback: ${dstr(t.fallback)}`, ...gateParts(t)].join(", ")})`).join(", ")}]`] : [];
+
 function leaf(l, indent) {
+  if (l.children || l.href) throw new Error(`${l.to}: the nav has ${l.children ? "sub-menus" : "links to another site"} again: teach the generator and NavLeaf`);
   const parts = [
     `to: ${dstr(l.to)}`,
     `labelKey: ${dstr(l.labelKey)}`,
     `fallback: ${dstr(l.fallback)}`,
     `icon: ${dstr(icon(l.icon, l.to))}`,
     `lucide: ${dstr(kebab(l.icon))}`,
+    ...gateParts(l),
+    ...tabsPart(l),
   ];
-  if (l.caps) parts.push(`caps: ${dlist(l.caps)}`);
-  if (l.module) parts.push(`module: ${dstr(l.module)}`);
+  if (l.everyday) parts.push("everyday: true");
+  if (l.words) parts.push(`words: (key: ${dstr(l.words.key)}, fallback: ${dstr(l.words.fallback)})`);
+  if (l.add) parts.push(`add: NavAdd(to: ${dstr(l.add.to)}, labelKey: ${dstr(l.add.labelKey)}, fallback: ${dstr(l.add.fallback)}, any: <NavGate>[${l.add.any.map((g) => `NavGate(${gateParts(g).join(", ")})`).join(", ")}])`);
   if (l.superAdminOnly) parts.push("superAdminOnly: true");
   if (l.setup) parts.push("setup: true");
   return `${indent}NavLeaf(${parts.join(", ")}),`;
+}
+
+const dmap = (m) => `<String, String>{${Object.entries(m).map(([k, v]) => `${dstr(k)}: ${dstr(v)}`).join(", ")}}`;
+
+/** Where one redirect (or one of its cases) lands. */
+function landing(r) {
+  const parts = [`to: ${dstr(r.to)}`];
+  if (Object.keys(r.set).length) parts.push(`set: ${dmap(r.set)}`);
+  const fill = Object.fromEntries(Object.entries(r.fill ?? {}).filter(([k, v]) => k !== v));
+  if (Object.keys(fill).length) parts.push(`fill: ${dmap(fill)}`);
+  if (r.branch) parts.push(`noBranch: RedirectTo(to: ${dstr(r.without)}${Object.keys(r.setWithout).length ? `, set: ${dmap(r.setWithout)}` : ""})`);
+  return `RedirectTo(${parts.join(", ")})`;
 }
 
 function toDart(d) {
@@ -381,16 +415,8 @@ function toDart(d) {
   w("/// The sidebar (`NAV`).");
   w("const List<NavGroup> dashNav = <NavGroup>[");
   for (const g of d.nav) {
-    w(`  NavGroup(labelKey: ${dstr(g.labelKey)}, fallback: ${dstr(g.fallback)}, entries: <NavEntry>[`);
-    for (const e of g.entries) {
-      if (e.children) {
-        w(`    NavParent(labelKey: ${dstr(e.labelKey)}, fallback: ${dstr(e.fallback)}, icon: ${dstr(icon(e.icon, e.basePath))}, lucide: ${dstr(kebab(e.icon))}, basePath: ${dstr(e.basePath)}, children: <NavLeaf>[`);
-        for (const c of e.children) w(leaf(c, "      "));
-        w("    ]),");
-      } else {
-        w(leaf(e, "    "));
-      }
-    }
+    w(`  NavGroup(labelKey: ${dstr(g.labelKey)}, fallback: ${dstr(g.fallback)}, ${g.bare ? "bare: true, " : ""}entries: <NavLeaf>[`);
+    for (const e of g.entries) w(leaf(e, "    "));
     w("  ]),");
   }
   w("];");
@@ -408,11 +434,12 @@ function toDart(d) {
         `desc: ${dstr(i.desc)}`,
         `icon: ${dstr(icon(i.icon, i.to))}`,
         `lucide: ${dstr(kebab(i.icon))}`,
+        ...gateParts(i),
+        ...tabsPart(i),
       ];
-      if (i.caps) parts.push(`caps: ${dlist(i.caps)}`);
       if (i.allCaps) parts.push(`allCaps: ${dlist(i.allCaps)}`);
-      if (i.module) parts.push(`module: ${dstr(i.module)}`);
       if (i.superAdminOnly) parts.push("superAdminOnly: true");
+      if (i.freeOnly) throw new Error(`${i.to}: freeOnly has no Dart side yet`);
       w(`    SettingsNavLeaf(${parts.join(", ")}),`);
     }
     w("  ]),");
@@ -424,17 +451,22 @@ function toDart(d) {
   for (const [p, m] of d.extraModuleRoutes) w(`  (${dstr(p)}, ${dstr(m)}),`);
   w("];");
   w("");
+  w("/// The same for the plan's features (`EXTRA_FEATURE_ROUTES`).");
+  w("const List<(String, String)> extraFeatureRoutes = <(String, String)>[");
+  for (const [p, f] of d.extraFeatureRoutes) w(`  (${dstr(p)}, ${dstr(f)}),`);
+  w("];");
+  w("");
   w("/// The settings language pane's icon (`LANGUAGE_ICON`).");
   w(`const String languageIcon = ${dstr(ICONS.Languages)};`);
   w("");
   w("/// The web's redirect-only routes: old paths and where they land now.");
   w("const List<LegacyRedirect> legacyRedirects = <LegacyRedirect>[");
   for (const r of d.redirects) {
-    const parts = [`from: ${dstr(r.from)}`, `to: ${dstr(r.to)}`, `source: ${dstr(r.source)}`];
+    const parts = [`from: ${dstr(r.from)}`, `target: ${landing(r)}`, `source: ${dstr(r.source)}`];
+    if (r.cases.length) parts.push(`cases: <RedirectCase>[${r.cases.map((c) => `RedirectCase(when: ${dmap(c.when)}, target: ${landing(c)})`).join(", ")}]`);
     if (r.query !== "none") parts.push(`query: RedirectQuery.${r.query}`);
     if (r.keys.length) parts.push(`keys: ${dlist(r.keys)}`);
-    const fixed = Object.entries(r.set);
-    if (fixed.length) parts.push(`set: <String, String>{${fixed.map(([k, v]) => `${dstr(k)}: ${dstr(v)}`).join(", ")}}`);
+    if (r.drop.length) parts.push(`drop: ${dlist(r.drop)}`);
     if (r.replace) parts.push("replace: true");
     w(`  LegacyRedirect(${parts.join(", ")}),`);
   }

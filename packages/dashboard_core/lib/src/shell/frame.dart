@@ -54,6 +54,8 @@ bool isSidebarShortcut(KeyEvent event) {
   return k.isMetaPressed || k.isControlPressed;
 }
 
+final _day = RegExp(r'^\d{4}-\d{2}-\d{2}$');
+
 /// The frame around every signed-in page.
 class DashShell extends ConsumerStatefulWidget {
   const DashShell({required this.state, required this.child, super.key});
@@ -130,10 +132,12 @@ class _DashShellState extends ConsumerState<DashShell> {
       if (b != scope.branchId) notifier.setBranch(b);
     }
     final preset = ScopePreset.fromWire(q['preset']);
-    if (preset == ScopePreset.custom) {
-      final from = q['from'];
-      final to = q['to'];
-      if (from != null && to != null) notifier.setCustomRange(from, to);
+    final (from, to) = (q['from'] ?? '', q['to'] ?? '');
+    // An old report link's own dates: calendar days, not instants.
+    if (_day.hasMatch(from) && _day.hasMatch(to)) {
+      notifier.setCustomDays(DateTime.parse(from), DateTime.parse(to));
+    } else if (preset == ScopePreset.custom) {
+      if (from.isNotEmpty && to.isNotEmpty) notifier.setCustomRange(from, to);
     } else if (preset != null && preset != scope.preset) {
       notifier.setPreset(preset);
     }
@@ -148,7 +152,7 @@ class _DashShellState extends ConsumerState<DashShell> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) ref.read(shellPathProvider.notifier).show(uri.path);
       });
-      const keys = {'branchId', 'preset'};
+      const keys = {'branchId', 'preset', 'from'};
       if (uri.queryParameters.keys.any(keys.contains)) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) _applyScope(uri);
