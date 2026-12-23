@@ -101,9 +101,9 @@ void main() {
           )
           .firstWhere((s) => s.axisDirection == AxisDirection.down);
       final state = tester.state<ScrollableState>(find.byWidget(scroll));
+      final viewTop = tester.getTopLeft(find.byWidget(scroll)).dy;
       state.position.jumpTo(math.min(600, state.position.maxScrollExtent));
       await h.settle();
-      final viewTop = tester.getTopLeft(find.byWidget(scroll)).dy;
       final now = tester.getTopLeft(_rail()).dy;
       expect(now, closeTo(viewTop + 16, 1));
       expect(now, lessThan(start));
