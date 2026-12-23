@@ -67099,10 +67099,21 @@
           {
             "name": "limit",
             "in": "query",
+            "description": "Not used by these reports; kept because older clients' contract has it.",
             "required": false,
             "schema": {
               "type": "integer",
               "format": "int64"
+            }
+          },
+          {
+            "name": "branch_id",
+            "in": "query",
+            "description": "One branch the caller may see; absent, every one of them.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
             }
           },
           {
@@ -67472,10 +67483,21 @@
           {
             "name": "limit",
             "in": "query",
+            "description": "Not used by these reports; kept because older clients' contract has it.",
             "required": false,
             "schema": {
               "type": "integer",
               "format": "int64"
+            }
+          },
+          {
+            "name": "branch_id",
+            "in": "query",
+            "description": "One branch the caller may see; absent, every one of them.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
             }
           },
           {
@@ -67595,10 +67617,21 @@
           {
             "name": "limit",
             "in": "query",
+            "description": "Not used by these reports; kept because older clients' contract has it.",
             "required": false,
             "schema": {
               "type": "integer",
               "format": "int64"
+            }
+          },
+          {
+            "name": "branch_id",
+            "in": "query",
+            "description": "One branch the caller may see; absent, every one of them.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
             }
           },
           {
@@ -67915,10 +67948,21 @@
           {
             "name": "limit",
             "in": "query",
+            "description": "Not used by these reports; kept because older clients' contract has it.",
             "required": false,
             "schema": {
               "type": "integer",
               "format": "int64"
+            }
+          },
+          {
+            "name": "branch_id",
+            "in": "query",
+            "description": "One branch the caller may see; absent, every one of them.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
             }
           },
           {
@@ -68038,10 +68082,21 @@
           {
             "name": "limit",
             "in": "query",
+            "description": "Not used by these reports; kept because older clients' contract has it.",
             "required": false,
             "schema": {
               "type": "integer",
               "format": "int64"
+            }
+          },
+          {
+            "name": "branch_id",
+            "in": "query",
+            "description": "One branch the caller may see; absent, every one of them.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
             }
           },
           {
@@ -68412,10 +68467,21 @@
           {
             "name": "limit",
             "in": "query",
+            "description": "Not used by these reports; kept because older clients' contract has it.",
             "required": false,
             "schema": {
               "type": "integer",
               "format": "int64"
+            }
+          },
+          {
+            "name": "branch_id",
+            "in": "query",
+            "description": "One branch the caller may see; absent, every one of them.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
             }
           },
           {
@@ -68535,10 +68601,21 @@
           {
             "name": "limit",
             "in": "query",
+            "description": "Not used by these reports; kept because older clients' contract has it.",
             "required": false,
             "schema": {
               "type": "integer",
               "format": "int64"
+            }
+          },
+          {
+            "name": "branch_id",
+            "in": "query",
+            "description": "One branch the caller may see; absent, every one of them.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
             }
           },
           {
@@ -68912,10 +68989,21 @@
           {
             "name": "limit",
             "in": "query",
+            "description": "Not used by these reports; kept because older clients' contract has it.",
             "required": false,
             "schema": {
               "type": "integer",
               "format": "int64"
+            }
+          },
+          {
+            "name": "branch_id",
+            "in": "query",
+            "description": "One branch the caller may see; absent, every one of them.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
             }
           },
           {
@@ -69035,10 +69123,21 @@
           {
             "name": "limit",
             "in": "query",
+            "description": "Not used by these reports; kept because older clients' contract has it.",
             "required": false,
             "schema": {
               "type": "integer",
               "format": "int64"
+            }
+          },
+          {
+            "name": "branch_id",
+            "in": "query",
+            "description": "One branch the caller may see; absent, every one of them.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
             }
           },
           {
@@ -69158,10 +69257,21 @@
           {
             "name": "limit",
             "in": "query",
+            "description": "Not used by these reports; kept because older clients' contract has it.",
             "required": false,
             "schema": {
               "type": "integer",
               "format": "int64"
+            }
+          },
+          {
+            "name": "branch_id",
+            "in": "query",
+            "description": "One branch the caller may see; absent, every one of them.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
             }
           },
           {
@@ -107198,6 +107308,7 @@
           "ACC_SUBTYPE_MISMATCH",
           "ACC_UNBALANCED",
           "ACTIVATION_CODE_INVALID",
+          "ACTIVATION_CODE_OTHER_APP",
           "ACTIVATION_CODE_USED",
           "ADDON_ON_PAID",
           "ADJUSTMENT_KIND_INVALID",
@@ -107302,6 +107413,7 @@
           "DEVICE_CREDENTIAL_REQUIRED",
           "DEVICE_HAS_CREDENTIAL",
           "DEVICE_OTHER_BRANCH",
+          "DEVICE_RETIRED",
           "DEVICE_REVOKED",
           "DIAG_CHECKSUM",
           "DIAG_CHUNK_TOO_LARGE",

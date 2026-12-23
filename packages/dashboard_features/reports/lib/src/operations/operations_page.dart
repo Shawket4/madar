@@ -2,8 +2,8 @@
 /// REP-ALL rows): tabs Tables (default), Overview, Items, Tellers, Waiters,
 /// Branches (`features/reports/operations/operations-reports-page.tsx`).
 ///
-/// The tabs are page state, not routes (REP-ALL-022): a reload or a deep
-/// link opens Tables. One page header (title, period and, on the four tabs
+/// The tabs are page state, not routes (REP-ALL-022): a link that names one
+/// (`?tab=overview`) opens it, any other opens the last one used, else Tables. One page header (title, period and, on the four tabs
 /// that put rows in a table, the export, REP-OPS-004) and one tab row for
 /// every tab; each tab body is built from the Overview's parts
 /// (`ops_report_kit.dart`, the web's `report-kit.tsx`), so none brings a
@@ -26,7 +26,7 @@ import 'ops_tables.dart';
 
 /// The route's page (`DashRoute.builder`).
 Widget operationsPageBuilder(BuildContext context, GoRouterState state) =>
-    const OperationsReportPage();
+    OperationsReportPage(tab: state.uri.queryParameters['tab']);
 
 /// The web's `prefetchRoute('/reports/operations')`: with a branch picked,
 /// the Overview's branch sales, with no exclusions (the web's key carries
@@ -81,10 +81,11 @@ const List<DashRouteTab> operationsTabs = [
 ];
 
 class OperationsReportPage extends ConsumerStatefulWidget {
-  const OperationsReportPage({this.initialTab = 'tables', super.key});
+  const OperationsReportPage({this.tab, super.key});
 
-  /// The tab shown first (Tables, as on the web).
-  final String initialTab;
+  /// The tab the address names; null (or one that isn't there) leaves the
+  /// last one used, Tables to begin with.
+  final String? tab;
 
   @override
   ConsumerState<OperationsReportPage> createState() =>
@@ -104,8 +105,28 @@ class _OperationsReportPageState extends ConsumerState<OperationsReportPage>
 
   @override
   void restoreRemembered(DashMemo m) {
-    final tab = m.string('tab');
-    _tab = operationsTabs.any((t) => t.id == tab) ? tab! : widget.initialTab;
+    _tab = _known(m.string('tab')) ?? 'tables';
+  }
+
+  String? _known(String? tab) =>
+      operationsTabs.any((t) => t.id == tab) ? tab : null;
+
+  @override
+  void initState() {
+    super.initState();
+    final named = _known(widget.tab);
+    if (named == null) return;
+    _tab = named;
+    rememberNow();
+  }
+
+  @override
+  void didUpdateWidget(OperationsReportPage old) {
+    super.didUpdateWidget(old);
+    final named = _known(widget.tab);
+    if (named == null || widget.tab == old.tab) return;
+    _tab = named;
+    rememberNow();
   }
 
   @override

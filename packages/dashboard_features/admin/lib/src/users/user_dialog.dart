@@ -14,7 +14,13 @@
 library;
 
 import 'package:dashboard_api/dashboard_api.dart'
-    show CreateUserRequest, Org, UpdateUserRequest, UserPublic, UserRole;
+    show
+        Branch,
+        CreateUserRequest,
+        Org,
+        UpdateUserRequest,
+        UserPublic,
+        UserRole;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
@@ -27,6 +33,7 @@ import '../orgs/orgs_providers.dart' show orgsListProvider;
 import '../shared/org_errors.dart' show orgErrorWords;
 import 'users_data.dart';
 import 'users_page.dart' show roleLabel;
+import 'works_at.dart';
 
 /// Opens the user dialog: [user] null = "New User" (create), else "Edit
 /// User". Resolves true when a user was created or saved, false when the
@@ -124,6 +131,11 @@ class _UserDialogState extends ConsumerState<UserDialog> {
   String? _tillSaved;
   String? _tillOwn;
 
+  /// Where a NEW person works: every branch, or the ones ticked. Null = as the
+  /// form starts them ([startingPlaces]), until someone ticks a box.
+  bool _worksAtAll = true;
+  List<String>? _worksAt;
+
   /// With a new password while editing: end their till (PIN) sessions too.
   bool _endTill = false;
 
@@ -213,17 +225,31 @@ class _UserDialogState extends ConsumerState<UserDialog> {
     }
   }
 
-  /// A new Production person starts at the org's factory locations (C6); if
-  /// they cannot be read the account is made without and Branch Access sets
-  /// them.
-  Future<List<String>?> _factoryBranchIds(String orgId) async {
-    try {
-      final branches = await ref.read(adminBranchesProvider(orgId).future);
-      final ids = defaultBranchIdsFor(RoleKind.production, branches);
-      return ids.isEmpty ? null : ids;
-    } on Object {
-      return null;
-    }
+  /// What the form asks about where they work: someone who adds people only at
+  /// their own branches names them.
+  ({bool ask, bool everywhere}) _worksAtRule(Authz authz) => worksAtRule(
+    _role,
+    creatorEverywhere: authz.canEverywhere(Cap.staffUsersCreate),
+  );
+
+  /// The active places of the org the new person joins.
+  static List<Branch> _activePlaces(List<Branch> all) => [
+    for (final b in all)
+      if (b.isActive) b,
+  ];
+
+  /// The branches sent with a new account; null = every branch (or a role that
+  /// has them all).
+  List<String>? _branchIds(String orgId) {
+    final where = _worksAtRule(ref.read(authzProvider));
+    if (!where.ask || (where.everywhere && _worksAtAll)) return null;
+    return _worksAt ??
+        startingPlaces(
+          _role,
+          _activePlaces(
+            ref.read(adminBranchesProvider(orgId)).value ?? const [],
+          ),
+        );
   }
 
   Future<void> _submit() async {
@@ -272,6 +298,7 @@ class _UserDialogState extends ConsumerState<UserDialog> {
         final current = ref.read(orgIdProvider);
         final orgId = (_platform ? _orgId : current) ?? current;
         if (orgId == null) return;
+        final branchIds = _branchIds(orgId);
         final act = {
           'org': orgId,
           'name': _name,
@@ -280,8 +307,8 @@ class _UserDialogState extends ConsumerState<UserDialog> {
           'phone': phone,
           'pin': pin,
           'password': password,
+          'branches': branchIds,
         };
-        final branchIds = _production ? await _factoryBranchIds(orgId) : null;
         await api.createUser(
           body: CreateUserRequest(
             name: _name,
@@ -384,7 +411,10 @@ class _UserDialogState extends ConsumerState<UserDialog> {
       ],
       // Your own role is not yours to change.
       enabled: !self,
-      onChanged: (v) => setState(() => _role = v),
+      onChanged: (v) => setState(() {
+        _role = v;
+        _worksAt = null;
+      }),
     );
     final phone = DashTextField(
       key: const ValueKey('user-phone'),
@@ -401,8 +431,34 @@ class _UserDialogState extends ConsumerState<UserDialog> {
       label: t('users.org'),
       value: _orgId,
       options: [for (final o in orgs) DashOption(value: o.id, label: o.name)],
-      onChanged: (v) => setState(() => _orgId = v),
+      onChanged: (v) => setState(() {
+        _orgId = v;
+        _worksAt = null;
+      }),
     );
+    final where = _worksAtRule(ref.watch(authzProvider));
+    final placesOrg =
+        (platform ? _orgId : null) ?? ref.watch(orgIdProvider) ?? '';
+    final Widget? worksAt;
+    if (_editing || !where.ask || placesOrg.isEmpty) {
+      worksAt = null;
+    } else {
+      final places = ref
+          .watch(adminBranchesProvider(placesOrg))
+          .whenData(_activePlaces);
+      worksAt = WorksAtField(
+        key: const ValueKey('user-works-at'),
+        places: places,
+        onRetry: () => ref
+          ..invalidate(branchesProvider)
+          ..invalidate(adminBranchesProvider(placesOrg)),
+        everywhere: where.everywhere,
+        all: _worksAtAll,
+        onAll: (v) => setState(() => _worksAtAll = v),
+        value: _worksAt ?? startingPlaces(_role, places.value ?? const []),
+        onChanged: (ids) => setState(() => _worksAt = ids),
+      );
+    }
     final pinLabel = t(_till ? 'users.pin6' : 'users.pinOptional');
     final pin = DashFormField<String>(
       key: const ValueKey('user-pin'),
@@ -558,6 +614,7 @@ class _UserDialogState extends ConsumerState<UserDialog> {
             name,
             // Role first: it decides which credential the rest asks for.
             if (pickOrg) ...[pair(role, org), phone] else pair(role, phone),
+            ?worksAt,
             if (!_production) pin,
             pair(email, password),
             ?endTill,

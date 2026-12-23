@@ -256,13 +256,13 @@ void main() {
       expect(moduleRoutes, wr);
     });
 
-    test('ADM-APP-091..115: the 27 legacy redirects, each with the query it '
+    test('ADM-APP-091..115: the 29 legacy redirects, each with the query it '
         'keeps and the values it sets', () {
       if (web == null) return markTestSkipped('web repo not on this machine');
       final wr = (web!['redirects']! as List).cast<Map<String, Object?>>();
-      // The web's 28 less Settings › Loyalty's (FLUTTER_KEEPS: it lands on
+      // The web's 30 less Settings › Loyalty's (FLUTTER_KEEPS: it lands on
       // Rewards, which this app has no page for yet).
-      expect(legacyRedirects, hasLength(27));
+      expect(legacyRedirects, hasLength(29));
       expect(legacyRedirects.map((r) => r.from), wr.map((r) => r['from']));
       expect(legacyRedirects.map((r) => r.to), wr.map((r) => r['to']));
       expect(
@@ -525,7 +525,7 @@ void main() {
       () {
         expect(
           resolveLegacyRedirect(Uri.parse('/analytics?x=1')),
-          Uri.parse('/reports/operations'),
+          Uri.parse('/reports/operations?tab=overview'),
         );
         expect(
           resolveLegacyRedirect(Uri.parse('/inventory/')),
@@ -560,12 +560,52 @@ void main() {
           resolveLegacyRedirect(Uri.parse('/qr')),
           Uri.parse('/settings/links-qr?section=codes'),
         );
+        // Old report addresses open their own tab.
+        for (final (from, to) in const [
+          ('/insights/profitability', '/reports/financial?tab=profitability'),
+          (
+            '/reports/operations/profitability',
+            '/reports/financial?tab=profitability',
+          ),
+          ('/insights/tables', '/reports/operations?tab=tables'),
+          ('/reports/operations/tables', '/reports/operations?tab=tables'),
+          ('/insights/sales', '/reports/operations?tab=overview'),
+          ('/reports/sales', '/reports/operations?tab=overview'),
+          ('/analytics', '/reports/operations?tab=overview'),
+        ]) {
+          expect(
+            resolveLegacyRedirect(Uri.parse(from)),
+            Uri.parse(to),
+            reason: from,
+          );
+        }
         expect(resolveLegacyRedirect(Uri.parse('/orders')), isNull);
         // A redirect never lands on another redirect.
         for (final r in legacyRedirects) {
           expect(resolveLegacyRedirect(Uri.parse(r.to)), isNull, reason: r.to);
         }
       },
+    );
+  });
+
+  test('Delivery zones is listed right after Delivery, for whoever reads '
+      'Delivery, on a plan with online orders', () {
+    List<String> shown(Authz a, {Set<String>? features}) => [
+      for (final g in visibleSettings(a, const ['pos'], features: features))
+        for (final i in g.items) i.to,
+    ];
+    final all = shown(_everyone);
+    expect(
+      all.indexOf('/settings/delivery-zones'),
+      all.indexOf('/settings/delivery') + 1,
+    );
+    expect(
+      shown(_holding(['delivery.settings.read'])),
+      contains('/settings/delivery-zones'),
+    );
+    expect(
+      shown(_everyone, features: const {}),
+      isNot(contains('/settings/delivery-zones')),
     );
   });
 

@@ -523,7 +523,8 @@ void main() {
       final h = await pumpHome(tester);
       h.allowUnmatched = true;
       await h.tapText('Menu profitability');
-      expect(h.location.path, '/reports/operations');
+      expect(h.location.path, '/reports/financial');
+      expect(h.location.queryParameters['tab'], 'profitability');
     });
 
     testWidgets('OVW-HOME-093 only a resync refreshes it', (tester) async {

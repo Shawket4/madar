@@ -42,6 +42,9 @@ final class ErrorCode {
   static const aCCSUBTYPEMISMATCH = ErrorCode._('ACC_SUBTYPE_MISMATCH');
   static const aCCUNBALANCED = ErrorCode._('ACC_UNBALANCED');
   static const aCTIVATIONCODEINVALID = ErrorCode._('ACTIVATION_CODE_INVALID');
+  static const aCTIVATIONCODEOTHERAPP = ErrorCode._(
+    'ACTIVATION_CODE_OTHER_APP',
+  );
   static const aCTIVATIONCODEUSED = ErrorCode._('ACTIVATION_CODE_USED');
   static const aDDONONPAID = ErrorCode._('ADDON_ON_PAID');
   static const aDJUSTMENTKINDINVALID = ErrorCode._('ADJUSTMENT_KIND_INVALID');
@@ -170,6 +173,7 @@ final class ErrorCode {
   );
   static const dEVICEHASCREDENTIAL = ErrorCode._('DEVICE_HAS_CREDENTIAL');
   static const dEVICEOTHERBRANCH = ErrorCode._('DEVICE_OTHER_BRANCH');
+  static const dEVICERETIRED = ErrorCode._('DEVICE_RETIRED');
   static const dEVICEREVOKED = ErrorCode._('DEVICE_REVOKED');
   static const dIAGCHECKSUM = ErrorCode._('DIAG_CHECKSUM');
   static const dIAGCHUNKTOOLARGE = ErrorCode._('DIAG_CHUNK_TOO_LARGE');
@@ -559,6 +563,7 @@ final class ErrorCode {
     aCCSUBTYPEMISMATCH,
     aCCUNBALANCED,
     aCTIVATIONCODEINVALID,
+    aCTIVATIONCODEOTHERAPP,
     aCTIVATIONCODEUSED,
     aDDONONPAID,
     aDJUSTMENTKINDINVALID,
@@ -663,6 +668,7 @@ final class ErrorCode {
     dEVICECREDENTIALREQUIRED,
     dEVICEHASCREDENTIAL,
     dEVICEOTHERBRANCH,
+    dEVICERETIRED,
     dEVICEREVOKED,
     dIAGCHECKSUM,
     dIAGCHUNKTOOLARGE,

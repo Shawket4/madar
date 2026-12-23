@@ -40,11 +40,12 @@ const CHECK = argv.includes("--check");
  * when its page lands.
  *   /settings/plan  Settings > Plan (web 2026-10-13, Free plan); owner call 2026-10-19.
  *   /rewards        Rewards by Madar (web 656ef339, 2026-10-23): not ported yet.
+ *   /admin/prospects  the café sales pipeline (web 2026-12-21, super admin): not ported yet.
  * Not listed: the web's external "Production by Madar" leaf (to /production, Factory group, 2026-12-20) exists
  * only when VITE_PRODUCTION_URL is set, and this generator evaluates nav.ts with an empty env, so it never sees
  * it. The Flutter factory pages carry that link themselves (nav.productionOpen).
  */
-const WEB_ONLY = ["/settings/plan", "/rewards"];
+const WEB_ONLY = ["/settings/plan", "/rewards", "/admin/prospects"];
 const webOnly = (p) => WEB_ONLY.some((w) => p === w || p.startsWith(`${w}/`));
 
 /**
@@ -179,6 +180,7 @@ const ICONS = {
   LayoutDashboard: "square.grid.2x2",
   Link2: "link",
   ListChecks: "list.bullet",
+  MapPin: "mappin.and.ellipse",
   MessageCircle: "text.bubble",
   Network: "network",
   Package: "shippingbox",

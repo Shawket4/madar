@@ -147,27 +147,6 @@ void main() {
     expect(_sidebarWords(), isNot(contains(h.t('nav.reports'))));
   });
 
-  group('REP-ALL-006 legacy links land on Operations › Tables, without '
-      'the scope params', () {
-    for (final from in [
-      '/analytics',
-      '/reports/sales',
-      '/reports/operations/profitability',
-      '/reports/operations/tables',
-      '/insights/sales',
-      '/insights/profitability',
-      '/insights/tables',
-    ]) {
-      testWidgets(from, (tester) async {
-        final h = await pumpOps(tester, path: '$from?preset=7d');
-        expect(h.location.path, opsPath);
-        expect(h.location.queryParameters, isEmpty);
-        expect(opsPage, findsOneWidget);
-        expect(pageText(h.t('tablesInsights.title')), findsWidgets);
-      });
-    }
-  });
-
   testWidgets('REP-ALL-028 a till action elsewhere (`/tills`, `/reports`) '
       'refreshes Operations\' reports; Tables stays (its key is not a '
       'path)', (tester) async {

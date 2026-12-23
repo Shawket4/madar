@@ -1124,13 +1124,20 @@ _Scope _scope(MockRequest req, MockDb db, {String? also}) {
     ..requireSameOrg(orgId);
   db['orgs'].get(orgId, what: 'Organization not found');
   if (also != null) req.requireCap(also);
+  // `branch_id`: one branch the caller may see; absent, every one of them.
+  final asked = req.q('branch_id');
   final mine = req.persona.branchIds;
   final branches = {
     for (final b in db['branches'].rows)
-      if (b['org_id'] == orgId && (mine == null || mine.contains(b['id'])))
+      if (b['org_id'] == orgId &&
+          (mine == null || mine.contains(b['id'])) &&
+          (asked == null || b['id'] == asked))
         b['id']! as String,
   };
-  return _Scope(orgId, branches, from, to, mine == null);
+  if (asked != null && branches.isEmpty) {
+    req.fail(MockResponse.forbidden('You do not have access to this branch'));
+  }
+  return _Scope(orgId, branches, from, to, mine == null && asked == null);
 }
 
 /// The core seed's orders at the scope's branches (any date).

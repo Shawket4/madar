@@ -466,38 +466,33 @@ void main() {
       });
       final h = await pumpPricing(tester, seeded: s);
       await expand(h, 'Iced Latte');
-      expect(controlOf(tester, _icedL, 'in_store').draft.available, isFalse);
-      // A channel inherits the branch's hide.
-      expect(controlOf(tester, _icedL, 'umbrella').draft.available, isFalse);
-      expect(controlOf(tester, _iced, 'in_store').draft.available, isTrue);
+      // Any size off takes the item off, here and on every channel.
+      expect(itemShown(tester, 'Iced Latte', 'In-store'), isFalse);
+      expect(itemShown(tester, 'Iced Latte', 'Umbrella'), isFalse);
+      String? tip() => tester
+          .widget<MadarHoldHint>(
+            find
+                .descendant(
+                  of: find.ancestor(
+                    of: itemSwitch('Iced Latte', 'In-store'),
+                    matching: find.byType(AvailabilitySwitch),
+                  ),
+                  matching: find.byType(MadarHoldHint),
+                )
+                .first,
+          )
+          .message;
       expect(
-        find.descendant(
-          of: toggleOf(_iced, 'in_store'),
-          matching: find.bySemanticsLabel('Available'),
-        ),
+        find.bySemanticsLabel('Iced Latte, In-store: Hidden'),
         findsOneWidget,
       );
-      await toggle(h, _iced, 'in_store');
-      expect(controlOf(tester, _iced, 'in_store').draft.available, isFalse);
+      expect(tip(), 'Show at this scope');
+      await toggleItem(h, 'Iced Latte', 'In-store');
       expect(
-        find.descendant(
-          of: toggleOf(_iced, 'in_store'),
-          matching: find.bySemanticsLabel('Hidden'),
-        ),
+        find.bySemanticsLabel('Iced Latte, In-store: Available'),
         findsOneWidget,
       );
-      final tip = tester.widget<MadarHoldHint>(
-        find
-            .ancestor(
-              of: find.descendant(
-                of: toggleOf(_iced, 'in_store'),
-                matching: find.byType(DashIcon),
-              ),
-              matching: find.byType(MadarHoldHint),
-            )
-            .first,
-      );
-      expect(tip.message, 'Show at this scope');
+      expect(tip(), 'Hide at this scope');
     });
 
     testWidgets('MENU-PRC-017 Remove override: on an explicit untouched cell; '
@@ -721,8 +716,9 @@ void main() {
       expect(inPage(find.byType(PricingMatrix)), findsNothing);
       await expand(h, 'Iced Latte');
       expect(pageText('Catalog (ref)'), findsNWidgets(2));
-      expect(pageText('In-store'), findsNWidgets(2));
-      expect(pageText('Pickup'), findsNWidgets(2));
+      // The item's own switch per scope, then the sizes' prices.
+      expect(pageText('In-store'), findsNWidgets(3));
+      expect(pageText('Pickup'), findsNWidgets(3));
       expect(controlOf(tester, _iced, 'outside').touch, isTrue);
       await typePrice(h, _iced, 'umbrella', '140');
       expect(_inBar('1 unsaved changes'), findsOneWidget);
@@ -786,20 +782,21 @@ void main() {
       final h = await pumpPricing(tester, seeded: s);
       await expand(h, 'Iced Latte');
       await typePrice(h, _iced, 'in_store', '135');
-      await toggle(h, _icedL, 'pickup');
-      expect(_inBar('2 unsaved changes'), findsOneWidget);
+      // Both its sizes.
+      await toggleItem(h, 'Iced Latte', 'Pickup');
+      expect(_inBar('3 unsaved changes'), findsOneWidget);
       await _addonsTab(h);
       await typePrice(h, _oat, 'in_store', '31');
-      expect(_inBar('3 unsaved changes'), findsOneWidget);
+      expect(_inBar('4 unsaved changes'), findsOneWidget);
       await h.tap(pageText('Menu items'));
-      expect(_inBar('3 unsaved changes'), findsOneWidget);
+      expect(_inBar('4 unsaved changes'), findsOneWidget);
       final pager = inPage(find.byType(DashPagination));
       await reveal(h, pager);
       await h.tap(
         find.descendant(of: pager, matching: find.bySemanticsLabel('Next')),
       );
       expect(pageText('Spanish Latte'), findsOneWidget);
-      expect(_inBar('3 unsaved changes'), findsOneWidget);
+      expect(_inBar('4 unsaved changes'), findsOneWidget);
       await h.tap(
         find.descendant(of: pager, matching: find.bySemanticsLabel('Previous')),
       );
@@ -837,13 +834,14 @@ void main() {
       final h = await pumpPricing(tester);
       await expand(h, 'Iced Latte');
       await typePrice(h, _iced, 'in_store', '132.5');
-      await toggle(h, _icedL, 'in_mall');
+      await toggleItem(h, 'Iced Latte', 'In-mall');
       await typePrice(h, _iced, 'outside', '');
       await _addonsTab(h);
       await typePrice(h, _oat, 'umbrella', '28');
       await _save(h);
       final puts = _writes(h, 'PUT');
-      expect(puts, hasLength(3));
+      // The item's hide writes both its sizes.
+      expect(puts, hasLength(4));
       expect(
         puts,
         contains(
@@ -887,7 +885,7 @@ void main() {
         ),
       );
       expect(_writes(h, 'DELETE').single['target_id'], _iced);
-      await h.expectToast('Saved 4 changes');
+      await h.expectToast('Saved 5 changes');
     });
 
     testWidgets('MENU-PRC-027 all saved: toast, cleared, the overrides and '
@@ -979,9 +977,14 @@ void main() {
       final h = await pumpPricing(tester, seeded: s);
       await expand(h, 'Iced Latte');
       expect(controlOf(tester, _icedL, 'outside').draft.available, isFalse);
-      await toggle(h, _icedL, 'outside');
+      await toggleItem(h, 'Iced Latte', 'Outside');
       await _save(h);
-      expect(_writes(h, 'PUT').single, {
+      final puts = {for (final w in _writes(h, 'PUT')) w['target_id']: w};
+      expect(puts, hasLength(2));
+      // Regular keeps its own Outside price.
+      expect(puts[_iced]!['price'], 14500);
+      expect(puts[_iced]!['is_available'], isTrue);
+      expect(puts[_icedL], {
         'branch_id': SeedIds.zamalek,
         'channel': 'outside',
         'is_available': true,
@@ -990,7 +993,7 @@ void main() {
         'target_id': _icedL,
         'target_type': 'menu_item_size',
       });
-      await h.expectToast('Saved 1 changes');
+      await h.expectToast('Saved 2 changes');
       expect(controlOf(tester, _icedL, 'outside').draft.available, isTrue);
       expect(controlOf(tester, _icedL, 'in_store').draft.available, isFalse);
     });

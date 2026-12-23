@@ -90,10 +90,6 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
   /// Staged cells by `cellKey` (`useDirtyCells`).
   final Map<String, DraftCell> _drafts = {};
 
-  /// Cells staged by "Remove override" and not edited since: Save deletes
-  /// their rows.
-  final Set<String> _cleared = {};
-
   /// Items expanded on the page shown.
   final Set<String> _open = {};
   final Map<String, _ItemEntry> _items = {};
@@ -115,37 +111,28 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
       _drafts[pricingCellKey(col, t.targetId)] ?? pristineDraft(t.resolve(col));
 
   void _set(PricingCol col, PricingTarget t, {String? price, bool? available}) {
-    final key = pricingCellKey(col, t.targetId);
-    final r = t.resolve(col);
-    final cur = _drafts[key] ?? pristineDraft(r);
-    final next = (
+    final cur = _draftFor(col, t);
+    _stage(col, t, (
       price: price ?? cur.price,
       available: available ?? cur.available,
-    );
-    setState(() {
-      _cleared.remove(key);
-      // Dropped once it matches the server again: the count stays honest.
-      if (isDirtyCell(next, r)) {
-        _drafts[key] = next;
-      } else {
-        _drafts.remove(key);
-      }
-    });
+    ));
   }
 
-  /// "Remove override": a blank price, marked for deletion.
-  void _clear(PricingCol col, PricingTarget t) {
+  void _stage(PricingCol col, PricingTarget t, DraftCell next) => setState(() {
     final key = pricingCellKey(col, t.targetId);
-    setState(() {
-      _drafts[key] = clearedDraft(t.resolve(col));
-      _cleared.add(key);
-    });
-  }
-
-  void _discard() => setState(() {
-    _drafts.clear();
-    _cleared.clear();
+    // Dropped once it matches the server again: the count stays honest.
+    if (isDirtyCell(next, t.resolve(col))) {
+      _drafts[key] = next;
+    } else {
+      _drafts.remove(key);
+    }
   });
+
+  /// "Remove override".
+  void _clear(PricingCol col, PricingTarget t) =>
+      _stage(col, t, clearedDraft(t, t.resolve(col), _draftFor(col, t)));
+
+  void _discard() => setState(_drafts.clear);
 
   bool _anyDirty(Iterable<PricingTarget> targets) => targets.any(
     (t) => pricingCols.any(
@@ -198,23 +185,19 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
     final ovr = _addonOverrides(branchId, watch: false);
     final pending = [
       for (final e in _items.values)
-        ...collectPending(e.targets, e.name, _drafts, cleared: _cleared),
+        ...collectPending(e.targets, e.name, _drafts),
       for (final e in _addonRows.entries)
         ...collectPending(
           [optionTarget(e.key, e.value.price, ovr.branch, ovr.channels)],
           e.value.name,
           _drafts,
-          cleared: _cleared,
         ),
     ];
     // A staged cell a refresh made match the server again is no change: it
     // goes (the web keeps counting it and Save does nothing).
     final live = {for (final p in pending) p.key};
     if (live.length != _drafts.length) {
-      setState(() {
-        _drafts.removeWhere((k, _) => !live.contains(k));
-        _cleared.retainWhere(_drafts.containsKey);
-      });
+      setState(() => _drafts.removeWhere((k, _) => !live.contains(k)));
     }
     if (pending.isEmpty) return;
     final bad = firstInvalidLabel(pending);
@@ -260,12 +243,7 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
         // while the save ran stays staged (the web drops it).
         for (final r in results) {
           final k = r.cell.key;
-          if (r.error == null &&
-              _drafts[k] == r.cell.draft &&
-              _cleared.contains(k) == r.cell.cleared) {
-            _drafts.remove(k);
-            _cleared.remove(k);
-          }
+          if (r.error == null && _drafts[k] == r.cell.draft) _drafts.remove(k);
         }
       });
     }
@@ -626,6 +604,10 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
     StickyRow sticky,
   ) {
     final rest = matrixTotal(w) - w.first;
+    // Prices live per size; the open item's own cells hold its availability.
+    final read = r.studio;
+    final failed = read != null && read.hasError && !read.retrying;
+    final shownSizes = failed ? null : r.sizes;
     final head = sticky(
       MatrixCell(
         width: w.first,
@@ -639,7 +621,18 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
           onIntent: _studioWarmer(r),
         ),
       ),
-      [MatrixCell(width: rest, child: const SizedBox.shrink())],
+      shownSizes == null || shownSizes.isEmpty
+          ? [MatrixCell(width: rest, child: const SizedBox.shrink())]
+          : [
+              MatrixCell(width: w.catalog, child: const SizedBox.shrink()),
+              for (final col in pricingCols)
+                MatrixCell(
+                  width: w.cell,
+                  startBorder: true,
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: _itemSwitch(t, r, col, touch: false),
+                ),
+            ],
     );
     if (!r.open) return [head];
     final total = matrixTotal(w);
@@ -684,6 +677,38 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
           _targetCells(w, target, tint: c.muted.withValues(alpha: 0.1)),
         ),
     ];
+  }
+
+  /// An item's availability at one scope, for all its sizes together: an item
+  /// is sold as a whole, and any size off takes it off. It writes every size.
+  Widget _itemSwitch(
+    Translator t,
+    _ItemView r,
+    PricingCol col, {
+    required bool touch,
+  }) {
+    final cells = [
+      for (final (_, target) in r.sizes!)
+        (
+          target: target,
+          now: target.resolve(col),
+          draft: _draftFor(col, target),
+        ),
+    ];
+    return AvailabilitySwitch(
+      label: '${r.name}, ${t(pricingColKey(col))}',
+      available: cells.every((c) => c.draft.available),
+      inherited: cells.every(
+        (c) =>
+            !c.now.availExplicit && c.draft.available == c.now.availEffective,
+      ),
+      touch: touch,
+      onChanged: (v) {
+        for (final c in cells) {
+          _set(col, c.target, available: v);
+        }
+      },
+    );
   }
 
   /// The catalog cell and the five editable cells of one target, on the
@@ -733,6 +758,7 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
     resolved: r,
     draft: d,
     touch: touch,
+    ownSwitch: target.ownSwitch,
     currencyLabel: ref.watch(formatProvider).currencyLabel(),
     onChange: ({price, available}) =>
         _set(col, target, price: price, available: available),
@@ -768,6 +794,32 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
       body = Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          _topLine(
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: Space.md,
+                vertical: Space.xs,
+              ),
+              child: Column(
+                children: [
+                  for (final col in pricingCols)
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            t(pricingColKey(col)),
+                            style: DashType.bodyMedium.copyWith(
+                              color: c.textPrimary,
+                            ),
+                          ),
+                        ),
+                        _itemSwitch(t, r, col, touch: true),
+                      ],
+                    ),
+                ],
+              ),
+            ),
+          ),
           for (final (size, target) in sizes)
             _topLine(
               Column(

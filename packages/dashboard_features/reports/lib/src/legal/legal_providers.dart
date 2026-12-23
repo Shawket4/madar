@@ -1,8 +1,8 @@
 /// The Legal page's reads (REP-LEG-007): the org tax report and the nine
-/// audit reports, one provider family each, keyed by the org and the
-/// scope's day-bounded instants (the web's React Query keys `[path,
-/// {from, to}]`). The endpoints are org-wide; the server narrows a manager
-/// to their own branches.
+/// audit reports, one provider family each, keyed by the org and the top
+/// bar's day-bounded instants and branch (the web's `legalParams`: `[path,
+/// {from, to, branch_id}]`). No branch = every branch the person may see (the
+/// server narrows a manager to their own).
 ///
 /// Each read watches `realtimeEpochProvider(<its path>)`, so a `till.*`
 /// event (which invalidates `/reports`) or a `resync` refetches the active
@@ -15,14 +15,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'legal_words.dart';
 
-/// Which org and period a Legal read covers.
-typedef LegalQuery = ({String orgId, String from, String to});
+/// Which org, period and branch (null = all of them) a Legal read covers.
+typedef LegalQuery = ({String orgId, String from, String to, String? branchId});
 
 /// The query for [scope] (null while no org is in scope: nothing is asked).
 LegalQuery? legalQueryOf(Scope scope) {
   final org = scope.orgId;
   if (org == null) return null;
-  return (orgId: org, from: scope.from, to: scope.to);
+  return (orgId: org, from: scope.from, to: scope.to, branchId: scope.branchId);
 }
 
 /// The API path a tab reads (also its realtime key).
@@ -41,6 +41,7 @@ final legalTaxProvider = FutureProvider.autoDispose
             orgId: q.orgId,
             from: DateTime.parse(q.from),
             to: DateTime.parse(q.to),
+            branchId: q.branchId,
           );
     });
 
@@ -54,39 +55,61 @@ final legalAuditProvider = FutureProvider.autoDispose
       final from = DateTime.parse(q.from);
       final to = DateTime.parse(q.to);
       final org = q.orgId;
+      final branch = q.branchId;
       return switch (tab) {
-        LegalTab.refunds => api.refundsAudit(orgId: org, from: from, to: to),
-        LegalTab.voids => api.voidsAudit(orgId: org, from: from, to: to),
+        LegalTab.refunds => api.refundsAudit(
+          orgId: org,
+          from: from,
+          to: to,
+          branchId: branch,
+        ),
+        LegalTab.voids => api.voidsAudit(
+          orgId: org,
+          from: from,
+          to: to,
+          branchId: branch,
+        ),
         LegalTab.discounts => api.discountsAudit(
           orgId: org,
           from: from,
           to: to,
+          branchId: branch,
         ),
-        LegalTab.waivers => api.waiversAudit(orgId: org, from: from, to: to),
+        LegalTab.waivers => api.waiversAudit(
+          orgId: org,
+          from: from,
+          to: to,
+          branchId: branch,
+        ),
         LegalTab.priceOverrides => api.priceOverrides(
           orgId: org,
           from: from,
           to: to,
+          branchId: branch,
         ),
         LegalTab.manualDeductions => api.manualDeductionsAudit(
           orgId: org,
           from: from,
           to: to,
+          branchId: branch,
         ),
         LegalTab.deductionOverrides => api.deductionOverridesAudit(
           orgId: org,
           from: from,
           to: to,
+          branchId: branch,
         ),
         LegalTab.loyaltyAdjustments => api.loyaltyAdjustmentsAudit(
           orgId: org,
           from: from,
           to: to,
+          branchId: branch,
         ),
         LegalTab.attendanceCorrections => api.attendanceCorrectionsAudit(
           orgId: org,
           from: from,
           to: to,
+          branchId: branch,
         ),
         LegalTab.tax => throw ArgumentError('Tax is not an audit report'),
       };

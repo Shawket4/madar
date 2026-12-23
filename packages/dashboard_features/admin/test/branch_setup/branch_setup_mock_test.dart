@@ -44,15 +44,15 @@ void main() {
         ('kitchen', 'Kitchen screen'),
         ('pos', 'Counter 1'),
         ('pos', 'Counter 2'),
-        ('waiter', 'Floor tablet'),
-        ('waiter', 'Terrace tablet'),
+        ('pos', 'Floor tablet'),
+        ('pos', 'Terrace tablet'),
       ],
     );
     final receipt = plan.printers.first;
     expect(receipt.name, 'Receipt printer');
     expect(receipt.ip, '192.168.1.43');
     expect(receipt.brand, 'epson');
-    // Every POS and waiter slot prints receipts there; the screen does not.
+    // Every till prints receipts there; the screen does not.
     expect(
       [for (final d in plan.devices) d.receiptPrinterId == receipt.id],
       [false, true, true, true, true],

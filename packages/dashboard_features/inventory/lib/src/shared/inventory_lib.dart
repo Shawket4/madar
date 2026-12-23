@@ -10,7 +10,7 @@
 library;
 
 import 'package:dashboard_api/dashboard_api.dart'
-    show ItemCountInput, LastPrice;
+    show ItemCountInput, LastPrice, OrgIngredient, PriceQuote;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart' show DashTone;
 import 'package:rust_bridge_dashboard/rules.dart' as rules;
@@ -104,6 +104,25 @@ int? lastPriceLineTotal(double unitPrice, num qty) {
   if (!qty.isFinite || qty <= 0) return null;
   final stored = rules.quantityMilli(q: qty.toDouble()) / 1000;
   return (unitPrice * stored).round();
+}
+
+/// A line's total from a price-list quote, whole piastres. The list's price is
+/// per the LIST's unit (a sack), the quantity is in the LINE's [unit] (grams):
+/// when they differ, the total goes through the price per stock unit the quote
+/// carries. Null when the units don't convert (no figure rather than a wrong
+/// one; `quoteLineTotal`).
+int? quoteLineTotal(PriceQuote q, num qty, String unit, OrgIngredient item) {
+  final price = q.priceExact;
+  if (price == null) return null;
+  final listUnit = q.purchaseUnit?.trim().toLowerCase() ?? '';
+  if (listUnit.isEmpty || listUnit == unit.trim().toLowerCase()) {
+    return lastPriceLineTotal(price, qty);
+  }
+  final pack = item.packUnit ?? '';
+  final size = item.packSize ?? 0;
+  return pack.isNotEmpty && unit == pack && size > 0
+      ? estimateLineTotal(q.pricePerStockUnit, qty * size, item.unit, item.unit)
+      : estimateLineTotal(q.pricePerStockUnit, qty, unit, item.unit);
 }
 
 /// Fraction digits a unit cost is shown with (EGP), always all of them.

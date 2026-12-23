@@ -323,7 +323,8 @@ class _PurchaseOrderDialogState extends ConsumerState<PurchaseOrderDialog> {
     if (!_payables || org == null || l.totalTouched) return;
     final qty = parseInputNumber(l.qty);
     final id = l.ingredientId;
-    if (id == null || !(qty > 0) || l.purchaseUnit.isEmpty) return;
+    final unit = l.purchaseUnit;
+    if (id == null || !(qty > 0) || unit.isEmpty) return;
     final seq = ++l.quoteSeq;
     try {
       final q = await ref
@@ -333,12 +334,15 @@ class _PurchaseOrderDialogState extends ConsumerState<PurchaseOrderDialog> {
             orgId: org,
             orgIngredientId: id,
             qty: qty,
-            purchaseUnit: l.purchaseUnit,
+            purchaseUnit: unit,
             supplierId: _supplierId,
           );
       if (!mounted || seq != l.quoteSeq || l.totalTouched) return;
-      final price = q.priceExact;
-      if (q.source != PriceSource.priceList || price == null) {
+      final item = _ingredient(id);
+      final total = q.source == PriceSource.priceList && item != null
+          ? quoteLineTotal(q, qty, unit, item)
+          : null;
+      if (total == null) {
         setState(() {
           l.priceSource = LinePriceSource.typed;
           l.priceLineId = null;
@@ -348,14 +352,11 @@ class _PurchaseOrderDialogState extends ConsumerState<PurchaseOrderDialog> {
       }
       setState(() {
         l
-          ..total = piastresToEgpFixed((price * qty).round())
+          ..total = piastresToEgpFixed(total)
           ..priceSource = LinePriceSource.auto
           ..priceLineId = q.priceLineId
           ..priceRule = (q.minQty ?? 0) > 0
-              ? ref.read(tProvider)(
-                  'inventory.purchasing.fromQtyValue',
-                  args: {'qty': ref.read(formatProvider).fmtNumber(q.minQty!)},
-                )
+              ? _fromQty(q.minQty!, q.purchaseUnit ?? unit)
               : (q.supplierName ?? '');
         // The first price list line fixes the supplier.
         if (_supplierId == null && q.supplierId != null) {
@@ -365,6 +366,16 @@ class _PurchaseOrderDialogState extends ConsumerState<PurchaseOrderDialog> {
     } on Object {
       // A failed price ask leaves the line as typed: it never blocks the order.
     }
+  }
+
+  /// "2 sack or more": counted in the price list's own unit.
+  String _fromQty(double minQty, String unit) {
+    final t = ref.read(tProvider);
+    final qty = ref.read(formatProvider).fmtNumber(minQty);
+    return t(
+      'inventory.purchasing.fromQtyValue',
+      args: {'qty': '$qty ${poUnitWord(t, unit)}'},
+    );
   }
 
   /// "Price list · From 20 kg" or "Typed by hand"; null off payables.

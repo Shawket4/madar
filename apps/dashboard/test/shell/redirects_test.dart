@@ -27,7 +27,7 @@ void main() {
 
     test('ADM-APP-091..115: legacy paths land on their replacement, query '
         'as the web keeps', () {
-      expect(r('/analytics'), '/reports/operations');
+      expect(r('/analytics'), '/reports/operations?tab=overview');
       expect(r('/inventory'), '/inventory/today');
       expect(r('/menu/'), '/menu/items');
       expect(

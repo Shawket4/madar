@@ -268,8 +268,50 @@ void main() {
     expect(voids.template, auditRoute('voids-audit'));
     expect(voids.query['from'], [defaultFrom]);
     expect(voids.query['to'], [defaultTo]);
-    // The branch picker does not change an org-wide report's question.
+    // All branches: none is named.
     expect(voids.query.containsKey('branch_id'), isFalse);
+  });
+
+  testWidgets('the tax report and every audit follow the top bar\'s branch', (
+    tester,
+  ) async {
+    final h = await pumpLegal(tester);
+    await h.container
+        .read(scopeProvider.notifier)
+        .setBranch(SeedIds.heliopolis);
+    await h.settle();
+    expect(legalCalls(h).last.template, taxRoute);
+    expect(legalCalls(h).last.query['branch_id'], [SeedIds.heliopolis]);
+    for (final tab in LegalTab.values.skip(1)) {
+      await tapTab(h, h.t(tab.labelKey));
+      final call = legalCalls(h).last;
+      expect(call.template, auditRoute(tab.segment));
+      expect(call.query['branch_id'], [SeedIds.heliopolis], reason: tab.id);
+    }
+    // Back to All branches: the whole business again.
+    await h.container.read(scopeProvider.notifier).setBranch(null);
+    await h.settle();
+    final all = legalCalls(h).last;
+    expect(all.query.containsKey('branch_id'), isFalse);
+  });
+
+  testWidgets('one branch\'s voids are that branch\'s', (tester) async {
+    final h = await pumpLegal(tester);
+    int voidsAt(String? branch) => [
+      for (final o in h.db!['orders'].rows)
+        if (o['status'] == 'voided' &&
+            (branch == null
+                ? SeedIds.sabahBranches.contains(o['branch_id'])
+                : o['branch_id'] == branch) &&
+            '${o['voided_at']}'.compareTo(defaultFrom) >= 0 &&
+            '${o['voided_at']}'.compareTo(defaultTo) <= 0)
+          o,
+    ].length;
+    final one = voidsAt(SeedIds.zamalek);
+    expect(one, isNot(voidsAt(null)));
+    await h.container.read(scopeProvider.notifier).setBranch(SeedIds.zamalek);
+    await tapTab(h, 'Voids');
+    expectAnyText(numberForms(fmtOf(h), one));
   });
 
   testWidgets('REP-LEG-007 the server narrows a manager to their branches', (

@@ -52,7 +52,7 @@ void main() {
     expect(panel.width, closeTo(340, 1));
     expect(ins('This branch'), findsOneWidget);
     await h.tap(cardTitled('Counter 1'));
-    expect(ins('POS'), findsOneWidget);
+    expect(ins('Till'), findsOneWidget);
     await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
     await h.tap(cardTitled('Bar'));
     await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
@@ -269,6 +269,25 @@ void main() {
     );
     await h.tap(byKey('bb-undo'));
     expect(named('Counter 1').deviceId, AdminSeed.deviceId('zamalek', 'T1'));
+  });
+
+  testWidgets('any till fills any till\'s place: only a kitchen screen is '
+      'another app', (tester) async {
+    final h = await pumpBuilder(tester, branchId: SeedIds.zamalek);
+    await unlock(h);
+    Set<String> offered() => {
+      for (final o
+          in tester
+              .widget<DashSelect<String>>(byKey('bb-device-select'))
+              .options)
+        o.label.split(' · ').first,
+    };
+    await h.tap(cardTitled('Terrace tablet'));
+    final tills = offered();
+    expect(tills, containsAll(['Counter 1', 'Counter 2', 'Terrace tablet']));
+    expect(tills, isNot(contains('Kitchen screen')));
+    await h.tap(cardTitled('Counter 1'));
+    expect(offered(), tills);
   });
 
   testWidgets('ADM-BSU-054/055/057 empty lists: no receipt printer, no '

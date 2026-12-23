@@ -98,9 +98,7 @@ void main() {
       final h = await pumpDevices(tester, query: _zamalek);
       expect(find.text('Devices'), findsWidgets);
       expect(
-        find.text(
-          'POS, kitchen and waiter devices that have signed in at this branch.',
-        ),
+        find.text('Tills and kitchen screens set up at this branch.'),
         findsOneWidget,
       );
       final view = find.byKey(const ValueKey('devices-view'));
@@ -343,7 +341,13 @@ void main() {
       final b = DevicesBackend();
       b.devices.insertAll([
         _device('P1', kind: 'printer').toJson(),
-        _device('P2', label: 'Drive window', platform: 'android').toJson(),
+        // Registered as a waiter's tablet: it runs the till app, so it is one.
+        _device(
+          'P2',
+          label: 'Drive window',
+          platform: 'android',
+          kind: 'waiter',
+        ).toJson(),
       ]);
       await pumpDevices(
         tester,
@@ -367,7 +371,8 @@ void main() {
         );
       }
       expect(inTable('Kitchen screen'), findsNWidgets(2));
-      expect(inTable('POS'), findsNWidgets(2));
+      expect(inTable('Till'), findsNWidgets(2));
+      expect(inTable('Waiter'), findsNothing);
       expect(inTable('printer'), findsOneWidget);
       expect(inTable('linux · 0.4.2'), findsOneWidget);
       expect(inTable('android · 0.12.4'), findsOneWidget);

@@ -726,6 +726,7 @@ class ReportsApi {
     DateTime? from,
     DateTime? to,
     int? limit,
+    String? branchId,
   }) async {
     final response = await _transport.send(
       ApiRequest(
@@ -736,6 +737,7 @@ class ReportsApi {
           if (from != null) 'from': [queryValue(from)],
           if (to != null) 'to': [queryValue(to)],
           if (limit != null) 'limit': [queryValue(limit)],
+          if (branchId != null) 'branch_id': [queryValue(branchId)],
         },
       ),
     );
@@ -811,6 +813,7 @@ class ReportsApi {
     DateTime? from,
     DateTime? to,
     int? limit,
+    String? branchId,
   }) async {
     final response = await _transport.send(
       ApiRequest(
@@ -820,6 +823,7 @@ class ReportsApi {
           if (from != null) 'from': [queryValue(from)],
           if (to != null) 'to': [queryValue(to)],
           if (limit != null) 'limit': [queryValue(limit)],
+          if (branchId != null) 'branch_id': [queryValue(branchId)],
         },
       ),
     );
@@ -837,6 +841,7 @@ class ReportsApi {
     DateTime? from,
     DateTime? to,
     int? limit,
+    String? branchId,
   }) async {
     final response = await _transport.send(
       ApiRequest(
@@ -846,6 +851,7 @@ class ReportsApi {
           if (from != null) 'from': [queryValue(from)],
           if (to != null) 'to': [queryValue(to)],
           if (limit != null) 'limit': [queryValue(limit)],
+          if (branchId != null) 'branch_id': [queryValue(branchId)],
         },
       ),
     );
@@ -902,6 +908,7 @@ class ReportsApi {
     DateTime? from,
     DateTime? to,
     int? limit,
+    String? branchId,
   }) async {
     final response = await _transport.send(
       ApiRequest(
@@ -911,6 +918,7 @@ class ReportsApi {
           if (from != null) 'from': [queryValue(from)],
           if (to != null) 'to': [queryValue(to)],
           if (limit != null) 'limit': [queryValue(limit)],
+          if (branchId != null) 'branch_id': [queryValue(branchId)],
         },
       ),
     );
@@ -928,6 +936,7 @@ class ReportsApi {
     DateTime? from,
     DateTime? to,
     int? limit,
+    String? branchId,
   }) async {
     final response = await _transport.send(
       ApiRequest(
@@ -937,6 +946,7 @@ class ReportsApi {
           if (from != null) 'from': [queryValue(from)],
           if (to != null) 'to': [queryValue(to)],
           if (limit != null) 'limit': [queryValue(limit)],
+          if (branchId != null) 'branch_id': [queryValue(branchId)],
         },
       ),
     );
@@ -1012,6 +1022,7 @@ class ReportsApi {
     DateTime? from,
     DateTime? to,
     int? limit,
+    String? branchId,
   }) async {
     final response = await _transport.send(
       ApiRequest(
@@ -1021,6 +1032,7 @@ class ReportsApi {
           if (from != null) 'from': [queryValue(from)],
           if (to != null) 'to': [queryValue(to)],
           if (limit != null) 'limit': [queryValue(limit)],
+          if (branchId != null) 'branch_id': [queryValue(branchId)],
         },
       ),
     );
@@ -1037,6 +1049,7 @@ class ReportsApi {
     DateTime? from,
     DateTime? to,
     int? limit,
+    String? branchId,
   }) async {
     final response = await _transport.send(
       ApiRequest(
@@ -1046,6 +1059,7 @@ class ReportsApi {
           if (from != null) 'from': [queryValue(from)],
           if (to != null) 'to': [queryValue(to)],
           if (limit != null) 'limit': [queryValue(limit)],
+          if (branchId != null) 'branch_id': [queryValue(branchId)],
         },
       ),
     );
@@ -1120,6 +1134,7 @@ class ReportsApi {
     DateTime? from,
     DateTime? to,
     int? limit,
+    String? branchId,
   }) async {
     final response = await _transport.send(
       ApiRequest(
@@ -1129,6 +1144,7 @@ class ReportsApi {
           if (from != null) 'from': [queryValue(from)],
           if (to != null) 'to': [queryValue(to)],
           if (limit != null) 'limit': [queryValue(limit)],
+          if (branchId != null) 'branch_id': [queryValue(branchId)],
         },
       ),
     );
@@ -1145,6 +1161,7 @@ class ReportsApi {
     DateTime? from,
     DateTime? to,
     int? limit,
+    String? branchId,
   }) async {
     final response = await _transport.send(
       ApiRequest(
@@ -1154,6 +1171,7 @@ class ReportsApi {
           if (from != null) 'from': [queryValue(from)],
           if (to != null) 'to': [queryValue(to)],
           if (limit != null) 'limit': [queryValue(limit)],
+          if (branchId != null) 'branch_id': [queryValue(branchId)],
         },
       ),
     );
@@ -1170,6 +1188,7 @@ class ReportsApi {
     DateTime? from,
     DateTime? to,
     int? limit,
+    String? branchId,
   }) async {
     final response = await _transport.send(
       ApiRequest(
@@ -1179,6 +1198,7 @@ class ReportsApi {
           if (from != null) 'from': [queryValue(from)],
           if (to != null) 'to': [queryValue(to)],
           if (limit != null) 'limit': [queryValue(limit)],
+          if (branchId != null) 'branch_id': [queryValue(branchId)],
         },
       ),
     );

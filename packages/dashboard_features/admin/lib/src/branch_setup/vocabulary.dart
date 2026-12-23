@@ -8,7 +8,6 @@ import 'plan.dart';
 
 const Map<String, String> deviceIcon = {
   'pos': 'monitor',
-  'waiter': 'tablet-smartphone',
   'kitchen': 'layout-grid',
 };
 
@@ -20,7 +19,6 @@ const Map<String, String> printerIcon = {
 const String sectionIcon = 'chef-hat';
 
 String deviceKindLabel(Translator t, String kind) => switch (kind) {
-  'waiter' => t('builder.kind.waiter'),
   'kitchen' => t('builder.kind.kitchen'),
   _ => t('builder.kind.pos'),
 };

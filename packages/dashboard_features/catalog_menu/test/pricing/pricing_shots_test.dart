@@ -11,7 +11,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support.dart';
 
 final String _iced = sizeId('iced_latte', 'Regular');
-final String _icedL = sizeId('iced_latte', 'Large');
 final String _oat = optionId('milk', 'oat');
 
 void main() {
@@ -35,7 +34,7 @@ void main() {
     final h = await pumpPricing(tester, dark: true);
     await expand(h, 'Iced Latte');
     await typePrice(h, _iced, 'in_store', '135');
-    await toggle(h, _icedL, 'in_mall');
+    await toggleItem(h, 'Iced Latte', 'In-mall');
     await reveal(h, cellOf(_iced, 'in_store'));
     await h.shot('pricing/edits');
   });
@@ -51,7 +50,7 @@ void main() {
       final h = await pumpPricing(tester, size: size, locale: lang);
       await expand(h, name);
       await typePrice(h, _iced, 'in_store', '135');
-      await toggle(h, _icedL, 'in_mall');
+      await toggleItem(h, name, h.t('menu.pricing.col_in_mall'));
       await reveal(h, cellOf(_iced, 'in_store'));
       await h.shot('pricing/edits');
     });

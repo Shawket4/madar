@@ -94,13 +94,13 @@ void main() {
     tester,
   ) async {
     final h = await pumpBuilder(tester, branchId: SeedIds.heliopolis);
-    expect(pieceOf(tester, cardTitled('Counter 1')).subtitle, 'POS');
+    expect(pieceOf(tester, cardTitled('Counter 1')).subtitle, 'Till');
     expect(pieceOf(tester, cardTitled('Counter 1')).placeholder, isFalse);
     await unlock(h);
     await h.tap(byKey('bb-add'));
-    await h.tap(top('Waiter tablet').last);
-    final slot = pieceOf(tester, cardTitled('Waiter tablet 1'));
-    expect(slot.subtitle, 'Waiter tablet');
+    await h.tap(top('Till').last);
+    final slot = pieceOf(tester, cardTitled('Till 2'));
+    expect(slot.subtitle, 'Till');
     expect(slot.placeholder, isTrue);
     expect(slot.presence!.label, 'Not set up');
     expect(slot.presence!.tone, PresenceTone.unclaimed);
