@@ -5,7 +5,8 @@
 /// [showReturnDialog]; Export writes what the table shows.
 library;
 
-import 'package:dashboard_api/dashboard_api.dart' show Branch, GoodsReceipt, OrgIngredient, Supplier;
+import 'package:dashboard_api/dashboard_api.dart'
+    show Branch, GoodsReceipt, OrgIngredient, Supplier;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';

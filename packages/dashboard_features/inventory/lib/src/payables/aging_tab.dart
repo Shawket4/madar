@@ -66,7 +66,11 @@ class AgingTab extends ConsumerWidget {
             rows: rows,
             totals: true,
             columns: [
-              xcol(t('payables.col.supplier'), (r) => r.supplierName, width: 26),
+              xcol(
+                t('payables.col.supplier'),
+                (r) => r.supplierName,
+                width: 26,
+              ),
               for (final (label, v) in [
                 ...buckets,
                 (t('payables.col.onAccount'), (AgingRow r) => -r.onAccount),

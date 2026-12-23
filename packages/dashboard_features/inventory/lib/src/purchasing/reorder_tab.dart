@@ -126,9 +126,9 @@ class ReorderTab extends ConsumerWidget {
         text: (l) => _suggestedText(t, f, l),
         cell: (context, l) => l.covered
             ? Text(
-                  t('inventory.purchasing.nothingToOrder'),
-                  style: DashType.small.copyWith(color: c.textSecondary),
-                )
+                t('inventory.purchasing.nothingToOrder'),
+                style: DashType.small.copyWith(color: c.textSecondary),
+              )
             : figure(_suggestedText(t, f, l), strong: true),
         numeric: true,
         minWidth: Space.xxl * 4,
@@ -191,11 +191,7 @@ class ReorderTab extends ConsumerWidget {
       rows: lines,
       columns: [
         xcol(t('inventory.catalog.name'), (l) => l.ingredientName, width: 26),
-        xcol(
-          t('inventory.purchasing.place'),
-          (l) => l.branchName,
-          width: 20,
-        ),
+        xcol(t('inventory.purchasing.place'), (l) => l.branchName, width: 20),
         qty(t('inventory.catalog.onHand'), (l) => l.onHand),
         qty(t('inventory.catalog.parMin'), (l) => l.parMin, width: 14),
         qty(t('inventory.purchasing.onOrder'), (l) => l.onOrder),

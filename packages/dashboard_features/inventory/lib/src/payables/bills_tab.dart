@@ -52,7 +52,8 @@ class SupplierFilter extends ConsumerWidget {
         for (final s
             in ref.watch(inventorySuppliersProvider(orgId)).value ??
                 const <Supplier>[])
-          if (s.isActive || s.id == value) DashOption(value: s.id, label: s.name),
+          if (s.isActive || s.id == value)
+            DashOption(value: s.id, label: s.name),
       ],
       value: value,
       onChanged: onChanged,
@@ -117,20 +118,24 @@ class _BillsTabState extends ConsumerState<BillsTab> {
         : t('payables.tabs.debitNotes');
     final k = _key(branchId, 1, 0);
     try {
-      final rows = await fetchAllPages<SupplierDoc>((offset, limit) async {
-        final page = await api.listSupplierDocs(
-          orgId: k.orgId,
-          kind: k.kind,
-          status: k.status,
-          supplierId: k.supplierId,
-          branchId: k.branchId,
-          payState: k.payState,
-          q: k.q,
-          limit: limit,
-          offset: offset,
-        );
-        return ExportPage(page.items, total: page.total);
-      }, idOf: (d) => d.id, run: ref.read(exportRunProvider.notifier));
+      final rows = await fetchAllPages<SupplierDoc>(
+        (offset, limit) async {
+          final page = await api.listSupplierDocs(
+            orgId: k.orgId,
+            kind: k.kind,
+            status: k.status,
+            supplierId: k.supplierId,
+            branchId: k.branchId,
+            payState: k.payState,
+            q: k.q,
+            limit: limit,
+            offset: offset,
+          );
+          return ExportPage(page.items, total: page.total);
+        },
+        idOf: (d) => d.id,
+        run: ref.read(exportRunProvider.notifier),
+      );
       final next = bills && seesDue
           ? nextDueOf(
               await ref.read(

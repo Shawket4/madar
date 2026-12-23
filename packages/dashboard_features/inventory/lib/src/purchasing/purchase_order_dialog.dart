@@ -200,6 +200,7 @@ class _PurchaseOrderDialogState extends ConsumerState<PurchaseOrderDialog> {
   String _reference = '';
   String _supplierRef = '';
   late List<_Line> _lines;
+
   /// Which button is saving; null when none is.
   _Step? _busy;
 
@@ -573,22 +574,22 @@ class _PurchaseOrderDialogState extends ConsumerState<PurchaseOrderDialog> {
       };
       final api = ref.read(apiProvider).purchasing;
       final created = await api.createPurchaseOrder(
-            branchId: place,
-            body: CreatePurchaseOrderRequest(
-              supplierId: _supplierId,
-              expectedAt: expectedAt,
-              reference: reference,
-              supplierRef: supplierRef,
-              alternativeOf: payables ? alternativeOf : null,
-              clientRef: _keys.keyFor(act),
-              explicitNulls: {
-                if (_supplierId == null) 'supplier_id',
-                if (expectedAt == null) 'expected_at',
-                if (reference == null) 'reference',
-              },
-              lines: lines,
-            ),
-          );
+        branchId: place,
+        body: CreatePurchaseOrderRequest(
+          supplierId: _supplierId,
+          expectedAt: expectedAt,
+          reference: reference,
+          supplierRef: supplierRef,
+          alternativeOf: payables ? alternativeOf : null,
+          clientRef: _keys.keyFor(act),
+          explicitNulls: {
+            if (_supplierId == null) 'supplier_id',
+            if (expectedAt == null) 'expected_at',
+            if (reference == null) 'reference',
+          },
+          lines: lines,
+        ),
+      );
       _keys.settle(act);
       var said = t('inventory.purchasing.draftSaved');
       var placed = true;
@@ -719,9 +720,7 @@ class _PurchaseOrderDialogState extends ConsumerState<PurchaseOrderDialog> {
     final mayPlace =
         !editing &&
         widget.prefill?.alternativeOfId == null &&
-        ref.watch(
-          authzProvider.select((a) => a.can(Cap.purchasingOrdersEdit)),
-        );
+        ref.watch(authzProvider.select((a) => a.can(Cap.purchasingOrdersEdit)));
     final main = mayPlace ? _Step.place : _Step.draft;
     final ready = canSubmit && _busy == null;
 
@@ -756,138 +755,137 @@ class _PurchaseOrderDialogState extends ConsumerState<PurchaseOrderDialog> {
               ),
       ),
       children: [
-          if (editing && widget.edit!.status == 'to_approve')
-            Container(
-              key: const ValueKey('po-edit-banner'),
-              padding: const EdgeInsets.all(Space.md),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(Radii.sm),
-                color: DashTone.warning.wash(c),
-              ),
-              child: Text(
-                t('inventory.purchasing.editBackToDraft'),
-                style: DashType.body.copyWith(
-                  color: DashTone.warning.foreground(c),
-                ),
+        if (editing && widget.edit!.status == 'to_approve')
+          Container(
+            key: const ValueKey('po-edit-banner'),
+            padding: const EdgeInsets.all(Space.md),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(Radii.sm),
+              color: DashTone.warning.wash(c),
+            ),
+            child: Text(
+              t('inventory.purchasing.editBackToDraft'),
+              style: DashType.body.copyWith(
+                color: DashTone.warning.foreground(c),
               ),
             ),
-          deliverField,
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: Space.md,
-            children: [
-              Expanded(child: supplierField),
-              Expanded(child: expectedField),
-            ],
           ),
+        deliverField,
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: Space.md,
+          children: [
+            Expanded(child: supplierField),
+            Expanded(child: expectedField),
+          ],
+        ),
+        DashFormField<String>(
+          label: t('inventory.purchasing.reference'),
+          optionalText: '(${t('common.optional')})',
+          builder: (context, _) => DashTextInput(
+            key: const ValueKey('po-reference'),
+            value: _reference,
+            semanticLabel: t('inventory.purchasing.reference'),
+            onChanged: (v) => setState(() => _reference = v),
+          ),
+        ),
+        if (payables)
           DashFormField<String>(
-            label: t('inventory.purchasing.reference'),
+            label: t('inventory.purchasing.supplierRef'),
             optionalText: '(${t('common.optional')})',
             builder: (context, _) => DashTextInput(
-              key: const ValueKey('po-reference'),
-              value: _reference,
-              semanticLabel: t('inventory.purchasing.reference'),
-              onChanged: (v) => setState(() => _reference = v),
+              key: const ValueKey('po-supplier-ref'),
+              value: _supplierRef,
+              semanticLabel: t('inventory.purchasing.supplierRef'),
+              onChanged: (v) => setState(() => _supplierRef = v),
             ),
           ),
-          if (payables)
-            DashFormField<String>(
-              label: t('inventory.purchasing.supplierRef'),
-              optionalText: '(${t('common.optional')})',
-              builder: (context, _) => DashTextInput(
-                key: const ValueKey('po-supplier-ref'),
-                value: _supplierRef,
-                semanticLabel: t('inventory.purchasing.supplierRef'),
-                onChanged: (v) => setState(() => _supplierRef = v),
-              ),
+        Divider(height: 1, thickness: 1, color: c.hairline),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          spacing: Space.sm,
+          children: [
+            Text(
+              t('inventory.purchasing.lines'),
+              style: DashType.bodyMedium.copyWith(color: c.textPrimary),
             ),
-          Divider(height: 1, thickness: 1, color: c.hairline),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            spacing: Space.sm,
-            children: [
-              Text(
-                t('inventory.purchasing.lines'),
-                style: DashType.bodyMedium.copyWith(color: c.textPrimary),
-              ),
-              for (var i = 0; i < _lines.length; i++)
-                _LineBox(
-                  key: ValueKey('po-line-${_lines[i].key}'),
-                  index: i,
-                  line: _lines[i],
-                  catalog: catalog,
-                  ingredient: _ingredient(_lines[i].ingredientId),
-                  last: _lastById[_lines[i].ingredientId],
-                  otherSupplier: _supplierId != null,
-                  linePiastres: _linePiastres(_lines[i]),
-                  gap: _gap(_lines[i]),
-                  onPick: (id) {
-                    _setLine(_lines[i], (l) {
-                      l
-                        ..ingredientId = id
-                        ..purchaseUnit = _ingredient(id)?.unit ?? ''
-                        ..forgetListPrice();
-                    });
-                    _askPrice(_lines[i]);
-                  },
-                  onUnit: (u) {
-                    _setLine(
-                      _lines[i],
-                      (l) => l
-                        ..purchaseUnit = u
-                        ..forgetListPrice(),
-                    );
-                    _askPrice(_lines[i]);
-                  },
-                  onQty: (v) {
-                    _setLine(
-                      _lines[i],
-                      (l) => l
-                        ..qty = v
-                        ..forgetListPrice(),
-                    );
-                    _askPrice(_lines[i]);
-                  },
-                  onTotal: (v) => _setLine(_lines[i], (l) {
+            for (var i = 0; i < _lines.length; i++)
+              _LineBox(
+                key: ValueKey('po-line-${_lines[i].key}'),
+                index: i,
+                line: _lines[i],
+                catalog: catalog,
+                ingredient: _ingredient(_lines[i].ingredientId),
+                last: _lastById[_lines[i].ingredientId],
+                otherSupplier: _supplierId != null,
+                linePiastres: _linePiastres(_lines[i]),
+                gap: _gap(_lines[i]),
+                onPick: (id) {
+                  _setLine(_lines[i], (l) {
                     l
-                      ..total = v
-                      ..totalTouched = true
-                      // Typed by hand: never overwritten, never "auto".
+                      ..ingredientId = id
+                      ..purchaseUnit = _ingredient(id)?.unit ?? ''
                       ..forgetListPrice();
-                  }),
-                  priceHint: _priceHint(t, _lines[i]),
-                  onRemove: () {
-                    final key = _lines[i].key;
-                    setState(() => _lines.removeWhere((x) => x.key == key));
-                  },
-                ),
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: DashButton(
-                  key: const ValueKey('po-add-line'),
-                  label: t('inventory.purchasing.addLine'),
-                  icon: 'plus',
-                  variant: DashButtonVariant.outline,
-                  size: DashButtonSize.compact,
-                  onPressed: () =>
-                      setState(() => _lines.add(_Line(++_nextKey))),
-                ),
+                  });
+                  _askPrice(_lines[i]);
+                },
+                onUnit: (u) {
+                  _setLine(
+                    _lines[i],
+                    (l) => l
+                      ..purchaseUnit = u
+                      ..forgetListPrice(),
+                  );
+                  _askPrice(_lines[i]);
+                },
+                onQty: (v) {
+                  _setLine(
+                    _lines[i],
+                    (l) => l
+                      ..qty = v
+                      ..forgetListPrice(),
+                  );
+                  _askPrice(_lines[i]);
+                },
+                onTotal: (v) => _setLine(_lines[i], (l) {
+                  l
+                    ..total = v
+                    ..totalTouched = true
+                    // Typed by hand: never overwritten, never "auto".
+                    ..forgetListPrice();
+                }),
+                priceHint: _priceHint(t, _lines[i]),
+                onRemove: () {
+                  final key = _lines[i].key;
+                  setState(() => _lines.removeWhere((x) => x.key == key));
+                },
               ),
-            ],
-          ),
-          Container(
-            padding: const EdgeInsets.only(top: Space.md),
-            decoration: BoxDecoration(
-              border: Border(top: BorderSide(color: c.hairline)),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: DashButton(
+                key: const ValueKey('po-add-line'),
+                label: t('inventory.purchasing.addLine'),
+                icon: 'plus',
+                variant: DashButtonVariant.outline,
+                size: DashButtonSize.compact,
+                onPressed: () => setState(() => _lines.add(_Line(++_nextKey))),
+              ),
             ),
-            child: DashSummaryLine(
-              key: const ValueKey('po-total'),
-              label: t('inventory.purchasing.grandTotal'),
-              value: f.fmtMoney(total),
-              emphasis: true,
-            ),
+          ],
+        ),
+        Container(
+          padding: const EdgeInsets.only(top: Space.md),
+          decoration: BoxDecoration(
+            border: Border(top: BorderSide(color: c.hairline)),
           ),
+          child: DashSummaryLine(
+            key: const ValueKey('po-total'),
+            label: t('inventory.purchasing.grandTotal'),
+            value: f.fmtMoney(total),
+            emphasis: true,
+          ),
+        ),
       ],
     );
   }

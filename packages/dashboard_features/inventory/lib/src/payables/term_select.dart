@@ -19,9 +19,8 @@ const String termAuto = 'auto';
 const String termSingle = 'single';
 
 /// A bill's own choice: [termAuto], [termSingle] or a term's id.
-String termOf(SupplierDocFull? doc) => (doc?.singlePayment ?? false)
-    ? termSingle
-    : doc?.paymentTermId ?? termAuto;
+String termOf(SupplierDocFull? doc) =>
+    (doc?.singlePayment ?? false) ? termSingle : doc?.paymentTermId ?? termAuto;
 
 /// What the choice sends: the term's id, "one payment" by `single_payment`,
 /// and which are cleared. [was] = the draft's own choice, so [termAuto] can

@@ -55,9 +55,9 @@ class _SupplierPageState extends ConsumerState<SupplierPage> {
       await ref.read(apiProvider).purchasing.deleteSupplier(id: s.id);
       if (mounted) {
         DashToast.success(context, t('common.done'));
-        GoRouter.of(context).go(
-          context.scopedTo('/inventory/purchasing', {'tab': 'suppliers'}),
-        );
+        GoRouter.of(
+          context,
+        ).go(context.scopedTo('/inventory/purchasing', {'tab': 'suppliers'}));
       }
       // The page is on its way out: it must not say "no longer in your list".
       bus.invalidate(inventoryPathFamilies);
@@ -107,11 +107,7 @@ class _SupplierPageState extends ConsumerState<SupplierPage> {
         subtitle: [?supplier?.contactName, ?supplier?.phone].join(' · '),
         primary: buttons.isEmpty
             ? null
-            : Wrap(
-                spacing: Space.sm,
-                runSpacing: Space.sm,
-                children: buttons,
-              ),
+            : Wrap(spacing: Space.sm, runSpacing: Space.sm, children: buttons),
         more: [
           if (supplier != null && a.can(Cap.purchasingSuppliersDelete))
             DashAct(

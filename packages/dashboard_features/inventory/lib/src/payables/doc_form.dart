@@ -214,10 +214,7 @@ class DocLinesEditor extends StatelessWidget {
                 options: [
                   // A draft typed the old way keeps its items.
                   if (addsItems || l.isItem)
-                    DashOption(
-                      value: 'item',
-                      label: t('payables.field.item'),
-                    ),
+                    DashOption(value: 'item', label: t('payables.field.item')),
                   for (final k in {...costKinds, if (!l.isItem) l.kind})
                     DashOption(
                       value: k,

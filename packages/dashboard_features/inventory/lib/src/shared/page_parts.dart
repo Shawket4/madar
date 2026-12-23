@@ -52,9 +52,9 @@ extension StockPageUrl on BuildContext {
     final uri = GoRouterState.of(this).uri;
     final q = Map<String, String>.of(uri.queryParameters);
     changes.forEach((k, v) => v == null ? q.remove(k) : q[k] = v);
-    GoRouter.of(this).go(
-      Uri(path: uri.path, queryParameters: q.isEmpty ? null : q).toString(),
-    );
+    GoRouter.of(
+      this,
+    ).go(Uri(path: uri.path, queryParameters: q.isEmpty ? null : q).toString());
   }
 
   /// [path] with the scope kept and [extra] added (the web's `keepScopeWith`).

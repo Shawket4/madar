@@ -16,64 +16,8 @@ import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../shared/archive.dart';
 import '../shared/inventory_data.dart';
-
-/// `GET /inventory/orgs/{org_id}/catalog/{id}/usage` (getCatalogItemUsage),
-/// read fresh each time the dialog opens (the web's `staleTime: 0`).
-final ingredientUsageProvider = FutureProvider.autoDispose
-    .family<IngredientUsage, ({String orgId, String id})>((ref, k) {
-      ref.watch(
-        realtimeEpochProvider('/inventory/orgs/${k.orgId}/catalog/${k.id}'),
-      );
-      return ref
-          .watch(apiProvider)
-          .inventory
-          .getCatalogItemUsage(orgId: k.orgId, id: k.id);
-    });
-
-/// The order the groups show in (the server's `ord`).
-const List<String> archiveUsageKinds = [
-  'recipe',
-  'modifier_option',
-  'swap',
-  'recipe_base',
-  'packaging_rule',
-  'purchase_order',
-  'stocktake',
-  'transfer',
-];
-
-/// A usage kind's group label (`inventory.archive.kind.*`).
-String archiveKindLabel(Translator t, String kind) => switch (kind) {
-  'recipe' => t('inventory.archive.kind.recipe'),
-  'modifier_option' => t('inventory.archive.kind.modifierOption'),
-  'swap' => t('inventory.archive.kind.swap'),
-  'recipe_base' => t('inventory.archive.kind.recipeBase'),
-  'packaging_rule' => t('inventory.archive.kind.packagingRule'),
-  'purchase_order' => t('inventory.archive.kind.purchaseOrder'),
-  'stocktake' => t('inventory.archive.kind.stocktake'),
-  'transfer' => t('inventory.archive.kind.transfer'),
-  _ => kind,
-};
-
-/// [usages] grouped by kind, in [archiveUsageKinds] order (an unknown kind
-/// last).
-List<(String, List<IngredientUsageRef>)> groupUsages(
-  List<IngredientUsageRef> usages,
-) {
-  final by = <String, List<IngredientUsageRef>>{};
-  for (final u in usages) {
-    (by[u.kind] ??= []).add(u);
-  }
-  int rank(String k) {
-    final i = archiveUsageKinds.indexOf(k);
-    return i < 0 ? archiveUsageKinds.length : i;
-  }
-
-  final kinds = by.keys.toList()..sort((a, b) => rank(a) - rank(b));
-  return [for (final k in kinds) (k, by[k]!)];
-}
+import 'ingredient_usage.dart';
 
 /// Opens the confirmation for [item]; true once it is archived.
 Future<bool> showArchiveIngredientDialog(
@@ -81,7 +25,7 @@ Future<bool> showArchiveIngredientDialog(
   required String orgId,
   required OrgIngredient item,
 }) async =>
-    await showDashDialog<bool>(
+    await DashDialog.show<bool>(
       context,
       builder: (_) => ArchiveIngredientDialog(orgId: orgId, item: item),
     ) ??
@@ -163,37 +107,40 @@ class _ArchiveIngredientDialogState
         onRetry: () => ref.invalidate(ingredientUsageProvider(_key)),
       );
     } else if (data != null) {
-      body = _UsageBody(usage: data, unit: widget.item.unit);
+      body = _UsageBody(
+        usage: data,
+        usages: [
+          ...data.usages,
+          ...ref.watch(factoryUsagesProvider(_key)).value ?? const [],
+        ],
+        unit: widget.item.unit,
+      );
     } else {
       body = const SizedBox.shrink();
     }
-    return DashSurface(
+    return DashDialog(
       key: const ValueKey('archive-ingredient-dialog'),
       title: t('inventory.archive.title', args: {'name': widget.item.name}),
       description: t('inventory.archive.consequence'),
-      body: body,
-      actions: [
-        DashButton(
-          label: t('common.cancel'),
-          variant: DashButtonVariant.outline,
-          onPressed: _busy ? null : () => Navigator.of(context).maybePop(),
-        ),
-        DashButton(
-          key: const ValueKey('archive-confirm'),
-          label: t('inventory.archive.action'),
-          icon: archiveGlyph,
-          loading: _busy,
-          onPressed: data == null ? null : _archive,
-        ),
-      ],
+      actions: DashDialogActions(
+        label: t('inventory.archive.action'),
+        busy: _busy,
+        onSave: data == null ? null : _archive,
+      ),
+      children: [body],
     );
   }
 }
 
 class _UsageBody extends ConsumerWidget {
-  const _UsageBody({required this.usage, required this.unit});
+  const _UsageBody({
+    required this.usage,
+    required this.usages,
+    required this.unit,
+  });
 
   final IngredientUsage usage;
+  final List<IngredientUsageRef> usages;
   final String unit;
 
   @override
@@ -203,9 +150,8 @@ class _UsageBody extends ConsumerWidget {
     final c = context.madarColors;
     final heading = DashType.bodyMedium.copyWith(color: c.textPrimary);
     final muted = DashType.body.copyWith(color: c.textSecondary);
-    final groups = groupUsages(usage.usages);
     final stock = usage.stock;
-    if (groups.isEmpty && stock.isEmpty) {
+    if (usages.isEmpty && stock.isEmpty) {
       return Text(
         t('inventory.archive.unused'),
         key: const ValueKey('archive-unused'),
@@ -217,7 +163,7 @@ class _UsageBody extends ConsumerWidget {
       mainAxisSize: MainAxisSize.min,
       spacing: Space.lg,
       children: [
-        if (groups.isNotEmpty)
+        if (usages.isNotEmpty)
           Column(
             key: const ValueKey('archive-usages'),
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -226,42 +172,7 @@ class _UsageBody extends ConsumerWidget {
             children: [
               Text(t('inventory.archive.stillUsed'), style: heading),
               Text(t('inventory.archive.keepsDeducting'), style: muted),
-              for (final (kind, rows) in groups)
-                Column(
-                  key: ValueKey('archive-kind-$kind'),
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: Space.xs,
-                  children: [
-                    Text(
-                      '${archiveKindLabel(t, kind)} · '
-                      '${dashFigure(f.fmtNumber(rows.length))}',
-                      style: DashType.smallMedium.copyWith(
-                        color: c.textSecondary,
-                      ),
-                    ),
-                    for (final u in rows)
-                      Padding(
-                        padding: const EdgeInsetsDirectional.only(
-                          start: Space.md,
-                        ),
-                        child: Text.rich(
-                          TextSpan(
-                            children: [
-                              TextSpan(
-                                text: '• ${u.name}',
-                                style: DashType.body.copyWith(
-                                  color: c.textPrimary,
-                                ),
-                              ),
-                              if (u.detail != null && u.detail!.isNotEmpty)
-                                TextSpan(text: ' · ${u.detail}', style: muted),
-                            ],
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
+              UsageList(usages: usages),
             ],
           ),
         if (stock.isNotEmpty)

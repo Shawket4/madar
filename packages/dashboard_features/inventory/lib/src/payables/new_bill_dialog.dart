@@ -90,11 +90,8 @@ Future<NewBillResult?> showNewBillDialog(
 }) => DashDialog.show<NewBillResult>(
   context,
   size: DashDialogSize.lg,
-  builder: (_) => NewBillDialog(
-    orgId: orgId,
-    supplierId: supplierId,
-    orderId: orderId,
-  ),
+  builder: (_) =>
+      NewBillDialog(orgId: orgId, supplierId: supplierId, orderId: orderId),
 );
 
 class NewBillDialog extends ConsumerStatefulWidget {

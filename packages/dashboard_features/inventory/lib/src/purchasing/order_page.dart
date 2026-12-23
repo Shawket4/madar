@@ -58,9 +58,8 @@ class OrderPage extends ConsumerWidget {
         authz.can(Cap.purchasingBillsCreate) &&
         received &&
         po?.supplierId != null;
-    void bill() => ref.openRecord(context, '/inventory/payables', {
-      'forOrder': orderId,
-    });
+    void bill() =>
+        ref.openRecord(context, '/inventory/payables', {'forOrder': orderId});
 
     // One main button: the next thing this order waits for.
     final next = [
@@ -161,10 +160,7 @@ class OrderPage extends ConsumerWidget {
                 run: () => act.receive(orderId),
               ),
             if (canBill && next != null)
-              DashAct(
-                label: t('payables.action.createBillShort'),
-                run: bill,
-              ),
+              DashAct(label: t('payables.action.createBillShort'), run: bill),
             if (has(PoStep.reject))
               DashAct(
                 label: t('inventory.purchasing.reject'),
@@ -558,10 +554,7 @@ class _Delivery extends ConsumerWidget {
                 t('inventory.purchasing.lineTotalShort'),
                 figures: true,
               ),
-              DashSheetColumn(
-                t('inventory.movements.cost'),
-                figures: true,
-              ),
+              DashSheetColumn(t('inventory.movements.cost'), figures: true),
             ],
             rows: [
               for (final l in r.lines)
@@ -569,7 +562,12 @@ class _Delivery extends ConsumerWidget {
                   l.ingredientName,
                   qtyWithUnit(f, l.quantity, units[l.orgIngredientId]),
                   l.lineCost == null ? '—' : f.fmtMoney(l.lineCost),
-                  _perUnit(t, f, l.unitCostExact ?? l.unitCost, units[l.orgIngredientId]),
+                  _perUnit(
+                    t,
+                    f,
+                    l.unitCostExact ?? l.unitCost,
+                    units[l.orgIngredientId],
+                  ),
                 ]),
             ],
           ),
@@ -578,12 +576,8 @@ class _Delivery extends ConsumerWidget {
     );
   }
 
-  static String _perUnit(
-    Translator t,
-    DashFormat f,
-    num? cost,
-    String? unit,
-  ) => cost == null
+  static String _perUnit(Translator t, DashFormat f, num? cost, String? unit) =>
+      cost == null
       ? '—'
       : t(
           'inventory.purchasing.costPerUnit',
@@ -663,11 +657,7 @@ List<OrderStamp> poTimeline(
         note: po.rejectNote,
       ),
     if (po.approvedAt != null)
-      (
-        at: po.approvedAt!,
-        text: ev('approved', po.approvedByName),
-        note: null,
-      ),
+      (at: po.approvedAt!, text: ev('approved', po.approvedByName), note: null),
     if (po.sentAt != null)
       (at: po.sentAt!, text: ev('sent', po.sentByName), note: null),
     for (final r in receipts)

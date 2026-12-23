@@ -60,17 +60,21 @@ class _PaymentsTabState extends ConsumerState<PaymentsTab> {
     final api = ref.read(apiProvider).payables;
     final f = ref.read(formatProvider);
     try {
-      final rows = await fetchAllPages<SupplierPayment>((offset, limit) async {
-        final page = await api.listSupplierPayments(
-          orgId: widget.orgId,
-          status: _status,
-          supplierId: _supplier,
-          branchId: branchId,
-          limit: limit,
-          offset: offset,
-        );
-        return ExportPage(page.items, total: page.total);
-      }, idOf: (p) => p.id, run: ref.read(exportRunProvider.notifier));
+      final rows = await fetchAllPages<SupplierPayment>(
+        (offset, limit) async {
+          final page = await api.listSupplierPayments(
+            orgId: widget.orgId,
+            status: _status,
+            supplierId: _supplier,
+            branchId: branchId,
+            limit: limit,
+            offset: offset,
+          );
+          return ExportPage(page.items, total: page.total);
+        },
+        idOf: (p) => p.id,
+        run: ref.read(exportRunProvider.notifier),
+      );
       if (!mounted) return;
       await exportRows<SupplierPayment>(
         context,

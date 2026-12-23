@@ -66,7 +66,11 @@ class BalancesTab extends ConsumerWidget {
             rows: rows,
             totals: true,
             columns: [
-              xcol(t('payables.col.supplier'), (r) => r.supplierName, width: 26),
+              xcol(
+                t('payables.col.supplier'),
+                (r) => r.supplierName,
+                width: 26,
+              ),
               xcol(
                 t('payables.col.weOwe'),
                 (r) => r.balance,

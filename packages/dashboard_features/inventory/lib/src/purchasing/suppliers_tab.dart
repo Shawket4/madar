@@ -60,16 +60,8 @@ class _SuppliersTabState extends ConsumerState<SuppliersTab>
           (s) => s.contactName ?? '—',
           width: 22,
         ),
-        xcol(
-          t('inventory.purchasing.email'),
-          (s) => s.email ?? '—',
-          width: 26,
-        ),
-        xcol(
-          t('inventory.purchasing.phone'),
-          (s) => s.phone ?? '—',
-          width: 18,
-        ),
+        xcol(t('inventory.purchasing.email'), (s) => s.email ?? '—', width: 26),
+        xcol(t('inventory.purchasing.phone'), (s) => s.phone ?? '—', width: 18),
         xcol(
           t('common.status'),
           (s) => s.isActive ? t('common.active') : t('common.inactive'),
@@ -139,77 +131,78 @@ class _SuppliersTabState extends ConsumerState<SuppliersTab>
         ),
         filters: widget.pills,
         child: DashDataTable<Supplier>(
-      key: const ValueKey('supplier-table'),
-      columns: [
-        DashColumn(
-          id: 'name',
-          label: t('inventory.purchasing.supplier'),
-          text: (s) => s.name,
-          cell: (context, s) => MadarClippedText(
-            s.name,
-            textDirection: dashTextDirectionOf(s.name),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: DashType.bodyMedium.copyWith(color: c.textPrimary),
-          ),
-          phone: DashPhoneRole.title,
-          minWidth: Space.xxl * 4,
-        ),
-        DashColumn(
-          id: 'contact_name',
-          label: t('inventory.purchasing.contactName'),
-          text: (s) => s.contactName ?? '',
-          cell: (context, s) => orDash(s.contactName),
-          minWidth: Space.xxl * 4,
-        ),
-        DashColumn(
-          id: 'email',
-          label: t('inventory.purchasing.email'),
-          text: (s) => s.email ?? '',
-          cell: (context, s) => orDash(s.email, ltr: true),
-          minWidth: Space.xxl * 4,
-        ),
-        DashColumn(
-          id: 'phone',
-          label: t('inventory.purchasing.phone'),
-          text: (s) => s.phone ?? '',
-          cell: (context, s) => orDash(s.phone, mono: true),
-          numeric: true,
-          align: DashAlign.start,
-          minWidth: Space.xxl * 4,
-        ),
-        DashColumn(
-          id: 'is_active',
-          label: t('common.status'),
-          text: (s) => s.isActive ? t('common.active') : t('common.inactive'),
-          cell: (context, s) => s.isActive
-              ? DashStatusPill(
-                  label: t('common.active'),
-                  tone: DashTone.success,
+          key: const ValueKey('supplier-table'),
+          columns: [
+            DashColumn(
+              id: 'name',
+              label: t('inventory.purchasing.supplier'),
+              text: (s) => s.name,
+              cell: (context, s) => MadarClippedText(
+                s.name,
+                textDirection: dashTextDirectionOf(s.name),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: DashType.bodyMedium.copyWith(color: c.textPrimary),
+              ),
+              phone: DashPhoneRole.title,
+              minWidth: Space.xxl * 4,
+            ),
+            DashColumn(
+              id: 'contact_name',
+              label: t('inventory.purchasing.contactName'),
+              text: (s) => s.contactName ?? '',
+              cell: (context, s) => orDash(s.contactName),
+              minWidth: Space.xxl * 4,
+            ),
+            DashColumn(
+              id: 'email',
+              label: t('inventory.purchasing.email'),
+              text: (s) => s.email ?? '',
+              cell: (context, s) => orDash(s.email, ltr: true),
+              minWidth: Space.xxl * 4,
+            ),
+            DashColumn(
+              id: 'phone',
+              label: t('inventory.purchasing.phone'),
+              text: (s) => s.phone ?? '',
+              cell: (context, s) => orDash(s.phone, mono: true),
+              numeric: true,
+              align: DashAlign.start,
+              minWidth: Space.xxl * 4,
+            ),
+            DashColumn(
+              id: 'is_active',
+              label: t('common.status'),
+              text: (s) =>
+                  s.isActive ? t('common.active') : t('common.inactive'),
+              cell: (context, s) => s.isActive
+                  ? DashStatusPill(
+                      label: t('common.active'),
+                      tone: DashTone.success,
+                    )
+                  : DashStatusPill(
+                      label: t('common.inactive'),
+                      icon: 'minus-circle',
+                    ),
+              // Wide enough for the "Inactive" pill.
+              minWidth: Space.xxl * 4,
+            ),
+          ],
+          rows: rows,
+          rowKey: (s) => s.id,
+          loading: async.awaitingFirst,
+          errorMessage: async.errorText(t),
+          onRetry: () => ref.invalidate(inventorySuppliersProvider(orgId)),
+          retrying: async.isLoading,
+          empty: all.isEmpty
+              ? DashEmptyState(
+                  icon: 'users',
+                  title: t('inventory.purchasing.noSuppliers'),
                 )
-              : DashStatusPill(
-                  label: t('common.inactive'),
-                  icon: 'minus-circle',
-                ),
-          // Wide enough for the "Inactive" pill.
-          minWidth: Space.xxl * 4,
+              : null,
+          onRowTap: open,
+          rowTo: (s) => supplierPath(s.id),
         ),
-      ],
-      rows: rows,
-      rowKey: (s) => s.id,
-      loading: async.awaitingFirst,
-      errorMessage: async.errorText(t),
-      onRetry: () => ref.invalidate(inventorySuppliersProvider(orgId)),
-      retrying: async.isLoading,
-      empty: all.isEmpty
-          ? DashEmptyState(
-              icon: 'users',
-              title: t('inventory.purchasing.noSuppliers'),
-            )
-          : null,
-      onRowTap: open,
-      rowTo: (s) => supplierPath(s.id),
-    ),
       ),
     );
   }

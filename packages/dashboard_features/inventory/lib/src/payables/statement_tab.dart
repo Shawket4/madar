@@ -139,7 +139,11 @@ ExcelConfig statementExcel(
 /// credit with its running balance. The branch in the top bar narrows it to
 /// what was delivered there.
 class StatementTab extends ConsumerStatefulWidget {
-  const StatementTab({required this.supplierId, required this.frame, super.key});
+  const StatementTab({
+    required this.supplierId,
+    required this.frame,
+    super.key,
+  });
 
   final String supplierId;
   final TabFrame frame;

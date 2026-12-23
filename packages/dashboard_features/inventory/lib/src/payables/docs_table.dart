@@ -19,12 +19,8 @@ import 'payables_data.dart';
 import 'payables_format.dart';
 
 /// Every open instalment, however far off.
-DueKey allDueKey(String orgId, {String? supplierId}) => (
-  orgId: orgId,
-  until: '2099-12-31',
-  supplierId: supplierId,
-  branchId: null,
-);
+DueKey allDueKey(String orgId, {String? supplierId}) =>
+    (orgId: orgId, until: '2099-12-31', supplierId: supplierId, branchId: null);
 
 /// Bill to the day its next unpaid instalment falls due (a bill's own due
 /// date is its last one).

@@ -78,7 +78,8 @@ class PaymentsTable extends ConsumerWidget {
               : t('payables.col.setAgainst'),
           text: (p) => withSupplier ? p.supplierName : paymentAgainst(t, p),
           cell: withSupplier
-              ? (context, p) => TwoLineCell(p.supplierName, paymentAgainst(t, p))
+              ? (context, p) =>
+                    TwoLineCell(p.supplierName, paymentAgainst(t, p))
               : null,
           minWidth: 200,
         ),
@@ -196,7 +197,8 @@ class _PaymentActionsState extends ConsumerState<_PaymentActions> {
             size: DashButtonSize.compact,
             loading: _busy,
             onPressed: () => _step(
-              () => api.postSupplierPayment(id: p.id, body: PostPaymentRequest()),
+              () =>
+                  api.postSupplierPayment(id: p.id, body: PostPaymentRequest()),
               'payables.toast.posted',
             ),
           ),

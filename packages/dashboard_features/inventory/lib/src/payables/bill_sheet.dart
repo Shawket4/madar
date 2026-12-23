@@ -164,7 +164,10 @@ class _BillSheetState extends ConsumerState<BillSheet> {
         () => ref
             .read(apiProvider)
             .payables
-            .reverseSupplierDoc(id: d.id, body: ReverseRequest(reason: reason)),
+            .reverseSupplierDoc(
+              id: d.id,
+              body: ReverseRequest(reason: reason),
+            ),
         'payables.toast.reversed',
       ),
     );
@@ -177,11 +180,7 @@ class _BillSheetState extends ConsumerState<BillSheet> {
     final note = await showDocDialog(
       context,
       orgId: d.orgId,
-      against: (
-        billId: d.id,
-        supplierId: d.supplierId,
-        branchId: d.branchId,
-      ),
+      against: (billId: d.id, supplierId: d.supplierId, branchId: d.branchId),
     );
     if (note == null || !mounted) return;
     nav.pop();
@@ -416,11 +415,7 @@ class _BillSheetState extends ConsumerState<BillSheet> {
             ),
           if (isPosted && d.kind != DocKind.opening)
             Text(
-              t(
-                isBill
-                    ? 'payables.postedFinal'
-                    : 'payables.postedNoteFinal',
-              ),
+              t(isBill ? 'payables.postedFinal' : 'payables.postedNoteFinal'),
               style: DashType.small.copyWith(color: c.textSecondary),
             ),
         ],

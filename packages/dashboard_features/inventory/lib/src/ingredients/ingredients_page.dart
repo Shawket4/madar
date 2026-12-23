@@ -1,21 +1,11 @@
-/// Ingredients (`/inventory/ingredients`, legacy `/inventory/items`; the
-/// INV-ING rows; web `src/features/inventory/items-page.tsx`): the org's
-/// catalog, with the picked branch's book stock beside it.
-///
-/// No control here is gated by capability (INV-ING-052): New ingredient,
-/// Edit, Save par, Count this item and Record waste are offered to whoever
-/// reaches the page; a refusal comes back as the server's words in a toast.
-/// The one exception is the drawer's Archive / Unarchive, offered only with
-/// `inventory.adjust` (as the web's `useCan(Cap.inventoryAdjust)`).
-///
-/// Active / Archived (always shown, remembered with the stock filter): the
-/// Archived view lists the archived ingredients, each with its badge.
+/// Ingredients (`/inventory/ingredients`; web `items-page.tsx`): the org's
+/// catalog, with the picked branch's book stock beside it, and on its second
+/// tab the categories (`?tab=categories`). An ingredient opens as a page.
 library;
 
 import 'package:dashboard_api/dashboard_api.dart'
     show Branch, BranchStockRow, OrgIngredient;
 import 'package:dashboard_core/dashboard_core.dart';
-import 'package:dashboard_core/shell.dart' show publicBrandProvider;
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
@@ -27,10 +17,11 @@ import '../shared/inventory_export.dart';
 import '../shared/inventory_lib.dart' show jsNumberString;
 import '../shared/no_org.dart';
 import '../shared/on_hand.dart';
-import '../waste/waste_dialog.dart';
 import 'archive_dialog.dart';
 import 'ingredient_dialog.dart';
-import 'ingredient_drawer.dart';
+import '../shared/page_parts.dart';
+import 'categories_tab.dart';
+import 'ingredient_form.dart' show warmIngredientForm;
 import 'ingredients_data.dart';
 
 class IngredientsPage extends ConsumerStatefulWidget {
@@ -40,14 +31,63 @@ class IngredientsPage extends ConsumerStatefulWidget {
   ConsumerState<IngredientsPage> createState() => _IngredientsPageState();
 }
 
-class _IngredientsPageState extends ConsumerState<IngredientsPage>
-    with DashRememberedState {
+class _IngredientsPageState extends ConsumerState<IngredientsPage> {
+  /// One frame whichever tab is open: the tab row keeps its place.
+  final _frame = GlobalKey();
+
+  @override
+  Widget build(BuildContext context) {
+    final t = ref.watch(tProvider);
+    final title = t('inventory.catalog.title');
+    final orgId = ref.watch(orgIdProvider);
+    if (orgId == null) return InventoryNoOrgPage(title: title);
+    final categories = context.pageParam('tab') == 'categories';
+
+    Widget frame(TabParts p) => DashListPage(
+      key: _frame,
+      title: title,
+      description: t('inventory.catalog.subtitle'),
+      exportButton: p.exportButton,
+      primary: p.primary,
+      more: p.more,
+      tabs: DashTabs<String>(
+        value: categories ? 'categories' : 'items',
+        onChange: (v) =>
+            context.setPageParams({'tab': v == 'items' ? null : v}),
+        items: [
+          DashTab(value: 'items', label: title),
+          DashTab(value: 'categories', label: t('inventory.categories.title')),
+        ],
+      ),
+      search: p.search,
+      filters: p.filters,
+      child: p.child,
+    );
+
+    return DashPageScope(
+      branch: !categories,
+      dates: false,
+      child: categories
+          ? CategoriesTab(orgId: orgId, frame: frame)
+          : _ItemsTab(orgId: orgId, frame: frame),
+    );
+  }
+}
+
+class _ItemsTab extends ConsumerStatefulWidget {
+  const _ItemsTab({required this.orgId, required this.frame});
+
+  final String orgId;
+  final TabFrame frame;
+
+  @override
+  ConsumerState<_ItemsTab> createState() => _ItemsTabState();
+}
+
+class _ItemsTabState extends ConsumerState<_ItemsTab> with DashRememberedState {
   IngredientFilter _filter = IngredientFilter.all;
   IngredientView _view = IngredientView.active;
-  bool _exporting = false;
-
-  // ── memory: the stock filter comes back with the page (the table keeps
-  // its own search, sort and page), `DashRememberedState`. ──
+  String _q = '';
 
   @override
   String get memoryKey => 'inventory.ingredients';
@@ -56,264 +96,213 @@ class _IngredientsPageState extends ConsumerState<IngredientsPage>
   Map<String, Object?> get rememberedValues => {
     'filter': _filter.name,
     'view': _view.name,
+    'q': _q,
   };
 
   @override
   void restoreRemembered(DashMemo m) {
     _filter = m.enumOr('filter', IngredientFilter.values, IngredientFilter.all);
     _view = m.enumOr('view', IngredientView.values, IngredientView.active);
+    _q = m.string('q') ?? '';
   }
 
-  List<Branch> _activeBranches() => [
-    for (final b in ref.read(branchesProvider).value ?? const <Branch>[])
-      if (b.isActive) b,
-  ];
+  void _open(OrgIngredient it) =>
+      ref.openRecord(context, ingredientPath(it.id));
 
-  Future<void> _openDialog(String orgId, {OrgIngredient? item}) =>
-      showIngredientDialog(
-        context,
-        orgId: orgId,
-        branches: _activeBranches(),
-        item: item,
-      );
-
-  Future<void> _openDrawer(
-    String orgId,
-    String? branchId,
-    OrgIngredient item,
-  ) async {
-    final action = await showIngredientDrawer(
+  Future<void> _new() async {
+    final made = await showIngredientDialog(
       context,
-      orgId: orgId,
-      branchId: branchId,
-      item: item,
+      orgId: widget.orgId,
+      branches: [
+        for (final b in ref.read(branchesProvider).value ?? const <Branch>[])
+          if (b.isActive) b,
+      ],
     );
-    if (!mounted) return;
-    switch (action) {
-      case IngredientDrawerAction.edit:
-        // The drawer's row, fresh: an edit made since it opened shows.
-        final fresh =
-            ref
-                .read(inventoryCatalogProvider(orgId))
-                .value
-                ?.where((i) => i.id == item.id)
-                .firstOrNull ??
-            item;
-        await _openDialog(orgId, item: fresh);
-      case IngredientDrawerAction.recordWaste when branchId != null:
-        await showRecordWasteDialog(
-          context,
-          branchId: branchId,
-          presetIngredientId: item.id,
-        );
-      case IngredientDrawerAction.archive:
-        await showArchiveIngredientDialog(context, orgId: orgId, item: item);
-      case IngredientDrawerAction.unarchive:
-        await unarchiveIngredient(
-          context,
-          ref,
-          orgId: orgId,
-          id: item.id,
-          name: item.name,
-        );
-      case _:
-        break;
-    }
+    if (made != null && mounted) _open(made);
   }
 
   Future<void> _export(
     List<OrgIngredient> rows,
     Map<String, BranchStockRow> stock, {
     required bool hasBranch,
-  }) async {
+  }) {
     final t = ref.read(tProvider);
     String status(OrgIngredient it) => switch (exportStatus(stock[it.id])) {
       StockStatus.neverCounted => t('inventory.stock.neverCounted'),
       StockStatus.low => t('inventory.stock.low'),
       StockStatus.ok => t('inventory.stock.ok'),
     };
-    OrgIngredient row(Object? r) => r! as OrgIngredient;
-    final config = ExcelConfig(
+    return exportRows<OrgIngredient>(
+      context,
+      ref,
       filename: 'Madar-Ingredients',
-      logoUrl: exportLogoUrl(ref.read(publicBrandProvider).value),
-      sheets: [
-        ExcelSheet<Object?>(
-          name: t('inventory.catalog.title'),
-          title: t('inventory.catalog.title'),
-          rows: rows,
-          columns: [
-            ExcelColumn<Object?>(
-              header: t('inventory.catalog.name'),
-              accessor: (r) => row(r).name,
-              type: ExcelColumnType.text,
-              width: 28,
-            ),
-            ExcelColumn<Object?>(
-              header: t('inventory.catalog.category'),
-              accessor: (r) => row(r).categoryName,
-              type: ExcelColumnType.text,
-              width: 16,
-            ),
-            ExcelColumn<Object?>(
-              header: t('inventory.catalog.costPerUnit'),
-              accessor: (r) => row(r).costPerUnit,
-              type: ExcelColumnType.money,
-              width: 14,
-            ),
-            ExcelColumn<Object?>(
-              header: t('inventory.catalog.unit'),
-              accessor: (r) => fmtUnit(row(r).unit),
-              type: ExcelColumnType.text,
-              width: 10,
-            ),
-            ExcelColumn<Object?>(
-              header: t('inventory.catalog.supplier'),
-              accessor: (r) => row(r).supplierName ?? '—',
-              type: ExcelColumnType.text,
-              width: 22,
-            ),
-            if (hasBranch) ...[
-              ExcelColumn<Object?>(
-                header: t('inventory.catalog.onHand'),
-                accessor: (r) => stock[row(r).id]?.onHand,
-                type: ExcelColumnType.number,
-                width: 12,
-              ),
-              ExcelColumn<Object?>(
-                header: t('inventory.catalog.reorderPoint'),
-                accessor: (r) => stock[row(r).id]?.parMin,
-                type: ExcelColumnType.number,
-                width: 14,
-              ),
-              ExcelColumn<Object?>(
-                header: t('inventory.stock.status'),
-                accessor: (r) => status(row(r)),
-                type: ExcelColumnType.text,
-                width: 14,
-              ),
-            ],
-          ],
+      title: t('inventory.catalog.title'),
+      rows: rows,
+      columns: [
+        xcol(t('inventory.catalog.name'), (it) => it.name, width: 28),
+        xcol(t('inventory.catalog.category'), (it) => it.categoryName),
+        xcol(
+          t('inventory.catalog.costPerUnit'),
+          (it) => it.costPerUnit,
+          type: ExcelColumnType.money,
+          width: 14,
         ),
+        xcol(t('inventory.catalog.unit'), (it) => fmtUnit(it.unit), width: 10),
+        xcol(
+          t('inventory.catalog.supplier'),
+          (it) => it.supplierName ?? '—',
+          width: 22,
+        ),
+        if (hasBranch) ...[
+          xcol(
+            t('inventory.catalog.onHand'),
+            (it) => stock[it.id]?.onHand,
+            type: ExcelColumnType.number,
+            width: 12,
+          ),
+          xcol(
+            t('inventory.catalog.reorderPoint'),
+            (it) => stock[it.id]?.parMin,
+            type: ExcelColumnType.number,
+            width: 14,
+          ),
+          xcol(t('inventory.stock.status'), status, width: 14),
+        ],
       ],
     );
-    setState(() => _exporting = true);
-    try {
-      await inventoryExportExcel(context, ref, config);
-    } finally {
-      if (mounted) setState(() => _exporting = false);
-    }
   }
 
   @override
   Widget build(BuildContext context) {
     final t = ref.watch(tProvider);
-    final orgId = ref.watch(orgIdProvider);
-    if (orgId == null) {
-      return InventoryNoOrgPage(title: t('inventory.catalog.title'));
-    }
+    final orgId = widget.orgId;
     final branchId = ref.watch(currentScopeProvider.select((s) => s.branchId));
     final hasBranch = branchId != null;
+    final a = ref.watch(authzProvider);
 
     final catalog = ref.watch(inventoryCatalogProvider(orgId));
     // The org's branches: the active ones feed the dialog's reorder levels.
     ref.watch(branchesProvider);
-    // With a branch only: its stock, and its counts ("Count this item").
     final stock = hasBranch ? ref.watch(branchStockProvider(branchId)) : null;
-    if (hasBranch) ref.watch(stocktakesProvider(branchId));
     final byId = stockByIngredient(stock?.value);
-    final rows = filterIngredients(
+    final all = filterIngredients(
       catalog.value ?? const [],
       byId,
       _filter,
       hasBranch: hasBranch,
       view: _view,
     );
+    final rows = [
+      for (final it in all)
+        if (matchesText(_q, [it.name, it.categoryName, it.supplierName])) it,
+    ];
     final archivedView = _view == IngredientView.archived;
 
-    return DashPageScaffold(
-      title: t('inventory.catalog.title'),
-      subtitle: t('inventory.catalog.subtitle'),
-      actions: [
-        DashExportButton(
+    return widget.frame(
+      TabParts(
+        exportButton: DashExportButton(
           key: const ValueKey('ingredients-export'),
-          loading: _exporting,
-          enabled: rows.isNotEmpty,
-          rowCount: rows.length,
-          onExport: (_) => _export(rows, byId, hasBranch: hasBranch),
+          enabled: all.isNotEmpty,
+          rowCount: all.length,
+          onExport: (_) => _export(all, byId, hasBranch: hasBranch),
         ),
-        DashButton(
-          key: const ValueKey('ingredients-new'),
-          label: t('inventory.catalog.newItem'),
-          icon: 'package-plus',
-          onPressed: () => _openDialog(orgId),
-          onIntent: () => warmIngredientDialog(ref, orgId),
+        primary: a.can(Cap.inventoryItemsCreate)
+            ? DashButton(
+                key: const ValueKey('ingredients-new'),
+                label: t('inventory.catalog.newItem'),
+                icon: 'plus',
+                onPressed: _new,
+                onIntent: () => warmIngredientForm(ref, orgId),
+              )
+            : null,
+        search: DashSearch(
+          value: _q,
+          debounce: null,
+          onChange: (v) => setState(() => _q = v),
+          placeholder: t('inventory.catalog.search'),
         ),
-      ],
-      filters: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          spacing: Space.sm,
-          children: [
-            DashSegmentedControl<IngredientView>(
-              key: const ValueKey('ingredients-view'),
-              value: _view,
-              onChanged: (v) => setState(() => _view = v),
+        filters: [
+          DashSegmentedControl<IngredientView>(
+            key: const ValueKey('ingredients-view'),
+            semanticLabel: t('common.status'),
+            value: _view,
+            onChanged: (v) => setState(() => _view = v),
+            options: [
+              DashOption(
+                value: IngredientView.active,
+                label: t('inventory.archive.active'),
+              ),
+              DashOption(
+                value: IngredientView.archived,
+                label: t('inventory.archive.archivedTab'),
+              ),
+            ],
+          ),
+          if (hasBranch && !archivedView)
+            DashSegmentedControl<IngredientFilter>(
+              key: const ValueKey('ingredients-filter'),
+              semanticLabel: t('inventory.catalog.stockTab'),
+              value: _filter,
+              onChanged: (v) => setState(() => _filter = v),
               options: [
+                DashOption(value: IngredientFilter.all, label: t('common.all')),
                 DashOption(
-                  value: IngredientView.active,
-                  label: t('inventory.archive.active'),
+                  value: IngredientFilter.low,
+                  label: t('inventory.today.lowStock'),
                 ),
                 DashOption(
-                  value: IngredientView.archived,
-                  label: t('inventory.archive.archivedTab'),
+                  value: IngredientFilter.uncounted,
+                  label: t('inventory.stock.neverCounted'),
                 ),
               ],
             ),
-            if (hasBranch && !archivedView)
-              DashSegmentedControl<IngredientFilter>(
-                key: const ValueKey('ingredients-filter'),
-                value: _filter,
-                onChanged: (v) => setState(() => _filter = v),
-                options: [
-                  DashOption(
-                    value: IngredientFilter.all,
-                    label: t('common.all'),
+        ],
+        child: IngredientsTable(
+          rows: rows,
+          stock: byId,
+          hasBranch: hasBranch,
+          archivedView: archivedView,
+          filtered: _q.isNotEmpty || (catalog.value?.isNotEmpty ?? false),
+          loading: catalog.awaitingFirst,
+          // Kept while Retry runs (no false "No ingredients yet" in between).
+          errorText: catalog.errorText(t) ?? stock?.errorText(t),
+          onRetry: () {
+            ref.invalidate(inventoryCatalogProvider(orgId));
+            if (hasBranch) ref.invalidate(branchStockProvider(branchId));
+          },
+          retrying: catalog.isLoading || (stock?.isLoading ?? false),
+          onOpen: _open,
+          acts: !a.can(Cap.inventoryAdjust)
+              ? null
+              : (it) => [
+                  DashAct(
+                    label: t('common.open'),
+                    icon: 'pencil',
+                    run: () => _open(it),
                   ),
-                  DashOption(
-                    value: IngredientFilter.low,
-                    label: t('inventory.reports.lowStock'),
-                  ),
-                  DashOption(
-                    value: IngredientFilter.uncounted,
-                    label: t('inventory.stock.neverCounted'),
-                  ),
+                  it.archivedAt != null
+                      ? DashAct(
+                          label: t('inventory.archive.unarchive'),
+                          icon: unarchiveGlyph,
+                          run: () => unarchiveIngredient(
+                            context,
+                            ref,
+                            orgId: orgId,
+                            id: it.id,
+                            name: it.name,
+                          ),
+                        )
+                      : DashAct(
+                          label: t('inventory.archive.action'),
+                          icon: archiveGlyph,
+                          run: () => showArchiveIngredientDialog(
+                            context,
+                            orgId: orgId,
+                            item: it,
+                          ),
+                        ),
                 ],
-              ),
-          ],
         ),
-      ),
-      body: IngredientsTable(
-        rows: rows,
-        stock: byId,
-        hasBranch: hasBranch,
-        archivedView: archivedView,
-        loading: catalog.awaitingFirst,
-        // Kept while Retry runs, as React Query keeps `error` (no false
-        // "No ingredients yet" in between).
-        errorText: catalog.errorText(t),
-        onRetry: () => ref.invalidate(inventoryCatalogProvider(orgId)),
-        retrying: catalog.isLoading,
-        onOpen: (it) => _openDrawer(orgId, branchId, it),
-        // The drawer's one read the page does not hold: the movements.
-        onIntent: branchId == null
-            ? null
-            : (it) => ref.warm(
-                ingredientMovementsProvider((
-                  branchId: branchId,
-                  ingredientId: it.id,
-                )),
-              ),
       ),
     );
   }
@@ -336,7 +325,8 @@ class IngredientsTable extends ConsumerWidget {
     required this.onRetry,
     this.retrying = false,
     required this.onOpen,
-    this.onIntent,
+    required this.filtered,
+    this.acts,
     super.key,
   });
 
@@ -351,7 +341,10 @@ class IngredientsTable extends ConsumerWidget {
   final VoidCallback onRetry;
   final bool retrying;
   final ValueChanged<OrgIngredient> onOpen;
-  final ValueChanged<OrgIngredient>? onIntent;
+
+  /// Rows were narrowed: an empty table says nothing matches.
+  final bool filtered;
+  final List<DashAct> Function(OrgIngredient it)? acts;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -369,14 +362,21 @@ class IngredientsTable extends ConsumerWidget {
       onRetry: onRetry,
       retrying: retrying,
       onRowTap: onOpen,
-      onRowIntent: onIntent,
-      searchPlaceholder: t('inventory.catalog.search'),
+      rowActions: acts == null
+          ? null
+          : (context, it) => DashRowMenu(
+              key: ValueKey('ingredient-menu-${it.id}'),
+              name: it.name,
+              acts: acts!(it),
+            ),
       empty: archivedView
           ? DashEmptyState(
               key: const ValueKey('ingredients-archived-empty'),
               icon: archiveGlyph,
               title: t('inventory.archive.none'),
             )
+          : filtered
+          ? null
           : DashEmptyState(
               icon: 'boxes',
               title: t('inventory.catalog.noItems'),
