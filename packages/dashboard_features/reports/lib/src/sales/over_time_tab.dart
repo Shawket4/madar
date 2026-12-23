@@ -76,8 +76,9 @@ class SalesOverTimeTab extends ConsumerWidget {
         : null;
     final AsyncValue<Object> q = ts ?? ph ?? pd!;
     void retry() {
-      if (ts != null)
+      if (ts != null) {
         ref.invalidate(salesSeriesProvider(scope.opsSeries(gran)));
+      }
       if (ph != null) ref.invalidate(peakHoursProvider(scope.opsRange));
       if (pd != null) ref.invalidate(peakDaysProvider(scope.opsRange));
     }

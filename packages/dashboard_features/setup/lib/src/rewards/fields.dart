@@ -90,11 +90,15 @@ class LoyaltyField extends StatelessWidget {
     this.mono = false,
     this.number = false,
     this.enabled = true,
+    this.labelShown = true,
     this.onSubmitted,
     super.key,
   });
 
   final String label;
+
+  /// False under a heading that already says it: read out, not drawn.
+  final bool labelShown;
   final String value;
   final ValueChanged<String> onChanged;
   final String? hint;
@@ -119,7 +123,11 @@ class LoyaltyField extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: Space.xs + DashMetrics.hair,
       children: [
-        Text(label, style: DashType.bodyMedium.copyWith(color: c.textPrimary)),
+        if (labelShown)
+          Text(
+            label,
+            style: DashType.bodyMedium.copyWith(color: c.textPrimary),
+          ),
         DashTextInput(
           value: value,
           onChanged: onChanged,

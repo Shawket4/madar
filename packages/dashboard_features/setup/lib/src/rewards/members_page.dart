@@ -303,7 +303,7 @@ class _RewardsMembersPageState extends ConsumerState<RewardsMembersPage>
         id: 'rewards',
         label: t('rewards.members.colRewards'),
         numeric: true,
-        minWidth: 112,
+        minWidth: 136,
         text: (r) => ready(r) > 0 ? f.fmtNumber(ready(r)) : '—',
         cell: (context, r) => ready(r) > 0
             ? DashStatusPill(
@@ -328,7 +328,7 @@ class _RewardsMembersPageState extends ConsumerState<RewardsMembersPage>
       DashColumn(
         id: 'wallet',
         label: t('rewards.members.colWallet'),
-        minWidth: 136,
+        minWidth: 168,
         text: (r) => [
           if (r.appleDevices > 0)
             t('rewards.members.apple', args: {'n': r.appleDevices}),

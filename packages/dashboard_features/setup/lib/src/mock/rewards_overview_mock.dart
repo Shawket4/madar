@@ -79,7 +79,13 @@ void registerRewardsOverviewMocks(MockServer server, MockDb db) {
       return MockResponse.ok({
         'total': 1,
         'sent_last_24h': 0,
-        'limits': {'max_line_chars': 120, 'per_day': 3},
+        'limits': {
+          'daily_limit': 3,
+          'line_max': 120,
+          'member_gap_hours': 24,
+          'schedule_max_days': 30,
+          'schedule_min_minutes': 5,
+        },
         'items': [
           {
             'id': 'msg-1',

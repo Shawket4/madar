@@ -1,6 +1,2 @@
-confirm | lib/src/basira/basira_page.dart | PENDING
-dialog layout | lib/src/basira/basira_page.dart | PENDING
-dialog | lib/src/basira/basira_page.dart | PENDING
-frame | lib/src/basira/basira_page.dart | PENDING
-menu | lib/src/basira/basira_page.dart | PENDING
-table | lib/src/basira/basira_result.dart | PENDING
+frame | lib/src/basira/basira_page.dart | a chat fills the window under the shared header; its composer stays at the bottom
+table | lib/src/basira/basira_result.dart | a heatmap: cells of colour, not rows of a list

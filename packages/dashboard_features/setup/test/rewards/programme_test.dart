@@ -149,7 +149,12 @@ void main() {
       findsOneWidget,
     );
     await h.tap(find.byKey(const ValueKey('loyalty-revert')));
-    await h.tap(inDialog(find.text(h.t('loyalty.revert'))).last);
+    await h.tap(
+      find.descendant(
+        of: find.byType(DashConfirmDialog),
+        matching: find.text(h.t('loyalty.revert')),
+      ),
+    );
     expect(
       h.server.callsTo(LoyaltyRoutes.settings, method: 'DELETE'),
       hasLength(1),
@@ -158,6 +163,9 @@ void main() {
       pageText(h.t('rewards.scope.follows', args: {'branch': 'Zamalek'})),
       findsOneWidget,
     );
+    // The toast that says so goes by itself.
+    await tester.pump(const Duration(seconds: 10));
+    await h.settle();
   });
 
   testWidgets('without loyalty.use everything is read-only', (tester) async {

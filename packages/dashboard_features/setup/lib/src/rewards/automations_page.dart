@@ -144,6 +144,10 @@ class _FormState extends ConsumerState<_Form> with ProgrammeRules<_Form> {
               enabled: canEdit,
             ),
             if (values.flag('birthday_enabled')) ...[
+              Text(
+                t('loyalty.birthdayGiftKind'),
+                style: DashType.bodyMedium.copyWith(color: c.textPrimary),
+              ),
               Align(
                 alignment: AlignmentDirectional.centerStart,
                 child: DashSegmentedControl<String>(

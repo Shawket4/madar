@@ -51,7 +51,6 @@ class TapCard extends ConsumerWidget {
     );
     if (!can) return const SizedBox.shrink();
     final t = ref.watch(tProvider);
-    final c = context.madarColors;
     final branch = branchId;
     return KeyedSubtree(
       key: const ValueKey('loyalty-tap'),
@@ -59,9 +58,9 @@ class TapCard extends ConsumerWidget {
           ? _TapSection(
               children: [
                 const _Intro(),
-                Text(
-                  t('rewards.tap.pickBranch'),
-                  style: DashType.body.copyWith(color: c.textSecondary),
+                DashPickBranch(
+                  compact: true,
+                  title: t('rewards.tap.pickBranch'),
                 ),
               ],
             )

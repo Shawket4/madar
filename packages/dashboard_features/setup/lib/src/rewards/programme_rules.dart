@@ -118,11 +118,13 @@ mixin ProgrammeRules<W extends ConsumerStatefulWidget> on ConsumerState<W> {
     bool rtl = false,
     bool number = false,
     bool enabled = true,
+    bool labelShown = true,
   }) {
     final error = _errors[key];
     return LoyaltyField(
       key: ValueKey('loyalty-field-$key'),
       label: label,
+      labelShown: labelShown,
       value: values.text(key),
       onChanged: (s) => setRule(key, s),
       hint: hint,

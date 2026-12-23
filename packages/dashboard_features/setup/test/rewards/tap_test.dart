@@ -17,12 +17,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../brand_appearance/support.dart' show FakeClipboard;
-import '../support.dart' show pumpSetup;
 import 'support.dart';
 
 const _card = ValueKey('loyalty-tap');
 const _title = 'Tap to identify';
-const _pickBranch = 'Pick a branch in the header to set up its tap stands.';
+const _pickBranch = "Which branch's tap stands?";
 const _advice =
     'Write the address to a plain NFC tag with any tag-writer app, then lock '
     'the tag so nobody can rewrite it. Print the code beside it for phones '
@@ -97,9 +96,7 @@ void main() {
       expect(h.server.callsTo(TapRoutes.settings), isEmpty);
     });
 
-    testWidgets('All branches: one line asking for a branch, and no read', (
-      tester,
-    ) async {
+    testWidgets('All branches: asks which branch, and no read', (tester) async {
       final h = await _pump(tester, allBranches: true);
       expect(_in(find.text(_title)), findsOneWidget);
       expect(_in(find.text(_pickBranch)), findsOneWidget);

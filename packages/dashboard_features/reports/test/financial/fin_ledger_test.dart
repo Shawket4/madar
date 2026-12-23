@@ -163,7 +163,7 @@ void main() {
   testWidgets('REP-FIN-014 the cost-unknown note counts the rows', (
     tester,
   ) async {
-    final h = await pumpFin(tester);
+    await pumpFin(tester);
     expect(
       pageText('2 items excluded from margin — cost unknown'),
       findsOneWidget,

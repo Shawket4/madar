@@ -730,7 +730,9 @@ void main() {
       expect(find.text(title), findsNothing);
     });
 
-    testWidgets('REP-BUN-017 the kit's large dialog on a desktop', (tester) async {
+    testWidgets('REP-BUN-017 the kit\'s large dialog on a desktop', (
+      tester,
+    ) async {
       await pumpReports(
         tester,
         path: '$bundlesPath&branchId=${SeedIds.heliopolis}',
@@ -815,10 +817,7 @@ void main() {
         ['SUM(B8:B9)', 'SUM(D8:D9)', 'SUM(E8:E9)', 'SUM(F8:F9)', 'SUM(G8:G9)'],
       );
       final file = h.files.saved.single;
-      expect(
-        file.filename,
-        'Madar-Combos-2026-10-08.xlsx',
-      );
+      expect(file.filename, 'Madar-Combos-2026-10-08.xlsx');
       expect(json.decode(utf8.decode(file.bytes)), isA<Map<String, Object?>>());
       expect(find.text('Exported 2 rows'), findsOneWidget);
       await h.flushTimers();
@@ -835,10 +834,7 @@ void main() {
       expect(sheet.name, 'Deals');
       expect(sheet.columns.first.header, 'Deal');
       expect(sheet.columns[1].header, 'Applied');
-      expect(
-        h.files.saved.single.filename,
-        'Madar-Deals-2026-10-08.xlsx',
-      );
+      expect(h.files.saved.single.filename, 'Madar-Deals-2026-10-08.xlsx');
       await h.flushTimers();
     });
 

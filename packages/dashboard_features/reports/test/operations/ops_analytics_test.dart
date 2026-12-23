@@ -1,7 +1,6 @@
 // Operations › Items, Tellers, Waiters, Branches (REP-OPS-047…055, 063,
 // 064, 065, 066) and the table kit's states there (REP-ALL-018, 019).
-import 'package:dashboard_api/dashboard_api.dart'
-    show AddonSalesRow, BranchComparison, TellerStats, WaiterStats;
+import 'package:dashboard_api/dashboard_api.dart' show AddonSalesRow;
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';
@@ -9,10 +8,8 @@ import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_reports/src/area_seed.dart';
 import 'package:dashboard_reports/src/mock/operations_mock.dart';
 import 'package:dashboard_reports/src/sales/items_tab.dart';
-import 'package:dashboard_reports/src/frame/charts.dart';
 import 'package:dashboard_reports/src/sales/rank_table.dart';
 import 'package:dashboard_reports/src/frame/report_kit.dart';
-import 'package:dashboard_reports/src/frame/support.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 

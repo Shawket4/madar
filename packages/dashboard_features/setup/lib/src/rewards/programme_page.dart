@@ -339,7 +339,8 @@ class _ProgrammeFormState extends ConsumerState<ProgrammeForm>
                     width: Space.xxl * 7,
                     child: textRow(
                       'default_reward_cost',
-                      unit(startsAt),
+                      sizeWords,
+                      labelShown: false,
                       number: true,
                       enabled: canEdit,
                     ),

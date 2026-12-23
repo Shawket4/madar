@@ -1062,3 +1062,15 @@ void main() {
     });
   });
 }
+
+/// The till sessions the picked dates hold, from the seed itself.
+int _sessionsIn(DashHarness h) {
+  final s = h.container.read(currentScopeProvider);
+  final from = DateTime.parse(s.from);
+  final to = DateTime.parse(s.to);
+  return h.db!['tills'].rows.where((t) {
+    if (!SeedIds.sabahBranches.contains(t['branch_id'])) return false;
+    final at = DateTime.parse('${t['opened_at']}');
+    return !at.isBefore(from) && !at.isAfter(to);
+  }).length;
+}
