@@ -5,6 +5,7 @@ import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_reports/src/frame/columns.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/reports.dart';
@@ -110,7 +111,7 @@ void main() {
     await h.exportVia('Excel', find.byKey(const ValueKey('report-export')));
     expect(h.server.callsTo(_waiters).last.query['limit'], ['1000']);
     expect(
-      (h.exports.built.single.sheets.single as SheetSpec).subtitle,
+      h.exports.built.single.sheets.single.subtitle,
       contains('orders came through waiters'),
     );
   });

@@ -183,7 +183,6 @@ class _RewardsMembersPageState extends ConsumerState<RewardsMembersPage>
               ),
             DashDataTable<CrmMember>(
               key: const ValueKey('rewards-members'),
-              hideViewOptions: true,
               rows: page?.rows ?? const [],
               rowKey: (r) => r.id,
               loading: page == null && !q.failedFirst,

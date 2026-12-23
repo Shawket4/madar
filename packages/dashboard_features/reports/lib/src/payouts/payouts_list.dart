@@ -329,7 +329,6 @@ class PayoutList extends ConsumerWidget {
       key: const ValueKey('payouts-table'),
       framed: false,
       toolbarPadding: tableToolbarPadding(context),
-      hideViewOptions: true,
       toolbar: toolbar,
       columns: tableColumns(
         f,

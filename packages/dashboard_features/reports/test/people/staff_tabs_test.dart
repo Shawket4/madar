@@ -2,7 +2,6 @@
 import 'package:dashboard_api/dashboard_api.dart'
     show AttendanceSummary, DisciplineRow;
 import 'package:dashboard_core/dashboard_core.dart';
-import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_reports/src/people/people_reads.dart';
 import 'package:dashboard_reports/src/people/staff_tabs.dart';
@@ -54,7 +53,7 @@ void main() {
     final h = await pumpReport(tester, '/reports/people?tab=attendance');
     expect(find.text('2h 5m'), findsWidgets);
     await h.exportVia('Excel', find.byKey(const ValueKey('report-export')));
-    final sheet = h.exports.built.single.sheets.single as SheetSpec;
+    final sheet = h.exports.built.single.sheets.single;
     expect(sheet.rows.single, contains(2.08));
   });
 

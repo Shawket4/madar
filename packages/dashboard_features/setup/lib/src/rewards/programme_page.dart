@@ -28,6 +28,7 @@ import 'rewards_data.dart';
 import 'rewards_page.dart';
 import 'sign_up_code.dart';
 import 'tap_card.dart';
+import 'tap_data.dart' show tapSettingsWarmProvider;
 
 class ProgrammePage extends ConsumerWidget {
   const ProgrammePage({this.tab, super.key});
@@ -64,6 +65,12 @@ class ProgrammePage extends ConsumerWidget {
                 ? '/rewards/programme?tab=codes'
                 : '/rewards/programme',
           ),
+          onIntent: (v) {
+            // The branch's tap stands, for who may set them up.
+            if (v == 'codes' && branchId != null) {
+              ref.warm(tapSettingsWarmProvider(branchId));
+            }
+          },
           items: [
             DashTab(value: 'programme', label: t('rewards.programme.tabRules')),
             DashTab(value: 'codes', label: t('rewards.programme.tabCodes')),

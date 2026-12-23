@@ -125,7 +125,6 @@ class FinRepricingTab extends ConsumerWidget {
             rows: const [],
             rowKey: (s) => s.menuItemId,
             loading: true,
-            hideViewOptions: true,
           ),
         ],
       );
@@ -176,7 +175,6 @@ class FinRepricingTab extends ConsumerWidget {
           columns: columns,
           rows: data.suggestions,
           rowKey: (s) => '${s.menuItemId}-${s.sizeLabel}',
-          hideViewOptions: true,
           empty: DashEmptyState(
             title: t('insights.repricing.none'),
             description: data.skusCostUnknown > 0
@@ -232,7 +230,6 @@ class FinDecisionsTab extends ConsumerWidget {
       retrying: q.isLoading,
       errorMessage: q.failed ? errorMessage(q.error, t) : null,
       onRetry: () => ref.invalidate(finDecisionsProvider(key)),
-      hideViewOptions: true,
       empty: DashEmptyState(
         icon: 'clipboard-list',
         title: t('insights.decisions.empty'),

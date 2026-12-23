@@ -2,7 +2,6 @@
 // (REP-FIN-054…065; REP-ALL-010…014, 020, 026, 027).
 import 'dart:async';
 
-import 'package:dashboard_api/dashboard_api.dart' hide Column;
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';

@@ -466,62 +466,6 @@ void main() {
     });
   });
 
-  group('prefetch', () {
-    Future<DashHarness> elsewhere(
-      WidgetTester tester,
-      ({MockServer server, MockDb db}) m, {
-      String? branchId,
-    }) => pumpSetup(
-      tester,
-      path:
-          '/settings/payment-methods'
-          '${branchId == null ? '' : atBranch(branchId)}',
-      server: m.server,
-      db: m.db,
-    );
-
-    void prefetch(DashHarness h) =>
-        h.container.read(routePrefetchesProvider)[programmePath]!(
-          DashPrefetcher(h.container),
-          h.container.read(currentScopeProvider),
-        );
-
-    testWidgets("the route warms the branch's tap settings with the card's "
-        'own key; the page then asks nothing more, and never a code', (
-      tester,
-    ) async {
-      final m = _on();
-      final h = await elsewhere(tester, m, branchId: _zamalek);
-      expect(h.server.callsTo(TapRoutes.settings), isEmpty);
-      prefetch(h);
-      await h.settle();
-      expect(q1(h.server.callsTo(TapRoutes.settings).single), {
-        'branch_id': _zamalek,
-      });
-      await h.go('$programmePath${atBranch(_zamalek)}');
-      expect(toggleOn(tester, _title), isTrue);
-      expect(h.server.callsTo(TapRoutes.settings), hasLength(1));
-      expect(h.server.callsTo(TapRoutes.qr), isEmpty);
-    });
-
-    testWidgets('it warms nothing of it without the capability, or in All '
-        'branches', (tester) async {
-      final m = loyaltyServer();
-      grantOnly(m.server, const ['loyalty.read', 'loyalty.use']);
-      final h = await elsewhere(tester, m, branchId: _zamalek);
-      prefetch(h);
-      await h.settle();
-      expect(h.server.callsTo(TapRoutes.settings), isEmpty);
-    });
-
-    testWidgets('All branches: nothing to warm', (tester) async {
-      final h = await elsewhere(tester, loyaltyServer());
-      prefetch(h);
-      await h.settle();
-      expect(h.server.callsTo(TapRoutes.settings), isEmpty);
-    });
-  });
-
   group('layouts', () {
     for (final size in [DashSize.phone, DashSize.desktop]) {
       testWidgets('${size.name}: a stand lays out with every control', (

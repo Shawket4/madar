@@ -176,7 +176,6 @@ class ReportTable<R> extends ConsumerWidget {
       onRetry: read.onRetry,
       framed: framed,
       toolbarPadding: framed ? null : tableToolbarPadding(context),
-      hideViewOptions: true,
       searchPlaceholder: searchPlaceholder,
       toolbar: toolbar,
       onRowTap: onRowTap,

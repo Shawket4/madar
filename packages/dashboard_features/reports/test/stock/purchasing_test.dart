@@ -2,7 +2,6 @@
 // bill tabs: with Suppliers and payables, and without (the older figures; the
 // web's `without-payables.test.tsx`).
 import 'package:dashboard_api/mock.dart';
-import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_reports/src/frame/columns.dart';
 import 'package:flutter/widgets.dart';

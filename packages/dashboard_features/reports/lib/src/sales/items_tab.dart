@@ -517,7 +517,6 @@ class _SalesItemsTabState extends ConsumerState<SalesItemsTab> {
             key: const ValueKey('ops-addons-table'),
             framed: false,
             toolbarPadding: tableToolbarPadding(context),
-            hideViewOptions: true,
             rows: opsGroupByChoice(t, addons.value ?? const [], lang),
             rowKey: opsAddonRowKey,
             loading: addons.awaitingFirst,

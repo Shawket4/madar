@@ -290,7 +290,6 @@ class _ProfitabilityTabState extends ConsumerState<ProfitabilityTab> {
             retrying: q.isLoading,
             errorMessage: failed ? errorMessage(q.error, t) : null,
             onRetry: retry,
-            hideViewOptions: true,
             toolbar: _toolbar(context),
             empty: DashEmptyState(
               title: _flagged

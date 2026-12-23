@@ -536,7 +536,6 @@ class _RecentOrders extends ConsumerWidget {
         DashDataTable<CustomerOrder>(
           rows: orders,
           rowKey: (o) => o.id,
-          hideViewOptions: true,
           columns: [
             DashColumn<CustomerOrder>(
               id: 'order',

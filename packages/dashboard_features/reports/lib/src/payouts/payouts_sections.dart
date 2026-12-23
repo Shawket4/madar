@@ -302,7 +302,6 @@ class PayoutSplitCard extends ConsumerWidget {
       child: DashDataTable<PayoutSplitRow>(
         key: ValueKey('payouts-split-table:${split.name}'),
         framed: false,
-        hideViewOptions: true,
         rows: rows,
         rowKey: (row) => row.key,
         loading: r == null,
