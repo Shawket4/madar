@@ -205,9 +205,9 @@ void main() {
       expect(offeredOn([ev, brunch], 5).map((s) => s.name), ['Evening']);
       expect(offeredOn([ev, brunch], null).length, 2);
       final f = DashFormat(lang: 'en');
-      expect(timesOn(f, ev, 5), '4:00 PM – 1:00 AM');
-      expect(timesOn(f, ev, 1), '4:00 PM – 12:00 AM');
-      expect(timesOn(f, ev, null), '4:00 PM – 12:00 AM');
+      expect(timesOn(f, ev, 5), '04:00 PM – 01:00 AM');
+      expect(timesOn(f, ev, 1), '04:00 PM – 12:00 AM');
+      expect(timesOn(f, ev, null), '04:00 PM – 12:00 AM');
     });
 
     test('a rest day under an every-day shift keeps it on the other days it '

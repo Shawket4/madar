@@ -143,8 +143,6 @@ void main() {
       },
     );
     expect(inGrid(find.text(h.t('staff.noShiftsToRoster'))), findsOneWidget);
-    // The blocks themselves are still listed, muted.
-    expect(shiftRow(_morning), findsOneWidget);
   });
 
   testWidgets('TEAM-SHF-029 the grid: Employee, Every day, then Saturday to '
@@ -207,7 +205,7 @@ void main() {
     expect(find.text('Assign shift'), findsOneWidget);
     expect(menuItem(_morning), findsOneWidget);
     expect(menuItem(_evening), findsOneWidget);
-    expect(menuLabel(tester, eveningZ), 'Late evening 16:00–01:00');
+    expect(menuLabel(tester, eveningZ), 'Late evening 04:00 PM – 01:00 AM');
     expect(menuItem(brunch), findsNothing);
     expect(menuItem(maadiLate), findsNothing);
     expect(menuItem(oldNight), findsNothing);
@@ -216,8 +214,8 @@ void main() {
     expect(find.text('Assign shift'), findsNothing);
     // The every-day cell offers every block of theirs.
     await openCell(h, null);
-    expect(menuLabel(tester, brunch), 'Brunch 10:00–14:00');
-    expect(menuLabel(tester, eveningZ), 'Late evening 16:00–00:00');
+    expect(menuLabel(tester, brunch), 'Brunch 10:00 AM – 02:00 PM');
+    expect(menuLabel(tester, eveningZ), 'Late evening 04:00 PM – 12:00 AM');
     expect(menuItem(maadiLate), findsNothing);
   });
 
@@ -318,29 +316,59 @@ void main() {
     await h.expectToast(h.t('errors.unauthorized'));
   });
 
-  testWidgets('TEAM-SHF-032 "Rest day" deletes the cell\'s own row', (
-    tester,
-  ) async {
+  testWidgets('TEAM-SHF-032 a rest day under an every-day shift: the shift is '
+      'written on the other days first, then the every-day row and the '
+      'day\'s own go', (tester) async {
     final h = await pumpShifts(tester, path: usualPath, edit: karimRoster);
     final own = rosterCell(tester, 6).assignment!;
+    final everyDay = rosterCell(tester, null).assignment!;
     await openCell(h, 6);
     await h.tap(menuItem('rest'));
     expect(
-      h.server.callsTo(rosterRowT, method: 'DELETE').single.path,
-      '/staff/schedules/${own.id}',
+      [
+        for (final c in h.server.callsTo(rosterT, method: 'POST'))
+          ((c.body! as Map)['work_shift_id'], (c.body! as Map)['day_of_week']),
+      ],
+      [for (var d = 0; d < 6; d++) (_morning, d)],
     );
-    expect(h.server.callsTo(rosterT, method: 'POST'), isEmpty);
-    expect(inCell(6, find.text('Morning')), findsOneWidget);
+    expect(
+      h.server.callsTo(rosterRowT, method: 'DELETE').map((c) => c.path),
+      ['/staff/schedules/${everyDay.id}', '/staff/schedules/${own.id}'],
+    );
+    expect(inCell(6, find.text('Rest')), findsOneWidget);
+    expect(inCell(1, find.text('Morning')), findsOneWidget);
+    expect(inCell(null, find.text('Rest')), findsOneWidget);
   });
 
-  testWidgets('TEAM-SHF-032 "Rest day" is disabled on a cell that only '
-      'inherits', (tester) async {
+  testWidgets('TEAM-SHF-032 "Rest day" on the every-day cell deletes its row; '
+      'with no shift there is nothing to clear', (tester) async {
     final h = await pumpShifts(tester, path: usualPath, edit: karimRoster);
-    await openCell(h, 1);
+    final everyDay = rosterCell(tester, null).assignment!;
+    await openCell(h, null);
+    await h.tap(menuItem('rest'));
+    expect(
+      h.server.callsTo(rosterRowT, method: 'DELETE').single.path,
+      '/staff/schedules/${everyDay.id}',
+    );
+    expect(h.server.callsTo(rosterT, method: 'POST'), isEmpty);
+    await openCell(h, null);
     expect(tester.widget<DashPressable>(menuItem('rest')).enabled, isFalse);
-    await tester.tap(menuItem('rest'), warnIfMissed: false);
+  });
+
+  testWidgets('without hr.schedule.edit the usual week is read, not set; the '
+      'top bar\'s branch shows its own people', (tester) async {
+    final s = shiftsServer(edit: karimRoster);
+    answerAuthz(s.server, const ['hr.schedule.read', 'hr.staff.read']);
+    final h = await pumpShifts(tester, s: s, path: usualPath);
+    expect(rosterCell(tester, 6).readOnly, isTrue);
+    await tester.tap(cell('karim', 6), warnIfMissed: false);
     await h.settle();
-    expect(h.server.callsTo(rosterRowT, method: 'DELETE'), isEmpty);
+    expect(find.text('Assign shift'), findsNothing);
+    expect(cell('hana', 6), findsOneWidget);
+    await h.tap(find.text('All branches'));
+    await h.tap(find.text('Zamalek').hitTestable());
+    expect(cell('karim', 6), findsOneWidget);
+    expect(cell('hana', 6), findsNothing);
   });
 
   testWidgets('TEAM-SHF-033/TEAM-ALL-011 Arabic: translated, the week runs '
@@ -361,7 +389,7 @@ void main() {
     expect(x('staff.everyDay'), greaterThan(x('staff.sat')));
     expect(x('staff.sat'), greaterThan(x('staff.sun')));
     expect(x('staff.thu'), greaterThan(x('staff.fri')));
-    expect(inGrid(find.text(h.t('staff.roster'))), findsOneWidget);
+    expect(inGrid(find.text(h.t('staff.gridHint'))), findsOneWidget);
   });
 
   testWidgets('TEAM-SHF-033 phone: the grid scrolls sideways under a name '

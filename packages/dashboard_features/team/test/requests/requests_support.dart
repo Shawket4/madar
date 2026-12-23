@@ -215,8 +215,17 @@ Finder inRow(String text, Finder f) =>
     find.descendant(of: rowOf(text), matching: f);
 
 /// The row's request.
-StaffRequest requestOf(WidgetTester tester, String text) =>
-    tester.widget<RequestRow>(rowOf(text)).request;
+StaffRequest requestOf(WidgetTester tester, String text) {
+  final waiting = find.ancestor(
+    of: pageHas(text).first,
+    matching: find.byType(PendingRow),
+  );
+  if (waiting.evaluate().isNotEmpty) {
+    return tester.widget<PendingRow>(waiting.first).item.source
+        as StaffRequest;
+  }
+  return tester.widget<RequestRow>(rowOf(text)).request;
+}
 
 /// Waiting, where a request is decided.
 const String waitingPath = '/staff/requests?tab=waiting';

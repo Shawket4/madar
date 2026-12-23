@@ -397,7 +397,7 @@ class _WeekTabState extends ConsumerState<WeekTab> with StaffRefetchOnFocus {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: Space.lg,
       children: [
-        const RulesFirstBanner(),
+        if (ref.watch(rulesFirstProvider)) const RulesFirstBanner(),
         if (branch != null)
           ScheduleWeekBar(
             week: _week,

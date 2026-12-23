@@ -17,16 +17,19 @@ import 'package:go_router/go_router.dart';
 
 import 'setup_data.dart';
 
+/// Whether the banner shows. A page leaves it out of its column otherwise, so
+/// nothing takes the gap of a banner that isn't there.
+final rulesFirstProvider = Provider.autoDispose<bool>((ref) {
+  final settings = ref.watch(teamSetupDataProvider).settings;
+  return settings != null && settings.rulesSavedAt == null;
+});
+
 class RulesFirstBanner extends ConsumerWidget {
   const RulesFirstBanner({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final data = ref.watch(teamSetupDataProvider);
-    final settings = data.settings;
-    if (settings == null || settings.rulesSavedAt != null) {
-      return const SizedBox.shrink();
-    }
     final t = ref.watch(tProvider);
     final c = context.madarColors;
     final p = data.progress;

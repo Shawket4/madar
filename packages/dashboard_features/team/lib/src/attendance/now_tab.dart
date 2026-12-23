@@ -135,7 +135,7 @@ class _NowTabState extends ConsumerState<NowTab> with StaffRefetchOnFocus {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: Space.lg,
         children: [
-          const RulesFirstBanner(),
+          if (ref.watch(rulesFirstProvider)) const RulesFirstBanner(),
           _Section(
             title: t('dawam.flags'),
             children: [

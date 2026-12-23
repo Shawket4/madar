@@ -643,6 +643,17 @@ void main() {
     expect(await asks(MockResponse.error(500, 'boom')), 2);
     expect(await asks(MockResponse.error(429, 'Slow down')), 4);
   });
+
+  testWidgets('TEAM-REQ-001 refusal: New request only with hr.leave.create', (
+    tester,
+  ) async {
+    final h = await pumpRequests(tester, persona: Persona.manager);
+    expect(rowCount(), greaterThan(0));
+    expect(pageText('New request'), findsNothing);
+    expect(inPage(find.bySemanticsLabel('Refresh')), findsOneWidget);
+    expect(h.server.callsTo('/staff/requests', method: 'POST'), isEmpty);
+  });
+
 }
 
 String _d(DashHarness h, String iso) =>

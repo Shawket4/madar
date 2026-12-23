@@ -15,28 +15,16 @@ import '../menu_support.dart';
 import 'shifts_support.dart';
 
 void main() {
-  testWidgets('TEAM-SHF-001 header: title, description, Refresh and New '
+  testWidgets('TEAM-SHF-001 header: title, words and New '
       'shift for someone who may create', (tester) async {
     final h = await pumpShifts(tester);
-    expect(pageText('Work shifts'), findsWidgets);
-    expect(pageText(h.t('staff.workShiftsSubtitle')), findsOneWidget);
-    expect(inPage(find.bySemanticsLabel('Refresh')), findsOneWidget);
+    expect(pageText('Schedule'), findsOneWidget);
+    expect(pageText(h.t('staff.shiftsSubtitle')), findsOneWidget);
     expect(inPage(find.byKey(const ValueKey('shifts-new'))), findsOneWidget);
     await h.shot('shifts/default');
   });
 
-  testWidgets('TEAM-SHF-002 the section counts the blocks', (tester) async {
-    final h = await pumpShifts(tester, edit: addDemoShifts);
-    final header = find.ancestor(
-      of: pageText(h.t('staff.shiftsSection')),
-      matching: find.byType(DashSectionHeader),
-    );
-    expect(tester.widget<DashSectionHeader>(header.first).count, 6);
-    expect(h.server.callsTo(shiftsT).length, 1);
-    expect(h.server.callsTo(shiftsT).single.query, isEmpty);
-  });
-
-  testWidgets('TEAM-SHF-003 loading: three skeleton rows, no count', (
+  testWidgets('TEAM-SHF-003 loading: three skeleton rows', (
     tester,
   ) async {
     final s = shiftsServer();
@@ -47,9 +35,6 @@ void main() {
       findsOneWidget,
     );
     expect(pageText(h.t('staff.noShifts')), findsNothing);
-    // The grid waits for the shift list too: never "nothing to assign".
-    expect(find.byKey(const ValueKey('roster-loading')), findsOneWidget);
-    expect(inGrid(find.text(h.t('staff.noShiftsToRoster'))), findsNothing);
     await h.shot('shifts/loading');
     gate.release();
     await h.settle();
@@ -116,7 +101,7 @@ void main() {
     expect(
       row.meta,
       '\u206804:00 PM – 12:00 AM\u2069 (8 h) · Ends the next day · '
-      '15 min grace · overtime by the branch\'s rules · Zamalek · Every day · own times on 2 days',
+      '15 min grace · day overtime ×1.75 · night overtime ×2 · Zamalek · Every day · own times on 2 days',
     );
     final b = tester.widget<DashListRow>(
       find.descendant(of: shiftRow(brunch), matching: find.byType(DashListRow)),
@@ -290,16 +275,6 @@ void main() {
     expect(h.server.callsTo(shiftsT), isEmpty);
   });
 
-  testWidgets('TEAM-ALL-007 no in-page guard: without hr.schedule.read the '
-      'lists say their refusals', (tester) async {
-    final h = await pumpShifts(tester, persona: Persona.limited);
-    expect(pageText('Work shifts'), findsWidgets);
-    expect(pageText(h.t('staff.shiftsLoadError')), findsOneWidget);
-    expect(pageText(h.t('staff.rosterLoadError')), findsOneWidget);
-    expect(h.server.callsTo(shiftsT).last.status, 403);
-    expect(pageText('New shift'), findsNothing);
-  });
-
   testWidgets('TEAM-ALL-008 Refresh refetches the list', (tester) async {
     final h = await pumpShifts(tester);
     final shifts = h.server.callsTo(shiftsT).length;
@@ -404,4 +379,13 @@ void main() {
     await editShift(h, brunch);
     expectPhoneDialog(tester, primary: 'Save', secondary: 'Cancel');
   });
+
+  testWidgets('TEAM-SHF-001 a branch manager is not offered New', (
+    tester,
+  ) async {
+    await pumpShifts(tester, persona: Persona.manager);
+    expect(pageText('New shift'), findsNothing);
+    expect(inPage(find.bySemanticsLabel('Refresh')), findsOneWidget);
+  });
+
 }

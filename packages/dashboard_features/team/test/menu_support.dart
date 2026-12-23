@@ -13,16 +13,22 @@ Finder rowMenu(String name) =>
 Future<void> openMenu(DashHarness h, Finder menu) =>
     h.tap(find.descendant(of: menu, matching: find.byType(DashIconButton)));
 
+/// The open menu's item reading [label].
+Finder menuEntry(String label) => find.descendant(
+  of: find.byWidgetPredicate((w) => w.runtimeType.toString() == '_MenuList'),
+  matching: find.text(label),
+);
+
 /// Chooses [label] in the page's ⋮.
 Future<void> pageAct(DashHarness h, String label) async {
   await openMenu(h, pageMenu);
-  await h.tap(find.text(label).last);
+  await h.tap(menuEntry(label));
 }
 
 /// Chooses [label] in the ⋮ of the row called [name].
 Future<void> rowAct(DashHarness h, String name, String label) async {
   await openMenu(h, rowMenu(name).first);
-  await h.tap(find.text(label).last);
+  await h.tap(menuEntry(label));
 }
 
 /// The page's Refresh.

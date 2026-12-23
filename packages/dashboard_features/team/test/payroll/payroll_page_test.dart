@@ -591,4 +591,18 @@ void main() {
       expect(names[SeedIds.employee('adham')], '—');
     },
   );
+
+  testWidgets('TEAM-ALL-020 pages of 10; the Columns menu lists Name only', (
+    tester,
+  ) async {
+    DashHarness.pageSizeForTest = 10;
+    final h = await pumpPayroll(tester);
+    expect(dashPagerPage(tester), 'Page 1 of 2');
+    await h.tap(inPage(find.bySemanticsLabel(h.t('common.next'))).last);
+    expect(dashPagerPage(tester), 'Page 2 of 2');
+    await h.tap(inPage(find.text('Columns')));
+    expect(find.text('Name').hitTestable(), findsOneWidget);
+    expect(find.text('Salary').hitTestable(), findsNothing);
+  });
+
 }

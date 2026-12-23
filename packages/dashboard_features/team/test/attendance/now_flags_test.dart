@@ -392,4 +392,16 @@ void main() {
     // An uncoded 403 reads the area's words, never the server's English.
     await h.expectToast(h.t('errors.unauthorized'));
   });
+
+  testWidgets('TEAM-TEM-019 without the staff-edit right only Ignore', (
+    tester,
+  ) async {
+    final s = teamServer();
+    answerAuthz(s.server, _handler);
+    final h = await pumpTeam(tester, s: s);
+    await h.tap(rowOf('Dina Fouad · ${h.t('dawam.flag_new_phone')}'));
+    expect(surfaceButton(h.t('dawam.revokePhone')), findsNothing);
+    expect(surfaceButton(h.t('dawam.ignore')), findsOneWidget);
+  });
+
 }

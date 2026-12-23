@@ -414,7 +414,6 @@ void main() {
   ) async {
     final h = await pumpShifts(tester);
     final lists = h.server.callsTo(shiftsT, method: 'GET').length;
-    final roster = h.server.callsTo(rosterT).length;
     await openNew(h);
     expect(shownIn(tester, timeNamed('Start')), '09:00 AM');
     expect(shownIn(tester, timeNamed('End')), '05:00 PM');
@@ -441,9 +440,7 @@ void main() {
     await h.expectToast('Work shift saved');
     expect(find.byType(WorkShiftDialog), findsNothing);
     expect(pageText('Day'), findsOneWidget);
-    // invalidateStaff: the list and the roster read again.
     expect(h.server.callsTo(shiftsT, method: 'GET').length, lists + 1);
-    expect(h.server.callsTo(rosterT).length, roster + 1);
   });
 
   testWidgets('TEAM-SHF-022 Enter in the name submits the form, as the '

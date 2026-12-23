@@ -323,7 +323,7 @@ class _PayrollBodyState extends ConsumerState<_PayrollBody>
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: Space.lg,
         children: [
-          const RulesFirstBanner(),
+          if (ref.watch(rulesFirstProvider)) const RulesFirstBanner(),
           if (s.older != null)
             _Notice(
               tone: DashTone.neutral,
