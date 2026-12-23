@@ -1,4 +1,4 @@
-// The customer sheet (SELL-CUS-026 … 031, 040 … 043, 049 … 055, 058;
+// One customer's page (SELL-CUS-026 … 031, 040 … 043, 049 … 055, 058;
 // SELL-ALL-016).
 import 'package:dashboard_api/dashboard_api.dart' hide Column;
 import 'package:dashboard_api/mock.dart';
@@ -6,8 +6,9 @@ import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_sell/src/area_seed.dart';
-import 'package:dashboard_sell/src/customers/customer_sheet.dart';
+import 'package:dashboard_sell/src/customers/customer_page.dart';
 import 'package:dashboard_sell/src/mock/customers_mock.dart';
+import 'package:dashboard_sell/src/mock/orders_mock.dart';
 import 'package:dashboard_sell/src/orders/order_sheet.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
@@ -38,7 +39,7 @@ void main() {
     testWidgets('SELL-CUS-026 title, Member pill, phone LTR', (tester) async {
       final h = await pumpCustomers(tester);
       await openNada(h);
-      expect(sheetText('Nada Kamal'), findsOneWidget);
+      expect(sheetText('Nada Kamal'), findsWidgets);
       expect(sheetText('Member'), findsWidgets);
       final phone = sheetText('+20 100 123 4567');
       expect(phone, findsWidgets);
@@ -64,8 +65,10 @@ void main() {
       final h = await pumpCustomers(tester);
       final gate = h.server.hold('GET', '/customers/{id}');
       await openNada(h);
-      expect(inSheet(find.byType(DashSkeleton)), findsOneWidget);
-      expect(sheetText('Customer'), findsOneWidget);
+      expect(inSheet(find.byType(DashSkeleton)), findsWidgets);
+      // Its tabs and buttons act on the record: they wait for it.
+      expect(sheetText('Edit'), findsNothing);
+      expect(sheetText('Overview'), findsNothing);
       gate.release();
       h.server.clearFailures();
       await h.settle();
@@ -79,8 +82,9 @@ void main() {
       final missing = MockResponse.error(404, 'Customer not found');
       h.server.fail('GET', '/customers/{id}', missing, times: null);
       await openNada(h);
-      expect(sheetText("Couldn't load this customer"), findsOneWidget);
       expect(sheetText(h.refusalWords(missing)), findsOneWidget);
+      // Nobody to name: titled by the list it came from.
+      expect(sheetText('Customers'), findsWidgets);
       h.server.clearFailures();
       // The press warmed the read too: a failed warm is dropped and the
       // sheet asks again, as React Query refetches an errored prefetch.
@@ -88,7 +92,7 @@ void main() {
       final gate = h.server.hold('GET', '/customers/{id}');
       await h.tap(inSheet(find.text('Retry')));
       // The failure stays, its Retry spinning, while the retry runs.
-      expect(sheetText("Couldn't load this customer"), findsOneWidget);
+      expect(sheetText(h.refusalWords(missing)), findsOneWidget);
       expect(inSheet(find.byType(DashSkeleton)), findsNothing);
       gate.release();
       h.server.clearFailures();
@@ -146,14 +150,27 @@ void main() {
       }
     });
 
+    /// The labels in the page's ⋮ menu; none when there is no menu.
+    Future<List<String>> menu(DashHarness h) async {
+      final more = inSheet(find.byType(DashPageMenu));
+      if (more.evaluate().isEmpty) return const [];
+      final labels = [
+        for (final a in h.tester.widget<DashPageMenu>(more).acts) a.label,
+      ];
+      await h.tap(more);
+      for (final l in labels) {
+        expect(find.text(l), findsOneWidget, reason: l);
+      }
+      return labels;
+    }
+
     testWidgets('SELL-CUS-030 the owner: Edit, Merge into…, Erase', (
       tester,
     ) async {
       final h = await pumpCustomers(tester);
       await openNada(h);
       expect(sheetText('Edit'), findsOneWidget);
-      expect(sheetText('Merge into…'), findsOneWidget);
-      expect(sheetText('Erase customer'), findsOneWidget);
+      expect(await menu(h), ['Merge into…', 'Erase customer']);
     });
 
     testWidgets('SELL-CUS-030 a manager: no Erase (each its own cap)', (
@@ -162,8 +179,7 @@ void main() {
       final h = await pumpCustomers(tester, persona: Persona.manager);
       await openNada(h);
       expect(sheetText('Edit'), findsOneWidget);
-      expect(sheetText('Merge into…'), findsOneWidget);
-      expect(sheetText('Erase customer'), findsNothing);
+      expect(await menu(h), ['Merge into…']);
     });
 
     testWidgets('SELL-CUS-030 view only: no actions row', (tester) async {
@@ -171,8 +187,7 @@ void main() {
       await openNada(h);
       expect(sheetText('Nada Kamal'), findsOneWidget);
       expect(sheetText('Edit'), findsNothing);
-      expect(sheetText('Merge into…'), findsNothing);
-      expect(sheetText('Erase customer'), findsNothing);
+      expect(await menu(h), isEmpty);
     });
 
     testWidgets('SELL-CUS-030 only merge granted: Merge alone', (tester) async {
@@ -180,9 +195,8 @@ void main() {
       grantOnly(s.server, ['customers.view', 'customers.merge']);
       final h = await pumpCustomers(tester, server: s.server, db: s.db);
       await openNada(h);
-      expect(sheetText('Merge into…'), findsOneWidget);
+      expect(await menu(h), ['Merge into…']);
       expect(sheetText('Edit'), findsNothing);
-      expect(sheetText('Erase customer'), findsNothing);
     });
 
     testWidgets('SELL-CUS-031 details: phone, language, birthday, source, '
@@ -196,7 +210,14 @@ void main() {
         ..['notes'] = 'Prefers oat milk.\nWindow table.';
       final h = await pumpCustomers(tester, server: s.server, db: s.db);
       await openNada(h);
-      expect(sheetText('Details'), findsOneWidget);
+      expect(
+        inSheet(
+          find.byWidgetPredicate(
+            (w) => w is Semantics && w.properties.label == 'Details',
+          ),
+        ),
+        findsOneWidget,
+      );
       expect(sheetText('Language'), findsOneWidget);
       expect(sheetText('Arabic'), findsOneWidget);
       expect(sheetText('Birthday'), findsOneWidget);
@@ -256,8 +277,8 @@ void main() {
       tester,
     ) async {
       final h = await pumpCustomers(tester);
-      await openNada(h);
-      expect(sheetText('Loyalty'), findsOneWidget);
+      await openNada(h, tab: 'card');
+      expect(sheetText('Card'), findsOneWidget);
       final call = h.server.callsTo('/loyalty/members/{id}').single;
       expect(call.path, '/loyalty/members/$nadaId');
       expect(call.query, isEmpty);
@@ -270,7 +291,7 @@ void main() {
       final c = nonMember(s.db);
       final h = await pumpCustomers(tester, server: s.server, db: s.db);
       await h.tap(rowOf(c['name']! as String));
-      expect(sheetText('Loyalty'), findsNothing);
+      expect(sheetText('Card'), findsNothing);
       expect(h.server.callsTo('/loyalty/members/{id}'), isEmpty);
     });
 
@@ -278,22 +299,25 @@ void main() {
       tester,
     ) async {
       final h = await pumpCustomers(tester, persona: Persona.limited);
-      await openNada(h);
-      expect(sheetText('Loyalty'), findsNothing);
+      await openNada(h, tab: 'card');
+      expect(sheetText('Card'), findsNothing);
       expect(h.server.callsTo('/loyalty/members/{id}'), isEmpty);
     });
 
     testWidgets('SELL-CUS-040 loading skeleton', (tester) async {
       final h = await pumpCustomers(tester);
       final gate = h.server.hold('GET', '/loyalty/members/{id}');
-      await openNada(h);
-      expect(sheetText('Loyalty'), findsOneWidget);
+      await openNada(h, tab: 'card');
+      expect(sheetText('Card'), findsOneWidget);
       expect(inSheet(find.byType(DashSkeleton)), findsOneWidget);
       gate.release();
       h.server.clearFailures();
       await h.settle();
       expect(inSheet(find.byType(DashSkeleton)), findsNothing);
-      expect(sheetText('Lifetime'), findsOneWidget);
+      expect(
+        inSheet(find.byKey(const ValueKey('member-track-1'))),
+        findsOneWidget,
+      );
     });
 
     testWidgets('SELL-CUS-040 failure with the reason and Retry', (
@@ -302,50 +326,50 @@ void main() {
       final h = await pumpCustomers(tester);
       final down = MockResponse.error(503, 'The wallet service is down');
       h.server.fail('GET', '/loyalty/members/{id}', down, times: null);
-      await openNada(h);
+      await openNada(h, tab: 'card');
       expect(sheetText("Couldn't load this member"), findsOneWidget);
       expect(sheetText(h.refusalWords(down)), findsOneWidget);
       // The customer side still reads.
-      expect(sheetText('Details'), findsOneWidget);
+      expect(sheetText('Nada Kamal'), findsOneWidget);
       h.server.clearFailures();
       await h.tap(inSheet(find.text('Retry')));
       expect(sheetText("Couldn't load this member"), findsNothing);
-      expect(sheetText('Lifetime'), findsOneWidget);
+      expect(
+        inSheet(find.byKey(const ValueKey('member-track-1'))),
+        findsOneWidget,
+      );
     });
 
     testWidgets('SELL-CUS-041 the summary and the joined line', (tester) async {
       final s = customersServer();
       customerNamed(s.db, 'Nada Kamal')['points_balance'] = 40;
       final h = await pumpCustomers(tester, server: s.server, db: s.db);
-      await openNada(h);
+      await openNada(h, tab: 'card');
       final m = (await tester.runAsync(
         () => DashboardApi(s.server).loyalty.getLoyaltyMember(id: nadaId),
       ))!.member;
       expect(m.balance, 6);
       final fmt = h.container.read(formatProvider);
-      expect(sheetText('Balance'), findsOneWidget);
-      // The balance, and (6 % 6 = 0) the whole card still to go.
-      expect(sheetText('6 orders'), findsNWidgets(2));
-      expect(sheetText('Lifetime'), findsOneWidget);
-      expect(sheetText('${m.lifetimeVisits}'), findsWidgets);
-      expect(sheetText('Rewards earned'), findsOneWidget);
-      expect(sheetText('${m.rewardsReady}'), findsWidgets);
-      expect(sheetText('To next reward'), findsOneWidget);
-      expect(m.pointsToNextReward, 6);
+      // Where the card stands: its stamps, and what is held.
+      expect(sheetText('Main card'), findsOneWidget);
       expect(
-        sheetText(
-          'Joined ${fmt.fmtDate(m.enrolledAt)} · Also holds 40 points from '
-          'before the program changed mode',
-        ),
+        inSheet(textHas('${m.progressToNext} of ${m.nextRewardCost}')),
         findsOneWidget,
       );
+      expect(inSheet(textHas('Balance 6 ')), findsOneWidget);
+      expect(
+        inSheet(textHas('Joined ${fmt.fmtDate(m.enrolledAt)} · ')),
+        findsOneWidget,
+      );
+      expect(inSheet(textHas('collected in all')), findsOneWidget);
+      expect(inSheet(textHas('Also holds 40 points')), findsOneWidget);
     });
 
     testWidgets('SELL-CUS-042 the owner: Adjust and Remove, no wallet', (
       tester,
     ) async {
       final h = await pumpCustomers(tester);
-      await openNada(h);
+      await openNada(h, tab: 'card');
       expect(sheetText('Adjust balance'), findsOneWidget);
       expect(sheetText('Remove from loyalty programme'), findsOneWidget);
       expect(sheetText('Google Wallet object'), findsNothing);
@@ -355,7 +379,7 @@ void main() {
       tester,
     ) async {
       final h = await pumpCustomers(tester, persona: Persona.platform);
-      await openNada(h);
+      await openNada(h, tab: 'card');
       expect(sheetText('Adjust balance'), findsOneWidget);
       expect(sheetText('Google Wallet object'), findsOneWidget);
       expect(sheetText('Remove from loyalty programme'), findsOneWidget);
@@ -365,8 +389,8 @@ void main() {
       tester,
     ) async {
       final h = await pumpCustomers(tester, persona: Persona.manager);
-      await openNada(h);
-      expect(sheetText('Loyalty'), findsOneWidget);
+      await openNada(h, tab: 'card');
+      expect(sheetText('Card'), findsOneWidget);
       expect(sheetText('Adjust balance'), findsNothing);
       expect(sheetText('Remove from loyalty programme'), findsNothing);
       expect(sheetText('Google Wallet object'), findsNothing);
@@ -376,7 +400,7 @@ void main() {
       tester,
     ) async {
       final h = await pumpCustomers(tester);
-      await openNada(h);
+      await openNada(h, tab: 'card');
       for (final head in ['WHEN', 'WHAT', 'AMOUNT', 'BRANCH / ORDER']) {
         expect(sheetText(head), findsOneWidget, reason: head);
       }
@@ -392,7 +416,7 @@ void main() {
       'SELL-CUS-043 Arabic: only the signed number is left-to-right',
       (tester) async {
         final h = await pumpCustomers(tester, locale: 'ar');
-        await openNada(h);
+        await openNada(h, tab: 'card');
         // The number isolated, the unit after it in the page's direction.
         final line = '\u2066+1\u2069 ${h.t('loyalty.unitOrders', count: 1)}';
         final amounts = inSheet(
@@ -414,7 +438,7 @@ void main() {
       final s = customersServer();
       final id = _memberWithVoid(s.db);
       final h = await pumpCustomers(tester, server: s.server, db: s.db);
-      await openSheet(h, id);
+      await openCustomer(h, id, tab: 'card');
       expect(sheetText('Earn reversed (void)'), findsWidgets);
       expect(sheetText('reversed'), findsWidgets);
       expect(inSheet(textHas('−1')), findsWidgets);
@@ -423,14 +447,14 @@ void main() {
     testWidgets('SELL-CUS-043 "View order" opens that order', (tester) async {
       final h = await pumpCustomers(tester);
       h.allowUnmatched = true; // the order sheet's own extra reads
-      await openNada(h);
+      await openNada(h, tab: 'card');
       await h.scrollUntilVisible(
         sheetText('View order').first,
         scrollable: inSheet(find.byType(Scrollable)).first,
       );
       await h.tap(sheetText('View order').first);
       expect(find.byType(OrderSheet), findsOneWidget);
-      expect(find.byType(CustomerSheet), findsOneWidget);
+      expect(find.byType(CustomerPage), findsOneWidget);
       expect(h.server.callsTo('/orders/{order_id}'), hasLength(1));
     });
 
@@ -441,19 +465,19 @@ void main() {
       final rows = s.db[CustomerTables.ledger].rows;
       rows.removeWhere((e) => e['customer_id'] == nadaId);
       final h = await pumpCustomers(tester, server: s.server, db: s.db);
-      await openNada(h);
+      await openNada(h, tab: 'card');
       expect(sheetText('No movements yet'), findsOneWidget);
       expect(
         sheetText('Earns, rewards and adjustments will show here.'),
         findsOneWidget,
       );
-      await h.tap(inSheet(find.bySemanticsLabel('Close')));
+      await h.go(customersPath);
       final base = rows.firstWhere((e) => e['kind'] == 'earn');
       for (var i = 0; i < 200; i++) {
         rows.add({...base, 'id': 'ledger-$i', 'customer_id': nadaId});
       }
       h.container.read(realtimeBusProvider).invalidate(const ['/loyalty/']);
-      await openNada(h);
+      await openNada(h, tab: 'card');
       await h.scrollUntilVisible(
         sheetText('Showing the latest 200 movements.'),
         scrollable: inSheet(find.byType(Scrollable)).first,
@@ -467,7 +491,7 @@ void main() {
     testWidgets('SELL-CUS-049 saved addresses with their use', (tester) async {
       final s = customersServer();
       final h = await pumpCustomers(tester, server: s.server, db: s.db);
-      await openNada(h);
+      await openNada(h, tab: 'addresses');
       expect(
         h.server.callsTo('/customers/{id}/addresses').single.path,
         '/customers/$nadaId/addresses',
@@ -506,7 +530,7 @@ void main() {
       tester,
     ) async {
       final h = await pumpCustomers(tester, persona: Persona.limited);
-      await openNada(h);
+      await openNada(h, tab: 'addresses');
       expect(sheetText('Addresses'), findsNothing);
       expect(h.server.callsTo('/customers/{id}/addresses'), isEmpty);
     });
@@ -515,7 +539,7 @@ void main() {
       final s = customersServer();
       s.db[CustomerTables.addresses].clear();
       final h = await pumpCustomers(tester, server: s.server, db: s.db);
-      await openNada(h);
+      await openNada(h, tab: 'addresses');
       expect(
         sheetText(
           'No saved addresses. One is kept the first time they order for '
@@ -529,7 +553,7 @@ void main() {
       final h = await pumpCustomers(tester);
       final slow = MockResponse.error(500, 'The addresses timed out');
       h.server.fail('GET', '/customers/{id}/addresses', slow, times: null);
-      await openNada(h);
+      await openNada(h, tab: 'addresses');
       expect(sheetText(h.refusalWords(slow)), findsOneWidget);
       h.server.clearFailures();
       final gate = h.server.hold('GET', '/customers/{id}/addresses');
@@ -550,7 +574,7 @@ void main() {
       final s = customersServer();
       final (id, _) = _booker(s.db);
       final h = await pumpCustomers(tester, server: s.server, db: s.db);
-      await openSheet(h, id);
+      await openCustomer(h, id, tab: 'bookings');
       final call = h.server.callsTo('/customers/{id}/bookings').single;
       expect(call.path, '/customers/$id/bookings');
       expect(q1(call), {'limit': '26', 'offset': '0'});
@@ -586,7 +610,7 @@ void main() {
       final s = customersServer();
       s.db[SellTables.bookings].removeWhere((b) => b['customer_id'] == nadaId);
       final h = await pumpCustomers(tester, server: s.server, db: s.db);
-      await openNada(h);
+      await openNada(h, tab: 'bookings');
       expect(
         sheetText(
           "No bookings. A table booked under this customer's number shows "
@@ -594,11 +618,11 @@ void main() {
         ),
         findsOneWidget,
       );
-      await h.tap(inSheet(find.bySemanticsLabel('Close')));
+      await h.go(customersPath);
       final slow = MockResponse.error(500, 'The bookings timed out');
       h.server.fail('GET', '/customers/{id}/bookings', slow, times: null);
       h.container.read(realtimeBusProvider).invalidate(const ['/customers']);
-      await openNada(h);
+      await openNada(h, tab: 'bookings');
       expect(sheetText(h.refusalWords(slow)), findsOneWidget);
       h.server.clearFailures();
       await h.tap(inSheet(find.text('Retry')));
@@ -611,7 +635,7 @@ void main() {
       final (id, _) = _booker(s.db);
       final h = await pumpCustomers(tester, server: s.server, db: s.db);
       h.allowUnmatched = true; // the Bookings page's reads are its unit's
-      await openSheet(h, id);
+      await openCustomer(h, id, tab: 'bookings');
       final newest =
           (s.db[SellTables.bookings].where((b) => b['customer_id'] == id)..sort(
                 (a, b) => (b['starts_at']! as String).compareTo(
@@ -628,7 +652,7 @@ void main() {
       );
       expect(link, findsWidgets);
       await h.tap(link.first);
-      expect(find.byType(CustomerSheet), findsNothing);
+      expect(find.byType(CustomerPage), findsNothing);
       expect(h.location.path, '/bookings');
       final day = inZone(when, fmt.timezone);
       final date =
@@ -652,7 +676,7 @@ void main() {
       final (id, _) = _booker(s.db);
       grantOnly(s.server, ['customers.view']);
       final h = await pumpCustomers(tester, server: s.server, db: s.db);
-      await openSheet(h, id);
+      await openCustomer(h, id, tab: 'bookings');
       final fmt = h.container.read(formatProvider);
       final first = s.db[SellTables.bookings].rows.firstWhere(
         (b) => b['customer_id'] == id,
@@ -692,7 +716,7 @@ void main() {
         }, timestamps: false);
       }
       final h = await pumpCustomers(tester, server: s.server, db: s.db);
-      await openNada(h);
+      await openNada(h, tab: 'bookings');
       final next = inSheet(find.bySemanticsLabel('Next'));
       await h.scrollUntilVisible(
         next,
@@ -712,12 +736,12 @@ void main() {
   });
 
   group('recent orders', () {
-    testWidgets('SELL-CUS-053 the table; an order stacks over the sheet, '
+    testWidgets('SELL-CUS-053 the table; an order stacks over the page, '
         'without Void', (tester) async {
       final s = customersServer();
       final h = await pumpCustomers(tester, server: s.server, db: s.db);
       h.allowUnmatched = true; // the order sheet's own extra reads
-      await openNada(h);
+      await openNada(h, tab: 'orders');
       final newest =
           (s.db['orders'].where((o) => o['customer_id'] == nadaId)..sort(
                 (a, b) => (b['created_at']! as String).compareTo(
@@ -728,14 +752,15 @@ void main() {
       final ref =
           newest['order_ref'] as String? ??
           (newest['id']! as String).substring(0, 8);
-      expect(sheetText('Recent orders'), findsOneWidget);
       for (final head in ['ORDER', 'BRANCH', 'STATUS', 'TOTAL', 'DATE']) {
         expect(sheetText(head), findsOneWidget, reason: head);
       }
       final fmt = h.container.read(formatProvider);
       expect(
         sheetText(
-          fmt.fmtDateTime(DateTime.parse(newest['created_at']! as String)),
+          dashFigure(
+            fmt.fmtDateTime(DateTime.parse(newest['created_at']! as String)),
+          ),
         ),
         findsWidgets,
       );
@@ -750,7 +775,7 @@ void main() {
       );
       await h.tap(link.first);
       expect(find.byType(OrderSheet), findsOneWidget);
-      expect(find.byType(CustomerSheet), findsOneWidget);
+      expect(find.byType(CustomerPage), findsOneWidget);
       expect(
         h.server.callsTo('/orders/{order_id}').single.path,
         '/orders/${newest['id']}',
@@ -764,77 +789,67 @@ void main() {
       );
     });
 
-    testWidgets('SELL-CUS-053 another of their orders switches the one order '
-        'sheet, never stacks a second', (tester) async {
-      final s = customersServer();
-      final h = await pumpCustomers(tester, server: s.server, db: s.db);
-      h.allowUnmatched = true; // the order sheet's own extra reads
-      await openNada(h);
-      final mine =
-          (s.db['orders'].where((o) => o['customer_id'] == nadaId)..sort(
-                (a, b) => (b['created_at']! as String).compareTo(
-                  a['created_at']! as String,
-                ),
-              ))
-              .toList();
-      String refOf(MockRow o) =>
-          o['order_ref'] as String? ?? (o['id']! as String).substring(0, 8);
-      Finder link(Finder sheet, MockRow o) => find.descendant(
-        of: sheet,
-        matching: find.byWidgetPredicate(
-          (w) => w is DashPressable && w.semanticLabel == refOf(o),
-        ),
-      );
-      final page = find.byType(CustomerSheet).first;
-      await h.scrollUntilVisible(
-        link(page, mine[0]),
-        scrollable: find
-            .descendant(of: page, matching: find.byType(Scrollable))
-            .first,
-      );
-      await h.tap(link(page, mine[0]));
-      expect(
-        tester.widget<OrderSheet>(find.byType(OrderSheet)).orderId,
-        mine[0]['id'],
-      );
-      // From the order, its member's (read-only) sheet, then another order.
-      await h.tap(
-        find.descendant(
-          of: find.byType(OrderSheet),
-          matching: find.byWidgetPredicate(
-            (w) => w is DashPressable && w.semanticLabel == 'Nada Kamal',
-          ),
-        ),
-      );
-      expect(find.byType(CustomerSheet), findsNWidgets(2));
-      final member = find.byType(CustomerSheet).last;
-      await h.scrollUntilVisible(
-        link(member, mine[1]),
-        scrollable: find
-            .descendant(of: member, matching: find.byType(Scrollable))
-            .first,
-      );
-      await h.tap(link(member, mine[1]));
-      await h.settle();
-      expect(find.byType(OrderSheet), findsOneWidget);
-      expect(
-        tester.widget<OrderSheet>(find.byType(OrderSheet)).orderId,
-        mine[1]['id'],
-      );
-      // The page's own customer sheet is still there under it.
-      expect(find.byType(CustomerSheet), findsOneWidget);
-    });
-
-    testWidgets('SELL-CUS-053 none: only "No orders yet", no heading', (
+    testWidgets('SELL-CUS-053 more than the latest 50: the orders list, '
+        'paged; an older server that ignores the customer: the record', (
       tester,
     ) async {
+      DashHarness.pageSizeForTest = 10;
+      final s = customersServer();
+      registerOrdersMocks(s.server, s.db);
+      final base = s.db['orders'].firstWhere((o) => o['customer_id'] == nadaId);
+      for (var i = 0; i < 60; i++) {
+        s.db['orders'].insert({
+          ...base!,
+          'id': mockUuid('nada-order:$i'),
+          'order_ref': 'N-$i',
+        }, timestamps: false);
+      }
+      final h = await pumpCustomers(tester, server: s.server, db: s.db);
+      h.allowUnmatched = true;
+      await openNada(h, tab: 'orders');
+      final asked = h.server.callsTo('/orders', method: 'GET');
+      if (asked.isEmpty) fail('the orders list was not asked');
+      expect(asked.last.query['customer_id'], [nadaId]);
+      expect(asked.last.query['page'], ['1']);
+      expect(sheetText('The latest 50 orders.'), findsNothing);
+
+      // An older server ignores the customer and answers everybody's.
+      final everyone = [
+        for (final o in s.db['orders'].rows.take(10))
+          {...o, 'customer_id': MockSeed.customerId(1)},
+      ];
+      s.server.fail(
+        'GET',
+        '/orders',
+        MockResponse.ok({
+          'data': everyone,
+          'total': 900,
+          'page': 1,
+          'per_page': 10,
+          'total_pages': 90,
+          'summary': {
+            'revenue': 0,
+            'completed': 0,
+            'voided': 0,
+            'discounts': 0,
+            'line_items': 0,
+            'tips': 0,
+          },
+        }),
+        times: null,
+      );
+      h.container.read(realtimeBusProvider).invalidate(const ['/orders']);
+      await h.settle();
+      expect(sheetText('The latest 50 orders.'), findsOneWidget);
+    });
+
+    testWidgets('SELL-CUS-053 none: "No orders yet"', (tester) async {
       final s = customersServer();
       final c = nonMember(s.db);
       s.db['orders'].removeWhere((o) => o['customer_id'] == c['id']);
       final h = await pumpCustomers(tester, server: s.server, db: s.db);
-      await h.tap(rowOf(c['name']! as String));
+      await openCustomer(h, c['id']! as String, tab: 'orders');
       expect(sheetText('No orders yet'), findsOneWidget);
-      expect(sheetText('Recent orders'), findsNothing);
     });
   });
 
@@ -845,10 +860,12 @@ void main() {
       final s = customersServer();
       grantOnly(s.server, ['loyalty.members.list']);
       final h = await pumpCustomers(tester, server: s.server, db: s.db);
-      await openSheet(h, nadaId);
-      expect(sheetText('Nada Kamal'), findsOneWidget);
+      await openCustomer(h, nadaId);
+      expect(sheetText('Nada Kamal'), findsWidgets);
       expect(sheetText('Member'), findsWidgets);
-      expect(sheetText('Loyalty'), findsOneWidget);
+      // One tab: no row of tabs.
+      expect(sheetText('Card'), findsNothing);
+      expect(inSheet(find.byKey(const ValueKey('member-track-1'))), findsOne);
       expect(h.server.callsTo('/customers/{id}'), isEmpty);
       expect(h.server.callsTo('/customers/{id}/bookings'), isEmpty);
       expect(h.server.callsTo('/customers/{id}/addresses'), isEmpty);
@@ -860,7 +877,6 @@ void main() {
         'Details',
         'Bookings',
         'Addresses',
-        'Recent orders',
         'Edit',
         'Adjust balance',
       ]) {
@@ -869,45 +885,21 @@ void main() {
     });
 
     testWidgets(
-      'SELL-CUS-054 a loyalty-only viewer\'s failure reads "member"',
+      'SELL-CUS-054 a loyalty-only viewer\'s failure says why, and goes '
+      'back to Members',
       (tester) async {
         final s = customersServer();
         grantOnly(s.server, ['loyalty.read']);
         final missing = MockResponse.error(404, 'Member not found');
         s.server.fail('GET', '/loyalty/members/{id}', missing, times: null);
         final h = await pumpCustomers(tester, server: s.server, db: s.db);
-        await openSheet(h, nadaId);
-        expect(sheetText("Couldn't load this member"), findsOneWidget);
+        await openCustomer(h, nadaId);
         expect(sheetText(h.refusalWords(missing)), findsOneWidget);
+        expect(
+          tester.widget<DashRecordPage>(find.byType(DashRecordPage)).back.to,
+          '/rewards/members',
+        );
       },
     );
-
-    testWidgets('SELL-CUS-055 / SELL-ALL-016 read-only: no actions, an order '
-        'closes the customer sheet first', (tester) async {
-      final h = await pumpCustomers(tester, persona: Persona.platform);
-      h.allowUnmatched = true; // the order sheet's own extra reads
-      await openSheet(h, nadaId, readOnly: true);
-      expect(sheetText('Nada Kamal'), findsOneWidget);
-      expect(sheetText('Details'), findsOneWidget);
-      expect(sheetText('Loyalty'), findsOneWidget);
-      for (final gone in [
-        'Edit',
-        'Merge into…',
-        'Erase customer',
-        'Adjust balance',
-        'Remove from loyalty programme',
-        'Google Wallet object',
-      ]) {
-        expect(sheetText(gone), findsNothing, reason: gone);
-      }
-      final view = sheetText('View order').first;
-      await h.scrollUntilVisible(
-        view,
-        scrollable: inSheet(find.byType(Scrollable)).first,
-      );
-      await h.tap(view);
-      expect(find.byType(CustomerSheet), findsNothing);
-      expect(find.byType(OrderSheet), findsOneWidget);
-    });
   });
 }

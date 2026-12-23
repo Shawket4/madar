@@ -3,10 +3,11 @@
 // words, who gets the page, and Arabic.
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/testing.dart';
+import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_sell/dashboard_sell.dart';
 import 'package:dashboard_sell/src/mock/order_flow_mock.dart';
 import 'package:dashboard_sell/src/mock/orders_mock.dart' show OrderSeedIds;
-import 'package:dashboard_sell/src/order_flow/order_flow_page.dart';
+import 'package:dashboard_sell/src/order_flow/orders_in_progress.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -47,7 +48,7 @@ Future<DashHarness> _pump(
   WidgetTester tester,
   ({MockServer server, MockDb db}) s, {
   String? branchId = '',
-  String path = '/order-flow',
+  String path = '/orders?tab=progress',
   String locale = 'en',
   Persona persona = Persona.owner,
 }) => pumpSell(
@@ -61,7 +62,7 @@ Future<DashHarness> _pump(
 );
 
 Finder _inPage(Finder f) =>
-    find.descendant(of: find.byType(OrderFlowPage), matching: f);
+    find.descendant(of: find.byType(OrdersInProgress), matching: f);
 
 void main() {
   testWidgets('off at the branch: it says so, and how to turn it on', (
@@ -76,14 +77,7 @@ void main() {
 
   testWidgets('no branch picked: it asks for one', (tester) async {
     await _pump(tester, _server(), branchId: null);
-    expect(
-      _inPage(
-        find.text(
-          'Select a branch in the top bar to see its orders in progress',
-        ),
-      ),
-      findsOneWidget,
-    );
+    expect(_inPage(find.text("Which branch's orders?")), findsOneWidget);
   });
 
   testWidgets('lists what waits, oldest first, with its step, its wait and '
@@ -128,6 +122,34 @@ void main() {
     expect(late.dy, lessThan(round.dy), reason: 'oldest first');
   });
 
+  testWidgets('one page, two tabs: "In progress" asks for no list, the way '
+      'back is a tab, and someone without the right is told who can', (
+    tester,
+  ) async {
+    final h = await _pump(tester, _server());
+    expect(h.server.callsTo('/orders', method: 'GET'), isEmpty);
+    await h.tapText('All orders');
+    expect(h.location.toString(), '/orders');
+    expect(h.server.callsTo('/orders', method: 'GET'), isNotEmpty);
+    await h.tapText('In progress');
+    expect(h.location.queryParameters['tab'], 'progress');
+  });
+
+  testWidgets('a failed read is an error, never "nothing waiting"', (
+    tester,
+  ) async {
+    final s = _server();
+    s.server.fail(
+      'GET',
+      '/order-flow/live',
+      MockResponse.error(500, 'Database error: gone'),
+      times: null,
+    );
+    await _pump(tester, s);
+    expect(_inPage(find.byType(DashErrorState)), findsOneWidget);
+    expect(_inPage(find.text('Nothing waiting')), findsNothing);
+  });
+
   testWidgets('nothing waiting: the empty state', (tester) async {
     final s = _server();
     s.db['branches'].get(SeedIds.heliopolis)['order_flow_enabled'] = true;
@@ -142,7 +164,7 @@ void main() {
       _unit(s.db, 'u1', late: true, more: {'order_number': 7}),
     );
     await _pump(tester, s, locale: 'ar');
-    expect(_inPage(find.text('الطلبات قيد التنفيذ')), findsWidgets);
+    expect(_inPage(find.text('الطلبات')), findsWidgets);
     expect(_inPage(find.text('قيد التحضير · متأخر')), findsOneWidget);
   });
 

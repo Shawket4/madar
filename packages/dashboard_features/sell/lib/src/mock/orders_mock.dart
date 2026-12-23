@@ -32,6 +32,7 @@ library;
 import 'package:dashboard_api/dashboard_api.dart';
 import 'package:dashboard_api/mock.dart';
 
+import 'shared_mock.dart';
 import '../area_seed.dart';
 import 'customers_mock.dart' show CustomerTables, mockExportsPerMinute;
 
@@ -90,6 +91,7 @@ abstract final class OrderSeedIds {
 }
 
 void registerOrdersMocks(MockServer server, MockDb db) {
+  registerSellSharedMocks(server, db);
   loadOrdersSeed(db);
   final h = _Handlers(db);
   server
@@ -1124,6 +1126,7 @@ class _Handlers {
     final org = _org(req);
     final inScope = _scope(req, org);
     final methods = _methods(req, org);
+    final customer = req.q('customer_id');
     final teller = req.q('teller_name');
     final waiter = req.q('waiter_name');
     final status = req.q('status');
@@ -1134,6 +1137,7 @@ class _Handlers {
     final channel = req.q('channel');
     final rows = db[OrderTables.orders].where((o) {
       if (!inScope(o)) return false;
+      if (customer != null && o['customer_id'] != customer) return false;
       if (!_ilike(o['teller_name'], teller)) return false;
       if (waiter != null && !_ilike(o['waiter_name'], waiter)) return false;
       if (methods != null && !_paidBy(o, methods)) return false;

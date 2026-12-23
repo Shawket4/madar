@@ -39,4 +39,6 @@ const AreaOpeners dashboardOpeners = AreaOpeners(
   customerSheet: customerSheetOpener,
   orderSheet: orderSheetOpener,
   addEmployee: addEmployeeOpener,
+  tillReport: tillReportOpener,
+  payoutFix: payoutFixOpener,
 );

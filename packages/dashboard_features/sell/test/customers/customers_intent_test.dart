@@ -6,7 +6,7 @@ import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/gestures.dart';
-import 'package:flutter/services.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart' show Offset, Scrollable;
 import 'package:flutter_test/flutter_test.dart';
 
@@ -57,8 +57,7 @@ void main() {
     );
     // Nada is a member: her card was warmed beside her, and only once.
     expect(h.server.callsTo('/loyalty/members/{id}'), hasLength(1));
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await h.settle();
+    await h.go(customersPath);
 
     await restThenPress(
       h,
@@ -90,25 +89,24 @@ void main() {
     );
   });
 
-  testWidgets('the sheet: Merge into… and an order link warm what they read', (
+  testWidgets('the page: Merge into… and an order row warm what they read', (
     tester,
   ) async {
     final h = await pumpCustomers(tester);
     h.allowUnmatched = true; // the order sheet's own extra reads
     await openNada(h);
+    await h.tap(inSheet(find.byType(DashPageMenu)));
 
     await restThenPress(
       h,
-      inSheet(
-        find.byWidgetPredicate(
-          (w) => w is DashButton && w.label == 'Merge into…',
-        ),
-      ),
+      find.text('Merge into…').last,
       () => asked(h, {'limit': '20'}),
       'the merge suggestions',
     );
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await h.settle();
+
+    await openCustomer(h, nadaId, tab: 'orders');
 
     // Nada's newest order, by its ref (the link's label).
     final newest =

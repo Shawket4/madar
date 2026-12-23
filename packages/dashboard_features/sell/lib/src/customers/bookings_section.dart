@@ -12,11 +12,11 @@ import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
 import '../shared/booking_status.dart';
 import 'customers_data.dart';
 import 'people_widgets.dart';
+import '../shared/customer_link.dart' show leaveSheetsFor;
 import '../shared/error_text.dart';
 
 class BookingsSection extends ConsumerStatefulWidget {
@@ -35,10 +35,8 @@ class _BookingsSectionState extends ConsumerState<BookingsSection> {
 
   /// The endpoint counts nothing: one row more is asked for
   /// (`DashPaging.window`).
-  CustomerBookingsQuery _keyAt(int page) {
-    final w = DashPaging.window(page + 1, ref.read(pageSizeProvider));
-    return (id: widget.customerId, limit: w.limit, offset: w.offset);
-  }
+  CustomerBookingsQuery _keyAt(int page) =>
+      customerBookingsKey(widget.customerId, page, ref.read(pageSizeProvider));
 
   CustomerBookingsQuery get _key => _keyAt(_page);
 
@@ -63,13 +61,8 @@ class _BookingsSectionState extends ConsumerState<BookingsSection> {
         '${day.year.toString().padLeft(4, '0')}-'
         '${day.month.toString().padLeft(2, '0')}-'
         '${day.day.toString().padLeft(2, '0')}';
-    final router = GoRouter.of(context);
-    // Every sheet and dialog is a pageless route over the router's pages.
-    Navigator.of(
+    leaveSheetsFor(
       context,
-      rootNavigator: true,
-    ).popUntil((route) => route.settings is Page);
-    router.go(
       Uri(
         path: '/bookings',
         queryParameters: {
@@ -194,6 +187,10 @@ class _BookingsSectionState extends ConsumerState<BookingsSection> {
         ],
       );
     }
-    return PeopleSection(title: t('customers.bookings.title'), child: body);
+    return Semantics(
+      container: true,
+      label: t('customers.bookings.title'),
+      child: body,
+    );
   }
 }

@@ -34,6 +34,7 @@ import 'package:madar_dashboard/boot/mock.dart' show mockLatency;
 
 /// A record for each templated route, from the seed.
 final Map<String, String> samples = {
+  '/customers/:customerId': '/customers/${MockSeed.customerId(0)}',
   '/menu/items/:itemId': '/menu/items/${MockSeed.menuItemId('latte')}',
   '/menu/combos/:comboId':
       '/menu/combos/${mockUuid('combo:morning-croissant')}',
@@ -52,6 +53,9 @@ const Map<String, String> nothingToWarm = {
 /// other page asks the server NOTHING once warmed: the providers warmed are
 /// every one the page watches on mount, with the same arguments.
 const Map<String, String> partialHit = {
+  '/customers/:customerId':
+      "the loyalty card, asked for once the customer's answer says they have "
+      'one, as on the web',
   '/menu/items/:itemId':
       'the step animations: one file per step, named by the step library '
       'answer (assets, fetched once it lands)',

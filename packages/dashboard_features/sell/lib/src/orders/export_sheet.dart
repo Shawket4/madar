@@ -10,6 +10,7 @@ import 'package:design_system/design_system.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../shared/payment_words.dart';
 import '../customers/customers_list.dart' show runExcelExport;
 import 'export_data.dart';
 import 'orders_providers.dart';
@@ -61,7 +62,7 @@ class _OrdersExportSheetState extends ConsumerState<OrdersExportSheet> {
   });
 
   Future<void> _export(String branchName, String defaultName) async {
-    final t = ref.read(tProvider);
+    final t = ref.read(paymentTProvider);
     final f = widget.filters;
     if (f.branchId == null) {
       DashToast.error(context, t('ordersExport.selectBranchError'));
@@ -151,7 +152,7 @@ class _OrdersExportSheetState extends ConsumerState<OrdersExportSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final t = ref.watch(tProvider);
+    final t = ref.watch(paymentTProvider);
     final c = context.madarColors;
     final f = widget.filters;
     final branchId = f.branchId;
@@ -178,6 +179,7 @@ class _OrdersExportSheetState extends ConsumerState<OrdersExportSheet> {
       _sheet,
     );
     final phone = DashBreakpoints.isPhone(context);
+    final fmt = ref.watch(formatProvider);
     String or(String key, String raw) => t.exists(key) ? t(key) : raw;
     final heading = DashType.smallStrong.copyWith(
       color: c.textSecondary,
@@ -312,9 +314,8 @@ class _OrdersExportSheetState extends ConsumerState<OrdersExportSheet> {
                   child: _SummaryItem(
                     label: t('common.date'),
                     value: m.from != null && m.to != null
-                        ? ltr(
-                            '${m.from!.substring(0, 10)} → ${m.to!.substring(0, 10)}',
-                          )
+                        ? '${MadarFormat.isolate(fmt.fmtDate(m.from))} → '
+                              '${MadarFormat.isolate(fmt.fmtDate(m.to))}'
                         : t('orders.allTime'),
                   ),
                 ),

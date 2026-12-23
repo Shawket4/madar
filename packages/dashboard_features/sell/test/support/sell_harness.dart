@@ -4,7 +4,9 @@ import 'dart:convert';
 
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart';
+import 'package:dashboard_core/shell.dart' show DashSidebar;
 import 'package:dashboard_core/testing.dart';
+import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_sell/dashboard_sell.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -42,3 +44,19 @@ Future<DashHarness> pumpSell(
   db: db,
   prefs: {if (branchId != null) ...branchPrefs(branchId), ...?prefs},
 );
+
+/// The button [label] of the open dialog (its foot: Cancel, then the main
+/// one).
+Finder dialogButton(String label) => find.descendant(
+  of: find.byType(DashDialog),
+  matching: find.byWidgetPredicate((w) => w is DashButton && w.label == label),
+);
+
+/// Unfolds the sidebar's Sell group ("2 more") when it has rows folded.
+Future<void> unfoldSell(DashHarness h) async {
+  final more = find.descendant(
+    of: find.byType(DashSidebar),
+    matching: find.bySemanticsLabel(RegExp(r'^Sell: \d+ more$')),
+  );
+  if (more.evaluate().isNotEmpty) await h.tap(more);
+}

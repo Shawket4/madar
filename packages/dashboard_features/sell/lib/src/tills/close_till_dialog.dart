@@ -18,6 +18,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rust_bridge_dashboard/rules.dart' as rules;
 
+import '../shared/payment_words.dart';
 import 'open_till_dialog.dart' show parseAmount;
 import 'tills_data.dart';
 import '../shared/error_text.dart';
@@ -28,7 +29,7 @@ Future<void> showCloseTillDialog(
   BuildContext context, {
   required Till till,
 }) async {
-  final warning = await showDashDialog<LastTillWarning>(
+  final warning = await DashDialog.show<LastTillWarning>(
     context,
     builder: (_) => CloseTillDialog(till: till),
   );
@@ -40,7 +41,7 @@ Future<void> showCloseTillDialog(
 Future<void> showLastTillWarning(
   BuildContext context,
   LastTillWarning warning,
-) => showDashDialog<void>(
+) => DashDialog.show<void>(
   context,
   builder: (_) => LastTillWarningDialog(warning: warning),
 );
@@ -134,7 +135,7 @@ class _CloseTillDialogState extends ConsumerState<CloseTillDialog> {
     if (_pending) return;
     setState(() => _submitted = true);
     if (!_cashValid || _rows.any((r) => !r.valid)) return;
-    final t = ref.read(tProvider);
+    final t = ref.read(paymentTProvider);
     final refresh = tillsInvalidator(ref);
     setState(() => _pending = true);
     try {
@@ -164,7 +165,7 @@ class _CloseTillDialogState extends ConsumerState<CloseTillDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final t = ref.watch(tProvider);
+    final t = ref.watch(paymentTProvider);
     final preview = ref.watch(closePreviewProvider(widget.till.id));
     final data = preview.value;
     Widget body;
@@ -173,6 +174,7 @@ class _CloseTillDialogState extends ConsumerState<CloseTillDialog> {
       body = _form(context, t, data);
     } else if (preview.failedFirst) {
       body = DashErrorState(
+        title: t('tills.closePreviewFailed'),
         message: sellErrorText(preview.error, t),
         onRetry: () => ref.invalidate(closePreviewProvider(widget.till.id)),
         retrying: preview.isLoading,
@@ -185,25 +187,17 @@ class _CloseTillDialogState extends ConsumerState<CloseTillDialog> {
         radius: Radii.sm,
       );
     }
-    return DashSurface(
+    return DashDialog(
       title: t('tills.closeTill'),
       description: t('tills.closeDesc'),
-      body: body,
       actions: data == null
-          ? const []
-          : [
-              DashButton(
-                label: t('common.cancel'),
-                variant: DashButtonVariant.outline,
-                onPressed: () => Navigator.of(context).pop(),
-              ),
-              DashButton(
-                key: const ValueKey('close-till-submit'),
-                label: t('tills.closeTill'),
-                loading: _pending,
-                onPressed: _submit,
-              ),
-            ],
+          ? null
+          : DashDialogActions(
+              label: t('tills.closeTill'),
+              busy: _pending,
+              onSave: _submit,
+            ),
+      children: [body],
     );
   }
 
@@ -399,39 +393,36 @@ class LastTillWarningDialog extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final t = ref.watch(tProvider);
+    final t = ref.watch(paymentTProvider);
     final c = context.madarColors;
     final fmt = ref.watch(formatProvider);
-    return DashSurface(
+    return DashDialog(
       title: t('tills.lastTillTitle'),
-      body: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: Space.md,
-        children: [
-          DashIcon(
-            'alert-triangle',
-            size: IconSize.md,
-            color: DashTone.warning.foreground(c),
-          ),
-          Expanded(
-            child: Text(
-              t(
-                'tills.lastTillBody',
-                args: {
-                  'bills': warning.openBillsCount,
-                  'amount': fmt.fmtMoney(warning.openBillsAmount),
-                  'tables': warning.seatedTablesCount,
-                },
-              ),
-              style: DashType.body.copyWith(color: c.textSecondary),
+      actions: DashDialogActions.close(cancelLabel: t('common.ok')),
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: Space.md,
+          children: [
+            DashIcon(
+              'alert-triangle',
+              size: IconSize.md,
+              color: DashTone.warning.foreground(c),
             ),
-          ),
-        ],
-      ),
-      actions: [
-        DashButton(
-          label: t('common.ok'),
-          onPressed: () => Navigator.of(context).pop(),
+            Expanded(
+              child: Text(
+                t(
+                  'tills.lastTillBody',
+                  args: {
+                    'bills': warning.openBillsCount,
+                    'amount': fmt.fmtMoney(warning.openBillsAmount),
+                    'tables': warning.seatedTablesCount,
+                  },
+                ),
+                style: DashType.body.copyWith(color: c.textSecondary),
+              ),
+            ),
+          ],
         ),
       ],
     );

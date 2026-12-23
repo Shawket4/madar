@@ -1,0 +1,199 @@
+// Fixing or cancelling a pay-out from the till's report (the web's
+// payout-fix-dialog.test.tsx), against the mock's own rules.
+import 'package:dashboard_api/mock.dart';
+import 'package:dashboard_core/dashboard_core.dart' show PayoutToFix;
+import 'package:dashboard_core/testing.dart';
+import 'package:dashboard_kit/dashboard_kit.dart';
+import 'package:dashboard_sell/src/tills/payout_fix_dialog.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'tills_support.dart';
+
+const _fixRoute = '/tills/{tillId}/cash-movements/{movementId}/fix';
+
+Finder _in(Finder f) =>
+    find.descendant(of: find.byType(PayoutFixDialog), matching: f);
+
+DashButton _button(WidgetTester tester, String label) =>
+    tester.widget<DashButton>(
+      _in(find.byWidgetPredicate((w) => w is DashButton && w.label == label)),
+    );
+
+/// The morning till's pay-out (EGP 45.00 of milk).
+MockRow _milk(MockDb db) => db[TillTables.movements].rows.firstWhere(
+  (m) => m['kind'] == 'pay_out' && m['till_id'] == TillIds.helioMorning,
+);
+
+Future<DashHarness> _report(
+  WidgetTester tester, {
+  ({MockServer server, MockDb db})? s,
+}) => pumpTills(
+  tester,
+  server: s?.server,
+  db: s?.db,
+  query: 'report=${TillIds.helioMorning}',
+);
+
+Future<void> _open(DashHarness h, String id) =>
+    h.tapKey(ValueKey('payout-fix:$id'));
+
+void main() {
+  testWidgets('sends only what changed', (tester) async {
+    final h = await _report(tester);
+    final milk = _milk(h.db!);
+    await _open(h, milk['id']! as String);
+    expect(_button(tester, h.t('common.save')).onPressed, isNull);
+    await h.enterText(
+      find.byKey(const ValueKey('payout-fix-note')),
+      'Milk and sugar',
+    );
+    await h.tap(_in(find.text(h.t('common.save'))));
+    final body = h.server.callsTo(_fixRoute).single.body! as Map;
+    expect(body.keys, unorderedEquals(['note', 'client_ref']));
+    expect(body['note'], 'Milk and sugar');
+    await h.expectToast('Pay-out fixed');
+    expect(find.byType(PayoutFixDialog), findsNothing);
+    expect(find.text('Milk and sugar'), findsOneWidget);
+  });
+
+  testWidgets('a wrong amount goes as positive piastres; the old row stays, '
+      'struck, with no Fix, and the new one keeps its history', (tester) async {
+    final h = await _report(tester);
+    final milk = _milk(h.db!);
+    final id = milk['id']! as String;
+    await _open(h, id);
+    await h.enterText(find.byKey(const ValueKey('payout-fix-amount')), '150');
+    await h.tap(_in(find.text(h.t('common.save'))));
+    final body = h.server.callsTo(_fixRoute).single.body! as Map;
+    expect(body['amount'], 15000);
+    expect(find.byKey(ValueKey('payout-fix:$id')), findsNothing);
+    expect(find.textContaining(h.t('tills.fix.wasReplaced')), findsOneWidget);
+    final now = h.db![TillTables.movements].rows.firstWhere(
+      (m) => m['fixes_id'] == id,
+    );
+    await h.flushTimers();
+    await _open(h, now['id']! as String);
+    final history = find.byKey(const ValueKey('payout-history'));
+    final said = textsOf(tester, history);
+    expect(said, contains('150.00'));
+    expect(said, contains('Amount'));
+    expect(said, contains('Nour El-Sayed'));
+  });
+
+  testWidgets('cancelling needs a reason and sends only it', (tester) async {
+    final h = await _report(tester);
+    final milk = _milk(h.db!);
+    await _open(h, milk['id']! as String);
+    await h.tapKey(const ValueKey('payout-cancel-open'));
+    expect(_button(tester, h.t('tills.fix.cancel')).onPressed, isNull);
+    await h.enterText(
+      find.byKey(const ValueKey('payout-cancel-reason')),
+      'Never happened',
+    );
+    await h.tap(_in(find.text(h.t('tills.fix.cancel'))));
+    final body = h.server.callsTo(_fixRoute).single.body! as Map;
+    expect(body.keys, unorderedEquals(['cancel_reason', 'client_ref']));
+    await h.expectToast('Pay-out cancelled');
+    expect(find.textContaining('Cancelled: Never happened'), findsOneWidget);
+  });
+
+  testWidgets('a closed till: the amount is locked and says why, the labels '
+      'still change, no cancelling', (tester) async {
+    final s = tillsServer();
+    final till = s.db['tills'].get(TillIds.helioMorning);
+    till['status'] = 'closed';
+    till['closed_at'] = '2026-10-08T12:00:00Z';
+    final h = await _report(tester, s: s);
+    await _open(h, _milk(s.db)['id']! as String);
+    expect(find.text(h.t('tills.fix.amountLocked')), findsOneWidget);
+    expect(find.byKey(const ValueKey('payout-cancel-open')), findsNothing);
+    expect(
+      tester
+          .widget<DashMoneyField>(
+            find.byKey(const ValueKey('payout-fix-amount')),
+          )
+          .enabled,
+      isFalse,
+    );
+  });
+
+  testWidgets('someone else fixed it first: said, and back on the reloaded '
+      'report; no history is an error, not nothing', (tester) async {
+    final s = tillsServer();
+    _milk(s.db)['edited'] = true;
+    s.server
+      ..fail(
+        'POST',
+        _fixRoute,
+        MockResponse.error(
+          409,
+          'Already corrected',
+          code: 'CASH_ALREADY_CORRECTED',
+        ),
+      )
+      ..fail(
+        'GET',
+        '/tills/{tillId}/cash-movements/{movementId}/history',
+        MockResponse.error(500, 'Database error: gone'),
+        times: null,
+      );
+    final h = await _report(tester, s: s);
+    await _open(h, _milk(s.db)['id']! as String);
+    expect(_in(find.byType(DashErrorState)), findsOneWidget);
+    await h.enterText(find.byKey(const ValueKey('payout-fix-note')), 'Other');
+    final reads = h.server.callsTo(tillReport).length;
+    await h.tap(_in(find.text(h.t('common.save'))));
+    expect(find.byType(PayoutFixDialog), findsNothing);
+    expect(h.server.callsTo(tillReport).length, reads + 1);
+    await h.flushTimers();
+  });
+
+  test('an older server says nothing about fixing: nothing is offered', () {
+    const p = PayoutToFix(
+      id: 'm',
+      tillId: 't',
+      branchId: 'b',
+      amount: 1,
+      note: '',
+      canFixAmount: false,
+      canFixLabels: false,
+    );
+    expect(canFixPayout(p), isFalse);
+  });
+
+  test('the request: type cleared, item only when asked, an emptied note', () {
+    const p = PayoutToFix(
+      id: 'm',
+      tillId: 't',
+      branchId: 'b',
+      amount: 5000,
+      note: 'Milk',
+      type: 'stock_purchase',
+      itemId: 'i1',
+      itemName: 'Milk',
+      canFixAmount: true,
+      canFixLabels: true,
+    );
+    Map<String, Object?>? ask({
+      int? amount = 5000,
+      String? type = 'stock_purchase',
+      String? item = 'i1',
+      String note = 'Milk',
+      bool asks = true,
+    }) => payoutChanges(
+      p,
+      amount: amount,
+      type: type,
+      itemId: item,
+      note: note,
+      asksItem: asks,
+    );
+    expect(ask(), isNull);
+    expect(ask(type: 'expense', item: null, asks: false), {
+      'payout_type': 'expense',
+    });
+    expect(ask(item: null), {'payout_item_id': null});
+    expect(ask(note: '  '), {'note': ''});
+  });
+}

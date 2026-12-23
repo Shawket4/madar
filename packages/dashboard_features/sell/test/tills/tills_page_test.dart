@@ -1,6 +1,5 @@
 // Tills (SELL-TIL rows): the page, its reads, filters, KPIs, "Open now" and
 // the list, driven through the real shell on the mock server.
-import 'dart:async';
 
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart';
@@ -16,30 +15,22 @@ import 'tills_support.dart';
 String get _helio => SeedIds.heliopolis;
 
 /// Texts of [finder]'s RichTexts, joined.
-String textsOf(WidgetTester tester, Finder finder) => [
-  for (final e
-      in find
-          .descendant(of: finder, matching: find.byType(RichText))
-          .evaluate())
-    (e.widget as RichText).text.toPlainText(),
-].join(' | ');
-
 void main() {
-  testWidgets('SELL-TIL-001 header: title, subtitle, Export, Open till and '
-      'the filters row', (tester) async {
+  testWidgets('SELL-TIL-001 header: title, subtitle, Open till, the filters '
+      'over the sessions, and the way to the full report', (tester) async {
     await pumpTills(tester);
     expect(inPage(find.text('Tills')), findsOneWidget);
     expect(
       inPage(find.text("Each teller's sales session and cash drawer")),
       findsOneWidget,
     );
-    expect(inPage(find.text('Export')), findsOneWidget);
+    expect(inPage(find.text('Export')), findsNothing);
+    expect(inPage(find.text('Full report and export')), findsOneWidget);
     expect(inPage(find.text('Open till')), findsOneWidget);
     for (final w in [
       'All statuses',
       'All tellers',
       'All devices',
-      'Today',
       'Flagged only',
     ]) {
       expect(inKey('tills-filters', find.text(w)), findsOneWidget, reason: w);
@@ -65,10 +56,10 @@ void main() {
     final list = pageReads(h).single;
     expect(list.path, '/tills/branches/$_helio');
     expect(list.query, pageQuery());
-    // Plus the Flagged KPI's count and the filter menus' window: three reads.
+    // Plus the filter menus' window: two reads.
     expect([
       for (final c in h.server.callsTo(tillsList)) c.query,
-    ], unorderedEquals([pageQuery(), flaggedQuery(), optionsQuery]));
+    ], unorderedEquals([pageQuery(), optionsQuery]));
   });
 
   testWidgets('SELL-TIL-003 Status filter → ?status= → status', (tester) async {
@@ -132,30 +123,17 @@ void main() {
     expect(inKey('tills-table', find.text('Farida Wael')), findsNothing);
   });
 
-  testWidgets('SELL-TIL-006 Today → ?today=true → from = the branch zone\'s '
-      'midnight, never the device\'s', (tester) async {
-    // A branch nine hours from this machine's zone: its day starts at ITS
-    // midnight (madar-time `day_bounds`), as the web's `startOfToday()`.
-    const zone = 'Asia/Tokyo';
-    final s = tillsServer();
-    s.db['branches'].get(_helio)['timezone'] = zone;
-    final h = await pumpTills(tester, server: s.server, db: s.db);
-    expect(h.container.read(activeTimezoneProvider), zone);
-    await h.tap(inKey('filter-today', find.text('Today')));
-    expect(h.location.queryParameters['today'], 'true');
-    final day = inZone(h.container.read(clockProvider)(), zone);
-    final midnight = DateTime.parse(
-      dayBoundaryISO(zone, day.year, day.month - 1, day.day),
-    );
-    final from = pageReads(h).last.query['from']!.single;
-    expect(DateTime.parse(from), midnight);
-    // Only the tills opened since then.
-    final today = [
-      for (final t in tillsAt(h.db!, _helio))
-        if (!DateTime.parse(t['opened_at']! as String).isBefore(midnight)) t,
-    ];
-    expect(today, isNotEmpty);
-    expect(inKey('all-tills', find.text('${today.length}')), findsOneWidget);
+  testWidgets('SELL-TIL-006 another period starts again at page 1', (
+    tester,
+  ) async {
+    final h = await pumpTills(tester, query: 'page=2');
+    expect(pageReads(h).last.query, pageQuery({}, 2));
+    h.container.read(scopeProvider.notifier).setPreset(ScopePreset.last7Days);
+    await h.settle();
+    expect(h.location.queryParameters.containsKey('page'), isFalse);
+    final q = pageReads(h).last.query;
+    expect(q['page'], ['1']);
+    expect(q['from'], isNot(tillsPeriod['from']));
   });
 
   testWidgets('SELL-TIL-007 Flagged only → flagged=true; unchecking drops it', (
@@ -170,14 +148,14 @@ void main() {
         'flagged': ['true'],
       }),
     );
-    expect(inPage(find.text('All tills')), findsOneWidget);
+    expect(inPage(find.text('Sessions in this period')), findsOneWidget);
     expect(inKey('all-tills', find.text('1')), findsOneWidget);
     await h.tap(inKey('filter-flagged', find.text('Flagged only')));
     expect(h.location.queryParameters.containsKey('flagged'), isFalse);
     // The unfiltered list is still fresh in the cache: no request.
     expect(pageReads(h), hasLength(2));
     expect(
-      inKey('all-tills', find.text('${tillsAt(h.db!, _helio).length}')),
+      inKey('all-tills', find.text('${tillsInPeriod(h.db!, _helio).length}')),
       findsOneWidget,
     );
   });
@@ -187,7 +165,7 @@ void main() {
     final farida = SeedIds.user('farida');
     final h = await pumpTills(
       tester,
-      query: 'status=nope&flagged=1&teller=$farida&device=&today=false',
+      query: 'status=nope&flagged=1&teller=$farida&device=',
     );
     expect(
       pageReads(h).single.query,
@@ -202,11 +180,10 @@ void main() {
     }
     expect(TillsSearch.fromQuery({'status': 'open'}).status, 'open');
     expect(TillsSearch.fromQuery({'flagged': 'true'}).flagged, isTrue);
-    expect(TillsSearch.fromQuery({'today': '0'}).today, isFalse);
   });
 
   testWidgets('SELL-TIL-009 KPIs: open now, open bills (+ amount), older than '
-      'the branch hours, flagged in list', (tester) async {
+      'the branch hours', (tester) async {
     final h = await pumpTills(tester);
     final kpis = find.byKey(const ValueKey('tills-kpis'));
     Finder card(String key) =>
@@ -219,20 +196,8 @@ void main() {
       allOf(contains('Open bills'), contains('2'), contains('EGP 820.00')),
     );
     expect(text('old'), allOf(contains('Older than 3h'), contains('1')));
-    expect(text('flagged'), allOf(contains('Flagged in list'), contains('1')));
-    // Counted by the server across every page (a one-row flagged read's
-    // total), never from the page on screen.
-    expect(
-      h.server
-          .callsTo(tillsList)
-          .where((c) => c.query['per_page']?.single == '1')
-          .single
-          .query,
-      flaggedQuery(),
-    );
     expect(tester.widget<DashStatCard>(card('open')).tone, DashTone.success);
     expect(tester.widget<DashStatCard>(card('old')).tone, DashTone.warning);
-    expect(tester.widget<DashStatCard>(card('flagged')).tone, DashTone.warning);
   });
 
   testWidgets('SELL-TIL-010 the bills line: count since the last close, the '
@@ -303,19 +268,19 @@ void main() {
     );
   });
 
-  testWidgets('SELL-TIL-013 "All tills" counts the server total', (
+  testWidgets('SELL-TIL-013 the period\'s sessions count the server total', (
     tester,
   ) async {
     final h = await pumpTills(tester);
     final head = find.byKey(const ValueKey('all-tills'));
     expect(
-      find.descendant(of: head, matching: find.text('All tills')),
+      find.descendant(of: head, matching: find.text('Sessions in this period')),
       findsOneWidget,
     );
     expect(
       find.descendant(
         of: head,
-        matching: find.text('${tillsAt(h.db!, _helio).length}'),
+        matching: find.text('${tillsInPeriod(h.db!, _helio).length}'),
       ),
       findsOneWidget,
     );
@@ -358,31 +323,43 @@ void main() {
     expect(cell(over).style!.color, cell(short).style!.color);
   });
 
-  testWidgets('SELL-TIL-015/056 All branches: the Branch column, no KPIs, no '
-      'Open now, no Open till; only the list is read', (tester) async {
+  testWidgets('SELL-TIL-015/056 All branches: Open now and the sessions name '
+      'their branch; no figures, no Open till', (tester) async {
     final h = await pumpTills(tester, allBranches: true);
-    // Only the list endpoint: the page of 25 and the menus' window of 200.
-    // No flagged count (there are no KPIs to feed).
     final reads = h.server.callsTo(tillsList);
-    expect(reads, hasLength(2));
     expect(reads.map((c) => c.path).toSet(), {
       '/tills/branches/$allBranchesId',
     });
-    expect(reads.map((c) => c.query['per_page']!.single).toList()..sort(), [
-      '200',
-      '25',
-    ]);
-    expect(reads.any((c) => c.query.containsKey('flagged')), isFalse);
+    expect([
+      for (final c in reads) c.query,
+    ], unorderedEquals([pageQuery(), optionsQuery, openEverywhereQuery]));
+    // One branch's reads are not asked.
     expect(h.server.callsTo(tillsCurrent), isEmpty);
     expect(h.server.callsTo(tillsOpen), isEmpty);
     expect(h.server.callsTo(tillsNotice), isEmpty);
     expect(find.byKey(const ValueKey('tills-kpis')), findsNothing);
-    expect(find.byKey(const ValueKey('open-now')), findsNothing);
     expect(inPage(find.text('Open till')), findsNothing);
+    final openText = textsOf(tester, find.byKey(const ValueKey('open-now')));
+    expect(openText, contains('Heliopolis'));
+    expect(openText, contains('Zamalek'));
     final text = textsOf(tester, tillsTable);
     expect(text, contains('BRANCH'));
     expect(text, contains('Heliopolis'));
     expect(text, contains('Zamalek'));
+  });
+
+  testWidgets('All branches: a failed "Open now" says so, never "No open '
+      'till"', (tester) async {
+    final s = tillsServer();
+    s.server.fail(
+      'GET',
+      tillsList,
+      MockResponse.error(500, 'Database error: connection reset'),
+      times: null,
+    );
+    await pumpTills(tester, server: s.server, db: s.db, allBranches: true);
+    expect(find.byKey(const ValueKey('open-now-empty')), findsNothing);
+    expect(find.byKey(const ValueKey('open-now-error')), findsOneWidget);
   });
 
   testWidgets('SELL-TIL-017/018 status pills and verification badges', (
@@ -486,7 +463,7 @@ void main() {
     '?page= in the URL, a filter change is page 1, no Columns menu',
     (tester) async {
       final h = await pumpTills(tester);
-      final pages = (tillsAt(h.db!, _helio).length / tillsPerPage).ceil();
+      final pages = (tillsInPeriod(h.db!, _helio).length / tillsPerPage).ceil();
       expect(pages, greaterThan(1), reason: 'the seed needs a second page');
       expect(dashPagerPage(tester), 'Page 1 of $pages');
       expect(inKey('tills-table', find.text('Columns')), findsNothing);
@@ -501,7 +478,7 @@ void main() {
       expect(pageReads(h), hasLength(2));
       // The total and the Flagged KPI are the server's, whatever the page.
       expect(
-        inKey('all-tills', find.text('${tillsAt(h.db!, _helio).length}')),
+        inKey('all-tills', find.text('${tillsInPeriod(h.db!, _helio).length}')),
         findsOneWidget,
       );
       await pickFilter(h, 'filter-status', 'Closed');
@@ -519,7 +496,7 @@ void main() {
     tester,
   ) async {
     final h = await pumpTills(tester, query: 'page=999');
-    final pages = (tillsAt(h.db!, _helio).length / tillsPerPage).ceil();
+    final pages = (tillsInPeriod(h.db!, _helio).length / tillsPerPage).ceil();
     await h.settle();
     expect(h.location.queryParameters['page'], '$pages');
   });
@@ -585,20 +562,14 @@ void main() {
       ),
       findsOneWidget,
     );
-    // Nothing to export.
-    final export = tester.widget<DashExportButton>(
-      find.byKey(const ValueKey('tills-export')),
-    );
-    expect(export.enabled, isFalse);
-    // The page, the Flagged KPI's count and the menus' window: nothing else.
+    // The page and the menus' window: nothing else.
     final reads = h.server.callsTo(tillsList);
-    expect(reads, hasLength(3));
+    expect(reads, hasLength(2));
     expect(reads.map((c) => c.query['per_page']!.single).toList()..sort(), [
-      '1',
       '200',
       '25',
     ]);
-    expect(reads.where((c) => c.query.containsKey('flagged')), hasLength(1));
+    expect(reads.where((c) => c.query.containsKey('flagged')), isEmpty);
   });
 
   testWidgets('SELL-TIL-026 phone: till cards with Device, Status, Opening, '
@@ -627,7 +598,7 @@ void main() {
       'list and the open report', (tester) async {
     final h = await pumpTills(tester, query: 'report=${TillIds.helioMorning}');
     int count(String t) => h.server.callsTo(t).length;
-    // The list endpoint serves three reads (page, Flagged count, menus).
+    // The list endpoint serves two reads (page, menus).
     final listReads = tillsList;
     final before = {
       for (final t in [
@@ -642,111 +613,10 @@ void main() {
     h.realtime.current!.emit('till.cash_moved', data: '{}');
     await h.settle();
     for (final e in before.entries) {
-      // Each of the list's three reads runs once more.
-      final reads = e.key == listReads ? 3 : 1;
+      // Each of the list's two reads runs once more.
+      final reads = e.key == listReads ? 2 : 1;
       expect(count(e.key), e.value + reads, reason: e.key);
     }
-  });
-
-  testWidgets('SELL-TIL-058/059 Export: every till under the filters, one '
-      'sheet "Tills", the web columns', (tester) async {
-    final h = await pumpTills(tester, query: 'flagged=true');
-    await h.exportVia('Excel', find.byKey(const ValueKey('tills-export')));
-    await h.expectToast('Exported 1 row');
-    final wb = h.exports.built.single;
-    final sheet = wb.sheets.single;
-    expect(sheet.name, 'Tills');
-    expect(sheet.title, 'Tills');
-    expect(
-      [for (final c in sheet.columns) c.header],
-      [
-        'Opened',
-        'Teller',
-        'Device',
-        'Status',
-        'Opening Cash',
-        'Cash counted in drawer',
-        'Discrepancy',
-        'Opened while another till was open',
-        'Payment check',
-      ],
-    );
-    expect(sheet.rows.single.sublist(1, 4), ['Ali Hassan', 'T3', 'Open']);
-    expect(sheet.rows.single[7], '✓');
-    expect(h.files.saved.single.filename, startsWith('Madar-Tills-'));
-    expect(h.files.saved.single.filename, endsWith('.xlsx'));
-    // The file walks the server's pages under the same filters.
-    expect(
-      h.server
-          .callsTo(tillsList)
-          .where(
-            (c) =>
-                c.query['per_page']?.single == '200' &&
-                c.query['flagged']?.single == 'true',
-          )
-          .map((c) => c.query),
-      [
-        {
-          'flagged': ['true'],
-          'page': ['1'],
-          'per_page': ['200'],
-        },
-      ],
-    );
-  });
-
-  testWidgets('SELL-TIL-058 a list on page 2 at 10 rows a page still exports '
-      'every row', (tester) async {
-    DashHarness.pageSizeForTest = 10;
-    final h = await pumpTills(tester);
-    final all = tillsAt(h.db!, _helio).length;
-    expect(all, greaterThan(20), reason: 'the seed needs a third page');
-    expect(dashPagerPage(tester), 'Page 1 of ${(all / 10).ceil()}');
-    await h.tap(
-      find.descendant(
-        of: find.byType(DashPagination),
-        matching: find.bySemanticsLabel('Next'),
-      ),
-    );
-    expect(dashPagerPage(tester), 'Page 2 of ${(all / 10).ceil()}');
-    int readsAt(int perPage) => h.server
-        .callsTo(tillsList)
-        .where((c) => c.query['per_page']?.single == '$perPage')
-        .length;
-    // The two pages shown so far, and the menus' window of 200.
-    expect(readsAt(10), 2);
-    final wide = readsAt(200);
-    await h.exportVia('Excel', find.byKey(const ValueKey('tills-export')));
-    await h.expectToast('Exported $all rows');
-    final sheet = h.exports.built.single.sheets.single;
-    expect(sheet.name, 'Tills');
-    // Every till of the branch, not the ten on screen.
-    expect(sheet.rows, hasLength(all));
-    // The file walks the server's pages at its own size, from page 1.
-    expect(readsAt(10), 2);
-    expect(readsAt(200), wide + 1);
-    expect(h.server.callsTo(tillsList).last.query, {
-      'page': ['1'],
-      'per_page': ['200'],
-    });
-  });
-
-  testWidgets('SELL-TIL-058 Export failure toasts', (tester) async {
-    final h = await pumpTills(tester);
-    final gate = Completer<void>();
-    h.exports
-      ..hold = gate.future
-      ..failNext = StateError('disk full');
-    await h.exportVia('Excel', find.byKey(const ValueKey('tills-export')));
-    expect(
-      tester
-          .widget<DashExportButton>(find.byKey(const ValueKey('tills-export')))
-          .loading,
-      isTrue,
-    );
-    gate.complete();
-    await h.settle();
-    await h.expectToast('Export failed');
   });
 
   testWidgets('SELL-TIL-060 (divergence) Open now while loading: a '

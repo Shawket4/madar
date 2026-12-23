@@ -1,4 +1,4 @@
-/// Orders in progress (web `features/order-flow/order-flow-page.tsx`): every
+/// Orders › In progress (web `features/order-flow/orders-in-progress.tsx`): every
 /// paid order, fired round and accepted online order of the branch in scope
 /// not yet handed over, oldest first. Read-only: the till is where an order
 /// is handed over. The list, each step and "late" are the server's; the page
@@ -10,32 +10,22 @@ import 'dart:async';
 import 'package:dashboard_api/dashboard_api.dart' show FlowUnit;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
-import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
 import 'order_flow_providers.dart';
 import 'order_flow_words.dart';
 
-class OrderFlowPage extends ConsumerStatefulWidget {
-  const OrderFlowPage({super.key});
+class OrdersInProgress extends ConsumerStatefulWidget {
+  const OrdersInProgress({this.tabs, super.key});
 
-  /// The route's page (`DashRoute.builder`).
-  static Widget route(BuildContext context, GoRouterState state) =>
-      const OrderFlowPage();
-
-  /// The route's prefetch: the branch's live view, keyed as the page keys it.
-  static void prefetch(DashPrefetcher warm, Scope s) {
-    final branch = s.branchId;
-    if (branch != null) warm(orderFlowLiveProvider(branch));
-  }
+  final DashTabs<Object?>? tabs;
 
   @override
-  ConsumerState<OrderFlowPage> createState() => _OrderFlowPageState();
+  ConsumerState<OrdersInProgress> createState() => _OrdersInProgressState();
 }
 
-class _OrderFlowPageState extends ConsumerState<OrderFlowPage> {
+class _OrdersInProgressState extends ConsumerState<OrdersInProgress> {
   Timer? _beat;
 
   @override
@@ -59,30 +49,30 @@ class _OrderFlowPageState extends ConsumerState<OrderFlowPage> {
     final t = ref.watch(tProvider);
     final f = ref.watch(formatProvider);
     final authz = ref.watch(authzProvider);
-    final title = t('orderFlow.title');
-    if (!authz.ready) {
-      final error = authz.error;
-      if (error == null) return const SizedBox.shrink();
-      return Padding(
-        padding: const EdgeInsetsDirectional.all(Space.xl),
-        child: DashErrorState(
-          title: t('shell.accessLoadError'),
-          message: errorMessage(error, t),
-          retryLabel: t('common.retry'),
-          onRetry: () => ref.read(authzProvider.notifier).refresh(),
-        ),
-      );
-    }
-    if (!authz.can(Cap.ordersRead)) {
-      return Restricted(title: title, who: t('orderFlow.noAccess'));
-    }
-
     final branch = ref.watch(currentScopeProvider).branchId;
+    Widget page({required String description, required Widget child}) =>
+        DashPageScope(
+          branch: true,
+          dates: false,
+          child: DashListPage(
+            title: t('nav.orders'),
+            description: description,
+            tabs: widget.tabs,
+            more: [
+              if (authz.can(Cap.reportsRead))
+                DashAct(
+                  label: t('orderFlow.speedReport'),
+                  icon: 'timer',
+                  link: '/reports/sales?tab=speed',
+                ),
+            ],
+            child: child,
+          ),
+        );
     if (branch == null) {
-      return DashPageScaffold(
-        title: title,
-        subtitle: t('orderFlow.subtitleIdle'),
-        body: DashEmptyState(
+      return page(
+        description: t('orderFlow.subtitleIdle'),
+        child: DashPickBranch(
           key: const ValueKey('order-flow-pick-branch'),
           title: t('orderFlow.pickBranch'),
         ),
@@ -100,6 +90,7 @@ class _OrderFlowPageState extends ConsumerState<OrderFlowPage> {
     if (live != null && !live.enabled) {
       body = DashEmptyState(
         key: const ValueKey('order-flow-off'),
+        icon: 'clipboard-list',
         title: t('orderFlow.off'),
         description: t('orderFlow.offHint'),
       );
@@ -114,7 +105,9 @@ class _OrderFlowPageState extends ConsumerState<OrderFlowPage> {
             ? null
             : () => ref.invalidate(orderFlowLiveProvider(branch)),
         retrying: error != null && q.isLoading,
+        hideViewOptions: true,
         empty: DashEmptyState(
+          icon: 'clipboard-list',
           title: t('orderFlow.empty'),
           description: t('orderFlow.emptyHint'),
         ),
@@ -168,9 +161,8 @@ class _OrderFlowPageState extends ConsumerState<OrderFlowPage> {
       );
     }
 
-    return DashPageScaffold(
-      title: title,
-      subtitle: live != null && live.enabled
+    return page(
+      description: live != null && live.enabled
           ? t(
               'orderFlow.subtitle',
               args: {
@@ -180,7 +172,7 @@ class _OrderFlowPageState extends ConsumerState<OrderFlowPage> {
               },
             )
           : t('orderFlow.subtitleIdle'),
-      body: body,
+      child: body,
     );
   }
 }

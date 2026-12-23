@@ -1,9 +1,6 @@
 /// `/orders` (the web's `features/orders/orders-page.tsx`, SELL-ORD rows):
-/// the list, filters, KPI strip, delivery block, the order sheet, the void
-/// dialog and the export sheet.
-///
-/// No in-page guard (SELL-ALL-004): someone without `orders.read` who types
-/// the URL sees the table's error state from the refused read.
+/// every sale of the top bar's branch and period, and (`?tab=progress`) what
+/// is still being made at a branch right now. One page, two tabs, one title.
 library;
 
 import 'package:dashboard_api/dashboard_api.dart'
@@ -15,8 +12,10 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../order_flow/order_flow_providers.dart';
+import '../order_flow/orders_in_progress.dart';
 import '../shared/customer_link.dart';
-import '../shared/sheets.dart';
+import '../shared/payment_words.dart';
 import 'export_data.dart';
 import 'export_sheet.dart';
 import 'order_lines.dart';
@@ -26,38 +25,19 @@ import 'orders_providers.dart';
 import 'void_access.dart';
 import 'void_dialog.dart';
 
-/// `PAYMENT_METHODS` (`data/config/constants.ts`).
-const List<String> orderPaymentMethods = [
-  'cash',
-  'card',
-  'digital_wallet',
-  'mixed',
-  'talabat_online',
-  'talabat_cash',
-];
-
 /// `ORDER_STATUSES`.
 const List<String> orderStatuses = ['completed', 'voided'];
 
 /// The teller / waiter search delay (`useDebounced(…, 350)`).
 const Duration ordersSearchDelay = Duration(milliseconds: 350);
 
-class OrdersPage extends ConsumerStatefulWidget {
-  const OrdersPage({this.orderId, this.tillId, super.key});
+class OrdersPage extends ConsumerWidget {
+  const OrdersPage({this.query = const {}, super.key});
 
   /// The route's builder (routes.dart points here; the search params are
   /// this unit's to read).
-  static Widget route(BuildContext context, GoRouterState state) {
-    final q = state.uri.queryParameters;
-    String? nonEmpty(String? v) => v == null || v.isEmpty ? null : v;
-    return OrdersPage(
-      orderId: nonEmpty(q['order']),
-      tillId:
-          nonEmpty(q['till']) ??
-          nonEmpty(q['till_id']) ??
-          nonEmpty(q['shift_id']),
-    );
-  }
+  static Widget route(BuildContext context, GoRouterState state) =>
+      OrdersPage(query: state.uri.queryParameters);
 
   /// The web's `prefetchRoute('/orders')`: the list's first page, unfiltered
   /// but for the excluded items, as the page keys it (one till's with
@@ -66,6 +46,11 @@ class OrdersPage extends ConsumerStatefulWidget {
   static void prefetch(DashPrefetcher warm, Scope s) {
     final q = warm.query;
     String? nonEmpty(String? v) => v == null || v.isEmpty ? null : v;
+    if (q['tab'] == 'progress') {
+      final branch = s.branchId;
+      if (branch != null) warm(orderFlowLiveProvider(branch));
+      return;
+    }
     if (s.ordersEnabled) {
       final till =
           nonEmpty(q['till']) ??
@@ -78,6 +63,10 @@ class OrdersPage extends ConsumerStatefulWidget {
         ),
       );
       warm(ordersDeliveryProvider(s.deliveryRange));
+      // The payment filter's methods, in the shop's own words.
+      if (warm.read(authzStateProvider).can(Cap.paymentMethodsRead)) {
+        warm(shopPaymentMethodsProvider);
+      }
     }
     final order = nonEmpty(q['order']);
     if (order != null) {
@@ -86,6 +75,69 @@ class OrdersPage extends ConsumerStatefulWidget {
     }
   }
 
+  final Map<String, String> query;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = ref.watch(tProvider);
+    final progress = query['tab'] == 'progress';
+    final tabs = DashTabs<String>(
+      value: progress ? 'progress' : 'all',
+      onChange: (v) => _setQuery(context, {'tab': v == 'all' ? null : v}),
+      items: [
+        DashTab(value: 'all', label: t('orders.tabAll')),
+        DashTab(value: 'progress', label: t('orders.tabProgress')),
+      ],
+    );
+    if (progress) return OrdersInProgress(tabs: tabs);
+    String? nonEmpty(String? v) => v == null || v.isEmpty ? null : v;
+    return AllOrders(
+      tabs: tabs,
+      query: query,
+      orderId: nonEmpty(query['order']),
+      tillId:
+          nonEmpty(query['till']) ??
+          nonEmpty(query['till_id']) ??
+          nonEmpty(query['shift_id']),
+    );
+  }
+}
+
+/// [patch] laid over the open page's search params (null removes one).
+void _setQuery(BuildContext context, Map<String, String?> patch) {
+  final router = GoRouter.of(context);
+  final uri = router.routerDelegate.currentConfiguration.uri;
+  if (uri.path != '/orders') return;
+  final q = {...uri.queryParameters};
+  for (final e in patch.entries) {
+    final v = e.value;
+    if (v == null) {
+      q.remove(e.key);
+    } else {
+      q[e.key] = v;
+    }
+  }
+  router.go(
+    Uri(path: uri.path, queryParameters: q.isEmpty ? null : q).toString(),
+  );
+}
+
+/// The "All orders" tab: the figures, the filters, the list and its export.
+class AllOrders extends ConsumerStatefulWidget {
+  const AllOrders({
+    required this.tabs,
+    this.query = const {},
+    this.orderId,
+    this.tillId,
+    super.key,
+  });
+
+  final DashTabs<Object?> tabs;
+
+  /// The search params a link opened the page with (`?pay=card`): they win
+  /// over the filters remembered from last time.
+  final Map<String, String> query;
+
   /// `?order=`: that order's sheet opens on load (SELL-ORD-011).
   final String? orderId;
 
@@ -93,10 +145,10 @@ class OrdersPage extends ConsumerStatefulWidget {
   final String? tillId;
 
   @override
-  ConsumerState<OrdersPage> createState() => _OrdersPageState();
+  ConsumerState<AllOrders> createState() => _AllOrdersState();
 }
 
-class _OrdersPageState extends ConsumerState<OrdersPage>
+class _AllOrdersState extends ConsumerState<AllOrders>
     with DashRememberedState {
   String _teller = '';
   String _waiter = '';
@@ -147,24 +199,45 @@ class _OrdersPageState extends ConsumerState<OrdersPage>
     _teller = m.getOr('teller', '');
     _waiter = m.getOr('waiter', '');
     _status = known('status', orderStatuses);
-    _payment = known('payment', orderPaymentMethods);
+    // A method the shop no longer has is dropped once its list is here.
+    _payment = m.string('payment');
     _type = known('type', const ['dine_in', 'delivery']);
-    _channel = _type == 'delivery'
-        ? known('channel', const ['in_mall', 'outside'])
-        : null;
+    _channel = _type == 'delivery' ? known('channel', orderChannels) : null;
     // The page holds only under the filters (and scope) it was asked under.
     _page = m.getOr('page', 0);
     _pageSig = m.string('pageSig');
   }
 
+  /// A link's own filters (`?status=`, `?pay=`, `?type=`, `?channel=`,
+  /// `?teller=`, `?waiter=`) replace every remembered one.
+  void _readLink() {
+    final q = widget.query;
+    const keys = ['status', 'pay', 'type', 'channel', 'teller', 'waiter'];
+    if (!keys.any(q.containsKey)) return;
+    String? one(String key, [List<String>? of]) {
+      final v = q[key];
+      if (v == null || v.isEmpty || v == 'all') return null;
+      return of == null || of.contains(v) ? v : null;
+    }
+
+    _teller = one('teller') ?? '';
+    _waiter = one('waiter') ?? '';
+    _status = one('status', orderStatuses);
+    _payment = one('pay');
+    _type = one('type', const ['dine_in', 'delivery']);
+    _channel = _type == 'delivery' ? one('channel', orderChannels) : null;
+    _page = 0;
+  }
+
   @override
   void initState() {
     super.initState();
+    _readLink();
     _syncSheet(widget.orderId);
   }
 
   @override
-  void didUpdateWidget(OrdersPage old) {
+  void didUpdateWidget(AllOrders old) {
     super.didUpdateWidget(old);
     if (old.orderId != widget.orderId) _syncSheet(widget.orderId);
   }
@@ -173,18 +246,7 @@ class _OrdersPageState extends ConsumerState<OrdersPage>
       GoRouter.of(context).routerDelegate.currentConfiguration.uri;
 
   /// `?order=` in place (shareable; closing removes it).
-  void _setOrder(String? id) {
-    final uri = _location;
-    final q = Map<String, String>.of(uri.queryParameters);
-    if (id == null) {
-      q.remove('order');
-    } else {
-      q['order'] = id;
-    }
-    GoRouter.of(
-      context,
-    ).go(Uri(path: uri.path, queryParameters: q.isEmpty ? null : q).toString());
-  }
+  void _setOrder(String? id) => _setQuery(context, {'order': id});
 
   /// Opens the sheet `?order=` names; another id closes the one up first.
   void _syncSheet(String? id) {
@@ -201,7 +263,6 @@ class _OrdersPageState extends ConsumerState<OrdersPage>
         context,
         orderId: id,
         onVoid: (o) => _openVoid(o.id, _plainRefFull(o)),
-        onSwitchOrder: _setOrder,
       );
       if (!mounted || _sheet != id) return;
       _sheet = null;
@@ -233,10 +294,15 @@ class _OrdersPageState extends ConsumerState<OrdersPage>
 
   @override
   Widget build(BuildContext context) {
-    final t = ref.watch(tProvider);
+    final t = ref.watch(paymentTProvider);
     final fmt = ref.watch(formatProvider);
     final c = context.madarColors;
     final scope = ref.watch(currentScopeProvider);
+    final methods = ref.watch(paymentNamesProvider);
+    // A method the shop no longer has (an old link) is no filter at all.
+    if (_payment != null && methods != null && !methods.contains(_payment)) {
+      _payment = null;
+    }
     final excluded = ref.watch(excludedItemsProvider(scope.orgId));
     final enabled = scope.ordersEnabled;
     final phone = DashBreakpoints.isPhone(context);
@@ -290,13 +356,12 @@ class _OrdersPageState extends ConsumerState<OrdersPage>
       () => ordersDeliveryProvider(scope.deliveryRange),
     );
 
-    final control = customerSheetControl(context, ref, onOpenOrder: _setOrder);
-
-    final kpis = DashLedgerStrip(
+    final kpis = DashFigures(
       items: [
         DashLedgerItem(
           key: 'revenue',
           label: t('dashboard.revenue'),
+          hint: t('orders.beforeRefunds'),
           value: summary?.revenue ?? 0,
           format: DashStatFormat.money,
           icon: 'coins',
@@ -363,7 +428,18 @@ class _OrdersPageState extends ConsumerState<OrdersPage>
 
     final table = DashDataTable<Order>(
       key: const ValueKey('orders-table'),
-      columns: _columns(t, fmt, c, control),
+      columns: _columns(
+        t,
+        fmt,
+        c,
+        // A counter has no waiters: no column of dashes pushing the total
+        // off the page.
+        waited:
+            _waiter.isNotEmpty ||
+            (data?.data ?? const <Order>[]).any(
+              (o) => (o.waiterName ?? '').isNotEmpty,
+            ),
+      ),
       rows: data?.data ?? const [],
       rowKey: (o) => o.id,
       loading: loading,
@@ -420,95 +496,115 @@ class _OrdersPageState extends ConsumerState<OrdersPage>
       ref.warm(ordersListProvider(k));
     }
 
-    final filters = Wrap(
-      spacing: Space.sm,
-      runSpacing: Space.sm,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        _sized(
-          phone,
-          DashSearchInput(
-            key: const ValueKey('orders-teller'),
-            value: _teller,
-            placeholder: t('orders.searchTeller'),
-            debounce: ordersSearchDelay,
-            onChanged: (v) => setState(() => _teller = v),
-          ),
+    final filtered =
+        _teller.isNotEmpty ||
+        _waiter.isNotEmpty ||
+        _status != null ||
+        _payment != null ||
+        _type != null;
+    final filters = <Widget>[
+      _sized(
+        phone,
+        DashSearchInput(
+          key: const ValueKey('orders-teller'),
+          value: _teller,
+          placeholder: t('orders.searchTeller'),
+          debounce: ordersSearchDelay,
+          onChanged: (v) => setState(() => _teller = v),
         ),
-        _sized(
-          phone,
-          DashSearchInput(
-            key: const ValueKey('orders-waiter'),
-            value: _waiter,
-            placeholder: t('orders.searchWaiter'),
-            debounce: ordersSearchDelay,
-            onChanged: (v) => setState(() => _waiter = v),
-          ),
+      ),
+      _sized(
+        phone,
+        DashSearchInput(
+          key: const ValueKey('orders-waiter'),
+          value: _waiter,
+          placeholder: t('orders.searchWaiter'),
+          debounce: ordersSearchDelay,
+          onChanged: (v) => setState(() => _waiter = v),
         ),
+      ),
+      DashFilterSelect<String>(
+        key: const ValueKey('orders-status'),
+        label: t('common.status'),
+        allLabel: t('orders.allStatuses'),
+        value: _status,
+        minWidth: Space.xxl * 3.5,
+        options: [for (final s in orderStatuses) opt(s, t('orderStatus.$s'))],
+        onChanged: (v) => setState(() => _status = v),
+        onOptionIntent: (v) => warmPick(() => _status = v),
+      ),
+      DashFilterSelect<String>(
+        key: const ValueKey('orders-payment'),
+        label: t('orders.payment'),
+        allLabel: t('orders.allPayments'),
+        value: _payment,
+        minWidth: Space.xxl * 4,
+        options: [
+          for (final m in methods ?? const <String>[])
+            opt(m, orTranslated(t, 'payments.$m', m)),
+        ],
+        onChanged: (v) => setState(() => _payment = v),
+        onOptionIntent: (v) => warmPick(() => _payment = v),
+      ),
+      DashFilterSelect<String>(
+        key: const ValueKey('orders-type'),
+        label: t('orders.type'),
+        allLabel: t('orders.allTypes'),
+        value: _type,
+        minWidth: Space.xxl * 3.5,
+        options: [
+          opt('dine_in', t('orders.dineIn')),
+          opt('delivery', t('orders.delivery')),
+        ],
+        onChanged: (v) => setState(() {
+          _type = v;
+          if (v != 'delivery') _channel = null;
+        }),
+        onOptionIntent: (v) => warmPick(() {
+          _type = v;
+          if (v != 'delivery') _channel = null;
+        }),
+      ),
+      if (_type == 'delivery')
         DashFilterSelect<String>(
-          key: const ValueKey('orders-status'),
-          label: t('common.status'),
-          allLabel: t('orders.allStatuses'),
-          value: _status,
+          key: const ValueKey('orders-channel'),
+          label: t('orders.channel'),
+          allLabel: t('orders.allChannels'),
+          value: _channel,
           minWidth: Space.xxl * 3.5,
-          options: [for (final s in orderStatuses) opt(s, t('orderStatus.$s'))],
-          onChanged: (v) => setState(() => _status = v),
-          onOptionIntent: (v) => warmPick(() => _status = v),
-        ),
-        DashFilterSelect<String>(
-          key: const ValueKey('orders-payment'),
-          label: t('orders.payment'),
-          allLabel: t('orders.allPayments'),
-          value: _payment,
-          minWidth: Space.xxl * 4,
           options: [
-            for (final m in orderPaymentMethods) opt(m, t('payments.$m')),
+            for (final ch in orderChannels) opt(ch, channelLabel(t, ch)),
           ],
-          onChanged: (v) => setState(() => _payment = v),
-          onOptionIntent: (v) => warmPick(() => _payment = v),
+          onChanged: (v) => setState(() => _channel = v),
+          onOptionIntent: (v) => warmPick(() => _channel = v),
         ),
-        DashFilterSelect<String>(
-          key: const ValueKey('orders-type'),
-          label: t('orders.type'),
-          allLabel: t('orders.allTypes'),
-          value: _type,
-          minWidth: Space.xxl * 3.5,
-          options: [
-            opt('dine_in', t('orders.dineIn')),
-            opt('delivery', t('orders.delivery')),
-          ],
-          onChanged: (v) => setState(() {
-            _type = v;
-            if (v != 'delivery') _channel = null;
-          }),
-          onOptionIntent: (v) => warmPick(() {
-            _type = v;
-            if (v != 'delivery') _channel = null;
+      if (filtered)
+        DashButton(
+          key: const ValueKey('orders-clear-filters'),
+          label: t('common.clearFilters'),
+          icon: 'x',
+          variant: DashButtonVariant.ghost,
+          onPressed: () => setState(() {
+            _teller = '';
+            _waiter = '';
+            _status = null;
+            _payment = null;
+            _type = null;
+            _channel = null;
           }),
         ),
-        if (_type == 'delivery')
-          DashFilterSelect<String>(
-            key: const ValueKey('orders-channel'),
-            label: t('orders.channel'),
-            allLabel: t('orders.allChannels'),
-            value: _channel,
-            minWidth: Space.xxl * 3.5,
-            options: [
-              opt('in_mall', t('delivery.channelInMall')),
-              opt('outside', t('orders.deliveryOutside')),
-            ],
-            onChanged: (v) => setState(() => _channel = v),
-            onOptionIntent: (v) => warmPick(() => _channel = v),
-          ),
-      ],
-    );
+    ];
 
-    return DashPageScaffold(
-      title: t('nav.orders'),
-      subtitle: t('orders.subtitle'),
-      actions: [
-        // The export sheet's branch read (its name in the file).
-        DashIntent(
+    return DashPageScope(
+      branch: true,
+      dates: true,
+      child: DashListPage(
+        title: t('nav.orders'),
+        description: t('orders.subtitle'),
+        tabs: widget.tabs,
+        // The orders export is its own panel (presets, sheets, format, file
+        // name); its branch read (the name in the file) is warmed first.
+        exportButton: DashIntent(
           onIntent: scope.branchId == null || !enabled
               ? null
               : () => ref.warm(ordersExportBranchProvider(scope.branchId!)),
@@ -536,12 +632,13 @@ class _OrdersPageState extends ConsumerState<OrdersPage>
                   ),
           ),
         ),
-      ],
-      filters: filters,
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: Space.xl,
-        children: [kpis, ?deliveryBlock, table],
+        figures: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: Space.xl,
+          children: [kpis, ?deliveryBlock],
+        ),
+        filters: filters,
+        child: table,
       ),
     );
   }
@@ -553,9 +650,9 @@ class _OrdersPageState extends ConsumerState<OrdersPage>
   List<DashColumn<Order>> _columns(
     Translator t,
     DashFormat fmt,
-    MadarColors c,
-    CustomerLinkControl control,
-  ) {
+    MadarColors c, {
+    required bool waited,
+  }) {
     String payments(Order o) => o.paymentLegs.length <= 1
         ? orTranslated(t, 'payments.${o.paymentMethod}', o.paymentMethod)
         : o.paymentLegs
@@ -594,9 +691,7 @@ class _OrdersPageState extends ConsumerState<OrdersPage>
             if (o.orderType == 'delivery')
               DeliveryChannelBadge(
                 channel: o.deliveryChannel,
-                label: o.deliveryChannel == 'in_mall'
-                    ? t('delivery.channelInMall')
-                    : t('orders.deliveryOutside'),
+                label: channelLabel(t, o.deliveryChannel),
               ),
           ],
         ),
@@ -622,31 +717,34 @@ class _OrdersPageState extends ConsumerState<OrdersPage>
         text: (o) => o.customerName ?? '—',
         cell: (context, o) => (o.customerName ?? '').isEmpty
             ? Text('—', style: DashType.body.copyWith(color: c.textPrimary))
-            : CustomerLink(
-                name: o.customerName!,
-                customerId: o.customerId,
-                control: control,
-              ),
+            : CustomerLink(name: o.customerName!, customerId: o.customerId),
         // The floors fit every column at 1440 (the web's content-sized
         // table); a longer name is cut and reads whole on a hold.
-        minWidth: Space.xxl * 3,
-        flex: 2,
+        minWidth: Space.xxl * 2.5,
+        flex: 3,
+      ),
+      DashColumn<Order>(
+        id: 'service',
+        label: t('orders.service'),
+        text: (o) => t('orders.serviceMode.${serviceModeOf(o.serviceMode)}'),
+        cell: (context, o) => _ServiceMode(mode: serviceModeOf(o.serviceMode)),
+        minWidth: Space.xxl * 2.75,
       ),
       DashColumn<Order>(
         id: 'teller',
         label: t('tills.teller'),
         // Who sold: the person picked at checkout, else the signed-in one.
         text: (o) => o.seller.teller,
-        minWidth: Space.xxl * 3,
-        flex: 2,
+        minWidth: Space.xxl * 2.5,
       ),
-      DashColumn<Order>(
-        id: 'waiter',
-        label: t('tills.waiter'),
-        text: (o) => (o.waiterName ?? '').isEmpty ? '—' : o.waiterName!,
-        // Mostly "—": the narrowest name column.
-        minWidth: Space.xxl * 2 + Space.sm,
-      ),
+      if (waited)
+        DashColumn<Order>(
+          id: 'waiter',
+          label: t('tills.waiter'),
+          text: (o) => (o.waiterName ?? '').isEmpty ? '—' : o.waiterName!,
+          // Mostly "—": the narrowest name column.
+          minWidth: Space.xxl * 2 + Space.sm,
+        ),
       DashColumn<Order>(
         id: 'status',
         label: t('common.status'),
@@ -699,7 +797,7 @@ class _OrdersPageState extends ConsumerState<OrdersPage>
                     ),
                 ],
               ),
-        minWidth: Space.xxl * 3.5,
+        minWidth: Space.xxl * 3,
       ),
       DashColumn<Order>(
         id: 'tax',
@@ -759,32 +857,61 @@ class _RowActions extends ConsumerWidget {
             meId: ref.watch(currentSessionProvider.select((s) => s?.user.id)),
             now: ref.read(clockProvider)(),
           );
-    return DashMenu(
-      items: [
-        DashMenuItem(
+    return DashRowMenu(
+      key: ValueKey('order-actions-${order.id}'),
+      name: orderPlainRef(
+        orderRef: order.orderRef,
+        orderNumber: order.orderNumber,
+      ),
+      acts: [
+        DashAct(
           label: t('common.details'),
           icon: 'eye',
-          onSelected: onDetails,
+          run: onDetails,
           onIntent: onDetailsIntent,
         ),
         if (access != VoidAccess.none)
-          DashMenuItem(
+          DashAct(
             label: t('orders.void'),
             icon: 'ban',
-            destructive: true,
-            enabled: access == VoidAccess.allowed,
-            description: access == VoidAccess.overLimit
+            danger: true,
+            blockedBecause: access == VoidAccess.overLimit
                 ? t('orders.voidOverLimit')
                 : null,
-            onSelected: access == VoidAccess.allowed ? onVoid : null,
+            run: onVoid,
           ),
       ],
-      builder: (context, ctl) => DashIconButton(
-        key: ValueKey('order-actions-${order.id}'),
-        icon: 'more-horizontal',
-        semanticLabel: t('common.actions'),
-        onPressed: ctl.toggle,
-      ),
+    );
+  }
+}
+
+/// Pickup / Dine in on an order: a glyph and a word, never colour alone.
+class _ServiceMode extends StatelessWidget {
+  const _ServiceMode({required this.mode});
+
+  final String mode;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.madarColors;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: Space.xs,
+      children: [
+        DashIcon(
+          mode == 'dine_in' ? 'utensils-crossed' : 'shopping-bag',
+          size: IconSize.xs,
+          color: c.textSecondary,
+        ),
+        Flexible(
+          child: MadarClippedText(
+            context.t('orders.serviceMode.$mode'),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: DashType.body.copyWith(color: c.textPrimary),
+          ),
+        ),
+      ],
     );
   }
 }

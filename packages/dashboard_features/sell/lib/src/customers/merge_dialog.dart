@@ -23,7 +23,7 @@ import '../shared/error_text.dart';
 Future<CustomerDetail?> showMergeDialog(
   BuildContext context, {
   required Customer duplicate,
-}) => showDashDialog<CustomerDetail>(
+}) => DashDialog.show<CustomerDetail>(
   context,
   builder: (context) => MergeDialog(duplicate: duplicate),
 );
@@ -99,74 +99,63 @@ class _MergeDialogState extends ConsumerState<MergeDialog> {
     ref.watch(mergePickProvider(''));
     final into = _into;
     final kept = _kept;
-    return DashSurface(
+    return DashDialog(
       title: t('customers.mergeTitle'),
       description: t('customers.mergeBody', args: {'name': _dup.name}),
-      actions: [
-        DashButton(
-          label: t('common.cancel'),
-          variant: DashButtonVariant.outline,
-          onPressed: () => Navigator.of(context).maybePop(),
+      actions: DashDialogActions(
+        label: _reversed && kept != null
+            ? t('customers.mergeReversed', args: {'name': kept.name})
+            : t('customers.merge'),
+        busy: _pending,
+        onSave: kept == null ? null : _submit,
+      ),
+      children: [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: Space.sm,
+          children: [
+            Text(
+              t('customers.mergeWith'),
+              style: DashType.bodyMedium.copyWith(color: c.textPrimary),
+            ),
+            _MergePicker(
+              exclude: _dup.id,
+              picked: into,
+              onPick: (p) => setState(() {
+                _into = p;
+                _refused = false;
+              }),
+            ),
+          ],
         ),
-        DashButton(
-          label: _reversed && kept != null
-              ? t('customers.mergeReversed', args: {'name': kept.name})
-              : t('customers.merge'),
-          loading: _pending,
-          onPressed: kept == null ? null : _submit,
-        ),
-      ],
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: Space.lg,
-        children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: Space.sm,
+        if (into != null && kept != null)
+          StatusNote(
             children: [
-              Text(
-                t('customers.mergeWith'),
-                style: DashType.bodyMedium.copyWith(color: c.textPrimary),
-              ),
-              _MergePicker(
-                exclude: _dup.id,
-                picked: into,
-                onPick: (p) => setState(() {
-                  _into = p;
-                  _refused = false;
-                }),
+              if (_reversed)
+                NoteText(
+                  t(
+                    'customers.mergeMemberStays',
+                    args: {'member': kept.name, 'other': _from.name},
+                  ),
+                  key: const ValueKey('merge-reversed'),
+                ),
+              if (_bothMembers)
+                NoteText(
+                  t(
+                    'customers.mergeBothMembers',
+                    args: {'from': _from.name, 'into': kept.name},
+                  ),
+                  key: const ValueKey('merge-both-members'),
+                ),
+              NoteText(
+                t(
+                  'customers.mergeConfirm',
+                  args: {'from': _from.name, 'into': kept.name},
+                ),
               ),
             ],
           ),
-          if (into != null && kept != null)
-            StatusNote(
-              children: [
-                if (_reversed)
-                  NoteText(
-                    t(
-                      'customers.mergeMemberStays',
-                      args: {'member': kept.name, 'other': _from.name},
-                    ),
-                    key: const ValueKey('merge-reversed'),
-                  ),
-                if (_bothMembers)
-                  NoteText(
-                    t(
-                      'customers.mergeBothMembers',
-                      args: {'from': _from.name, 'into': kept.name},
-                    ),
-                    key: const ValueKey('merge-both-members'),
-                  ),
-                NoteText(
-                  t(
-                    'customers.mergeConfirm',
-                    args: {'from': _from.name, 'into': kept.name},
-                  ),
-                ),
-              ],
-            ),
-        ],
-      ),
+      ],
     );
   }
 }

@@ -5,7 +5,7 @@
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
-import 'package:dashboard_sell/src/customers/customer_sheet.dart';
+import 'package:dashboard_sell/src/customers/customer_page.dart';
 import 'package:dashboard_sell/src/customers/customers_page.dart';
 import 'package:dashboard_sell/src/mock/customers_mock.dart';
 import 'package:flutter/widgets.dart';
@@ -32,7 +32,7 @@ Finder get _pageScroll => find.descendant(
 );
 
 Finder get _sheetScroll => find.descendant(
-  of: find.byType(CustomerSheet),
+  of: find.byType(CustomerPage),
   matching: find.byType(Scrollable),
 );
 
@@ -189,9 +189,17 @@ void main() {
         size: size,
         locale: lang,
       );
-      await openSheet(h, id.key);
+      await openCustomer(h, id.key, tab: 'bookings');
       await _scrollTo(h, _sheetScroll, 1);
       await h.shot('customers/sheet-bookings');
+    });
+
+    testWidgets("the page's other tabs, $tag", (tester) async {
+      final h = await pumpCustomers(tester, size: size, locale: lang);
+      for (final tab in ['orders', 'addresses', 'card']) {
+        await openCustomer(h, nadaId, tab: tab);
+        await h.shot('customers/tab-$tab');
+      }
     });
 
     testWidgets('add dialog with errors, $tag', (tester) async {
@@ -218,7 +226,7 @@ void main() {
     testWidgets('erase confirm, $tag', (tester) async {
       final h = await pumpCustomers(tester, size: size, locale: lang);
       await openNada(h);
-      await h.tap(sheetText(h.t('customers.erase')));
+      await pickPersonAct(h, h.t('customers.erase'));
       await h.shot('customers/erase-confirm');
     });
 
@@ -235,7 +243,7 @@ void main() {
         locale: lang,
       );
       await openNada(h);
-      await h.tap(sheetText(h.t('customers.mergeInto')));
+      await pickPersonAct(h, h.t('customers.mergeInto'));
       await h.shot('customers/merge-dialog');
       await h.tap(find.byKey(const ValueKey('merge-pick')));
       await h.shot('customers/merge-picker');
@@ -257,7 +265,7 @@ void main() {
 
     testWidgets('adjust dialog with errors, $tag', (tester) async {
       final h = await pumpCustomers(tester, size: size, locale: lang);
-      await openNada(h);
+      await openNada(h, tab: 'card');
       await h.tap(sheetText(h.t('loyalty.adjustTitle')));
       await h.tap(
         find
@@ -271,7 +279,7 @@ void main() {
 
     testWidgets('leave the programme, $tag', (tester) async {
       final h = await pumpCustomers(tester, size: size, locale: lang);
-      await openNada(h);
+      await openNada(h, tab: 'card');
       await h.tap(sheetText(h.t('loyalty.leave.action')));
       await h.shot('customers/leave-dialog');
     });
@@ -283,7 +291,7 @@ void main() {
         locale: lang,
         persona: Persona.platform,
       );
-      await openNada(h);
+      await openNada(h, tab: 'card');
       await h.tap(sheetText(h.t('loyalty.googleObject')));
       await h.shot('customers/wallet-dialog');
       await h.tap(
@@ -308,7 +316,7 @@ void main() {
         size: size,
         locale: lang,
       );
-      await openSheet(h, nadaId);
+      await openCustomer(h, nadaId);
       await h.shot('customers/sheet-card-only');
       expect(s.db[CustomerTables.ledger].rows, isNotEmpty);
     });

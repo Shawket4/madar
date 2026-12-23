@@ -36,24 +36,34 @@ List<MockCall> pageReads(DashHarness h) => [
     if (c.query['per_page']?.single == '$tillsPerPage') c,
 ];
 
-/// A page read's query: [filters] plus the page and its size.
+/// The top bar's period on the mock's day (the last 30 days, Cairo), which the
+/// list follows: a session is in it by when it opened.
+const Map<String, List<String>> tillsPeriod = {
+  'from': ['2026-09-08T21:00:00.000Z'],
+  'to': ['2026-10-08T20:59:59.999Z'],
+};
+
+/// The tills of [branchId] opened in [tillsPeriod].
+List<MockRow> tillsInPeriod(MockDb db, String branchId) {
+  final from = DateTime.parse(tillsPeriod['from']!.single);
+  final to = DateTime.parse(tillsPeriod['to']!.single);
+  return [
+    for (final t in tillsAt(db, branchId))
+      if (DateTime.parse(t['opened_at']! as String) case final at
+          when !at.isBefore(from) && !at.isAfter(to))
+        t,
+  ];
+}
+
+/// A page read's query: [filters] in the period, plus the page and its size.
 Map<String, List<String>> pageQuery([
   Map<String, List<String>> filters = const {},
   int page = 1,
 ]) => {
   ...filters,
+  ...tillsPeriod,
   'page': ['$page'],
   'per_page': ['$tillsPerPage'],
-};
-
-/// The Flagged KPI's read under [filters]: flagged only, one row.
-Map<String, List<String>> flaggedQuery([
-  Map<String, List<String>> filters = const {},
-]) => {
-  ...filters,
-  'flagged': ['true'],
-  'page': ['1'],
-  'per_page': ['1'],
 };
 
 /// The teller/device menus' read: the latest tills, unfiltered.
@@ -171,3 +181,19 @@ Future<void> confirm(DashHarness h, String label) => h.tap(
       )
       .last,
 );
+
+/// "Open now" with every branch in scope: the open sessions, whenever opened.
+Map<String, List<String>> get openEverywhereQuery => {
+  'status': ['open'],
+  'page': ['1'],
+  'per_page': ['$tillsOptionsWindow'],
+};
+
+/// Every text under [finder], joined.
+String textsOf(WidgetTester tester, Finder finder) => [
+  for (final e
+      in find
+          .descendant(of: finder, matching: find.byType(RichText))
+          .evaluate())
+    (e.widget as RichText).text.toPlainText(),
+].join(' | ');

@@ -5,7 +5,7 @@ import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/shell.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
-import 'package:dashboard_sell/src/customers/customer_sheet.dart';
+import 'package:dashboard_sell/src/customers/customer_page.dart';
 import 'package:dashboard_sell/src/orders/order_sheet.dart';
 import 'package:dashboard_sell/src/orders/orders_page.dart';
 import 'package:flutter/gestures.dart';
@@ -257,7 +257,7 @@ void main() {
       (s, o) => s + (o['discount_amount']! as int),
     );
     for (final label in [
-      'Revenue',
+      'Sales',
       'Completed',
       'Items Sold',
       'Voided',
@@ -393,7 +393,7 @@ void main() {
       for (final w in [
         'Delivery revenue',
         'Delivered orders',
-        'Avg ticket',
+        'Average bill',
         'Delivery fees',
       ]) {
         expect(inPage(find.text(w)), findsWidgets, reason: w);
@@ -538,7 +538,7 @@ void main() {
       findsOneWidget,
     );
     expect(inRow(find.text(sale['teller_name']! as String)), findsOneWidget);
-    expect(inRow(find.text('—')), findsOneWidget, reason: 'no waiter');
+    expect(inRow(find.text('Pickup')), findsOneWidget, reason: 'its service');
     expect(
       inRow(find.text(fmt.fmtMoney(sale['tax_amount']! as int))),
       findsOneWidget,
@@ -564,8 +564,8 @@ void main() {
       '#',
       'Date',
       'Customer',
+      'Service',
       'Teller',
-      'Waiter',
       'Status',
       'Payment',
       'Tax',
@@ -573,6 +573,8 @@ void main() {
     ]) {
       expect(header(label), findsOneWidget, reason: label);
     }
+    // Nobody waited on the page's orders: no column of dashes.
+    expect(header('Waiter'), findsNothing);
   });
 
   testWidgets('teller pick: the Teller cell names who sold (the picked '
@@ -618,7 +620,7 @@ void main() {
     final h = await pumpOrders(tester);
     final reward = h.db!['orders'].find(OrderSeedIds.showcase('reward'))!;
     await h.tap(inTable(find.text(reward['customer_name']! as String)));
-    expect(find.byType(CustomerSheet), findsOneWidget);
+    expect(find.byType(CustomerPage), findsOneWidget);
     expect(
       h.server.callsTo('/customers/{id}').last.path,
       '/customers/${reward['customer_id']}',
@@ -636,7 +638,7 @@ void main() {
       final reward = s.db['orders'].find(OrderSeedIds.showcase('reward'))!;
       await h.tap(inTable(find.text(reward['customer_name']! as String)));
       // The tap reached the row: the order opens, no customer.
-      expect(find.byType(CustomerSheet), findsNothing);
+      expect(find.byType(CustomerPage), findsNothing);
       expect(find.byType(OrderSheet), findsOneWidget);
       expect(h.server.callsTo('/customers/{id}'), isEmpty);
     },
@@ -737,7 +739,7 @@ void main() {
       final offline = OrderSeedIds.showcase('offline');
       await h.tap(find.byKey(ValueKey('order-actions-$offline')));
       await h.tap(find.text('Void order'));
-      expect(find.byKey(const ValueKey('void-submit')), findsOneWidget);
+      expect(dialogButton('Void order'), findsOneWidget);
       expect(
         find.byType(OrderSheet),
         findsNothing,
@@ -849,24 +851,24 @@ void main() {
     'page and back',
     (tester) async {
       final h = await pumpOrders(tester);
-      expect(header('Waiter'), findsOneWidget);
+      expect(header('Tax'), findsOneWidget);
       await h.tap(inPage(find.text('Columns')));
-      final menuWaiter = find.descendant(
+      final menuTax = find.descendant(
         of: find.byWidgetPredicate(
           (w) => w.runtimeType.toString() == '_MenuList',
         ),
-        matching: find.text('Waiter'),
+        matching: find.text('Tax'),
       );
-      await h.tap(menuWaiter);
+      await h.tap(menuTax);
       // The menu stays open while toggling.
-      expect(menuWaiter, findsOneWidget);
+      expect(menuTax, findsOneWidget);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await h.settle();
-      expect(menuWaiter, findsNothing);
-      expect(header('Waiter'), findsNothing);
+      expect(menuTax, findsNothing);
+      expect(header('Tax'), findsNothing);
       await h.go('/tills');
       await h.go('/orders');
-      expect(header('Waiter'), findsNothing);
+      expect(header('Tax'), findsNothing);
     },
   );
 
@@ -950,28 +952,20 @@ void main() {
     expect(DateTime.parse(scope.from), today.subtract(const Duration(days: 6)));
   });
 
-  testWidgets('SELL-ALL-001 the Sell group, its six leaves, by capability', (
+  testWidgets('SELL-ALL-001 the Sell group, its five leaves, by capability', (
     tester,
   ) async {
-    final h = await pumpOrders(tester);
+    await unfoldSell(await pumpOrders(tester));
     Finder side(String text) => find.descendant(
       of: find.byType(DashSidebar),
       matching: find.text(text),
     );
     expect(side('Sell'), findsOneWidget);
-    // The group folds what does not fit under "N more" (two, since the order
-    // flow's "In progress" joined it).
-    if (side('Customers').evaluate().isEmpty) await h.tap(side('2 more'));
+    // The everyday pages, then the folded ones (nav's `everyday`).
     final ys = [
-      for (final w in [
-        'Orders',
-        'Floor',
-        'Bookings',
-        'Tills',
-        'In progress',
-        'Customers',
-      ])
-        tester.getTopLeft(side(w)).dy,
+      for (final w in ['Orders', 'Tills', 'Customers', 'Floor', 'Bookings'])
+        // Reports has a Tills too, further down.
+        tester.getTopLeft(side(w).first).dy,
     ];
     expect(ys, [...ys]..sort());
   });
@@ -990,7 +984,7 @@ void main() {
     );
     expect(side('Orders'), findsOneWidget);
     expect(side('Tills'), findsOneWidget);
-    if (side('Customers').evaluate().isEmpty) await h.tap(side('1 more'));
+    await unfoldSell(h);
     expect(side('Customers'), findsOneWidget);
     expect(side('Floor'), findsNothing);
     expect(side('Bookings'), findsNothing);

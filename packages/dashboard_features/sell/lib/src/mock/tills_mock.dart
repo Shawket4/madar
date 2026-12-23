@@ -51,6 +51,8 @@ import 'package:dashboard_api/dashboard_api.dart'
         OpenTillRequest,
         OrderNumberRange,
         PaymentSummaryRow,
+        PayoutEdit,
+        PayoutFixRequest,
         PayoutType,
         ReconciliationInput,
         ShiftSummary,
@@ -65,6 +67,7 @@ import 'package:dashboard_api/dashboard_api.dart'
         TillVerification;
 import 'package:dashboard_api/mock.dart';
 
+import 'shared_mock.dart';
 import '../area_seed.dart' show SellTables;
 import 'orders_mock.dart' show OrderSeedIds, catalogItemName;
 
@@ -75,6 +78,9 @@ abstract final class TillTables {
 
   /// [CashMovement] rows.
   static const String movements = 'till_cash_movements';
+
+  /// [PayoutEdit] rows with the `first` pay-out of their chain.
+  static const String payoutEdits = 'till_payout_edits';
 
   /// [TillReconciliationLine] rows with a `till_id` (id `<till>:<method>`).
   static const String reconciliations = 'till_reconciliations';
@@ -912,7 +918,32 @@ List<TillPersonLine>? _byPerson(List<MockRow> orders) {
   });
 }
 
-TillReportResponse _report(MockDb db, MockRow till, DateTime now) {
+/// What [req]'s person may do about pay-out [m]: a fixed or cancelled one is
+/// done; "manager" holds `till.force_close`; the amount only while the till is
+/// open.
+({bool amount, bool labels}) _payoutFix(
+  MockRow till,
+  MockRow m,
+  MockRequest req,
+) {
+  if (m['replaced'] == true || m['cancelled'] == true) {
+    return (amount: false, labels: false);
+  }
+  final open = till['status'] == 'open';
+  final own = till['teller_id'] == req.persona.userId;
+  final manager = req.persona.can('till.force_close');
+  final operates = req.persona.can('till.operate');
+  final labels = operates && (manager || own && open);
+  return (amount: labels && open, labels: labels);
+}
+
+TillReportResponse _report(
+  MockDb db,
+  MockRow till,
+  DateTime now,
+  MockRequest req,
+) {
+  ({bool amount, bool labels}) fix(MockRow m) => _payoutFix(till, m, req);
   final id = till['id']! as String;
   final orders = _ordersOf(db, id);
   final sold = orders.where(_sold).toList();
@@ -995,6 +1026,13 @@ TillReportResponse _report(MockDb db, MockRow till, DateTime now) {
           payoutType: m['payout_type'] as String?,
           payoutItemId: m['payout_item_id'] as String?,
           payoutItemName: m['payout_item_name'] as String?,
+          canFixAmount: m['kind'] == 'pay_out' ? fix(m).amount : null,
+          canFixLabels: m['kind'] == 'pay_out' ? fix(m).labels : null,
+          cancelled: m['cancelled'] as bool?,
+          cancelReason: m['cancel_reason'] as String?,
+          replaced: m['replaced'] as bool?,
+          edited: m['edited'] as bool?,
+          fixesId: m['fixes_id'] as String?,
         ),
     ],
     cashMovementsIn: bucket('pay_in'),
@@ -1085,6 +1123,7 @@ ShiftSummary _summary(MockDb db, MockRow till) {
 // ── The routes ───────────────────────────────────────────────────────────
 
 void registerTillsMocks(MockServer server, MockDb db) {
+  registerSellSharedMocks(server, db);
   loadTillsScenario(db);
   final tills = db[TillTables.tills];
 
@@ -1281,7 +1320,7 @@ void registerTillsMocks(MockServer server, MockDb db) {
   // T7 — the till (Z) report.
   server.on('GET', '/tills/{tillId}/report', (req) {
     req.requireCap('till.read');
-    return MockResponse.ok(_report(db, tillOf(req), req.now));
+    return MockResponse.ok(_report(db, tillOf(req), req.now, req));
   });
 
   // T15 — the sales summary.
@@ -1464,6 +1503,149 @@ void registerTillsMocks(MockServer server, MockDb db) {
     ).toJson();
     db[TillTables.movements].insert(movement, timestamps: false);
     return MockResponse.created(movement);
+  });
+
+  // Fix or cancel a pay-out (server v1.50): the old amount is reversed exactly
+  // and entered again; a cancelled one is only reversed. Nothing is deleted.
+  Map<String, Object?> payoutOf(MockRequest req, String till) {
+    final m = db[TillTables.movements].rows
+        .where(
+          (m) => m['id'] == req.param('movementId') && m['till_id'] == till,
+        )
+        .firstOrNull;
+    if (m == null) req.notFound('Cash movement not found');
+    return m;
+  }
+
+  server.on('POST', '/tills/{tillId}/cash-movements/{movementId}/fix', (req) {
+    req.requireCap('till.operate');
+    final t = tillOf(req);
+    final till = t['id']! as String;
+    final m = payoutOf(req, till);
+    final body = req.bodyAs(PayoutFixRequest.fromJson);
+    final json = req.body! as Map;
+    Never refuse(int status, String code, String words) =>
+        req.fail(MockResponse.error(status, words, code: code));
+    if (m['replaced'] == true || m['cancelled'] == true) {
+      refuse(409, 'CASH_ALREADY_CORRECTED', 'This was already corrected');
+    }
+    final may = _payoutFix(t, m, req);
+    final cancels = body.cancelReason != null;
+    if ((cancels || body.amount != null) && !may.amount) {
+      if (t['status'] != 'open') {
+        refuse(409, 'PAYOUT_TILL_CLOSED', 'The till is closed');
+      }
+      refuse(403, 'PAYOUT_NOT_YOURS', 'Not your pay-out');
+    }
+    if (!may.labels) refuse(403, 'PAYOUT_NOT_YOURS', 'Not your pay-out');
+    if (cancels && body.cancelReason!.trim().isEmpty) {
+      refuse(400, 'REASON_REQUIRED', 'Say why');
+    }
+    final old = m['amount']! as int;
+    final amount = body.amount == null ? old : -body.amount!;
+    final type = json.containsKey('payout_type')
+        ? json['payout_type'] as String?
+        : m['payout_type'] as String?;
+    final itemId = type != PayoutType.stockPurchase.value
+        ? null
+        : json.containsKey('payout_item_id')
+        ? json['payout_item_id'] as String?
+        : m['payout_item_id'] as String?;
+    final note = body.note ?? m['note']! as String;
+    final itemName = itemId == null
+        ? null
+        : catalogItemName(db, req.persona.orgId ?? '', itemId);
+    final now = req.now.toUtc().toIso8601String();
+    final who = {
+      'moved_by': req.persona.userId,
+      'moved_by_name': req.persona.displayName,
+      'created_at': now,
+    };
+    Map<String, Object?>? reversal;
+    var stands = m;
+    if (cancels || amount != old) {
+      reversal = {
+        ...m,
+        ...who,
+        'id': db.newId(TillTables.movements),
+        'amount': -old,
+        'kind': 'correction',
+        'corrects_id': m['id'],
+        'payout_type': null,
+        'payout_item_id': null,
+        'payout_item_name': null,
+        'client_ref': null,
+      };
+      db[TillTables.movements].insert(reversal, timestamps: false);
+    }
+    final first = m['fixes_id'] ?? m['id'];
+    final labels = {
+      'payout_type': type,
+      'payout_item_id': itemId,
+      'payout_item_name': itemName,
+      'note': note,
+      'edited': true,
+    };
+    if (cancels) {
+      m.addAll({
+        'cancelled': true,
+        'cancel_reason': body.cancelReason,
+        'edited': true,
+      });
+    } else if (amount != old) {
+      stands = {
+        ...m,
+        ...labels,
+        'id': db.newId(TillTables.movements),
+        'amount': amount,
+        'fixes_id': first,
+        'client_ref': null,
+      };
+      m.addAll({'replaced': true, 'edited': true});
+      db[TillTables.movements].insert(stands, timestamps: false);
+    }
+    final edit = PayoutEdit(
+      id: db.newId(TillTables.payoutEdits),
+      action: cancels ? 'cancel' : 'fix',
+      editedBy: req.persona.userId,
+      editedByName: req.persona.displayName,
+      editedAt: req.now,
+      fromMovementId: m['id']! as String,
+      toMovementId: stands['id']! as String,
+      oldAmount: -old,
+      newAmount: cancels ? 0 : -amount,
+      oldPayoutType: m['payout_type'] as String?,
+      newPayoutType: cancels ? m['payout_type'] as String? : type,
+      oldPayoutItemId: m['payout_item_id'] as String?,
+      newPayoutItemId: cancels ? m['payout_item_id'] as String? : itemId,
+      oldPayoutItemName: m['payout_item_name'] as String?,
+      newPayoutItemName: cancels ? m['payout_item_name'] as String? : itemName,
+      oldNote: m['note']! as String,
+      newNote: cancels ? m['note']! as String : note,
+      reason: body.cancelReason,
+    ).toJson();
+    db[TillTables.payoutEdits].insert({
+      ...edit,
+      'first': first,
+    }, timestamps: false);
+    if (!cancels && amount == old) m.addAll(labels);
+    return MockResponse.ok({
+      'movement': stands,
+      'reversal': reversal,
+      'edit': edit,
+    });
+  });
+
+  server.on('GET', '/tills/{tillId}/cash-movements/{movementId}/history', (
+    req,
+  ) {
+    req.requireCap('till.read');
+    final m = payoutOf(req, tillOf(req)['id']! as String);
+    final first = m['fixes_id'] ?? m['id'];
+    return MockResponse.ok([
+      for (final e in db[TillTables.payoutEdits].rows)
+        if (e['first'] == first) e,
+    ]);
   });
 
   // T10 — force close.

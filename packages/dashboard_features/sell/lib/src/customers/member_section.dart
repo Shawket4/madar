@@ -17,6 +17,7 @@ import 'adjust_dialog.dart';
 import 'customers_data.dart';
 import 'google_object_dialog.dart';
 import 'leave_dialog.dart';
+import 'member_card.dart';
 import 'people_widgets.dart';
 
 class MemberSection extends ConsumerWidget {
@@ -25,21 +26,17 @@ class MemberSection extends ConsumerWidget {
     required this.onOpenOrder,
     required this.onForgotten,
     this.branchId,
-    this.readOnly = false,
     super.key,
   });
 
   final MemberDetail detail;
 
-  /// The branch an adjustment defaults to (the scope the sheet was opened
-  /// under).
+  /// The branch an adjustment defaults to (the top bar's).
   final String? branchId;
-
-  /// Opened from somewhere that only looks: no actions at all.
-  final bool readOnly;
   final ValueChanged<String> onOpenOrder;
 
-  /// They left the programme.
+  /// They left the programme. The customer stays; whoever shows only the
+  /// card has nothing left to show.
   final VoidCallback onForgotten;
 
   @override
@@ -47,9 +44,9 @@ class MemberSection extends ConsumerWidget {
     final t = ref.watch(tProvider);
     final access = ref.watch(peopleAccessProvider);
     final member = detail.member;
-    final canAdjust = access.canAdjust && !readOnly;
-    final canForget = access.canForget && !readOnly;
-    final canInspect = access.canInspectWallet && !readOnly;
+    final canAdjust = access.canAdjust;
+    final canForget = access.canForget;
+    final canInspect = access.canInspectWallet;
     final branches = canAdjust
         ? ref.watch(branchesProvider).value ?? const <Branch>[]
         : const <Branch>[];
@@ -57,11 +54,20 @@ class MemberSection extends ConsumerWidget {
       for (final b in branches)
         if (b.isActive && isSelling(b)) b,
     ];
+    // What track 1 counts: the word under each balance.
+    final unit = watchStampUnit(ref);
+    final tracks = tracksOf(member);
+    final multi = tracks.length > 1;
+    String name(int position) => trackName(
+      t,
+      tracks.where((x) => x.position == position).firstOrNull,
+      position,
+    );
+    final mainUnit = unit ?? (member.mode == 'points' ? 'points' : 'order');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: Space.lg,
       children: [
-        _MemberSummary(member: member),
         if (canAdjust || canForget || canInspect)
           Wrap(
             spacing: Space.sm,
@@ -78,6 +84,17 @@ class MemberSection extends ConsumerWidget {
                     member: member,
                     branches: active,
                     defaultBranchId: branchId,
+                    unit: unit,
+                    tracks: multi
+                        ? [
+                            for (final x in tracks)
+                              (
+                                position: x.position,
+                                name: name(x.position),
+                                balance: x.balance,
+                              ),
+                          ]
+                        : const [],
                   ),
                 ),
               if (canInspect)
@@ -108,7 +125,42 @@ class MemberSection extends ConsumerWidget {
                 ),
             ],
           ),
-        LedgerList(entries: detail.ledger, onOpenOrder: onOpenOrder),
+        Semantics(
+          container: true,
+          label: t('rewards.member.cardSection'),
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final two = multi && box.maxWidth >= DashBreakpoints.sm;
+              final w = two ? (box.maxWidth - Space.md) / 2 : box.maxWidth;
+              return Wrap(
+                spacing: Space.md,
+                runSpacing: Space.md,
+                children: [
+                  for (final x in tracks)
+                    SizedBox(
+                      width: w,
+                      child: TrackStand(
+                        key: ValueKey('member-track-${x.position}'),
+                        track: x,
+                        name: name(x.position),
+                        mode: x.position == 1 ? member.mode : 'visits',
+                        unit: x.position == 1 ? mainUnit : 'stamp',
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+        ),
+        MemberSince(member: member, unit: unit),
+        MemberWalletCard(memberId: member.id),
+        DashSectionHeader(title: t('rewards.member.ledger')),
+        LedgerTable(
+          entries: detail.ledger,
+          onOpenOrder: onOpenOrder,
+          unit: unit,
+          trackName: multi ? name : null,
+        ),
         if (detail.ledger.length >= ledgerShownMax)
           Text(
             t('loyalty.ledgerTruncated'),
@@ -116,63 +168,6 @@ class MemberSection extends ConsumerWidget {
               color: context.madarColors.textSecondary,
             ),
           ),
-      ],
-    );
-  }
-}
-
-class _MemberSummary extends ConsumerWidget {
-  const _MemberSummary({required this.member});
-
-  final MemberView member;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final t = ref.watch(tProvider);
-    final fmt = ref.watch(formatProvider);
-    final visits = member.mode == 'visits';
-    final other = visits ? 'points' : 'visits';
-    final otherBalance = visits ? member.pointsBalance : member.visitsBalance;
-    final joined = t(
-      'loyalty.joinedOn',
-      args: {'date': fmt.fmtDate(member.enrolledAt)},
-    );
-    final also = otherBalance != 0
-        ? ' · ${t('loyalty.otherBalance', args: {'amount': '$otherBalance ${loyaltyUnit(t, other, otherBalance)}'})}'
-        : '';
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: Space.sm,
-      children: [
-        StatGrid(
-          children: [
-            StatBox(
-              label: t('loyalty.balance'),
-              value:
-                  '${member.balance} ${loyaltyUnit(t, member.mode, member.balance)}',
-            ),
-            StatBox(
-              label: t('loyalty.lifetime'),
-              value:
-                  '${visits ? member.lifetimeVisits : member.lifetimePoints}',
-            ),
-            StatBox(
-              label: t('loyalty.rewardsReady'),
-              value: '${member.rewardsReady}',
-            ),
-            StatBox(
-              label: t('loyalty.progress'),
-              value:
-                  '${member.pointsToNextReward} ${loyaltyUnit(t, member.mode, member.pointsToNextReward)}',
-            ),
-          ],
-        ),
-        Text(
-          '$joined$also',
-          style: DashType.small.copyWith(
-            color: context.madarColors.textSecondary,
-          ),
-        ),
       ],
     );
   }
@@ -186,31 +181,32 @@ DashTone _toneOf(LedgerTone t) => switch (t) {
   LedgerTone.manual => DashTone.neutral,
 };
 
-/// The ledger (`LedgerTable`): a table on a wide screen, stacked rows on a
-/// phone.
-class LedgerList extends ConsumerWidget {
-  const LedgerList({
+/// The card's history, newest first as the server sends it.
+class LedgerTable extends ConsumerWidget {
+  const LedgerTable({
     required this.entries,
     required this.onOpenOrder,
+    this.unit,
+    this.trackName,
     super.key,
   });
 
   final List<LedgerEntry> entries;
   final ValueChanged<String> onOpenOrder;
 
+  /// The card's unit word (`stamp_unit`) for track-1 rows; tracks 2–4 count
+  /// stamps. Absent: by currency.
+  final String? unit;
+
+  /// Several stamp tracks: the name of the track a row moved.
+  final String Function(int position)? trackName;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(tProvider);
     final fmt = ref.watch(formatProvider);
     final c = context.madarColors;
-    if (entries.isEmpty) {
-      return DashEmptyState(
-        title: t('loyalty.noLedger'),
-        description: t('loyalty.noLedgerHint'),
-      );
-    }
     final undone = reversedIds(entries);
-    final phone = DashBreakpoints.isPhone(context);
     final muted = DashType.small.copyWith(color: c.textSecondary);
 
     Widget what(LedgerEntry e) => Column(
@@ -228,6 +224,12 @@ class LedgerList extends ConsumerWidget {
               tone: _toneOf(ledgerTone(e)),
               small: true,
             ),
+            if (trackName != null && e.track != null)
+              DashStatusPill(
+                label: trackName!(e.track!),
+                tone: DashTone.info,
+                small: true,
+              ),
             if (undone.contains(e.id))
               Text(t('loyalty.ledgerUndone'), style: muted),
           ],
@@ -258,7 +260,11 @@ class LedgerList extends ConsumerWidget {
             ),
             const TextSpan(text: ' '),
             TextSpan(
-              text: loyaltyUnit(t, e.currency, e.points.abs()),
+              text: e.track != null
+                  ? heldUnit(t, 'stamp', e.points.abs())
+                  : unit != null && e.currency == 'visits'
+                  ? heldUnit(t, unit!, e.points.abs())
+                  : loyaltyUnit(t, e.currency, e.points.abs()),
               style: muted.copyWith(
                 decoration: isUndone ? TextDecoration.lineThrough : null,
               ),
@@ -289,82 +295,52 @@ class LedgerList extends ConsumerWidget {
       ],
     );
 
-    if (phone) {
-      return RuledBox(
-        children: [
-          for (final e in entries)
-            Padding(
-              key: ValueKey('ledger-row-${e.id}'),
-              padding: const EdgeInsets.all(Space.md),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: Space.xs,
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: Space.sm,
-                    children: [
-                      Expanded(child: what(e)),
-                      amount(e),
-                    ],
-                  ),
-                  Text(fmt.fmtDateTime(e.createdAt), style: muted),
-                  where(e),
-                ],
-              ),
-            ),
-        ],
-      );
-    }
-
-    const whenW = Space.xxl * 4;
-    const amountW = Space.xxl * 3 + Space.lg;
-    const whereW = Space.xxl * 4 + Space.lg;
-    Widget head(String s, {bool end = false}) => Text(
-      s.toUpperCase(),
-      textAlign: end ? TextAlign.end : TextAlign.start,
-      style: DashType.tableHeader.copyWith(color: c.textSecondary),
-    );
-    Widget row(List<Widget> cells, {Key? key, bool header = false}) => Padding(
-      key: key,
-      padding: EdgeInsets.symmetric(
-        horizontal: Space.md,
-        vertical: header ? Space.sm + DashMetrics.hair : Space.md,
+    return DashDataTable<LedgerEntry>(
+      key: const ValueKey('member-ledger'),
+      rows: entries,
+      rowKey: (e) => e.id,
+      hideViewOptions: true,
+      empty: DashEmptyState(
+        title: t('loyalty.noLedger'),
+        description: t('loyalty.noLedgerHint'),
       ),
-      child: Row(
-        crossAxisAlignment: header
-            ? CrossAxisAlignment.center
-            : CrossAxisAlignment.start,
-        spacing: Space.md,
-        children: [
-          SizedBox(width: whenW, child: cells[0]),
-          Expanded(child: cells[1]),
-          SizedBox(
-            width: amountW,
-            child: Align(
-              alignment: AlignmentDirectional.topEnd,
-              child: cells[2],
-            ),
-          ),
-          SizedBox(width: whereW, child: cells[3]),
-        ],
-      ),
-    );
-    return RuledBox(
-      children: [
-        row(header: true, [
-          head(t('loyalty.ledgerWhen')),
-          head(t('loyalty.ledgerWhat')),
-          head(t('loyalty.ledgerAmount'), end: true),
-          head(t('loyalty.ledgerWhere')),
-        ]),
-        for (final e in entries)
-          row(key: ValueKey('ledger-row-${e.id}'), [
-            Text(fmt.fmtDateTime(e.createdAt), style: muted),
-            what(e),
-            amount(e),
-            where(e),
-          ]),
+      columns: [
+        DashColumn(
+          id: 'when',
+          label: t('loyalty.ledgerWhen'),
+          sortable: false,
+          minWidth: 150,
+          text: (e) => fmt.fmtDateTime(e.createdAt),
+          cell: (context, e) =>
+              Text(dashFigure(fmt.fmtDateTime(e.createdAt)), style: muted),
+        ),
+        DashColumn(
+          id: 'what',
+          label: t('loyalty.ledgerWhat'),
+          sortable: false,
+          phone: DashPhoneRole.title,
+          flex: 3,
+          minWidth: 220,
+          text: (e) => ledgerLabel(e, t),
+          cell: (context, e) => what(e),
+        ),
+        DashColumn(
+          id: 'amount',
+          label: t('loyalty.ledgerAmount'),
+          sortable: false,
+          numeric: true,
+          minWidth: 120,
+          text: (e) => signedAmount(e.points),
+          cell: (context, e) => amount(e),
+        ),
+        DashColumn(
+          id: 'where',
+          label: t('loyalty.ledgerWhere'),
+          sortable: false,
+          minWidth: 150,
+          text: (e) => e.branchName ?? '—',
+          cell: (context, e) => where(e),
+        ),
       ],
     );
   }

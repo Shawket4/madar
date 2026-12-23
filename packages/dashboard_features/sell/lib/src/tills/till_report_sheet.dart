@@ -29,6 +29,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../shared/payment_words.dart';
+import 'payout_fix_dialog.dart';
 import 'till_badges.dart';
 import 'tills_data.dart';
 import '../shared/error_text.dart';
@@ -48,6 +50,22 @@ Future<void> showTillReport(
   width: tillReportWidth,
   builder: (_) => TillReportPanel(tillId: tillId, onOpenTill: onOpenTill),
 );
+
+/// The report as another area opens it (Reports › Tills): "See the other
+/// till" switches it in place.
+const TillReportOpener tillReportOpener = TillReportOpener(
+  open: _openReport,
+  warm: warmTillReport,
+);
+
+Future<void> _openReport(BuildContext context, String tillId) async {
+  final id = ValueNotifier<String?>(tillId);
+  await showTillReport(
+    context,
+    tillId: id,
+    onOpenTill: (next) => id.value = next,
+  );
+}
 
 class TillReportPanel extends StatefulWidget {
   const TillReportPanel({
@@ -128,7 +146,7 @@ class TillReportView extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final t = ref.watch(tProvider);
+    final t = ref.watch(paymentTProvider);
     final report = ref.watch(tillReportProvider(tillId));
     final summary = ref.watch(tillSummaryProvider(tillId));
     final data = report.value;
@@ -155,7 +173,16 @@ class TillReportView extends ConsumerWidget {
         spacing: Space.lg,
         children: [
           _InfoCard(report: data, onOpenTill: onOpenTill),
-          if (summary.value case final s?) _SalesCard(summary: s),
+          if (summary.value case final s?)
+            _SalesCard(summary: s)
+          else if (summary.failedFirst)
+            DashErrorState(
+              key: const ValueKey('till-summary-error'),
+              title: t('tills.salesSummary'),
+              message: sellErrorText(summary.error, t),
+              onRetry: () => ref.invalidate(tillSummaryProvider(tillId)),
+              retrying: summary.isLoading,
+            ),
           _PaymentsCard(report: data),
           if (data.byPerson case final people? when people.isNotEmpty)
             TillByPerson(lines: people),
@@ -298,7 +325,7 @@ class _InfoCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final t = ref.watch(tProvider);
+    final t = ref.watch(paymentTProvider);
     final fmt = ref.watch(formatProvider);
     final till = report.till;
     final device = [
@@ -376,7 +403,7 @@ class _SalesCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final t = ref.watch(tProvider);
+    final t = ref.watch(paymentTProvider);
     final fmt = ref.watch(formatProvider);
     final danger = DashTone.danger.foreground(context.madarColors);
     return _ReportCard(
@@ -419,7 +446,7 @@ class _PaymentsCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final t = ref.watch(tProvider);
+    final t = ref.watch(paymentTProvider);
     final fmt = ref.watch(formatProvider);
     final c = context.madarColors;
     return _ReportCard(
@@ -521,10 +548,9 @@ class TillByPerson extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final t = ref.watch(tProvider);
+    final t = ref.watch(paymentTProvider);
     final fmt = ref.watch(formatProvider);
     final c = context.madarColors;
-    final head = DashType.tableHeader.copyWith(color: c.textSecondary);
     final figure = DashType.mono.copyWith(fontSize: 13, color: c.textPrimary);
     String name(TillPersonLine l) => l.name ?? '—';
     // A name reads in its own direction ("Mona Adel" in Arabic) but starts
@@ -534,78 +560,41 @@ class TillByPerson extends ConsumerWidget {
         : TextAlign.left;
     Widget keyed(int i, String column, Widget child) =>
         KeyedSubtree(key: ValueKey('by-person-$i-$column'), child: child);
-    Widget cell(Widget child, {bool end = false, bool first = false}) =>
-        Padding(
-          padding: EdgeInsetsDirectional.only(
-            start: first ? 0 : Space.md,
-            top: Space.xs + 2,
-            bottom: Space.xs + 2,
-          ),
-          child: Align(
-            alignment: end
-                ? AlignmentDirectional.topEnd
-                : AlignmentDirectional.topStart,
-            child: child,
-          ),
-        );
-    Widget table() => Table(
-      columnWidths: const {
-        0: FlexColumnWidth(),
-        1: IntrinsicColumnWidth(),
-        2: IntrinsicColumnWidth(),
-        3: IntrinsicColumnWidth(),
-      },
-      defaultVerticalAlignment: TableCellVerticalAlignment.top,
-      children: [
-        TableRow(
-          children: [
-            cell(Text(t('common.name'), style: head), first: true),
-            cell(Text(t('dashboard.orders'), style: head), end: true),
-            cell(Text(t('common.total'), style: head), end: true),
-            cell(Text(t('tills.tips'), style: head), end: true),
-          ],
-        ),
+    Widget table() => DashSheetTable(
+      bare: true,
+      compact: true,
+      semanticLabel: t('tills.byPerson.title'),
+      columns: [
+        DashSheetColumn(t('tills.teller')),
+        DashSheetColumn(t('dashboard.orders'), figures: true, minWidth: 0),
+        DashSheetColumn(t('common.total'), figures: true, minWidth: 0),
+        DashSheetColumn(t('tills.tips'), figures: true, minWidth: 0),
+      ],
+      rows: [
         for (final (i, l) in lines.indexed)
-          TableRow(
-            decoration: BoxDecoration(
-              border: Border(top: BorderSide(color: c.hairline)),
+          DashSheetRow([
+            keyed(
+              i,
+              'name',
+              Text(
+                name(l),
+                textDirection: dashTextDirectionOf(name(l)),
+                textAlign: start,
+                style: DashType.body.copyWith(color: c.textPrimary),
+              ),
             ),
-            children: [
-              cell(
-                keyed(
-                  i,
-                  'name',
-                  Text(
-                    name(l),
-                    textDirection: dashTextDirectionOf(name(l)),
-                    textAlign: start,
-                    style: DashType.body.copyWith(color: c.textPrimary),
-                  ),
-                ),
-                first: true,
-              ),
-              cell(
-                keyed(i, 'orders', Text('${l.orderCount}', style: figure)),
-                end: true,
-              ),
-              cell(
-                keyed(
-                  i,
-                  'total',
-                  Text(dashFigure(fmt.fmtMoney(l.total)), style: figure),
-                ),
-                end: true,
-              ),
-              cell(
-                keyed(
-                  i,
-                  'tips',
-                  Text(dashFigure(fmt.fmtMoney(l.tips)), style: figure),
-                ),
-                end: true,
-              ),
-            ],
-          ),
+            keyed(i, 'orders', Text('${l.orderCount}', style: figure)),
+            keyed(
+              i,
+              'total',
+              Text(dashFigure(fmt.fmtMoney(l.total)), style: figure),
+            ),
+            keyed(
+              i,
+              'tips',
+              Text(dashFigure(fmt.fmtMoney(l.tips)), style: figure),
+            ),
+          ]),
       ],
     );
     // Too narrow for four columns (a phone): one block per person.
@@ -694,9 +683,6 @@ class TillByPerson extends ConsumerWidget {
   }
 }
 
-/// Below this the four-column check is stacked per method.
-const double _reconciliationMinWidth = 400;
-
 /// The per-method close check (SELL-TIL-050). Empty for tills closed before
 /// the rework, and then not shown.
 class ReconciliationTable extends ConsumerWidget {
@@ -713,104 +699,14 @@ class ReconciliationTable extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (lines.isEmpty) return const SizedBox.shrink();
-    final t = ref.watch(tProvider);
+    final t = ref.watch(paymentTProvider);
     final fmt = ref.watch(formatProvider);
     final c = context.madarColors;
-    final head = DashType.tableHeader.copyWith(color: c.textSecondary);
-    final figure = DashType.mono.copyWith(fontSize: 13, color: c.textPrimary);
     String pill(String status) => t.exists('tills.reconciliation.$status')
         ? t('tills.reconciliation.$status')
         : status;
-    Widget cell(Widget child, {bool end = false, bool first = false}) =>
-        Padding(
-          padding: EdgeInsetsDirectional.only(
-            start: first ? 0 : Space.md,
-            top: Space.xs + 2,
-            bottom: Space.xs + 2,
-          ),
-          child: Align(
-            alignment: end
-                ? AlignmentDirectional.topEnd
-                : AlignmentDirectional.topStart,
-            child: child,
-          ),
-        );
-    final rows = <TableRow>[
-      TableRow(
-        children: [
-          cell(
-            Text(t('tills.reconciliation.method'), style: head),
-            first: true,
-          ),
-          cell(Text(t('tills.reconciliation.system'), style: head), end: true),
-          cell(
-            Text(t('tills.reconciliation.declared'), style: head),
-            end: true,
-          ),
-          cell(Text(t('common.status'), style: head), end: true),
-        ],
-      ),
-      for (final l in lines)
-        TableRow(
-          key: ValueKey('reconciliation-line-${l.method}'),
-          decoration: BoxDecoration(
-            border: Border(top: BorderSide(color: c.hairline)),
-          ),
-          children: [
-            cell(
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    paymentMethodLabel(t, l.method),
-                    style: DashType.body.copyWith(color: c.textPrimary),
-                  ),
-                  if (l.note != null && l.note!.isNotEmpty)
-                    Text(
-                      l.note!,
-                      style: DashType.small.copyWith(color: c.textSecondary),
-                    ),
-                  if (l.changedAfterClose)
-                    Text(
-                      t(
-                        'tills.reconciliation.changedAfterClose',
-                        args: {'amount': fmt.fmtMoney(l.currentSystemTotal)},
-                      ),
-                      style: DashType.small.copyWith(
-                        color: DashTone.warning.foreground(c),
-                      ),
-                    ),
-                ],
-              ),
-              first: true,
-            ),
-            cell(
-              Text(dashFigure(fmt.fmtMoney(l.systemTotal)), style: figure),
-              end: true,
-            ),
-            cell(
-              Text(
-                l.declaredAmount != null
-                    ? dashFigure(fmt.fmtMoney(l.declaredAmount))
-                    : '—',
-                style: figure,
-              ),
-              end: true,
-            ),
-            cell(
-              DashStatusPill(
-                label: pill(l.status),
-                tone: _tone(l.status),
-                small: true,
-              ),
-              end: true,
-            ),
-          ],
-        ),
-    ];
-    // Too narrow for four columns (a phone): one stacked block per method.
-    Widget stacked() => Column(
+    // The panel is too narrow for four columns: a block per method.
+    final blocks = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -881,30 +777,7 @@ class ReconciliationTable extends ConsumerWidget {
     return _ReportCard(
       key: const ValueKey('reconciliation-table'),
       title: t('tills.reconciliation.title'),
-      children: [
-        LayoutBuilder(
-          builder: (context, box) {
-            if (box.maxWidth < _reconciliationMinWidth) return stacked();
-            final w = box.maxWidth;
-            return SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: SizedBox(
-                width: w,
-                child: Table(
-                  columnWidths: const {
-                    0: FlexColumnWidth(),
-                    1: IntrinsicColumnWidth(),
-                    2: IntrinsicColumnWidth(),
-                    3: IntrinsicColumnWidth(),
-                  },
-                  defaultVerticalAlignment: TableCellVerticalAlignment.top,
-                  children: rows,
-                ),
-              ),
-            );
-          },
-        ),
-      ],
+      children: [blocks],
     );
   }
 }
@@ -916,7 +789,7 @@ class _CashCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final t = ref.watch(tProvider);
+    final t = ref.watch(paymentTProvider);
     final fmt = ref.watch(formatProvider);
     final c = context.madarColors;
     final till = report.till;
@@ -1048,7 +921,7 @@ class TillSpotViews extends ConsumerWidget {
     if (!ref.watch(authzStateProvider).can(Cap.tillRead)) {
       return const SizedBox.shrink();
     }
-    final t = ref.watch(tProvider);
+    final t = ref.watch(paymentTProvider);
     final c = context.madarColors;
     final q = ref.watch(tillSpotViewsProvider(tillId));
     final views = q.value;
@@ -1097,7 +970,7 @@ class _SpotViewRow extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final t = ref.watch(tProvider);
+    final t = ref.watch(paymentTProvider);
     final fmt = ref.watch(formatProvider);
     final c = context.madarColors;
     final meta = StringBuffer(dashFigure(fmt.fmtDateTime(view.viewedAt)));
@@ -1156,7 +1029,7 @@ class TillDrawerOpens extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final t = ref.watch(tProvider);
+    final t = ref.watch(paymentTProvider);
     final fmt = ref.watch(formatProvider);
     final c = context.madarColors;
     return Column(
@@ -1246,7 +1119,11 @@ class TillDeductions extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final t = ref.watch(tProvider);
+    // Stock is its own right: without it the report has no such section.
+    if (!ref.watch(authzStateProvider).can(Cap.inventoryRead)) {
+      return const SizedBox.shrink();
+    }
+    final t = ref.watch(paymentTProvider);
     final fmt = ref.watch(formatProvider);
     final c = context.madarColors;
     final q = ref.watch(tillDeductionsProvider(tillId));
@@ -1297,14 +1174,27 @@ class TillDeductions extends ConsumerWidget {
   }
 }
 
-/// What a pay-out was for, "Stock purchase · Milk" (the item only on a
-/// stock purchase that names one), "Unspecified" for none; null for any
-/// other movement.
-String? payoutLine(Translator t, CashMovementSummaryRow m) {
-  if (m.kind != 'pay_out') return null;
-  final type = payoutTypeLabel(t, m.payoutType);
+/// Reversed by a fix or a cancellation: it stays listed, struck through.
+bool payoutGone(CashMovementSummaryRow m) =>
+    (m.cancelled ?? false) || (m.replaced ?? false);
+
+/// A movement's facts: who and when, and for a pay-out first what it was for
+/// (and the item a stock purchase names), "Unspecified" when it was recorded
+/// without one; then whether a fix or a cancellation stands for it. Pay-ins,
+/// safe drops and corrections read as before.
+String movementMeta(Translator t, DashFormat fmt, CashMovementSummaryRow m) {
+  final out = m.kind == 'pay_out';
   final item = m.payoutItemName;
-  return item == null || item.isEmpty ? type : '$type · $item';
+  return [
+    if (out) payoutTypeLabel(t, m.payoutType),
+    if (out && item != null && item.isNotEmpty) item,
+    m.movedByName,
+    MadarFormat.isolate(fmt.fmtDateTime(m.createdAt)),
+    if (out && (m.cancelled ?? false))
+      t('tills.fix.wasCancelled', args: {'reason': m.cancelReason ?? ''})
+    else if (out && (m.replaced ?? false))
+      t('tills.fix.wasReplaced'),
+  ].join(' · ');
 }
 
 class _MovementsSection extends ConsumerWidget {
@@ -1314,8 +1204,9 @@ class _MovementsSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final t = ref.watch(tProvider);
+    final t = ref.watch(paymentTProvider);
     final fmt = ref.watch(formatProvider);
+    final c = context.madarColors;
     final moves = report.cashMovements;
     return Column(
       key: const ValueKey('till-movements'),
@@ -1326,23 +1217,79 @@ class _MovementsSection extends ConsumerWidget {
         DashListCard(
           children: [
             for (final m in moves)
-              DashListRow(
+              _MovementRow(
                 key: ValueKey('till-movement:${m.id}'),
-                variant: DashListRowVariant.ledger,
-                signIn: m.amount >= 0,
-                title: m.note.isNotEmpty
-                    ? m.note
-                    : t(m.amount < 0 ? 'tills.cashOut' : 'tills.cashIn'),
-                meta: [
-                  ?payoutLine(t, m),
-                  m.movedByName,
-                  fmt.fmtDateTime(m.createdAt),
-                ].join(' · '),
-                wrapMeta: m.kind == 'pay_out',
-                value: fmt.fmtMoneySigned(m.amount),
-                numericValue: true,
+                row: m,
+                payout: payoutOf(m, report.till),
+                meta: movementMeta(t, fmt, m),
+                amount: fmt.fmtMoneySigned(m.amount),
+                gone: DashType.mono.copyWith(
+                  fontSize: 14,
+                  color: c.textSecondary,
+                  decoration: TextDecoration.lineThrough,
+                ),
               ),
           ],
+        ),
+      ],
+    );
+  }
+}
+
+class _MovementRow extends ConsumerWidget {
+  const _MovementRow({
+    required this.row,
+    required this.payout,
+    required this.meta,
+    required this.amount,
+    required this.gone,
+    super.key,
+  });
+
+  final CashMovementSummaryRow row;
+  final PayoutToFix payout;
+  final String meta;
+  final String amount;
+  final TextStyle gone;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = ref.watch(paymentTProvider);
+    final struck = payoutGone(row);
+    final line = DashListRow(
+      variant: DashListRowVariant.ledger,
+      signIn: row.amount >= 0,
+      title: row.note.isNotEmpty
+          ? row.note
+          : t(row.amount < 0 ? 'tills.cashOut' : 'tills.cashIn'),
+      meta: meta,
+      wrapMeta: row.kind == 'pay_out',
+      value: struck ? null : amount,
+      numericValue: true,
+      trailing: struck ? Text(dashFigure(amount), style: gone) : null,
+    );
+    if (!canFixPayout(payout)) return line;
+    // Under the row: beside the figure it would leave the words no room.
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        line,
+        Padding(
+          padding: const EdgeInsetsDirectional.only(
+            end: Space.lg,
+            bottom: Space.md,
+          ),
+          child: Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: DashButton(
+              key: ValueKey('payout-fix:${row.id}'),
+              label: t('tills.fix.open'),
+              semanticLabel: '${t('tills.fix.title')}: ${row.note}',
+              variant: DashButtonVariant.outline,
+              size: DashButtonSize.compact,
+              onPressed: () => showPayoutFixDialog(context, payout),
+            ),
+          ),
         ),
       ],
     );

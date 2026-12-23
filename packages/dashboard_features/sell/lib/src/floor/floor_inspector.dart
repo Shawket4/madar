@@ -26,9 +26,9 @@ class FloorInspector extends ConsumerWidget {
     required this.tables,
     required this.sections,
     required this.editable,
+    this.canEdit = true,
     required this.geoOf,
     required this.onRotate,
-    required this.customers,
     required this.adoptToken,
     this.sittingNow,
     super.key,
@@ -38,11 +38,13 @@ class FloorInspector extends ConsumerWidget {
   final List<FloorTable> tables;
   final List<FloorSection> sections;
   final bool editable;
+
+  /// Whether they may unlock at all (`floor.layout.edit`).
+  final bool canEdit;
   final GeoItem Function(FloorTable) geoOf;
 
   /// Rotate every selected table by a step (one undo step, autosaved).
   final ValueChanged<double> onRotate;
-  final CustomerLinkControl customers;
 
   /// Hands a PATCH's new `updated_at` to the layout autosave's guard.
   final void Function(String id, DateTime updatedAt) adoptToken;
@@ -80,7 +82,13 @@ class FloorInspector extends ConsumerWidget {
       return Padding(
         padding: const EdgeInsets.all(Space.lg),
         child: Text(
-          t(editable ? 'floor.selectHint' : 'floor.lockedHint'),
+          t(
+            editable
+                ? 'floor.selectHint'
+                : canEdit
+                ? 'floor.lockedHint'
+                : 'floor.lockedReadOnly',
+          ),
           style: meta,
         ),
       );
@@ -120,6 +128,7 @@ class FloorInspector extends ConsumerWidget {
                 _LabelSeatsRow(
                   key: ValueKey('floor-label-seats-${single.id}'),
                   table: single,
+                  enabled: editable,
                   onPatch: (body) => _patch(context, ref, single, body),
                 ),
                 _Labelled(
@@ -229,7 +238,6 @@ class FloorInspector extends ConsumerWidget {
                         child: CustomerLink(
                           name: name,
                           customerId: sittingNow?.customerId,
-                          control: customers,
                           style: DashType.bodyMedium.copyWith(
                             color: c.textPrimary,
                           ),
@@ -257,7 +265,7 @@ class FloorInspector extends ConsumerWidget {
                     style: DashType.bodyStrong.copyWith(color: c.textPrimary),
                   ),
                 ),
-                TableHistoryPanel(tableId: single.id, customers: customers),
+                TableHistoryPanel(tableId: single.id),
               ],
             ),
           ),
@@ -298,9 +306,17 @@ class _Labelled extends StatelessWidget {
 /// `floor.errSeats` under the row (the seats column is too narrow for a
 /// sentence), and nothing is sent. Typing clears it (SELL-FLR-060).
 class _LabelSeatsRow extends ConsumerStatefulWidget {
-  const _LabelSeatsRow({required this.table, required this.onPatch, super.key});
+  const _LabelSeatsRow({
+    required this.table,
+    required this.enabled,
+    required this.onPatch,
+    super.key,
+  });
 
   final FloorTable table;
+
+  /// Locked means locked: neither changes.
+  final bool enabled;
   final ValueChanged<UpdateFloorTableRequest> onPatch;
 
   @override
@@ -329,6 +345,7 @@ class _LabelSeatsRowState extends ConsumerState<_LabelSeatsRow> {
                   key: ValueKey('floor-label-${table.id}'),
                   value: table.label,
                   semanticLabel: t('floor.tableLabel'),
+                  enabled: widget.enabled,
                   onCommit: (v) {
                     if (v.trim().isEmpty) return;
                     widget.onPatch(UpdateFloorTableRequest(label: v.trim()));
@@ -344,6 +361,7 @@ class _LabelSeatsRowState extends ConsumerState<_LabelSeatsRow> {
                   key: ValueKey('floor-seats-${table.id}'),
                   value: '${table.seats}',
                   semanticLabel: t('floor.seats'),
+                  enabled: widget.enabled,
                   number: true,
                   invalid: _seatsInvalid,
                   onDraft: () {
@@ -384,6 +402,7 @@ class _CommitInput extends StatefulWidget {
     required this.value,
     required this.onCommit,
     required this.semanticLabel,
+    this.enabled = true,
     this.number = false,
     this.invalid = false,
     this.onDraft,
@@ -393,6 +412,7 @@ class _CommitInput extends StatefulWidget {
   final String value;
   final ValueChanged<String> onCommit;
   final String semanticLabel;
+  final bool enabled;
   final bool number;
   final bool invalid;
 
@@ -429,6 +449,7 @@ class _CommitInputState extends State<_CommitInput> {
   Widget build(BuildContext context) => DashTextInput(
     value: _draft,
     semanticLabel: widget.semanticLabel,
+    enabled: widget.enabled,
     invalid: widget.invalid,
     keyboardType: widget.number ? TextInputType.number : null,
     textDirection: widget.number ? TextDirection.ltr : null,
@@ -452,14 +473,9 @@ String _stay(DashFormat fmt, int minutes) =>
 /// A table's figures, then what happened — the last 30 days
 /// (`TableHistory`, SELL-FLR-067 – 072).
 class TableHistoryPanel extends ConsumerWidget {
-  const TableHistoryPanel({
-    required this.tableId,
-    required this.customers,
-    super.key,
-  });
+  const TableHistoryPanel({required this.tableId, super.key});
 
   final String tableId;
-  final CustomerLinkControl customers;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -573,11 +589,7 @@ class TableHistoryPanel extends ConsumerWidget {
                 ),
               ),
               for (final (i, s) in data.sittings.indexed)
-                _SittingRow(
-                  sitting: s,
-                  customers: customers,
-                  last: i == data.sittings.length - 1,
-                ),
+                _SittingRow(sitting: s, last: i == data.sittings.length - 1),
             ],
           ),
         ],
@@ -590,14 +602,9 @@ class TableHistoryPanel extends ConsumerWidget {
 const double _figureHeight = Space.xxl * 2;
 
 class _SittingRow extends ConsumerWidget {
-  const _SittingRow({
-    required this.sitting,
-    required this.customers,
-    required this.last,
-  });
+  const _SittingRow({required this.sitting, required this.last});
 
   final TableSitting sitting;
-  final CustomerLinkControl customers;
   final bool last;
 
   @override
@@ -630,11 +637,7 @@ class _SittingRow extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (name != null && name.isNotEmpty)
-                  CustomerLink(
-                    name: name,
-                    customerId: s.customerId,
-                    control: customers,
-                  )
+                  CustomerLink(name: name, customerId: s.customerId)
                 else
                   MadarClippedText(
                     who,
