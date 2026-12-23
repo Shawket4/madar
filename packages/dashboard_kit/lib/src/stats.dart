@@ -601,7 +601,7 @@ class DashLedgerStrip extends StatelessWidget {
       rows.add(
         // Stretched to the row's tallest card (the web's grid cells), in
         // one layout pass: no intrinsic pass over the cards first.
-        _EqualHeightRow(
+        DashEqualHeightRow(
           slots: cols,
           gap: gap,
           textDirection: Directionality.of(context),
@@ -754,12 +754,13 @@ class DashAnimatedFigure extends StatelessWidget {
 /// shorter one again, at the tallest height. An [IntrinsicHeight] over a
 /// stretched [Row] did the same with an intrinsic pass over every card
 /// first, on every layout.
-class _EqualHeightRow extends MultiChildRenderObjectWidget {
-  const _EqualHeightRow({
+class DashEqualHeightRow extends MultiChildRenderObjectWidget {
+  const DashEqualHeightRow({
     required this.slots,
     required this.gap,
     required this.textDirection,
     required super.children,
+    super.key,
   });
 
   final int slots;
@@ -768,7 +769,7 @@ class _EqualHeightRow extends MultiChildRenderObjectWidget {
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderEqualHeightRow(
+      RenderDashEqualHeightRow(
         slots: slots,
         gap: gap,
         textDirection: textDirection,
@@ -777,7 +778,7 @@ class _EqualHeightRow extends MultiChildRenderObjectWidget {
   @override
   void updateRenderObject(
     BuildContext context,
-    _RenderEqualHeightRow renderObject,
+    RenderDashEqualHeightRow renderObject,
   ) {
     renderObject
       ..slots = slots
@@ -788,11 +789,11 @@ class _EqualHeightRow extends MultiChildRenderObjectWidget {
 
 class _EqualHeightRowParentData extends ContainerBoxParentData<RenderBox> {}
 
-class _RenderEqualHeightRow extends RenderBox
+class RenderDashEqualHeightRow extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, _EqualHeightRowParentData>,
         RenderBoxContainerDefaultsMixin<RenderBox, _EqualHeightRowParentData> {
-  _RenderEqualHeightRow({
+  RenderDashEqualHeightRow({
     required int slots,
     required double gap,
     required TextDirection textDirection,
@@ -906,4 +907,13 @@ class _RenderEqualHeightRow extends RenderBox
   @override
   bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
       defaultHitTestChildren(result, position: position);
+}
+
+/// The one strip of numbers of a page about numbers (the web's `Figures`).
+class DashFigures extends StatelessWidget {
+  const DashFigures({required this.items, super.key});
+  final List<DashLedgerItem> items;
+
+  @override
+  Widget build(BuildContext context) => DashLedgerStrip(items: items);
 }
