@@ -14,7 +14,7 @@ import 'legal_support.dart';
 Finder _inTax(Finder f) =>
     find.descendant(of: find.byType(LegalTaxTab), matching: f);
 
-Finder get _export => _inTax(find.byType(DashExportButton));
+Finder get _export => find.byKey(const ValueKey('report-export'));
 
 Future<void> _menu(DashHarness h, String format) =>
     h.exportVia(format, _export);
@@ -55,16 +55,14 @@ DashStatCard _kpi(WidgetTester tester, String key) =>
 }
 
 void main() {
-  testWidgets('REP-LEG-008 loading: a 112 px skeleton, no figures', (
+  testWidgets('REP-LEG-008 loading: the figures\' own skeletons', (
     tester,
   ) async {
     final s = legalServer();
     final gate = s.server.hold('GET', taxRoute);
     final h = await pumpLegal(tester, server: s.server, db: s.db);
-    final skeleton = _inTax(find.byType(DashSkeleton));
-    expect(skeleton, findsOneWidget);
-    expect(tester.getSize(skeleton).height, 112);
-    expect(_inTax(find.byType(DashStatCard)), findsNothing);
+    expect(_inTax(find.byType(DashSkeleton)), findsWidgets);
+    expect(_kpi(tester, 'tax_collected').loading, isTrue);
     expect(find.text(h.t('reports.legal.noVat')), findsNothing);
     await h.shot('legal/tax-loading');
     gate.release();

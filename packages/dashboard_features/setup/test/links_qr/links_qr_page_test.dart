@@ -1,143 +1,80 @@
 // Settings › Links & QR codes (SET-LQR-001 – 008): one page for the links
-// page, the menu without prices and every QR code; its jump chips, landing
-// on a section, the old addresses redirecting here, the one settings entry,
+// page, the menu without prices and every QR code, a tab each; the old
+// addresses redirecting here, the one settings entry,
 // what each plan sees, and what resting on its entry warms.
 import 'dart:convert';
 
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart';
-import 'package:dashboard_setup/src/brand_appearance/settings_shell.dart';
+import 'package:dashboard_kit/dashboard_kit.dart';
+import 'package:dashboard_core/shell.dart' show SettingsShell;
 import 'package:dashboard_setup/src/links/links_page.dart';
-import 'package:dashboard_setup/src/links_qr/links_qr_page.dart';
 import 'package:dashboard_setup/src/qr/codes_section.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../qr/qr_support.dart';
-import '../support.dart' show pumpSetup;
+import '../support.dart' show grantOnly, pumpSetup;
 
 const _links = ValueKey('links-qr-links');
 const _menu = ValueKey('links-qr-menu');
 const _codes = ValueKey('links-qr-codes');
 
-/// The page's vertical scroller.
-ScrollableState _scrollable(WidgetTester tester) {
-  for (final e
-      in find
-          .ancestor(
-            of: find.byType(LinksQrPage),
-            matching: find.byType(Scrollable),
-          )
-          .evaluate()) {
-    final s = (e as StatefulElement).state as ScrollableState;
-    if (s.position.axis == Axis.vertical) return s;
-  }
-  throw StateError('no vertical scroll');
-}
-
-ScrollPosition _scroll(WidgetTester tester) => _scrollable(tester).position;
-
-/// [key]'s top, measured from the top of the page's viewport.
-double _top(WidgetTester tester, Key key) {
-  final box = _scrollable(tester).context.findRenderObject()! as RenderBox;
-  return tester.getTopLeft(find.byKey(key)).dy -
-      box.localToGlobal(Offset.zero).dy;
-}
-
-/// The page scrolled to [key]: at the top of the view, or as near as the
-/// page's end allows.
-bool _landed(WidgetTester tester, Key key) {
-  final top = _top(tester, key);
-  final p = _scroll(tester);
-  return top.abs() < 1 ||
-      (p.pixels > 0 &&
-          (p.pixels - p.maxScrollExtent).abs() < 1 &&
-          top >= 0 &&
-          top < p.viewportDimension);
-}
-
 void main() {
-  testWidgets('SET-LQR-001 the header, its line, the jump chips, and the '
-      'three sections in setup order', (tester) async {
-    final h = await pumpQr(tester);
+  Finder tab(String text) => inPage(
+    find.descendant(
+      of: find.byWidgetPredicate((w) => w is DashPageTabs),
+      matching: find.text(text),
+    ),
+  );
+
+  testWidgets('three tabs in setup order, each its own section, in the '
+      'address', (tester) async {
+    final h = await pumpQr(tester, tab: null);
     expect(inPage(find.text(h.t('linksQr.title'))), findsOneWidget);
     expect(inPage(find.text(h.t('linksQr.desc'))), findsOneWidget);
-    final chips = find.byKey(const ValueKey('links-qr-jumps'));
-    for (final key in ['linksQr.jump.links', 'linksQr.jump.menu']) {
-      expect(
-        find.descendant(of: chips, matching: find.text(h.t(key))),
-        findsOneWidget,
-      );
-    }
-    expect(
-      find.descendant(
-        of: chips,
-        matching: find.text(h.t('linksQr.jump.codes')),
-      ),
-      findsOneWidget,
-    );
-    expect(find.bySemanticsLabel(h.t('linksQr.jump.label')), findsOneWidget);
-    final links = tester.getTopLeft(find.byKey(_links)).dy;
-    final menu = tester.getTopLeft(find.byKey(_menu)).dy;
-    final codes = tester.getTopLeft(find.byKey(_codes)).dy;
-    expect(links, lessThan(menu));
-    expect(menu, lessThan(codes));
     expect(find.byType(LinksEditor), findsOneWidget);
+    expect(find.byKey(_menu), findsNothing);
+    expect(find.byKey(_codes), findsNothing);
+    await h.tap(tab(h.t('linksQr.jump.menu')));
+    expect(h.location.queryParameters['tab'], 'menu');
     expect(find.byKey(const ValueKey('menu-display-section')), findsOneWidget);
+    expect(find.byKey(_links), findsNothing);
+    await h.tap(tab(h.t('linksQr.jump.codes')));
+    expect(h.location.queryParameters['tab'], 'codes');
     expect(find.byType(QrCodesSection), findsOneWidget);
-    // Paid: nothing locked.
-    expect(find.byKey(const ValueKey('paid-lock-branding')), findsNothing);
-    expect(find.byKey(const ValueKey('paid-lock-online')), findsNothing);
   });
 
-  testWidgets('SET-LQR-002 a jump chip brings its section into view', (
+  testWidgets('an older link says ?section=', (tester) async {
+    await pumpQr(tester, tab: null, query: '?section=codes');
+    expect(find.byKey(_codes), findsOneWidget);
+  });
+
+  testWidgets("who can't open the business's settings gets the codes only", (
     tester,
   ) async {
-    final h = await pumpQr(tester);
-    expect(_scroll(tester).pixels, 0);
-    await h.tap(find.byKey(const ValueKey('links-qr-jump-codes')));
-    await tester.pump(const Duration(milliseconds: 400));
-    await h.settle();
-    expect(_scroll(tester).pixels, greaterThan(0));
-    expect(_landed(tester, _codes), isTrue);
-    await h.tap(find.byKey(const ValueKey('links-qr-jump-links')));
-    await tester.pump(const Duration(milliseconds: 400));
-    await h.settle();
-    expect(_landed(tester, _links), isTrue);
-  });
-
-  testWidgets('SET-LQR-003 ?section=codes lands on the codes, once the links '
-      'section above them has its height', (tester) async {
     final m = setupMockServer();
-    final gate = m.server.hold('GET', '/orgs/{id}/links-page');
-    await pumpQr(tester, backend: m, query: '?section=codes');
-    // The editor is still loading: the page waits rather than scrolling to
-    // a spot the editor is about to push down.
-    expect(_scroll(tester).pixels, 0);
-    gate.release();
-    await pumpQrSettle(tester);
-    expect(_landed(tester, _codes), isTrue);
-  });
-
-  testWidgets('SET-LQR-003 Free has no editor to wait for: straight to the '
-      'menu', (tester) async {
-    await pumpQr(tester, query: '?section=menu', overrides: [freePlan]);
-    expect(_landed(tester, _menu), isTrue);
+    grantOnly(m.server, const ['orders.read', 'branches.read']);
+    final h = await pumpQr(tester, tab: null, backend: m);
+    expect(find.byKey(_codes), findsOneWidget);
+    expect(tab(h.t('linksQr.jump.links')), findsNothing);
+    expect(h.server.callsTo('/orgs/{id}/links-page'), isEmpty);
+    expect(h.server.callsTo('/orgs/{id}/links-page/menu-display'), isEmpty);
   });
 
   testWidgets('SET-LQR-004 the old addresses land here: Links page on the '
       'page, the QR pages on the codes', (tester) async {
-    final h = await pumpQr(tester);
+    final h = await pumpQr(tester, tab: null);
     await h.go('/settings/links');
-    expect(h.location.toString(), '/settings/links-qr');
-    await h.go('/settings/qr');
-    expect(h.location.toString(), '/settings/links-qr?section=codes');
-    await h.go('/settings/brand');
-    await h.go('/qr');
-    expect(h.location.toString(), '/settings/links-qr?section=codes');
-    await h.settle();
-    expect(_landed(tester, _codes), isTrue);
+    expect(h.location.path, '/settings/links-qr');
+    expect(find.byKey(_links), findsOneWidget);
+    for (final old in ['/settings/qr', '/qr']) {
+      await h.go('/settings/brand');
+      await h.go(old);
+      expect(h.location.path, '/settings/links-qr', reason: old);
+      expect(find.byKey(_codes), findsOneWidget, reason: old);
+    }
   });
 
   testWidgets('SET-LQR-005 one settings entry, "Links & QR codes", in Ways '
@@ -184,10 +121,11 @@ void main() {
       'and never read; the menu is usable; the paid codes are locked', (
     tester,
   ) async {
-    final h = await pumpQr(tester, overrides: [freePlan]);
-    expect(find.byKey(const ValueKey('links-free')), findsOneWidget);
+    final h = await pumpQr(tester, tab: null, overrides: [freePlan]);
     expect(find.byKey(const ValueKey('paid-lock-branding')), findsOneWidget);
+    await h.tap(tab(h.t('linksQr.jump.menu')));
     expect(find.byKey(const ValueKey('menu-display-section')), findsOneWidget);
+    await h.tap(tab(h.t('linksQr.jump.codes')));
     expect(find.byKey(const ValueKey('paid-lock-online')), findsOneWidget);
     expect(
       find.byKey(const ValueKey('qr-kind-orgMenuDisplay')),
@@ -270,6 +208,7 @@ void main() {
         isEmpty,
         reason: 'a warmed page asks nothing on open',
       );
+      await h.tap(tab(h.t('linksQr.jump.codes')));
       expect(find.byKey(const ValueKey('qr-sample')), findsOneWidget);
     });
   }
@@ -283,12 +222,4 @@ void main() {
     expect(h.server.callsTo('/orgs/{id}/links-page'), isEmpty);
     expect(h.server.callsTo(QrRoutes.linksQr), isEmpty);
   });
-}
-
-/// Lets a released read land and the page settle after it.
-Future<void> pumpQrSettle(WidgetTester tester) async {
-  for (var i = 0; i < 12; i++) {
-    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
-    await tester.pump(const Duration(milliseconds: 50));
-  }
 }

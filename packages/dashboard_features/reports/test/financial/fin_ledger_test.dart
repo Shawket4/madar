@@ -7,9 +7,9 @@ import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart' show MadarColorsX;
 import 'package:fl_chart/fl_chart.dart';
-import 'package:dashboard_reports/src/financial/fin_data.dart';
-import 'package:dashboard_reports/src/financial/fin_profitability.dart';
-import 'package:dashboard_reports/src/financial/fin_quadrant.dart';
+import 'package:dashboard_reports/src/profit/profit_reads.dart';
+import 'package:dashboard_reports/src/profit/profitability_tab.dart';
+import 'package:dashboard_reports/src/profit/quadrant.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -67,20 +67,6 @@ void main() {
     expect(callsTo(h, ledgerRoute), isEmpty);
   });
 
-  testWidgets('REP-FIN-008 the sub-heading\'s subtitle is a skeleton while '
-      'loading, then the target trigger', (tester) async {
-    final s = finServer();
-    final gate = s.server.hold('GET', ledgerRoute);
-    final h = await pumpFin(tester, server: s.server, db: s.db);
-    expect(find.byKey(const ValueKey('fin-target-trigger')), findsNothing);
-    expect(pageText('Menu profitability'), findsNWidgets(2));
-    expect(inPage(find.byType(DashSkeleton)), findsWidgets);
-    gate.release();
-    await h.settle();
-    expect(find.byKey(const ValueKey('fin-target-trigger')), findsOneWidget);
-    expect(pageText('Org target 68%'), findsOneWidget);
-  });
-
   testWidgets('REP-FIN-009 Today\'s costs adds cost_basis=current and '
       'refetches; Snapshot comes back from the cache', (tester) async {
     final h = await pumpFin(tester);
@@ -103,33 +89,16 @@ void main() {
     expect(callsTo(h, ledgerRoute), hasLength(2));
   });
 
-  testWidgets('REP-FIN-010 the inner tabs are Ledger, Repricing, Decisions; '
-      'Ledger first', (tester) async {
-    final h = await pumpFin(tester);
-    final labels = [
-      for (final e
-          in find
-              .descendant(
-                of: find.byKey(const ValueKey('fin-inner-tabs')),
-                matching: find.byType(Text),
-              )
-              .evaluate())
-        (e.widget as Text).data,
-    ];
-    expect(labels, ['Ledger', 'Repricing', 'Decisions']);
-    expect(ledgerTable, findsOneWidget);
-    expect(callsTo(h, repricingRoute), isEmpty);
-    expect(callsTo(h, decisionsRoute), isEmpty);
-  });
-
   testWidgets('REP-FIN-011/012/013 the KPIs: revenue, gross margin with its '
-      'share of revenue, the gap below target in warning', (tester) async {
+      'share of the sales with a known cost, the gap below target in warning', (
+    tester,
+  ) async {
     final h = await pumpFin(tester);
     final r = served(h);
     final f = h.container.read(formatProvider);
     expect(
       find.descendant(
-        of: kpiCard('Revenue'),
+        of: kpiCard('Item sales'),
         matching: figure(f.fmtMoney(r.totals.revenue)),
       ),
       findsOneWidget,
@@ -139,14 +108,15 @@ void main() {
     expect(margin.tone, DashTone.success);
     expect(
       margin.hint,
-      '${f.fmtPercent(r.totals.marginPct! / 100)} of revenue',
+      '${f.fmtPercent(r.totals.marginPct! / 100)} of the '
+      '${f.fmtMoney(r.totals.revenue - r.totals.revenueCostUnknown)} sold with a known cost',
     );
     final gap = tester.widget<DashStatCard>(kpiCard('Margin below target'));
     expect(r.totals.belowTargetGap, greaterThan(0));
     expect(gap.value, r.totals.belowTargetGap);
     expect(gap.tone, DashTone.warning);
     // The 30 days before hold no sales: no trend pill.
-    expect(tester.widget<DashStatCard>(kpiCard('Revenue')).trend, isNull);
+    expect(tester.widget<DashStatCard>(kpiCard('Item sales')).trend, isNull);
   });
 
   testWidgets('REP-FIN-011/012 over 7 days the pills compare with the 7 '
@@ -158,7 +128,7 @@ void main() {
     await h.settle();
     final r = served(h);
     expect(r.totals.prevRevenue, greaterThan(0));
-    final rev = tester.widget<DashStatCard>(kpiCard('Revenue'));
+    final rev = tester.widget<DashStatCard>(kpiCard('Item sales'));
     expect(
       rev.trend,
       closeTo(
@@ -190,17 +160,14 @@ void main() {
     );
   });
 
-  testWidgets('REP-FIN-014 the cost-unknown note counts the rows and sits '
-      'above every inner tab', (tester) async {
-    final h = await pumpFin(tester);
+  testWidgets('REP-FIN-014 the cost-unknown note counts the rows', (
+    tester,
+  ) async {
+    await pumpFin(tester);
     expect(
       pageText('2 items excluded from margin — cost unknown'),
       findsOneWidget,
     );
-    await openInner(h, 'Repricing');
-    expect(find.byKey(const ValueKey('fin-cost-unknown')), findsOneWidget);
-    await openInner(h, 'Decisions');
-    expect(find.byKey(const ValueKey('fin-cost-unknown')), findsOneWidget);
   });
 
   testWidgets('REP-FIN-014 one row: the singular words', (tester) async {
@@ -227,7 +194,7 @@ void main() {
     for (final h in [
       'ITEM',
       'SOLD',
-      'REVENUE',
+      'ITEM SALES',
       'COST',
       'MARGIN',
       'MARGIN %',
@@ -522,7 +489,7 @@ void main() {
   });
 
   group('export', () {
-    Finder exportButton() => find.byKey(const ValueKey('fin-ledger-export'));
+    Finder exportButton() => find.byKey(const ValueKey('report-export'));
     Future<void> menu(DashHarness h, String format) =>
         h.exportVia(format, exportButton());
 
@@ -546,9 +513,9 @@ void main() {
         [
           'Item',
           'Size',
-          'All classes',
+          'Class',
           'Sold',
-          'Revenue',
+          'Item sales',
           'Cost',
           'Margin',
           'Margin %',
@@ -565,7 +532,7 @@ void main() {
       expect(sheet.rows.first[8], first.flags.map((f) => f.kind).join(', '));
       expect(
         h.files.saved.single.filename,
-        'Madar-Menu profitability-${stamp(h)}.xlsx',
+        'Madar-Menu-profitability-${stamp(h)}.xlsx',
       );
     });
 
@@ -576,11 +543,11 @@ void main() {
       await menu(h, 'CSV');
       await h.expectToast('Exported ${rows.length} rows');
       final f = h.files.saved.single;
-      expect(f.filename, 'Madar-Menu profitability-${stamp(h)}.csv');
+      expect(f.filename, 'Madar-Menu-profitability-${stamp(h)}.csv');
       expect(f.bytes.take(3), [0xEF, 0xBB, 0xBF], reason: 'UTF-8 mark');
       expect(
         f.asString.split('\r\n').first,
-        startsWith('Item,Size,All classes,Sold'),
+        startsWith('Item,Size,Class,Sold'),
       );
     });
 
@@ -671,7 +638,7 @@ void main() {
       );
       expect(find.byKey(const ValueKey('fin-class-filter')), findsNothing);
       expect(find.byKey(const ValueKey('fin-flagged-only')), findsNothing);
-      expect(find.byKey(const ValueKey('fin-ledger-export')), findsNothing);
+      expect(find.byKey(const ValueKey('report-export')), findsOneWidget);
       await pickSegment(h, 'fin-view', 'Table');
       expect(
         tester
@@ -687,38 +654,6 @@ void main() {
             .value,
         'dog',
       );
-    });
-
-    testWidgets('REP-FIN-071 leaving Menu profitability and coming back '
-        'keeps basis, view, filters and the inner tab', (tester) async {
-      final h = await pumpFin(tester);
-      bool basis() => tester
-          .widget<DashSegmentedControl<bool>>(
-            find.byKey(const ValueKey('fin-basis')),
-          )
-          .value;
-      String? classFilter() => tester
-          .widget<DashSelect<String>>(
-            find.byKey(const ValueKey('fin-class-filter')),
-          )
-          .value;
-      await pickSegment(h, 'fin-basis', "Today's costs");
-      await pickClass(h, 'Star');
-      final picked = classFilter();
-      expect(picked, isNot(anyOf(isNull, '')));
-      await quadrant(h);
-      await openTab(h, 'Revenue');
-      await openTab(h, 'Menu profitability');
-      expect(basis(), isTrue);
-      expect(find.byType(FinQuadrantView), findsOneWidget);
-      await pickSegment(h, 'fin-view', 'Table');
-      expect(ledgerTable, findsOneWidget);
-      expect(classFilter(), picked);
-      await openInner(h, 'Decisions');
-      await openTab(h, 'Revenue');
-      await openTab(h, 'Menu profitability');
-      expect(ledgerTable, findsNothing);
-      expect(find.byType(FinQuadrantView), findsNothing);
     });
 
     testWidgets('REP-FIN-042 loading: a 420 px skeleton, never "no sales"', (

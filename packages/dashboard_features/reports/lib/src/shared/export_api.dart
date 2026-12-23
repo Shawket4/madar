@@ -17,3 +17,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 final exportApiProvider = Provider<DashboardApi>(
   (ref) => apiWithHeaders(ref.watch(transportProvider), exportRequestHeaders),
 );
+
+/// The most rows a report gives (it clamps a larger ask): a file is the
+/// period, not the top rows on screen.
+const int reportExportLimit = 1000;

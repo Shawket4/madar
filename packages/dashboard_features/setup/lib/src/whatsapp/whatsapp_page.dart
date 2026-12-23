@@ -161,12 +161,16 @@ class _WhatsappPageState extends ConsumerState<WhatsappPage> {
     final superAdmin =
         ref.watch(currentSessionProvider.select((s) => s?.isPlatform)) ?? false;
     if (!superAdmin) {
-      return DashListPage(
-        key: const ValueKey('whatsapp-forbidden'),
-        title: title,
-        child: DashEmptyState(
-          icon: 'message-circle',
-          title: t('whatsapp.forbidden'),
+      return DashPageScope(
+        branch: false,
+        dates: false,
+        child: DashListPage(
+          key: const ValueKey('whatsapp-forbidden'),
+          title: title,
+          child: DashEmptyState(
+            icon: 'message-circle',
+            title: t('whatsapp.forbidden'),
+          ),
         ),
       );
     }

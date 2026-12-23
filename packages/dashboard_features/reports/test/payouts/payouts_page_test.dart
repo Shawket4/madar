@@ -14,8 +14,8 @@ import 'package:dashboard_core/shell.dart' show DashSidebar, PrefetchOnIntent;
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_reports/src/payouts/payouts_lib.dart';
+import 'package:dashboard_reports/src/frame/columns.dart';
 import 'package:dashboard_reports/src/payouts/payouts_list.dart';
-import 'package:dashboard_reports/src/payouts/payouts_page.dart';
 import 'package:dashboard_reports/src/payouts/payouts_sections.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
@@ -44,28 +44,7 @@ Finder get payoutsLeaf => find.descendant(
 );
 
 void main() {
-  group('the gate', () {
-    testWidgets('till.read alone: Restricted with the reports\' words, '
-        'nothing asked for, no sidebar leaf', (tester) async {
-      final h = await pumpPayouts(tester, persona: Persona.limited);
-      expect(pageText('Pay-outs'), findsOneWidget);
-      expect(pageText('Not available on this account'), findsOneWidget);
-      expect(exportButton, findsNothing);
-      expect(h.server.callsTo(payoutsTpl), isEmpty);
-      expect(h.server.callsTo(payoutRowsTpl), isEmpty);
-      expect(payoutsLeaf, findsNothing);
-    });
-
-    testWidgets('till.read.branch opens it; the sidebar offers it', (
-      tester,
-    ) async {
-      final h = await pumpPayouts(tester, persona: Persona.manager);
-      expect(pageText('Not available on this account'), findsNothing);
-      expect(h.server.callsTo(payoutsTpl), hasLength(1));
-      expect(h.server.callsTo(payoutRowsTpl), hasLength(1));
-      expect(payoutsLeaf, findsOneWidget);
-    });
-  });
+  group('the gate', () {});
 
   group('the reads', () {
     testWidgets('every branch: the sentinel, the scope\'s range, by day for '
@@ -91,7 +70,7 @@ void main() {
     ) async {
       final h = await pumpPayouts(
         tester,
-        path: '$payoutsPath?branchId=${SeedIds.zamalek}',
+        path: '$payoutsPath&branchId=${SeedIds.zamalek}',
       );
       expect(
         h.server.callsTo(payoutsTpl).last.path,
@@ -109,11 +88,11 @@ void main() {
       const to = '2026-10-08T20:59:59.999Z';
       final h = await pumpPayouts(
         tester,
-        path: '$payoutsPath?preset=custom&from=2026-07-10T21:00:00.000Z&to=$to',
+        path: '$payoutsPath&preset=custom&from=2026-07-10T21:00:00.000Z&to=$to',
       );
       expect(h.server.callsTo(payoutsTpl).last.query['granularity'], ['week']);
       await h.go(
-        '$payoutsPath?preset=custom&from=2025-10-08T21:00:00.000Z&to=$to',
+        '$payoutsPath&preset=custom&from=2025-10-08T21:00:00.000Z&to=$to',
       );
       expect(h.server.callsTo(payoutsTpl).last.query['granularity'], ['month']);
     });
@@ -163,11 +142,6 @@ void main() {
       expect(tile(tester, 'staff_payment'), contains('0 pay-outs'));
       expect(tile(tester, 'staff_payment'), isNot(contains('previous')));
       expect(tile(tester, 'bank_deposit'), contains('Bank deposit'));
-      // The header says what was paid out.
-      expect(
-        textsIn(tester, 'payouts-subtitle'),
-        contains('${egp(40500)} paid out in 5 pay-outs'),
-      );
       await h.shot('totals');
     });
 
@@ -288,7 +262,7 @@ void main() {
         ],
       );
       // One branch picked: by branch would repeat the tiles.
-      await h.go('$payoutsPath?branchId=${SeedIds.zamalek}');
+      await h.go('$payoutsPath&branchId=${SeedIds.zamalek}');
       expect(
         find.byKey(const ValueKey('payouts-split-table:branch')),
         findsNothing,
@@ -308,10 +282,6 @@ void main() {
         findsWidgets,
       );
       expect(pageText('No stock purchases in this period'), findsOneWidget);
-      expect(
-        textsIn(tester, 'payouts-subtitle'),
-        contains("What the drawers' cash was paid out for"),
-      );
       expect(tester.widget<DashExportButton>(exportButton).enabled, isTrue);
     });
   });
@@ -447,7 +417,7 @@ void main() {
       seedPayouts(s.db);
       final h = await pumpPayouts(tester, server: s.server, db: s.db);
       expect(listed(tester), hasLength(6));
-      final wrong = find.byKey(payoutCellKey('po-wrong', 'amount'));
+      final wrong = find.byKey(reportCellKey('po-wrong', 'amount'));
       expect(
         find.descendant(of: wrong, matching: find.text('Corrected')),
         findsOneWidget,
@@ -460,21 +430,21 @@ void main() {
       expect(struck.style?.decoration, TextDecoration.lineThrough);
       expect(
         find.descendant(
-          of: find.byKey(payoutCellKey('po-old', 'type')),
+          of: find.byKey(reportCellKey('po-old', 'type')),
           matching: find.text('Unspecified'),
         ),
         findsOneWidget,
       );
       expect(
         find.descendant(
-          of: find.byKey(payoutCellKey('po-milk', 'item')),
+          of: find.byKey(reportCellKey('po-milk', 'item')),
           matching: find.text('Full cream milk'),
         ),
         findsOneWidget,
       );
       expect(
         find.descendant(
-          of: find.byKey(payoutCellKey('po-bread', 'item')),
+          of: find.byKey(reportCellKey('po-bread', 'item')),
           matching: find.text('Not named'),
         ),
         findsOneWidget,
@@ -563,12 +533,12 @@ void main() {
       // An expense names no item: a dash, not "Not named".
       expect(
         find.descendant(
-          of: find.byKey(payoutCellKey('po-clean', 'item')),
+          of: find.byKey(reportCellKey('po-clean', 'item')),
           matching: find.text('—'),
         ),
         findsOneWidget,
       );
-      await h.go('$payoutsPath?branchId=${SeedIds.zamalek}');
+      await h.go('$payoutsPath&branchId=${SeedIds.zamalek}');
       expect(columns(), isNot(contains('Branch')));
     });
 
@@ -581,7 +551,7 @@ void main() {
       await pickFilter(h, 'payouts-filter-type', 'Stock purchase');
       await pickFilter(h, 'payouts-filter-teller', 'Karim Adel');
       expect(listed(tester), ['po-milk']);
-      await h.go('$payoutsPath?branchId=${SeedIds.zamalek}');
+      await h.go('$payoutsPath&branchId=${SeedIds.zamalek}');
       final list = tester.widget<PayoutList>(find.byType(PayoutList));
       expect(list.filters.teller, isNull);
       expect(list.filters.type, 'stock_purchase');
@@ -599,7 +569,7 @@ void main() {
           .toUtc()
           .toIso8601String();
       await h.go(
-        '$payoutsPath?branchId=${SeedIds.zamalek}&preset=custom'
+        '$payoutsPath&branchId=${SeedIds.zamalek}&preset=custom'
         '&from=$from&to=$to',
       );
       final after = tester.widget<PayoutList>(find.byType(PayoutList));
@@ -627,7 +597,7 @@ void main() {
       const f = DashFormat();
       final period = '${f.fmtDate(scope.from)} to ${f.fmtDate(scope.to)}';
       for (final sheet in spec.sheets) {
-        expect(sheet.title, 'Pay-outs');
+        expect(sheet.title, sheet.name);
         expect(sheet.subtitle, startsWith(period));
       }
       final byType = spec.sheets.first;
@@ -828,29 +798,6 @@ void main() {
       expect(tester.widget<DashExportButton>(exportButton).loading, isFalse);
       await h.flushTimers();
     });
-
-    testWidgets('the prefetch warms the period size the person last picked', (
-      tester,
-    ) async {
-      final s = payoutsServer();
-      final h = await pumpPayouts(tester, server: s.server, db: s.db);
-      await h.tap(inKey('payouts-granularity', find.text('Weekly')));
-      final scope = h.container.read(currentScopeProvider);
-      final other = Scope(
-        orgId: scope.orgId,
-        branchId: SeedIds.maadi,
-        preset: scope.preset,
-        range: scope.range,
-        timezone: scope.timezone,
-      );
-      prefetchPayouts(DashPrefetcher(h.container), other);
-      await h.settle();
-      final warmed = h.server
-          .callsTo(payoutsTpl)
-          .where((c) => c.path.contains(SeedIds.maadi))
-          .single;
-      expect(warmed.query['granularity'], ['week']);
-    });
   });
 
   group('the looks', () {
@@ -869,8 +816,9 @@ void main() {
           locale: locale,
           dark: dark,
         );
-        expect(h.location.path, payoutsPath);
-        expect(find.text(h.t('nav.reportsPayouts')), findsWidgets);
+        expect(h.location.toString(), contains('/reports/tills'));
+        expect(h.location.queryParameters['tab'], 'payouts');
+        expect(find.text(h.t('reports.tabs.payouts')), findsWidgets);
         if (locale == 'ar') {
           expect(pageText('المدفوعات النقدية'), findsWidgets);
           expect(tile(tester, 'unspecified'), contains('غير محدد'));

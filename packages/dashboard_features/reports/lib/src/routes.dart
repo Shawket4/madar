@@ -1,159 +1,72 @@
-/// The reports area's pages (`/reports/operations`, `/reports/financial`,
-/// `/reports/inventory`, `/reports/legal`, `/reports/loyalty`,
-/// `/reports/bundles`, `/reports/staff`, `/reports/staff-pool`,
-/// `/reports/tills`, `/reports/payouts`, `/basira`) with the web's page gate
-/// (any-of; the cap each page's `<Restricted>` checks) and module.
+/// The reports area's pages: six reports on one frame (the web's
+/// `features/reports`) and Ask Basira. The old addresses are the shell's
+/// (`legacyRedirects`), each on the tab that replaced it.
 ///
-/// The title key is the page's own title, the words `Restricted` shows
-/// (REP-OPS-001, REP-FIN-002, REP-INV-001, …); the sidebar labels come from
-/// the generated nav. Tabs are page state on the web (REP-ALL-022); each
-/// unit declares its own and they are listed here for reference. The legacy
-/// paths (`/analytics`, `/reports/sales`, `/insights/*`, …, REP-ALL-006) are
-/// the shell's redirects.
+/// A report's rights, modules and plan features are per TAB, in `tabs.dart`:
+/// the page itself says when none is the person's, or what the shop lacks.
 library;
 
 import 'package:dashboard_core/dashboard_core.dart';
 
 import 'basira/basira_page.dart';
-import 'financial/financial_page.dart';
-import 'legal/legal_page.dart';
-import 'loyalty_inventory_staff/inventory_reports_page.dart';
-import 'loyalty_inventory_staff/lis_providers.dart'
-    show
-        prefetchInventoryReports,
-        prefetchLoyaltyReport,
-        prefetchStaffDiscipline;
-import 'loyalty_inventory_staff/loyalty_report_page.dart';
-import 'loyalty_inventory_staff/staff_discipline_page.dart';
-import 'operations/operations_page.dart';
-import 'staff_pool_bundles/bundles_report_page.dart';
-import 'staff_pool_bundles/staff_pool_report_page.dart';
-import 'order_flow/speed_report_page.dart';
-import 'payouts/payouts_page.dart';
-import 'tills_report/tills_report_page.dart';
+import 'legal/legal_report_page.dart';
+import 'people/people_report_page.dart';
+import 'profit/profit_report_page.dart';
+import 'sales/sales_report_page.dart';
+import 'stock/stock_report_page.dart';
+import 'tills/tills_report_page.dart';
 
 const List<DashRoute> reportsRoutes = [
-  // REP-OPS-001: `orders.read`, checked by the page's own `<Restricted>`
-  // (with the reports' words, REP-ALL-005), as the web's route has no guard.
   DashRoute(
-    path: '/reports/operations',
-    builder: operationsPageBuilder,
-    titleKey: 'reports.operations.title',
-    titleFallback: 'Operations',
-    module: OrgModule.pos,
-    tabs: operationsTabs,
-    prefetch: prefetchOperations,
+    path: '/reports/sales',
+    builder: salesReportPageBuilder,
+    titleKey: 'reports.titles.sales',
+    titleFallback: 'Sales',
+    prefetch: prefetchSalesReport,
+    rememberQuery: ['tab', 'gran', 'kind'],
   ),
-  // REP-FIN-002: Restricted only when no tab is visible (`orders.read`,
-  // `inventory.read` or `purchasing.orders.read`), checked by the page with
-  // the reports' words (REP-ALL-005), as the web's route has no guard.
   DashRoute(
-    path: '/reports/financial',
-    builder: financialPageBuilder,
-    titleKey: 'reports.financial.title',
-    titleFallback: 'Financial',
-    module: OrgModule.pos,
-    tabs: financialTabs,
-    prefetch: prefetchFinancial,
-  ),
-  // REP-INV-001: `inventory.read`, checked by the page's own `<Restricted>`
-  // (with the reports' words, REP-ALL-005), as the web's route has no guard.
-  DashRoute(
-    path: '/reports/inventory',
-    builder: inventoryReportsPageBuilder,
-    titleKey: 'inventory.reports.title',
-    titleFallback: 'Inventory reports',
-    module: OrgModule.pos,
-    tabs: inventoryReportTabs,
-    prefetch: prefetchInventoryReports,
-  ),
-  // REP-LEG-001: `reports.legal`, checked by the page's own `<Restricted>`
-  // (with the reports' words, REP-ALL-005), as the web's route has no guard;
-  // no route module (every org), REP-ALL-004.
-  DashRoute(
-    path: '/reports/legal',
-    builder: legalPageBuilder,
-    titleKey: 'reports.legal.title',
-    titleFallback: 'Legal',
-    tabs: legalTabs,
-    prefetch: prefetchLegal,
-  ),
-  // REP-LOY-001: `loyalty.members.list`, checked by the page's own
-  // `<Restricted>` (REP-ALL-005).
-  DashRoute(
-    path: '/reports/loyalty',
-    builder: loyaltyReportPageBuilder,
-    titleKey: 'reports.loyalty.title',
-    titleFallback: 'Loyalty',
-    module: OrgModule.pos,
-    tabs: loyaltyReportTabs,
-    prefetch: prefetchLoyaltyReport,
-  ),
-  // REP-BUN-001: `reports.bundles`.
-  DashRoute(
-    path: '/reports/bundles',
-    builder: bundlesReportPageBuilder,
-    titleKey: 'reports.bundles.title',
-    titleFallback: 'Bundles',
-    module: OrgModule.pos,
-    prefetch: prefetchBundlesReport,
-  ),
-  // REP-STF-002: `hr.attendance.read`, checked by the page's own
-  // `<Restricted>` (REP-ALL-005); a Dawam page.
-  DashRoute(
-    path: '/reports/staff',
-    builder: staffDisciplinePageBuilder,
-    titleKey: 'reports.staff.title',
-    titleFallback: 'Staff discipline',
-    module: OrgModule.dawam,
-    prefetch: prefetchStaffDiscipline,
-  ),
-  // REP-SPL-001: `orders.staff_drink.record`; pos (the longer prefix wins
-  // over `/reports/staff`, REP-ALL-004).
-  DashRoute(
-    path: '/reports/staff-pool',
-    builder: staffPoolReportPageBuilder,
-    titleKey: 'staffPool.reportTitle',
-    titleFallback: 'Staff drinks',
-    module: OrgModule.pos,
-    prefetch: prefetchStaffPoolReport,
-  ),
-  // REP-TIL-001: `till.read.branch` (plain `till.read` is Restricted),
-  // checked by the page's own `<Restricted>` with the reports' words; the
-  // web's route has no guard, so the page renders while rights load
-  // (REP-ALL-030).
-  // The order flow's speed report (web `/reports/order-flow`): `reports.read`,
-  // checked by the page's own `<Restricted>` with the reports' words.
-  DashRoute(
-    path: '/reports/order-flow',
-    builder: flowSpeedReportPageBuilder,
-    titleKey: 'orderFlow.speed.title',
-    titleFallback: 'Order speed',
-    module: OrgModule.pos,
-    prefetch: prefetchFlowSpeedReport,
+    path: '/reports/profit',
+    builder: profitReportPageBuilder,
+    titleKey: 'reports.titles.profit',
+    titleFallback: 'Profit',
+    prefetch: prefetchProfitReport,
+    rememberQuery: ['tab', 'basis', 'view', 'cls', 'flagged'],
   ),
   DashRoute(
     path: '/reports/tills',
     builder: tillsReportPageBuilder,
-    titleKey: 'reports.tills.title',
-    titleFallback: 'Till sessions',
-    module: OrgModule.pos,
-    tabs: tillsReportTabs,
+    titleKey: 'reports.titles.tills',
+    titleFallback: 'Tills',
     prefetch: prefetchTillsReport,
+    rememberQuery: ['tab', 'all', 'gran', 'type', 'teller', 'item', 'q'],
+    // A teller or an item belongs to the branch it was picked in.
+    branchQuery: ['teller', 'item'],
   ),
-  // Pay-outs (owner, 2026-12-12): `till.read.branch` like the Tills report,
-  // checked by the page's own `<Restricted>` with the reports' words.
   DashRoute(
-    path: '/reports/payouts',
-    builder: payoutsPageBuilder,
-    titleKey: 'nav.reportsPayouts',
-    titleFallback: 'Pay-outs',
-    module: OrgModule.pos,
-    prefetch: prefetchPayouts,
+    path: '/reports/stock',
+    builder: stockReportPageBuilder,
+    titleKey: 'reports.titles.stock',
+    titleFallback: 'Stock & purchasing',
+    prefetch: prefetchStockReport,
+    rememberQuery: ['tab', 'supplier'],
   ),
-  // REP-BAS-001: no page gate. The nav leaf needs `reports.read`, but the
-  // web renders the page for whoever opens the URL; refusals come back from
-  // the server as a toast or a question's failure box.
+  DashRoute(
+    path: '/reports/people',
+    builder: peopleReportPageBuilder,
+    titleKey: 'reports.titles.people',
+    titleFallback: 'People',
+    prefetch: prefetchPeopleReport,
+    rememberQuery: ['tab'],
+  ),
+  DashRoute(
+    path: '/reports/legal',
+    builder: legalReportPageBuilder,
+    titleKey: 'reports.titles.legal',
+    titleFallback: 'Tax & audit',
+    prefetch: prefetchLegalReport,
+    rememberQuery: ['tab'],
+  ),
   DashRoute(
     path: '/basira',
     builder: basiraPageBuilder,

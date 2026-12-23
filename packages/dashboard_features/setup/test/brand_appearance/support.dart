@@ -6,7 +6,7 @@ import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_setup/src/brand_appearance/appearance_page.dart';
 import 'package:dashboard_setup/src/brand_appearance/brand_page.dart';
-import 'package:dashboard_setup/src/brand_appearance/settings_shell.dart';
+import 'package:dashboard_core/shell.dart' show SettingsShell;
 import 'package:dashboard_setup/src/mock/support.dart' show qrPng;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';

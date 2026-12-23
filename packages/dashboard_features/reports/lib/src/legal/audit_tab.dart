@@ -10,15 +10,14 @@ library;
 import 'package:dashboard_api/dashboard_api.dart'
     show AuditReport, DeductionOverrideEvent;
 import 'package:dashboard_core/dashboard_core.dart';
-import 'package:dashboard_core/shell.dart' show publicBrandProvider;
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../frame/frame.dart';
 import '../shared/report_shared.dart' show ReportAsync;
 import 'audit_cards.dart';
-import 'legal_export.dart';
 import 'legal_providers.dart';
 import 'legal_sheets.dart';
 import 'legal_words.dart';
@@ -28,67 +27,22 @@ import 'legal_words.dart';
 bool auditIsEmpty(AuditReport? d) =>
     d == null || (d.totalCount == 0 && (d.history ?? const []).isEmpty);
 
-class LegalAuditTab extends ConsumerStatefulWidget {
-  const LegalAuditTab({
-    required this.tab,
-    required this.query,
-    required this.enabled,
-    super.key,
-  });
+class LegalAuditTab extends ConsumerWidget {
+  const LegalAuditTab({required this.tab, required this.query, super.key});
 
   final LegalTab tab;
-
-  /// The org and period; null while no org is in scope.
-  final LegalQuery? query;
-
-  /// An org is in scope and the person holds `reports.legal`.
-  final bool enabled;
+  final LegalQuery query;
 
   @override
-  ConsumerState<LegalAuditTab> createState() => _LegalAuditTabState();
-}
-
-class _LegalAuditTabState extends ConsumerState<LegalAuditTab> {
-  bool _exporting = false;
-
-  ExcelConfig _config(Translator t, AuditReport d) {
-    final title = t(widget.tab.labelKey);
-    return ExcelConfig(
-      filename: 'Madar-$title',
-      logoUrl: exportLogoUrl(ref.read(publicBrandProvider).value),
-      sheets: auditSheets(
-        t: t,
-        report: d,
-        amount: widget.tab.amount,
-        reasonLabel: t(widget.tab.reasonLabelKey),
-        exportTitle: title,
-      ),
-    );
-  }
-
-  Future<void> _export(AuditReport d, DashExportPick pick) async {
-    setState(() => _exporting = true);
-    try {
-      await legalExport(context, ref, _config(ref.read(tProvider), d), pick);
-    } finally {
-      if (mounted) setState(() => _exporting = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(tProvider);
-    final tab = widget.tab;
-    final query = widget.query;
-    final key = query == null ? null : (tab, query);
-    final AsyncValue<AuditReport?> q = widget.enabled && key != null
-        ? ref.watch(legalAuditProvider(key))
-        : const AsyncData<AuditReport?>(null);
+    final key = (tab, query);
+    final q = ref.watch(legalAuditProvider(key));
     if (q.failed) {
       // The error stays (its Retry spinning) while a retry runs.
       return DashErrorState(
         retrying: q.isLoading,
-        onRetry: () => ref.invalidate(legalAuditProvider(key!)),
+        onRetry: () => ref.invalidate(legalAuditProvider(key)),
       );
     }
     final d = q.value;
@@ -188,70 +142,49 @@ class _LegalAuditTabState extends ConsumerState<LegalAuditTab> {
         ],
       );
     }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: Space.lg,
+    final title = t(tab.labelKey);
+    final by = t(tab.reasonLabelKey);
+    final byIssuer = t('reports.legal.byIssuer');
+    final past = t('reports.legal.history');
+    return ReportStack(
       children: [
-        Align(
-          alignment: AlignmentDirectional.centerEnd,
-          child: DashExportButton(
-            compact: true,
-            loading: _exporting,
-            enabled: !empty,
-            // A PDF or CSV is one of the tab's sheets, named as the
-            // workbook's subtitles.
-            sheets: d == null
-                ? const []
-                : [
-                    for (final s in _config(t, d).sheets)
-                      DashExportSheet(s.subtitle ?? s.name),
-                  ],
-            onExport: (pick) => _export(d!, pick),
-          ),
+        ReportExport(
+          title: title,
+          enabled: !empty,
+          sheetNames: [by, byIssuer, if (history.isNotEmpty) past],
+          sheets: (_) => [
+            sheetOf(
+              by,
+              auditColumns(t, by, amount),
+              [
+                for (final r in d!.byReason)
+                  (
+                    label: auditReasonText(t, r),
+                    count: r.count,
+                    amount: r.amountMinor,
+                  ),
+              ],
+              subtitle: title,
+              stats: [
+                for (final k in kpis)
+                  ExcelStat(
+                    label: k.label,
+                    value: k.value ?? 0,
+                    type: k.format == DashStatFormat.money ? 'money' : 'number',
+                  ),
+              ],
+            ),
+            sheetOf(byIssuer, auditColumns(t, byIssuer, amount), [
+              for (final r in d.byIssuer)
+                (label: r.label, count: r.count, amount: r.amountMinor),
+            ], subtitle: title),
+            if (history.isNotEmpty)
+              sheetOf(past, historyColumns(t), history, subtitle: title),
+          ],
         ),
-        LegalKpiStrip(items: kpis),
+        DashFigures(items: kpis),
         content,
       ],
-    );
-  }
-}
-
-/// The KPI strip. Two or more KPIs are the kit's strip; a single one keeps
-/// the web's fallback grid (two columns, four from `lg`), so it takes one
-/// slot instead of the whole row (the kit stretches it: kit candidate).
-class LegalKpiStrip extends StatelessWidget {
-  const LegalKpiStrip({required this.items, super.key});
-
-  final List<DashLedgerItem> items;
-
-  @override
-  Widget build(BuildContext context) {
-    if (items.length != 1) return DashLedgerStrip(items: items);
-    final it = items.single;
-    return LayoutBuilder(
-      builder: (context, box) {
-        final w = box.maxWidth;
-        final cols = w >= DashBreakpoints.lg - Space.xxl * 4 ? 4 : 2;
-        final gap = w >= DashBreakpoints.sm ? Space.lg : Space.md;
-        return Row(
-          spacing: gap,
-          children: [
-            Expanded(
-              child: DashStatCard(
-                key: ValueKey(it.key),
-                label: it.label,
-                value: it.value,
-                format: it.format,
-                icon: it.icon,
-                tone: it.tone,
-                loading: it.loading,
-              ),
-            ),
-            for (var k = 1; k < cols; k++)
-              const Expanded(child: SizedBox.shrink()),
-          ],
-        );
-      },
     );
   }
 }

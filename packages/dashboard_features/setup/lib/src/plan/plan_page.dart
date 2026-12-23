@@ -53,7 +53,7 @@ class PlanPage extends ConsumerWidget {
         title: t('settings.plan'),
         description: t('plan.pane.desc'),
         child: orgId == null
-            ? DashEmptyState(icon: 'gem', title: t('users.pickOrg'))
+            ? DashEmptyState(icon: 'badge-check', title: t('users.pickOrg'))
             : RulesRead<PlanState>(
                 provider: orgPlanProvider(orgId),
                 title: t('plan.pane.loadError'),
@@ -61,7 +61,7 @@ class PlanPage extends ConsumerWidget {
                     ? _FreePlan(orgId: orgId, plan: plan)
                     : DashEmptyState(
                         key: const ValueKey('plan-paid'),
-                        icon: 'gem',
+                        icon: 'badge-check',
                         title: t('plan.pane.paidTitle'),
                         description: t('plan.pane.paidBody'),
                       ),
@@ -146,7 +146,7 @@ class _FreePlanState extends ConsumerState<_FreePlan> {
           title: t('plan.pane.yourPlan'),
           trailing: DashStatusPill(
             label: t('plan.free'),
-            icon: 'gem',
+            icon: 'badge-check',
             tone: DashTone.info,
           ),
           children: [

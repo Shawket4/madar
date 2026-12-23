@@ -492,7 +492,9 @@ void main() {
     testWidgets('SET-PAY-035 switching the header branch reloads the tab for '
         'that branch', (tester) async {
       final h = await _open(tester);
-      await h.go('$pmPath${atBranch(SeedIds.heliopolis)}');
+      await h.go(
+        '$pmPath${atBranch(SeedIds.heliopolis)}&tab=availability',
+      );
       // The tab stays open across the scope change.
       expect(
         inPage(find.byKey(const ValueKey('pm-availability'))),

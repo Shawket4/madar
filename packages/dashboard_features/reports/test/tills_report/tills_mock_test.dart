@@ -58,10 +58,20 @@ List<MockRow> _tills(MockDb db, Iterable<String> branches) => [
 
 int _int(Object? v) => (v as num?)?.toInt() ?? 0;
 
+/// The seed and this report's mocks alone: the other reports' mocks ring
+/// sales of their own on the same tills.
+({MockServer server, MockDb db}) _tillsAlone() {
+  final db = MockDb.seeded();
+  final server = MockServer(persona: Persona.owner, clock: db.clock);
+  registerCoreMocks(server, db);
+  registerTillsReportMocks(server, db);
+  return (server: server, db: db);
+}
+
 void main() {
   test('every Sabah till opened in the period, newest first, each with its '
       'own orders and cash', () async {
-    final s = tillsServer();
+    final s = _tillsAlone();
     final rows = await _get(s.server);
     final want = _tills(s.db, SeedIds.sabahBranches);
     expect(rows, hasLength(want.length));
@@ -97,7 +107,7 @@ void main() {
 
   test('a closed row adds up: opening + net cash + pay-ins − pay-outs − drops '
       '+ adjustments = expected; declared − expected = variance', () async {
-    final s = tillsServer();
+    final s = _tillsAlone();
     final rows = await _get(s.server);
     var closed = 0;
     for (final r in rows) {
@@ -136,7 +146,7 @@ void main() {
   test(
     'a force-close: the drawer the system expected, no count, no variance',
     () async {
-      final s = tillsServer();
+      final s = _tillsAlone();
       final rows = await _get(s.server);
       final forced = rows.where((r) => r['status'] == 'force_closed').toList();
       expect(forced, isNotEmpty);
@@ -154,7 +164,7 @@ void main() {
 
   test('the business date is the opening\'s day in the branch\'s zone, not '
       'UTC\'s', () async {
-    final s = tillsServer();
+    final s = _tillsAlone();
     final base = s.db['tills'].rows.last;
     s.db['tills'].insert({
       ...base,
@@ -175,7 +185,7 @@ void main() {
 
   test('cash movements land in their buckets; a correction counts against '
       'the kind it corrects, else as an adjustment', () async {
-    final s = tillsServer();
+    final s = _tillsAlone();
     final till = _tills(s.db, [SeedIds.zamalek]).first;
     final id = till['id'];
     final m = s.db[tillMovementsTable];
@@ -230,7 +240,7 @@ void main() {
     String words(MockResponse r) => MockServer.toApiException(r).message;
 
     test('a deleted or unknown branch: 404 "Branch not found"', () async {
-      final s = tillsServer();
+      final s = _tillsAlone();
       s.db['branches'].update(SeedIds.maadi, {'deleted_at': s.db.nowIso});
       final gone = await _refused(_get(s.server, branch: SeedIds.maadi));
       expect(gone.status, 404);
@@ -248,7 +258,7 @@ void main() {
     test(
       'another org\'s branch: 403 "Branch belongs to a different org"',
       () async {
-        final s = tillsServer();
+        final s = _tillsAlone();
         final e = await _refused(
           _get(s.server, branch: SeedIds.nakhlaBranches.first),
         );
@@ -288,7 +298,7 @@ void main() {
   });
 
   test('`to` before `from`: a 400', () async {
-    final s = tillsServer();
+    final s = _tillsAlone();
     final e = await _refused(_get(s.server, from: _to, to: _from));
     expect(e.status, 400);
     expect(e.message, contains('`to` is before `from`'));
@@ -297,7 +307,7 @@ void main() {
   test(
     'more than $maxTillSessions sessions: a 400, never a cut list',
     () async {
-      final s = tillsServer();
+      final s = _tillsAlone();
       final base = s.db['tills'].rows.last;
       final opened = DateTime.parse('${base['opened_at']}');
       s.db['tills'].insertAll([

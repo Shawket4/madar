@@ -232,6 +232,7 @@ class _PaymentMethodsPageState extends ConsumerState<PaymentMethodsPage>
                 value: _q,
                 onChange: (v) => setState(() => _q = v),
                 placeholder: t('common.search'),
+                debounce: null,
               ),
         child: byBranch
             ? const AvailabilityTab()

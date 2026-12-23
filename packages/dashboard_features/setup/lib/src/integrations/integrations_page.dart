@@ -174,6 +174,7 @@ class _IntegrationsPageState extends ConsumerState<IntegrationsPage> {
           value: _q,
           onChange: (v) => setState(() => _q = v),
           placeholder: t('common.search'),
+          debounce: null,
         ),
         child: _CredentialsTable(
           rows: [
@@ -250,6 +251,7 @@ class _CredentialsTable extends ConsumerWidget {
           : (context, r) => isRevoked(r)
                 ? const SizedBox.shrink()
                 : DashRowMenu(
+                    key: ValueKey('integrations-menu-${r.id}'),
                     name: r.name,
                     acts: [
                       DashAct(

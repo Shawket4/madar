@@ -11,9 +11,9 @@ void main() {
   ) async {
     final h = await pumpSetup(tester, path: '/settings/links');
     expect(h.location.path, '/settings/links-qr');
-    expect(h.location.queryParameters, isEmpty);
+    expect(h.location.queryParameters, {'tab': 'links'});
     expect(find.text(h.t('nav.settings')), findsWidgets);
-    expect(find.text(h.t('links.editor.desc')), findsOneWidget);
+    expect(find.text(h.t('linksQr.desc')), findsOneWidget);
     await h.shot('smoke');
   });
 }

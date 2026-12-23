@@ -10,9 +10,10 @@ import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_reports/src/mock/tills_report_mock.dart';
 import 'package:dashboard_reports/src/shared/report_dates.dart';
-import 'package:dashboard_reports/src/tills_report/tills_lib.dart' show fsi;
-import 'package:dashboard_reports/src/tills_report/tills_parts.dart';
-import 'package:dashboard_reports/src/tills_report/tills_sessions_table.dart';
+import 'package:dashboard_reports/src/tills/tills_lib.dart' show fsi;
+import 'package:dashboard_reports/src/tills/tills_parts.dart';
+import 'package:dashboard_reports/src/frame/columns.dart';
+import 'package:dashboard_reports/src/tills/sessions_tab.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -20,7 +21,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support.dart';
 
 /// The cell of [column] in the row of till [id].
-Finder cell(String id, String column) => find.byKey(tillCellKey(id, column));
+Finder cell(String id, String column) => find.byKey(reportCellKey(id, column));
 
 /// Texts inside the cell of [column] in the row of till [id].
 Finder inCell(String id, String column, Finder f) =>
@@ -46,7 +47,7 @@ void main() {
     testWidgets('REP-TIL-001 till.read alone: Restricted with the reports\' '
         'words, no tabs, the sessions never asked for', (tester) async {
       final h = await pumpTills(tester, persona: Persona.limited);
-      expect(pageText('Till sessions'), findsOneWidget);
+      expect(pageText('Tills'), findsOneWidget);
       expect(pageText('Not available on this account'), findsOneWidget);
       expect(
         pageText(
@@ -54,7 +55,7 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.byType(DashPageTabs<String>), findsNothing);
+      expect(find.byType(DashPageTabs<Object?>), findsNothing);
       expect(exportButton, findsNothing);
       expect(h.server.callsTo(tillsTpl), isEmpty);
       // The sidebar does not offer it either (REP-ALL-002).
@@ -65,7 +66,7 @@ void main() {
     testWidgets('REP-TIL-001 till.read.branch opens it, and the sidebar '
         'offers it', (tester) async {
       final h = await pumpTills(tester, persona: Persona.manager);
-      expect(pageText('Sessions'), findsOneWidget);
+      expect(find.byType(TillSessionsTab), findsOneWidget);
       expect(pageText('Not available on this account'), findsNothing);
       expect(h.server.callsTo(tillsTpl), hasLength(1));
       expect(tillsLeaf, findsOneWidget);
@@ -77,13 +78,12 @@ void main() {
       final s = tillsServer();
       final gate = s.server.hold('GET', '/authz/me');
       final h = await pumpTills(tester, server: s.server, db: s.db);
-      expect(tillsPage, findsOneWidget);
-      expect(find.byType(DashPageTabs<String>), findsNothing);
+      expect(find.byType(DashPageTabs<Object?>), findsNothing);
       expect(pageText('Not available on this account'), findsNothing);
       expect(h.server.callsTo(tillsTpl), isEmpty);
       gate.release();
       await h.settle();
-      expect(find.byType(DashPageTabs<String>), findsOneWidget);
+      expect(find.byType(DashPageTabs<Object?>), findsOneWidget);
       expect(h.server.callsTo(tillsTpl), hasLength(1));
     });
 
@@ -105,7 +105,7 @@ void main() {
       expect(h.server.callsTo(tillsTpl), isEmpty);
       s.server.clearFailures();
       await h.tap(find.text('Retry'));
-      expect(find.byType(DashPageTabs<String>), findsOneWidget);
+      expect(find.byType(DashPageTabs<Object?>), findsOneWidget);
       expect(h.server.callsTo(tillsTpl), hasLength(1));
     });
   });
@@ -159,54 +159,44 @@ void main() {
   });
 
   group('the header', () {
-    testWidgets('REP-TIL-003 no count while loading, then "N till sessions — '
-        '…"', (tester) async {
-      final s = tillsServer();
+    testWidgets('REP-TIL-003 the figures over the rows: how many, what they '
+        'took, and what was short or over; none while loading', (tester) async {
+      final s = serverWith(webSessions());
       final gate = s.server.hold('GET', tillsTpl);
-      final h = await pumpTills(tester, server: s.server, db: s.db);
-      expect(
-        pageText('Opening float, cash through the drawer, and the close'),
-        findsOneWidget,
+      await pumpTills(tester, server: s.server, db: s.db);
+      DashStatCard card(String label) => tester.widget<DashStatCard>(
+        inPage(
+          find.byWidgetPredicate((w) => w is DashStatCard && w.label == label),
+        ),
       );
-      expect(pageHas('0 till sessions'), findsNothing);
+      expect(card('Sessions').loading, isTrue);
       expect(pageText('No till sessions opened in this period'), findsNothing);
       gate.release();
-      await h.settle();
-      final n = _sessionsIn(h);
-      expect(
-        pageText(
-          '$n till sessions — opening float, cash through the drawer, and '
-          'the close',
-        ),
-        findsOneWidget,
-      );
+      await tester.pumpAndSettle();
+      expect(card('Sessions').value, 4);
+      expect(card('Sales').value, 1075300);
+      expect(card('Difference').value, -750);
+      expect(card('Difference').hint, '1 short, 1 over');
     });
 
-    testWidgets('REP-TIL-003 one session: the singular', (tester) async {
-      final s = serverWith(webSessions().take(1).toList());
-      await pumpTills(tester, server: s.server, db: s.db);
-      expect(
-        pageText(
-          '1 till session — opening float, cash through the drawer, and the '
-          'close',
-        ),
-        findsOneWidget,
-      );
-    });
-
-    testWidgets('REP-TIL-005 three tabs, Sessions first; switching asks '
-        'nothing more', (tester) async {
+    testWidgets('REP-TIL-005 the tabs, Sessions first; switching between '
+        'the sessions\' three asks nothing more', (tester) async {
       final h = await pumpTills(tester);
-      final tabs = tester.widget<DashPageTabs<String>>(
-        find.byType(DashPageTabs<String>),
-      );
       expect(
-        [for (final t in tabs.tabs) t.label],
-        ['Sessions', 'Sales', 'Open & close'],
+        [
+          for (final e
+              in find
+                  .descendant(
+                    of: find.byType(DashPageTabs<Object?>),
+                    matching: find.byType(Text),
+                  )
+                  .evaluate())
+            (e.widget as Text).data,
+        ],
+        ['Sessions', 'Sales by till', 'Open & close', 'Pay-outs'],
       );
-      expect(tabs.value, 'sessions');
-      expect(find.byType(TillSessionsTable), findsOneWidget);
-      await openTab(h, 'Sales');
+      expect(find.byType(TillSessionsTab), findsOneWidget);
+      await openTab(h, 'Sales by till');
       expect(pageText('By session'), findsOneWidget);
       await openTab(h, 'Open & close');
       expect(pageText('Opens and closes by hour'), findsOneWidget);
@@ -231,7 +221,7 @@ void main() {
       const words =
           'Too many till sessions to list for this period. Choose a shorter '
           'date range.';
-      for (final tab in ['Sessions', 'Sales', 'Open & close']) {
+      for (final tab in ['Sessions', 'Sales by till', 'Open & close']) {
         await openTab(h, tab);
         expect(pageText(words), findsOneWidget, reason: tab);
         expect(pageHas('narrow'), findsNothing, reason: tab);
@@ -259,7 +249,7 @@ void main() {
         times: null,
       );
       final h = await pumpTills(tester, server: s.server, db: s.db);
-      for (final tab in ['Sessions', 'Sales', 'Open & close']) {
+      for (final tab in ['Sessions', 'Sales by till', 'Open & close']) {
         await openTab(h, tab);
         expect(pageText("Couldn't load this"), findsOneWidget, reason: tab);
         expect(pageText('The ledger is busy'), findsOneWidget, reason: tab);
@@ -302,7 +292,7 @@ void main() {
         (req) => req.fail(MockResponse.error(500, 'The ledger is busy')),
       );
       final h = await pumpTills(tester, server: s.server, db: s.db);
-      for (final tab in ['Sessions', 'Sales', 'Open & close']) {
+      for (final tab in ['Sessions', 'Sales by till', 'Open & close']) {
         await openTab(h, tab);
         final gate = s.server.hold('GET', tillsTpl);
         final before = h.server.callsTo(tillsTpl).length;
@@ -363,13 +353,6 @@ void main() {
         findsOneWidget,
       );
       expect(tester.widget<DashExportButton>(exportButton).enabled, isFalse);
-      expect(
-        pageText(
-          '0 till sessions — opening float, cash through the drawer, and the '
-          'close',
-        ),
-        findsOneWidget,
-      );
       await h.shot('empty');
     });
 
@@ -378,7 +361,7 @@ void main() {
       final s = serverWith(const []);
       final gate = s.server.hold('GET', tillsTpl);
       final h = await pumpTills(tester, server: s.server, db: s.db);
-      for (final tab in ['Sales', 'Open & close']) {
+      for (final tab in ['Sales by till', 'Open & close']) {
         await openTab(h, tab);
         final sk = tester.widget<DashSkeleton>(
           inPage(find.byType(DashSkeleton)),
@@ -392,7 +375,7 @@ void main() {
       await h.shot('loading-timing');
       gate.release();
       await h.settle();
-      for (final tab in ['Sales', 'Open & close']) {
+      for (final tab in ['Sales by till', 'Open & close']) {
         await openTab(h, tab);
         expect(
           pageText('No till sessions opened in this period'),
@@ -425,26 +408,26 @@ void main() {
         inPage(find.byWidgetPredicate((w) => w is DashDataTable)),
       );
       const labels = [
-        'Business date',
+        'Business day',
         'Branch',
-        'Branch ref.',
-        'User',
+        'Branch code',
+        'Teller',
         'Opened at',
-        'Opening',
-        'Net cash',
+        'Opening cash',
+        'Cash from sales',
         'Pay-ins',
         'Pay-outs',
         'Cash drops',
         'Adjustments',
-        'Declared',
         'Expected',
-        'Variance',
+        'Counted',
+        'Difference',
         'Orders',
-        'Net sales',
+        'Sales',
         'Closed at',
       ];
       expect([for (final c in table.columns) c.label], labels);
-      expect(table.searchPlaceholder, 'Search branch or user');
+      expect(table.searchPlaceholder, 'Search branch or teller');
       final before = {
         for (final l in labels) l: find.text(l).evaluate().length,
       };
@@ -568,7 +551,7 @@ void main() {
         inCell(
           'till_3',
           'closed_at',
-          find.byWidgetPredicate((w) => w is DashBadge && w.outline),
+          find.byWidgetPredicate((w) => w is DashStatusPill),
         ),
         findsOneWidget,
       );
@@ -591,7 +574,7 @@ void main() {
         inCell(
           'till_1',
           'closed_at',
-          find.byWidgetPredicate((w) => w is DashBadge && w.outline),
+          find.byWidgetPredicate((w) => w is DashStatusPill),
         ),
         findsNothing,
       );
@@ -658,14 +641,14 @@ void main() {
     ) async {
       final s = serverWith(webSessions());
       final h = await pumpTills(tester, server: s.server, db: s.db);
-      await openTab(h, 'Sales');
+      await openTab(h, 'Sales by till');
       DashStatCard card(String label) => tester.widget<DashStatCard>(
         inPage(
           find.byWidgetPredicate((w) => w is DashStatCard && w.label == label),
         ),
       );
       // 486,200 + 312,400 + 171,900 + 104,800 piastres; 148 + 96 + 52 + 37.
-      expect(card('Net sales').value, 1075300);
+      expect(card('Sales').value, 1075300);
       expect(card('Orders').value, 333);
       // The bill over ORDERS: round(1,075,300 / 333) = 3,229.
       expect(card('Average bill').value, 3229);
@@ -682,7 +665,7 @@ void main() {
     testWidgets('REP-TIL-018 one session: "across 1 session"', (tester) async {
       final s = serverWith(webSessions().take(1).toList());
       final h = await pumpTills(tester, server: s.server, db: s.db);
-      await openTab(h, 'Sales');
+      await openTab(h, 'Sales by till');
       expect(pageText('across 1 session'), findsOneWidget);
     });
 
@@ -692,7 +675,7 @@ void main() {
     ) async {
       final s = serverWith(webSessions());
       final h = await pumpTills(tester, server: s.server, db: s.db);
-      await openTab(h, 'Sales');
+      await openTab(h, 'Sales by till');
       final ids = ['till_1', 'till_2', 'till_4', 'till_3'];
       final ys = [
         for (final id in ids)
@@ -754,7 +737,7 @@ void main() {
         {...webSessions().first, 'net_sales': 0, 'orders_count': 0},
       ]);
       final h = await pumpTills(tester, server: s.server, db: s.db);
-      await openTab(h, 'Sales');
+      await openTab(h, 'Sales by till');
       expect(pageText('0 orders · —'), findsOneWidget);
     });
 
@@ -770,7 +753,7 @@ void main() {
       ];
       final s = serverWith(many);
       final h = await pumpTills(tester, server: s.server, db: s.db);
-      await openTab(h, 'Sales');
+      await openTab(h, 'Sales by till');
       int lines() => tester
           .widgetList(
             inPage(
@@ -888,8 +871,8 @@ void main() {
         db: s.db,
         locale: 'ar',
       );
-      expect(pageText(h.t('reports.tills.tabSessions')), findsOneWidget);
-      expect(pageText('الورديات'), findsOneWidget);
+      expect(pageText(h.t('reports.tabs.sessions')), findsOneWidget);
+      expect(pageText('جلسات الخزنة'), findsOneWidget);
       expect(pageHas('فرق النقدية'), findsWidgets);
       expect(pageHas('تسويات'), findsWidgets);
       expect(
@@ -909,7 +892,7 @@ void main() {
       await h.shot('sessions');
       // Each part of "teller · branch · date" keeps its own direction, so
       // the Arabic date's "18" never attaches to the English name.
-      await openTab(h, h.t('reports.tills.tabSales'));
+      await openTab(h, h.t('reports.tabs.tillSales'));
       final day = fmtBusinessDate(
         h.container.read(formatProvider),
         '2026-09-18',
@@ -951,21 +934,21 @@ void main() {
       }
       for (final l in [
         'Branch',
-        'User',
-        'Variance',
+        'Teller',
+        'Difference',
         'Closed at',
-        'Net sales',
+        'Sales',
       ]) {
         expect(pageText(l), findsWidgets, reason: l);
       }
-      expect(pageText('Business date'), findsNothing);
+      expect(pageText('Business day'), findsNothing);
       await h.shot('sessions-phone');
     });
   });
 
   group('the export', () {
-    testWidgets('REP-TIL-004 / 024 Excel: one sheet "Till sessions", 18 '
-        'columns, no period line, no totals; "Madar-Till sessions-<date>"', (
+    testWidgets('REP-TIL-004 / 024 Excel: one sheet "Sessions", 18 '
+        'columns, no period line, no totals; "Madar-Sessions-<date>"', (
       tester,
     ) async {
       final s = serverWith(webSessions());
@@ -973,27 +956,27 @@ void main() {
       await h.exportVia('Excel', exportButton);
       final spec = h.exports.built.single;
       final sheet = spec.sheets.single;
-      expect(sheet.name, 'Till sessions');
-      expect(sheet.title, 'Till sessions');
+      expect(sheet.name, 'Sessions');
+      expect(sheet.title, 'Sessions');
       expect(
         [for (final c in sheet.columns) c.header],
         [
-          'Business date',
+          'Business day',
           'Branch',
-          'Branch ref.',
-          'User',
+          'Branch code',
+          'Teller',
           'Opened at',
-          'Opening',
-          'Net cash',
+          'Opening cash',
+          'Cash from sales',
           'Pay-ins',
           'Pay-outs',
           'Cash drops',
           'Adjustments',
-          'Declared',
           'Expected',
-          'Variance',
+          'Counted',
+          'Difference',
           'Orders',
-          'Net sales',
+          'Sales',
           'Closed at',
           'Status',
         ],
@@ -1006,7 +989,7 @@ void main() {
       expect(sheet.rows[0][0], '2026-09-18');
       expect(sheet.rows[0][5], 500);
       expect(sheet.rows[1][10], -5);
-      expect(sheet.rows[2][11], isNull);
+      expect(sheet.rows[2][12], isNull);
       expect(sheet.rows[0][14], 148);
       expect(
         [for (final r in sheet.rows) r[17]],
@@ -1015,7 +998,7 @@ void main() {
       final stamp = isoString(
         h.container.read(clockProvider)(),
       ).substring(0, 10);
-      expect(h.files.saved.single.filename, 'Madar-Till sessions-$stamp.xlsx');
+      expect(h.files.saved.single.filename, 'Madar-Sessions-$stamp.xlsx');
       await h.expectToast('Exported 4 rows');
     });
 
@@ -1026,15 +1009,15 @@ void main() {
       final h = await pumpTills(tester, server: s.server, db: s.db);
       await h.exportVia('CSV', exportButton);
       final file = h.files.saved.single;
-      expect(file.filename, startsWith('Madar-Till sessions-'));
+      expect(file.filename, startsWith('Madar-Sessions-'));
       expect(file.filename, endsWith('.csv'));
       // Every record ends in CRLF, the last too.
       final lines = file.asString.split('\r\n')..removeLast();
       expect(
         lines.first,
-        'Business date,Branch,Branch ref.,User,Opened at,Opening,Net cash,'
-        'Pay-ins,Pay-outs,Cash drops,Adjustments,Declared,Expected,Variance,'
-        'Orders,Net sales,Closed at,Status',
+        'Business day,Branch,Branch code,Teller,Opened at,Opening cash,Cash from sales,'
+        'Pay-ins,Pay-outs,Cash drops,Adjustments,Expected,Counted,Difference,'
+        'Orders,Sales,Closed at,Status',
       );
       expect(lines, hasLength(5));
       // Times on the shop's clock; money in pounds with two decimals.
@@ -1043,7 +1026,7 @@ void main() {
       expect(
         lines[2],
         contains(
-          ',500.00,2689.00,0.00,120.00,2000.00,-5.00,1071.50,1064.00,7.50,96,',
+          ',500.00,2689.00,0.00,120.00,2000.00,-5.00,1064.00,1071.50,7.50,96,',
         ),
       );
       expect(lines[4], endsWith(',,Open'));
@@ -1080,7 +1063,7 @@ void main() {
   });
 }
 
-/// The sessions the default read answered (the page's subtitle count).
+/// The till sessions the picked dates hold, from the seed itself.
 int _sessionsIn(DashHarness h) {
   final s = h.container.read(currentScopeProvider);
   final from = DateTime.parse(s.from);

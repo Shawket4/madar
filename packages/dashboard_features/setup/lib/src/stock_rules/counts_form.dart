@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../shared/field_grid.dart';
+import '../shared/rule_choice.dart';
 import '../shared/rules_read.dart';
 import '../shared/setup_note.dart';
 import 'stock_rules.dart';
@@ -121,7 +122,7 @@ class _CountsFormState extends ConsumerState<CountsForm> {
           title: t('$transfers.title'),
           hint: t('stockSettings.transfersHint'),
           children: [
-            DashRadioGroup<TransferRule>(
+            RuleChoice<TransferRule>(
               key: const ValueKey('transfer-rule'),
               label: t('$transfers.rule'),
               value: form.rule,
@@ -149,6 +150,7 @@ class _CountsFormState extends ConsumerState<CountsForm> {
                   value: form.approveOver,
                   onChanged: (v) => set(form.copyWith(approveOver: () => v)),
                   allowEmpty: true,
+                  emptyLabel: t('stockSettings.noLimit'),
                   min: 1,
                   enabled: canEdit,
                 ),
@@ -188,8 +190,9 @@ class _CountsFormState extends ConsumerState<CountsForm> {
           title: t('stockSettings.pricing'),
           hint: t('$transfers.pricingHint'),
           children: [
-            DashRadioGroup<TransferPricing>(
+            RuleChoice<TransferPricing>(
               key: const ValueKey('transfer-pricing'),
+              label: t('stockSettings.pricing'),
               value: form.pricing,
               enabled: canEdit,
               onChanged: (v) => set(form.copyWith(pricing: v)),

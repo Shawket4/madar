@@ -5,10 +5,9 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:dashboard_api/dashboard_api.dart'
-    show AuditBreakdownEntry, MyAuthz;
+import 'package:dashboard_api/dashboard_api.dart' show AuditBreakdownEntry;
 import 'package:dashboard_core/dashboard_core.dart';
-import 'package:dashboard_reports/src/legal/legal_page.dart';
+import 'package:dashboard_reports/src/tabs.dart';
 import 'package:dashboard_reports/src/legal/legal_sheets.dart';
 import 'package:dashboard_reports/src/legal/legal_words.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -18,18 +17,10 @@ Map<String, String> _table(String path) =>
       (k, v) => MapEntry(k, '$v'),
     );
 
-final Strings _strings = Strings(
-  {
-    'en': _table('../../dashboard_core/assets/i18n/en.json'),
-    'ar': _table('../../dashboard_core/assets/i18n/ar.json'),
-  },
-  supplements: [
-    {
-      'en': _table('assets/i18n/legal.en.json'),
-      'ar': _table('assets/i18n/legal.ar.json'),
-    },
-  ],
-);
+final Strings _strings = Strings({
+  'en': _table('../../dashboard_core/assets/i18n/en.json'),
+  'ar': _table('../../dashboard_core/assets/i18n/ar.json'),
+});
 
 final Translator en = Translator(_strings, 'en');
 final Translator ar = Translator(_strings, 'ar');
@@ -159,20 +150,46 @@ void main() {
 
   test('REP-LEG-026 the export columns in the reader\'s language', () {
     final headers = [
-      for (final c in auditColumns(ar, AuditAmount.money)) c.header,
+      for (final c in auditColumns(
+        ar,
+        ar('reports.legal.byReason'),
+        AuditAmount.money,
+      ))
+        c.header,
     ];
     expect(headers.join(' '), isNot(matches(RegExp('Label|Events|Amount'))));
     expect(
-      [for (final c in auditColumns(en, AuditAmount.money)) c.header],
-      ['Label', 'Events', 'Amount'],
+      [
+        for (final c in auditColumns(
+          en,
+          en('reports.legal.byReason'),
+          AuditAmount.money,
+        ))
+          c.header,
+      ],
+      ['By reason', 'Events', 'Amount'],
     );
     expect(
-      [for (final c in auditColumns(en, AuditAmount.points)) c.header],
-      ['Label', 'Events', 'Points moved'],
+      [
+        for (final c in auditColumns(
+          en,
+          en('reports.legal.byReason'),
+          AuditAmount.points,
+        ))
+          c.header,
+      ],
+      ['By reason', 'Events', 'Points moved'],
     );
     expect(
-      [for (final c in auditColumns(en, AuditAmount.none)) c.header],
-      ['Label', 'Events'],
+      [
+        for (final c in auditColumns(
+          en,
+          en('reports.legal.byReason'),
+          AuditAmount.none,
+        ))
+          c.header,
+      ],
+      ['By reason', 'Events'],
     );
     expect(
       [for (final c in historyColumns(en)) c.header],
@@ -180,68 +197,10 @@ void main() {
     );
   });
 
-  group('REP-LEG-002…004 the visible tabs', () {
-    Authz authz(Set<String> caps) => Authz.from(
-      MyAuthz.fromJson({
-        'user_id': 'u',
-        'capabilities': caps.toList(),
-        'everywhere': caps.toList(),
-        'ask_manager': <String>[],
-        'limits': <String, Object?>{},
-        'owner': false,
-        'platform': false,
-        'role_kinds': ['org_admin'],
-        'epoch': 1,
-        'spec_version': 2,
-      }),
+  test('an audit for every tab of the report, and Tax', () {
+    expect(
+      [for (final t in LegalTab.values) t.id],
+      [for (final t in Report.legal.tabs) t.id],
     );
-    const both = OrgModulesState(
-      modules: [OrgModule.pos, OrgModule.dawam],
-      known: true,
-    );
-    final all = {Cap.reportsLegal, Cap.hrPayrollRead, Cap.hrAttendanceRead};
-
-    test('every tab, in the web\'s order, with both modules and caps', () {
-      expect(visibleLegalTabs(authz(all), both), LegalTab.values);
-    });
-
-    test('payroll and attendance caps hide their tabs', () {
-      final tabs = visibleLegalTabs(authz({Cap.reportsLegal}), both);
-      expect(tabs, isNot(contains(LegalTab.manualDeductions)));
-      expect(tabs, isNot(contains(LegalTab.deductionOverrides)));
-      expect(tabs, isNot(contains(LegalTab.attendanceCorrections)));
-      expect(tabs.first, LegalTab.tax);
-    });
-
-    test('a Dawam-only org: the three pay and attendance tabs', () {
-      expect(
-        visibleLegalTabs(
-          authz(all),
-          const OrgModulesState(modules: [OrgModule.dawam], known: true),
-        ),
-        [
-          LegalTab.manualDeductions,
-          LegalTab.deductionOverrides,
-          LegalTab.attendanceCorrections,
-        ],
-      );
-    });
-
-    test('modules unknown: no tab (REP-LEG-037)', () {
-      expect(visibleLegalTabs(authz(all), const OrgModulesState()), isEmpty);
-    });
-
-    test('the route\'s tabs mirror LegalTab', () {
-      expect(
-        [for (final t in legalTabs) t.id],
-        [for (final t in LegalTab.values) t.id],
-      );
-      for (final (i, t) in legalTabs.indexed) {
-        final tab = LegalTab.values[i];
-        expect(t.labelKey, tab.labelKey);
-        expect(t.module, tab.module);
-        expect(t.caps, [?tab.extraCap]);
-      }
-    });
   });
 }
