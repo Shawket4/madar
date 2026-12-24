@@ -262,6 +262,9 @@ struct Renderer {
     /// of its blit in `inked`.
     #[cfg(test)]
     centered: Vec<(String, usize)>,
+    /// Every sign drawn that no embedded font has: it prints as a smudge.
+    #[cfg(test)]
+    unprintable: Vec<String>,
 }
 
 impl Renderer {
@@ -296,6 +299,8 @@ impl Renderer {
             inked: Vec::new(),
             #[cfg(test)]
             centered: Vec::new(),
+            #[cfg(test)]
+            unprintable: Vec::new(),
         }
     }
 
@@ -381,6 +386,11 @@ impl Renderer {
         for run in buf.layout_runs() {
             let base_y = oy + run.line_y as i32;
             for glyph in run.glyphs.iter() {
+                #[cfg(test)]
+                if glyph.glyph_id == 0 {
+                    let sign = &run.text[glyph.start..glyph.end];
+                    self.unprintable.push(sign.to_string());
+                }
                 let phys = glyph.physical((0.0, 0.0), 1.0);
                 let gx = ox + phys.x;
                 let gy = base_y + phys.y;
@@ -1038,12 +1048,12 @@ impl Renderer {
                 self.row(label, &m(l.system_total_minor), RS_BODY, Weight::NORMAL);
                 match l.status.as_str() {
                     "checked" => {
-                        self.indented(&format!("✓ {}", t("till.reconcile_checked")), RS_SMALL, 16)
+                        self.indented(&format!("√ {}", t("till.reconcile_checked")), RS_SMALL, 16)
                     }
                     "disagreed" => {
                         let declared = l.declared_amount_minor.map(&m).unwrap_or_default();
                         self.indented(
-                            &format!("✗ {} {}", t("till.reconcile_disagree"), declared),
+                            &format!("× {} {}", t("till.reconcile_disagree"), declared),
                             RS_SMALL,
                             16,
                         );
@@ -1236,13 +1246,13 @@ impl Renderer {
         }
         let priced = base.is_some();
         if let Some(reward) = &line.reward_label {
-            self.indented_w(&format!("★ {reward}"), RS_SMALL, Weight::BOLD, 16);
+            self.indented_w(&format!("* {reward}"), RS_SMALL, Weight::BOLD, 16);
         }
         // A staff drink: normal price above, the pool's comp as a line
         // discount here (already off the subtotal).
         if let Some(staff) = &line.staff_label {
             self.row(
-                &format!("  ★ {staff}"),
+                &format!("  * {staff}"),
                 &format!("-{}", money(line.staff_comp_minor, cur)),
                 RS_SMALL,
                 Weight::BOLD,
@@ -1804,8 +1814,8 @@ mod tests {
         }
     }
 
-    #[test]
-    fn z_report_renders_reconciliation_and_old_bills() {
+    /// A closed till with everything on it: a payment check, old and held bills.
+    fn checked_report() -> TillReportView {
         let mut report = till_report();
         report.device_code = Some("36B".into());
         report.order_number_first = Some(1);
@@ -1836,6 +1846,12 @@ mod tests {
                 changed_after_close: false,
             },
         ];
+        report
+    }
+
+    #[test]
+    fn z_report_renders_reconciliation_and_old_bills() {
+        let report = checked_report();
         let mut r = Renderer::new(PRINT_WIDTH);
         r.build_till(&report, "Store", "EGP", &till_labels(), &[]);
         let text = r.shaped.join("\n");
@@ -2416,6 +2432,32 @@ mod tests {
                 assert_row(&r, "3 orders", None, 16);
             }
         }
+    }
+
+    /// A sign the fonts lack prints as a smudge, as the star of a reward and
+    /// the two marks of the payment check did.
+    #[test]
+    fn every_sign_on_the_papers_is_in_the_fonts() {
+        for (c, mut rc) in [(ctx(), receipt()), (ar_ctx(), ar_receipt())] {
+            let reward = crate::loyalty::cover_label(2, Some("Coffee"), false, &c.labels.locale);
+            rc.lines[0].reward_label = Some(reward);
+            rc.lines[0].staff_label = Some("Mona".into());
+            rc.lines[0].note = Some("سكر 2, less ice".into());
+            rc.discount_minor = 500;
+            let mut r = Renderer::new(PRINT_WIDTH);
+            r.build(&rc, &c, None);
+            assert_eq!(r.unprintable, [""; 0], "receipt, {}", c.labels.locale);
+        }
+        let mut slip = ar_chit();
+        slip.items[0].combo = Some("Breakfast".into());
+        slip.items[0].recipe = vec!["Milk 200 ml".into()];
+        slip.items[0].steps = vec!["Steam the milk".into()];
+        let mut r = Renderer::new(PRINT_WIDTH);
+        r.build_kitchen_slip(&slip, &ar_chit_labels());
+        assert_eq!(r.unprintable, [""; 0], "kitchen slip");
+        let mut r = Renderer::new(PRINT_WIDTH);
+        r.build_till(&checked_report(), "Store", "EGP", &till_labels(), &[]);
+        assert_eq!(r.unprintable, [""; 0], "till report");
     }
 
     /// Where the first `c` of `line` sits across the paper.
