@@ -241,29 +241,6 @@ async fn a_lan_fire_older_than_the_feed_window_never_shows_or_rings() {
     );
 }
 
-/// "Not delivered. Call the customer" is news for minutes. A till switched on
-/// the next morning is told of yesterday's by its neighbours and rings for none.
-#[tokio::test]
-async fn an_order_that_failed_yesterday_rings_nobody_today() {
-    let core = testkit::offline_core("http://127.0.0.1:1", "").await;
-    let heard = Arc::new(Heard::default());
-    let b = bridge(&core, heard.clone());
-    let failed = |order: &str, ago_ms: i64| lan_sync::LogEntry {
-        key: format!("cloud:{order}"),
-        topic: "delivery".into(),
-        event_type: crate::realtime::NOT_DELIVERED.into(),
-        data: format!(r#"{{"id":"{order}"}}"#),
-        replay_op: None,
-        origin: "till-1".into(),
-        sent_at_ms: now_ms() - ago_ms,
-    };
-    let told = || heard.0.lock().unwrap().len();
-    lan::LanInbound::lan_sync(&b, &offer(vec![failed("yesterday", 14 * H)]));
-    assert_eq!(told(), 0);
-    lan::LanInbound::lan_sync(&b, &offer(vec![failed("just-now", 60_000)]));
-    assert_eq!(told(), 1);
-}
-
 /// A ticket the server retired leaves the feed at once (a delete the device
 /// records as a tombstone): its LAN copy goes with it.
 #[tokio::test]

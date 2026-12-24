@@ -4286,6 +4286,7 @@ impl MadarCore {
             self.branch_timezone(),
             self.alert_memory.clone(),
             self.lan_device_id(),
+            self.clock_skew_secs.clone(),
         ));
         // Every event (cloud or LAN) also nudges a changefeed pull, and the
         // connection edge drives the core's fallback poll.
@@ -4523,10 +4524,6 @@ impl LanBridge {
                 {
                     lan_kds_drop(&self.store, &id, lan::LanInbound::corrected_now_ms(self));
                 }
-            }
-            realtime::NOT_DELIVERED => {
-                let age = lan::LanInbound::corrected_now_ms(self) - e.sent_at_ms;
-                announce = age < realtime::NOT_DELIVERED_NEWS_MS;
             }
             // A peer's staff drink: applied at once, so two tills at one
             // counter cannot both spend the last drink of the day.

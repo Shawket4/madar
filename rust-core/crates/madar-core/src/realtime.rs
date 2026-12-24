@@ -103,12 +103,10 @@ struct Alert {
 }
 
 /// A rider said at the door that an order was not handed over.
-pub(crate) const NOT_DELIVERED: &str = "delivery.not_delivered";
+const NOT_DELIVERED: &str = "delivery.not_delivered";
 
-/// How long it is worth calling the customer about: a till that hears it later
-/// (switched on the next morning, and told by its neighbours) stays quiet. The
-/// order's own row says what became of it.
-pub(crate) const NOT_DELIVERED_NEWS_MS: i64 = 10 * 60 * 1000;
+/// How long the customer is worth calling about it, in minutes.
+const NOT_DELIVERED_IS_NEWS: i64 = 10;
 
 /// Decide whether an event warrants an alert (ping + notification), and build its
 /// localized title/body. Only NEW-work events alert — a fire/round/new-delivery/
@@ -448,9 +446,27 @@ pub(crate) struct AlertingListener {
     /// This device's stable id — events whose `origin` names it are its own
     /// work coming back, and never ping here.
     device_id: String,
+    /// How far this device's clock is behind the server's, in seconds.
+    skew: Arc<std::sync::atomic::AtomicI64>,
 }
 
 impl AlertingListener {
+    /// A till that was off, asleep or cut off hears "not delivered" late, by the
+    /// stream's replay or from its neighbours. The order's own row says what
+    /// became of it since. (`updated_at` is when the server took the word.)
+    fn is_old_news(&self, event: &RealtimeEvent) -> bool {
+        if event.event_type != NOT_DELIVERED {
+            return false;
+        }
+        let said = serde_json::from_str::<serde_json::Value>(&event.data)
+            .ok()
+            .and_then(|v| crate::time_compat::api_instant(v.get("updated_at")?.as_str()?));
+        let skew = self.skew.load(std::sync::atomic::Ordering::Relaxed);
+        let now = madar_time::OffsetDateTime::now_utc() + madar_time::Duration::seconds(skew);
+        said.is_some_and(|at| now - at > madar_time::Duration::minutes(NOT_DELIVERED_IS_NEWS))
+    }
+
+    #[allow(clippy::too_many_arguments)] // each is one thing the host hands over
     pub(crate) fn new(
         inner: Arc<dyn EventListener>,
         player: Arc<dyn RealtimePlayer>,
@@ -459,6 +475,7 @@ impl AlertingListener {
         tz: String,
         dedup: AlertMemory,
         device_id: String,
+        skew: Arc<std::sync::atomic::AtomicI64>,
     ) -> Self {
         Self {
             inner,
@@ -468,6 +485,7 @@ impl AlertingListener {
             tz,
             dedup,
             device_id,
+            skew,
         }
     }
 }
@@ -494,7 +512,7 @@ impl EventListener for AlertingListener {
         }
         // A teller both fires rounds and settles them, so the role alone would
         // ping the till at every round its own teller just sent.
-        if is_own_event(&event.data, &self.device_id) {
+        if is_own_event(&event.data, &self.device_id) || self.is_old_news(&event) {
             return;
         }
         let locale = self.locale.read().map(|g| g.clone()).unwrap_or_default();
@@ -936,6 +954,7 @@ impl SseParser {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use madar_time::ext::InstantExt;
 
     /// A `resync` means "your cursor is worthless" — most sharply after a
     /// backend restart, where our cursor belongs to the previous process
@@ -1370,6 +1389,7 @@ mod tests {
             "Africa/Cairo".into(),
             Arc::new(std::sync::Mutex::new(AlertDedup::new())),
             device.into(),
+            Arc::default(),
         );
         (l, board, player)
     }
@@ -1544,6 +1564,17 @@ mod tests {
             is_cloud_only(NOT_DELIVERED),
             "a till with no internet hears it"
         );
+        // A till that was cut off hears it with the internet, or the next
+        // morning from its neighbours. The board is drawn anew; nobody is rung.
+        for (minutes, rings) in [(70, 0), (14 * 60, 0), (1, 1)] {
+            let (l, board, player) = till("dev-A");
+            let at = madar_time::OffsetDateTime::now_utc() - madar_time::Duration::minutes(minutes);
+            let mut order = order(Some("not_delivered"), Some("no_answer"));
+            order["updated_at"] = serde_json::json!(at.rfc3339());
+            l.on_event(ev(NOT_DELIVERED, order));
+            assert_eq!(pings(&player), rings, "{minutes} minutes ago");
+            assert_eq!(board.0.lock().unwrap().len(), 1);
+        }
         assert_eq!(
             crate::changes::tables_for_event(NOT_DELIVERED),
             [crate::changes::DELIVERY]

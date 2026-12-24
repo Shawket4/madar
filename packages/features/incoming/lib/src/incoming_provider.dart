@@ -417,11 +417,20 @@ class IncomingNotifier extends Notifier<IncomingState> {
   /// then prints once, headed as a reprint, when the order's row says so.
   final _unanswered = <String>{};
 
+  /// The same for "already paid" and "not paid": whether each order was paid
+  /// before the tap.
+  final _markUnanswered = <String, bool>{};
+
   /// [orders] as just read: an unanswered accept that landed prints its paper;
   /// one that did not is still there to accept again. Past the kitchen, the
   /// order was made from another till's paper.
   void _printTurned(List<DeliveryOrderView> orders) {
+    _markUnanswered.removeWhere((id, _) => !orders.any((o) => o.id == id));
     for (final o in orders) {
+      if (_markUnanswered[o.id] case final was? when was != _isPaid(o)) {
+        _markUnanswered.remove(o.id);
+        _printMarked(o);
+      }
       if (o.status == 'received' || !_unanswered.remove(o.id)) continue;
       if (o.status == 'confirmed' || o.status == 'preparing') {
         unawaited(_printPaper(o, reprint: true));
@@ -509,18 +518,27 @@ class IncomingNotifier extends Notifier<IncomingState> {
         orderId: o.id,
         method: method,
       );
+      _markUnanswered.remove(o.id);
       _replace(now);
       state = state.copyWith(isBusy: false);
-      final paid = now.prepaidMethod != null;
-      if (paid != (o.prepaidMethod != null) && inTheShop(now)) {
-        unawaited(_printPaper(now, kitchen: false));
-      }
+      if (_isPaid(now) != _isPaid(o)) _printMarked(now);
       return true;
     } on MadarError catch (e) {
+      if (isTransportError(e)) {
+        _markUnanswered[o.id] = _isPaid(o);
+        // The rows may have come while the call was still out.
+        _printTurned(state.deliveryOrders);
+      }
       final applied = await _applyConflict(o, e);
       state = state.copyWith(isBusy: false, error: applied ? null : _fail(e));
       return applied;
     }
+  }
+
+  static bool _isPaid(DeliveryOrderView o) => o.prepaidMethod != null;
+
+  void _printMarked(DeliveryOrderView o) {
+    if (inTheShop(o)) unawaited(_printPaper(o, kitchen: false));
   }
 
   /// DECLINE a new order. The server's cancel-from-received flips it to

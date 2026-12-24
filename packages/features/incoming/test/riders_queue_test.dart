@@ -6,6 +6,8 @@
 // `build/render/riders-*.png`, at the phone, both tablets and a Windows till,
 // EN and AR. Without it the same boards are laid out and checked for overflow.
 
+import 'dart:async';
+
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -397,6 +399,48 @@ void main() {
     expect(core.sent, ['prepaid:D42:InstaPay', 'prepaid:D42:null']);
     expect(core.slips, ['D42', 'D42']);
     expect(core.kitchen, isEmpty);
+  });
+
+  testWidgets('already paid, saved without an answer: the new slip prints '
+      'once, when the row says so', (tester) async {
+    final core = RidersCore(
+      orders: [streetOrder('D42')],
+      people: {'a': 'Ahmed'},
+    );
+    await _pump(tester, core, size: _landscape);
+    final paid = find.widgetWithText(
+      MadarButton,
+      '${coreWord('phone_order.already_paid')}…',
+    );
+    await _tap(tester, paid);
+    core.refuse = const MadarError.transient(detail: '');
+    await _tap(tester, _key('paid:InstaPay'));
+    _tick(tester);
+    await _settle(tester);
+    expect(core.slips, isEmpty, reason: 'not saved, as far as anybody knows');
+    core.orders = [streetOrder('D42', prepaid: 'InstaPay')];
+    for (var i = 0; i < 2; i++) {
+      _tick(tester);
+      await _settle(tester);
+    }
+    expect(core.slips, ['D42']);
+    expect(core.kitchen, isEmpty);
+    // The sheet that asked is still open, on the order as it was.
+    Navigator.of(tester.element(_key('paid:InstaPay'))).pop();
+    await _settle(tester);
+
+    // The row says so before the call gives up.
+    await _tap(tester, paid);
+    core
+      ..refuse = const MadarError.transient(detail: '')
+      ..hold = Completer<void>();
+    await _tap(tester, _key('paid:none'));
+    core.orders = [streetOrder('D42')];
+    _tick(tester);
+    await _settle(tester);
+    core.hold!.complete();
+    await _settle(tester);
+    expect(core.slips, ['D42', 'D42']);
   });
 
   group('paper on Accept', () {
