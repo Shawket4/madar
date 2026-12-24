@@ -403,14 +403,16 @@ jobs:
             GCC_PREPROCESSOR_DEFINITIONS="$FLUTTER_XCODE_GCC_PREPROCESSOR_DEFINITIONS"
           "$GITHUB_WORKSPACE/tool/ios_adhoc_sign.sh" "$RUNNER_TEMP/Runner.xcarchive" Runner/Runner.entitlements
 
-      # Apple reads the API's name out of the files and asks why. MapLibre's own
-      # framework names it too and comes ready-made: it is left out here.
+      # geolocator's code that asks for "always", which the switch above compiles
+      # out. Looked for by its own name, not by Apple's: MapLibre's framework names
+      # Apple's call, and the map's plugin has an empty method of that name. (Were
+      # Apple to ask for a reason at an upload, it is about those two.)
       - name: No "always" location of ours
         run: |
           set -euo pipefail
           for app in apps/tayar/build/ios/iphoneos/Runner.app "$RUNNER_TEMP/Runner.xcarchive/Products/Applications/Runner.app"; do
             [ -d "$app" ] || continue
-            named=$(find "$app" -type f ! -path '*/MapLibre.framework/*' -exec grep -l -a requestAlwaysAuthorization {} + || true)
+            named=$(find "$app" -type f -exec grep -l -a containsLocationAlwaysDescription {} + || true)
             [ -z "$named" ] || { echo "::error::Can ask for the location at all times: $named"; exit 1; }
           done
 
