@@ -13,7 +13,9 @@
 //! "faint" text would threshold to white on a 1-bit head, so hierarchy is carried
 //! by weight/size/indentation exactly as the preview does structurally.
 
-use cosmic_text::{Attrs, Buffer, Color, Family, FontSystem, Metrics, Shaping, SwashCache, Weight};
+use cosmic_text::{
+    Align, Attrs, Buffer, Color, Family, FontSystem, Metrics, Shaping, SwashCache, Weight,
+};
 
 use crate::checkout::{ReceiptLineView, ReceiptModifierView, ReceiptView};
 #[cfg(test)]
@@ -244,6 +246,11 @@ struct Renderer {
     bottom_pad: i32,
     logo_w: u32,
     logo_h: u32,
+    /// An Arabic paper is read from the right: its labels stand at the right
+    /// edge and its values at the left. The paper decides, not the words, as
+    /// on the screen: an English drink on an Arabic receipt starts at the
+    /// right too, and an Arabic one on an English receipt at the left.
+    rtl: bool,
     /// Every string shaped, in order — lets tests read what was printed.
     #[cfg(test)]
     shaped: Vec<String>,
@@ -282,6 +289,7 @@ impl Renderer {
             bottom_pad: sc(BOTTOM_PAD),
             logo_w: (LOGO_MAX_W as f32 * scale).round() as u32,
             logo_h: (LOGO_MAX_H as f32 * scale).round() as u32,
+            rtl: false,
             #[cfg(test)]
             shaped: Vec::new(),
             #[cfg(test)]
@@ -303,8 +311,17 @@ impl Renderer {
     /// Shape one string into a laid-out buffer at the given size/weight, wrapping
     /// at `max_w` dots.
     fn shape(&mut self, text: &str, size: f32, weight: Weight, max_w: i32) -> Buffer {
-        self.shape_in(CAIRO, text, size, weight, max_w)
+        self.shape_in(CAIRO, text, size, weight, max_w, None)
     }
+
+    /// [`Self::shape`] for a block that starts where the paper is read from:
+    /// every line of it keeps to that side of `max_w`, whatever its script.
+    fn shape_at_start(&mut self, text: &str, size: f32, weight: Weight, max_w: i32) -> Buffer {
+        let side = if self.rtl { Align::Right } else { Align::Left };
+        self.shape_in(CAIRO, text, size, weight, max_w, Some(side))
+    }
+
+    /// `align` `None`: each line by its own script (left, or right for Arabic).
     fn shape_in(
         &mut self,
         family: &str,
@@ -312,6 +329,7 @@ impl Renderer {
         size: f32,
         weight: Weight,
         max_w: i32,
+        align: Option<Align>,
     ) -> Buffer {
         #[cfg(test)]
         self.shaped.push(text.to_string());
@@ -323,7 +341,7 @@ impl Renderer {
         // (shaping is deferred to shape_until_scroll); attrs pass by ref.
         buf.set_size(Some(max_w as f32), None);
         let attrs = Attrs::new().family(Family::Name(family)).weight(weight);
-        buf.set_text(text, &attrs, Shaping::Advanced, None);
+        buf.set_text(text, &attrs, Shaping::Advanced, align);
         buf.shape_until_scroll(&mut self.fonts, false);
         buf
     }
@@ -392,7 +410,7 @@ impl Renderer {
         if s.is_empty() {
             return;
         }
-        let buf = self.shape_in(family, s, size, weight, self.content_w());
+        let buf = self.shape_in(family, s, size, weight, self.content_w(), None);
         let (w, h) = Self::measure(&buf);
         let ox = ((self.width as f32 - w) / 2.0).round() as i32 - Self::rtl_lead(&buf);
         let oy = self.y;
@@ -402,35 +420,49 @@ impl Renderer {
         self.y += h.ceil() as i32;
     }
 
-    /// A two-column row: `left` flush-left, `right` flush-right on one baseline.
-    fn row(&mut self, left: &str, right: &str, size: f32, weight: Weight) {
-        let right_buf = self.shape(right, size, weight, self.content_w());
-        let (rw, rh) = Self::measure(&right_buf);
-        // Keep the label clear of the value.
-        let left_max =
-            (self.content_w() as f32 - rw - self.sx(12) as f32).max(self.sx(40) as f32) as i32;
-        let left_buf = self.shape(left, size, weight, left_max);
-        let (_, lh) = Self::measure(&left_buf);
-        let oy = self.y;
-        self.blit(&left_buf, self.margin, oy);
-        if !right.is_empty() {
-            let rx = self.width - self.margin - rw.round() as i32 - Self::rtl_lead(&right_buf);
-            self.blit(&right_buf, rx, oy);
-        }
-        self.y += lh.max(rh).ceil() as i32;
+    /// A two-column row on one baseline: `label` where reading starts, `value`
+    /// at the other edge.
+    fn row(&mut self, label: &str, value: &str, size: f32, weight: Weight) {
+        self.row_in(label, value, size, weight, 0);
     }
 
-    /// A left-aligned line indented by `indent` dots (modifiers / address).
+    /// [`Self::row`] with its label `indent` dots in.
+    fn row_in(&mut self, label: &str, value: &str, size: f32, weight: Weight, indent: i32) {
+        let indent = self.sx(indent);
+        let value_buf = self.shape(value, size, weight, self.content_w());
+        let (vw, vh) = Self::measure(&value_buf);
+        // Keep the label clear of the value.
+        let room = (self.content_w() - indent - self.sx(12)) as f32 - vw;
+        let label_w = room.max(self.sx(40) as f32) as i32;
+        let label_buf = self.shape_at_start(label, size, weight, label_w);
+        let (_, lh) = Self::measure(&label_buf);
+        let far = self.width - self.margin;
+        let (label_x, value_x) = if self.rtl {
+            (far - indent - label_w, self.margin)
+        } else {
+            (self.margin + indent, far - vw.round() as i32)
+        };
+        let oy = self.y;
+        self.blit(&label_buf, label_x, oy);
+        if !value.is_empty() {
+            self.blit(&value_buf, value_x - Self::rtl_lead(&value_buf), oy);
+        }
+        self.y += lh.max(vh).ceil() as i32;
+    }
+
+    /// A line of its own, `indent` dots in from where reading starts
+    /// (modifiers / address).
     fn indented(&mut self, s: &str, size: f32, indent: i32) {
         self.indented_w(s, size, Weight::NORMAL, indent);
     }
 
     fn indented_w(&mut self, s: &str, size: f32, weight: Weight, indent: i32) {
         let indent = self.sx(indent);
-        let buf = self.shape(s, size, weight, self.content_w() - indent);
+        let buf = self.shape_at_start(s, size, weight, self.content_w() - indent);
         let (_, h) = Self::measure(&buf);
+        let ox = self.margin + if self.rtl { 0 } else { indent };
         let oy = self.y;
-        self.blit(&buf, self.margin + indent, oy);
+        self.blit(&buf, ox, oy);
         self.y += h.ceil() as i32;
     }
 
@@ -541,6 +573,7 @@ impl Renderer {
     fn build(&mut self, r: &ReceiptView, ctx: &EscPosCtx, logo: Option<&[u8]>) {
         let cur = &ctx.currency;
         let lab = &ctx.labels;
+        self.rtl = crate::i18n::is_rtl(&lab.locale);
         let m = |minor: i64| money(minor, cur);
 
         // ── header ── logo sits directly above the hairline; the branch
@@ -777,6 +810,7 @@ impl Renderer {
         orders: &[crate::orders::OrderSummaryView],
     ) {
         let m = |minor: i64| money(minor, currency);
+        self.rtl = crate::i18n::is_rtl(&lab.locale);
 
         // ── header ── concise: no branch name or logo, unlike the receipt.
         self.center(&lab.title, RS_TOTAL, Weight::BOLD);
@@ -1099,6 +1133,7 @@ impl Renderer {
     /// apply to the whole slip ONCE, then every item with only its own
     /// note. No logo, no money, no footer beyond the ticket/time/teller.
     fn build_kitchen_slip(&mut self, slip: &KitchenSlip, labels: &KitchenChitLabels) {
+        self.rtl = crate::display::has_rtl(&labels.heading);
         self.center(&labels.heading, RS_BODY, Weight::BOLD);
         if let Some(t) = slip.table_label.as_deref().filter(|s| !s.trim().is_empty()) {
             self.center(
@@ -1255,11 +1290,12 @@ impl Renderer {
                 name
             };
             if p.surcharge_minor > 0 {
-                self.row(
-                    &format!("   {left}"),
+                self.row_in(
+                    &left,
                     &format!("+{}", money(p.surcharge_minor, cur)),
                     RS_SMALL,
                     Weight::BOLD,
+                    16,
                 );
             } else {
                 self.indented_w(&left, RS_SMALL, Weight::BOLD, 16);
@@ -1281,26 +1317,13 @@ impl Renderer {
     /// already × its count) when `priced`; a free one is a plain instruction.
     fn modifier(&mut self, m: &ReceiptModifierView, cur: &str, indent: i32, priced: bool) {
         if m.price_minor > 0 && priced {
-            let indent = self.sx(indent);
-            let right = self.shape(
+            self.row_in(
+                &format!("+ {}", m.name),
                 &format!("+{}", money(m.price_minor, cur)),
                 RS_SMALL,
                 Weight::BOLD,
-                self.content_w(),
+                indent,
             );
-            let (rw, rh) = Self::measure(&right);
-            let buf = self.shape(
-                &format!("+ {}", m.name),
-                RS_SMALL,
-                Weight::BOLD,
-                self.content_w() - indent - rw.ceil() as i32 - self.sx(12),
-            );
-            let (_, lh) = Self::measure(&buf);
-            let oy = self.y;
-            self.blit(&buf, self.margin + indent, oy);
-            let rx = self.width - self.margin - rw.round() as i32 - Self::rtl_lead(&right);
-            self.blit(&right, rx, oy);
-            self.y += lh.max(rh).ceil() as i32;
         } else {
             self.indented(&format!("+ {}", m.name), RS_SMALL, indent);
         }
@@ -2319,6 +2342,79 @@ mod tests {
             let mut r = Renderer::new(roll);
             r.build(&rc, &c, None);
             assert_on_paper(&r, &want, "AR receipt");
+        }
+    }
+
+    // ── which side of the paper a line starts on ──────────────────────────────
+
+    /// `label` starts `indent` dots in from the side the paper is read from,
+    /// and `value` ends at the other edge, give or take a letter's own bearing.
+    fn assert_row(r: &Renderer, label: &str, value: Option<&str>, indent: i32) {
+        let ink = |text: &str| {
+            let hit = r.inked.iter().rev().find(|(t, _)| t == text);
+            let (_, (x0, _, x1, _)) = hit.unwrap_or_else(|| panic!("no {text:?}: {:?}", r.shaped));
+            (x0 - r.margin, r.width - r.margin - x1)
+        };
+        let near = |gap: i32| (-2..=r.sx(8)).contains(&gap);
+        let side = |(left, right): (i32, i32), at_right: bool| if at_right { right } else { left };
+        let what = format!("rtl {} @{}", r.rtl, r.width);
+        let l = ink(label);
+        assert!(
+            near(side(l, r.rtl) - r.sx(indent)),
+            "{what}: {label:?} stands {l:?} dots from the edges"
+        );
+        if let Some(value) = value {
+            let v = ink(value);
+            assert!(
+                near(side(v, !r.rtl)),
+                "{what}: {value:?} stands {v:?} dots from the edges"
+            );
+        }
+    }
+
+    /// An Arabic receipt used to print the label beside its value, both at the
+    /// right. The paper decides the sides: the Arabic dish and its English
+    /// extra below stand on the same one, on either paper.
+    #[test]
+    fn a_row_starts_on_the_side_its_paper_is_read_from() {
+        for roll in ROLLS {
+            for (c, mut rc) in [(ctx(), receipt()), (ar_ctx(), ar_receipt())] {
+                rc.lines[0].note = Some("no onions".into());
+                let mut r = Renderer::new(roll);
+                r.build(&rc, &c, None);
+                assert_eq!(r.rtl, c.labels.locale == "ar");
+                let m = |minor| money(minor, "EGP");
+                assert_row(&r, "شاورما (Large)", Some(&m(5500)), 0);
+                assert_row(&r, "+ Extra cheese", Some(&format!("+{}", m(500))), 16);
+                assert_row(&r, "Notes no onions", None, 16);
+                assert_row(&r, &c.labels.change, Some(&m(2500)), 0);
+            }
+        }
+    }
+
+    /// The same on the kitchen's paper and the till's report.
+    #[test]
+    fn a_chit_and_a_till_report_start_on_their_own_side_too() {
+        let mut slip = ar_chit();
+        slip.items[0].item = "Club sandwich".into();
+        slip.items[0].size_label = None;
+        let mut english = ar_chit_labels();
+        english.heading = "KITCHEN".into();
+        for roll in ROLLS {
+            for labels in [ar_chit_labels(), english.clone()] {
+                let mut r = Renderer::new(roll);
+                r.build_kitchen_slip(&slip, &labels);
+                assert_row(&r, "2× Club sandwich", None, 0);
+                assert_row(&r, "- زيادة جبنة", None, 16);
+            }
+            for locale in ["en", "ar"] {
+                let mut labels = till_labels();
+                labels.locale = locale.into();
+                let mut r = Renderer::new(roll);
+                r.build_till(&till_report(), "Store", "EGP", &labels, &[]);
+                assert_row(&r, "Card", Some(&money(8000, "EGP")), 0);
+                assert_row(&r, "3 orders", None, 16);
+            }
         }
     }
 
