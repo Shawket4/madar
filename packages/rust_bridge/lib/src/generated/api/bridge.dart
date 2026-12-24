@@ -22,9 +22,11 @@ import 'metrics.dart';
 import 'order_flow.dart';
 import 'orders.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
+import 'phone_order.dart';
 import 'plan.dart';
 import 'printing.dart';
 import 'realtime.dart';
+import 'riders.dart';
 import 'routes.dart';
 import 'staff_pool.dart';
 import 'sync.dart';
@@ -58,6 +60,9 @@ abstract class MadarBridge implements RustOpaqueInterface {
 
   /// Bind this device with a dashboard activation code (no manager login).
   Future<BranchView> activateDevice({required String code});
+
+  /// Add a rider; the name of someone stopped starts them again. Live.
+  Future<RiderView> addRider({required String name, String? phone});
 
   /// Add a ROUND of the current cart to an existing open ticket. Same offline-first
   /// path as `fire_ticket`; gated behind the original fire if it hasn't synced.
@@ -792,6 +797,21 @@ abstract class MadarBridge implements RustOpaqueInterface {
     ServeDraft? serveSplit,
   });
 
+  /// The kitchen's slips for an order, each routed to its printer. `auto`:
+  /// only what the branch prints by itself (none where a kitchen screen has
+  /// the order); `reprint`: headed as one. Local only.
+  Future<List<CartLineChit>> deliveryKitchenSlips({
+    required String orderId,
+    required int width,
+    required PrinterBrand tillBrand,
+    required bool auto,
+    required bool reprint,
+  });
+
+  /// What an order may be paid with at this till, cash first. Local; the host
+  /// re-reads on the `catalog` tick.
+  List<CountMethod> deliveryMethods();
+
   /// A single delivery order by id.
   Future<DeliveryOrderView> deliveryOrderDetail({required String id});
 
@@ -808,14 +828,31 @@ abstract class MadarBridge implements RustOpaqueInterface {
     required int extraMinutes,
   });
 
-  /// Set a delivery order's status to an explicit wire value.
+  /// Mark an order already paid with this method (its wire name), or not
+  /// (`None`). Live.
+  Future<DeliveryOrderView> deliverySetPrepaid({
+    required String orderId,
+    String? method,
+  });
+
+  /// Set a delivery order's status to an explicit wire value. `from` is the
+  /// step on screen: an order that has moved since is a conflict instead of
+  /// a second step, and only with it may an order go BACK.
   Future<DeliveryOrderView> deliverySetStatus({
     required String id,
     required String status,
+    String? from,
   });
 
   /// The branch's delivery settings + accepting overrides.
   Future<DeliverySettingsView> deliverySettings();
+
+  /// The slip on the rider's bag: number, address, items, what to collect.
+  /// Printed like a receipt. Local only.
+  ReceiptView? deliverySlip({required String orderId});
+
+  /// The branch's delivery zones, cheapest first. Local.
+  List<DeliveryZoneView> deliveryZones();
 
   /// This device's managed code — the `<DEVICE>` segment of every order_ref.
   /// Auto-assigned (stable random) on first use; the manager renames it in
@@ -1392,9 +1429,28 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// second while one is shown (a tap's time runs out by itself).
   List<TapView> pendingTaps();
 
+  /// The counter cart's caller, when it has one. Local.
+  PhoneDraft? phoneDraft();
+
+  /// Price the cart as this caller's order; saves nothing. Live.
+  Future<PhoneQuoteView> phoneOrderQuote();
+
+  /// May this till take a phone order: the plan has online orders, the
+  /// person may manage them, and the branch's switch is on. Local; the host
+  /// re-reads on the `catalog` tick.
+  bool phoneOrdersOn();
+
   /// Seconds before this tablet may try a PIN again (the server's growing
   /// delay, persisted across restarts); 0 when it may now.
   int pinWaitSeconds();
+
+  /// Save the cart as this caller's order, at the total they were told
+  /// (another total is refused as `DELIVERY_TOTAL_CHANGED`). Live.
+  Future<PhonePlacedView> placePhoneOrder({
+    required PlatformInt64 quotedTotalMinor,
+    required int width,
+    required PrinterBrand tillBrand,
+  });
 
   /// The same sentence for a `code` and optional `feature` a host holds.
   String? planRefusalMessage({required String code, String? feature});
@@ -1696,6 +1752,39 @@ abstract class MadarBridge implements RustOpaqueInterface {
     required List<RewardPick> picks,
   });
 
+  /// The count for one rider. Empty `lines` opens it (the kept count, else
+  /// everything as said); `counted_minor` is the typed figure, `None` while
+  /// it is what is expected. `None`: they have nothing. Local.
+  RiderCountView? riderCount({
+    required String riderId,
+    required List<CountLine> lines,
+    PlatformInt64? countedMinor,
+  });
+
+  /// The count that got no answer, if the rows have since said it was booked:
+  /// what the teller was not told then. Said once. Local.
+  RiderTakenView? riderCountBooked({required String riderId});
+
+  /// The code that opens the rider's page on their own phone. Live.
+  Future<RiderLinkView> riderLink({required String riderId});
+
+  /// Book the count on this till: the delivered orders become sales, the
+  /// others are back at the shop. `difference`: `owes` | `pay`, why the cash
+  /// is short. Not answered: it is kept, and the same call sends the same
+  /// count. Live.
+  Future<RiderTakenView> riderTakeCash({
+    required String riderId,
+    required List<CountLine> lines,
+    required PlatformInt64 expectedMinor,
+    required PlatformInt64 countedMinor,
+    String? difference,
+  });
+
+  /// The branch's riders, and anyone stopped who still has orders: longest
+  /// out first, then by name. Local; the host re-reads on the `catalog` and
+  /// `delivery` ticks.
+  List<RiderView> riders();
+
   /// Whether a settled sale's tax was included, from its own figures.
   bool saleTaxInclusive({
     required PlatformInt64 subtotalMinor,
@@ -1742,6 +1831,15 @@ abstract class MadarBridge implements RustOpaqueInterface {
     required String host,
     required int port,
     required List<int> bytes,
+  });
+
+  /// These orders leave with this rider: all of them or none. `from_rider`:
+  /// they are taken from that rider, as the screen showed; `None`: they are
+  /// in the shop. Live.
+  Future<void> sendWithRider({
+    required String riderId,
+    required List<String> orderIds,
+    String? fromRider,
   });
 
   /// "Split by item": the lines a counter sale's split runs over, the
@@ -1881,6 +1979,9 @@ abstract class MadarBridge implements RustOpaqueInterface {
 
   void setLocale({required String locale});
 
+  /// Keep what was typed (`None`: a counter sale again). Local.
+  Future<void> setPhoneDraft({PhoneDraft? draft});
+
   /// Register (or rebind) this device's push token. Needs a connection.
   Future<void> setPushToken({
     required String token,
@@ -1969,6 +2070,9 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// otherwise wipes every local row, cache, the session, the offline bundle
   /// and the device id (printer settings kept) → the device-setup screen.
   Future<void> startReconfigure();
+
+  /// Take a rider off the list. Past orders keep their name. Live.
+  Future<void> stopRider({required String riderId});
 
   Future<PlatformInt64> suggestedOpeningCashMinor();
 
@@ -2184,6 +2288,13 @@ abstract class MadarBridge implements RustOpaqueInterface {
 
   /// A cart holds lines (a sale is being rung up).
   bool updateOrderInProgress();
+
+  /// Change a rider's name or phone (`None`: no number). Live.
+  Future<void> updateRider({
+    required String riderId,
+    required String name,
+    String? phone,
+  });
 
   /// No order in progress and no till open: "Restart now" may be offered.
   bool updateSafeToRestart();

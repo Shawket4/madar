@@ -54,7 +54,8 @@ pub struct _FlowUnitView {
     pub track_token: Option<String>,
     pub order_ref: Option<String>,
     pub order_number: Option<i32>,
-    /// The number the receipt shows for a counter sale, when it has one.
+    /// The number people say: a counter sale's as its receipt shows it, an
+    /// online order's as its bag does (`D42`).
     pub display_number: Option<String>,
     pub customer_name: Option<String>,
     pub table_label: Option<String>,

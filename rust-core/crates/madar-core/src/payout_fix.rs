@@ -25,11 +25,11 @@ use serde_json::{json, Value};
 use crate::error::{CoreError, CoreResult};
 use crate::ledger::{self, b, i, s, Origin, T_CASH};
 use crate::store::Store;
-use crate::{i18n, till, MadarCore};
+use crate::{attempts, i18n, till, MadarCore};
 
 /// What the server last said about each till's pay-outs ([`Kept`]).
 const K_KEPT: &str = "payout_fix:kept";
-/// The `client_ref` of every act sent but not yet answered ([`Attempts`]).
+/// The `client_ref` of every act sent but not yet answered ([`attempts`]).
 const K_ATTEMPTS: &str = "payout_fix:attempts";
 /// How many tills' answers are kept.
 const KEEP_TILLS: usize = 8;
@@ -171,43 +171,6 @@ impl Kept {
         self.tills.push(t);
         let over = self.tills.len().saturating_sub(KEEP_TILLS);
         self.tills.drain(..over);
-    }
-}
-
-/// `<movement>` → the act as sent → its `client_ref`.
-type Attempts = HashMap<String, HashMap<String, String>>;
-
-fn attempts(store: &Store) -> Attempts {
-    store
-        .kv_get(K_ATTEMPTS)
-        .ok()
-        .flatten()
-        .and_then(|j| serde_json::from_str(&j).ok())
-        .unwrap_or_default()
-}
-
-/// The reference this act is sent with: the same one for as long as it has not
-/// been answered, so pressing Save again after an answer that never came (or
-/// after the app was closed) is the same fix, not a second one.
-fn client_ref_for(store: &Store, movement_id: &str, act: &str) -> CoreResult<String> {
-    let mut all = attempts(store);
-    let of = all.entry(movement_id.to_string()).or_default();
-    if let Some(r) = of.get(act) {
-        return Ok(r.clone());
-    }
-    let new = uuid::Uuid::new_v4().to_string();
-    of.insert(act.to_string(), new.clone());
-    store.kv_put(K_ATTEMPTS, &serde_json::to_string(&all)?)?;
-    Ok(new)
-}
-
-/// The pay-out was answered: whatever is asked of it next is a new act.
-fn settle(store: &Store, movement_id: &str) {
-    let mut all = attempts(store);
-    if all.remove(movement_id).is_some() {
-        if let Ok(j) = serde_json::to_string(&all) {
-            let _ = store.kv_put(K_ATTEMPTS, &j);
-        }
     }
 }
 
@@ -400,7 +363,7 @@ impl MadarCore {
     /// The server can be reached AS the person signed in. A bearer borrowed
     /// from whoever was here before (`borrowed_token`) would put their name on
     /// the fix.
-    fn fixes_reachable(&self) -> bool {
+    pub(crate) fn fixes_reachable(&self) -> bool {
         self.online()
             && self.api.has_bearer()
             && !self
@@ -607,7 +570,7 @@ impl MadarCore {
                 detail: NEEDS_CONNECTION.into(),
             });
         }
-        let cref = client_ref_for(&self.store, movement_id, &body.to_string())?;
+        let (cref, _) = attempts::act_ref(&self.store, K_ATTEMPTS, movement_id, &body.to_string())?;
         body["client_ref"] = json!(cref);
         let path = format!("/tills/{till_id}/cash-movements/{movement_id}/fix");
         let sent = self
@@ -625,7 +588,7 @@ impl MadarCore {
                     .and_then(|c| crate::api_raw::core_code_words(&self.current_locale(), c));
                 return match (code, words) {
                     (Some(code), Some(message)) if is_stale(&code) => {
-                        settle(&self.store, movement_id);
+                        attempts::settle(&self.store, K_ATTEMPTS, movement_id);
                         self.refresh_payout_fixes(till_id.to_string(), true).await;
                         Ok(PayoutFixOutcome {
                             done: false,
@@ -641,7 +604,7 @@ impl MadarCore {
                 };
             }
         };
-        settle(&self.store, movement_id);
+        attempts::settle(&self.store, K_ATTEMPTS, movement_id);
         // It is done on the server whatever happens here: a device that can't
         // fold the answer reads it from the feed.
         if let Ok(answer) = serde_json::from_str::<Value>(&text) {

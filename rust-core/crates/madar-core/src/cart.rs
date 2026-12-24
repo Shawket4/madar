@@ -74,6 +74,13 @@ pub(crate) fn kitchen_key_or_new(store: &Store, ctx: Ctx<'_>) -> CoreResult<uuid
     Ok(k)
 }
 
+/// That key made an order already (a phone order whose answer was lost): the
+/// cart goes on as a new one, of which the kitchen has had nothing.
+pub(crate) fn forget_kitchen_key(store: &Store, ctx: Ctx<'_>) -> CoreResult<()> {
+    store.kv_put(&key_for(ctx, K_KITCHEN_KEY), "")?;
+    store.kv_put(&key_for(ctx, K_KITCHEN_SENT), "{}")
+}
+
 fn kitchen_sent_map(store: &Store, ctx: Ctx<'_>) -> CoreResult<HashMap<String, i64>> {
     Ok(store
         .kv_get(&key_for(ctx, K_KITCHEN_SENT))?
@@ -558,6 +565,33 @@ pub(crate) fn set_owner(store: &Store, ctx: Ctx<'_>, owner: Option<&CartOwner>) 
     }
 }
 
+/// kv key — the caller this cart is a phone order for (JSON `PhoneDraft`; see
+/// `phone_order.rs`). Apart from [`CartMeta`] for the reason [`K_OWNER`] is.
+const K_PHONE: &str = "cart:phone";
+
+/// The caller the context's cart is for, if it is a phone order.
+pub(crate) fn phone(
+    store: &Store,
+    ctx: Ctx<'_>,
+) -> CoreResult<Option<crate::phone_order::PhoneDraft>> {
+    Ok(store
+        .kv_get(&key_for(ctx, K_PHONE))?
+        .and_then(|j| serde_json::from_str(&j).ok()))
+}
+
+/// Keep (or, with `None`, forget) the caller.
+pub(crate) fn set_phone(
+    store: &Store,
+    ctx: Ctx<'_>,
+    draft: Option<&crate::phone_order::PhoneDraft>,
+) -> CoreResult<()> {
+    track(store, ctx)?;
+    match draft {
+        Some(d) => store.kv_put(&key_for(ctx, K_PHONE), &serde_json::to_string(d)?),
+        None => store.kv_put(&key_for(ctx, K_PHONE), ""),
+    }
+}
+
 /// The identity a context's cart carries while it is being built: what it is
 /// called, which parked order it came from, and the table/booking it belongs
 /// to. Persisted per context so it survives a restart with its lines.
@@ -768,6 +802,7 @@ pub(crate) fn clear_all(store: &Store) -> CoreResult<()> {
         store.kv_put(&key_for(t, K_KITCHEN_SENT), "{}")?;
         store.kv_put(&key_for(t, K_KITCHEN_NOTE), "")?;
         store.kv_put(&key_for(t, K_OWNER), "")?;
+        store.kv_put(&key_for(t, K_PHONE), "")?;
         store.kv_put(&key_for(t, crate::deals::K_APPS), "[]")?;
     }
     store.kv_put(K_CONTEXT_TABLES, "[]")?;
@@ -2457,6 +2492,7 @@ pub(crate) fn clear(store: &Store, ctx: Ctx<'_>) -> CoreResult<()> {
     store.kv_put(&ctx_key(ctx, K_LAST_REMOVED)?, "[]")?; // a stale undo must not resurrect a sold line
     store.kv_put(&key_for(ctx, K_META), "{}")?; // the spent cart forgets its name/draft/booking
     store.kv_put(&key_for(ctx, K_OWNER), "")?; // and whose it was
+    store.kv_put(&key_for(ctx, K_PHONE), "")?; // and the caller it was for
     store.kv_put(&key_for(ctx, K_KITCHEN_KEY), "")?; // the next cart is a new order
     store.kv_put(&key_for(ctx, K_KITCHEN_SENT), "{}")?; // that the kitchen has had nothing of
     save(store, ctx, &[])
@@ -2477,6 +2513,8 @@ pub(crate) enum StaffMarkDrop {
     NotEligible,
     /// The cart became a table's bill: a ticket never carries a staff drink.
     TableBill,
+    /// The cart became a caller's: a delivery never carries one either.
+    PhoneOrder,
 }
 
 impl StaffMarkDrop {
@@ -2484,6 +2522,7 @@ impl StaffMarkDrop {
         match self {
             Self::NotEligible => "staff_pool.dropped.not_eligible",
             Self::TableBill => "staff_pool.dropped.table",
+            Self::PhoneOrder => "staff_pool.dropped.phone",
         }
     }
 }
@@ -2944,6 +2983,8 @@ pub(crate) fn cart_payload(store: &Store, ctx: Ctx<'_>) -> CoreResult<serde_json
         // order's sale takes that ticket over and never re-prints those chits.
         "kitchen_key": kitchen_key(store, ctx)?.map(|k| k.to_string()),
         "kitchen_sent": kitchen_sent_map(store, ctx)?,
+        // Additive: the caller parks with their order.
+        "phone_order": phone(store, ctx)?,
     }))
 }
 
@@ -3056,6 +3097,11 @@ pub(crate) fn set_cart_payload(
         &key_for(ctx, K_KITCHEN_SENT),
         &serde_json::to_string(&sent)?,
     )?;
+    // Its caller, or nobody: never the one this cart was last for.
+    let caller = payload
+        .get("phone_order")
+        .and_then(|v| serde_json::from_value(v.clone()).ok());
+    set_phone(store, ctx, caller.as_ref())?;
     // A held order is in the cart now: another order than whatever it held.
     bump_epoch(store, ctx)?;
     store.kv_put(&ctx_key(ctx, K_LAST_REMOVED)?, "[]")?; // a stale undo must not leak across orders

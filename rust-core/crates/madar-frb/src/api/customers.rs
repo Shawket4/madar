@@ -78,6 +78,8 @@ pub struct _CustomerAddressView {
     pub notes: Option<String>,
     /// How many orders went there; the list is most-used first.
     pub use_count: i32,
+    /// The delivery zone it was in, when a branch's zone took it there.
+    pub zone_id: Option<String>,
 }
 
 /// One row of the Customers table.

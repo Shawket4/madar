@@ -55,6 +55,25 @@ pub struct _DeliveryOrderView {
     pub customer_id: Option<String>,
     /// "Ordered by X for Y": the snapshot contact is not the customer's own.
     pub contact_override: bool,
+    /// The number on the bag (`D42`).
+    pub number: Option<String>,
+    /// The delivery zone, in the till's language, while the branch has it.
+    pub zone_name: Option<String>,
+    /// Taken on the phone at a till, not placed by the customer online.
+    pub by_phone: Option<bool>,
+    /// The method it was already paid with, by name; `None`: collect the total.
+    pub prepaid_method: Option<String>,
+    /// `prepaid_method` in the till's language.
+    pub prepaid_label: Option<String>,
+    /// Who had it LAST ("Was with Ahmed"); who has it now is `with_rider`.
+    pub rider_id: Option<String>,
+    pub rider_name: Option<String>,
+    /// That rider has it now.
+    pub with_rider: Option<bool>,
+    /// When it left the shop.
+    pub out_at: Option<String>,
+    /// A rider may take it (one another rider has is not offered).
+    pub can_send: Option<bool>,
 }
 
 /// The branch's delivery configuration + the POS-owned accepting overrides.
@@ -98,14 +117,17 @@ impl MadarBridge {
             .map_err(MadarError::from)
     }
 
-    /// Set a delivery order's status to an explicit wire value.
+    /// Set a delivery order's status to an explicit wire value. `from` is the
+    /// step on screen: an order that has moved since is a conflict instead of
+    /// a second step, and only with it may an order go BACK.
     pub async fn delivery_set_status(
         &self,
         id: String,
         status: String,
+        from: Option<String>,
     ) -> Result<DeliveryOrderView, MadarError> {
         self.inner
-            .delivery_set_status(id, status)
+            .delivery_set_status(id, status, from)
             .await
             .map_err(MadarError::from)
     }

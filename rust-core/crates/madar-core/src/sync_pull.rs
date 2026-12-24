@@ -599,6 +599,30 @@ pub(crate) fn fold_answer(
     Ok(folded)
 }
 
+/// [`fold_answer`], and a row this device does not hold yet goes in whole (a
+/// phone order it just saved): its paper and the lists are asked for before the
+/// pull brings it. At seq 0, so any copy of the feed's replaces it.
+pub(crate) fn put_answer(
+    store: &Store,
+    branch: &str,
+    ty: &str,
+    id: &str,
+    answer: &serde_json::Value,
+) -> CoreResult<()> {
+    if !answer.is_object() || fold_answer(store, branch, ty, id, answer)? {
+        return Ok(());
+    }
+    store.with_tx_touch(|tx, touched| {
+        tx.execute(
+            "INSERT INTO sync_rows(type,id,branch_id,seq,data) VALUES(?1,?2,?3,0,?4)
+             ON CONFLICT(branch_id,type,id) DO NOTHING",
+            rusqlite::params![ty, id, branch, answer.to_string()],
+        )?;
+        touched.push(crate::changes::table_for_sync_type(ty));
+        Ok(())
+    })
+}
+
 /// Has this branch completed a full snapshot? Until it has, the rows cannot
 /// answer "there is none".
 pub(crate) fn branch_snapshotted(store: &Store, branch_id: &str) -> bool {
@@ -1338,6 +1362,15 @@ pub(crate) fn rows_of_type(store: &Store, branch: &str, ty: &str) -> Vec<serde_j
         .into_iter()
         .filter_map(|s| serde_json::from_str(&s).ok())
         .collect()
+}
+
+/// Which copy of the row `ty`/`id` this device holds: the feed's sequence, a new
+/// one with every change the server makes. `None`: it holds none.
+pub(crate) fn held_seq(store: &Store, branch: &str, ty: &str, id: &str) -> Option<i64> {
+    store
+        .with_conn(|c| row_seq(c, branch, ty, id))
+        .ok()
+        .flatten()
 }
 
 /// Does the feed hold the row `ty`/`id` (any state)? One primary-key lookup.

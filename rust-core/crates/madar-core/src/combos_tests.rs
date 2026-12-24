@@ -17,16 +17,16 @@ use crate::store::Store;
 use crate::testkit::{self, Stub, StubResponse};
 use crate::{checkout, i18n, kds, menu, receipt, MadarCore};
 
-const LUNCH: &str = "00000000-0000-0000-0000-00000000c001";
+pub(crate) const LUNCH: &str = "00000000-0000-0000-0000-00000000c001";
 const S_MAIN: &str = "00000000-0000-0000-0000-00000000c0a1";
 const S_SIDE: &str = "00000000-0000-0000-0000-00000000c0a2";
 const S_DRINK: &str = "00000000-0000-0000-0000-00000000c0a3";
 const BURGER: &str = "00000000-0000-0000-0000-00000000b001";
 const FRIES: &str = "00000000-0000-0000-0000-00000000b002";
-const LATTE: &str = "00000000-0000-0000-0000-00000000b003";
-const CROISSANT: &str = "00000000-0000-0000-0000-00000000b004";
+pub(crate) const LATTE: &str = "00000000-0000-0000-0000-00000000b003";
+pub(crate) const CROISSANT: &str = "00000000-0000-0000-0000-00000000b004";
 const COOKIE: &str = "00000000-0000-0000-0000-00000000b005";
-const OAT: &str = "00000000-0000-0000-0000-00000000d001";
+pub(crate) const OAT: &str = "00000000-0000-0000-0000-00000000d001";
 const CAT_MAINS: &str = "00000000-0000-0000-0000-00000000ca01";
 const CAT_BITES: &str = "00000000-0000-0000-0000-00000000ca02";
 const CAT_DRINKS: &str = "00000000-0000-0000-0000-00000000ca03";
@@ -135,7 +135,7 @@ fn seed_with(core: &MadarCore, tweak: impl FnOnce(&mut Value)) {
     grant(core, true);
 }
 
-fn seed(core: &MadarCore) {
+pub(crate) fn seed(core: &MadarCore) {
     seed_with(core, |_| {});
 }
 
@@ -197,7 +197,7 @@ fn pick(slot: &str, item: &str, size: Option<&str>, addons: &[&str]) -> ComboPic
 }
 
 /// Burger, Fries and a Latte at `size`, with oat milk or not.
-fn lunch_picks(size: &str, oat: bool) -> Vec<ComboPickInput> {
+pub(crate) fn lunch_picks(size: &str, oat: bool) -> Vec<ComboPickInput> {
     vec![
         pick(S_MAIN, BURGER, None, &[]),
         pick(S_SIDE, FRIES, None, &[]),
@@ -1990,7 +1990,7 @@ async fn the_queued_order_carries_the_combo_and_the_deal_as_charged() {
     );
 }
 
-fn escpos_ctx(_core: &MadarCore) -> receipt::EscPosCtx {
+pub(crate) fn escpos_ctx(_core: &MadarCore) -> receipt::EscPosCtx {
     let l = |s: &str| s.to_string();
     receipt::EscPosCtx {
         store_name: l("MADAR CAFE"),

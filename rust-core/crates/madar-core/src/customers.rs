@@ -53,6 +53,9 @@ pub struct CustomerAddressView {
     pub notes: Option<String>,
     /// How many orders went there; the list is most-used first.
     pub use_count: i32,
+    /// The delivery zone it was in, when a branch's zone took it there.
+    #[serde(default)]
+    pub zone_id: Option<String>,
 }
 
 fn kv_choice(raw: Option<String>) -> Option<Option<String>> {
@@ -328,6 +331,17 @@ pub(crate) fn phone_key(phone: &str) -> Option<String> {
     crate::phone::canonical(phone)
 }
 
+/// A number as somebody types it to ring it: `01001234567`, and `00…` for one
+/// from abroad. The stored form (`201001234567`) rings nobody. Typed back at a
+/// till it is the same customer ([`phone_key`]).
+pub(crate) fn dialled(phone: &str) -> String {
+    match crate::phone::canonical(phone) {
+        Some(p) if p.starts_with("20") => format!("0{}", &p[2..]),
+        Some(p) => format!("00{p}"),
+        None => phone.to_string(),
+    }
+}
+
 /// The key a ROW is matched by. Derived from its `phone` rather than trusted
 /// from its stored `phone_key`: a server that predates the canonical form still
 /// sends the local `01…` key, and both must meet a query in the same form.
@@ -386,6 +400,7 @@ fn address_view(a: &madar_api::models::CustomerAddress) -> CustomerAddressView {
         line,
         notes: part(&a.delivery_notes),
         use_count: a.use_count,
+        zone_id: a.delivery_zone_id.flatten().map(|z| z.to_string()),
     }
 }
 
@@ -1661,6 +1676,20 @@ mod tests {
         assert_eq!(ids(search_rows(&rows, "+20111")), vec!["new"]);
         assert_eq!(ids(search_rows(&rows, "0020111")), vec!["new"]);
         assert_eq!(phone_key("0100 123 4567").as_deref(), Some("201001234567"));
+    }
+
+    #[test]
+    fn a_number_is_shown_as_it_is_dialled() {
+        for (stored, shown) in [
+            ("201001234567", "01001234567"),
+            ("+201001234567", "01001234567"),
+            ("20238271234", "0238271234"),
+            ("971501234567", "00971501234567"),
+            ("by the gate", "by the gate"),
+        ] {
+            assert_eq!(dialled(stored), shown);
+            assert_eq!(phone_key(shown), phone_key(stored), "the same person");
+        }
     }
 
     #[test]

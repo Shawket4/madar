@@ -24,9 +24,11 @@ import 'api/loyalty.dart';
 import 'api/metrics.dart';
 import 'api/order_flow.dart';
 import 'api/orders.dart';
+import 'api/phone_order.dart';
 import 'api/plan.dart';
 import 'api/printing.dart';
 import 'api/realtime.dart';
+import 'api/riders.dart';
 import 'api/routes.dart';
 import 'api/staff_pool.dart';
 import 'api/sync.dart';
@@ -255,10 +257,19 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   PayoutStateView dco_decode_box_autoadd_payout_state_view(dynamic raw);
 
   @protected
+  PhoneDraft dco_decode_box_autoadd_phone_draft(dynamic raw);
+
+  @protected
   ProfileLineView dco_decode_box_autoadd_profile_line_view(dynamic raw);
 
   @protected
   ReceiptView dco_decode_box_autoadd_receipt_view(dynamic raw);
+
+  @protected
+  RiderCountView dco_decode_box_autoadd_rider_count_view(dynamic raw);
+
+  @protected
+  RiderTakenView dco_decode_box_autoadd_rider_taken_view(dynamic raw);
 
   @protected
   ServeDraft dco_decode_box_autoadd_serve_draft(dynamic raw);
@@ -426,6 +437,18 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   ComputedRecipeLineView dco_decode_computed_recipe_line_view(dynamic raw);
 
   @protected
+  CountLine dco_decode_count_line(dynamic raw);
+
+  @protected
+  CountMethod dco_decode_count_method(dynamic raw);
+
+  @protected
+  CountRow dco_decode_count_row(dynamic raw);
+
+  @protected
+  CountTotal dco_decode_count_total(dynamic raw);
+
+  @protected
   CustomerAddressView dco_decode_customer_address_view(dynamic raw);
 
   @protected
@@ -457,6 +480,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   DeliverySettingsView dco_decode_delivery_settings_view(dynamic raw);
+
+  @protected
+  DeliveryZoneView dco_decode_delivery_zone_view(dynamic raw);
 
   @protected
   DeviceConfigView dco_decode_device_config_view(dynamic raw);
@@ -693,6 +719,18 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  List<CountLine> dco_decode_list_count_line(dynamic raw);
+
+  @protected
+  List<CountMethod> dco_decode_list_count_method(dynamic raw);
+
+  @protected
+  List<CountRow> dco_decode_list_count_row(dynamic raw);
+
+  @protected
+  List<CountTotal> dco_decode_list_count_total(dynamic raw);
+
+  @protected
   List<CustomerAddressView> dco_decode_list_customer_address_view(dynamic raw);
 
   @protected
@@ -706,6 +744,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   List<DeliveryOrderView> dco_decode_list_delivery_order_view(dynamic raw);
+
+  @protected
+  List<DeliveryZoneView> dco_decode_list_delivery_zone_view(dynamic raw);
 
   @protected
   List<DiagLogView> dco_decode_list_diag_log_view(dynamic raw);
@@ -922,6 +963,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   List<RewardPick> dco_decode_list_reward_pick(dynamic raw);
+
+  @protected
+  List<RiderView> dco_decode_list_rider_view(dynamic raw);
 
   @protected
   List<ServeDraftLine> dco_decode_list_serve_draft_line(dynamic raw);
@@ -1180,7 +1224,19 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   PayoutStateView? dco_decode_opt_box_autoadd_payout_state_view(dynamic raw);
 
   @protected
+  PhoneDraft? dco_decode_opt_box_autoadd_phone_draft(dynamic raw);
+
+  @protected
   ProfileLineView? dco_decode_opt_box_autoadd_profile_line_view(dynamic raw);
+
+  @protected
+  ReceiptView? dco_decode_opt_box_autoadd_receipt_view(dynamic raw);
+
+  @protected
+  RiderCountView? dco_decode_opt_box_autoadd_rider_count_view(dynamic raw);
+
+  @protected
+  RiderTakenView? dco_decode_opt_box_autoadd_rider_taken_view(dynamic raw);
 
   @protected
   ServeDraft? dco_decode_opt_box_autoadd_serve_draft(dynamic raw);
@@ -1263,6 +1319,15 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   PayoutTypeView dco_decode_payout_type_view(dynamic raw);
+
+  @protected
+  PhoneDraft dco_decode_phone_draft(dynamic raw);
+
+  @protected
+  PhonePlacedView dco_decode_phone_placed_view(dynamic raw);
+
+  @protected
+  PhoneQuoteView dco_decode_phone_quote_view(dynamic raw);
 
   @protected
   PickMode dco_decode_pick_mode(dynamic raw);
@@ -1350,6 +1415,18 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   RewardPick dco_decode_reward_pick(dynamic raw);
+
+  @protected
+  RiderCountView dco_decode_rider_count_view(dynamic raw);
+
+  @protected
+  RiderLinkView dco_decode_rider_link_view(dynamic raw);
+
+  @protected
+  RiderTakenView dco_decode_rider_taken_view(dynamic raw);
+
+  @protected
+  RiderView dco_decode_rider_view(dynamic raw);
 
   @protected
   ServeDraft dco_decode_serve_draft(dynamic raw);
@@ -1803,12 +1880,25 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  PhoneDraft sse_decode_box_autoadd_phone_draft(SseDeserializer deserializer);
+
+  @protected
   ProfileLineView sse_decode_box_autoadd_profile_line_view(
     SseDeserializer deserializer,
   );
 
   @protected
   ReceiptView sse_decode_box_autoadd_receipt_view(SseDeserializer deserializer);
+
+  @protected
+  RiderCountView sse_decode_box_autoadd_rider_count_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RiderTakenView sse_decode_box_autoadd_rider_taken_view(
+    SseDeserializer deserializer,
+  );
 
   @protected
   ServeDraft sse_decode_box_autoadd_serve_draft(SseDeserializer deserializer);
@@ -2018,6 +2108,18 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  CountLine sse_decode_count_line(SseDeserializer deserializer);
+
+  @protected
+  CountMethod sse_decode_count_method(SseDeserializer deserializer);
+
+  @protected
+  CountRow sse_decode_count_row(SseDeserializer deserializer);
+
+  @protected
+  CountTotal sse_decode_count_total(SseDeserializer deserializer);
+
+  @protected
   CustomerAddressView sse_decode_customer_address_view(
     SseDeserializer deserializer,
   );
@@ -2063,6 +2165,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   DeliverySettingsView sse_decode_delivery_settings_view(
     SseDeserializer deserializer,
   );
+
+  @protected
+  DeliveryZoneView sse_decode_delivery_zone_view(SseDeserializer deserializer);
 
   @protected
   DeviceConfigView sse_decode_device_config_view(SseDeserializer deserializer);
@@ -2361,6 +2466,18 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  List<CountLine> sse_decode_list_count_line(SseDeserializer deserializer);
+
+  @protected
+  List<CountMethod> sse_decode_list_count_method(SseDeserializer deserializer);
+
+  @protected
+  List<CountRow> sse_decode_list_count_row(SseDeserializer deserializer);
+
+  @protected
+  List<CountTotal> sse_decode_list_count_total(SseDeserializer deserializer);
+
+  @protected
   List<CustomerAddressView> sse_decode_list_customer_address_view(
     SseDeserializer deserializer,
   );
@@ -2382,6 +2499,11 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   List<DeliveryOrderView> sse_decode_list_delivery_order_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<DeliveryZoneView> sse_decode_list_delivery_zone_view(
     SseDeserializer deserializer,
   );
 
@@ -2714,6 +2836,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   List<RewardPick> sse_decode_list_reward_pick(SseDeserializer deserializer);
+
+  @protected
+  List<RiderView> sse_decode_list_rider_view(SseDeserializer deserializer);
 
   @protected
   List<ServeDraftLine> sse_decode_list_serve_draft_line(
@@ -3070,7 +3195,27 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  PhoneDraft? sse_decode_opt_box_autoadd_phone_draft(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   ProfileLineView? sse_decode_opt_box_autoadd_profile_line_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ReceiptView? sse_decode_opt_box_autoadd_receipt_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RiderCountView? sse_decode_opt_box_autoadd_rider_count_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RiderTakenView? sse_decode_opt_box_autoadd_rider_taken_view(
     SseDeserializer deserializer,
   );
 
@@ -3169,6 +3314,15 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   PayoutTypeView sse_decode_payout_type_view(SseDeserializer deserializer);
+
+  @protected
+  PhoneDraft sse_decode_phone_draft(SseDeserializer deserializer);
+
+  @protected
+  PhonePlacedView sse_decode_phone_placed_view(SseDeserializer deserializer);
+
+  @protected
+  PhoneQuoteView sse_decode_phone_quote_view(SseDeserializer deserializer);
 
   @protected
   PickMode sse_decode_pick_mode(SseDeserializer deserializer);
@@ -3272,6 +3426,18 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   RewardPick sse_decode_reward_pick(SseDeserializer deserializer);
+
+  @protected
+  RiderCountView sse_decode_rider_count_view(SseDeserializer deserializer);
+
+  @protected
+  RiderLinkView sse_decode_rider_link_view(SseDeserializer deserializer);
+
+  @protected
+  RiderTakenView sse_decode_rider_taken_view(SseDeserializer deserializer);
+
+  @protected
+  RiderView sse_decode_rider_view(SseDeserializer deserializer);
 
   @protected
   ServeDraft sse_decode_serve_draft(SseDeserializer deserializer);
@@ -3833,6 +3999,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_phone_draft(
+    PhoneDraft self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_profile_line_view(
     ProfileLineView self,
     SseSerializer serializer,
@@ -3841,6 +4013,18 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   @protected
   void sse_encode_box_autoadd_receipt_view(
     ReceiptView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_rider_count_view(
+    RiderCountView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_rider_taken_view(
+    RiderTakenView self,
     SseSerializer serializer,
   );
 
@@ -4115,6 +4299,18 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  void sse_encode_count_line(CountLine self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_count_method(CountMethod self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_count_row(CountRow self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_count_total(CountTotal self, SseSerializer serializer);
+
+  @protected
   void sse_encode_customer_address_view(
     CustomerAddressView self,
     SseSerializer serializer,
@@ -4174,6 +4370,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   @protected
   void sse_encode_delivery_settings_view(
     DeliverySettingsView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_delivery_zone_view(
+    DeliveryZoneView self,
     SseSerializer serializer,
   );
 
@@ -4550,6 +4752,27 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  void sse_encode_list_count_line(
+    List<CountLine> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_count_method(
+    List<CountMethod> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_count_row(List<CountRow> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_count_total(
+    List<CountTotal> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_customer_address_view(
     List<CustomerAddressView> self,
     SseSerializer serializer,
@@ -4576,6 +4799,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   @protected
   void sse_encode_list_delivery_order_view(
     List<DeliveryOrderView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_delivery_zone_view(
+    List<DeliveryZoneView> self,
     SseSerializer serializer,
   );
 
@@ -4993,6 +5222,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   @protected
   void sse_encode_list_reward_pick(
     List<RewardPick> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_rider_view(
+    List<RiderView> self,
     SseSerializer serializer,
   );
 
@@ -5441,8 +5676,32 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_phone_draft(
+    PhoneDraft? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_profile_line_view(
     ProfileLineView? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_receipt_view(
+    ReceiptView? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_rider_count_view(
+    RiderCountView? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_rider_taken_view(
+    RiderTakenView? self,
     SseSerializer serializer,
   );
 
@@ -5584,6 +5843,21 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   @protected
   void sse_encode_payout_type_view(
     PayoutTypeView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_phone_draft(PhoneDraft self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_phone_placed_view(
+    PhonePlacedView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_phone_quote_view(
+    PhoneQuoteView self,
     SseSerializer serializer,
   );
 
@@ -5742,6 +6016,24 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   void sse_encode_reward_pick(RewardPick self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_rider_count_view(
+    RiderCountView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_rider_link_view(RiderLinkView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_rider_taken_view(
+    RiderTakenView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_rider_view(RiderView self, SseSerializer serializer);
 
   @protected
   void sse_encode_serve_draft(ServeDraft self, SseSerializer serializer);

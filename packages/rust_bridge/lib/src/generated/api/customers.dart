@@ -72,12 +72,16 @@ class CustomerAddressView {
   /// How many orders went there; the list is most-used first.
   final int useCount;
 
+  /// The delivery zone it was in, when a branch's zone took it there.
+  final String? zoneId;
+
   const CustomerAddressView({
     required this.id,
     this.label,
     required this.line,
     this.notes,
     required this.useCount,
+    this.zoneId,
   });
 
   @override
@@ -86,7 +90,8 @@ class CustomerAddressView {
       label.hashCode ^
       line.hashCode ^
       notes.hashCode ^
-      useCount.hashCode;
+      useCount.hashCode ^
+      zoneId.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -97,7 +102,8 @@ class CustomerAddressView {
           label == other.label &&
           line == other.line &&
           notes == other.notes &&
-          useCount == other.useCount;
+          useCount == other.useCount &&
+          zoneId == other.zoneId;
 }
 
 /// A member's loyalty balance as the profile shows it, in the programme's

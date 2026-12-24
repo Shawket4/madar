@@ -132,7 +132,8 @@ class FlowUnitView {
   final String? orderRef;
   final int? orderNumber;
 
-  /// The number the receipt shows for a counter sale, when it has one.
+  /// The number people say: a counter sale's as its receipt shows it, an
+  /// online order's as its bag does (`D42`).
   final String? displayNumber;
   final String? customerName;
   final String? tableLabel;

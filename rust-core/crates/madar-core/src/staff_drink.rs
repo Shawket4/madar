@@ -511,6 +511,8 @@ impl MadarCore {
         }
         let dropped = if ctx.is_some() {
             crate::cart::strip_staff_marks(&self.store, ctx, StaffMarkDrop::TableBill)
+        } else if matches!(crate::cart::phone(&self.store, ctx), Ok(Some(_))) {
+            crate::cart::strip_staff_marks(&self.store, ctx, StaffMarkDrop::PhoneOrder)
         } else {
             let settings = self.staff_pool_settings().unwrap_or_default();
             let on = settings.enabled && !settings.eligible_item_ids.is_empty();

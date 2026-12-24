@@ -205,9 +205,19 @@ impl MadarCore {
 
     /// After a manager's write the server re-emits the settings row; until the
     /// next pull brings it, the local row carries the answer the write returned.
+    /// An object's fields go over the row's own, and the others stay: the
+    /// Accepting switch answers with no riders and no zones.
     pub(crate) fn patch_branch_field(&self, field: (&'static str, &'static str), value: &Value) {
         let Ok(branch) = self.session_branch_id() else {
             return;
+        };
+        let held = self.branch_field(field).ok().and_then(|s| s.value());
+        let value = &match (held, value) {
+            (Some(Value::Object(mut held)), Value::Object(new)) => {
+                held.extend(new.clone());
+                Value::Object(held)
+            }
+            _ => value.clone(),
         };
         if sync_pull::branch_setting(&self.store, &branch, field.0).is_some() {
             let _ = sync_pull::patch_branch_setting(&self.store, &branch, field.0, value);
