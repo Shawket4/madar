@@ -531,6 +531,8 @@ class _OrdersSeed {
           at: at,
           channel: channel,
           dayIndex: d,
+          // Zamalek takes its orders by phone.
+          byPhone: branchKey == 'zamalek',
         );
       }
       if (d % 6 == 3) {
@@ -598,6 +600,7 @@ class _OrdersSeed {
     bool contactOverride = false,
     List<Map<String, Object?>> Function(String orderId)? lines,
     String method = 'card',
+    bool byPhone = false,
   }) {
     final id = OrderSeedIds.delivery(branchKey, date, n);
     final saleId = OrderSeedIds.deliverySale(branchKey, date, n);
@@ -635,6 +638,9 @@ class _OrdersSeed {
     final reached = steps.indexOf(status);
     DateTime? stamp(int step, int minutes) =>
         reached >= step ? at.add(Duration(minutes: minutes)) : null;
+    // A phone order: written down by a cashier, carried by one of the shop's
+    // riders, and sold when their money was counted.
+    final counted = byPhone ? at.add(const Duration(minutes: 52)) : null;
     final ref =
         'DLV-${date.substring(5).replaceAll('-', '')}${branchKey == 'zamalek' ? 'Z' : 'H'}$n';
     final materialised = status != 'cancelled' && reached >= 3;
@@ -672,7 +678,11 @@ class _OrdersSeed {
       preparingAt: stamp(2, 4),
       readyAt: stamp(3, 12),
       outForDeliveryAt: inMall ? null : stamp(4, 15),
-      deliveredAt: stamp(5, inMall ? 18 : 34),
+      deliveredAt: counted ?? stamp(5, inMall ? 18 : 34),
+      takenBy: byPhone ? SeedIds.user('mariam') : null,
+      riderId: byPhone ? mockUuid('rider:$branchKey:ahmed') : null,
+      riderName: byPhone ? 'Ahmed Fathy' : null,
+      handInId: byPhone ? mockUuid('hand-in:$id') : null,
       cancelledAt: status == 'cancelled'
           ? at.add(const Duration(minutes: 9))
           : null,
@@ -685,7 +695,7 @@ class _OrdersSeed {
       _sale(
         id: saleId,
         branchKey: branchKey,
-        at: at.add(const Duration(minutes: 12)),
+        at: counted ?? at.add(const Duration(minutes: 12)),
         lines: saleLines,
         method: method,
         orderType: 'delivery',
@@ -711,6 +721,10 @@ class _OrdersSeed {
             zoneName: inMall ? null : street.$3,
             roadDistanceMeters: inMall ? null : street.$4,
             deliveryRef: ref,
+            takenByName: byPhone ? _names['mariam'] : null,
+            riderName: byPhone ? 'Ahmed Fathy' : null,
+            handedInAt: counted,
+            handedInTo: byPhone ? _names['adham'] : null,
           ).toJson(),
         },
       );

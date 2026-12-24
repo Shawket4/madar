@@ -199,6 +199,7 @@ const List<String> readPostTemplates = [
   '/auth/resolve-branch',
   '/choices/preview',
   '/combos/economics',
+  '/delivery-orders/quote',
   '/exports/pdf',
   '/loyalty/birthday-preview',
   '/loyalty/broadcasts/audience',

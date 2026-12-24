@@ -1,5 +1,5 @@
-/// People's Dawam reads (attendance, labour, payroll, advances), over the top
-/// bar's branch and dates as branch-local days.
+/// People's reads: Dawam's (attendance, labour, payroll, advances), over the
+/// top bar's branch and dates as branch-local days, and the riders' figures.
 library;
 
 import 'package:dashboard_api/dashboard_api.dart';
@@ -7,6 +7,7 @@ import 'package:dashboard_core/dashboard_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show FutureProviderFamily;
 
+import '../sales/sales_reads.dart' show OpsRange;
 import '../shared/report_dates.dart';
 
 /// Every staff report's params.
@@ -62,6 +63,48 @@ final advancesProvider = _staff<AdvancesReport>(
 /// Asks every staff read on screen again.
 void refreshStaffReads(WidgetRef ref) =>
     ref.read(realtimeBusProvider).invalidate(['/staff']);
+
+/// What the riders delivered. Read from the sales, so an order counts on the
+/// day its money was counted, as on the till; every status, because a sale
+/// refunded later was still carried.
+const QuerySpec _delivered = QuerySpec(
+  dataset: 'orders',
+  measures: ['order_count', 'gross_sales', 'delivery_fees'],
+  // An order the customer collects has no rider to be missing.
+  filters: {'order_type': 'delivery', 'channel': 'not_pickup', 'status': 'all'},
+);
+
+/// One row a rider (`riders`), and the server's own total under them
+/// (`total`).
+final ridersProvider = FutureProvider.autoDispose
+    .family<MetricsQueryResponse, OpsRange>((ref, k) {
+      ref.webCache();
+      return ref
+          .watch(apiProvider)
+          .metrics
+          .runMetricsQuery(
+            body: MetricsQueryRequest(
+              period: Period(from: k.from, to: k.to),
+              branchId: k.id,
+              widgets: [
+                WidgetRequest(
+                  key: 'riders',
+                  spec: QuerySpec(
+                    dataset: _delivered.dataset,
+                    // Two shops' riders may share a name: over all branches
+                    // each is their own row.
+                    dimensions: [if (k.id == allBranchesId) 'branch', 'rider'],
+                    measures: _delivered.measures,
+                    filters: _delivered.filters,
+                    sort: const Sort(measure: 'order_count', dir: Dir.desc),
+                    limit: 500,
+                  ),
+                ),
+                const WidgetRequest(key: 'total', spec: _delivered),
+              ],
+            ),
+          );
+    });
 
 /// One person's days: the totals, with their department, rank and covers.
 typedef PersonRow = ({AttendanceSummary total, DisciplineRow? rank});

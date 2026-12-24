@@ -41,9 +41,14 @@ import 'package:dashboard_api/dashboard_api.dart'
         TellerStats,
         TimeseriesPoint,
         WaiterStatsReport,
+        WidgetOutcome,
+        WidgetOutcomeError,
+        WidgetOutcomeOk,
         WidgetRequest;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../shared/report_rules.dart';
 
 DateTime _instant(String iso) => DateTime.parse(iso);
 
@@ -92,6 +97,17 @@ extension OpsKeys on Scope {
 
 /// `i18n.language.startsWith("ar") ? "ar" : "en"`.
 String opsMetricsLocale(String lang) => lang.startsWith('ar') ? 'ar' : 'en';
+
+// ── the metrics query's answers ───────────────────────────────────────────
+
+/// The rows of a widget that succeeded; none for one that failed.
+List<Map<String, Object?>> metricsRows(WidgetOutcome? o) =>
+    o is WidgetOutcomeOk ? o.rows : const [];
+
+/// Whether the request failed, or any widget did: that answers inside a 200.
+bool metricsFailed(AsyncValue<MetricsQueryResponse> q) =>
+    q.failed ||
+    (q.value?.results.values.any((r) => r is WidgetOutcomeError) ?? false);
 
 // ── Tables ────────────────────────────────────────────────────────────────
 

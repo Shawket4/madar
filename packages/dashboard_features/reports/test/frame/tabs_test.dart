@@ -123,7 +123,36 @@ void main() {
       _tabs(Report.people, _as(['pos', 'dawam'], [Cap.hrAttendanceRead])),
       ['attendance'],
     );
-    expect(_tabs(Report.people, _all(['pos'])), ['tellers', 'waiters']);
+    expect(_tabs(Report.people, _all(['pos'])), [
+      'tellers',
+      'waiters',
+      'riders',
+    ]);
+  });
+
+  test('Riders needs the online plan and every right the server asks for', () {
+    const caps = [Cap.ordersRead, Cap.reportsRead];
+    expect(_tabs(Report.people, _as(['pos'], caps)), contains('riders'));
+    expect(
+      _tabs(Report.people, _as(['pos'], caps, _free)),
+      isNot(contains('riders')),
+    );
+    for (final missing in caps) {
+      expect(
+        _tabs(
+          Report.people,
+          _as(
+            ['pos'],
+            [
+              for (final c in caps)
+                if (c != missing) c,
+            ],
+          ),
+        ),
+        isNot(contains('riders')),
+        reason: missing,
+      );
+    }
   });
 
   test('Tax & audit follows the module, and pay and attendance their own '

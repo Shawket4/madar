@@ -1,5 +1,6 @@
 /// The rings of outside delivery (the web's `zones-section.tsx`): how far, and
-/// for how much. Each zone is saved in its own dialog.
+/// for how much. On a phone order they are quick picks for the fee. Each zone
+/// is saved in its own dialog.
 library;
 
 import 'package:dashboard_api/dashboard_api.dart' show DeliveryZone;
@@ -17,10 +18,12 @@ class ZonesSection extends ConsumerWidget {
   const ZonesSection({
     required this.branchId,
     required this.outsideOn,
+    required this.phoneOn,
     super.key,
   });
   final String branchId;
   final bool outsideOn;
+  final bool phoneOn;
 
   Future<void> _remove(
     BuildContext context,
@@ -60,9 +63,9 @@ class ZonesSection extends ConsumerWidget {
     );
     final q = ref.watch(deliveryZonesProvider(branchId));
     final zones = q.value ?? const <DeliveryZone>[];
-    // Zones only mean something to outside delivery: with it off and none
-    // drawn, there is nothing to show.
-    if (!outsideOn && !q.hasError && zones.isEmpty) {
+    // Zones only mean something to outside delivery and phone orders: with
+    // both off and none drawn, there is nothing to show.
+    if (!outsideOn && !phoneOn && !q.hasError && zones.isEmpty) {
       return const SizedBox.shrink();
     }
     void open(DeliveryZone? z) =>
@@ -87,7 +90,10 @@ class ZonesSection extends ConsumerWidget {
           children: [
             DashSectionHeader(
               title: t('delivery.zonesTitle'),
-              description: t('delivery.zonesSubtitle'),
+              description: [
+                t('delivery.zonesSubtitle'),
+                if (phoneOn) t('delivery.zonesPhoneHint'),
+              ].join(' '),
               trailing: zones.isEmpty ? null : add,
             ),
             DashDataTable<NumberedZone>(
@@ -122,7 +128,7 @@ class ZonesSection extends ConsumerWidget {
               empty: DashEmptyState(
                 icon: 'map-pin',
                 title: t('delivery.noZones'),
-                description: t('delivery.noZonesHint'),
+                description: outsideOn ? t('delivery.noZonesHint') : null,
                 action: add,
               ),
               columns: [

@@ -636,6 +636,104 @@ void main() {
     await h.shot('orders/sheet-delivery');
   });
 
+  testWidgets('a phone order says who took it, who carried it, and when and by '
+      'whom it was counted; another delivery says none of it', (tester) async {
+    final s = ordersServer();
+    final date = MockClock.cairoDate(
+      s.db.clock.now.subtract(const Duration(days: 1)),
+    );
+    final sale = OrderSeedIds.deliverySale('zamalek', date, 1);
+    final h = await _open(tester, sale, server: s.server, db: s.db);
+    final card = find.byKey(const ValueKey('order-sheet-delivery'));
+    Finder inCard(String s) =>
+        find.descendant(of: card, matching: find.text(s));
+    final info = s.db['order_details'].find(sale)!['delivery']! as Map;
+    expect(inCard('Taken by phone by'), findsOne);
+    expect(inCard('${info['taken_by_name']}'), findsOne);
+    expect(inCard('Rider'), findsOne);
+    expect(inCard('Ahmed Fathy'), findsOne);
+    final at = h.container
+        .read(formatProvider)
+        .fmtDateTimeFull(info['handed_in_at']);
+    expect(inCard("Rider's count"), findsOne);
+    expect(inCard('$at, by ${info['handed_in_to']}'), findsOne);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('order-sheet-service')),
+        matching: find.text('Delivery'),
+      ),
+      findsOne,
+    );
+    await h.go(
+      '/orders?order=${OrderSeedIds.deliverySale('heliopolis', date, 2)}',
+    );
+    expect(inCard('Phone'), findsOne);
+    for (final w in ['Taken by phone by', 'Rider', "Rider's count"]) {
+      expect(inCard(w), findsNothing, reason: w);
+    }
+  });
+
+  testWidgets('nobody records when a rider reached the door: Delivered has no '
+      'time then, and has one for every other delivery', (tester) async {
+    final s = ordersServer();
+    final date = MockClock.cairoDate(
+      s.db.clock.now.subtract(const Duration(days: 1)),
+    );
+    final byRider = OrderSeedIds.deliverySale('zamalek', date, 1);
+    final other = OrderSeedIds.deliverySale('heliopolis', date, 2);
+    final h = await _open(tester, byRider, server: s.server, db: s.db);
+    final fmt = h.container.read(formatProvider);
+    Map<String, Object?> delivery(String sale) => s.db['delivery_orders'].find(
+      s.db['orders'].find(sale)!['delivery_order_id']! as String,
+    )!;
+    // The order has every one of these stamps, shown or not.
+    Finder time(String sale, String step) => inKey(
+      'order-sheet-timeline',
+      find.text(fmt.fmtDateTimeFull(delivery(sale)[step]!)),
+    );
+    expect(inKey('order-sheet-timeline', find.text('Delivered')), findsOne);
+    expect(time(byRider, 'out_for_delivery_at'), findsOne);
+    expect(time(byRider, 'delivered_at'), findsNothing);
+    await h.go('/orders?order=$other');
+    expect(time(other, 'delivered_at'), findsOne);
+  });
+
+  for (final size in [DashSize.phone, DashSize.desktop]) {
+    for (final lang in ['en', 'ar']) {
+      testWidgets('a phone order fits, ${size.name} $lang', (tester) async {
+        final s = ordersServer();
+        final date = MockClock.cairoDate(
+          s.db.clock.now.subtract(const Duration(days: 1)),
+        );
+        final h = await _open(
+          tester,
+          OrderSeedIds.deliverySale('zamalek', date, 1),
+          server: s.server,
+          db: s.db,
+          size: size,
+          locale: lang,
+        );
+        await Scrollable.ensureVisible(
+          tester.element(find.text(h.t('orders.ridersCount'))),
+          alignment: 0.5,
+        );
+        await h.settle();
+        await h.shot('fl-dash/order-sheet');
+        await Scrollable.ensureVisible(
+          tester.element(
+            inKey(
+              'order-sheet-timeline',
+              find.text(h.t('deliveryTimeline.delivered')),
+            ),
+          ),
+          alignment: 0.8,
+        );
+        await h.settle();
+        await h.shot('fl-dash/order-sheet-steps');
+      });
+    }
+  }
+
   testWidgets(
     'SELL-ORD-044 without customers.view: "Ordered for someone else", '
     'no customer read',

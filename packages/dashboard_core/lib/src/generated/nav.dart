@@ -725,7 +725,12 @@ const List<NavGroup> dashNav = <NavGroup>[
         fallback: 'People',
         icon: 'person',
         lucide: 'user-round',
-        caps: <String>['orders.read', 'hr.attendance.read', 'hr.payroll.read'],
+        caps: <String>[
+          'orders.read',
+          'reports.read',
+          'hr.attendance.read',
+          'hr.payroll.read',
+        ],
         tabs: <NavTab>[
           NavTab(
             value: 'tellers',
@@ -740,6 +745,14 @@ const List<NavGroup> dashNav = <NavGroup>[
             fallback: 'Sales by waiter',
             caps: <String>['orders.read'],
             module: 'pos',
+          ),
+          NavTab(
+            value: 'riders',
+            labelKey: 'nav.reportsRiders',
+            fallback: 'Deliveries by rider',
+            caps: <String>['reports.read'],
+            module: 'pos',
+            feature: 'online',
           ),
           NavTab(
             value: 'attendance',

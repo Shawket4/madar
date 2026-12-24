@@ -17,6 +17,12 @@ extension FigureNames on Translator {
   String get nVoided => _n('voided');
   String get nTeller => _n('teller');
   String get nWaiter => _n('waiter');
+  String get nRider => _n('rider');
+
+  /// What the orders came to, before any refund. Never [nSales], which is
+  /// after refunds.
+  String get nOrderValue => _n('orderValue');
+  String get nDeliveryFees => _n('deliveryFees');
   String get nBranch => _n('branch');
   String get nItem => _n('item');
   String get nCategory => _n('category');

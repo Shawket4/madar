@@ -396,7 +396,9 @@ class _OrderBody extends ConsumerWidget {
       _Row.text(
         key: const ValueKey('order-sheet-service'),
         label: t('orders.service'),
-        value: t('orders.serviceMode.${serviceModeOf(o.serviceMode)}'),
+        value: o.orderType == 'delivery' && o.delivery?.channel != 'pickup'
+            ? t('orders.delivery')
+            : t('orders.serviceMode.${serviceModeOf(o.serviceMode)}'),
       ),
       // Who sold: the person picked at checkout, else whoever was signed in;
       // the signed-in person (the drawer's) shows when they differ.
@@ -697,6 +699,21 @@ class _DeliveryInfo extends ConsumerWidget {
           ),
         if ((d.deliveryRef ?? '').isNotEmpty)
           _Row.text(label: t('orders.deliveryRef'), value: d.deliveryRef!),
+        if ((d.takenByName ?? '').isNotEmpty)
+          _Row.text(label: t('orders.takenByPhone'), value: d.takenByName!),
+        if ((d.riderName ?? '').isNotEmpty)
+          _Row.text(label: t('orders.rider'), value: d.riderName!),
+        if (d.handedInAt case final at?)
+          _Row.text(
+            label: t('orders.ridersCount'),
+            value: switch (d.handedInTo) {
+              final to? when to.isNotEmpty => t(
+                'orders.ridersCountBy',
+                args: {'time': fmt.fmtDateTimeFull(at), 'name': to},
+              ),
+              _ => fmt.fmtDateTimeFull(at),
+            },
+          ),
         if (maps != null)
           _Row(
             label: t('orders.location'),
@@ -823,7 +840,9 @@ class _DeliveryTimeline extends ConsumerWidget {
     'preparing' => order.preparingAt,
     'ready' => order.readyAt,
     'out_for_delivery' => order.outForDeliveryAt,
-    'delivered' => order.deliveredAt,
+    // Nobody records when a rider reached the door: `delivered_at` is then
+    // when the money was taken.
+    'delivered' when order.riderId == null => order.deliveredAt,
     _ => null,
   };
 
