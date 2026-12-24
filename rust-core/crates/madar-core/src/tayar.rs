@@ -536,6 +536,15 @@ impl Tayar {
             d.picture(&mut p);
             if !p.demo {
                 p.notices.extend(h.took.values().map(|t| d.took(t)));
+                // The order left the list before the shop heard their word: said
+                // until its own answer comes, which may be that it was counted.
+                let adrift = h.words.iter().filter(|(id, w)| {
+                    let listed = d.state.orders.iter().any(|o| o.stop.order_id == **id);
+                    w.cash > 0 && !listed && w.over.is_none()
+                });
+                p.notices.extend(
+                    adrift.map(|(_, w)| d.took_words("tayar.took.waits", w.cash, &w.number)),
+                );
             }
         });
         // Cancelled after they handed it over: the line above says so, and there

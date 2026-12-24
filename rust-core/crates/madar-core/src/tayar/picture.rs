@@ -454,7 +454,7 @@ impl<'a> Draw<'a> {
         self.took_words(key, t.amount, &t.number)
     }
 
-    fn took_words(&self, key: &str, amount: i64, number: &str) -> String {
+    pub(super) fn took_words(&self, key: &str, amount: i64, number: &str) -> String {
         let blanks = [("amount", &*self.money(amount)), ("number", number)];
         fill(&self.tr(key), &blanks)
     }

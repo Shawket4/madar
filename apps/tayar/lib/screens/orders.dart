@@ -66,14 +66,14 @@ class OrdersTab extends ConsumerWidget {
                   ],
                 ),
               ),
-              if (p.unsent > 0)
-                Fact(
-                  ref.tr('tayar.orders.unsent', {'count': '${p.unsent}'}),
-                  glyph: MadarGlyph.half,
-                  style: MadarType.body.copyWith(height: 1.4),
-                  color: context.madarColors.textSecondary,
-                ),
             ],
+            if (p.unsent > 0)
+              Fact(
+                ref.tr('tayar.orders.unsent', {'count': '${p.unsent}'}),
+                glyph: MadarGlyph.half,
+                style: MadarType.body.copyWith(height: 1.4),
+                color: context.madarColors.textSecondary,
+              ),
             if (p.newerUrl case final url?) NewerTayar(url),
           ],
         ),

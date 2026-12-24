@@ -813,6 +813,39 @@ async fn cash_for_an_order_that_was_sold_is_not_asked_for_again() {
     );
 }
 
+/// The list came without the order, and the word about it has no answer yet.
+#[tokio::test]
+async fn cash_is_said_while_the_word_about_it_waits() {
+    let w = World::two().await;
+    let app = w.connected().await;
+    w.signal(false);
+    app.say(&order_id(2), cash()).unwrap();
+    app.flush().await;
+    {
+        let mut shop = lock(&w.shop);
+        shop.state.orders.truncate(1);
+        shop.why = "finished";
+        shop.signal = true;
+        shop.instead.push_back(refusal(503, "BUSY"));
+    }
+    app.refresh().await;
+    let p = app.picture();
+    assert_eq!(
+        (p.notices, p.unsent),
+        (
+            vec!["You took EGP 300.00 for D2. The shop does not know yet.".to_string()],
+            1
+        )
+    );
+    app.refresh().await;
+    let p = app.picture();
+    assert_eq!(
+        (p.notices.len(), p.unsent),
+        (0, 0),
+        "sold: the cashier has it"
+    );
+}
+
 /// The cashier gave the order to somebody else by mistake, and back.
 #[tokio::test]
 async fn a_notice_ends_when_the_order_is_theirs_again() {

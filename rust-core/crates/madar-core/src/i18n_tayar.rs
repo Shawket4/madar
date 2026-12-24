@@ -84,6 +84,7 @@ fn en(key: &str) -> Option<&'static str> {
         "tayar.took.delivered" => {
             "You delivered {number}, and the shop cancelled it. Tell the cashier."
         }
+        "tayar.took.waits" => "You took {amount} for {number}. The shop does not know yet.",
         "tayar.took.gone" => {
             "You took {amount} for {number}, and it is not on your list any more. Give it to the cashier."
         }
@@ -335,6 +336,7 @@ fn ar(key: &str) -> Option<&'static str> {
         // ── Cash nobody will ask for ──
         "tayar.took.cancelled" => "إنت خدت {amount} في {number}، والمحل لغاه. ادّي الفلوس للكاشير.",
         "tayar.took.delivered" => "إنت سلّمت {number}، والمحل لغاه. قول للكاشير.",
+        "tayar.took.waits" => "إنت خدت {amount} في {number}، والمحل لسه مايعرفش.",
         "tayar.took.gone" => {
             "إنت خدت {amount} في {number}، ومبقاش في القايمة عندك. ادّي الفلوس للكاشير."
         }
