@@ -152,10 +152,17 @@ struct Waiting {
     /// By the server's clock ([`Kept::now`]).
     #[serde(with = "madar_time::ser::instant")]
     tapped: OffsetDateTime,
-    /// The shop said the trip is over. It waits for the list, which says how it
-    /// ended, and is not sent again.
+    /// `D42`, and the cash they took by this word: for when the order is on no
+    /// list any more.
     #[serde(default)]
-    refused: bool,
+    number: String,
+    #[serde(default)]
+    cash: i64,
+    /// The shop said the trip is over, and how: [`SOLD`], [`CANCELLED`] or
+    /// another word, empty when it did not say. It waits for the next list and
+    /// is not sent again.
+    #[serde(default)]
+    over: Option<String>,
 }
 
 /// Cash the rider holds for an order nobody will count any more: the shop
@@ -226,10 +233,18 @@ impl Rows {
     }
 }
 
+/// How a trip ended, as the shop says it when it refuses a word about it for
+/// good: the cashier has sold the order, so its money was asked for.
+const SOLD: &str = "finished";
+/// The shop cancelled it.
+const CANCELLED: &str = "cancelled";
+
 /// What the server said no to; `status` 0: nothing came back.
 struct No {
     status: u16,
     code: String,
+    /// `vars.why` of a trip that is over.
+    why: String,
 }
 
 impl No {
@@ -240,6 +255,10 @@ impl No {
             Some((status, body)) => No {
                 status,
                 code: net::extract_error_code(&body).unwrap_or_default(),
+                why: serde_json::from_str::<Value>(&body)
+                    .ok()
+                    .and_then(|v| Some(v.pointer("/vars/why")?.as_str()?.to_string()))
+                    .unwrap_or_default(),
             },
             None => No::silence(),
         }
@@ -249,6 +268,7 @@ impl No {
         No {
             status: 0,
             code: String::new(),
+            why: String::new(),
         }
     }
 
@@ -593,9 +613,12 @@ impl Tayar {
     /// changed. Without an answer the picture says so.
     pub async fn refresh(&self) -> bool {
         // On a dead link each ask lasts longer than the pause between two.
-        // Whoever comes while one waits is served by that one.
+        // Whoever comes while one waits is served by that one, and is told when
+        // it has its answer: a page opened by a push shows it.
         let Ok(_place) = self.places.try_acquire() else {
-            return false;
+            let before = self.picture();
+            drop(self.asking.lock().await);
+            return self.picture() != before;
         };
         let _one = self.asking.lock().await;
         let before = self.picture();
@@ -828,46 +851,52 @@ impl Held {
     /// Before a new list takes the place of the last one: the cash the rider
     /// holds for what is not theirs any more. The shop may cancel an order they
     /// were just paid for, and the list would only say "bring it back".
-    /// `answered`: the word this list is the answer to.
-    fn keep_took(&mut self, new: &AppState, answered: Option<(Uuid, &Waiting)>, rows: &mut Rows) {
-        let mut found = Vec::new();
+    fn keep_took(&mut self, new: &AppState, rows: &mut Rows) {
+        let listed = |id: &Uuid| new.orders.iter().find(|n| n.stop.order_id == *id);
+        let mut found: Vec<(Uuid, Took)> = Vec::new();
+        let mut keep = |id: Uuid, number: &str, word: Option<&DoorWord>, amount, cancelled| {
+            let handed = word.is_some_and(|w| w.outcome == Outcome::Delivered.as_str());
+            if amount > 0 || (cancelled && handed) {
+                let took = Took {
+                    number: number.to_string(),
+                    amount,
+                    cancelled,
+                    at: new.server_time,
+                };
+                found.push((id, took));
+            }
+        };
+        for (id, w) in &self.words {
+            let cancelled = match (listed(id), w.over.as_deref()) {
+                (Some(n), _) if n.stop.cancelled => true,
+                // On this trip or the next: the list asks for its money.
+                (Some(_), _) => continue,
+                // Its own answer will say how the trip ended.
+                (None, None) => continue,
+                // The cashier has that money.
+                (None, Some(SOLD)) => continue,
+                (None, Some(why)) => why == CANCELLED,
+            };
+            keep(*id, &w.number, w.word.as_ref(), w.cash, cancelled);
+        }
+        // The shop had their word, and cancelled the order since.
         if let Some(k) = &self.kept {
             let none = BTreeMap::new();
             let d = Draw::new(&k.state, &none, new.server_time, &self.lang);
             for o in k.state.orders.iter().filter(|o| !o.stop.cancelled) {
                 let id = o.stop.order_id;
-                let waits = self.words.get(&id).filter(|w| answered != Some((id, w)));
-                let same = |n: &&AppOrder| n.stop.order_id == id && n.out_at == o.out_at;
-                let cancelled = match new.orders.iter().find(same) {
-                    Some(n) if n.stop.cancelled => true,
-                    Some(_) => continue,
-                    // The shop had their word, or counted since: it knows.
-                    None if waits.is_none_or(|w| new.counts.iter().any(|c| c.at >= w.tapped)) => {
-                        continue
-                    }
-                    None => false,
-                };
-                let said = waits.map_or(o.door.as_ref(), |w| w.word.as_ref());
-                let amount = said.map_or(0, |w| d.cash_of(o, w));
-                let handed = said.is_some_and(|w| w.outcome == Outcome::Delivered.as_str());
-                if amount > 0 || (cancelled && handed) {
-                    let number = o.stop.number.clone();
-                    let at = new.server_time;
-                    found.push((
-                        id,
-                        Took {
-                            number,
-                            amount,
-                            cancelled,
-                            at,
-                        },
-                    ));
+                if !self.words.contains_key(&id) && listed(&id).is_some_and(|n| n.stop.cancelled) {
+                    let word = o.door.as_ref();
+                    let amount = word.map_or(0, |w| d.cash_of(o, w));
+                    keep(id, &o.stop.number, word, amount, true);
                 }
             }
         }
         self.took.retain(|id, t| {
             let settled = new.counts.iter().any(|c| c.at > t.at);
-            let keep = !settled && new.server_time - t.at < Duration::hours(CUSTOMERS_HOURS);
+            let theirs_again = listed(id).is_some_and(|n| !n.stop.cancelled);
+            let old = new.server_time - t.at >= Duration::hours(CUSTOMERS_HOURS);
+            let keep = !settled && !old && !theirs_again;
             if !keep {
                 rows.delete(&format!("{K_TOOK}{id}"));
             }
@@ -1101,14 +1130,15 @@ impl Tayar {
                 let had = |o: &&AppOrder| o.stop.customer.is_some();
                 gone = !k.state.orders.iter().filter(had).all(still);
             }
-            h.keep_took(&state, word, rows);
-            // A word is about one trip: once the order is cancelled, gone, or
-            // out again, it is about nothing.
+            h.keep_took(&state, rows);
+            // A word is about one trip: once the order is cancelled, or out
+            // again, it is about nothing. One whose order is on no list is still
+            // sent: the answer says how the trip ended.
             let done = |id: &Uuid, w: &Waiting| {
-                let here = |o: &AppOrder| {
-                    o.stop.order_id == *id && o.out_at == w.out_at && !o.stop.cancelled
-                };
-                w.refused || word == Some((*id, w)) || !state.orders.iter().any(here)
+                let on = state.orders.iter().find(|o| o.stop.order_id == *id);
+                w.over.is_some()
+                    || word == Some((*id, w))
+                    || on.is_some_and(|o| o.stop.cancelled || o.out_at != w.out_at)
             };
             h.words.retain(|id, w| {
                 let keep = !done(id, w);
@@ -1165,9 +1195,11 @@ impl Tayar {
                 let w = Waiting {
                     out_at: o.out_at,
                     n: d.next_n(o),
-                    word,
                     tapped: d.now,
-                    refused: false,
+                    number: o.stop.number.clone(),
+                    cash: word.as_ref().map_or(0, |w| d.cash_of(o, w)),
+                    word,
+                    over: None,
                 };
                 Ok(Some((o.stop.order_id, w)))
             });
@@ -1200,7 +1232,7 @@ impl Tayar {
         let (id, w) = h
             .words
             .iter()
-            .filter(|(id, w)| !w.refused && went.get(id) != Some(w))
+            .filter(|(id, w)| w.over.is_none() && went.get(id) != Some(w))
             .min_by_key(|(_, w)| w.tapped)?;
         let ago = (now - w.tapped).whole_milliseconds().max(0);
         let ago = i64::try_from(ago).unwrap_or(i64::MAX);
@@ -1230,7 +1262,7 @@ impl Tayar {
                 }
                 Err(no) if no.signed_out() => return Pass::Stop,
                 Err(no) if no.is_final() => {
-                    self.refused(turn, id, &w);
+                    self.is_over(turn, id, &w, no.why);
                     pass = Pass::Ask;
                 }
                 Err(no) if no.status == 0 => {
@@ -1244,13 +1276,13 @@ impl Tayar {
         pass
     }
 
-    /// The server will never take this word. The list, asked for next, says what
-    /// became of the order. A word said since is another.
-    fn refused(&self, turn: u64, id: Uuid, w: &Waiting) {
+    /// The server will never take this word, and `why`. The list is asked for
+    /// next. A word said since is another.
+    fn is_over(&self, turn: u64, id: Uuid, w: &Waiting, why: String) {
         self.change(|h, rows| {
             let same = h.turn == turn;
             if let Some(mine) = h.words.get_mut(&id).filter(|mine| same && *mine == w) {
-                mine.refused = true;
+                mine.over = Some(why);
                 rows.put(&format!("{K_WORD}{id}"), mine);
             }
         });

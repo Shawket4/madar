@@ -25,9 +25,12 @@ class OrderScreen extends ConsumerWidget {
     final seen = ref.watch(_seenProvider(id));
     void back() => context.canPop() ? context.pop() : context.go('/orders');
     if (s == null) {
-      return !seen && ref.watch(_askedProvider(id)).isLoading
-          ? _Coming(onBack: back)
-          : _Gone(onBack: back);
+      if (seen) return _Gone(onBack: back);
+      if (ref.watch(_askedProvider(id)).isLoading) return _Coming(onBack: back);
+      // Without the shop's answer nobody knows whose it is. The page draws
+      // itself when the list has it.
+      final heard = ref.watch(pictureProvider.select((p) => p.online));
+      return heard ? _Gone(onBack: back) : _Unheard(onBack: back);
     }
     final hidden = s.address == null && s.phone == null;
     return ClockInk(
@@ -127,6 +130,26 @@ class _Gone extends ConsumerWidget {
       body: EmptyState(
         icon: 'bicycle',
         title: ref.tr('tayar.map.gone'),
+        actionLabel: ref.tr('tayar.back'),
+        onAction: onBack,
+      ),
+    ),
+  );
+}
+
+/// Opened by a push, and the shop does not answer.
+class _Unheard extends ConsumerWidget {
+  const _Unheard({required this.onBack});
+
+  final VoidCallback onBack;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => ClockInk(
+    onInk: false,
+    child: MadarPageScaffold(
+      body: EmptyState(
+        icon: 'bicycle',
+        title: ref.tr('tayar.orders.no_signal_yet'),
         actionLabel: ref.tr('tayar.back'),
         onAction: onBack,
       ),
@@ -544,7 +567,7 @@ class _Bar extends ConsumerWidget {
           key: const ValueKey('change'),
           label: ref.tr('tayar.door.change'),
           variant: MadarButtonVariant.secondary,
-          onTap: () => unawaited(changeWord(context, ref, s.id, opened: true)),
+          onTap: () => unawaited(changeWord(context, s.id, opened: true)),
         ),
       },
     );

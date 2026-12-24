@@ -94,6 +94,8 @@ struct Shop {
     /// How long its next own answers take, in ms.
     slow: VecDeque<u64>,
     map: String,
+    /// What it says of a trip that is over (`vars.why`).
+    why: &'static str,
 }
 
 impl Shop {
@@ -146,7 +148,11 @@ impl Shop {
                         }
                         self.said()
                     }
-                    None => refusal(409, "RIDER_ORDER_MOVED"),
+                    None => StubResponse::json(
+                        409,
+                        json!({ "error": "In English.", "code": "RIDER_ORDER_MOVED",
+                                "vars": { "order_id": order, "why": self.why } }),
+                    ),
                 }
             }
             // As actix's own files do it.
@@ -218,6 +224,7 @@ fn shop_with(orders: Vec<AppOrder>) -> Shop {
         instead: VecDeque::new(),
         slow: VecDeque::new(),
         map: String::new(),
+        why: "with_rider",
     }
 }
 
@@ -741,6 +748,114 @@ async fn cash_for_an_order_the_shop_let_go_is_not_forgotten() {
     assert!(rows.is_empty());
 }
 
+/// The word was kept through a dead spot, and the order was sold meanwhile: the
+/// cashier has its money. Whether its count is still on the list says nothing:
+/// the next day it is not, and a till that charges one order by itself takes no
+/// count.
+#[tokio::test]
+async fn cash_for_an_order_that_was_sold_is_not_asked_for_again() {
+    let w = World::two().await;
+    let app = w.connected().await;
+    w.signal(false);
+    app.say(&order_id(1), cash()).unwrap();
+    app.say(&order_id(2), cash()).unwrap();
+    app.flush().await;
+    w.pass(&app, Duration::hours(13));
+    let gone = |why| {
+        let mut shop = lock(&w.shop);
+        shop.state.orders.clear();
+        shop.why = why;
+        shop.signal = true;
+    };
+    gone("finished");
+    app.refresh().await;
+    let p = app.picture();
+    assert_eq!((p.stops.len(), p.unsent, p.notices.len()), (0, 0, 0));
+
+    // The answer to the first word is a list without the second order, which
+    // the cashier has counted: its own answer is waited for.
+    let w = World::two().await;
+    let app = w.connected().await;
+    w.signal(false);
+    app.say(&order_id(1), cash()).unwrap();
+    w.pass(&app, min(1));
+    app.say(&order_id(2), cash()).unwrap();
+    app.flush().await;
+    {
+        let mut shop = lock(&w.shop);
+        shop.state.orders.truncate(1);
+        shop.why = "finished";
+        shop.signal = true;
+    }
+    let tried = w.words().len();
+    app.refresh().await;
+    let p = app.picture();
+    assert_eq!((p.stops.len(), p.unsent, p.notices.len()), (1, 0, 0));
+    assert_eq!(w.words().len(), tried + 2, "both were sent");
+
+    // Cancelled, and off the list since they left again: that cash is theirs to
+    // bring.
+    let w = World::two().await;
+    let app = w.connected().await;
+    w.signal(false);
+    app.say(&order_id(1), cash()).unwrap();
+    app.flush().await;
+    {
+        let mut shop = lock(&w.shop);
+        shop.state.orders.remove(0);
+        shop.why = "cancelled";
+        shop.signal = true;
+    }
+    app.refresh().await;
+    assert_eq!(
+        app.picture().notices,
+        ["You took EGP 240.00 for D1, and the shop cancelled it. Give it to the cashier."]
+    );
+}
+
+/// The cashier gave the order to somebody else by mistake, and back.
+#[tokio::test]
+async fn a_notice_ends_when_the_order_is_theirs_again() {
+    let w = World::two().await;
+    let app = w.connected().await;
+    w.signal(false);
+    app.say(&order_id(1), cash()).unwrap();
+    app.flush().await;
+    let first = lock(&w.shop).state.orders.remove(0);
+    w.signal(true);
+    app.refresh().await;
+    assert_eq!(app.picture().notices.len(), 1);
+    lock(&w.shop).state.orders.insert(0, first);
+    app.refresh().await;
+    let p = app.picture();
+    assert_eq!((p.stops.len(), p.notices.len()), (2, 0));
+    assert!(app.store.kv_list_prefix(K_TOOK).unwrap().is_empty());
+}
+
+/// A page opened by a push asks third, after the push itself and the app coming
+/// to the front. It must not be told "done" before there is an answer.
+#[tokio::test]
+async fn whoever_asks_third_waits_for_the_answer() {
+    let w = World::new(vec![]).await;
+    let app = w.connected().await;
+    {
+        let mut shop = lock(&w.shop);
+        let now = shop.now();
+        shop.state.orders = vec![order(1, 24_000, now, 0)];
+        shop.slow.extend([300, 300]);
+    }
+    let asks = [app.clone(), app.clone(), app.clone()].map(|a| {
+        tokio::spawn(async move {
+            a.refresh().await;
+            a.picture().stops.len()
+        })
+    });
+    for ask in asks {
+        assert_eq!(ask.await.unwrap(), 1, "the order is there when it returns");
+    }
+    assert!(w.asked() <= 2, "and it did not ask by itself");
+}
+
 /// Every evening ends with orders leaving the list. That alone is no news.
 #[tokio::test]
 async fn an_order_that_was_counted_leaves_no_notice() {
@@ -825,6 +940,7 @@ fn count_at(w: &World, ago: Duration) {
     let mut shop = lock(&w.shop);
     let at = shop.now() - ago;
     shop.state.orders.clear();
+    shop.why = "finished";
     shop.state.counts.insert(
         0,
         AppCount {

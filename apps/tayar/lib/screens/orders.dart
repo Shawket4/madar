@@ -304,7 +304,7 @@ class _Said extends ConsumerWidget {
     return _Pressed(
       child: TactileScale(
         scale: .985,
-        onTap: () => unawaited(changeWord(context, ref, s.id)),
+        onTap: () => unawaited(changeWord(context, s.id)),
         child: Padding(
           padding: const EdgeInsetsDirectional.symmetric(
             horizontal: Space.lg,

@@ -109,24 +109,26 @@ Future<void> sayNotDelivered(BuildContext context, String id) =>
 /// order itself can be opened too; on its own page ([opened]) it is.
 Future<void> changeWord(
   BuildContext context,
-  WidgetRef ref,
   String id, {
   bool opened = false,
 }) async {
   final of = ProviderScope.containerOf(context, listen: false);
+  // The list may move under the sheet, and the row this began on with it.
+  final under = Navigator.of(context, rootNavigator: true).context;
   final stop = of.read(stopProvider(id));
   if (stop == null) return;
   final fix = await openSheet<Fix>(context, FixSheet(stop, opened: opened));
-  if (fix == null || !context.mounted) return;
+  if (fix == null || !under.mounted) return;
   switch (fix) {
     case Fix.delivered:
-      await sayDelivered(context, id);
+      await sayDelivered(under, id);
     case Fix.notDelivered:
-      await sayNotDelivered(context, id);
+      await sayNotDelivered(under, id);
     case Fix.still:
       await _After(of, stop).takeBack();
     case Fix.open:
-      openOrder(context, ref, id);
+      of.read(toastProvider.notifier).dismiss();
+      of.read(routerProvider).go('/orders/$id');
   }
 }
 

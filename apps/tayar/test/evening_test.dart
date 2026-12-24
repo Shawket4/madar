@@ -580,6 +580,31 @@ void main() {
     await a.finish();
   });
 
+  testWidgets('a word is put right though the list moves under the question', (
+    t,
+  ) async {
+    final a = Walk(t);
+    await a.start();
+    await a.open('D42');
+    await a.tapKey('delivered');
+    await a.tapKey('say');
+    await a.quiet();
+    a.core.lose();
+    await a.frames();
+    await a.fix('D42');
+    // The signal is back, the line over the list goes, and every row is built
+    // anew one place up.
+    a.core
+      ..online = true
+      ..changed();
+    await a.frames();
+    await a.tapKey('fix-notDelivered');
+    expect(find.byType(WhatHappenedSheet), findsOneWidget);
+    await a.tapKey('reason-refused');
+    expect(a.core.bag('D42').word?.delivered, isFalse);
+    await a.finish();
+  });
+
   testWidgets('every sheet about an order says which', (t) async {
     final a = Walk(t);
     await a.start();
@@ -630,6 +655,28 @@ void main() {
     // Back goes to the list, not out of the app.
     await a.back();
     expect(find.byType(StopCard), findsWidgets);
+    await a.finish();
+  });
+
+  testWidgets('a push opened with no signal says so, and never that the order '
+      'is gone', (t) async {
+    final a = Walk(t);
+    await a.start();
+    a.core.lose();
+    await a.frames();
+    await push(a, '/orders/order-D45');
+    expect(a.say('tayar.map.gone'), findsNothing);
+    expect(a.say('tayar.orders.no_signal_yet'), findsOneWidget);
+    // The signal is back: the page draws itself.
+    a.core
+      ..bags = [
+        ...a.core.bags,
+        Bag('D45', name: ('Nour', 'نور'), total: 9000, address: ('5 A', '5 أ')),
+      ]
+      ..online = true
+      ..changed();
+    await a.frames();
+    expect(find.textContaining('90.00'), findsWidgets);
     await a.finish();
   });
 
