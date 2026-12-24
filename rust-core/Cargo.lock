@@ -2829,6 +2829,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "madar_frb_tayar"
+version = "0.1.0"
+dependencies = [
+ "flutter_rust_bridge",
+ "madar-core",
+]
+
+[[package]]
 name = "madar_kitchen_ffi"
 version = "0.1.0"
 dependencies = [

@@ -19,6 +19,7 @@ members = [
     "crates/madar-frb",
     "crates/madar-frb-dashboard",
     "crates/madar-frb-staff",
+    "crates/madar-frb-tayar",
     "crates/madar-kitchen-ffi",
     "crates/madar-updater",
     "crates/madar-diag",

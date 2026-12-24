@@ -52,6 +52,7 @@ fn dart_files(dir: &Path, out: &mut Vec<PathBuf>) {
                     | "generated"
                     | "rust_bridge_dashboard"
                     | "rust_bridge_staff"
+                    | "rust_bridge_tayar"
                     | "cargokit"
             ) {
                 continue;
@@ -99,6 +100,10 @@ fn keys_in(src: &str) -> BTreeSet<String> {
         if before.ends_with("debugLabel:") || before.ends_with("Key(") {
             continue;
         }
+        // Names the riders' app keeps things under on the phone.
+        if matches!(lit, "tayar.install_id" | "tayar.phone_token") {
+            continue;
+        }
         // Two or three dotted segments, each non-empty.
         let parts: Vec<&str> = lit.split('.').collect();
         if parts.len() < 2 || parts.len() > 3 || parts.iter().any(|p| p.is_empty()) {
@@ -126,7 +131,9 @@ fn is_ours(key: &str) -> bool {
         || KNOWN_FAMILIES.contains(&family)
 }
 
-const POS_DART_ROOTS: &[&str] = &["packages", "apps/madar"];
+/// The apps that ask this crate for their words. The riders' app does too, and
+/// has a table of its own here (`i18n_tayar.rs`).
+const POS_DART_ROOTS: &[&str] = &["packages", "apps/madar", "apps/tayar"];
 
 const KNOWN_FAMILIES: &[&str] = &[
     "update",
@@ -184,6 +191,7 @@ const KNOWN_FAMILIES: &[&str] = &[
     "riders",
     "phone_order",
     "slip",
+    "tayar",
 ];
 
 #[test]

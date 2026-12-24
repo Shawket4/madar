@@ -305,3 +305,7 @@ required-features = ["backend-tests"]
 [[test]]
 name = "outbox_pump_backend"
 required-features = ["backend-tests"]
+
+[[test]]
+name = "tayar_backend"
+required-features = ["backend-tests"]

@@ -3147,7 +3147,7 @@ fn en(key: &str) -> Option<&'static str> {
         "deal.units_overlap" => "An item can only count toward one deal.",
         "deal.staff_drink" => "This item is in a deal. Remove the deal before making it a staff drink.",
         "deal.reward" => "This item is in a deal, so it can't also be a reward.",
-        _ => return None,
+        _ => return crate::i18n_tayar::word(false, key),
     })
 }
 
@@ -6138,7 +6138,7 @@ fn ar(key: &str) -> Option<&'static str> {
         "deal.units_overlap" => "يُحتسب الصنف في عرض واحد فقط.",
         "deal.staff_drink" => "هذا الصنف ضمن عرض. أزل العرض قبل جعله مشروب موظف.",
         "deal.reward" => "هذا الصنف ضمن عرض، فلا يمكن أن يكون مكافأة أيضًا.",
-        _ => return None,
+        _ => return crate::i18n_tayar::word(true, key),
     })
 }
 

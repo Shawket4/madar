@@ -91,6 +91,7 @@ mod filestore;
 /// floor-layout mirror, and the transfer waitlist — all offline-first.
 pub mod held;
 pub mod i18n;
+mod i18n_tayar;
 pub(crate) mod integrity;
 /// Kitchen Display System — station feed + per-line bump (kitchen topic consumer).
 pub mod kds;
@@ -183,6 +184,8 @@ pub mod synced;
 #[cfg(test)]
 mod t10_tests;
 pub mod tap;
+/// Tayar, the riders' phone app: a core of its own, beside `MadarCore`.
+pub mod tayar;
 pub mod teller_pick;
 #[cfg(test)]
 mod testkit;
