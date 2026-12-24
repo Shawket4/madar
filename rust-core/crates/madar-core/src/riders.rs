@@ -967,7 +967,9 @@ impl MadarCore {
         Some(said_by(&locale, rider, &what))
     }
 
-    /// What an order may be paid with at this till, cash first. Local.
+    /// What an order may be paid with at this till: the shop's own cash first,
+    /// an aggregator's methods last. What nobody touched is booked by the first
+    /// of them, and "Talabat Cash" is cash too. Local.
     pub fn delivery_methods(&self) -> Vec<CountMethod> {
         let known = crate::menu::cached_payment_methods(&self.store).unwrap_or_default();
         let mut offered: Vec<CountMethod> = self
@@ -988,7 +990,9 @@ impl MadarCore {
                 })
             })
             .collect();
-        offered.sort_by_key(|m| !m.is_cash);
+        let methods = Methods::of(&self.store);
+        let own = methods.cash();
+        offered.sort_by_key(|m| (m.name.starts_with("talabat"), !m.is_cash, m.name != own));
         offered
     }
 

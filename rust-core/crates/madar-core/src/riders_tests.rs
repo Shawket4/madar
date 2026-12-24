@@ -862,6 +862,37 @@ async fn methods_are_named_for_the_server_and_worded_for_the_teller() {
     assert_eq!(brief(s.count().methods), offered);
 }
 
+/// "Talabat Cash" is cash too, and may come first in the till's list. The first
+/// one offered is what a phone order pays by when nobody touches it.
+#[tokio::test]
+async fn the_shops_own_cash_is_offered_first() {
+    let s = Shop::open("en").await;
+    let method = |n: u8, name: &str, is_cash: bool| {
+        json!({ "id": format!("00000000-0000-0000-0000-0000000000{n:02x}"), "name": name,
+                "is_cash": is_cash, "is_active": true, "label_translations": null })
+    };
+    let methods = json!([
+        method(1, "talabat_cash", true),
+        method(2, "talabat_online", false),
+        method(3, "instapay", false),
+        method(4, "cash", true),
+    ]);
+    s.core
+        .store
+        .kv_put(crate::menu::K_PAYMENT_METHODS, &methods.to_string())
+        .unwrap();
+    let names: Vec<_> = s
+        .core
+        .delivery_methods()
+        .into_iter()
+        .map(|m| m.name)
+        .collect();
+    assert_eq!(
+        names,
+        ["cash", "instapay", "talabat_cash", "talabat_online"]
+    );
+}
+
 #[tokio::test]
 async fn the_riders_page_is_a_code_to_scan() {
     let s = Shop::open("en").await;

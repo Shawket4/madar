@@ -455,7 +455,7 @@ class _SendNotifier extends Notifier<_SendState> {
     RiderView rider,
     List<DeliveryOrderView> orders, {
     required VoidCallback showCode,
-  }) {
+  }) async {
     final toast = ref.read(appToastProvider.notifier);
     final bridge = ref.read(bridgeProvider);
     final offer = rider.app == false;
@@ -472,7 +472,7 @@ class _SendNotifier extends Notifier<_SendState> {
       orders: {for (final o in orders) o.id},
       say: say,
     );
-    return _run(
+    final sent = await _run(
       (bridge) => bridge.sendWithRider(
         riderId: rider.id,
         orderIds: [for (final o in orders) o.id],
@@ -480,6 +480,8 @@ class _SendNotifier extends Notifier<_SendState> {
       ),
       done: say,
     );
+    // The rows may have said so while the call was still out.
+    return sent || (ref.mounted && landed());
   }
 
   /// The answer was lost, and the rows say the orders left with that rider
@@ -1264,8 +1266,16 @@ class _CountNotifier extends Notifier<_CountState> {
       return taken;
     } on MadarError catch (e) {
       if (!ref.mounted) return null;
-      final error = _failure(ref, e);
       final refused = !isTransportError(e);
+      // It was booked and only the answer was lost: the rows came while the
+      // call was still out, when [letGo] could not say it.
+      final booked = refused ? null : bridge.riderCountBooked(riderId: riderId);
+      if (booked != null) {
+        state = const _CountState();
+        _say(booked, toast, delivered: true);
+        return booked;
+      }
+      final error = _failure(ref, e);
       if (refused) _marks[riderId] = (at: _now(), lines: sent.lines);
       state = _CountState(
         lines: sent.lines,

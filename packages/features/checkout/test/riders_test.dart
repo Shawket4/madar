@@ -2,6 +2,8 @@
 // taking the cash. What each tap asks the server for, what a refusal and a
 // lost answer leave on screen, and that every figure is the core's.
 
+import 'dart:async';
+
 import 'package:app_core/app_core.dart';
 import 'package:app_core/testing.dart';
 import 'package:design_system/design_system.dart';
@@ -302,6 +304,28 @@ void main() {
       expect(_key('send-sheet'), findsNothing);
       expect(_toast(tester), 'On the way with Ahmed');
       expect(core.sent, hasLength(1));
+    });
+
+    testWidgets('they left, the rows say so first, and then no answer comes: '
+        'it says so and goes', (tester) async {
+      final core =
+          RidersCore(
+              orders: [streetOrder('D42'), streetOrder('D44')],
+              people: {'a': 'Ahmed'},
+            )
+            ..refuse = _noAnswer
+            ..hold = Completer<void>();
+      await _openSend(tester, core, 'D42');
+      await _tap(tester, _key('send-bar'));
+      core.orders = [_out('D42'), streetOrder('D44')];
+      ProviderScope.containerOf(
+        tester.element(_key('send-sheet')),
+      ).read(deliveryTickProvider.notifier).bump();
+      await _settle(tester);
+      core.hold!.complete();
+      await _settle(tester);
+      expect(_key('send-sheet'), findsNothing);
+      expect(_toast(tester), 'On the way with Ahmed');
     });
 
     testWidgets('two riders: nobody is picked, even with one of them out, and '
@@ -776,6 +800,70 @@ void main() {
       expect(_toast(tester), 'Order D44 changed meanwhile.');
       expect(core.sent, hasLength(1), reason: 'the drawer stayed shut');
     });
+
+    testWidgets('booked, the rows close the pane, and then no answer comes: '
+        'it says what was taken, and the drawer opens', (tester) async {
+      final core = RidersCore(orders: [_out('D42')], people: {'a': 'Ahmed'})
+        ..refuse = _noAnswer
+        ..hold = Completer<void>();
+      await _openPane(tester, core, 'a');
+      final scope = ProviderScope.containerOf(
+        tester.element(find.byType(RiderPane)),
+      );
+      await _tap(tester, _key('take-cash'));
+      core
+        ..orders = []
+        ..unsaved = null
+        ..booked = const RiderTakenView(
+          riderName: 'Ahmed',
+          takenMinor: 32000,
+          shortMinor: 0,
+          warnings: [],
+        );
+      scope.read(deliveryTickProvider.notifier).bump();
+      await _settle(tester);
+      expect(_key('rider-pane:a'), findsNothing);
+      core.hold!.complete();
+      await _settle(tester);
+      expect(_toast(tester), 'EGP 320.00 from Ahmed');
+      expect(core.sent.last, 'drawer');
+    });
+
+    testWidgets(
+      'booked without an answer, with another bag still out: it ends as '
+      'an answered one does',
+      (tester) async {
+        final core =
+            RidersCore(
+                orders: [_out('D42'), _out('D43')],
+                people: {'a': 'Ahmed'},
+              )
+              ..refuse = _noAnswer
+              ..hold = Completer<void>();
+        await _openPane(tester, core, 'a');
+        await _tap(tester, _key('count-row:D43'));
+        await _tap(tester, _key('count-outcome:still_out'));
+        await _tap(tester, _key('take-cash'));
+        core
+          ..orders = [_out('D43')]
+          ..unsaved = null
+          ..booked = const RiderTakenView(
+            riderName: 'Ahmed',
+            takenMinor: 32000,
+            shortMinor: 0,
+            warnings: [],
+          );
+        ProviderScope.containerOf(
+          tester.element(find.byType(RiderPane)),
+        ).read(deliveryTickProvider.notifier).bump();
+        await _settle(tester);
+        core.hold!.complete();
+        await _settle(tester);
+        expect(_key('rider-pane:a'), findsNothing);
+        expect(_toast(tester), 'EGP 320.00 from Ahmed');
+        expect(core.sent.last, 'drawer');
+      },
+    );
 
     testWidgets('no answer keeps every line for the same tap', (tester) async {
       final core = RidersCore(

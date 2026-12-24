@@ -103,7 +103,12 @@ struct Alert {
 }
 
 /// A rider said at the door that an order was not handed over.
-const NOT_DELIVERED: &str = "delivery.not_delivered";
+pub(crate) const NOT_DELIVERED: &str = "delivery.not_delivered";
+
+/// How long it is worth calling the customer about: a till that hears it later
+/// (switched on the next morning, and told by its neighbours) stays quiet. The
+/// order's own row says what became of it.
+pub(crate) const NOT_DELIVERED_NEWS_MS: i64 = 10 * 60 * 1000;
 
 /// Decide whether an event warrants an alert (ping + notification), and build its
 /// localized title/body. Only NEW-work events alert — a fire/round/new-delivery/

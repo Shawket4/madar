@@ -13,7 +13,8 @@ import 'package:app_core/app_core.dart';
 import 'package:design_system/design_system.dart';
 import 'package:feature_checkout/feature_checkout.dart';
 import 'package:feature_incoming/src/queue_strings.dart';
-import 'package:feature_incoming/src/widgets.dart' show isStreetOrder;
+import 'package:feature_incoming/src/widgets.dart'
+    show inTheShop, isStreetOrder;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rust_bridge/rust_bridge.dart';
 
@@ -428,10 +429,14 @@ class IncomingNotifier extends Notifier<IncomingState> {
     }
   }
 
-  /// The paper of an order just accepted: the kitchen's, by the branch's own
-  /// rule, then the bag's slip for a street order a rider will take. Printing
-  /// never holds the queue.
-  Future<void> _printPaper(DeliveryOrderView o, {bool reprint = false}) async {
+  /// The paper of an order just accepted: the kitchen's ([kitchen]), by the
+  /// branch's own rule, then the bag's slip for a street order a rider will
+  /// take. Printing never holds the queue.
+  Future<void> _printPaper(
+    DeliveryOrderView o, {
+    bool kitchen = true,
+    bool reprint = false,
+  }) async {
     // Read before the first wait: the paper outlives the screen.
     final bridge = _bridge;
     final printer = ref.read(printerServiceProvider);
@@ -444,7 +449,9 @@ class IncomingNotifier extends Notifier<IncomingState> {
       await printDeliveryPaper(
         bridge,
         printer,
-        chits: await _kitchenSlips(o.id, auto: true, reprint: reprint),
+        chits: kitchen
+            ? await _kitchenSlips(o.id, auto: true, reprint: reprint)
+            : const [],
         slip: slips ? bridge.deliverySlip(orderId: o.id) : null,
         onFailure: _printFailed,
       );
@@ -492,13 +499,22 @@ class IncomingNotifier extends Notifier<IncomingState> {
   }
 
   /// Mark an order already paid with [method] (its name), or not (null): what
-  /// the bag's slip and the rider's count then say. True once saved.
+  /// the rider's count then says, and the bag's slip, which prints again: the
+  /// one on the bag says COLLECT. True once saved.
   Future<bool> setPrepaid(DeliveryOrderView o, String? method) async {
     if (state.isBusy) return false;
     state = state.copyWith(isBusy: true, error: null);
     try {
-      _replace(await _bridge.deliverySetPrepaid(orderId: o.id, method: method));
+      final now = await _bridge.deliverySetPrepaid(
+        orderId: o.id,
+        method: method,
+      );
+      _replace(now);
       state = state.copyWith(isBusy: false);
+      final paid = now.prepaidMethod != null;
+      if (paid != (o.prepaidMethod != null) && inTheShop(now)) {
+        unawaited(_printPaper(now, kitchen: false));
+      }
       return true;
     } on MadarError catch (e) {
       final applied = await _applyConflict(o, e);

@@ -390,9 +390,13 @@ void main() {
     expect(_key('paid:Cash'), findsNothing);
     await _tap(tester, _key('paid:InstaPay'));
     expect(find.text('Already paid (InstaPay)'), findsOneWidget);
+    // The slip on the bag says COLLECT: a new one prints, and no kitchen paper.
+    expect(core.slips, ['D42']);
     await _tap(tester, paid);
     await _tap(tester, _key('paid:none'));
     expect(core.sent, ['prepaid:D42:InstaPay', 'prepaid:D42:null']);
+    expect(core.slips, ['D42', 'D42']);
+    expect(core.kitchen, isEmpty);
   });
 
   group('paper on Accept', () {

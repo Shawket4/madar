@@ -4524,6 +4524,10 @@ impl LanBridge {
                     lan_kds_drop(&self.store, &id, lan::LanInbound::corrected_now_ms(self));
                 }
             }
+            realtime::NOT_DELIVERED => {
+                let age = lan::LanInbound::corrected_now_ms(self) - e.sent_at_ms;
+                announce = age < realtime::NOT_DELIVERED_NEWS_MS;
+            }
             // A peer's staff drink: applied at once, so two tills at one
             // counter cannot both spend the last drink of the day.
             "staff_drink.recorded" => staff_drink::apply_lan(&self.store, &e.data),
