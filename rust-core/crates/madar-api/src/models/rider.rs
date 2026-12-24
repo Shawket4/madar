@@ -11,9 +11,12 @@
 use crate::models;
 use serde::{Deserialize, Serialize};
 
-/// Rider : Someone on the shop's staff who carries its orders. They sign in to nothing.
+/// Rider : Someone on the shop's staff who carries its orders.
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Rider {
+    /// A phone with the riders' app is connected to them.
+    #[serde(rename = "app", skip_serializing_if = "Option::is_none")]
+    pub app: Option<bool>,
     /// The branch they carry for.
     #[serde(rename = "branch_id")]
     pub branch_id: uuid::Uuid,
@@ -35,9 +38,10 @@ pub struct Rider {
 }
 
 impl Rider {
-    /// Someone on the shop's staff who carries its orders. They sign in to nothing.
+    /// Someone on the shop's staff who carries its orders.
     pub fn new(branch_id: uuid::Uuid, id: uuid::Uuid, is_active: bool, name: String) -> Rider {
         Rider {
+            app: None,
             branch_id,
             id,
             is_active,

@@ -7,6 +7,7 @@ Name | Type | Description | Notes
 **blackout_dates** | **Vec<String>** |  | 
 **branch_id** | **uuid::Uuid** |  | 
 **branch_name** | **String** |  | 
+**branch_phone** | Option<**String**> | The branch's own number, for what can't be booked online (a larger group). `null` when it has none. Additive. | [optional]
 **default_duration_minutes** | **i32** |  | 
 **enabled** | **bool** |  | 
 **horizon_days** | **i32** |  | 

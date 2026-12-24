@@ -9,6 +9,7 @@ Name | Type | Description | Notes
 **customer_phone** | **String** |  | 
 **delivery_notes** | Option<**String**> |  | [optional]
 **delivery_ref** | Option<**String**> | Human-readable delivery reference (e.g. \"D-DT-260614-0042\"). | [optional]
+**door_at** | Option<**String**> | When the shop's rider gave it to the customer, as they said on their phone. Absent when they did not say; the count's time is not it. | [optional]
 **floor** | Option<**String**> |  | [optional]
 **handed_in_at** | Option<**String**> | When the rider's money was counted, and by whom, when it came in with a rider's count. | [optional]
 **handed_in_to** | Option<**String**> |  | [optional]

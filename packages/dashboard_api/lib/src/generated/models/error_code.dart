@@ -455,11 +455,16 @@ final class ErrorCode {
   static const rETURNORDERNOTHERE = ErrorCode._('RETURN_ORDER_NOT_HERE');
   static const rETURNOVERRECEIVED = ErrorCode._('RETURN_OVER_RECEIVED');
   static const rEWARDINCOMBO = ErrorCode._('REWARD_IN_COMBO');
+  static const rIDERAPPOFF = ErrorCode._('RIDER_APP_OFF');
+  static const rIDERCODEOLD = ErrorCode._('RIDER_CODE_OLD');
   static const rIDEREXISTS = ErrorCode._('RIDER_EXISTS');
   static const rIDERLINKENDED = ErrorCode._('RIDER_LINK_ENDED');
   static const rIDERNOTHERE = ErrorCode._('RIDER_NOT_HERE');
+  static const rIDERNOMAP = ErrorCode._('RIDER_NO_MAP');
+  static const rIDERNOROAD = ErrorCode._('RIDER_NO_ROAD');
   static const rIDERORDERMOVED = ErrorCode._('RIDER_ORDER_MOVED');
   static const rIDERPAGEOFF = ErrorCode._('RIDER_PAGE_OFF');
+  static const rIDERSIGNEDOUT = ErrorCode._('RIDER_SIGNED_OUT');
   static const rULESNOTSET = ErrorCode._('RULES_NOT_SET');
   static const rULELINENOTDELETED = ErrorCode._('RULE_LINE_NOT_DELETED');
   static const rULELINEORPHANED = ErrorCode._('RULE_LINE_ORPHANED');
@@ -945,11 +950,16 @@ final class ErrorCode {
     rETURNORDERNOTHERE,
     rETURNOVERRECEIVED,
     rEWARDINCOMBO,
+    rIDERAPPOFF,
+    rIDERCODEOLD,
     rIDEREXISTS,
     rIDERLINKENDED,
     rIDERNOTHERE,
+    rIDERNOMAP,
+    rIDERNOROAD,
     rIDERORDERMOVED,
     rIDERPAGEOFF,
+    rIDERSIGNEDOUT,
     rULESNOTSET,
     rULELINENOTDELETED,
     rULELINEORPHANED,

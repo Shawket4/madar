@@ -382,11 +382,16 @@
 | ReturnOrderNotHere | RETURN_ORDER_NOT_HERE |
 | ReturnOverReceived | RETURN_OVER_RECEIVED |
 | RewardInCombo | REWARD_IN_COMBO |
+| RiderAppOff | RIDER_APP_OFF |
+| RiderCodeOld | RIDER_CODE_OLD |
 | RiderExists | RIDER_EXISTS |
 | RiderLinkEnded | RIDER_LINK_ENDED |
 | RiderNotHere | RIDER_NOT_HERE |
+| RiderNoMap | RIDER_NO_MAP |
+| RiderNoRoad | RIDER_NO_ROAD |
 | RiderOrderMoved | RIDER_ORDER_MOVED |
 | RiderPageOff | RIDER_PAGE_OFF |
+| RiderSignedOut | RIDER_SIGNED_OUT |
 | RulesNotSet | RULES_NOT_SET |
 | RuleLineNotDeleted | RULE_LINE_NOT_DELETED |
 | RuleLineOrphaned | RULE_LINE_ORPHANED |

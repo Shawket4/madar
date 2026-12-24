@@ -33,6 +33,12 @@ class DeliveryOrder {
     this.discountType,
     this.discountValue,
     this.distanceSource,
+    this.doorAt,
+    this.doorCash,
+    this.doorMethod,
+    this.doorOutcome,
+    this.doorReason,
+    this.doorRiderId,
     required this.extraPrepMinutes,
     this.floor,
     this.handInId,
@@ -140,6 +146,15 @@ class DeliveryOrder {
     distanceSource: decStringN(
       json['distance_source'],
       'DeliveryOrder.distance_source',
+    ),
+    doorAt: decDateTimeN(json['door_at'], 'DeliveryOrder.door_at'),
+    doorCash: decIntN(json['door_cash'], 'DeliveryOrder.door_cash'),
+    doorMethod: decStringN(json['door_method'], 'DeliveryOrder.door_method'),
+    doorOutcome: decStringN(json['door_outcome'], 'DeliveryOrder.door_outcome'),
+    doorReason: decStringN(json['door_reason'], 'DeliveryOrder.door_reason'),
+    doorRiderId: decStringN(
+      json['door_rider_id'],
+      'DeliveryOrder.door_rider_id',
     ),
     extraPrepMinutes: decInt(
       json['extra_prep_minutes'],
@@ -286,6 +301,26 @@ class DeliveryOrder {
   /// distance). `None` exactly when no distance was recorded.
   final String? distanceSource;
 
+  final DateTime? doorAt;
+
+  /// The part they took in cash beside a method that is not cash.
+  final int? doorCash;
+
+  /// How they say it was paid, by a payment method's name.
+  final String? doorMethod;
+
+  /// What the rider said at the door, from their phone: `delivered` or
+  /// `not_delivered`. A word and not a sale: `status` stays
+  /// `out_for_delivery` until the money is counted. It is about the trip the
+  /// order is on now (`madar_delivery::door::of_this_trip` says so).
+  final String? doorOutcome;
+
+  /// Why not: `no_answer`, `refused`, `wrong_address` or `other`.
+  final String? doorReason;
+
+  /// Whose word it is.
+  final String? doorRiderId;
+
   /// Extra prep minutes the teller added on top of the branch base (multiples of 5).
   final int extraPrepMinutes;
 
@@ -424,6 +459,18 @@ class DeliveryOrder {
       'discount_value': discountValue,
     if (distanceSource != null || explicitNulls.contains('distance_source'))
       'distance_source': distanceSource,
+    if (doorAt != null || explicitNulls.contains('door_at'))
+      'door_at': encDateTimeN(doorAt),
+    if (doorCash != null || explicitNulls.contains('door_cash'))
+      'door_cash': doorCash,
+    if (doorMethod != null || explicitNulls.contains('door_method'))
+      'door_method': doorMethod,
+    if (doorOutcome != null || explicitNulls.contains('door_outcome'))
+      'door_outcome': doorOutcome,
+    if (doorReason != null || explicitNulls.contains('door_reason'))
+      'door_reason': doorReason,
+    if (doorRiderId != null || explicitNulls.contains('door_rider_id'))
+      'door_rider_id': doorRiderId,
     'extra_prep_minutes': extraPrepMinutes,
     if (floor != null || explicitNulls.contains('floor')) 'floor': floor,
     if (handInId != null || explicitNulls.contains('hand_in_id'))

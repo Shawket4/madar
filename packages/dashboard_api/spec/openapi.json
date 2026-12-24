@@ -71935,6 +71935,663 @@
         ]
       }
     },
+    "/rider/map": {
+      "get": {
+        "tags": [
+          "rider-app"
+        ],
+        "summary": "The branch's map file (PMTiles), to keep on the phone.",
+        "description": "Asked for again only when its `ETag` is not the one in the state. A download\nthat broke off goes on with `Range` and `If-Range`.",
+        "operationId": "rider_map",
+        "responses": {
+          "200": {
+            "description": "The map file",
+            "content": {
+              "application/vnd.pmtiles": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
+    "/rider/orders/{id}/door": {
+      "put": {
+        "tags": [
+          "rider-app"
+        ],
+        "summary": "Say how it went at one door, or take it back.",
+        "description": "`word: null` takes it back. It is about the trip named by `out_at`: when\nthat is over (counted, cancelled, taken back, with another rider, out again)\nthe answer is 409 `RIDER_ORDER_MOVED`, for good. Sent again, or arriving\nafter a later one (`n`), it changes nothing.",
+        "operationId": "say_at_the_door",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The order",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RiderDoorInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderAppState"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
+    "/rider/orders/{id}/road": {
+      "post": {
+        "tags": [
+          "rider-app"
+        ],
+        "summary": "The road from the rider to where this order goes.",
+        "description": "That is its customer, or back to the shop when it was cancelled or they said\nit was not delivered. The server picks the other end, so this is no routing\nservice.",
+        "operationId": "rider_road",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The order",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RiderRoadInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderRoad"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
+    "/rider/pair": {
+      "post": {
+        "tags": [
+          "rider-app"
+        ],
+        "summary": "Connect a phone to a rider, by the code the till shows.",
+        "description": "It takes the place of the phone they had, and leaves the rider it was with.",
+        "operationId": "pair_rider_phone",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RiderPairInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderPaired"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/rider/phone": {
+      "delete": {
+        "tags": [
+          "rider-app"
+        ],
+        "summary": "Sign this phone out.",
+        "operationId": "sign_out_rider_phone",
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
+    "/rider/push": {
+      "put": {
+        "tags": [
+          "rider-app"
+        ],
+        "summary": "Where this phone's notifications go, and in which language.",
+        "description": "Sent again whenever either changes.",
+        "operationId": "set_rider_push",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RiderPushInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
+    "/rider/state": {
+      "get": {
+        "tags": [
+          "rider-app"
+        ],
+        "summary": "Everything the app draws.",
+        "operationId": "rider_state",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderAppState"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
     "/riders": {
       "post": {
         "tags": [
@@ -72036,7 +72693,7 @@
         "tags": [
           "riders"
         ],
-        "summary": "Change a rider, or stop them. The orders they still have stay theirs until\nthe money is in. Stopping them, or a new number, ends the links to their\npage made so far: that is what a lost phone needs.",
+        "summary": "Change a rider, or stop them. The orders they still have stay theirs until\nthe money is in. Stopping them, or a new number, ends the links to their\npage made so far: that is what a lost phone needs. Stopping them also\ndisconnects their phone; a new number does not.",
         "operationId": "update_rider",
         "parameters": [
           {
@@ -72163,6 +72820,104 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RiderLink"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
+    "/riders/{id}/phone": {
+      "delete": {
+        "tags": [
+          "riders"
+        ],
+        "summary": "Disconnect a rider's phone, at the till.",
+        "description": "It is lost, or somebody else's now. One that is not connected stays so.",
+        "operationId": "disconnect_rider_phone",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Rider"
                 }
               }
             }
@@ -107548,6 +108303,50 @@
             ],
             "description": "How `road_distance_meters` was measured: `osrm` (routed) or `haversine`\n(straight line — the routing fallback, and always the in-mall walking\ndistance). `None` exactly when no distance was recorded."
           },
+          "door_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "door_cash": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The part they took in cash beside a method that is not cash."
+          },
+          "door_method": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "How they say it was paid, by a payment method's name."
+          },
+          "door_outcome": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the rider said at the door, from their phone: `delivered` or\n`not_delivered`. A word and not a sale: `status` stays\n`out_for_delivery` until the money is counted. It is about the trip the\norder is on now (`madar_delivery::door::of_this_trip` says so)."
+          },
+          "door_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why not: `no_answer`, `refused`, `wrong_address` or `other`."
+          },
+          "door_rider_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Whose word it is."
+          },
           "extra_prep_minutes": {
             "type": "integer",
             "format": "int32",
@@ -110711,11 +111510,16 @@
           "RETURN_ORDER_NOT_HERE",
           "RETURN_OVER_RECEIVED",
           "REWARD_IN_COMBO",
+          "RIDER_APP_OFF",
+          "RIDER_CODE_OLD",
           "RIDER_EXISTS",
           "RIDER_LINK_ENDED",
           "RIDER_NOT_HERE",
+          "RIDER_NO_MAP",
+          "RIDER_NO_ROAD",
           "RIDER_ORDER_MOVED",
           "RIDER_PAGE_OFF",
+          "RIDER_SIGNED_OUT",
           "RULES_NOT_SET",
           "RULE_LINE_NOT_DELETED",
           "RULE_LINE_ORPHANED",
@@ -121701,6 +122505,14 @@
             ],
             "description": "Human-readable delivery reference (e.g. \"D-DT-260614-0042\")."
           },
+          "door_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the shop's rider gave it to the customer, as they said on their\nphone. Absent when they did not say; the count's time is not it."
+          },
           "floor": {
             "type": [
               "string",
@@ -130940,6 +131752,13 @@
           "branch_name": {
             "type": "string"
           },
+          "branch_phone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The branch's own number, for what can't be booked online (a larger\ngroup). `null` when it has none. Additive."
+          },
           "default_duration_minutes": {
             "type": "integer",
             "format": "int32"
@@ -137096,7 +137915,7 @@
       },
       "Rider": {
         "type": "object",
-        "description": "Someone on the shop's staff who carries its orders. They sign in to nothing.",
+        "description": "Someone on the shop's staff who carries its orders.",
         "required": [
           "id",
           "branch_id",
@@ -137104,6 +137923,10 @@
           "is_active"
         ],
         "properties": {
+          "app": {
+            "type": "boolean",
+            "description": "A phone with the riders' app is connected to them."
+          },
           "branch_id": {
             "type": "string",
             "format": "uuid",
@@ -137126,6 +137949,330 @@
               "null"
             ],
             "description": "For the shop to call them. Nothing is ever sent to it."
+          }
+        }
+      },
+      "RiderAppCount": {
+        "type": "object",
+        "description": "A count the cashier took: the rider's receipt.",
+        "required": [
+          "id",
+          "at",
+          "by",
+          "orders",
+          "cash_expected",
+          "cash_counted"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "by": {
+            "type": "string",
+            "description": "Who took it."
+          },
+          "cash_counted": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What came in, as it stands now: a pay-out for what was short may have\nbeen fixed or cancelled since."
+          },
+          "cash_expected": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orders": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "short": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it was short, when it was: `owes` or `pay` ([`crate::api::ShortReason`]).\nA word and not the enum: a phone that was never updated must still read\na count that names a reason of tomorrow."
+          }
+        }
+      },
+      "RiderAppMap": {
+        "type": "object",
+        "description": "The branch's map, to keep on the phone.",
+        "required": [
+          "etag",
+          "bytes"
+        ],
+        "properties": {
+          "bytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "etag": {
+            "type": "string",
+            "description": "Changes when the file does."
+          }
+        }
+      },
+      "RiderAppMethod": {
+        "type": "object",
+        "required": [
+          "name",
+          "is_cash"
+        ],
+        "properties": {
+          "ar": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "en": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "is_cash": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string",
+            "description": "The name on the wire."
+          }
+        }
+      },
+      "RiderAppOrder": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/RiderStop"
+          },
+          {
+            "type": "object",
+            "required": [
+              "out_at",
+              "total"
+            ],
+            "properties": {
+              "door": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/RiderDoorWord",
+                    "description": "Their word about this trip, as the server has it."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "door_at": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              },
+              "door_n": {
+                "type": "integer",
+                "format": "int64",
+                "description": "How many words about this trip the shop has had, one taken back included."
+              },
+              "out_at": {
+                "type": "string",
+                "format": "date-time",
+                "description": "When it left the shop: the trip's name."
+              },
+              "prepaid": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Paid before it left, by this method."
+              },
+              "said": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "How the customer said they would pay, by the method's name."
+              },
+              "total": {
+                "type": "integer",
+                "format": "int64",
+                "description": "The bill, delivery included, paid already or not."
+              }
+            }
+          }
+        ],
+        "description": "One order they have, or one to bring back."
+      },
+      "RiderAppState": {
+        "type": "object",
+        "description": "Everything the app draws. Never a cost, never another rider's order.",
+        "required": [
+          "rider_name",
+          "shop_name",
+          "branch_name",
+          "currency",
+          "timezone",
+          "server_time",
+          "methods",
+          "orders",
+          "counts"
+        ],
+        "properties": {
+          "branch_name": {
+            "type": "string"
+          },
+          "counts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RiderAppCount"
+            },
+            "description": "The counts since [`counts_from`], the newest first."
+          },
+          "currency": {
+            "type": "string",
+            "description": "`EGP`."
+          },
+          "map": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RiderAppMap"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "methods": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RiderAppMethod"
+            },
+            "description": "The ways this branch takes money."
+          },
+          "newer": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where to get a newer app, when this one is older than Madar asks for. A\nrider installs it by hand, so nobody else would tell them."
+          },
+          "orders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RiderAppOrder"
+            },
+            "description": "In the order they left; the cancelled ones first."
+          },
+          "rider_name": {
+            "type": "string"
+          },
+          "server_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "shop_lat": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Both or neither."
+          },
+          "shop_lng": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "shop_name": {
+            "type": "string"
+          },
+          "shop_phone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "timezone": {
+            "type": "string",
+            "description": "The branch's IANA zone: every time in the app is on its clock."
+          }
+        }
+      },
+      "RiderDoorInput": {
+        "type": "object",
+        "description": "Say how it went, or take the word back. The whole word every time, so\nsending it twice changes nothing.",
+        "required": [
+          "out_at",
+          "n"
+        ],
+        "properties": {
+          "ago_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How long ago they tapped, by the phone's own running clock."
+          },
+          "n": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Which word about this trip it is: one more than the shop has\n([`AppOrder::door_n`]), and than any said on the phone since. A request\nthat was stuck on the way arrives after the word that corrected it, and\nchanges nothing."
+          },
+          "out_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Which trip it is about: the order's [`AppOrder::out_at`], as received. A\nword about an earlier trip is refused for good."
+          },
+          "word": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RiderDoorWord",
+                "description": "`null` takes it back."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "RiderDoorWord": {
+        "type": "object",
+        "description": "How it went at one door.",
+        "required": [
+          "outcome"
+        ],
+        "properties": {
+          "cash": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The part in cash beside a method that is not cash."
+          },
+          "method": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "How it was paid: one of [`AppState::methods`], by name. Absent when it\nwas paid before it left, or was not delivered."
+          },
+          "outcome": {
+            "type": "string",
+            "description": "`delivered` or `not_delivered`."
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`no_answer`, `refused`, `wrong_address` or `other`."
           }
         }
       },
@@ -137216,6 +138363,64 @@
           }
         }
       },
+      "RiderPairInput": {
+        "type": "object",
+        "description": "Connect this phone to a rider, by the code the till shows.",
+        "required": [
+          "key",
+          "install_id",
+          "platform",
+          "lang"
+        ],
+        "properties": {
+          "app_version": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "install_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Made once per install of the app. A phone belongs to one rider at a time."
+          },
+          "key": {
+            "type": "string",
+            "description": "What follows the `#` in the code's address. It connects a phone within\nten minutes of being shown, and once."
+          },
+          "lang": {
+            "type": "string",
+            "description": "`ar` or `en`: what its notifications are written in."
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "\"Samsung A15\": for the till to say which phone it is."
+          },
+          "platform": {
+            "type": "string",
+            "description": "`android` or `ios`."
+          }
+        }
+      },
+      "RiderPaired": {
+        "type": "object",
+        "required": [
+          "token",
+          "state"
+        ],
+        "properties": {
+          "state": {
+            "$ref": "#/components/schemas/RiderAppState"
+          },
+          "token": {
+            "type": "string",
+            "description": "The phone's own key, given once. It lasts until the till disconnects the\nphone, the rider is stopped, or another phone is connected."
+          }
+        }
+      },
       "RiderPatch": {
         "type": "object",
         "description": "What changes; what is absent stays.",
@@ -137239,6 +138444,64 @@
               "null"
             ],
             "description": "`null`: no number. A new number ends the links made so far."
+          }
+        }
+      },
+      "RiderPushInput": {
+        "type": "object",
+        "description": "Where this phone's notifications go.",
+        "required": [
+          "token",
+          "lang"
+        ],
+        "properties": {
+          "lang": {
+            "type": "string",
+            "description": "`ar` or `en`."
+          },
+          "token": {
+            "type": "string"
+          }
+        }
+      },
+      "RiderRoad": {
+        "type": "object",
+        "required": [
+          "line",
+          "meters",
+          "seconds"
+        ],
+        "properties": {
+          "line": {
+            "type": "string",
+            "description": "Google-encoded, five decimals."
+          },
+          "meters": {
+            "type": "number",
+            "format": "double"
+          },
+          "seconds": {
+            "type": "number",
+            "format": "double",
+            "description": "On empty roads: the road engine knows no traffic."
+          }
+        }
+      },
+      "RiderRoadInput": {
+        "type": "object",
+        "description": "Where the rider is. The server picks the other end.",
+        "required": [
+          "lat",
+          "lng"
+        ],
+        "properties": {
+          "lat": {
+            "type": "number",
+            "format": "double"
+          },
+          "lng": {
+            "type": "number",
+            "format": "double"
           }
         }
       },
@@ -151962,6 +153225,10 @@
     {
       "name": "rider-page",
       "description": "A rider's own page to read, opened by the key in the code the till shows them. No account and no password; not part of the public API."
+    },
+    {
+      "name": "rider-app",
+      "description": "The riders' phone app (Tayar). A phone is connected once by the code the till shows and then sends its own key as the bearer; every wrong one is 401 `RIDER_SIGNED_OUT`. One answer (`AppState`) draws the whole app and every act answers with it."
     },
     {
       "name": "whatsapp",

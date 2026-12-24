@@ -8,6 +8,7 @@ class PublicBookingInfo {
     required this.blackoutDates,
     required this.branchId,
     required this.branchName,
+    this.branchPhone,
     required this.defaultDurationMinutes,
     required this.enabled,
     required this.horizonDays,
@@ -21,6 +22,7 @@ class PublicBookingInfo {
     required this.slotMinutes,
     required this.timezone,
     required this.today,
+    this.explicitNulls = const {},
   });
 
   factory PublicBookingInfo.fromJson(
@@ -33,6 +35,10 @@ class PublicBookingInfo {
     ),
     branchId: decString(json['branch_id'], 'PublicBookingInfo.branch_id'),
     branchName: decString(json['branch_name'], 'PublicBookingInfo.branch_name'),
+    branchPhone: decStringN(
+      json['branch_phone'],
+      'PublicBookingInfo.branch_phone',
+    ),
     defaultDurationMinutes: decInt(
       json['default_duration_minutes'],
       'PublicBookingInfo.default_duration_minutes',
@@ -64,6 +70,10 @@ class PublicBookingInfo {
 
   final String branchName;
 
+  /// The branch's own number, for what can't be booked online (a larger
+  /// group). `null` when it has none. Additive.
+  final String? branchPhone;
+
   final int defaultDurationMinutes;
 
   final bool enabled;
@@ -94,10 +104,16 @@ class PublicBookingInfo {
   /// Today's service date in the branch zone (the picker's floor).
   final String today;
 
+  /// Wire names of optional fields to send as an explicit `null` when unset
+  /// (a PATCH that clears a value). Unset optional fields are omitted.
+  final Set<String> explicitNulls;
+
   Map<String, Object?> toJson() => <String, Object?>{
     'blackout_dates': blackoutDates,
     'branch_id': branchId,
     'branch_name': branchName,
+    if (branchPhone != null || explicitNulls.contains('branch_phone'))
+      'branch_phone': branchPhone,
     'default_duration_minutes': defaultDurationMinutes,
     'enabled': enabled,
     'horizon_days': horizonDays,

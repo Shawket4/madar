@@ -32,6 +32,12 @@ Name | Type | Description | Notes
 **discount_type** | Option<**String**> |  | [optional]
 **discount_value** | Option<**i64**> | LEGACY SPELLING on the wire — an integer, 0-100 for a percentage. See `discounts::wire`: a double here fails to deserialise the whole DELIVERY ORDER on every shipped till, not just this field. | [optional]
 **distance_source** | Option<**String**> | How `road_distance_meters` was measured: `osrm` (routed) or `haversine` (straight line — the routing fallback, and always the in-mall walking distance). `None` exactly when no distance was recorded. | [optional]
+**door_at** | Option<**String**> |  | [optional]
+**door_cash** | Option<**i64**> | The part they took in cash beside a method that is not cash. | [optional]
+**door_method** | Option<**String**> | How they say it was paid, by a payment method's name. | [optional]
+**door_outcome** | Option<**String**> | What the rider said at the door, from their phone: `delivered` or `not_delivered`. A word and not a sale: `status` stays `out_for_delivery` until the money is counted. It is about the trip the order is on now (`madar_delivery::door::of_this_trip` says so). | [optional]
+**door_reason** | Option<**String**> | Why not: `no_answer`, `refused`, `wrong_address` or `other`. | [optional]
+**door_rider_id** | Option<**uuid::Uuid**> | Whose word it is. | [optional]
 **extra_prep_minutes** | **i32** | Extra prep minutes the teller added on top of the branch base (multiples of 5). | 
 **floor** | Option<**String**> |  | [optional]
 **hand_in_id** | Option<**uuid::Uuid**> | The rider's count this sale came in with. | [optional]

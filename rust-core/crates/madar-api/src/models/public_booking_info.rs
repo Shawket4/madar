@@ -19,6 +19,14 @@ pub struct PublicBookingInfo {
     pub branch_id: uuid::Uuid,
     #[serde(rename = "branch_name")]
     pub branch_name: String,
+    /// The branch's own number, for what can't be booked online (a larger group). `null` when it has none. Additive.
+    #[serde(
+        rename = "branch_phone",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub branch_phone: Option<Option<String>>,
     #[serde(rename = "default_duration_minutes")]
     pub default_duration_minutes: i32,
     #[serde(rename = "enabled")]
@@ -72,6 +80,7 @@ impl PublicBookingInfo {
             blackout_dates,
             branch_id,
             branch_name,
+            branch_phone: None,
             default_duration_minutes,
             enabled,
             horizon_days,
