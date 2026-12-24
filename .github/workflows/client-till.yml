@@ -1,0 +1,235 @@
+name: Client till
+
+# A client's own till app (editions/<client>/till), from the ref this is started on: by hand only.
+# Each platform's app is an artifact of the run. Nothing here makes a release or reaches the
+# download site: Madar's own tills are never offered this app.
+#
+# The client's own secrets (none of Madar's keys sign this app):
+#   GRANITA_KEYSTORE_BASE64, GRANITA_KEYSTORE_PASSWORD, GRANITA_KEY_ALIAS, GRANITA_KEY_PASSWORD
+#   TestFlight, off until the repository variable GRANITA_TESTFLIGHT is "yes":
+#   GRANITA_ASC_KEY_P8 (base64), GRANITA_ASC_KEY_ID, GRANITA_ASC_ISSUER_ID, GRANITA_APPLE_TEAM_ID
+
+on:
+  workflow_dispatch:
+    inputs:
+      client:
+        type: choice
+        options: [granita]
+        default: granita
+      platforms:
+        type: choice
+        options: [all, android, ios, macos, windows, linux]
+        default: all
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ inputs.client }} ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: ${{ fromJSON(inputs.platforms == 'all' && '["android","ios","macos","windows","linux"]' || format('["{0}"]', inputs.platforms)) }}
+    runs-on: ${{ matrix.platform == 'windows' && 'windows-2025' || (matrix.platform == 'ios' || matrix.platform == 'macos') && 'macos-26' || 'ubuntu-latest' }}
+    # The oldest system the AppImage runs on, as for Madar's (linux-appimage.yml).
+    container: ${{ matrix.platform == 'linux' && 'ubuntu:20.04' || '' }}
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    env:
+      PLATFORM: ${{ matrix.platform }}
+      BRAND: editions/${{ inputs.client }}/till
+      BUILD_NUMBER: ${{ github.run_number }}
+      PYTHONUTF8: "1"
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      # First, so a missing key says so at once. Never the debug key: a tablet with such an app
+      # refuses every later update.
+      - name: The client's Android key
+        if: matrix.platform == 'android'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.GRANITA_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.GRANITA_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.GRANITA_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.GRANITA_KEY_PASSWORD }}
+        run: |
+          missing=""
+          for v in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            [ -n "${!v:-}" ] || missing="$missing GRANITA_$v"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::The client's Android key is not set up. Missing secret(s):$missing"
+            exit 1
+          fi
+          umask 077
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/client.keystore"
+
+      - name: System packages (Linux)
+        if: matrix.platform == 'linux'
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            ca-certificates curl git unzip xz-utils zip file jq openssl python3 rsync librsvg2-bin \
+            build-essential clang cmake ninja-build pkg-config patchelf desktop-file-utils \
+            libgtk-3-dev liblzma-dev \
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-pulseaudio gstreamer1.0-alsa \
+            libcurl4-openssl-dev libssl-dev zlib1g-dev \
+            openjdk-11-jdk-headless
+          echo "JAVA_HOME=/usr/lib/jvm/java-11-openjdk-amd64" >> "$GITHUB_ENV"
+
+      - name: Files as they are in the repo (Windows)
+        if: matrix.platform == 'windows'
+        run: git config --global core.autocrlf false && git config --global core.longpaths true
+
+      - uses: actions/checkout@v7
+
+      # madar-shared is private: cargo fetches it through the git CLI with the token.
+      - name: Authenticate to private madar-shared
+        env:
+          MADAR_SHARED_TOKEN: ${{ secrets.MADAR_SHARED_TOKEN }}
+        run: |
+          git config --global --add safe.directory '*'
+          if [ -n "$MADAR_SHARED_TOKEN" ]; then
+            base=https://github.com/Shawket4/madar-shared
+            git config --global url."https://x-access-token:${MADAR_SHARED_TOKEN}@github.com/Shawket4/madar-shared".insteadOf "$base"
+            {
+              echo CARGO_NET_GIT_FETCH_WITH_CLI=true
+              echo GIT_CONFIG_COUNT=1
+              echo "GIT_CONFIG_KEY_0=url.https://x-access-token:${MADAR_SHARED_TOKEN}@github.com/Shawket4/madar-shared.insteadOf"
+              echo "GIT_CONFIG_VALUE_0=$base"
+            } >> "$GITHUB_ENV"
+          fi
+
+      - name: Free runner disk (Android)
+        if: matrix.platform == 'android'
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift \
+            /usr/local/share/powershell /usr/local/share/chromium /usr/local/share/boost \
+            /opt/microsoft /opt/hostedtoolcache/CodeQL /opt/hostedtoolcache/PyPy \
+            /opt/hostedtoolcache/Ruby /opt/hostedtoolcache/go
+          docker image prune -af > /dev/null
+
+      - name: Setup Java (Android)
+        if: matrix.platform == 'android'
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install Rust (Linux)
+        if: matrix.platform == 'linux'
+        run: |
+          curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
+      - name: Setup Rust (from rust-toolchain.toml)
+        working-directory: rust-core
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          rustc --version
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.47.2"
+          channel: stable
+          cache: true
+
+      # What draws the brand's pictures, and what writes the bridge.
+      - name: Tools
+        run: |
+          case "$PLATFORM" in
+            android) sudo apt-get update && sudo apt-get install -y librsvg2-bin rsync ;;
+            ios | macos) brew install librsvg ;;
+            windows)
+              /c/msys64/usr/bin/pacman -Sy --noconfirm --needed mingw-w64-ucrt-x86_64-librsvg
+              echo 'RSVG_CONVERT=C:\msys64\ucrt64\bin\rsvg-convert.exe' >> "$GITHUB_ENV" ;;
+            linux)
+              tool/linux/fetch-appimage-tools.sh /opt/appimage-tools
+              { echo APPIMAGE_TOOLS=/opt/appimage-tools; echo APPIMAGE_EXTRACT_AND_RUN=1; } >> "$GITHUB_ENV" ;;
+          esac
+          cargo install --locked cargo-expand flutter_rust_bridge_codegen@2.13.0
+
+      # Ends with tool/edition/check.py: an app that holds what it should not fails here.
+      - name: Build and check
+        env:
+          ANDROID_KEYSTORE: ${{ matrix.platform == 'android' && format('{0}/client.keystore', runner.temp) || '' }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ matrix.platform == 'android' && secrets.GRANITA_KEYSTORE_PASSWORD || '' }}
+          ANDROID_KEY_ALIAS: ${{ matrix.platform == 'android' && secrets.GRANITA_KEY_ALIAS || '' }}
+          ANDROID_KEY_PASSWORD: ${{ matrix.platform == 'android' && secrets.GRANITA_KEY_PASSWORD || '' }}
+        run: tool/edition/build.sh --brand "$BRAND" --out "$RUNNER_TEMP/e" "$PLATFORM"
+
+      - name: Signed with the client's key (Android)
+        if: matrix.platform == 'android'
+        run: |
+          . "$BRAND/brand.env"
+          want="$(tr -d : <<< "$ANDROID_CERT" | tr A-F a-f)"
+          [ -n "$want" ] || { echo "::error::$BRAND/brand.env has no ANDROID_CERT"; exit 1; }
+          apksigner="$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)"
+          for f in "$RUNNER_TEMP"/e/android/*; do
+            case "$f" in
+              *.apk) got="$("$apksigner" verify --print-certs "$f" | sed -n 's/.*certificate SHA-256 digest: *//p' | head -1)" ;;
+              *) got="$(keytool -printcert -jarfile "$f" | sed -n 's/^.*SHA256: *//p' | head -1 | tr -d : | tr A-F a-f)" ;;
+            esac
+            echo "$(basename "$f"): $got"
+            case "$got" in "$want"*) ;; *) echo "::error::$(basename "$f") is not signed with the client's key"; exit 1 ;; esac
+          done
+
+      - name: Runs here (Linux)
+        if: matrix.platform == 'linux'
+        run: '"$RUNNER_TEMP"/e/linux/*.AppImage --version'
+
+      # An artifact keeps neither links nor the right to run, so Apple's apps go in zipped.
+      - name: Pack
+        run: |
+          give="$PWD/give"; mkdir "$give"
+          cd "$RUNNER_TEMP/e/$PLATFORM"
+          case "$PLATFORM" in
+            ios | macos) for app in *.app; do ditto -c -k --keepParent "$app" "$give/${app%.app}-$PLATFORM.zip"; done ;;
+            linux) cp ./*.AppImage "$give/" ;;
+            *) cp -R . "$give/" ;;
+          esac
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ inputs.client }}-${{ matrix.platform }}
+          path: give
+          if-no-files-found: error
+
+      # Off until the client has an app record of its own. The app that was checked goes up, not a second build.
+      - name: TestFlight (iOS)
+        if: matrix.platform == 'ios' && vars.GRANITA_TESTFLIGHT == 'yes'
+        env:
+          ASC_KEY_P8: ${{ secrets.GRANITA_ASC_KEY_P8 }}
+          ASC_KEY_ID: ${{ secrets.GRANITA_ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.GRANITA_ASC_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ secrets.GRANITA_APPLE_TEAM_ID }}
+        run: |
+          for v in ASC_KEY_P8 ASC_KEY_ID ASC_ISSUER_ID APPLE_TEAM_ID; do
+            [ -n "${!v:-}" ] || { echo "::error::TestFlight is on, but the secret GRANITA_$v is missing"; exit 1; }
+          done
+          (umask 077; echo "$ASC_KEY_P8" | base64 --decode > "$RUNNER_TEMP/AuthKey.p8")
+          stage="$RUNNER_TEMP/e/stage" archive="$RUNNER_TEMP/Runner.xcarchive"
+          CARGO_ENCODED_RUSTFLAGS="$(python3 tool/edition/remap.py "$stage")"; export CARGO_ENCODED_RUSTFLAGS
+          xcodebuild archive -workspace "$stage/apps/tapp/ios/Runner.xcworkspace" -scheme Runner -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$archive" CODE_SIGNING_ALLOWED=NO DEVELOPMENT_TEAM="$APPLE_TEAM_ID"
+          app="$(ls -d "$archive"/Products/Applications/*.app)"
+          rm -rf "$app" && cp -R "$RUNNER_TEMP/e/ios/$(basename "$app")" "$app"
+          tool/ios_adhoc_sign.sh "$archive" "$stage/apps/tapp/ios/Runner/Runner.entitlements"
+          plist="$RUNNER_TEMP/ExportOptions.plist"
+          plutil -create xml1 "$plist"
+          plutil -insert method -string app-store-connect "$plist"
+          plutil -insert destination -string upload "$plist"
+          plutil -insert teamID -string "$APPLE_TEAM_ID" "$plist"
+          plutil -insert signingStyle -string automatic "$plist"
+          plutil -insert manageAppVersionAndBuildNumber -bool false "$plist"
+          xcodebuild -exportArchive -archivePath "$archive" -exportOptionsPlist "$plist" -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates -authenticationKeyPath "$RUNNER_TEMP/AuthKey.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+
+      - name: Remove the keys
+        if: always()
+        run: rm -f "$RUNNER_TEMP/client.keystore" "$RUNNER_TEMP/AuthKey.p8" "$RUNNER_TEMP/e/stage/apps/tapp/android/key.properties"
