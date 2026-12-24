@@ -1,6 +1,8 @@
 import 'package:app_core/app_core.dart';
 import 'package:design_system/design_system.dart';
 import 'package:feature_checkout/feature_checkout.dart' show LinkedCustomerRow;
+import 'package:feature_incoming/src/online_segment.dart'
+    show onlinePaysLabel, wasWithLabel;
 import 'package:feature_incoming/src/widgets.dart' show ticketTone;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -162,7 +164,7 @@ class DeliveryDetailsSheet extends ConsumerWidget {
     String tr(String key) => bridge.tr(key: key);
     final o = order;
     final address = o.address;
-    final paymentHint = o.paymentHint;
+    final paysBy = onlinePaysLabel(bridge, o);
     return _SheetScaffold(
       footer: footer,
       children: [
@@ -171,13 +173,19 @@ class DeliveryDetailsSheet extends ConsumerWidget {
         // narrow sheet.
         _SheetHeader(
           icon: 'bicycle',
-          title: o.orderRef ?? tr('delivery.title'),
+          title: o.number ?? o.orderRef ?? tr('delivery.title'),
           chips: [
             StatusChip(
               label: tr('delivery.status.${o.status}'),
               tone: deliveryStatusTone(o.status),
             ),
             StatusChip(label: tr('delivery.${o.channel}'), icon: 'bag.fill'),
+            if (o.byPhone ?? false)
+              StatusChip(label: tr('phone_order.badge'), icon: 'phone.fill'),
+            if (o.zoneName case final zone?)
+              StatusChip(label: zone, icon: 'mappin.and.ellipse'),
+            if (wasWithLabel(bridge, o) case final was?)
+              StatusChip(label: was, tone: ChipTone.warning, icon: 'bicycle'),
           ],
         ),
         // Customer hero — leading tile + name/phone, the total as the hero
@@ -199,8 +207,7 @@ class DeliveryDetailsSheet extends ConsumerWidget {
                 : null,
           ),
         // Address + payment context (only the rows that carry data).
-        if ((address != null && address.isNotEmpty) ||
-            (paymentHint != null && paymentHint.isNotEmpty))
+        if ((address != null && address.isNotEmpty) || paysBy != null)
           MadarCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -210,13 +217,13 @@ class DeliveryDetailsSheet extends ConsumerWidget {
                   _DetailRow(
                     icon: 'mappin.and.ellipse',
                     label: _stripColon(tr('receipt.address')),
-                    value: address,
+                    value: MadarFormat.isolate(address),
                   ),
-                if (paymentHint != null && paymentHint.isNotEmpty)
+                if (paysBy != null)
                   _DetailRow(
                     icon: 'creditcard',
                     label: tr('order.payment_method'),
-                    value: paymentHint,
+                    value: paysBy,
                   ),
               ],
             ),
@@ -419,28 +426,36 @@ class _SheetScaffold extends StatelessWidget {
   final List<Widget> children;
   final Widget? footer;
 
+  /// Under this height (a tablet with its keyboard up) a pinned footer would
+  /// not fit: it scrolls with the rest.
+  static const double _short = 360;
+
   @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Flexible(
-          child: SingleChildScrollView(
-            padding: const EdgeInsetsDirectional.all(Space.lg),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: Space.md,
-              children: children,
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, c) {
+      final pinned = c.maxHeight >= _short;
+      final foot = footer;
+      return Column(
+        children: [
+          Flexible(
+            child: SingleChildScrollView(
+              padding: const EdgeInsetsDirectional.all(Space.lg),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: Space.md,
+                children: [...children, if (!pinned && foot != null) foot],
+              ),
             ),
           ),
-        ),
-        if (footer case final footer?)
-          Padding(
-            padding: const EdgeInsetsDirectional.all(Space.lg),
-            child: footer,
-          ),
-      ],
-    );
-  }
+          if (pinned && foot != null)
+            Padding(
+              padding: const EdgeInsetsDirectional.all(Space.lg),
+              child: foot,
+            ),
+        ],
+      );
+    },
+  );
 }
 
 /// Warning-tinted delivery-instructions inset ("leave at door", "call on
@@ -470,7 +485,7 @@ class DeliveryNoteInset extends StatelessWidget {
           MadarIcon('text.bubble', tint: colors.warning, size: IconSize.sm),
           Expanded(
             child: Text(
-              note,
+              MadarFormat.isolate(note),
               style: MadarType.label.copyWith(
                 fontWeight: FontWeight.w500,
                 color: colors.warning,
@@ -586,6 +601,15 @@ class _OrderLineRow extends StatelessWidget {
                   style: MadarType.label.copyWith(
                     fontWeight: FontWeight.w500,
                     color: colors.textSecondary,
+                    decoration: strike,
+                  ),
+                ),
+              if (line.note case final note? when note.trim().isNotEmpty)
+                Text(
+                  note.trim(),
+                  style: MadarType.label.copyWith(
+                    fontWeight: FontWeight.w500,
+                    color: colors.warning,
                     decoration: strike,
                   ),
                 ),

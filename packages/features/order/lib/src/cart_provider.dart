@@ -682,6 +682,25 @@ class CartNotifier extends Notifier<CartState> {
     await _hold(onto: arg);
   });
 
+  /// Park this cart so another order can start in it. False when its lines are
+  /// still here (refused, or another park or resume was already running, which
+  /// the hold joins): said, because they must never become the next one's.
+  Future<bool> parkForNext() async {
+    if (state.lines.isEmpty) return true;
+    final name = state.meta.name.trim();
+    await hold();
+    if (state.lines.isEmpty) return true;
+    _order.showToast(
+      _tr(
+        'customers.park_first',
+      ).replaceAll('{name}', name.isEmpty ? _tr('drafts.this_order') : name),
+      tone: ChipTone.warning,
+      icon: 'exclamationmark.circle',
+      seconds: 6,
+    );
+    return false;
+  }
+
   /// Park this cart ON [onto] (null = the counter) — the strip's "Assign
   /// table". Says where it landed.
   Future<void> holdOn(String? onto, String? label) =>

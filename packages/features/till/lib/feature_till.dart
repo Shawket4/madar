@@ -15,6 +15,7 @@ export 'src/held_orders_close_step.dart';
 export 'src/manager_actions.dart';
 export 'src/open_till_screen.dart';
 export 'src/payout_fix_sheet.dart';
+export 'src/riders_close_step.dart';
 export 'src/till_closed_sheet.dart';
 export 'src/till_history_screen.dart';
 export 'src/till_notices.dart';

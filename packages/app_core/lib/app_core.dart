@@ -27,6 +27,7 @@ export 'src/printing/usb_backend.dart'
 export 'src/printing/usb_printer_transport.dart';
 export 'src/providers.dart';
 export 'src/pull.dart';
+export 'src/riders.dart';
 export 'src/roles.dart';
 export 'src/table_changes.dart';
 export 'src/table_watcher.dart';

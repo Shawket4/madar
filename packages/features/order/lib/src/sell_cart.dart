@@ -34,6 +34,7 @@ import 'package:feature_order/src/disposes_controller.dart';
 import 'package:feature_order/src/floor_list.dart';
 import 'package:feature_order/src/held_orders_strip.dart' show HeldChipStyle;
 import 'package:feature_order/src/order_providers.dart';
+import 'package:feature_order/src/phone_order.dart';
 import 'package:feature_order/src/sell_open_till.dart';
 import 'package:feature_order/src/staff_drink_sheet.dart';
 import 'package:feature_order/src/tap_queue.dart';
@@ -60,12 +61,17 @@ class SellCta {
     required this.enabled,
     this.reason,
     this.needsTill = false,
+    this.placesOrder = false,
   });
 
   /// True when the cart fires a round; false when it charges a counter sale.
   final bool sendsToKitchen;
 
-  /// The verb, already localised: "Charge" or "Fire".
+  /// The cart is a caller's: the button opens their form, which places the
+  /// order. No figure: only the server's total counts, and the form has it.
+  final bool placesOrder;
+
+  /// The verb, already localised: "Charge", "Fire" or "Place order".
   final String label;
 
   /// What a counter sale takes; 0 for a round (a round has no money bar).
@@ -90,6 +96,9 @@ class SellCta {
 /// on a table, because the server refuses it too and saying so here is kinder
 /// than saying so after the tender.
 ///
+/// A counter cart with a caller PLACES their order: no drawer takes money and
+/// no table is involved, so neither rule above applies.
+///
 /// [tillOpen] is the shell's (`shellProvider.tillOpen`) — the one owner of
 /// the till — never a copy this surface loaded for itself.
 SellCta sellCtaFor(
@@ -97,6 +106,7 @@ SellCta sellCtaFor(
   CartState c,
   MadarBridge bridge, {
   required bool tillOpen,
+  bool hasCaller = false,
 }) {
   final sendsToKitchen =
       s.isWaiter || c.tableId != null || cartTicket(s, c) != null;
@@ -105,6 +115,16 @@ SellCta sellCtaFor(
     return SellCta(
       sendsToKitchen: true,
       label: orderWord(bridge, 'sell.fire'),
+      amountMinor: 0,
+      itemCount: count,
+      enabled: count > 0,
+    );
+  }
+  if (hasCaller) {
+    return SellCta(
+      sendsToKitchen: false,
+      placesOrder: true,
+      label: orderWord(bridge, 'phone_order.place'),
       amountMinor: 0,
       itemCount: count,
       enabled: count > 0,
@@ -160,6 +180,7 @@ class SellCart extends ConsumerWidget {
     required this.tableId,
     required this.onTerminal,
     required this.onEditLine,
+    this.onCaller,
     this.onClose,
     this.editOnSelect = false,
     super.key,
@@ -177,6 +198,9 @@ class SellCart extends ConsumerWidget {
   final VoidCallback onTerminal;
   final ValueChanged<CartLineView> onEditLine;
 
+  /// A tap on the caller's line: their form.
+  final VoidCallback? onCaller;
+
   /// Set when the cart is a sheet (phone); the header then shows a close tile.
   final VoidCallback? onClose;
 
@@ -191,6 +215,7 @@ class SellCart extends ConsumerWidget {
       cart,
       bridge,
       tillOpen: ref.watch(shellProvider.select((s) => s.tillOpen)),
+      hasCaller: tableId == null && ref.watch(phoneDraftProvider) != null,
     );
     final ticket = cartTicket(state, cart);
     final lines = cart.lines;
@@ -315,7 +340,9 @@ class SellCart extends ConsumerWidget {
       ],
       // The deals this cart qualifies for (the teller applies
       // one with a tap, C8), and the ones already applied.
-      for (final d in cart.appliedDeals)
+      // Not on a caller's: the server applies the shop's own deals to it.
+      for (final d
+          in cta.placesOrder ? const <AppliedDealView>[] : cart.appliedDeals)
         _AppliedDealRow(
           key: ValueKey('deal-applied-${d.id}'),
           deal: d,
@@ -324,7 +351,8 @@ class SellCart extends ConsumerWidget {
             ref.read(cartProvider(tableId).notifier).removeDeal(d.id),
           ),
         ),
-      for (final d in cart.dealSuggestions)
+      for (final d
+          in cta.placesOrder ? const <DealSuggestion>[] : cart.dealSuggestions)
         DealSuggestionBanner(
           key: ValueKey('deal-suggest-${d.dealId}'),
           suggestion: d,
@@ -341,7 +369,8 @@ class SellCart extends ConsumerWidget {
           tableLabel: tableLabel,
           ticketRef: ticket?.ticketRef,
           currency: state.currency,
-          counterSale: !cta.sendsToKitchen,
+          counterSale: !cta.sendsToKitchen && !cta.placesOrder,
+          printsEarly: !cta.placesOrder,
           editOnSelect: editOnSelect,
           onEdit: () => onEditLine(line),
         ),
@@ -363,6 +392,7 @@ class SellCart extends ConsumerWidget {
           cta: cta,
           ticket: ticket,
           onTerminal: onTerminal,
+          onCaller: onCaller,
           canPark: canPark,
           onHold: () =>
               unawaited(ref.read(cartProvider(tableId).notifier).hold()),
@@ -385,7 +415,9 @@ class SellCart extends ConsumerWidget {
               Space.lg,
               Space.lg,
             ),
-            child: CartModeToggle(tableId: tableId, density: density),
+            child: cta.placesOrder
+                ? CallerLine(onTap: onCaller)
+                : CartModeToggle(tableId: tableId, density: density),
           ),
         ),
       // A round with nothing in it yet still needs a way to be built; the
@@ -856,12 +888,17 @@ class _CartToolbar extends StatelessWidget {
     required this.kitchen,
     required this.kitchenNote,
     this.mode,
+    this.caller,
   });
 
   final CartDensity density;
 
   /// Pickup | Dine in; null on a cart that fires (a round is dine-in).
   final Widget? mode;
+
+  /// Who the order is for, on a caller's cart, in the toggle's place. The
+  /// kitchen print goes with it: placing the order sends the kitchen's copy.
+  final Widget? caller;
 
   /// The ORDER's note (rides the checkout and the ticket).
   final Widget note;
@@ -873,6 +910,22 @@ class _CartToolbar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final mode = this.mode;
+    if (caller case final caller?) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: Space.sm,
+        children: [
+          caller,
+          Row(
+            spacing: Space.sm,
+            children: [
+              Expanded(child: note),
+              Expanded(child: kitchenNote),
+            ],
+          ),
+        ],
+      );
+    }
     if (density == CartDensity.icons) {
       return Row(
         spacing: Space.xs,
@@ -910,9 +963,12 @@ class _NoteTile extends StatelessWidget {
     required this.note,
     required this.glyph,
     required this.onTap,
+    this.wide = false,
     super.key,
   });
 
+  /// With its word beside the glyph, where no print button takes the room.
+  final bool wide;
   final String label;
 
   /// Null while unset.
@@ -925,6 +981,16 @@ class _NoteTile extends StatelessWidget {
     final colors = context.madarColors;
     final text = note?.trim();
     final set = text != null && text.isNotEmpty;
+    if (wide) {
+      return MadarButton(
+        label: label,
+        glyph: glyph,
+        size: MadarButtonSize.tool,
+        variant: MadarButtonVariant.secondary,
+        tooltip: label,
+        onTap: onTap,
+      );
+    }
     return MadarGlyphTile(
       glyph: glyph,
       size: MadarButtonSize.tool,
@@ -1069,6 +1135,7 @@ class _RoundLine extends ConsumerStatefulWidget {
     required this.line,
     required this.currency,
     this.counterSale = false,
+    this.printsEarly = true,
     this.tableLabel,
     this.ticketRef,
     this.onEdit,
@@ -1083,6 +1150,10 @@ class _RoundLine extends ConsumerStatefulWidget {
   /// The cart charges a counter sale (it does not fire a round): the only
   /// flow that offers the staff-drink action.
   final bool counterSale;
+
+  /// Off on a caller's order: placing it prints the kitchen's copy, and an
+  /// early one would be cooked twice.
+  final bool printsEarly;
 
   /// Where the chit says it goes, and the bill it belongs to — the same
   /// context a fired round prints with.
@@ -1336,7 +1407,8 @@ class _RoundLineState extends ConsumerState<_RoundLine> {
     // row make it look polished not like it overflowed".
     final controls = LayoutBuilder(
       builder: (context, box) {
-        final toolCount = 1 + (staff ? 1 : 0) + (recipe ? 1 : 0);
+        final prints = widget.printsEarly;
+        final toolCount = (prints ? 1 : 0) + (staff ? 1 : 0) + (recipe ? 1 : 0);
         final oneRow =
             Metrics.stepperDenseWidth +
             (toolCount + fate.length) * (Metrics.glyphTileDense + Space.xs);
@@ -1359,14 +1431,18 @@ class _RoundLineState extends ConsumerState<_RoundLine> {
                     // Its long press is its own (the dish's sheet, titled
                     // with the item), so its word shows on a resting mouse
                     // only.
-                    MadarGlyphTile(
-                      key: ValueKey('kitchen-${line.key}'),
-                      glyph: MadarGlyph.printer,
-                      dense: true,
-                      semanticLabel: orderWord(bridge, 'sell.kitchen_row_hint'),
-                      onTap: printDish,
-                      onLongPress: openDishSheet,
-                    ),
+                    if (prints)
+                      MadarGlyphTile(
+                        key: ValueKey('kitchen-${line.key}'),
+                        glyph: MadarGlyph.printer,
+                        dense: true,
+                        semanticLabel: orderWord(
+                          bridge,
+                          'sell.kitchen_row_hint',
+                        ),
+                        onTap: printDish,
+                        onLongPress: openDishSheet,
+                      ),
                     // A long press says what it does (the tile's own hold
                     // hint).
                     if (recipe)
@@ -1404,17 +1480,18 @@ class _RoundLineState extends ConsumerState<_RoundLine> {
                       label: orderWord(bridge, 'sell.tool_staff'),
                     ),
                   ),
-                Expanded(
-                  child: MadarButton(
-                    key: ValueKey('kitchen-${line.key}'),
-                    label: orderWord(bridge, 'sell.tool_kitchen'),
-                    glyph: MadarGlyph.printer,
-                    variant: MadarButtonVariant.secondary,
-                    size: MadarButtonSize.dense,
-                    onTap: printDish,
-                    onLongPress: openDishSheet,
+                if (prints)
+                  Expanded(
+                    child: MadarButton(
+                      key: ValueKey('kitchen-${line.key}'),
+                      label: orderWord(bridge, 'sell.tool_kitchen'),
+                      glyph: MadarGlyph.printer,
+                      variant: MadarButtonVariant.secondary,
+                      size: MadarButtonSize.dense,
+                      onTap: printDish,
+                      onLongPress: openDishSheet,
+                    ),
                   ),
-                ),
                 if (recipe)
                   Expanded(
                     child: MadarButton(
@@ -1737,6 +1814,7 @@ class _CartFooter extends ConsumerWidget {
     required this.onTerminal,
     required this.canPark,
     required this.onHold,
+    this.onCaller,
     this.tableLabel,
     this.ticketRef,
     this.lineCount = 0,
@@ -1752,6 +1830,7 @@ class _CartFooter extends ConsumerWidget {
   final SellCta cta;
   final TicketView? ticket;
   final VoidCallback onTerminal;
+  final VoidCallback? onCaller;
 
   /// Whether this cart may be parked right now (counter/takeaway, not a
   /// table or bill round).
@@ -1923,12 +2002,17 @@ class _CartFooter extends ConsumerWidget {
                 // top of the cart; only the place and the look changed.
                 _CartToolbar(
                   density: density,
-                  mode: showMode
+                  mode: showMode && !cta.placesOrder
                       ? CartModeToggle(tableId: tableId, density: density)
                       : null,
+                  caller: cta.placesOrder ? CallerLine(onTap: onCaller) : null,
                   note: _NoteTile(
                     key: const ValueKey('cart-order-note'),
-                    label: orderWord(bridge, 'sell.note_title'),
+                    wide: cta.placesOrder,
+                    label: orderWord(
+                      bridge,
+                      cta.placesOrder ? 'sell.note' : 'sell.note_title',
+                    ),
                     glyph: MadarGlyph.note,
                     note: orderNote,
                     onTap: () => unawaited(editCartNote(context, ref, tableId)),
@@ -1936,7 +2020,13 @@ class _CartFooter extends ConsumerWidget {
                   kitchen: kitchenButton,
                   kitchenNote: _NoteTile(
                     key: const ValueKey('cart-kitchen-note'),
-                    label: orderWord(bridge, 'sell.kitchen_cart_note_field'),
+                    wide: cta.placesOrder,
+                    label: orderWord(
+                      bridge,
+                      cta.placesOrder
+                          ? 'sell.kitchen_note'
+                          : 'sell.kitchen_cart_note_field',
+                    ),
                     glyph: MadarGlyph.chef,
                     note: hasKitchenNote ? kitchenNote : null,
                     onTap: () =>
@@ -1986,7 +2076,7 @@ class _CartFooter extends ConsumerWidget {
                   // The discount the Charge drawer applied stays on the cart
                   // after the drawer closes; say so here, not only inside
                   // Charge: "Discount · 10%", the amount in the money green.
-                  if (totals.discountMinor > 0)
+                  if (totals.discountMinor > 0 && !cta.placesOrder)
                     Row(
                       key: const ValueKey('cart-discount'),
                       spacing: Space.sm,
@@ -2030,18 +2120,36 @@ class _CartFooter extends ConsumerWidget {
                       Expanded(
                         child: MadarKeyHint(
                           keys: 'Enter',
-                          child: MadarMoneyBar(
-                            key: const ValueKey('cart-charge'),
-                            label: cta.label,
-                            amountMinor: cta.amountMinor,
-                            currency: currency,
-                            size: MadarButtonSize.bar,
-                            enabled: cta.enabled,
-                            // The notice above says it, with its action.
-                            reason: cta.needsTill ? null : cta.reason,
-                            loading: isBusy,
-                            onTap: onTerminal,
-                          ),
+                          child: cta.placesOrder
+                              // As wide as the money bar, under a key hint too.
+                              ? SizedBox(
+                                  width: double.infinity,
+                                  child: MadarButton(
+                                    key: const ValueKey('cart-place'),
+                                    label: cta.label,
+                                    size: MadarButtonSize.bar,
+                                    enabled: cta.enabled,
+                                    loading: ref.watch(
+                                      phoneOrderProvider.select(
+                                        (s) => s.placing,
+                                      ),
+                                    ),
+                                    onTap: onTerminal,
+                                  ),
+                                )
+                              : MadarMoneyBar(
+                                  key: const ValueKey('cart-charge'),
+                                  label: cta.label,
+                                  amountMinor: cta.amountMinor,
+                                  currency: currency,
+                                  size: MadarButtonSize.bar,
+                                  enabled: cta.enabled,
+                                  // The notice above says it, with its
+                                  // action.
+                                  reason: cta.needsTill ? null : cta.reason,
+                                  loading: isBusy,
+                                  onTap: onTerminal,
+                                ),
                         ),
                       ),
                     ],
@@ -2167,6 +2275,7 @@ class SellBar extends ConsumerWidget {
       cart,
       bridge,
       tillOpen: ref.watch(shellProvider.select((s) => s.tillOpen)),
+      hasCaller: tableId == null && ref.watch(phoneDraftProvider) != null,
     );
     if (cta.itemCount <= 0) return const SizedBox.shrink();
     final isBusy = cart.isBusy;
@@ -2284,6 +2393,8 @@ class SellBar extends ConsumerWidget {
                                       style: wordsStyle,
                                     ),
                                   );
+                                  // The counter's total is not the caller's.
+                                  if (cta.placesOrder) return count;
                                   final money = FittedBox(
                                     fit: BoxFit.scaleDown,
                                     alignment: AlignmentDirectional.centerStart,
@@ -2333,8 +2444,15 @@ class SellBar extends ConsumerWidget {
                   label: cta.label,
                   glyph: cta.sendsToKitchen
                       ? MadarGlyph.flame
+                      : cta.placesOrder
+                      ? null
                       : MadarGlyph.wallet,
-                  loading: isBusy,
+                  loading:
+                      isBusy ||
+                      (cta.placesOrder &&
+                          ref.watch(
+                            phoneOrderProvider.select((s) => s.placing),
+                          )),
                   enabled: cta.enabled,
                   tooltip: cta.reason,
                   onTap: onTerminal,

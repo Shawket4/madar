@@ -98,7 +98,7 @@ class _QueueScreenState extends ConsumerState<QueueScreen> {
       incomingProvider.select((s) => s.settleableTickets.length),
     );
     final onlineCount = ref.watch(
-      incomingProvider.select((s) => s.deliveryOrders.length),
+      incomingProvider.select((s) => s.onlineOrders.length),
     );
     // Null while the first read is in flight, and null forever on a device
     // that has never reached the server — both hide the segment.

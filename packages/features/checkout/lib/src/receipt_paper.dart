@@ -282,7 +282,7 @@ class ReceiptPaper extends ConsumerWidget {
               ),
             if (deliveryNotes != null && deliveryNotes.trim().isNotEmpty)
               _Mono(
-                '${tr('receipt.notes')} $deliveryNotes',
+                '${tr('receipt.notes')} ${MadarFormat.isolate(deliveryNotes)}',
                 size: _rowSize,
                 align: TextAlign.start,
               ),
@@ -296,7 +296,7 @@ class ReceiptPaper extends ConsumerWidget {
           // The order's note, once, under everything it applies to.
           if (r.note case final note?)
             _Mono(
-              '${tr('receipt.notes')} $note',
+              '${tr('receipt.notes')} ${MadarFormat.isolate(note)}',
               size: _rowSize,
               align: TextAlign.start,
             ),
@@ -589,7 +589,8 @@ class _LineBlock extends StatelessWidget {
             left: '  ★ $staff',
             right: '-${money(line.staffCompMinor)}',
           ),
-        if (line.note case final note?) _NoteRow('  $notes $note'),
+        if (line.note case final note?)
+          _NoteRow('  $notes ${MadarFormat.isolate(note)}'),
       ],
     );
   }
@@ -631,9 +632,11 @@ class _ComboBlock extends StatelessWidget {
           ),
           for (final m in [...p.addons, ...p.optionals])
             _ModRow(prefix: '    + ', modifier: m, money: money, priced: true),
-          if (p.note case final note?) _NoteRow('    $notes $note'),
+          if (p.note case final note?)
+            _NoteRow('    $notes ${MadarFormat.isolate(note)}'),
         ],
-        if (line.note case final note?) _NoteRow('  $notes $note'),
+        if (line.note case final note?)
+          _NoteRow('  $notes ${MadarFormat.isolate(note)}'),
       ],
     );
   }

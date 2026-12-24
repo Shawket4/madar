@@ -40,6 +40,7 @@ import 'package:feature_order/src/floor_list.dart' show groupBillByRound;
 import 'package:feature_order/src/item_detail_sheet.dart';
 import 'package:feature_order/src/menu_sections.dart';
 import 'package:feature_order/src/order_providers.dart';
+import 'package:feature_order/src/phone_order.dart';
 import 'package:feature_order/src/sale_on_screen.dart';
 import 'package:feature_order/src/sell_cart.dart';
 import 'package:feature_order/src/table_clear_prompt.dart';
@@ -210,6 +211,9 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
   /// line changed while money is being taken would charge the old cart.
   bool _chargingInPanel = false;
 
+  /// What locks the cart is a caller's form, not a charge.
+  bool _callInPanel = false;
+
   /// Whether the cart is a column beside the menu's panel right now: a tablet
   /// whose page has the room for both ([Responsive.sellSplitFits]). Set by
   /// [build] from the page's own width; a phone, and a tablet window too
@@ -368,6 +372,7 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
     // has the keys meanwhile.
     if (!madarKeysAreFor(context, _keys) ||
         _chargingInPanel ||
+        (_tableId == null && ref.read(phoneOrderProvider).placing) ||
         (_panelNav.currentState?.canPop() ?? false)) {
       return KeyEventResult.ignored;
     }
@@ -681,8 +686,13 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
       cart,
       ref.read(bridgeProvider),
       tillOpen: ref.read(shellProvider).tillOpen,
+      hasCaller: _tableId == null && ref.read(phoneDraftProvider) != null,
     );
     if (!cta.enabled) return;
+    if (cta.placesOrder) {
+      await _showPhoneOrder();
+      return;
+    }
     if (cta.sendsToKitchen) {
       // A round on this cart's bill, or its first round. The covers picked
       // at seating and the booking ride along from the cart's own meta.
@@ -727,6 +737,23 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
     await _cart.load();
   }
 
+  /// The caller's form, in the menu's place where the cart is a column. The
+  /// cart beside it takes no taps meanwhile, as for a charge.
+  Future<void> _showPhoneOrder({bool newCall = false}) async {
+    final inPanel = _panel;
+    if (inPanel) setState(() => _chargingInPanel = _callInPanel = true);
+    try {
+      await showPhoneOrderForm(_sheetContext, newCall: newCall);
+    } finally {
+      if (inPanel && mounted) {
+        setState(() => _chargingInPanel = _callInPanel = false);
+      }
+    }
+  }
+
+  void _openPhoneOrder({bool newCall = false}) =>
+      unawaited(_once(() => _showPhoneOrder(newCall: newCall)));
+
   Future<void> _openCartSheet() async {
     await showMadarSheet<void>(
       context,
@@ -745,6 +772,10 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
             unawaited(_terminal());
           },
           onEditLine: (line) => unawaited(_editLine(line)),
+          onCaller: () {
+            MadarSheet.close<void>(sheetContext);
+            _openPhoneOrder();
+          },
           onClose: () => Navigator.of(sheetContext).maybePop(),
         ),
       ),
@@ -799,6 +830,10 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
     final counter =
         !order.isWaiter && _tableId == null && cartTicket(order, cart) == null;
     final drafts = order.drafts.length;
+    // Until the server answers, the counter's cart is the caller's order as it
+    // was sent: anything added to it now would be on neither.
+    final placing =
+        counter && ref.watch(phoneOrderProvider.select((s) => s.placing));
     // 340 with the width to spare, 300 on a portrait or small tablet: the
     // catalog keeps three columns.
     final cartWidth = MadarRoom.of(context).cartColumnWidth;
@@ -828,22 +863,26 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
           // the cart is a sheet, and the title is the only place the mode
           // shows until it opens.
           cartShowsMode: split,
+          hasCaller: counter && ref.watch(phoneDraftProvider) != null,
         );
         // A place for the focus to rest in this screen (a search closed);
         // the keys themselves come from the keyboard ([_onHardwareKey]).
         return Focus(
           focusNode: _keys,
           autofocus: true,
-          child: _page(
-            context,
-            bridge: bridge,
-            header: header,
-            split: split,
-            panel: panel,
-            fast: fast,
-            counter: counter,
-            drafts: drafts,
-            cartWidth: cartWidth,
+          child: AbsorbPointer(
+            absorbing: placing,
+            child: _page(
+              context,
+              bridge: bridge,
+              header: header,
+              split: split,
+              panel: panel,
+              fast: fast,
+              counter: counter,
+              drafts: drafts,
+              cartWidth: cartWidth,
+            ),
           ),
         );
       },
@@ -883,7 +922,11 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
     // There, search sits at the top of the menu column instead, beside the
     // orders waiting to be handed over, and the cart starts at the top.
     final compact = panel && header.title.isEmpty && !widget.pushed;
+    final phoneTile = counter && ref.watch(phoneOrdersOnProvider)
+        ? PhoneTile(onTap: () => _openPhoneOrder(newCall: true))
+        : null;
     final headerActions = <Widget>[
+      ?phoneTile,
       searchTile,
       // Behind its bar the cart (and its parked strip) is a sheet, so this
       // is that sheet's door — only with something parked.
@@ -930,6 +973,7 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
     final catalog = compact
         ? _SellMenuTop(
             searching: _searching,
+            phoneTile: phoneTile,
             searchTile: searchTile,
             searchField: searchField,
             grid: grid,
@@ -959,7 +1003,11 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
                     panelNav: _panelNav,
                     hostKey: _hostKey,
                     cartWidth: cartWidth,
-                    cartLocked: _chargingInPanel,
+                    cartLocked: _callInPanel
+                        ? orderWord(bridge, 'phone_order.title')
+                        : _chargingInPanel
+                        ? orderWord(bridge, 'sell.cart_locked')
+                        : null,
                     // Fast: the cart first. Standard: the menu first.
                     cartFirst: fast,
                     backLabel: orderWord(bridge, 'sell.back_to_menu'),
@@ -968,6 +1016,7 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
                       tableId: _tableId,
                       onTerminal: () => unawaited(_terminal()),
                       onEditLine: (line) => unawaited(_editLine(line)),
+                      onCaller: _openPhoneOrder,
                       editOnSelect: fast,
                     ),
                   )
@@ -996,9 +1045,14 @@ class _SellMenuTop extends StatelessWidget {
     required this.searchTile,
     required this.searchField,
     required this.grid,
+    this.phoneTile,
   });
 
   final bool searching;
+
+  /// Only where the shop takes phone orders. Gone while searching: the field
+  /// needs the row.
+  final Widget? phoneTile;
   final Widget searchTile;
   final Widget searchField;
   final Widget grid;
@@ -1016,6 +1070,7 @@ class _SellMenuTop extends StatelessWidget {
             spacing: Space.sm,
             children: [
               Expanded(child: searching ? searchField : const FlowStrip()),
+              if (!searching) ?phoneTile,
               searchTile,
             ],
           ),
@@ -1111,8 +1166,9 @@ class _PanelSellBody extends StatelessWidget {
   final GlobalKey hostKey;
   final double cartWidth;
 
-  /// Charge is up in the panel: the cart stays in view but takes no taps.
-  final bool cartLocked;
+  /// Charge or a caller's form is up in the panel, in words: the cart stays in
+  /// view but takes no taps. Null: it is live.
+  final String? cartLocked;
 
   /// The cart on the start edge (Fast mode); otherwise the menu comes first.
   final bool cartFirst;
@@ -1168,7 +1224,8 @@ class _PanelSellBody extends StatelessWidget {
 class _LockableCart extends ConsumerWidget {
   const _LockableCart({required this.locked, required this.cart});
 
-  final bool locked;
+  /// Why it takes no taps; null when it does.
+  final String? locked;
   final Widget cart;
 
   @override
@@ -1177,7 +1234,7 @@ class _LockableCart extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (locked)
+        if (locked case final why?)
           Semantics(
             liveRegion: true,
             child: Container(
@@ -1197,7 +1254,7 @@ class _LockableCart extends ConsumerWidget {
                   ),
                   Expanded(
                     child: Text(
-                      ref.bridge.tr(key: 'sell.cart_locked'),
+                      why,
                       style: MadarType.bodySm.copyWith(
                         fontWeight: FontWeight.w600,
                         color: colors.textSecondary,
@@ -1210,8 +1267,8 @@ class _LockableCart extends ConsumerWidget {
           ),
         Expanded(
           child: AbsorbPointer(
-            absorbing: locked,
-            child: Opacity(opacity: locked ? 0.5 : 1, child: cart),
+            absorbing: locked != null,
+            child: Opacity(opacity: locked != null ? 0.5 : 1, child: cart),
           ),
         ),
       ],
@@ -1234,6 +1291,7 @@ class _LockableCart extends ConsumerWidget {
   CartState c, {
   bool dineIn = false,
   bool cartShowsMode = false,
+  bool hasCaller = false,
 }) {
   final ticket = cartTicket(s, c);
   final label = cartTableLabel(s, c);
@@ -1262,6 +1320,9 @@ class _LockableCart extends ConsumerWidget {
     );
   }
   if (cartShowsMode) return (title: '', subtitle: null);
+  if (hasCaller) {
+    return (title: orderWord(bridge, 'phone_order.title'), subtitle: null);
+  }
   return (
     title: dineIn
         ? bridge.tr(key: 'charge.dine_in')

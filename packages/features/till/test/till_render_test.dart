@@ -331,7 +331,11 @@ class _FakeBridge implements MadarBridge {
     this.byPerson = const [],
     this.branchTills = _branchTills,
     this.closeReport = 'show',
+    this.people = const [],
   });
+
+  /// The branch's riders, and what each still has.
+  final List<RiderView> people;
 
   /// The core's `till_close_report()`: what the till shows after a close.
   final String closeReport;
@@ -652,6 +656,14 @@ class _FakeBridge implements MadarBridge {
           fromServer: online,
           figuresHidden: false,
         ),
+      );
+    }
+    if (name == #riders) return people;
+    if (name == #trCount) {
+      return coreWordCount(
+        invocation.namedArguments[#key] as String,
+        invocation.namedArguments[#n] as int,
+        arabic: arabic,
       );
     }
     if (name == #closePreflight) {
@@ -1807,6 +1819,67 @@ void main() {
     await tapButton(tester, _en['till.close_anyway']!);
     expect(bridge.closes, hasLength(1));
   });
+
+  for (final (device, size) in const [
+    ('phone', _phone),
+    ('portrait', Size(834, 1194)),
+    ('ipad', _ipad),
+    ('windows', Size(1280, 800)),
+  ]) {
+    for (final arabic in [false, true]) {
+      testWidgets('close_till_names_the_riders_out_and_never_blocks '
+          '($device ${arabic ? 'ar' : 'en'})', (tester) async {
+        RiderView rider(String id, String name, int out, int cash) => RiderView(
+          id: id,
+          name: name,
+          onList: true,
+          ordersOut: out,
+          cashMinor: cash,
+          todayOrders: 0,
+          todayFeesMinor: 0,
+          unsaved: false,
+        );
+        final words = arabic ? _ar : _en;
+        final bridge = _FakeBridge(
+          arabic: arabic,
+          methods: [_methods.first],
+          people: [
+            rider('a', arabic ? 'أحمد' : 'Ahmed', 3, 64000),
+            rider('o', arabic ? 'عمر' : 'Omar', 1, 12000),
+            rider('k', arabic ? 'كريم' : 'Karim', 0, 0),
+          ],
+        );
+        await _shoot(
+          tester,
+          screen: const CloseTillScreen(),
+          bridge: bridge,
+          size: size,
+          theme: MadarTheme.light(),
+          name: 'close-riders-$device-${arabic ? 'ar' : 'en'}',
+        );
+        await tester.enterText(find.byType(TextField).first, '2380');
+        await tester.pump(const Duration(milliseconds: 100));
+        await tapButton(tester, words['till.close_title']!);
+        expect(find.byKey(const ValueKey('rider-out:a')), findsOneWidget);
+        expect(find.byKey(const ValueKey('rider-out:k')), findsNothing);
+        if (!arabic) {
+          expect(
+            find.text('Ahmed still has 3 orders, EGP 640.00'),
+            findsOneWidget,
+          );
+        }
+        await _capture(
+          tester,
+          'close-riders-$device-${arabic ? 'ar' : 'en'}-dialog',
+        );
+        await tapButton(tester, words['till.held_open_back']!);
+        expect(bridge.closes, isEmpty);
+        await tapButton(tester, words['till.close_title']!);
+        await tapButton(tester, words['till.held_open_continue']!);
+        expect(bridge.closes, hasLength(1));
+      });
+    }
+  }
 
   testWidgets('close_till_warns_about_held_orders_first', (tester) async {
     final bridge = _FakeBridge(

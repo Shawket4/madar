@@ -11,7 +11,9 @@ import 'dart:async';
 
 import 'package:app_core/app_core.dart';
 import 'package:design_system/design_system.dart';
+import 'package:feature_checkout/feature_checkout.dart';
 import 'package:feature_incoming/src/queue_strings.dart';
+import 'package:feature_incoming/src/widgets.dart' show isStreetOrder;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rust_bridge/rust_bridge.dart';
 
@@ -133,6 +135,11 @@ class IncomingState {
   /// Bills whose kitchen work is done.
   int get billsReadyCount =>
       openTickets.where((t) => t.status == 'ready').length;
+
+  /// The online orders the Queue lists: one a rider has lives on the riders'
+  /// strip until they are back.
+  Iterable<DeliveryOrderView> get onlineOrders =>
+      deliveryOrders.where((o) => !(o.withRider ?? false));
 
   /// Online orders nobody has accepted yet.
   int get onlineNewCount =>
@@ -293,6 +300,7 @@ class IncomingNotifier extends Notifier<IncomingState> {
             if (orders.any((o) => o.id == e.key)) e.key: e.value,
         },
       );
+      _printTurned(orders);
     } on MadarError catch (e) {
       if (gen != _onlineGen) return _discardRead(gen);
       final transport = isTransportError(e);
@@ -354,6 +362,9 @@ class IncomingNotifier extends Notifier<IncomingState> {
   /// base (skipped when the chip IS the base — extra 0 is nothing to say).
   /// If the prep call fails after the accept landed, the order stays
   /// accepted — there is no un-accept — and the card carries the reason.
+  ///
+  /// The paper prints on this till's own yes and nowhere else: `from` makes a
+  /// second till's accept a conflict, which prints nothing.
   Future<void> acceptDelivery(
     DeliveryOrderView o, {
     int? readyInMinutes,
@@ -365,7 +376,10 @@ class IncomingNotifier extends Notifier<IncomingState> {
       var updated = await _bridge.deliverySetStatus(
         id: o.id,
         status: _kAccepted,
+        from: o.status,
       );
+      _unanswered.remove(o.id);
+      unawaited(_printPaper(updated));
       final base = state.deliverySettings?.prepTimeMinutes;
       final extra = (readyInMinutes != null && base != null)
           ? readyInMinutes - base
@@ -387,11 +401,109 @@ class IncomingNotifier extends Notifier<IncomingState> {
         icon: 'checkmark.circle',
       );
     } on MadarError catch (e) {
-      if (!await _applyConflict(o, e, target: _kAccepted)) {
+      if (isTransportError(e)) _unanswered.add(o.id);
+      if (await _applyConflict(o, e, target: _kAccepted)) {
+        _printTurned(state.deliveryOrders);
+      } else {
         state = state.copyWith(error: _fail(e));
       }
     } finally {
       _setBusy(o.id, busy: false);
+    }
+  }
+
+  /// Accepts sent and never answered. The server may have taken one: its paper
+  /// then prints once, headed as a reprint, when the order's row says so.
+  final _unanswered = <String>{};
+
+  /// [orders] as just read: an unanswered accept that landed prints its paper;
+  /// one that did not is still there to accept again. Past the kitchen, the
+  /// order was made from another till's paper.
+  void _printTurned(List<DeliveryOrderView> orders) {
+    for (final o in orders) {
+      if (o.status == 'received' || !_unanswered.remove(o.id)) continue;
+      if (o.status == 'confirmed' || o.status == 'preparing') {
+        unawaited(_printPaper(o, reprint: true));
+      }
+    }
+  }
+
+  /// The paper of an order just accepted: the kitchen's, by the branch's own
+  /// rule, then the bag's slip for a street order a rider will take. Printing
+  /// never holds the queue.
+  Future<void> _printPaper(DeliveryOrderView o, {bool reprint = false}) async {
+    // Read before the first wait: the paper outlives the screen.
+    final bridge = _bridge;
+    final printer = ref.read(printerServiceProvider);
+    // A till with no printer has no slip to miss.
+    final slips =
+        isStreetOrder(o) &&
+        ref.read(shopUsesRidersProvider) &&
+        printer.activeTransport() != null;
+    try {
+      await printDeliveryPaper(
+        bridge,
+        printer,
+        chits: await _kitchenSlips(o.id, auto: true, reprint: reprint),
+        slip: slips ? bridge.deliverySlip(orderId: o.id) : null,
+        onFailure: _printFailed,
+      );
+      // Printing never gates an order.
+      // ignore: avoid_catches_without_on_clauses
+    } catch (_) {}
+  }
+
+  Future<List<CartLineChit>> _kitchenSlips(
+    String orderId, {
+    required bool auto,
+    required bool reprint,
+  }) async {
+    try {
+      return await _bridge.deliveryKitchenSlips(
+        orderId: orderId,
+        width: kReceiptChars,
+        tillBrand: printerBrandOf(_bridge.deviceConfig().printerBrand),
+        auto: auto,
+        reprint: reprint,
+      );
+      // A slip that cannot be built is one that did not print.
+      // ignore: avoid_catches_without_on_clauses
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  void _printFailed(String text) => showToast(text, tone: ChipTone.danger);
+
+  /// "Print for the kitchen": a deliberate tap, for a lost chit or an order
+  /// accepted on another till.
+  Future<void> printForKitchen(DeliveryOrderView o) async {
+    final chits = await _kitchenSlips(o.id, auto: false, reprint: true);
+    if (chits.isEmpty) {
+      _printFailed(_bridge.tr(key: 'receipt.print_failed'));
+      return;
+    }
+    await printDeliveryPaper(
+      _bridge,
+      ref.read(printerServiceProvider),
+      chits: chits,
+      onFailure: _printFailed,
+    );
+  }
+
+  /// Mark an order already paid with [method] (its name), or not (null): what
+  /// the bag's slip and the rider's count then say. True once saved.
+  Future<bool> setPrepaid(DeliveryOrderView o, String? method) async {
+    if (state.isBusy) return false;
+    state = state.copyWith(isBusy: true, error: null);
+    try {
+      _replace(await _bridge.deliverySetPrepaid(orderId: o.id, method: method));
+      state = state.copyWith(isBusy: false);
+      return true;
+    } on MadarError catch (e) {
+      final applied = await _applyConflict(o, e);
+      state = state.copyWith(isBusy: false, error: applied ? null : _fail(e));
+      return applied;
     }
   }
 
@@ -422,7 +534,9 @@ class IncomingNotifier extends Notifier<IncomingState> {
     if (state.busyOrderIds.contains(o.id)) return;
     _setBusy(o.id, busy: true);
     try {
-      _replace(await _bridge.deliverySetStatus(id: o.id, status: to));
+      _replace(
+        await _bridge.deliverySetStatus(id: o.id, status: to, from: o.status),
+      );
     } on MadarError catch (e) {
       if (!await _applyConflict(o, e, target: to)) {
         state = state.copyWith(error: _fail(e));
@@ -529,8 +643,10 @@ class IncomingNotifier extends Notifier<IncomingState> {
     state = state.copyWith(busyOrderIds: ids, error: busy ? null : state.error);
   }
 
-  String _refSuffix(DeliveryOrderView o) =>
-      o.orderRef == null ? '' : ' · ${o.orderRef}';
+  String _refSuffix(DeliveryOrderView o) {
+    final number = o.number ?? o.orderRef;
+    return number == null ? '' : ' · $number';
+  }
 
   // ── bills (the settle segment) ───────────────────────────────────────────
 
