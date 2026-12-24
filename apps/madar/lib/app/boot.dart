@@ -172,8 +172,11 @@ class BootNotifier extends AsyncNotifier<BootData> {
   }
 }
 
+/// Never tried again by itself: Riverpod would do it ten times behind the
+/// splash, a minute and more, before the page with "Retry" showed.
 final bootProvider = AsyncNotifierProvider<BootNotifier, BootData>(
   BootNotifier.new,
+  retry: (_, _) => null,
 );
 
 /// The READY-subtree overrides: the booted core + the host hooks (locale
